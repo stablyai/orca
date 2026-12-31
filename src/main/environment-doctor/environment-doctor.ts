@@ -2,8 +2,8 @@ import { join } from 'node:path'
 import type {
   EnvironmentDoctorCheck,
   EnvironmentDoctorResult
-} from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
-import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
+} from '#shared/workspace-setup/environment-doctor/environment-doctor-types'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { inferRepoToolRequirements } from './repo-tool-requirements'
 import {
   check,

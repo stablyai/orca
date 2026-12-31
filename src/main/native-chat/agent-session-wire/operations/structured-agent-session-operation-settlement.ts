@@ -2,7 +2,7 @@ import { journalStartFailureRow } from '../../agent-session-journal/writing/jour
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
 import { DISPATCH_DOUBT_PERSISTENCE_FAILED } from '../../agent-session-journal/projection/journal-dispatch-doubt-reasons'
-import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionMutationEnvelope } from '#shared/agent-session/agent-session-wire'
 import {
   onJournalReceiptCommitted,
   type JournalOperationReceipt

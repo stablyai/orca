@@ -15,7 +15,8 @@ import {
   journalVisibleItem,
   newestJournalDomainTurnOrClear
 } from '../history/journal-sql-item-reads'
-import { isJournalSqlNoWorkWakeTurn } from '../status/journal-sql-wake-turn'
+import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
+import { isJournalSqlSkippedWakeTurn, journalSqlReportCheck } from '../status/journal-sql-wake-turn'
 import type {
   JournalExecutionOutputProbe,
   JournalOutgrownChild,
@@ -143,8 +144,9 @@ export function readJournalDomainLifecycle(
   )
   const newestTurnItem = newestJournalDomainTurnOrClear(db, prefix)
   const newestTurn = readAgentJournalTurn(newestTurnItem?.body)
+  const skipReports = journalSqlReportCheck(new JournalSqlScope(db, ...prefix))
   const skipForLimit = (item: AgentJournalRenderItem) =>
-    isJournalSqlNoWorkWakeTurn({ db, prefix }, item) ||
+    isJournalSqlSkippedWakeTurn({ db, prefix }, item, skipReports) ||
     isStructuredAgentSessionCommandTurn(
       readAgentJournalTurn(item.body),
       (id) => journalVisibleItem(db, prefix, id)?.body

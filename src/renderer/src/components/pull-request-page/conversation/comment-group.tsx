@@ -12,12 +12,12 @@ import {
   getPRCommentGroupRoot,
   isResolvedPRCommentGroup,
   type PRCommentGroup
-} from '../../../../../shared/source-control/review-comments/pr-comment-groups'
+} from '#shared/source-control/review-comments/pr-comment-groups'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { MentionOption } from '../page-types'
 import { ConversationCommentCard } from './comment-card'
 

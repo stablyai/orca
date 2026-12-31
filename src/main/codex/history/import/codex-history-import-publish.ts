@@ -1,6 +1,6 @@
 import { rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
 import { rolloutTwinPath } from '../rollouts/codex-rollout-compressed-twin'
 import { AtomicNoReplaceUnsupportedError, linkStagedRollout } from '../rollouts/codex-rollout-copy'
@@ -10,7 +10,7 @@ import {
 } from '../rollouts/codex-rollout-deletion-guard'
 import { removeStagedCopy } from '../rollouts/codex-rollout-staged-copy'
 
-export type StagedImport = {
+type StagedImport = {
   staged: string
   /** Where the rollout joins the store. */
   final: string

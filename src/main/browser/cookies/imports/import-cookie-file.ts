@@ -1,6 +1,6 @@
-import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { readFile } from 'node:fs/promises'
 import {
   chromiumRejectsCookiePair,

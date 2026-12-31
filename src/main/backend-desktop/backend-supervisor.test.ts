@@ -1,6 +1,21 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
+import {
+  backendLossRecovery,
+  createBackendProfileRecovery
+} from '../startup/profile-startup/backend-profile-recovery'
+import { getOrcaProfileIndexPath } from '../orca-profiles/profile-storage-paths'
+import {
+  ownProfileIndexInThisProcess,
+  readProfileIndex,
+  releaseProfileIndexInThisProcess
+} from '../orca-profiles/profile-index-store'
+
 const state = await vi.hoisted(async () => {
   const { EventEmitter: NodeEventEmitter } = await import('node:events')
   const children: FakeChild[] = []
@@ -73,6 +88,7 @@ const state = await vi.hoisted(async () => {
 })
 
 vi.mock('electron', () => ({
+  session: { defaultSession: {} },
   app: Object.assign(state.appEmitter, {
     getVersion: () => '1.0.0',
     getPath: () => '/tmp/orca-test-userdata',
@@ -144,6 +160,9 @@ vi.mock('./backend-bootstrap', () => ({
 }))
 
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../window/app-window-registry'
+import { MessageChannelMain } from 'electron'
+import { acceptSpeechPort, backendSpeechSpawner } from '../backend/backend-speech-worker'
+import { createBackendSpeechProcesses } from './backend-speech-processes'
 import { BackendSupervisor } from './backend-supervisor'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 import {
@@ -184,6 +203,49 @@ describe('BackendSupervisor crash detection without idle heartbeat', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('never starts a replacement under old windows after a committed profile switch', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'profile-switch-'))
+    const actions: string[] = []
+    const recovery = createBackendProfileRecovery((reason) => actions.push(reason))
+    const supervisor = new BackendSupervisor(null, {
+      deferRestart: recovery.deferRestart,
+      role: 'runtime',
+      listTrustedWindows: () => []
+    })
+    try {
+      const original = createDefaultLocalOrcaProfile(1)
+      const profiles = [original, { ...original, id: 'other' }]
+      const index = getOrcaProfileIndexPath(root)
+      writeFileSync(index, JSON.stringify({ activeProfileId: original.id, profiles }))
+      ownProfileIndexInThisProcess(root)
+      expect(readProfileIndex(index)?.activeProfileId).toBe(original.id)
+      supervisor.onConnectionStateChanged(({ phase }) => {
+        if (phase === 'reconnecting') {
+          recovery.onLoss(supervisor, backendLossRecovery(root, original.id), true)
+        }
+      })
+      emitRuntimeReady(state.children[0], 'old')
+      state.children[0].emit('exit', 137)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(state.children).toHaveLength(1)
+      recovery.onQuitAborted(supervisor)
+      emitRuntimeReady(state.children[1], 'same-profile')
+      writeFileSync(index, JSON.stringify({ activeProfileId: 'other', profiles }))
+      state.children[1].emit('exit', 137)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(actions).toEqual([])
+      await expect(supervisor.restart()).rejects.toThrow(/shutting down/)
+      recovery.onQuitAborted(supervisor)
+      expect(actions).toEqual(['profile-switch'])
+      expect(state.children).toHaveLength(2)
+      expect(supervisor.getConnectionState().phase).toBe('stopped')
+    } finally {
+      await stopSupervisorWithFakeTimers(supervisor)
+      releaseProfileIndexInThisProcess()
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('detects a backend crash via utilityProcess exit with zero idle heartbeat polling', async () => {
@@ -309,6 +371,57 @@ describe('BackendSupervisor runtime role state machine', () => {
     vi.useRealTimers()
     vi.unstubAllEnvs()
     resetAppWindowRegistryForTests()
+  })
+
+  it('delivers last words before close even if the termination reply arrives first', async () => {
+    const { port1, port2 } = new MessageChannelMain()
+    const spawn = backendSpeechSpawner({
+      async call(_method, params) {
+        if (
+          params &&
+          typeof params === 'object' &&
+          'op' in params &&
+          params.op === 'start' &&
+          'id' in params &&
+          typeof params.id === 'number'
+        ) {
+          acceptSpeechPort(params.id, port1)
+        }
+        return 0
+      }
+    })
+    const worker = spawn({ cpuOnly: true })
+    const delivered: unknown[] = []
+    worker.on('message', (value) => delivered.push(value))
+    worker.on('exit', () => delivered.push('closed'))
+    await worker.terminate()
+    port2.postMessage('last words')
+    await Promise.resolve()
+    port2.close()
+    expect(delivered).toEqual(['last words', 'closed'])
+  })
+
+  it('allows CPU fallback immediately but holds a new core until the old recognizer is gone', async () => {
+    const start = { op: 'start', id: 1, cpuOnly: true }
+    const old = createBackendSpeechProcesses(new state.FakeChild(), () => true)
+    await old.handle({ ...start, cpuOnly: false })
+    const speech = state.children[0]
+    speech.pid = 2147483647
+    speech.emit('spawn')
+    speech.kill.mockImplementation(() => true)
+    void old.handle({ op: 'stop', id: 1 })
+    await old.handle({ ...start, id: 2 })
+    expect(state.children).toHaveLength(2)
+    state.children[1].emit('exit', 0)
+    old.dispose()
+    const next = createBackendSpeechProcesses(new state.FakeChild(), () => true)
+    const replacement = next.handle(start)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(state.children).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(1000)
+    await replacement
+    expect(state.children[2].posted[0].message).toBe('speech-control')
+    next.dispose()
   })
 
   it('retries lost reads across ready cores but never changes or a third failed start', async () => {

@@ -2,11 +2,11 @@ import type { JournalCurrentWorkAuthority } from '../status/journal-observer-rea
 import type {
   AgentJournalCursor,
   AgentSessionJournalIdentity
-} from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
+} from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from '../queued-messages/queued-message-consume-error'
 import type { JournalGoalAttachmentSnapshot } from './journal-goal-attachment-inverse'
-import type { UsageLimitContinueIdentity } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import type { UsageLimitContinueIdentity } from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { JournalWriterEffect } from '../journal-writer-effects'
 import type {
   JournalReopenFloor,
@@ -16,7 +16,7 @@ import type { JournalAutomaticSubmissionFacts } from '../journal-automatic-submi
 
 export type JournalMailCustody = readonly (readonly [string, QueuedMessageOwed])[]
 
-export type JournalWriterStoreEffect = Extract<JournalWriterEffect, { kind: 'store' }>
+type JournalWriterStoreEffect = Extract<JournalWriterEffect, { kind: 'store' }>
 
 /** Host-memory facts a command needs; the writer never calls back into the host mid-transaction. */
 export type JournalWriterHostFacts = {
@@ -47,7 +47,7 @@ export type JournalWriterHostFacts = {
 
 export type JournalStopSettleFact = { sequence: number; settle: JournalStopSettle }
 
-export type JournalRewoundFacts = {
+type JournalRewoundFacts = {
   cursor: AgentJournalCursor
   cancel: UsageLimitContinueIdentity | null
 }

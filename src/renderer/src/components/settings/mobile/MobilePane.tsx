@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -6,7 +6,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { usePairedMobileDevices } from '@/components/mobile/paired-mobile-devices'
 import { useUsedPairingCodeReplacement } from '@/components/mobile/pairing/use-used-pairing-code-replacement'
 import { useMobilePairedDeviceRevocation } from './pairing/use-mobile-paired-device-revocation'
-import type { PairingNetworkInterface } from '../../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
+import type { PairingNetworkInterface } from '#shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { MachineNameField } from '../../machine-identity/MachineNameField'
 import { MobilePairingQrSection } from './pairing/MobilePairingQrSection'
 import { MobilePairedDevicesSection } from './pairing/MobilePairedDevicesSection'
@@ -21,8 +21,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   canMintMobilePairingOffer,
   type MobilePairingConnectionMode
-} from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
-import type { MobileRelayMintFailure } from '../../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
+} from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile-relay-mint-failure'
 import { useMobilePairingConnectionMode } from '../../mobile/use-mobile-pairing-connection-mode'
 import { useMobilePairingAddressPreference } from '../../mobile/use-mobile-pairing-address-preference'
 import { useMobileRelayMintRecovery } from '../../mobile/use-mobile-relay-status'
@@ -330,6 +330,16 @@ export function MobilePane(): React.JSX.Element {
     loadDevices,
     refresh: () => generateQR()
   })
+
+  // A restarted core no longer honors the old code.
+  const replaceCodeAfterRestart = useEffectEvent((): void => {
+    if (pairingUrl === null && !loading) {
+      return
+    }
+    invalidatePairing({ armRotate: false })
+    void generateQR()
+  })
+  useEffect(() => window.api.agentStatus?.onBackendReady?.(() => replaceCodeAfterRestart()), [])
 
   const canGenerate = canMintMobilePairingOffer({ connectionMode, signedIn })
   useAutoGenerateMobileQr('local', canGenerate, () => {

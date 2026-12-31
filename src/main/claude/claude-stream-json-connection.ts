@@ -27,10 +27,64 @@ import { claudeStreamJsonExitError } from './sdk-transport/claude-stream-json-ex
 import { withObservedProviderExit } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import type { ProviderProcessCloseOptions } from '../provider-process/provider-process-close'
 import { withLostProviderOutcome } from '../provider-process/provider-process-exit-status'
+import { notifyRuntimeListeners } from '../runtime/events/runtime-listener-delivery'
 import { isRecord } from '#shared/validation/record'
 
 /** Bound output draining after proven exit so inherited pipes cannot hold close open. */
 export const CLAUDE_READER_DRAIN_AFTER_EXIT_MS = 2_000
+
+// Exit and close share one bounded drain, even when close has to retry.
+function createReaderDrain(
+  readerDone: Promise<void>,
+  currentPause: () => Promise<void> | undefined
+): () => Promise<void | false> {
+  let drain: Promise<void | false> | undefined
+  const wait = (): Promise<void | false> =>
+    withTimeout<void | false>(readerDone, CLAUDE_READER_DRAIN_AFTER_EXIT_MS, false)
+  const finish = async (): Promise<void | false> => {
+    const initial = currentPause()
+    const result = await wait()
+    const pause = currentPause()
+    // Only a new journal pause can extend the wait, and only once.
+    return result === false && pause && pause !== initial ? wait() : result
+  }
+  return () => (drain ??= finish())
+}
+
+async function readClaudeMessages(
+  session: AsyncIterable<unknown>,
+  waitUntilReadable: () => Promise<void>,
+  readerTimedOut: () => boolean,
+  deliver: (message: Record<string, unknown>) => void
+): Promise<void> {
+  const iterator = session[Symbol.asyncIterator]()
+  let completed = false
+  try {
+    for (;;) {
+      await waitUntilReadable()
+      if (readerTimedOut()) {
+        break
+      }
+      const next = await iterator.next()
+      if (next.done) {
+        completed = true
+        break
+      }
+      await waitUntilReadable()
+      if (readerTimedOut()) {
+        break
+      }
+      if (!isRecord(next.value)) {
+        throw new Error('claude stream-json yielded a non-object message')
+      }
+      deliver(next.value)
+    }
+  } finally {
+    if (!completed) {
+      await iterator.return?.()
+    }
+  }
+}
 
 export type ClaudeStreamJsonLaunch = {
   /** Orca's resolved user CLI; the SDK falls back to a bundled binary that is not installed. */
@@ -91,12 +145,31 @@ export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
   /** Handed to the terminal host at quit, where the agent keeps running. */
   readonly handedOff?: boolean
   exited?: Promise<Error>
+  /** Only while a physical exit is waiting on the bounded SDK reader drain. */
+  readonly drainingExit?: Promise<Error>
   startupFailure?: () => Error | undefined
   pauseReading?: () => void
   resumeReading?: () => void
   send: (message: Record<string, unknown>, beforeDispatch?: () => Promise<void>) => Promise<void>
   /** Resolves true after processless settlement, or root exit plus observed tree exit. */
   close: (options?: ProviderProcessCloseOptions) => Promise<boolean>
+}
+
+function startClaudeQuery(
+  query: typeof ClaudeAgentSdk.query,
+  request: Parameters<typeof query>[0]
+): ClaudeAgentSdk.Query {
+  // query() stamps the host as well as the provider, and unrelated children inherit the host env.
+  const previous = process.env.CLAUDE_AGENT_SDK_VERSION
+  try {
+    return query(request)
+  } finally {
+    if (previous === undefined) {
+      delete process.env.CLAUDE_AGENT_SDK_VERSION
+    } else {
+      process.env.CLAUDE_AGENT_SDK_VERSION = previous
+    }
+  }
 }
 
 export async function openClaudeStreamJsonConnection(
@@ -115,7 +188,7 @@ export async function openClaudeStreamJsonConnection(
   )
   await launch.beforeSpawn?.(launch.cwd, env)
   const inbox = createClaudeUserMessageQueue()
-  const session = (queryImpl ?? query)({
+  const session = startClaudeQuery(queryImpl ?? query, {
     prompt: inbox.messages,
     options: {
       ...launch.options,
@@ -139,11 +212,11 @@ export async function openClaudeStreamJsonConnection(
   let closing = false
   let terminalError: Error | null = null
   let faultReported = false
-  let exitReported = false
+  let exitState: 'open' | 'draining' | 'reported' | 'timed-out' = 'open'
   let closePromise: Promise<boolean> | null = null
   let readingBarrier: PromiseWithResolvers<void> | null = null
   const pauseReading = (): void => {
-    if (closing || managed.rootVerdict === 'exited' || terminalError || readingBarrier) {
+    if (closing || readingBarrier || (terminalError && exitState !== 'draining')) {
       return
     }
     readingBarrier = Promise.withResolvers<void>()
@@ -153,6 +226,8 @@ export async function openClaudeStreamJsonConnection(
     readingBarrier = null
   }
   const waitUntilReadable = (): Promise<void> => readingBarrier?.promise ?? Promise.resolve()
+  const readerTimedOut = (): boolean => exitState === 'timed-out'
+  const isHandedOff = (): boolean => 'handedOff' in child && child.handedOff === true
   // Share descendant evidence across close retries and fault cleanup.
   const tree = spawner.treeReaper(() => managed.rootVerdict === 'exited')
 
@@ -172,7 +247,9 @@ export async function openClaudeStreamJsonConnection(
   }
 
   const handleUnexpectedEnd = (cause?: Error, settled = false): void => {
-    resumeReading()
+    if (exitState !== 'open') {
+      return
+    }
     if (!terminalError) {
       const error = claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus, cause)
       terminalError = withProviderSpawnAbsence(error, managed.spawnAbsence)
@@ -180,21 +257,39 @@ export async function openClaudeStreamJsonConnection(
     withLostProviderOutcome(terminalError, child)
     // Drained EOF can reach the SDK before the same child's exit/close publishes its proof.
     if (child.outcomeLost && !managed.exitStatus && !settled) {
+      resumeReading()
       return
     }
+    const expected = closing
+    const rootExited = managed.rootVerdict === 'exited' && !managed.processless
+    if (rootExited) {
+      exitState = 'draining'
+    } else {
+      resumeReading()
+    }
     // One physical exit reaches both callbacks; mark it first so onFault cannot treat it as live-root.
-    if (managed.rootExitObserved && !closing) {
+    if (managed.rootExitObserved && !expected) {
       withObservedProviderExit(terminalError)
     }
-    inbox.fail(terminalError)
-    if (!closing && !faultReported) {
+    const error = terminalError
+    inbox.fail(error)
+    if (!expected && !faultReported) {
       faultReported = true
-      handlers.onFault?.(terminalError)
+      notifyRuntimeListeners([handlers], (h) => h.onFault?.(error), 'Claude fault')
     }
-    if (managed.rootVerdict === 'exited' && !managed.processless && !exitReported) {
-      exitReported = true
-      handlers.onExit?.(terminalError, { expected: closing })
-      exited.resolve(terminalError)
+    if (rootExited) {
+      const report = (drained?: void | false): void => {
+        exitState = drained === false ? 'timed-out' : 'reported'
+        resumeReading()
+        notifyRuntimeListeners([handlers], (h) => h.onExit?.(error, { expected }), 'Claude exit')
+        exited.resolve(error)
+      }
+      // Exit retires the chat. The SDK can still hold its final messages behind journal backpressure.
+      if (expected || isHandedOff()) {
+        report()
+      } else {
+        void drainReader().then(report)
+      }
     }
   }
 
@@ -207,34 +302,14 @@ export async function openClaudeStreamJsonConnection(
     handleUnexpectedEnd(error)
   }
 
-  const readerDone = (async () => {
-    try {
-      const iterator = session[Symbol.asyncIterator]()
-      let completed = false
-      try {
-        for (;;) {
-          await waitUntilReadable()
-          const next = await iterator.next()
-          if (next.done) {
-            completed = true
-            break
-          }
-          await waitUntilReadable()
-          if (!isRecord(next.value)) {
-            throw new Error('claude stream-json yielded a non-object message')
-          }
-          handlers.onMessage?.(next.value)
-          spawner.handled(next.value)
-        }
-      } finally {
-        if (!completed) {
-          await iterator.return?.()
-        }
-      }
-    } catch (error: unknown) {
-      await handleTransportFailure(error instanceof Error ? error : new Error(String(error)))
-    }
-  })()
+  const readerDone = readClaudeMessages(session, waitUntilReadable, readerTimedOut, (message) => {
+    handlers.onMessage?.(message)
+    spawner.handled(message)
+  }).catch((error: unknown) =>
+    handleTransportFailure(error instanceof Error ? error : new Error(String(error)))
+  )
+
+  const drainReader = createReaderDrain(readerDone, () => readingBarrier?.promise)
 
   managed.onExit(() => handleUnexpectedEnd())
   child.on('error', (error) => {
@@ -269,8 +344,6 @@ export async function openClaudeStreamJsonConnection(
     return inbox.push(message as unknown as SDKUserMessage, beforeDispatch)
   }
 
-  const isHandedOff = (): boolean => 'handedOff' in child && child.handedOff === true
-
   const close = (options?: ProviderProcessCloseOptions): Promise<boolean> => {
     closePromise ??= (async () => {
       closing = true
@@ -300,11 +373,7 @@ export async function openClaudeStreamJsonConnection(
         closePromise = null
         return false
       }
-      if (
-        !isHandedOff() &&
-        (await withTimeout<void | false>(readerDone, CLAUDE_READER_DRAIN_AFTER_EXIT_MS, false)) ===
-          false
-      ) {
+      if (!isHandedOff() && (await drainReader()) === false) {
         console.warn('[claude-stream-json] output still open after the proven exit:', {
           pid: spawner.pid
         })
@@ -319,6 +388,9 @@ export async function openClaudeStreamJsonConnection(
     ...createClaudeControlSurface(session),
     startupFailure: startup.failure,
     exited: exited.promise,
+    get drainingExit() {
+      return exitState === 'draining' ? exited.promise : undefined
+    },
     spawned: spawner.spawned,
     get pid() {
       return spawner.pid

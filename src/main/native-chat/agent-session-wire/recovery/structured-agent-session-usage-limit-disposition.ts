@@ -12,7 +12,7 @@ import { effectiveCutCooldownResetAt } from '#shared/agent-accounts/account-cool
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import { publishedUsageLimitContinue } from './structured-agent-session-usage-limit-published'
 
 /** Whether the connector requests a usage-limit cut owes still wait for its automatic continue. */
@@ -127,9 +127,11 @@ export function usageLimitCutContinuable(
   const record = host.store.getRecord(id)
   return (
     cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
-    (selected || host.usageLimitAutoContinue?.isEnabled() === true) &&
+    (selected || host.usageLimitAutoContinue?.isEnabled(record?.provider) === true) &&
     host.ephemeralSession?.(id) !== true &&
     record !== null &&
+    // Imported turns have no local owner. Only a new limit here can restart a moved chat.
+    !(cut.fence === 0 && 'movedFrom' in record) &&
     !cutPredatesProviderSwitch(record, cut) &&
     record.location.executionHostId === host.store.hostId &&
     !usageLimitAsleep(host.usageLimitAutoContinue, record) &&
@@ -250,11 +252,18 @@ export function readUsageLimitCutDispositionForController(
   cold: UsageLimitColdCuts,
   holds: UsageLimitAccountHolds,
   attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
-  isEnabled: () => boolean
+  switching: (id: string, cut: HostUsageLimitCut) => boolean
 ): Promise<UsageLimitCutDisposition> {
   return cold.read(id, true, 'fresh').then((raw) => {
     const record = deps.host.store.getRecord(id)
     const active = activeUsageLimitCut(record, raw)
+    if (
+      active?.signedOut &&
+      (active.turnItemId === turnItemId || active.signedOut.turnItemId === turnItemId) &&
+      switching(id, active)
+    ) {
+      return 'pending'
+    }
     const cut = active && !active.signedOut ? active : null
     const attempt = attempts.get(id)
     return usageLimitCutDisposition({
@@ -262,7 +271,7 @@ export function readUsageLimitCutDispositionForController(
       turnItemId,
       continuable:
         cut !== null &&
-        isEnabled() &&
+        deps.host.usageLimitAutoContinue?.isEnabled(record?.provider) === true &&
         deps.host.ephemeralSession?.(id) !== true &&
         holds.schedulable(id, cut, deps.now()) &&
         record?.location.executionHostId === deps.host.store.hostId &&

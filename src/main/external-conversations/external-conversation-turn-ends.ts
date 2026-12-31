@@ -1,3 +1,4 @@
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { answersThroughOutbox } from '../../shared/agent-session/journal/journal-connector-reply'
 // The ends of chat turns their conversation didn't ask for: one adopted for its prompt tells how it
 // went and never what it said; an Orca-typed turn of a chat posting to Slack posts its reply too.
@@ -144,6 +145,40 @@ export function readOnce<T>(read: () => Promise<T>): () => Promise<T> {
  *  posts it. */
 export type RepliedTurnEnd = 'told' | 'not-covered' | 'unsafe'
 
+export function replyEndState(
+  failure: EndedTurnReplies['failure'],
+  paused: boolean,
+  notice: number | 'moved' | 'superseded' | undefined
+) {
+  if (notice === 'moved' || notice === 'superseded') {
+    return { stopReason: null }
+  }
+  if (paused && failure && typeof notice === 'number') {
+    return {
+      paused: true as const,
+      resumes: true as const,
+      failure: { ...failure, usageLimit: { ...failure.usageLimit, resetsAt: notice } }
+    }
+  }
+  return { ...(paused ? { paused: true as const } : {}), ...(failure ? { failure } : {}) }
+}
+
+async function replyNotice(
+  end: ChatTurnEnd,
+  turnItemId: string,
+  link: ExternalConversationLink,
+  { failure }: ReturnType<typeof turnFailure>,
+  filled: FilledTurn
+) {
+  const limit = getStructuredAgentSessionHost()?.usageLimitContinue
+  const notice = await (
+    link.source === 'slack' && failure?.category === 'usage_limit' && limit
+      ? limit.noticeAt(end.news.sessionId, turnItemId)
+      : filled.resumesAt?.()
+  )?.catch(() => undefined)
+  return replyEndState(failure, filled.paused, notice)
+}
+
 /**
  * A turn that answered requests admitted through the reply outbox: their rows are filled, and a
  * conversation they cover hears the turn's state only. A usage-limit-cut
@@ -178,7 +213,7 @@ export async function endRepliedTurn(
   const stamps = turn.stamps ?? []
   const rawProse = (link.bot ? turn.turnBotProse : turn.turnProse) ?? ''
   const prose = turn.promptShown && link.bot && !rawProse.trim() ? BOT_QUIET_MARKER : rawProse
-  const { covered, paused, resumesAt } = await fill({
+  const filled = await fill({
     sessionId: end.news.sessionId,
     turnItemId: turn.turnItemId,
     stamps,
@@ -209,6 +244,7 @@ export async function endRepliedTurn(
   // A turn whose stamps name this conversation answers it through the outbox only, even when its
   // rows were already sent and gone or the fill failed (recovery drains what is left): never also as
   // a full end.
+  const { covered } = filled
   const outboxed =
     reportUsageLimit ||
     covered.has(link.externalId) ||
@@ -219,6 +255,7 @@ export async function endRepliedTurn(
   if (!outboxed) {
     return threw ? 'unsafe' : 'not-covered'
   }
+  const state = await replyNotice(end, turn.turnItemId, link, failure, filled)
   await end.workersChecked()
   const liveLink = reportCurrentLink?.()
   if (
@@ -235,17 +272,7 @@ export async function endRepliedTurn(
       ...end.ended,
       ...end.turnFor(turn),
       stateOnly: true,
-      ...(paused ? { paused } : {}),
-      ...failure,
-      ...(resumesAt !== undefined && failure.failure
-        ? {
-            resumes: true as const,
-            failure: {
-              ...failure.failure,
-              usageLimit: { ...failure.failure.usageLimit, resetsAt: resumesAt }
-            }
-          }
-        : {})
+      ...state
     })
     end.leave.settle('end')
     return 'told'
