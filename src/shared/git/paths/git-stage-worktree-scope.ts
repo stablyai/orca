@@ -36,7 +36,7 @@ export function isPartialStageFailure(error: unknown): boolean {
 
 type GitStageRunner = (args: string[], stdin?: string) => Promise<{ stdout: string }>
 
-export type StageGitWorktreeScopeOptions = {
+type StageGitWorktreeScopeOptions = {
   /** Untracked paths `all` must skip: verified Orca shared symlinks that Git does not ignore. */
   excludedUntrackedPaths?: readonly string[]
 }

@@ -9,6 +9,7 @@ import {
   createLocalOrcadHostTransport,
   getRemoteHostPlatform
 } from '../../../../main/managed-server/orcad-serve-update-runtime'
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcadBunFailure } from '../../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
 import { redactingSpawn, shouldRedactSupervisedStdout } from '../startup/serve-pairing-redaction'
 import { serveSignalExitError } from '../startup/serve-signal-exit-diagnostic'
@@ -19,7 +20,8 @@ import type { RunningOrcadCandidate } from './serve-orcad-cutover-result'
 import { stopServeChildAndWait } from './serve-orcad-candidate-launch'
 import { trackSupervisedBunFailures } from './serve-orcad-bun-failures'
 import { bunServerFailure, watchBunServerAnswers } from './serve-orcad-bun-watch'
-import type { ServeChildExit } from './serve-orcad-pending-intent'
+import { requestOrcadGoBack } from './serve-orcad-go-back'
+import { writeOrcadUpdateFailureNotice, type ServeChildExit } from './serve-orcad-pending-intent'
 import { reexecSupervisorIntoSlot } from './serve-orcad-slot-reexec'
 import type {
   ResolvedActiveOrcadSlot,
@@ -42,6 +44,8 @@ export type SupervisedOrcadOutcome =
 export type SupervisedOrcadUpdate = {
   /** Runs one server generation to its exit and settles the cutover it asked for, if any. */
   runGeneration: (appImageRelaunchTarget: string | null) => Promise<number>
+  /** Returns to the build a recent update replaced; true once that build serves this profile's current state. */
+  goBack: (failure: string) => Promise<boolean>
   /** What the last generation's exit means; read once per run. */
   takeOutcome: () => SupervisedOrcadOutcome
   /** Stops and waits for a committed server no generation has taken over yet, so a stop leaves none behind. */
@@ -243,8 +247,52 @@ export function createSupervisedOrcadUpdate(
     return currentOutcome() === 'failed' ? 1 : code
   }
 
+  const goBack = async (failure: string): Promise<boolean> => {
+    try {
+      const target = await requestOrcadGoBack({ appRoot, userDataPath, conn, host, log })
+      if (target.kind === 'not-an-update' || stopped()) {
+        return false
+      }
+      if (target.kind === 'refused') {
+        log(`[serve] Could not go back to the previous Orca: ${target.reason}`)
+        return false
+      }
+      const { intent } = target
+      const failed = intent.fromVersion
+      log(`[serve] Orca ${failed} keeps failing; going back to ${intent.candidateAppVersion}.`)
+      // Before the switch: the server it starts reads this once, as it starts.
+      await writeOrcadUpdateFailureNotice(
+        userDataPath,
+        failed,
+        `Orca ${failed} kept stopping on this server, so it went back to ${intent.candidateAppVersion}. Last failure: ${failure}`
+      )
+      const result = await (options.cutover ?? executeSupervisedOrcadCutover)({
+        ...options,
+        exit: { pid: null, code: null, signal: null },
+        request: intent,
+        log
+      })
+      if (result.kind !== 'activated') {
+        const why = 'reason' in result ? result.reason : 'it did not start either.'
+        log(`[serve] Could not go back to ${intent.candidateAppVersion}: ${why}`)
+        await writeOrcadUpdateFailureNotice(
+          userDataPath,
+          failed,
+          `Orca ${failed} kept stopping on this server. Last failure: ${failure}`
+        )
+        return false
+      }
+      adopt = result.running
+      return true
+    } catch (error) {
+      log(`[serve] Could not go back to the previous Orca: ${errorMessage(error)}`)
+      return false
+    }
+  }
+
   return {
     runGeneration,
+    goBack,
     takeOutcome: () => {
       const taken = outcome
       outcome = 'none'

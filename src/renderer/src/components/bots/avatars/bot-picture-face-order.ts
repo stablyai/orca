@@ -1,6 +1,6 @@
 // The carousel's faces in order: the mascots with the custom picture after the mascot it was
 // chosen from.
-import { PICKABLE_BOT_MASCOT_IDS, type BotMascotId } from '../../../../../shared/bot-avatar'
+import { PICKABLE_BOT_MASCOT_IDS, type BotMascotId } from '#shared/bot-avatar'
 
 export type PictureFaceKey = 'custom' | BotMascotId
 

@@ -22,6 +22,19 @@ export type HistoryRecoveryContext = {
   identityChanged: boolean
 }
 
+export type FullSaveOptions = {
+  teardown: boolean
+  /** From the save every few seconds, not from a screen read, Sleep or quit. */
+  periodic?: boolean
+  tryOnce?: boolean
+  forceLiveSnapshot?: boolean
+  requireContinuityProof?: boolean
+  keepLogUnlessDurable?: boolean
+  holdsDeepSlot?: boolean
+  /** After this time the newest rows are saved without the older ones they would be joined to. */
+  joinsUntil?: number
+}
+
 export type SnapshotCheckpointResult = {
   checkpoint: HistoryCheckpointResult
   snapshot: NonNullable<TakePendingOutputResult['snapshot']> | null

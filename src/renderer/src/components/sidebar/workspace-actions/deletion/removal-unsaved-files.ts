@@ -7,7 +7,7 @@ import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purg
 import { collectRemovalUnsavedFiles } from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
 import { listUnsavedFileNames } from '@/lib/editor/unsaved-files/unsaved-file-name-list'
 import { listOtherWindowUnsavedFiles, type RemovalUnsavedFile } from './other-window-unsaved-files'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getKnownRepoWorktreeIds } from '@/store/repos/repo-worktree-ids'
 
 export function discardedUnsavedFilesLabel(count: number, t: Translate = translate): string {

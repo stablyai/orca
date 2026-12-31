@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 import {
   prCount,
   prFlag,
@@ -15,7 +15,7 @@ export function signedImageUrls(name: string) {
 }
 
 // Comments need id/body; reactions require only count because GitHub and GitLab disagree on content vocabulary.
-export const detailCommentSchema = z.looseObject({
+const detailCommentSchema = z.looseObject({
   id: z.union([z.string(), z.number().finite()]),
   author: prText('author'),
   authorAvatarUrl: prText('authorAvatarUrl'),
