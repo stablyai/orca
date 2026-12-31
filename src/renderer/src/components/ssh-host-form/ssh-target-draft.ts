@@ -17,6 +17,7 @@ export type EditingTarget = {
   systemSshConnectionReuse: boolean
   systemSshProxyConnectionReuse: boolean
   allowRemoteCliControl: boolean
+  relayToPairedClients: boolean
   reconnectOnLaunch: boolean
 }
 
@@ -33,6 +34,7 @@ export const EMPTY_FORM: EditingTarget = {
   systemSshConnectionReuse: true,
   systemSshProxyConnectionReuse: false,
   allowRemoteCliControl: true,
+  relayToPairedClients: false,
   reconnectOnLaunch: true
 }
 
@@ -52,6 +54,7 @@ export function getEditingTargetForSshTarget(target: SshTarget): EditingTarget {
     systemSshConnectionReuse: target.systemSshConnectionReuse !== false,
     systemSshProxyConnectionReuse: target.systemSshProxyConnectionReuse === true,
     allowRemoteCliControl: isRemoteCliControlAllowed(target),
+    relayToPairedClients: target.relayToPairedClients === true,
     reconnectOnLaunch: target.reconnectOnLaunch !== false
   }
 }
@@ -184,6 +187,7 @@ export function hasAdvancedConnectionValues(form: EditingTarget): boolean {
     form.jumpHost.trim().length > 0 ||
     !form.systemSshConnectionReuse ||
     !form.allowRemoteCliControl ||
+    form.relayToPairedClients ||
     !form.reconnectOnLaunch
   )
 }
@@ -192,6 +196,7 @@ export function isSshTargetFormDirty(current: EditingTarget, baseline: EditingTa
   return (
     current.label !== baseline.label ||
     current.allowRemoteCliControl !== baseline.allowRemoteCliControl ||
+    current.relayToPairedClients !== baseline.relayToPairedClients ||
     current.reconnectOnLaunch !== baseline.reconnectOnLaunch ||
     isSshTargetConnectionDirty(current, baseline)
   )

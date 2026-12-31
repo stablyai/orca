@@ -70,7 +70,10 @@ export async function startRelayTopology(
       sshTargetLabels: new Map(),
       sshConnectionStates: new Map()
     }),
-    isOwnWslHost: async (environmentId) => (await options.ownsHost?.(), environmentId === 'env-1'),
+    relaysClientsTo: async (environmentId) => (
+      await options.ownsHost?.(),
+      environmentId === 'env-1'
+    ),
     resolve: async (environmentId) =>
       environmentId === 'env-1' ? { environmentId, fence: pairing.endpoint, pairing } : null,
     call: (_host, method, params) =>

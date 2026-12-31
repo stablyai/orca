@@ -38,7 +38,15 @@ installAppKeyboardRouter()
 ignoreAnimationIterationEvents()
 const stopWebPresenceReporter = startWebPresenceReporter()
 import.meta.hot?.dispose(stopWebPresenceReporter)
-const App = lazy(() => import('../App'))
+const App = lazy(async () => {
+  const [app, { installRelayedWslHostStatuses }] = await Promise.all([
+    import('../App'),
+    import('../runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-status-install')
+  ])
+  const dispose = installRelayedWslHostStatuses()
+  import.meta.hot?.dispose(dispose)
+  return app
+})
 
 type WebRootProps = {
   /** Revision of the saved pairing whose sign-in key was gone at page load; a newer pairing is usable. */

@@ -1,6 +1,7 @@
 import {
   DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY,
-  DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY
+  DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY,
+  DELEGATED_RUNTIME_DEVICES_SSH_RUNTIME_CAPABILITY
 } from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
 import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -77,6 +78,9 @@ export function describeRelayHostListing(
         ...(identity.unavailableOnDesktop ? { unavailableOnDesktop: true as const } : {}),
         ...(publishesRowChanges(answer) ? { rowChanges: true as const } : {}),
         ...(getManagedOrcadSshTargetId(identity) ? { managedOverSsh: true as const } : {}),
+        ...(identity.sharedSshTargetId
+          ? { ssh: sharedSshHostOf(identity.sharedSshTargetId, answer) }
+          : {}),
         ...(identity.wslDistro
           ? { wsl: relayedWslHostOf(identity.wslDistro, answer, identity.idleOnDesktop) }
           : {})
@@ -101,6 +105,16 @@ function relayedWslHostOf(
   }
 }
 
+function sharedSshHostOf(
+  targetId: string,
+  answer: RuntimeStatus | null
+): NonNullable<MobileRelayHost['ssh']> {
+  const outdated =
+    answer !== null &&
+    !(answer.capabilities ?? []).includes(DELEGATED_RUNTIME_DEVICES_SSH_RUNTIME_CAPABILITY)
+  return { targetId, ...(outdated ? { clientsNeedUpdate: true as const } : {}) }
+}
+
 export function relayHostFence(identity: DescribedRelayHost['identity']): string {
   return `${identity.pairingRevision}\0${identity.runtimeId}`
 }
@@ -118,6 +132,7 @@ export function toMobileRelayHost({
   rowChanges,
   managedOverSsh,
   vmState,
+  ssh,
   wsl
 }: DescribedRelayHost): MobileRelayHost {
   return {
@@ -133,6 +148,7 @@ export function toMobileRelayHost({
     sleepAwareEmptyChats: true,
     ...(managedOverSsh ? { managedOverSsh } : {}),
     ...(vmState ? { vmState } : {}),
+    ...(ssh ? { ssh } : {}),
     ...(wsl ? { wsl } : {})
   }
 }

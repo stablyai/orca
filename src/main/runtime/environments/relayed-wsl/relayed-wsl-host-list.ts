@@ -2,11 +2,15 @@
 import {
   getPreferredPairedRuntimeConnection,
   isEphemeralVmRuntimeEnvironment,
-  isWslHostRuntimeEnvironment
+  isWslHostRuntimeEnvironment,
+  type KnownRuntimeEnvironment
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { MOBILE_RELAY_HOSTS_LIST_METHOD } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import type { RelayedWslHostMachine } from '#shared/remote-runtime/relay/relayed-wsl-host-view'
+import type {
+  RelayedWslHostMachine,
+  RelayedWslHostView
+} from '#shared/remote-runtime/relay/relayed-wsl-host-view'
 import { relayedWslHostsFrom } from '#shared/remote-runtime/relay/relayed-wsl-host-rows'
 import {
   beginRelayedWslHostListRead,
@@ -14,6 +18,7 @@ import {
   relistRelayedWslHostsOnNextReady
 } from './relayed-wsl-host-connection'
 import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
+import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
 import { relayedWslHostRefusal, relayedWslMachineOffline } from './relayed-wsl-host-calls'
 import {
   forgetRelayedWslHostIdleMarksExcept,
@@ -44,14 +49,18 @@ export async function listRelayedWslHosts(
           ? [Promise.resolve({ pairedEnvironmentId, hosts: null })]
           : []
       }
-      // Only Windows runs WSL. Asking another platform would keep a second socket open to it.
-      const platform =
-        getRuntimeEnvironmentStatusSnapshot(pairedEnvironmentId)?.status?.hostPlatform
-      if (platform && platform !== 'win32') {
-        return [Promise.resolve({ pairedEnvironmentId, hosts: [] })]
-      }
       return [
         (async (): Promise<RelayedWslHostMachine> => {
+          // Only Windows runs WSL. Another platform may share SSH hosts: asked on the connection it
+          // already has, since the read below keeps a second socket open to it.
+          const platform =
+            getRuntimeEnvironmentStatusSnapshot(pairedEnvironmentId)?.status?.hostPlatform
+          if (platform && platform !== 'win32') {
+            const shared = await sharedSshHosts(userDataPath, environment)
+            if (!shared?.length) {
+              return { pairedEnvironmentId, hosts: shared }
+            }
+          }
           const endRead = beginRelayedWslHostListRead(pairedEnvironmentId)
           try {
             const response = await relayedWslHostConnection(
@@ -74,4 +83,19 @@ export async function listRelayedWslHosts(
       ]
     })
   )
+}
+
+/** Null when the machine did not answer. */
+async function sharedSshHosts(
+  userDataPath: string,
+  machine: KnownRuntimeEnvironment
+): Promise<RelayedWslHostView[] | null> {
+  const response = await callRuntimeEnvironment(
+    userDataPath,
+    machine.id,
+    MOBILE_RELAY_HOSTS_LIST_METHOD,
+    undefined,
+    LIST_TIMEOUT_MS
+  ).catch(() => null)
+  return response?.ok ? relayedWslHostsFrom(machine, response.result) : null
 }

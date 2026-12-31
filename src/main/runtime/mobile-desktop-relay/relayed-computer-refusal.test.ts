@@ -55,7 +55,7 @@ function openRevoked(): Promise<unknown> {
 function openHostNotItsOwn(): Promise<unknown> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refusal reads only these members.
   const hosts = {
-    isOwnWslHost: async () => false,
+    relaysClientsTo: async () => false,
     onStatusChanged: () => () => {},
     onCatalogChanged: () => () => {}
   } as unknown as MobileDesktopRelayHosts

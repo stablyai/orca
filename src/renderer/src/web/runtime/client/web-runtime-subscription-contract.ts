@@ -15,10 +15,20 @@ export type WebRuntimeSubscriptionCallbacks = {
   onTransportReplayed?: () => void
 }
 
+/** Envelope fields for a request the paired server relays to one of its hosts. */
+export type WebRuntimeRequestRoute = {
+  executionHost?: `runtime:${string}`
+  /** A poll: it never wakes a host the server stopped idle. */
+  idlePassive?: true
+  personAsked?: true
+  binaryChannel?: number
+}
+
 export type WebRuntimeTransportSubscription = {
   id: string
   method: string
   params: unknown
+  route?: WebRuntimeRequestRoute
   callbacks: WebRuntimeSubscriptionCallbacks
   needsReplay: boolean
   awaitingFirstResponse: boolean
@@ -30,6 +40,7 @@ export type WebRuntimeSubscribeOptions = {
   signal?: AbortSignal
   timeoutMs?: number
   assertCurrent?: () => void
+  route?: WebRuntimeRequestRoute
   buildUnsubscribe?: (
     params: unknown,
     subscriptionId: string

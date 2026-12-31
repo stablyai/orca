@@ -8,7 +8,6 @@ import {
   isEphemeralVmRuntimeEnvironment,
   isWslHostRuntimeEnvironment
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
-import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   markRelayedWslMachineUnverified,
   noteRelayedWslMachineContactRegained,
@@ -17,17 +16,12 @@ import {
 } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 
 export function canRelayWslHosts(
-  state: Pick<AppState, 'runtimeEnvironments' | 'runtimeStatusByEnvironmentId'>,
-  id: string,
-  entry = state.runtimeStatusByEnvironmentId.get(id)
+  state: Pick<AppState, 'runtimeEnvironments'>,
+  id: string
 ): boolean {
   const machine = runtimeEnvironmentById(state.runtimeEnvironments, id)
-  const platform = lastVerifiedRuntimeStatus(entry)?.hostPlatform
   return (
-    !!machine &&
-    (!platform || platform === 'win32') &&
-    !isWslHostRuntimeEnvironment(machine) &&
-    !isEphemeralVmRuntimeEnvironment(machine)
+    !!machine && !isWslHostRuntimeEnvironment(machine) && !isEphemeralVmRuntimeEnvironment(machine)
   )
 }
 

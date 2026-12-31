@@ -18,7 +18,7 @@ import { connectPhone, TARGET } from './mobile-desktop-relay-phone.test-fixture'
 import { startRelayTopology } from './relayed-lanes-topology.test-fixture'
 
 // The host is this desktop's own WSL orcad, so it mints the client's runtime child.
-vi.mock('../rpc/server/pairing/wsl-orcad-runtime-children', () => ({
+vi.mock('../rpc/server/pairing/orcad-runtime-children', () => ({
   hostsRuntimeChildren: () => true
 }))
 

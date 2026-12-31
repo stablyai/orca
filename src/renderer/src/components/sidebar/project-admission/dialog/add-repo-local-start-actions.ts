@@ -11,6 +11,8 @@ type AddRepoLocalStartActionHandlers = {
   browseHostKind?: 'local' | 'runtime'
   /** A paired server is selected, whose own SSH hosts the dialog explains instead of offering. */
   offersServerSshHosts?: boolean
+  /** This client reaches those hosts through the server, so their projects can be added here. */
+  reachesServerSshHosts?: boolean
 }
 
 type AddRepoLocalStartAction = {
@@ -29,7 +31,8 @@ export function getAddRepoLocalStartActions(
     onOpenRemoteStep,
     onOpenCreateStep,
     browseHostKind = 'local',
-    offersServerSshHosts = false
+    offersServerSshHosts = false,
+    reachesServerSshHosts = false
   }: AddRepoLocalStartActionHandlers,
   t: Translate = translate
 ): {
@@ -53,7 +56,7 @@ export function getAddRepoLocalStartActions(
     onClick: onBrowse
   }
 
-  // Server-owned SSH projects need their own managed servers; explain that route instead of enabling unsupported adds.
+  // A server's SSH projects live on that host's own server; where this client can't reach one, explain the route.
   const remote = offersServerSshHosts
     ? {
         kind: 'remote' as const,
@@ -62,11 +65,16 @@ export function getAddRepoLocalStartActions(
           'auto.components.sidebar.add.repo.local.start.actions.serverSshTitle',
           "Project on this server's SSH host"
         ),
-        description: t(
-          'auto.components.sidebar.add.repo.local.start.actions.serverSshManagedServerGuidance',
-          "Not available through another server. Connect to that host's managed Orca server directly, or open a folder on this server."
-        ),
-        disabled: true,
+        description: reachesServerSshHosts
+          ? t(
+              'projects.add.serverSshHost.description',
+              'Git repository or folder on a host this server connects to'
+            )
+          : t(
+              'auto.components.sidebar.add.repo.local.start.actions.serverSshManagedServerGuidance',
+              "Not available through another server. Connect to that host's managed Orca server directly, or open a folder on this server."
+            ),
+        ...(reachesServerSshHosts ? {} : { disabled: true }),
         onClick: onOpenRemoteStep
       }
     : null

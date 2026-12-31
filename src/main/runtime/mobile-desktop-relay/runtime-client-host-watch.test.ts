@@ -15,7 +15,7 @@ function rig() {
   let catalogChanged: () => void = () => {}
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these members.
   const hosts = {
-    isOwnWslHost: async (environmentId: string) => {
+    relaysClientsTo: async (environmentId: string) => {
       if (list.unreadable) {
         throw new Error('EBUSY')
       }

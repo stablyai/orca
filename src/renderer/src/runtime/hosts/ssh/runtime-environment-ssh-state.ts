@@ -283,7 +283,8 @@ export async function connectRuntimeEnvironmentSshTarget(
     environmentTarget(environmentId),
     'ssh.connect',
     { targetId },
-    { timeoutMs: 60_000 }
+    // A first connect also installs the host's Orca server, about a minute on a fast network.
+    { timeoutMs: 180_000 }
   )
   const admittedState = state ? admitSshConnectionState(state, targetId) : null
   if (admittedState) {

@@ -1,3 +1,5 @@
+import { RuntimeConnectionChangedBeforeSendError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from '../../runtime/client/web-runtime-request-registry'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { enqueueRuntimeSubscription } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-subscription-queue'
 import { isTimedPRRead } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
@@ -7,7 +9,15 @@ import {
   pinnedWebSubscriptionOptions
 } from '../../runtime/client/web-runtime-calls'
 import {
-  resolveEnvironment,
+  RELAYED_STREAM_BINARY_CHANNEL,
+  relayedHostRuntimeMatches,
+  relayedRequestRefusal,
+  relayedRequestRoute,
+  relayedStreamBinaryFrame,
+  relayedStreamCallbacks,
+  resolveWebRuntimeRoute
+} from '../../runtime/client/web-relayed-hosts'
+import {
   getClientForEnvironment,
   manuallyDisconnectedEnvironmentIds,
   manuallyDisconnectedResponse,
@@ -30,7 +40,8 @@ export function createWebRuntimeEnvironmentSubscriber(
     },
     callbacks
   ) => {
-    const environment = resolveEnvironment(selector)
+    const route = resolveWebRuntimeRoute(selector)
+    const { environment, relayed } = route
     assertEnvironmentPairing(selector, expectedEnvironmentPairingRevision)
     const client = getClientForEnvironment(environment)
     const controller = new AbortController()
@@ -44,7 +55,7 @@ export function createWebRuntimeEnvironmentSubscriber(
     try {
       subscription = await enqueueRuntimeSubscription(
         runtimeCallQueuePool,
-        environment.id,
+        relayed ? selector : environment.id,
         method,
         params,
         (complete) => {
@@ -52,11 +63,22 @@ export function createWebRuntimeEnvironmentSubscriber(
           if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
             throw new Error('runtime_manually_disconnected')
           }
+          const refusal = relayedRequestRefusal(route, method)
+          if (refusal) {
+            throw new Error(refusal.error.message)
+          }
+          if (
+            relayed &&
+            expectedEnvironmentRuntimeId !== undefined &&
+            !relayedHostRuntimeMatches(relayed, expectedEnvironmentRuntimeId)
+          ) {
+            throw new RuntimeConnectionChangedBeforeSendError(RUNTIME_CONNECTION_CHANGED_MESSAGE)
+          }
           return client.subscribe(
             method,
             params,
             {
-              ...callbacks,
+              ...(relayed ? relayedStreamCallbacks(callbacks) : callbacks),
               onError: (error) => {
                 complete()
                 callbacks.onError?.(error)
@@ -81,18 +103,29 @@ export function createWebRuntimeEnvironmentSubscriber(
                 const result = manuallyDisconnectedEnvironmentIds.has(environment.id)
                   ? manuallyDisconnectedResponse(environment)
                   : response
-                updateEnvironmentFromResponse(environment, result)
+                if (!relayed) {
+                  updateEnvironmentFromResponse(environment, result)
+                }
                 callbacks.onResponse(result)
               }
             },
             {
               timeoutMs,
               signal: controller.signal,
-              ...pinnedWebSubscriptionOptions(
-                selector,
-                expectedEnvironmentPairingRevision,
-                expectedEnvironmentRuntimeId
-              )
+              ...(relayed
+                ? {
+                    route: {
+                      ...relayedRequestRoute(relayed),
+                      ...(callbacks.onBinary
+                        ? { binaryChannel: RELAYED_STREAM_BINARY_CHANNEL }
+                        : {})
+                    }
+                  }
+                : pinnedWebSubscriptionOptions(
+                    selector,
+                    expectedEnvironmentPairingRevision,
+                    expectedEnvironmentRuntimeId
+                  ))
             }
           )
         },
@@ -108,8 +141,17 @@ export function createWebRuntimeEnvironmentSubscriber(
       subscription.unsubscribe()
       throw new Error('runtime_manually_disconnected')
     }
+    const { sendBinary } = subscription
+    const handle =
+      relayed && callbacks.onBinary
+        ? {
+            ...subscription,
+            sendBinary: (bytes: Uint8Array<ArrayBufferLike>) =>
+              sendBinary(relayedStreamBinaryFrame(bytes))
+          }
+        : subscription
     return isTimedPRRead(method, params)
-      ? { ...subscription, unsubscribe: () => controller.abort() }
-      : subscription
+      ? { ...handle, unsubscribe: () => controller.abort() }
+      : handle
   }
 }

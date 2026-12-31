@@ -32,7 +32,11 @@ export class WebRuntimeSubscriptionRegistry {
 
   handleInterrupted(): void {
     for (const [id, subscription] of Array.from(this.subscriptions)) {
-      if (!REPLAYABLE_SUBSCRIPTION_METHODS.has(subscription.method)) {
+      // Why not replay a relayed one: the server on the next socket may not relay, and would run it itself.
+      if (
+        !REPLAYABLE_SUBSCRIPTION_METHODS.has(subscription.method) ||
+        subscription.route?.executionHost
+      ) {
         this.subscriptions.delete(id)
         subscription.callbacks.onClose?.()
         continue

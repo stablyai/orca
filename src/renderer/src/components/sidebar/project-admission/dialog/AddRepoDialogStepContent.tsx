@@ -1,3 +1,4 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import { CloneStep } from './AddRepoCloneStep'
 import { RemoteStep } from './AddRepoRemoteStep'
@@ -173,6 +174,7 @@ export function AddRepoDialogStepContent({
         actionsDisabled={actionsDisabled}
         browseHostKind={browseHostKind}
         offersServerSshHosts={serverSsh !== null}
+        reachesServerSshHosts={isWebClientLocation()}
         onBrowse={onBrowse}
         onOpenCloneStep={onOpenCloneStep}
         onOpenRemoteStep={onOpenRemoteStep}

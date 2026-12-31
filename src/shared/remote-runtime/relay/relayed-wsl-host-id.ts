@@ -1,16 +1,21 @@
-/** A paired machine's own WSL host, as this client reaches it: through that machine, never directly.
+/** A paired machine's own WSL host, or an SSH host it shares, as this client reaches it: through
+ *  that machine, never directly.
  *  Its id names both, so it never collides with a server this client paired with itself. */
 export type RelayedWslHostTarget = {
   /** The paired machine's environment id on this client. */
   pairedEnvironmentId: string
-  /** The WSL host's environment id on the paired machine. */
+  /** The host's environment id on the paired machine. */
   hostEnvironmentId: string
+  /** Set for a shared SSH host; absent for a WSL host. */
+  kind?: 'ssh'
 }
 
-const PREFIX = 'relayed-wsl:'
+const WSL_PREFIX = 'relayed-wsl:'
+const SSH_PREFIX = 'relayed-ssh:'
 
 export function toRelayedWslHostEnvironmentId(target: RelayedWslHostTarget): string {
-  return `${PREFIX}${encodeURIComponent(target.pairedEnvironmentId)}:${encodeURIComponent(
+  const prefix = target.kind === 'ssh' ? SSH_PREFIX : WSL_PREFIX
+  return `${prefix}${encodeURIComponent(target.pairedEnvironmentId)}:${encodeURIComponent(
     target.hostEnvironmentId
   )}`
 }
@@ -19,10 +24,11 @@ export function toRelayedWslHostEnvironmentId(target: RelayedWslHostTarget): str
 export function parseRelayedWslHostEnvironmentId(
   environmentId: string | null | undefined
 ): RelayedWslHostTarget | null {
-  if (!environmentId?.startsWith(PREFIX)) {
+  const ssh = environmentId?.startsWith(SSH_PREFIX) === true
+  if (!environmentId || (!ssh && !environmentId.startsWith(WSL_PREFIX))) {
     return null
   }
-  const parts = environmentId.slice(PREFIX.length).split(':')
+  const parts = environmentId.slice((ssh ? SSH_PREFIX : WSL_PREFIX).length).split(':')
   if (parts.length !== 2 || !parts[0] || !parts[1]) {
     return null
   }
@@ -30,7 +36,7 @@ export function parseRelayedWslHostEnvironmentId(
     const pairedEnvironmentId = decodeURIComponent(parts[0])
     const hostEnvironmentId = decodeURIComponent(parts[1])
     return pairedEnvironmentId && hostEnvironmentId
-      ? { pairedEnvironmentId, hostEnvironmentId }
+      ? { pairedEnvironmentId, hostEnvironmentId, ...(ssh ? { kind: 'ssh' as const } : {}) }
       : null
   } catch {
     return null
@@ -47,9 +53,10 @@ export function relayedWslExecutionHost(target: RelayedWslHostTarget): `runtime:
   return `runtime:${encodeURIComponent(target.hostEnvironmentId)}`
 }
 
-/** A relayed WSL host's OS before its own status arrives: Linux, as only WSL rows mint its id. */
+/** A relayed WSL host's OS before its own status arrives: Linux. An SSH host's isn't known yet. */
 export function relayedWslHostPlatform(environmentId: string): 'linux' | null {
-  return parseRelayedWslHostEnvironmentId(environmentId) ? 'linux' : null
+  const target = parseRelayedWslHostEnvironmentId(environmentId)
+  return target && target.kind !== 'ssh' ? 'linux' : null
 }
 
 /** Whether this id names a WSL host relayed through one of these machines. */

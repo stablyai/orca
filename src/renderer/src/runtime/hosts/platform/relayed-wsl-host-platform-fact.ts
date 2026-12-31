@@ -57,6 +57,14 @@ export function relayedWslHostUnavailable(
     )
     return withheld(reason, 'reconnectServer', pending)
   }
+  if (view?.sshTargetId && view.needsUpdate) {
+    const reason = translate(
+      'hosts.relayedSsh.needsUpdate',
+      'Orca on {{host}} is too old to open from here. Reconnect the host on {{machine}} to update it.',
+      { machine, host: view.label }
+    )
+    return withheld(reason, 'updateServer')
+  }
   if (view?.needsUpdate) {
     const reason = translate(
       'auto.lib.executionHostFacts.relayedWslHostNeedsUpdate',
@@ -80,6 +88,14 @@ export function relayedWslHostUnavailable(
       ...withheld(relayedWslHostAsleepMessage(view), 'wakeHost'),
       wakeEnvironmentId: environmentId
     }
+  }
+  if (view?.sshTargetId && view.relay !== 'ready') {
+    const reason = translate(
+      'hosts.relayedSsh.unreachable',
+      '{{machine}} can’t reach {{host}} right now. Connect it in SSH settings on {{machine}}, then try again.',
+      { machine, host: view.label }
+    )
+    return withheld(reason, 'reconnectServer')
   }
   if (view && view.relay !== 'ready') {
     const reason = translate(
@@ -109,12 +125,18 @@ export function relayedWslHostPlatformFact(
   status: RuntimeStatus | null,
   statuses: RuntimeStatuses
 ): ExecutionHostPlatformFact | null {
-  if (!parseRelayedWslHostEnvironmentId(environmentId)) {
+  const target = parseRelayedWslHostEnvironmentId(environmentId)
+  if (!target) {
     return null
   }
-  // Why: before its relayed status arrives, its id alone says it is a Linux distro.
+  const unavailable = relayedWslHostUnavailable(environmentId, statuses)
+  // An SSH host's OS and shell are its own to report, as any server's are.
+  if (!unavailable && target.kind === 'ssh') {
+    return null
+  }
+  // Why: before its relayed status arrives, a WSL host's id alone says it is a Linux distro.
   return (
-    relayedWslHostUnavailable(environmentId, statuses) ?? {
+    unavailable ?? {
       kind: 'known',
       platform: status?.hostPlatform ?? 'linux',
       hostKind: 'runtime'

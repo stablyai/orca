@@ -3,6 +3,7 @@ import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-
 import { isOrchestrationMutation } from '#shared/orchestration/orchestration-rpc-contract'
 import { ORCHESTRATION_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { createWebRuntimeTransportError } from './web-runtime-client-error'
+import type { WebRuntimeRequestRoute } from './web-runtime-subscription-contract'
 import type { WebRuntimePendingRequest } from './web-runtime-connection-frame-router'
 
 const REQUEST_TIMEOUT_MS = 30_000
@@ -63,6 +64,7 @@ export class WebRuntimeRequestRegistry {
       expectedConnectionEpoch?: number
       beforeSend?: () => void
       onDispatched?: () => void
+      route?: WebRuntimeRequestRoute
     }
   ): Promise<RuntimeRpcResponse<unknown>> {
     const signal = callOptions?.signal
@@ -122,6 +124,7 @@ export class WebRuntimeRequestRegistry {
           deviceToken: this.options.deviceToken,
           method,
           params,
+          ...callOptions?.route,
           ...orchestrationEnvelope
         })
       ) {

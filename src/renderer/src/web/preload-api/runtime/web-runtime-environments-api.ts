@@ -20,6 +20,8 @@ import {
   saveStoredWebRuntimeEnvironment
 } from '../../pairing/web-runtime-environment'
 import { translate } from '@/i18n/i18n'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { listWebRelayedHosts } from '../../runtime/client/web-relayed-hosts'
 import { translateHostAccessLinkError } from '@/lib/remote-pairing/remote-pairing-copy'
 import {
   callEnvironmentEnvelope,
@@ -205,7 +207,21 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
       }
       return { disconnected: redactStoredWebRuntimeEnvironment(environment) }
     },
+    listRelayedWslHosts: listWebRelayedHosts,
     connect: ({ selector, timeoutMs }) => {
+      // A host the server relays to has no socket here to reopen: its status read is the attempt.
+      if (parseRelayedWslHostEnvironmentId(selector)) {
+        return callEnvironmentEnvelope<Extract<RpcResultByMethod['status.get'], RuntimeStatus>>(
+          selector,
+          'status.get',
+          undefined,
+          timeoutMs,
+          undefined,
+          undefined,
+          undefined,
+          { personAsked: true }
+        )
+      }
       const environment = resolveEnvironment(selector)
       manuallyDisconnectedEnvironmentIds.delete(environment.id)
       closeActiveRuntimeClients()

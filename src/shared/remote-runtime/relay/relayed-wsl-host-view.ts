@@ -1,6 +1,7 @@
 import type { MobileRelayHostRelay } from './mobile-relay-hosts-contract'
 
-/** A paired machine's own WSL host as this client lists it (relayed-wsl-host-id.ts). */
+/** A paired machine's own WSL host, or an SSH host it shares, as this client lists it
+ *  (relayed-wsl-host-id.ts). */
 export type RelayedWslHostView = {
   /** Its environment id on this client: relayed through `pairedEnvironmentId`. */
   environmentId: string
@@ -8,7 +9,13 @@ export type RelayedWslHostView = {
   pairedName: string
   /** The label the paired machine gives it. */
   label: string
+  /** Its distro; an SSH host's label. */
   distro: string
+  /** For an SSH host the paired machine shares: its SSH target there. Absent for a WSL host. */
+  sshTargetId?: string
+  /** This client also lists the paired machine's SSH targets as its own rows, as a browser does,
+   *  so that target's row and this one are the same machine. */
+  sshTargetListedHere?: true
   /** Whether the paired machine can relay to it now. */
   relay: MobileRelayHostRelay
   /** Stopped on the paired machine: only that machine starts it, never this client. */

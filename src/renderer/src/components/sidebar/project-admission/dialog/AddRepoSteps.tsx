@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { addRuntimeSshRepo } from '@/runtime/hosts/ssh/runtime-ssh-target-management'
+import { addServerSshProject } from '@/runtime/hosts/ssh/server-ssh-project-add'
 import { connectRuntimeEnvironmentSshTarget } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
 import {
   loadServerSshTargets,
@@ -75,9 +75,10 @@ export function useRemoteRepo(
           setSelectedTargetId(preferred.id)
           return
         }
-        if (connected) {
-          setSelectedTargetId(connected.id)
-        }
+        // A reload after sharing or adding a host must not move the path entered for another one.
+        setSelectedTargetId((current) =>
+          current && withState.some((t) => t.id === current) ? current : (connected?.id ?? current)
+        )
       } catch (error) {
         if (gen !== remoteGenRef.current) {
           return
@@ -134,15 +135,15 @@ export function useRemoteRepo(
     await runWithFinally(
       async () => {
         try {
-          const addedRepo = await addRuntimeSshRepo(serverEnvironmentId, {
+          const added = await addServerSshProject(serverEnvironmentId, {
             connectionId: selectedTargetId,
             remotePath: trimmedRemotePath
           })
-          const { alreadyPresent, repo } = upsertAddedRepoWithProjectHostSetup(addedRepo, {
-            runtimeEnvironmentId: serverEnvironmentId
+          const { alreadyPresent, repo } = upsertAddedRepoWithProjectHostSetup(added.repo, {
+            runtimeEnvironmentId: added.runtimeEnvironmentId
           })
 
-          const ownerOptions = worktreeRefreshOptions(serverEnvironmentId)
+          const ownerOptions = worktreeRefreshOptions(added.runtimeEnvironmentId)
           if (alreadyPresent) {
             appStoreActions.clearOrcaHookTrustForRepo(repo.id, ownerOptions.executionHostId, {
               silent: true

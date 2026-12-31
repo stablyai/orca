@@ -64,6 +64,14 @@ export function addRuntimeSshTarget(
   return callSshTargetManagement(environmentId, 'ssh.addTarget', { target })
 }
 
+/** Shares one of the server's SSH hosts with every desktop and browser paired to it. */
+export async function shareRuntimeSshTarget(
+  environmentId: string,
+  targetId: string
+): Promise<void> {
+  await callSshTargetManagement(environmentId, 'ssh.setTargetSharing', { targetId, shared: true })
+}
+
 export type RuntimeSshDirectoryListing = RpcResultByMethod['ssh.browseDir']
 
 export function browseRuntimeSshDirectory(
