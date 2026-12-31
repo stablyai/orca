@@ -36,6 +36,7 @@ import {
 } from '../nav-bar/sheet-page-scroll'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { KeyedBottomDrawer } from './keyed-bottom-drawer'
+import { NavRailTab } from '../../layout/nav-rail-scope'
 import { InsideBottomDrawerContext } from './bottom-drawer-modal-host-scope'
 import type { MountedBottomDrawerProps } from './mounted-bottom-drawer'
 
@@ -253,7 +254,7 @@ export function OptionPager(props: {
           pointerEvents={pageOpen ? 'none' : 'auto'}
           aria-hidden={pageOpen}
         >
-          {props.main}
+          <NavRailTab shown={!pageOpen}>{props.main}</NavRailTab>
           {pageOpen && <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />}
         </Animated.View>
         {pageOpen && (

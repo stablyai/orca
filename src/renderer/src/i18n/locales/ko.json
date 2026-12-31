@@ -4372,6 +4372,7 @@
         "resolvedThreadBy": "{{author}} 님의 해결된 스레드",
         "resolvedCommentBy": "{{author}} 님의 해결된 댓글",
         "unableToIdentifyItem": "이 GitHub 항목을 식별할 수 없습니다. 작업에서 다시 여세요.",
+        "stillCannotRefresh": "여전히 GitHub에서 새로고침할 수 없습니다. 마지막으로 알려진 상태를 표시합니다.",
         "unableToLoadDetails": "이 GitHub 항목의 세부 정보를 불러올 수 없습니다."
       },
       "GitLabItemDialog": {

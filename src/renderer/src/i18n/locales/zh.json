@@ -4372,6 +4372,7 @@
         "reactionCount_one": "{{count}} 个 {{reaction}} 回应",
         "filesViewed_one": "已查看 {{viewed}} / {{count}} 个文件",
         "unableToIdentifyItem": "无法识别此 GitHub 项目。请从“任务”中重新打开。",
+        "stillCannotRefresh": "仍无法从 GitHub 刷新，正在显示上次已知状态",
         "unableToLoadDetails": "无法加载此 GitHub 项目的详细信息。"
       },
       "GitLabItemDialog": {
