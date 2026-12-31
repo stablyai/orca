@@ -26,6 +26,12 @@ import {
   switchAccountAfterLimit,
   type AutomaticAccountSwitchCut
 } from './automatic-account-switch'
+import {
+  createAgyHarness,
+  DESTINATION,
+  stopAgyHarnessRateLimits
+} from './automatic-antigravity-account-switch.test-fixture'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 
 vi.mock('../../rate-limits/providers/grok/grok-auth', () => ({
   readGrokAuthSession: () => ({ status: 'missing' })
@@ -521,3 +527,110 @@ it.each([true, false])(
     }
   }
 )
+
+async function setupAgyChatSwitchTest() {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
+  const root = mkdtempSync(join(tmpdir(), 'orca-agy-chat-stall-'))
+  installFakeAppEnvironment({ getPath: () => root })
+  onTestFinished(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+    stopAgyHarnessRateLimits()
+    rmSync(root, { recursive: true, force: true })
+  })
+  const h = await createAgyHarness(root, { now: () => Date.now() })
+  await h.service.automaticSelectionBlock()
+  vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  return { h, root }
+}
+
+it('keeps an Antigravity chat busy during a 17 s stalled read and moves to B on retry', async () => {
+  const { h } = await setupAgyChatSwitchTest()
+  const cut = await h.makeCut('chat-stalled-17s', 'a', 'gemini-4-neon-high')
+  const [readStarted, releaseRead] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const stalledRead = h.service.runPromptFreeUsageOp(async () => {
+    readStarted.resolve()
+    await releaseRead.promise
+  })
+  await readStarted.promise
+
+  let firstSettledAt = -1
+  const firstPromise = h.runSwitch([cut], Date.now()).then((result) => {
+    firstSettledAt = Date.now() - NOW
+    return result
+  })
+  await vi.advanceTimersByTimeAsync(10_000)
+  const secondPromise = h.runSwitch([cut], Date.now())
+  await vi.advanceTimersByTimeAsync(7_000)
+  releaseRead.resolve()
+  await stalledRead
+  await vi.advanceTimersByTimeAsync(3_000)
+  const [first, second] = await Promise.all([firstPromise, secondPromise])
+  const third = await h.runSwitch([cut], Date.now())
+
+  expect(firstSettledAt).toBe(0)
+  expect(first).toEqual({ reasons: [], deferred: [cut] })
+  expect(second).toEqual({ reasons: [], deferred: [cut] })
+  expect(h.stops).toEqual([])
+  expect(third).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('b')
+  expect(await h.tokenContents()).toBe(DESTINATION)
+})
+
+it('does not make a person wait on their own chat message behind a mid-switch stalled read', async () => {
+  const { h } = await setupAgyChatSwitchTest()
+  const cut = await h.makeCut('chat-person-wait', 'a', 'gemini-4-neon-high')
+  let chatQueue = Promise.resolve()
+  const inChatQueue = <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = chatQueue.then(fn, fn)
+    chatQueue = next.then(
+      () => undefined,
+      () => undefined
+    )
+    return next
+  }
+
+  let stalledRead: Promise<unknown> | undefined
+  let personMsg: Promise<number> | undefined
+  const releaseRead = Promise.withResolvers<void>()
+  const switching = h.switchRequest(
+    {
+      provider: 'antigravity',
+      hostId: 'local',
+      cuts: [cut],
+      isCurrent: () => true,
+      stop: (reason) => {
+        h.stops.push(reason)
+      },
+      commitAtCut: (_trigger, run) =>
+        inChatQueue(async () => {
+          const readStarted = Promise.withResolvers<void>()
+          stalledRead = h.service.runPromptFreeUsageOp(async () => {
+            readStarted.resolve()
+            await releaseRead.promise
+          })
+          await readStarted.promise
+          const sentAt = Date.now()
+          personMsg = inChatQueue(async () => Date.now() - sentAt)
+          return run()
+        })
+    },
+    Date.now()
+  )
+
+  await vi.advanceTimersByTimeAsync(6_000)
+  releaseRead.resolve()
+  const [result, waitMs] = await Promise.all([switching, personMsg!])
+  await stalledRead
+
+  expect(waitMs).toBe(0)
+  expect(result).toEqual({ reasons: [], deferred: [cut] })
+  expect(h.stops).toEqual(['could-not-check'])
+  expect(h.vault().selectedAccountId).toBe('a')
+
+  await vi.advanceTimersByTimeAsync(4_000)
+  expect(await h.runSwitch([cut], Date.now())).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('b')
+})
