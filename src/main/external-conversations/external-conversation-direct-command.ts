@@ -19,8 +19,7 @@ import { isSlackDirectMessage } from '#shared/connectors/slack-direct-message'
 import { slackPlaceOfRef } from '#shared/connectors/slack-place'
 import { translateMain } from '../bots/shared-with-me/shared-bot-host-answers'
 import { enqueueLocalFilledReply, localReplyJournal } from '../local-connectors/disconnect-replies'
-import { agentFailureSay } from '../notifications/agent-failure-notification-body'
-import { fillNotificationPlaceholders } from '../notifications/notification-options'
+import { agentFailureSay } from '../i18n/agent-failure-say'
 import { refusalOf } from './external-conversation-chain'
 import { callerFor, envelope, type ConversationChatHost } from './external-conversation-chat'
 import {
@@ -56,13 +55,10 @@ export function directCommandOf(
 // The app's words name its own commands.
 const asTyped = (words: string) =>
   words.replace(/\/clear\b/g, '!new').replace(/\/(?=compact\b|\{\{command\}\})/g, '!')
-const sayFailure = agentFailureSay(
-  (key, english) => asTyped(translateMain(key, english)),
-  fillNotificationPlaceholders
-)
+const sayFailure = agentFailureSay((key, english) => asTyped(translateMain(key, english)))
 
 /** Why the chat did not take a command, in the app's words. */
-export const commandRefused = (parts: readonly AgentSessionWriteNoticePart[]): string =>
+const commandRefused = (parts: readonly AgentSessionWriteNoticePart[]): string =>
   joinSentences(
     agentSessionWriteNoticeSentences(
       parts,
