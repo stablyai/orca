@@ -7,8 +7,7 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 export function readLocalAgentInventoryOutcome(
   state: AppState,
   worktreeId: string | null | undefined,
-  failedContextKeys: ReadonlySet<string>,
-  keptThroughFailure: WeakSet<TuiAgent[]>
+  hasFailed: AppState['hasLocalAgentInventoryFailed']
 ): { ids: TuiAgent[] | null; state: 'pending' | 'successful' | 'failed' } {
   const key = localAgentInventoryContextKey(
     getLocalAgentPreflightContext(state, undefined, undefined, worktreeId)
@@ -18,11 +17,6 @@ export function readLocalAgentInventoryOutcome(
     state.isDetectingLocalAgentsByContext[key] || state.isRefreshingLocalAgentsByContext[key]
   return {
     ids,
-    state:
-      ids === null || inFlight
-        ? 'pending'
-        : failedContextKeys.has(key) || keptThroughFailure.has(ids)
-          ? 'failed'
-          : 'successful'
+    state: ids === null || inFlight ? 'pending' : hasFailed(key, ids) ? 'failed' : 'successful'
   }
 }

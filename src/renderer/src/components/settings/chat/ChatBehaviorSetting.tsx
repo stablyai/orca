@@ -1,3 +1,4 @@
+import { useShowClaudeSettings } from '../agents/use-show-claude-settings'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
@@ -51,6 +52,7 @@ export function ChatBehaviorSetting({
   forceVisible = false
 }: ChatBehaviorSettingProps): React.JSX.Element | null {
   const t = useTranslate()
+  const showClaude = useShowClaudeSettings(settings, hostScope.target.kind === 'environment')
   const typedPermissions = useChatSettingsOwnPermissions()
   const query = useAppStoreKey('settingsSearchQuery')
   // A host without the capability ignores the preference; the choice would do nothing.
@@ -75,9 +77,9 @@ export function ChatBehaviorSetting({
     entries.resumeOnRestart,
     entries.idleStop,
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
-    entries.idleCompaction,
+    ...(showClaude ? [entries.idleCompaction] : []),
     entries.backgroundCompaction,
-    entries.claudeArtifactTool,
+    ...(showClaude ? [entries.claudeArtifactTool] : []),
     entries.sendShortcut,
     entries.escapeToStop,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
@@ -178,24 +180,26 @@ export function ChatBehaviorSetting({
           )}
         </SearchableSetting>
       ) : null}
-      <SearchableSetting
-        {...entries.idleCompaction}
-        id={entries.idleCompaction.targetSectionId}
-        forceVisible={forceVisible}
-        className="max-w-none"
-      >
-        <NativeChatHostSwitchSetting
-          settings={settings}
-          hostScope={hostScope}
-          settingKey="nativeChatIdleCompaction"
-          label={entries.idleCompaction.title}
-          description={entries.idleCompaction.description}
-          ariaLabel={t(
-            'components.settings.nativeChat.idleCompactionToggleLabel',
-            'Toggle compacting idle Claude chats'
-          )}
-        />
-      </SearchableSetting>
+      {showClaude ? (
+        <SearchableSetting
+          {...entries.idleCompaction}
+          id={entries.idleCompaction.targetSectionId}
+          forceVisible={forceVisible}
+          className="max-w-none"
+        >
+          <NativeChatHostSwitchSetting
+            settings={settings}
+            hostScope={hostScope}
+            settingKey="nativeChatIdleCompaction"
+            label={entries.idleCompaction.title}
+            description={entries.idleCompaction.description}
+            ariaLabel={t(
+              'components.settings.nativeChat.idleCompactionToggleLabel',
+              'Toggle compacting idle Claude chats'
+            )}
+          />
+        </SearchableSetting>
+      ) : null}
       <SearchableSetting
         {...entries.backgroundCompaction}
         id={entries.backgroundCompaction.targetSectionId}
@@ -214,21 +218,23 @@ export function ChatBehaviorSetting({
           )}
         />
       </SearchableSetting>
-      <SearchableSetting
-        {...entries.claudeArtifactTool}
-        id={entries.claudeArtifactTool.targetSectionId}
-        forceVisible={forceVisible}
-        className="max-w-none"
-      >
-        <NativeChatHostSwitchSetting
-          settings={settings}
-          hostScope={hostScope}
-          settingKey="nativeChatClaudeArtifactTool"
-          label={entries.claudeArtifactTool.title}
-          description={entries.claudeArtifactTool.description}
-          ariaLabel={entries.claudeArtifactTool.title}
-        />
-      </SearchableSetting>
+      {showClaude ? (
+        <SearchableSetting
+          {...entries.claudeArtifactTool}
+          id={entries.claudeArtifactTool.targetSectionId}
+          forceVisible={forceVisible}
+          className="max-w-none"
+        >
+          <NativeChatHostSwitchSetting
+            settings={settings}
+            hostScope={hostScope}
+            settingKey="nativeChatClaudeArtifactTool"
+            label={entries.claudeArtifactTool.title}
+            description={entries.claudeArtifactTool.description}
+            ariaLabel={entries.claudeArtifactTool.title}
+          />
+        </SearchableSetting>
+      ) : null}
       <SearchableSetting
         {...entries.sendShortcut}
         id={entries.sendShortcut.targetSectionId}

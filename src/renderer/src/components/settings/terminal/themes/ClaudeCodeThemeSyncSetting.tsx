@@ -1,3 +1,4 @@
+import { useShowClaudeSettings } from '../../agents/use-show-claude-settings'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
@@ -9,7 +10,10 @@ export function ClaudeCodeThemeSyncSetting({
 }: {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
+  if (!useShowClaudeSettings(settings)) {
+    return null
+  }
   const [entry] = getClaudeCodeThemeSyncSearchEntry()
   return (
     <SearchableSetting {...entry}>

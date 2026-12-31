@@ -1,3 +1,4 @@
+import { useShowClaudeSettings } from './use-show-claude-settings'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useConsentFleet } from './agent-cli-consent-fleet'
 import { BulkCliConsent } from './BulkCliConsent'
@@ -99,6 +100,7 @@ export function AgentsPane({
 }: AgentsPaneProps): React.JSX.Element {
   const t = useTranslate()
   const localRename = useLocalHostRename()
+  const showClaude = useShowClaudeSettings(settings, hostScope.target.kind === 'environment')
   const customAcp = useCustomAcpAgentsController({
     settings,
     updateSettings: appStoreActions.updateSettingsOrThrow,
@@ -241,11 +243,13 @@ export function AgentsPane({
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
         <AgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
-        <ClaudeSubagentNavigationSetting
-          settings={settings}
-          updateSettings={updateSettings}
-          hostScope={hostScope}
-        />
+        {showClaude ? (
+          <ClaudeSubagentNavigationSetting
+            settings={settings}
+            updateSettings={updateSettings}
+            hostScope={hostScope}
+          />
+        ) : null}
         {!isPairedWebClientWindow() ? (
           <AgentWorkspaceTrustSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
