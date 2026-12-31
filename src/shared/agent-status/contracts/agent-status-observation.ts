@@ -50,10 +50,14 @@ export type MirroredEvidenceReceipt = { mirroredEvidenceReceivedAt?: number }
 /** The paired server a mirrored row came from, since the row's connectionId is that server's own. Replica-local like the receipt. */
 type MirroredRowSource = { mirroredFromHostId?: ExecutionHostId }
 
+/** Host observation time of the mirrored row a client write replaced, so a repeat of that row is recognized. Replica-local. */
+type ReplacedHostRow = { replacedHostObservedAt?: number }
+
 /** Count accepted writes on the row because equal updatedAt values may still be accepted. Preserve through field rewrites so teardown cannot reset readers via a side table (STA-4612). Renderer-only, never IPC/persisted. */
 export type AgentStatusRowFacets = WithAgentStatusObservation &
   MirroredEvidenceReceipt &
-  MirroredRowSource & { acceptedStatusSeq?: number }
+  MirroredRowSource &
+  ReplacedHostRow & { acceptedStatusSeq?: number }
 
 // Order incarnation/revision only within one authorityId; restarts/machines/byte parsers are incomparable and use the timestamp fallback.
 // Decay against the stamping authority's clock or replica-local receipt, never cross-machine subtraction. Carry receipt across repeated snapshots.

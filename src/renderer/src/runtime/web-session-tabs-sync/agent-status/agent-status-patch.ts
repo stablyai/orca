@@ -8,7 +8,10 @@ import {
 } from '../../../store/slices/agent-status/conversation/agent-pane-conversation'
 import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { withMirroredEvidenceReceipt } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
+import {
+  agentStatusAuthorityObservedAt,
+  withMirroredEvidenceReceipt
+} from '#shared/agent-status/contracts/agent-status-freshness'
 import { agentEntryCompletionAt } from '../../../../../shared/agent-status/lifecycle/agent-completion-time'
 import { agentMainAgentVerdict } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { normalizeCompatibleAgentStatusEntryForOwner } from '../../../../../shared/agent-status/title/agent-title-owner'
@@ -127,19 +130,15 @@ export function buildMirroredAgentStatusPatch(
     // Cross-machine clocks cannot arbitrate live byte ownership; keep client state except host-only classes, adopting host identity below.
     const hostPiercesAuthority = hostAgentStatusPiercesClientAuthority(entry)
     const clientOwnsEntry = clientAgentStatusFencesHost(entry.paneKey, existing, entry, now)
-    // Only host-adopted or byte-owned rows share a clock with the entry; an unevidenced launch
-    // seed must never outrank host turn results across skewed clocks (#38942).
-    const clocksComparable =
-      existing !== undefined &&
-      (existing.mirroredEvidenceReceivedAt !== undefined ||
-        isClientOwnedAgentStatus(entry.paneKey, existing))
+    // Client clocks cannot order a seed against the host (#38942); it outranks only the host row it replaced.
+    const outranksHostEntry =
+      existing?.mirroredEvidenceReceivedAt !== undefined
+        ? existing.updatedAt > entry.updatedAt
+        : existing?.replacedHostObservedAt === agentStatusAuthorityObservedAt(entry)
     const nextEntry =
       existing &&
       (clientOwnsEntry ||
-        (!hostPiercesAuthority &&
-          clocksComparable &&
-          isAgentStatusFresh(existing, now) &&
-          existing.updatedAt > entry.updatedAt))
+        (!hostPiercesAuthority && isAgentStatusFresh(existing, now) && outranksHostEntry))
         ? {
             ...normalizeCompatibleAgentStatusEntryForOwner(existing, entry.agentType),
             ...(clientOwnsEntry && existing.state === 'working' && entry.state === 'working'
