@@ -3,23 +3,22 @@ import {
   createWsOutboundBackpressureQueue,
   type WsOutboundBackpressureQueue,
   type WsOutboundOverflowEvidence
-} from '../../../../../shared/network/websocket/ws-outbound-backpressure-queue'
+} from '#shared/network/websocket/ws-outbound-backpressure-queue'
 import {
   REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES,
   REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_PAYLOAD_BYTES,
   REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
-} from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+} from '#shared/remote-runtime/remote-runtime-memory-limits'
 import type {
   MobileE2EEOutboundMemoryBudget,
   MobileE2EEOutboundSocketMemory
 } from './mobile-e2ee-outbound-memory-budget'
-import type { EventProps } from '../../../../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { track } from '../../../../telemetry/client'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from '../../server/runtime-rpc-mobile-method-allowlist'
-import { classifyJsonRpcPrefix } from '../../../../../shared/json-stream/json-rpc-record-prefix'
+import { classifyJsonRpcPrefix } from '#shared/json-stream/json-rpc-record-prefix'
 
 export type MobileE2EEOutboundBudgetClose = EventProps<'remote_outbound_budget_close'>
-export type MobileE2EEOutboundBudgetEmitter = MobileE2EEOutboundBudgetClose['emitter']
 export type MobileE2EEOutboundCap = NonNullable<MobileE2EEOutboundBudgetClose['cap']>
 
 export function resolveMobileE2EEReplyMethod(
@@ -65,24 +64,10 @@ export function mobileE2EEBinaryPayloadAdmissionBytes(
   return value.byteLength <= maxBytes ? value.byteLength : Number.POSITIVE_INFINITY
 }
 
-export function isMobileE2EEBinaryPayloadWithinLimit(value: Uint8Array<ArrayBufferLike>): boolean {
-  return Number.isFinite(mobileE2EEBinaryPayloadAdmissionBytes(value))
-}
-
 export function isLegacyMobileE2EEBinaryPayloadWithinLimit(
   value: Uint8Array<ArrayBufferLike>
 ): boolean {
   return value.byteLength <= REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES
-}
-
-export function isMobileE2EEOutboundItemWithinLimit(
-  item:
-    | { kind: 'text'; plaintext: string }
-    | { kind: 'binary'; plaintext: Uint8Array<ArrayBufferLike> }
-): boolean {
-  return item.kind === 'text'
-    ? isMobileE2EETextPayloadWithinLimit(item.plaintext)
-    : isMobileE2EEBinaryPayloadWithinLimit(item.plaintext)
 }
 
 export function createLegacyMobileE2EEReplyQueue(args: {

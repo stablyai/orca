@@ -3,10 +3,12 @@ import {
   resolvePluralFamilyKey,
   withEnglishPluralDefault
 } from '../../../src/shared/i18n/i18n-plural-family'
+import { installKoreanParticles } from '../../../src/shared/i18n/korean-particles'
 import { pseudoLocalizeString } from '../../../src/shared/i18n/pseudo-localization'
 import { DEFAULT_UI_LOCALE, type SupportedUiLocale } from '../../../src/shared/i18n/ui-locale'
 import enRuntimeRequired from './en-runtime-required.json'
 import { importLocaleCatalog, onLocaleCatalogArrival } from './locale-catalog-imports'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 export type Translate = (key: string, fallback: string, options?: TOptions) => string
 
@@ -24,11 +26,12 @@ void mobileI18n.init({
   returnEmptyString: false,
   interpolation: { escapeValue: false }
 })
+installKoreanParticles(mobileI18n)
 
 let activeLocale: SupportedUiLocale = DEFAULT_UI_LOCALE
 let pseudoLocalization = false
 let revision = 0
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 // Bounded: re-rendered chrome resolves the same option-free strings repeatedly between language changes.
 const PLAIN_TRANSLATION_CACHE_LIMIT = 4000
@@ -37,9 +40,7 @@ const plainTranslations = new Map<string, string>()
 function publish(): void {
   revision += 1
   plainTranslations.clear()
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 function translateUncached(key: string, fallback: string, options?: TOptions): string {
@@ -77,12 +78,7 @@ export function getMobileUiRevision(): number {
   return revision
 }
 
-export function subscribeMobileUiLanguage(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+export const subscribeMobileUiLanguage = listeners.subscribe
 
 let activationRequest = 0
 let requestedLocale: SupportedUiLocale = DEFAULT_UI_LOCALE

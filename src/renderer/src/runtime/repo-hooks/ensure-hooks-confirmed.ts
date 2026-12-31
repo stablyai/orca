@@ -9,10 +9,7 @@ import {
   canUseRepoWideTrust,
   type OrcaHookTrustKind
 } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-import {
-  readHookScriptContentForApproval,
-  reuseSavedSetupHashApproval
-} from './ensure-hooks-inspection'
+import { readHookScriptContentForApproval } from './ensure-hooks-inspection'
 import type { SetupHooksCreateSource } from '../../../../shared/worktree/setup-hooks-create-source'
 import { getIssueCommandTrustContent } from './issue-command-trust-content'
 import {
@@ -20,7 +17,6 @@ import {
   readRuntimeIssueCommandForTrust,
   type ConfirmedRuntimeIssueCommand
 } from './issue-command-confirmation'
-export type { ConfirmedRuntimeIssueCommand } from './issue-command-confirmation'
 import {
   checkRuntimeHooks,
   checkRuntimeGroupHooks
@@ -38,7 +34,7 @@ import {
   type HookTrustContext,
   type SkippedSetupReview
 } from './hook-script-confirmation'
-export type { HookTrustApproval, SkippedSetupReview } from './hook-script-confirmation'
+export type { HookTrustApproval } from './hook-script-confirmation'
 import {
   getRepoExecutionHostId,
   type ExecutionHostId
@@ -47,31 +43,28 @@ import {
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
 
 export async function readAndConfirmRuntimeIssueCommand(
-  state: AppState,
+  getState: () => AppState,
   repoId: string,
   hostId: ExecutionHostId,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
-  context: HookTrustContext = 'workspace'
+  context: HookTrustContext = 'workspace',
+  allowedOnce?: string
 ): Promise<ConfirmedRuntimeIssueCommand> {
-  const result = await readRuntimeIssueCommandForTrust(state, repoId, hostId)
+  const result = await readRuntimeIssueCommandForTrust(getState(), repoId, hostId)
   return enqueueTrustPrompt(async () => ({
     result,
     template: getIssueCommandTrustContent(result),
-    trustDecision: await confirmIssueCommandReadResult(
-      state,
+    // Trust may change while the file is read or another prompt is open.
+    ...(await confirmIssueCommandReadResult(
+      getState(),
       repoId,
       hostId,
       result,
       isCancelled,
-      context
-    )
+      context,
+      allowedOnce
+    ))
   }))
-}
-
-export async function ensureHooksConfirmed(
-  ...args: Parameters<typeof ensureHooksApproved>
-): Promise<'run' | 'skip'> {
-  return (await ensureHooksApproved(...args)).decision
 }
 
 /**
@@ -253,19 +246,6 @@ export async function ensureHooksApproved(
     if (alreadyTrusted) {
       return RUN_ANY
     }
-    const savedApproval = reuseSavedSetupHashApproval({
-      scriptKind,
-      context,
-      review,
-      hasGroup: Boolean(group),
-      isPairedHost: Boolean(paired.trust),
-      preinspectedHooks,
-      trustedOrcaHooks: paired.trust ?? state.trustedOrcaHooks,
-      repoId
-    })
-    if (savedApproval) {
-      return savedApproval
-    }
 
     const content = await readHookScriptContentForApproval({
       state,
@@ -281,7 +261,7 @@ export async function ensureHooksApproved(
       return content.approval
     }
 
-    return confirmScriptContent(
+    const approval = await confirmScriptContent(
       state,
       repoId,
       scriptKind,
@@ -295,5 +275,6 @@ export async function ensureHooksApproved(
       paired.trust,
       paired.pairing
     )
+    return content.unreadable ? { ...approval, unreadable: true } : approval
   })
 }

@@ -3,10 +3,9 @@
 
 import { randomUUID } from 'node:crypto'
 import { afterRequestWrites } from '../../../persistence/request-write-scope'
-import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
 import { shownLayouts } from './shown-workspace-layouts'
 import {
   notifyLayoutStreamState,
@@ -81,20 +80,39 @@ export class WorkspaceLayoutStream {
       store: deps.store,
       homeHostId: deps.homeHostId,
       remoteTerminalHandle: deps.remoteTerminalHandle,
+      remoteGroupIds: deps.remoteGroupIds,
       logFailure: this.logFailure
     })
     this.windowPool = pools.windowPool
     this.remotePool = pools.remotePool
   }
 
-  subscribe(listener: LayoutListener, options?: { remote?: boolean }): LayoutStreamSubscription {
+  subscribe(
+    listener: LayoutListener,
+    options?: { remote?: boolean; onInvalidated?: () => void }
+  ): LayoutStreamSubscription {
     this.startAndFlush()
+    // A failed flush can invalidate the last peer and clear the projection.
+    if (!this.projecting || this.recheckAll) {
+      this.startAndFlush()
+    }
     if (options?.remote && this.remotePool.active) {
-      const sub = this.remotePool.subscribe(
-        listener,
-        () => this.seq,
-        () => this.stopIfEmpty()
-      )
+      let sub: LayoutStreamSubscription
+      try {
+        if (!this.projecting || this.recheckAll) {
+          throw new Error('Workspace layout is unavailable')
+        }
+        sub = this.remotePool.subscribe(
+          listener,
+          () => this.seq,
+          () => this.stopIfEmpty(),
+          options.onInvalidated
+        )
+      } catch (error) {
+        // A failed first projection leaves no watcher to keep the shown layouts current.
+        this.stopIfEmpty()
+        throw error
+      }
       this.watch()
       return sub
     }
@@ -114,11 +132,13 @@ export class WorkspaceLayoutStream {
 
   private startAndFlush(): void {
     if (!this.projecting) {
-      this.projecting = true
       this.projection.clear()
       this.shown.clear()
       this.remotePool.clear()
       this.openFilesTracker.seed(this.deps.store())
+      this.projecting = true
+      this.dirty = true
+    } else if (this.recheckAll) {
       this.dirty = true
     }
     this.flush()
@@ -155,8 +175,10 @@ export class WorkspaceLayoutStream {
   }
 
   invalidateRoutes = (keys?: Iterable<string>): void => this.projection.invalidateRoutes(keys)
-  invalidatePartitionExclusion = (hostId: WorkspaceSessionPartitionId): void =>
+  invalidatePartitionExclusion = (hostId: WorkspaceSessionPartitionId): void => {
+    this.projection.invalidateRoutes()
     this.markDirty(hostId)
+  }
   markLiveTitlesDirty(ref: string): void {
     if (this.projecting) {
       this.liveRefs.add(ref)
@@ -179,8 +201,12 @@ export class WorkspaceLayoutStream {
         workspaces,
         this.listeners,
         () => ++this.seq,
-        this.remotePool.listeners
+        this.remotePool.listeners,
+        (keys) => this.remotePool.projectOwnerChange(keys)
       )
+      if (this.remotePool.hasDirty) {
+        this.schedule()
+      }
     }
   }
 
@@ -303,7 +329,7 @@ export class WorkspaceLayoutStream {
         remotePool: this.remotePool,
         localCount: this.listeners.size,
         nextSeq: () => ++this.seq,
-        deliverLocal: (event) => this.deliver(event),
+        deliverLocal: this.deliver,
         logFailure: this.logFailure
       })
     ) {
@@ -319,6 +345,6 @@ export class WorkspaceLayoutStream {
     }
   }
 
-  private deliver = (event: WorkspaceLayoutStreamEvent): void =>
-    notifyStreamListeners(this.listeners, event, 'listener', this.logFailure)
+  private deliver: LayoutListener = (event, closes) =>
+    notifyStreamListeners(this.listeners, event, 'listener', this.logFailure, closes)
 }

@@ -1,5 +1,5 @@
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   collectAmbiguousTerminalTabIds,
   getLiveFolderWorkspaceIds,
@@ -16,10 +16,9 @@ import {
 } from './mobile-session-surfaces'
 import {
   appendFallbackEditorTabsToGroups,
-  buildMobileSessionGroupProjection,
-  pruneTabGroupLayout
+  buildMobileSessionGroupProjection
 } from './mobile-session-group-projection'
-import { disambiguatePlainShellTabTitles } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import { disambiguatePlainShellTabTitles } from '#shared/workspace-layout/tab-groups/tab-title-resolution'
 import { buildMobileTerminalSurfaceTabs } from './mobile-session-terminal-tabs'
 import { buildMobileMarkdownTab, buildMobileFileTab } from './mobile-session-editor-tabs'
 import { buildMobileBrowserTab } from './mobile-session-browser-tabs'
@@ -36,8 +35,9 @@ import {
 import { hostSessionTabMappingRevision } from '../web-session-tabs-sync/state'
 import { resolveNonMainMobileWorkspaces } from './main-listed-mobile-workspaces'
 import type { AppState } from '@/store/types'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { pruneTabGroupLayout } from '@/runtime/web-session-tabs-sync/placement/tab-group-layout-tree'
 
 export function buildMobileSessionTabSnapshots(
   state: AppState,

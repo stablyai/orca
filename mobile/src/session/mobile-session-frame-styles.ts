@@ -8,9 +8,6 @@ export const mobileSessionFrameStylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     backgroundColor: colors.chatCanvas
   },
-  kavInner: {
-    flex: 1
-  },
   sessionContentRow: {
     flex: 1,
     flexDirection: 'row'
@@ -19,6 +16,12 @@ export const mobileSessionFrameStylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     minWidth: 0
   },
+  // Over the dock, which has a layer of its own.
+  pendingTabPage: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 30,
+    backgroundColor: colors.chatCanvas
+  },
   sessionChrome: {
     backgroundColor: colors.chatCanvas
   },
@@ -26,12 +29,20 @@ export const mobileSessionFrameStylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     minHeight: 0
   },
+  liveRegion: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    overflow: 'hidden',
+    opacity: 0
+  },
   terminalFrame: {
     flex: 1,
     minHeight: 0,
     position: 'relative',
     overflow: 'hidden'
   },
+  terminalFrameCovered: { position: 'absolute', top: 0, left: 0, opacity: 0 },
   terminalPane: {
     ...StyleSheet.absoluteFill
   },

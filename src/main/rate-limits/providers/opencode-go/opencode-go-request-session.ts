@@ -6,12 +6,12 @@ import {
   normalizeProxyBypassRules,
   normalizeProxyUrl,
   type NetworkProxySettings
-} from '../../../../shared/network/network-proxy'
-import { noProxyRulesForChromium } from '../../../../shared/network/proxy-bypass-rules'
+} from '#shared/network/network-proxy'
+import { noProxyRulesForChromium } from '#shared/network/proxy-bypass-rules'
 
 export const OPENCODE_BASE_URL = 'https://opencode.ai'
 
-const OPENCODE_SESSION_PARTITION = 'orca-opencode-go-rate-limit-fetch'
+export const OPENCODE_SESSION_PARTITION = 'orca-opencode-go-rate-limit-fetch'
 const appliedProxyKeys = new WeakMap<Session, string>()
 
 export async function clearOpenCodeSessionCookies(openCodeSession: Session): Promise<void> {
@@ -84,15 +84,18 @@ async function ensureProxyForOpenCodeSession(
 
 export async function createOpenCodeRequestSession(
   authCookies: { name: string; value: string }[],
-  networkProxySettings?: NetworkProxySettings
+  networkProxySettings?: NetworkProxySettings,
+  partition = OPENCODE_SESSION_PARTITION,
+  signal?: AbortSignal
 ): Promise<Session> {
-  const openCodeSession = requirePartitionSession(OPENCODE_SESSION_PARTITION, 'OpenCode Go')
+  const openCodeSession = requirePartitionSession(partition, 'OpenCode Go')
   await clearOpenCodeSessionCookies(openCodeSession)
   // The isolated cookie jar must still honor Orca, environment, and system proxies.
   await ensureProxyForOpenCodeSession(openCodeSession, networkProxySettings)
   try {
     // Sequential writes ensure cleanup cannot race an in-flight cookie write after a rejection.
     for (const { name, value } of authCookies) {
+      signal?.throwIfAborted()
       await openCodeSession.cookies.set({
         url: OPENCODE_BASE_URL,
         name,

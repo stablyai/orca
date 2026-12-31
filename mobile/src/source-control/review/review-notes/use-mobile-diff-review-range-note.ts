@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { addMobileDiffComment } from './mobile-diff-comments'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
@@ -8,13 +8,21 @@ type Input = {
   worktreeId: string
   screenState: ReviewScreenState
   currentItem: MobileDiffReviewQueueItem | null
+  readUnstagedDiffContentId: (() => string) | undefined
   composerBody: string
   saveReviewNotes: (comments: DiffComment[]) => Promise<void>
 }
 
 /** Saves the range sheet's text as a note on those lines, for the agent; null when there is nothing to save. */
 export function useMobileDiffReviewRangeNote(input: Input) {
-  const { worktreeId, screenState, currentItem, composerBody, saveReviewNotes } = input
+  const {
+    worktreeId,
+    screenState,
+    currentItem,
+    readUnstagedDiffContentId,
+    composerBody,
+    saveReviewNotes
+  } = input
   return useCallback(
     async (range: {
       startLine: number
@@ -35,7 +43,8 @@ export function useMobileDiffReviewRangeNote(input: Input) {
         body,
         createdAt: now,
         scope: currentItem.scope,
-        diffIdentity: currentItem.diffIdentity
+        diffIdentity: currentItem.diffIdentity,
+        unstagedDiffContentId: readUnstagedDiffContentId?.()
       })
       if (!result.comment) {
         return { error: null }
@@ -48,6 +57,6 @@ export function useMobileDiffReviewRangeNote(input: Input) {
       }
       return { comment: result.comment }
     },
-    [composerBody, currentItem, saveReviewNotes, screenState, worktreeId]
+    [composerBody, currentItem, readUnstagedDiffContentId, saveReviewNotes, screenState, worktreeId]
   )
 }

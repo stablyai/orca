@@ -10,15 +10,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type {
-  PRCheckDetail,
-  PRCheckRunDetails
-} from '../../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
 import { getAttachedWorktreesForFolderWorkspace } from '../../folder-workspaces/folder-workspace-attached-worktrees'
 import { FolderWorkspacePrChecksRow } from './FolderWorkspacePrChecksRow'
 import type { ParentPrChecksRefreshOutcome, ParentPrChecksRow } from './parent-pr-checks-row-types'
 import {
   getParentPrChecksRefreshCandidates,
+  reviewFetchOwner,
   runLimitedParentPrChecksRefreshes
 } from './parent-pr-checks-refresh'
 import { createParentPrChecksProjectionSelector } from './parent-pr-checks-projection-selector'
@@ -200,10 +198,13 @@ export default function FolderWorkspacePrChecksPanel({
           url: check.url,
           prRepo: row.githubRepository ?? null
         },
-        { repoId: row.repo.id, ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {}) }
+        {
+          ...reviewFetchOwner(repos, row.repo),
+          ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
+        }
       )
     },
-    [fetchPRCheckDetails]
+    [fetchPRCheckDetails, repos]
   )
 
   if (!folderWorkspace) {
@@ -271,7 +272,7 @@ export default function FolderWorkspacePrChecksPanel({
           )}
         />
       ) : (
-        <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        <div className="worktree-sidebar-scrollbar min-h-0 flex-1 overflow-y-auto py-2 pl-2">
           <div className="space-y-1">
             {projection.rows.map((row) => (
               <FolderWorkspacePrChecksRow

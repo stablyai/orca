@@ -1,7 +1,7 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useEffect, useCallback, useMemo, useRef, useState } from 'react'
-import { formatDiffComments } from '../../../../../src/shared/file-review/diff-comments-format'
+import { formatDiffComments } from '#shared/file-review/diff-comments-format'
 import { translate } from '../../../i18n/mobile-i18n'
-import { useAccessibilityAnnouncer } from '../../../platform/accessibility/accessibility-announcer'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
 import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
@@ -15,39 +15,43 @@ import {
   removeMobileDiffComments,
   sendableMobileDiffComments
 } from './mobile-diff-comments'
-import { mergeDiffCommentMutation } from '../../../../../src/shared/file-review/diff-comment-mutation'
+import { mergeDiffCommentMutation } from '#shared/file-review/diff-comment-mutation'
 import {
   createReviewNotesSync,
   enqueueReviewNotesRequest,
   reviewNotesView,
   type ReviewNotesSync
 } from './mobile-review-notes-sync'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { DiffNotesDelivery } from './mobile-review-comment-state'
-import type { MobileSessionDocumentReadersModel } from '../../../files/session-documents/use-mobile-session-document-readers'
+import { useReviewNoteAnnouncement } from './use-review-note-announcement'
 import { recomputeOn } from '../../../hooks/recompute-on'
+import { offlineRefusal } from '../../../query/offline-refusal'
 
 // Why: a queued request must not wait untimed for a reconnect and stall the notes behind it.
 const NOTES_REQUEST_OPTIONS: SendRequestOptions = { failWhenDisconnected: true }
 // Why: delivered notes must still clear after a reconnect, or they could be sent again.
 const DELIVERED_CLEANUP_REQUEST_OPTIONS: SendRequestOptions = {}
 
-export function useMobileSessionDiffComments(scope: MobileSessionDocumentReadersModel) {
+export function useMobileSessionDiffComments(
+  scope: Pick<MobileSessionGroups, 'route' | 'connection' | 'tabState' | 'diffNotes' | 'feedback'>
+) {
+  const { worktreeId, isFloatingWorkspaceRoute } = scope.route
+  const { activeSessionTabIdRef } = scope.tabState
+  const { client, connState } = scope.connection
   const {
-    worktreeId,
-    activeSessionTabIdRef,
-    isFloatingWorkspaceRoute,
-    client,
-    connState,
     setDiffComments,
     diffCommentsRef,
     diffCommentBusy,
     setDiffCommentBusy,
-    setPendingDiffNotesDelivery,
-    showToast
-  } = scope
+    setPendingDiffNotesDelivery
+  } = scope.diffNotes
+  const { showToast } = scope.feedback
   const clipboard = useClipboardWriter()
-  const announce = useAccessibilityAnnouncer()
+  const { noteAnnouncement, announceNoteAdded } = useReviewNoteAnnouncement(
+    activeSessionTabIdRef,
+    showToast
+  )
   // Hold notes until prompt-delivery reply, beyond the create lock, so resend cannot launch another agent with the same notes.
   const sendingDiffCommentIdsRef = useRef<ReadonlySet<string>>(new Set())
   const [sendingDiffCommentIds, setSendingDiffCommentIds] = useState<ReadonlySet<string>>(
@@ -103,7 +107,7 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
       try {
         await enqueueReviewNotesRequest(sync, async () => {
           if (!client || connState !== 'connected') {
-            throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+            throw new Error(offlineRefusal())
           }
           // Why: send the host's list plus only this change; an older host stores the list whole.
           const base = sync.host
@@ -145,17 +149,12 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
   }, [notesSync])
 
   useEffect(() => {
-    // Catch at the fire-and-forget mount caller; the recording adapter still needs the loader’s rejection.
+    // Catch at the fire-and-forget mount caller; the loader itself still rejects.
     void loadDiffComments().catch(() => undefined)
   }, [loadDiffComments])
 
   const addDiffCommentForFile = useCallback(
-    async (
-      filePath: string,
-      lineNumber: number,
-      body: string,
-      onUnspoken: (message: string) => void
-    ): Promise<boolean> => {
+    async (filePath: string, lineNumber: number, body: string): Promise<boolean> => {
       if (diffCommentBusy) {
         return false
       }
@@ -171,21 +170,13 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
       if (!result.comment) {
         return false
       }
+      const sync = notesSync
       const sourceTab = activeSessionTabIdRef.current
       setDiffCommentBusy(true)
       triggerSelection()
       try {
         await saveDiffComments(result.comments)
-        const message = translate('session.useDiffComments.noteAdded', 'Note added')
-        if (sourceTab !== activeSessionTabIdRef.current) {
-          showToast(message)
-        } else {
-          void announce(message).then((spoken) => {
-            if (!spoken && activeSessionTabIdRef.current === sourceTab) {
-              onUnspoken(message)
-            }
-          })
-        }
+        announceNoteAdded(sourceTab, () => sync.active)
         return true
       } catch (err) {
         triggerError()
@@ -200,7 +191,15 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
         setDiffCommentBusy(false)
       }
     },
-    [activeSessionTabIdRef, announce, diffCommentBusy, saveDiffComments, showToast, worktreeId]
+    [
+      activeSessionTabIdRef,
+      announceNoteAdded,
+      diffCommentBusy,
+      notesSync,
+      saveDiffComments,
+      showToast,
+      worktreeId
+    ]
   )
 
   const deleteDiffCommentForFile = useCallback(
@@ -311,9 +310,7 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
     sendDiffCommentsToAgent,
     sendingDiffCommentIds,
     sendDiffNotesToNewAgent,
-    clearDeliveredDiffComments
+    clearDeliveredDiffComments,
+    noteAnnouncement
   }
 }
-
-export type MobileSessionDiffCommentsModel = MobileSessionDocumentReadersModel &
-  ReturnType<typeof useMobileSessionDiffComments>

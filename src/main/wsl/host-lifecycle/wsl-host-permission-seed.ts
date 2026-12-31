@@ -1,15 +1,15 @@
 /** A new WSL host starts with this desktop's agent permission, not the product default. */
-import { AGENT_LAUNCH_PERMISSION_SEED_CAPABILITY } from '../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
-import type { AgentLaunchSettingsMutation } from '../../../shared/agent-launch/choices/agent-launch-settings'
+import { AGENT_LAUNCH_PERMISSION_SEED_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import type { AgentLaunchSettingsMutation } from '#shared/agent-launch/choices/agent-launch-settings'
 import {
   isAgentPermissionChoice,
   normalizeAgentPermissionOverrides,
   type AgentPermissionGlobalSettings
-} from '../../../shared/agent-launch/permissions/tui-agent-permission-choice'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/agent-launch/permissions/tui-agent-permission-choice'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { WslOrcadHostCapabilityVerdict } from '../orcad/wsl-orcad-host-environments'
 
-export type WslHostPermissionSeed = {
+type WslHostPermissionSeed = {
   local: AgentPermissionGlobalSettings
   hostSupports: (capability: string) => Promise<WslOrcadHostCapabilityVerdict>
   call: (method: string, params: unknown) => Promise<RuntimeRpcResponse<unknown>>

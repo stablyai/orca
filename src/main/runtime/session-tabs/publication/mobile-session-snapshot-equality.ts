@@ -1,4 +1,4 @@
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 // Compare rebuilt snapshots by value, excluding newly minted publicationEpoch/snapshotVersion.
 export function headlessMobileSnapshotContentUnchanged(
@@ -81,7 +81,9 @@ export function mobileSnapshotIdentityUnchanged(
       (isHeadlessBuiltPublication(existing.publicationEpoch) &&
         isHeadlessBuiltPublication(next.publicationEpoch))) &&
     (next.retiredTerminalSurfaces === undefined ||
-      mobileSnapshotValueEqual(next.retiredTerminalSurfaces, existing.retiredTerminalSurfaces))
+      mobileSnapshotValueEqual(next.retiredTerminalSurfaces, existing.retiredTerminalSurfaces)) &&
+    (next.closedTerminalSurfaces === undefined ||
+      mobileSnapshotValueEqual(next.closedTerminalSurfaces, existing.closedTerminalSurfaces))
   )
 }
 

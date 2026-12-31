@@ -59,7 +59,7 @@ export type AgentAttentionSurface = {
   isSurfaceViewed: (subject: AgentAttentionSurfaceSubject) => boolean
   /** Fallback for events with no surface key: is the workspace itself on screen? */
   isWorkspaceViewed: (workspaceId: string) => boolean
-  /** In-app selection only — true even when the window is in the background. */
+  /** Selected and shown inside the app, not covered by a page — true even when the window is in the background. */
   isWorkspaceActive: (workspaceId: string) => boolean
   /** Has the user silenced this workspace's attention (a sidebar Filters switch hides it)? */
   isWorkspaceMuted: (workspaceId: string) => boolean

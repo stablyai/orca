@@ -1,7 +1,9 @@
 import type { FederationRelayItemRow } from '../db/orchestration-records'
 import { readAnswerSenderRelayReport } from '../mailbox/senders/answer-sender-relay-report'
 
-export function federationRelayWireItem(row: FederationRelayItemRow) {
+export function federationRelayWireItem<Direction extends FederationRelayItemRow['direction']>(
+  row: FederationRelayItemRow & { direction: Direction }
+) {
   const answerSenderReport = readAnswerSenderRelayReport(row.answer_sender_report)
   return {
     dispatch_id: row.dispatch_id,

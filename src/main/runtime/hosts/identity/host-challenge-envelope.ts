@@ -5,7 +5,7 @@ import nacl from 'tweetnacl'
 const textEncoder = new TextEncoder()
 const textDecoder = new TextDecoder()
 
-export function decodeCanonicalBase64(value: string, expectedBytes: number): Uint8Array | null {
+function decodeCanonicalBase64(value: string, expectedBytes: number): Uint8Array | null {
   if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
     return null
   }
@@ -67,7 +67,7 @@ export function readTranscriptUint64(value: Uint8Array | undefined): number | nu
   return parsed <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(parsed) : null
 }
 
-export type HostChallengeEnvelope = {
+type HostChallengeEnvelope = {
   transcript: Uint8Array
   secret: Uint8Array
   peerEphemeralPublicKey: Uint8Array

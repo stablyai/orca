@@ -1,7 +1,8 @@
 import { Bell, CheckCheck, Ellipsis, Trash2 } from 'lucide-react-native'
 import { useCallback, useMemo, useRef, useState, type ReactElement } from 'react'
-import { Animated, RefreshControl, StyleSheet, View, type HostInstance } from 'react-native'
-import { botItemPaneKey } from '../../../../src/shared/bots/bot-notification-pane-keys'
+import { Animated, StyleSheet, View, type HostInstance } from 'react-native'
+import { RefreshControl } from '../../components/list/RefreshControl'
+import { botItemPaneKey } from '#shared/bots/chats/bot-notification-pane-keys'
 import {
   activityEntryNeedsYou,
   activityEntryUnread,
@@ -21,16 +22,19 @@ import {
   ACTIVITY_UNREAD_TOGGLE_HEIGHT,
   MobileActivityUnreadToggle
 } from '../../activity/MobileActivityUnreadToggle'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { AgentListRow } from '../../agents/agent-list-rows'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
-import { botPlaceClient, useOpenBotHome } from '../../bots/use-open-bot-home'
+import { botPlaceClient, useOpenBotHome } from '../../bots/chats/use-open-bot-home'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
+import { ListMoves } from '../../components/motion/ListMoves'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { hostPickerOptions } from '../../host-catalog/selection/use-connected-host-picker'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
+import { useBottomBarSpace } from '../../components/nav-bar/above-tab-bar'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { spacing } from '../../theme/mobile-theme'
@@ -40,10 +44,13 @@ import type { MobileHomeData } from '../use-mobile-home-data'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
+import { useOrderHold, useStillWhileHeld } from './use-list-order-hold'
 import { useWhileActive } from './use-while-active'
 
 // The picker's value for every computer at once; host ids are never empty.
 const ALL_COMPUTERS = ''
+// Revalidate on Activity open so a replaced same-count question updates without losing Feed/Bots caching.
+const ACTIVITY_BOT_ITEMS_OPTIONS = { staleTime: 0 } as const
 
 /** Everything that waits on the user and every finished turn, across computers: one inbox. */
 export function MobileHomeActivityTab(props: {
@@ -52,6 +59,8 @@ export function MobileHomeActivityTab(props: {
   /** Home is on screen and this tab is showing: only then does the list follow its reads and are
    *  bots' items read. */
   active: boolean
+  pickedHost: string | null
+  onPickHost: (hostId: string | null) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -59,9 +68,8 @@ export function MobileHomeActivityTab(props: {
   const styles = useThemedStyles(stylesSheet)
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const openBotHome = useOpenBotHome({ standalone: true })
-  const { data, agentHandlers } = props
+  const { data, agentHandlers, pickedHost, onPickHost } = props
   const hosts = data.sortedHosts
-  const [pickedHost, setPickedHost] = useState<string | null>(null)
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -79,7 +87,8 @@ export function MobileHomeActivityTab(props: {
     useWhileActive(data.bots.rows, props.active),
     data.allClients,
     props.active,
-    hostFilter
+    hostFilter,
+    ACTIVITY_BOT_ITEMS_OPTIONS
   )
 
   const clears = useActivityItemClears()
@@ -98,7 +107,8 @@ export function MobileHomeActivityTab(props: {
       ),
     [agentList, askingBots, clears, itemsByBot, hostFilter]
   )
-  const ordered = useActivityOrder(list.entries, props.active)
+  const orderHold = useOrderHold(props.active, tabTitle.scrollProps.onScroll)
+  const ordered = useStillWhileHeld(useActivityOrder(list.entries, props.active), orderHold.holding)
   const entries = useMemo(
     () => (unreadOnly ? ordered.filter(activityEntryUnread) : ordered),
     [ordered, unreadOnly]
@@ -178,10 +188,23 @@ export function MobileHomeActivityTab(props: {
 
   const pullToRefresh = () => {
     setRefreshing(true)
-    void Promise.all([data.refreshAgents(), refetchItems()]).finally(() => setRefreshing(false))
+    void Promise.all([data.refreshAgents(hostFilter), refetchItems()]).finally(() =>
+      setRefreshing(false)
+    )
   }
 
-  const nameDesktop = hosts.length > 1 && hostFilter === null
+  // Named only when the list really spans computers.
+  const nameDesktop = useMemo(
+    () =>
+      new Set(
+        entries.map((entry) =>
+          entry.kind === 'agent'
+            ? `${entry.row.hostId}/${entry.row.entry.executionHost?.id ?? LOCAL_EXECUTION_HOST_ID}`
+            : `${entry.bot.pairedHostId}/${entry.bot.executionHost}`
+        )
+      ).size > 1,
+    [entries]
+  )
   const hostById = useMemo(() => new Map(hosts.map((host) => [host.id, host])), [hosts])
   const renderItem = useCallback(
     ({ item }: { item: ActivityEntry }) => (
@@ -247,6 +270,7 @@ export function MobileHomeActivityTab(props: {
     )
   }
 
+  const barSpace = useBottomBarSpace()
   const allComputers = t('agents.filterSheet.allComputers', 'All computers')
   const filteredTitle = useHostDisplay(hosts.find((host) => host.id === hostFilter) ?? null).title
   const label = hostFilter === null ? allComputers : filteredTitle
@@ -260,7 +284,7 @@ export function MobileHomeActivityTab(props: {
     pickerTitle: t('agents.filterSheet.computer', 'Computer'),
     options: computerOptions,
     selected: hostFilter ?? ALL_COMPUTERS,
-    onPick: (value) => setPickedHost(value === ALL_COMPUTERS ? null : value),
+    onPick: (value) => onPickHost(value === ALL_COMPUTERS ? null : value),
     chooseLabel: t('home.tabs.chooseComputer', '{{desktop}}, choose another computer', {
       desktop: label
     })
@@ -285,6 +309,7 @@ export function MobileHomeActivityTab(props: {
       <View style={styles.list}>
         <Animated.FlatList<ActivityEntry>
           {...tabTitle.scrollProps}
+          {...orderHold.scrollProps}
           data={entries}
           extraData={colorScheme}
           keyExtractor={(entry) => entry.key}
@@ -310,10 +335,11 @@ export function MobileHomeActivityTab(props: {
             />
           }
           contentContainerStyle={[
-            styles.content,
+            { paddingBottom: barSpace + ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg * 2 },
             isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
           ]}
         />
+        <ListMoves data={entries} />
         {list.entries.length > 0 || unreadOnly ? (
           <MobileActivityUnreadToggle on={unreadOnly} onChange={setUnreadOnly} />
         ) : null}
@@ -324,7 +350,10 @@ export function MobileHomeActivityTab(props: {
         groups={menuGroups}
         onClose={() => setMenuOpen(false)}
       />
-      <TransientToast message={message} bottomInset={ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg} />
+      <TransientToast
+        message={message}
+        bottomInset={barSpace + ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg}
+      />
       {picker}
     </>
   )
@@ -342,11 +371,11 @@ function ActivityEmpty(props: { title: string; message?: string }) {
 const stylesSheet = themedStyleSheet((colors) => ({
   list: { flex: 1 },
   // The last row scrolls clear of the floating toggle.
-  content: { paddingBottom: ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg * 2 },
   inset: { paddingHorizontal: spacing.lg },
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator,
-    marginLeft: ACTIVITY_ROW_TEXT_INSET
+    marginLeft: ACTIVITY_ROW_TEXT_INSET,
+    marginRight: spacing.lg
   }
 }))

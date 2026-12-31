@@ -1,7 +1,7 @@
 import type {
   JournalObserverResult,
   JournalWorkAuthority
-} from '../../agent-session-journal/journal-observer-read'
+} from '../../agent-session-journal/status/journal-observer-read'
 import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
 
 export type StructuredAgentSessionStatusState = JournalObserverResult['state']
@@ -47,7 +47,7 @@ export function withHostTurnEnd(
   const request = state.latestRequest
   const quiet =
     outcome === 'failure'
-      ? quietEnd?.('failure', usageLimited) === true
+      ? quietEnd?.('failure', usageLimited) === true || state.repeatedMailRefusal === true
       : request?.kind === 'turn' &&
         request.outcome === 'success' &&
         (state.quietAnswer === true || quietEnd?.('success') === true)

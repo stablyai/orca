@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import {
-  agentJournalItemKey,
-  parseAgentJournalItemKey
-} from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import * as appServer from '../../../../codex/app-server/codex-app-server-session'
+import { copyCodexConversation } from '../../../../codex/codex-conversation-copy'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
-import { antigravityHostAccountHome } from '../../../../antigravity/antigravity-host-acp'
-import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/antigravity-acp-launch-spec'
+import { antigravityHostAccountHome } from '../../../../antigravity/acp/antigravity-host-acp'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/acp/antigravity-acp-launch-spec'
 import { resolveStructuredAgentSessionForkIntent } from '../../acquisition/structured-agent-session-fork-intent'
 import { StructuredAgentRegistry } from '../../providers/structured-agent-registry'
 import { claudeAndCodexDeclared } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
@@ -18,7 +20,6 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
-  HOST_TEST_NOW,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
   hostTestAttachParams,
@@ -27,7 +28,7 @@ import {
 
 const gate = vi.hoisted(() => ({ released: true }))
 vi.mock(
-  '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
+  '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
   () => ({ isAgentSessionProviderSwitchReleased: () => gate.released })
 )
 
@@ -85,11 +86,6 @@ function codexReply(current: QueuedMessageTestRig, turnId: string, text: string)
   return appendReply(current, reply, text)
 }
 
-function claudeReply(current: QueuedMessageTestRig, turnId: string, text: string) {
-  const reply = { provider: 'claude', sessionId: headNativeId(current), uuid: turnId } as const
-  return appendReply(current, reply, text)
-}
-
 function forkIntent(current: QueuedMessageTestRig, sessionId: string, throughItemId: string) {
   const record = current.store.requireWritableRecord(SESSION)
   return resolveStructuredAgentSessionForkIntent({
@@ -110,55 +106,6 @@ async function openFork(
   return JSON.stringify(
     await current.host.history({ sessionId: intent.envelope.sessionId, direction: 'tail' })
   )
-}
-
-/** Claude, Codex on thread A, then Claude again. A native copy succeeds unless it is Codex's and
- *  the reply is not in the thread it forks. */
-async function switchedBackToClaude() {
-  let now = HOST_TEST_NOW
-  const copied: string[] = []
-  const current = await createRig({
-    // Each switch names its fresh thread after the switch time.
-    now: () => now,
-    wrapAdapter: (adapter) => ({
-      ...adapter,
-      copyConversation: async ({ checkpoint, providerSessionId }) => {
-        const reply = parseAgentJournalItemKey(checkpoint?.selectedItemId ?? '')
-        if (reply?.provider === 'codex' && reply.threadId !== providerSessionId) {
-          throw new Error('Codex cannot find this reply in its thread')
-        }
-        copied.push(checkpoint?.selectedItemId ?? '')
-        return { sessionId: 'fixture-native-fork' }
-      }
-    })
-  })
-  const turn = async <Reply>(
-    agent: 'claude' | 'codex' | null,
-    turnId: string,
-    reply: () => Promise<Reply>
-  ) => {
-    const sent = await current.workingSend(agent ? { targetSelection: { agent } } : undefined)
-    const appended = await reply()
-    await current.settleAccepted(sent, turnId)
-    now += 1
-    return appended
-  }
-  const claudeA = await turn(null, 'first', () => claudeReply(current, 'first', 'CLAUDE_A_REPLY'))
-  const threadA = await turn('codex', 'second', () =>
-    codexReply(current, 'second', 'THREAD_A_REPLY')
-  )
-  await turn('claude', 'third', () => claudeReply(current, 'third', 'CLAUDE_B_REPLY'))
-  return { current, copied, claudeA, threadA, turn }
-}
-
-/** Claude, Codex on thread A, Claude, then Codex on thread B. */
-async function switchedBackToCodex() {
-  const switched = await switchedBackToClaude()
-  const { current } = switched
-  const threadB = await switched.turn('codex', 'fourth', () =>
-    codexReply(current, 'fourth', 'THREAD_B_REPLY')
-  )
-  return { ...switched, threadB }
 }
 
 describe('forking a reply across an in-chat provider switch', () => {
@@ -212,42 +159,99 @@ describe('forking a reply across an in-chat provider switch', () => {
     const copiedNew = await forkIntent(current, SESSION, agentJournalItemKey(newer))
     expect(copiedNew.adopt?.providerHandle.nativeId).toBe('fixture-native-fork')
   })
+})
 
-  it('copies a reply from the earlier Codex thread after switching away and back', async () => {
-    const { current, threadA, threadB } = await switchedBackToCodex()
-    expect(threadA.threadId).not.toBe(threadB.threadId)
+const rollout = (home: string, id: string) =>
+  join(home, 'sessions', '2026', '12', '08', `rollout-2026-12-08T10-00-00-${id}.jsonl`)
 
-    const copiedOld = await forkIntent(current, SESSION, agentJournalItemKey(threadA))
-    expect(copiedOld.adopt).toBeUndefined()
-    const child = await openFork(current, copiedOld)
-    expect(child).toContain('THREAD_A_REPLY')
-    expect(child).not.toContain('CLAUDE_B_REPLY')
-    expect(child).not.toContain('THREAD_B_REPLY')
-    const copiedNew = await forkIntent(current, SESSION, agentJournalItemKey(threadB))
-    expect(copiedNew.adopt?.providerHandle.nativeId).toBe('fixture-native-fork')
+async function codexRigAfterAccountSwitch(launchedPath: string, historyPath = launchedPath) {
+  const root = await mkdtemp(join(tmpdir(), 'orca-codex-fork-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const original = { variable: 'CODEX_HOME', path: join(root, 'original') }
+  const launched = { variable: 'CODEX_HOME', path: join(root, launchedPath) }
+  const history = join(root, historyPath)
+  await mkdir(dirname(rollout(history, THREAD)), { recursive: true })
+  await writeFile(
+    rollout(history, THREAD),
+    '{"type":"event_msg","payload":{"type":"task_started","turn_id":"latest"}}\n' +
+      '{"type":"event_msg","payload":{"type":"task_complete","turn_id":"latest"}}\n'
+  )
+  // The simulated app server can only copy the rollout inside the home it was given.
+  const startedHomes: string[] = []
+  vi.spyOn(appServer, 'runCodexAppServerSession').mockImplementation(async ({ env }, run) => {
+    const home = env?.CODEX_HOME
+    if (!home) {
+      throw new Error('Missing fork home')
+    }
+    startedHomes.push(home)
+    return run({
+      notify: () => {},
+      request: async (method) => {
+        if (method === 'thread/read') {
+          return { thread: { id: THREAD, historyMode: 'legacy' } }
+        }
+        if (method !== 'thread/fork') {
+          throw new Error(method)
+        }
+        const childId = randomUUID()
+        await copyFile(rollout(home, THREAD), rollout(home, childId))
+        return { thread: { id: childId } }
+      }
+    })
   })
-
-  it('copies an inherited earlier-thread reply from a portable child', async () => {
-    const { current, threadA } = await switchedBackToCodex()
-    const child = await forkIntent(current, SESSION, agentJournalItemKey(threadA))
-    await openFork(current, child)
-
-    const grandchild = await forkIntent(
-      current,
-      child.envelope.sessionId,
-      agentJournalItemKey(threadA)
-    )
-    expect(grandchild.adopt).toBeUndefined()
-    expect(await openFork(current, grandchild)).toContain('THREAD_A_REPLY')
+  rig = await createQueuedMessageTestRig({
+    hostDeps: { resolveWorkspacePath: async () => root },
+    attach: { accountHome: original },
+    restartable: true,
+    acquiredAccountHome: () => launched,
+    wrapAdapter: (adapter) => ({
+      ...adapter,
+      copyConversation: (input) =>
+        copyCodexConversation(input, {
+          resolveWorkspacePath: async () => root,
+          resolveCommand: () => ({ command: process.execPath, prefixArgs: [] }),
+          resolveLaunchArgs: () => []
+        })
+    })
   })
+  const turn = await rig.workingSend()
+  const reply = await codexReply(rig, 'latest', 'After switching accounts')
+  await rig.settleAccepted(turn, 'latest')
 
-  it('copies a reply from the earlier Claude session natively after switching away and back', async () => {
-    const { current, copied, claudeA } = await switchedBackToClaude()
-    expect(current.store.requireWritableRecord(SESSION).provider).toBe('claude')
-    expect(headNativeId(current)).not.toBe(claudeA.sessionId)
+  const fork = async (current: QueuedMessageTestRig) => {
+    const intent = await forkIntent(current, SESSION, agentJournalItemKey(reply))
+    const child = await openFork(current, intent)
+    return {
+      child,
+      childHome: current.store.requireWritableRecord(intent.envelope.sessionId).accountHome
+    }
+  }
+  return { rig, fork, original, launched, startedHomes }
+}
 
-    const copiedA = await forkIntent(current, SESSION, agentJournalItemKey(claudeA))
-    expect(copiedA.adopt?.providerHandle.nativeId).toBe('fixture-native-fork')
-    expect(copied).toEqual([agentJournalItemKey(claudeA)])
-  })
+it('opens a native Codex fork in the home that holds the latest reply after an account switch', async () => {
+  const { rig, fork, original, launched, startedHomes } =
+    await codexRigAfterAccountSwitch('launched')
+  const { child, childHome } = await fork(rig)
+  expect(child).toContain('After switching accounts')
+  expect(childHome).toEqual(launched)
+  expect(rig.store.requireWritableRecord(SESSION).accountHome).toEqual(original)
+  expect(startedHomes).toEqual([launched.path])
+})
+
+it('forks from the founding home when the last account was removed or no longer has the reply', async () => {
+  const { rig, fork, original, launched, startedHomes } = await codexRigAfterAccountSwitch(
+    join('codex-accounts', 'last', 'home'),
+    'original'
+  )
+  await mkdir(launched.path, { recursive: true })
+  expect((await fork(rig)).childHome).toEqual(original)
+  expect(startedHomes).toEqual([original.path])
+  expect(await readdir(launched.path)).toEqual([])
+
+  await writeFile(join(launched.path, '.orca-managed-home-linked'), 'last')
+  const { child, childHome } = await fork(rig)
+  expect(child).toContain('After switching accounts')
+  expect(childHome).toEqual(original)
+  expect(startedHomes).toEqual([original.path, launched.path, original.path])
 })

@@ -1,11 +1,11 @@
 import { highestUsageKey, highestUsageProjectLabel } from '../usage/rollups/highest-usage-key'
+import { countScopedBreakdownSessions } from '../usage/rollups/scoped-breakdown-session-counts'
 import type {
   MuseUsageBreakdownKind,
   MuseUsageBreakdownRow,
   MuseUsageDailyPoint,
   MuseUsageRange,
   MuseUsageScope,
-  MuseUsageSessionRow,
   MuseUsageSummary
 } from '../../shared/agent-usage/analytics/muse-usage-types'
 import type { MuseUsageDailyAggregate, MuseUsageSession } from './types'
@@ -90,47 +90,7 @@ export function buildMuseUsageBreakdownRows(
     rows.set(key, existing)
   }
 
-  for (const session of filteredSessions) {
-    const keys =
-      kind === 'model'
-        ? session.locationModelBreakdown
-            .filter((entry) => scope === 'all' || entry.worktreeId !== null)
-            .map((entry) => entry.modelKey)
-        : session.locationBreakdown
-            .filter((entry) => scope === 'all' || entry.worktreeId !== null)
-            .map((entry) => entry.locationKey)
-    for (const key of new Set(keys)) {
-      const row = rows.get(key)
-      if (row) {
-        row.sessions++
-      }
-    }
-  }
+  countScopedBreakdownSessions(rows, kind, scope, filteredSessions)
 
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)
-}
-
-export function buildMuseUsageRecentSessions(
-  filteredSessions: MuseUsageSession[],
-  limit = 10
-): MuseUsageSessionRow[] {
-  return filteredSessions.slice(0, limit).map((session) => ({
-    sessionId: session.sessionId,
-    lastActiveAt: session.lastTimestamp,
-    durationMinutes: Math.max(
-      0,
-      Math.round(
-        (new Date(session.lastTimestamp).getTime() - new Date(session.firstTimestamp).getTime()) /
-          60_000
-      )
-    ),
-    projectLabel: session.primaryProjectLabel,
-    model: session.primaryModel,
-    events: session.eventCount,
-    inputTokens: session.totalInputTokens,
-    cachedInputTokens: session.totalCachedInputTokens,
-    outputTokens: session.totalOutputTokens,
-    reasoningOutputTokens: session.totalReasoningOutputTokens,
-    totalTokens: session.totalTokens
-  }))
 }

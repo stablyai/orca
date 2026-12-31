@@ -4,18 +4,18 @@ import {
   buildAgentSessionContinuationPrompt,
   resolveAgentSessionContinuationTranscriptPath,
   type AgentSessionContinuationRequest
-} from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
+} from '#shared/agent-session/conversation-context/agent-session-continuation'
 import { readTerminalContextText } from '@/lib/agent-session/context/terminal-context-text'
 import { useAppStore } from '@/store/index'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { translate } from '@/i18n/i18n'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
-import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 
 const TRANSCRIPT_LOOKUP_TIMEOUT_MS = 3_000
 

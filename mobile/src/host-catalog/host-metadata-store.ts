@@ -8,6 +8,32 @@ export async function loadStoredHostProfiles(): Promise<StoredHostProfile[] | nu
   return parseStoredHostProfiles(await AsyncStorage.getItem(STORED_HOST_PROFILES_STORAGE_KEY))
 }
 
+type Origin = Pick<HostProfile, 'openedBy' | 'publicKeyB64'>
+
+/** Whether what a sign-in brought is over: that sign-in ended, or the computer was paired by code since. */
+export function isLeftover(
+  { openedBy, publicKeyB64 }: Origin,
+  hosts: readonly Origin[],
+  signInKey: string | null | undefined
+): boolean {
+  return (
+    openedBy !== undefined &&
+    (openedBy !== signInKey ||
+      hosts.some((host) => !host.openedBy && host.publicKeyB64 === publicKeyB64))
+  )
+}
+
+/** Leftovers count as not there, whether or not they are still stored. */
+export async function withoutOtherSignIns<T extends Origin>(hosts: T[]): Promise<T[]> {
+  if (!hosts.some((host) => host.openedBy)) {
+    return hosts
+  }
+  const { phoneAccount } = await import('../account/phone-account')
+  await phoneAccount.load()
+  const current = phoneAccount.signInKey()
+  return hosts.filter((host) => !isLeftover(host, hosts, current))
+}
+
 export async function readStoredHostProfilesForMutation(): Promise<StoredHostProfile[]> {
   try {
     const parsed = await loadStoredHostProfiles()
@@ -35,7 +61,8 @@ export function toStoredHostProfile(host: HostProfile): StoredHostProfile {
     lastKnownInstallationId,
     endpoint,
     publicKeyB64,
-    lastConnected
+    lastConnected,
+    openedBy
   } = host
   return {
     id,
@@ -47,7 +74,8 @@ export function toStoredHostProfile(host: HostProfile): StoredHostProfile {
     ...(lastKnownInstallationId !== undefined ? { lastKnownInstallationId } : {}),
     endpoint,
     publicKeyB64,
-    lastConnected
+    lastConnected,
+    ...(openedBy !== undefined ? { openedBy } : {})
   }
 }
 

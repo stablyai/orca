@@ -18,6 +18,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   separator: {
     height: StyleSheet.hairlineWidth,
     marginLeft: LIST_LEADING_INSET,
+    marginRight: spacing.lg,
     backgroundColor: colors.separator
   },
   // ListRow's two-line anatomy: 60 pt, a 24 pt leading slot, 15 pt title, one 13 pt line.
@@ -43,7 +44,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     gap: 2
   },
-  titleRow: {
+  line: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm
@@ -61,11 +62,15 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textMuted,
     fontVariant: ['tabular-nums']
   },
+  source: {
+    ...type.meta,
+    maxWidth: '44%',
+    color: colors.textMuted
+  },
   detail: {
     ...type.rowSubtitle,
+    flex: 1,
+    minWidth: 0,
     color: colors.textSecondary
-  },
-  here: {
-    fontWeight: '500'
   }
 }))

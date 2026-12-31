@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { selectLatestStableReleaseTag } from '../../../../config/scripts/release/versioning/stable-release-tags.mjs'
 import {
   populateReleaseCheckoutSource,
@@ -12,14 +11,13 @@ import {
   type MaterializeReleaseCheckoutTestHooks
 } from './release-checkout-publication.ts'
 import { releaseModuleLocation } from './release-module-locations.ts'
-import { prepareReleaseSnapshotSource } from './release-checkout-prefetch.ts'
 
 export const REPO_ROOT = resolve(import.meta.dirname, '..', '..', '..', '..')
 const DEFAULT_CACHE_ROOT = join(REPO_ROOT, 'tests', 'e2e', '.cross-version-checkouts')
 
 const BASELINE_REF_ENV = 'ORCA_CROSS_VERSION_BASELINE_REF'
 
-export type ReleaseCheckout = {
+type ReleaseCheckout = {
   ref: string
   commit: string
   /** Directory name under the cache root; also the dynamic-import path segment. */
@@ -27,7 +25,7 @@ export type ReleaseCheckout = {
   root: string
 }
 
-export type MaterializeReleaseCheckoutOptions = {
+type MaterializeReleaseCheckoutOptions = {
   cacheRoot?: string
   sharedCacheRoot?: string
   /** Test-only lifecycle seams; production callers must use the defaults. */
@@ -68,24 +66,6 @@ export function resolveBaselineReleaseRef(): string {
   return latest
 }
 
-/** The newest `count` stable desktop releases, newest first: the ones a downgrade can reach. */
-export function resolveRecentStableReleaseRefs(count: number): string[] {
-  let tags = git(['tag', '--list', 'v[0-9]*']).split('\n').filter(Boolean)
-  const recent: string[] = []
-  while (recent.length < count) {
-    const latest = selectLatestStableReleaseTag(tags)
-    if (!latest) {
-      throw new Error(
-        `Cross-version harness found ${recent.length} of ${count} stable desktop release tags; ` +
-          'a shallow CI clone needs `fetch-depth: 0`.'
-      )
-    }
-    recent.push(latest)
-    tags = tags.filter((tag) => tag !== latest)
-  }
-  return recent
-}
-
 function resolveCommit(ref: string): string {
   try {
     return git(['rev-parse', `${ref}^{commit}`])
@@ -95,10 +75,6 @@ function resolveCommit(ref: string): string {
         'The ref must exist locally; a shallow CI clone needs `fetch-depth: 0`.'
     )
   }
-}
-
-export async function prepareReleaseCheckoutSnapshot(ref: string): Promise<void> {
-  await prepareReleaseSnapshotSource(REPO_ROOT, resolveCommit(ref))
 }
 
 function checkoutModulePath(root: string, rootRelativePath: string): string {
@@ -139,30 +115,6 @@ export function releaseModuleExport<T>(module: Record<string, unknown>, name: st
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: release modules are typed unknown; a missing export throws above and a reshaped one fails its caller.
   return value as T
-}
-
-// Copy under the root tsconfig because root-only CI lacks Expo’s mobile config; pin relative imports to working-tree sources.
-export async function importWorkingTreeModuleCopy(
-  rootRelativePath: string,
-  cacheRoot: string = DEFAULT_CACHE_ROOT
-): Promise<Record<string, unknown>> {
-  const copy = checkoutModulePath(join(cacheRoot, 'working-tree'), rootRelativePath)
-  const original = checkoutModulePath(REPO_ROOT, rootRelativePath)
-  const staged = `${copy}.${process.pid}.tmp`
-  await mkdir(dirname(copy), { recursive: true })
-  const source = await readFile(original, 'utf8')
-  await writeFile(
-    staged,
-    source.replace(
-      /(\bfrom\s*)(['"])(\.\.?\/[^'"]+)\2/g,
-      (_match, from: string, quote: string, specifier: string) =>
-        `${from}${quote}${resolve(dirname(original), specifier).split('\\').join('/')}${quote}`
-    )
-  )
-  // Rename so a concurrent run never imports a half-written copy.
-  await rename(staged, copy)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a module namespace is a plain record of its exports; callers narrow each export they read.
-  return import(/* @vite-ignore */ copy) as Promise<Record<string, unknown>>
 }
 
 // Cache extracted source by resolved commit and rewrite format so moved tags cannot reuse stale trees.

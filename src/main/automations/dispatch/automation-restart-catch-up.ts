@@ -1,3 +1,4 @@
+import { waitRuns } from '#shared/automation-once'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Store } from '../../persistence/loading-store/store'
@@ -58,7 +59,7 @@ export function restartCatchUpDecision(input: {
     return 'strand'
   }
   if (automation.once) {
-    return 'launch'
+    return waitRuns(automation, [run]).length > 0 ? 'launch' : 'strand'
   }
   if (
     missedBeyondGrace({
@@ -175,11 +176,14 @@ function heldRunDecision(
       now: pass.now,
       wakeGateDelayMs: pass.ctx.wakeGateDelayMs,
       latestOccurrence: automation
-        ? pass.ctx.store.getLatestAutomationOccurrence(automation, pass.now)
+        ? pass.ctx.store.parts.automations.getLatestAutomationOccurrence(automation, pass.now)
         : null,
       heldSpreadMs:
         automation && run
-          ? pass.ctx.store.getAutomationScheduleSpreadMs(automation, run.scheduledFor)
+          ? pass.ctx.store.parts.automations.getAutomationScheduleSpreadMs(
+              automation,
+              run.scheduledFor
+            )
           : 0
     })
   } catch (error) {

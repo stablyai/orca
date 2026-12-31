@@ -36,6 +36,8 @@ export type DiffComment = {
   /** Inclusive range start. Must be <= lineNumber when present. */
   startLine?: number
   lineNumber: number
+  /** Set on markdown notes; lines of older ones may count the rich editor's serialized text. */
+  countsFileLines?: boolean
   body: string
   createdAt: number
   updatedAt?: number
@@ -44,6 +46,7 @@ export type DiffComment = {
   scope?: DiffReviewScope
   oldPath?: string
   diffIdentity?: string
+  unstagedDiffContentId?: string
   // Reserved for future "comments on the original side" — always 'modified' in v1.
   side: 'modified'
 }

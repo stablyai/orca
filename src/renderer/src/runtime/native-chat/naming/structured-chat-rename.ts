@@ -1,14 +1,14 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AppState } from '@/store/types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { normalizeAgentSessionConversationName } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
-import { STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { normalizeAgentSessionConversationName } from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import { isRuntimeCompatBlockError } from '../../rpc/compatibility/runtime-protocol-compat'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { StructuredAgentSessionHostCapabilityState } from '../../../../../shared/agent-session/capabilities/structured-agent-session-host-capability'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { StructuredAgentSessionHostCapabilityState } from '#shared/agent-session/capabilities/structured-agent-session-host-capability'
 import {
   structuredAgentSessionHostCapabilityState,
   supportsStructuredAgentSessionRename
@@ -25,8 +25,6 @@ import {
   sameStructuredRenameHost,
   type StructuredChatRenameStop
 } from './structured-chat-rename-action'
-
-type RenameResult = { name: string | null; applied: boolean }
 
 type RenameOutcome =
   | 'success'
@@ -150,7 +148,7 @@ async function submitRename(
     get().recordFeatureInteraction?.('terminal-tabs')
   }
   try {
-    await callRuntimeRpc<RenameResult>(target, 'agentSession.rename', {
+    await callRuntimeRpc(target, 'agentSession.rename', {
       sessionId: tab.entityId,
       name
     })
@@ -217,6 +215,24 @@ function tellRenameOutcome(
   }
 }
 
+/** Saves a name the user gave before the chat had one; false when its host can't take it. */
+export async function nameChatUnlessUserNamed(
+  target: RuntimeClientTarget,
+  sessionId: string,
+  name: string
+): Promise<boolean> {
+  if (!(await supportsStructuredAgentSessionRename(target))) {
+    return false
+  }
+  try {
+    await callRuntimeRpc(target, 'agentSession.rename', { sessionId, name, legacyAlias: true })
+    return true
+  } catch (error) {
+    console.warn('[structured-chat-rename] saving an earlier name failed', error)
+    return false
+  }
+}
+
 /**
  * Uploads a tab rename this window saved before names lived on the host. The host takes it only
  * while the chat still has Orca's own name, so a later rename from any window wins; either way the
@@ -229,17 +245,7 @@ export async function uploadLegacyStructuredChatRename(
   name: string
 ): Promise<boolean> {
   const target = structuredAgentSessionTargetForHost(legacyStructuredChatRenameOwner(get(), tab))
-  if (!target || !(await supportsStructuredAgentSessionRename(target))) {
-    return false
-  }
-  try {
-    await callRuntimeRpc<RenameResult>(target, 'agentSession.rename', {
-      sessionId: tab.entityId,
-      name,
-      legacyAlias: true
-    })
-  } catch (error) {
-    console.warn('[structured-chat-rename] legacy rename upload failed', error)
+  if (!target || !(await nameChatUnlessUserNamed(target, tab.entityId, name))) {
     return false
   }
   return dropLegacyAlias(

@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { ipcMain, type WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
+import { FOCUS_GUARD_UNAVAILABLE, USER_COMPOSING } from './agent-input-focus-refusals'
 
 // Guest presses take Chromium focus; only the hosting pane can restore it (#20595).
 
 /** Await pane readiness, then release when input ends to restore the user's focus. */
 export type AgentInputFocusGuard = () => Promise<() => void>
 
-export const AGENT_INPUT_FOCUS_GUARD_CHANNEL = 'browser:agentInputFocusGuard'
-export const AGENT_INPUT_FOCUS_GUARD_READY_CHANNEL = 'browser:agentInputFocusGuardReady'
+const AGENT_INPUT_FOCUS_GUARD_CHANNEL = 'browser:agentInputFocusGuard'
+const AGENT_INPUT_FOCUS_GUARD_READY_CHANNEL = 'browser:agentInputFocusGuardReady'
 
 // The pane answers at once when idle; this only bounds one that never will. Busy installs stall
 // the window renderer for over 1.8 s, so a 150 ms wait refused input the pane would have guarded (#42854).
@@ -16,7 +17,7 @@ const PANE_READY_TIMEOUT_MS = 2000
 
 // The CDP helper keeps only the message, so it names the phase too. No "timeout" in names:
 // agent-browser swaps such messages for its own "Operation timed out".
-export type FocusGuardUnavailablePhase = 'missing_page' | 'missing_renderer' | 'no_pane_answer'
+type FocusGuardUnavailablePhase = 'missing_page' | 'missing_renderer' | 'no_pane_answer'
 
 export function focusGuardUnavailableError(
   phase: FocusGuardUnavailablePhase,
@@ -24,8 +25,8 @@ export function focusGuardUnavailableError(
 ): BrowserError {
   const waited = elapsedMs === undefined ? '' : ` after ${Math.round(elapsedMs)} ms`
   return new BrowserError(
-    'browser_focus_guard_unavailable',
-    `Orca could not protect the user's keyboard focus for this page, so the input was not sent. Retry, or show the page first. (${phase}${waited})`,
+    FOCUS_GUARD_UNAVAILABLE.code,
+    `${FOCUS_GUARD_UNAVAILABLE.message} (${phase}${waited})`,
     elapsedMs === undefined
       ? { phase }
       : { phase, elapsedMs: Math.round(elapsedMs), timeoutMs: PANE_READY_TIMEOUT_MS }
@@ -34,10 +35,7 @@ export function focusGuardUnavailableError(
 
 // Blur commits unfinished IME text; refuse input instead of deferring it into a later composition (#28700).
 function userComposingError(): BrowserError {
-  return new BrowserError(
-    'browser_user_composing',
-    'The user is typing with an input method in Orca, so the input was not sent to keep their unfinished text. Retry in a moment.'
-  )
+  return new BrowserError(USER_COMPOSING.code, USER_COMPOSING.message)
 }
 
 export async function guardPaneFocusForAgentInput(

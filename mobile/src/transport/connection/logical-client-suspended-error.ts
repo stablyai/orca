@@ -12,3 +12,11 @@ export function isLogicalClientSuspendedError(error: unknown): boolean {
     (error instanceof Error && error.message === 'Client suspended')
   )
 }
+
+// failWhenDisconnected rejects with a plain Error that the page bridge rebuilds, so match the message.
+export function isHostNotConnectedError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.message.startsWith('Not connected:') || isLogicalClientSuspendedError(error))
+  )
+}
