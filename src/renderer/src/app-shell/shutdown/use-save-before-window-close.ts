@@ -7,11 +7,11 @@ const CLOSE_SAVE_WAIT_MS = 2_000
 
 /**
  * A keyboard quit never blurs a field that saves on blur, and an automatic reload or update never unmounts it.
- * Only a save that resolves false keeps the window open.
+ * Only a save that resolves false keeps the window open, and only while `closeWaits`.
  */
 export function useSaveBeforeWindowClose(
   draft: unknown,
-  save: (automatic: boolean) => Promise<boolean | void>
+  save: (automatic: boolean, closeWaits: () => boolean) => Promise<boolean | void>
 ): void {
   const latestDraft = useEffectEvent(() => draft)
   const saveLatest = useEffectEvent(save)
@@ -31,7 +31,7 @@ export function useSaveBeforeWindowClose(
       const saveAll = async (): Promise<boolean | void> => {
         for (;;) {
           const saving = latestDraft()
-          const outcome = await saveLatest(automatic).catch(() => undefined)
+          const outcome = await saveLatest(automatic, () => !timedOut).catch(() => undefined)
           // The field stays editable meanwhile, so text typed during a save needs its own.
           if (outcome === false || timedOut || latestDraft() === saving) {
             return outcome

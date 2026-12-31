@@ -47,18 +47,40 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, editKey: stri
   const changedOnDisk = edit !== undefined && !landed && disk !== edit.base && disk !== saving?.text
 
   useSaveOnClose(() => void leaveSoulEdit(editKey, write))
-  // Per opening, so a close still waiting on its save can't use up the stop of a reopened editor.
-  const stoppedClose = useRef(false)
-  useSaveBeforeWindowClose(draft, async (automatic) => {
-    const outcome =
-      !changedOnDisk || saving ? await saveSoulEdit(editKey, write) : 'changed-on-disk'
-    // Nobody sees an automatic stop, so it must not let the owner's next close through.
-    if (outcome === 'saved' || automatic) {
-      return outcome !== 'changed-on-disk'
+  // A conflict stops the first close, so its notice can be answered; the next close goes through.
+  const conflictStoppedClose = useRef(false)
+  useEffect(() => {
+    if (!changedOnDisk) {
+      conflictStoppedClose.current = false
     }
-    const goesThrough = stoppedClose.current || !soulEditAt(editKey)
-    stoppedClose.current = true
-    return goesThrough
+  }, [changedOnDisk])
+  // The text whose failed save stopped a close; it stops only one.
+  const failedTextStoppedClose = useRef<string>(undefined)
+  useSaveBeforeWindowClose(draft, async (automatic, closeWaits) => {
+    if (!changedOnDisk || saving) {
+      const text = soulEditAt(editKey)?.draft
+      const outcome = await saveSoulEdit(editKey, write)
+      const stops =
+        outcome === 'failed' &&
+        !automatic &&
+        closeWaits() &&
+        soulEditAt(editKey) !== undefined &&
+        failedTextStoppedClose.current !== text
+      if (stops) {
+        failedTextStoppedClose.current = text
+        return false
+      }
+      if (outcome !== 'changed-on-disk') {
+        return true
+      }
+    }
+    // Nobody saw this stop, so it must not let the owner's next close through.
+    if (automatic) {
+      return false
+    }
+    const stoppedBefore = conflictStoppedClose.current
+    conflictStoppedClose.current = true
+    return stoppedBefore
   })
   const takeTheirs = (): void => dropSoulEdit(editKey)
 
@@ -97,7 +119,7 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, editKey: stri
   return {
     draft,
     setDraft: (next) => {
-      stoppedClose.current = false
+      failedTextStoppedClose.current = undefined
       typeSoul(editKey, next, disk)
     },
     state: saving ? 'saving' : edit ? 'unsaved' : 'saved',

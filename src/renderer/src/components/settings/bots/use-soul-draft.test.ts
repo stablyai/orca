@@ -48,7 +48,9 @@ vi.mock('@/runtime/files/mutations/runtime-file-mutation-client', () => ({
     return { ok }
   }
 }))
-const closeWindow = vi.hoisted(() => ({ save: async (_automatic: boolean) => true }))
+const closeWindow = vi.hoisted(() => ({
+  save: async (_automatic: boolean, _closeWaits: () => boolean) => true
+}))
 vi.mock('@/app-shell/shutdown/use-save-before-window-close', () => ({
   useSaveBeforeWindowClose: (_draft: unknown, save: typeof closeWindow.save) => {
     closeWindow.save = save
@@ -319,7 +321,7 @@ it('asks when an undo meets the text of a save whose reply was lost', async () =
 
 it('stops only the first close over a text that could not be saved', async () => {
   const page = await openSoul()
-  const close = (automatic = false) => act(() => closeWindow.save(automatic))
+  const close = (automatic = false) => act(() => closeWindow.save(automatic, () => true))
   expect(await close()).toBe(true)
   host.unreachable = true
   act(() => page.soul.current.setDraft('mine'))
@@ -339,19 +341,13 @@ it('stops only the first close over a text that could not be saved', async () =>
   expect(await close()).toBe(false)
 })
 
-it('stops a reopened editor although a close from before Back answered late', async () => {
+it('still stops for a changed file after a save that failed too late to stop the close', async () => {
   const page = await openSoul()
+  host.unreachable = true
   act(() => page.soul.current.setDraft('mine'))
+  expect(await act(() => closeWindow.save(false, () => false))).toBe(true)
+  host.unreachable = false
   host.disk = 'theirs'
-  let reply = (): void => {}
-  host.slow.save = new Promise((resolve) => (reply = resolve))
-  const firstClose = closeWindow.save(false)
-  await page.goBack()
-  await act(async () => reply())
-  expect(await firstClose).toBe(false)
-
-  const reopened = await openSoul()
-  expect(reopened.soul.current).toMatchObject({ draft: 'mine', changedOnDisk: true })
-  expect(await act(() => closeWindow.save(false))).toBe(false)
-  expect(await act(() => closeWindow.save(false))).toBe(true)
+  expect(await act(() => closeWindow.save(false, () => true))).toBe(false)
+  expect(await act(() => closeWindow.save(false, () => true))).toBe(true)
 })
