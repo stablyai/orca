@@ -1,32 +1,51 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type React from 'react'
-import {
-  useListMultiSelection,
-  type ListMultiSelection
-} from '@/lib/list-interaction/use-list-multi-selection'
+import { useListMultiSelection } from '@/lib/list-interaction/use-list-multi-selection'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import type { AutomationRowAction } from '../hosts/automation-captured-owner'
 import type { AutomationListRow } from './automation-list-row-identity'
 import type { AutomationListViewItem } from './automation-list-view'
-
-export type AutomationListSelection = ListMultiSelection<AutomationListRow>
 
 const getRowKey = (row: AutomationListRow): string => row.key
 
 /** Cmd/Ctrl- and Shift-click over the rows as drawn; other apps' automations stay out. */
 export function useAutomationListSelection(
   orderedItems: readonly AutomationListViewItem[],
-  listRef: React.RefObject<HTMLElement | null>
-): AutomationListSelection {
+  listRef: React.RefObject<HTMLElement | null>,
+  isActionEnabled: (row: AutomationListRow, action: AutomationRowAction) => boolean
+) {
   const rows = useMemo(
     () => orderedItems.flatMap((item) => (item.kind === 'local' ? [item.row] : [])),
     [orderedItems]
   )
   const getScope = useCallback(() => listRef.current, [listRef])
   const selection = useListMultiSelection({ items: rows, getKey: getRowKey, getScope })
-  const { clearSelection } = selection
-  const hasSelection = selection.selectedKeys.size > 0
+  const { selectedKeys, clearSelection, updateSelectionForGesture, selectForContextMenu } =
+    selection
+  const [menu, setMenu] = useState<{ openedOn: string; keys: ReadonlySet<string> } | null>(null)
+  const openMenu = useCallback(
+    (row: AutomationListRow) => {
+      const picked = selectForContextMenu(row)
+      setMenu(
+        picked.length > 1 ? { openedOn: row.key, keys: new Set(picked.map(getRowKey)) } : null
+      )
+    },
+    [selectForContextMenu]
+  )
+  // Clicking an open menu clears the selection, so the menu keeps its own keys and reads the rows as listed now.
+  const menuRows = useMemo(() => rows.filter((row) => menu?.keys.has(row.key)), [rows, menu])
+  const stillOffered = useLatestHandler(
+    (asked: readonly AutomationListRow[], action: AutomationRowAction) =>
+      asked.filter((row) => {
+        const listed = rows.find((candidate) => candidate.key === row.key)
+        return listed?.automation.name === row.automation.name && isActionEnabled(listed, action)
+      })
+  )
+  // A right click leaves its one row selected; Escape must still leave the page then.
+  const hasSelection = selectedKeys.size > 1
   useEffect(() => {
     if (!hasSelection) {
       return
@@ -46,5 +65,12 @@ export function useAutomationListSelection(
     addAppKeyListener('keydown', onKeyDown, { first: true })
     return () => removeAppKeyListener('keydown', onKeyDown)
   }, [hasSelection, clearSelection])
-  return selection
+  return {
+    selectedKeys,
+    clearSelection,
+    updateSelectionForGesture,
+    openMenu,
+    menuRowsFor: (row: AutomationListRow) => (menu?.openedOn === row.key ? menuRows : null),
+    stillOffered
+  }
 }

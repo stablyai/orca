@@ -181,7 +181,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     () => orderedItems.filter((item) => item.kind === 'local').map((item) => item.id),
     [orderedItems]
   )
-  const selection = useAutomationListSelection(orderedItems, listRef)
+  const selection = useAutomationListSelection(orderedItems, listRef, props.isActionEnabled)
   const visibleItems = React.useMemo(
     () => orderedItems.map((item) => ({ kind: item.kind, id: item.id })),
     [orderedItems]
@@ -326,7 +326,10 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     onToggle: props.toggleAutomation,
     onSetEnabled: props.setAutomationsEnabled,
     onDeleteBatch: props.deleteAutomations,
-    selection,
+    stillOffered: selection.stillOffered,
+    onSelectionGesture: selection.updateSelectionForGesture,
+    onOpenMenu: selection.openMenu,
+    onClearSelection: selection.clearSelection,
     onDelete: props.requestDeleteAutomation,
     onReviewSetup: props.reviewSkippedSetup
   }
@@ -409,13 +412,21 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
                             ? selection.selectedKeys.has(item.row.key)
                             : selectedExternalKey === null && selectedRowKey === item.row.key
                         }
+                        inBatch={
+                          selection.selectedKeys.size > 1 &&
+                          selection.selectedKeys.has(item.row.key)
+                        }
+                        batchRows={selection.menuRowsFor(item.row)}
                       />
                     ) : (
                       <AutomationListExternalRow
                         key={item.id}
                         entry={item.entry}
                         showHost={showHost}
-                        isSelected={selectedExternalKey === item.entry.key}
+                        isSelected={
+                          selection.selectedKeys.size === 0 &&
+                          selectedExternalKey === item.entry.key
+                        }
                         relativeNow={relativeNow}
                         sshConnectionStates={sshConnectionStates}
                         externalActionKey={externalActionKey}

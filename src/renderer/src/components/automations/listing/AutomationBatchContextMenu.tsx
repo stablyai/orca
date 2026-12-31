@@ -1,5 +1,5 @@
 import React from 'react'
-import { Pause, Play, Trash2 } from 'lucide-react'
+import { Pause, Play, Trash2, X } from 'lucide-react'
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -9,6 +9,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import type { AutomationRowAction } from '../hosts/automation-captured-owner'
+import { hasMultipleAutomationHosts } from './automation-list-host'
 import type { AutomationListRow } from './automation-list-row-identity'
 
 const NAMES_SHOWN = 5
@@ -17,12 +18,18 @@ const NAMES_SHOWN = 5
 export function AutomationBatchContextMenuContent({
   rows,
   allows,
+  stillOffered,
   onSetEnabled,
   onDelete,
   onClearSelection
 }: {
   rows: readonly AutomationListRow[]
   allows: (row: AutomationListRow, action: AutomationRowAction) => boolean
+  /** The asked-about rows that can still get the action, as listed now. */
+  stillOffered: (
+    rows: readonly AutomationListRow[],
+    action: AutomationRowAction
+  ) => readonly AutomationListRow[]
   onSetEnabled: (rows: readonly AutomationListRow[], enabled: boolean) => void
   onDelete: (rows: readonly AutomationListRow[]) => void
   onClearSelection: () => void
@@ -37,6 +44,7 @@ export function AutomationBatchContextMenuContent({
   const confirmDelete = async (): Promise<void> => {
     onClearSelection()
     const count = deletable.length
+    const showHost = hasMultipleAutomationHosts(deletable.map((row) => row.hostLabel))
     const confirmed = await confirm({
       title: t('automations.batch.deleteTitle', 'Delete {{count}} automations?', {
         count,
@@ -51,6 +59,7 @@ export function AutomationBatchContextMenuContent({
           {deletable.slice(0, NAMES_SHOWN).map((row) => (
             <li key={row.key} className="break-words">
               {row.automation.name}
+              {showHost ? <span className="text-muted-foreground"> · {row.hostLabel}</span> : null}
             </li>
           ))}
           {count > NAMES_SHOWN ? (
@@ -67,7 +76,7 @@ export function AutomationBatchContextMenuContent({
       confirmVariant: 'destructive'
     })
     if (confirmed) {
-      onDelete(deletable)
+      onDelete(stillOffered(deletable, 'delete'))
     }
   }
 
@@ -77,9 +86,8 @@ export function AutomationBatchContextMenuContent({
         {t('bots.items.selected', '{{count}} selected', { count: rows.length })}
       </ContextMenuLabel>
       <ContextMenuSeparator />
-      {active.length > 0 || toggleable.length === 0 ? (
+      {active.length > 0 ? (
         <ContextMenuItem
-          disabled={active.length === 0}
           onSelect={() => {
             onClearSelection()
             onSetEnabled(active, false)
@@ -106,18 +114,22 @@ export function AutomationBatchContextMenuContent({
           })}
         </ContextMenuItem>
       ) : null}
-      <ContextMenuSeparator />
-      <ContextMenuItem
-        variant="destructive"
-        disabled={deletable.length === 0}
-        onSelect={() => void confirmDelete()}
-      >
-        <Trash2 className="size-3.5" />
-        {t('automations.batch.delete', 'Delete {{count}} Automations…', {
-          count: deletable.length,
-          defaultValue_one: 'Delete {{count}} Automation…'
-        })}
+      <ContextMenuItem onSelect={() => onClearSelection()}>
+        <X className="size-3.5" />
+        {t('bots.items.pill.clear', 'Clear selection')}
       </ContextMenuItem>
+      {deletable.length > 0 ? (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem variant="destructive" onSelect={() => void confirmDelete()}>
+            <Trash2 className="size-3.5" />
+            {t('automations.batch.delete', 'Delete {{count}} Automations…', {
+              count: deletable.length,
+              defaultValue_one: 'Delete {{count}} Automation…'
+            })}
+          </ContextMenuItem>
+        </>
+      ) : null}
     </ContextMenuContent>
   )
 }

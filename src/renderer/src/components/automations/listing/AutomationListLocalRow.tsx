@@ -10,7 +10,7 @@ import {
   type AutomationRowAction
 } from '../hosts/automation-captured-owner'
 import type { RuntimeEnvironmentSshBucket } from '../../../store/slices/ssh/runtime-environment-ssh'
-import React, { useState } from 'react'
+import React from 'react'
 import { Link, MessageSquare, Pause, Pencil, Play, ShieldCheck, Trash2 } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { AutomationBatchContextMenuContent } from './AutomationBatchContextMenu'
@@ -18,7 +18,6 @@ import {
   AutomationBatchActionsButton,
   AutomationRowActionsButton
 } from './AutomationRowActionsButton'
-import type { AutomationListSelection } from './use-automation-list-selection'
 import { MenuItem, MenuRunItem, MenuSeparator } from './AutomationListRowContextMenuItems'
 import { pendingAutomationSetupReviewFromSummary } from '../authoring/automation-setup-review'
 import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
@@ -92,7 +91,21 @@ export type AutomationListLocalRowProps = {
   onToggle: (row: AutomationListRow) => void
   onSetEnabled: (rows: readonly AutomationListRow[], enabled: boolean) => void
   onDeleteBatch: (rows: readonly AutomationListRow[]) => void
-  selection: AutomationListSelection
+  /** The row is one of several selected. */
+  inBatch: boolean
+  /** Set on the row whose menu acts on the whole selection. */
+  batchRows: readonly AutomationListRow[] | null
+  stillOffered: (
+    rows: readonly AutomationListRow[],
+    action: AutomationRowAction
+  ) => readonly AutomationListRow[]
+  /** True when the click only changed the selection. */
+  onSelectionGesture: (
+    event: Pick<React.MouseEvent, 'metaKey' | 'ctrlKey' | 'shiftKey'>,
+    row: AutomationListRow
+  ) => boolean
+  onOpenMenu: (row: AutomationListRow) => void
+  onClearSelection: () => void
   onDelete: (row: AutomationListRow) => void
   onReviewSetup?: (row: AutomationListRow, content: SetupTrustMismatch) => void
 }
@@ -124,13 +137,17 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
   onToggle,
   onSetEnabled,
   onDeleteBatch,
-  selection,
+  inBatch,
+  batchRows,
+  stillOffered,
+  onSelectionGesture,
+  onOpenMenu,
+  onClearSelection,
   onDelete,
   onReviewSetup
 }: AutomationListLocalRowProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const [batchRows, setBatchRows] = useState<readonly AutomationListRow[] | null>(null)
   const allows = (row: AutomationListRow, action: AutomationRowAction): boolean =>
     isActionEnabled?.(row, action) ?? true
   const { automation } = row
@@ -187,9 +204,6 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
 
   const copyUrl = automationWebhookUrlCopy(automation, bots)
   const copyUrlLabel = t('bots.webhooks.copyUrl', 'Copy URL')
-
-  // As in the right-click menu: a selected row's actions are the whole selection's.
-  const inBatch = selection.selectedKeys.size > 1 && selection.selectedKeys.has(row.key)
 
   const dropdownRunItem = (
     <DropdownMenuItem
@@ -261,7 +275,7 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
   )
 
   return (
-    <ContextMenu onOpenChange={(open) => !open && setBatchRows(null)}>
+    <ContextMenu>
       <ContextMenuTrigger asChild>
         <div
           role="button"
@@ -274,20 +288,17 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
             if (isPortaledRowMenuClick(event)) {
               return
             }
-            if (!selection.updateSelectionForGesture(event, row)) {
+            if (!onSelectionGesture(event, row)) {
               onSelect(row.key)
             }
           }}
-          onContextMenuCapture={() => {
-            const rows = selection.selectForContextMenu(row)
-            setBatchRows(rows.length > 1 ? rows : null)
-          }}
+          onContextMenuCapture={() => onOpenMenu(row)}
           onKeyDown={(event) => {
             if (!isRowActivationKey(event)) {
               return
             }
             event.preventDefault()
-            if (!selection.updateSelectionForGesture(event, row)) {
+            if (!onSelectionGesture(event, row)) {
               onSelect(row.key)
             }
           }}
@@ -405,7 +416,8 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
           allows={allows}
           onSetEnabled={onSetEnabled}
           onDelete={onDeleteBatch}
-          onClearSelection={selection.clearSelection}
+          stillOffered={stillOffered}
+          onClearSelection={onClearSelection}
         />
       ) : (
         <ContextMenuContent className="w-48">{actionItems}</ContextMenuContent>

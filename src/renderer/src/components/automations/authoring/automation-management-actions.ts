@@ -6,6 +6,7 @@ import type { AutomationUpdateInput } from '#shared/automations/automation-defin
 import {
   dispatchAutomationDelete,
   dispatchAutomationUpdate,
+  type AutomationActionNotice,
   type AutomationDispatchResult
 } from '../hosts/automation-row-action-dispatch'
 import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
@@ -14,6 +15,8 @@ import type { AutomationsPageActionContext } from '../automations-page-action-co
 import type { SetupTrustMismatch } from '#shared/worktree/create-types'
 import { reviewAutomationSkippedSetup } from './automation-setup-review'
 import { translate } from '@/i18n/i18n'
+
+const NAMES_SHOWN = 5
 
 /** Fenced toggle/delete handlers and the confirmation preference flow. */
 export function createAutomationManagementActions({
@@ -46,36 +49,34 @@ export function createAutomationManagementActions({
     rows: readonly AutomationListRow[],
     action: (row: AutomationListRow) => Promise<AutomationDispatchResult<unknown>>
   ): Promise<void> => {
-    const results = await Promise.all(
-      rows.map(async (row) => {
-        const result = await action(row)
-        if (result.ok) {
-          invalidateRowHost(row.key, 'definition')
-        }
-        return { row, result }
-      })
-    )
-    const failed = results.flatMap(({ row, result }) =>
-      result.ok ? [] : [{ row, notice: result.notice }]
-    )
+    const results = await Promise.all(rows.map(async (row) => ({ row, result: await action(row) })))
+    const failed: { row: AutomationListRow; notice: AutomationActionNotice }[] = []
+    for (const { row, result } of results) {
+      if (result.ok) {
+        invalidateRowHost(row.key, 'definition')
+      } else {
+        failed.push({ row, notice: result.notice })
+      }
+    }
     const first = failed[0]
     if (first) {
-      reportOwnerAction(
-        first.row.key,
-        rows.length === 1
-          ? first.notice
-          : {
-              ...first.notice,
-              message: translate(
-                'automations.batch.failed',
-                'Couldn’t change {{names}}: {{reason}}',
-                {
-                  names: failed.map(({ row }) => `“${row.automation.name}”`).join(', '),
-                  reason: first.notice.message
-                }
-              )
-            }
-      )
+      const namesByReason = new Map<string, string[]>()
+      for (const { row, notice } of failed) {
+        const names = namesByReason.get(notice.message) ?? []
+        namesByReason.set(notice.message, [...names, `“${row.automation.name}”`])
+      }
+      const lines = Array.from(namesByReason, ([reason, names]) => {
+        const count = names.length - NAMES_SHOWN
+        const shown = names.slice(0, NAMES_SHOWN)
+        if (count > 0) {
+          shown.push(translate('automations.batch.more', 'and {{count}} more', { count }))
+        }
+        return translate('automations.batch.failed', 'Couldn’t change {{names}}: {{reason}}', {
+          names: shown.join(', '),
+          reason
+        })
+      })
+      reportOwnerAction(first.row.key, { ...first.notice, message: lines.join('\n') })
     } else if (rows[0]) {
       reportOwnerAction(rows[0].key, null)
     }

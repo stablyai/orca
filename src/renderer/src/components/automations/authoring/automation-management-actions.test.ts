@@ -11,13 +11,14 @@ type Params = { id: string; updates: { enabled: boolean } }
 
 /** Each computer's automations, by id: whether they are on. */
 let saved: Record<'desktop' | 'server', Record<string, boolean>>
-const refused = vi.hoisted(() => ({ id: '' }))
+/** The reason each refused id gets. */
+let refused: Record<string, string>
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (target: RuntimeClientTarget, method: string, { id, updates }: Params) => {
     const host = saved[target.kind === 'local' ? 'desktop' : 'server']
-    if (id === refused.id) {
-      throw new Error('The server is offline.')
+    if (refused[id]) {
+      throw new Error(refused[id])
     }
     if (method === 'automation.delete') {
       delete host[id]
@@ -69,7 +70,7 @@ function actions() {
 }
 
 beforeEach(() => {
-  refused.id = ''
+  refused = {}
   notices.length = 0
   saved = { desktop: { 'a-1': true, 'a-2': true }, server: { 'a-1': true, 'a-2': true } }
 })
@@ -84,9 +85,13 @@ it('deletes and pauses only the chosen automations, on the computer each was lis
   expect(saved).toEqual({ desktop: { 'a-2': true }, server: { 'a-1': true } })
 })
 
-it('names the automation that could not be changed and still changes the others', async () => {
-  refused.id = 'a-1'
-  await actions().deleteAutomations([onDesktop, onServer])
-  expect(saved).toEqual({ desktop: { 'a-1': true, 'a-2': true }, server: { 'a-1': true } })
-  expect(notices).toEqual(['Couldn’t change “Backups”: The server is offline.'])
+it('names every automation that could not be changed with its own reason and still changes the others', async () => {
+  refused = { 'a-1': 'The server is offline.', 'a-2': 'Update Orca there first.' }
+  const free = row('desktop', 'a-3', 'Triage')
+  saved.desktop['a-3'] = true
+  await actions().deleteAutomations([onDesktop, onServer, free])
+  expect(saved.desktop).toEqual({ 'a-1': true, 'a-2': true })
+  expect(notices).toEqual([
+    'Couldn’t change “Backups”: The server is offline.\nCouldn’t change “Search index”: Update Orca there first.'
+  ])
 })
