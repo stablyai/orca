@@ -121,3 +121,34 @@ it('keeps the ticks of a checklist pasted from a web page', () => {
     editor.destroy()
   }
 })
+
+it('keeps the ticks of a checklist pasted from Google Docs', () => {
+  // The last item has no picture of its box if the selection stops before the end of its line.
+  const task = (checked: boolean, content: string, picture = true) =>
+    `<li dir="ltr" role="checkbox" aria-checked="${checked}" aria-level="1">${
+      picture
+        ? '<img src="data:image/png;base64,iVBORw0KGgo=" alt="checked" aria-roledescription="checkbox" />'
+        : ''
+    }<p dir="ltr" style="display:inline-block" role="presentation">${content}</p></li>`
+  const page = `<b style="font-weight:normal;" id="docs-internal-guid-0"><ul>${[
+    task(true, '<span style="text-decoration:line-through">Build</span>'),
+    task(false, '<span><img src="https://example.com/ship.png" alt="Ship" /></span>'),
+    `<ul>${task(true, '<span>Notes</span>')}<li><p><span>Plain</span></p></li></ul>`,
+    task(false, '<span>Announ</span>', false)
+  ].join('')}</ul></b>`
+  const editor = createEditor('')
+  try {
+    editor.view.pasteHTML(page)
+    expect(editor.getMarkdown().trimEnd()).toBe(
+      [
+        '- [x] ~~Build~~',
+        '- [ ] ![Ship](https://example.com/ship.png)',
+        '  - [x] Notes',
+        '  - Plain',
+        '- [ ] Announ'
+      ].join('\n')
+    )
+  } finally {
+    editor.destroy()
+  }
+})
