@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { TOOL_ADD_WRITE_ID_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import { TOOL_ADD_WRITE_ID_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { isWriteUnconfirmed, readRememberedWrite } from '../../transport/rpc/remembered-write'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
