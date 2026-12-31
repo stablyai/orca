@@ -35375,12 +35375,6 @@
       "forOnHost": "{{host}} üzerindeki {{name}} için",
       "for": "{{name}} için"
     },
-    "lookAroundEvery": {
-      "every4h": "08.00–20.00 arasında dört saatte bir",
-      "every2h": "08.00–20.00 arasında iki saatte bir",
-      "twiceDaily": "Günde iki kez, 08.00 ve 13.00'te",
-      "mornings": "Her sabah saat 08.00'de"
-    },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
       "prReviewChecklist": "Pull request inceleme kontrol listesi",
