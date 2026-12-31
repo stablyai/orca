@@ -1,23 +1,30 @@
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { expect, it } from 'vitest'
+
 import { linkGitHubReferences } from './github-reference-links'
 
-function linkedParagraph(markdown: string): unknown {
-  const tree = unified().use(remarkParse).parse(markdown)
-  linkGitHubReferences(tree, { owner: 'acme', repo: 'widgets' })
-  return tree.children[0]
-}
+it('links a slash chain of bare issues but never guesses the repo after a qualified one', () => {
+  const tree = unified()
+    .use(remarkParse)
+    .parse('Fixes #1/#2/#3. microsoft/WSL#4179/#10006 path/#43 #1/2')
 
-it('keeps the author target of a reference-style link', () => {
-  expect(linkedParagraph('[#123]\n\n[#123]: https://example.com/target')).toMatchObject({
-    type: 'paragraph',
-    children: [
-      {
-        type: 'linkReference',
-        identifier: '#123',
-        children: [{ type: 'text', value: '#123' }]
-      }
-    ]
-  })
+  linkGitHubReferences(tree, { owner: 'acme', repo: 'app' })
+
+  expect(tree.children).toMatchObject([
+    {
+      type: 'paragraph',
+      children: [
+        { type: 'text', value: 'Fixes ' },
+        { type: 'link', url: 'https://github.com/acme/app/issues/1' },
+        { type: 'text', value: '/' },
+        { type: 'link', url: 'https://github.com/acme/app/issues/2' },
+        { type: 'text', value: '/' },
+        { type: 'link', url: 'https://github.com/acme/app/issues/3' },
+        { type: 'text', value: '. ' },
+        { type: 'link', url: 'https://github.com/microsoft/WSL/issues/4179' },
+        { type: 'text', value: '/#10006 path/#43 #1/2' }
+      ]
+    }
+  ])
 })

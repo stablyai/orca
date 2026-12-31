@@ -4,7 +4,6 @@ export function withFallback<T extends object>(target: T, path: string[]): T {
   return new Proxy(target, {
     get(current, property, receiver) {
       if (property in current) {
-        // oxlint-disable-next-line anti-slop/no-reflect-get -- Proxy `get` trap: only Reflect.get forwards a raw string|symbol key with the proxy receiver.
         const value = Reflect.get(current, property, receiver) as unknown
         if (value && typeof value === 'object' && !Array.isArray(value)) {
           return withFallback(value as object, [...path, String(property)])
@@ -53,7 +52,7 @@ function warnFallbackNamespaceOnce(path: string[]): void {
   )
 }
 
-export function getFallbackResult(path: string[], args: unknown[]): unknown {
+function getFallbackResult(path: string[], args: unknown[]): unknown {
   const name = path.at(-1) ?? ''
   if (name.startsWith('on')) {
     return noopUnsubscribe

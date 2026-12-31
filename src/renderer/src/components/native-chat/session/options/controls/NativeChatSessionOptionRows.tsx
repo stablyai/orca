@@ -6,24 +6,27 @@ import { Switch } from '@/components/ui/switch'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { sortNativeChatSessionOptions } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-snapshot'
+import { useTranslate } from '@/i18n/use-translate'
+import { translateClaudeBuiltinModelDescription } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
+import { translateGrokBuiltinModelDescription } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-grok'
+import { sortNativeChatSessionOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-snapshot'
 import {
   isReadOnlySessionOptionValue,
   type SessionOptionDescriptor,
   type SessionOptionSelectChoice,
   type SessionOptionValue
-} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionChoiceLabel,
   nativeChatSessionChoiceShortLabel,
   nativeChatSessionOptionActionLabel,
   nativeChatSessionOptionDisabledReason,
   nativeChatSessionOptionLabel
-} from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+} from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { NativeChatSessionSpeedButton } from './NativeChatSessionSpeedButton'
-import { speedButtonTiers } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-speed-tiers'
+import { speedButtonTiers } from '#shared/native-chat/input/session-options/native-chat-session-speed-tiers'
 import {
   NativeChatEffortChipPlaceholder,
   NativeChatEffortControl,
@@ -35,6 +38,8 @@ type NativeChatSessionOptionRowsProps = {
   options: readonly SessionOptionDescriptor[]
   /** A reason already shown above the list, so a row does not repeat it. */
   shownReason: string | null
+  /** Levels on the agent's longest list, when its models are known. */
+  longestLevelCount?: number
   /** Each pending descriptor holds only its own controls. */
   pendingIds: ReadonlySet<string>
   onSet: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
@@ -64,16 +69,28 @@ const isSpeedChip = (descriptor: SessionOptionDescriptor): boolean =>
   ((descriptor.kind.type === 'boolean' && descriptor.id === 'fastMode') ||
     speedButtonTiers(descriptor) !== null)
 
+const isFooterChip = (descriptor: SessionOptionDescriptor): boolean =>
+  descriptor.id === 'ultracode' || isSpeedChip(descriptor)
+
 function LevelSegment(props: {
   optionId: string
+  isModel: boolean
   choice: SessionOptionSelectChoice
 }): React.JSX.Element {
-  const { optionId, choice } = props
+  const { optionId, isModel, choice } = props
+  const t = useTranslate()
   const detailId = useId()
   const label = nativeChatSessionChoiceLabel(choice, say, optionId)
   const shortLabel = nativeChatSessionChoiceShortLabel(choice, say, optionId)
+  const description = isModel
+    ? translateGrokBuiltinModelDescription(
+        choice.value,
+        translateClaudeBuiltinModelDescription(choice.value, choice.description, t),
+        t
+      )
+    : choice.description
   // What the segment's text leaves out: the full name behind an abbreviation, and the description.
-  const detail = [label === shortLabel ? null : label, choice.description].filter(Boolean).join(' ')
+  const detail = [label === shortLabel ? null : label, description].filter(Boolean).join(' ')
   // A choice with its own short text keeps its full label as the name, not only as a description.
   const name = choice.shortLabel ? label : undefined
   if (!detail) {
@@ -81,7 +98,6 @@ function LevelSegment(props: {
   }
   return (
     <Tooltip>
-      {/* Wrap the tooltip trigger so its data-state cannot replace the segment’s on/off state. */}
       <TooltipTrigger asChild>
         <span className="inline-flex">
           {/* Link the full description directly; the tooltip links only its wrapper while open. */}
@@ -95,7 +111,7 @@ function LevelSegment(props: {
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
         <div>{label}</div>
-        {choice.description ? <div>{choice.description}</div> : null}
+        {description ? <div>{description}</div> : null}
       </TooltipContent>
     </Tooltip>
   )
@@ -153,7 +169,7 @@ function OptionRow(props: {
         disabled={off}
         onPressedChange={onSet}
       >
-        <Zap className="size-3" />
+        <Zap className={cn('size-3', !gone && descriptor.kind.currentValue && 'fill-current')} />
         {say('fast')}
       </Toggle>
     ) : speed && descriptor.kind.type === 'select' ? (
@@ -169,6 +185,19 @@ function OptionRow(props: {
   // Speed always renders as a chip in the effort row's slot.
   if (speedButton) {
     return speedButton
+  }
+  if (descriptor.kind.type === 'boolean' && descriptor.id === 'ultracode') {
+    return (
+      <Toggle
+        variant="chip"
+        size="xs"
+        pressed={!gone && descriptor.kind.currentValue}
+        disabled={off}
+        onPressedChange={onSet}
+      >
+        {say('ultracode')}
+      </Toggle>
+    )
   }
   if (descriptor.kind.type === 'boolean') {
     return (
@@ -238,7 +267,12 @@ function OptionRow(props: {
         className={cn('flex-wrap', layout !== 'inline' && '-ml-2')}
       >
         {descriptor.kind.choices.map((choice) => (
-          <LevelSegment key={choice.value} optionId={descriptor.id} choice={choice} />
+          <LevelSegment
+            key={choice.value}
+            optionId={descriptor.id}
+            isModel={descriptor.category === 'model' || descriptor.id === 'model'}
+            choice={choice}
+          />
         ))}
       </ToggleGroup>
     </div>
@@ -248,6 +282,7 @@ function OptionRow(props: {
 export function NativeChatSessionOptionRows({
   options,
   shownReason,
+  longestLevelCount,
   pendingIds,
   onSet,
   onAction,
@@ -300,6 +335,7 @@ export function NativeChatSessionOptionRows({
       gone={gone(descriptor)}
       busy={pendingIds.has(descriptor.id)}
       reason={nativeChatSessionOptionDisabledReason(descriptor.disabledReason, say)}
+      longestLevelCount={longestLevelCount}
       part={part}
       onSet={(value) => onSet(descriptor, value)}
     />
@@ -311,7 +347,7 @@ export function NativeChatSessionOptionRows({
       busy={pendingIds.has(descriptor.id)}
       className={cn(chip && 'shrink-0')}
     >
-      <div data-option-id={descriptor.id}>
+      <div data-option-id={descriptor.id} className={cn(chip && 'flex items-center')}>
         <OptionRow
           descriptor={descriptor}
           layout={chip ? 'inline' : layout}
@@ -326,9 +362,9 @@ export function NativeChatSessionOptionRows({
   const effortRows = rows.filter(isEffortLevels)
   // Menu rows other than effort and speed stack below the footer; inline shows every row in it.
   const footerRows =
-    layout === 'inline' ? rows.filter((row) => !isEffortLevels(row)) : rows.filter(isSpeedChip)
+    layout === 'inline' ? rows.filter((row) => !isEffortLevels(row)) : rows.filter(isFooterChip)
   const restRows =
-    layout === 'inline' ? [] : rows.filter((row) => !isEffortLevels(row) && !isSpeedChip(row))
+    layout === 'inline' ? [] : rows.filter((row) => !isEffortLevels(row) && !isFooterChip(row))
   const hasFooter = layout === 'inline' || effortRows.length > 0 || footerRows.length > 0
   const footer = (
     <div
@@ -353,7 +389,7 @@ export function NativeChatSessionOptionRows({
           <NativeChatEffortChipPlaceholder kind="fast" />
           <NativeChatEffortChipPlaceholder kind="ultracode" />
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center justify-end gap-1.5">
           {effortRows.map((descriptor) => (
             <Fragment key={`${descriptor.id}:ultracode`}>
               {renderEffort(descriptor, 'ultracode')}

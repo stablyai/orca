@@ -1,4 +1,4 @@
-import type { PairedServerAskCard } from '../../../../../../src/shared/rpc-contract/paired-server-asks-params'
+import type { PairedServerAskCard } from '#shared/rpc-contract/paired-server-asks-params'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { MobileChatPermission } from './mobile-native-chat-permission'
 import {
@@ -17,7 +17,7 @@ function serverLabel(card: PairedServerAskCard, t: Translate): string {
 
 /** The host's one prompt per server, without any of the server's words. Its fallback name has its
  *  own key: "on this server" takes another grammatical case than "Always allow this server". */
-export function pairedServerAccessTitle(card: PairedServerAskCard, t: Translate): string {
+function pairedServerAccessTitle(card: PairedServerAskCard, t: Translate): string {
   return t('chat.pairedServerAsk.serverAccess', 'Let agents on {{server}} message bots here?', {
     server: card.serverName || t('chat.pairedServerAsk.onThisServer', 'this server')
   })
@@ -52,7 +52,8 @@ export function pairedServerAskPrompt(
     return {
       title: pairedServerAccessTitle(card, t),
       options: [
-        { label: t('chat.pairedServerAsk.allow', 'Allow'), send: 'allow' },
+        { label: t('chat.pairedServerAsk.once', 'Allow once'), send: 'once' },
+        { label: t('chat.pairedServerAsk.alwaysAllow', 'Always allow'), send: 'allow' },
         // A quiet deferral, not a refusal: a neutral button, as on the desktop.
         { label: t('chat.pairedServerAsk.notNow', 'Not now'), send: 'not_now' }
       ]

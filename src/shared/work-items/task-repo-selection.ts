@@ -5,6 +5,7 @@ import {
   isProjectRemoteIdentityPending
 } from '../project/host-setup/project-host-setup-projection'
 import { isGitRepoKind } from '../repository/repo-kind'
+import { isRepoHidden } from '../project/catalog/hidden-projects'
 import type { Repo } from '../repository/repo-types'
 
 /** The repo fields task-source selection reads; desktop and phone both pass their repo rows. */
@@ -19,6 +20,7 @@ export type TaskRepo = Pick<Repo, 'id'> &
       | 'connectionId'
       | 'executionHostId'
       | 'addedAt'
+      | 'hiddenAt'
     >
   >
 
@@ -37,7 +39,7 @@ export function getTaskEligibleRepos<T extends TaskRepo>(repos: readonly T[]): T
   )
 }
 
-export function getDefaultTaskRepoSelection(repos: readonly TaskRepo[]): Set<string> {
+function getDefaultTaskRepoSelection(repos: readonly TaskRepo[]): Set<string> {
   const selectedByProject = new Map<string, TaskRepo>()
   for (const repo of repos) {
     const projectKey = getTaskRepoProjectKey(repo)
@@ -47,6 +49,21 @@ export function getDefaultTaskRepoSelection(repos: readonly TaskRepo[]): Set<str
     }
   }
   return new Set([...selectedByProject.values()].map((repo) => repo.id))
+}
+
+/** The selection Tasks opens on. An explicit preselection beats saved defaults so repo-scoped entry points stay single-repo. */
+export function getInitialTaskRepoSelection(
+  eligibleRepos: readonly TaskRepo[],
+  preselectedRepoId: string | undefined,
+  persistedSelection: readonly string[] | null | undefined
+): Set<string> {
+  if (preselectedRepoId && eligibleRepos.some((repo) => repo.id === preselectedRepoId)) {
+    return new Set([preselectedRepoId])
+  }
+  if (Array.isArray(persistedSelection)) {
+    return normalizeTaskRepoSelection(eligibleRepos, new Set(persistedSelection))
+  }
+  return getDefaultTaskRepoSelection(eligibleRepos)
 }
 
 export function getTaskProjectPickerGroups<T extends TaskRepo>(
@@ -98,7 +115,7 @@ export function getTaskRepoProjectKey(repo: TaskRepo): string {
   return getProjectIdentityKey(repo)
 }
 
-function compareTaskProjectPickerCandidate(
+export function compareTaskProjectPickerCandidate(
   a: TaskRepo,
   b: TaskRepo,
   preferredSelection: ReadonlySet<string>
@@ -117,6 +134,9 @@ function compareDefaultTaskRepoCandidate(a: TaskRepo, b: TaskRepo): number {
   const bLocal = getRepoExecutionHostId(b) === LOCAL_EXECUTION_HOST_ID
   if (aLocal !== bLocal) {
     return aLocal ? -1 : 1
+  }
+  if (isRepoHidden(a) !== isRepoHidden(b)) {
+    return isRepoHidden(a) ? 1 : -1
   }
   return (a.addedAt ?? 0) - (b.addedAt ?? 0) || a.id.localeCompare(b.id)
 }

@@ -11,6 +11,7 @@ import { triggerMediumImpact, triggerSelection } from '../../platform/haptics/ha
 import { feedback, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useSystemTextScale } from '../../theme/use-system-text-scale'
 import { MiddleEllipsisText } from '../text/MiddleEllipsisText'
 
 // Imported only through ListGroup, so it shares ListGroup's page chunk.
@@ -23,8 +24,13 @@ export const LIST_FACE_SLOT = 32
 /** Where hairlines and text start in a group whose rows lead with a face. */
 export const LIST_FACE_INSET = LIST_ROW_PADDING + LIST_FACE_SLOT + spacing.md
 
+/** Past this a 180 pt value can leave the title less than one word's width. */
+const NARROW_VALUE_TEXT_SCALE = 1.4
+
 type ListRowProps = {
   title: string
+  /** Drawn in place of the title's text, e.g. with a search's matches in bold; `title` stays its label. */
+  titleContent?: ReactNode
   /** The title is a sentence (a fact, a message) and wraps rather than cutting off. */
   wrapTitle?: boolean
   /** With wrapTitle, the most lines it wraps to before it cuts off. */
@@ -32,6 +38,8 @@ type ListRowProps = {
   /** A long title loses its middle; 'email' keeps the name before "@", which tells same-domain accounts apart. */
   titleEllipsis?: 'middle' | 'email'
   subtitle?: string
+  /** Drawn in place of the subtitle's text, as `titleContent`. */
+  subtitleContent?: ReactNode
   /** The subtitle is code, e.g. a command, and is set in the monospace face. */
   subtitleMono?: boolean
   /** A subtitle that is a status to act on, e.g. "Needs sign-in", in its tone's colour. */
@@ -56,6 +64,8 @@ type ListRowProps = {
   leadingAlign?: 'center' | 'firstLine'
   /** The current value in grey, e.g. "This computer". */
   value?: string
+  /** Lines the value may take before it cuts; one by default. */
+  valueLines?: number
   /** A value that is a status, e.g. "2 failing", in its tone's colour. */
   valueColor?: string
   /** A small mark before the value, e.g. an agent's logo. */
@@ -77,6 +87,8 @@ type ListRowProps = {
   accent?: boolean
   /** 'settings' (default) keeps the title at 400; 'content' (an item in a list of things) sets it at 500. */
   emphasis?: 'settings' | 'content'
+  /** Uses 14pt title and tabular 14pt value while keeping the row's padding and leading rail. */
+  compactText?: boolean
   /** Something new to read: the title at 600. */
   strong?: boolean
   onPress?: () => void
@@ -97,10 +109,12 @@ type ListRowProps = {
 /** One row of a grouped list: 48 pt, or 60 with a subtitle, with a trailing value, chevron, ⇕ or check. */
 export function ListRow({
   title,
+  titleContent,
   wrapTitle = false,
   titleLines,
   titleEllipsis,
   subtitle,
+  subtitleContent,
   subtitleMono = false,
   subtitleColor,
   subtitleNote,
@@ -113,6 +127,7 @@ export function ListRow({
   leading,
   leadingAlign = 'center',
   value,
+  valueLines: askedValueLines = 1,
   valueColor,
   valueIcon,
   accessory,
@@ -124,6 +139,7 @@ export function ListRow({
   destructive = false,
   accent = false,
   emphasis = 'settings',
+  compactText = false,
   strong = false,
   onPress,
   onLongPress,
@@ -138,6 +154,10 @@ export function ListRow({
 }: ListRowProps) {
   const colors = useMobileColors()
   const listRowStyles = useThemedStyles(listRowStylesSheet)
+  // Larger text wraps rather than cutting off what fits at the normal size.
+  const textScale = useSystemTextScale()
+  const fewestLines = textScale > 1 ? 2 : 1
+  const valueLines = Math.max(askedValueLines, fewestLines)
   const inertState = { disabled: disabled || busy, ...(busy && { busy }) }
   const rowStyle = [
     listRowStyles.row,
@@ -146,6 +166,7 @@ export function ListRow({
   ]
   const titleStyle = [
     listRowStyles.title,
+    compactText && listRowStyles.titleCompact,
     emphasis === 'content' && listRowStyles.titleContent,
     strong && listRowStyles.titleStrong,
     destructive && listRowStyles.titleDestructive,
@@ -156,11 +177,11 @@ export function ListRow({
       {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
         <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
       ) : (
-        <Text style={titleStyle} numberOfLines={wrapTitle ? titleLines : 1}>
+        <Text style={titleStyle} numberOfLines={wrapTitle ? titleLines : fewestLines}>
           {titlePrefix !== undefined ? (
             <Text style={listRowStyles.titlePrefix}>{`${titlePrefix} `}</Text>
           ) : null}
-          {title}
+          {titleContent ?? title}
         </Text>
       )}
       {subtitle !== undefined ? (
@@ -179,7 +200,7 @@ export function ListRow({
                 {' · '}
               </>
             ) : null}
-            {subtitle}
+            {subtitleContent ?? subtitle}
             {subtitleNote ? (
               <Text style={{ color: subtitleNote.color }}>{` · ${subtitleNote.text}`}</Text>
             ) : null}
@@ -211,8 +232,16 @@ export function ListRow({
       {value !== undefined ? (
         <WithIcon icon={valueIcon} shrink>
           <Text
-            style={[listRowStyles.value, valueColor !== undefined && { color: valueColor }]}
-            numberOfLines={1}
+            style={[
+              listRowStyles.value,
+              valueLines > 1 && listRowStyles.valueWrapped,
+              textScale > NARROW_VALUE_TEXT_SCALE &&
+                valueIcon === undefined &&
+                listRowStyles.valueNarrow,
+              compactText && listRowStyles.valueCompact,
+              valueColor !== undefined && { color: valueColor }
+            ]}
+            numberOfLines={valueLines}
           >
             {value}
           </Text>
@@ -262,7 +291,10 @@ export function ListRow({
       accessibilityRole={accessibilityRole ?? (selected === undefined ? 'button' : 'radio')}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
-      accessibilityLabel={accessibilityLabel ?? (value ? `${title}, ${value}` : title)}
+      accessibilityLabel={
+        accessibilityLabel ??
+        defaultAccessibilityLabel(title, subtitle, subtitleLead, subtitleNote, value)
+      }
       accessibilityState={
         selected === undefined
           ? {
@@ -272,12 +304,34 @@ export function ListRow({
             }
           : { ...inertState, checked: selected, selected }
       }
+      // The page reads only the aria form.
+      aria-checked={selected ?? checked}
       testID={testID}
       style={({ pressed }) => [...rowStyle, pressed && listRowStyles.pressed]}
     >
       {content}
     </Pressable>
   )
+}
+
+function defaultAccessibilityLabel(
+  title: string,
+  subtitle: string | undefined,
+  subtitleLead: { text: string } | undefined,
+  subtitleNote: { text: string } | undefined,
+  value: string | undefined
+): string {
+  let secondLine = typeof subtitle === 'string' ? subtitle.trim() : ''
+  if (typeof subtitle === 'string' && (subtitleLead || subtitleNote)) {
+    secondLine = [subtitleLead?.text, subtitle, subtitleNote?.text]
+      .map((part) => (typeof part === 'string' ? part.trim() : ''))
+      .filter(Boolean)
+      .join(', ')
+  }
+  if (!secondLine) {
+    return value ? `${title}, ${value}` : title
+  }
+  return [title, secondLine, value].filter(Boolean).join(', ')
 }
 
 function WithIcon({
@@ -303,7 +357,7 @@ function WithIcon({
 
 const listRowStylesSheet = themedStyleSheet((colors) => ({
   row: {
-    minHeight: 48,
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
@@ -325,14 +379,31 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
     fontVariant: ['tabular-nums']
   },
   title: { ...type.rowTitle, fontWeight: '400', color: colors.textPrimary },
+  titleCompact: { fontSize: type.chatRow.fontSize, lineHeight: type.chatRow.lineHeight },
   titleContent: { fontWeight: '500' },
   titlePrefix: { color: colors.textMuted, fontVariant: ['tabular-nums'] },
   titleStrong: { fontWeight: '600' },
   titleDestructive: { color: colors.statusRed },
   titleAccent: { color: colors.accentBlue },
-  subtitle: { ...type.rowSubtitle, color: colors.textSecondary, flexShrink: 1 },
+  subtitle: {
+    ...type.rowSubtitle,
+    color: colors.textSecondary,
+    flexShrink: 1
+  },
   subtitleMono: { fontFamily: typography.monoFamily },
-  value: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1, maxWidth: 180 },
+  value: {
+    ...type.rowValue,
+    color: colors.textSecondary,
+    flexShrink: 1,
+    maxWidth: 180
+  },
+  valueWrapped: { textAlign: 'right' },
+  valueNarrow: { maxWidth: '40%' },
+  valueCompact: {
+    fontSize: type.chatRow.fontSize,
+    lineHeight: type.chatRow.lineHeight,
+    fontVariant: ['tabular-nums']
+  },
   checkSpace: { width: 17 },
   withIcon: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minWidth: 0 },
   shrink: { flexShrink: 1 }

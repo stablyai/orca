@@ -5,7 +5,7 @@ import {
   type MobileNativeChatVisualSource
 } from './mobile-native-chat-visual-read'
 
-export type MobileNativeChatVisualState =
+type MobileNativeChatVisualState =
   | { kind: 'loading' }
   | { kind: 'ready'; html: string; revision: string; hasLocalImages: boolean }
   | { kind: 'unavailable' }
@@ -52,6 +52,10 @@ export function useMobileNativeChatVisual(
                 hasLocalImages: read.hasLocalImages
               }
         )
+        const imageRetryDelay = read.hasRetryableImageFailure
+          ? AUTO_RETRY_DELAYS_MS[request.retriesUsed]
+          : undefined
+        setRetryInMs(imageRetryDelay ?? null)
         return
       }
       const delay =

@@ -1,4 +1,4 @@
-import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
 
 const SEARCH_GLOB_LITERAL_META = new Set(['\\', '*', '?', '[', ']', '{', '}', '!', ','])
 
@@ -10,7 +10,7 @@ function escapeSearchGlobLiteralSegment(segment: string): string {
   return escaped
 }
 
-/** Append /** because bare folder globs are literal paths in ripgrep/git grep and do not recurse. */
+/** Append /** so 'Find in folder' stays anchored to this one folder, not every same-named folder at any depth. */
 export function folderRelativePathToIncludeGlob(relativePath: string, rootPath: string): string {
   const normalized = normalizeRelativePath(relativePath, rootPath).replace(/\/+$/, '')
   if (!normalized) {

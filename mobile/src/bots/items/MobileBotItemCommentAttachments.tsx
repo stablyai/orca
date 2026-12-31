@@ -11,20 +11,17 @@ import {
   type HostInstance,
   type LayoutChangeEvent
 } from 'react-native'
-import {
-  botItemCommentImages,
-  type BotItemCommentImage
-} from '../../../../src/shared/bots/bot-items'
-import { botItemCommentFiles } from '../../../../src/shared/bots/bot-item-comment-files'
-import { isNativeChatPastedImagePath } from '../../../../src/shared/native-chat/attachments/native-chat-image-label'
-import { stripSentImagePromptMarkers } from '../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
+import { botItemCommentImages, type BotItemCommentImage } from '#shared/bots/items/bot-items'
+import { botItemCommentFiles } from '#shared/bots/items/bot-item-comment-files'
+import { isNativeChatPastedImagePath } from '#shared/native-chat/attachments/native-chat-image-label'
+import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { chatTextAttachmentName } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { MobileImageViewer } from '../../files/media/presentation/MobileImageViewer'
 import { MobileImageViewerActions } from '../../session/native-chat/visual/MobileImageViewerActions'
 import type { MobileNativeChatImageSource } from '../../session/native-chat/visual/mobile-native-chat-image-preview'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
   useBotItemCommentHostImages,
@@ -33,8 +30,6 @@ import {
 const SHOWN = 5
 const GAP = 6
 const ONE_MAX_HEIGHT = 220
-const BLANK_IMAGE =
-  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
 
 type CommentImage = {
   path: string
@@ -86,15 +81,31 @@ function Tile({
       accessibilityLabel={image.label}
       accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
     >
-      <Image
-        source={{ uri }}
-        style={styles.image}
-        resizeMode="cover"
-        onLoad={({ nativeEvent }) =>
-          nativeEvent.source.height > 0 &&
-          setAspect(nativeEvent.source.width / nativeEvent.source.height)
-        }
-      />
+      {/* React Native Web forwards a detached load event without the image dimensions. */}
+      {Platform.OS === 'web' && height === null ? (
+        <img
+          src={uri}
+          alt=""
+          draggable={false}
+          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
+            if (naturalWidth && naturalHeight) {
+              setAspect(naturalWidth / naturalHeight)
+            }
+          }}
+        />
+      ) : (
+        <Image
+          source={{ uri }}
+          style={styles.image}
+          resizeMode="cover"
+          onLoad={({ nativeEvent: { source } }) => {
+            if (source?.height && source.width) {
+              setAspect(source.width / source.height)
+            }
+          }}
+        />
+      )}
     </Pressable>
   )
 }
@@ -102,29 +113,21 @@ function Tile({
 function Viewer({
   images,
   index,
-  fresh,
+  uri,
   onIndex
 }: {
   images: readonly CommentImage[]
   index: number
-  fresh: string | null | undefined
+  uri: string | null | undefined
   onIndex: (index: number | null) => void
 }) {
   const image = images[index]!
-  // Shown until the next image's bytes arrive, so a step never closes the viewer.
-  const [shown, setShown] = useState<string | null>(null)
-  if (fresh && fresh !== shown) {
-    setShown(fresh)
-  }
-  // A failed read shows an empty stage under its name, never the last image.
-  const uri = fresh === null ? BLANK_IMAGE : (fresh ?? shown)
-  if (!uri) {
-    return null
-  }
   const many = images.length > 1
   return (
     <MobileImageViewer
-      uri={uri}
+      uri={uri ?? null}
+      failed={uri === null}
+      occurrence={index}
       label={image.label}
       actions={MobileImageViewerActions}
       onClose={() => onIndex(null)}
@@ -253,7 +256,7 @@ export function MobileBotItemCommentImages({
         <Viewer
           images={images}
           index={activeViewing}
-          fresh={uris[images[activeViewing]!.path]}
+          uri={uris[images[activeViewing]!.path]}
           onIndex={setViewing}
         />
       ) : null}
@@ -266,9 +269,11 @@ export function MobileBotItemCommentAttachments({
   data,
   client,
   onOpenFile,
+  fontScale = 1,
   children
 }: MobileBotItemAttachmentSource & {
   data: Record<string, unknown>
+  fontScale?: number
   children?: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -277,6 +282,13 @@ export function MobileBotItemCommentAttachments({
   const { files } = botItemCommentFiles(typeof data.text === 'string' ? data.text : '')
   // Store paths read from the attachment store, which needs no workspace.
   const imageSource = useMemo(() => (client ? { client, worktreeId: '' } : null), [client])
+  const scaledFileName =
+    fontScale !== 1
+      ? {
+          fontSize: type.body.fontSize * fontScale,
+          lineHeight: type.body.lineHeight * fontScale
+        }
+      : null
   if (images.length === 0 && files.length === 0) {
     return children
   }
@@ -297,7 +309,7 @@ export function MobileBotItemCommentAttachments({
                 onPress={onOpenFile ? () => onOpenFile(path) : undefined}
                 accessibilityRole="link"
                 accessibilityLabel={name}
-                style={styles.fileName}
+                style={scaledFileName ? [styles.fileName, scaledFileName] : styles.fileName}
                 numberOfLines={1}
               >
                 {name}
@@ -323,18 +335,19 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   placeholder: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xs },
   image: { width: '100%', height: '100%' },
-  caption: { marginTop: 2, fontSize: typography.metaSize, color: colors.textMuted },
-  more: { fontSize: typography.metaSize, color: colors.textMuted },
+  caption: { ...type.meta, marginTop: 2, color: colors.textMuted },
+  more: { ...type.footnote, fontWeight: '500', color: colors.textMuted },
   files: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     columnGap: spacing.md,
-    rowGap: 4,
-    marginTop: spacing.xs
+    rowGap: spacing.sm,
+    marginTop: spacing.sm
   },
   fileName: {
+    ...type.body,
     flexShrink: 1,
-    fontSize: 13,
+    maxWidth: '100%',
     color: colors.accentBlue,
     textDecorationLine: 'underline'
   }

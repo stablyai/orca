@@ -1,10 +1,10 @@
-import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { MessageRow } from '../../db/orchestration-records'
 import {
   orchestrationMailNotice,
   readAgentMessageSource
-} from '../../../../../shared/agent-session/journal/agent-session-message-source'
+} from '#shared/agent-session/journal/agent-session-message-source'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
 
 type Notice = NonNullable<ReturnType<typeof orchestrationMailNotice>>

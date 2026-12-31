@@ -1,4 +1,4 @@
-import type { GoogleSetupRun } from '../../../../../../shared/google/google-setup-run'
+import type { GoogleSetupRun } from '#shared/google/google-setup-run'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../../dismiss/confirmation/confirmation-dialog'
 import { GoogleSetupPathCard, GoogleSetupServicesCard } from './GoogleSetupChoiceCards'
@@ -21,7 +21,7 @@ export const pathCard = defineFixture({
   render: () => (
     <ConfirmationDialogProvider>
       <div className="p-4">
-        <GoogleSetupPathCard bot={{ hostId: 'local', id: 'ivy' }} botName="Ivy" run={run} />
+        <GoogleSetupPathCard bot={{ hostId: 'local', id: 'ivy' }} botName="Ivy" run={run} newest />
       </div>
     </ConfirmationDialogProvider>
   )

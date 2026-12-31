@@ -11,12 +11,17 @@ const EMPTY_BLOB_OBJECT_NAMES = new Set([
   '473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813'
 ])
 
-export type TrackedIndexEntries = {
+export function isEmptyBlobObjectName(oid: string): boolean {
+  return EMPTY_BLOB_OBJECT_NAMES.has(oid)
+}
+
+type TrackedIndexEntries = {
   paths: string[]
+  nonGitlinkPaths: Set<string>
   emptyBlobModes: Map<string, string>
 }
 
-export type EmptyIndexRemovalTarget = {
+type EmptyIndexRemovalTarget = {
   repoRelativePath: string
   mode: string
   filePaths: string[]
@@ -24,7 +29,7 @@ export type EmptyIndexRemovalTarget = {
 
 function collectIndexEntries(
   lsFilesStageOutput: string,
-  entries: TrackedIndexEntries = { paths: [], emptyBlobModes: new Map() }
+  entries: TrackedIndexEntries
 ): TrackedIndexEntries {
   // Iterate instead of spreading: tracked directories can exceed the JS argument limit.
   for (const record of lsFilesStageOutput.split('\0')) {
@@ -34,8 +39,11 @@ function collectIndexEntries(
     }
     const [, mode, oid, stage, entryPath] = match
     entries.paths.push(entryPath)
+    if (mode !== '160000') {
+      entries.nonGitlinkPaths.add(entryPath)
+    }
     // Only stage-0 empty-blob entries can be intent-to-add; unmerged stages must hit restore.
-    if (stage === '0' && EMPTY_BLOB_OBJECT_NAMES.has(oid)) {
+    if (stage === '0' && isEmptyBlobObjectName(oid)) {
       entries.emptyBlobModes.set(entryPath, mode)
     }
   }
@@ -47,7 +55,11 @@ export async function listTrackedIndexEntries(
   filePaths: readonly string[],
   options: GitRuntimeOptions
 ): Promise<TrackedIndexEntries> {
-  const entries: TrackedIndexEntries = { paths: [], emptyBlobModes: new Map() }
+  const entries: TrackedIndexEntries = {
+    paths: [],
+    nonGitlinkPaths: new Set(),
+    emptyBlobModes: new Map()
+  }
   const commands = bulkPathspecCommands(
     ['ls-files', '--stage', '-z', '--'],
     filePaths,
@@ -69,8 +81,10 @@ export async function listIntentToAddPaths(
 ): Promise<Set<string>> {
   // Worktree-to-index diffs report A only for intent-to-add entries. Without --no-renames, the
   // whole-worktree fallback can pair a moved tracked file with its intent-to-add copy as R.
+  // Unlike `diff`, `diff-files` never runs a clean filter, which could fail; Git before 2.28 needs the flag.
   const diffArgs = [
-    'diff',
+    'diff-files',
+    '--ita-invisible-in-index',
     '--no-renames',
     '--name-only',
     '--relative',
@@ -152,6 +166,18 @@ export async function applyEmptyIndexRemovals(
     if (entries.length === 1) {
       return []
     }
+    // A concurrent bulk stage can reject every entry; bisecting those costs 2N-1 applies.
+    const { emptyBlobModes } = await listTrackedIndexEntries(
+      worktreePath,
+      entries.map((entry) => entry.filePaths[0]),
+      options
+    )
+    const stillEmpty = entries.filter((entry) =>
+      emptyBlobModes.has(gitReportedPath(entry.filePaths[0], worktreePath, options))
+    )
+    if (stillEmpty.length < entries.length) {
+      return applyEmptyIndexRemovals(worktreePath, stillEmpty, options)
+    }
     const mid = Math.floor(entries.length / 2)
     const left = await applyEmptyIndexRemovals(worktreePath, entries.slice(0, mid), options)
     const right = await applyEmptyIndexRemovals(worktreePath, entries.slice(mid), options)
@@ -159,7 +185,7 @@ export async function applyEmptyIndexRemovals(
   }
 }
 
-async function getRepoRelativePrefix(
+export async function getRepoRelativePrefix(
   worktreePath: string,
   options: GitRuntimeOptions
 ): Promise<string> {

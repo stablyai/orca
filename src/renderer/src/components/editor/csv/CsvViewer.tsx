@@ -1,18 +1,33 @@
-import { useCallback, useMemo, useState } from 'react'
-import { detectCsvDelimiter } from './document/csv-delimiter-detection'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  type EditorTabViewStateOwner,
+  EditorViewStateCache,
+  setWithLRU
+} from '@/lib/editor/view-state/editor-view-state-cache'
+import { detectCsvDelimiter } from '@/lib/editor/csv/csv-delimiter-detection'
 import { CsvDelimiterPicker, type CsvDelimiterChoice } from './csv-delimiter-picker'
 import { CsvGrid } from './grid/CsvGrid'
+import type { ViewerFocusPane } from '../commands/use-viewer-pending-focus'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openCsvHttpLink } from './csv-link-routing'
-import { parseCsvTextDocument } from './document/csv-text-document'
+import { parseCsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import { csvInspectionRows, csvSourceRow, type CsvInspectionSort } from './editing/csv-inspection'
 import { useCsvTableEditor } from './editing/useCsvTableEditor'
 import { CsvTableToolbar } from './editing/CsvTableToolbar'
-import { remapCsvColumnWidths } from './grid/columns/csv-column-width-preferences'
+import { remapCsvColumnWidths } from '@/lib/editor/csv/csv-column-width-preferences'
 import { useCsvColumnWidths } from './grid/columns/useCsvColumnWidths'
-import { buildFileViewPreferenceKey } from '../view-mode/file-view-preference-storage'
+import { buildFileViewPreferenceKey } from '@/lib/editor/appearance/file-view-preference-storage'
 import { formatCsvPreviewError } from './csv-preview-error-message'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+
+type CsvViewState = {
+  delimiterChoice: CsvDelimiterChoice
+  filter: string
+  sort: CsvInspectionSort | null
+}
+
+// Preserve CSV filter/sort/delimiter across hidden worktree parking remounts.
+const csvViewStateCache = new EditorViewStateCache<CsvViewState>()
 
 export default function CsvViewer({
   content,
@@ -20,27 +35,44 @@ export default function CsvViewer({
   worktreeId,
   runtimeEnvironmentId,
   preferenceKey,
+  viewStateKey: viewStateKeyProp,
   onContentChange,
   onSave,
-  fileId,
+  viewStateOwner,
   isDirty,
-  onDirtyStateHint
+  onDirtyStateHint,
+  focusPane
 }: {
   content: string
   filePath: string
   worktreeId?: string
   runtimeEnvironmentId?: string | null
   preferenceKey?: string
-  fileId?: string
+  /** Per-view key so split panes of the same CSV keep independent filter/sort/delimiter state. */
+  viewStateKey?: string
+  viewStateOwner?: EditorTabViewStateOwner
   isDirty?: boolean
   onDirtyStateHint?: (dirty: boolean) => void
   onContentChange?: (content: string) => void
   onSave?: (content: string) => Promise<boolean>
+  focusPane?: ViewerFocusPane | null
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const languageRevision = useUiLanguageRevision()
-  const [delimiterChoice, setDelimiterChoice] = useState<CsvDelimiterChoice>('auto')
+  const fileId = viewStateOwner?.fileId
+  const viewStateKey =
+    viewStateKeyProp ??
+    fileId ??
+    preferenceKey ??
+    buildFileViewPreferenceKey({
+      worktreeId: worktreeId ?? '',
+      runtimeEnvironmentId,
+      filePath
+    })
+  const [delimiterChoice, setDelimiterChoice] = useState<CsvDelimiterChoice>(
+    () => csvViewStateCache.get(viewStateKey)?.delimiterChoice ?? 'auto'
+  )
   const detectedDelimiter = useMemo(
     () => detectCsvDelimiter(filePath, content),
     [filePath, content]
@@ -49,15 +81,30 @@ export default function CsvViewer({
   const result = useMemo(() => {
     try {
       return {
-        parsed: parseCsvTextDocument(content, delimiter),
+        parsed: parseCsvTextDocument(content, delimiter, filePath),
         error: null
       }
     } catch (error) {
       return { parsed: null, error }
     }
-  }, [content, delimiter])
-  const [filter, setFilter] = useState('')
-  const [sort, setSort] = useState<CsvInspectionSort | null>(null)
+  }, [content, delimiter, filePath])
+  const [filter, setFilter] = useState(() => csvViewStateCache.get(viewStateKey)?.filter ?? '')
+  const [sort, setSort] = useState<CsvInspectionSort | null>(
+    () => csvViewStateCache.get(viewStateKey)?.sort ?? null
+  )
+  useEffect(() => {
+    if (delimiterChoice === 'auto' && filter === '' && sort === null) {
+      csvViewStateCache.delete(viewStateKey)
+    } else {
+      setWithLRU(
+        csvViewStateCache,
+        viewStateKey,
+        { delimiterChoice, filter, sort },
+        undefined,
+        viewStateOwner
+      )
+    }
+  }, [delimiterChoice, filter, sort, viewStateKey, viewStateOwner])
   const storedKey = JSON.stringify([
     preferenceKey ??
       buildFileViewPreferenceKey({
@@ -71,13 +118,16 @@ export default function CsvViewer({
   const document = result.parsed
   const effectiveSort = sort && sort.column < (document?.columnCount ?? 0) ? sort : null
   const inspectionRows = useMemo(
-    () => (document ? csvInspectionRows(document.rows, filter, effectiveSort, intlLocale) : null),
+    () =>
+      document
+        ? csvInspectionRows(document.rows, filter, effectiveSort, intlLocale, document.delimiter)
+        : null,
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- sorting collates in the UI language.
     [document, filter, effectiveSort, languageRevision, intlLocale]
   )
   const editor = useCsvTableEditor({
     document,
-    fileId,
+    viewStateOwner,
     isDirty,
     onDirtyStateHint,
     inspectionRows,
@@ -98,6 +148,11 @@ export default function CsvViewer({
       ) {
         setSort(null)
       }
+      return widths === columnWidths ? undefined : { undo: columnWidths, redo: widths }
+    },
+    onColumnWidthsRestore: (widths) => {
+      changeWidths(widths)
+      setSort(null)
     }
   })
   const header = document?.rows[0] ?? []
@@ -108,9 +163,15 @@ export default function CsvViewer({
     [document, inspectionRows]
   )
   return (
-    <div ref={editor.setRootRef} className="flex h-full min-h-0 flex-col">
+    <div
+      ref={editor.setRootRef}
+      data-csv-editor={editor.interaction?.ownerId}
+      onKeyDown={editor.interaction && editor.historyKeyDown}
+      className="flex h-full min-h-0 flex-col"
+    >
       {onContentChange && (
         <CsvTableToolbar
+          header={header}
           selection={editor.selection}
           getSelectedRows={editor.selectedRows}
           sourceRow={csvSourceRow(editor.selection?.focus.row ?? 0, inspectionRows)}
@@ -159,6 +220,7 @@ export default function CsvViewer({
           rowCount={rowCount}
           columnCount={result.parsed.columnCount}
           interaction={editor.interaction}
+          focusPane={focusPane}
           columnWidths={columnWidths}
           onColumnWidthsChange={changeWidths}
           sampleRows={sample}

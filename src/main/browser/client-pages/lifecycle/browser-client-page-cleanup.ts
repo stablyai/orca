@@ -1,6 +1,6 @@
 import type { BrowserClientPageNetworkRoute } from '../../network/client-routes/browser-client-page-network-route'
 import type { BrowserClientPageRenderer } from '../renderer/browser-client-page-renderer-contract'
-import type { BrowserClientPageRendererIdentity } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+import type { BrowserClientPageRendererIdentity } from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import type { BrowserRouteGuestLifecycleClaim } from '../../routing/guest-authority/browser-route-page-authority'
 import type { BrowserRouteSessionHandle } from '../../routing/sessions/browser-route-session-state'
 import type { BrowserRouteWebContentsRegistry } from '../../routing/guest-authority/browser-route-webcontents-registry'
@@ -37,7 +37,14 @@ export function createBrowserClientPageCleanup(
   const retireRenderer = target.rendererPages.map((identity) =>
     cleanupStep(async () => {
       if (!observeViaRendererRetire) {
-        await target.renderer?.retirePage(identity)
+        try {
+          await target.renderer?.retirePage(identity)
+        } catch (error) {
+          // Source window closing mid-retire rejects IPC while claim.whenDestroyed still confirms teardown.
+          if (target.renderer && browserClientPageRendererIsCurrent(target.renderer)) {
+            throw error
+          }
+        }
         return
       }
       if (!target.renderer) {

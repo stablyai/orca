@@ -1,4 +1,8 @@
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  isBuiltInAiVaultAgent,
+  type AiVaultAgent,
+  type BuiltInAiVaultAgent
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import { noteAiVaultScanContentRead } from '../scan-lifecycle/ai-vault-scan-progress'
 import {
   openTranscriptReadStream,
@@ -33,7 +37,7 @@ import {
 import { readCursorAcpSessionMeta } from '../scanners/cursor/session-scanner-cursor-acp-meta'
 import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import { rovoSessionCwd } from '../scanners/session-scanner-rovo-metadata'
-import { grokSessionCwd } from '../scanners/grok/session-scanner-grok-parser'
+import { readGrokSessionScopeCwd } from '../scanners/grok/session-scanner-grok-agent-host-metadata'
 import { listedKiroMetadata } from '../scanners/kiro/session-scanner-kiro-parser'
 import { kiroV3ManifestCwd } from '../scanners/kiro/session-scanner-kiro-v3-parser'
 import { openCodeSessionCwd } from '../scanners/opencode/session-scanner-opencode-parser'
@@ -142,7 +146,7 @@ const GEMINI: SessionScopeCwdSource = {
   }
 }
 
-export const AI_VAULT_SCOPE_CWD_SOURCES: Record<AiVaultAgent, SessionScopeCwdSource> = {
+export const AI_VAULT_SCOPE_CWD_SOURCES: Record<BuiltInAiVaultAgent, SessionScopeCwdSource> = {
   claude: { kind: 'bucket', layout: CLAUDE_CWD_BUCKET_LAYOUT },
   pi: { kind: 'bucket', layout: PI_CWD_BUCKET_LAYOUT },
   codebuddy: { kind: 'bucket', layout: CODEBUDDY_CWD_BUCKET_LAYOUT },
@@ -158,10 +162,11 @@ export const AI_VAULT_SCOPE_CWD_SOURCES: Record<AiVaultAgent, SessionScopeCwdSou
   dsh: SESSION_HEADER,
   droid: head((record) => (record.type === 'session_start' ? record.cwd : undefined)),
   gemini: GEMINI,
-  grok: document((content) => {
-    const summary = jsonRecord(content)
-    return summary ? grokSessionCwd(summary) : null
-  }),
+  grok: {
+    kind: 'read',
+    readCwd: ({ file }, signal) =>
+      settledRead(() => readGrokSessionScopeCwd(file.path, signal, file.sidecar), signal)
+  },
   rovo: document((content) => {
     const metadata = jsonRecord(content)
     return metadata ? rovoSessionCwd(metadata) : null
@@ -207,11 +212,15 @@ export function scopeOnlyScan(
   return options.scopeOnly === true && (options.scopePaths?.length ?? 0) > 0
 }
 
+export function scopeCwdSource(agent: AiVaultAgent): SessionScopeCwdSource | undefined {
+  return isBuiltInAiVaultAgent(agent) ? AI_VAULT_SCOPE_CWD_SOURCES[agent] : undefined
+}
+
 export function scopeWalksAgentFiles(
   agent: AiVaultAgent,
   scopePaths: readonly string[] | undefined
 ): boolean {
-  const kind = AI_VAULT_SCOPE_CWD_SOURCES[agent].kind
+  const kind = scopeCwdSource(agent)?.kind
   return (scopePaths?.length ?? 0) > 0 && (kind === 'read' || kind === 'parse')
 }
 

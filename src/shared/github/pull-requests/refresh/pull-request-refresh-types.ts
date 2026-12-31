@@ -49,6 +49,9 @@ export function isPRRevalidationOnly(value: unknown): value is PRRevalidationOnl
 /** `watch` is host-only: a background read for a chat's CI lines, never sent by a client. */
 export type GitHubPRRefreshReason = 'visible' | 'active' | 'post-push' | 'manual' | 'swr' | 'watch'
 
+export const PR_REFRESH_BACKEND_READY = 'gh:prRefreshBackendReady'
+export const PR_REFRESH_BACKEND_INCARNATION = 'gh:prRefreshBackendIncarnation'
+
 export type GitHubPRRefreshEnqueueResult =
   | { kind: 'queued' }
   | { kind: 'skipped'; skippedReason: 'validation-denied' | 'validation-backoff' }

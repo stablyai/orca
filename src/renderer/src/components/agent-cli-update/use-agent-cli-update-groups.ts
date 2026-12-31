@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -41,7 +42,7 @@ function noHostNames(): Readonly<Record<string, string>> {
 /** Every host's offered or running CLI updates, this computer first, labelled once another host is added. */
 export function useAgentCliUpdateGroups(): AgentCliUpdateGroup[] {
   const t = useTranslate()
-  const hosts = useAppStore((s) => s.agentCliUpdates)
+  const hosts = useAppStoreKey('agentCliUpdates')
   const listed = useMemo(
     () =>
       [...hosts]
@@ -53,8 +54,13 @@ export function useAgentCliUpdateGroups(): AgentCliUpdateGroup[] {
   const hasRemote = listed.some((group) => group.hostKey !== '')
   // Only another host's rows need a label, so the always-mounted status segment never reads the catalog for none.
   const names = useAppStore(hasRemote ? hostNames : noHostNames)
-  const hasOtherHosts = useAppStore(
-    (s) => !isPairedWebClientWindow() && s.runtimeEnvironments.length > 0
+  const hasOtherHosts = useAppStoreKey(
+    'runtimeEnvironments',
+    (runtimeEnvironments) => runtimeEnvironments.length > 0
+  )
+  // A browser has no CLIs of its own; its server's are the only ones it lists.
+  const webServerName = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    isPairedWebClientWindow() ? runtimeEnvironments[0]?.name : undefined
   )
   return useMemo((): AgentCliUpdateGroup[] => {
     // With any other host added (server, WSL host or VM), a local-only list still names this computer.
@@ -64,10 +70,10 @@ export function useAgentCliUpdateGroups(): AgentCliUpdateGroup[] {
       label: !showHostHeadings
         ? null
         : group.hostKey === ''
-          ? t('agentCliUpdate.thisComputer', 'This computer')
+          ? (webServerName ?? t('agentCliUpdate.thisComputer', 'This computer'))
           : Object.hasOwn(names, group.hostKey)
             ? names[group.hostKey]
             : group.hostKey
     }))
-  }, [listed, hasRemote, names, hasOtherHosts, t])
+  }, [listed, hasRemote, names, hasOtherHosts, webServerName, t])
 }

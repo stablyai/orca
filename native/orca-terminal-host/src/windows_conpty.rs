@@ -355,6 +355,10 @@ mod win32 {
             lp_startup_info: *const StartupInfoW,
             lp_process_information: *mut ProcessInformation,
         ) -> BOOL;
+        fn SetConsoleCtrlHandler(
+            handler_routine: Option<unsafe extern "system" fn(DWORD) -> BOOL>,
+            add: BOOL,
+        ) -> BOOL;
         fn WaitForSingleObject(h_handle: HANDLE, dw_milliseconds: DWORD) -> DWORD;
         fn GetExitCodeProcess(h_process: HANDLE, lp_exit_code: *mut DWORD) -> BOOL;
         fn TerminateProcess(h_process: HANDLE, u_exit_code: u32) -> BOOL;
@@ -951,6 +955,12 @@ mod win32 {
             flags |= CREATE_UNICODE_ENVIRONMENT;
         }
 
+        // Orca launches the host detached (CREATE_NEW_PROCESS_GROUP), which makes it ignore Ctrl+C,
+        // and children inherit that flag. Restore default handling so ^C stops shell commands.
+        // SAFETY: A null handler only toggles this process's inherited ignore-Ctrl+C flag.
+        unsafe {
+            SetConsoleCtrlHandler(None, 0);
+        }
         // SAFETY: All pointers remain valid for the duration of CreateProcessW; cmd_line_wide is mutable NUL-terminated UTF-16.
         let created = unsafe {
             CreateProcessW(

@@ -1,20 +1,21 @@
-import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
+import type { SetupTrustMismatch } from '#shared/worktree/create-types'
 import type { RuntimeEnvironmentSshBucket } from '../../../store/slices/ssh/runtime-environment-ssh'
 import React, { useRef } from 'react'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { RailPageBody, RAIL_PAGE_GUTTER_X, RailPageScroll } from '@/components/rail-page/RailPage'
 import { RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type {
   ExternalAutomationAction,
   ExternalAutomationJob,
   ExternalAutomationManager
-} from '../../../../../shared/automations/external/external-automation'
+} from '#shared/automations/external/external-automation'
 
-import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { AutomationRowAction } from '../hosts/automation-captured-owner'
 import type { AutomationHostTarget } from '../hosts/automation-host-client'
 import {
@@ -35,7 +36,7 @@ import {
 import {
   type AutomationHostFilter,
   automationHostFilterStableKey
-} from '../../../../../shared/automations/ownership/automation-host-filter'
+} from '#shared/automations/ownership/automation-host-filter'
 import type { AutomationTemplate } from '../authoring/automation-templates'
 import type { ExternalAutomationScope } from '../external/external-automation-scope-client'
 import { AutomationListLocalRow } from './AutomationListLocalRow'
@@ -49,7 +50,11 @@ import {
   offersAutomationTemplates,
   resolveAutomationListEmptyState
 } from './automation-list-empty-state'
-import type { AutomationListSearchCounts } from './use-automation-list-search'
+import {
+  useAutomationSearchSelection,
+  type AutomationListSearchCounts
+} from './use-automation-list-search'
+import { automationHostFilterMenu } from '../hosts/automation-host-filter-entries'
 import type { AutomationHostCatalogView } from '../hosts/use-automation-host-catalog'
 import type { AutomationHostRecoveryAction } from '../hosts/automation-host-status-descriptors'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
@@ -65,7 +70,7 @@ import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
 import { AUTOMATIONS_FLUSH_TABS_CLASS } from '../use-automations-list-chrome'
 
 const EMPTY_AUTOMATION_RUNS: ReadonlyMap<string, AutomationRun> = new Map()
-export type AutomationsListPanelProps = {
+type AutomationsListPanelProps = {
   tabs: React.ReactNode
   notice: React.ReactNode
   hasListItems: boolean
@@ -146,27 +151,14 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     selectedExternalKey,
     relativeNow,
     repoMap,
-    worktreeMap,
     repoForRow,
-    worktreeForRow,
-    projectHostSetups,
     sshConnectionStates,
-    sshStateByEnvironment,
-    runtimeStatusByEnvironmentId,
-    hostTargetFor,
     hostLabelById,
-    isActionEnabled,
     needsMigration,
     externalActionKey,
     selectAutomationRow,
     selectExternalKey,
     setActivePaneTab,
-    runNow,
-    openEditDialog,
-    toggleAutomation,
-    reviewSkippedSetup,
-    requestDeleteAutomation,
-    requestExternalAction,
     openCreateDialog,
     onOpenDetail
   } = props
@@ -190,6 +182,18 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     () => orderedItems.map((item) => ({ kind: item.kind, id: item.id })),
     [orderedItems]
   )
+  const requestSelectionScroll = React.useCallback(() => {
+    pendingKeyboardScrollRef.current = true
+  }, [])
+  useAutomationSearchSelection({
+    searchActive: searchCounts.searchActive,
+    visibleItems,
+    selectedRowKey,
+    selectedExternalKey,
+    selectAutomationRow,
+    selectExternalKey,
+    onAutoSelect: requestSelectionScroll
+  })
   useAutomationListFocusRecovery({
     rowKeys,
     containerRef: listRef,
@@ -248,60 +252,76 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     if (!pendingKeyboardScrollRef.current) {
       return
     }
+    // Why: a selection cleared before search picks the next one has no row yet; keep the request for it.
+    const current = listRef.current?.querySelector('[data-current="true"]')
+    if (!current) {
+      return
+    }
     pendingKeyboardScrollRef.current = false
-    listRef.current?.querySelector('[data-current="true"]')?.scrollIntoView({ block: 'nearest' })
+    current.scrollIntoView({ block: 'nearest' })
   }, [selectedExternalKey, selectedRowKey])
   const listFilterActive = isAutomationListFilterActive(listFilter)
   // A leftover single-host query scope from before hosts moved into the Filters menu.
   const legacyScopeStableKey = automationHostFilterStableKey(hostCatalog.resolution.effective)
-  const menuHostKeys = listFilter.hostStableKeys ?? []
-  const selectedHostLabel =
-    menuHostKeys.length > 0
-      ? menuHostKeys
-          .map(
-            (stableKey) =>
-              hostCatalog.entries.find((entry) => entry.stableKey === stableKey)?.label ?? stableKey
-          )
-          .join(', ')
-      : legacyScopeStableKey === null
-        ? null
-        : (hostCatalog.resolution.entry?.label ??
-          t('auto.components.automations.hostPicker.loadingHost', 'Loading host…'))
+  const { entries: hostEntries, hostKeysWithRows } = hostCatalog
+  const hostFilterMenu = React.useMemo(
+    () =>
+      automationHostFilterMenu({
+        entries: hostEntries,
+        hostKeysWithRows,
+        selectedKeys: listFilter.hostStableKeys,
+        legacyScopeKey: legacyScopeStableKey,
+        t
+      }),
+    [hostEntries, hostKeysWithRows, listFilter.hostStableKeys, legacyScopeStableKey, t]
+  )
+  const showFilterPills = listFilterActive || legacyScopeStableKey !== null
   const emptyStateInput = {
     resolution: hostCatalog.resolution,
     ...searchCounts,
     filterActive: listFilterActive
   }
   const emptyState = resolveAutomationListEmptyState(emptyStateInput, t)
-  const rowProps = {
-    capturedOwners: hostCatalog.rows.capturedOwners,
-    selectedRowKey,
-    isSelectedLocal: selectedExternalKey === null,
-    lastRunByAutomationId: EMPTY_AUTOMATION_RUNS,
-    relativeNow,
-    repoMap,
-    worktreeMap,
-    repoForRow,
-    worktreeForRow,
-    projectHostSetups,
-    sshConnectionStates,
-    sshStateByEnvironment,
-    runtimeStatusByEnvironmentId,
-    hostTargetFor,
-    hostLabelById,
-    isActionEnabled,
-    needsMigration,
-    showHost,
-    onSelect: (rowKey: string) => {
+  const selectLocalRow = React.useCallback(
+    (rowKey: string) => {
       selectExternalKey(null)
       selectAutomationRow(rowKey)
       onOpenDetail()
     },
-    onRunNow: runNow,
-    onEdit: openEditDialog,
-    onToggle: toggleAutomation,
-    onDelete: requestDeleteAutomation,
-    onReviewSetup: reviewSkippedSetup
+    [onOpenDetail, selectAutomationRow, selectExternalKey]
+  )
+  const selectExternalRow = React.useCallback(
+    (entryKey: string) => {
+      selectAutomationRow(null)
+      selectExternalKey(entryKey)
+      setActivePaneTab('overview')
+      onOpenDetail()
+    },
+    [onOpenDetail, selectAutomationRow, selectExternalKey, setActivePaneTab]
+  )
+  const rowProps = {
+    capturedOwners: hostCatalog.rows.capturedOwners,
+    lastRunByAutomationId: EMPTY_AUTOMATION_RUNS,
+    relativeNow,
+    repoMap,
+    worktreeMap: props.worktreeMap,
+    repoForRow,
+    worktreeForRow: props.worktreeForRow,
+    projectHostSetups: props.projectHostSetups,
+    sshConnectionStates,
+    sshStateByEnvironment: props.sshStateByEnvironment,
+    runtimeStatusByEnvironmentId: props.runtimeStatusByEnvironmentId,
+    hostTargetFor: props.hostTargetFor,
+    hostLabelById,
+    isActionEnabled: props.isActionEnabled,
+    needsMigration,
+    showHost,
+    onSelect: selectLocalRow,
+    onRunNow: props.runNow,
+    onEdit: props.openEditDialog,
+    onToggle: props.toggleAutomation,
+    onDelete: props.requestDeleteAutomation,
+    onReviewSetup: props.reviewSkippedSetup
   }
 
   return (
@@ -319,25 +339,27 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
             onSearchEnter={handleSearchEnter}
             listFilter={listFilter}
             onListFilterChange={onListFilterChange}
-            hostEntries={hostCatalog.entries}
+            hostEntries={hostFilterMenu.hosts}
           />
         }
       />
       <div className={RAIL_PAGE_GUTTER_X}>
-        {notice}
-        {listFilterActive || legacyScopeStableKey !== null ? (
-          <div className="flex flex-wrap items-center gap-1.5 py-2">
-            <AutomationListFilterPills
-              filter={listFilter}
-              onChange={onListFilterChange}
-              hostLabel={selectedHostLabel}
-              onClearHost={() => {
-                onListFilterChange({ ...listFilter, hostStableKeys: [] })
-                onSelectHost({ kind: 'all' })
-              }}
-            />
-          </div>
-        ) : null}
+        <CollapsePresence value={notice || null}>{(shown) => shown}</CollapsePresence>
+        <CollapsePresence value={showFilterPills ? listFilter : null}>
+          {(shownFilter) => (
+            <div className="flex flex-wrap items-center gap-1.5 py-2">
+              <AutomationListFilterPills
+                filter={shownFilter}
+                onChange={onListFilterChange}
+                hostLabel={hostFilterMenu.selectedLabel}
+                onClearHost={() => {
+                  onListFilterChange({ ...listFilter, hostStableKeys: [] })
+                  onSelectHost({ kind: 'all' })
+                }}
+              />
+            </div>
+          )}
+        </CollapsePresence>
         <AutomationHostFilterNotice
           resolution={hostCatalog.resolution}
           onRecover={(action) => onRecoverHost(action)}
@@ -368,23 +390,23 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
                   isFirst={groupIndex === 0}
                   renderItem={(item) =>
                     item.kind === 'local' ? (
-                      <AutomationListLocalRow key={item.id} {...rowProps} row={item.row} />
+                      <AutomationListLocalRow
+                        key={item.id}
+                        {...rowProps}
+                        row={item.row}
+                        isSelected={selectedExternalKey === null && selectedRowKey === item.row.key}
+                      />
                     ) : (
                       <AutomationListExternalRow
                         key={item.id}
                         entry={item.entry}
                         showHost={showHost}
-                        selectedExternalKey={selectedExternalKey}
+                        isSelected={selectedExternalKey === item.entry.key}
                         relativeNow={relativeNow}
                         sshConnectionStates={sshConnectionStates}
                         externalActionKey={externalActionKey}
-                        onSelect={(entryKey) => {
-                          selectAutomationRow(null)
-                          selectExternalKey(entryKey)
-                          setActivePaneTab('overview')
-                          onOpenDetail()
-                        }}
-                        onRequestAction={requestExternalAction}
+                        onSelect={selectExternalRow}
+                        onRequestAction={props.requestExternalAction}
                       />
                     )
                   }

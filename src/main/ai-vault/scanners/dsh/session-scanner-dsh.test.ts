@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { constants, zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
-import { selectDshCanonicalGenerationFiles } from '../../../../shared/dsh-session-log'
+import { selectDshCanonicalGenerationFiles } from '#shared/dsh-session-log'
 import { dshEncodedCwdBucket } from '../../../dsh/dsh-transcript-import'
 import {
   createSessionParseStats,
@@ -423,6 +423,32 @@ describe('DSH session scanner and journal import', () => {
       modifiedAt: new Date(1780000202000).toISOString()
     })
     expect(vaultSession?.messageCount).toBe(1)
+
+    // Session History reads through the parse cache; an unchanged rescan reuses the salvaged entry.
+    const tornCandidate = {
+      agent: 'dsh' as const,
+      codexHome: null,
+      file: {
+        path: tornFile,
+        mtimeMs: 1780000202000,
+        modifiedAt: new Date(1780000202000).toISOString(),
+        sizeBytes: frame1.length + Math.floor(frame2.length / 2)
+      }
+    }
+    const cacheStats = createSessionParseStats()
+    const cachedTorn = await parseAgentSessionFileCached(
+      tornCandidate,
+      process.platform,
+      cacheStats
+    )
+    expect(cachedTorn?.messageCount).toBe(1)
+    const reusedTorn = await parseAgentSessionFileCached(
+      tornCandidate,
+      process.platform,
+      cacheStats
+    )
+    expect(reusedTorn?.messageCount).toBe(1)
+    expect(cacheStats.reused).toBe(1)
 
     const adopted = await prepareDshImport(
       'sess-torn',

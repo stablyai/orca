@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo } from 'react'
-import { useAppStore } from '@/store'
+import type { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   NO_ACTIVITY_STAMPS,
   withWorkspaceActivityStamps
@@ -13,9 +14,9 @@ import { buildUnambiguousWorktreeIdIndex } from '../../worktree-list/navigation/
 import {
   composeWorktreeHostIdentity,
   getWorktreeHostIdentity
-} from '../../../../../../shared/worktree/host-qualified-identity'
-import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/worktree/host-qualified-identity'
+import type { WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorktreeDragGroup } from '../../worktree-list/drag/worktree-manual-order'
 import type { useRepoMap } from '@/store/repos/use-repository-catalog'
 
@@ -32,8 +33,10 @@ export function useWorkspaceKanbanBoardProjection(args: {
     repoMap: args.repoMap
   })
   // Why worktree stamps only, outside Manual: the board shows no folders and Manual reads no activity.
-  const worktreeActivityStamps = useAppStore((s) =>
-    args.sortBy === 'manual' ? NO_ACTIVITY_STAMPS : s.worktreeActivityStamps
+  const worktreeActivityStamps = useAppStoreKey(
+    'worktreeActivityStamps',
+    (worktreeActivityStamps) =>
+      args.sortBy === 'manual' ? NO_ACTIVITY_STAMPS : worktreeActivityStamps
   )
   const worktreesByStatus = useMemo(
     () =>

@@ -1,36 +1,48 @@
+import { cookieLimitReader } from '../../cookie-limit-reader'
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type { Session } from 'electron'
-import type { MiniMaxEndpoint } from '../../../../shared/settings/global-settings-types'
+import type { MiniMaxEndpoint } from '#shared/settings/global-settings-types'
 import { getMainHttpClient, requirePartitionSession } from '../../../network/http-client'
 
-const MINIMAX_USAGE_PATH = '/v1/api/openplatform/coding_plan/remains'
+const MINIMAX_LEGACY_USAGE_PATH = '/v1/api/openplatform/coding_plan/remains'
+const MINIMAX_TOKEN_PLAN_USAGE_PATH = '/backend/account/token_plan/remains_percent'
 const MINIMAX_OVERSEAS_BASE = 'https://platform.minimax.io'
-const MINIMAX_CN_BASE = 'https://www.minimaxi.com'
+const MINIMAX_CN_BASE = 'https://www.minimax.cn'
+const MINIMAX_CN_CONSOLE_ORIGIN = 'https://platform.minimax.cn'
+const MINIMAX_CN_LEGACY_BASE = 'https://www.minimaxi.com'
+const MINIMAX_CN_LEGACY_CONSOLE_ORIGIN = 'https://platform.minimaxi.com'
 
 export function getMiniMaxEndpointUrl(endpoint: MiniMaxEndpoint): string {
   if (endpoint === 'cn') {
-    return `${MINIMAX_CN_BASE}${MINIMAX_USAGE_PATH}`
+    return `${MINIMAX_CN_LEGACY_BASE}${MINIMAX_LEGACY_USAGE_PATH}`
   }
-  return `${MINIMAX_OVERSEAS_BASE}${MINIMAX_USAGE_PATH}`
+  return `${MINIMAX_OVERSEAS_BASE}${MINIMAX_LEGACY_USAGE_PATH}`
 }
 
-/**
- * @deprecated Prefer `getMiniMaxEndpointUrl('overseas')`. Kept for the
- * status-bar copy and any older callers that still compare against the
- * hardcoded URL string.
- */
-export const MINIMAX_USAGE_ENDPOINT = getMiniMaxEndpointUrl('overseas')
-
-// Keep cookie jar origin and Referer aligned with the chosen host, including CN.
-function getMiniMaxOrigin(endpoint: MiniMaxEndpoint): string {
-  return endpoint === 'cn' ? MINIMAX_CN_BASE : MINIMAX_OVERSEAS_BASE
+// The minimax.cn console backend authenticates cookies only; API keys stay on getMiniMaxEndpointUrl.
+export function getMiniMaxCookieEndpointUrls(endpoint: MiniMaxEndpoint): string[] {
+  if (endpoint === 'cn') {
+    return [`${MINIMAX_CN_BASE}${MINIMAX_TOKEN_PLAN_USAGE_PATH}`, getMiniMaxEndpointUrl('cn')]
+  }
+  return [getMiniMaxEndpointUrl('overseas')]
 }
 
-function getMiniMaxReferer(endpoint: MiniMaxEndpoint): string {
-  const consoleOrigin = endpoint === 'cn' ? 'https://platform.minimaxi.com' : MINIMAX_OVERSEAS_BASE
-  return `${consoleOrigin}/console/usage`
+// Keep cookie jar origin and Referer aligned with the target host, including CN legacy fallback.
+function getMiniMaxOrigin(endpointUrl: string): string {
+  return new URL(endpointUrl).origin
 }
 
-const MINIMAX_SESSION_PARTITION = 'orca-minimax-rate-limit-fetch'
+const MINIMAX_CONSOLE_ORIGIN_BY_API_ORIGIN = new Map([
+  [MINIMAX_CN_BASE, MINIMAX_CN_CONSOLE_ORIGIN],
+  [MINIMAX_CN_LEGACY_BASE, MINIMAX_CN_LEGACY_CONSOLE_ORIGIN]
+])
+
+function getMiniMaxReferer(endpointUrl: string): string {
+  const origin = getMiniMaxOrigin(endpointUrl)
+  return `${MINIMAX_CONSOLE_ORIGIN_BY_API_ORIGIN.get(origin) ?? origin}/console/usage`
+}
+
+export const MINIMAX_SESSION_PARTITION = 'orca-minimax-rate-limit-fetch'
 const SENSITIVE_COOKIE_NAMES = new Set([
   '_token',
   '_twpid',
@@ -41,6 +53,7 @@ const SENSITIVE_COOKIE_NAMES = new Set([
   'bm_sz',
   'minimax_group_id_v2'
 ])
+const COOKIE_NAME_TOKEN_PATTERN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
 
 const MINIMAX_API_KEY_TIMEOUT_MS = 10_000
 
@@ -79,7 +92,9 @@ function parseCookiePairs(cookie: string): { name: string; value: string }[] {
         value: normalizedPart.slice(eq + 1).trim()
       }
     })
-    .filter((pair): pair is { name: string; value: string } => Boolean(pair?.name && pair.value))
+    .filter((pair): pair is { name: string; value: string } =>
+      Boolean(pair?.value && COOKIE_NAME_TOKEN_PATTERN.test(pair.name))
+    )
   // Accept Chromium storage-export name:"value" pairs as well as HTTP Cookie syntax.
   const quotedCookiePairPattern = /(?:^|[;\s])([A-Za-z0-9_.-]+)\s*:\s*["']([^"']+)["']/g
   const quotedPairs = [...cookie.matchAll(quotedCookiePairPattern)]
@@ -105,8 +120,18 @@ export function getUniqueMiniMaxCookieNames(cookie: string): string[] {
   return [...new Set(parseCookiePairs(cookie).map((pair) => pair.name))]
 }
 
-export function redactMiniMaxSecret(value: string): string {
+export function redactMiniMaxSecret(value: string, cookie?: string): string {
   let redacted = value.replace(/Cookie:\s*[^\n\r]+/gi, 'Cookie: [REDACTED]')
+  if (cookie) {
+    // Short preferences like locale and consent also occur in ordinary error messages.
+    const secrets = parseCookiePairs(cookie)
+      .map((pair) => pair.value)
+      .filter((secret) => secret.length >= 8)
+      .sort((a, b) => b.length - a.length)
+    for (const secret of secrets) {
+      redacted = redacted.replaceAll(secret, '[REDACTED]')
+    }
+  }
   for (const name of SENSITIVE_COOKIE_NAMES) {
     redacted = redacted
       .replace(new RegExp(`${name}=([^;\\s]+)`, 'g'), `${name}=[REDACTED]`)
@@ -118,18 +143,30 @@ export function redactMiniMaxSecret(value: string): string {
 
 export function makeMiniMaxRequestHeaders(
   groupId: string | null,
-  endpoint: MiniMaxEndpoint
+  endpointUrl: string
 ): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'application/json, text/plain, */*',
     'Accept-Language': 'en-US,en;q=0.9',
-    Referer: getMiniMaxReferer(endpoint),
+    Referer: getMiniMaxReferer(endpointUrl),
     'User-Agent': getMiniMaxBrowserUserAgent()
   }
   if (groupId) {
     headers['X-Group-Id'] = groupId
   }
   return headers
+}
+
+// A rejected write must not release a partition while sibling writes can still land.
+async function settleCookieOperations(work: Promise<void>[], partition?: string): Promise<void> {
+  if (!partition) {
+    await Promise.all(work)
+    return
+  }
+  const failed = (await Promise.allSettled(work)).find((result) => result.status === 'rejected')
+  if (failed) {
+    throw failed.reason
+  }
 }
 
 async function clearMiniMaxSessionCookieJarForSession(
@@ -139,73 +176,55 @@ async function clearMiniMaxSessionCookieJarForSession(
   await miniMaxSession.clearStorageData({ origin, storages: ['cookies'] })
 }
 
-export async function clearMiniMaxSessionCookieJar(): Promise<void> {
-  // Clear both hosts so endpoint switches cannot reuse stale cookies.
-  const miniMaxSession = getMainHttpClient().partitionSession?.(MINIMAX_SESSION_PARTITION)
+export async function clearMiniMaxSessionCookieJar(partition?: string): Promise<void> {
+  if (cookieLimitReader) {
+    return cookieLimitReader({ provider: 'minimax-clear' })
+  }
+  // Clear all known hosts so endpoint switches cannot reuse stale cookies.
+  const miniMaxSession = getMainHttpClient().partitionSession?.(
+    partition ?? MINIMAX_SESSION_PARTITION
+  )
   if (!miniMaxSession) {
     return
   }
-  await Promise.all([
-    clearMiniMaxSessionCookieJarForSession(miniMaxSession, getMiniMaxOrigin('overseas')),
-    clearMiniMaxSessionCookieJarForSession(miniMaxSession, getMiniMaxOrigin('cn'))
-  ])
+  await settleCookieOperations(
+    [
+      clearMiniMaxSessionCookieJarForSession(miniMaxSession, MINIMAX_OVERSEAS_BASE),
+      clearMiniMaxSessionCookieJarForSession(miniMaxSession, MINIMAX_CN_BASE),
+      clearMiniMaxSessionCookieJarForSession(miniMaxSession, MINIMAX_CN_LEGACY_BASE)
+    ],
+    partition
+  )
 }
 
-export async function fetchMiniMaxWithSessionCookieJar(args: {
-  cookie: string
-  endpoint: string
-  groupId: string | null
-  endpointMode: MiniMaxEndpoint
-  signal: AbortSignal
-}): Promise<MiniMaxFetchResponse> {
-  const miniMaxSession = requirePartitionSession(MINIMAX_SESSION_PARTITION, 'MiniMax')
-  const cookiePairs = parseCookiePairs(args.cookie)
-  const origin = getMiniMaxOrigin(args.endpointMode)
+export async function fetchMiniMaxWithCookie(
+  args: {
+    cookie: string
+    endpoint: string
+    groupId: string | null
+    signal: AbortSignal
+    partition?: string
+  },
+  transport: 'session-cookie-jar' | 'manual-cookie-header'
+): Promise<MiniMaxFetchResponse> {
+  const miniMaxSession = requirePartitionSession(
+    args.partition ?? MINIMAX_SESSION_PARTITION,
+    'MiniMax'
+  )
+  const origin = getMiniMaxOrigin(args.endpoint)
   try {
     await clearMiniMaxSessionCookieJarForSession(miniMaxSession, origin)
-    await Promise.all(
-      cookiePairs.map((pair) =>
-        miniMaxSession.cookies.set({
-          url: origin,
-          name: pair.name,
-          value: pair.value,
-          secure: true,
-          path: '/'
-        })
+    if (args.partition) {
+      args.signal.throwIfAborted()
+    }
+    const headers = makeMiniMaxRequestHeaders(args.groupId, args.endpoint)
+    if (transport === 'manual-cookie-header') {
+      headers.Cookie = normalizeMiniMaxCookieHeader(args.cookie)
+    } else {
+      const writes = parseCookiePairs(args.cookie).map(({ name, value }) =>
+        miniMaxSession.cookies.set({ url: origin, name, value, secure: true, path: '/' })
       )
-    )
-    const headers = makeMiniMaxRequestHeaders(args.groupId, args.endpointMode)
-    return {
-      response: await miniMaxSession.fetch(args.endpoint, {
-        method: 'GET',
-        headers,
-        signal: args.signal
-      }),
-      requestHeaderNames: Object.keys(headers),
-      cookieNames: getUniqueMiniMaxCookieNames(args.cookie),
-      transport: 'session-cookie-jar'
-    }
-  } finally {
-    await clearMiniMaxSessionCookieJarForSession(miniMaxSession, origin).catch((error: unknown) => {
-      console.warn('[minimax] failed to clear session cookie jar after fetch', error)
-    })
-  }
-}
-
-export async function fetchMiniMaxWithManualCookieHeader(args: {
-  cookie: string
-  endpoint: string
-  groupId: string | null
-  endpointMode: MiniMaxEndpoint
-  signal: AbortSignal
-}): Promise<MiniMaxFetchResponse> {
-  const miniMaxSession = requirePartitionSession(MINIMAX_SESSION_PARTITION, 'MiniMax')
-  const origin = getMiniMaxOrigin(args.endpointMode)
-  try {
-    await clearMiniMaxSessionCookieJarForSession(miniMaxSession, origin)
-    const headers = {
-      ...makeMiniMaxRequestHeaders(args.groupId, args.endpointMode),
-      Cookie: normalizeMiniMaxCookieHeader(args.cookie)
+      await settleCookieOperations(writes, args.partition)
     }
     return {
       response: await miniMaxSession.fetch(args.endpoint, {
@@ -215,11 +234,14 @@ export async function fetchMiniMaxWithManualCookieHeader(args: {
       }),
       requestHeaderNames: Object.keys(headers),
       cookieNames: getUniqueMiniMaxCookieNames(args.cookie),
-      transport: 'manual-cookie-header'
+      transport
     }
   } finally {
     await clearMiniMaxSessionCookieJarForSession(miniMaxSession, origin).catch((error: unknown) => {
-      console.warn('[minimax] failed to clear session cookie jar after fetch', error)
+      console.warn(
+        '[minimax] failed to clear session cookie jar after fetch',
+        args.partition ? undefined : error
+      )
     })
   }
 }
@@ -234,7 +256,7 @@ export async function fetchMiniMaxWithApiKey(args: {
     Authorization: `Bearer ${args.apiKey}`,
     Accept: 'application/json'
   }
-  const response = await getMainHttpClient().fetch(args.endpoint, {
+  const response = await getRateLimitHttpClient().fetch(args.endpoint, {
     method: 'GET',
     headers,
     signal: args.signal
@@ -253,7 +275,7 @@ export function logMiniMaxFetchFailure(details: {
   transport: MiniMaxFetchTransport
   responseStatus?: number
   statusCode?: unknown
-  statusMsg?: unknown
+  redactedStatusMsg?: unknown
   cookieNames: string[]
   requestHeaderNames: string[]
 }): void {
@@ -261,10 +283,7 @@ export function logMiniMaxFetchFailure(details: {
     transport: details.transport,
     responseStatus: details.responseStatus,
     baseRespStatusCode: details.statusCode,
-    baseRespStatusMsg:
-      typeof details.statusMsg === 'string'
-        ? redactMiniMaxSecret(details.statusMsg)
-        : details.statusMsg,
+    baseRespStatusMsg: details.redactedStatusMsg,
     cookieNames: details.cookieNames,
     requestHeaderNames: details.requestHeaderNames
   })

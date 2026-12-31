@@ -1,3 +1,5 @@
+import { GHOSTTY_BARE_TRUE_KEYS } from './mapper'
+
 export function parseGhosttyConfig(content: string): Record<string, string | string[]> {
   const result: Record<string, string | string[]> = {}
 
@@ -8,13 +10,13 @@ export function parseGhosttyConfig(content: string): Record<string, string | str
     }
 
     const eqIndex = line.indexOf('=')
-    if (eqIndex === -1) {
+    if (eqIndex === -1 && !GHOSTTY_BARE_TRUE_KEYS.has(line)) {
       continue
     }
 
-    const key = line.slice(0, eqIndex).trim()
+    const key = eqIndex === -1 ? line : line.slice(0, eqIndex).trim()
     // Ghostty only treats whole-line `#` prefixes as comments, so mid-value hashes stay literal.
-    let value = line.slice(eqIndex + 1).trim()
+    let value = eqIndex === -1 ? 'true' : line.slice(eqIndex + 1).trim()
 
     if (
       (value.startsWith('"') && value.endsWith('"')) ||

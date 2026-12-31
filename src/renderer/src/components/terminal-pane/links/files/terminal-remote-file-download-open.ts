@@ -7,6 +7,10 @@ import {
   isClientLocalRuntimeFile,
   openRuntimeFileWithDefaultApp
 } from '@/runtime/files/reads/runtime-file-default-app-open'
+import {
+  showWslHostFileOpenFailedToast,
+  wslHostDefaultAppOwner
+} from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import { showDownloadedFileToast } from '@/lib/files/download/downloaded-file-toast'
 import { getRelativePathInsideWorktree } from '@/runtime/files/runtime-file-routing'
 import { hostStreamsGrantedFiles } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
@@ -74,7 +78,8 @@ export async function downloadAndOpenRemoteTerminalFile(
   { grant, isCurrent = () => true }: { grant?: TerminalFileGrant; isCurrent?: () => boolean } = {}
 ): Promise<boolean> {
   const { target, worktreeId } = fileContext
-  if (grant) {
+  // Why: a WSL host's file on this desktop opens in place, so no host streams it.
+  if (grant && !wslHostDefaultAppOwner(fileContext)) {
     if (
       // Why: a paired web client has no local file to stream into.
       isPairedWebClientWindow() ||
@@ -104,7 +109,12 @@ export async function downloadAndOpenRemoteTerminalFile(
       )
     }
   } catch (error) {
-    if (isCurrent()) {
+    if (!isCurrent()) {
+      return true
+    }
+    if (wslHostDefaultAppOwner(fileContext)) {
+      showWslHostFileOpenFailedToast(error, linkName(filePath))
+    } else {
       showDownloadFailedToast(error, linkName(filePath))
     }
   }

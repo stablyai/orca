@@ -4,7 +4,7 @@ import { getMeasuredCellHeight, getTotalScale } from './cell-metrics'
 
 const DEFAULT_BACKGROUND = -1
 
-export function lastRowBackground(scope: TerminalDocumentScope): string | null {
+function lastRowBackground(scope: TerminalDocumentScope): string | null {
   const term = scope.term
   if (!term || !term.buffer || !term.buffer.active) {
     return null
@@ -47,7 +47,7 @@ export function lastRowBackground(scope: TerminalDocumentScope): string | null {
 
 // Extend only the fractional row; larger gaps use the surrounding theme.
 export function paintBottomRowBackdrop(scope: TerminalDocumentScope) {
-  const container = elementInRoot(scope.root, 'terminal-container')
+  const container = scope.container ?? elementInRoot(scope.root, 'terminal-container')
   if (!container) {
     return
   }

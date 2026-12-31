@@ -1,9 +1,16 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
 import type { AcpDialect, AcpDialectNotification, AcpHookBlock } from './acp-dialect'
 import type { AvailableCommand, ToolCallUpdate } from '../generated/acp-protocol.generated'
+import { acpErrorDataWords, type AcpAgentError } from '../transport/acp-errors'
+import {
+  grokBillingReset,
+  isGrokBalanceExhausted,
+  isGrokFreeUsageExhausted
+} from './grok-usage-limit'
 import { grokRequest, grokSettleRequest } from './grok-requests'
+import { grokBilledUsed, grokLiveContextUsage, grokResponded } from './grok-context-usage'
 import { grokBackgroundTaskNotification, grokToolBackgroundTasks } from './grok-background-tasks'
 import { grokModelEfforts } from './grok-model-catalog'
 import { grokSubagentNotification, grokToolSubagents } from './grok-subagents'
@@ -51,7 +58,21 @@ const hookDeniedSchema = lazyZodSchema(() =>
     cancellationContext: z.looseObject({ reason: z.string().optional() }).nullish()
   })
 )
+// A 429 is also ordinary throttling, so only Grok's own code makes it a used-up allowance.
+const rateLimitFailure = (words: string | null | undefined) =>
+  isGrokFreeUsageExhausted(words)
+    ? { stopReason: 'rate_limit' }
+    : { stopReason: 'error', providerFailure: true }
+// The notices carry no code, so a spent balance's stop is read from its words.
+const noticeFailure = (stopReason: string, words: string | null | undefined) =>
+  FAILED_STOP_REASONS.includes(stopReason) && isGrokBalanceExhausted(words)
+    ? { stopReason: 'rate_limit', readUsageLimitReset: true as const }
+    : stopReason === 'rate_limit'
+      ? rateLimitFailure(words)
+      : { stopReason }
 const promptErrorDataSchema = lazyZodSchema(() => z.looseObject({ message: z.string() }))
+const promptErrorDetail = (error: AcpAgentError) =>
+  promptErrorDataSchema.safeParse(error.data).data?.message
 // Grok's code for an HTTP 429; /compact keeps it when it wraps the error.
 const RATE_LIMITED_ERROR_CODE = -32003
 const FAILED_STOP_REASONS = ['error', 'rate_limit']
@@ -60,20 +81,10 @@ const SESSION_NOTIFICATIONS = ['x.ai/session_notification', 'x.ai/session/update
 function failureDetail(stopReason: string, result: string | null | undefined): string | undefined {
   return FAILED_STOP_REASONS.includes(stopReason) && result?.trim() ? result : undefined
 }
-const responseSchema = lazyZodSchema(() =>
-  z.object({
-    sessionUpdate: z.literal('response_completed'),
-    usage: z.object({
-      input_tokens: tokenCount,
-      output_tokens: tokenCount.default(0),
-      cache_read_input_tokens: tokenCount.default(0),
-      cache_creation_input_tokens: tokenCount.default(0)
-    })
-  })
-)
 const queueSchema = lazyZodSchema(() =>
   z.object({ sessionId: z.string(), runningPromptId: z.string().nullish() })
 )
+const windowTokens = lazyZodSchema(() => z.number().int().positive().optional().catch(undefined))
 const modelsSchema = lazyZodSchema(() =>
   z.object({
     currentModelId: z.string().optional(),
@@ -81,7 +92,9 @@ const modelsSchema = lazyZodSchema(() =>
       .array(
         z.object({
           modelId: z.string(),
-          _meta: z.object({ totalContextTokens: z.number().int().positive() }).optional()
+          _meta: z
+            .object({ contextWindow: windowTokens, totalContextTokens: windowTokens })
+            .nullish()
         })
       )
       .optional()
@@ -94,10 +107,11 @@ function contextWindow(models: unknown): number | undefined {
     return undefined
   }
   const { currentModelId, availableModels = [] } = parsed.data
-  return (
-    availableModels.find((model) => model.modelId === currentModelId)?._meta?.totalContextTokens ??
-    availableModels.find((model) => model._meta)?._meta?.totalContextTokens
-  )
+  const current = availableModels.find((model) => model.modelId === currentModelId)?._meta
+  if (current !== undefined) {
+    return current?.contextWindow ?? current?.totalContextTokens
+  }
+  return availableModels.find((model) => model._meta?.totalContextTokens)?._meta?.totalContextTokens
 }
 
 // Grok reports hook denial as cancellation with a verdict in _meta.
@@ -114,7 +128,7 @@ function completionEnd(
   const detail = failureDetail(completion.stop_reason, completion.agent_result)
   const blocked = hookBlock(meta)
   return {
-    stopReason: completion.stop_reason,
+    ...noticeFailure(completion.stop_reason, completion.agent_result),
     durationMs: completion.elapsed_ms,
     ...(detail ? { failureDetail: detail } : {}),
     ...(blocked ? { hookBlock: blocked } : {})
@@ -165,7 +179,7 @@ function notification(
           disposition: 'map',
           turn: parsed.data.promptId,
           failure: {
-            stopReason: parsed.data.stopReason,
+            ...noticeFailure(parsed.data.stopReason, parsed.data.agentResult),
             ...(detail ? { failureDetail: detail } : {})
           }
         }
@@ -203,16 +217,18 @@ function notification(
   }
   const meta = turnMetaSchema.safeParse(envelope._meta)
   const completion = completionSchema.safeParse(envelope.update)
-  const response = responseSchema.safeParse(envelope.update)
+  const responded = grokResponded(envelope.update)
   // Exhausted retries have no turn ID; attach their failure to the running turn.
   const retry = retrySchema.safeParse(envelope.update)
   const retryFailure =
     retry.success && retry.data.type === 'failed' && retry.data.message?.trim()
       ? retry.data.message
       : undefined
-  if (method !== 'session/update' && !completion.success && !response.success && !retryFailure) {
+  if (method !== 'session/update' && !completion.success && !responded && !retryFailure) {
     return { disposition: 'ignore' }
   }
+  const usage = grokLiveContextUsage(envelope._meta, at)
+  const billed = responded ? grokBilledUsed(envelope.update, at) : undefined
   const turn = completion.success
     ? completion.data.prompt_id
     : meta.success
@@ -225,22 +241,9 @@ function notification(
     replay: envelope._meta?.isReplay === true,
     ...(completion.success ? { end: completionEnd(completion.data, envelope._meta) } : {}),
     ...(retryFailure ? { failureDetail: retryFailure } : {}),
-    ...(response.success
-      ? {
-          usage: {
-            used: {
-              kind: 'estimate',
-              capturedAt: at,
-              usage: {
-                inputTokens: response.data.usage.input_tokens,
-                outputTokens: response.data.usage.output_tokens,
-                cacheReadInputTokens: response.data.usage.cache_read_input_tokens,
-                cacheCreationInputTokens: response.data.usage.cache_creation_input_tokens
-              }
-            }
-          }
-        }
-      : {})
+    ...(usage ? { usage } : {}),
+    ...(responded ? { responded: true } : {}),
+    ...(billed ? { billedUsed: billed } : {})
   }
 }
 
@@ -270,6 +273,8 @@ const initializeCommandsSchema = lazyZodSchema(() =>
 // Initialize lists only built-ins; a skill or workflow that takes a session-gated built-in's name carries these.
 const OTHER_ORIGIN_META = ['path', 'scope', 'workflowSource']
 
+const SKILL_SCOPES = new Set<unknown>(['local', 'repo', 'user', 'server', 'bundled', 'plugin'])
+
 function grokBuiltinCommands(initialized: unknown): (command: AvailableCommand) => boolean {
   const parsed = initializeCommandsSchema.safeParse(initialized)
   if (!parsed.success) {
@@ -286,12 +291,22 @@ export const GROK_ACP_DIALECT: AcpDialect = {
   // Grok queues its own task-completed turn when a background task finishes.
   wakesOnBackgroundExit: true,
   injectedPromptIdentity: true,
+  isPlaceholderThought: (update) =>
+    update.sessionUpdate === 'agent_thought_chunk' &&
+    update.messageId == null &&
+    update.content.type === 'text' &&
+    update.content.text === '',
   diffNullOldTextIsNewFile: true,
   normalizeToolUpdate,
   toolName: (update) => {
     const parsed = toolMetaSchema.safeParse(update._meta)
     return parsed.success ? parsed.data['x.ai/tool'].name : undefined
   },
+  // Grok saves this command and its chained parts, not all of bash; MCP prompts reuse the option id.
+  permissionOptionLabel: ({ name }) =>
+    name === "Yes, and don't ask again for bash commands"
+      ? "Yes, and don't ask again for this command"
+      : undefined,
   request: grokRequest,
   elicitationComplete: (method) => method.replace(/^_/, '') === 'x.ai/mcp/elicit_complete',
   settleRequest: grokSettleRequest,
@@ -306,9 +321,20 @@ export const GROK_ACP_DIALECT: AcpDialect = {
   contextWindow,
   modelEfforts: grokModelEfforts,
   builtinCommands: grokBuiltinCommands,
+  // As in Grok's SkillMeta::parse, a skill row has a SkillScope scope and a SKILL.md path; others (e.g. workflow) stay commands.
+  skillDescription: ({ description, _meta }) =>
+    SKILL_SCOPES.has(_meta?.scope) && typeof _meta?.path === 'string' ? description : null,
   hookBlock,
-  promptErrorDetail: (error) => promptErrorDataSchema.safeParse(error.data).data?.message,
+  promptUsage: grokLiveContextUsage,
+  usageAwaitsResponse: true,
+  compactionUsageIsStale: true,
+  promptErrorDetail,
   promptFailure: (error) =>
-    error.code === RATE_LIMITED_ERROR_CODE ? { stopReason: 'rate_limit' } : undefined,
+    error.code === RATE_LIMITED_ERROR_CODE
+      ? rateLimitFailure(promptErrorDetail(error) ?? acpErrorDataWords(error.data))
+      : isGrokBalanceExhausted(promptErrorDetail(error) ?? error.message, error.data)
+        ? { stopReason: 'rate_limit', readUsageLimitReset: true }
+        : undefined,
+  usageLimitReset: { method: '_x.ai/billing', read: grokBillingReset },
   failedTurnText: () => 'Grok ended this turn with an error.'
 }

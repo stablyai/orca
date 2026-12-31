@@ -1,9 +1,8 @@
 // A browser tab's session-row fields read from the guests main holds for its pages.
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
-import { getBrowserDisplayTitle } from '../../../../shared/browser/browser-display-title'
-import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import { getBrowserDisplayTitle } from '#shared/browser/browser-display-title'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { isChromiumInternalErrorUrl } from './navigation/browser-main-frame-navigation'
 import type { BrowserManager } from './browser-manager'
 
@@ -19,23 +18,23 @@ export type BrowserTabLiveRowFields = Required<Pick<Row, 'certificateFailure'>> 
     >
   >
 
-export type LiveGuest = Pick<
+type LiveGuest = Pick<
   Electron.WebContents,
   'isDestroyed' | 'isCrashed' | 'getURL' | 'getTitle' | 'isLoadingMainFrame'
 > & { navigationHistory: Pick<Electron.NavigationHistory, 'canGoBack' | 'canGoForward'> }
 
-export type BrowserTabLiveRowReads = Pick<
+type BrowserTabLiveRowReads = Pick<
   BrowserManager,
   | 'getPageIdsOfTab'
   | 'getBrowserPageLoadError'
-  | 'getBrowserPageRemoteTabFaviconUrl'
+  | 'rowState'
   | 'getBrowserPageCertificateFailure'
   | 'getBrowserPageAudioRowFields'
   | 'isBrowserTabAudioMuted'
 >
 
 /** The page's guest when it has one; injected so this file stays free of electron. */
-export type LiveGuestOf = (browserPageId: string) => LiveGuest | null
+type LiveGuestOf = (browserPageId: string) => LiveGuest | null
 
 /** The shown page's address, title, navigation, icon and certificate error; sound when any of the
  *  tab's pages has it, as its tab strip shows. No agent mark: a window page's row never carried one. */
@@ -43,18 +42,23 @@ export function readBrowserTabLiveRowFields(
   reads: BrowserTabLiveRowReads,
   liveGuest: LiveGuestOf,
   browserTabId: string,
-  shownPageId: string | null
+  shownPageId: string | null,
+  tabAudio?: Pick<Row, 'audible' | 'audioMuted'>
 ): BrowserTabLiveRowFields {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return { certificateFailure: null }
+  const page = shownPageId ? readShownPage(reads, liveGuest(shownPageId), shownPageId) : null
+  const certificateFailure = shownPageId
+    ? reads.getBrowserPageCertificateFailure(shownPageId)
+    : null
+  if (tabAudio) {
+    return { ...page, certificateFailure, ...tabAudio }
   }
   const pages = [
     ...new Set([...(shownPageId ? [shownPageId] : []), ...reads.getPageIdsOfTab(browserTabId)])
   ]
   const audible = pages.some((pageId) => reads.getBrowserPageAudioRowFields(pageId).audible)
   return {
-    ...(shownPageId ? readShownPage(reads, liveGuest(shownPageId), shownPageId) : null),
-    certificateFailure: shownPageId ? reads.getBrowserPageCertificateFailure(shownPageId) : null,
+    ...page,
+    certificateFailure,
     ...(audible ? { audible: true as const } : {}),
     // The tab's mute, kept while its pages are freed, as the window's tab strip keeps it.
     ...(reads.isBrowserTabAudioMuted(browserTabId) ? { audioMuted: true as const } : {})
@@ -86,6 +90,6 @@ function readShownPage(
     loading: guest.isLoadingMainFrame(),
     canGoBack: guest.navigationHistory.canGoBack(),
     canGoForward: guest.navigationHistory.canGoForward(),
-    faviconUrl: reads.getBrowserPageRemoteTabFaviconUrl(browserPageId)
+    faviconUrl: reads.rowState.getBrowserPageRemoteTabFaviconUrl(browserPageId)
   })
 }

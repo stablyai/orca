@@ -1,6 +1,10 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { startOrcadEventLoopWatchdog } from '../orcad/diagnostics/orcad-event-loop-watchdog'
 
-export type BackendServiceCleanup = (state: { failed: boolean }) => void | Promise<void>
+export type BackendServiceCleanup = (state: {
+  failed: boolean
+  reason?: AgentSessionResumeTrigger
+}) => void | Promise<void>
 
 /** A service keeps its ownership fence until all accepted work and writers have retired. */
 export class BackendServiceLifetime {
@@ -16,12 +20,12 @@ export class BackendServiceLifetime {
     this.cleanups.push(cleanup)
   }
 
-  stop(): Promise<void> {
+  stop(reason: AgentSessionResumeTrigger = 'quit'): Promise<void> {
     this.stopping ??= Promise.resolve().then(async () => {
       const errors: unknown[] = []
       for (const cleanup of this.cleanups.splice(0).toReversed()) {
         try {
-          await cleanup({ failed: errors.length > 0 })
+          await cleanup({ failed: errors.length > 0, reason })
         } catch (error) {
           errors.push(error)
         }
@@ -41,10 +45,13 @@ export class BackendServiceLifetime {
 /** Both hosts enter service activation here without importing an inactive service set. */
 export async function activateBackendServices<T>(options: {
   supervised: boolean
+  watchdog?: boolean
   registerCleanup: (cleanup: BackendServiceCleanup) => void
   activate: (registerCleanup: (cleanup: BackendServiceCleanup) => void) => Promise<T>
 }): Promise<T> {
-  const watchdog = startOrcadEventLoopWatchdog({ supervised: options.supervised })
-  options.registerCleanup(() => watchdog?.stop())
+  if (options.watchdog !== false) {
+    const watchdog = startOrcadEventLoopWatchdog({ supervised: options.supervised })
+    options.registerCleanup(() => watchdog?.stop())
+  }
   return options.activate(options.registerCleanup)
 }

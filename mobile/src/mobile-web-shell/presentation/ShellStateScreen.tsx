@@ -1,14 +1,14 @@
-import type { ReactNode } from 'react'
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
-import { CircleAlert } from 'lucide-react-native'
+import { Platform, Pressable, Text, View } from 'react-native'
+import { CircleAlert, WifiOff } from 'lucide-react-native'
 import { currentWebViewProvider } from '../../../modules/orca-mobile-web-shell/src/index'
 import { ProtocolBlockScreen } from '../../components/host-connection/ProtocolBlockScreen'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, typography, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { HostDisplaySource } from '../../host-descriptors/use-host-display'
+import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import type { DownloadProgressFeed } from './download-progress-feed'
 import type {
   MobileWebShellFailureCause,
@@ -16,6 +16,7 @@ import type {
 } from '../session/mobile-web-shell-session-contract'
 import { PageRouteUnavailableScreen } from './PageRouteUnavailableScreen'
 import { ShellDownloadProgress } from './ShellDownloadProgress'
+import { ShellChrome, ShellWaitingChrome } from './ShellStateChrome'
 import { ShellWaitingFrame } from './ShellWaitingFrame'
 
 function failureMessage(reason: MobileWebShellFailureCause, t: Translate): string {
@@ -92,18 +93,94 @@ function openFailureDetail(
   return null
 }
 
-function Centered({ children }: { children: ReactNode }) {
+function ShellActionRow({
+  onRetry,
+  onDiagnostics
+}: {
+  onRetry?: () => void
+  onDiagnostics?: () => void
+}) {
+  const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  return <View style={styles.centered}>{children}</View>
+  if (!onRetry && !onDiagnostics) {
+    return null
+  }
+  return (
+    <View style={styles.actions}>
+      {onRetry ? (
+        <Pressable
+          style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
+          accessibilityRole="button"
+          testID="mobile-web-shell-retry"
+          onPress={onRetry}
+        >
+          <Text style={styles.retryLabel}>
+            {t('webShell.shellStateScreen.tryAgain', 'Try again')}
+          </Text>
+        </Pressable>
+      ) : null}
+      {onDiagnostics ? (
+        <Pressable
+          style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+          accessibilityRole="button"
+          testID="mobile-web-shell-diagnostics"
+          onPress={onDiagnostics}
+        >
+          <Text style={styles.secondaryLabel}>
+            {t('webShell.shellStateScreen.diagnostics', 'Diagnostics')}
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  )
+}
+
+function Offline({
+  hostId,
+  host,
+  onRetry,
+  onDiagnostics,
+  onBackToHosts
+}: {
+  hostId: string
+  host: HostDisplaySource | null
+  onRetry: () => void
+  onDiagnostics?: () => void
+  onBackToHosts?: () => void
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const forceReconnect = useForceReconnect()
+  return (
+    <ShellChrome host={host} onBackToHosts={onBackToHosts}>
+      <WifiOff size={24} color={colors.textMuted} strokeWidth={1.75} style={styles.icon} />
+      <Text style={styles.failedMessage} testID="mobile-web-shell-offline">
+        {t(
+          'webShell.shellStateScreen.connectToDownload',
+          'Connect to this host to download the latest app'
+        )}
+      </Text>
+      <ShellActionRow
+        onRetry={() => {
+          void forceReconnect(hostId)
+          onRetry()
+        }}
+        onDiagnostics={onDiagnostics}
+      />
+    </ShellChrome>
+  )
 }
 
 function Failed({
   state,
+  host,
   onRetry,
   onDiagnostics,
   onBackToHosts
 }: {
   state: Extract<MobileWebShellSessionState, { kind: 'failed' }>
+  host: HostDisplaySource | null
   onRetry: () => void
   onDiagnostics?: () => void
   onBackToHosts?: () => void
@@ -126,9 +203,8 @@ function Failed({
           version: provider.version
         })
       : openFailureDetail(state, t)
-  const hasActions = retryable || onDiagnostics !== undefined
   return (
-    <Centered>
+    <ShellChrome host={host} onBackToHosts={onBackToHosts}>
       <CircleAlert size={24} color={colors.textMuted} strokeWidth={1.75} style={styles.icon} />
       <Text style={styles.failedMessage} testID="mobile-web-shell-failed">
         {webViewTooOld
@@ -155,53 +231,14 @@ function Failed({
           </Text>
         </View>
       ) : null}
-      {hasActions ? (
-        <View style={styles.actions}>
-          {retryable ? (
-            <Pressable
-              style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
-              accessibilityRole="button"
-              testID="mobile-web-shell-retry"
-              onPress={onRetry}
-            >
-              <Text style={styles.retryLabel}>
-                {t('webShell.shellStateScreen.tryAgain', 'Try again')}
-              </Text>
-            </Pressable>
-          ) : null}
-          {onDiagnostics ? (
-            <Pressable
-              style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
-              accessibilityRole="button"
-              testID="mobile-web-shell-diagnostics"
-              onPress={onDiagnostics}
-            >
-              <Text style={styles.secondaryLabel}>
-                {t('webShell.shellStateScreen.diagnostics', 'Diagnostics')}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
-      {onBackToHosts ? (
-        <Pressable
-          style={({ pressed }) => [styles.backLink, pressed && styles.pressed]}
-          accessibilityRole="button"
-          hitSlop={8}
-          testID="mobile-web-shell-back-to-hosts"
-          onPress={onBackToHosts}
-        >
-          <Text style={styles.backLinkLabel}>
-            {t('components.protocolBlockScreen.backToHosts', 'Back to hosts')}
-          </Text>
-        </Pressable>
-      ) : null}
-    </Centered>
+      <ShellActionRow onRetry={retryable ? onRetry : undefined} onDiagnostics={onDiagnostics} />
+    </ShellChrome>
   )
 }
 
 // What the shell shows natively until its page is ready.
 export function ShellStateScreen({
+  openingLabel,
   hostId,
   state,
   onRetry,
@@ -215,10 +252,10 @@ export function ShellStateScreen({
   onRetry: () => void
   onDiagnostics?: () => void
   onBackToHosts?: () => void
+  openingLabel: string
   downloadProgress: DownloadProgressFeed
   host: HostDisplaySource | null
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   switch (state.kind) {
     case 'route-unavailable':
@@ -230,6 +267,7 @@ export function ShellStateScreen({
       return (
         <Failed
           state={state}
+          host={host}
           onRetry={onRetry}
           onDiagnostics={onDiagnostics}
           onBackToHosts={onBackToHosts}
@@ -237,66 +275,50 @@ export function ShellStateScreen({
       )
     case 'offline':
       return (
-        <Centered>
-          <Text style={styles.waitingLabel} testID="mobile-web-shell-offline">
-            {t(
-              'webShell.shellStateScreen.connectToDownload',
-              'Connect to this host to download the latest app'
-            )}
-          </Text>
-        </Centered>
+        <Offline
+          hostId={hostId}
+          host={host}
+          onRetry={onRetry}
+          onDiagnostics={onDiagnostics}
+          onBackToHosts={onBackToHosts}
+        />
       )
     case 'fetching':
       return (
-        <Centered>
+        <ShellWaitingChrome onBackToHosts={onBackToHosts}>
           <ShellDownloadProgress state={state} feed={downloadProgress} host={host} />
-        </Centered>
+        </ShellWaitingChrome>
       )
     case 'checking':
     case 'activating':
       return (
-        <Centered>
+        <ShellWaitingChrome onBackToHosts={onBackToHosts}>
           <ShellWaitingFrame
             label={
               state.kind === 'activating'
-                ? t('webShell.shellStateScreen.openingWorkspace', 'Opening workspace')
+                ? openingLabel
                 : t('webShell.shellStateScreen.checkingHost', 'Checking host')
             }
           />
-        </Centered>
+        </ShellWaitingChrome>
       )
   }
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  centered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgBase,
-    paddingHorizontal: spacing.xl
-  },
   icon: {
     marginBottom: spacing.md
   },
-  waitingLabel: {
-    fontSize: typography.bodySize,
-    color: colors.textSecondary,
-    marginTop: spacing.md,
-    textAlign: 'center'
-  },
   failedMessage: {
+    ...type.emptyTitle,
     maxWidth: 320,
-    fontSize: 15,
-    fontWeight: '600',
     color: colors.textPrimary,
     textAlign: 'center',
     marginBottom: spacing.xs
   },
   failedDetail: {
+    ...type.emptyBody,
     maxWidth: 320,
-    fontSize: typography.bodySize,
-    lineHeight: 20,
     color: colors.textSecondary,
     textAlign: 'center',
     marginTop: spacing.xs
@@ -304,12 +326,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   errorBox: {
     maxWidth: 320,
     marginTop: spacing.md,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgPanel,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.group,
+    backgroundColor: colors.translucentFill
   },
   errorText: {
     fontFamily: typography.monoFamily,
@@ -326,41 +346,21 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginTop: spacing.lg
   },
   retryButton: {
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    paddingVertical: spacing.sm + 2,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.control
+    minHeight: 48,
+    justifyContent: 'center',
+    backgroundColor: colors.accentBlue,
+    paddingHorizontal: spacing.xl,
+    borderRadius: radii.button
   },
-  retryLabel: {
-    fontSize: typography.bodySize,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
+  retryLabel: { ...type.button, color: colors.onAccent },
   secondaryButton: {
-    backgroundColor: 'transparent',
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    paddingVertical: spacing.sm + 2,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.control
+    minHeight: 48,
+    justifyContent: 'center',
+    backgroundColor: colors.translucentFill,
+    paddingHorizontal: spacing.xl,
+    borderRadius: radii.button
   },
-  secondaryLabel: {
-    fontSize: typography.bodySize,
-    fontWeight: '600',
-    color: colors.textSecondary
-  },
-  backLink: {
-    marginTop: spacing.md,
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.sm
-  },
-  backLinkLabel: {
-    fontSize: typography.metaSize,
-    fontWeight: '500',
-    color: colors.textMuted
-  },
+  secondaryLabel: { ...type.button, color: colors.textPrimary },
   pressed: {
     opacity: feedback.pressedOpacity
   }

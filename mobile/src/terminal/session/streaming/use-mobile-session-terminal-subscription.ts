@@ -1,5 +1,7 @@
+import type { MobileSessionTerminalSubscriptionScope } from './mobile-session-terminal-subscription-scope'
 import { useCallback } from 'react'
-import { isTerminalOscLinkRanges } from '../../../../../src/shared/terminal/links/terminal-osc-link-ranges'
+import { releaseCreatedTabOnExit } from '../../../session/tabs/unlisted-created-tab'
+import { isTerminalOscLinkRanges } from '#shared/terminal/links/terminal-osc-link-ranges'
 import * as nativeChatTerminalStream from '../../../session/native-chat/conversation/mobile-native-chat-terminal-stream'
 import {
   armMobileTerminalSubscription,
@@ -17,41 +19,42 @@ import { updateTerminalCwdFromStreamEvent } from './terminal-stream-cwd'
 import * as terminalOutput from '../../output-flow/terminal-output-ack'
 import { acceptTerminalLayoutSeq } from './terminal-stream-layout'
 import { createTerminalStreamResumeCursor } from './terminal-stream-resume'
-import type { MobileSessionTerminalSubscriptionFoundationModel } from './use-mobile-session-terminal-subscription-foundation'
 
 const snapshotByteBudget = mobileTerminalSnapshotByteBudget()
 
 export function useMobileSessionTerminalSubscription(
-  scope: MobileSessionTerminalSubscriptionFoundationModel
+  scope: MobileSessionTerminalSubscriptionScope
 ) {
+  const { client, clientId } = scope.connection
   const {
-    client,
-    clientId,
     terminalCwdRef,
-    getTerminalPaneViewport,
     terminalUnsubsRef,
     subscribingHandlesRef,
     initializedHandlesRef,
-    terminalResume,
     terminalDiagnosticsRef,
     viewportResubscribeBudgetRef,
     webReadyHandlesRef,
-    activeHandleRef,
     subscribeSeqRef,
-    layoutSeqRef,
-    scheduleDelayedAction,
-    showToast,
-    markNativeChatInputLeaseReady,
-    showNativeChatRef,
-    getTerminalRef,
-    unsubscribeTerminal,
-    signalTerminalInventoryRecovery
-  } = scope
+    layoutSeqRef
+  } = scope.streams
+  const { getTerminalPaneViewport } = scope.panes
+  const { terminalResume, getTerminalRef, unsubscribeTerminal } = scope.subscriptions
+  const { activeHandleRef } = scope.selection
+  const { scheduleDelayedAction, showToast } = scope.feedback
+  const { markNativeChatInputLeaseReady, showNativeChatRef } = scope.nativeChat
+  const { signalTerminalInventoryRecovery } = scope.inventoryRecovery
   const subscribeToTerminal = useCallback(
     (handle: string, options?: MobileTerminalSubscribeOptions): boolean => {
+      if (
+        terminalResume.showsLastRows(handle) &&
+        scope.tabState.appliedSnapshotMarkerRef.current.version === -1 &&
+        scope.selection.pendingSelectionRef.current === null
+      ) {
+        // Opened from the phone's copy: the computer's first list says which terminal this really is.
+        return false
+      }
       noteExplicitTerminalOpen(scope, handle, options, subscribeToTerminal)
-      const { viewportRef, viewportMeasuredRef, terminalFrameRef } =
-        getTerminalPaneViewport?.(handle) ?? scope
+      const { viewportRef, viewportMeasuredRef, terminalFrameRef } = getTerminalPaneViewport(handle)
       const diagnostics = terminalDiagnosticsRef.current
       const logSkippedGate = (reason: string) =>
         diagnostics.streamSkipped(handle, reason, handle === activeHandleRef.current)
@@ -80,7 +83,7 @@ export function useMobileSessionTerminalSubscription(
       if (!covered) {
         const ref = getTerminalRef(handle)
         // Under another screen only native chat's input lease, which carries no output, may subscribe.
-        if (!ref || !scope.routeShownRef.current) {
+        if (!ref || !scope.panes.routeShownRef.current) {
           logSkippedGate(ref ? 'route-covered' : 'no-webview-ref')
           return false
         }
@@ -126,7 +129,12 @@ export function useMobileSessionTerminalSubscription(
       })
       const canResume = outputAck.capabilities.outputAck === 1
       const resume = createTerminalStreamResumeCursor(terminalResume, handle, canResume)
+      if (!covered) {
+        terminalResume.awaitFirstOutput(handle, 'streaming')
+      }
 
+      // The kept rows stay locked until a live screen is drawn over them.
+      const liveScreenShown = () => terminalResume.setShowsLastRows(handle, false)
       // A path switch replays this listener on a new stream whose snapshot covers output the old one never delivered.
       let snapshotStreamId: unknown
 
@@ -150,6 +158,14 @@ export function useMobileSessionTerminalSubscription(
           diagnostics.firstStreamEvent(handle, seq, data.type)
           if (data.type === 'end' || data.type === 'error') {
             resume.ended(data.type)
+            releaseCreatedTabOnExit(
+              {
+                pendingSelectionRef: scope.selection.pendingSelectionRef,
+                selectedSessionTabIdRef: scope.tabState.selectedSessionTabIdRef
+              },
+              handle,
+              data.type
+            )
             lifetime.end()
             return
           }
@@ -205,14 +221,23 @@ export function useMobileSessionTerminalSubscription(
             }
             const frame = terminalFrameRef.current
             const kittyFlags = data.kittyKeyboardFlags
-            ref.init({ cols, rows, initialData, preserveScroll: true, oscLinks, kittyFlags, frame })
+            ref.init({
+              cols,
+              rows,
+              initialData,
+              preserveScroll: true,
+              oscLinks,
+              kittyFlags,
+              frame,
+              onShown: liveScreenShown
+            })
             initializedHandlesRef.current.add(handle)
             snapshotStreamId = data.streamId
             resume.snapshotApplied(data.streamId)
             adoptDisplayMode(data.displayMode)
             // Refit after DOM settles because init can see transient scrollWidth.
             lifetime.scheduleSettledFit(ref)
-            // Measure viewport-less subscriptions after init, then retry within the bounded per-handle budget.
+            // Measure viewport-less subscriptions after init, then fit in place or retry within the bounded budget.
             runTerminalViewportFitPass({
               handle,
               seq,
@@ -220,6 +245,8 @@ export function useMobileSessionTerminalSubscription(
               hostRows,
               displayMode: typeof data.displayMode === 'string' ? data.displayMode : null,
               sentViewport: sentViewport ?? null,
+              client,
+              clientId,
               budget: viewportResubscribeBudgetRef.current,
               diagnostics,
               viewportRef,
@@ -266,7 +293,8 @@ export function useMobileSessionTerminalSubscription(
                 preserveScroll: true,
                 oscLinks,
                 kittyFlags: data.kittyKeyboardFlags,
-                frame: terminalFrameRef.current
+                frame: terminalFrameRef.current,
+                onShown: liveScreenShown
               })
             } else {
               getTerminalRef(handle)?.resize(cols, rows, terminalFrameRef.current)
@@ -310,11 +338,12 @@ export function useMobileSessionTerminalSubscription(
       signalTerminalInventoryRecovery
     ]
   )
-  return {
-    subscribeToTerminal
-  }
+  const retryTerminal = useCallback(
+    (handle: string) => {
+      unsubscribeTerminal(handle)
+      subscribeToTerminal(handle, { intent: 'user' })
+    },
+    [subscribeToTerminal, unsubscribeTerminal]
+  )
+  return { subscribeToTerminal, retryTerminal }
 }
-
-export type MobileSessionTerminalSubscriptionModel =
-  MobileSessionTerminalSubscriptionFoundationModel &
-    ReturnType<typeof useMobileSessionTerminalSubscription>

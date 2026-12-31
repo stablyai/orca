@@ -9,6 +9,7 @@ import {
   bundledSkillTargetKey,
   type BundledSkillTarget
 } from '@/lib/skills/runtime/bundled-skill-target'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { executeBundledSkillsOnTarget } from '@/runtime/skills/bundled/runtime-bundled-skills-client'
 import {
   getSkillFreshnessUpdateDialogRequest,
@@ -52,7 +53,7 @@ let nextToken = 0
 let latestTargetKey: string | null = null
 
 /** How long a finished run keeps its green check in the status bar. */
-export const SKILL_UPDATE_SUCCESS_LINGER_MS = 4000
+const SKILL_UPDATE_SUCCESS_LINGER_MS = 4000
 
 function emit(): void {
   for (const listener of listeners) {
@@ -106,7 +107,7 @@ function setRun(targetKey: string, run: SkillUpdateRun): void {
   emit()
 }
 
-export function subscribeSkillUpdateRun(listener: () => void): () => void {
+function subscribeSkillUpdateRun(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
@@ -121,7 +122,7 @@ export function useSkillUpdateRun(targetKey: string | null): SkillUpdateRun {
 }
 
 /** The status bar's run: the user's latest foreground run; silent updates never show. */
-export function getLatestSkillUpdateRun(): SkillUpdateRun {
+function getLatestSkillUpdateRun(): SkillUpdateRun {
   const run = getSkillUpdateRun(latestTargetKey)
   return run.state === 'running' && run.background ? IDLE : run
 }
@@ -168,7 +169,7 @@ export async function startSkillUpdateRun(request: {
       targetKey,
       names,
       finishedAt: Date.now(),
-      message: error instanceof Error ? error.message : String(error)
+      message: readIpcErrorDetail(error) ?? String(error)
     })
   )
   // Why: a completion for a run that was acknowledged or replaced is stale.
@@ -229,14 +230,4 @@ export function acknowledgeLatestSkillUpdateRun(): void {
   if (latestTargetKey) {
     acknowledgeSkillUpdateRun(latestTargetKey)
   }
-}
-
-/** @internal - tests need a clean module between cases. */
-export function _resetSkillUpdateRunStore(): void {
-  for (const slot of slots.values()) {
-    clearSuccessTimer(slot)
-  }
-  slots.clear()
-  listeners.clear()
-  latestTargetKey = null
 }

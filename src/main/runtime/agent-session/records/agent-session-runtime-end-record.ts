@@ -14,12 +14,12 @@ import {
 import {
   readNodeFileSyncWithinLimit,
   readNodeFileWithinLimit
-} from '../../../../shared/file-content/node-bounded-file-reader'
-import type { AgentSessionOrcaStopCause } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
+} from '#shared/file-content/node-bounded-file-reader'
+import type { AgentSessionOrcaStopCause } from '#shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import {
   AGENT_SESSION_RESUME_TRIGGERS,
   type AgentSessionResumeTrigger
-} from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+} from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 
 const RUNTIMES_DIRECTORY = 'agent-session-runtimes'
 // Retain enough history to attribute owners from recent restarts.
@@ -72,7 +72,7 @@ function prune(directory: string, keep: string): void {
 }
 
 /** Record unhandled zero-code process exits as quit; nonzero exits retain crash classification. */
-export function recordAgentSessionRuntimeEndOnExit(code: number): void {
+function recordAgentSessionRuntimeEndOnExit(code: number): void {
   if (code === 0) {
     recordAgentSessionRuntimeEnd('quit')
   }
@@ -183,13 +183,13 @@ type RecordedEnd = { cause: AgentSessionOrcaStopCause; at?: number }
 type RecordReading = { startedAt: number; end: RecordedEnd | undefined }
 
 /** Windows Fast Startup keeps uptime across a shutdown, so there only a true restart reads as one. */
-export function systemBootedAt(now = Date.now()): number {
+function systemBootedAt(now = Date.now()): number {
   return now - uptime() * 1000
 }
 
 /** A quit just before this boot was the OS restarting: that cut its agents. Any other end keeps
  *  what the run recorded, since a crash or an earlier quit may have ended agents the run held. */
-export function agentSessionRuntimeEndAcrossBoot(
+function agentSessionRuntimeEndAcrossBoot(
   reading: RecordReading,
   bootedAt: number
 ): AgentSessionOrcaStopCause | undefined {
@@ -246,13 +246,19 @@ function readRecordedEnd(
   }
 }
 
-/** When the newest other runtime started: what it recorded is what the run that just ended cut. */
+/** When the newest other runtime started: what it recorded is what the run that just ended cut.
+ *  Undefined when no other runtime left a record; null when one could not be read. */
 export async function previousAgentSessionRuntimeStartedAt(
   stateDirectory: string,
   runtime: string
-): Promise<number | undefined> {
+): Promise<number | null | undefined> {
   const directory = join(stateDirectory, RUNTIMES_DIRECTORY)
-  const names = await readdir(directory).catch(() => [])
+  const names = await readdir(directory).catch((error: unknown) =>
+    error instanceof Error && 'code' in error && error.code === 'ENOENT' ? [] : null
+  )
+  if (names === null) {
+    return null
+  }
   const starts = await Promise.all(
     names.map(async (name) => {
       const other = RECORD_FILE.exec(name)?.[1]
@@ -272,7 +278,7 @@ export async function previousAgentSessionRuntimeStartedAt(
   )
   // An unreadable record may be the newest run's: then which run came last is unknown.
   if (starts.includes(null)) {
-    return undefined
+    return null
   }
   const known = starts.filter((startedAt) => startedAt !== undefined && startedAt !== null)
   return known.length > 0 ? Math.max(...known) : undefined

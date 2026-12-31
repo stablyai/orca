@@ -1,7 +1,7 @@
 import { SkillShareDialog } from './sharing/SkillShareDialog'
 import { SkillInstallDialog } from './installation/SkillInstallDialog'
 import { SkillInstallManagementDialog } from './installation/SkillInstallManagementDialog'
-import type { DiscoveredSkill } from '../../../../shared/skills/discovery/skills'
+import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
 
 export function SkillsPageDialogs({
   shareSkills,

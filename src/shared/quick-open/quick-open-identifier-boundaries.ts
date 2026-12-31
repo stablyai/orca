@@ -20,8 +20,12 @@ export function asciiIdentifierBoundaries(searchPath: string): Set<number> | und
   return boundaries
 }
 
-export function unicodeIdentifierBoundaries(searchPath: string): Set<number> | undefined {
+export function unicodeIdentifierBoundaries(
+  searchPath: string,
+  lowerText: (text: string) => string
+): Set<number> | undefined {
   const boundaries = new Set<number>()
+  let wordStart = 0
   let lowerOffset = 0
   for (let index = 0; index < searchPath.length; index++) {
     if (
@@ -30,9 +34,11 @@ export function unicodeIdentifierBoundaries(searchPath: string): Set<number> | u
       (/[a-z0-9]/.test(searchPath[index - 1]) ||
         (/[A-Z]/.test(searchPath[index - 1]) && /[a-z]/.test(searchPath[index + 1] ?? '')))
     ) {
+      // Lowercase and recompose each word together so offsets match the search key.
+      lowerOffset += lowerText(searchPath.slice(wordStart, index)).length
       boundaries.add(lowerOffset)
+      wordStart = index
     }
-    lowerOffset += searchPath[index].toLowerCase().length
   }
   return boundaries.size > 0 ? boundaries : undefined
 }

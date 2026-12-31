@@ -1,10 +1,7 @@
 import { createContext, useContext, useLayoutEffect } from 'react'
-import type { LocalFileAccess } from '../../../../../../../shared/file-access/local-file-access'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import type {
-  NativeChatBlock,
-  NativeChatMessage
-} from '../../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/native-chat-types'
 
 /** An attachment block, identified by the object itself so equal blocks stay distinct images. */
 export type NativeChatGalleryBlock = Extract<NativeChatBlock, { type: 'image-ref' }>
@@ -54,6 +51,7 @@ export type NativeChatGalleryImageSource =
 export type NativeChatGalleryImage = {
   title: string
   source: NativeChatGalleryImageSource
+  validatedSrc?: string
   /** Markdown images offering File or Link actions; built from the chat's current owner when opened. */
   actions?: { href: string | undefined; isFile: boolean }
   /** An attachment's label, shown when its image cannot be. */

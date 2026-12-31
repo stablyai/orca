@@ -1,21 +1,112 @@
-import type { PRInfo } from '../../../../shared/github/pull-requests/pull-request-types'
-import { buildGitHubRepoUrl } from '../../../../shared/github/repositories/links'
-import type { PRSnapshotReply } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
-import { MAX_CACHE_ENTRIES } from '../../../../shared/github/cache/bounded-cache-entries'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { buildGitHubRepoUrl } from '#shared/github/repositories/links'
+import type { PRSnapshotReply } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import { MAX_CACHE_ENTRIES } from '#shared/github/cache/bounded-cache-entries'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   readWorkspaceReviewPR,
   type PRCacheView
-} from '../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+} from '#shared/sidebar-list/feed-facts/workspace-review-facts'
 import {
   getGitHubItemUrlRepository,
   getWorktreeGitHubPRUrl
-} from '../../../../shared/worktree/github-linked-item-url'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/worktree/github-linked-item-url'
+import type { Worktree } from '#shared/worktree/types'
+import {
+  blockedWslGitForPath,
+  wslGitDistroForPath
+} from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 export const HOST_PR_BACKFILL_WAIT_BUDGET_MS = 10_000
+// Matches the renderer's PR cache TTL: an entry or attempt younger than this is not re-read.
+export const HOST_PR_BACKFILL_TTL_MS = 300_000
+export const HOST_PR_BACKFILL_MAX_PER_RUN = 16
+
+export type HostPRBackfillEntryState = {
+  attemptedAt?: number
+  verifiedAt?: number
+  inFlight: boolean
+}
+
+export function linkedPRAttemptKey(cacheKey: string, linkedPR: number): string {
+  return `${cacheKey}\0${linkedPR}`
+}
+
+export function isHostPRBackfillEntryFreshOrFinal(
+  entry: { data: { number: number; state: string } | null; fetchedAt: number } | undefined,
+  linkedPR: number,
+  state: Pick<HostPRBackfillEntryState, 'attemptedAt' | 'verifiedAt'>,
+  at: number
+): boolean {
+  return (
+    (entry?.data?.number === linkedPR &&
+      (entry.data.state === 'merged' || at - entry.fetchedAt < HOST_PR_BACKFILL_TTL_MS)) ||
+    (state.attemptedAt !== undefined && at - state.attemptedAt < HOST_PR_BACKFILL_TTL_MS) ||
+    (state.verifiedAt !== undefined && at - state.verifiedAt < HOST_PR_BACKFILL_TTL_MS)
+  )
+}
+
+export function hostPRBackfillSortAt(
+  entry: { data: { number: number } | null; fetchedAt: number } | undefined,
+  linkedPR: number,
+  state: Pick<HostPRBackfillEntryState, 'attemptedAt' | 'verifiedAt'>
+): number {
+  const fetchedAt =
+    entry?.data?.number === linkedPR && Number.isFinite(entry.fetchedAt)
+      ? entry.fetchedAt
+      : -Infinity
+  return Math.max(fetchedAt, state.attemptedAt ?? -Infinity, state.verifiedAt ?? -Infinity)
+}
+
+/** Picks up to `maxCount` oldest backfill targets while skipping stopped WSL distros before counting slots. */
+export function takeBoundedUnblockedBackfillTargets<T extends { repo: Pick<Repo, 'path'> }>(
+  candidates: readonly { sortAt: number; target: T }[],
+  maxCount: number,
+  signal?: AbortSignal
+): T[] | Promise<T[]> {
+  const sorted = [...candidates].sort((a, b) =>
+    a.sortAt === b.sortAt ? 0 : a.sortAt < b.sortAt ? -1 : 1
+  )
+  const selected: T[] = []
+  for (let i = 0; i < sorted.length && selected.length < maxCount && !signal?.aborted; i += 1) {
+    const { target } = sorted[i]!
+    if (wslGitDistroForPath(target.repo.path)) {
+      return finishBoundedUnblockedBackfillTargets(sorted, i, selected, maxCount, signal)
+    }
+    selected.push(target)
+  }
+  return selected
+}
+
+async function finishBoundedUnblockedBackfillTargets<T extends { repo: Pick<Repo, 'path'> }>(
+  sorted: readonly { sortAt: number; target: T }[],
+  startIndex: number,
+  selected: T[],
+  maxCount: number,
+  signal?: AbortSignal
+): Promise<T[]> {
+  const blockedWslByRepoPath = new Map<string, boolean>()
+  for (
+    let i = startIndex;
+    i < sorted.length && selected.length < maxCount && !signal?.aborted;
+    i += 1
+  ) {
+    const { target } = sorted[i]!
+    if (wslGitDistroForPath(target.repo.path)) {
+      const blocked =
+        blockedWslByRepoPath.get(target.repo.path) ??
+        (await blockedWslGitForPath(target.repo.path)) !== null
+      blockedWslByRepoPath.set(target.repo.path, blocked)
+      if (blocked) {
+        continue
+      }
+    }
+    selected.push(target)
+  }
+  return selected
+}
 
 /** The worktree fields the backfill reads; ResolvedWorktree rows satisfy it. */
 export type HostPRBackfillWorktree = Pick<
@@ -29,7 +120,9 @@ export type EligibleHostPRBackfillTarget = {
   linkedPRUrl?: string
 }
 
-function cachedGitHubPRUrl(pr: Pick<PRInfo, 'number' | 'url' | 'prRepo'>): string | undefined {
+export function cachedGitHubPRUrl(
+  pr: Pick<PRInfo, 'number' | 'url' | 'prRepo'>
+): string | undefined {
   if (!Number.isSafeInteger(pr.number) || pr.number <= 0) {
     return undefined
   }
@@ -38,11 +131,17 @@ function cachedGitHubPRUrl(pr: Pick<PRInfo, 'number' | 'url' | 'prRepo'>): strin
   return repoUrl ? `${repoUrl}/pull/${pr.number}` : undefined
 }
 
+export type HostPRBackfillTargetOptions = {
+  /** Also refresh unlinked cached closed PRs with a pinned repository URL (cleanup closed-PR TTL verification). */
+  includeClosedUnlinked?: boolean
+}
+
 export function eligibleHostPRBackfillTarget(
   worktree: HostPRBackfillWorktree,
   repo: Repo | undefined,
   worktreeIds: ReadonlySet<string> | null,
-  prCache?: PRCacheView<PRInfo>
+  prCache?: PRCacheView<PRInfo>,
+  options?: HostPRBackfillTargetOptions
 ): EligibleHostPRBackfillTarget | null {
   if (
     repo === undefined ||
@@ -59,9 +158,14 @@ export function eligibleHostPRBackfillTarget(
     const linkedPRUrl = getWorktreeGitHubPRUrl(worktree, linkedPR)
     return linkedPRUrl ? { linkedPR, linkedPRUrl } : { linkedPR }
   }
-  // Unlinked cached open/draft PRs must pin their saved repository URL so forks never match an unrelated PR number.
+  // Unlinked cached PRs must pin their saved repository URL so forks never match an unrelated PR number.
   const cached = prCache ? readWorkspaceReviewPR(worktree, repo, prCache) : null
-  if (cached && (cached.state === 'open' || cached.state === 'draft')) {
+  const refreshable =
+    cached !== null &&
+    (cached.state === 'open' ||
+      cached.state === 'draft' ||
+      (options?.includeClosedUnlinked === true && cached.state === 'closed'))
+  if (refreshable) {
     const linkedPRUrl = cachedGitHubPRUrl(cached)
     if (linkedPRUrl) {
       return { linkedPR: cached.number, linkedPRUrl }
@@ -70,10 +174,11 @@ export function eligibleHostPRBackfillTarget(
   return null
 }
 
-/** Local repos with at least one cached open/draft PR so targeted backfill resolves unlinked branches without extra Git spawns elsewhere. */
+/** Local repos with at least one cached refreshable PR so targeted backfill resolves unlinked branches without extra Git spawns elsewhere. */
 export function repoIdsWithCachedOpenPR(
   repos: readonly Repo[],
-  prCache: PRCacheView<PRInfo>
+  prCache: PRCacheView<PRInfo>,
+  options?: { includeClosed?: boolean }
 ): ReadonlySet<string> {
   const ownerToRepoIds = new Map<string, string[]>()
   for (const repo of repos) {
@@ -95,7 +200,13 @@ export function repoIdsWithCachedOpenPR(
   }
   for (const [key, entry] of Object.entries(prCache)) {
     const pr = entry?.data
-    if (!pr || (pr.state !== 'open' && pr.state !== 'draft') || !cachedGitHubPRUrl(pr)) {
+    const refreshable =
+      pr !== null &&
+      pr !== undefined &&
+      (pr.state === 'open' ||
+        pr.state === 'draft' ||
+        (options?.includeClosed === true && pr.state === 'closed'))
+    if (!refreshable || !cachedGitHubPRUrl(pr)) {
       continue
     }
     const sep = key.indexOf('::')
@@ -145,25 +256,28 @@ export function waitBoundedBackfill(
 
 /** The hosted PR read a backfill target goes through; it answers with the served outcome. */
 export type HostPRBackfillRuntime = {
-  listHostPRCacheWorktrees(worktreeIds?: readonly string[]): Promise<{
-    worktrees: readonly HostPRBackfillWorktree[]
-    repos: readonly Repo[]
-  }>
-  getRepoPRForBranch(
-    repoSelector: string,
-    branch: string,
-    linkedPRNumber?: number | null,
-    fallbackPRNumber?: number | null,
-    acceptMergedFallbackPR?: boolean,
-    currentHeadOid?: string | null,
-    reason?: 'visible',
-    userRefresh?: boolean,
-    clientKind?: undefined,
-    signal?: AbortSignal,
-    acceptRevalidationOnly?: boolean,
-    selected?: boolean,
+  parts: {
+    commands: {
+      listHostPRCacheWorktrees(
+        worktreeIds?: readonly string[],
+        options?: HostPRBackfillTargetOptions
+      ): Promise<{
+        worktrees: readonly HostPRBackfillWorktree[]
+        repos: readonly Repo[]
+      }>
+    }
+  }
+  getRepoPRForBranch(request: {
+    repoSelector: string
+    branch: string
+    linkedPRNumber: number
+    fallbackPRNumber: null
+    acceptMergedFallbackPR: false
+    currentHeadOid: string | null
+    reason: 'visible'
+    signal?: AbortSignal
     linkedPRUrl?: string
-  ): Promise<PRSnapshotReply>
+  }): Promise<PRSnapshotReply>
 }
 
 // Budgeted background reads share the coordinator's admission, pacing and rate-limit gates.
@@ -176,33 +290,15 @@ export function readHostPRForBackfill(
   signal?: AbortSignal,
   linkedPRUrl?: string
 ): Promise<PRSnapshotReply> {
-  if (linkedPRUrl) {
-    return runtime.getRepoPRForBranch(
-      repo.id,
-      branch,
-      linkedPR,
-      null,
-      false,
-      head,
-      'visible',
-      undefined,
-      undefined,
-      signal,
-      false,
-      false,
-      linkedPRUrl
-    )
-  }
-  return runtime.getRepoPRForBranch(
-    repo.id,
+  return runtime.getRepoPRForBranch({
+    repoSelector: repo.id,
     branch,
-    linkedPR,
-    null,
-    false,
-    head,
-    'visible',
-    undefined,
-    undefined,
-    signal
-  )
+    linkedPRNumber: linkedPR,
+    fallbackPRNumber: null,
+    acceptMergedFallbackPR: false,
+    currentHeadOid: head,
+    reason: 'visible',
+    signal,
+    linkedPRUrl
+  })
 }

@@ -13,7 +13,10 @@ import {
   passwordFieldRoleIn,
   type ParsedPasswordForm
 } from './browser-password-form-parser'
-import { createBrowserPasswordElementTokens } from './browser-password-element-tokens'
+import {
+  createBrowserPasswordElementTokens,
+  createBrowserPasswordWeakElementSet
+} from './browser-password-element-tokens'
 
 export type BrowserPasswordFormRoot = HTMLFormElement | Document
 
@@ -32,6 +35,10 @@ export type BrowserPasswordFormScanner = {
   /** Finds open shadow roots under `node`; returns the ones not seen before. */
   discoverShadowRoots: (node: Node) => ShadowRoot[]
   hasAnyInput: () => boolean
+  /** Connected open shadow roots currently tracked by the scanner (prunes detached hosts). */
+  activeShadowRoots: () => ShadowRoot[]
+  /** True when any connected input toggled away from `type=password` is currently rendered. */
+  hasVisibleToggledPassword: () => boolean
   scan: () => ScannedPasswordForm[]
   scanFormOf: (input: HTMLInputElement) => ScannedPasswordForm | null
   summaryOf: (form: ScannedPasswordForm) => BrowserPasswordFormSummary
@@ -121,7 +128,7 @@ function fieldNameOf(field: DomPasswordField | null): string | null {
   return field.name || field.id || null
 }
 
-function actionOf(root: BrowserPasswordFormRoot): string | null {
+export function actionOf(root: BrowserPasswordFormRoot): string | null {
   if (!(root instanceof HTMLFormElement)) {
     return null
   }
@@ -136,6 +143,7 @@ export function createBrowserPasswordFormScanner(
   valueOf: (input: HTMLInputElement) => string
 ): BrowserPasswordFormScanner {
   const everPassword = new WeakSet<HTMLInputElement>()
+  const toggledPasswords = createBrowserPasswordWeakElementSet<HTMLInputElement>()
   const shadowRoots = new Set<ShadowRoot>()
   const formSignatures = createBrowserPasswordElementTokens<BrowserPasswordFormRoot>()
 
@@ -256,12 +264,28 @@ export function createBrowserPasswordFormScanner(
   return {
     notePasswordInputs,
     noteTypeChange(input, oldType) {
-      if (oldType?.toLowerCase() === 'password' || input.type === 'password') {
+      const wasPassword = oldType?.toLowerCase() === 'password'
+      const isPassword = input.type === 'password'
+      if (wasPassword || isPassword) {
         everPassword.add(input)
+      }
+      if (isPassword) {
+        toggledPasswords.delete(input)
+      } else if (wasPassword) {
+        toggledPasswords.add(input)
       }
     },
     discoverShadowRoots,
     hasAnyInput: () => shadowRoots.size > 0 || document.querySelector('input') !== null,
+    activeShadowRoots() {
+      for (const root of shadowRoots) {
+        if (!root.host.isConnected) {
+          shadowRoots.delete(root)
+        }
+      }
+      return Array.from(shadowRoots)
+    },
+    hasVisibleToggledPassword: () => toggledPasswords.hasMatching(isRenderedElement),
     scan() {
       const forms: ScannedPasswordForm[] = []
       for (const [root, inputs] of groupInputs()) {

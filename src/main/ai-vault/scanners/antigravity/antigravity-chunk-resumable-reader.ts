@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto'
+import { createPrefixHasher } from '../../parse-cache/session-resume-points'
 import { basename } from 'node:path'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   ChunkSeriesResumeFile,
   SessionParseResumePoint
@@ -99,7 +99,7 @@ export async function readResumableAntigravityChunkTranscript(
   let activePrefixHash = canResume
     ? (args.resume!.prefixHash?.copy() ?? null)
     : hasTranscriptConsumers()
-      ? createHash('sha256')
+      ? createPrefixHasher(args.candidate)
       : null
   const resumableOffsets =
     !canResume && activePrefixHash ? transcriptResumableOffsets(args.candidate) : null

@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { useShellStorage } from '../platform/shell-storage/shell-storage'
 import { settleSessionPreferenceRead } from './session-preference-read'
 import { useCallback, useMemo, useState } from 'react'
@@ -11,23 +12,16 @@ import {
 } from '../storage/preferences'
 import { sameTerminalFontStyle } from '../terminal/preferences/terminal-font-style'
 import { terminalFontDefaults } from '../terminal/preferences/terminal-font-defaults'
-import type { MobileSessionKeyboardStateModel } from '../terminal/session/input-controls/use-mobile-session-keyboard-state'
 
 export function useMobileSessionPreferenceFocus(
-  scope: Pick<
-    MobileSessionKeyboardStateModel,
-    | 'setTerminalTextScale'
-    | 'terminalTextScaleRevisionRef'
-    | 'setTerminalFontStyle'
-    | 'setLinkOpenMode'
-  >
+  scope: Pick<MobileSessionGroups, 'terminalPreferences'>
 ) {
   const {
     setTerminalTextScale,
     terminalTextScaleRevisionRef,
     setTerminalFontStyle,
     setLinkOpenMode
-  } = scope
+  } = scope.terminalPreferences
   const shellStorage = useShellStorage()
   const [terminalPreferencesReady, setTerminalPreferencesReady] = useState(false)
   // Reload on Settings return without dropping readiness or remounting terminal panes.

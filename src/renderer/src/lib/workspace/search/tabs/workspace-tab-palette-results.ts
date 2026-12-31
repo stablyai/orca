@@ -1,21 +1,21 @@
-import { compareBaseSensitivityLocaleText } from '../../../../../../shared/i18n/locale-text-collators'
+import { compareBaseSensitivityLocaleText } from '#shared/i18n/locale-text-collators'
 import {
   comparePaletteTabResults,
   isOmniboxPaletteTabFieldAllowed,
   matchPaletteTabDocument,
   preparePaletteTabQuery,
   isPaletteTabQueryRejected
-} from '../../../../../../shared/palette-match/tab-match'
+} from '#shared/palette-match/tab-match'
 import {
   resolveWorktreeBranchLabel,
   resolveWorktreeDisplayName
 } from '../../display/worktree-default-display-name'
 import { matchWorkspaceTabAgentSnippet } from './workspace-tab-agent-snippet-match'
 import { maxAgentActivityAt } from './workspace-tab-agent-metadata'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { MatchRange } from '../../../../../../shared/palette-match/normalized-text'
-import type { PaletteDocumentRank } from '../../../../../../shared/palette-match/palette-document'
-import type { PaletteResultQualityClass } from '../../../../../../shared/palette-match/match-quality'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { MatchRange } from '#shared/palette-match/normalized-text'
+import type { PaletteDocumentRank } from '#shared/palette-match/palette-document'
+import type { PaletteResultQualityClass } from '#shared/palette-match/match-quality'
 import {
   createPaletteSearchContext,
   encodePaletteIdentity,
@@ -23,8 +23,7 @@ import {
   preparePaletteActivity,
   type PaletteActivityRank,
   type PaletteSearchContext
-} from '../../../../../../shared/palette-match/palette-ranking'
-import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
+} from '#shared/palette-match/palette-ranking'
 import { getUnifiedTabPaletteExecutionHostId } from '../../ownership/unified-tab-host-ownership'
 import type { SearchableWorkspaceTab, WorkspaceTabContentType } from './workspace-tab-search-types'
 
@@ -33,13 +32,15 @@ const NO_RANGES: readonly MatchRange[] = []
 export type WorkspaceTabPaletteSearchResult = {
   /** Worktree ids collide across hosts; activation must not resolve by id alone. */
   executionHostId?: ExecutionHostId
+  /** Window key drawing this tab when it lives in another window of a split workspace. */
+  ownerWindowKey?: string
   paletteIdentity: string
   tabId: string
   entityId: string
   worktreeId: string
   groupId: string
   contentType: WorkspaceTabContentType
-  occupantAgent: TerminalAgent | null
+  occupantAgent: string | null
   title: string
   secondaryText: string
   secondaryMatches: readonly { text: string; ranges: readonly MatchRange[] }[]
@@ -108,6 +109,7 @@ function baseResult(
   const activity = preparePaletteActivity(resolveWorkspaceTabLastActiveAt(entry), context)
   return {
     ...(executionHostId ? { executionHostId } : {}),
+    ...(entry.ownerWindowKey ? { ownerWindowKey: entry.ownerWindowKey } : {}),
     paletteIdentity: encodePaletteIdentity([
       'workspace-tab',
       executionHostId ?? '',

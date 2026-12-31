@@ -1,23 +1,54 @@
-import '../../orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../browser-blank-page'
 import { kagiQueryWithoutToken } from './kagi-token-query'
 import { browserFilePathToUrl, isAbsoluteFilesystemPathInput } from './browser-file-path-url'
-import { isHttpDefaultLocalHostname } from './http-default-local-host'
+import { isHttpDefaultLocalHostname, isHttpDefaultLocalIpv6 } from './http-default-local-host'
+import {
+  classifySchemeLessDomainPortAddress,
+  isTypedNumberPair,
+  isValidDnsName,
+  normalizeCertificateHostname
+} from './scheme-less-host-port'
 import { isSearchableUnknownSchemeInput } from './unknown-scheme-search'
+import { withoutPastedWindowsPathWrapping } from '../../file-access/typed-wsl-host-path'
 import { isCanonicalIpv4Loopback } from '../../network/loopback-address'
 import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-component'
 
 const LOCAL_ADDRESS_PATTERN =
-  /^(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[[0-9a-f:]+\])(?::\d+)?(?:[/?#].*)?$/i
+  /^(?:localhost|(?:\d{1,3}\.){3}\d{1,3}|\[[0-9a-f:.]+\])(?::\d+)?(?:[/?#].*)?$/i
+export const LOCAL_DOMAIN_PATTERN =
+  /^[^\s/\\:@?#%]{1,253}\.local(?:host)?\.?(?::\d+)?(?:[/?#][^\s\\]*)?$/i
+
+// URL accepts punctuation in hosts like console.log(). Internal names can include underscores.
+const INVALID_BARE_HOST = /^\.|\.\.|[^a-z0-9._-]/
+const URL_COMPONENT = /[/:?#@\\]/
+// No TLD mixes a non-Latin script with digits or Latin letters, so 6.25전쟁 and node.js란 are queries; 네이버.한국 still opens.
+const MIXED_SCRIPT_TLD =
+  /(?:^|[.。．｡])(?=[^.。．｡]*[\p{Nd}\p{Script=Latin}])(?=[^.。．｡]*(?!\p{Script=Latin})\p{L})[^.。．｡%]+[.。．｡]?$/u
+
+// No public domain ends like node.js, report.pdf, 1.5em, v1.0.0-beta or 1.2.x. Real endings (.md, .py, .rs, .sh, .zip) are left out.
+const FILE_OR_MEASURE_NAME =
+  /\.(?:[cm]?[jt]s|[jt]sx|jsonc?|html?|css|s[ac]ss|less|vue|svelte|mdx|ipynb|rb|go|kt|swift|[ch]pp|php|sql|toml|ya?ml|xml|ini|csv|txt|log|lock|pdf|docx?|xlsx?|pptx?|png|jpe?g|gif|svg|webp|bmp|ico|mp[34]|gz|tar|tgz|jar|wasm|bat|exe|dll)\.?$|^[-v]?\d[\w-]*(?:\.\d[\w-]*)*\.\d+[a-z_-][\w-]*\.?$|^v?\d+(?:\.\d+)*(?:\.x)+\.?$/
 
 // Treat dotted domain-like inputs as navigation; bare prose such as react hooks remains search.
 const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i
+// CJK keyboards type 。 for a dot; every label must be ASCII so sentences like 你好。thanks remain searches.
+const CJK_DOTTED_HOST_URL_PATTERN =
+  /^[a-z0-9_-]+(?:[.\u3002\uff0e\uff61][a-z0-9_-]+)*[.\u3002\uff0e\uff61](?:[a-z]{2,}|xn--[a-z0-9-]+)(?:[/?#].*)?$/i
+// host/a/b/c/Release Notes/v2.md: `github.com/owner/repo how to use req/res` and a second host after a space stay searches.
+const SPACED_FOLDER_PATH_PATTERN =
+  /^[^\s/?#]+(?:\/[^\s/?#]+){3,}(?: (?!(?:[^\s/]+(?:\.[a-z]{2,}|:\d+)|localhost|(?:\d+\.){3}\d+)\/)[^\s/?#]+(?:\/[^\s/?#]+)+)+\/?(?:[?#]\S+)?$/i
 // Single-label internal hosts with an explicit path, query, or fragment (e.g. intranet/docs?token=x, go/design) must navigate rather than leak to search; a bare `?` or `#` (why?, c#) stays a search.
 const SINGLE_LABEL_HOST_URL_PATTERN =
   /^(?=[a-z0-9-]{0,62}[a-z])[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\/.*|\?[^\s]+|#[^\s]+)$/i
 
 // Bare 2-3 part numbers (2.5, 1.2.3) are queries as in Chrome, not IPv4 shorthand (2.0.0.5); 127.x loopback shorthand still navigates.
 const SHORT_DOTTED_NUMBER_PATTERN = /^(?!127\.)\d+\.\d+(?:\.\d+)?$/
+const NUMERIC_FRACTION_PATTERN =
+  /^(?!127\.)[+-]?(?:\d+(?:\.\d*)?|\.\d+)\/[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/
+
+// Code names like std::vector or File::open parse as a scheme. A hex-only start may be IPv6, and URL separators may carry private data.
+const SCOPED_CODE_NAME =
+  /^(?![\da-f:]+(?:[^\w:]|$))[a-z_]\w*(?:::[a-z_~<*{$[][^\s:/\\?#@%=]*)+\??$|^file::[a-z_].*\s/i
 
 export { isAbsoluteFilesystemPathInput }
 
@@ -43,51 +74,30 @@ const SEARCH_ENGINE_URLS: Record<SearchEngine, string> = {
 
 export const DEFAULT_SEARCH_ENGINE: SearchEngine = 'google'
 
-export function classifySchemeLessLocalDevAddress(rawInput: string): URL | null {
+export function classifySchemeLessLocalDevAddress(
+  rawInput: string,
+  includeLocalDomains = false
+): URL | null {
   const trimmed = rawInput.trim()
-  if (!LOCAL_ADDRESS_PATTERN.test(trimmed)) {
+  if (
+    !LOCAL_ADDRESS_PATTERN.test(trimmed) &&
+    !(includeLocalDomains && LOCAL_DOMAIN_PATTERN.test(trimmed))
+  ) {
     return null
   }
   try {
-    return new URL(`http://${trimmed}`)
-  } catch {
-    return null
-  }
-}
-
-function normalizeCertificateHostname(hostname: string): string {
-  const lower = hostname.trim().toLowerCase()
-  const unbracketed = lower.startsWith('[') && lower.endsWith(']') ? lower.slice(1, -1) : lower
-  return unbracketed.endsWith('.') ? unbracketed.slice(0, -1) : unbracketed
-}
-
-function isValidDnsName(name: string): boolean {
-  if (name.length === 0 || name.length > 253) {
-    return false
-  }
-  return name
-    .split('.')
-    .every(
-      (label) =>
-        label.length > 0 && label.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
-    )
-}
-
-/** Avoids parsing a dotted host and port as a scheme; local names and private IPv4 default to HTTP. */
-function classifySchemeLessDomainPortAddress(input: string): URL | null {
-  const match = /^([^\s/\\:@?#]+):\d+(?:[/?#].*)?$/.exec(input)
-  if (!match || !match[1].includes('.')) {
-    return null
-  }
-  try {
-    const url = new URL(`https://${input}`)
-    const hostname = normalizeCertificateHostname(url.hostname)
-    if (!isValidDnsName(hostname)) {
+    const url = new URL(`http://${trimmed}`)
+    const ipv6 = url.hostname.startsWith('[')
+    const host = normalizeCertificateHostname(url.hostname)
+    if (
+      !ipv6 &&
+      host !== 'localhost' &&
+      !(isValidDnsName(host) && isHttpDefaultLocalHostname(host))
+    ) {
       return null
     }
-    // The parser drops a default port, so an empty one here means the input named 443.
-    return url.port !== '' && isHttpDefaultLocalHostname(hostname)
-      ? new URL(`http://${input}`)
+    return url.port === '443' || (ipv6 && !isHttpDefaultLocalIpv6(url.hostname))
+      ? new URL(`https://${trimmed}`)
       : url
   } catch {
     return null
@@ -235,18 +245,45 @@ export function buildSearchUrl(
   return `${SEARCH_ENGINE_URLS[engine]}${encodeWellFormedURIComponent(query)}`
 }
 
-export function looksLikeSearchQuery(input: string): boolean {
+function hasDottedHostQueryBeforeSpace(input: string, firstSpace: number): boolean {
+  const queryIndex = input.indexOf('?')
+  const fragmentIndex = input.indexOf('#')
   return (
-    input.includes(' ') ||
+    queryIndex !== -1 &&
+    queryIndex < firstSpace &&
+    (fragmentIndex === -1 || firstSpace < fragmentIndex) &&
+    CJK_DOTTED_HOST_URL_PATTERN.test(input.slice(0, queryIndex)) &&
+    /(?:^|&)[^\s&=]+=/.test(input.slice(queryIndex + 1, firstSpace))
+  )
+}
+
+function hasDottedHostPathWithSpacedFolder(input: string): boolean {
+  const host = input.slice(0, input.indexOf('/'))
+  return (
+    SPACED_FOLDER_PATH_PATTERN.test(input) &&
+    CJK_DOTTED_HOST_URL_PATTERN.test(host) &&
+    !FILE_OR_MEASURE_NAME.test(host)
+  )
+}
+
+function looksLikeSearchQuery(input: string): boolean {
+  const firstSpace = input.indexOf(' ')
+  return (
+    (firstSpace !== -1 &&
+      !hasDottedHostQueryBeforeSpace(input, firstSpace) &&
+      !hasDottedHostPathWithSpacedFolder(input)) ||
     SHORT_DOTTED_NUMBER_PATTERN.test(input) ||
+    NUMERIC_FRACTION_PATTERN.test(input) ||
+    isTypedNumberPair(input) ||
     (!LOOKS_LIKE_URL_PATTERN.test(input) &&
+      !CJK_DOTTED_HOST_URL_PATTERN.test(input) &&
       !SINGLE_LABEL_HOST_URL_PATTERN.test(input) &&
       !input.includes('.') &&
       !input.includes(':'))
   )
 }
 
-export type BrowserNavigationTarget = {
+type BrowserNavigationTarget = {
   url: string
   isSearch: boolean
 }
@@ -264,17 +301,28 @@ export function resolveBrowserNavigationTarget(
   if (localDevAddress) {
     return { url: localDevAddress.toString(), isSearch: false }
   }
-  const fileUrl = browserFilePathToUrl(trimmed)
+  // Only address bars opt into search fallback; main navigation/webview validation must reject non-URLs.
+  const searchEnabled = searchEngine !== undefined
+  // Typed input only: Explorer's "Copy as path" puts a Windows path in quotes.
+  const fileUrl = browserFilePathToUrl(
+    searchEnabled ? withoutPastedWindowsPathWrapping(trimmed) : trimmed
+  )
   if (fileUrl) {
     return { url: fileUrl, isSearch: false }
   }
-  const domainPortAddress = classifySchemeLessDomainPortAddress(trimmed)
+  if (searchEnabled && SCOPED_CODE_NAME.test(trimmed)) {
+    return {
+      url: buildSearchUrl(trimmed, searchEngine ?? DEFAULT_SEARCH_ENGINE, options),
+      isSearch: true
+    }
+  }
+  // Typed input only: guest navigation guards must keep `zoommtg:12345` an app launch.
+  const domainPortAddress = classifySchemeLessDomainPortAddress(trimmed, {
+    typedInput: searchEnabled
+  })
   if (domainPortAddress) {
     return { url: domainPortAddress.toString(), isSearch: false }
   }
-
-  // Only address bars opt into search fallback; main navigation/webview validation must reject non-URLs.
-  const searchEnabled = searchEngine !== undefined
   try {
     const parsed = new URL(trimmed)
     // Allow local file previews only in sandboxed guests (no Node, isolated context, web security); continue rejecting javascript/arbitrary data schemes.
@@ -294,13 +342,25 @@ export function resolveBrowserNavigationTarget(
   } catch {
     try {
       const withScheme = new URL(`https://${trimmed}`)
-      if (!searchEnabled || !looksLikeSearchQuery(trimmed)) {
+      // Keep URL components out of the bare-host search fallback.
+      if (
+        !searchEnabled ||
+        (!looksLikeSearchQuery(trimmed) &&
+          (URL_COMPONENT.test(trimmed) ||
+            !(
+              INVALID_BARE_HOST.test(withScheme.hostname) ||
+              FILE_OR_MEASURE_NAME.test(withScheme.hostname) ||
+              MIXED_SCRIPT_TLD.test(trimmed)
+            )))
+      ) {
         const hostname = normalizeCertificateHostname(withScheme.hostname)
-        const url =
+        const local =
           isValidDnsName(hostname) && isHttpDefaultLocalHostname(hostname)
-            ? new URL(`http://${trimmed}`).toString()
-            : withScheme.toString()
-        return { url, isSearch: false }
+            ? new URL(`http://${trimmed}`)
+            : null
+        // Only the HTTP parse retains an explicit port 443.
+        const url = local && local.port !== '443' ? local : withScheme
+        return { url: url.toString(), isSearch: false }
       }
     } catch {
       // Not a valid URL even with https:// prefix

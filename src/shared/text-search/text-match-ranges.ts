@@ -1,7 +1,7 @@
-import { buildLocaleLowercaseIndex } from '../locale-lowercase-index'
+import { buildLocaleLowercaseIndex, type FindFoldMode } from '../locale-lowercase-index'
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
 
-export const TEXT_SEARCH_QUERY_MAX_BYTES = 2 * 1024
+const TEXT_SEARCH_QUERY_MAX_BYTES = 2 * 1024
 
 export function isTextSearchQueryTooLarge(
   query: string,
@@ -13,6 +13,9 @@ export function isTextSearchQueryTooLarge(
 export type TextMatchOptions = {
   matchCase?: boolean
   wholeWord?: boolean
+  foldSearchVariants?: FindFoldMode
+  /** Off by default: Chat Find highlights must match counts from older hosts that do not fold it. */
+  foldFinalSigma?: boolean
 }
 
 export function findTextMatchRanges(
@@ -29,7 +32,7 @@ export function findTextMatchRanges(
 
   const ranges = options.matchCase
     ? findCaseSensitiveMatchRanges(text, query)
-    : findCaseInsensitiveMatchRanges(text, query)
+    : findCaseInsensitiveMatchRanges(text, query, options)
 
   if (!options.wholeWord) {
     return ranges
@@ -58,15 +61,21 @@ function findCaseSensitiveMatchRanges(
 
 function findCaseInsensitiveMatchRanges(
   text: string,
-  query: string
+  query: string,
+  { foldSearchVariants, foldFinalSigma }: TextMatchOptions
 ): { start: number; end: number }[] {
-  const normalizedText = buildLocaleLowercaseIndex(text)
-  const normalizedQuery = buildLocaleLowercaseIndex(query).text
+  const normalizedText = buildLocaleLowercaseIndex(text, true, foldSearchVariants)
+  const foldSigma = (value: string): string =>
+    foldFinalSigma ? value.replaceAll('\u03c2', '\u03c3') : value
+  const haystack = foldSigma(normalizedText.text)
+  const normalizedQuery = foldSigma(
+    buildLocaleLowercaseIndex(query, false, foldSearchVariants).text
+  )
   const matches: { start: number; end: number }[] = []
   let searchStart = 0
 
-  while (searchStart <= normalizedText.text.length - normalizedQuery.length) {
-    const matchStart = normalizedText.text.indexOf(normalizedQuery, searchStart)
+  while (searchStart <= haystack.length - normalizedQuery.length) {
+    const matchStart = haystack.indexOf(normalizedQuery, searchStart)
     if (matchStart === -1) {
       break
     }
@@ -131,5 +140,10 @@ function isWordGraphemeBefore(text: string, index: number): boolean {
 }
 
 function isWholeWordMatch(text: string, start: number, end: number): boolean {
-  return !isWordGraphemeBefore(text, start) && !isWordCharacter(codePointAt(text, end))
+  if (isWordGraphemeBefore(text, start)) {
+    return false
+  }
+  const next = codePointAt(text, end)
+  // A digit keycap is a symbol on either side of a word. Its emoji selector is optional.
+  return !isWordCharacter(next) || /^[0-9]\uFE0F?\u20E3/u.test(text.slice(end, end + 3))
 }

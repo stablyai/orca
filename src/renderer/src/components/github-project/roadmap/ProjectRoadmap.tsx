@@ -7,10 +7,12 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import ProjectGroupHeader from '../ProjectGroupHeader'
 import ProjectRoadmapBar from './ProjectRoadmapBar'
 import { ProjectTitleCell } from '../cells/ProjectCellIdentity'
+import type { VisibleProjectTable } from '../view/project-row-filtering'
 import { ProjectItemsEmptyState } from '../view/ProjectViewStates'
 import { formatRoadmapTick } from './roadmap-tick-format'
 import { loadRoadmapZoom, saveRoadmapZoom } from './roadmap-zoom-preference'
-import { groupRows, sortRows } from '../../../../../shared/github/projects/project-group-sort'
+import { useCollapsedGroups } from '../collapsed-groups'
+import { groupRows, sortRows } from '#shared/github/projects/project-group-sort'
 import {
   buildRoadmapTicks,
   getRoadmapSpan,
@@ -21,11 +23,8 @@ import {
   type RoadmapSpan,
   type RoadmapTick,
   type RoadmapZoom
-} from '../../../../../shared/github/projects/project-roadmap-timeline'
-import type {
-  GitHubProjectRow,
-  GitHubProjectTable
-} from '../../../../../shared/github/projects/project-types'
+} from '#shared/github/projects/project-roadmap-timeline'
+import type { GitHubProjectRow } from '#shared/github/projects/project-types'
 
 const LABEL_WIDTH_PX = 280
 const LANE_HEIGHT_PX = 36
@@ -33,7 +32,7 @@ const TICK_WIDTH_PX: Record<RoadmapZoom, number> = { month: 148, quarter: 128, y
 const ZOOMS: RoadmapZoom[] = ['month', 'quarter', 'year']
 
 type Props = {
-  table: GitHubProjectTable
+  table: VisibleProjectTable
   onOpenDialog?: (row: GitHubProjectRow) => void
   /** Rendered instead of the timeline when the view has no field to place
    *  items on — the caller supplies the table list so the items stay usable. */
@@ -67,7 +66,7 @@ export default function ProjectRoadmap({
     return () => clearTimeout(timer)
   }, [todayMs])
   const [zoom, setZoom] = useState<RoadmapZoom>(loadRoadmapZoom)
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
+  const { collapsed, toggleGroup } = useCollapsedGroups(`${table.project.id}:${view.id}`)
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
   const source = useMemo(() => resolveRoadmapDateSource(view, table.rows), [view, table.rows])
@@ -140,7 +139,7 @@ export default function ProjectRoadmap({
   }
 
   if (table.rows.length === 0) {
-    return <ProjectItemsEmptyState filter={view.filter} />
+    return <ProjectItemsEmptyState table={table} />
   }
 
   const undatedCount = table.rows.length - spans.size
@@ -195,15 +194,7 @@ export default function ProjectRoadmap({
                       groupFieldName={view.groupByFields[0].name}
                       expanded={expanded}
                       bandWidth={bandWidth}
-                      onToggle={() =>
-                        setCollapsed((previous) => {
-                          const next = new Set(previous)
-                          if (!next.delete(group.key)) {
-                            next.add(group.key)
-                          }
-                          return next
-                        })
-                      }
+                      onToggle={() => toggleGroup(group.key)}
                     />
                   ) : null}
                   {expanded

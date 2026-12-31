@@ -19,7 +19,9 @@ const MAX_MESSAGE_CHARS = 8_000
 const MAX_TOOL_INPUT_CHARS = 1_000
 const MAX_TOOL_OUTPUT_CHARS = 2_000
 const MIN_ENTRY_CHARS = 256
-const OMISSION_MARKER = '[Orca: some saved chat messages or tool details omitted from this excerpt]'
+const JOURNAL_MARKER = '[Orca: saved history was shortened during retrieval]'
+const MESSAGE_MARKER = '[Orca: some saved chat messages shortened or omitted]'
+const TOOL_MARKER = '[Orca: some tool details shortened or omitted]'
 const SHORTENING_MARKER = '\n[Orca: middle omitted]\n'
 
 type ToolEvidencePart = { block: NativeChatToolCallBlock | NativeChatToolResultBlock; text: string }
@@ -31,10 +33,21 @@ type ConversationMessage = {
 }
 
 /** Budget conversation messages separately from tool evidence, then restore transcript order. */
-export function buildAgentSessionHandoffContext(messages: readonly NativeChatMessage[]): string {
+export function buildAgentSessionHandoffContext(
+  messages: readonly NativeChatMessage[],
+  reservedChars = 0,
+  journalTruncated = false
+): string {
   const tools = selectToolEvidence(messages)
   const entries: ContextEntry[] = [...tools.entries]
-  let remaining = MAX_CONTEXT_CHARS - contextEntryChars(entries) - OMISSION_MARKER.length - 2
+  let remaining =
+    MAX_CONTEXT_CHARS -
+    Math.max(0, reservedChars) -
+    contextEntryChars(entries) -
+    (journalTruncated ? JOURNAL_MARKER.length + 2 : 0) -
+    (tools.omitted ? TOOL_MARKER.length + 2 : 0) -
+    MESSAGE_MARKER.length -
+    2
   let omitted = false
   for (const candidate of prioritizeConversation(messages)) {
     if (remaining < MIN_ENTRY_CHARS) {
@@ -55,7 +68,9 @@ export function buildAgentSessionHandoffContext(messages: readonly NativeChatMes
     return ''
   }
   return [
-    ...(omitted || tools.omitted ? [OMISSION_MARKER] : []),
+    ...(journalTruncated ? [JOURNAL_MARKER] : []),
+    ...(omitted ? [MESSAGE_MARKER] : []),
+    ...(tools.omitted ? [TOOL_MARKER] : []),
     ...entries.map((entry) => entry.text)
   ].join('\n\n')
 }
@@ -91,12 +106,25 @@ function prioritizeConversation(messages: readonly NativeChatMessage[]): Convers
   const firstUser = delivered.find(({ message }) => message.role === 'user')
   const latestUser = delivered.findLast(({ message }) => message.role === 'user')
   const latestAssistant = delivered.findLast(({ message }) => message.role === 'assistant')
+  const exchanges = new Set<ConversationMessage>()
+  for (const [index, candidate] of delivered.entries()) {
+    if (candidate.message.role === 'user') {
+      exchanges.add(candidate)
+      const proposal = delivered[index - 1]
+      if (proposal?.message.role === 'assistant') {
+        exchanges.add(proposal)
+      }
+    }
+  }
   const priority = (candidate: ConversationMessage): number => {
     // The original request frames everything after it, so it is kept beside the latest exchange.
     if (candidate === latestUser || candidate === latestAssistant || candidate === firstUser) {
       return 0
     }
-    return candidate.message.queued || candidate.message.unsent ? 2 : 1
+    if (exchanges.has(candidate)) {
+      return 1
+    }
+    return candidate.message.queued || candidate.message.unsent ? 3 : 2
   }
   return candidates.sort(
     (left, right) => priority(left) - priority(right) || right.messageIndex - left.messageIndex
@@ -110,54 +138,60 @@ function selectToolEvidence(messages: readonly NativeChatMessage[]): {
   const blocks: (NativeChatToolCallBlock | NativeChatToolResultBlock)[] = []
   const positions = new Map<
     NativeChatToolCallBlock | NativeChatToolResultBlock,
-    { messageIndex: number; blockIndex: number }
+    { messageIndex: number; blockIndex: number; turn: number; pair?: NativeChatToolPair }
   >()
-  const pairsByMessage: { pair: NativeChatToolPair; blockIndex: number }[][] = messages.map(
-    () => []
-  )
+  let turn = 0
   messages.forEach((message, messageIndex) => {
     if (isNativeChatOrcaCard(message) || message.role === 'reasoning') {
       return
     }
+    if (message.role === 'user' && !message.queued && !message.unsent) {
+      turn++
+    }
     message.blocks.forEach((block, blockIndex) => {
       if (block.type === 'tool-call' || block.type === 'tool-result') {
         blocks.push(block)
-        positions.set(block, { messageIndex, blockIndex })
+        positions.set(block, { messageIndex, blockIndex, turn })
       }
     })
   })
   for (const pair of pairToolBlocks(blocks)) {
     const block = pair.result ?? pair.call
-    const position = block && positions.get(block)
-    if (position) {
-      // Prioritize a cross-message pair with its later result, keeping its call context together.
-      pairsByMessage[position.messageIndex].push({ pair, blockIndex: position.blockIndex })
+    if (block) {
+      positions.get(block)!.pair = pair
+    }
+  }
+  // Keep the newest tool and the last completed pair before each delivered user turn.
+  const preferred: NativeChatToolPair[] = []
+  const other: NativeChatToolPair[] = []
+  for (let index = blocks.length - 1; index >= 0; index--) {
+    const position = positions.get(blocks[index])!
+    const pair = position.pair
+    if (!pair) {
+      continue
+    }
+    if (position.turn < turn && pair.call && pair.result) {
+      preferred.push(pair)
+      turn = position.turn
+    } else if (!preferred.length) {
+      preferred.push(pair)
+    } else {
+      other.push(pair)
     }
   }
   const entries: ContextEntry[] = []
   let remaining = MAX_TOOL_CHARS
   let omitted = false
-  for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex--) {
-    const pairs = pairsByMessage[messageIndex]
-    if (!pairs.length) {
-      continue
-    }
-    if (remaining < MIN_ENTRY_CHARS) {
-      return { entries, omitted: true }
-    }
-    pairs.sort((left, right) => left.blockIndex - right.blockIndex)
-    for (let index = pairs.length - 1; index >= 0; index--) {
+  for (const pairs of [preferred, other]) {
+    for (const pair of pairs) {
       if (remaining < MIN_ENTRY_CHARS) {
         return { entries, omitted: true }
       }
-      const { pair } = pairs[index]
       const formatted = formatToolPair(pair, remaining)
       omitted ||= formatted.shortened
       for (const { block, text } of formatted.parts) {
-        const position = positions.get(block)
-        if (position) {
-          entries.push({ ...position, text })
-        }
+        const { messageIndex, blockIndex } = positions.get(block)!
+        entries.push({ messageIndex, blockIndex, text })
       }
       remaining -= contextEntryChars(formatted.parts)
     }

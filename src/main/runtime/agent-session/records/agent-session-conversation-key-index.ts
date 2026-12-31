@@ -1,9 +1,9 @@
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   agentSessionExecutionLocationsEqual,
   agentSessionScopeKey,
   type AgentSessionExecutionLocation
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   getAgentSessionConversation,
   listAgentSessionConversations,
@@ -14,7 +14,7 @@ import { clearSuccessor } from './agent-session-sender-identity-revision'
 /** What keys may depend on: a write that leaves these alone (a lease renewal) moves no key. */
 type AgentSessionConversationKeyInputs = Pick<
   AgentSessionConversationView,
-  'provider' | 'location' | 'providerHandleChain' | 'conversationCommand'
+  'provider' | 'location' | 'providerHandleChain' | 'pastConversations' | 'conversationCommand'
 >
 
 /** The lookup keys one chat answers to. Pass a module-level function: the store keeps one index
@@ -27,6 +27,12 @@ const nativeIdKeys: AgentSessionConversationKeys = (view) =>
   view.providerHandleChain.map(({ handle }) => handle.nativeId)
 
 const scopeKeys: AgentSessionConversationKeys = (view) => [agentSessionScopeKey(view.location)]
+
+/** A chat's workspace id: the one key function every per-workspace read shares, so the store keeps one
+ *  workspace index. */
+export const workspaceConversationKeys: AgentSessionConversationKeys = (view) => [
+  view.location.workspaceId
+]
 
 const clearedIntoKeys: AgentSessionConversationKeys = (view) => {
   const successor = clearSuccessor(view)
@@ -157,7 +163,7 @@ class AgentSessionListingOrder {
 /** Lookup keys of the loaded chats, mapped to the chats that answer to them: built once per store
  *  authority, then kept by committed record writes, so a keyed question never walks the history.
  *  Derived only; nothing is saved. */
-export class AgentSessionConversationKeyIndex {
+class AgentSessionConversationKeyIndex {
   /** Keys are not stored per chat: a commit re-derives the old ones from the chat's prior view. */
   private readonly sessionsByKey = new Map<string, Set<string>>()
 
@@ -238,6 +244,7 @@ function sameKeyInputs(
         link.handle.agent === next.handle.agent &&
         link.handle.nativeId === next.handle.nativeId
       )
-    })
+    }) &&
+    before.pastConversations === after.pastConversations
   )
 }

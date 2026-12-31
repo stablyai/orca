@@ -1,13 +1,15 @@
 import type { Socket } from 'node:net'
-import {
-  encodeNdjson,
-  NDJSON_MAX_LINE_BYTES
-} from '../../../../shared/json-stream/main-process-ndjson-framer'
+import { encodeNdjson, NDJSON_MAX_LINE_BYTES } from '#shared/json-stream/main-process-ndjson-framer'
 import {
   BINARY_STREAM_FRAMING,
   type DaemonStreamFraming
 } from '../framing/daemon-stream-binary-framing'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import {
+  DaemonConnectionError,
+  DaemonHelloTimeoutError,
+  decodeDaemonConnectionError
+} from '../../protocol/daemon-connection-error'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import type {
   DaemonEndpointIdentity,
@@ -32,12 +34,24 @@ export type DaemonHelloRequest = {
 
 const REQUEST_BINARY_STREAM_BY_DEFAULT = process.env.ORCA_DAEMON_BINARY_STREAM !== '0'
 
+export type DaemonClientOptions = {
+  socketPath: string
+  tokenPath: string
+  protocolVersion?: number
+  assertControlIdentity?: (identity: DaemonEndpointIdentity | null) => void
+}
+
+export type DaemonControlCapabilities = {
+  readonly visibleProjectionSnapshots: boolean
+  readonly inputFocusClaim: boolean
+}
+
 export type DaemonHelloOutcome = {
   identity: DaemonEndpointIdentity | null
   streamFraming: DaemonStreamFraming
   /** Null for a daemon that predates reporting it, whose emulators resize as xterm does. */
   resizeModel: string | null
-  visibleProjectionSnapshots: boolean
+  capabilities: DaemonControlCapabilities
   /** Preserve bytes after hello for the next reader, including partial binary frames. */
   remainder: Buffer
 }
@@ -125,13 +139,18 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
             identity,
             streamFraming,
             resizeModel,
-            visibleProjectionSnapshots:
-              role === 'control' && response.visibleProjectionSnapshots === true,
+            capabilities: {
+              visibleProjectionSnapshots:
+                role === 'control' && response.visibleProjectionSnapshots === true,
+              inputFocusClaim: role === 'control' && response.inputFocusClaim === true
+            },
             remainder
           })
         } else {
+          const message = response.error ?? 'Hello rejected'
           finish(
-            new DaemonProtocolError(addNodePtyRecoveryHint(response.error ?? 'Hello rejected'))
+            decodeDaemonConnectionError(message, response.connectionErrorCode) ??
+              new DaemonProtocolError(addNodePtyRecoveryHint(message))
           )
         }
       } catch {
@@ -139,12 +158,11 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
       }
     }
     const onError = (error: Error): void => finish(error)
-    const onClose = (): void =>
-      finish(new DaemonProtocolError('Connection closed before hello response'))
+    const onClose = (): void => finish(new DaemonConnectionError('closed_before_hello'))
 
     // An accepted socket can still be a hung daemon; bound the hello wait, but not by our own freezes.
     cancelDeadline = startResponsiveDeadline(timeoutMs, () => {
-      finish(new DaemonProtocolError('Hello response timed out'))
+      finish(new DaemonHelloTimeoutError())
       socket.destroy()
     })
     socket.on('data', onData)
@@ -171,8 +189,11 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     providerRelayKeep?: unknown
     providerRelayAcks?: unknown
     providerRelayTypedDialogs?: unknown
+    providerRelayUnendableCap?: unknown
     toolRelayFront?: unknown
     shellStartupPlan?: unknown
+    retainedForChats?: unknown
+    windowsReleasableHostJob?: unknown
     launchSocketPath?: unknown
     launchTokenPath?: unknown
   }
@@ -197,8 +218,15 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     ...(identity.providerRelay === true && identity.providerRelayTypedDialogs === true
       ? { providerRelayTypedDialogs: true as const }
       : {}),
+    ...(identity.providerRelay === true && identity.providerRelayUnendableCap === true
+      ? { providerRelayUnendableCap: true as const }
+      : {}),
     ...(identity.toolRelayFront === true ? { toolRelayFront: true as const } : {}),
     ...(identity.shellStartupPlan === true ? { shellStartupPlan: true as const } : {}),
+    ...(identity.retainedForChats === true ? { retainedForChats: true as const } : {}),
+    ...(identity.windowsReleasableHostJob === true
+      ? { windowsReleasableHostJob: true as const }
+      : {}),
     pid: identity.pid as number,
     startedAtMs: identity.startedAtMs,
     launchNonce: identity.launchNonce,

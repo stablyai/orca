@@ -1,9 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
+import { UNSEEN_SCROLL_PX } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 import { nativeChatScrollOffsetWithin } from './use-native-chat-viewport-align'
 
-/** Past this gap the DOM's offset is a write the virtualizer has yet to hear of. */
-export const UNSEEN_SCROLL_PX = 1
 /** Marks the older-history row; a bot chat's transcript makes room for it below the floating pill. */
 const OLDER_HISTORY_ROW_ATTRIBUTE = 'data-native-chat-older-history'
 

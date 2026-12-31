@@ -1,7 +1,7 @@
 import {
   selectSourceControlActionRecipe,
   type CurrentActionSelection
-} from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
+} from '#shared/source-control/ai/recipes/source-control-action-selection'
 import {
   AgentLaunchChoiceCancelled,
   acquireAgentLaunchChoices
@@ -9,20 +9,18 @@ import {
 import { agentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { buildAgentLaunchRouteInput } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import { workspaceKindForWorktreeId } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { workspaceKindForWorktreeId } from '#shared/agent-launch/contracts/workspace-launch-kind'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { ensureDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { projectSelectedSourceControlActionLaunch } from '../../../../../../shared/source-control/ai/recipes/source-control-action-launch-preferences'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { projectSelectedSourceControlActionLaunch } from '#shared/source-control/ai/recipes/source-control-action-launch-preferences'
 import { sourceControlLaunchAppliesAgentArgs } from './source-control-launch-agent-args-applicability'
 import { buildSourceControlAgentDeliveryPlan } from './buildSourceControlAgentDeliveryPlan'
-import {
-  runSourceControlAgentActionStart,
-  type RunSourceControlAgentActionStartArgs
-} from './runSourceControlAgentActionStart'
+import { runSourceControlAgentActionStart } from './runSourceControlAgentActionStart'
+import type { RunSourceControlAgentActionStartArgs } from './source-control-agent-action-start-args'
 import { runWithFinally } from '@/lib/run-with-finally'
 
 /** Primary events own saved starts; opening an editor never authorizes execution. */
@@ -70,7 +68,7 @@ export function useSavedSourceControlActionStart() {
           const [choices, agentLaunchPreferences] = await Promise.all([
             acquireAgentLaunchChoices(
               workspace,
-              () => ensureDetectedAgentsForWorktree(store, worktreeId),
+              () => ensureDetectedAgentsForWorktree(store, worktreeId, { wakeWslDistro: true }),
               signal
             ),
             ensureAgentLaunchPreferences(store, workspace, signal)
@@ -79,7 +77,7 @@ export function useSavedSourceControlActionStart() {
           const settings = useAppStore.getState().settings
           const projection = projectSelectedSourceControlActionLaunch(recipe, agent, {
             basePrompt: args.basePrompt,
-            settings: settings
+            settings
           })
           const route = isTuiAgent(agent)
             ? buildAgentLaunchRouteInput(store, {
@@ -107,15 +105,14 @@ export function useSavedSourceControlActionStart() {
                 projection.preferredSurface ? agent : undefined
               )
           const plan = buildSourceControlAgentDeliveryPlan({
-            settings,
             agentLaunchPreferences,
             selectedAgent: agent,
             commandInput: projection.commandInput,
             agentArgs: appliesArgs ? projection.agentArgs : undefined,
             detectedAgents,
             connectionUnavailable: args.connectionId === undefined,
-            launchPlatform: args.launchPlatform,
-            isRemote: typeof args.connectionId === 'string'
+            worktreeId,
+            launchPlatform: args.launchPlatform
           })
           if (plan.status === 'error') {
             toast.error(plan.error)

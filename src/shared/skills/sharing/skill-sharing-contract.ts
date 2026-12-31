@@ -62,8 +62,6 @@ export type SkillShareResolvedOperation = SkillCloudOperation<{
 export type SkillShareProgress = {
   preparationId: string
   phase: 'uploading' | 'finalizing' | 'publishing'
-  bytesSent: number
-  totalBytes: number
 }
 
 export type SkillInstallProgress = {
@@ -94,6 +92,7 @@ export type SkillPackageVersionInstallInput = Omit<SkillShareInstallInput, 'shar
 }
 
 export type SkillShareInstallOperation =
+  | { status: 'cancelled' }
   | { status: 'ok'; value: SkillInstallResult }
   | { status: 'unconfigured'; message: string }
   | { status: 'reconnect-required' }
@@ -123,6 +122,7 @@ export type SkillBundlePackageVersionInstallInput = Omit<
 }
 
 export type SkillBundleShareInstallOperation =
+  | { status: 'cancelled' }
   | { status: 'ok'; value: SkillBundleInstallResult }
   | { status: 'unconfigured'; message: string }
   | { status: 'reconnect-required' }
@@ -159,6 +159,14 @@ export type SkillRemoveInput = {
 
 export type SkillRemoveOperation =
   | { status: 'ok'; value: SkillInstallResult }
+  /** Its WSL distro's host has the skill, or couldn't be asked: nothing was deleted. */
+  | {
+      status: 'kept-for-host'
+      distro: string
+      reason: 'host-owns' | 'stopped' | 'unknown'
+      /** Path of an install record that is there but can't be read. */
+      unreadableRecord?: string
+    }
   | { status: 'unsupported'; message: string }
 
 export type SkillInstallCancelInput = {

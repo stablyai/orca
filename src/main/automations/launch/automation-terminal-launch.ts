@@ -1,18 +1,18 @@
-import { automationTerminalLaunchInputs } from '../../../shared/automations/launch/automation-launch-setup'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { automationTerminalLaunchInputs } from '#shared/automations/launch/automation-launch-setup'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 // Automations observe PTYs, so launch terminal agents regardless of the chat default.
 
 import type { AgentLaunchSurfaceExecution } from '../../agent-launch/agent-launch-execution'
 import { openAgentLaunch } from '../../agent-launch/agent-launch-executor'
-import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
-import type { RuntimeTerminalCreate } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { findReusableAutomationRun } from '../../../shared/automations/history/automation-session-reuse'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { deliverTerminalAgentLaunchPrompt } from '../../runtime/rpc/methods/agent-launch/agent-launch-terminal-prompt'
 import { AutomationRunLaunchError, type AutomationLaunch } from './automation-launch'
 import { requireWorkspaceId, resolveLocalExistingWorkspace } from './automation-existing-workspace'
+import { sendToReusableSession } from './automation-terminal-reuse'
 import { buildAutomationWorktreeCreateArgs } from './automation-workspace-create'
 import type { AutomationLaunchGate } from './automation-launch-gate'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
@@ -41,6 +41,9 @@ export async function launchAutomationTerminalAgent(
   }
 ): Promise<AutomationTerminalAgentLaunch> {
   const { automation, run, target, gate } = request
+  if (!isTuiAgent(automation.agentId)) {
+    throw new Error(`Unsupported terminal automation agent "${automation.agentId}".`)
+  }
   const agent = automation.agentId
   const selectedTarget =
     automation.workspaceMode === 'existing'
@@ -86,7 +89,7 @@ export async function launchAutomationTerminalAgent(
         })
         let startupTerminalCreation: RuntimeTerminalCreate | undefined
         let promptRodeLaunchCommand = false
-        const created = await runtime.createManagedWorktree({
+        const created = await runtime.parts.workspaceCreation.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
             startupTerminalCreation = terminal
           },
@@ -140,7 +143,7 @@ export async function launchAutomationTerminalAgent(
           throw new Error('The target workspace is no longer available.')
         }
         let promptRodeLaunchCommand = false
-        const launched = await runtime.launchAgentTerminal(
+        const launched = await runtime.parts.launches.launchAgentTerminal(
           `id:${worktreeId}`,
           {
             agent,
@@ -172,7 +175,7 @@ export async function launchAutomationTerminalAgent(
       },
       deliverTerminalPrompt: ({ handle, prompt, terminalCreation }) => {
         gate.check()
-        return runtime.deliverStartupFollowup(
+        return runtime.parts.startupPrompts.deliverStartupFollowup(
           handle,
           { agent, prompt: prompt.text },
           { terminalCreation, signal: gate.signal }
@@ -219,81 +222,3 @@ function runTargetOf(
     terminalPtyId: terminal.ptyId ?? null
   }
 }
-
-async function sendToReusableSession(
-  runtime: OrcaRuntimeService,
-  request: {
-    automation: Automation
-    run: Pick<AutomationRun, 'id'>
-    runs: readonly AutomationRun[]
-    text: string
-    target: AutomationRepoRunTarget
-    gate: AutomationLaunchGate
-  },
-  workspaceDisplayName: string | null,
-  physicalHostId: string
-): Promise<AutomationTerminalAgentLaunch | null> {
-  const { automation, text } = request
-  request.gate.check()
-  const worktreeId = requireWorkspaceId(automation)
-  const session = findReusableAutomationRun({
-    automationId: automation.id,
-    agentId: automation.agentId,
-    worktreeId,
-    target: {
-      hostId: getRepoExecutionHostId(request.target.repo),
-      repoId: request.target.repo.id,
-      path: request.target.repo.path
-    },
-    currentRunId: request.run.id,
-    runs: request.runs,
-    agentStatusForPane: (paneKey) =>
-      runtime
-        .getAgentStatusRowsForPane(paneKey)
-        .filter((row) => !row.providerSessionOnly)
-        .toSorted((left, right) => right.receivedAt - left.receivedAt)[0],
-    liveSession: (previous) => {
-      const handle = runOwnHandle(runtime, previous)
-      const liveWorktreeId = handle ? runtime.getTerminalWorktreeIdForHandle(handle) : null
-      const liveHostId = handle
-        ? runtime.getPtyExecutionHostMetadata(runtime.getTerminalPtyIdForHandle(handle))
-            .executionHostId
-        : undefined
-      return handle && liveWorktreeId === worktreeId && liveHostId === physicalHostId
-        ? { handle, previous }
-        : null
-    }
-  })
-  if (
-    !session ||
-    !(await deliverTerminalAgentLaunchPrompt({
-      signal: request.gate.signal,
-      runtime,
-      handle: session.handle,
-      agent: automation.agentId,
-      freshLaunch: false,
-      text,
-      // Windows cannot prove which agent is foreground; refuse only a proven shell.
-      unprovableHost: 'write-unless-shell'
-    }))
-  ) {
-    return null
-  }
-  return {
-    workspaceId: worktreeId,
-    workspaceDisplayName,
-    terminalHandle: session.handle,
-    terminalSessionId: session.previous.terminalSessionId,
-    terminalPaneKey: session.previous.terminalPaneKey,
-    terminalPtyId: session.previous.terminalPtyId
-  }
-}
-
-export type RunOwnHandleRuntime = Pick<
-  OrcaRuntimeService,
-  'getTerminalHandleForPaneKey' | 'getTerminalPtyIdForHandle' | 'getPtyLivenessVerdict'
->
-
-/** Reject reused pane handles whose PTY no longer belongs to this run, or has exited. */
-import { runOwnHandle } from '../terminal-retention/runtime-run-terminal-retention'
-export { runOwnHandle }

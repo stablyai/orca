@@ -1,34 +1,49 @@
 import type { z } from 'zod'
-import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
-import type { WorkspaceCleanupUIState } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import type { WorkspaceCleanupUIState } from '#shared/workspace-cleanup/workspace-cleanup'
 import type { UiUpdateFieldsSchema } from './client-ui-schemas'
 import type { AssertNoMissingKeys, AssertNoMissingValues } from './ui-state-schema-parity'
 
 // Main-only UI fields never arrive from clients; parity checks enforce their deliberate omission from the strict schema.
 type MainOwnedUIState =
+  | 'botSidebarFolders'
   | 'jiraSavedFilterState'
   | 'jiraQuickFilterState'
   | '_explorerDisplayRootMigrated'
   | 'trayMinimizeNoticeShown'
   | 'dashboardPopoutBounds'
+  | 'petWindowAnchor'
   | 'windowFullScreen'
   | '_expandedWorktreeCardPropertiesDefaulted'
   | '_jiraIssueWorktreeCardPropertyDefaulted'
   | '_hostWorktreeCardPropertyDefaulted'
-  | '_groupByHostFromHostFilterMigrated'
   | 'starNagBaselineAgents'
   | 'starNagAppVersion'
   | 'starNagNextThreshold'
   | 'starNagCompleted'
   | 'starNagDeferredUntil'
   | 'starNagAgentValueMomentAppVersion'
+  | 'starNagCleanAgentRuns'
+  // Decided by the desktop at launch; a paired client must not mark onboarding settled.
+  | 'onboardingSettled'
+  | 'launchesSinceOnboardingClosed'
+  | 'onboardingLastLaunchId'
   // Desktop-local replay queue: a paired client must not overwrite it.
   | 'pendingRuntimeRepoRemovals'
   // The moved-to-WSL list exists only on the desktop that moved the projects.
   | 'wslMovedSectionCollapsed'
   | 'hiddenWslMovedProjectKeys'
+  // The usage machine pick names this desktop's hosts, which a paired client's catalog does not share.
+  | 'usageMachine'
   // Teammates' own Activity marks: written only through agentActivity.mark on the host.
   | 'teammateActivityMarks'
+  // The execution host changes these only through notifications.setThreadSnooze.
+  | 'threadNotificationSnoozes'
+  // Written by the execution host itself as threads close, and through the threads methods.
+  | 'threadRecords'
+  | 'threadRecordsFloor'
+  // Written only through mobileAnnouncements.seen.
+  | 'mobileAnnouncementsSeen'
 const _uiUpdateParity: AssertNoMissingKeys<
   Omit<PersistedUIState, MainOwnedUIState>,
   z.infer<UiUpdateFieldsSchema>

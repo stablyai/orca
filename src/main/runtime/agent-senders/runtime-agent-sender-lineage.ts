@@ -1,9 +1,9 @@
-export type AgentSenderLineageDispatch = {
+type AgentSenderLineageDispatch = {
   id: string
   follow_up_of_dispatch_id: string | null
 }
 
-export type AgentSenderLineageFacts<TDispatch extends AgentSenderLineageDispatch, TResource> = {
+type AgentSenderLineageFacts<TDispatch extends AgentSenderLineageDispatch, TResource> = {
   dispatches: (ids: readonly string[], recursive: boolean) => Map<string, TDispatch>
   ownedResources: (ids: readonly string[]) => Map<string, TResource>
 }

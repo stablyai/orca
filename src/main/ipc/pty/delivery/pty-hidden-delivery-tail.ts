@@ -1,16 +1,15 @@
 /** Keeps the few bytes the hidden gate dropped since a PTY's hide point, so a short absence replays them on reveal instead of a scrollback-sized snapshot. */
-import type { PtyHiddenOutputTail } from '../../../../shared/terminal/replay/pty-model-restore-marker'
+import type { PtyHiddenOutputTail } from '#shared/terminal/replay/pty-model-restore-marker'
 import { advanceEscapeBoundary } from './pty-escape-boundary'
+import { ensureHiddenDeliveryRecord, hiddenDeliveryRecords } from './pty-hidden-delivery-record'
 import { ptySizes } from './visibility-state'
 
 // Replaying more than this costs about as much as parsing a default-depth snapshot.
 export const HIDDEN_TAIL_MAX_CHARS = 64 * 1024
 // Bounds retained bytes however many PTYs are hidden.
-export const HIDDEN_TAIL_MAX_TOTAL_CHARS = 2 * 1024 * 1024
+const HIDDEN_TAIL_MAX_TOTAL_CHARS = 2 * 1024 * 1024
 
 const C1_CONTROL_RE = /[\u0080-\u009f]/
-// Kitty graphics APC decodes asynchronously after xterm's parse callback releases the replay guard.
-const KITTY_GRAPHICS_APC = '\x1b_G'
 
 /** A dropped chunk whose chars map 1:1 onto main's raw output seq. */
 export type HiddenTailChunk = { data: string; startSeq: number; startsAtGround: boolean }
@@ -24,7 +23,6 @@ export type RetainedHiddenPtyTail = {
   rows: number
 }
 
-const tailsByPty = new Map<string, RetainedHiddenPtyTail>()
 let retainedChars = 0
 
 function fitsBudget(tailChars: number, addedChars: number): boolean {
@@ -41,20 +39,20 @@ export function startHiddenPtyTail(id: string, chunk: HiddenTailChunk): boolean 
   if (!size || !chunk.startsAtGround || !fitsBudget(0, chunk.data.length)) {
     return false
   }
-  tailsByPty.set(id, {
+  ensureHiddenDeliveryRecord(id).tail = {
     chunks: chunk.data ? [chunk.data] : [],
     chars: chunk.data.length,
     startSeq: chunk.startSeq,
     cols: size.cols,
     rows: size.rows
-  })
+  }
   retainedChars += chunk.data.length
   return true
 }
 
 /** False when the chunk leaves a seq gap, follows a PTY resize, or exceeds the budget; the caller then discards the tail. */
 export function appendHiddenPtyTail(id: string, chunk: HiddenTailChunk): boolean {
-  const tail = tailsByPty.get(id)
+  const tail = hiddenDeliveryRecords.get(id)?.tail
   const size = ptySizes.get(id)
   if (
     !tail ||
@@ -74,9 +72,10 @@ export function appendHiddenPtyTail(id: string, chunk: HiddenTailChunk): boolean
 }
 
 export function takeHiddenPtyTail(id: string): RetainedHiddenPtyTail | undefined {
-  const tail = tailsByPty.get(id)
-  if (tail) {
-    tailsByPty.delete(id)
+  const record = hiddenDeliveryRecords.get(id)
+  const tail = record?.tail
+  if (record && tail) {
+    record.tail = undefined
     retainedChars -= tail.chars
   }
   return tail
@@ -84,11 +83,6 @@ export function takeHiddenPtyTail(id: string): RetainedHiddenPtyTail | undefined
 
 export function discardHiddenPtyTail(id: string): void {
   takeHiddenPtyTail(id)
-}
-
-export function clearHiddenPtyTails(): void {
-  tailsByPty.clear()
-  retainedChars = 0
 }
 
 export function getRetainedHiddenPtyTailChars(): number {
@@ -111,12 +105,8 @@ export function sealHiddenPtyTail(
     return undefined
   }
   const data = tail.chunks.join('')
-  // The boundary scanner does not follow 8-bit C1 controls, and Kitty APC replies fire asynchronously after parse.
-  if (
-    C1_CONTROL_RE.test(data) ||
-    data.includes(KITTY_GRAPHICS_APC) ||
-    advanceEscapeBoundary('', data) !== ''
-  ) {
+  // The boundary scanner does not follow 8-bit C1 controls.
+  if (C1_CONTROL_RE.test(data) || advanceEscapeBoundary('', data) !== '') {
     return undefined
   }
   return {

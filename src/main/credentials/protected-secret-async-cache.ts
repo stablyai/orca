@@ -1,4 +1,4 @@
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import { getSecretStore } from '#shared/secure-storage/secret-store'
 
 /** One protected value the next save will write. */
 export type ProtectedSecretPlaintext = { slot: string; plaintext: string }
@@ -198,12 +198,15 @@ async function unsealString(ciphertext: string): Promise<string> {
     : store.decryptString(cipher)
 }
 
-function isSecretUnavailableError(error: unknown): boolean {
+export function isSecretUnavailableError(error: unknown): boolean {
   if (!(error instanceof Error)) {
     return false
   }
   return (
-    error.message.startsWith('secrets_unavailable:') || error.message.includes('Orca disconnected')
+    error.name === 'AbortError' ||
+    error.message.startsWith('secrets_unavailable:') ||
+    error.message.includes('Orca disconnected') ||
+    error.message.startsWith('Too many ')
   )
 }
 

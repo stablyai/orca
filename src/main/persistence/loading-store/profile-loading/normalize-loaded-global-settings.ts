@@ -1,3 +1,4 @@
+import { normalizeSwitchingByProvider } from '#shared/settings/automatic-account-switching'
 import { normalizeAgentDefaultSurface } from '../../../../shared/native-chat/settings/native-chat-providers'
 import { normalizeUsageLimitAutoContinueDefaultOn } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { normalizeNativeChatAppearanceSettings } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -5,7 +6,11 @@ import { getDefaultVoiceSettings } from '../../../../shared/orca-profiles/consta
 import { normalizePRBotAuthorOverrides } from '../../../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../../shared/source-control/gitea-settings'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
-import { normalizeTerminalQuickCommands } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import { loadTerminalQuickCommands } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import {
+  parsePredictiveEchoMode,
+  parsePredictiveEchoStyle
+} from '../../../../shared/terminal/predictive-echo/settings'
 import { normalizeOpenInApplications } from '../../../../shared/editor/launch/open-in-applications'
 
 import { normalizeTerminalShortcutPolicy } from '../../../../shared/keybindings/effective'
@@ -26,6 +31,7 @@ import {
 } from '../../applying-settings/terminal-settings-migrations'
 import { readLegacySidekickFlag } from '../../applying-settings/onboarding-normalization'
 import { normalizeDefaultTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { normalizeDefaultWorktreeHostId } from '../../../../shared/execution-host/default-worktree-host'
 import { normalizeMachineName } from '../../../../shared/remote-runtime/host-metadata/machine-name'
 import { normalizeWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { replaceRetiredSpeechModelId } from '../../../speech/model-catalog'
@@ -39,6 +45,9 @@ import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
 import { isTaskViewPresetId } from '../../../../shared/work-items/task-preset-query'
 import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-host'
 import { normalizePausedAccounts } from '../../../../shared/settings/paused-accounts'
+import { normalizeCustomAcpAgents } from '#shared/acp/custom-acp-agents'
+import { normalizeCustomCliAgents } from '#shared/agent-launch/custom-cli-agents'
+import { normalizeWorkspaceDirHistory } from '../../../../shared/worktree/paths/orca-workspace-layout'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
@@ -50,7 +59,6 @@ export function normalizeLoadedGlobalSettings(
     migratedExternalVisibility,
     migratedTerminalScrollback,
     migratedTerminalFontWeight,
-    migratedTerminalAttentionNotice,
     migratedTerminalTuiScrollSensitivity,
     migratedSourceControlAi,
     migratedOptionAsAlt,
@@ -62,7 +70,6 @@ export function normalizeLoadedGlobalSettings(
   } = terminal
   const {
     migratedPortugueseUiLanguage,
-    migratedExperimentalActivity,
     migratedAutoRenameBranchFromWork,
     migratedPluginSystemEnabled,
     migratedNestedWorkerMaxDepth,
@@ -102,10 +109,14 @@ export function normalizeLoadedGlobalSettings(
     ...defaults.settings,
     // Legacy stored booleans cannot distinguish opt-in from the old default; retain explicit true.
     ...normalizeLoadedWorkspaceDirSetting(
-      stripRetiredGlobalSettings(parsed.settings),
+      {
+        ...stripRetiredGlobalSettings(parsed.settings),
+        workspaceDirHistory: normalizeWorkspaceDirHistory(parsed.settings?.workspaceDirHistory)
+      },
       defaults.settings
     ),
     defaultTuiAgent: normalizeDefaultTuiAgent(parsed.settings?.defaultTuiAgent),
+    defaultWorktreeHostId: normalizeDefaultWorktreeHostId(parsed.settings?.defaultWorktreeHostId),
     agentDefaultSurface: normalizeAgentDefaultSurface(parsed.settings?.agentDefaultSurface),
     nativeChatAppearance: normalizeNativeChatAppearanceSettings(
       parsed.settings?.nativeChatAppearance
@@ -135,7 +146,6 @@ export function normalizeLoadedGlobalSettings(
     ...migratedTerminalCursorStyle,
     terminalLineHeight: migratedTerminalLineHeight,
     ...migratedTerminalFontWeight,
-    ...migratedTerminalAttentionNotice,
     // False was always explicit; the old true default may be reset once.
     terminalRightClickToPaste: terminalRightClickToPasteDefaultedForPlatform
       ? (parsed.settings?.terminalRightClickToPaste ?? defaults.settings.terminalRightClickToPaste)
@@ -143,12 +153,13 @@ export function normalizeLoadedGlobalSettings(
         ? false
         : defaults.settings.terminalRightClickToPaste,
     terminalRightClickToPasteDefaultedForPlatform: true,
+    terminalRemotePredictiveEcho: parsePredictiveEchoMode(
+      parsed.settings?.terminalRemotePredictiveEcho
+    ),
+    terminalRemotePredictiveEchoStyle: parsePredictiveEchoStyle(
+      parsed.settings?.terminalRemotePredictiveEchoStyle
+    ),
     ...migratedTerminalTuiScrollSensitivity.settings,
-    experimentalActivity: migratedExperimentalActivity,
-    experimentalActivityDefaultedOffForAllUsers: true,
-    agentsSidebarMigratedFromExperimental:
-      parsed.settings?.agentsSidebarMigratedFromExperimental === true ||
-      migratedExperimentalActivity,
     experimentalAgentDashboardEverEnabled:
       parsed.settings?.experimentalAgentDashboardEverEnabled === true ||
       parsed.settings?.experimentalAgentDashboardPopout === true ||
@@ -170,7 +181,7 @@ export function normalizeLoadedGlobalSettings(
     floatingTerminalCwdMigratedToAppWorkspace: true,
     terminalScrollbackRows: migratedTerminalScrollback.rows,
     terminalDefaultShell: normalizeTerminalDefaultShell(parsed.settings?.terminalDefaultShell),
-    terminalQuickCommands: normalizeTerminalQuickCommands(parsed.settings?.terminalQuickCommands),
+    ...loadTerminalQuickCommands(parsed.settings ?? {}),
     newTabMenuLayout: normalizeNewTabMenuLayout(parsed.settings?.newTabMenuLayout),
     floatingTerminalNewTabMenuLayout: normalizeNewTabMenuLayout(
       parsed.settings?.floatingTerminalNewTabMenuLayout
@@ -210,6 +221,8 @@ export function normalizeLoadedGlobalSettings(
       parsed.settings?.terminalShortcutPolicy
     ),
     disabledTuiAgents: migratedDisabledTuiAgents,
+    customAcpAgents: normalizeCustomAcpAgents(parsed.settings?.customAcpAgents),
+    customCliAgents: normalizeCustomCliAgents(parsed.settings?.customCliAgents),
     ...migratedAgentYoloDefaults,
     ...migratedAgentPermission,
     claudeAgentTeamsDefaultDisabledMigrated: true,
@@ -219,6 +232,9 @@ export function normalizeLoadedGlobalSettings(
       seedDefaults: true
     }),
     allowedUncHosts: normalizeAllowedUncHosts(parsed.settings?.allowedUncHosts),
+    automaticAccountSwitchingByProvider: normalizeSwitchingByProvider(
+      parsed.settings?.automaticAccountSwitchingByProvider
+    ),
     pausedAccounts: normalizePausedAccounts(parsed.settings?.pausedAccounts, {
       claude: parsed.settings?.claudeManagedAccounts,
       codex: parsed.settings?.codexManagedAccounts

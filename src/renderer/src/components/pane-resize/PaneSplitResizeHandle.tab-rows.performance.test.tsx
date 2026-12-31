@@ -99,6 +99,7 @@ function renderNestedSplit() {
       <div />
       <ResizeHandle
         direction="horizontal"
+        ratio={0.5}
         gutter
         avoidTabRows
         onResizeStart={() => {}}

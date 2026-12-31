@@ -1,17 +1,32 @@
 import { diffArrays } from 'diff'
-import type { editor } from 'monaco-editor'
-import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
+import type { editor, Selection } from 'monaco-editor'
+import type { EditorLineEnding } from '#shared/editor/saving/editor-end-of-line'
+import { adoptDiskLineEnding } from './disk-line-ending'
+import { revealLinesLeftByEdits } from './reveal-lines-left-by-edits'
+import { viewStateFollower, type LinesHunk } from './view-state-after-line-edits'
+import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
+import {
+  adoptFileByteOrderMark,
+  extendsModelText,
+  getModelText,
+  resetModelText
+} from '@/lib/editor/monaco/monaco-model-file-text'
+import { updateEditorViewStatesOfModel } from '@/lib/editor/view-state/editor-view-state-cache'
 
 export type MonacoContentSyncMode = 'undoable' | 'read-only-live-tail'
 /** Mount-only: a stale retained model's undo entries describe text that no longer exists. */
 type MonacoMountSyncMode = MonacoContentSyncMode | 'reset-history'
+type MonacoContentSyncOptions = {
+  /** The text is the file as read from disk (a clean tab's), so the model takes its line ending. */
+  diskText?: boolean
+}
 
 /** A CR or LF that is not half of a CRLF pair; global, so `exec` callers set `lastIndex` first. */
 export const LONE_LINE_BREAK_RE = /\r(?!\n)|(?<!\r)\n/g
 
 /** `content` as a model with ending `eol` holds it: Monaco breaks lines at CR, LF and CRLF alike. */
 export function toModelLineEnding(content: string, eol: EditorLineEnding): string {
-  return content.replace(eol === '\r\n' ? LONE_LINE_BREAK_RE : /\r\n|\r|\n/g, eol)
+  return content.replace(eol === '\r\n' ? LONE_LINE_BREAK_RE : /\r\n?/g, eol)
 }
 
 export function normalizeToModelEol(
@@ -40,6 +55,27 @@ function adoptIncomingLineEnding(model: editor.ITextModel, content: string): voi
   }
 }
 
+/** The model's text and `content` in the model's ending, which disk text first sets to the file's. */
+function modelAndIncomingText(
+  model: editor.ITextModel,
+  content: string,
+  currentContent: string,
+  diskText: boolean
+): [current: string, incoming: string] {
+  adoptIncomingLineEnding(model, content)
+  const incoming = normalizeToModelEol(content, model, currentContent)
+  // Disk text already in the model's ending, the usual reload, needs no count of its breaks.
+  if (!diskText || incoming === content || !adoptDiskLineEnding(model, content)) {
+    return [currentContent, incoming]
+  }
+  const current = getModelText(model)
+  return [current, normalizeToModelEol(content, model, current)]
+}
+
+function attachedEditors(editorInstance: editor.ICodeEditor): readonly editor.ICodeEditor[] {
+  return editorModelRegistry.get()?.editor.getEditors() ?? [editorInstance]
+}
+
 function applyModelEdits(
   editorInstance: editor.IStandaloneCodeEditor,
   model: editor.ITextModel,
@@ -47,6 +83,7 @@ function applyModelEdits(
   mode: MonacoContentSyncMode,
   withUndoStops: boolean
 ): void {
+  revealLinesLeftByEdits(attachedEditors(editorInstance), model, edits)
   if (mode === 'read-only-live-tail') {
     // Machine-owned live tails need no undo; recording them retains another growing log copy.
     model.applyEdits(edits)
@@ -65,9 +102,6 @@ function applyModelEdits(
   }
 }
 
-/** A run of old lines replaced by new ones; 0-based start, either side may be empty. */
-type LinesHunk = { oldStart: number; oldCount: number; newLines: string[] }
-
 /**
  * Most line edits a split may take, counted as jsdiff does (a replaced line is a remove plus an
  * add). Past it, or past the timeout on duplicate-heavy text, the block is edited whole.
@@ -79,13 +113,7 @@ const DIFF_TIMEOUT_MS = 10
  * Edit only the lines that changed, so unchanged lines keep their decorations and view zones even
  * between two far-apart edits, and a word-wrapped model does not recompute every line.
  */
-function changedLinesEdits(
-  model: editor.ITextModel,
-  content: string
-): editor.IIdentifiedSingleEditOperation[] {
-  const eol = model.getEOL()
-  const oldLines = model.getLinesContent()
-  const newLines = content.split(eol)
+function changedLines(oldLines: string[], newLines: string[]): LinesHunk[] {
   const commonLimit = Math.min(oldLines.length, newLines.length)
   let prefix = 0
   while (prefix < commonLimit && oldLines[prefix] === newLines[prefix]) {
@@ -103,8 +131,7 @@ function changedLinesEdits(
     oldCount: oldLines.length - suffix - prefix,
     newLines: newLines.slice(prefix, newLines.length - suffix)
   }
-  const hunks = blockHunks(oldLines, block) ?? [block]
-  return hunks.flatMap((hunk) => hunkEdits(oldLines, eol, hunk))
+  return blockHunks(oldLines, block) ?? [block]
 }
 
 /** Line-for-line edits need no diff: the runs of differing lines are the hunks. */
@@ -219,6 +246,36 @@ function hunkEdits(
   return edits
 }
 
+function captureAppendSelections(
+  editorInstance: editor.ICodeEditor,
+  model: editor.ITextModel
+): () => void {
+  const { endLineNumber, endColumn } = model.getFullModelRange()
+  const endsAtAppend = (selection: Selection): boolean =>
+    !selection.isEmpty() &&
+    selection.endLineNumber === endLineNumber &&
+    selection.endColumn === endColumn
+  const snapshots = attachedEditors(editorInstance).flatMap((attachedEditor) => {
+    const selections = attachedEditor.getModel() === model ? attachedEditor.getSelections() : null
+    return selections?.some(endsAtAppend) ? [{ attachedEditor, selections }] : []
+  })
+
+  return () => {
+    for (const { attachedEditor, selections } of snapshots) {
+      const current = attachedEditor.getSelections()
+      if (attachedEditor.getModel() !== model || !current) {
+        continue
+      }
+      // Expanded ranges can merge while Monaco tracks the edit, losing their original ordering.
+      attachedEditor.setSelections(
+        current.length === selections.length
+          ? selections.map((selection, i) => (endsAtAppend(selection) ? selection : current[i]))
+          : selections
+      )
+    }
+  }
+}
+
 function replaceModelContent(
   editorInstance: editor.IStandaloneCodeEditor,
   model: editor.ITextModel,
@@ -232,16 +289,19 @@ function replaceModelContent(
   }
   if (mode === 'reset-history') {
     // setValue drops undo entries that describe replaced text, but re-detects the EOL from it.
-    const eol = model.getEndOfLineSequence()
-    model.setValue(content)
-    model.setEOL(eol)
+    resetModelText(model, content)
     return
   }
   const viewState = mode === 'undoable' ? editorInstance.saveViewState() : null
-  const edits = changedLinesEdits(model, content)
+  const eol = model.getEOL()
+  const oldLines = model.getLinesContent()
+  const hunks = changedLines(oldLines, adoptFileByteOrderMark(model, content).split(eol))
+  const edits = hunks.flatMap((hunk) => hunkEdits(oldLines, eol, hunk))
   applyModelEdits(editorInstance, model, edits, mode, withUndoStops)
   if (viewState) {
-    editorInstance.restoreViewState(viewState)
+    const follow = viewStateFollower(oldLines, hunks)
+    editorInstance.restoreViewState(follow(viewState))
+    updateEditorViewStatesOfModel(model.uri.toString(), follow)
   }
 }
 
@@ -250,20 +310,30 @@ export function syncContentOnMount(
   editorInstance: editor.IStandaloneCodeEditor,
   content: string,
   mode: MonacoMountSyncMode = 'undoable',
-  currentContentSnapshot?: string
+  currentContentSnapshot?: string,
+  { diskText = false }: MonacoContentSyncOptions = {}
 ): boolean {
   const model = editorInstance.getModel()
   if (!model) {
     return false
   }
-  const modelContent = currentContentSnapshot ?? model.getValue()
-  adoptIncomingLineEnding(model, content)
-  const normalizedContent = normalizeToModelEol(content, model, modelContent)
+  const [modelContent, normalizedContent] = modelAndIncomingText(
+    model,
+    content,
+    currentContentSnapshot ?? getModelText(model),
+    diskText
+  )
   if (modelContent === normalizedContent) {
     return false
   }
-  // Avoid an undo stop on mount that would let Undo restore pre-remount text.
+  const restoreAppendSelections =
+    mode === 'undoable' && extendsModelText(modelContent, normalizedContent)
+      ? captureAppendSelections(editorInstance, model)
+      : undefined
+  // Avoid an undo stop on mount that would let Undo restore pre-remount text; a disk ending switch
+  // is still its own step.
   replaceModelContent(editorInstance, model, modelContent, normalizedContent, mode, false)
+  restoreAppendSelections?.()
   return true
 }
 
@@ -271,25 +341,34 @@ export function syncContentOnMount(
 export function syncContentUpdate(
   editorInstance: editor.IStandaloneCodeEditor,
   content: string,
-  mode: MonacoContentSyncMode = 'undoable'
+  mode: MonacoContentSyncMode = 'undoable',
+  { diskText = false }: MonacoContentSyncOptions = {}
 ): void {
   const model = editorInstance.getModel()
   if (!model) {
     return
   }
-  const currentContent = model.getValue()
-  adoptIncomingLineEnding(model, content)
-  const normalizedContent = normalizeToModelEol(content, model, currentContent)
+  const [currentContent, normalizedContent] = modelAndIncomingText(
+    model,
+    content,
+    getModelText(model),
+    diskText
+  )
   if (currentContent.length === normalizedContent.length) {
     replaceModelContent(editorInstance, model, currentContent, normalizedContent, mode, true)
     return
   }
-  if (
-    normalizedContent.length > currentContent.length &&
-    normalizedContent.startsWith(currentContent)
-  ) {
+  if (extendsModelText(currentContent, normalizedContent)) {
     // Append in place to preserve viewport, selection, find and tokenization state above the new text.
     const fullRange = model.getFullModelRange()
+    const appended = normalizedContent.slice(currentContent.length)
+    // Monaco moves a caret at the very end behind the appended text, also onto another line.
+    const viewState =
+      mode === 'undoable' && appended.startsWith(model.getEOL())
+        ? editorInstance.saveViewState()
+        : null
+    const restoreAppendSelections =
+      mode === 'undoable' ? captureAppendSelections(editorInstance, model) : undefined
     applyModelEdits(
       editorInstance,
       model,
@@ -301,12 +380,16 @@ export function syncContentUpdate(
             fullRange.endLineNumber,
             fullRange.endColumn
           ),
-          text: normalizedContent.slice(currentContent.length)
+          text: appended
         }
       ],
       mode,
       true
     )
+    if (viewState) {
+      editorInstance.restoreViewState(viewState)
+    }
+    restoreAppendSelections?.()
     return
   }
   replaceModelContent(editorInstance, model, currentContent, normalizedContent, mode, true)

@@ -3,9 +3,10 @@ import {
   unavailableSessionSearchStatus
 } from '../../../../../shared/ai-vault/search/ai-vault-search-client'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type {
-  AiVaultPrepareSessionResumeRequest,
-  AiVaultPrepareSessionResumeResult
+import {
+  AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
+  runtimeAiVaultResumeParams,
+  type AiVaultPrepareSessionResumeRequest
 } from '../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { AiVaultDeleteSessionArgs } from '../../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import {
@@ -13,10 +14,7 @@ import {
   readAiVaultSessionHandoffResult,
   type AiVaultSessionHandoffArgs
 } from '../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
-import type {
-  AiVaultSessionTitlesArgs,
-  AiVaultSessionTitlesResult
-} from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+import type { AiVaultSessionTitlesArgs } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type {
   AiVaultListArgs,
   AiVaultListResult
@@ -72,8 +70,9 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
       }
       const hostPairingRevision = environment.pairingRevision ?? environment.createdAt
       // Why: no local filesystem in the browser, so every history scan runs on and is stamped as the paired runtime host.
-      return callRuntimeResult<AiVaultListResult>('aiVault.listSessions', {
+      return callRuntimeResult('aiVault.listSessions', {
         includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions,
+        includeArchived: args?.includeArchived,
         limit: args?.limit,
         unlimited: args?.unlimited,
         force: args?.force,
@@ -102,14 +101,30 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
       ) {
         return Promise.resolve({ titles: [] })
       }
-      return callRuntimeResult<AiVaultSessionTitlesResult>('aiVault.resolveSessionTitles', {
+      return callRuntimeResult('aiVault.resolveSessionTitles', {
         requests: args.requests
       }).catch(() => ({ titles: [] }))
     },
     // No RPC cancel verb; refreshId drops late results, but the unused scan runs until its timeout.
     cancelListSessions: () => Promise.resolve(),
-    prepareSessionResume: (args: AiVaultPrepareSessionResumeRequest) =>
-      callRuntimeResult<AiVaultPrepareSessionResumeResult>('aiVault.prepareSessionResume', args),
+    prepareSessionResume: async (args: AiVaultPrepareSessionResumeRequest) => {
+      const copying = 'copyCommandOnly' in args
+      let beforeSend: (() => void) | undefined
+      if (copying) {
+        if (!addressesOwnRuntime(args.executionHostId) || args.hostPairingRevision === undefined) {
+          return { useRealCodexHome: false }
+        }
+        const id = requireActiveEnvironment().id
+        beforeSend = () => assertEnvironmentPairing(id, args.hostPairingRevision)
+      }
+      return callRuntimeResult(
+        'aiVault.prepareSessionResume',
+        runtimeAiVaultResumeParams(args),
+        copying ? AI_VAULT_COPY_COMMAND_TIMEOUT_MS : undefined,
+        undefined,
+        beforeSend
+      )
+    },
     // A browser reaches only its own paired runtime; an older one leaves the preview hand-off.
     prepareSessionHandoff: async (args: AiVaultSessionHandoffArgs) => {
       if (!addressesOwnRuntime(args.executionHostId)) {
@@ -143,7 +158,8 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
     onWindowFocused: () => noopUnsubscribe,
     // Why: the runtime RPC has no progress stream, so the panel keeps its plain spinner here.
     getScanProgress: () => Promise.resolve(null),
-    onScanProgress: () => noopUnsubscribe
+    onScanProgress: () => noopUnsubscribe,
+    onScanPartialSessions: () => noopUnsubscribe
   }
 }
 
@@ -156,7 +172,7 @@ function addressesOwnRuntime(executionHostScope: ExecutionHostScope | undefined)
   )
 }
 
-export function webAiVaultUnavailableResult(executionHostId: ExecutionHostId): AiVaultListResult {
+function webAiVaultUnavailableResult(executionHostId: ExecutionHostId): AiVaultListResult {
   return {
     sessions: [],
     issues: [

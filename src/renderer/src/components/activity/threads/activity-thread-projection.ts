@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { subscribeTranslationResourceVersion } from '@/i18n/translation-resource-version'
@@ -14,14 +14,21 @@ import {
   resetActivityEventBuildCache
 } from '../events/activity-event-build-cache'
 import { standaloneActivityWorktreeScope } from '../events/activity-standalone-worktree'
-import { buildAgentPaneThreads, createAgentPaneThreadReuseCache } from './activity-thread-builder'
+import { activityPaneRefresh } from '../events/activity-event-incremental-pass'
+import {
+  buildAgentPaneThreads,
+  createAgentPaneThreadReuseCache,
+  refreshAgentPaneThreads
+} from './activity-thread-builder'
 import type { AgentPaneThread } from './activity-thread-types'
 import { publishActivityThreadChanges } from './activity-thread-change-feed'
 import {
   releaseInboxOverflowThreads,
   withInboxOverflowThreads
 } from './activity-inbox-overflow-threads'
+import { activityCatalogConnections } from '../events/activity-orphaned-chat'
 import {
+  subscribeActivityProjectionStore,
   activityEventsArgsFromStoreData,
   releaseActivityTabProjection,
   sameActivityProjectionStoreInputs,
@@ -70,7 +77,12 @@ function createThreadProjection(): ThreadProjection {
 }
 
 // One owner per window: Activity, the sidebar and the phone publisher read the same build.
-const listeners: Record<ActivityThreadMode, Set<() => void>> = { all: new Set(), live: new Set() }
+type Reader = ActivityThreadMode | 'history'
+const listeners: Record<Reader, Set<() => void>> = {
+  all: new Set(),
+  live: new Set(),
+  history: new Set()
+}
 const threadProjections: Record<ActivityThreadMode, ThreadProjection> = {
   all: createThreadProjection(),
   live: createThreadProjection()
@@ -94,10 +106,13 @@ const releaseTimers: Record<ActivityThreadMode, ReturnType<typeof setTimeout> | 
 }
 
 function listenerCount(): number {
-  return listeners.all.size + listeners.live.size
+  return listeners.all.size + listeners.live.size + listeners.history.size
 }
 
 function notify(): void {
+  for (const listener of listeners.history) {
+    listener()
+  }
   for (const mode of MODES) {
     for (const listener of listeners[mode]) {
       listener()
@@ -129,11 +144,7 @@ function releaseAll(): void {
 function attach(): () => void {
   chatNames = getStructuredChatTabNames()
   const stops = [
-    useAppStore.subscribe((next, prev) => {
-      if (!sameActivityProjectionStoreInputs(prev, next)) {
-        notify()
-      }
-    }),
+    subscribeActivityProjectionStore(() => currentInputs?.storeData, notify),
     subscribeStructuredChatTabNames(() => {
       chatNames = getStructuredChatTabNames()
       notify()
@@ -192,6 +203,7 @@ function readInputs(): ActivityThreadInputs {
     previous &&
     currentState !== null &&
     (currentState === state || sameActivityProjectionStoreInputs(currentState, state)) &&
+    previous.storeData.catalogConnections === activityCatalogConnections(state) &&
     currentNames === names &&
     currentScope === scope
   ) {
@@ -259,18 +271,24 @@ function projectThreads(inputs: ActivityThreadInputs, mode: ActivityThreadMode):
     return projection.threads
   }
   const fresh = projection.build === null
-  projection.threads = buildAgentPaneThreads(
-    {
-      events:
-        mode === 'live'
-          ? build.events.filter((event) => build.liveAgentByPaneKey[event.entry.paneKey])
-          : build.events,
-      liveAgentByPaneKey: build.liveAgentByPaneKey,
-      paneEntryByPaneKey: build.paneEntryByPaneKey,
-      generatedTitlesEnabled
-    },
-    projection.cache
-  )
+  const refresh =
+    projection.build && projection.generatedTitlesEnabled === generatedTitlesEnabled
+      ? activityPaneRefresh(projection.build, build)
+      : undefined
+  projection.threads =
+    (refresh && refreshAgentPaneThreads(projection.cache, build, refresh)) ??
+    buildAgentPaneThreads(
+      {
+        events:
+          mode === 'live'
+            ? build.events.filter((event) => build.liveAgentByPaneKey[event.entry.paneKey])
+            : build.events,
+        liveAgentByPaneKey: build.liveAgentByPaneKey,
+        paneEntryByPaneKey: build.paneEntryByPaneKey,
+        generatedTitlesEnabled
+      },
+      projection.cache
+    )
   projection.build = build
   projection.generatedTitlesEnabled = generatedTitlesEnabled
   publishActivityThreadChanges(mode, projection.cache, fresh)
@@ -279,10 +297,10 @@ function projectThreads(inputs: ActivityThreadInputs, mode: ActivityThreadMode):
 
 /** useSyncExternalStore's snapshot: only selects inputs, so a burst of store writes in one task costs
  *  no builds; the build runs once when a reader renders. */
-export function getActivityThreadInputs(mode: ActivityThreadMode): ActivityThreadInputs {
+export function getActivityThreadInputs(mode: Reader): ActivityThreadInputs {
   const inputs = readInputs()
   if (listeners[mode].size === 0) {
-    scheduleRelease(mode)
+    scheduleRelease(mode === 'history' ? 'all' : mode)
   }
   return inputs
 }
@@ -309,16 +327,22 @@ export function readActivityThreadSnapshot(
 export function readActivityInboxThreadSnapshot(
   inputs: ActivityThreadInputs
 ): ActivityThreadSnapshot {
+  if (!listeners.all.size) {
+    scheduleRelease('all')
+  }
   const base = readActivityThreadSnapshot('all', inputs)
-  return withInboxOverflowThreads(base, threadProjections.all.build)
+  return withInboxOverflowThreads(
+    base,
+    threadProjections.all.build,
+    threadProjections.all.cache.previousByPaneKey
+  )
 }
 
 /** Observe the projection; the first reader attaches it, and caches go shortly after the last one leaves. */
-export function subscribeActivityThreads(
-  mode: ActivityThreadMode,
-  listener: () => void
-): () => void {
-  cancelRelease(mode)
+export function subscribeActivityThreads(mode: Reader, listener: () => void): () => void {
+  if (mode !== 'history') {
+    cancelRelease(mode)
+  }
   listeners[mode].add(listener)
   detach ??= attach()
   return () => {
@@ -330,7 +354,7 @@ export function subscribeActivityThreads(
     }
     if (listeners[mode].size === 0) {
       // The grace keeps the shared events build warm while the sidebar switches between list and badge.
-      scheduleRelease(mode)
+      scheduleRelease(mode === 'history' ? 'all' : mode)
     }
   }
 }

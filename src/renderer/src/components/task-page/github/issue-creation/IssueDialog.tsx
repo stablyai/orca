@@ -1,5 +1,6 @@
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
-import { useRef, useState } from 'react'
+import type { TaskPageGroups } from '../../task-page-groups'
+import { appStoreActions } from '@/store/actions'
+import { useId, useRef, useState } from 'react'
 import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-runtime-context'
 import {
   Dialog,
@@ -12,7 +13,7 @@ import {
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
 import { sameGitHubOwnerRepo } from '@/components/github/IssueSourceIndicator'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import IssueSourceSelector, { effectiveIssueSource } from '@/components/github/IssueSourceSelector'
 import {
@@ -30,16 +31,20 @@ import { GitHubIssueLabelSelector, GitHubIssueAssigneeSelector } from './IssueSe
 import { Button } from '@/components/ui/button'
 import { LoaderCircle } from 'lucide-react'
 export function TaskPageGitHubIssueDialog({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    'taskPage' | 'repoScope' | 'githubSources' | 'newGitHubIssue' | 'githubIssueActions'
+  >
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const projectSelectId = useId()
+  const titleInputId = useId()
+  const { submitShortcutLabel } = groups.taskPage
+  const { selectedRepos } = groups.repoScope
+  const { githubSourceDisplayState } = groups.githubSources
   const {
-    setIssueSourcePreference,
-    submitShortcutLabel,
-    selectedRepos,
-    githubSourceDisplayState,
     newIssueOpen,
     setNewIssueOpen,
     newIssueTitle,
@@ -57,9 +62,10 @@ export function TaskPageGitHubIssueDialog({
     newIssueRuntimeTarget,
     newIssueSourceContext,
     newIssueRepoLabels,
-    newIssueRepoAssignees,
-    handleCreateNewIssue
-  } = model
+    newIssueRepoAssignees
+  } = groups.newGitHubIssue
+  const { handleCreateNewIssue } = groups.githubIssueActions
+  const { setIssueSourcePreference } = appStoreActions
   const [uploading, setUploading] = useState(false)
   const uploadPending = useRef(false)
   const submit = () => {
@@ -77,6 +83,7 @@ export function TaskPageGitHubIssueDialog({
       }}
     >
       <DialogContent
+        scrollable
         className="sm:max-w-2xl"
         onKeyDown={(event) => {
           if (isScreenSubmitShortcut(event)) {
@@ -157,7 +164,10 @@ export function TaskPageGitHubIssueDialog({
         <div className="flex flex-col gap-3">
           {selectedRepos.length > 1 ? (
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-medium text-muted-foreground">
+              <label
+                htmlFor={projectSelectId}
+                className="text-[11px] font-medium text-muted-foreground"
+              >
                 {t('auto.components.TaskPage.00022ec0ba', 'Project')}
               </label>
               <Select
@@ -171,7 +181,7 @@ export function TaskPageGitHubIssueDialog({
                 }}
                 disabled={newIssueSubmitting}
               >
-                <SelectTrigger>
+                <SelectTrigger id={projectSelectId}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -185,16 +195,19 @@ export function TaskPageGitHubIssueDialog({
             </div>
           ) : null}
           <div className="flex flex-col gap-1">
-            <label className="text-[11px] font-medium text-muted-foreground">
+            <label htmlFor={titleInputId} className="text-[11px] font-medium text-muted-foreground">
               {t('auto.components.TaskPage.16cba35bee', 'Title')}
             </label>
             <Input
+              id={titleInputId}
               autoFocus
               value={newIssueTitle}
               onChange={(e) => setNewIssueTitle(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                   e.preventDefault()
+                  // The dialog submits on Ctrl/Cmd+Enter, which this Enter can be.
+                  e.stopPropagation()
                   submit()
                 }
               }}
@@ -235,6 +248,7 @@ export function TaskPageGitHubIssueDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <GitHubIssueLabelSelector
               labels={newIssueRepoLabels.data}
+              labelColors={newIssueRepoLabels.labelColors}
               selectedLabels={newIssueLabels}
               loading={newIssueRepoLabels.loading}
               error={newIssueRepoLabels.error}

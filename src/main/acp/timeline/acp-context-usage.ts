@@ -1,21 +1,28 @@
+import { AcpHiddenContextReport } from '../turns/acp-hidden-context-report'
 import {
   sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage,
   type AgentSessionContextUsed
-} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+} from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 
-import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpDialect, AcpDialectNotification } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate, UsageUpdate } from '../generated/acp-protocol.generated'
 
 export class AcpContextTimeline {
+  readonly hidden = new AcpHiddenContextReport()
   loading = false
   private window?: { tokens: number; capturedAt: number }
   private replayed?: { usage: AgentSessionContextUsage; join: ProviderTimelineJoin }
   private lastEmitted?: { turn: string | undefined; usage: AgentSessionContextUsage }
+  private responded = false
+  private reportsUsed = false
+  private handoffPending = false
+
+  constructor(private readonly workingWindow?: (reported: number) => number) {}
 
   beginLoad(hasPrompt = false): void {
     if (hasPrompt || this.loading) {
@@ -40,6 +47,10 @@ export class AcpContextTimeline {
     this.lastEmitted = undefined
   }
 
+  awaitHandoffUsage(): void {
+    this.handoffPending = !this.lastEmitted?.usage.used
+  }
+
   models(
     models: unknown,
     at: number,
@@ -50,6 +61,51 @@ export class AcpContextTimeline {
     return tokens === undefined ? [] : this.update({ window: { tokens, capturedAt: at } }, join)
   }
 
+  /** The count some agents report with a prompt's result; it lands on the thread. */
+  promptResult(
+    meta: unknown,
+    at: number,
+    dialect: AcpDialect,
+    thread: string
+  ): ProviderTimelineEvent[] {
+    const usage = dialect.promptUsage?.(meta, at)
+    this.reportsUsed ||= usage?.used !== undefined
+    // A handoff carries text, not the previous agent's occupancy. Write on the new turn only.
+    if (this.handoffPending && !usage?.used) {
+      return this.update({ ...usage, used: { kind: 'unknown', capturedAt: at } }, { thread })
+    }
+    return this.live(usage, dialect, { thread })
+  }
+
+  notification(
+    extension: Pick<
+      Extract<AcpDialectNotification, { disposition: 'map' }>,
+      'usage' | 'responded' | 'billedUsed'
+    >,
+    dialect: AcpDialect,
+    join: ProviderTimelineJoin,
+    compacting: boolean
+  ): ProviderTimelineEvent[] {
+    const { usage } = extension
+    this.responded ||= extension.responded === true
+    this.reportsUsed ||= usage?.used !== undefined
+    if (compacting && dialect.compactionUsageIsStale) {
+      return this.update(windowUsage(usage), join)
+    }
+    const used = usage?.used ?? (this.reportsUsed ? undefined : extension.billedUsed)
+    return this.live(used ? { ...usage, used } : usage, dialect, join)
+  }
+
+  private live(
+    usage: AgentSessionContextUsage | undefined,
+    dialect: AcpDialect,
+    join: ProviderTimelineJoin
+  ): ProviderTimelineEvent[] {
+    // Only the used count is a seed before the first response; window changes still apply.
+    const seed = dialect.usageAwaitsResponse && !this.responded
+    return this.update(seed ? windowUsage(usage) : usage, join)
+  }
+
   update(
     usage: AgentSessionContextUsage | undefined,
     join: ProviderTimelineJoin
@@ -57,11 +113,18 @@ export class AcpContextTimeline {
     if (!usage) {
       return []
     }
+    if (usage.used) {
+      this.handoffPending = false
+    }
     const validWindow = usage.window && usage.window.tokens > 0 ? usage.window : undefined
     this.window = validWindow ?? this.window
+    const window = this.window && {
+      ...this.window,
+      tokens: this.workingWindow?.(this.window.tokens) ?? this.window.tokens
+    }
     const merged: AgentSessionContextUsage = {
       ...(usage.used ? { used: usage.used } : {}),
-      ...(this.window ? { window: this.window } : {})
+      ...(window ? { window } : {})
     }
     if (!merged.used && !merged.window) {
       return []
@@ -136,4 +199,10 @@ export function acpUsedEstimate(tokens: number, at: number): AgentSessionContext
       outputTokens: 0
     }
   }
+}
+
+function windowUsage(
+  usage: AgentSessionContextUsage | undefined
+): AgentSessionContextUsage | undefined {
+  return usage?.window ? { window: usage.window } : undefined
 }

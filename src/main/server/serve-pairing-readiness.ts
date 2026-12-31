@@ -1,5 +1,7 @@
+import { LINUX_CLI_COMMAND_NAME } from '../cli/packaged-assets/bundled-cli-launcher-path'
 import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import { resolveAdvertisedPairingEndpoint } from '../runtime/rpc/server/pairing/network/pairing-endpoint'
+import { getDefaultPairingAddress } from '../runtime/rpc/server/pairing/network/pairing-network-interfaces'
 import { assertServeProjectRoot, renderServePairingQr } from './serve-pairing-output'
 import type { ServeReadiness, ServeReadinessOutput } from './serve-readiness'
 
@@ -13,17 +15,25 @@ export async function buildServePairingReadiness(
   rpc: Pick<OrcaRuntimeRpcServer, 'getWebSocketEndpoint' | 'createPairingOffer'>
 ): Promise<Pick<ServeReadiness, 'boundEndpoint' | 'advertisedEndpoint' | 'pairing'>> {
   const boundEndpoint = rpc.getWebSocketEndpoint()
+  // A phone can't dial the loopback a wildcard bind advertises; pick the address `orca pair --mobile` would.
+  const pairingAddress =
+    options.pairingAddress ||
+    (options.mobilePairing && boundEndpoint
+      ? // Interface discovery can throw (ERR_SYSTEM_ERROR); readiness must still publish.
+        await getDefaultPairingAddress(new URL(boundEndpoint).hostname).catch(() => null)
+      : null)
   const advertised = boundEndpoint
-    ? resolveAdvertisedPairingEndpoint(boundEndpoint, options.pairingAddress)
+    ? resolveAdvertisedPairingEndpoint(boundEndpoint, pairingAddress)
     : null
+  const cliName = process.platform === 'linux' ? LINUX_CLI_COMMAND_NAME : 'orca'
   const offer = options.noPairing
     ? ({
         available: false,
         reason: 'disabled_by_operator',
-        guidance: 'Restart without --no-pairing to create a client pairing offer.'
+        guidance: `To pair later without restarting, run \`${cliName} pair\`.`
       } as const)
     : rpc.createPairingOffer({
-        address: options.pairingAddress,
+        address: pairingAddress,
         name: `${options.mobilePairing ? 'Mobile' : 'CLI'} ${new Date().toLocaleDateString()}`,
         scope: options.mobilePairing ? 'mobile' : 'runtime',
         grants: options.grantDesktopControl ? ['desktop-control'] : []

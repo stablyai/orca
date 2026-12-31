@@ -2,7 +2,7 @@ import { endProviderRelayPooledRunPart } from '../../../provider-relay/provider-
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import { PooledRelayKeep } from '../../../provider-relay/provider-relay-pooled-keep'
 import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
 import type { CodexSharedLeaseRelay } from './codex-shared-lease-host'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
@@ -39,7 +39,7 @@ const FORGETTABLE_ON_HAND_BACK = [
 ]
 
 /** What the keep side reads of its server. */
-export type CodexKeptServer = {
+type CodexKeptServer = {
   readonly leases: Set<CodexSharedServerLease>
   readonly router: CodexSharedServerRouter
   readonly physicalConnection: CodexAppServerConnection | null
@@ -72,6 +72,10 @@ export class CodexSharedServerKeep
     super()
   }
 
+  get relayId(): string | undefined {
+    return this.server.physicalConnection?.relay?.relayId
+  }
+
   /** Null until the server exits; true when that exit was no observation of it (its relay lost,
    *  or it handed to its daemon). */
   private exitUnproven: boolean | null = null
@@ -84,14 +88,33 @@ export class CodexSharedServerKeep
       this.server.physicalConnection?.relay?.handedOff?.() === true
   }
 
+  /** The server exited without that exit being observed: nothing it ran is proven over. */
+  get exitUnobserved(): boolean {
+    return this.exitUnproven === true
+  }
+
   /** The chat's close proved its part (lease `workload`) ended: saved too, so a restart with
    *  sharing off opens it on its own server. An unobserved exit of the server proves no part's end. */
+  recordPartial?: (
+    sessionId: string,
+    workload: string,
+    roots: readonly string[],
+    authorized: boolean
+  ) => void
+  recordEnd?: (sessionId: string, workload: string) => boolean | 'stale'
+
   partEnded(sessionId: string, workload: string): void {
     if (this.exitUnproven === true) {
       return
     }
+    const recorded = this.recordEnd?.(sessionId, workload)
+    if (recorded === 'stale') {
+      return
+    }
     this.endedChats.add(sessionId)
-    void endProviderRelayPooledRunPart(sessionId, workload)
+    if (!recorded) {
+      void endProviderRelayPooledRunPart(sessionId, workload)
+    }
   }
 
   limited(

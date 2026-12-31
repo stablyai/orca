@@ -43,7 +43,7 @@ export function SectionCollapseAllButton({
           {...(announcing ? { [SIDEBAR_HEADER_FOLD_PIN_ATTRIBUTE]: '' } : {})}
           className={cn(
             // Why: the slot keeps its width at rest so revealing it on hover never shifts the title.
-            'flex w-6 shrink-0 text-muted-foreground/80 transition-opacity',
+            'flex w-6 shrink-0 text-muted-foreground/80 transition-opacity duration-200 ease-out motion-reduce:transition-none can-hover:group-hover/sidebar-header:duration-300',
             SIDEBAR_HEADER_FOLD_REVEAL_CLASS
           )}
         >

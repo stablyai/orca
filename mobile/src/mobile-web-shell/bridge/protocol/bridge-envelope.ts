@@ -1,19 +1,24 @@
 import * as z from 'zod'
+import { salvagedOptional } from '#shared/validation/zod-salvage'
+import { BridgeInitHostSchema } from './bridge-init-host'
 import { BRIDGE_APP_INACTIVE_FRAME } from '../page-lifecycle/bridge-app-inactive'
 import { BRIDGE_APP_RESUMED_FRAME } from '../page-lifecycle/bridge-app-resumed'
 import { BRIDGE_CONNECTOR_RETURN_FRAME_FIELDS } from '../page-lifecycle/bridge-connector-return'
-import { salvagedOptional } from '../../../../../src/shared/validation/zod-salvage'
-import { SUPPORTED_UI_LOCALES } from '../../../../../src/shared/i18n/ui-locale'
-import { NODE_PLATFORM_NAMES } from '../../../transport/connection/mobile-runtime-host-platform'
+import { SUPPORTED_UI_LOCALES } from '#shared/i18n/ui-locale'
 import { RpcEnvelopeFieldsSchema } from '../../../transport/rpc/rpc-envelope-fields'
-import { isRpcResponse } from '../../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
+import { isRpcResponse } from '#shared/remote-runtime/rpc/rpc-response-shape'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { BridgeConnectionSnapshotSchema } from './bridge-connection-snapshot'
+import { BridgeAppFactsSchema } from '../app-page/bridge-app-page'
 import { BridgeErrorCaptureSchema } from './bridge-error-capture'
 import { BridgeInitRouteSchema } from './bridge-init-route'
 import { BridgePageRouteGrantsSchema } from './bridge-page-route-grants'
 import { BridgeSafeAreaInsetsSchema } from '../page-geometry/bridge-safe-area-insets'
-import { BridgeKeyboardInsetSchema } from '../page-geometry/bridge-keyboard-inset'
+import {
+  BridgeKeyboardInsetSchema,
+  BridgeKeyboardMotionMsSchema,
+  BridgeKeyboardMoveSchema
+} from '../page-geometry/bridge-keyboard-inset'
 import { BridgePageGeometrySchema } from '../page-geometry/bridge-page-geometry'
 import { BridgeFoldDivisionSchema } from '../page-geometry/bridge-fold-division'
 import { BridgeNotifySchema } from './bridge-notify-envelope'
@@ -23,6 +28,7 @@ import {
   BridgeTerminalKeyIdSchema,
   BridgeTerminalKeyRailSchema
 } from '../native-capabilities/bridge-terminal-key'
+import { BRIDGE_BACK_SWIPE_FRAME_FIELDS } from '../native-capabilities/bridge-back-swipe'
 import { BRIDGE_ID_PATTERN, idSchema, methodSchema, versionSchema } from './bridge-frame-fields'
 import { tryReadBinaryEventMessage } from './bridge-binary-event-reader'
 
@@ -36,15 +42,16 @@ import {
   BRIDGE_MAX_PAGE_ROUTES,
   BRIDGE_MAX_REPLY_PARTS,
   BRIDGE_MAX_ROUTE_PATHNAME_CHARS,
-  BRIDGE_MAX_HOST_FIELD_CHARS,
   parseBridgeMessage,
   type BridgeDirection,
   type BridgeRead
 } from './bridge-caps'
 
-export const BRIDGE_BINARY_FORMATS = ['jpeg', 'png'] as const
+export type { BridgeInitHost } from './bridge-init-host'
 
-export const BridgeGrantsSchema = z.object({
+const BRIDGE_BINARY_FORMATS = ['jpeg', 'png'] as const
+
+const BridgeGrantsSchema = z.object({
   rpc: z.object({
     maxPendingRequests: z.number().int().positive(),
     maxSubscriptions: z.number().int().positive()
@@ -54,54 +61,31 @@ export const BridgeGrantsSchema = z.object({
 
 export type BridgeGrants = z.infer<typeof BridgeGrantsSchema>
 
-// Forward only nonsecret host profile fields: web SecureStore is empty, but the bridge already owns credentials/RPC and the page needs host labels to render.
-export const BridgeInitHostSchema = z.object({
-  id: z.string().min(1).max(BRIDGE_MAX_HOST_FIELD_CHARS),
-  name: z.string().min(1).max(BRIDGE_MAX_HOST_FIELD_CHARS),
-  // Optional name metadata distinguishes phone overrides from desktop names; salvage unknown platform values so newer shells cannot invalidate the whole init.
-  // The outer optional keeps the key optional, rather than requiring a T|undefined property.
-  personalName: salvagedOptional(
-    'personalName',
-    z.string().min(1).max(BRIDGE_MAX_HOST_FIELD_CHARS)
-  ).optional(),
-  lastKnownMachineName: salvagedOptional(
-    'lastKnownMachineName',
-    z.string().min(1).max(BRIDGE_MAX_HOST_FIELD_CHARS)
-  ).optional(),
-  lastKnownHostPlatform: salvagedOptional(
-    'lastKnownHostPlatform',
-    z.enum(NODE_PLATFORM_NAMES)
-  ).optional(),
-  endpoint: z.string().min(1).max(BRIDGE_MAX_HOST_FIELD_CHARS),
-  lastConnected: z.number().finite()
-})
-
-export type BridgeInitHost = z.infer<typeof BridgeInitHostSchema>
-
 // The app's resolved light/dark scheme, so the page paints the same palette as the native chrome around it.
-export const BridgeColorSchemeSchema = z.enum(['light', 'dark'])
+const BridgeColorSchemeSchema = z.enum(['light', 'dark'])
 
 export type BridgeColorScheme = z.infer<typeof BridgeColorSchemeSchema>
 
 // The app's resolved UI language, so page chrome matches the native chrome and the in-app override.
-export const BridgeUiLocaleSchema = z.enum(SUPPORTED_UI_LOCALES)
+const BridgeUiLocaleSchema = z.enum(SUPPORTED_UI_LOCALES)
 
 export type BridgeUiLocale = z.infer<typeof BridgeUiLocaleSchema>
 
-export const BridgeInitStorageSchema = z
+const BridgeInitStorageSchema = z
   .record(
     z.string().min(1).max(PAGE_STORAGE_MAX_KEY_CHARS).refine(isPageStorageKey),
     z.string().max(PAGE_STORAGE_MAX_VALUE_CHARS)
   )
   .refine((entries) => Object.keys(entries).length <= PAGE_STORAGE_MAX_ENTRIES)
 
-export const BridgeSendRequestOptionsSchema = z.object({
+const BridgeSendRequestOptionsSchema = z.object({
   timeoutMs: z.number().int().positive().optional(),
+  responseTimeoutMs: z.number().int().positive().optional(),
   budgetSpansConnect: z.boolean().optional(),
   failWhenDisconnected: z.boolean().optional()
 })
 
-// Reuse native isRpcResponse and preserve failures as data, including _meta/error.data and new fields; a narrower bridge reader would reject replies native clients and golden recorders accept.
+// Reuse native isRpcResponse and preserve failures as data, including _meta/error.data and new fields; a narrower bridge reader would reject replies native clients accept.
 export const BridgeReplyPayloadSchema = z.custom<RpcResponse>(isRpcResponse)
 
 // Keep screencast metadata loose for newer host fields; z.number accepts the same finite-number values as the host type.
@@ -146,6 +130,7 @@ const BridgeClientMessageSchema = z.discriminatedUnion('type', [
     botItemLinks: z.literal(true).optional().catch(undefined),
     // Pages that scope /h/[hostId]/group/[groupId] by executionHost say so; older pages would run on the paired desktop.
     relayedGroupRooms: z.literal(true).optional().catch(undefined),
+    workspacePeerRoutes: z.literal(true).optional().catch(undefined),
     // Pages that read `connectorReturn` frames say so; older pages never receive one.
     connectorReturnFrames: z.literal(true).optional().catch(undefined)
   }),
@@ -234,7 +219,12 @@ const BridgeHostMessageSchema = z.union([
   // Back names no destination; only the native stack knows what screen lies beneath.
   z.object({ v: versionSchema, type: z.literal(BRIDGE_BACK_FRAME) }),
   // Native booted this page ahead of its screen and keeps its ready for the screen that adopts it.
-  z.object({ v: versionSchema, type: z.literal('parked') }),
+  // `pathname` is the screen it waits for, when only one can open it.
+  z.object({
+    v: versionSchema,
+    type: z.literal('parked'),
+    pathname: z.string().optional().catch(undefined)
+  }),
   // The app is leaving the foreground: save what a hide would save (bridge-app-inactive.ts).
   z.object({ v: versionSchema, type: z.literal(BRIDGE_APP_INACTIVE_FRAME) }),
   // The app came back from the background: answer whether a reload now is safe (bridge-app-resumed.ts).
@@ -247,6 +237,8 @@ const BridgeHostMessageSchema = z.union([
   }),
   // One "Open Orca" connector return link forwarded from the native app to the claiming document.
   z.object({ v: versionSchema, ...BRIDGE_CONNECTOR_RETURN_FRAME_FIELDS }),
+  // A step of the left-edge swipe. Sent only to a page granted it, which follows it and goes Back itself.
+  z.object({ v: versionSchema, ...BRIDGE_BACK_SWIPE_FRAME_FIELDS }),
   // One press on the shell's key rail. Sent only to a page granted the rail, which knows the frame.
   z.object({
     v: versionSchema,
@@ -276,8 +268,12 @@ const BridgeHostMessageSchema = z.union([
     route: BridgeInitRouteSchema.optional(),
     safeAreaInsets: BridgeSafeAreaInsetsSchema.optional(),
     keyboardInset: BridgeKeyboardInsetSchema.optional(),
+    keyboardMotionMs: salvagedOptional('keyboardMotionMs', BridgeKeyboardMotionMsSchema).optional(),
+    keyboardMove: salvagedOptional('keyboardMove', BridgeKeyboardMoveSchema).optional(),
     // Older pages strip this key; salvage an unknown future scheme so it cannot invalidate the whole init.
     colorScheme: salvagedOptional('colorScheme', BridgeColorSchemeSchema).optional(),
+    /** The phone's text size, for a page whose WebView does not zoom its own text; absent reads as 1. */
+    fontScale: salvagedOptional('fontScale', z.number().positive()).optional(),
     /** The fold splitting the page on a partially folded device; absent reads as none. Salvaged so a
      *  value this page cannot read drops the field, not `init`. */
     pageGeometry: salvagedOptional('pageGeometry', BridgePageGeometrySchema).optional(),
@@ -288,14 +284,18 @@ const BridgeHostMessageSchema = z.union([
     // Older pages strip this key; a locale this page does not ship is salvaged rather than refusing init.
     uiLocale: salvagedOptional('uiLocale', BridgeUiLocaleSchema).optional(),
     host: BridgeInitHostSchema.optional(),
+    /** Only an app page gets these; it has no `host`. */
+    app: salvagedOptional('app', BridgeAppFactsSchema).optional(),
     // The status the shell's compatibility gate already read; older shells omit it and the page asks.
     // Opaque here: the page's status gate validates it with the reader it already loads.
     hostStatus: salvagedOptional('hostStatus', z.looseObject({})).optional(),
+    hostStatusComplete: salvagedOptional('hostStatusComplete', z.boolean()).optional(),
     storage: BridgeInitStorageSchema.optional(),
+    storageWriteId: z.number().int().nonnegative().optional().catch(undefined),
     refreshTerminalShortcuts: salvagedOptional('refreshTerminalShortcuts', z.boolean()).optional(),
     /**
      * The allowlisted keys the shell holds a value for that `storage` could not carry, because the
-     * app's value is over the page's own cap (ruling 33.6).
+     * app's value is over the page's own cap.
      *
      * Advisory, not the enforcement. The shell refuses a write to one of these on its own side
      * too, because a page served from an older desktop bundle ignores this field entirely and

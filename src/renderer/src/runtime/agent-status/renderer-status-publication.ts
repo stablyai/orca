@@ -1,5 +1,5 @@
 import type { AppState } from '@/store/types'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   findRegisteredTerminalTab,
   subscribeMountedTerminalTabChanges
@@ -16,6 +16,10 @@ const publicationCursor = { seq: 0 }
 let sender: RendererStatusSender | undefined
 export function rendererStatusGraphAccepted(): void {
   sender?.graphAccepted()
+}
+
+export function rendererStatusBackendReady(): void {
+  sender?.changed(null)
 }
 
 export function startRendererStatusPublication(

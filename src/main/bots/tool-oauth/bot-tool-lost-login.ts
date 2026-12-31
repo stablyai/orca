@@ -2,20 +2,22 @@
 // id (a deleted or older-layout file, a moved home folder) or what is stored doesn't open here (a
 // reset keychain). What its server offers decides how the owner replaces it: Orca's sign-in, or its
 // key entered again.
-import type { BotToolProblem, BotToolServer } from '../../../shared/bot-tools'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
+import type { BotToolProblem, BotToolServer } from '#shared/bot-tools'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   botToolCredentialsTransaction,
   type BotToolCredentialsReader
-} from '../bot-tool-credentials'
-import { commitBotToolOAuthAsync } from '../bot-tool-credentials-async'
-import { announceBotToolSignInChanged } from '../bot-tool-sign-in-changed'
+} from '../tools/bot-tool-credentials'
+import { commitBotToolOAuthAsync } from '../tools/bot-tool-credentials-async'
+import { botToolUrlOf } from '../tools/bot-tools-path'
+import { announceBotToolSignInChanged } from '../tools/bot-tool-sign-in-changed'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
-import { BotToolSignInError, discoveryOptions, now } from './bot-tool-oauth'
+import { BotToolSignInError, discoveryOptions, now, requireSignInKeyring } from './bot-tool-oauth'
+import { isSecureOAuthEndpoint } from './secure-oauth-fetch'
 
-export type BotToolLostLogin = 'missing' | 'unreadable'
+type BotToolLostLogin = 'missing' | 'unreadable'
 
 /** How a lost login is replaced: Orca's sign-in, or the key again; null while the server can't say. */
 export type BotToolLostLoginFix = 'sign-in' | 'key' | null
@@ -74,6 +76,14 @@ async function probeLostBotToolLoginFix(url: string): Promise<BotToolLostLoginFi
   }
 }
 
+function isInsecureOAuthUrl(url: string): boolean {
+  try {
+    return !isSecureOAuthEndpoint(new URL(url))
+  } catch {
+    return false
+  }
+}
+
 function cachedFix(url: string): CachedFix {
   const kept = fixes.get(url)
   if (kept && now() - kept.at < kept.ttl) {
@@ -96,15 +106,21 @@ function cachedFix(url: string): CachedFix {
       entry.ttl = FAILURE_TTL_MS
     }
     if (answer !== shown) {
-      for (const folder of entry.listed) {
-        announceBotToolSignInChanged(folder)
+      // Folders still showing this lost login re-register on the re-read this triggers.
+      const folders = [...entry.listed]
+      entry.listed.clear()
+      for (const folder of folders) {
+        announceBotToolSignInChanged(folder, { displayOnly: true })
       }
     }
   })
   return entry
 }
 
-export function lostBotToolLoginFix(url: string): Promise<BotToolLostLoginFix> {
+function lostBotToolLoginFix(url: string): Promise<BotToolLostLoginFix> {
+  if (isInsecureOAuthUrl(url)) {
+    return Promise.resolve('key')
+  }
   return cachedFix(url).fix
 }
 
@@ -144,6 +160,9 @@ export function knownLostBotToolLogins(
 ): Map<string, BotToolLostLoginFix> {
   return new Map(
     lostLogins(reader, servers).map(([id, url]) => {
+      if (isInsecureOAuthUrl(url)) {
+        return [id, 'key' as const]
+      }
       const entry = cachedFix(url)
       entry.listed.add(folder)
       return [id, entry.answer !== undefined ? entry.answer : entry.shown]
@@ -183,21 +202,28 @@ export async function adoptLostBotToolSignIn(
   lost: BotToolLostLogin,
   signal?: AbortSignal
 ): Promise<boolean> {
+  requireSignInKeyring()
   const need = await discoverBotToolAuth(url, {
     ...discoveryOptions(signal),
     clientRefusalIsUnsupported: true
   })
   if (need.kind !== 'oauth') {
-    throw new BotToolSignInError(need.kind === 'unavailable' ? 'unavailable' : 'unsupported')
+    throw need.kind === 'unavailable'
+      ? new BotToolSignInError('unavailable', need.privateOrigin)
+      : new BotToolSignInError('unsupported')
   }
-  const adopted = await botToolCredentialsTransaction(folder, () =>
-    commitBotToolOAuthAsync(
+  const adopted = await botToolCredentialsTransaction(folder, async () => {
+    // Re-check inside the transaction: a concurrent remove or edit must not be resurrected.
+    if ((await botToolUrlOf(folder, credentialId)) !== url) {
+      return undefined
+    }
+    return commitBotToolOAuthAsync(
       folder,
       credentialId,
       (current) => (current ? undefined : { url, grant: 0, record: { resource: url } }),
       { replaceUnreadable: lost === 'unreadable' }
     )
-  )
+  })
   return Boolean(adopted)
 }
 
@@ -205,9 +231,4 @@ export async function adoptLostBotToolSignIn(
 export function _resetLostBotToolLoginsForTests(): void {
   fixes.clear()
   probeDeadlineMs = PROBE_DEADLINE_MS
-}
-
-/** Test-only: a shorter probe deadline, so a test can wait it out. */
-export function _setLostBotToolLoginProbeDeadlineForTests(ms: number): void {
-  probeDeadlineMs = ms
 }

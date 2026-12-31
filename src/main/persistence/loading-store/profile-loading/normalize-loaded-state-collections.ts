@@ -2,20 +2,23 @@ import {
   decodeSavedLocalTerminalIds,
   decodeSavedLocalAutomationRun
 } from '../../restoring-sessions/saved-local-terminal-ids'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   normalizeProjectHostSetupRows,
   normalizeProjectRows
-} from '../../../../shared/project/catalog/project-catalog-row-normalization'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { parseWorkspaceSessionSalvaging } from '../../../../shared/workspace-session/workspace-session-salvage'
-import { dedupeWorkspaceSessionBrowserWorkspaces } from '../../../../shared/workspace-session/workspace-session-browser-dedupe'
+} from '#shared/project/catalog/project-catalog-row-normalization'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { parseWorkspaceSessionSalvaging } from '#shared/workspace-session/workspace-session-salvage'
+import { dedupeWorkspaceSessionBrowserWorkspaces } from '#shared/workspace-session/workspace-session-browser-dedupe'
 import {
   backfillAutomationRunNumbers,
   pruneAutomationRuns
-} from '../../../../shared/automations/history/automation-run-retention'
-import { markLoadedAutomationRunsUnchanged } from '../automation-state/automation-runs-change-tracker'
-import { repairAnsweredTogetherRun } from '../../../../shared/automations/history/automation-run-answered-together'
+} from '#shared/automations/history/automation-run-retention'
+import {
+  markLoadedAutomationRunsMalformed,
+  markLoadedAutomationRunsUnchanged
+} from '../automation-state/automation-runs-change-tracker'
+import { repairAnsweredTogetherRun } from '#shared/automations/history/automation-run-answered-together'
 import { withoutTeammateWorkspaces } from '../../window-session-write'
 import {
   parseWorkspaceSessionsByHostId,
@@ -73,8 +76,14 @@ export function normalizeLoadedAutomationRuns(
   parsed: PersistedState,
   markNeedsSave: () => void
 ): PersistedState['automationRuns'] {
+  const automationsMalformed =
+    parsed.automations !== undefined && !Array.isArray(parsed.automations)
   if (!Array.isArray(parsed.automationRuns)) {
-    return []
+    const empty: PersistedState['automationRuns'] = []
+    if (parsed.automationRuns !== undefined || automationsMalformed) {
+      markLoadedAutomationRunsMalformed(empty)
+    }
+    return empty
   }
   const runs = pruneAutomationRuns(backfillAutomationRunNumbers(parsed.automationRuns))
   let changed = runs.length !== parsed.automationRuns.length
@@ -93,13 +102,17 @@ export function normalizeLoadedAutomationRuns(
     }
     return next
   })
+  const result = changed ? decoded : parsed.automationRuns
+  if (automationsMalformed) {
+    markLoadedAutomationRunsMalformed(result)
+  }
   // Persist pruning/repair even when no unrelated save follows startup.
   if (changed) {
     markNeedsSave()
-    return decoded
+  } else {
+    markLoadedAutomationRunsUnchanged(result)
   }
-  markLoadedAutomationRunsUnchanged(parsed.automationRuns)
-  return parsed.automationRuns
+  return result
 }
 
 /** Repair untrusted catalog fields and persist them before republishing to paired clients. */

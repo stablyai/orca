@@ -1,9 +1,9 @@
-import { isClipboardTextTooLargeError } from '../../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextTooLargeError } from '#shared/clipboard/clipboard-text'
 import type {
   ClipboardPasteContent,
   ReadClipboardPasteContentOptions
-} from '../../../../../shared/clipboard/clipboard-paste-content'
-import { textOnlyLabelsCopiedFiles } from '../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
+} from '#shared/clipboard/clipboard-paste-content'
+import { copiesOnlyFiles } from '@/lib/clipboard/copied-file-labels'
 import { TERMINAL_PASTE_MAX_BYTES } from '../input/paste/terminal-paste-limits'
 import type { TerminalPasteTextOptions } from '../input/paste/terminal-paste-model'
 
@@ -17,6 +17,10 @@ export type TerminalClipboardCopiedFiles = {
   hasImage: () => Promise<boolean | null>
   /** Reports its own failures, like a drop. */
   paste: (paths: string[]) => Promise<void>
+  /** A saved local image as the pane's shell reads it: a local WSL pane needs its Linux path. */
+  toPaneShellPath: (path: string) => string
+  /** Offers the path in a notice instead when the user typed during the upload. */
+  pasteUploadedImage: (path: string, paste: () => boolean | Promise<boolean>) => Promise<boolean>
 }
 
 type PasteTerminalClipboardDeps = {
@@ -88,7 +92,7 @@ export async function pasteTerminalClipboard({
     copiedFiles &&
     copiedFilePaths.length > 0 &&
     (text
-      ? textOnlyLabelsCopiedFiles(text, copiedFilePaths)
+      ? copiesOnlyFiles(text, copiedFilePaths)
       : !(content.hasImage ?? (await copiedFiles.hasImage().catch(() => false))))
   ) {
     await copiedFiles.paste(copiedFilePaths)
@@ -114,15 +118,20 @@ export async function pasteTerminalClipboard({
     if (!filePath) {
       return { status: 'skipped', reason: 'empty' }
     }
-    const result = await pasteText(filePath, {
-      // Generated image paths must bypass the Ctrl+C stale-text path.
-      forceBracketedPaste: true,
-      recoverImagePasteWebglAtlas: true
-    })
+    const isLocal = !connectionId && !runtimeEnvironmentId
+    const pastedPath = isLocal && copiedFiles ? copiedFiles.toPaneShellPath(filePath) : filePath
+    const pasteImagePath = (): boolean | Promise<boolean> =>
+      pasteText(pastedPath, {
+        // Generated image paths must bypass the Ctrl+C stale-text path.
+        forceBracketedPaste: true
+      })
+    const result = await (isLocal || !copiedFiles
+      ? pasteImagePath()
+      : copiedFiles.pasteUploadedImage(filePath, pasteImagePath))
     if (result !== true) {
       return { status: 'skipped', reason: 'image-paste-rejected' }
     }
-    if (!connectionId && !runtimeEnvironmentId) {
+    if (isLocal) {
       onLocalImagePasted?.(filePath)
     }
     return { status: 'pasted', kind: 'image-path' }

@@ -1,7 +1,8 @@
 import { win32 as pathWin32 } from 'node:path'
 import { isWindowsGitBashShellPath } from '../../../pty/shell-startup/git-bash'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
-import { toLinuxPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import { buildWslPaneCdCommand } from './wsl-pane-cd-command'
 import { msysDrivePathToWindows } from '../../../../shared/file-access/cross-platform-path'
 import {
   buildWslExecArgs,
@@ -21,8 +22,14 @@ import { WSL_GUEST_ROOT_MARKER_COMMAND } from '../../../../shared/shell/wsl/wsl-
 /** cmd.exe's own documented ceiling; callers that go through sshd budget below it. */
 export const CMD_EXE_COMMAND_LINE_MAX_CHARS = 8191
 const STARTUP_COMMAND_TEXT_MAX_CHARS = 6000
-// Includes ~400 encoded chars for the startup command mark so real commands keep the prior budget.
-const POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS = 28_400
+// CreateProcess takes 32,766 chars: the other switches need 35, leaving 731 for the exe path. cwd is already in the payload.
+const POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS = 32_000
+const POWERSHELL_STARTUP_COMMAND_ENV = 'ORCA_POWERSHELL_STARTUP_COMMAND'
+// Windows caps one variable, name included, at 32,767 chars.
+const POWERSHELL_STARTUP_COMMAND_ENV_MAX_CHARS = 32_000
+// Clears the variable before the command runs, so the agent does not inherit it.
+// Invoke-Expression resets $?, which the prompt reports as the agent's exit status, so restore it last.
+const POWERSHELL_RUN_STARTUP_COMMAND_FROM_ENV = `Invoke-Expression ((& { $env:${POWERSHELL_STARTUP_COMMAND_ENV}; $env:${POWERSHELL_STARTUP_COMMAND_ENV} = $null }) + "\`n\`$Global:__OrcaStartupOk = \`$?"); if (-not $Global:__OrcaStartupOk) { Write-Error "failure" -ea ignore }`
 const CMD_UTF8_SETUP_COMMAND = 'chcp 65001 > nul'
 export const ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV = 'ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE'
 const CMD_CODEX_LAUNCH_PREFLIGHT = `if defined ORCA_CODEX_LAUNCH_PREFLIGHT call %${ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV}%%ORCA_CODEX_LAUNCH_PREFLIGHT%%${ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV}% agent hooks prepare-codex > nul 2>&1`
@@ -47,6 +54,8 @@ export type WindowsShellLaunchArgs = {
   shellArgs: string[]
   /** Startup is already in argv; suppress a second stdin write. */
   startupCommandDeliveredInShellArgs?: boolean
+  /** Extra variables shellArgs reads; add them to this shell's spawn only. */
+  spawnEnv?: Record<string, string>
   /** Native node-pty cwd; WSL launches from Windows home and performs guest cd through argv. */
   effectiveCwd: string
   /** Requested path to validate even when WSL launches from a different native cwd. */
@@ -88,29 +97,44 @@ function getPowerShellEncodedCommand(
 ): {
   encodedCommand: string
   startupCommandDeliveredInShellArgs?: boolean
+  spawnEnv?: Record<string, string>
 } {
   const bootstrap = `${getPowerShellOsc133Bootstrap()}${getPowerShellRestoreCwdCommand(cwd)}`
-  if (!startupCommand || startupCommand.length > STARTUP_COMMAND_TEXT_MAX_CHARS) {
+  if (!startupCommand || startupCommand.length > POWERSHELL_STARTUP_COMMAND_ENV_MAX_CHARS) {
     return { encodedCommand: encodePowerShellCommand(bootstrap) }
   }
 
-  const command = `${bootstrap}\n${getPowerShellOsc133StartupCommandMark()}\n${startupCommand}`
-  const encodedCommand = encodePowerShellCommand(command)
-  // UTF-16/base64 expands payloads; leave margin under CreateProcess 32,767-character limit.
-  if (encodedCommand.length > POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS) {
+  const startupScript = `${bootstrap}\n${getPowerShellOsc133StartupCommandMark()}\n`
+  const encodedCommand = encodePowerShellCommand(`${startupScript}${startupCommand}`)
+  // UTF-16/base64 expands each payload char to 2.67 argument chars.
+  if (encodedCommand.length <= POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS) {
+    return { encodedCommand, startupCommandDeliveredInShellArgs: true }
+  }
+
+  const encodedEnvCommand = encodePowerShellCommand(
+    `${startupScript}${POWERSHELL_RUN_STARTUP_COMMAND_FROM_ENV}`
+  )
+  // An environment variable cannot hold a NUL, and the terminal host rejects unpaired surrogates in its JSON.
+  if (
+    startupCommand.includes('\0') ||
+    !startupCommand.isWellFormed() ||
+    encodedEnvCommand.length > POWERSHELL_ENCODED_COMMAND_ARG_MAX_CHARS
+  ) {
     return { encodedCommand: encodePowerShellCommand(bootstrap) }
   }
 
+  // Typing a long command crashes PSReadLine (#31540).
   return {
-    encodedCommand,
-    startupCommandDeliveredInShellArgs: true
+    encodedCommand: encodedEnvCommand,
+    startupCommandDeliveredInShellArgs: true,
+    spawnEnv: { [POWERSHELL_STARTUP_COMMAND_ENV]: startupCommand }
   }
 }
 
-function buildWslShellArgs(linuxCwd: string, distro?: string): string[] {
+function buildWslShellArgs(cwd: string | null, distro?: string): string[] {
   ensureShellReadyWrappersAt()
   const setupCommand = [
-    `cd ${quotePosixShell(linuxCwd)}`,
+    buildWslPaneCdCommand(cwd),
     'export PATH="$HOME/.local/bin:$PATH"',
     // Before any user startup file: the PTY owner binds this guest root to its live terminal.
     WSL_GUEST_ROOT_MARKER_COMMAND,
@@ -148,13 +172,14 @@ export function resolveWindowsShellLaunchArgs(
   }
 
   if (shellBasename === 'powershell.exe' || shellBasename === 'pwsh.exe') {
-    const powerShellCommand = getPowerShellEncodedCommand(nativeCwd, startupCommand)
+    const { encodedCommand, ...startupDelivery } = getPowerShellEncodedCommand(
+      nativeCwd,
+      startupCommand
+    )
     // Windows status requires OSC 133 prompt/readline hooks after profiles; encoded delivery follows powershell-osc133-bootstrap.ts MDE review.
     return {
-      shellArgs: ['-NoLogo', '-NoExit', '-EncodedCommand', powerShellCommand.encodedCommand],
-      ...(powerShellCommand.startupCommandDeliveredInShellArgs
-        ? { startupCommandDeliveredInShellArgs: true }
-        : {}),
+      shellArgs: ['-NoLogo', '-NoExit', '-EncodedCommand', encodedCommand],
+      ...startupDelivery,
       effectiveCwd: nativeCwd,
       validationCwd: nativeCwd
     }
@@ -185,9 +210,11 @@ export function resolveWindowsShellLaunchArgs(
       }
     }
     const driveMatch = nativeCwd.replace(/\\/g, '/').match(/^([A-Za-z]):\/?(.*)$/)
-    const linuxCwd = driveMatch ? toLinuxPath(nativeCwd) : '/mnt/c'
     return {
-      shellArgs: buildWslShellArgs(linuxCwd, wslContext?.distro),
+      shellArgs: buildWslShellArgs(
+        driveMatch ? `${driveMatch[1]}:\\${driveMatch[2]}` : null,
+        wslContext?.distro
+      ),
       effectiveCwd: defaultCwd,
       validationCwd: nativeCwd
     }

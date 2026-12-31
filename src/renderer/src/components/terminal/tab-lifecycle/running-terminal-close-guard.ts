@@ -1,13 +1,17 @@
 import { useAppStore } from '@/store'
+import { noteUserClosesTab } from '@/runtime/rpc/calls/focused-host-gesture-wake'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import type { TerminalTabCloseReason } from '@/store/terminals/retirement/terminal-tab-retirement'
 import type { TerminalTabCloseIntent } from './terminal-tab-close-intent'
-import type { AppState } from '@/store/types'
-import { resolveBusyPtyCloseCopyKind } from './terminal-close-copy-kind'
-import { canSleepInsteadOfClosingTab } from './terminal-close-sleep-eligibility'
+import { resolveBusyPtyCloseSubject } from './terminal-close-copy-kind'
 import { probePtyRunningWork } from './pty-running-work-probe'
+import {
+  collectLeafPtyIds,
+  collectTabPtyIds,
+  RUNNING_CLOSE_PROBE_TIMEOUT_MS
+} from './terminal-close-ptys'
 
-export type RunningTerminalCloseGuardOptions = {
+type RunningTerminalCloseGuardOptions = {
   force?: boolean
   rejectPinned?: boolean
   reason?: TerminalTabCloseIntent
@@ -16,8 +20,11 @@ export type RunningTerminalCloseGuardOptions = {
   skipRunningProcessConfirm?: boolean
 }
 
-/** Bound remote probe waits, then prompt: silence is unknown and must not authorize killing work (#10142). */
-export const RUNNING_CLOSE_PROBE_TIMEOUT_MS = 4_000
+type PendingClose = { onCloses: (() => void)[]; onCancels: (() => void)[] }
+
+// Closes still being checked, by tab or split pane. A repeated close joins the pending one, so one decision
+// answers every caller and a prompt the user already answered cannot come back.
+const pendingCloses = new Map<string, PendingClose>()
 
 /** Only interactive closes ask; lifecycle, bulk, CLI/RPC and confirmed re-entry skip this guard. */
 export function shouldConfirmRunningTerminalClose(
@@ -34,43 +41,70 @@ export function shouldConfirmRunningTerminalClose(
   return isUserReason(options?.reason) && isUserReason(options?.hostCloseReason)
 }
 
-/** Union liveness and layout PTYs because layout binds first during mount; stale handles fail open. */
-export function collectTabPtyIds(
-  state: Pick<AppState, 'ptyIdsByTabId' | 'terminalLayoutsByTabId'>,
-  terminalTabId: string
-): string[] {
-  const ptyIds = new Set<string>()
-  for (const ptyId of state.ptyIdsByTabId?.[terminalTabId] ?? []) {
-    if (ptyId) {
-      ptyIds.add(ptyId)
-    }
-  }
-  const ptyIdsByLeafId = state.terminalLayoutsByTabId?.[terminalTabId]?.ptyIdsByLeafId ?? {}
-  for (const ptyId of Object.values(ptyIdsByLeafId)) {
-    if (typeof ptyId === 'string' && ptyId) {
-      ptyIds.add(ptyId)
-    }
-  }
-  return [...ptyIds]
-}
-
 export function guardRunningTerminalClose(params: {
   terminalTabId: string
-  /** The workspace owning the tab; names it in the prompt and gates "Sleep workspace instead". */
+  /** Only this split pane closes, so only its work is asked about. */
+  leafId?: string
+  /** The user goes on elsewhere in this workspace, so the click still counts for its host. */
+  replacesTab?: boolean
+  /** The workspace owning the tab; names it in the prompt. */
   worktreeId?: string
   /** Work the user already agreed to stop is not running work to ask about. */
   consentedPtyId?: string
   onClose: () => void
   onCancel?: () => void
 }): void {
-  const { terminalTabId, worktreeId, consentedPtyId, onClose, onCancel } = params
+  const { terminalTabId, leafId, worktreeId, consentedPtyId } = params
+  // A split pane's host closes it first, so that click may still start the host.
+  const noteUserAct = (): void =>
+    leafId || params.replacesTab ? undefined : noteUserClosesTab(worktreeId)
+  noteUserAct()
   const state = useAppStore.getState()
   const settings = state.settings
-  const ptyIds = collectTabPtyIds(state, terminalTabId).filter((id) => id !== consentedPtyId)
+  const ptyIds = leafId
+    ? collectLeafPtyIds(state, terminalTabId, leafId)
+    : collectTabPtyIds(state, terminalTabId).filter((id) => id !== consentedPtyId)
+  const subjectKey = leafId ? [terminalTabId, leafId, ...ptyIds].join(':') : terminalTabId
   // Opt-out and no-PTY closes stay synchronous.
   if (ptyIds.length === 0 || settings?.skipCloseTerminalWithRunningProcessConfirm === true) {
-    onClose()
+    params.onClose()
     return
+  }
+  const joined = pendingCloses.get(subjectKey)
+  if (joined) {
+    joined.onCloses.push(params.onClose)
+    if (params.onCancel) {
+      joined.onCancels.push(params.onCancel)
+    }
+    return
+  }
+  const pending: PendingClose = {
+    onCloses: [params.onClose],
+    onCancels: params.onCancel ? [params.onCancel] : []
+  }
+  pendingCloses.set(subjectKey, pending)
+  const onClose = (): void => {
+    if (
+      leafId &&
+      collectLeafPtyIds(useAppStore.getState(), terminalTabId, leafId).some(
+        (id) => !ptyIds.includes(id)
+      )
+    ) {
+      // The pane runs another program by now; the answer was not about that one.
+      guardRunningTerminalClose({ ...params, onClose: closeAll, onCancel })
+      return
+    }
+    closeAll()
+  }
+  const closeAll = (): void => {
+    for (const close of pending.onCloses) {
+      close()
+    }
+  }
+  const onCancel = (): void => {
+    for (const cancel of pending.onCancels) {
+      cancel()
+    }
   }
 
   // Probe, timeout, and errors race; only the first decision may own the close.
@@ -80,34 +114,37 @@ export function guardRunningTerminalClose(params: {
       return
     }
     decided = true
+    pendingCloses.delete(subjectKey)
     onClose()
   }
   const confirmClose = (busyPtyIds: readonly string[]): void => {
     if (decided) {
       return
     }
-    const copyKind = resolveBusyPtyCloseCopyKind(terminalTabId, busyPtyIds)
-    const canSleepInstead =
-      copyKind === 'agent' && worktreeId !== undefined
-        ? canSleepInsteadOfClosingTab(useAppStore.getState(), {
-            worktreeId,
-            terminalTabId,
-            busyPtyIds
-          })
-        : false
+    if (useAppStore.getState().settings?.skipCloseTerminalWithRunningProcessConfirm === true) {
+      closeNow()
+      return
+    }
     useRunningTerminalCloseConfirmStore.getState().requestRunningTerminalCloseConfirm({
       terminalTabId,
-      copyKind,
+      ...(leafId ? { paneSubject: subjectKey } : {}),
+      ...resolveBusyPtyCloseSubject(terminalTabId, busyPtyIds),
       ...(worktreeId ? { worktreeId } : {}),
-      ...(canSleepInstead ? { canSleepInstead } : {}),
-      onConfirm: onClose,
-      ...(onCancel ? { onCancel } : {})
+      onConfirm: () => {
+        noteUserAct()
+        onClose()
+      },
+      onCancel
     })
     // Claim ownership only once the prompt opens so thrown lookups can still fall through.
     decided = true
+    pendingCloses.delete(subjectKey)
   }
 
-  void probePtyRunningWork(ptyIds, { timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS })
+  void probePtyRunningWork(ptyIds, {
+    timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS,
+    leaveStoppedHost: true
+  })
     .then((probes) => {
       if (decided) {
         return
@@ -117,13 +154,14 @@ export function guardRunningTerminalClose(params: {
         confirmClose(ptyIds)
         return
       }
-      // "Could not tell" must not kill a bound pty's work (#33265); layout-only ids are often stale leaves that never answer.
+      // "Could not tell" must not kill a bound pty's work (#33265); a tab's layout-only ids are often stale leaves that never answer, a split pane's is its own.
       const boundPtyIds = new Set(useAppStore.getState().ptyIdsByTabId?.[terminalTabId] ?? [])
       const busyPtyIds = probes
         .filter(
           (probe) =>
             probe.verdict === 'live' ||
-            (probe.verdict === 'unverifiable' && boundPtyIds.has(probe.ptyId))
+            (probe.verdict === 'unverifiable' &&
+              (leafId !== undefined || boundPtyIds.has(probe.ptyId)))
         )
         .map((probe) => probe.ptyId)
       if (busyPtyIds.length === 0) {

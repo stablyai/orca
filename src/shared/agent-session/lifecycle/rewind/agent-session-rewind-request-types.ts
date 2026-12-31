@@ -20,6 +20,7 @@ export type AgentSessionRewindNotice =
   | 'pending'
   | 'files-restore-failed-after-rewind'
   | 'files-restore-partial-after-rewind'
+  | 'files-kept-after-rewind'
 
 export function agentSessionRewindReasonNotice(
   reason: string | undefined
@@ -61,7 +62,7 @@ export type AgentSessionRewindInput = {
   /** Captures the issuing view visit; the returned check says whether it still shows. */
   capturePresentation: () => () => boolean
   /** Puts the discarded message back after whatever is typed; absent where there is no composer. */
-  returnToComposer?: (itemId: string, blocks: AgentJournalMessageItem['blocks']) => void
+  returnToComposer?: (itemId: string, message: AgentJournalMessageItem) => void
   /** Called once the discarded message is back in the composer. */
   onMessageReturned?: () => void
   /** Whether the view is shown, and so reading; absent means shown. */
@@ -83,7 +84,10 @@ export type AgentSessionRewindInput = {
     itemId: string,
     signal?: AbortSignal
   ) => Promise<AgentSessionRewindCheckpointAvailability>
-  notify: { error: (text: string) => void; message: (text: string) => void }
+  notify: {
+    error: (text: string, options?: { duration: number }) => void
+    message: (text: string) => void
+  }
 }
 
 export type AgentSessionRewindConfirmAnswer =

@@ -1,7 +1,10 @@
-import { getRemoteSshEditorKind } from '../../shared/editor/launch/remote-ssh-editor-launcher'
-import type { ShellOpenExternalEditorResult } from '../../shared/shell/opening/shell-open-types'
-import type { SshTarget } from '../../shared/remote-runtime/ssh/ssh-types'
-import { getLauncherBaseName } from './editor-launcher-name'
+import { posix } from 'node:path'
+import {
+  getRemoteSshEditorKind,
+  isCursorLauncherExecutable
+} from '#shared/editor/launch/remote-ssh-editor-launcher'
+import type { ShellOpenExternalEditorResult } from '#shared/shell/opening/shell-open-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import {
   resolveExternalEditorExecutable,
   type ExternalEditorLaunchSpec
@@ -9,14 +12,27 @@ import {
 import { resolveVsCodeSshAuthority } from '../ssh/external-editors/vscode-ssh-authority'
 import { resolveZedSshUrl } from '../ssh/external-editors/zed-ssh-url'
 
-export function resolveRemoteSshEditorLaunchSpec(
+const WINDOWS_DRIVE_PREFIX = /^[A-Za-z]:[\\/]/
+
+function hasGotoAmbiguousColon(pathValue: string): boolean {
+  // VS Code's --goto parser keeps a Windows drive prefix intact, but other colons can be misread as :line[:column].
+  const rest = WINDOWS_DRIVE_PREFIX.test(pathValue) ? pathValue.slice(2) : pathValue
+  return rest.includes(':')
+}
+
+export async function resolveRemoteSshEditorLaunchSpec(
   command: string | undefined,
   pathValue: string,
   target: SshTarget,
-  options: { platform?: NodeJS.Platform; fileExists?: (path: string) => boolean } = {}
-):
+  options: {
+    platform?: NodeJS.Platform
+    fileExists?: (path: string) => boolean
+    targetIsDirectory?: boolean
+  } = {}
+): Promise<
   | { ok: true; launchSpec: ExternalEditorLaunchSpec }
-  | Exclude<ShellOpenExternalEditorResult, { ok: true }> {
+  | Exclude<ShellOpenExternalEditorResult, { ok: true }>
+> {
   const editorCommand = resolveExternalEditorExecutable(command, options)
   const editorKind = editorCommand ? getRemoteSshEditorKind(editorCommand) : null
   if (!editorCommand || !editorKind) {
@@ -30,13 +46,26 @@ export function resolveRemoteSshEditorLaunchSpec(
     }
     spawnArgs = [zedUrl.url]
   } else {
-    const authority = resolveVsCodeSshAuthority(target)
+    const authority = await resolveVsCodeSshAuthority(target)
     if (!authority.ok) {
       return authority
     }
-    spawnArgs = ['--remote', `ssh-remote+${authority.authority}`, pathValue]
+    // Editors never stat a remote path: a dot in its name means file, anything else means folder.
+    const looksLikeFile = posix.basename(pathValue).includes('.')
+    if (options.targetIsDirectory === true && looksLikeFile && !pathValue.endsWith('/')) {
+      spawnArgs = ['--remote', `ssh-remote+${authority.authority}`, `${pathValue}/`]
+    } else if (
+      options.targetIsDirectory === false &&
+      !looksLikeFile &&
+      !pathValue.endsWith('/') &&
+      !hasGotoAmbiguousColon(pathValue)
+    ) {
+      spawnArgs = ['--remote', `ssh-remote+${authority.authority}`, '--goto', pathValue]
+    } else {
+      spawnArgs = ['--remote', `ssh-remote+${authority.authority}`, pathValue]
+    }
     // Cursor may reuse the last workbench; a new window preserves this workspace target.
-    if (getLauncherBaseName(editorCommand) === 'cursor') {
+    if (isCursorLauncherExecutable(editorCommand)) {
       spawnArgs.unshift('--new-window')
     }
   }

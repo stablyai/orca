@@ -6,8 +6,9 @@ import {
 
 import { webFrameMain } from 'electron'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { urlWithoutHash } from '../../../../shared/browser/navigation/browser-url-hash'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { urlWithoutHash } from '#shared/browser/navigation/browser-url-hash'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import {
   BrowserExtensionApiError,
@@ -24,6 +25,8 @@ import {
   listBrowserExtensionTabs,
   resolveBrowserExtensionTab
 } from '../tabs-and-windows/browser-extension-tab-model'
+import { getBrowserExtensionActiveTabScriptGrant } from '../permissions/browser-extension-active-tab'
+import { isFrameAllowed } from './scripting-active-tab-targets'
 
 function frameDetails(
   tabId: number,
@@ -33,7 +36,7 @@ function frameDetails(
 ) {
   return {
     tabId,
-    url,
+    url: redactKagiSessionToken(url),
     processId: frame.processId,
     ...chromeFrameDocument(frame, withDocument),
     timeStamp: Date.now()
@@ -121,7 +124,11 @@ function findFrame(
 }
 
 function describeFrame(frame: Electron.WebFrameMain) {
-  return { errorOccurred: false, url: frame.url, ...chromeFrameDocument(frame, true) }
+  return {
+    errorOccurred: false,
+    url: redactKagiSessionToken(frame.url),
+    ...chromeFrameDocument(frame, true)
+  }
 }
 
 export function registerWebNavigationNamespace(): void {
@@ -154,17 +161,32 @@ export function registerWebNavigationNamespace(): void {
   })
   registerBrowserExtensionNamespace(DOCUMENT_TARGETS_NAMESPACE, {
     methods: {
-      // Only extensions that can learn Orca's ids (webNavigation, webRequest) need them mapped.
-      frames: defineBrowserExtensionMethod(z.tuple([z.number().int()]), (caller, tabId) =>
-        ['webNavigation', 'webRequest'].some((permission) =>
-          extensionHasPermission(caller.extension, permission, caller.session)
+      // Only extensions that can learn Orca's ids (webNavigation, webRequest, activeTab) need them mapped.
+      frames: defineBrowserExtensionMethod(z.tuple([z.number().int()]), (caller, tabId) => {
+        const entry = resolveBrowserExtensionTab(tabId)
+        if (!entry || entry.contents.session !== caller.session) {
+          return []
+        }
+        const hasNav = ['webNavigation', 'webRequest'].some((p) =>
+          extensionHasPermission(caller.extension, p, caller.session)
         )
-          ? (tabFrames(caller, tabId) ?? []).map((frame) => ({
-              frameId: chromeFrameId(frame),
-              documentId: getBrowserExtensionDocumentId(frame)
-            }))
-          : []
-      )
+        const grant = hasNav
+          ? null
+          : getBrowserExtensionActiveTabScriptGrant(
+              caller.extension,
+              caller.session,
+              entry.contents.id
+            )
+        if (!hasNav && !grant) {
+          return []
+        }
+        const frames = entry.contents.mainFrame?.framesInSubtree ?? []
+        return frames
+          .filter((f) =>
+            hasNav ? !/^file:/i.test(f.url) : grant !== null && isFrameAllowed(f, grant.origin)
+          )
+          .map((f) => ({ frameId: chromeFrameId(f), documentId: getBrowserExtensionDocumentId(f) }))
+      })
     },
     events: []
   })
@@ -236,6 +258,10 @@ export function observeBrowserExtensionWebNavigation(contents: Electron.WebConte
     }
   })
   contents.on('did-fail-load', (_event, _code, description, url, _isMain, processId, routingId) => {
+    // Electron can omit both frame IDs when beforeunload cancels a navigation.
+    if (!Number.isInteger(processId) || !Number.isInteger(routingId)) {
+      return
+    }
     const frame = lookup(processId, routingId)
     if (frame) {
       emitNavigation(contents, 'onErrorOccurred', {
@@ -249,7 +275,7 @@ export function observeBrowserExtensionWebNavigation(contents: Electron.WebConte
       sourceTabId: tabId,
       sourceProcessId: contents.mainFrame.processId,
       sourceFrameId: 0,
-      url: details.url,
+      url: redactKagiSessionToken(details.url),
       tabId: window.webContents.id,
       timeStamp: Date.now()
     })

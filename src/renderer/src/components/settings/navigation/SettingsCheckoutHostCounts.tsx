@@ -1,14 +1,16 @@
 import { useMemo } from 'react'
 import { Laptop, Server, Terminal, type LucideIcon } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { useShallow } from '@/store/shallow'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import type { SettingsProject } from './settings-project-list'
 import {
@@ -36,11 +38,11 @@ export function getCheckoutHostKind(setup: ProjectHostSetup): CheckoutHostKind {
 }
 
 export function hasMultipleSettingsCheckouts(project: SettingsProject | undefined): boolean {
-  return !!project && !isFolderRepo(project.project) && project.setups.length > 1
+  return !!project && project.setups.length > 1
 }
 
 export function selectSettingsCheckoutHostLabel(
-  state: AppState,
+  state: Pick<AppState, (typeof EXECUTION_HOST_LABEL_FIELDS)[number]>,
   setup: ProjectHostSetup,
   t: Translate
 ): string {
@@ -67,7 +69,8 @@ export function SettingsCheckoutHostCounts({
 }): React.JSX.Element {
   const t = useTranslate()
   const hostGroups = useMemo(() => groupSettingsCheckoutsByHost(setups), [setups])
-  const labels = useAppStore(
+  const labels = useAppStoreFields(
+    EXECUTION_HOST_LABEL_FIELDS,
     useShallow((state) =>
       hostGroups.map((group) =>
         getSettingsCheckoutMachineKind(group[0]) === 'local'

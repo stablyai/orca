@@ -1,12 +1,20 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import {
   View,
   Pressable,
   useWindowDimensions,
   ScrollView,
   Keyboard,
-  Modal,
   Platform,
+  type HostInstance,
   type ScrollViewInstance
 } from 'react-native'
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -15,6 +23,8 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
 import { resolveBottomDrawerFillHeight } from './bottom-drawer-fill-height'
 import { resolveBottomDrawerKeyboardInset } from './bottom-drawer-keyboard-inset'
+import { bottomDrawerKeyboardFollow } from './bottom-drawer-keyboard-follow'
+import { spaceUnderSheet } from './bottom-drawer-constants'
 import { AutoHeight } from '../motion/AutoHeight'
 import {
   bottomDrawerOffset,
@@ -22,19 +32,38 @@ import {
   bottomDrawerTravel
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
+import { useSheetContentPullDown } from './sheet-content-pull-down'
+import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
+import { HoldTapsContext, useTapHold } from './tap-hold'
 import {
+  RevealInDrawerContext,
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
 } from './bottom-drawer-modal-host-scope'
+import {
+  PagerScrollContext,
+  SheetFillContext,
+  type PagerScroll
+} from '../nav-bar/sheet-page-scroll'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
+import { RouteModal } from '../../navigation/route-modal'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import {
   currentSoftKeyboardHeight,
   subscribeSoftKeyboard
 } from '../../platform/keyboard/keyboard-occlusion'
 import { hostOs } from '../../platform/host-os'
-import { hideDrawer, showDrawer, useBottomDrawerDrag } from './use-bottom-drawer-drag'
+import {
+  hideDrawer,
+  showDrawer,
+  useBottomDrawerDrag,
+  useDrawerDismissal,
+  useDrawerPosition,
+  type DrawerPosition
+} from './use-bottom-drawer-drag'
+import { useDrawerPageLayers } from './drawer-progress-motion'
+import { useFocusHandBack } from './use-focus-hand-back'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useThemedStyles } from '../../theme/themed-styles'
 
@@ -44,6 +73,11 @@ const HANDLE_AREA_HEIGHT = spacing.sm + 5 + spacing.md
 export type MountedBottomDrawerProps = {
   visible: boolean
   onClose: () => void
+  /** A user dismissal starts or the drawer reopens by drag or request. */
+  onDismissChange?: (dismissing: boolean) => void
+  /** Runs as the sheet starts to leave, by any way out, so the field it took the focus from can have it
+   *  back and the keyboard rises as the sheet goes. A native Modal holds the focus until it is gone. */
+  onLeave?: () => void
   onHidden: () => void
   children: ReactNode
   dragContentToDismiss?: boolean
@@ -53,16 +87,28 @@ export type MountedBottomDrawerProps = {
   interactive?: boolean
   /** False holds the sheet up while it works: Back, the backdrop and drags leave it in place. */
   dismissible?: boolean
+  /** Told of a close `dismissible` held back; a pulled sheet springs back as it is. */
+  onDismissBlocked?: () => void
   zIndex?: number
   /** When this changes to a non-null value the content scrolls back to its top, e.g. a new page. */
   scrollResetKey?: string | null
+  /** The content runs to the sheet's edges and under its grabber, e.g. a picture across the top. */
+  edgeToEdge?: boolean
+  /** The whole width on a tablet too, for content that wants the room, e.g. a chart. */
+  fullWidth?: boolean
   /** False leaves the screen behind undimmed, for a sheet whose changes show there. */
   dimsBackground?: boolean
+  /** Floats over the sheet's foot and stays put as it slides (within horizontal safe areas); it pads the bottom safe area itself. */
+  footer?: ReactNode
+  /** Shared by drawers that take each other's place, so the next one carries on from where the last was. */
+  position?: DrawerPosition
 }
 
 export function MountedBottomDrawer({
   visible,
   onClose,
+  onDismissChange,
+  onLeave,
   onHidden,
   children,
   dragContentToDismiss = true,
@@ -70,36 +116,75 @@ export function MountedBottomDrawer({
   fillAvailable = false,
   interactive = true,
   dismissible = true,
+  onDismissBlocked,
   zIndex = 1000,
   scrollResetKey = null,
-  dimsBackground = true
+  dimsBackground = true,
+  edgeToEdge = false,
+  fullWidth = false,
+  footer,
+  position
 }: MountedBottomDrawerProps) {
   const styles = useThemedStyles(bottomDrawerStylesSheet)
   const t = useMobileTranslation()
-  const progress = useSharedValue(0)
-  const fade = useSharedValue(0)
+  const own = useDrawerPosition()
+  const { progress, fade } = position ?? own
   const reducedMotion = useReduceMotion()
   const motion = useMemo(() => ({ progress, fade, reducedMotion }), [progress, fade, reducedMotion])
   const keyboardOffset = useSharedValue(0)
   const scrollOffsetY = useSharedValue(0)
   const scrollRef = useRef<ScrollViewInstance>(null)
+  const [overflows, setOverflows] = useState(false)
+  const pagerScroll = useMemo<PagerScroll>(
+    () => ({
+      offset: scrollOffsetY,
+      scrollTo: (y) => {
+        scrollRef.current?.scrollTo({ y, animated: false })
+        // Any other place comes back as a scroll event, held to what the content allows.
+        if (y === 0) {
+          scrollOffsetY.value = 0
+        }
+      },
+      setOverflows
+    }),
+    [scrollOffsetY]
+  )
+  // Counted: one page that fills the sheet can still be leaving as the next takes its place.
+  const [fillPages, setFillPages] = useState(0)
+  const holdFill = useCallback(() => {
+    setFillPages((count) => count + 1)
+    return () => setFillPages((count) => count - 1)
+  }, [])
+  const contentDrags = fillPages === 0
   useEffect(() => {
     if (scrollResetKey !== null) {
-      scrollRef.current?.scrollTo({ y: 0, animated: false })
-      scrollOffsetY.value = 0
+      pagerScroll.scrollTo(0)
     }
-  }, [scrollOffsetY, scrollResetKey])
+  }, [pagerScroll, scrollResetKey])
   // Use React layout inset for fill height shrink plus lift; translation alone can cross status-bar gap.
   const [keyboardInset, setKeyboardInset] = useState(0)
+  const [footerHeight, setFooterHeight] = useState(0)
   const { height: screenHeight } = useWindowDimensions()
   const sheetHeight = useSharedValue(screenHeight)
   const insets = useWindowSafeAreaInsets()
   // Cap/center tablet width while retaining phone’s bottom anchor and drag/keyboard transforms.
   const { isWideLayout, modalMaxWidth } = useResponsiveLayout()
   const insideModalHost = useBottomDrawerModalHost() !== null
+  const stageHeight = screenHeight
+  const floats = !fillAvailable
+  const tapHold = useTapHold()
+  const contentTouches = tapHold.held ? 'none' : undefined
+  // Registered before the open effect below runs, so the page's first open is on the compositor.
+  const pageLayers = useDrawerPageLayers({
+    progress,
+    fade,
+    sheetHeight,
+    lift: keyboardOffset,
+    screenHeight: stageHeight
+  })
   const fillHeight = fillAvailable
     ? resolveBottomDrawerFillHeight({
-        screenHeight,
+        screenHeight: stageHeight,
         topInset: insets.top,
         keyboardInset,
         topGap: spacing.lg
@@ -123,28 +208,41 @@ export function MountedBottomDrawer({
     }
   }, [interactive, visible])
 
+  const focus = useFocusHandBack(visible, onLeave, onDismissChange)
+  const { leaving } = focus
+
+  const shownAtRef = useRef(0)
   useEffect(() => {
     // Both directions run from wherever the sheet is, so a reopen mid-close never jumps.
     if (visible) {
+      shownAtRef.current = performance.now()
       scrollOffsetY.value = 0
       showDrawer(motion)
     } else {
-      Keyboard.dismiss()
+      if (!onLeave) {
+        Keyboard.dismiss()
+      }
       setKeyboardInset(0)
-      hideDrawer(motion, onHidden)
+      hideDrawer(motion, () => tapHold.afterHold(onHidden))
     }
   }, [onHidden, visible])
 
   // Use keyboard seam events: iOS Modal ignores KAV and Android useAnimatedKeyboard needs adjustNothing; page seam uses shell measurements.
   useEffect(() => {
     // Only top interactive sheet owns keyboard inset/lift; pinned-under sheet stays laid out without moving.
-    if (!visible || !interactive) {
+    if (!visible || leaving || !interactive) {
       keyboardOffset.value = 0
       setKeyboardInset(0)
       return
     }
 
-    function applyKeyboardHeight(keyboardHeight: number, duration = 0): void {
+    function follow(inset: number, duration: number | null): void {
+      const timing = duration === null ? null : bottomDrawerKeyboardFollow(duration)
+      keyboardOffset.value = timing === null ? inset : withTiming(inset, timing)
+    }
+
+    // Null duration: a seed for a keyboard already up, which lands at once.
+    function applyKeyboardHeight(keyboardHeight: number, duration: number | null): void {
       const inset = resolveBottomDrawerKeyboardInset({
         keyboardHeight,
         bottomInset: insets.bottom,
@@ -152,28 +250,22 @@ export function MountedBottomDrawer({
         platform: hostOs()
       })
       setKeyboardInset(inset)
-      if (duration > 0) {
-        keyboardOffset.value = withTiming(inset, { duration })
-      } else {
-        keyboardOffset.value = inset
-      }
+      follow(inset, duration)
     }
 
     // Seed fill sheets (autoFocus may precede listeners) and page sheets (focus moving under an open IME sends no event); native content sheets own a Modal window, where stale metrics would stick.
     if (fillAvailable || Platform.OS === 'web') {
       const existing = currentSoftKeyboardHeight()
       if (existing > 0) {
-        applyKeyboardHeight(existing)
+        applyKeyboardHeight(existing, null)
       }
     }
 
     const unsubscribe = subscribeSoftKeyboard(
-      (height, duration) => {
-        applyKeyboardHeight(height, duration || 250)
-      },
+      (height, duration) => applyKeyboardHeight(height, duration),
       (duration) => {
         setKeyboardInset(0)
-        keyboardOffset.value = withTiming(0, { duration: duration || 250 })
+        follow(0, duration)
       }
     )
 
@@ -182,16 +274,24 @@ export function MountedBottomDrawer({
       keyboardOffset.value = 0
       setKeyboardInset(0)
     }
-  }, [visible, interactive, insets.bottom, fillAvailable])
+  }, [visible, leaving, interactive, insets.bottom, fillAvailable])
 
+  const dismissal = useDrawerDismissal(visible, focus.onDismissChange)
   const dismiss = useCallback(() => {
     // Never restart hide mid-close: cancellation prevents onHidden and leaves invisible Modal swallowing taps (Android Back).
-    if (!visible || !dismissible) {
+    if (!visible) {
       return
     }
-    Keyboard.dismiss()
+    if (!dismissible) {
+      onDismissBlocked?.()
+      return
+    }
+    if (!onLeave) {
+      Keyboard.dismiss()
+    }
+    dismissal?.begin()
     hideDrawer(motion, onClose)
-  }, [dismissible, onClose, motion, visible])
+  }, [dismissible, onDismissBlocked, onClose, dismissal, motion, visible, onLeave])
 
   // Top interactive sheet claims native/shell Back so Android closes drawer rather than screen; pinned-under sheet never owns key.
   useBackClaim(
@@ -205,49 +305,76 @@ export function MountedBottomDrawer({
   useBottomDrawerModalHostBackClaim(visible && interactive ? dismiss : null)
 
   const { scrollHandler, scrollGesture, handlePanGesture, contentPanGesture } = useBottomDrawerDrag(
-    { ...motion, sheetHeight, screenHeight, scrollOffsetY, onDismiss: onClose, dismissible }
+    {
+      ...motion,
+      sheetHeight,
+      screenHeight: stageHeight,
+      scrollOffsetY,
+      contentDrags,
+      onDismiss: onClose,
+      onDragDismissChange: dismissal?.onDrag,
+      // A gesture in progress must not cancel the committed hide and strand its Modal.
+      dismissible: visible && dismissible,
+      onDismissBlocked: visible && !dismissible ? onDismissBlocked : undefined
+    }
+  )
+
+  useSheetContentPullDown(
+    scrollRef,
+    contentScrollable &&
+      dragContentToDismiss &&
+      contentDrags &&
+      interactive &&
+      (dismissible || onDismissBlocked !== undefined)
   )
 
   const drawerStyle = useAnimatedStyle(() => {
     // Fill layout already shrinks/lifts via inset and marginBottom; subtracting keyboardOffset again hides dock under keys.
     const keyboardShift = fillAvailable ? 0 : keyboardOffset.value
-    const travel = bottomDrawerTravel(sheetHeight.value, screenHeight)
+    const travel = bottomDrawerTravel(sheetHeight.value, stageHeight)
     return {
       opacity: fade.value,
       transform: [{ translateY: bottomDrawerOffset(progress.value, travel) - keyboardShift }]
     }
-  }, [progress, fade, keyboardOffset, screenHeight, fillAvailable, sheetHeight])
+  }, [progress, fade, keyboardOffset, stageHeight, fillAvailable, sheetHeight])
 
   const backdropStyle = useAnimatedStyle(() => {
-    const travel = bottomDrawerTravel(sheetHeight.value, screenHeight)
+    const travel = bottomDrawerTravel(sheetHeight.value, stageHeight)
     return { opacity: fade.value * bottomDrawerScrim(progress.value, travel, sheetHeight.value) }
-  }, [progress, fade, sheetHeight, screenHeight])
+  }, [progress, fade, sheetHeight, stageHeight])
 
   // Use full-screen native Modal (own/shared) to escape nested ScrollView clipping; progress drives animationType:none so exit finishes before unmount.
   const handle = (
     <GestureDetector gesture={handlePanGesture}>
       {/* Drag only: the backdrop is the one "Dismiss drawer" button a screen reader meets. */}
       <Animated.View
-        style={styles.handleHitArea}
+        style={[styles.handleHitArea, edgeToEdge && styles.handleOverContent]}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         aria-hidden
       >
-        <View style={styles.handle} />
+        <View style={[styles.handle, edgeToEdge && styles.handleOnPicture]} />
       </Animated.View>
     </GestureDetector>
   )
 
+  const contentInset = !edgeToEdge && styles.contentInset
   const content = !contentScrollable ? (
-    <View style={[styles.staticContent, fillAvailable && styles.staticContentFill]}>
+    <View
+      style={[contentInset, styles.staticContent, fillAvailable && styles.staticContentFill]}
+      pointerEvents={contentTouches}
+    >
       {children}
     </View>
   ) : dragContentToDismiss ? (
     <GestureDetector gesture={contentPanGesture}>
-      <Animated.View collapsable={false} style={styles.scrollFrame}>
+      <Animated.View collapsable={false} style={styles.scrollFrame} pointerEvents={contentTouches}>
         <GestureDetector gesture={scrollGesture}>
           <Animated.ScrollView
             ref={scrollRef}
+            style={overflows && styles.overflows}
+            contentContainerStyle={contentInset}
+            scrollEnabled={contentDrags}
             bounces={false}
             keyboardShouldPersistTaps="handled"
             onScroll={scrollHandler}
@@ -262,9 +389,12 @@ export function MountedBottomDrawer({
   ) : (
     <ScrollView
       ref={scrollRef}
+      style={overflows && styles.overflows}
+      contentContainerStyle={contentInset}
       bounces={false}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
+      pointerEvents={contentTouches}
     >
       {children}
     </ScrollView>
@@ -273,35 +403,76 @@ export function MountedBottomDrawer({
   // A content-sized sheet rides the keyboard by translation, so its cap gives that lift back; fill sheets shrink via fillHeight.
   const sheetMaxHeight = Math.max(
     0,
-    screenHeight - insets.top - spacing.lg - (fillAvailable ? 0 : keyboardInset)
+    stageHeight - insets.top - spacing.lg - (fillAvailable ? 0 : keyboardInset)
   )
   // Content-sized sheets ease to a new height when what they show changes; fill sheets have a fixed one.
-  const contentCap = Math.max(0, sheetMaxHeight - (insets.bottom + spacing.lg) - HANDLE_AREA_HEIGHT)
+  const belowContent = footer ? footerHeight : spaceUnderSheet(insets.bottom, floats)
+  const contentCap = Math.max(
+    0,
+    sheetMaxHeight - belowContent - (edgeToEdge ? 0 : HANDLE_AREA_HEIGHT)
+  )
+  const fill = useMemo(() => ({ height: contentCap, hold: holdFill }), [contentCap, holdFill])
+  const viewport = useRef(contentCap)
+  useLayoutEffect(() => {
+    viewport.current = contentCap
+  })
+  const reveal = useCallback((row: HostInstance | null, header?: HostInstance | null) => {
+    if (!row) {
+      scrollRef.current?.scrollTo({ y: 0, animated: false })
+      return
+    }
+    const content = scrollRef.current?.getInnerViewRef()
+    if (!content) {
+      return
+    }
+    const place = (covered: number) =>
+      row.measureLayout(content, (_x, y, _width, height) => {
+        if (y + height > viewport.current) {
+          const middle = (covered + viewport.current) / 2
+          scrollRef.current?.scrollTo({ y: y + height / 2 - middle, animated: false })
+        }
+      })
+    if (header) {
+      header.measure((_x, _y, _width, height) => place(height))
+    } else {
+      place(0)
+    }
+  }, [])
   const body = (
     <>
       {handle}
-      {fillAvailable ? content : <AutoHeight maxHeight={contentCap}>{content}</AutoHeight>}
+      <SheetFillContext.Provider value={fill}>
+        <PagerScrollContext.Provider value={contentScrollable ? pagerScroll : null}>
+          {fillAvailable ? content : <AutoHeight maxHeight={contentCap}>{content}</AutoHeight>}
+        </PagerScrollContext.Provider>
+      </SheetFillContext.Provider>
     </>
   )
 
   const overlay = (
     <Animated.View
-      pointerEvents={visible && interactive ? 'auto' : 'none'}
+      pointerEvents={(visible || tapHold.held) && interactive ? 'auto' : 'none'}
       style={[styles.overlay, { zIndex, elevation: zIndex }]}
       accessibilityViewIsModal={interactive}
       aria-modal={interactive}
       onAccessibilityEscape={interactive ? dismiss : undefined}
     >
-      <GestureHandlerRootView style={styles.root}>
+      <GestureHandlerRootView {...focus.rootProps} style={styles.root}>
         {/* A pinned-under sheet keeps its dim, so a sheet stacked over it deepens the dim instead of flashing it. */}
         <Animated.View
+          ref={pageLayers.backdropRef}
           style={[styles.backdrop, !dimsBackground && styles.backdropClear, backdropStyle]}
         >
           {/* Sheets carry no close button, so the dimmed backdrop is the screen reader's way out. */}
           {interactive ? (
             <Pressable
               style={styles.backdropPressable}
-              onPress={dismiss}
+              onPress={() => {
+                // The second half of the double tap that opened the sheet lands here as it rises.
+                if (performance.now() - shownAtRef.current >= SECOND_TAP_MS) {
+                  dismiss()
+                }
+              }}
               accessibilityRole="button"
               accessibilityLabel={t(
                 'components.mountedBottomDrawer.dismissDrawer',
@@ -312,53 +483,82 @@ export function MountedBottomDrawer({
         </Animated.View>
 
         <View
-          style={[
-            styles.anchor,
-            isWideLayout && styles.anchorWide,
-            { paddingLeft: insets.left, paddingRight: insets.right }
-          ]}
+          style={[styles.frame, { paddingLeft: insets.left, paddingRight: insets.right }]}
           pointerEvents="box-none"
         >
-          <Animated.View
-            // Why: remount per window hand-back — see the windowEpoch effect.
-            key={windowEpoch}
-            // The sheet names itself so a check can find it without reading its styling.
-            testID="bottom-drawer-sheet"
-            style={[
-              styles.drawer,
-              fillAvailable ? styles.drawerFill : null,
-              {
-                width: '100%',
-                maxWidth: isWideLayout ? modalMaxWidth : undefined,
-                maxHeight: sheetMaxHeight,
-                // Fill shrinks height and adds marginBottom to align bottom above keys; content-sized mode retains translateY shift.
-                height: fillHeight,
-                marginBottom: fillAvailable ? keyboardInset : 0,
-                paddingBottom:
-                  fillAvailable && keyboardInset > 0 ? spacing.sm : insets.bottom + spacing.lg
-              },
-              drawerStyle
-            ]}
-            onLayout={(event) => {
-              sheetHeight.value = event.nativeEvent.layout.height
-            }}
-          >
-            {body}
-            <View style={styles.bottomExtension} />
-          </Animated.View>
+          <View style={styles.anchor} pointerEvents="box-none">
+            {/* The page moves this view, so the footer stays where it is. */}
+            <View
+              ref={pageLayers.sheetRef}
+              style={[styles.anchor, floats && styles.floatGap, isWideLayout && styles.anchorWide]}
+              pointerEvents="box-none"
+            >
+              <Animated.View
+                // Why: remount per window hand-back — see the windowEpoch effect.
+                key={windowEpoch}
+                // The sheet names itself so a check can find it without reading its styling.
+                testID="bottom-drawer-sheet"
+                style={[
+                  styles.drawer,
+                  fillAvailable ? styles.drawerFill : styles.drawerGlass,
+                  floats && styles.drawerFloating,
+                  {
+                    width: '100%',
+                    maxWidth: isWideLayout && !fullWidth ? modalMaxWidth : undefined,
+                    maxHeight: sheetMaxHeight,
+                    // Fill shrinks height and adds marginBottom to align bottom above keys; content-sized mode retains translateY shift.
+                    height: fillHeight,
+                    marginBottom: fillAvailable ? keyboardInset : 0,
+                    paddingBottom: footer
+                      ? footerHeight
+                      : fillAvailable && keyboardInset > 0
+                        ? spacing.sm
+                        : belowContent
+                  },
+                  drawerStyle
+                ]}
+                onLayout={(event) => {
+                  sheetHeight.value = event.nativeEvent.layout.height
+                }}
+              >
+                <HoldTapsContext.Provider value={tapHold.hold}>{body}</HoldTapsContext.Provider>
+                {floats ? null : <View style={styles.bottomExtension} />}
+              </Animated.View>
+            </View>
+          </View>
+          {footer ? (
+            <View
+              style={[styles.footer, { paddingLeft: insets.left, paddingRight: insets.right }]}
+              pointerEvents="box-none"
+              onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
+            >
+              {footer}
+            </View>
+          ) : null}
         </View>
       </GestureHandlerRootView>
     </Animated.View>
   )
 
+  const drawn = (
+    <RevealInDrawerContext.Provider value={reveal}>{overlay}</RevealInDrawerContext.Provider>
+  )
+
   // Shared host owns sole Modal/Android Back; nested Modal would restore iOS presentation race.
   if (insideModalHost) {
-    return overlay
+    return drawn
   }
 
   return (
-    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={dismiss}>
-      {overlay}
-    </Modal>
+    <RouteModal
+      visible
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      trapsFocus={!leaving}
+      onRequestClose={dismiss}
+    >
+      {drawn}
+    </RouteModal>
   )
 }

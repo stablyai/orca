@@ -5,17 +5,17 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { WslHostWindowsDriveRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+} from '#shared/execution-host/execution-host'
+import type { WslHostWindowsDriveRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import type {
   AddProjectMenuAction,
   AddRepoDialogEntryRequest
 } from '../dialog/add-repo-dialog-types'
-import { pickWslHostFolder } from '../host-selection/add-repo-wsl-host-folder-picker'
+import { pickWslHostFolder } from '@/runtime/hosts/wsl/add-repo-wsl-host-folder-picker'
 
 let nextEntryRequestId = 1
 
-function allocateEntryRequestId(): number {
+export function allocateEntryRequestId(): number {
   return nextEntryRequestId++
 }
 

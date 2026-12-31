@@ -2,8 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { AppState, Platform } from 'react-native'
 import { File as FsFile } from 'expo-file-system'
 import { useFocusEffect, useNavigation } from 'expo-router'
-import { getRuntimePathBasename } from '../../../../src/shared/file-access/cross-platform-path'
-import { attachmentBase64Ranges } from '../../../../src/shared/agent-session/agent-session-attachment-paged-read'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import { attachmentBase64Ranges } from '#shared/agent-session/agent-session-attachment-paged-read'
 import {
   createMobileChatAttachmentReader,
   TEXT_ATTACHMENT_HOST_UPDATE_ERROR
@@ -26,9 +26,9 @@ import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { discardUnreturnedMediaFile, freshCacheFolder } from '../media-picking/native-media-device'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { recomputeOn } from '../../hooks/recompute-on'
+import { clientToken } from '../../transport/rpc/rpc-client-token'
 import {
   clearCachedHandoff,
-  clientToken,
   findReusableCacheEntry,
   setCachedHandoff
 } from './native-host-file-handoff-cache'
@@ -59,7 +59,7 @@ async function downloadChatAttachment(
     if (!bytes) {
       throw new Error('the attachment reply was not base64')
     }
-    sink.append(bytes)
+    await sink.append(bytes)
   }
   return sink.finish()
 }
@@ -94,7 +94,7 @@ function cacheFileSink(file: FsFile): MobileMediaSink {
     }
   }
   return {
-    append: (bytes) => handle.writeBytesSync(bytes),
+    append: (bytes) => handle.writeBytes(bytes),
     finish: () => {
       close()
       return filePresentationUri(file)

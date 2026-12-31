@@ -2,7 +2,7 @@ import { useAppStore } from '../../../../store/index'
 import {
   captureNativeChatComposerFocusIntent,
   type NativeChatComposerFocusIntent
-} from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+} from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 
 /** Where a new-agent-tab shortcut was pressed: the pane it targets and the focus it may take. */
 export type AgentTabLaunchContext = {
@@ -10,11 +10,16 @@ export type AgentTabLaunchContext = {
   focusIntent: NativeChatComposerFocusIntent
 }
 
-export function captureAgentTabLaunchContext(worktreeId: string): AgentTabLaunchContext {
+export function captureAgentTabLaunchContext(
+  worktreeId: string,
+  targetGroupId?: string
+): AgentTabLaunchContext {
   const state = useAppStore.getState()
   return {
     groupId:
-      state.activeGroupIdByWorktree[worktreeId] ?? state.groupsByWorktree[worktreeId]?.[0]?.id,
+      targetGroupId ??
+      state.activeGroupIdByWorktree[worktreeId] ??
+      state.groupsByWorktree[worktreeId]?.[0]?.id,
     focusIntent: captureNativeChatComposerFocusIntent()
   }
 }

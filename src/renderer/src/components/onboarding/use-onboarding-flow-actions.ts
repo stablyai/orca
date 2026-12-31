@@ -3,15 +3,21 @@ import { toast } from 'sonner'
 import { applyDocumentTheme } from '@/app-shell/appearance/document-theme'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { launchOnboardingCompletionAgent } from './onboarding-completion-agent-launch'
-import { ONBOARDING_FINAL_STEP } from '../../../../shared/onboarding/onboarding-defaults'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { ONBOARDING_FINAL_STEP } from '#shared/onboarding/onboarding-defaults'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { buildWindowsTerminalSnapshotPayload } from './windows-terminal-onboarding-telemetry'
-import { persistStep, type PersistCurrentStepResult } from './use-onboarding-flow-persistence'
+import {
+  onboardingPermissionSettingsUpdate,
+  persistStep,
+  type PersistCurrentStepResult
+} from './use-onboarding-flow-persistence'
+import { savedYoloPermissions } from './use-onboarding-yolo-permissions'
 import { STEPS, type AgentSurface, type StepNumber } from './use-onboarding-flow-types'
 import { captureThemeLookSettings } from './onboarding-theme-look-settings'
 import {
@@ -44,6 +50,8 @@ type OnboardingFlowActionsArgs = {
   settings: GlobalSettings | null
   persistCurrentStep: () => Promise<PersistCurrentStepResult>
   selectedWorkspaceId: string | null
+  /** The Unified sidebar's start page needs no project; the classic one ends setup by adding one. */
+  needsProject: boolean
   closeWith: CloseWith
   openModal: (modal: 'add-repo') => void
   getNextStepIndex: (index: number) => number
@@ -52,6 +60,8 @@ type OnboardingFlowActionsArgs = {
   setStepIndex: Dispatch<SetStateAction<number>>
   selectedAgent: TuiAgent | null
   agentSurface: AgentSurface
+  yoloPermissions: boolean
+  yoloPermissionsChosen: { readonly current: boolean }
   themeLookBaseline: GlobalSettings | null
   setTheme: Dispatch<SetStateAction<GlobalSettings['theme']>>
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
@@ -70,6 +80,7 @@ export function useOnboardingFlowActions({
   settings,
   persistCurrentStep,
   selectedWorkspaceId: worktreeId,
+  needsProject,
   closeWith,
   openModal,
   getNextStepIndex,
@@ -78,6 +89,8 @@ export function useOnboardingFlowActions({
   setStepIndex,
   selectedAgent,
   agentSurface,
+  yoloPermissions,
+  yoloPermissionsChosen,
   themeLookBaseline,
   setTheme,
   updateSettings,
@@ -118,16 +131,16 @@ export function useOnboardingFlowActions({
           trackCurrentStepCompleted(advancedVia)
           if (currentStep.id === 'notifications') {
             setBusyLabel(
-              worktreeId
-                ? translate('components.onboarding.flow.actions.continue', 'Continue')
-                : translate(
+              needsProject
+                ? translate(
                     'components.onboarding.flow.actions.openingAddProject',
                     'Opening Add Project...'
                   )
+                : translate('components.onboarding.flow.actions.continue', 'Continue')
             )
             await complete(
               workspaceExecutionHostId,
-              worktreeId ? 'workspace' : 'add_project_modal',
+              needsProject ? 'add_project_modal' : 'workspace',
               agent
             )
             return
@@ -145,7 +158,7 @@ export function useOnboardingFlowActions({
                   'Could not save progress'
                 ),
                 {
-                  description: err instanceof Error ? err.message : String(err)
+                  description: readIpcErrorDetail(err) ?? String(err)
                 }
               )
             }
@@ -167,6 +180,7 @@ export function useOnboardingFlowActions({
       currentStep.stepNumber,
       getNextStepIndex,
       worktreeId,
+      needsProject,
       selectedAgent,
       onOnboardingChange,
       persistCurrentStep,
@@ -182,7 +196,8 @@ export function useOnboardingFlowActions({
       !canNavigate() ||
       nextInFlightRef.current ||
       busyLabel ||
-      currentStep.id === 'notifications'
+      currentStep.id === 'notifications' ||
+      (currentStep.id === 'agent' && yoloPermissionsChosen.current && !settings)
     ) {
       return
     }
@@ -205,6 +220,15 @@ export function useOnboardingFlowActions({
         selectedAgent,
         agentSurface,
         settings,
+        permissionUpdate:
+          // Setting up later saves an opt-out, but never grants more access than was saved.
+          stepId === 'agent' && settings && !yoloPermissions && savedYoloPermissions(settings)
+            ? onboardingPermissionSettingsUpdate(
+                settings,
+                yoloPermissions,
+                yoloPermissionsChosen.current
+              )
+            : {},
         setTheme,
         applyTheme: applyDocumentTheme,
         updateSettings,
@@ -258,7 +282,9 @@ export function useOnboardingFlowActions({
     setError,
     setTheme,
     themeLookBaseline,
-    worktreeId
+    worktreeId,
+    yoloPermissions,
+    yoloPermissionsChosen
   ])
 
   const dismissOnboarding = useCallback(

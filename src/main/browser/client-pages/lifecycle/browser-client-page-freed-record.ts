@@ -2,15 +2,16 @@ import {
   BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH,
   type BrowserClientHostedPageInventory,
   type BrowserClientHostCommandEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { BrowserClientProfileMetadata } from '#shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import { sameBrowserClientPageAuthority } from '../../client-hosts/commands/browser-client-host-command-authority'
 import { assertBrowserClientPageCommandNotAborted } from '../execution/browser-client-page-command-admission'
 import { BrowserClientPageCommandError } from '../execution/browser-client-page-command-failure'
+import type { History } from '../../guest-lifecycle/browser-page-memory-state'
 import { updateBrowserClientPageInventoryCurrentUrl } from './browser-client-page-inventory'
 import {
   createReconciliationInventory,
@@ -23,6 +24,10 @@ export type FreedPage = {
   createEvent: BrowserClientHostCommandEvent
   /** Redacted URL retained only when longer than the inventory URL cap. */
   restoreUrl?: string
+  /** Back/forward list with scroll and form contents; kept in this process only, never reported. */
+  history?: History
+  /** Window that last hosted this page so server-triggered wakes stay in that window while it is open. */
+  rendererWebContentsId?: number
   retiring: Promise<void>
 }
 
@@ -134,6 +139,7 @@ export function applyFreedProfileSwitch(
   }
   return {
     ...freed,
+    history: undefined,
     createEvent: {
       ...freed.createEvent,
       pageHostGeneration: event.command.nextPageHostGeneration,
@@ -230,6 +236,16 @@ export function awaitWithSignal<T>(work: Promise<T>, signal: AbortSignal): Promi
     )
   })
 }
+
+export const requeueFreedPage = (
+  freed: FreedPage,
+  page: { renderer: { rendererWebContentsId: number } },
+  retiring: Promise<void>
+): FreedPage => ({
+  ...freed,
+  rendererWebContentsId: page.renderer.rendererWebContentsId,
+  retiring
+})
 
 export function trackRetiringFreedPage(
   browserPageId: string,

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Check, ChevronDown, MessageSquare, Search } from 'lucide-react-native'
 import {
@@ -6,8 +6,13 @@ import {
   compactSourceControlTree,
   flattenSourceControlTree,
   type SourceControlTreeNode
-} from '../../../../../src/shared/source-control/listing/source-control-tree'
-import { STATUS_LABELS } from '../../../../../src/shared/git/status/git-status-labels'
+} from '#shared/source-control/listing/source-control-tree'
+import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import {
   mobileDiffReviewItemSubtitle,
@@ -27,6 +32,8 @@ import {
   MobileDiffLineStats,
   ViewedCheckbox
 } from './MobileDiffReviewFileSummary'
+import { dragDismissesKeyboard } from '../../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../../components/list/SearchScroll'
 
 type TreeEntry = { path: string; item: MobileDiffReviewQueueItem }
 
@@ -55,11 +62,16 @@ export function MobileDiffReviewFilesSheet({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [query, setQuery] = useState('')
+  const list = useRef<FlatList<(typeof rows)[number]>>(null)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const rows = useMemo(() => {
-    const needle = query.trim().toLowerCase()
+    const composedQuery = toComposedSearchQuery(foldSearchText(query.trim()))
     const entries: TreeEntry[] = queue
-      .filter((item) => !needle || item.filePath.toLowerCase().includes(needle))
+      .filter(
+        (item) =>
+          !composedQuery.lower ||
+          includesComposedSearchText(foldSearchText(item.filePath), composedQuery)
+      )
       .map((item) => ({ path: item.filePath, item }))
     // Folders come first, as on desktop; files inside a folder keep the queue's next/previous order.
     const order = new Map(queue.map((item, index) => [item.key, index]))
@@ -68,7 +80,10 @@ export function MobileDiffReviewFilesSheet({
       entries,
       (a, b) => (order.get(a.item.key) ?? 0) - (order.get(b.item.key) ?? 0)
     )
-    return flattenSourceControlTree(compactSourceControlTree(tree), needle ? new Set() : collapsed)
+    return flattenSourceControlTree(
+      compactSourceControlTree(tree),
+      composedQuery.lower ? new Set() : collapsed
+    )
   }, [collapsed, query, queue])
 
   const toggleFolder = (key: string) =>
@@ -87,7 +102,7 @@ export function MobileDiffReviewFilesSheet({
       <SheetHeader
         title={t('components.diffReviewFilesSheet.title', 'Files')}
         subtitle={subtitle}
-        trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
+        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onClose }}
       />
       <MobileSearchField
         value={query}
@@ -96,10 +111,12 @@ export function MobileDiffReviewFilesSheet({
         style={styles.search}
       />
       <FlatList
+        ref={list}
         data={rows}
         // A path can be both staged and unstaged in the all-files queue; the queue key tells them apart.
         keyExtractor={(row) => (row.type === 'file' ? row.entry.item.key : row.key)}
         keyboardShouldPersistTaps="handled"
+        {...dragDismissesKeyboard()}
         renderItem={({ item: row }) =>
           row.type === 'directory' ? (
             <FolderRow
@@ -125,6 +142,7 @@ export function MobileDiffReviewFilesSheet({
           />
         }
       />
+      <SearchScroll query={query} list={list} />
     </View>
   )
 }

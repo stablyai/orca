@@ -1,5 +1,5 @@
-import { assertBotLinkOpenAuthority } from '../../../../bots/bot-link-open-authority'
-import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
+import { assertBotLinkOpenAuthority } from '../../../../bots/connectors/bot-link-open-authority'
+import { resolveRuntimeNavigationTarget } from '#shared/remote-runtime/session-graph/runtime-navigation'
 import { resolveChatTabActivation } from '../../../session-tabs/chat/agent-session-tab-identity'
 import { commitLeafMoveAndRekey } from '../../../../ipc/pty/ipc/leaf-move'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -18,15 +18,18 @@ import {
   MoveTab,
   SetTabProps,
   UpdatePaneLayout
-} from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+} from '#shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_SCOPED } from '../../callers/rpc-method-callers'
 
 export const SESSION_TAB_MUTATION_METHODS = [
   defineLayoutWriteMethod({
     name: 'session.tabs.activate',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotLinkActivateTab,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['session.tabs.activate']> => {
       const { runtime, clientKind, clientCapabilities } = context
       const tabTarget = await resolveSessionTabTarget(params, context)
       const botLinkTarget = params.botLinkTarget
@@ -37,46 +40,63 @@ export const SESSION_TAB_MUTATION_METHODS = [
           inventory,
           clientKind,
           clientCapabilities,
-          runtime,
+          runtime.parts.browser,
           tabTarget.watched
         )
         assertProjectedSessionTabVisible(visible, tabId)
       }
-      const result = await runtime.activateMobileSessionTab(params.worktree, tabId, params.leafId, {
-        person: tabTarget.person,
-        // Mobile tab switching never consumes sender metadata; list and subscribe own sender sync.
-        ...(clientKind === 'mobile' ? { includeAgentSenders: false } : {}),
-        ...(botLinkTarget
-          ? {
-              beforeActivate: (target: { sessionId?: string; worktreeId: string }) => {
-                if (
-                  params.navigation !== 'caller' ||
-                  !tabTarget.clientNavigationId ||
-                  !target.sessionId
-                ) {
-                  throw new Error('forbidden')
+      const result = await runtime.parts.tabEdits.activateMobileSessionTab(
+        params.worktree,
+        tabId,
+        params.leafId,
+        {
+          person: tabTarget.person,
+          // Mobile tab switching never consumes sender metadata; list and subscribe own sender sync.
+          ...(clientKind === 'mobile' ? { includeAgentSenders: false } : {}),
+          ...(botLinkTarget
+            ? {
+                beforeActivate: (target: { sessionId?: string; worktreeId: string }) => {
+                  if (
+                    params.navigation !== 'caller' ||
+                    !tabTarget.clientNavigationId ||
+                    !target.sessionId
+                  ) {
+                    throw new Error('forbidden')
+                  }
+                  assertBotLinkOpenAuthority(runtime, botLinkTarget, {
+                    sessionId: target.sessionId,
+                    worktreeId: target.worktreeId
+                  })
                 }
-                assertBotLinkOpenAuthority(runtime, botLinkTarget, {
-                  sessionId: target.sessionId,
-                  worktreeId: target.worktreeId
-                })
               }
-            }
-          : {}),
-        notifyClients: params.notifyClients !== false,
-        clientNavigationId: tabTarget.clientNavigationId,
-        ...(params.intent ? { intent: params.intent } : {}),
-        navigation: resolveRuntimeNavigationTarget({
-          navigation: params.navigation,
-          notifyClients: params.notifyClients,
-          clientKind
-        })
-      })
+            : {}),
+          notifyClients: params.notifyClients !== false,
+          clientNavigationId: tabTarget.clientNavigationId,
+          ...(params.intent ? { intent: params.intent } : {}),
+          // Why: only the caller's own open of its own pane may name a conversation to resume.
+          ...(params.resumeHint && !botLinkTarget && !tabTarget.watched
+            ? {
+                resumeHint: {
+                  agent: params.resumeHint.agent,
+                  providerSession: {
+                    key: params.resumeHint.providerSession.key,
+                    id: params.resumeHint.providerSession.id
+                  }
+                }
+              }
+            : {}),
+          navigation: resolveRuntimeNavigationTarget({
+            navigation: params.navigation,
+            notifyClients: params.notifyClients,
+            clientKind
+          })
+        }
+      )
       const projected = projectSessionTabsForMutationClient(
         result,
         clientKind,
         clientCapabilities,
-        runtime,
+        runtime.parts.browser,
         tabTarget.watched
       )
       // One reply's answer, outside the projection: the fallback is never part of the tab snapshot.
@@ -90,6 +110,10 @@ export const SESSION_TAB_MUTATION_METHODS = [
     name: 'session.tabs.move',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace', member: true }
+    },
     params: MoveTab,
     handler: async (params, context) => {
       const { runtime, clientCapabilities, clientKind } = context
@@ -101,27 +125,27 @@ export const SESSION_TAB_MUTATION_METHODS = [
           raw,
           clientKind,
           clientCapabilities,
-          runtime,
+          runtime.parts.browser,
           tabTarget.watched
         )
         translated = translateProjectedSessionTabMove(raw, projected, params)
       }
       const base = { tabId: translated.tabId, targetGroupId: translated.targetGroupId }
       if (translated.kind === 'reorder') {
-        return runtime.moveMobileSessionTab(tabTarget.selector, {
+        return runtime.parts.tabEdits.moveMobileSessionTab(tabTarget.selector, {
           ...base,
           kind: 'reorder',
           tabOrder: translated.tabOrder
         })
       }
       if (translated.kind === 'split') {
-        return runtime.moveMobileSessionTab(tabTarget.selector, {
+        return runtime.parts.tabEdits.moveMobileSessionTab(tabTarget.selector, {
           ...base,
           kind: 'split',
           splitDirection: translated.splitDirection
         })
       }
-      return runtime.moveMobileSessionTab(tabTarget.selector, {
+      return runtime.parts.tabEdits.moveMobileSessionTab(tabTarget.selector, {
         ...base,
         kind: 'move-to-group',
         index: translated.index
@@ -132,6 +156,10 @@ export const SESSION_TAB_MUTATION_METHODS = [
     name: 'session.tabs.updatePaneLayout',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace', member: true }
+    },
     params: UpdatePaneLayout,
     handler: async (params, context) => {
       const { runtime, clientCapabilities, clientKind } = context
@@ -143,7 +171,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
         clientKind,
         clientCapabilities
       )
-      return runtime.updateMobileSessionPaneLayout(tabTarget.selector, {
+      return runtime.parts.tabEdits.updateMobileSessionPaneLayout(tabTarget.selector, {
         tabId: params.tabId,
         root: params.root,
         expandedLeafId: params.expandedLeafId ?? null,
@@ -157,6 +185,10 @@ export const SESSION_TAB_MUTATION_METHODS = [
     name: 'session.tabs.movePaneToNewTab',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: MovePaneToNewTab,
     handler: async (params, context) => {
       const { runtime, clientCapabilities, clientKind } = context
@@ -168,14 +200,15 @@ export const SESSION_TAB_MUTATION_METHODS = [
         clientKind,
         clientCapabilities
       )
-      return runtime.moveMobileSessionLeafToNewTab(
+      return runtime.parts.tabEdits.headlessPaneMoves.toNewTab(
         tabTarget.selector,
         {
           sourceTabId: params.sourceTabId,
           targetTabId: params.targetTabId,
           leafId: params.leafId
         },
-        (move) => commitLeafMoveAndRekey({ store: runtime.requireStore(), runtime }, move),
+        (move) =>
+          commitLeafMoveAndRekey({ store: runtime.parts.host.requireStore(), runtime }, move),
         await resolveMovedPanePlacement(runtime, tabTarget, params, clientKind, clientCapabilities)
       )
     }
@@ -184,6 +217,10 @@ export const SESSION_TAB_MUTATION_METHODS = [
     name: 'session.tabs.setTabProps',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace', member: true }
+    },
     params: SetTabProps,
     handler: async (params, context) => {
       const { runtime, clientCapabilities, clientKind } = context
@@ -195,7 +232,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
         clientKind,
         clientCapabilities
       )
-      return runtime.setMobileSessionTabProps(tabTarget.selector, {
+      return runtime.parts.tabEdits.setMobileSessionTabProps(tabTarget.selector, {
         tabId: params.tabId,
         ...(params.color !== undefined ? { color: params.color } : {}),
         ...(params.isPinned !== undefined ? { isPinned: params.isPinned } : {}),
@@ -229,7 +266,13 @@ async function resolveMovedPanePlacement(
     // The new tab does not exist yet, so its source tab stands in for it; only the index is read.
     const translated = translateProjectedSessionTabMove(
       raw,
-      projectSessionTabsForClient(raw, clientKind, clientCapabilities, runtime, tabTarget.watched),
+      projectSessionTabsForClient(
+        raw,
+        clientKind,
+        clientCapabilities,
+        runtime.parts.browser,
+        tabTarget.watched
+      ),
       { kind: 'move-to-group', tabId: params.sourceTabId, targetGroupId, index }
     )
     return translated.kind === 'move-to-group' && translated.index !== undefined
@@ -262,7 +305,7 @@ async function assertVisibleMutationTab(
     await tabTarget.list(),
     clientKind,
     clientCapabilities,
-    runtime,
+    runtime.parts.browser,
     tabTarget.watched
   )
   assertProjectedSessionTabVisible(visible, tabId)

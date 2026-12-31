@@ -1,9 +1,9 @@
 import { lstat, realpath, rm, stat, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { resolveOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
-import type { CodexRolloutHistoryReferences } from './codex-rollout-history-references'
+import type { CodexRolloutHistoryReferences } from './codex-rollout-history-references-contract'
 import { isOutsideProtectedRoots, type ProtectedRoot } from './codex-rollout-protected-roots'
 import { isEmptyLegacyCopyName } from './codex-rollout-legacy-copy-names'
 import type { RolloutName } from './codex-rollout-names'
@@ -106,7 +106,7 @@ export function freedBytesOf(removed: readonly NameState[]): number {
   return bytes
 }
 
-export async function removeRolloutName(
+async function removeRolloutName(
   path: string,
   protectedRoots: readonly ProtectedRoot[],
   verifyUnchanged?: () => Promise<boolean>,
@@ -139,10 +139,11 @@ export async function finalizeDeletedRollout(args: {
   protectedRoots: readonly ProtectedRoot[]
   references: CodexRolloutHistoryReferences | null
   released: RolloutWaitKey[]
+  releaseSpawn?: boolean
 }): Promise<void> {
   if ((await readNames(args.names)).length === 0) {
     const f = await args.references?.forget(args.rolloutId, args.threadId)
-    if (args.threadId && args.rolloutId === args.threadId) {
+    if (args.releaseSpawn !== false && args.threadId && args.rolloutId === args.threadId) {
       args.released.push(`spawn:${args.threadId}`)
     }
     if (f?.base) {
@@ -160,7 +161,7 @@ export async function finalizeDeletedRollout(args: {
   await removeRolloutCopyMarker(marker, args.protectedRoots).catch(() => undefined)
 }
 
-export async function removeRolloutCopyMarker(
+async function removeRolloutCopyMarker(
   path: string,
   protectedRoots: readonly ProtectedRoot[]
 ): Promise<void> {
@@ -218,15 +219,14 @@ export async function unlinkVerifiedRolloutNames(args: {
     if (!state) {
       continue
     }
-    const targetReconciled =
-      !original.isHardLink &&
-      original.content !== null &&
-      args.reconciledContents?.has(original.content) === true
-    if (
-      targetReconciled
-        ? state.content !== null || state.entryVersion !== original.entryVersion
-        : state.version !== args.versions.get(name.path)
-    ) {
+    const unchanged =
+      state.version === args.versions.get(name.path) ||
+      (!original.isHardLink &&
+        original.content !== null &&
+        args.reconciledContents?.has(original.content) === true &&
+        state.content === null &&
+        state.entryVersion === original.entryVersion)
+    if (!unchanged) {
       return { removed, outcome: 'changedMidCheck' }
     }
     if (await args.isOpen()) {

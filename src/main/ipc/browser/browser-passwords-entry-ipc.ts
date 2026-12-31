@@ -4,7 +4,7 @@ import type {
   BrowserPasswordProtectedActionResult,
   BrowserPasswordEntryDetailsResult,
   BrowserPasswordEntryEditResult
-} from '../../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-passwords-types'
 import { toBrowserPasswordOrigin } from '../../browser-passwords/browser-password-origin'
 import { confirmBrowserPasswordOwner } from '../../browser-passwords/browser-password-reauth'
 import type { BrowserPasswordStoreResult } from '../../browser-passwords/browser-password-vault-file'
@@ -182,7 +182,7 @@ export function registerBrowserPasswordsEntryHandlers(ipc: IpcHandleRegistrar = 
     'browserPasswords:removeNever',
     (event, raw): boolean => {
       const request = readBrowserPasswordsVaultRequest(event, raw)
-      const origin = request ? toBrowserPasswordOrigin(text(request.args.origin)) : null
+      const origin = request ? text(request.args.origin) : ''
       return Boolean(request && origin && request.vault.removeNever(origin).ok)
     },
     ipc

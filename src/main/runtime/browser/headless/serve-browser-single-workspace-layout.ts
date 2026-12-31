@@ -1,15 +1,16 @@
 import { randomUUID } from 'node:crypto'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { applyLayoutCommand } from '#shared/workspace-layout/workspace-layout-commands'
+import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
 import {
   loadWorkspaceLayoutParts,
   loadWorkspaceLayoutWithoutReport
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
+import type { LoadedWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
 function replaceWorkspaceEntry<T>(
   record: Record<string, T> | undefined,
@@ -125,6 +126,7 @@ export function applySingleWorkspaceBrowserLayout(
 ): WorkspaceSessionState | null {
   // Shared or unplaced terminal rows may belong to another workspace; fall back to a whole load so ownership stays exact.
   if (hasSharedOrUnplacedTerminalRow(session, worktreeId)) {
+    recordLayoutFallback('serve_browser_layout.whole_partition_fallback')
     const loaded = loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
     const applied = applyLayoutCommand(loaded.layout, command, {
       mintId: randomUUID,

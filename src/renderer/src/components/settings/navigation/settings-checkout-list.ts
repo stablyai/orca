@@ -1,9 +1,6 @@
-import { getRuntimePathBasename } from '../../../../../shared/file-access/cross-platform-path'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Translate } from '@/i18n/use-translate'
 
 export function getSettingsCheckoutFolderName(setup: ProjectHostSetup): string {
@@ -47,7 +44,7 @@ export function getSettingsProjectNameSuffixes(
   )
 }
 
-export function getSettingsCheckoutHostGroupKey(setup: ProjectHostSetup): string {
+function getSettingsCheckoutHostGroupKey(setup: ProjectHostSetup): string {
   return JSON.stringify([
     setup.hostId,
     getSettingsCheckoutHostId(setup),
@@ -72,7 +69,7 @@ export function groupSettingsCheckoutsByHost(
 }
 
 export type SettingsCheckoutMachineKind = 'local' | 'remote'
-export type SettingsCheckoutMachineCounts = {
+type SettingsCheckoutMachineCounts = {
   kind: SettingsCheckoutMachineKind
   count: number
   machines: { label: string; count: number }[]

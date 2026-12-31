@@ -1,13 +1,15 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import type { Repo } from '#shared/repository/repo-types'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import {
-  NON_ASCII,
-  composeQuickOpenText
-} from '../../../../../shared/quick-open/quick-open-path-search'
+  matchComposedSearchText,
+  toComposedSearchQuery,
+  type ComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 
 // Path scores must exceed every display-name score; choose an offset above realistic display-name lengths.
 const PATH_SCORE_OFFSET = 1000
-export const REPO_SEARCH_QUERY_MAX_BYTES = 2 * 1024
+const REPO_SEARCH_QUERY_MAX_BYTES = 2 * 1024
 
 type RepoMatch = {
   repo: Repo
@@ -22,24 +24,20 @@ export function isRepoSearchQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
-export type RepoSearchQuery = { lower: string; composed: string | null }
+export type RepoSearchQuery = ComposedSearchQuery
 
-// Compose after lowercasing; NFC first can leave J + U+030C split. ASCII
-// queries skip the composed fallback, which only helps non-ASCII queries.
 export function toRepoSearchQuery(rawQuery: string): RepoSearchQuery {
-  const lower = rawQuery.trim().toLowerCase()
-  return { lower, composed: NON_ASCII.test(lower) ? lower.normalize('NFC') : null }
+  return toComposedSearchQuery(foldSearchText(rawQuery.trim()))
 }
 
-// Plain match first keeps hits like 'cafe' in a decomposed 'Café'; the composed
-// fallback lets typed text find names macOS stored decomposed (NFD). The index
-// is only a ranking score (fallback hits index the composed text).
+// The index is only a ranking score (fallback hits index the composed text).
 export function indexOfRepoSearchText(text: string, query: RepoSearchQuery): number {
-  const lower = text.toLowerCase()
-  const index = lower.indexOf(query.lower)
-  return index !== -1 || query.composed === null
-    ? index
-    : composeQuickOpenText(lower).indexOf(query.composed)
+  return matchComposedSearchText(foldSearchText(text), query, indexOfOrNull) ?? -1
+}
+
+function indexOfOrNull(text: string, query: string): number | null {
+  const index = text.indexOf(query)
+  return index === -1 ? null : index
 }
 
 function matchScore(repo: Repo, query: RepoSearchQuery): number | null {

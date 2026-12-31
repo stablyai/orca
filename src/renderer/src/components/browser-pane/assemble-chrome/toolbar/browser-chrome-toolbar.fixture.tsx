@@ -3,7 +3,7 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import BrowserAddressBar from '../address-bar/BrowserAddressBar'
 import { DocPreviewOverflowMenu } from '../../workspace-doc/doc-preview-overflow-menu'
 import { BrowserChromeToolbar } from './browser-chrome-toolbar'
-import type { GrabIntent } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import type { GrabIntent } from '#shared/browser/element-grab/browser-grab-types'
 
 const noop = (): void => {}
 
@@ -21,7 +21,6 @@ function Toolbar({
   const inputRef = useRef<HTMLInputElement>(null)
   return (
     <BrowserChromeToolbar
-      closeTabOwner={{ worktreeId: 'fixture', browserPageId: 'fixture-page' }}
       controls={{
         canGoBack: true,
         canGoForward: false,
@@ -52,6 +51,7 @@ function Toolbar({
       notes={{ onCopyAll: noop, onClear: noop }}
       overflowMenu={(overflow) => (
         <DocPreviewOverflowMenu
+          previewId="fixture-preview"
           onReload={noop}
           onHardReload={noop}
           onOpenSource={noop}

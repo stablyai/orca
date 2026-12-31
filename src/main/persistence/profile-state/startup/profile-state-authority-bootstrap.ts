@@ -6,7 +6,7 @@ import { ensureProfileStateAuthorityMarker } from '../database/profile-state-aut
 import type { ProfileStateAuthorityInitialState } from '../../loading-store/profile-writing/profile-state-authority'
 import { openProfileStateDatabase } from '../database/profile-state-database'
 import { isSqliteAvailable as isProfileStateSqliteAvailable } from '../../../sqlite/sync-database'
-import { ProfileStateDatabaseOpenError } from '../database/profile-state-database-errors'
+import { isNonCorruptProfileStateOpenError } from '../database/profile-state-database-errors'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
 import { ProfileStateDocumentCorruptionError } from '../documents/profile-state-document-validation'
 import {
@@ -27,7 +27,7 @@ import {
   type ProfileStateStorageClassification
 } from '../database/profile-state-storage-classification'
 
-export type ProfileStateAuthorityBootstrapResult = {
+type ProfileStateAuthorityBootstrapResult = {
   classification: ProfileStateStorageClassification
   migrated: boolean
 } & (
@@ -38,7 +38,7 @@ export type ProfileStateAuthorityBootstrapResult = {
   | { authority: undefined; initialState?: never }
 )
 
-export type ProfileStateAuthorityBootstrapOptions = {
+type ProfileStateAuthorityBootstrapOptions = {
   userDataPath?: string
   dataFile: string
   databaseFile: string
@@ -101,7 +101,7 @@ export function bootstrapProfileStateAuthority(
     authority.close()
     if (
       error instanceof ProfileStateAuthorityBootstrapError ||
-      (error instanceof ProfileStateDatabaseOpenError && error.code === 'newer-schema')
+      isNonCorruptProfileStateOpenError(error)
     ) {
       throw error
     }

@@ -1,7 +1,7 @@
 import { useContext } from 'react'
 import { Text, View } from 'react-native'
 import { MessageSquareMore } from 'lucide-react-native'
-import type { NativeChatAskRowSubject } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-row'
+import type { NativeChatAskRowSubject } from '#shared/native-chat/input/questions/native-chat-ask-row'
 import { nativeChatAskRowCopy } from './native-chat-ask-row-copy'
 import {
   matchesMobileNativeChatPromptCard,
@@ -9,17 +9,21 @@ import {
   type MobileNativeChatPromptRowTarget
 } from './mobile-native-chat-prompt-card-state'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../../../theme/mobile-theme'
+import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { scaledType } from './mobile-native-chat-message-styles'
+import { chatRowType } from './mobile-native-chat-message-styles'
 import { MobileNativeChatQuestionText } from '../message-content/MobileNativeChatQuestionText'
-import { MobileNativeChatEventName, MobileNativeChatEventRow } from './MobileNativeChatEventRow'
+import {
+  EVENT_GLYPH_SIZE,
+  MobileNativeChatEventName,
+  MobileNativeChatEventRow
+} from './MobileNativeChatEventRow'
 
 /** The chat's ask mark, shared by its asked and answered lines. */
 export function MobileNativeChatAskMark(): React.JSX.Element {
   const colors = useMobileColors()
-  return <MessageSquareMore size={14} color={colors.textMuted} strokeWidth={2} />
+  return <MessageSquareMore size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />
 }
 
 type AwaitingInputRowProps = {
@@ -133,7 +137,7 @@ export function AskQuestions({
   fontScale: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
-  const type = scaledType(typography.metaSize, fontScale)
+  const type = chatRowType(fontScale)
   return (
     <>
       {keyedQuestions(questions).map(({ key, entry }, index) => (

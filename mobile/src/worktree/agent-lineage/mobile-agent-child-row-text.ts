@@ -1,24 +1,29 @@
 import {
   agentChildRowDetailText,
   agentChildRowLeadTrail,
-  agentChildRowName
-} from '../../../../src/shared/agent-status/presentation/agent-child-row-lead-trail'
-import type { AgentChildRowModel } from '../../../../src/shared/agent-status/presentation/agent-child-row-model'
-import type { AgentChildDisplayState } from '../../../../src/shared/agent-status/child-work/agent-status-child-work-display'
+  agentChildRowName,
+  type AgentChildRowCopy
+} from '#shared/agent-status/presentation/agent-child-row-lead-trail'
+import type { AgentChildRowModel } from '#shared/agent-status/presentation/agent-child-row-model'
+import type { AgentChildDisplayState } from '#shared/agent-status/child-work/agent-status-child-work-display'
 import { mobileBackgroundTaskSay } from '../../session/native-chat/input/tasks/mobile-background-task-copy'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { agentStateLabel } from './agent-row-display'
 
-export function mobileAgentChildStateLabel(state: AgentChildDisplayState, t: Translate): string {
+function mobileAgentChildStateLabel(state: AgentChildDisplayState, t: Translate): string {
   return state === 'unverifiable'
     ? t('session.agentChildRow.noRecentUpdate', 'No recent update')
     : agentStateLabel(state, t)
 }
 
-function mobileAgentChildRowCopy(t: Translate) {
+function mobileAgentChildRowCopy(t: Translate): AgentChildRowCopy {
   return {
-    stateLabel: (state: AgentChildDisplayState) => mobileAgentChildStateLabel(state, t),
+    stateLabel: (state) => mobileAgentChildStateLabel(state, t),
     ended: () => t('session.agentChildRow.ended', 'Ended'),
+    noUpdate: ({ updatedAt }, now) =>
+      t('session.agentChildRow.noUpdate', 'No update in {{value0}}', {
+        value0: noUpdateDuration(now - updatedAt, t)
+      }),
     sayBackgroundTask: mobileBackgroundTaskSay(t)
   }
 }
@@ -54,12 +59,8 @@ export function mobileAgentChildRowText(
   t: Translate
 ): { lead: string; trail: string } {
   const detail =
-    row.detail?.kind === 'no-update'
-      ? t('session.agentChildRow.noUpdate', 'No update in {{value0}}', {
-          value0: noUpdateDuration(now - row.recencyAt, t)
-        })
-      : row.detail?.kind === 'role' && (!row.detail.agentType || row.detail.agentType === 'unknown')
-        ? t('session.agentChildRow.agent', 'Agent')
-        : agentChildRowDetailText(row, now, mobileAgentChildRowCopy(t))
+    row.detail?.kind === 'role' && (!row.detail.agentType || row.detail.agentType === 'unknown')
+      ? t('session.agentChildRow.agent', 'Agent')
+      : agentChildRowDetailText(row, now, mobileAgentChildRowCopy(t))
   return agentChildRowLeadTrail(mobileAgentChildRowName(row, t), detail)
 }

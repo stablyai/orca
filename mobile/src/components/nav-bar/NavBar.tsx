@@ -1,6 +1,7 @@
-import { useContext, type ReactNode } from 'react'
+import { useCallback, useContext, useMemo, useRef, type ReactNode } from 'react'
 import {
   Animated,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -9,15 +10,79 @@ import {
   type ViewStyle
 } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
-import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { layout, pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { GLASS_ON } from '../glass/glass-surface'
 import { useWorkingSweep } from '../motion/use-working-motion'
 import { MiddleCutFileName } from '../text/MiddleCutFileName'
-import { NAV_BAR_BUTTON_SIZE, NavBarButtonOnSheetContext } from './NavBarButton'
+import type { ScrollableList } from '../list/list-place'
+import { NavBarButtonGroup, NAV_BAR_BUTTON_SIZE, NavBarButtonOnSheetContext } from './NavBarButton'
+import { ScrollEdge } from './ScrollEdge'
 
-export const NAV_BAR_HEIGHT = 52
+export const NAV_BAR_HEIGHT = 54
+/** With a title and a subtitle, which outgrow NAV_BAR_HEIGHT at larger text sizes. */
+export const navBarHeightAt = (textScale: number) =>
+  Math.max(
+    NAV_BAR_HEIGHT,
+    (type.navTitle.lineHeight + type.navSubtitle.lineHeight) * textScale + 2 * spacing.xs
+  )
+const HAIRLINE_FADE_PX = 12
+// Names the bar for a chat, which runs its transcript up under it.
+const NAV_BAR = { dataSet: { navBar: '' } }
+/** The glass buttons' own edge sits on the page margin. */
+const BAR_INSET = layout.screenInset
+
+export type NavBarScrollProps = {
+  ref: (node: ScrollableList | null) => void
+  onScroll: ReturnType<typeof Animated.event>
+  scrollEventThrottle: number
+}
+
+/** The bar's hairline shows once something has scrolled under it. */
+export function navBarDividerOpacity(scrollY: Animated.Value) {
+  return scrollY.interpolate({
+    inputRange: [0, HAIRLINE_FADE_PX],
+    outputRange: [0, 1],
+    extrapolate: 'clamp'
+  })
+}
+
+/** Scroll-only bottom hairline state shared by a sticky header and its scrollable list. */
+export function useNavBarScrollDivider() {
+  const scrollY = useRef(new Animated.Value(0)).current
+  const onScroll = useMemo(
+    () =>
+      Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], {
+        useNativeDriver: Platform.OS !== 'web'
+      }),
+    [scrollY]
+  )
+  const dividerOpacity = useMemo(() => navBarDividerOpacity(scrollY), [scrollY])
+  const list = useRef<ScrollableList>(null)
+  const ref = useCallback(
+    (node: ScrollableList | null) => {
+      list.current = node
+      if (!node) {
+        scrollY.setValue(0)
+      }
+    },
+    [scrollY]
+  )
+  return useMemo(
+    () => ({
+      dividerOpacity,
+      list,
+      scrollProps: {
+        ref,
+        onScroll,
+        scrollEventThrottle: 16
+      } satisfies NavBarScrollProps
+    }),
+    [dividerOpacity, onScroll, ref]
+  )
+}
 
 type NavBarProps = {
   /** Usually the back button; a side-panel or close button where a screen has no back. */
@@ -38,8 +103,7 @@ type NavBarProps = {
   style?: StyleProp<ViewStyle>
   /** On a grouped page (grey under white groups): the bar takes the page's grey, and its buttons a fill that reads on it. */
   grouped?: boolean
-  /** From useCollapsingTitle: the title waits until the list's PageTitle has scrolled under the bar. */
-  titleOpacity?: Animated.AnimatedInterpolation<number>
+  /** Hides the static bottom hairline and fades one in from scroll via useNavBarScrollDivider. */
   dividerOpacity?: Animated.AnimatedInterpolation<number>
   /** From useRefreshHint: shown data is refreshing in the background. */
   refreshing?: boolean
@@ -57,7 +121,6 @@ export function NavBar({
   accessory,
   style,
   grouped = false,
-  titleOpacity,
   dividerOpacity,
   refreshing = false
 }: NavBarProps) {
@@ -66,16 +129,19 @@ export function NavBar({
   return (
     <NavBarButtonOnSheetContext value={grouped || onSheet}>
       <View
+        {...NAV_BAR}
         style={[
           styles.chrome,
           grouped && styles.chromeGrouped,
-          dividerOpacity && styles.chromeWithoutDivider,
+          (dividerOpacity || GLASS_ON) && styles.chromeWithoutDivider,
           style
         ]}
       >
         <View style={styles.bar}>
-          <View style={styles.side}>{leading}</View>
-          <Animated.View style={[styles.center, titleOpacity && { opacity: titleOpacity }]}>
+          <View style={styles.side}>
+            <NavBarButtonGroup>{leading}</NavBarButtonGroup>
+          </View>
+          <View style={styles.center}>
             {center ?? (
               <>
                 {title !== undefined && titleLeading ? (
@@ -107,13 +173,16 @@ export function NavBar({
                 ) : null}
               </>
             )}
-          </Animated.View>
-          <View style={[styles.side, styles.trailing]}>{trailing}</View>
+          </View>
+          <View style={[styles.side, styles.trailing]}>
+            <NavBarButtonGroup>{trailing}</NavBarButtonGroup>
+          </View>
         </View>
         {accessory !== undefined && accessory !== null ? (
           <View style={styles.accessory}>{accessory}</View>
         ) : null}
-        {dividerOpacity ? (
+        <ScrollEdge />
+        {dividerOpacity && !GLASS_ON ? (
           <Animated.View
             pointerEvents="none"
             style={[styles.divider, { opacity: dividerOpacity }]}
@@ -128,12 +197,8 @@ export function NavBar({
 // Sits on its parent's bottom edge so the title, subtitle and accessory never move.
 export function NavBarRefreshLine() {
   const styles = useThemedStyles(stylesSheet)
-  const reducedMotion = useReducedMotionEnabled()
-  const sweep = useWorkingSweep(reducedMotion === false)
-  // Draw nothing until the preference is known, so a reveal never swaps shapes.
-  if (reducedMotion === null) {
-    return null
-  }
+  const reducedMotion = useReduceMotion()
+  const sweep = useWorkingSweep(!reducedMotion)
   return (
     <View
       pointerEvents="none"
@@ -204,7 +269,8 @@ export function NavBarTitleButton({
             {subtitleLead}
           </Text>
           <Text style={[styles.subtitle, styles.subtitleKept]} numberOfLines={1}>
-            {` · ${subtitle}`}
+            {/* The page drops a plain space at the start of a line. */}
+            {`\u00a0· ${subtitle}`}
           </Text>
         </View>
       ) : subtitle !== undefined ? (
@@ -228,16 +294,19 @@ export function NavBarSubtitleText({ children }: { children: ReactNode }) {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   chrome: {
+    // Over the list beside it, for the scroll edge that hangs below.
+    zIndex: 1,
     backgroundColor: colors.bgBase,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.borderSubtle
   },
   bar: {
-    height: NAV_BAR_HEIGHT,
+    minHeight: NAV_BAR_HEIGHT,
+    paddingVertical: spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.md
+    paddingHorizontal: BAR_INSET
   },
   accessory: {
     paddingBottom: spacing.sm
@@ -279,7 +348,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   side: {
     flex: 1,
     flexBasis: 0,
-    minWidth: NAV_BAR_BUTTON_SIZE * 2 + spacing.sm,
+    minWidth: NAV_BAR_BUTTON_SIZE * 2 + spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm

@@ -2,7 +2,7 @@
 // Installs a server-only tarball the documented way, starts `orca serve --recipe-json`, then pairs a
 // second CLI profile with the printed code. Uses only node: builtins so the archive's own Node can run it
 // on an image that has nothing else.
-//   node smoke-orcad-server-artifact.mjs --archive out/orca-server/orca-server-linux-x64.tar.gz
+//   node smoke-orcad-server-artifact.mjs --archive out/orca-server/orca-server-linux-x64.tar.gz [--browser /usr/bin/google-chrome]
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -11,11 +11,14 @@ import {
   mkdirSync,
   mkdtempSync,
   openSync,
+  readdirSync,
   readFileSync,
-  rmSync
+  realpathSync,
+  rmSync,
+  statSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, isAbsolute, join, resolve } from 'node:path'
 
 const argv = process.argv.slice(2)
 const archiveArg = argv[argv.indexOf('--archive') + 1]
@@ -23,17 +26,27 @@ if (!argv.includes('--archive') || !archiveArg) {
   fail('Usage: smoke-orcad-server-artifact.mjs --archive <orca-server-*.tar.gz>')
 }
 const archive = resolve(archiveArg)
-const work = mkdtempSync(join(tmpdir(), 'orca-server-smoke-'))
+/** A Chromium for the server to drive, which it can do only with the bundled driver. */
+const browser = argv.includes('--browser') ? argv[argv.indexOf('--browser') + 1] : null
+if (
+  browser !== null &&
+  !(browser && isAbsolute(browser) && statSync(browser, { throwIfNoEntry: false })?.isFile())
+) {
+  fail(`--browser needs the full path of a browser program, not ${JSON.stringify(browser ?? '')}`)
+}
+const BROWSER_START_LIMIT_MS = 60_000
+const work = realpathSync(mkdtempSync(join(tmpdir(), 'orca-server-smoke-')))
 const install = join(work, 'install')
 const projectRoot = join(work, 'project')
 const serverProfile = join(work, 'server-profile')
 const clientProfile = join(work, 'client-profile')
+const home = join(work, 'home')
 // Linux names the CLI orca-ide, like the desktop package.
 const orca = join(install, 'bin', 'orca-ide')
 
 try {
   verifyChecksum()
-  for (const dir of [install, projectRoot, serverProfile, clientProfile]) {
+  for (const dir of [install, projectRoot, serverProfile, clientProfile, home]) {
     mkdirSync(dir, { recursive: true })
   }
   execFileSync('tar', ['-xzf', archive, '-C', install, '--strip-components=1'], {
@@ -42,6 +55,26 @@ try {
   const version = run([orca, '--version'], serverProfile)
   assert(version.status === 0, `orca --version failed:\n${version.stderr}`)
   console.log(`installed ${version.stdout.trim()}`)
+
+  const serverTargetPath = join(install, 'orcad', '.server-target')
+  const serverTarget = existsSync(serverTargetPath)
+    ? readFileSync(serverTargetPath, 'utf8').trim()
+    : ''
+  const expectsTerminalHost =
+    /^linux-.*-glibc$/.test(serverTarget) || existsSync(join(install, 'orcad', '.build-hash'))
+  const terminalHost = join(install, 'orcad', 'bin', 'orca-terminal-host')
+  if (expectsTerminalHost) {
+    const hostVersion = spawnSync(terminalHost, ['--version'], {
+      encoding: 'utf8',
+      timeout: 10_000
+    })
+    assert(
+      hostVersion.status === 0 &&
+        /^orca-terminal-host \d+\.\d+\.\d+/.test((hostVersion.stdout ?? '').trim()),
+      `orca-terminal-host --version failed (status=${hostVersion.status}): ${hostVersion.stdout}${hostVersion.stderr}`
+    )
+    console.log(`PASS ${hostVersion.stdout.trim()}`)
+  }
 
   const started = Date.now()
   const serve = run(
@@ -74,9 +107,76 @@ try {
   console.log(
     `PASS a second profile paired and saw runtime ${result.runtime.runtimeId ?? ''} ready`
   )
+
+  const added = run(
+    [
+      orca,
+      '--pairing-code',
+      pairingCode,
+      'repo',
+      'add',
+      '--path',
+      projectRoot,
+      '--kind',
+      'folder',
+      '--json'
+    ],
+    clientProfile,
+    { timeout: 60_000 }
+  )
+  assert(added.status === 0, `repo add failed:\n${added.stderr}\n${added.stdout}`)
+  const term = run(
+    [
+      orca,
+      '--pairing-code',
+      pairingCode,
+      'terminal',
+      'create',
+      '--worktree',
+      `path:${projectRoot}`,
+      '--json'
+    ],
+    clientProfile,
+    { timeout: 60_000 }
+  )
+  assert(term.status === 0, `terminal create failed:\n${term.stderr}\n${term.stdout}`)
+  const handle = JSON.parse(term.stdout).result?.terminal?.handle
+  assert(typeof handle === 'string' && handle.length > 0, `no terminal handle: ${term.stdout}`)
+  if (expectsTerminalHost && process.platform === 'linux') {
+    const hostPid = findRunningTerminalHostPid(terminalHost)
+    assert(hostPid !== null, `no running orca-terminal-host under ${install}`)
+    console.log(`PASS smoke terminal ${handle} running on orca-terminal-host pid ${hostPid}`)
+  }
+  if (browser) {
+    const ask = (...args) => {
+      const command = [orca, '--pairing-code', pairingCode, 'browser', ...args]
+      const target = ['--worktree', `path:${projectRoot}`, '--json']
+      return run([...command, ...target], clientProfile, { timeout: 90_000 })
+    }
+    const answered = (name, done) => {
+      assert(done.status === 0, `browser ${name} failed:\n${done.stderr}\n${done.stdout}`)
+      return done.stdout
+    }
+    // The server answers browser_unavailable after 10 s while a slow browser is still starting.
+    const asked = Date.now()
+    let tries = 1
+    let tab = ask('tab', 'create', '--url', 'about:blank')
+    while (isBrowserUnavailable(tab) && Date.now() - asked < BROWSER_START_LIMIT_MS) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000)
+      tries++
+      tab = ask('tab', 'create', '--url', 'about:blank')
+    }
+    const took = `${Date.now() - asked} ms, ${tries} ${tries === 1 ? 'try' : 'tries'}`
+    answered(`tab (${took})`, tab)
+    console.log(`PASS the server opened a browser tab in ${took}`)
+    const answer = answered('eval', ask('eval', '--expression', "'smoke' + 6 * 7"))
+    assert(answer.includes('smoke42'), `the page answered: ${answer}`)
+    console.log('PASS the server drove a browser with its bundled driver')
+  }
 } finally {
   stopServersFrom(install)
-  rmSync(work, { recursive: true, force: true })
+  // SIGKILLed servers can still be exiting and writing while the larger install tree is removed.
+  rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 }
 
 function verifyChecksum() {
@@ -96,17 +196,54 @@ function run(command, profile, { timeout = 30_000 } = {}) {
   const log = join(work, `${basename(profile)}.stderr.log`)
   const fd = openSync(log, 'a')
   try {
+    const env = {
+      ...process.env,
+      ORCA_USER_DATA_PATH: profile,
+      ORCA_BACKGROUND_LAUNCH: '1',
+      // Inline: containers mount this folder alone, so the shared test isolation is out of reach.
+      HOME: home,
+      XDG_RUNTIME_DIR: home,
+      DBUS_SESSION_BUS_ADDRESS: `unix:path=${home}/no-session-bus`
+    }
+    delete env.ORCA_TERMINAL_HOST_BIN
+    delete env.ORCA_USE_RUST_PTY_HOST
+    if (browser) {
+      env.ORCA_BROWSER_EXECUTABLE = browser
+    }
     const result = spawnSync(program, args, {
       cwd: projectRoot,
       encoding: 'utf8',
       timeout,
       stdio: ['ignore', 'pipe', fd],
-      env: { ...process.env, ORCA_USER_DATA_PATH: profile, ORCA_BACKGROUND_LAUNCH: '1' }
+      env
     })
     return { ...result, stderr: readFileSync(log, 'utf8').slice(-4000) }
   } finally {
     closeSync(fd)
   }
+}
+
+function isBrowserUnavailable(done) {
+  try {
+    return JSON.parse(done.stdout).error?.code === 'browser_unavailable'
+  } catch {
+    return false
+  }
+}
+
+function findRunningTerminalHostPid(binaryPath) {
+  for (const entry of readdirSync('/proc')) {
+    if (!/^\d+$/.test(entry)) {
+      continue
+    }
+    try {
+      const args = readFileSync(`/proc/${entry}/cmdline`, 'utf8').split('\0')
+      if (args[0] === binaryPath) {
+        return Number(entry)
+      }
+    } catch {}
+  }
+  return null
 }
 
 // --recipe-json leaves the server running on purpose; this smoke must not.

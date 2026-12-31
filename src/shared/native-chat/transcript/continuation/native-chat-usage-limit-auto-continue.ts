@@ -4,7 +4,7 @@ import type { AgentSessionStatusSummary } from '../../../agent-session/agent-ses
 import type { NativeChatUsageLimitCut } from './native-chat-usage-limit-cut'
 
 type PublishedUsageLimitContinue = AgentSessionStatusSummary['usageLimitContinue']
-export type NativeChatUsageLimitContinueState = NonNullable<PublishedUsageLimitContinue>['state']
+type NativeChatUsageLimitContinueState = NonNullable<PublishedUsageLimitContinue>['state']
 export type NativeChatUsageLimitAutoContinueKind = 'off' | 'scheduled' | 'cancelled'
 
 type CutKey = Pick<NativeChatUsageLimitCut, 'turnItemId' | 'resetsAt'> | null | undefined
@@ -59,6 +59,14 @@ export function usageLimitLimitedAccountForCut(
   cut: CutKey
 ): string | undefined {
   return publishedForCut(published, cut)?.limitedAccount
+}
+
+/** The sign-in method that account's label names, for this cut. */
+export function usageLimitLimitedAccountMethodForCut(
+  published: PublishedUsageLimitContinue,
+  cut: CutKey
+): NonNullable<PublishedUsageLimitContinue>['limitedAccountMethod'] {
+  return publishedForCut(published, cut)?.limitedAccountMethod
 }
 
 /** Null hides the line. "Off" only points at this machine's own setting, so other hosts hide it. */

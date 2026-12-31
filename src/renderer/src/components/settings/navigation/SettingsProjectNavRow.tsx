@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { ChevronRight, Server } from 'lucide-react'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { GitHubRepositoryIdentity } from '../../../../../shared/github/repositories/repository-identity'
-import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import type { RepoIcon } from '#shared/repository/appearance/repo-icon'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
@@ -32,6 +32,8 @@ import {
   selectSettingsCheckoutHostLabel,
   SettingsCheckoutHostCounts
 } from './SettingsCheckoutHostCounts'
+
+export { selectSettingsCheckoutHostLabel }
 
 export function SettingsCheckoutHostIcon({
   setup

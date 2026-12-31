@@ -1,14 +1,7 @@
 import type { DragEndEvent, DragMoveEvent, DragOverEvent } from '@dnd-kit/core'
-import type {
-  TabGroup,
-  TabGroupLayoutNode
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isPaneColumnSplitDropNoOp } from '../../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
-import {
-  resolvePaneColumnEdgeZone,
-  TAB_GROUP_TAB_STRIP_HEIGHT_PX,
-  type PaneColumnSplitTarget
-} from './tab-drop-zone'
+import type { TabGroup, TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
+import { isPaneColumnSplitDropNoOp } from '#shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
+import { resolvePaneColumnEdgeZone, type PaneColumnSplitTarget } from './tab-drop-zone'
 import {
   canDropTabIntoPaneBody,
   isPaneDropData,
@@ -16,7 +9,7 @@ import {
   type TabDragItemData
 } from './tab-drag-data'
 import {
-  isDesktopCreatedTabInFrameDrawnServerWorkspace,
+  isTabUnplacedByServerFrames,
   serverTabCount
 } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 
@@ -174,7 +167,7 @@ export function resolvePanelEdgePaneColumnSplit({
   bodyRect?: DOMRect | null
 }): PaneColumnSplitTarget | null {
   // A tab this desktop created has no place of its own in the server's groups: no split.
-  if (isDesktopCreatedTabInFrameDrawnServerWorkspace(worktreeId, activeDrag.unifiedTabId)) {
+  if (isTabUnplacedByServerFrames(worktreeId, activeDrag.unifiedTabId)) {
     return null
   }
   const panelRect = providedPanelRect ?? getTabGroupPanelRect(targetGroupId, worktreeId)
@@ -192,11 +185,10 @@ export function resolvePanelEdgePaneColumnSplit({
   }
 
   const bodyRect = providedBodyRect ?? getTabGroupBodyRect(targetGroupId, worktreeId)
-
-  const zone = resolvePaneColumnEdgeZone(panelRect, pointer, {
-    bodyRect: bodyRect ?? null,
-    tabStripHeightPx: TAB_GROUP_TAB_STRIP_HEIGHT_PX
-  })
+  const isSourcePane = activeDrag.groupId === targetGroupId
+  const zone = bodyRect
+    ? resolvePaneColumnEdgeZone(panelRect, bodyRect, pointer, isSourcePane)
+    : null
   if (!zone) {
     return null
   }
@@ -216,17 +208,16 @@ export function resolvePanelEdgePaneColumnSplit({
     return null
   }
 
-  if (activeDrag.groupId === targetGroupId) {
-    if (
-      !canDropTabIntoPaneBody({
-        activeDrag,
-        groupsByWorktree,
-        overGroupId: targetGroupId,
-        worktreeId
-      })
-    ) {
-      return null
-    }
+  if (
+    isSourcePane &&
+    !canDropTabIntoPaneBody({
+      activeDrag,
+      groupsByWorktree,
+      overGroupId: targetGroupId,
+      worktreeId
+    })
+  ) {
+    return null
   }
 
   return { groupId: targetGroupId, zone }
@@ -259,13 +250,6 @@ export function resolveActivePaneColumnSplitTarget({
   const overData = event.over?.data.current
   const panelHit = findTabGroupPanelUnderPointer(worktreeId, rawPointer, { geometry })
   const pointer = panelHit ? clampToPanel(rawPointer, panelHit.panelRect) : rawPointer
-
-  if (isTabDragData(overData)) {
-    // Reserve tab-strip hovers for insertion/reordering; create splits only on pane-body edges.
-    if (!panelHit || pointer.y < panelHit.panelRect.top + TAB_GROUP_TAB_STRIP_HEIGHT_PX) {
-      return null
-    }
-  }
 
   const targetGroupId =
     panelHit?.groupId ??

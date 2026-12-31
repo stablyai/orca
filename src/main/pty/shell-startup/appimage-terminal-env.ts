@@ -16,6 +16,9 @@ const APPDIR_PATH_LIST_ENV_KEYS = [
   'GSETTINGS_SCHEMA_DIR'
 ] as const
 
+// Electron exports package.json's desktopName; Chromium children would adopt it as their window class.
+const ORCA_CHROME_DESKTOP = 'orca-ide.desktop'
+
 // electron-builder's AppRun exports XDG_DATA_DIRS="$APPDIR/usr/share/[:inherited]" + this suffix.
 const APPRUN_XDG_DATA_DIRS_SUFFIX = ':/usr/share/gnome:/usr/local/share/:/usr/share/'
 
@@ -51,8 +54,19 @@ export function envWithoutAppImageRuntime(env: NodeJS.ProcessEnv): Record<string
   return copy
 }
 
+export function removeOwnAppImageMountFromPath(value: string): string {
+  const appDir = process.platform === 'linux' ? normalizeAppDir(process.env.APPDIR) : null
+  return appDir ? (removeAppDirPathEntries(value, appDir) ?? '') : value
+}
+
 export function removeAppImageRuntimeEnv(env: NodeJS.ProcessEnv): void {
-  if (process.platform !== 'linux' || (!env.APPIMAGE && !env.APPDIR && !env.ARGV0)) {
+  if (process.platform !== 'linux') {
+    return
+  }
+  if (env.CHROME_DESKTOP === ORCA_CHROME_DESKTOP) {
+    delete env.CHROME_DESKTOP
+  }
+  if (!env.APPIMAGE && !env.APPDIR && !env.ARGV0) {
     return
   }
 

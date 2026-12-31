@@ -3,14 +3,13 @@
 // process becomes the server (execve), or on Windows starts it and stays as its wrapper, so the
 // values never sit in the agent's config, its command line or its own environment.
 import { spawnProcess } from '@orca/process-host'
-import type { McpServerConnection } from '../../shared/mcp-servers/mcp-servers'
-import { encodeMcpEnvPairs } from '../../shared/mcp-servers/mcp-env-pairs'
+import { encodeMcpEnvPairs } from '#shared/mcp-servers/mcp-env-pairs'
 import {
   readInjectedAgentSessionId,
   readInjectedBotToken
-} from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { McpCommandNotFoundError, prepareMcpCommandLaunch } from './mcp-command-launch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { mcpCallerWorkspace } from './mcp-caller-workspace'
@@ -64,7 +63,7 @@ async function commandServer({ flags, client, cwd }: HandlerContext): Promise<Co
   const id = getRequiredStringFlag(flags, 'id')
   const agent = getRequiredStringFlag(flags, 'agent')
   const workspaceId = await mcpCallerWorkspace(client, cwd, {
-    workspace: getOptionalStringFlag(flags, 'workspace'),
+    workspace: getPresentNonBlankStringFlag(flags, 'workspace'),
     outside: flags.get('outside-workspace') === true
   })
   if (workspaceId === undefined) {
@@ -75,7 +74,7 @@ async function commandServer({ flags, client, cwd }: HandlerContext): Promise<Co
   }
   const botToken = readInjectedBotToken()
   const callerSessionId = readInjectedAgentSessionId()
-  const { result } = await client.call<McpServerConnection>('mcpServers.connect', {
+  const { result } = await client.call('mcpServers.connect', {
     id,
     agent,
     workspaceId,

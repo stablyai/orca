@@ -3,6 +3,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type { BotToolSignInStatus } from '../bot-tool-sign-in'
+import type { BotToolRevision } from '#shared/bot-tools'
 import { isFloatingWorkspaceId } from '../workspace/identity/floating-workspace-worktree'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../worktree/id'
@@ -16,7 +17,7 @@ export const MCP_SERVER_AGENT_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
  * A repo id, or `folder:<id>` for a folder workspace: never a worktree id (`<repo>::<path>`), so a
  * choice holds for every worktree of the repo.
  */
-export const McpServerWorkspaceKey = lazyZodSchema(() =>
+const McpServerWorkspaceKey = lazyZodSchema(() =>
   z
     .string()
     .min(1)
@@ -62,10 +63,9 @@ export const MCP_SERVER_AGENTS = [
   'grok',
   'cursor',
   'droid',
-  'antigravity'
+  'antigravity',
+  'muse'
 ] as const
-export type McpServerAgent = (typeof MCP_SERVER_AGENTS)[number]
-
 /** Maps versioned agent ids to the canonical agent id stored in `agentsOff`. */
 export function normalizeMcpAgentId(agent: string): string {
   return agent === 'opencode2' ? 'opencode' : agent
@@ -74,8 +74,10 @@ export function normalizeMcpAgentId(agent: string): string {
 /** The agents whose terminal CLI reads only its own MCP file, so Orca keeps its servers there. */
 export const MCP_FILE_AGENTS = ['grok', 'cursor', 'droid', 'antigravity'] as const
 export type McpFileAgent = (typeof MCP_FILE_AGENTS)[number]
-/** Per agent, whether the user let Orca keep its servers in that agent's file. */
-export type McpAgentFiles = Record<McpFileAgent, boolean>
+/** Per agent, whether the user let Orca keep its servers in that agent's file. Hosts before v1.4.288 omit `antigravity`. */
+export type McpAgentFiles = Record<Exclude<McpFileAgent, 'antigravity'>, boolean> & {
+  antigravity?: boolean
+}
 
 /** Every file agent's answer from `allowed`. */
 export function mcpAgentFilesFrom(allowed: (agent: McpFileAgent) => boolean): McpAgentFiles {
@@ -117,6 +119,14 @@ export type McpServer = {
   remote: boolean
   /** Present only on a server Orca signs in to itself. */
   signIn?: BotToolSignInStatus
+  /**
+   * Its saved key is missing or doesn't open on this computer, and its server offers no sign-in.
+   * One that doesn't open also has `signIn` lost and unreadable, for clients that predate this:
+   * read this first.
+   */
+  keyMissing?: true
+  /** Absent from older hosts. */
+  revision?: BotToolRevision
   /** Agents it's off for; on for every other agent. */
   agentsOff: string[]
   workspaces: McpServerWorkspaces
@@ -165,7 +175,7 @@ export function mcpMoveRemovesFrom(server: {
   return server.removesFrom ?? server.agents
 }
 
-export const MCP_SERVER_TYPED_FAILURE_CODES = [
+const MCP_SERVER_TYPED_FAILURE_CODES = [
   'mcp_server_gone',
   'mcp_server_name_taken',
   'mcp_server_no_sign_in',

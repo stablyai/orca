@@ -7,12 +7,15 @@ import type {
   CalendarsView,
   ContactsFindView,
   GmailReadView,
+  GmailSenderCheck,
   GmailSearchView
-} from '../../shared/google/google-read-types'
-import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
-import { formatFileSize } from '../../shared/text/format-bytes'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import { TOOL_OUTPUT_MAX_CHARS, truncationNote } from '../../shared/tool-output-limits'
+} from '#shared/google/google-read-types'
+import { inlineUntrusted, untrustedContent } from '#shared/quoted-text-fence'
+import { formatFileSize } from '#shared/text/format-bytes'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { TOOL_OUTPUT_MAX_CHARS, truncationNote } from '#shared/tool-output-limits'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 const SOURCE_NAMES: Record<ContactsFindView['people'][number]['source'], string> = {
   contacts: 'contacts',
@@ -107,11 +110,43 @@ function cappedUntrusted(label: string, text: string, hint: string): string {
   return `${untrustedContent(label, clipped)}\n${truncationNote(text.length, hint, clipped.length)}`
 }
 
-export const accountFlag = (account: string) => ` --account ${account}`
+export function cliFlagArgument(flag: string, value: string): string {
+  // Why: `--flag --val` reads `--val` as another flag; `--flag=--val` stays one value, quoted whole for PowerShell.
+  return value.startsWith('--')
+    ? quoteCliCommandArgument(`--${flag}=${value}`)
+    : `--${flag} ${quoteCliCommandArgument(value)}`
+}
 
-export function formatGmailSearch(view: GmailSearchView, query: string): string {
+export function cliPositionalArgument(flag: string, value: string): string {
+  return value.startsWith('--') || value === '-h'
+    ? quoteCliCommandArgument(`--${flag}=${value}`)
+    : quoteCliCommandArgument(value)
+}
+
+export const accountFlag = (account: string, serverFlag?: string) =>
+  ` --account ${quoteCliCommandArgument(account)}${serverFlag ? ` ${serverFlag}` : ''}`
+
+export function pageFlags(
+  token: string,
+  account: string,
+  limit?: number,
+  serverFlag?: string
+): string {
+  const size = limit === undefined ? '' : ` --limit ${limit}`
+  return `${cliFlagArgument('page', token)}${size}${accountFlag(account, serverFlag)}`
+}
+
+export function formatGmailSearch(
+  view: GmailSearchView,
+  query: string,
+  limit?: number,
+  serverFlag?: string
+): string {
+  const leftOut = view.spamAndTrashLeftOut
+    ? ['Spam and Trash were not searched; add in:anywhere to include them.']
+    : []
   if (view.threads.length === 0) {
-    return `No mail for ${view.account} matches ${JSON.stringify(query)}.`
+    return [`No mail for ${view.account} matches ${JSON.stringify(query)}.`, ...leftOut].join('\n')
   }
   const about = view.estimate !== undefined ? ` (about ${view.estimate})` : ''
   const lines = view.threads.map((thread) =>
@@ -123,21 +158,36 @@ export function formatGmailSearch(view: GmailSearchView, query: string): string 
   )
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   return [
-    `${view.threads.length} thread${view.threads.length === 1 ? '' : 's'} for ${view.account}${about}, times in ${zone}; \`orca gmail read <ref>\` opens one.`,
+    `${view.threads.length} thread${view.threads.length === 1 ? '' : 's'} for ${view.account}${about}, times in ${zone}; \`${resolveInvokedCliCommand()} gmail read <ref>\` opens one.`,
     cappedUntrusted(
       'senders, subjects and snippets as the mail has them',
       lines.join('\n'),
       'Narrow the search or pass a smaller --limit.'
     ),
+    ...leftOut,
     ...(view.nextPageToken
       ? [
-          `Next page: orca gmail search ${JSON.stringify(query)} --page ${view.nextPageToken}${accountFlag(view.account)}`
+          `Next page: ${resolveInvokedCliCommand()} gmail search ${cliPositionalArgument('query', query)} ${pageFlags(view.nextPageToken, view.account, limit, serverFlag)}`
         ]
       : [])
   ].join('\n')
 }
 
-export function formatGmailRead(view: GmailReadView, ref: string): string {
+function senderLine(check: GmailSenderCheck | null | undefined): string[] {
+  if (!check) {
+    return check === null
+      ? [
+          "[Orca: could not confirm the sender from Gmail's checks; the From address may not be who wrote this]"
+        ]
+      : []
+  }
+  const how = check.by === 'dmarc' ? 'it passed DMARC' : 'it carries that domain’s DKIM signature'
+  return [
+    `[Orca: Gmail confirmed the sender’s domain, ${inlineUntrusted(check.domain, 120)}: ${how}]`
+  ]
+}
+
+export function formatGmailRead(view: GmailReadView, ref: string, serverFlag?: string): string {
   // The reader budgets headers and attachment lines into its page, so this needs no cap.
   const messages = view.messages.map((message) => {
     const headers = [
@@ -151,12 +201,22 @@ export function formatGmailRead(view: GmailReadView, ref: string): string {
           `[Orca: characters ${message.part.from}–${message.part.to} of ${message.part.of} in this message]`
         ]
       : []
+    const unsent = `${message.ref} is a draft${message.draftInTrash ? ' in Trash' : ''}, not sent`
+    const draft = message.draft
+      ? [
+          message.draftRef
+            ? `[Orca: ${unsent}: ${message.draftRef}; revise it with ${resolveInvokedCliCommand()} gmail draft --draft ${message.draftRef}${accountFlag(view.account, serverFlag)}]`
+            : `[Orca: ${unsent}]`
+        ]
+      : []
     return [
+      ...draft,
+      ...senderLine(message.senderCheck),
       untrustedContent(message.ref, [...headers, '', message.body || '(no text)'].join('\n')),
       ...part,
       ...message.attachments.map(
         (file) =>
-          `[Orca: attachment ${file.ref}: ${inlineUntrusted(file.name, 120)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${formatFileSize(file.size)}`}; --download ${file.ref} saves it]`
+          `[Orca: attachment ${file.ref}: ${inlineUntrusted(file.name, 120)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${formatFileSize(file.size)}`}; --download ${file.ref}${accountFlag(view.account, serverFlag)} saves it]`
       )
     ].join('\n')
   })
@@ -165,12 +225,14 @@ export function formatGmailRead(view: GmailReadView, ref: string): string {
     untrustedContent('subject', sliceAtCodeUnitLimit(view.subject, 1_000) || '(no subject)'),
     ...messages,
     ...(view.nextOffset !== undefined
-      ? [`More: orca gmail read ${ref} --offset ${view.nextOffset}${accountFlag(view.account)}`]
+      ? [
+          `More: ${resolveInvokedCliCommand()} gmail read ${cliPositionalArgument('ref', ref)} --offset ${view.nextOffset}${accountFlag(view.account, serverFlag)}`
+        ]
       : [])
   ].join('\n')
 }
 
-export function formatCalendarList(view: CalendarListView): string {
+export function formatCalendarList(view: CalendarListView, serverFlag?: string): string {
   const window = `${formatWhen(Date.parse(view.from), view.timeZone)} – ${formatWhen(Date.parse(view.to), view.timeZone)}`
   const head = [
     formatNow(view.now, view.timeZone),
@@ -187,10 +249,10 @@ export function formatCalendarList(view: CalendarListView): string {
       view.events.map((event) => eventLine(event, view.timeZone)).join('\n'),
       'Pick a shorter window with --from/--to.'
     ),
-    '`orca calendar get <ref>` shows one in full.',
+    `\`${resolveInvokedCliCommand()} calendar get <ref>\` shows one in full.`,
     ...(view.nextPageToken
       ? [
-          `Next page: orca calendar list --calendar ${view.calendar.id} --from ${view.from} --to ${view.to} --page ${view.nextPageToken}${accountFlag(view.account)}`
+          `Next page: ${resolveInvokedCliCommand()} calendar list ${cliFlagArgument('calendar', view.calendar.id)} --from ${quoteCliCommandArgument(view.from)} --to ${quoteCliCommandArgument(view.to)} ${pageFlags(view.nextPageToken, view.account, undefined, serverFlag)}`
         ]
       : [])
   ].join('\n')

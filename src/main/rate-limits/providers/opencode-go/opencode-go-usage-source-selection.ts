@@ -1,8 +1,8 @@
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import type {
   ProviderRateLimits,
   UsageRateLimitMetadata
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   resolveOpenCodeGoApiKey,
   type OpenCodeGoApiKeyResolution
@@ -134,7 +134,8 @@ function fetchWithoutApiKey(
         input.signal
       )
     : emptyResult('No OpenCode Go API key or session cookie configured', 'unavailable', {
-        failureKind: 'missing-credentials'
+        failureKind: 'missing-credentials',
+        apiKeyBilling: true
       })
 }
 

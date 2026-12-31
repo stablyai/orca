@@ -29,9 +29,8 @@ import {
   requestAzureDevOpsJson,
   requestAzureDevOpsJsonAtBase
 } from './azure-devops-api-request'
-export { normalizeAzureDevOpsApiBaseUrl } from './azure-devops-api-request'
 
-export type AzureDevOpsAuthStatus = {
+type AzureDevOpsAuthStatus = {
   configured: boolean
   authenticated: boolean
   account: string | null
@@ -56,7 +55,7 @@ async function getPullRequestStatuses(
   repo: AzureDevOpsRepoRef,
   repoIdOrName: string,
   pr: RawAzureDevOpsPullRequest
-): Promise<{ statuses: RawAzureDevOpsStatus[]; complete: boolean }> {
+): Promise<{ statuses: RawAzureDevOpsStatus[]; complete: boolean; truncated: boolean }> {
   const read = async (path: string, searchParams?: Record<string, string>) => {
     let hasMore = false
     const raw = await requestAzureDevOpsJson<
@@ -69,7 +68,8 @@ async function getPullRequestStatuses(
     })
     return {
       statuses: readStatusList(raw),
-      complete: raw !== null && !hasMore && (Array.isArray(raw) || Array.isArray(raw.value))
+      complete: raw !== null && !hasMore && (Array.isArray(raw) || Array.isArray(raw.value)),
+      truncated: hasMore
     }
   }
   const root = `/_apis/git/repositories/${encodePathSegment(repoIdOrName)}`
@@ -81,7 +81,7 @@ async function getPullRequestStatuses(
   }
   const commitId = pr.lastMergeSourceCommit?.commitId?.trim()
   if (!commitId) {
-    return { statuses: pr.statuses ?? [], complete: false }
+    return { statuses: pr.statuses ?? [], complete: false, truncated: prStatuses.truncated }
   }
   const commitStatuses = await read(`${root}/commits/${encodePathSegment(commitId)}/statuses`, {
     // Commit status history includes superseded attempts for the same check context.
@@ -89,7 +89,8 @@ async function getPullRequestStatuses(
   })
   return {
     statuses: commitStatuses.statuses,
-    complete: prStatuses.complete && commitStatuses.complete
+    complete: prStatuses.complete && commitStatuses.complete,
+    truncated: prStatuses.truncated || commitStatuses.truncated
   }
 }
 
@@ -99,10 +100,13 @@ async function normalizePullRequest(
   webBaseUrl: string,
   raw: RawAzureDevOpsPullRequest
 ): Promise<AzureDevOpsPullRequestInfo | null> {
-  const { statuses, complete } = await getPullRequestStatuses(repo, repoIdOrName, raw)
+  const { statuses, complete, truncated } = await getPullRequestStatuses(repo, repoIdOrName, raw)
+  const status = deriveAzureDevOpsStatus(statuses)
   return mapAzureDevOpsPullRequest(
     raw,
-    deriveAzureDevOpsStatus(statuses),
+    // Why: unread pages may hold a failing check, so a green prefix is not green. Failed reads
+    // already fell back to commit statuses.
+    truncated && status === 'success' ? 'neutral' : status,
     webBaseUrl,
     complete ? summarizeAzureDevOpsStatuses(statuses) : undefined
   )
@@ -196,6 +200,7 @@ export async function getAzureDevOpsPullRequestForBranch(
   }
 
   const pullRequestsPath = `/_apis/git/repositories/${encodePathSegment(repository.idOrName)}/pullRequests`
+  let hasUnverifiedFork = false
   if (branchName) {
     const listBranchPullRequests = async (
       status: PullRequestListStatus,
@@ -249,21 +254,30 @@ export async function getAzureDevOpsPullRequestForBranch(
           userRefresh: options.userRefresh
         }))
       ) {
-        return normalizePullRequest(repo, repository.idOrName, repository.webBaseUrl, raw)
+        if (!raw.isUnverifiedFork) {
+          return normalizePullRequest(repo, repository.idOrName, repository.webBaseUrl, raw)
+        }
+        hasUnverifiedFork = true
       }
     }
   }
 
-  if (typeof linkedPRNumber !== 'number') {
-    return null
+  const linked =
+    typeof linkedPRNumber === 'number'
+      ? await requestAzureDevOpsJson<RawAzureDevOpsPullRequest>(
+          repo,
+          `${pullRequestsPath}/${encodePathSegment(String(linkedPRNumber))}`,
+          { allowNotFound: true },
+          throwOnFailure
+        )
+      : null
+  if (linked) {
+    return normalizePullRequest(repo, repository.idOrName, repository.webBaseUrl, linked)
   }
-  const raw = await requestAzureDevOpsJson<RawAzureDevOpsPullRequest>(
-    repo,
-    `${pullRequestsPath}/${encodePathSegment(String(linkedPRNumber))}`,
-    { allowNotFound: true },
-    throwOnFailure
-  )
-  return raw ? normalizePullRequest(repo, repository.idOrName, repository.webBaseUrl, raw) : null
+  if (hasUnverifiedFork && throwOnFailure) {
+    throw new Error('Cannot establish the branch review source')
+  }
+  return null
 }
 
 /** Preserve lookup failures so creation preflight can report review state as unavailable. */

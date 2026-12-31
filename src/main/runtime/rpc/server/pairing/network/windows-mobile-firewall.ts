@@ -1,11 +1,11 @@
 import { execFile } from 'node:child_process'
-import { win32 } from 'node:path'
+import { windowsPowerShellPath, windowsSystemRoot } from '@orca/process-host/windows-system-binary'
 import type {
   WindowsMobileFirewallRepairResult,
   WindowsMobileFirewallStatus,
   WindowsNetworkCategory
-} from '../../../../../../shared/remote-runtime/pairing/windows-mobile-firewall'
-import { quotePowerShellLiteral } from '../../../../../../shared/shell/launch/powershell-native-argument'
+} from '#shared/remote-runtime/pairing/windows-mobile-firewall'
+import { quotePowerShellLiteral } from '#shared/shell/launch/powershell-native-argument'
 import { hasSufficientWindowsFirewallRemoteScope } from './windows-firewall-remote-scope'
 
 const FIREWALL_RULE_NAME = 'Orca.MobilePairing'
@@ -24,6 +24,7 @@ export type WindowsMobileFirewallEnvironment = {
 }
 
 type FirewallInspection = {
+  inspectionAvailable: boolean
   matchingRuleScopes?: unknown
   blockingRuleDetected?: unknown
   localAddress?: unknown
@@ -69,7 +70,7 @@ export async function inspectWindowsMobileFirewall(
       blockingRuleDetected,
       privateFirewallEnabled: result.privateFirewallEnabled !== false,
       networkCategory: parseNetworkCategory(result.networkCategory),
-      inspectionAvailable: true
+      inspectionAvailable: result.inspectionAvailable
     }
   } catch {
     // Why: firewall inspection is advisory; unavailable PowerShell or managed
@@ -121,7 +122,7 @@ function defaultEnvironment(): WindowsMobileFirewallEnvironment {
     // only after Electron confirms this is a packaged Windows build.
     isPackaged: false,
     executablePath: process.execPath,
-    systemRoot: process.env.SystemRoot
+    systemRoot: windowsSystemRoot()
   }
 }
 
@@ -171,29 +172,66 @@ try {
 } catch {}`
     : ''
   // Use stable NetSecurity properties and independent scopes; ActiveStore includes GPO Block rules that could defeat repair.
+  // Standard users are denied ActiveStore rules, so they read policy rules from RSOP and local rules through COM.
   return `$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$targetProgram = ${quotePowerShellLiteral(executablePath)}
+$inspectionAvailable = $true
+$privateFirewallEnabled = $true
 $matchingRuleScopes = @()
 $blockingRuleDetected = $false
-$rules = @(Get-NetFirewallApplicationFilter -PolicyStore ActiveStore -Program ${quotePowerShellLiteral(executablePath)} -ErrorAction SilentlyContinue | Get-NetFirewallRule | Where-Object { $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' })
-foreach ($rule in $rules) {
-  $portFilter = $rule | Get-NetFirewallPortFilter
-  $protocol = [string]$portFilter.Protocol
-  $profile = [string]$rule.Profile
-  $portMatches = @($portFilter.LocalPort | Where-Object { [string]$_ -eq 'Any' -or [string]$_ -eq '${port}' }).Count -gt 0
-  if (($protocol -eq 'Any' -or $protocol -eq 'TCP' -or $protocol -eq '6') -and ($profile -eq 'Any' -or $profile -match 'Private') -and $portMatches) {
-    if ([string]$rule.Action -eq 'Block') {
-      $blockingRuleDetected = $true
-    } elseif ([string]$rule.Action -eq 'Allow') {
-      $addressFilter = $rule | Get-NetFirewallAddressFilter
-      $matchingRuleScopes += [pscustomobject]@{
-        remoteAddresses = @($addressFilter.RemoteAddress | ForEach-Object { [string]$_ })
+try {
+  $privateProfile = Get-NetFirewallProfile -PolicyStore ActiveStore -Name Private -ErrorAction Stop
+  $privateFirewallEnabled = [bool]$privateProfile.Enabled
+  $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+  $policyStore = if ($isAdmin) { 'ActiveStore' } else { 'RSOP' }
+  $applicationFilters = @()
+  try {
+    $applicationFilters = @(Get-NetFirewallApplicationFilter -PolicyStore $policyStore -Program $targetProgram -ErrorAction Stop)
+  } catch {
+    if ($_.CategoryInfo.Category -ne 'ObjectNotFound') { throw }
+  }
+  $rules = @($applicationFilters | Get-NetFirewallRule | Where-Object { $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' })
+  foreach ($rule in $rules) {
+    $portFilter = $rule | Get-NetFirewallPortFilter
+    $protocol = [string]$portFilter.Protocol
+    $profile = [string]$rule.Profile
+    $portMatches = @($portFilter.LocalPort | Where-Object { [string]$_ -eq 'Any' -or [string]$_ -eq '${port}' }).Count -gt 0
+    if (($protocol -eq 'Any' -or $protocol -eq 'TCP' -or $protocol -eq '6') -and ($profile -eq 'Any' -or $profile -match 'Private') -and $portMatches) {
+      if ([string]$rule.Action -eq 'Block') {
+        $blockingRuleDetected = $true
+      } elseif ([string]$rule.Action -eq 'Allow') {
+        $addressFilter = $rule | Get-NetFirewallAddressFilter
+        $matchingRuleScopes += [pscustomobject]@{
+          remoteAddresses = @($addressFilter.RemoteAddress | ForEach-Object { [string]$_ })
+        }
       }
     }
   }
+  if (-not $isAdmin) {
+    $localPolicy = New-Object -ComObject HNetCfg.FwPolicy2
+    # A nonzero state means policy overrides local rules or blocks all inbound traffic.
+    if ($localPolicy.LocalPolicyModifyState -eq 0 -and [string]$privateProfile.AllowLocalFirewallRules -ne 'False') {
+      foreach ($rule in $localPolicy.Rules) {
+        if ($rule.ApplicationName -ne $targetProgram -or -not $rule.Enabled -or $rule.Direction -ne 1 -or ($rule.Profiles -band 2) -eq 0) { continue }
+        $portMatches = $rule.Protocol -eq 256 -or ($rule.Protocol -eq 6 -and @(([string]$rule.LocalPorts).Split(',') | Where-Object { $_.Trim() -eq '*' -or $_.Trim() -eq '${port}' }).Count -gt 0)
+        if (-not $portMatches) { continue }
+        if ($rule.Action -eq 0) {
+          $blockingRuleDetected = $true
+        } else {
+          $matchingRuleScopes += [pscustomobject]@{ remoteAddresses = @([string]$rule.RemoteAddresses) }
+        }
+      }
+    }
+    if ([string]$privateProfile.AllowInboundRules -eq 'False') { $matchingRuleScopes = @() }
+  }
+} catch {
+  $inspectionAvailable = $false
+  $matchingRuleScopes = @()
 }
-$privateFirewallEnabled = [bool](Get-NetFirewallProfile -PolicyStore ActiveStore -Name Private).Enabled
 $networkCategory = 'Unknown'${addressLookup}
 [pscustomobject]@{
+  inspectionAvailable = $inspectionAvailable
   matchingRuleScopes = @($matchingRuleScopes)
   blockingRuleDetected = $blockingRuleDetected
   localAddress = $localAddress
@@ -235,8 +273,8 @@ function encodePowerShell(script: string): string {
   return Buffer.from(script, 'utf16le').toString('base64')
 }
 
-function getWindowsPowerShellPath(systemRoot = 'C:\\Windows'): string {
-  return win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+function getWindowsPowerShellPath(systemRoot?: string): string {
+  return windowsPowerShellPath(systemRoot?.trim() ? { SystemRoot: systemRoot } : process.env)
 }
 
 function getRunner(environment: WindowsMobileFirewallEnvironment): PowerShellRunner {

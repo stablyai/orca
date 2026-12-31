@@ -1,19 +1,26 @@
 import { translate } from '@/i18n/i18n'
 import { openSetupScriptSettings } from '@/components/sidebar/setup-script-prompts/open-setup-script-settings'
-import { ensureHooksApproved } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
+import {
+  ensureHooksApproved,
+  reviewOrcaYamlApproval
+} from '@/runtime/repo-hooks/ensure-hooks-confirmed'
 import { findHookRepo } from '@/runtime/repo-hooks/hook-owner-resolution'
 import {
   showHookSkippedWarningToast,
+  showOrcaYamlReviewInspectionError,
   type HookTrustApproval
 } from '@/runtime/repo-hooks/hook-script-confirmation'
 import type { AppState } from '@/store/types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { resolveHookCommandSourcePolicy } from '../../../../../../shared/workspace-setup/hooks/hook-command-source-policy'
-import type { WorkspaceHookOwner } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
+} from '#shared/execution-host/execution-host'
+import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
+import {
+  isProjectGroupHookTrustKey,
+  type WorkspaceHookOwner
+} from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 
 type ArchiveRemovalResult = Pick<
   RemoveWorktreeResult,
@@ -40,9 +47,10 @@ export type ArchiveHookWarningInput = {
   hasLocalArchiveScript?: boolean
   hostUnsupported?: boolean
   onOpenProjectHooks?: () => void
+  onReviewAndApprove?: () => void
 }
 
-export type ArchiveHookWarningCopy = { message: string; description: string }
+type ArchiveHookWarningCopy = { message: string; description: string }
 
 const manualHowToRun = (): string =>
   translate(
@@ -56,7 +64,7 @@ const reviewHowToRun = (): string =>
     'Review it in Project Settings › Hooks, or run the archive script manually from the repository.'
   )
 
-export function resolveArchiveHookWarningCopy(
+function resolveArchiveHookWarningCopy(
   input: Omit<ArchiveHookWarningInput, 'onOpenProjectHooks'>
 ): ArchiveHookWarningCopy | null {
   if (input.forgetLocalOnly || input.removalResult?.archiveHookRan === true) {
@@ -97,6 +105,18 @@ export function resolveArchiveHookWarningCopy(
       )
     }
   }
+  if (input.removalResult?.archiveHookSkipped?.reason === 'checkout-only') {
+    return {
+      message: translate(
+        'worktree.archiveWarning.checkoutOnly',
+        "Archive script didn't run: only the deleted checkout's orca.yaml had it."
+      ),
+      description: translate(
+        'worktree.archiveWarning.checkoutOnlyHowToRun',
+        'Save the same command in Project Settings › Hooks to run it before the next deletion.'
+      )
+    }
+  }
   const hostReportedSkipped =
     input.removalResult?.archiveHookSkipped !== undefined ||
     Boolean(input.removalResult?.warning?.includes('archive hook skipped'))
@@ -127,7 +147,12 @@ export function resolveArchiveHookWarningCopy(
           'worktree.archiveWarning.unapproved',
           "Archive script didn't run: orca.yaml hasn't been approved."
         ),
-        description: reviewHowToRun()
+        description: input.onReviewAndApprove
+          ? translate(
+              'worktree.archiveWarning.orManualHowToRun',
+              'Or run the archive script manually from the repository.'
+            )
+          : reviewHowToRun()
       }
     }
     if (input.archiveApproval.skipReason === 'inspection-failed') {
@@ -156,7 +181,7 @@ export function resolveArchiveHookWarningCopy(
   }
 }
 
-export function buildOpenProjectHooksAction(
+function buildOpenProjectHooksAction(
   getState: () => AppState,
   repoId: string,
   hostId: ExecutionHostId | undefined
@@ -183,6 +208,37 @@ export function buildOpenProjectHooksAction(
   }
 }
 
+function buildReviewAndApproveAction(
+  getState: () => AppState,
+  repoId: string,
+  hostId: ExecutionHostId | undefined,
+  runtimeEnvironmentId?: string | null
+): (() => void) | undefined {
+  if (!repoId || repoId.startsWith('group:') || isProjectGroupHookTrustKey(repoId)) {
+    return undefined
+  }
+  return () => {
+    void reviewOrcaYamlApproval(
+      getState,
+      repoId,
+      'archive',
+      hostId,
+      'deleted-archive',
+      runtimeEnvironmentId
+    ).then(
+      (result) => {
+        if (result.decision === 'skip' && result.skipReason === 'inspection-failed') {
+          showOrcaYamlReviewInspectionError()
+        }
+      },
+      (error: unknown) => {
+        console.error('Failed to review archive script approval:', error)
+        showOrcaYamlReviewInspectionError()
+      }
+    )
+  }
+}
+
 export async function prepareWorktreeArchiveHookRemoval(
   get: () => AppState,
   repoId: string,
@@ -205,27 +261,47 @@ export async function prepareWorktreeArchiveHookRemoval(
         archiveApproval,
         removalResult,
         hasLocalArchiveScript: hasEffectiveLocalArchiveScript(repo?.hookSettings),
-        onOpenProjectHooks: buildOpenProjectHooksAction(get, repoId, hostId)
+        onOpenProjectHooks: buildOpenProjectHooksAction(get, repoId, hostId),
+        onReviewAndApprove: buildReviewAndApproveAction(get, repoId, hostId, runtimeEnvironmentId)
       })
     }
   }
 }
 
 export function warnIfArchiveHookDidNotRun(input: ArchiveHookWarningInput): boolean {
-  const copy = resolveArchiveHookWarningCopy(input)
+  const showReviewAction =
+    !input.removalResult?.archiveHookOverride &&
+    input.removalResult?.archiveHookSkipped?.reason !== 'checkout-missing' &&
+    !input.hostUnsupported &&
+    input.archiveApproval.decision === 'skip' &&
+    input.archiveApproval.skipReason === 'declined' &&
+    Boolean(input.onReviewAndApprove)
+  const copy = resolveArchiveHookWarningCopy({
+    ...input,
+    onReviewAndApprove: showReviewAction ? input.onReviewAndApprove : undefined
+  })
   if (!copy) {
     return false
   }
+  const openSettingsAction = input.onOpenProjectHooks
+    ? {
+        label: translate('worktree.archiveWarning.openSettings', 'Project settings'),
+        onClick: input.onOpenProjectHooks
+      }
+    : undefined
   showHookSkippedWarningToast({
     ...copy,
-    ...(input.onOpenProjectHooks
+    ...(showReviewAction && input.onReviewAndApprove
       ? {
           action: {
-            label: translate('worktree.archiveWarning.openSettings', 'Project settings'),
-            onClick: input.onOpenProjectHooks
-          }
+            label: translate('worktree.archiveWarning.reviewAndApprove', 'Review & approve'),
+            onClick: input.onReviewAndApprove
+          },
+          ...(openSettingsAction ? { secondaryAction: openSettingsAction } : {})
         }
-      : {})
+      : openSettingsAction
+        ? { action: openSettingsAction }
+        : {})
   })
   return true
 }

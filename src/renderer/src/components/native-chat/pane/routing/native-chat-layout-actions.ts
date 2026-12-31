@@ -4,10 +4,10 @@ import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store'
 import { requestActiveTerminalPaneSplit } from '@/components/tab-bar/pane-actions/request-active-terminal-pane-split'
 import { openNewTerminalTabInWorkspace } from '@/store/terminals/tabs/creation/terminal-active-workspace-creation'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import type { NativeChatSplitDirection } from './native-chat-pane-shortcut'
 
-export type NativeChatSplitTarget =
+type NativeChatSplitTarget =
   | { kind: 'terminal-pane'; terminalTabId: string }
   | { kind: 'workspace-tab'; unifiedTabId: string; groupId: string }
 
@@ -78,8 +78,7 @@ export function runNativeChatSplitTarget(
   if (source.worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
     // The floating panel is a scratch terminal workspace with its own empty state.
     void openNewTerminalTabInWorkspace(useAppStore.getState, source.worktreeId, target.groupId, {
-      sourceGroupId: target.groupId,
-      splitDirection: direction
+      split: { sourceGroupId: target.groupId, splitDirection: direction }
     }).catch(() => {
       toast.error(
         translate(

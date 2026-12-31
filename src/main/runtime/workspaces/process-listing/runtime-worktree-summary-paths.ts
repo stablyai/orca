@@ -1,8 +1,8 @@
-import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import {
   isPosixAbsolutePath,
   isWindowsAbsolutePathLike
-} from '../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import { worktreePathComparisonKey } from '../../../workspaces/catalog/worktree-path-comparison-key'
 import { worktreeRetentionPathComparisonKey } from '../../../workspaces/catalog/worktree-retention-path-comparison'
 import { parseRuntimeWorktreeId } from '../catalog/runtime-worktree-path-identity'
@@ -10,8 +10,9 @@ import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+} from '#shared/execution-host/execution-host'
+import { isLocalHookConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
 type RuntimeWorktreeSummaryPathCandidate = { summary: RuntimeWorktreePsSummary; order: number }
 /** One candidate per host, first registration first. */
@@ -209,4 +210,24 @@ function runtimeWorktreeSummaryPathKey(
       ? worktreeRetentionPathComparisonKey(worktreePath, platform)
       : worktreePathComparisonKey(worktreePath, platform)
   return `${repoId}\0${key}`
+}
+
+/** Mark the local session's active workspace, on the host it is stamped with (local when unstamped). */
+export function markActiveWorktreePsSummaries(
+  sessionsByHostId: ReadonlyMap<ExecutionHostId, WorkspaceSessionState>,
+  readSession: (hostId?: ExecutionHostId) => WorkspaceSessionState | undefined,
+  getSummary: RuntimeWorktreePsSummaryLookup
+): void {
+  const localSession =
+    sessionsByHostId.get(LOCAL_EXECUTION_HOST_ID) ?? readSession(LOCAL_EXECUTION_HOST_ID)
+  if (!localSession?.activeWorktreeId) {
+    return
+  }
+  const summary = getSummary(
+    localSession.activeWorktreeId,
+    localSession.activeWorkspaceExecutionHostId ?? LOCAL_EXECUTION_HOST_ID
+  )
+  if (summary) {
+    summary.isActive = true
+  }
 }

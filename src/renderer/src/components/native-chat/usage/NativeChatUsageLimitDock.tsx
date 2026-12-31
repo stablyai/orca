@@ -23,6 +23,7 @@ import {
 export function NativeChatUsageLimitDock({
   messages,
   agentName,
+  model,
   joinTo,
   scopeKey = 'default',
   focusController,
@@ -30,6 +31,8 @@ export function NativeChatUsageLimitDock({
 }: {
   messages: readonly NativeChatMessage[]
   agentName?: string
+  /** The chat's current model, which names a per-model limit. */
+  model?: string
   joinTo: NativeChatDockJoinTarget
   /** Identifies the chat scope (`host:session:epoch`); changes clear any fading snapshot immediately. */
   scopeKey?: string
@@ -137,6 +140,7 @@ export function NativeChatUsageLimitDock({
             failure={shown.failure}
             detail={shown.detail}
             agentName={agentName}
+            model={model}
             actionable={nextState.actionable}
             closing={leaving}
             portalOwnerId={focusController?.instanceId}
@@ -149,6 +153,7 @@ export function NativeChatUsageLimitDock({
       leaving,
       inertApplied,
       agentName,
+      model,
       nextState.actionable,
       focusController,
       onAnimationEnd,

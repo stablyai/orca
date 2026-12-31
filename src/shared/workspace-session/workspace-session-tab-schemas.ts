@@ -43,6 +43,9 @@ export const terminalTabSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     generation: z.number().optional(),
     startupCwd: z.string().min(1).optional(),
+    // The tab's chosen Windows shell; without it a restart respawns the pane, and its resume, in the default shell.
+    shellOverride: z.string().min(1).optional().catch(undefined),
+    forceHostRuntime: z.boolean().optional().catch(undefined),
     // Retain the idle agent icon before hooks fire; unknown IDs degrade to absent without resetting the session.
     launchAgent: z
       .custom<TuiAgent>((v) => isTuiAgent(v))
@@ -58,6 +61,7 @@ export const tabSchema = lazyZodSchema(() =>
     groupId: z.string(),
     worktreeId: z.string(),
     executionHostId: executionHostIdSchema.optional(),
+    sourceControlOwnerHostId: executionHostIdSchema.optional(),
     contentType: tabContentTypeSchema,
     // Accept registered agent slugs across mixed versions; invalid slugs become absent rather than rejecting the session.
     agentSessionAgent: z

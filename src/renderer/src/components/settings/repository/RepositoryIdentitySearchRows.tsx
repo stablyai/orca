@@ -3,10 +3,12 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { getDefaultRepoDisplayName } from '#shared/repository/repo-display-name'
 import { useTranslate } from '@/i18n/use-translate'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsSearchEntry } from '../search/settings-search'
+import { searchKeywords } from '../search/settings-search-keywords'
 import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
 import { getRepositoryIconSectionId } from './repository-settings-targets'
 import { RepositoryIconPicker } from './identity/RepositoryIconPicker'
@@ -56,7 +58,15 @@ export function RepositoryIdentitySearchRows(
           'auto.components.settings.RepositoryPane.b0a0c14a1c',
           'Project-specific display details for the sidebar and tabs.'
         )}
-        keywords={[repo.displayName, repo.path, 'project name', 'repository name']}
+        keywords={searchKeywords(
+          [
+            repo.displayName,
+            repo.path,
+            ['auto.components.settings.repository.search.92af66c7ce', 'project name'],
+            ['auto.components.settings.repository.search.cd73b976d7', 'repository name']
+          ],
+          t
+        )}
         className="space-y-2 py-3"
         forceVisible={forceVisible}
       >
@@ -67,6 +77,7 @@ export function RepositoryIdentitySearchRows(
           id={`repo-display-name-${repo.id}`}
           repoId={repo.id}
           storeValue={repo.displayName}
+          blankReplacement={getDefaultRepoDisplayName(repo)}
           onTextChange={(text) => updateSelectedRepo(repo.id, { displayName: text })}
           className="h-9 text-sm"
         />
@@ -78,16 +89,19 @@ export function RepositoryIdentitySearchRows(
           'auto.components.settings.RepositoryPane.e641c359de',
           'Project icon and color used in the sidebar and tabs.'
         )}
-        keywords={[
-          repo.displayName,
-          repo.path,
-          'project icon',
-          'repository icon',
-          'color',
-          'badge',
-          'emoji',
-          'favicon'
-        ]}
+        keywords={searchKeywords(
+          [
+            repo.displayName,
+            repo.path,
+            ['auto.components.settings.repository.search.6438a94c63', 'project icon'],
+            ['auto.components.settings.repository.search.b2546efab5', 'repository icon'],
+            ['auto.components.settings.repository.search.8d045419b1', 'color'],
+            ['auto.components.settings.repository.search.c1075178cf', 'badge'],
+            ['auto.components.settings.repository.search.1e73e840ff', 'emoji'],
+            ['auto.components.settings.repository.search.27733eb6c1', 'favicon']
+          ],
+          t
+        )}
         className="space-y-2 py-3"
         id={getRepositoryIconSectionId(repo.id)}
         forceVisible={forceVisible}
@@ -112,23 +126,23 @@ export function RepositoryIdentitySearchRows(
         forceVisible={forceVisible}
       />
 
+      <RepositoryWindowsRuntimeSection
+        repo={repo}
+        repoDisplayName={repo.displayName}
+        project={props.project}
+        settings={props.settings}
+        isLocalWindowsProject={props.isLocalWindowsProject}
+        wslAvailable={props.wslAvailable}
+        wslDistros={props.wslDistros}
+        wslCapabilitiesLoading={props.wslCapabilitiesLoading}
+        runtimeSessionSummary={props.runtimeSessionSummary}
+        updateProject={props.updateProject}
+        forceVisible={forceVisible}
+        searchQuery={props.searchQuery}
+        searchEntries={props.projectRuntimeEntries}
+      />
       {!isFolder ? (
         <>
-          <RepositoryWindowsRuntimeSection
-            repo={repo}
-            repoDisplayName={repo.displayName}
-            project={props.project}
-            settings={props.settings}
-            isLocalWindowsProject={props.isLocalWindowsProject}
-            wslAvailable={props.wslAvailable}
-            wslDistros={props.wslDistros}
-            wslCapabilitiesLoading={props.wslCapabilitiesLoading}
-            runtimeSessionSummary={props.runtimeSessionSummary}
-            updateProject={props.updateProject}
-            forceVisible={forceVisible}
-            searchQuery={props.searchQuery}
-            searchEntries={props.projectRuntimeEntries}
-          />
           <RepositoryForkSyncSection
             repo={repo}
             updateRepo={updateSelectedRepo}

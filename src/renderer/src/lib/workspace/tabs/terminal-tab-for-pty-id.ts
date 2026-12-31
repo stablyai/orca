@@ -5,7 +5,7 @@ export type TerminalTabPtyOwnershipState = Pick<
   'tabsByWorktree' | 'terminalLayoutsByTabId' | 'ptyIdsByTabId'
 >
 
-export type TerminalTabPtyOwnership =
+type TerminalTabPtyOwnership =
   | { kind: 'owned'; tabId: string }
   | { kind: 'ambiguous' }
   | { kind: 'none' }

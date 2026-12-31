@@ -1,14 +1,37 @@
+import { documentReceipts } from '../backend/document-receipts'
+import {
+  demuxBackendPort,
+  isDirectMethod,
+  type BackendStreamFrame
+} from '#shared/backend/backend-terminal-port-contract'
 import { ipcRenderer } from 'electron'
-import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
+import { BackendPortRpcCore as BackendPortRpc } from '#shared/backend/backend-port-rpc-core'
 import {
   BACKEND_CONNECTION_CHANGED,
+  BACKEND_DOCUMENT_RPC_LIMITS,
+  BACKEND_STALL_REPORT,
   type BackendConnectionPurpose,
   type BackendConnectionStatus,
   type BackendConnectionListener
-} from '../../shared/backend/backend-service-contract'
-import { acquireBackendPort } from '../backend/acquire-backend-port'
+} from '#shared/backend/backend-service-constants'
+import {
+  BACKEND_DOCUMENT_IPC_ARGUMENT,
+  BACKEND_PREVIEW_ARGUMENT,
+  ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
+} from '#shared/backend/desktop-core-owner-switch'
+import { adaptRendererPort, acquireBackendPort } from '../backend/acquire-backend-port'
 
+export const documentIpcEnabled =
+  ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && process.argv.includes(BACKEND_DOCUMENT_IPC_ARGUMENT)
+export const serverPreviewEnabled =
+  ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && process.argv.includes(BACKEND_PREVIEW_ARGUMENT)
+const credited = documentIpcEnabled || serverPreviewEnabled
 let connection: BackendPortRpc | undefined
+let transport: ReturnType<typeof demuxBackendPort> | undefined
+let lastIncarnation: string | undefined
+const portOpenListeners = new Set<(replacement: boolean, restarted: boolean) => void>()
+const reconnectListeners = new Set<() => void>()
+const streamListeners = new Map<string, Set<(payload: unknown) => void>>()
 let connecting:
   | {
       purpose: BackendConnectionPurpose
@@ -22,23 +45,6 @@ const connectionListeners = new Set<BackendConnectionListener>()
 let connected: boolean | undefined
 let unavailable = false
 
-function adaptRendererPort(port: MessagePort): BackendPort {
-  return {
-    postMessage: (message) => port.postMessage(message),
-    onMessage(listener) {
-      const receive = (event: MessageEvent): void => listener(event.data)
-      port.addEventListener('message', receive)
-      port.start()
-      return () => port.removeEventListener('message', receive)
-    },
-    onClose(listener) {
-      port.addEventListener('close', listener)
-      return () => port.removeEventListener('close', listener)
-    },
-    close: () => port.close()
-  }
-}
-
 function publishConnection(next: boolean): void {
   if (next) {
     unavailable = false
@@ -50,6 +56,7 @@ function publishConnection(next: boolean): void {
   if (!next) {
     const previous = connection
     connection = undefined
+    transport = undefined
     const pending = connecting
     connecting = undefined
     previous?.close()
@@ -82,23 +89,74 @@ function runAttempt(
       const previous = connection
       connection = undefined
       previous?.close()
-      const client = new BackendPortRpc(
+      let received = false
+      if (credited) {
+        port.addEventListener(
+          'message',
+          () => {
+            received = true
+          },
+          { once: true }
+        )
+      }
+      const receipts = credited ? documentReceipts((frame) => next.sendStream(frame)) : undefined
+      const next = demuxBackendPort(
         adaptRendererPort(port),
+        'toRenderer',
+        (frame) => {
+          if (!ORCA_DESKTOP_CORE_OWNER_IS_BACKEND || connection !== client) {
+            return false
+          }
+          client.notePeerActivity()
+          try {
+            dispatchStream(frame.c, frame.p)
+          } finally {
+            if (frame.bytes && connection === client) {
+              receipts?.received(frame.bytes)
+            }
+          }
+          return true
+        },
+        () => client.close()
+      )
+      const client = new BackendPortRpc(
+        next,
         'renderer',
         async () => {
           throw new Error('Renderer capabilities are not available on this port.')
         },
         () => {
+          receipts?.dispose()
           if (connection === client) {
             publishConnection(false)
+            // A stopping backend closes new ports unread. Wait for main to announce its return.
+            if (credited ? received : streamListeners.has('terminalPreview:data')) {
+              void connect('recovery').catch(() => {})
+            }
           }
         },
-        incarnation
+        incarnation,
+        ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
+          ? {
+              limits: BACKEND_DOCUMENT_RPC_LIMITS,
+              stallTimeoutMs: 30_000,
+              probeTimeoutMs: 5_000,
+              onStall: () => ipcRenderer.send(BACKEND_STALL_REPORT)
+            }
+          : undefined
       )
+      const replacement = lastIncarnation !== undefined
+      const restarted = replacement && lastIncarnation !== incarnation
+      lastIncarnation = incarnation
+      transport = next
       connection = client
       connecting = undefined
       entry.resolve(client)
+      portOpenListeners.forEach((listener) => listener(replacement, restarted))
       publishConnection(true)
+      if (restarted) {
+        reconnectListeners.forEach((listener) => listener())
+      }
     },
     (error: unknown) => {
       if (connecting !== entry || entry.abort !== abort) {
@@ -110,7 +168,9 @@ function runAttempt(
   )
 }
 
-function connect(purpose: BackendConnectionPurpose = 'demand'): Promise<BackendPortRpc> {
+function connect(
+  purpose: BackendConnectionPurpose = documentIpcEnabled ? 'recovery' : 'demand'
+): Promise<BackendPortRpc> {
   if (connection) {
     return Promise.resolve(connection)
   }
@@ -142,6 +202,9 @@ function connect(purpose: BackendConnectionPurpose = 'demand'): Promise<BackendP
 
 ipcRenderer.on(BACKEND_CONNECTION_CHANGED, (_event, state: BackendConnectionStatus) => {
   publishConnection(state.connected)
+  if (state.connected && (streamListeners.size || (credited && lastIncarnation)) && !connection) {
+    void connect().catch(() => {})
+  }
   if (!state.connected && state.unavailable && !unavailable) {
     unavailable = true
     for (const listener of connectionListeners) {
@@ -149,6 +212,107 @@ ipcRenderer.on(BACKEND_CONNECTION_CHANGED, (_event, state: BackendConnectionStat
     }
   }
 })
+
+export function invokeDirect(method: string, params?: unknown): Promise<unknown> {
+  if (!ORCA_DESKTOP_CORE_OWNER_IS_BACKEND || !isDirectMethod(method)) {
+    return Promise.reject(new Error('This operation is not available to Orca windows.'))
+  }
+  if (!connection && method === 'terminalPreview:fit') {
+    return Promise.resolve(null)
+  }
+  if (!connection && method === 'terminalPreview:input') {
+    return Promise.resolve(false)
+  }
+  // A watchdog tick may be the only demand after port loss. Reconnect without carrying old totals.
+  if (!connection && method === 'pty:reportRendererDeliveryState') {
+    void connect().catch(() => {})
+    return Promise.reject(new Error('Terminal delivery is disconnected.'))
+  }
+  return callDocument(method, params)
+}
+
+export function callDocument(
+  method: string,
+  params: unknown,
+  signal?: AbortSignal
+): Promise<unknown> {
+  const call = (client: BackendPortRpc) =>
+    client.call(method, params, signal, signal ? { idleExempt: true } : undefined)
+  return connection ? call(connection) : connect().then(call)
+}
+
+// Queue behind a pending connect on the same port, never behind its snapshot reply.
+export function unsubscribePreview(ptyId: string): Promise<void> {
+  return unsubscribeStream({ t: 'tp', c: 'terminalPreview:unsubscribe', p: { ptyId } })
+}
+
+export function unsubscribeStream(frame: BackendStreamFrame): Promise<void> {
+  const send = (): void => {
+    sendStream(frame)
+  }
+  if (connecting) {
+    return connecting.promise.then(
+      (client) => {
+        if (client === connection) {
+          send()
+        }
+      },
+      () => {}
+    ) // A failed acquisition has no subscription to retire.
+  }
+  send()
+  return Promise.resolve()
+}
+
+export function sendStream(frame: BackendStreamFrame): boolean {
+  if (!ORCA_DESKTOP_CORE_OWNER_IS_BACKEND || !transport) {
+    return false
+  }
+  return transport.sendStream(frame)
+}
+
+export function onPortOpen(
+  listener: (replacement: boolean, restarted: boolean) => void
+): () => void {
+  portOpenListeners.add(listener)
+  return () => {
+    portOpenListeners.delete(listener)
+  }
+}
+
+export function dispatchStream(channel: string, payload: unknown): void {
+  streamListeners.get(channel)?.forEach((listener) => listener(payload))
+}
+
+export function streamListenerCount(channel: string): number {
+  return streamListeners.get(channel)?.size ?? 0
+}
+
+export function onStream(channel: string, listener: (payload: unknown) => void): () => void {
+  if (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !streamListeners.size && !connection) {
+    void connect().catch(() => {})
+  }
+  const listeners = streamListeners.get(channel) ?? new Set()
+  streamListeners.set(channel, listeners)
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+    if (!listeners.size && streamListeners.get(channel) === listeners) {
+      streamListeners.delete(channel)
+    }
+  }
+}
+
+export function onReconnected(listener: () => void): () => void {
+  reconnectListeners.add(listener)
+  return () => {
+    reconnectListeners.delete(listener)
+  }
+}
+
+export function beginStream(): () => void {
+  return connection?.beginStream() ?? (() => {})
+}
 
 export const backendUsageTransport = {
   onConnectionChanged(listener: BackendConnectionListener): () => void {
@@ -161,6 +325,6 @@ export const backendUsageTransport = {
   invoke: async (
     method: string,
     params?: unknown,
-    purpose?: BackendConnectionPurpose
+    purpose: BackendConnectionPurpose = 'demand'
   ): Promise<unknown> => (await connect(purpose)).call(method, params)
 }

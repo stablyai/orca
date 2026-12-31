@@ -12,7 +12,7 @@ import { usePluginPanels } from '@/store/plugins/catalog/plugin-contribution-cat
 import {
   moveFocusOutOfPluginFrames,
   refuseFocusWhile
-} from '../../plugins/frames/plugin-frame-element'
+} from '../../plugins/frames/plugin-frame-focus'
 import {
   evictHiddenPluginPanel,
   nextPluginPanelRetentionExpiry,
