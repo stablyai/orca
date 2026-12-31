@@ -47,7 +47,7 @@ export type ReplaySafeLaunch = {
   recordSurface: (provisional: AgentLaunchResult) => void
 }
 
-export type AgentLaunchAdmission =
+type AgentLaunchAdmission =
   /** This caller owns the operation. It alone runs the effect, and it must settle the row. */
   | {
       decision: 'execute'

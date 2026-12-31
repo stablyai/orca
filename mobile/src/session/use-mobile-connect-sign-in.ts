@@ -9,7 +9,7 @@ import {
 import { sessionTabsListRead } from './tabs/mobile-session-tab-read-operations'
 import type { MobileBrowserTab, MobileSessionTab } from './tabs/mobile-session-tabs'
 import type { AuthoritativeBrowserSnapshot } from './tabs/authoritative-browser-snapshot-store'
-import { subscribeToNothing } from '../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 function isMobileBrowserTab(candidate: unknown): candidate is MobileBrowserTab {
   if (!candidate || typeof candidate !== 'object') {

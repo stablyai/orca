@@ -42,7 +42,7 @@ export function promptLeafString(
 }
 
 /** Upgrade only paragraph text in an adopted draft; existing atoms and unknown blocks stay intact. */
-export function restorePromptBotMentions(document: JSONContent): JSONContent {
+function restorePromptBotMentions(document: JSONContent): JSONContent {
   if (document.type !== 'doc' || !Array.isArray(document.content)) {
     return document
   }
@@ -98,7 +98,7 @@ export function promptTextContent(text: string): JSONContent {
 }
 
 /** Drafts saved before Shift+Enter split paragraphs hold hard breaks; initial editor content skips the hard-break plugin, which only sees transactions. */
-export function promptParagraphLines(document: JSONContent): JSONContent {
+function promptParagraphLines(document: JSONContent): JSONContent {
   return {
     ...document,
     content: document.content?.flatMap((block) => {

@@ -295,7 +295,11 @@ function ThreadRows({
     !frontIsTab &&
     !focusedRoot &&
     !terminals.some(({ paneKey }) => paneKey === frontTerminal)
-  const unread = status?.unread === true && !unreadRoots.size && !tabUnread
+  const unread =
+    status?.unread === true &&
+    !unreadRoots.size &&
+    !tabUnread &&
+    !terminals.some((thread) => thread.unread)
   const attention = status?.ownAttention ?? null
   const browserPrompt = status?.pendingBrowserPrompt === true
   const offline = card.isRuntimeDisconnected || card.isSshDisconnected
@@ -397,8 +401,13 @@ function TerminalRow({
               rowKey={thread.paneKey}
               selected={selected}
               title={title}
+              unread={thread.unread}
               tabIndex={0}
-              aria-label={title}
+              aria-label={
+                thread.unread
+                  ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status: title })
+                  : title
+              }
               onOpen={open}
               onKeyDown={(event) => {
                 if (

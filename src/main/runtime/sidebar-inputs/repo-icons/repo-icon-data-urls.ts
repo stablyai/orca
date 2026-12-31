@@ -28,7 +28,7 @@ type ImageRepoIcon = Extract<RepoIcon, { type: 'image' }>
 type CacheEntry = { dataUrl: string | null; expiresAt: number }
 
 /** Content-addressed, so repos sharing an avatar share one id and a changed icon gets a new one. */
-export function repoIconId(icon: RepoIcon | null | undefined): string | null {
+function repoIconId(icon: RepoIcon | null | undefined): string | null {
   if (icon?.type !== 'image') {
     return null
   }

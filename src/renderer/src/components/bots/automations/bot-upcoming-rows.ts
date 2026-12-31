@@ -1,13 +1,10 @@
 // Upcoming in a bot's Activity list: its routines, automations and waits as one list in a fixed order.
 import { automationPausedBot } from '#shared/automations/automation-paused-bot'
-import { tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
-import type { BotActivity } from '../../../../../shared/bots/work/bot-activity-model'
-import type { BotAutomationRow } from '../../../../../shared/bots/automations/bot-automation-rows'
-import {
-  botLookAround,
-  lookAroundSupported
-} from '../../../../../shared/bots/look-around/bot-look-around'
-import { botTidyUp } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
+import { tidyUpSupported, type Bot } from '#shared/bot-types'
+import type { BotActivity } from '#shared/bots/work/bot-activity-model'
+import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-rows'
+import { botLookAround, lookAroundSupported } from '#shared/bots/look-around/bot-look-around'
+import { botTidyUp } from '#shared/bots/soul-memory/bot-tidy-up'
 
 /** `on`: its own switch is on and its bot isn't paused. */
 export type BotUpcomingRow = { key: string; on: boolean } & (

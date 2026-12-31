@@ -19,6 +19,9 @@ import { readJournalDomainMailObservation } from '../../../../native-chat/agent-
 import { migrateJournalDomainSchema } from '../../../../native-chat/agent-session-journal/database/journal-domain-schema'
 import { applyJournalDomainSubmission } from '../../../../native-chat/agent-session-journal/journal-domain-submission-admission'
 import { JournalSqlScope } from '../../../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
+import { JournalSqlStatusContext } from '../../../../native-chat/agent-session-journal/status/journal-sql-status-context'
+import { readJournalSqlStatusState } from '../../../../native-chat/agent-session-journal/status/journal-sql-status-state'
+import { withHostTurnEnd } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-turn-end-policy'
 import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import { AgentSessionAcquisitionExitProvenError } from '../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import { failedAcquisitionRefusal } from '../../../../native-chat/agent-session-wire/acquisition/structured-agent-session-failed-create-refusal'
@@ -153,8 +156,8 @@ function createHarness(db: OrchestrationDb, startRetryDelaysMs: readonly number[
   }
 }
 
-describe('structured mail bounded start-failure retries', () => {
-  it('caps alternating refused/rejected failures, skips restored-only rows at boot, and classifies refusals accurately', async () => {
+describe('structured mail start-failure retries', () => {
+  it('recovers after alternating refusals and rejections without waking restored mail', async () => {
     const db = new OrchestrationDb(':memory:')
     openDbs.add(db)
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
@@ -173,6 +176,18 @@ describe('structured mail bounded start-failure retries', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     await h.drain(flaky.mailbox)
     expect(h.sends).toHaveLength(3)
+    // The first slow probe is refused before admission. No new mail arrives to trigger another.
+    await vi.advanceTimersToNextTimerAsync()
+    await h.delivery.afterPass(flaky.mailbox, async () => undefined)
+    expect(h.sends).toHaveLength(4)
+    h.setPlan((op) => {
+      h.setObs(SESSION_A, op, obs({ kind: 'accepted' }, h.sends.at(-1)!.body))
+      return { kind: 'sent', state: 'accepted' }
+    })
+    await vi.advanceTimersToNextTimerAsync()
+    await h.delivery.afterPass(flaky.mailbox, async () => undefined)
+    expect(h.sends).toHaveLength(5)
+    expect(db.inbox.getMessageById(flaky.message.id)!.read).toBe(1)
     expect(vi.getTimerCount()).toBe(0)
 
     const restored = enqueue(db, SESSION_B, 'restored after restart')
@@ -529,6 +544,60 @@ describe('structured mail bounded start-failure retries', () => {
   // Codex exited while starting, with no answer: the same kind, and a start that may run again.
   const exitedWhileStarting = (): FailureCause => ({
     failure: codexStartFailure(new CodexAppServerExitError('codex app-server exited')).fact
+  })
+
+  it('announces a failed mail launch once across backoff and slow probes, then announces a changed refusal', async () => {
+    const h = createHostWiredHarness()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const failures: (string | undefined)[] = []
+    const read = () => {
+      const context = new JournalSqlStatusContext(
+        new JournalSqlScope(h.journal, SESSION_A, 'epoch')
+      )
+      const state = withHostTurnEnd(readJournalSqlStatusState(context, 1))
+      expect(state.latestRequest?.kind).toBe('refused-send')
+      expect(state.summary.turnOutcome).toBe('failure')
+      if (!state.quiet) {
+        failures.push(state.turnFailure?.kind)
+      }
+    }
+    h.delivery.deliverForHandle(h.mailbox)
+    await h.waitSettled()
+    read()
+    for (const delay of DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS) {
+      await vi.advanceTimersByTimeAsync(delay)
+      await h.waitSettled()
+      read()
+    }
+    await vi.advanceTimersToNextTimerAsync()
+    await h.waitSettled()
+    read()
+    h.setStartFailure(() => ({ failure: { kind: 'launchPreparationFailed' } }))
+    await vi.advanceTimersToNextTimerAsync()
+    await h.waitSettled()
+    read()
+    expect(h.unread()).toBe(1)
+    expect(failures).toEqual(['conversationOpenElsewhere', 'launchPreparationFailed'])
+  })
+
+  it('delivers every parked report once when a coordinator recovers after the last backoff', async () => {
+    const h = createHostWiredHarness()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const failed = (): FailureCause => ({ failure: { kind: 'launchPreparationFailed' } })
+    await h.seedRejected([h.message.id], failed())
+    await h.seedRejected([h.post('second report').id], failed())
+    h.setStartFailure(failed)
+    h.delivery.deliverForHandle(h.mailbox)
+    await h.waitSettled()
+    await vi.advanceTimersByTimeAsync(20 * 60_000)
+    expect(h.unread()).toBe(2)
+
+    h.setStartFailure(null)
+    h.setWriterBusy(false)
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(h.unread()).toBe(0)
+    expect(h.dispatches).toHaveLength(2)
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('probes earlier rejected cards oldest first, one card per wave, stops at a final answer and drains when the agent runs', async () => {

@@ -119,6 +119,8 @@ export type WslMovePreview =
       heldByHost: WslMoveRowRef[]
       /** Projects that touch the distro but cannot move, with the reason. */
       refused: WslMoveRefusedProject[]
+      /** Too much for one move with the others: a later move takes them. */
+      later?: WslMoveRowRef[]
       /** Empty when the move can start now. */
       blockers: WslMoveBlocker[]
       usableUntilRestart?: true
@@ -222,6 +224,8 @@ export type WslMoveResult =
       /** Projects that touch the distro but this move left on this computer, with the reason. */
       refused?: WslMoveRefusedProject[]
       heldByHost?: WslMoveRowRef[]
+      /** As for the preview. */
+      later?: WslMoveRowRef[]
     }
   | WslMoveRefusal
   | {
@@ -245,6 +249,8 @@ export type WslMoveResult =
       /** As for `moved`: what this move left on this computer. */
       refused?: WslMoveRefusedProject[]
       heldByHost?: WslMoveRowRef[]
+      /** As for the preview. */
+      later?: WslMoveRowRef[]
     }
 
 /** A project that touches the distro but a move leaves on this computer, with the reason. */

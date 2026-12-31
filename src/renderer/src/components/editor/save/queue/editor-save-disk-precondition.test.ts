@@ -5,7 +5,7 @@ import { attachEditorAutosaveController } from '../../autosave/editor-autosave-c
 import { __clearSelfWriteRegistryForTests } from '@/lib/editor/external-changes/editor-self-write-registry'
 import { createEditorStore } from '../../autosave/editor-autosave-controller-test-fixture'
 import { overwriteDiskWithTabEdits } from '../../external-changes/ExternalFileChangeBanner'
-import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 
 import { GUARDED_PATH, openGuardedFile, stubGuardedDisk } from './editor-save-guarded-disk-fixture'
 

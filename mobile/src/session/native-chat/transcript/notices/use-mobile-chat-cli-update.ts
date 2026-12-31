@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import {
   AGENT_CLI_UPDATE_MOBILE_RUNTIME_CAPABILITY,
   type AgentCliUpdateAgent
-} from '../../../../../../src/shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-launch/installation/agent-cli-update'
 import { useOptionalHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
 import { runHostAgentCliUpdate } from '../../../../host-screen/identity/updates/host-agent-cli-updates'
 import { triggerError } from '../../../../platform/haptics/haptics'

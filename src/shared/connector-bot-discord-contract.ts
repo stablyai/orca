@@ -12,7 +12,7 @@ export const DISCORD_SNOWFLAKE_PATTERN = /^\d{17,20}$/
 export const DISCORD_MEMBER_PATTERN = /^&?\d{17,20}$/
 
 /** Role entry ("&123...") inside sharedAppWorkspaces[].members and BotMember.id. */
-export const DISCORD_ROLE_MEMBER_PATTERN = /^&\d{17,20}$/
+const DISCORD_ROLE_MEMBER_PATTERN = /^&\d{17,20}$/
 
 /** The desktop's own code for a cloud with Discord off (every Discord route answers 404). */
 export const BOT_DISCORD_OFF = 'discord_off'
@@ -108,7 +108,7 @@ export const ConnectorDiscordRole = lazyZodSchema(() =>
 )
 export type ConnectorDiscordRole = z.infer<typeof ConnectorDiscordRole>
 
-export const ConnectorDiscordSeenPerson = lazyZodSchema(() =>
+const ConnectorDiscordSeenPerson = lazyZodSchema(() =>
   z.object({
     id: DiscordSnowflake,
     name: z.string(),
@@ -117,7 +117,7 @@ export const ConnectorDiscordSeenPerson = lazyZodSchema(() =>
     lastSeenAt: EpochMs
   })
 )
-export type ConnectorDiscordSeenPerson = z.infer<typeof ConnectorDiscordSeenPerson>
+type ConnectorDiscordSeenPerson = z.infer<typeof ConnectorDiscordSeenPerson>
 
 export const ConnectorDiscordPeopleResponse = lazyZodSchema(() =>
   z.object({

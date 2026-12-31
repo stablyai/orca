@@ -1,10 +1,11 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot
-} from '../../../shared/settings/host-owned-settings'
-import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
+} from '#shared/settings/host-owned-settings'
+import { readPausedAccountIds } from '#shared/settings/paused-accounts'
 import { readAgySwitchBackups } from '../../antigravity/accounts/agy-quota-group'
 import { antigravityChatSignIn } from '../../antigravity/chat/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/chat/antigravity-chat-sign-in'
@@ -87,7 +88,7 @@ export async function switchAntigravityAfterLimit(
     const envRev = hostShellEnvironmentRevision()
     const hostTarget = { runtime: 'host' as const, wslDistro: null }
     const stillValid = () =>
-      settings.automaticAccountSwitching === true &&
+      isAutomaticSwitchingOn(settings, 'antigravity') &&
       sameSettings() &&
       antigravityChatSignIn.get().revision === signIn &&
       hostShellEnvironmentRevision() === envRev

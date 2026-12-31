@@ -1,4 +1,4 @@
-import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
+import { isTailscaleEndpoint } from '#shared/remote-runtime/remote-runtime-tailscale-hint'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { MobileConnectionPath } from '../connection/stable-logical-rpc-client'
 
