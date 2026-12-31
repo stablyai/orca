@@ -1,6 +1,7 @@
 // Starts the agent-question reconciler when the orchestration database opens: it follows each
 // installed chat host's status observations and every terminal agent's phase changes.
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { backgroundAnswerWaitMs } from '#shared/agent-status/child-work/agent-background-work'
 import { QuestionReconciler, type QuestionReconcilerDeps } from './question-reconciler'
 import {
   getStructuredAgentSessionHost,
@@ -38,6 +39,23 @@ export function installQuestionReconciler(
 ): { reconciler: QuestionReconciler; stop: () => void } {
   const terminalParty = (handle: string | null) => (handle ? `terminal:${handle}` : null)
   let readChat: ObservedChatStateReader | null = null
+  /** Decides again for each chat held only by background work, once that ran too long to answer. */
+  const workLimits = new Map<string, ReturnType<typeof setTimeout>>()
+  /** Background work the chat's finished turn left running wakes it again, so it may still answer. */
+  const awaitsOwnWork = (sessionId: string): boolean => {
+    const work = getStructuredAgentSessionHost()?.reads.readBackgroundWork(sessionId)
+    const waitMs = work ? backgroundAnswerWaitMs(work, Date.now()) : 0
+    clearTimeout(workLimits.get(sessionId))
+    workLimits.delete(sessionId)
+    if (waitMs > 0 && waitMs !== Infinity) {
+      const limit = setTimeout(() => {
+        workLimits.delete(sessionId)
+        reconciler.chatObserved(sessionId, false)
+      }, waitMs)
+      workLimits.set(sessionId, limit.unref())
+    }
+    return waitMs > 0
+  }
   const readChatNow: ChatStateReader = async (sessionId) => {
     const state = (await readChat?.(sessionId)) ?? null
     if (state !== 'overtaken') {
@@ -57,24 +75,43 @@ export function installQuestionReconciler(
         if (!state) {
           return null
         }
-        return chatMayAnswerAfterPerson(state) ? 'awaits-person' : chatTurnRunning(state)
+        if (chatMayAnswerAfterPerson(state)) {
+          return 'awaits-person'
+        }
+        if (chatTurnRunning(state)) {
+          return true
+        }
+        const last = state.latestRequest
+        if (last?.turnState !== 'completed' || last.outcome !== 'success') {
+          return null
+        }
+        return awaitsOwnWork(sessionId)
       }
     },
     terminalParty: (ptyId) => terminalParty(install.terminalOfPty(ptyId))
   })
   const followChats = () => {
     readChat = null
-    return getStructuredAgentSessionHost()?.subscribeTurnCompletions({
+    const host = getStructuredAgentSessionHost()
+    const stopTurns = host?.subscribeTurnCompletions({
       id: 'agent-question-reconciler',
       emit: () => undefined,
       readsState: (read) => (readChat = read),
       onObserved: (sessionId, running) => reconciler.chatObserved(sessionId, running),
       onClosed: (sessionId) => reconciler.chatObserved(sessionId, false)
     })
+    // Work can end, or its result be reacted to, without a new status of the chat.
+    const stopWork = host?.reads.subscribeBackgroundWork((sessionId) =>
+      reconciler.chatObserved(sessionId, false)
+    )
+    return () => {
+      stopTurns?.()
+      stopWork?.()
+    }
   }
   let stopChats = followChats()
   const stopHost = onStructuredAgentSessionHostChanged(() => {
-    stopChats?.()
+    stopChats()
     stopChats = followChats()
     // A new host reads the chats and sender records an earlier decision couldn't.
     reconciler.decideAll()
@@ -99,7 +136,8 @@ export function installQuestionReconciler(
       stopPanes()
       stopPtys()
       stopHost()
-      stopChats?.()
+      stopChats()
+      workLimits.forEach((timer) => clearTimeout(timer))
     }
   }
 }

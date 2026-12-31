@@ -62,6 +62,8 @@ const LANGUAGE_ALIASES = new Map([
   ['handlebars', 'xml'],
   ['liquid', 'xml'],
   ['twig', 'xml'],
+  // lowlight has no prisma grammar; graphql covers blocks, fields, strings and attributes.
+  ['prisma', 'graphql'],
   // lowlight common has no dockerfile grammar; bash covers comments, strings and RUN lines.
   ['dockerfile', 'bash']
 ])

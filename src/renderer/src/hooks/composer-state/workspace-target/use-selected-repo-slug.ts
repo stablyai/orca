@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 
-/** The selected repo's GitHub identity. After a repo switch the old one stays until the new answer arrives. */
+/** The selected repo's GitHub identity, or null until it is known. */
 export function useSelectedRepoSlug({
   repoId,
   selectedRepo,
@@ -16,11 +17,17 @@ export function useSelectedRepoSlug({
   isGit: boolean
   target: RuntimeClientTarget | null
 }): GitHubRepositoryIdentity | null {
-  const [slug, setSlug] = useState<GitHubRepositoryIdentity | null>(null)
+  const hostId = selectedRepo ? getRepoExecutionHostId(selectedRepo) : null
+  // Keeps the repo it was asked for, so a switch never shows the previous repo's answer.
+  const [answer, setAnswer] = useState<{
+    repoId: string
+    hostId: string | null
+    slug: GitHubRepositoryIdentity | null
+  } | null>(null)
 
   useEffect(() => {
     if (!selectedRepo?.path || !isGit || !target) {
-      setSlug(null)
+      setAnswer(null)
       return
     }
     let cancelled = false
@@ -32,18 +39,18 @@ export function useSelectedRepoSlug({
     void slugRequest
       .then((result) => {
         if (!cancelled) {
-          setSlug(result)
+          setAnswer({ repoId, hostId, slug: result })
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setSlug(null)
+          setAnswer(null)
         }
       })
     return () => {
       cancelled = true
     }
-  }, [repoId, selectedRepo, isGit, target])
+  }, [repoId, hostId, selectedRepo, isGit, target])
 
-  return slug
+  return answer?.repoId === repoId && answer.hostId === hostId ? answer.slug : null
 }

@@ -411,6 +411,12 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     expect((await scanRows(3000)).map(advertisedOrigin)).toEqual(['https://localhost:3000'])
   })
 
+  it('recognizes an advertised URL followed by CJK punctuation', async () => {
+    watcher.ingest('pty-a', '服务已启动：http://localhost:3000。\n')
+    setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+    expect((await scanRows(3000)).map(advertisedOrigin)).toEqual(['http://localhost:3000'])
+  })
+
   it.each(['first', 'last', 'after a scan'])(
     'uses the server URL when a second terminal prints %s',
     async (order) => {
