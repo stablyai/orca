@@ -47,7 +47,8 @@ export const isStdioMcpServer = (
 export async function withAbsoluteMcpCommands(
   servers: readonly McpServer[],
   env: Readonly<Record<string, string>>,
-  cwd: string
+  cwd: string,
+  options?: { keepUnresolved?: boolean }
 ): Promise<McpServer[]> {
   const isPath = (name: string): boolean =>
     process.platform === 'win32' ? name.toLowerCase() === 'path' : name === 'PATH'
@@ -75,6 +76,9 @@ export async function withAbsoluteMcpCommands(
       const pathEnv = ownPath === undefined ? childPathEnv : pathEnvRelativeTo(ownPath, cwd)
       const command = await resolveExecutableCommandAsync(target, { pathEnv, homePath })
       if (!command) {
+        if (options?.keepUnresolved) {
+          return server
+        }
         console.warn(
           `[acp] MCP server "${server.name}" left out: command not found`,
           server.command

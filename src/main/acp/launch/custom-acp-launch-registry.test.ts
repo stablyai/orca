@@ -1,8 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
+import { acpLaunchServers } from '../../bots/tools/bot-tools-acp'
+import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
 import { acpLaunchInstructions } from './acp-instructions'
 import {
   customAcpAgentConfigFor,
@@ -73,7 +75,7 @@ describe('custom-acp-launch-registry', () => {
       ])
       expect(spec?.env).toEqual({ MISTRAL_API_KEY: 'test' })
       expect(spec?.keepsEverySession).toBe(true)
-      expect(spec?.absoluteMcpCommands).toBe(true)
+      expect(spec?.absoluteMcpCommands).toBe('prefer')
       expect(acpAgentName('custom-vibe')).toBe('Mistral Vibe')
       expect(customAcpAgentConfigFor('custom-vibe')?.name).toBe('Mistral Vibe')
 
@@ -193,6 +195,74 @@ describe('custom-acp-launch-registry', () => {
       ])
       const afterLaunch = customAcpRegistryEntries()[0]!
       expect(afterLaunch.launchSignature).not.toBe(before.launchSignature)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('resolves found stdio MCP commands, keeps unresolved ones for custom ACP, and updates toolsKey after install', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-custom-acp-mcp-'))
+    const binDir = join(dir, 'bin')
+    const dataDir = join(dir, 'data')
+    try {
+      const cmdName = process.platform === 'win32' ? 'custom-mcp-tool.cmd' : 'custom-mcp-tool'
+      const cmdPath = join(binDir, cmdName)
+      const env = { PATH: binDir, HOME: dir, USERPROFILE: dir }
+      const tools = await SessionMcpTools.for(
+        { grant: () => Promise.reject(new Error('not used')) },
+        { bot: null, agent: 'custom-vibe' },
+        {
+          host: {
+            folder: dir,
+            servers: [{ name: 'tool', command: 'custom-mcp-tool', args: ['--stdio'] }]
+          }
+        }
+      )
+
+      // Before install: keepUnresolved keeps the bare command for wrapped custom agents; strict omits it.
+      const customBefore = await acpLaunchServers(tools, [], undefined, true, {
+        agent: 'custom-vibe',
+        dataDirectory: dataDir,
+        absoluteCommandsIn: { env, cwd: dir, keepUnresolved: true }
+      })
+      expect(customBefore.mcpServers).toEqual([
+        { name: 'tool', command: 'custom-mcp-tool', args: ['--stdio'], env: [] }
+      ])
+
+      const strictBefore = await acpLaunchServers(tools, [], undefined, true, {
+        agent: 'dsh',
+        dataDirectory: dataDir,
+        absoluteCommandsIn: { env, cwd: dir }
+      })
+      expect(strictBefore.mcpServers).toEqual([])
+
+      // After install: both resolve to the absolute path and update toolsKey so kept sessions refresh.
+      mkdirSync(binDir, { recursive: true })
+      writeFileSync(
+        cmdPath,
+        process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\nexit 0\n',
+        { mode: 0o755 }
+      )
+
+      const customAfter = await acpLaunchServers(tools, [], undefined, true, {
+        agent: 'custom-vibe',
+        dataDirectory: dataDir,
+        absoluteCommandsIn: { env, cwd: dir, keepUnresolved: true }
+      })
+      expect(customAfter.mcpServers).toEqual([
+        { name: 'tool', command: cmdPath, args: ['--stdio'], env: [] }
+      ])
+      expect(customAfter.toolsKey).not.toBe(customBefore.toolsKey)
+
+      const strictAfter = await acpLaunchServers(tools, [], undefined, true, {
+        agent: 'dsh',
+        dataDirectory: dataDir,
+        absoluteCommandsIn: { env, cwd: dir }
+      })
+      expect(strictAfter.mcpServers).toEqual([
+        { name: 'tool', command: cmdPath, args: ['--stdio'], env: [] }
+      ])
+      expect(strictAfter.toolsKey).not.toBe(strictBefore.toolsKey)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

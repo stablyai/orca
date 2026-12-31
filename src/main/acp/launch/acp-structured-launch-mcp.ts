@@ -82,7 +82,11 @@ export function resolveAcpLaunchMcpServers(
     agent: spec.agent,
     dataDirectory,
     absoluteCommandsIn: spec.absoluteMcpCommands
-      ? { env: childEnvironmentView(env.env, env.inherited, env.envToDelete), cwd: env.cwd }
+      ? {
+          env: childEnvironmentView(env.env, env.inherited, env.envToDelete),
+          cwd: env.cwd,
+          keepUnresolved: spec.absoluteMcpCommands === 'prefer'
+        }
       : undefined
   })
 }
