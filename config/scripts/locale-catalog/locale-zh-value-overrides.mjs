@@ -93,7 +93,7 @@ export const ZH_VALUE_OVERRIDES = {
   'Repository action recipes. Global settings are used until this repository customizes them.':
     '仓库操作方案。在此仓库自定义之前，将使用全局设置',
   'Adds action recipes for Source Control commit, pull request, branch-name, and fix actions.':
-    '为源代码管理的提交、拉取请求、分支命名和修复操作添加操作方案',
+    '为源代码控制的提交、拉取请求、分支命名和修复操作添加操作方案',
   // Picker siblings are translated; English pins here would regenerate half-Chinese UI.
   Play: '播放',
   Flag: '标记',

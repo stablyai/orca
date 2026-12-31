@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { buildAutomationEditDraft } from './automation-edit-draft'
 import { AUTOMATION_DEFAULT_TIME, getDefaultWorktree } from './automation-draft-model'
@@ -182,12 +182,18 @@ export function useAutomationEditorActions({
           setEditingHostStableKey(target.entry.stableKey)
         }
       }
-      setDraft((current) => ({
-        ...current,
-        projectId,
-        workspaceId: currentDefaultWorktree?.id ?? '',
-        baseBranch: ''
-      }))
+      setDraft((current) =>
+        current.projectId === projectId
+          ? current
+          : {
+              ...current,
+              projectId,
+              workspaceId: currentDefaultWorktree?.id ?? '',
+              baseBranch: '',
+              // Undefined lets the new project's own setup default apply.
+              setupDecision: editingAutomationId === null ? undefined : current.setupDecision
+            }
+      )
       void fetchWorktrees(projectId, worktreeFetchOptions).then(() => {
         const latestWorktrees = selectWorktreesByRepo(useAppStore.getState())[projectId] ?? []
         const latestWorktree = getDefaultWorktree(latestWorktrees)

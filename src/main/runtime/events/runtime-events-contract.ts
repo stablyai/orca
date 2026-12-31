@@ -39,12 +39,15 @@ export type RuntimeEvents = {
   readWindowlessMarks(): ActivityMarks | null
   notifyWorktreesChanged: WorkspaceChangeNotices['notifyWorktreesChanged']
   notifyReposChanged(): void
+  publishWorkspaceMetadataSet: WorkspaceChangeNotices['publishWorkspaceMetadataSet']
   notifyBranchRenamed(repoId: string): void
   notifyFolderWorkspaceChanged(): void
   onWorktreeLifecycle(listener: (event: RuntimeWorktreeLifecycleEvent) => void): () => void
   emitWorktreeLifecycle(event: RuntimeWorktreeLifecycleEvent): void
   /** This host's MCP server list changed; its windows and every other client re-read it. */
   notifyMcpServersChanged(meta?: { displayOnly?: boolean }): void
+  /** What this host keeps of its threads changed; its windows and paired desktops read them again. */
+  notifyThreadsChanged(): void
   /** An owner's read retires phone alerts and tells every client; a teammate's does nothing (rule 6). */
   acknowledgeOwnerAttention(
     acknowledgement: NotificationAttentionAcknowledgement,

@@ -39,6 +39,12 @@ it.each<{
     idleScreen: claude('[Pasted text #1 +20 lines]'),
     pastes: false
   },
+  {
+    agent: 'claude',
+    holds: 'only the ! of shell mode',
+    idleScreen: claude('').replace('❯ ', '!\u00a0'),
+    pastes: false
+  },
   { agent: 'claude', holds: 'nothing', idleScreen: claude(''), pastes: true },
   {
     agent: 'claude',

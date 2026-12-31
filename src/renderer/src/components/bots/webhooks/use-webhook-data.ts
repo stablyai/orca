@@ -3,11 +3,8 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { BOTS_CHANGED_EVENT } from '@/lib/bots-changed-window-event'
 import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  WebhookCallRow,
-  WebhookSummary
-} from '../../../../../shared/rpc-contract/webhooks-params'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WebhookCallRow, WebhookSummary } from '#shared/rpc-contract/webhooks-params'
 import {
   callWebhookHost,
   webhookErrorCode,
@@ -24,7 +21,7 @@ const REREAD_COOLDOWN_MS = 1000
 /** How often "last call 4 min ago" labels move on. */
 export const WEBHOOK_AGO_TICK_MS = 30_000
 
-export type WebhookRead<T> =
+type WebhookRead<T> =
   | { status: 'loading' }
   /** refreshError: the latest read failed, so this is the last good answer. */
   | { status: 'ready'; value: T; refreshError: WebhookErrorCode | null }

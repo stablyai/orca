@@ -3,8 +3,8 @@ import type { RelayOriginPoolOptions } from './relay-origin-pool-options'
 import { RelayControlOrigin } from './relay-control-origin'
 import type { RelayControlClient } from '../control-channel/relay-control-client'
 import type { RelayDrainMessage } from '../control-channel/relay-control-protocol'
-import type { RelayHostCloseReason } from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { RelayHostCloseReason } from '#shared/remote-runtime/relay/relay-host-close-reason'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   RelayHttpError,
   requestRelayAssignment,

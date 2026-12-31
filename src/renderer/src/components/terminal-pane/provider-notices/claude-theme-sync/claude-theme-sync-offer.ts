@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { useUnifiedIntroShowing } from '@/components/sidebar/unified-intro/launcher-intro'
 import type { AppState } from '@/store/types'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
@@ -63,6 +64,8 @@ function showClaudeThemeSyncOffer(): void {
 /** Offers theme sync once, when Claude Code runs in an Orca terminal after onboarding settles. */
 export function useClaudeThemeSyncOffer(): void {
   const due = useAppStoreFields(['settings', 'persistedUIReady', 'onboardingSettled'], isOfferDue)
+  // Its toast would cover the launcher's own introduction.
+  const introShowing = useUnifiedIntroShowing()
   const [deferred, setDeferred] = useState(false)
   const blocked = useAppStoreFieldsWhen(
     deferred,
@@ -74,7 +77,7 @@ export function useClaudeThemeSyncOffer(): void {
 
   useEffect(() => {
     // Why: a paired web client's Claude runs on the host, whose settings this window does not own.
-    if (!due || blocked || triggeredRef.current || isPairedWebClientWindow()) {
+    if (!due || introShowing || blocked || triggeredRef.current || isPairedWebClientWindow()) {
       return
     }
     if (deferred) {
@@ -91,5 +94,5 @@ export function useClaudeThemeSyncOffer(): void {
       triggeredRef.current = true
       showClaudeThemeSyncOffer()
     })
-  }, [due, blocked, deferred])
+  }, [due, introShowing, blocked, deferred])
 }

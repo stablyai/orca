@@ -270,6 +270,7 @@ export function NativeChatStructuredSessionStatus(props: {
         <Suspense fallback={null}>
           <WorkerDockProviderDetailsDialog
             row={shownDetails.row}
+            childViews={childViews}
             opener={shownDetails.opener}
             openerPane={shownDetails.pane}
             sessionId={props.sessionId}

@@ -10,10 +10,10 @@ const MAX_RELAY_BACKGROUND_GRACE_MS = 5 * 60_000
 export const RELAY_FOREGROUND_HEDGE_MS = 200
 // The watchdog defers a probe that follows another within 4 s, and silence without a probe proves nothing: only
 // a network change after this much quiet hedges. It also keeps a flapping network from piling up dead splices.
-export const RELAY_NETWORK_HEDGE_QUIET_MS = 10_000
+const RELAY_NETWORK_HEDGE_QUIET_MS = 10_000
 
 export type RelayHedge = {
-  inboundBefore: number
+  cancelIfAnswered: () => boolean
   resumeGeneration: number
   // A dial begun as the network moved may never open, so it ends with the old session and recovery dials anew.
   endsWithSession: boolean
@@ -198,11 +198,17 @@ export class MobileRelayBackgroundGrace {
       ) {
         return
       }
-      const lastInboundAt = this.logical.getLastInboundAt?.()
-      if (lastInboundAt != null && lastInboundAt !== inboundBefore) {
-        return
+      const cancelIfAnswered = (): boolean => {
+        const lastInboundAt = this.logical.getLastInboundAt?.()
+        if (lastInboundAt == null || lastInboundAt === inboundBefore) {
+          return false
+        }
+        this.relayReconnect.resetHedgeFailures()
+        return true
       }
-      this.onForegroundHedge({ inboundBefore, resumeGeneration, endsWithSession })
+      if (!cancelIfAnswered()) {
+        this.onForegroundHedge({ cancelIfAnswered, resumeGeneration, endsWithSession })
+      }
     }, delayMs)
   }
 

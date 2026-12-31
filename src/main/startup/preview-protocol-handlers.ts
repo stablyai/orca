@@ -1,7 +1,7 @@
 import { protocol } from 'electron'
-import { CONNECTOR_AVATAR_SCHEME } from '../../shared/connector-avatar-scheme'
-import { MEDIA_PREVIEW_SCHEME } from '../../shared/file-preview/media-preview-scheme'
-import { JIRA_IMAGE_SCHEME } from '../../shared/jira/jira-attachment-image'
+import { CONNECTOR_AVATAR_SCHEME } from '#shared/connector-avatar-scheme'
+import { MEDIA_PREVIEW_SCHEME } from '#shared/file-preview/media-preview-scheme'
+import { JIRA_IMAGE_SCHEME } from '#shared/jira/jira-attachment-image'
 import type { JiraAttachmentImageReader } from '../jira/attachments/image-protocol'
 
 export type MediaPreviewRequestHandler = (request: Request) => Promise<Response>

@@ -6,8 +6,8 @@ import { emulatorErrorText } from '@/lib/simulator/launch/emulator-error-copy'
 import { emulatorHostTarget } from '@/lib/simulator/runtime/emulator-host-control'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { EMULATOR_REPAIR_INPUT_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { EMULATOR_REPAIR_INPUT_CAPABILITY } from '#shared/remote-runtime/protocol/emulator-runtime-capabilities'
 
 // Restarting the services and stopping the helper takes seconds, far longer on a busy Mac.
 const REPAIR_TIMEOUT_MS = 180_000

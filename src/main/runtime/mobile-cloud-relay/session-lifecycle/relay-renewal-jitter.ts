@@ -1,7 +1,7 @@
 // Cell recreates synchronize lease cohorts; ±10% jitter prevents recurring fleet-wide renewal bursts.
 export const RELAY_RENEWAL_JITTER_RATIO = 0.1
 
-export const RELAY_RENEWAL_SAFETY_MARGIN_MS = 90_000
+const RELAY_RENEWAL_SAFETY_MARGIN_MS = 90_000
 
 // Something just issued yet already due means a wrong clock (or a very short lifetime), and renewing
 // at once would repeat in a tight loop. Half of what is left keeps short lifetimes renewed in time.

@@ -1,17 +1,17 @@
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { resolveTabHookAgents } from './tab-agent'
-import { resolveTabAgentFromSignalSnapshot } from '../../../../../shared/agent-status/identity/tab-agent-from-signals'
+import { resolveTabAgentFromSignalSnapshot } from '#shared/agent-status/identity/tab-agent-from-signals'
 import {
   foregroundProcessAgent,
   reattachLaunchRecordAgent,
   type PaneForegroundAgentEntry
 } from '@/store/slices/agent-status/pane-authority/pane-foreground-agent'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
-export type OpenTabOccupantAgentInput = {
+type OpenTabOccupantAgentInput = {
   tabId: string
   /** Use the resolved tab-strip label, not a terminal record that may retain stale Terminal N while unified OSC text is current. */
   title?: string

@@ -1,4 +1,9 @@
+import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { AutomationRunEvent } from '#shared/automation-event-triggers'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -12,21 +17,50 @@ import {
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import type * as DistroCatalog from '../../wsl/discovery/distro-catalog'
+import type * as DriveLocality from '../../wsl/filesystem/wsl-drive-project-drive-locality'
+import type * as NewDriveDefault from '../../wsl/filesystem/wsl-drive-project-new-default'
+import type * as WorkingDirectoryValidation from '../../providers/working-directory/validation'
 import { resolveRunningWslDistros } from '../../wsl/discovery/wsl-running-distro-cache'
+import { AutomationService } from '../../automations/automation-service'
+import type { EventStartGate } from '../../automations/automation-trigger-runs'
+import { AGENT_HOME, bot, storeWith } from '../../automations/automation-launch.test-fixture'
 import { RpcDispatcher } from '../rpc/dispatcher'
 import type { OrchestrationSessionCaller } from '../orchestration/addressing/orchestration-caller-identity'
 import { mintAgentSessionOperationId } from '../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { AGENT_CONVERSATION_METHODS } from '../rpc/methods/agent-conversations/agent-conversation-methods'
 import { AGENT_LAUNCH_METHODS } from '../rpc/methods/agent-launch/agent-launch'
+import { AUTOMATION_METHODS } from '../rpc/methods/automations/automations'
+import { REPO_METHODS } from '../rpc/methods/projects/repo'
 import { TERMINAL_LIFECYCLE_METHODS } from '../rpc/methods/terminal/terminal-lifecycle-methods'
 import { WORKTREE_METHODS } from '../rpc/methods/workspaces/worktree'
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
 import { CHAT } from './agent-conversation-send-wait-turns.test-fixture'
 
+vi.mock('electron', () => ({
+  app: { getPath: () => testState.dir },
+  safeStorage: { isEncryptionAvailable: () => false }
+}))
 const list = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []))
 vi.mock('../../wsl/discovery/distro-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroCatalog>()),
   listRunningWslDistrosAsync: (options: object) => resolveRunningWslDistros(list, options)
+}))
+const drive = vi.hoisted(() => ({
+  hostsOn: vi.fn(() => false),
+  lookUp: vi.fn(async (_letter: string) => 'unknown')
+}))
+// The workspaces on C: exist only in these tests.
+vi.mock('../../providers/working-directory/validation', async (importOriginal) => ({
+  ...(await importOriginal<typeof WorkingDirectoryValidation>()),
+  validateWorkingDirectoryAsync: async () => undefined
+}))
+vi.mock('../../wsl/filesystem/wsl-drive-project-new-default', async (importOriginal) => ({
+  ...(await importOriginal<typeof NewDriveDefault>()),
+  wslHostsTakeNewWork: drive.hostsOn
+}))
+vi.mock('../../wsl/filesystem/wsl-drive-project-drive-locality', async (importOriginal) => ({
+  ...(await importOriginal<typeof DriveLocality>()),
+  freshDriveLocality: drive.lookUp
 }))
 
 const FLOATING = `id:${FLOATING_TERMINAL_WORKTREE_ID}`
@@ -42,6 +76,11 @@ afterEach(async () => {
   await rig?.dispose()
   rig = undefined
   h.cleanup()
+  await closeTestStores()
+  if (testState.dir) {
+    rmSync(testState.dir, { recursive: true, force: true })
+    testState.dir = ''
+  }
   vi.restoreAllMocks()
 })
 
@@ -63,6 +102,7 @@ async function chatIn(distro: string) {
     undefined
   )
   list.mockReset().mockResolvedValue([])
+  drive.hostsOn.mockReset().mockReturnValue(false)
   Object.defineProperty(process, 'platform', { value: 'win32' })
   return { ...state, rig: current }
 }
@@ -133,14 +173,25 @@ const agentCaller: OrchestrationSessionCaller = {
   workspaceId: HOST_TEST_LOCATION.workspaceId
 }
 
-function placeIn(distro: string, runtime: Awaited<ReturnType<typeof chatIn>>['runtime']) {
+function placeIn(
+  distro: string,
+  runtime: Awaited<ReturnType<typeof chatIn>>['runtime'],
+  saved: object = {}
+) {
   const path = `\\\\wsl.localhost\\${distro}\\home\\dev\\repo`
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
   const place = { id: `repo::${path}`, repoId: 'repo', path } as never
   vi.spyOn(runtime, 'showRepo').mockResolvedValue(place)
   vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
-    { getSettings: () => ({ workspaceDir: 'C:\\work' }), getProjects: () => [] } as never
+    {
+      getSettings: () => ({ workspaceDir: 'C:\\work' }),
+      getProjects: () => [],
+      getRepos: () => [],
+      getFolderWorkspaces: () => [{ id: 'folder', projectGroupId: 'group', folderPath: path }],
+      getProjectGroups: () => [{ id: 'group', name: 'group', parentPath: 'C:\\group' }],
+      ...saved
+    } as never
   )
   vi.spyOn(runtime.parts.catalog, 'resolveGitWorktreeSelector').mockResolvedValue(place)
   return { worktree: `id:repo::${path}` }
@@ -205,41 +256,208 @@ it.each([
   },
   { method: 'agent.launch', distro: 'launch-existing', params: { agent: 'codex' } },
   {
+    method: 'repo.add',
+    distro: 'add-folder',
+    params: { path: '\\\\?\\UNC\\wsl.localhost\\add-folder\\home\\dev\\other' }
+  },
+  {
+    method: 'projectHostSetup.setupExistingFolder',
+    distro: 'add-setup',
+    params: { projectId: 'p', hostId: 'local', path: '\\\\wsl$\\add-setup\\home\\dev\\other' }
+  },
+  {
+    method: 'projectHostSetup.clone',
+    distro: 'add-clone',
+    params: {
+      projectId: 'p',
+      hostId: 'local',
+      url: 'https://example.com/a/b.git',
+      destination: '\\\\wsl.localhost\\add-clone\\home\\dev'
+    }
+  },
+  {
+    method: 'repo.add',
+    distro: 'worktree-folder',
+    params: { path: 'C:\\code\\proj' },
+    saved: {
+      getSettings: () => ({ workspaceDir: '\\\\wsl.localhost\\worktree-folder\\home\\dev\\work' })
+    }
+  },
+  {
+    method: 'repo.add',
+    distro: 'default-runtime',
+    params: { path: 'C:\\code\\proj' },
+    saved: {
+      getSettings: () => ({
+        workspaceDir: 'C:\\work',
+        localWindowsRuntimeDefault: { kind: 'wsl', distro: 'default-runtime' }
+      })
+    }
+  },
+  {
+    method: 'projectHostSetup.setupExistingFolder',
+    distro: 'project-runtime',
+    params: { projectId: 'p', hostId: 'local', path: 'C:\\code\\proj' },
+    saved: {
+      getProjects: () => [
+        {
+          id: 'p',
+          sourceRepoIds: ['other'],
+          localWindowsRuntimePreference: { kind: 'wsl', distro: 'project-runtime' }
+        }
+      ]
+    }
+  },
+  // The clone is saved under its own remote's project first, whatever project is named.
+  {
+    method: 'projectHostSetup.clone',
+    distro: 'clone-default',
+    params: {
+      projectId: 'p',
+      hostId: 'local',
+      url: 'https://example.com/fork/app.git',
+      destination: 'C:\\code'
+    },
+    saved: {
+      getSettings: () => ({
+        workspaceDir: 'C:\\work',
+        localWindowsRuntimeDefault: { kind: 'wsl', distro: 'clone-default' }
+      }),
+      getProjects: () => [
+        {
+          id: 'p',
+          sourceRepoIds: ['other'],
+          localWindowsRuntimePreference: { kind: 'windows-host' }
+        }
+      ]
+    }
+  },
+  {
+    method: 'projectHostSetup.clone',
+    distro: 'clone-remote',
+    params: {
+      projectId: 'p',
+      hostId: 'local',
+      url: 'git@github.com:fork/app.git',
+      destination: 'C:\\code'
+    },
+    saved: {
+      getSettings: () => ({ workspaceDir: 'C:\\work' }),
+      getProjects: () => [
+        {
+          id: 'github:fork/app',
+          sourceRepoIds: ['other'],
+          localWindowsRuntimePreference: { kind: 'wsl', distro: 'clone-remote' }
+        }
+      ]
+    }
+  },
+  ...[
+    { distro: 'source-share', url: '\\\\wsl.localhost\\source-share\\home\\dev\\app' },
+    { distro: 'source-slashes', url: '//wsl$/source-slashes/home/dev/app' },
+    { distro: 'source-file', url: 'file://wsl.localhost/source-file/home/dev/app' },
+    { distro: 'source-file-4', url: 'file:////wsl.localhost/source%2Dfile-4/home/dev/app' }
+  ].map(({ distro, url }) => ({
+    method: 'projectHostSetup.clone',
+    distro,
+    params: { projectId: 'p', hostId: 'local', url, destination: 'C:\\code' }
+  })),
+  { method: 'worktree.rm', distro: 'remove-worktree', params: {} },
+  {
+    method: 'folderWorkspace.delete',
+    distro: 'archive-folder',
+    params: { folderWorkspaceId: 'folder', runHooks: true }
+  },
+  { method: 'automation.runNow', distro: 'run-automation', params: {} },
+  {
+    method: 'automation.runNow',
+    distro: 'run-new-workspace',
+    params: {},
+    projectPath: 'C:\\code\\proj',
+    workspaceDir: '\\\\wsl.localhost\\run-new-workspace\\home\\dev\\work'
+  },
+  {
     method: 'agent.launch',
     distro: 'launch-floating',
     params: { agent: 'codex', target: { kind: 'existing', worktree: FLOATING } }
   }
 ])('refuses an agent’s $method in a stopped distro before any effect ($distro)', async (target) => {
   const { runtime } = await chatIn(target.distro)
-  const { worktree } = placeIn(target.distro, runtime)
-  const { workspaceCreation, launches, host, window } = runtime.parts
+  const { worktree } = placeIn(target.distro, runtime, 'saved' in target ? target.saved : {})
+  const path = worktree.slice('id:repo::'.length)
+  const { workspaceCreation, launches, host, window, workspaces } = runtime.parts
+  vi.spyOn(workspaces, 'resolveWorktreeRemovalTarget').mockResolvedValue({
+    id: worktree.slice('id:'.length),
+    repoId: 'repo',
+    path
+  })
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-stopped-distro-test-'))
+  const store = createStore()
+  store.addRepo({
+    id: 'repo',
+    path: target.projectPath ?? path,
+    displayName: 'repo',
+    badgeColor: '#fff',
+    addedAt: 1
+  })
+  if (target.workspaceDir) {
+    store.updateSettings({ workspaceDir: target.workspaceDir })
+  }
+  const automation = store.createAutomation({
+    name: 'Check',
+    prompt: 'Check',
+    agentId: 'claude',
+    projectId: 'repo',
+    workspaceMode: 'new_per_run',
+    timezone: 'UTC',
+    rrule: 'FREQ=DAILY',
+    dtstart: HOST_TEST_NOW
+  })
+  vi.spyOn(runtime.parts.commands.automations, 'show').mockReturnValue(automation)
+  const automations = new AutomationService(store)
+  runtime.parts.commands.automations.setService(automations)
   if (target.distro === 'launch-floating') {
     floatingIn(target.distro, runtime)
   }
-  // Creating the worktree, starting the terminal, recording the launch, and showing its tab.
+  // The first thing each command does.
   const effects = [
     vi.spyOn(workspaceCreation, 'createManagedWorktree'),
     vi.spyOn(launches, 'createTerminal'),
     vi.spyOn(host, 'openAgentSessionRecordStore'),
-    vi.spyOn(window, 'publishAgentLaunchTab')
+    vi.spyOn(window, 'publishAgentLaunchTab'),
+    vi.spyOn(runtime, 'addRepo'),
+    vi.spyOn(runtime, 'setupProjectExistingFolder'),
+    vi.spyOn(runtime, 'setupProjectClone'),
+    vi.spyOn(workspaces, 'removeManagedWorktree'),
+    vi.spyOn(runtime, 'deleteFolderWorkspace'),
+    vi.spyOn(automations, 'runNow')
   ].map((effect) => effect.mockRejectedValue(new Error('reached')))
   const call = (agentSessionId?: string) =>
     new RpcDispatcher({
       runtime,
-      methods: [...WORKTREE_METHODS, ...TERMINAL_LIFECYCLE_METHODS, ...AGENT_LAUNCH_METHODS]
+      methods: [
+        ...WORKTREE_METHODS,
+        ...TERMINAL_LIFECYCLE_METHODS,
+        ...AGENT_LAUNCH_METHODS,
+        ...REPO_METHODS,
+        ...AUTOMATION_METHODS
+      ]
     }).dispatch({
       id: 'rpc',
       authToken: 'test-token',
       method: target.method,
       params: {
-        ...(target.method === 'terminal.create' ? { worktree } : {}),
+        ...(target.method === 'terminal.create' || target.method === 'worktree.rm'
+          ? { worktree }
+          : {}),
         ...(target.method === 'agent.launch'
           ? {
               target: { kind: 'existing', worktree },
               operationId: mintAgentSessionOperationId(HOST_TEST_NOW)
             }
           : {}),
-        ...target.params
+        ...target.params,
+        ...(target.method === 'automation.runNow' ? { id: automation.id } : {})
       },
       ...(agentSessionId ? { orchestrationCompatibilityEvidence: { agentSessionId } } : {})
     })
@@ -360,6 +578,41 @@ it.each([
   }
 )
 
+it.each([
+  { kind: 'windows', distro: 'drive-windows', refused: false },
+  { kind: 'wsl', distro: 'drive-mapped', refused: true }
+])(
+  'lets an agent clone to D: only when Windows says it is its own drive ($kind)',
+  async ({ kind, distro, refused }) => {
+    const { runtime } = await chatIn(distro)
+    placeIn(distro, runtime, {
+      getSettings: () => ({
+        workspaceDir: 'C:\\work',
+        localWindowsRuntimeDefault: { kind: 'wsl', distro }
+      })
+    })
+    drive.hostsOn.mockReturnValue(true)
+    drive.lookUp.mockResolvedValue(kind)
+    const clone = vi.spyOn(runtime, 'setupProjectClone').mockRejectedValue(new Error('reached'))
+
+    await new RpcDispatcher({ runtime, methods: REPO_METHODS }).dispatch({
+      id: 'rpc',
+      authToken: 'test-token',
+      method: 'projectHostSetup.clone',
+      params: {
+        projectId: 'p',
+        hostId: 'local',
+        url: 'https://example.com/a/app.git',
+        destination: 'D:\\code'
+      },
+      orchestrationCompatibilityEvidence: { agentSessionId: CHAT }
+    })
+
+    expect(drive.lookUp).toHaveBeenCalledWith('D')
+    expect(clone.mock.calls.length > 0).toBe(!refused)
+  }
+)
+
 it('refuses an agent’s chat launch in a stopped distro without checking the agent’s program there', async () => {
   const distro = 'shell-chat'
   const { runtime } = await chatIn(distro)
@@ -399,4 +652,81 @@ it('refuses an agent’s chat launch in a stopped distro without checking the ag
   ).toMatchObject({ ok: false, error: { code: 'wsl_distro_stopped' } })
   expect(checkProgram).not.toHaveBeenCalled()
   expect(record).not.toHaveBeenCalled()
+})
+
+it('skips a scheduled run whose new workspace goes into a stopped distro', async () => {
+  const distro = 'scheduled-workspace'
+  await chatIn(distro)
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-stopped-distro-test-'))
+  const store = createStore()
+  store.addRepo({
+    id: 'repo',
+    path: 'C:\\code\\proj',
+    displayName: 'repo',
+    badgeColor: '#fff',
+    addedAt: 1
+  })
+  store.updateSettings({ workspaceDir: `\\\\wsl.localhost\\${distro}\\home\\dev\\work` })
+  const automation = store.createAutomation({
+    name: 'Check',
+    prompt: 'Check',
+    agentId: 'claude',
+    projectId: 'repo',
+    workspaceMode: 'new_per_run',
+    timezone: 'UTC',
+    rrule: 'FREQ=DAILY',
+    dtstart: HOST_TEST_NOW
+  })
+  const launch = vi.fn().mockRejectedValue(new Error('reached'))
+  const service = new AutomationService(store, {
+    terminalLauncher: { available: () => true, launch }
+  })
+  const spread = store.parts.automations.getAutomationScheduleSpreadMs(
+    automation,
+    automation.nextRunAt
+  )
+  vi.spyOn(Date, 'now').mockReturnValue(automation.nextRunAt + spread + 1)
+  service.start()
+  await vi.waitFor(() =>
+    expect(store.listAutomationRuns(automation.id)[0]).toMatchObject({
+      status: 'skipped_unavailable',
+      error: `The WSL distro ${distro} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.`
+    })
+  )
+  service.stop()
+  expect(launch).not.toHaveBeenCalled()
+})
+
+it('asks the start gate before a bot’s event run in a stopped distro', async () => {
+  const distro = 'event-bot'
+  await chatIn(distro)
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-stopped-distro-test-'))
+  const { store, automation } = await storeWith({
+    bot: { botId: bot.id, runsIn: 'chat', chat: { sessionId: 'home-chat' }, resultsTo: 'chat' },
+    on: [{ id: 'rule', source: 'telegram', event: 'message' }]
+  })
+  vi.spyOn(store, 'getFolderWorkspaces').mockReturnValue([
+    { ...AGENT_HOME, folderPath: `\\\\wsl.localhost\\${distro}\\home\\dev\\bot` }
+  ])
+  const launch = vi.fn().mockRejectedValue(new Error('reached'))
+  const service = new AutomationService(store, { botDispatcher: launch })
+  const event: AutomationRunEvent = {
+    triggerId: 'rule',
+    source: 'telegram',
+    event: 'message',
+    key: 'message-1',
+    occurredAt: Date.now()
+  }
+  const reserve = vi.fn<EventStartGate['reserve']>()
+  const gate = { reserve, created: vi.fn() }
+
+  reserve.mockResolvedValueOnce({ retryAt: Date.now() + 60_000 })
+  expect(await service.runForEvent(automation.id, event, gate)).toBeNull()
+  expect(reserve).toHaveBeenCalledTimes(1)
+  expect(store.listAutomationRuns(automation.id)).toEqual([])
+
+  // An event is not repeated, so once let through it may start the distro.
+  reserve.mockResolvedValueOnce({ event, runId: 'run-1' })
+  await service.runForEvent(automation.id, event, gate)
+  expect(launch).toHaveBeenCalledTimes(1)
 })

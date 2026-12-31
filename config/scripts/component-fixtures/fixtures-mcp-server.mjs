@@ -3,7 +3,6 @@
 // Newline-delimited JSON-RPC 2.0; stdout carries protocol frames only.
 import { readFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
-import { callFixtureServer, ensureFixtureServer } from './fixture-server-client.mjs'
 import { listSourceFixtures } from './fixture-source-list.mjs'
 
 const MAX_INLINE_IMAGES = 6
@@ -60,6 +59,7 @@ async function screenshotFixtureTool(args) {
   if (typeof args.id !== 'string' || !args.id) {
     return textResult('`id` is required.', true)
   }
+  const { callFixtureServer, ensureFixtureServer } = await import('./fixture-server-client.mjs')
   const { url } = await ensureFixtureServer()
   const payload = await callFixtureServer(url, 'shot', {
     ids: [args.id],

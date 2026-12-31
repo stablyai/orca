@@ -4,7 +4,7 @@ import {
   BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
   BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY,
   BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY
-} from '../../../src/shared/browser/runtime/browser-runtime-capabilities'
+} from '#shared/browser/runtime/browser-runtime-capabilities'
 
 /** Browser controls the paired host can serve; older hosts lack some, so the phone hides them. */
 export type MobileBrowserHostSupport = {

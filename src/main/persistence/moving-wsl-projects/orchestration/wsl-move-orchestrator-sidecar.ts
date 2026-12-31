@@ -11,7 +11,7 @@ import {
 import { sameWslMoveOrchestratorRecord } from './wsl-move-orchestrator-record-compare'
 
 /** Waits before re-trying a save a sharing violation refused (another process held the file). */
-export const WSL_MOVE_SIDECAR_SAVE_RETRY_MS = [50, 250, 1_000] as const
+const WSL_MOVE_SIDECAR_SAVE_RETRY_MS = [50, 250, 1_000] as const
 
 type Records = Map<string, WslMoveOrchestratorRecord>
 type Replay = (record: WslMoveOrchestratorRecord) => WslMoveOrchestratorRecord

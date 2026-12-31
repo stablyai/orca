@@ -2,8 +2,13 @@ import type { RpcResultByMethod } from '../../../../shared/rpc-contract/rpc-resu
 import { getNextRootProjectOrder } from '../../../../shared/sidebar-list/sections/root-project-order'
 import type {
   ProjectGroup,
-  ProjectGroupMutation
+  ProjectGroupMutation,
+  ProjectGroupUpdate
 } from '../../../../shared/project/groups/project-group-types'
+import {
+  applyHookSettingsChange,
+  hasHookSettingsChange
+} from '#shared/workspace-setup/repo-hook-settings-defaults'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RepoSlice } from '../repos/repo-state'
 import {
@@ -13,15 +18,33 @@ import {
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 
-function groupOrderMatchesUpdate(
+function groupMatchesUpdate(
   group: ProjectGroup,
   updates: ProjectGroupMutation['updates']
 ): boolean {
   return (
     (updates.rootProjectOrder === undefined ||
       (group.rootProjectOrder ?? null) === updates.rootProjectOrder) &&
-    (updates.tabOrder === undefined || group.tabOrder === updates.tabOrder)
+    (updates.tabOrder === undefined || group.tabOrder === updates.tabOrder) &&
+    hasHookSettingsChange(group.hookSettings, updates)
   )
+}
+
+async function sendProjectGroupUpdate(
+  target: RuntimeClientTarget,
+  groupId: string,
+  updates: ProjectGroupUpdate
+): Promise<ProjectGroup | null> {
+  return target.kind === 'local'
+    ? window.api.projectGroups.update({ groupId, updates })
+    : (
+        await callRuntimeRpc(
+          target,
+          'projectGroup.update',
+          { groupId, updates },
+          { timeoutMs: 15_000 }
+        )
+      ).group
 }
 
 export async function persistProjectGroupUpdate(
@@ -39,21 +62,17 @@ export async function persistProjectGroupUpdate(
   ) {
     return null
   }
-  const updated =
-    target.kind === 'local'
-      ? await window.api.projectGroups.update({ groupId, updates })
-      : (
-          await callRuntimeRpc(
-            target,
-            'projectGroup.update',
-            { groupId, updates },
-            { timeoutMs: 15_000 }
-          )
-        ).group
-  if (!updated || !groupOrderMatchesUpdate(updated, updates)) {
+  const updated = await sendProjectGroupUpdate(target, groupId, updates)
+  if (!updated || groupMatchesUpdate(updated, updates)) {
+    return updated
+  }
+  // A host from before these fields drops them but answers with its saved settings: change those.
+  const hookSettings = applyHookSettingsChange(updated.hookSettings, updates)
+  if (!groupMatchesUpdate({ ...updated, hookSettings }, updates)) {
     return null
   }
-  return updated
+  const resent = await sendProjectGroupUpdate(target, groupId, { hookSettings })
+  return resent && groupMatchesUpdate(resent, updates) ? resent : null
 }
 
 export async function persistProjectGroupUpdates(
@@ -104,7 +123,7 @@ export async function persistProjectGroupUpdates(
   const byId = new Map(updated?.map((group) => [group.id, group]))
   return mutations.map(({ groupId, updates }) => {
     const group = byId.get(groupId)
-    return group && groupOrderMatchesUpdate(group, updates) ? group : null
+    return group && groupMatchesUpdate(group, updates) ? group : null
   })
 }
 

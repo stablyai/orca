@@ -5,15 +5,15 @@ import type {
   ConnectorDelivery,
   ConnectorDeliveryResult,
   ConnectorTrigger
-} from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorTurnAutomation } from '../../shared/connector-trigger-event-contract'
+} from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorTurnAutomation } from '#shared/connector-trigger-event-contract'
 import type { TriggerDelivery } from './connector-triggers'
 import type { TurnAutomations } from './connector-turn-automations'
 import type { RecordHandled, ThreadMuteOutcome } from './connector-thread-mute'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ConnectorAccountTransport } from './connector-transport'
-import type { ConnectorWakeSocketFactory } from './connector-wake-socket'
+import type { ConnectorWakeSocketFactory } from './polling/connector-wake-socket'
 import type { RequestDelivery } from './connector-deliveries'
 
 export type ConnectorRuntimeKind = 'desktop' | 'serve'
@@ -77,8 +77,6 @@ export type ConnectorMachine = {
   itemAnswer?: (
     delivery: Extract<ConnectorDelivery, { kind: 'item_answer' }>
   ) => Promise<ConnectorDeliveryResult>
-  /** Whether this host opted into Slack item-question cards (`experimentalSlackQuestionCards`). */
-  itemAskCardsEnabled?: () => boolean
   /** The cloud took a hello: what it takes now, the hooks deleted while this machine was away, and
    *  where to report calls that end here without a run. */
   helloAnswered?: (

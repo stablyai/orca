@@ -27,10 +27,12 @@ import { assertWorkerStartTaskSpecWithinPromptBudget } from './start/admission/w
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as SESSION_CODES } from '../../../../../../shared/orchestration/orchestration-session-caller-codes'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
 import { resolveDispatchCreator } from '../runs/dispatch-creator'
 import { checkedWorkerOrigin, withCheckedWorkerOrigin } from '../../bots/items/worker-origin'
 import { decideStartMode, noteTerminalFallbackOnItem } from './start/worker-chat-lineage'
 import { withKeepOpenDefault } from './start/worker-keep-open-default'
+import { withBotWorkerLaunchDefaults } from './start/worker-bot-launch-defaults'
 import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
 import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
@@ -86,6 +88,12 @@ export async function startWorker(
     startParams.on || startParams.terminal
       ? undefined
       : snapshotCoordinatorChatPermission(orchestrationCaller)
+  // Waiting mail goes on with the worker for whom it worked, not for whom the coordinator's chat is now.
+  const startedFor = startFollowUp?.takesMailOf
+    ? runtime.parts.orchestration
+        .getOrchestrationDb()
+        .dispatchBriefs.workersActedFor(startFollowUp.takesMailOf, startFollowUp.of)
+    : await startedWorkIsFor(runtime, sessionCallerOf(orchestrationCaller)?.sessionId)
   const checked =
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
@@ -124,6 +132,7 @@ export async function startWorker(
       orchestrationMutation,
       callerSession: orchestrationCaller,
       callerScope: ctx.callerScope,
+      startedFor,
       handoffMessageId
     })
     await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
@@ -142,6 +151,7 @@ export async function startWorker(
     coordinator,
     callerSession: orchestrationCaller,
     callerScope: ctx.callerScope,
+    startedFor,
     existingTask,
     orchestrationMutation,
     mode,
@@ -318,7 +328,7 @@ export async function prepareWorkerStart(
     }
   }
   return {
-    params,
+    params: followUp ? params : withBotWorkerLaunchDefaults(runtime, orchestrationCaller, params),
     followUp,
     coordinator,
     bindRun,

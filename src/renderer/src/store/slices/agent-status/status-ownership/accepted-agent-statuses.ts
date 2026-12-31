@@ -1,6 +1,6 @@
 import { AgentStatusProjection } from '../projection/agent-status-projection'
 import type { AgentStatusChange } from '../contracts/agent-status-contract'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { isDeliveryOnlyStatusChange } from './delivery-only-status-change'
 import {
   AcceptedAgentStatusSessionTabIndex,

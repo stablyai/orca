@@ -2,27 +2,9 @@ import { hasRuntimeRpcErrorCode } from '../remote-runtime/rpc/runtime-rpc-error-
 
 /** Releases that brought an RPC method we have a fallback for. Delete one once older hosts are refused; the type checker then lists its fallbacks. */
 export const HOSTS_BEFORE = {
-  v1_4_3: 'v1.4.3',
-  v1_4_5: 'v1.4.5',
-  v1_4_9: 'v1.4.9',
-  v1_4_22: 'v1.4.22',
-  v1_4_36: 'v1.4.36',
-  v1_4_40: 'v1.4.40',
-  v1_4_61: 'v1.4.61',
   v1_4_68: 'v1.4.68',
-  v1_4_82: 'v1.4.82',
-  v1_4_84: 'v1.4.84',
-  v1_4_102: 'v1.4.102',
-  v1_4_105: 'v1.4.105',
-  v1_4_144: 'v1.4.144',
-  v1_4_149: 'v1.4.149',
   v1_4_151: 'v1.4.151',
   v1_4_153: 'v1.4.153',
-  v1_4_160: 'v1.4.160',
-  v1_4_163: 'v1.4.163',
-  v1_4_187: 'v1.4.187',
-  v1_4_195: 'v1.4.195',
-  v1_4_197: 'v1.4.197',
   v1_4_199: 'v1.4.199',
   v1_4_204: 'v1.4.204',
   v1_4_206: 'v1.4.206',
@@ -33,11 +15,15 @@ export const HOSTS_BEFORE = {
   v1_4_223: 'v1.4.223',
   v1_4_224: 'v1.4.224',
   v1_4_228: 'v1.4.228',
+  v1_4_231: 'v1.4.231',
   v1_4_236: 'v1.4.236',
   v1_4_238: 'v1.4.238',
   v1_4_241: 'v1.4.241',
   v1_4_242: 'v1.4.242',
+  v1_4_244: 'v1.4.244',
+  v1_4_245: 'v1.4.245',
   v1_4_246: 'v1.4.246',
+  v1_4_248: 'v1.4.248',
   v1_4_251: 'v1.4.251',
   v1_4_252: 'v1.4.252',
   v1_4_254: 'v1.4.254',
@@ -63,22 +49,29 @@ export const HOSTS_BEFORE = {
   v1_4_307: 'v1.4.307',
   v1_4_310: 'v1.4.310',
   v1_4_313: 'v1.4.313',
+  v1_4_314: 'v1.4.314',
   v1_4_315: 'v1.4.315',
   v1_4_321: 'v1.4.321',
   v1_4_323: 'v1.4.323',
-  v1_4_327: 'v1.4.327'
+  v1_4_327: 'v1.4.327',
+  v1_4_328: 'v1.4.328'
 } as const
 
 export type HostsBefore = (typeof HOSTS_BEFORE)[keyof typeof HOSTS_BEFORE]
 
-/** Whether a host refused a call because it is older than `_before`, the first release with the method (the newest one, for several methods). */
-export function isMethodMissing(error: unknown, _before: HostsBefore): boolean {
+/** Whether a host refused a call because it does not know the method, whichever it is. */
+export function isMethodUnknown(error: unknown): boolean {
   return (
     typeof error === 'object' &&
     error !== null &&
     'code' in error &&
     error.code === 'method_not_found'
   )
+}
+
+/** Whether a host refused a call because it is older than `_before`, the first release with the method (the newest one, for several methods). */
+export function isMethodMissing(error: unknown, _before: HostsBefore): boolean {
+  return isMethodUnknown(error)
 }
 
 /** Whether a host refuses to serve a call, old or not. A denied teammate, or a server relaying another's refusal, sends the code only as the message. */

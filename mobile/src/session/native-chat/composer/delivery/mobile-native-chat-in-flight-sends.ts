@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createUuidV4 } from '#shared/identifiers/non-secure-context-uuid'
 import {
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
@@ -14,7 +14,7 @@ import type {
   MobileNativeChatSavedImage
 } from '../drafts/mobile-native-chat-saved-drafts'
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
-import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Sends cleared from the box before their outcome was known. `held` marks one a live hold is waiting on;
 // the rest came back with the page and wait for their chat to open.
@@ -22,8 +22,6 @@ type InFlightEntry = {
   scope: string
   send: MobileNativeChatInFlightSend
   held: boolean
-  // Chip ids this send took; a sent send drops them in the same write that forgets it.
-  carriedIds?: ReadonlySet<string>
   carriedImages?: readonly PendingNativeChatImage[]
 }
 const inFlightSends = new Map<string, InFlightEntry>()
@@ -75,8 +73,7 @@ export function beginMobileNativeChatInFlightSend(
   inFlightSends.set(id, {
     scope,
     held: true,
-    carriedIds,
-    carriedImages: extra.intent?.carried?.images ?? [],
+    carriedImages: extra.intent?.fromOfflineQueue ? [] : (carried?.images ?? []),
     send: {
       id,
       kind,
@@ -87,6 +84,7 @@ export function beginMobileNativeChatInFlightSend(
       sessionId: origin.pendingKey?.slice(origin.draftKey.length + 1) ?? null,
       ...(extra.clientMessageId === undefined ? {} : { clientMessageId: extra.clientMessageId }),
       ...(extra.command ? { command: true } : {}),
+      ...(queued && extra.intent?.fromOfflineQueue ? { fromOfflineQueue: true } : {}),
       ...(queuedMode?.alternate ? { alternate: true } : {}),
       ...(queuedMode?.goal ? { goal: true } : {}),
       normalizedText: origin.normalizedText,
@@ -95,7 +93,7 @@ export function beginMobileNativeChatInFlightSend(
       ...(targetSelection ? { targetSelection } : {})
     }
   })
-  if (kind === 'structured' && carriedIds.size > 0) {
+  if (carriedIds.size > 0) {
     dropCarriedChips(destination, carriedIds)
   } else {
     saveMobileNativeChatDraft(scope, 'immediate')
@@ -104,7 +102,7 @@ export function beginMobileNativeChatInFlightSend(
 }
 
 function dropCarriedChips(
-  target: string | MobileNativeChatSendOrigin['draftDestination'],
+  target: MobileNativeChatSendOrigin['draftDestination'],
   carried: ReadonlySet<string>
 ): void {
   updateMobileNativeChatDraftInputs(target, (inputs) => ({
@@ -115,21 +113,19 @@ function dropCarriedChips(
 }
 
 /** The outcome is known (sent, refused, or handed back): the saved copy goes. */
-export function settleMobileNativeChatInFlightSend(
-  id: string | null,
-  outcome: 'sent' | 'kept' = 'kept'
-): void {
+export function settleMobileNativeChatInFlightSend(id: string | null): void {
   const entry = id ? inFlightSends.get(id) : undefined
   if (!entry || !id) {
     return
   }
   inFlightSends.delete(id)
-  const carried = entry.carriedIds
-  // A sent send's chips leave the box in the same write, so a kill can't bring them back as a draft.
-  if (outcome === 'sent' && carried && carried.size > 0) {
-    dropCarriedChips(entry.scope, carried)
-  }
   saveMobileNativeChatDraft(entry.scope, 'immediate')
+}
+
+export function shouldRestoreMobileNativeChatSendToOfflineQueue(
+  send: MobileNativeChatInFlightSend
+): boolean {
+  return !!(send.fromOfflineQueue || send.targetSelection || send.alternate || send.goal)
 }
 
 export function countMobileNativeChatDraftImagesWithRecoverableSends(scope: string): number {
@@ -139,7 +135,7 @@ export function countMobileNativeChatDraftImagesWithRecoverableSends(scope: stri
   const savedPaths = new Set<string>()
   for (const entry of inFlightSends.values()) {
     const { send, carriedImages } = entry
-    if (entry.scope !== scope || send.kind !== 'structured') {
+    if (entry.scope !== scope) {
       continue
     }
     if (carriedImages) {
@@ -147,7 +143,7 @@ export function countMobileNativeChatDraftImagesWithRecoverableSends(scope: stri
         ids.add(id)
         paths.add(path)
       }
-    } else if (!send.targetSelection && !send.alternate && !send.goal) {
+    } else if (!shouldRestoreMobileNativeChatSendToOfflineQueue(send)) {
       for (const image of send.images) {
         savedPaths.add(image.path)
       }
@@ -220,7 +216,7 @@ export function restoredFiles(
 
 export function readMobileNativeChatInFlightSend(
   id: string
-): { scope: string; send: MobileNativeChatInFlightSend } | null {
+): Pick<InFlightEntry, 'scope' | 'send' | 'carriedImages'> | null {
   return inFlightSends.get(id) ?? null
 }
 

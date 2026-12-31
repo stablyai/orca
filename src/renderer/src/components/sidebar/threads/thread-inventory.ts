@@ -2,6 +2,7 @@ import {
   readActivityInboxThreadSnapshot,
   type ActivityThreadInputs
 } from '../../activity/threads/activity-thread-projection'
+import { sameSnoozeBaseline } from './snooze/thread-snooze'
 import { createHistoryUpdates } from './thread-history-updates'
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { shallow } from '@/store/shallow'
@@ -180,6 +181,7 @@ function refresh(
         prior.repo === thread.repo &&
         prior.agentType === thread.agentType &&
         prior.currentAgentState === thread.currentAgentState &&
+        sameSnoozeBaseline(prior, thread) &&
         describe(prior, undefined)?.key === describe(thread, undefined)?.key &&
         workerContext(prior) === workerContext(thread)
       ) {
@@ -223,6 +225,8 @@ function refresh(
       row.agentType === thread.agentType &&
       row.paneTitle === thread.paneTitle &&
       row.latestTimestamp === thread.latestTimestamp &&
+      // With the list hidden there is no presentation index to carry a wake-only change.
+      sameSnoozeBaseline(row, thread) &&
       sameOpenRecord(row, thread)
     ) {
       continue
@@ -307,7 +311,7 @@ export function createSidebarThreadSelector() {
     } else {
       watchThreadReplacements(snapshot.allThreads)
     }
-    const { rows, workers, handles, attentionIndex, index, layout } = old
+    const { rows, workers, workerIndexes, handles, attentionIndex, index, layout } = old
     if (previous !== index) {
       const next = presentation(index)
       const delta = index && priorRows && threadReplacements(priorRows, snapshot.allThreads)
@@ -316,6 +320,6 @@ export function createSidebarThreadSelector() {
       }
       present = next
     }
-    return { rows, workers, handles, attentionIndex, layout, present }
+    return { rows, workers, workerIndexes, handles, attentionIndex, layout, present }
   }
 }

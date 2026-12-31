@@ -1,12 +1,11 @@
-import { net } from 'electron'
 import { parse } from 'yaml'
 import {
   getUpdateManifestNamesForPlatform,
   WINDOWS_ARM64_UPDATE_CHANNEL,
   WINDOWS_X64_UPDATE_CHANNEL
-} from '../../../shared/updater/release-channel'
-import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
+} from '#shared/updater/release-channel'
+import type { RemoteServerUpdateInstallMode } from '#shared/remote-runtime/host-catalog/remote-server-update'
+import { readManifestDaemonProtocolVersion } from '#shared/updater/daemon-protocol-downgrade'
 import { answerProxyLoginOnce } from '../../network/electron-proxy-credentials'
 import { getMainHttpClient } from '../../network/http-client'
 import { GITHUB_RELEASE_STORAGE_HOSTS } from './github-release-storage-hosts'
@@ -89,9 +88,30 @@ export function requestReleaseHead(
   if (signal?.aborted) {
     return Promise.resolve(null)
   }
+  const client = getMainHttpClient()
+  const requestHead = client.request
+  if (!requestHead) {
+    const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS)
+    return client
+      .fetch(assetUrl, {
+        method: 'HEAD',
+        redirect,
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout
+      })
+      .then(
+        (response) => ({
+          statusCode: response.status,
+          redirectUrl:
+            redirect === 'manual' && [301, 302, 303, 307, 308].includes(response.status)
+              ? (response.headers.get('location') ?? undefined)
+              : undefined
+        }),
+        () => null
+      )
+  }
   return new Promise((resolve) => {
-    const request = net.request({ method: 'HEAD', url: assetUrl, redirect })
-    const proxySession = getMainHttpClient().proxySession()
+    const request = requestHead({ method: 'HEAD', url: assetUrl, redirect })
+    const proxySession = client.proxySession()
     if (proxySession) {
       answerProxyLoginOnce(request, proxySession)
     }

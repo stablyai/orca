@@ -3,7 +3,7 @@ import { cn } from '@/lib/class-names'
 import { NativeChatInSubagentSheet } from '../subagents/native-chat-subagent-sheet-context'
 
 /** Dark: lifted off the near-black pane, from host-owned tokens so plugin themes cannot hide consent. */
-export const APPROVAL_CARD_DARK_SURFACE =
+const APPROVAL_CARD_DARK_SURFACE =
   'dark:border-foreground/10 dark:bg-[color-mix(in_srgb,var(--foreground)_7.5%,var(--card))]'
 
 /** The worker dock around its joined cards, which sits outside their SecuritySurface: the same
@@ -11,10 +11,14 @@ export const APPROVAL_CARD_DARK_SURFACE =
 export const APPROVAL_DOCK_DARK_FRAME =
   'dark:rounded-xl dark:bg-[color-mix(in_srgb,var(--orca-security-foreground)_7.5%,var(--orca-security-card))] dark:outline dark:-outline-offset-1 dark:outline-[color-mix(in_srgb,var(--orca-security-foreground)_10%,transparent)]'
 
+// Matches the message box's gap; tray rows or a message box below the card add their own.
+const APPROVAL_SLOT_BOTTOM_GAP =
+  'pb-4 [[data-native-chat-dock]:has([data-composer-tray-row],>[data-native-chat-composer-scope])_&]:pb-1'
+
 /** The approval card's wrapper classes for where it sits: the chat's own slot, a stacked card,
  *  joined inside the worker dock, which draws the frame and scrolls, or a subagent sheet's prompt
  *  slot, whose own gutter already matches its rows. */
-export function approvalCardFrameClasses({
+function approvalCardFrameClasses({
   stacked,
   joined,
   quiet,
@@ -53,8 +57,9 @@ export function approvalCardFrameClasses({
           ? 'mx-auto max-w-(--chat-content-max-width) px-[5px] pt-2'
           : // Quiet: the composer's lane, so the card's border meets the message box's at every width.
             quiet
-            ? 'px-3 pt-2 pb-1 sm:px-4'
-            : 'mx-auto max-w-(--chat-content-max-width) px-3 pt-2 pb-1 sm:px-4',
+            ? 'px-3 pt-2 sm:px-4'
+            : 'mx-auto max-w-(--chat-content-max-width) px-3 pt-2 sm:px-4',
+      !joined && !inSheet && (stacked ? 'pb-1' : APPROVAL_SLOT_BOTTOM_GAP),
       fill
     ),
     column: cn(

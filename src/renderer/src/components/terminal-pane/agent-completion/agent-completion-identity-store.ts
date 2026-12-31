@@ -1,4 +1,4 @@
-export type CompletionIdentitySource = 'hook' | 'title' | 'process-exit'
+type CompletionIdentitySource = 'hook' | 'title' | 'process-exit'
 
 export type LastCompletionIdentity = {
   source: CompletionIdentitySource
