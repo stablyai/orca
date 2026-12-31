@@ -103,6 +103,16 @@ describe('createPtyOutputProcessor split OSC titles', () => {
     expect(onAgentStatus).not.toHaveBeenCalled()
   })
 
+  it('puts no held back ESC into the clipboard text behind output that the host dropped', () => {
+    const onData = vi.fn()
+    const processor = createPtyOutputProcessor({})
+    processor.processData('text\x1b', { onData }, {}, { seq: 5, rawLength: 5 })
+    processor.processData('', { onData }, {}, { droppedOutput: true, rawLength: 0 })
+    processor.processData('aGVsbG8=\x07', { onData }, {}, { seq: 100, rawLength: 9 })
+
+    expect(onData.mock.calls.map(([data]) => data)).toEqual(['text', '', 'aGVsbG8=\x07'])
+  })
+
   it('keeps the start of an image that replaces output cut inside a status record', () => {
     const { processor, feed } = createWorkingProcessor()
     const image = '\x1b[2J\x1b[3J\x1b[H\x1b]8;;\x1b\\screen'

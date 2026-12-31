@@ -314,7 +314,9 @@ export function createPtyOutputProcessor({
     if (options.snapshotSeq !== undefined) {
       imageStatusRecord.noteImage(options.pendingEscapeTailAnsi, options.snapshotSeq)
     }
-    if (!shown && startSeq !== undefined && startSeq > (lastSeq ?? Infinity)) {
+    const isBehindGap =
+      meta?.droppedOutput === true || (startSeq !== undefined && startSeq > (lastSeq ?? Infinity))
+    if (!shown && isBehindGap) {
       leaveStatusRecord(processAgentStatusChunk.heldBack(), data)
     }
     if (ignoresOpenStatusRecord) {
