@@ -119,15 +119,10 @@ export function homeBotFolders({ routes, rows, hostNames }: HomeBotFolderSource)
   )
 }
 
-export function filterHomeBotRows(
-  rows: readonly HomeBotRow[],
-  query: string,
-  folders: readonly HomeBotFolder[]
-): readonly HomeBotRow[] {
-  if (query.trim() === '') {
-    return rows
-  }
-  const found = botSearchTextMatcher(query, new Map())
+export function matchingHomeBotFolderKeys(
+  folders: readonly HomeBotFolder[],
+  found: (text: string) => boolean
+): Set<string> {
   const pending = folders.filter(({ name }) => found(name))
   const byId = new Map(folders.map((folder) => [folder.id, folder]))
   const visited = new Set<string>()
@@ -150,6 +145,19 @@ export function filterHomeBotRows(
       }
     }
   }
+  return inFoundFolder
+}
+
+export function filterHomeBotRows(
+  rows: readonly HomeBotRow[],
+  query: string,
+  folders: readonly HomeBotFolder[]
+): readonly HomeBotRow[] {
+  if (query.trim() === '') {
+    return rows
+  }
+  const found = botSearchTextMatcher(query, new Map())
+  const inFoundFolder = matchingHomeBotFolderKeys(folders, found)
   return rows.filter(
     (row) => found(row.title) || found(row.hostLabel) || inFoundFolder.has(row.key)
   )

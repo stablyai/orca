@@ -1,6 +1,6 @@
 import { botSearchTextMatcher } from '../../../../src/shared/bots/sidebar/bot-sidebar-search'
 import type { Translate } from '../../i18n/mobile-i18n'
-import type { HomeBotFolder } from './home-bot-folders'
+import { matchingHomeBotFolderKeys, type HomeBotFolder } from './home-bot-folders'
 import type { HomeBotPlaces } from './home-bot-pins'
 import type { HomeBotRow } from './home-bot-rows'
 import type { HomeBotAskLine } from './MobileHomeBotListRow'
@@ -52,7 +52,7 @@ export function filterNeedsYouRows(
     return asking
   }
   const found = botSearchTextMatcher(query, new Map())
-  const inFolder = new Set(folders.flatMap((folder) => (found(folder.name) ? folder.keys : [])))
+  const inFolder = matchingHomeBotFolderKeys(folders, found)
   return asking.filter((row) => {
     const askText = asks.get(row.key)?.text
     return (

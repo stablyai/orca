@@ -1,4 +1,4 @@
-import { botFolderKey, botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-path'
+import { branchReader, unchangedFolderBranches } from './bot-folder-branches'
 import type { Choice, Departure } from './bot-folder-publication'
 import type { Finished, FoldResults } from './bot-folder-settlement'
 import type { BotFolder, FolderLayout } from './bot-sidebar-folders'
@@ -21,31 +21,6 @@ const finished: Click[] = []
 const reversals = new WeakMap<object, { sharedAt?: number; sentAt?: number }>()
 const writers = new WeakMap<Departure, Map<string, Click>>()
 const untouchedFolders = new WeakMap<Departure, Set<string>>()
-
-// Reuse the layout index and member encodings across all results from one departure.
-function branchReader(folders: readonly BotFolder[]) {
-  const { byKey } = indexBotFolders(folders)
-  const rows = Map.groupBy(folders, (item) => item.id)
-  const children = Map.groupBy(folders, (item) => byKey.get(botFolderKey(item.id))?.id)
-  const encoded = new Map<BotFolder, string>()
-  return (id: string) => {
-    const parents = botFolderPath(byKey, botFolderKey(id)).map((parent) => parent.id)
-    const subtree = new Set(rows.get(id))
-    const members: string[] = []
-    for (const folder of subtree) {
-      for (const child of children.get(folder.id) ?? []) {
-        subtree.add(child)
-      }
-      let entry = encoded.get(folder)
-      if (entry === undefined) {
-        entry = JSON.stringify([folder.id, folder.keys.toSorted()])
-        encoded.set(folder, entry)
-      }
-      members.push(entry)
-    }
-    return JSON.stringify([parents, members.sort()])
-  }
-}
 
 export function botFolderBranch(folders: readonly BotFolder[], id: string): string {
   return branchReader(folders)(id)
@@ -325,10 +300,12 @@ function validInterval(item: unknown): item is FoldInterval {
   )
 }
 
+type FailedMirrorRun = [first: number, last: number, firstFolded: boolean]
+
 type FoldDelays = {
   delayedFolds?: number[]
   failedMirrorAt?: number
-  priorMirrorFailures?: number[]
+  failedMirrorRuns?: FailedMirrorRun[]
 }
 
 function intervals(layout: StoredHistory, waits?: Map<string, FoldDelays>) {
@@ -344,12 +321,18 @@ function intervals(layout: StoredHistory, waits?: Map<string, FoldDelays>) {
         })
       }
       if (Number.isFinite(folder.failedMirrorAt)) {
+        const legacy: number[] = Array.isArray(folder.priorMirrorFailures)
+          ? folder.priorMirrorFailures.slice(1 - recentCompletions).filter(Number.isFinite)
+          : []
+        const runs = Array.isArray(folder.failedMirrorRuns)
+          ? folder.failedMirrorRuns.slice(-recentCompletions).filter(validInterval)
+          : []
         waits.set(folder.id, {
           ...waits.get(folder.id),
           failedMirrorAt: folder.failedMirrorAt,
-          priorMirrorFailures: Array.isArray(folder.priorMirrorFailures)
-            ? folder.priorMirrorFailures.slice(1 - recentCompletions).filter(Number.isFinite)
-            : undefined
+          failedMirrorRuns: runs.length
+            ? runs
+            : [...legacy, folder.failedMirrorAt].map((at): FailedMirrorRun => [at, at, false])
         })
       }
     }
@@ -408,13 +391,48 @@ export function savedClicks(raw: string | null, onGap?: HistoryGap): SavedClick[
   return raw?.includes('"recentFolds"') ? restoredChanges(JSON.parse(raw), onGap) : []
 }
 
+function recordMirrorFailure(
+  waits: Map<string, FoldDelays>,
+  changes: SavedClick[],
+  failedAt: number
+) {
+  for (const [id, at, before] of changes) {
+    if (at !== failedAt) {
+      continue
+    }
+    const delays = waits.get(id)
+    if (delays?.failedMirrorAt === at) {
+      continue
+    }
+    const runs = delays?.failedMirrorRuns ?? []
+    const last = runs.at(-1)
+    const prior = changes.findLast(([folder, time]) => folder === id && time < at)
+    if (last && last[1] === prior?.[1]) {
+      last[1] = at
+    } else {
+      runs.push([at, at, !before])
+    }
+    waits.set(id, {
+      ...delays,
+      failedMirrorAt: at,
+      failedMirrorRuns: runs.slice(-recentCompletions)
+    })
+  }
+}
+
 function compact(history: FoldInterval[], delays?: FoldDelays) {
   if (history.length > recentCompletions) {
     // A move can sample a stale mirror or a provisional value while the lock is queued.
     const pinned = new Set(delays?.delayedFolds)
-    const failed = new Set([...(delays?.priorMirrorFailures ?? []), delays?.failedMirrorAt])
     const middle = history.slice(1, -1)
-    const priority = ([from]: FoldInterval) => (failed.has(from) ? 2 : Number(pinned.has(from)))
+    const priority = ([from, , folded]: FoldInterval) => {
+      const run = delays?.failedMirrorRuns?.find(([first, last]) => first <= from && from <= last)
+      if (!run) {
+        return Number(pinned.has(from))
+      }
+      // A stale sample differs at the start of each outage and after every full round trip.
+      return from === run[0] ? 4 : folded === run[2] ? 3 : 2
+    }
     const kept = new Set(
       middle.toSorted((a, b) => priority(a) - priority(b)).slice(2 - recentCompletions)
     )
@@ -465,22 +483,7 @@ export function withFoldHistory(
   const waits = new Map<string, FoldDelays>()
   const displaced = intervals(stored, waits)
   if (failedMirrorAt !== undefined) {
-    for (const [id, at] of recentFolds) {
-      if (at === failedMirrorAt) {
-        const delays = waits.get(id)
-        const previous = delays?.failedMirrorAt
-        if (previous !== at) {
-          waits.set(id, {
-            ...delays,
-            failedMirrorAt: at,
-            priorMirrorFailures:
-              previous === undefined
-                ? undefined
-                : [...(delays?.priorMirrorFailures ?? []), previous].slice(1 - recentCompletions)
-          })
-        }
-      }
-    }
+    recordMirrorFailure(waits, recentFolds, failedMirrorAt)
   }
   const previous = new Map(before.folders.map(({ id, folded }) => [id, folded]))
   const changedAt = foldedAt ?? committedAt
@@ -507,15 +510,15 @@ export function withFoldHistory(
         ({ id, keys }, i) => before.folders[i]?.id !== id || before.folders[i]?.keys !== keys
       ))
   ) {
-    const saved = new Set(next.folders.map(({ id }) => id))
-    const original = branchReader(before.folders)
-    const current = branchReader(next.folders)
-    const unchanged = new Set([...displaced.keys(), ...recentFolds.map(([id]) => id)])
-    for (const id of unchanged) {
-      if (!saved.has(id) || original(id) !== current(id)) {
-        waits.delete(id)
+    const unchanged = unchangedFolderBranches(before, next)
+    for (const id of displaced.keys()) {
+      if (!unchanged.has(id)) {
         displaced.delete(id)
-        unchanged.delete(id)
+      }
+    }
+    for (const id of waits.keys()) {
+      if (!unchanged.has(id)) {
+        waits.delete(id)
       }
     }
     recentFolds = recentFolds.filter(([id]) => unchanged.has(id))
