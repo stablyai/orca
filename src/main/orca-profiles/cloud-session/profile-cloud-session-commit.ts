@@ -1,3 +1,4 @@
+import { getSecretStore } from '#shared/secure-storage/secret-store'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type {
   OrcaProfileCloudSummary,
@@ -151,7 +152,11 @@ async function installExchangedSession(
       return { status: 'refused', error: refusal }
     }
     const replaced = readCloudSession(profileId, userDataPath)
-    if (key && replaced.status === 'unreadable') {
+    if (
+      key &&
+      replaced.status === 'unreadable' &&
+      (!replaced.encryptionUnavailable || getSecretStore().isEncryptionAvailable('electron-sync'))
+    ) {
       return { status: 'refused', error: replaced.error }
     }
     const previous = attributed(replaced, previousCloud)
