@@ -4,6 +4,9 @@ import {
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { resolveQuickWorkspaceAgentSelection } from '#shared/agent-launch/catalog/quick-workspace-agent-selection'
 import {
   isUnresolvedOwnerHostId,
   parseExecutionHostId,
@@ -71,6 +74,24 @@ export function composerLaunchWorkspace(props: {
   }
 }
 
+/** Launch options for a custom ACP chat agent, which has no terminal launch profile. */
+export function customAgentLaunchInputs(draft: AgentPickerDraft | undefined) {
+  if (!draft) {
+    return {}
+  }
+  const sessionOptions: Record<string, string> = {
+    ...(draft.choices.model ? { model: draft.choices.model } : {}),
+    ...draft.choices.options
+  }
+  if (Object.keys(sessionOptions).length === 0) {
+    return {}
+  }
+  return {
+    launchInputs: { chatSessionOptions: sessionOptions },
+    legacyLaunchInputs: { sessionOptions }
+  }
+}
+
 export function quickWorkspacePickerInputs(
   draft: AgentPickerDraft | undefined,
   entry: AgentPickerEntry | undefined,
@@ -109,4 +130,35 @@ export function pickerInputsForOtherProject(
   return Object.fromEntries(
     Object.entries(inputs).map(([key, { agentArgs: _otherProject, ...views }]) => [key, views])
   )
+}
+
+/** Composer selection keeps a custom ACP chat id as-is, while built-ins follow TUI detection and preferences. */
+export function resolveComposerQuickAgentSelection(args: {
+  quickAgentOverride: string | null | undefined
+  preferredQuickAgent: TuiAgent | null
+  detectedAgentIds: Iterable<TuiAgent> | null
+  offeredAgentIds: ReadonlySet<TuiAgent> | null
+  keepTuiOverride: boolean
+  disabledTuiAgents?: Iterable<unknown> | null
+  choicePending: (agent: TuiAgent) => boolean
+}): string | null {
+  const { quickAgentOverride, choicePending } = args
+  if (quickAgentOverride && !isTuiAgent(quickAgentOverride)) {
+    return quickAgentOverride
+  }
+  const tuiOverride =
+    quickAgentOverride === null || quickAgentOverride === undefined
+      ? quickAgentOverride
+      : isTuiAgent(quickAgentOverride)
+        ? quickAgentOverride
+        : undefined
+  return resolveQuickWorkspaceAgentSelection({
+    quickAgentOverride: tuiOverride,
+    preferredQuickAgent: args.preferredQuickAgent,
+    detectedAgentIds: args.detectedAgentIds,
+    offeredAgentIds: args.offeredAgentIds,
+    keepUnavailableOverride:
+      args.keepTuiOverride || Boolean(tuiOverride && choicePending(tuiOverride)),
+    disabledTuiAgents: args.disabledTuiAgents
+  }).quickAgent
 }

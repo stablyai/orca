@@ -268,7 +268,7 @@ export function useSourceControlAgentActionDialog({
       selection: choice.pickerSelection,
       contextKey: choice.observation.contextKey,
       surface: choice.liveSurface,
-      onPick: onAgentPick
+      onPick: (agent, surface) => onAgentPick(agent as TuiAgent, surface)
     },
     statusCopy,
     agentArgs,

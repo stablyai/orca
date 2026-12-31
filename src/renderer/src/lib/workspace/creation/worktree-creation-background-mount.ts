@@ -1,4 +1,5 @@
 import { launchAgentInWebHostTab } from '@/lib/agent-session/launch/new-tab/launch-agent-web-host-tab'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { settleAgentTabLaunch } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
 import { adoptAgentSessionLaunchVerdict } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { StructuredLaunchTerminal } from '@/lib/agent-session/launch/structured-agent-session-launch-admission'
@@ -43,7 +44,7 @@ export function openBackgroundDeclinedTerminal(
     built && heldChatMessage && !built.draftPrompt
       ? { ...built, draftPrompt: heldChatMessage }
       : built
-  if (host.kind === 'environment' && args.request.agent) {
+  if (host.kind === 'environment' && args.request.agent && isTuiAgent(args.request.agent)) {
     const completion = launchAgentInWebHostTab({
       ...(built?.freshAgentLaunch ?? args.request.launchInputs),
       submitFollowup: true,
@@ -147,7 +148,7 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
     try {
       ensureWebRuntimeWorktreeTerminalAfterWake(worktreeId, {
         startup: startupOpt,
-        agent: windowStartup.agent,
+        agent: isTuiAgent(windowStartup.agent) ? windowStartup.agent : null,
         activate: false,
         ...(args.runtimeEnvironmentId !== undefined
           ? { runtimeEnvironmentId: args.runtimeEnvironmentId }
