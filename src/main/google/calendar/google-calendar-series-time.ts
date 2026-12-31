@@ -1,5 +1,6 @@
 // `orca calendar update --series` takes times on the occurrence its ref names, but Google stores a
 // series' times as its first occurrence's.
+import { GoogleToolError } from '../google-api-client'
 import type { CalendarEvent } from './google-calendar-read'
 import type { EventTime } from './google-event-time'
 import { addDays, addZonedDays, weekdayOf, zonedDate, zonedWallMs } from './google-time-zone'
@@ -35,6 +36,16 @@ export function timesOnFirstOccurrence({
   if (!anchor) {
     return { start, end }
   }
+  const clockOf = (event: CalendarEvent) =>
+    event.start.dateTime
+      ? new Date(zonedWallMs(instant(event), zones.series)).toISOString().slice(11)
+      : null
+  // The series would keep its own start, so an end meant for another one gives a wrong length.
+  if (!start && end?.kind === 'time' && clockOf(occurrence) !== clockOf(series)) {
+    throw new GoogleToolError(
+      'That occurrence starts at another time than its series; give --start too.'
+    )
+  }
   const dayOf = (event: CalendarEvent) =>
     Date.parse(event.start.date ?? zonedDate(instant(event), zones.series))
   const first = dayOf(series)
@@ -52,11 +63,22 @@ export function timesOnFirstOccurrence({
     from = given
   }
   const days = (first - from) / 86_400_000
-  const shift = (time: EventTime | null): EventTime | null =>
-    time?.kind === 'day'
-      ? { kind: 'day', date: addDays(time.date, days) }
-      : time && { kind: 'time', ms: addZonedDays(time.ms, days, zones.given) }
-  const moved = { start: shift(start), end: shift(end) }
+  const shift = (time: EventTime | null, flag: string): EventTime | null => {
+    if (time?.kind !== 'time') {
+      return time && { kind: 'day', date: addDays(time.date, days) }
+    }
+    const ms = addZonedDays(time.ms, days, zones.given)
+    const wall = zonedWallMs(time.ms, zones.given) + days * 86_400_000
+    // A clock the first day skips reads back as another one.
+    if (zonedWallMs(ms, zones.given) !== wall) {
+      const [date, clock] = new Date(wall).toISOString().split('T')
+      throw new GoogleToolError(
+        `${flag} takes a real clock time; ${clock.slice(0, 5)} is not one on ${date}.`
+      )
+    }
+    return { kind: 'time', ms }
+  }
+  const moved = { start: shift(start, '--start'), end: shift(end, '--end') }
   // A repeated clock moves to its first instant; a series kept at the second one needs the second.
   if (
     !start &&

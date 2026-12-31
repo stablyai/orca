@@ -225,3 +225,64 @@ it.each([
 
   expect(writes[0].json).toMatchObject({ start: { dateTime: `${first}T19:00:00.000Z` } })
 })
+
+it.each([
+  [
+    'an occurrence moved to another day',
+    { ...tuesdays, occurrence: newYork('2027-01-06T22:00:00-05:00', '2027-01-06T23:00:00-05:00') },
+    '2027-01-06T23:30',
+    '2026-10-07T02:00:00.000Z',
+    '2026-10-07T03:30:00.000Z'
+  ],
+  [
+    'a series that starts at the second 01:30',
+    {
+      ...newYork('2026-11-01T01:30:00-05:00', '2026-11-01T02:00:00-05:00'),
+      occurrence: newYork('2027-01-03T01:30:00-05:00', '2027-01-03T02:00:00-05:00')
+    },
+    '2027-01-03T01:45',
+    '2026-11-01T06:30:00.000Z',
+    '2026-11-01T06:45:00.000Z'
+  ]
+])('a new end alone fits %s', async (_case, stored, given, start, end) => {
+  const { writes, update } = storedEvent(stored)
+
+  await update({ ref: 'meeting_1', series: true, end: given })
+
+  expect(writes[0].json).toMatchObject({ start: { dateTime: start }, end: { dateTime: end } })
+})
+
+// The clocks skip 02:00 to 03:00 on the first day.
+const fromClockChange = {
+  ...newYork('2026-03-08T10:00:00-04:00', '2026-03-08T11:00:00-04:00'),
+  occurrence: newYork('2026-03-15T10:00:00-04:00', '2026-03-15T11:00:00-04:00')
+}
+
+it.each([
+  [
+    'an end alone on an occurrence with its own clock',
+    { ...tuesdays, occurrence: newYork('2027-01-05T14:00:00-05:00', '2027-01-05T15:00:00-05:00') },
+    { end: '2027-01-05T16:00' },
+    'That occurrence starts at another time than its series; give --start too.'
+  ],
+  [
+    'a start the first day skips',
+    fromClockChange,
+    { start: '2026-03-15T02:30' },
+    '--start takes a real clock time; 02:30 is not one on 2026-03-08.'
+  ],
+  [
+    'an end the first day skips',
+    fromClockChange,
+    { start: '2026-03-15T01:00', end: '2026-03-15T02:30' },
+    '--end takes a real clock time; 02:30 is not one on 2026-03-08.'
+  ]
+])('a series update refuses %s before writing', async (_case, stored, fields, message) => {
+  const { writes, update } = storedEvent(stored)
+
+  await expect(update({ ref: 'meeting_1', series: true, ...fields })).rejects.toMatchObject({
+    name: 'GoogleToolError',
+    message
+  })
+  expect(writes).toEqual([])
+})
