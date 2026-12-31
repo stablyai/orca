@@ -1843,8 +1843,8 @@
       "needYou_other": "{{count}} need you"
     },
     "delete": {
-      "agentCopies_one": "{{agents}} keeps its own copy of the chats on that computer.",
-      "agentCopies_other": "{{agents}} keep their own copies of the chats on that computer."
+      "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
+      "agentCopies_other": "{{agents}} keep their own copies of the chats."
     },
     "failures": {
       "agentDisabledNoAlternatives": "Bot agent \"{{agent}}\" is turned off in Agent settings on this host. No runnable bot agents are currently available on this host.",

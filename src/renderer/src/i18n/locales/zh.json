@@ -36076,7 +36076,15 @@
       "deleteConfirm_other": "删除 {{count}} 个 bot",
       "andMore": "{{names}} 及另外 {{count}} 个",
       "muteCount": "将 {{count}} 个 bot 的通知静音",
-      "unmuteCount": "恢复 {{count}} 个 bot 的通知"
+      "unmuteCount": "恢复 {{count}} 个 bot 的通知",
+      "chats": "它们的聊天将被永久删除",
+      "chatsShared": "它们的所有聊天都将被永久删除，包括与它们共享的人的聊天",
+      "trash": "它们的文件夹将移到废纸篓，连同其灵魂与记忆",
+      "recycleBin": "它们的文件夹将移到回收站，连同其灵魂与记忆",
+      "noTrash": "它们的文件夹会保留，连同其灵魂与记忆：那台电脑没有废纸篓",
+      "inUse": "它们的文件夹会保留：其中有项目或工作区",
+      "notTheirOwn": "它们的文件夹会保留：它们可能不只属于这些机器人",
+      "deletedSoFar": "已删除：{{deleted}}。未删除：{{kept}}"
     },
     "sideChats": "支线聊天",
     "imessage": {
@@ -36395,11 +36403,9 @@
       "noTrash": "它的文件夹会保留，连同其灵魂与记忆：那台电脑没有废纸篓",
       "inUse": "它的文件夹会保留：其中有项目或工作区",
       "notItsOwn": "它的文件夹会保留：它可能不只属于这个机器人",
-      "changed": "删除的结果已发生变化，因此尚未删除任何内容",
-      "manyTrash": "{{names}}。它们的聊天将被永久删除。它们的文件夹将移到废纸篓，连同其灵魂与记忆",
-      "manyRecycleBin": "{{names}}。它们的聊天将被永久删除。它们的文件夹将移到回收站，连同其灵魂与记忆",
-      "agentCopies_one": "{{agents}} 会在那台电脑上保留自己的聊天副本",
-      "agentCopies_other": "{{agents}} 会在那台电脑上保留自己的聊天副本"
+      "changed": "删除的结果已发生变化，因此尚未删除",
+      "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
+      "agentCopies_other": "{{agents}} 会保留自己的聊天副本"
     }
   },
   "speechModelUpdate": {

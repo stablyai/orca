@@ -28,19 +28,18 @@ function folderSentence(t: Translate, folder: BotDeletePlan['folder']): string {
   }
 }
 
-function copiesSentence(t: Translate, plan: BotDeletePlan, agentLabel: AgentLabel): string {
-  const agents = plan.agentsKeepingCopies.map(agentLabel)
+export function agentCopiesText(
+  t: Translate,
+  agents: readonly string[],
+  agentLabel: AgentLabel
+): string {
   return agents.length === 0
     ? ''
-    : t(
-        'bots.delete.agentCopies',
-        '{{agents}} keep their own copies of the chats on that computer.',
-        {
-          agents: agents.join(', '),
-          count: agents.length,
-          defaultValue_one: '{{agents}} keeps its own copy of the chats on that computer.'
-        }
-      )
+    : t('bots.delete.agentCopies', '{{agents}} keep their own copies of the chats.', {
+        agents: agents.map(agentLabel).join(', '),
+        count: agents.length,
+        defaultValue_one: '{{agents}} keeps its own copy of the chats.'
+      })
 }
 
 export function botDeleteText(
@@ -52,7 +51,10 @@ export function botDeleteText(
 ): string {
   return joinSentences([
     again
-      ? t('bots.delete.changed', 'What deleting it does has changed, so nothing was deleted yet.')
+      ? t(
+          'bots.delete.changed',
+          "What deleting it does has changed, so it hasn't been deleted yet."
+        )
       : '',
     plan.shared
       ? t(
@@ -61,35 +63,6 @@ export function botDeleteText(
         )
       : t('bots.delete.chats', 'Its chats are deleted for good.'),
     folderSentence(t, plan.folder),
-    copiesSentence(t, plan, agentLabel)
+    agentCopiesText(t, plan.agentsKeepingCopies, agentLabel)
   ])
-}
-
-/** One text for several bots that all go the same plain way, or null when they need words of their own. */
-export function botsDeleteText(
-  t: Translate,
-  plans: readonly BotDeletePlan[],
-  names: string,
-  agentLabel: AgentLabel
-): string | null {
-  const [first] = plans
-  const sameWay = JSON.stringify(first)
-  if (plans.length < 2 || first.shared || plans.some((plan) => JSON.stringify(plan) !== sameWay)) {
-    return null
-  }
-  const folders =
-    first.folder === 'trash'
-      ? t(
-          'bots.delete.manyTrash',
-          '{{names}}. Their chats are deleted for good. Their folders, with their soul and memory, move to the Trash.',
-          { names }
-        )
-      : first.folder === 'recycle-bin'
-        ? t(
-            'bots.delete.manyRecycleBin',
-            '{{names}}. Their chats are deleted for good. Their folders, with their soul and memory, move to the Recycle Bin.',
-            { names }
-          )
-        : null
-  return folders && joinSentences([folders, copiesSentence(t, first, agentLabel)])
 }

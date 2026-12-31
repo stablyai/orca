@@ -10671,12 +10671,10 @@
       "noTrash": "A pasta dele, com a alma e a memória, continua lá: esse computador não tem Lixeira.",
       "inUse": "A pasta dele continua: há um projeto ou espaço de trabalho dentro.",
       "notItsOwn": "A pasta dele continua: talvez não seja só deste bot.",
-      "changed": "O que acontece ao excluir mudou, então nada foi excluído ainda.",
-      "manyTrash": "{{names}}. Os chats deles são excluídos para sempre. As pastas deles, com a alma e a memória, vão para a Lixeira.",
-      "manyRecycleBin": "{{names}}. Os chats deles são excluídos para sempre. As pastas deles, com a alma e a memória, vão para a Lixeira.",
-      "agentCopies_one": "{{agents}} mantém a própria cópia dos chats nesse computador.",
-      "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats nesse computador.",
-      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats nesse computador."
+      "changed": "O que acontece ao excluir mudou, então ele ainda não foi excluído.",
+      "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
+      "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
+      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats."
     }
   },
   "hostMutation": {

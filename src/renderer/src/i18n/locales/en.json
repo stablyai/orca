@@ -35765,7 +35765,15 @@
       "deleteConfirm_other": "Delete {{count}} bots",
       "andMore": "{{names}} and {{count}} more",
       "muteCount": "Mute Notifications for {{count}}",
-      "unmuteCount": "Unmute Notifications for {{count}}"
+      "unmuteCount": "Unmute Notifications for {{count}}",
+      "chats": "Their chats are deleted for good.",
+      "chatsShared": "All their chats are deleted for good, also those of people they're shared with.",
+      "trash": "Their folders, with soul and memory, move to the Trash.",
+      "recycleBin": "Their folders, with soul and memory, move to the Recycle Bin.",
+      "noTrash": "Their folders, with soul and memory, stay: that computer has no Trash.",
+      "inUse": "Their folders stay: a project or workspace is inside.",
+      "notTheirOwn": "Their folders stay: they may not be only these bots'.",
+      "deletedSoFar": "Deleted: {{deleted}}. Not deleted: {{kept}}."
     },
     "discord": {
       "connect": {
@@ -36453,15 +36461,13 @@
       "chats": "Its chats are deleted for good.",
       "trash": "Its folder, with its soul and memory, moves to the Trash.",
       "recycleBin": "Its folder, with its soul and memory, moves to the Recycle Bin.",
-      "manyTrash": "{{names}}. Their chats are deleted for good. Their folders, with their soul and memory, move to the Trash.",
-      "manyRecycleBin": "{{names}}. Their chats are deleted for good. Their folders, with their soul and memory, move to the Recycle Bin.",
       "chatsShared": "All its chats are deleted for good, also those of people it's shared with.",
       "noTrash": "Its folder, with its soul and memory, stays: that computer has no Trash.",
       "inUse": "Its folder stays: a project or workspace is inside.",
       "notItsOwn": "Its folder stays: it may not be only this bot's.",
-      "changed": "What deleting it does has changed, so nothing was deleted yet.",
-      "agentCopies_one": "{{agents}} keeps its own copy of the chats on that computer.",
-      "agentCopies_other": "{{agents}} keep their own copies of the chats on that computer."
+      "changed": "What deleting it does has changed, so it hasn't been deleted yet.",
+      "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
+      "agentCopies_other": "{{agents}} keep their own copies of the chats."
     }
   },
   "plugins": {

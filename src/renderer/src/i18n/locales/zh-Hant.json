@@ -35600,7 +35600,15 @@
       "deleteConfirm_other": "刪除 {{count}} 個 bot",
       "andMore": "{{names}} 和另外 {{count}} 個",
       "muteCount": "將 {{count}} 個 bot 的通知設為靜音",
-      "unmuteCount": "恢復 {{count}} 個 bot 的通知"
+      "unmuteCount": "恢復 {{count}} 個 bot 的通知",
+      "chats": "它們的聊天會永久刪除。",
+      "chatsShared": "它們的所有聊天都會永久刪除，包括共享對象的聊天。",
+      "trash": "它們的資料夾會移至垃圾桶，包含靈魂和記憶。",
+      "recycleBin": "它們的資料夾會移至資源回收筒，包含靈魂和記憶。",
+      "noTrash": "它們的資料夾會保留，包含靈魂和記憶：那台電腦沒有垃圾桶。",
+      "inUse": "它們的資料夾會保留：裡面有專案或工作區。",
+      "notTheirOwn": "它們的資料夾會保留：它們可能不只屬於這些機器人。",
+      "deletedSoFar": "已刪除：{{deleted}}。未刪除：{{kept}}。"
     },
     "discord": {
       "errors": {
@@ -36349,11 +36357,9 @@
       "noTrash": "它的資料夾會保留，包含靈魂和記憶：那台電腦沒有垃圾桶。",
       "inUse": "它的資料夾會保留：裡面有專案或工作區。",
       "notItsOwn": "它的資料夾會保留：它可能不只屬於這個機器人。",
-      "changed": "刪除的結果已改變，因此尚未刪除任何內容。",
-      "manyTrash": "{{names}}。它們的聊天會永久刪除。它們的資料夾會移至垃圾桶，包含靈魂和記憶。",
-      "manyRecycleBin": "{{names}}。它們的聊天會永久刪除。它們的資料夾會移至資源回收筒，包含靈魂和記憶。",
-      "agentCopies_one": "{{agents}} 會在那台電腦上保留自己的聊天副本。",
-      "agentCopies_other": "{{agents}} 會在那台電腦上保留自己的聊天副本。"
+      "changed": "刪除的結果已改變，因此尚未刪除。",
+      "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
+      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。"
     }
   },
   "plugins": {

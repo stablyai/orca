@@ -2,10 +2,7 @@ import { MoveToBotFolder } from '../../folders/BotFolderMenu'
 import React, { useMemo } from 'react'
 import { BellMinus, BellRing, Mail, MailOpen, Pause, Play, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
-import {
-  type ConfirmationDialogOptions,
-  useConfirmationDialog
-} from '@/lib/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -32,68 +29,15 @@ import type { Bot } from '#shared/bot-types'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { resolveBotBatchMenuPlan } from './bot-batch-menu-policy'
 import { BotBatchWindowMenuItems } from './BotBatchWindowMenuItems'
-import { botsDeleteText } from '#shared/bots/deletion/bot-delete-copy'
-import { DialogDescription } from '@/components/ui/dialog'
-import { botAgentLabel, botErrorMessage } from '../../core/bot-presentation'
+import { BotBatchDeleteText, deletedSoFarText } from './BotBatchDeleteText'
+import { botErrorMessage } from '../../core/bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
-import {
-  deleteConfirmedBot,
-  deleteQuestionText,
-  readBotToDelete,
-  type BotToDelete
-} from '../../core/use-delete-bot'
+import { deleteConfirmedBot, readBotToDelete, type BotToDelete } from '../../core/use-delete-bot'
 
 const EMPTY_MUTED_MAP: Readonly<Record<string, boolean>> = {}
 
 const isHostOffline = (hostId: ExecutionHostId): boolean => readBotHostState(hostId) !== 'live'
 const isSharedHost = (hostId: ExecutionHostId): boolean => sharedBotHostOf(hostId) !== null
-
-function formatBotNamesSummary(bots: readonly Bot[], t: ReturnType<typeof useTranslate>): string {
-  const maxVisible = 5
-  const names = bots.slice(0, maxVisible).map((bot) => bot.name)
-  const extra = bots.length - names.length
-  if (extra <= 0) {
-    return names.join(', ')
-  }
-  return t('bots.batchMenu.andMore', '{{names}} and {{count}} more', {
-    names: names.join(', '),
-    count: extra
-  })
-}
-
-/** One text when every bot goes the same way, else a line for each. */
-function batchDeleteText(
-  asked: readonly BotToDelete[],
-  t: ReturnType<typeof useTranslate>
-): Pick<ConfirmationDialogOptions, 'description' | 'details'> {
-  if (asked.length === 1) {
-    return { description: `${asked[0].bot.name}: ${deleteQuestionText(t, asked[0])}` }
-  }
-  const plans = asked.flatMap(({ plan, again }) => (plan && !again ? [plan] : []))
-  const names = formatBotNamesSummary(
-    asked.map(({ bot }) => bot),
-    t
-  )
-  const alike =
-    plans.length === asked.length ? botsDeleteText(t, plans, names, botAgentLabel) : null
-  if (alike) {
-    return { description: alike }
-  }
-  return {
-    details: (
-      <DialogDescription asChild>
-        <ul className="scrollbar-sleek max-h-60 space-y-2 overflow-y-auto">
-          {asked.map((entry) => (
-            <li key={`${entry.bot.hostId}:${entry.bot.id}`}>
-              <span className="font-medium text-foreground">{entry.bot.name}:</span>{' '}
-              {deleteQuestionText(t, entry)}
-            </li>
-          ))}
-        </ul>
-      </DialogDescription>
-    )
-  }
-}
 
 /** Bulk context menu rendered when right-clicking inside a 2+ selection in the Bots sidebar. */
 export function BotBatchContextMenuContent({
@@ -184,13 +128,15 @@ export function BotBatchContextMenuContent({
       let asked = (await Promise.all(botsToDelete.map(readBotToDelete))).filter(
         (entry) => entry !== null
       )
+      const gone: string[] = []
+      const failed: string[] = []
       while (asked.length > 0) {
         const confirmed = await confirm({
           title: t('bots.batchMenu.deleteTitle', 'Delete {{count}} bots?', {
             count: asked.length,
             defaultValue_one: 'Delete {{count}} bot?'
           }),
-          ...batchDeleteText(asked, t),
+          details: <BotBatchDeleteText asked={asked} deleted={[...gone]} />,
           confirmLabel: t('bots.batchMenu.deleteConfirm', 'Delete {{count}} bots', {
             count: asked.length,
             defaultValue_one: 'Delete {{count}} bot'
@@ -199,16 +145,21 @@ export function BotBatchContextMenuContent({
           ignoresOpeningGesture: 'buttons'
         })
         if (!confirmed) {
-          return
+          break
         }
         const changedBots: BotToDelete[] = []
         for (const entry of asked) {
-          const { changed } = await deleteConfirmedBot(entry)
+          const { deleted, changed } = await deleteConfirmedBot(entry)
           if (changed) {
             changedBots.push({ bot: entry.bot, plan: changed, again: true })
+          } else {
+            ;(deleted ? gone : failed).push(entry.bot.name)
           }
         }
         asked = changedBots
+      }
+      if (gone.length > 0 && failed.length > 0) {
+        toast.info(deletedSoFarText(t, gone, failed))
       }
     })()
   }

@@ -36833,7 +36833,15 @@
       "deleteConfirm_other": "Eliminar {{count}} bots",
       "andMore": "{{names}} y {{count}} más",
       "muteCount": "Silenciar notificaciones ({{count}})",
-      "unmuteCount": "Reactivar notificaciones ({{count}})"
+      "unmuteCount": "Reactivar notificaciones ({{count}})",
+      "chats": "Sus chats se eliminan para siempre.",
+      "chatsShared": "Todos sus chats se eliminan para siempre, también los de las personas con las que se comparten.",
+      "trash": "Sus carpetas, con su alma y su memoria, se mueven a la Papelera.",
+      "recycleBin": "Sus carpetas, con su alma y su memoria, se mueven a la Papelera de reciclaje.",
+      "noTrash": "Sus carpetas, con su alma y su memoria, se quedan: ese ordenador no tiene Papelera.",
+      "inUse": "Sus carpetas se quedan: contienen un proyecto o espacio de trabajo.",
+      "notTheirOwn": "Sus carpetas se quedan: puede que no sean solo de estos bots.",
+      "deletedSoFar": "Eliminados: {{deleted}}. No eliminados: {{kept}}."
     },
     "sideChats": "Chats laterales",
     "imessage": {
@@ -37154,12 +37162,10 @@
       "noTrash": "Su carpeta, con su alma y su memoria, se queda: ese ordenador no tiene Papelera.",
       "inUse": "Su carpeta se queda: contiene un proyecto o espacio de trabajo.",
       "notItsOwn": "Su carpeta se queda: puede que no sea solo de este bot.",
-      "changed": "Lo que ocurre al eliminarlo ha cambiado, así que aún no se ha eliminado nada.",
-      "manyTrash": "{{names}}. Sus chats se eliminan para siempre. Sus carpetas, con su alma y su memoria, se mueven a la Papelera.",
-      "manyRecycleBin": "{{names}}. Sus chats se eliminan para siempre. Sus carpetas, con su alma y su memoria, se mueven a la Papelera de reciclaje.",
-      "agentCopies_one": "{{agents}} guarda su propia copia de los chats en ese ordenador.",
-      "agentCopies_other": "{{agents}} guardan sus propias copias de los chats en ese ordenador.",
-      "agentCopies_many": "{{agents}} guardan sus propias copias de los chats en ese ordenador."
+      "changed": "Lo que ocurre al eliminarlo ha cambiado, así que aún no se ha eliminado.",
+      "agentCopies_one": "{{agents}} guarda su propia copia de los chats.",
+      "agentCopies_other": "{{agents}} guardan sus propias copias de los chats.",
+      "agentCopies_many": "{{agents}} guardan sus propias copias de los chats."
     }
   },
   "plugins": {

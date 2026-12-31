@@ -36740,7 +36740,15 @@
       "deleteConfirm_other": "Excluir {{count}} bots",
       "andMore": "{{names}} e mais {{count}}",
       "muteCount": "Silenciar notificações ({{count}})",
-      "unmuteCount": "Reativar notificações ({{count}})"
+      "unmuteCount": "Reativar notificações ({{count}})",
+      "chats": "Os chats deles são excluídos para sempre.",
+      "chatsShared": "Todos os chats deles são excluídos para sempre, inclusive os das pessoas com quem eles são compartilhados.",
+      "trash": "As pastas deles, com a alma e a memória, vão para a Lixeira.",
+      "recycleBin": "As pastas deles, com a alma e a memória, vão para a Lixeira.",
+      "noTrash": "As pastas deles, com a alma e a memória, continuam lá: esse computador não tem Lixeira.",
+      "inUse": "As pastas deles continuam: há um projeto ou espaço de trabalho dentro.",
+      "notTheirOwn": "As pastas deles continuam: talvez não sejam só destes bots.",
+      "deletedSoFar": "Excluídos: {{deleted}}. Não excluídos: {{kept}}."
     },
     "sideChats": "Chats paralelos",
     "imessage": {
@@ -37061,12 +37069,10 @@
       "noTrash": "A pasta dele, com a alma e a memória, continua lá: esse computador não tem Lixeira.",
       "inUse": "A pasta dele continua: há um projeto ou espaço de trabalho dentro.",
       "notItsOwn": "A pasta dele continua: talvez não seja só deste bot.",
-      "changed": "O que acontece ao excluir mudou, então nada foi excluído ainda.",
-      "manyTrash": "{{names}}. Os chats deles são excluídos para sempre. As pastas deles, com a alma e a memória, vão para a Lixeira.",
-      "manyRecycleBin": "{{names}}. Os chats deles são excluídos para sempre. As pastas deles, com a alma e a memória, vão para a Lixeira.",
-      "agentCopies_one": "{{agents}} mantém a própria cópia dos chats nesse computador.",
-      "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats nesse computador.",
-      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats nesse computador."
+      "changed": "O que acontece ao excluir mudou, então ele ainda não foi excluído.",
+      "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
+      "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
+      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats."
     }
   },
   "speechModelUpdate": {

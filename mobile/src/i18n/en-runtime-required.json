@@ -275,8 +275,8 @@
       "showMoreWorkers_other": "Show {{count}} more workers"
     },
     "delete": {
-      "agentCopies_one": "{{agents}} keeps its own copy of the chats on that computer.",
-      "agentCopies_other": "{{agents}} keep their own copies of the chats on that computer."
+      "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
+      "agentCopies_other": "{{agents}} keep their own copies of the chats."
     },
     "groups": {
       "items": {

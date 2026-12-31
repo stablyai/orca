@@ -35925,7 +35925,15 @@
       "deleteConfirm_other": "{{count}} botu sil",
       "andMore": "{{names}} ve {{count}} tane daha",
       "muteCount": "Bildirimleri sessize al ({{count}})",
-      "unmuteCount": "Bildirimlerin sesini aç ({{count}})"
+      "unmuteCount": "Bildirimlerin sesini aç ({{count}})",
+      "chats": "Sohbetleri kalıcı olarak silinir.",
+      "chatsShared": "Paylaşıldıkları kişilerinkiler de dahil tüm sohbetleri kalıcı olarak silinir.",
+      "trash": "Klasörleri, ruhları ve bellekleriyle birlikte Çöp Sepeti’ne taşınır.",
+      "recycleBin": "Klasörleri, ruhları ve bellekleriyle birlikte Geri Dönüşüm Kutusu’na taşınır.",
+      "noTrash": "Klasörleri, ruhları ve bellekleriyle birlikte kalır: o bilgisayarda Çöp Sepeti yok.",
+      "inUse": "Klasörleri kalır: içinde bir proje veya çalışma alanı var.",
+      "notTheirOwn": "Klasörleri kalır: yalnızca bu botlara ait olmayabilir.",
+      "deletedSoFar": "Silindi: {{deleted}}. Silinmedi: {{kept}}."
     },
     "sideChats": "Yan sohbetler",
     "imessage": {
@@ -36244,11 +36252,9 @@
       "noTrash": "Klasörü, ruhu ve belleğiyle birlikte kalır: o bilgisayarda Çöp Sepeti yok.",
       "inUse": "Klasörü kalır: içinde bir proje veya çalışma alanı var.",
       "notItsOwn": "Klasörü kalır: yalnızca bu bota ait olmayabilir.",
-      "changed": "Silindiğinde olacaklar değişti, bu yüzden henüz hiçbir şey silinmedi.",
-      "manyTrash": "{{names}}. Sohbetleri kalıcı olarak silinir. Klasörleri, ruhları ve bellekleriyle birlikte Çöp Sepeti’ne taşınır.",
-      "manyRecycleBin": "{{names}}. Sohbetleri kalıcı olarak silinir. Klasörleri, ruhları ve bellekleriyle birlikte Geri Dönüşüm Kutusu’na taşınır.",
-      "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını o bilgisayarda tutar.",
-      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını o bilgisayarda tutar."
+      "changed": "Silindiğinde olacaklar değişti, bu yüzden henüz silinmedi.",
+      "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
+      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar."
     }
   },
   "plugins": {
