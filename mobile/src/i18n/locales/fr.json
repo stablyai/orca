@@ -6389,6 +6389,7 @@
       "orderBy": "Ordonner par",
       "title": "Filtre et affichage",
       "done": "Terminé",
+      "reset": "Réinitialiser",
       "repositories": "Dépôts",
       "sort": "Trier",
       "project": "Projet",
@@ -10553,7 +10554,6 @@
       "backToBots": "Retour aux bots",
       "newChat": "Nouveau chat",
       "yourChats": "Vos chats",
-      "backLabel": "Bots",
       "reconnecting": "Reconnexion à l’ordinateur de {{owner}}…"
     },
     "newAgentChatUnavailable": "Indisponible",

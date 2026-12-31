@@ -6474,6 +6474,7 @@
       "orderBy": "Sıralama ölçütü",
       "title": "Filtrele ve göster",
       "done": "Tamam",
+      "reset": "Sıfırla",
       "repositories": "Repository'ler",
       "sort": "Sırala",
       "project": "Proje",
@@ -10140,7 +10141,6 @@
       "backToBots": "Botlara dön",
       "newChat": "Yeni sohbet",
       "yourChats": "Sohbetleriniz",
-      "backLabel": "Botlar",
       "reconnecting": "{{owner}} kullanıcısının bilgisayarına yeniden bağlanılıyor…"
     },
     "newAgentChatUnavailable": "Kullanılamıyor",

@@ -18,6 +18,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   separator: {
     height: StyleSheet.hairlineWidth,
     marginLeft: LIST_LEADING_INSET,
+    marginRight: spacing.lg,
     backgroundColor: colors.separator
   },
   // ListRow's two-line anatomy: 60 pt, a 24 pt leading slot, 15 pt title, one 13 pt line.

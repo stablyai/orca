@@ -6233,6 +6233,7 @@
       "orderBy": "Ordnen nach",
       "title": "Filter & Anzeige",
       "done": "Fertig",
+      "reset": "Zurücksetzen",
       "repositories": "Repositorys",
       "sort": "Sortieren",
       "project": "Projekt",
@@ -10345,7 +10346,6 @@
       "backToBots": "Zurück zu den Bots",
       "newChat": "Neuer Chat",
       "yourChats": "Deine Chats",
-      "backLabel": "Bots",
       "reconnecting": "Verbindung zum Computer von {{owner}} wird wiederhergestellt…"
     },
     "newAgentChatUnavailable": "Nicht verfügbar",
