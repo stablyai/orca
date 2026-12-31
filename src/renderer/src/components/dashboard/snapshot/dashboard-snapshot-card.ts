@@ -1,3 +1,5 @@
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import { agentRowStateDecaysAfter } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
@@ -10,6 +12,11 @@ import type {
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { dashboardCardParentPaneKey } from '@/lib/agent-status/presentation/agent-row-lineage'
+import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
+import {
+  executionHostIdForStructuredTarget,
+  structuredAgentSessionTargetForTab
+} from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { lastEnteredDoneAt } from '../rows/agent-finished-timestamp'
 import {
   dashboardRowBucketProjection,
@@ -33,6 +40,22 @@ import {
 import type { DashboardSnapshotInput } from './build-dashboard-snapshot'
 import type { selectTerminalLayoutsForWorktree } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import type { selectRuntimePaneTitlesForWorktree } from '../../sidebar/workspace-card/activity/worktree-card-status-inputs'
+
+/** The chat this card stands for, or undefined when its tab, runtime or host does not match exactly. */
+function cardChatSessionId(
+  state: DashboardSnapshotInput,
+  row: DashboardAgentRow,
+  cardHostId: DashboardCard['executionHostId']
+): string | undefined {
+  const tab = structuredChatTabById(state.unifiedTabsByWorktree, row.tab.worktreeId, row.tab.id)
+  if (!tab || !isStructuredTab(tab) || chatPaneKey(tab.entityId) !== row.paneKey) {
+    return undefined
+  }
+  const target = structuredAgentSessionTargetForTab(state, tab)
+  return target && executionHostIdForStructuredTarget(target) === cardHostId
+    ? tab.entityId
+    : undefined
+}
 
 export function buildDashboardSnapshotCard(args: {
   state: DashboardSnapshotInput
@@ -101,6 +124,7 @@ export function buildDashboardSnapshotCard(args: {
         clientHost.platform
       )
     : undefined
+  const chatSessionId = hostMetadata && cardChatSessionId(state, row, hostMetadata.executionHostId)
 
   const card: DashboardCard = {
     paneKey: row.paneKey,
@@ -160,7 +184,8 @@ export function buildDashboardSnapshotCard(args: {
         shownTabTitles
       )
     ),
-    ...(terminalInput ? { terminalInput } : {})
+    ...(terminalInput ? { terminalInput } : {}),
+    ...(chatSessionId ? { chatSessionId } : {})
   }
   return card
 }

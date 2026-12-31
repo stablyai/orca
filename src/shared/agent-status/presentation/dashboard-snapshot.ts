@@ -139,6 +139,8 @@ export type DashboardCard = {
   conversationName?: string
   /** Carry main-renderer-owned host input facts to the pop-out; null when no live PTY exists. */
   terminalInput?: DashboardCardTerminalInput
+  /** The structured chat this card stands for, served by executionHostId; absent when its tab's host differs. */
+  chatSessionId?: string
 }
 
 /** Preview input bytes follow the PTY’s execution host, never the client OS (e.g. macOS driving Windows). */

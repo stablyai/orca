@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { Suspense, useMemo, useRef } from 'react'
 import { SquareArrowOutUpRight, XIcon } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
@@ -10,6 +10,8 @@ import {
   type DashboardCard,
   type DashboardRevealAgentArgs as AgentRevealArgs
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { NativeChatLoadingCue } from '@/components/native-chat/host-access/NativeChatLoadingCue'
 import { AgentTerminalPreview } from './AgentTerminalPreview'
 import { isAgentTerminalPreviewTarget } from './agent-terminal-preview-target'
 import { AgentCardLastMessages, hasAgentCardLastMessages } from '../board/AgentCardLastMessages'
@@ -18,7 +20,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { isTerminalPaneCloseChord } from '../../terminal-pane/input/keyboard/terminal-shortcut-policy'
+
+// The chat's rows are a large chunk, so only opening a chat's preview loads them.
+const AgentChatPreview = lazyWithRetry(() => import('../chat-preview/AgentChatPreview'))
 
 type AgentTerminalDialogProps = {
   /** The agent shown in the dialog; null renders the dialog closed. */
@@ -31,12 +38,15 @@ type AgentTerminalDialogProps = {
 
 type AgentTerminalFrameProps = Omit<AgentTerminalDialogProps, 'card'> & {
   card: DashboardCard
+  /** The runtime serving the card's chat; null when it has none to show. */
+  chatTarget: RuntimeClientTarget | null
   title: React.ReactNode
   previewClassName?: string
 }
 
 function AgentTerminalFrame({
   card,
+  chatTarget,
   title,
   previewClassName,
   onOpenChange,
@@ -102,6 +112,23 @@ function AgentTerminalFrame({
           className={previewClassName}
           onRequestClose={() => onOpenChange(false)}
         />
+      ) : card.chatSessionId && chatTarget ? (
+        <div className="h-[calc(100vh-140px)] min-h-0">
+          <Suspense fallback={<NativeChatLoadingCue />}>
+            <AgentChatPreview
+              key={card.chatSessionId}
+              sessionId={card.chatSessionId}
+              target={chatTarget}
+              worktreeId={card.worktreeId}
+              agent={card.agentType}
+              lastMessages={
+                hasAgentCardLastMessages(card) ? (
+                  <AgentCardLastMessages card={card} clamp={false} className="mt-2 gap-1.5" />
+                ) : null
+              }
+            />
+          </Suspense>
+        </div>
       ) : (
         <div className="scrollbar-sleek max-h-[calc(100vh-140px)] min-h-0 flex-1 overflow-y-auto px-2.5 pb-2">
           <div className="text-[11px] text-muted-foreground">
@@ -131,6 +158,8 @@ export function AgentTerminalDialog({
 }: AgentTerminalDialogProps): React.JSX.Element {
   const titleRef = useRef<HTMLDivElement>(null)
   const focusHandoff = useRef(false)
+  const chatHostId = card?.chatSessionId ? card.executionHostId : undefined
+  const chatTarget = useMemo(() => structuredAgentSessionTargetForHost(chatHostId), [chatHostId])
   const changeOpen = (open: boolean): void => {
     focusHandoff.current = false
     onOpenChange(open)
@@ -153,10 +182,12 @@ export function AgentTerminalDialog({
             focusHandoff.current = false
           }}
           size="flush"
-          // Only a live terminal needs the window's width; text-only content keeps sm:max-w-lg.
+          // A live terminal needs the window's width and a chat its column; text-only content keeps sm:max-w-lg.
           className={cn(
             'flex flex-col',
-            card.ptyId && 'w-[calc(100vw-40px)] max-w-none sm:max-w-none'
+            card.ptyId
+              ? 'w-[calc(100vw-40px)] max-w-none sm:max-w-none'
+              : chatTarget && 'w-[calc(100vw-40px)] sm:max-w-4xl'
           )}
           // Place the close control in the compact header; the default absolute offsets assume dialog padding.
           showCloseButton={false}
@@ -189,6 +220,7 @@ export function AgentTerminalDialog({
         >
           <AgentTerminalFrame
             card={card}
+            chatTarget={chatTarget}
             title={
               <div ref={titleRef} tabIndex={-1} className="min-w-0 outline-none">
                 <DialogTitle className="text-[12px] leading-normal font-semibold">
