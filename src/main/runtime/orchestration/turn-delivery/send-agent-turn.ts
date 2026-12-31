@@ -41,6 +41,7 @@ export type StructuredSessionTurn = {
   steerIntoTurnItemId?: string
   /** No settings were chosen: a steer joins the running turn on that turn's own. */
   steerWithRunningTurnOptions?: true
+  queueBehindFailure?: true
   delivery: AgentTurnDelivery
   targetSelection?: StructuredAgentSessionTargetSelection
   /** Host-local admission for an automated send. */
@@ -181,6 +182,7 @@ async function sendStructuredSessionTurn(
       ...message,
       ...(turn.steerIntoTurnItemId ? { steerIntoTurnItemId: turn.steerIntoTurnItemId } : {}),
       ...(turn.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
+      ...(turn.queueBehindFailure ? { queueBehindFailure: true } : {}),
       ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
       ...(turn.admitting ? { admitting: turn.admitting } : {}),
       ...(turn.admitted ? { admitted: turn.admitted } : {}),

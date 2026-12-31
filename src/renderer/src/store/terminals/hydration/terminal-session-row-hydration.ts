@@ -1,15 +1,15 @@
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import type { AiVaultSessionTitle } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
-import { isValidTerminalTabId } from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+} from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { AiVaultSessionTitle } from '#shared/ai-vault/contracts/ai-vault-session-title'
+import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import {
   readCanonicalPtyOwners,
   resolveCanonicalPtyClaim,
   type CanonicalPtyOwners
-} from '../../../../../shared/workspace-layout/terminal-topology/legacy-terminal-row-claims'
+} from '#shared/workspace-layout/terminal-topology/legacy-terminal-row-claims'
 import { getTerminalActivationSpawnSuppression } from '../pty/terminal-activation-spawn-suppression'
 import { clearTransientTerminalState } from './terminal-transient-state'
 
@@ -20,7 +20,7 @@ type CanonicalTerminals = CanonicalPtyOwners & {
   aiVaultTitleByTabId: Map<string, AiVaultSessionTitle>
 }
 
-export type WorkspaceTerminalRowHydration = {
+type WorkspaceTerminalRowHydration = {
   rows: TerminalTab[]
   /** PTYs a retained row must give up because a canonical row already owns them. */
   releasedPtyIdsByTabId: Map<string, Set<string>>

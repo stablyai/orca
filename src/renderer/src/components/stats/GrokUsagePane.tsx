@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/
 import { StatCard } from './StatCard'
 import { useUsageAfterReset } from '../status-bar/usage/useResetCountdownClock'
 import { formatUpdatedAt } from './usage-formatters'
-import { formatRateLimitUserFacingError } from '../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
+import { formatRateLimitUserFacingError } from '#shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { appStoreActions } from '@/store/actions'
 
 export function GrokUsagePane(): React.JSX.Element {

@@ -2,10 +2,10 @@ import { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-owners
 import {
   agentStatusEntries,
   type AgentStatusRows
-} from '../../../../../shared/agent-status/contracts/agent-status-rows'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { isTerminalTabWideFallbackSafe as isNativeChatTabWideFallbackSafe } from '../../../../../shared/agent-status/mobile-terminal-status-shaping'
+} from '#shared/agent-status/contracts/agent-status-rows'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { isTerminalTabWideFallbackSafe as isNativeChatTabWideFallbackSafe } from '#shared/agent-status/mobile-terminal-status-shaping'
 import { resolveNativeChatActiveLayoutLeafId } from '@/lib/agent-session/tab-identity/native-chat-leaf-routing'
 
 export type TabBarAgentProjectionState = {

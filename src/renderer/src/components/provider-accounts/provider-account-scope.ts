@@ -1,8 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { getLocalExecutionHostLabel } from '../../../../shared/execution-host/execution-host'
+import { getLocalExecutionHostLabel } from '#shared/execution-host/execution-host'
 import { translateLocalExecutionHostLabel } from '../../runtime/hosts/display/execution-host-label'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** Which host a provider card belongs to, and how to change it. */
 export type ProviderHostScope = {
@@ -22,21 +22,21 @@ function remoteServerScopeLabel(serverName: string | null, t: Translate): string
 
 function providerHostScopeLabel(
   target: RuntimeClientTarget,
-  serverName: string | null,
+  hostName: string | null,
   t: Translate
 ): string {
   return target.kind === 'environment'
-    ? remoteServerScopeLabel(serverName, t)
-    : translateLocalExecutionHostLabel(getLocalExecutionHostLabel())
+    ? remoteServerScopeLabel(hostName, t)
+    : (hostName ?? translateLocalExecutionHostLabel(getLocalExecutionHostLabel()))
 }
 
 export function getProviderAccountScope(
   target: RuntimeClientTarget,
-  serverName: string | null,
+  hostName: string | null,
   t: Translate = translate
 ): ProviderHostScope {
   return {
-    label: providerHostScopeLabel(target, serverName, t),
+    label: providerHostScopeLabel(target, hostName, t),
     description:
       target.kind === 'environment'
         ? t(

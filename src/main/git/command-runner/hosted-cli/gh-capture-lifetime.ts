@@ -10,10 +10,7 @@ export function assertGhCallActive(signal?: AbortSignal): void {
   }
 }
 
-export function waitForGhTermination(
-  terminated: Promise<void>,
-  signal: AbortSignal
-): Promise<void> {
+function waitForGhTermination(terminated: Promise<void>, signal: AbortSignal): Promise<void> {
   assertGhCallActive(signal)
   return new Promise((resolve, reject) => {
     let settled = false

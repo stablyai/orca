@@ -5,7 +5,7 @@ import type {
   PtyManagementFolderAccessMismatch,
   PtyManagementMacTccAttributionHealth
 } from '../../../../preload/api/terminal/pty-management-api'
-import { isPluginUiLanguage } from '../../../../shared/i18n/ui-language'
+import { isPluginUiLanguage } from '#shared/i18n/ui-language'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   usePluginLanguagePackStore,

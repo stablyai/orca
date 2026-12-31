@@ -29,6 +29,7 @@ import {
   load,
   nextSavedAt,
   nativeChatDraftPositions,
+  notifyNativeChatComposerDraftInventory,
   notifyScope,
   records,
   resolveNativeChatComposerDraftOwner,
@@ -82,6 +83,7 @@ export type LoadBookkeeping = {
 const RETRY_DELAYS_MS = [1_000, 5_000, 30_000]
 
 let hydration: Promise<void> | null = null
+let landed = Promise.withResolvers<void>()
 let failedLoads = 0
 let retryTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -268,6 +270,15 @@ function finishLoading(): void {
   load.appendsBeforeLoad.clear()
   load.deletionsBeforeLoad.length = 0
   paneDraftsLoaded()
+  notifyNativeChatComposerDraftInventory()
+  landed.resolve()
+}
+
+/** False when saved drafts could never be read: then only what was typed since is known. */
+export async function nativeChatComposerDraftsLoaded(): Promise<boolean> {
+  void hydrateNativeChatComposerDrafts()
+  await landed.promise
+  return !load.gaveUp
 }
 
 function retryLater(error: unknown): void {
@@ -333,6 +344,7 @@ export function resetNativeChatComposerDraftLoadForTests(): void {
     retryTimer = null
   }
   hydration = null
+  landed = Promise.withResolvers<void>()
   resetPaneDraftMovesForTests()
   failedLoads = 0
 }

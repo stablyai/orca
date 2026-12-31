@@ -12,9 +12,9 @@ import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmat
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import BotPeoplePanel from './BotPeoplePanel'
 
 const now = Date.now()

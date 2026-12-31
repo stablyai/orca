@@ -1,15 +1,15 @@
 import { isRefusedByHost } from '#shared/older-versions/hosts-before'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeTerminalOrphanAdoptionClaim,
   RuntimeTerminalOrphanAdoptionResult
-} from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
-} from '../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
-import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { cacheStableSurfaceRecoveryFailure } from '../evidence/web-session-terminal-orphan-recovery-cache'
 import { runInTerminalRecoveryRpcLane } from '../scheduling/web-session-terminal-orphan-recovery-rpc-lane'
 import { toRuntimeWorktreeSelector } from '../../../rpc/targets/runtime-worktree-selector'
@@ -25,7 +25,7 @@ import {
   type AnyRecoverySurface,
   type RecoverySurface
 } from '../surfaces/web-session-terminal-orphan-recovery-surface'
-import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Request/protocol failures are stable; host state and transport failures can recover.
 const STABLE_ADOPTION_FAILURE_CODES = new Set([

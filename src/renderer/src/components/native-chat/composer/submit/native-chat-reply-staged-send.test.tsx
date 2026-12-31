@@ -12,7 +12,7 @@ import {
   setNativeChatComposerDraftStorageForTests
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { useNativeChatDraft } from '../../drafts/use-native-chat-draft'
-import { dispatchStructuredAgentSessionComposerCommand } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
+import { dispatchStructuredAgentSessionComposerCommand } from '#shared/agent-session/view/structured-agent-session-composer'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import { useNativeChatStructuredComposerSend } from './use-native-chat-structured-composer-send'
 import {

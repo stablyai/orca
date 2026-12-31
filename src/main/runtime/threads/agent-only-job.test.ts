@@ -82,8 +82,7 @@ describe('whether closing a terminal ends only its agent', () => {
       'npm exec claude',
       'node /usr/bin/npx claude',
       '/usr/bin/uv tool uvx claude',
-      'node /usr/bin/claude',
-      'bash -c eval "$ORCA_SEQUENCED_STARTUP_SCRIPT"'
+      'node /usr/bin/claude'
     ]
     expect(launchers.filter((command) => !from(command))).toEqual([])
     // More steps can follow the agent in each of these.
@@ -109,6 +108,52 @@ describe('whether closing a terminal ends only its agent', () => {
     expect(runsOnlyAgent([...npx, row(21, 20, 'sh -c claude; ls', 20)], SHELL, 'claude')).toBe(
       false
     )
+  })
+
+  it('looks at the launch command that the process table does not show', () => {
+    const gate = 'bash -c eval "$ORCA_SEQUENCED_STARTUP_SCRIPT"'
+    const typed = [row(SHELL, 1, '-zsh'), row(20, SHELL, 'claude')]
+    const waiting = [row(SHELL, 1, '-zsh'), row(20, SHELL, gate), row(21, 20, 'claude', 20)]
+    for (const table of [typed, waiting]) {
+      expect(runsOnlyAgent(table, SHELL, 'claude', "claude '--model' 'a;b'")).toBe(true)
+      expect(runsOnlyAgent(table, SHELL, 'claude', "cd '/a b' && env A=1 claude --x")).toBe(true)
+      const goesOn = [
+        'cd /a && claude && make',
+        'npx -y @anthropic-ai/claude-code; echo claude done',
+        "claude $'it\\'s' ; make",
+        'eval "claude ; make"',
+        '. ./start.sh; make deploy',
+        'source ./start.sh'
+      ]
+      expect(goesOn.filter((line) => runsOnlyAgent(table, SHELL, 'claude', line))).toEqual([])
+      expect(runsOnlyAgent(table, SHELL, 'claude', 'claude; make deploy')).toBe(false)
+      expect(runsOnlyAgent(table, SHELL, 'claude', "claude 'x\\' ; make deploy")).toBe(false)
+    }
+    // Unknown, it may have more steps.
+    expect(runsOnlyAgent(waiting, SHELL, 'claude')).toBe(false)
+  })
+
+  it('looks at what the shell of the terminal itself was given to do', () => {
+    const under = (root: string) =>
+      runsOnlyAgent([row(SHELL, 1, root), row(20, SHELL, 'claude')], SHELL, 'claude')
+    const prompts = [
+      '-zsh',
+      '/bin/bash --rcfile /u/rcfile',
+      '/bin/bash --rcfile /Users/u/Library/Application Support/orca/1/shell-ready/bash/rcfile',
+      'bash -O globstar',
+      'pwsh -NoLogo -NoExit -EncodedCommand JABf',
+      '/usr/bin/fish -l -C function __orca_shell_ready_marker; end'
+    ]
+    expect(prompts.filter((root) => !under(root))).toEqual([])
+    const scripts = [
+      'bash -c claude; make deploy',
+      'zsh -lic work',
+      'bash work.sh',
+      'fish -C claude; make deploy',
+      'pwsh -cwa claude; make deploy',
+      'pwsh -NoExit -co claude; make deploy'
+    ]
+    expect(scripts.filter(under)).toEqual([])
   })
 
   it('knows the helpers that zsh prompts keep running', () => {

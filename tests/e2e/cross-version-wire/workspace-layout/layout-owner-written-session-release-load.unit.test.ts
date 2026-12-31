@@ -2,12 +2,12 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { LAYOUT_OWNER_WRITTEN_SESSION_GOLDEN_PATH } from '../../../../src/shared/__fixtures__/layout-owner-written-session-golden-paths'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { loadWorkspaceLayout } from '../../../../src/shared/workspace-layout/persistence/workspace-layout-load'
-import { stableJson } from '../../../../src/shared/workspace-layout/persistence/workspace-layout-load-report'
-import { saveWorkspaceLayout } from '../../../../src/shared/workspace-layout/persistence/workspace-layout-save'
-import type { WorkspaceSessionState } from '../../../../src/shared/workspace-session/workspace-session-state-types'
+import { LAYOUT_OWNER_WRITTEN_SESSION_GOLDEN_PATH } from '#shared/__fixtures__/layout-owner-written-session-golden-paths'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { loadWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { stableJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   importReleaseCheckoutModule,
   materializeReleaseCheckout,

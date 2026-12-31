@@ -5,7 +5,10 @@ import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { localItemCards, parseBotItemCardKey } from '../bots/items/bot-item-local-cards'
-import type { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
+import {
+  promptCardPressed,
+  type ConnectorPromptCards
+} from '../external-conversations/connector-prompt-cards'
 import { canActOnLocalConversation, refusedText } from '../local-connectors/sender-role'
 import type { StopTarget } from '../local-connectors/turn-ui'
 import {
@@ -214,8 +217,10 @@ export async function resolveTelegramCallback(params: {
     return
   }
   prompts.drop(pending)
-  const verb = pending.isApproval ? opt.label : `Selected: ${opt.label}`
-  const text = promptWithStatus(pending.promptText, `✓ ${verb} by ${cb.senderName}`)
+  const text = promptWithStatus(
+    pending.promptText,
+    promptCardPressed(opt.label, cb.senderName, pending.isApproval)
+  )
   const { chatId, messageId } = pending
   await client.editMessageText({ chatId, messageId, text, parseMode: 'HTML' }).catch(() => {})
 }

@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react'
-import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
+import type { WorkspaceAttachment } from '#shared/worktree/types'
 import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import { workspaceAttachmentProviderLabel } from '@/lib/workspace/references/worktree-attachment-editing'
 import { MonitorUp } from 'lucide-react'

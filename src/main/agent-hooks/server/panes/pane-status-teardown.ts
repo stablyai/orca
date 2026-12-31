@@ -196,6 +196,7 @@ export class PaneStatusTeardown {
           clearedStatusRows.set(entry.stablePaneKey, row)
         }
         // Hydrated PTYs may lack ptyPaneKey; alias cleanup must evict their stable rows.
+        this.clearProcessState(entry.stablePaneKey)
         clearPaneCacheState(this.parts.rows.state, entry.stablePaneKey)
         this.parts.rowTiming.forgetTurn(entry.stablePaneKey)
         this.parts.observedPanes.forget(entry.stablePaneKey)

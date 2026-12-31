@@ -1,5 +1,9 @@
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
-import type { ThreadsChangeRequest } from '#shared/rpc-contract/threads/threads-params'
+import type {
+  ThreadsChangeRequest,
+  ThreadsSyncRequest
+} from '#shared/rpc-contract/threads/threads-params'
+import type { ThreadsSyncResult } from '#shared/threads/thread-sync-wire'
 import type {
   ThreadsChangeResult,
   ThreadsListResult,
@@ -30,8 +34,13 @@ export type Threads = {
       | undefined,
     worktrees: readonly Pick<ResolvedWorktree, 'id' | 'orchestrationProvenance'>[]
   ): (source: RuntimeWorktreeAgentSource) => ThreadState | undefined
+  /** When the person last sent it a message, else when its turn or state began. */
+  placedAt(source: RuntimeWorktreeAgentSource): number
   listClosed(revision?: string): Promise<ThreadsListResult>
   change(request: ThreadsChangeRequest): Promise<ThreadsChangeResult>
+
+  /** What this host keeps of every thread, after taking in what a desktop kept. */
+  sync(request: ThreadsSyncRequest): ThreadsSyncResult
 
   /** What already waits on the person in a pane. */
   standingRequests(paneKey: string): readonly string[] | undefined
