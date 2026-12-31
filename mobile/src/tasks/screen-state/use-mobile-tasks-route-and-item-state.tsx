@@ -44,9 +44,7 @@ import type {
   ActionableTaskItem,
   PendingHostedMerge,
   PendingHostedStateChange,
-  PendingProjectGitHubMerge,
   HostedMergeStart,
-  ProjectMergeStart,
   TaskItem
 } from '../mobile-tasks-project-workspace-types'
 import { useTaskItemFailures, type SideAction } from '../item-detail/use-task-item-failures'
@@ -93,6 +91,7 @@ export function useMobileTasksRouteAndItemState() {
     normalizeVisibleTaskProviders(undefined)
   )
   const [linearConnected, setLinearConnected] = useState(false)
+  const [linearNeedsReconnect, setLinearNeedsReconnect] = useState(false)
   const [jiraConnection, setJiraConnection] = useMobileJiraConnectionState(client, connState)
   const jiraStatusRequestIdRef = useRef(0)
   const [githubMode, setGithubMode] = useState<'items' | 'project'>('items')
@@ -197,9 +196,14 @@ export function useMobileTasksRouteAndItemState() {
   const { itemFailures, failItem, clearItemFailure } = useTaskItemFailures(hostId)
   // An item's failure is kept under its name; without an item the text is the list's own.
   const setError = useCallback(
-    (update: SetStateAction<string>, item?: ActionableTaskItem, action?: SideAction) => {
+    (
+      update: SetStateAction<string>,
+      item?: ActionableTaskItem,
+      action?: SideAction,
+      wanted?: string
+    ) => {
       if (item) {
-        failItem(item, typeof update === 'function' ? update('') : update, action)
+        failItem(item, typeof update === 'function' ? update('') : update, action, wanted)
       } else {
         setListError(update)
       }
@@ -220,10 +224,7 @@ export function useMobileTasksRouteAndItemState() {
     () => new Set()
   )
   const [mergeMethodTaskItem, setMergeMethodTaskItem] = useState<HostedMergeStart | null>(null)
-  const [mergeMethodProjectRow, setMergeMethodProjectRow] = useState<ProjectMergeStart | null>(null)
   const [pendingHostedMerge, setPendingHostedMerge] = useState<PendingHostedMerge | null>(null)
-  const [pendingProjectGitHubMerge, setPendingProjectGitHubMerge] =
-    useState<PendingProjectGitHubMerge | null>(null)
   const [pendingHostedStateChange, setPendingHostedStateChange] =
     useState<PendingHostedStateChange | null>(null)
   return {
@@ -263,6 +264,8 @@ export function useMobileTasksRouteAndItemState() {
     setVisibleProviders,
     linearConnected,
     setLinearConnected,
+    linearNeedsReconnect,
+    setLinearNeedsReconnect,
     jiraConnection,
     setJiraConnection,
     jiraStatusRequestIdRef,
@@ -364,12 +367,8 @@ export function useMobileTasksRouteAndItemState() {
     clearItemFailure,
     mergeMethodTaskItem,
     setMergeMethodTaskItem,
-    mergeMethodProjectRow,
-    setMergeMethodProjectRow,
     pendingHostedMerge,
     setPendingHostedMerge,
-    pendingProjectGitHubMerge,
-    setPendingProjectGitHubMerge,
     pendingHostedStateChange,
     setPendingHostedStateChange,
     copiedLinkKey,

@@ -25,6 +25,10 @@ export const BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY = 'bots.chat-mentions.v1' as 
 // Host checks linked-chat authority at open commit; the served phone page selects the exact item.
 export const BOTS_SESSION_LINKS_RUNTIME_CAPABILITY = 'bots.session-links.v1' as const
 
+// Host takes `clientWriteId` on bots.tools.add and mcpServers.add and keeps the answer for a client that lost
+// the reply. An older host refuses the field.
+export const TOOL_ADD_WRITE_ID_RUNTIME_CAPABILITY = 'tools.add-write-id.v1' as const
+
 // Host serves a bot's items to phones (bots.items.owner.* routed for them, Needs you counts on bots.list);
 // an older host refuses a phone's item calls, so the phone keeps its bot sheet without Items.
 export const BOTS_ITEMS_RUNTIME_CAPABILITY = 'bots.items.v1' as const
@@ -214,6 +218,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SLACK_ICON_RUNTIME_CAPABILITY,
   BOTS_CREATE_RUNTIME_CAPABILITY,
   BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY,
+  TOOL_ADD_WRITE_ID_RUNTIME_CAPABILITY,
   BOTS_CONNECTORS_RUNTIME_CAPABILITY,
   BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY,
   BOTS_TEMPLATES_RUNTIME_CAPABILITY,

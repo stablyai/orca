@@ -9,7 +9,7 @@ const idPattern = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{1
 export type MoveBundle = { id: string; commit: string }
 
 /** Saved once an arrival is complete, and kept: a chat can wait long for its answer. */
-export type FinishedMove = {
+type FinishedMove = {
   commit: string
   /** The branch it arrived on. */
   branch: string

@@ -5,7 +5,7 @@ import {
 import { backendSshHolds } from './backend-ssh-holds'
 import type { BackendSupervisorOptions } from './backend-supervisor-state'
 import { randomUUID } from 'node:crypto'
-import { app, type MessagePortMain, type UtilityProcess } from 'electron'
+import { app, nativeTheme, type MessagePortMain, type UtilityProcess } from 'electron'
 import {
   createDesktopOwnerWatchServer,
   readDesktopOwnerIdentity,
@@ -58,7 +58,7 @@ export function sendBackendBootstrap(
   port: MessagePortMain,
   isCurrent: () => boolean,
   role: BackendSupervisorRole,
-  readWindowRestore: BackendSupervisorOptions['readWindowRestore'],
+  options: BackendSupervisorOptions | undefined,
   onFailure: () => void,
   windowRestoresTerminals: boolean
 ): () => void {
@@ -102,7 +102,9 @@ export function sendBackendBootstrap(
                 ...(restartElevatedTerminals ? { restartElevatedTerminals } : {}),
                 desktopPid: process.pid,
                 orcaRootTrace: orcaRootTraceAtEntry(),
-                windowRestore: readWindowRestore?.(),
+                systemPrefersDark: nativeTheme.shouldUseDarkColors,
+                terminalViewAttributes: options?.readTerminalViewAttributes?.(),
+                windowRestore: options?.readWindowRestore?.(),
                 windowRestoresTerminals,
                 sshHolds: backendSshHolds
               }

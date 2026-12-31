@@ -112,7 +112,8 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
       onShown?.(shown)
     }
   }, [onShown, shown, standIn])
-  const { setProject, setNoProject, setPrompt, setNote, setAttachments } = saved
+  const { setProject, setPlace, shownPlace, setNoProject, setPrompt, setNote, setAttachments } =
+    saved
   const checkout = group ? draftGroup(group) : selectedRepo && draftCheckout(selectedRepo)
   // An upload or dictation can finish after the user picks another project.
   const currentCheckout = useRef(checkout)
@@ -140,6 +141,7 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
       (text) => {
         if (currentCheckout.current) {
           setProject(currentCheckout.current)
+          setPlace(shownPlace.current)
         }
         save(text)
       }
@@ -148,7 +150,7 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
       setNote: bindCheckout(setNote),
       setAttachments: bindCheckout(setAttachments)
     }
-  }, [setProject, setPrompt, setNote, setAttachments])
+  }, [setProject, setPlace, shownPlace, setPrompt, setNote, setAttachments])
   const draft = {
     ...saved,
     ...edits,
@@ -166,6 +168,7 @@ export function useLauncherRepositories(props: NewWorktreeModalProps) {
       } else if (unused && saved.project && text.trim()) {
         // Keep the normal default selection without reviving a previous empty draft's project.
         setProject('')
+        setPlace('')
       }
       edits.setPrompt(text)
     },
@@ -271,6 +274,7 @@ export function useLauncherTarget(
     hostCapabilities: props.hostCapabilities,
     repoServer,
     desktopRows: existingWorktrees,
+    desktopLoading: props.existingWorktreesLoading === true,
     repo: selectedRepo
   })
   const { composer, hasManualSource, selectedRepoIsGit } = useNewWorkspaceComposerState({
@@ -289,6 +293,7 @@ export function useLauncherTarget(
   const agentSelection = useNewWorkspaceAgentSelection({
     visible,
     runtimeSettings: runtime.runtimeSettings,
+    settingsPending: runtime.settingsPending && runtime.runtimeSettings === null,
     detection: executionTarget.agentDetection,
     lastAgentId:
       draft.status === 'loaded' ? (readAgentChoice(draft.agentChoice)?.agent ?? null) : undefined

@@ -1,3 +1,4 @@
+import { glassSurface } from '../../components/glass/glass-surface'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { View, Pressable, StyleSheet, Platform, Keyboard } from 'react-native'
 import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -177,7 +178,7 @@ function MountedRightDrawer({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   overlay: {
     ...StyleSheet.absoluteFill,
     zIndex: 1000
@@ -197,8 +198,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   drawer: {
     height: '100%',
     backgroundColor: colors.bgBase,
-    borderTopLeftRadius: radii.surface,
-    borderBottomLeftRadius: radii.surface,
+    ...glassSurface('sheet', scheme, {}),
+    borderTopLeftRadius: radii.sheet,
+    borderBottomLeftRadius: radii.sheet,
     paddingHorizontal: spacing.md,
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderLeftColor: colors.borderSubtle,
