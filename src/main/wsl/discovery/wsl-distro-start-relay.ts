@@ -19,9 +19,9 @@ export function forwardWslDistroStarts(
   if (process.platform !== 'win32') {
     return () => {}
   }
-  // A user act signals at settlement even when its runner already signalled.
+  // A user act skips its closing signal once its runner signalled, so either one must pass.
   const stopLaunch = onWslDistroLaunchSignal((distro, fromAct) => {
-    if (fromAct || (!announced.has(key(distro)) && !isWslUserActFor(distro))) {
+    if (fromAct || isWslUserActFor(distro) || !announced.has(key(distro))) {
       send(distro, 'launch')
     }
   })

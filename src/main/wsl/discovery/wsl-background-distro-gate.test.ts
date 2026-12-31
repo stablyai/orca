@@ -7,8 +7,10 @@ import {
   noteWslDistroMayHaveStopped,
   WSL_STOP_SETTLE_MS
 } from './wsl-background-distro-gate'
+import { signalWslDistroLaunched } from './wsl-distro-launch-signal'
 import { forwardWslDistroStarts, receiveWslDistroStart } from './wsl-distro-start-relay'
 import { resolveRunningWslDistros } from './wsl-running-distro-cache'
+import { noteActiveWslUserActLaunched } from './wsl-user-act-scope'
 import { runAsWslUserAct } from '../filesystem/wsl-unc-access-gate'
 
 const wsl = vi.hoisted(
@@ -164,6 +166,20 @@ describe('a list naming a distro right after a link into it died', () => {
     } finally {
       dispose()
       cancel()
+    }
+  })
+
+  it('tells the peer once about a start whose runner already signalled inside the act', async () => {
+    const starts: string[] = []
+    const dispose = forwardWslDistroStarts((distro, kind) => starts.push(`${kind} ${distro}`))
+    try {
+      await runAsWslUserAct('RunnerStart', async () => {
+        noteActiveWslUserActLaunched('RunnerStart', { signaled: true })
+        signalWslDistroLaunched('RunnerStart')
+      })
+      expect(starts.filter((start) => start.startsWith('launch'))).toEqual(['launch RunnerStart'])
+    } finally {
+      dispose()
     }
   })
 
