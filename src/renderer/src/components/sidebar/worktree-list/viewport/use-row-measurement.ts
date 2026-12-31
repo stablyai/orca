@@ -6,7 +6,6 @@ import {
   useVirtualizedScrollAnchor,
   type VirtualizedScrollAnchor
 } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
-import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
 import {
   getActiveStickyIndexesForScroll,
   getVirtualRowKey,
@@ -114,20 +113,12 @@ export function useVirtualRowMeasurementSync(args: {
     virtualization.smoothScrollRevision
   ])
 
-  const [firstRow] = renderRows
-  const startsWithThreadHome =
-    firstRow?.type === 'folder-workspace' &&
-    isThreadHomeRequestOrGroup(firstRow.folderWorkspace.projectGroupId)
-  // At the very top, following the old first row would push a new thread's card out of view.
+  // At the top, following the old first row would hide newly promoted projects or threads.
   useLayoutEffect(() => {
-    if (
-      startsWithThreadHome &&
-      scrollAnchorRef.current?.scrollTop === 0 &&
-      scrollRef.current?.scrollTop === 0
-    ) {
+    if (scrollAnchorRef.current?.scrollTop === 0 && scrollRef.current?.scrollTop === 0) {
       scrollAnchorRef.current = null
     }
-  }, [renderRows, scrollAnchorRef, scrollRef, startsWithThreadHome])
+  }, [renderRows, scrollAnchorRef, scrollRef])
 
   useVirtualizedScrollAnchor({
     anchorRef: scrollAnchorRef,
