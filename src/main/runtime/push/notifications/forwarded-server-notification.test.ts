@@ -394,4 +394,174 @@ describe('forwarded-server-notification', () => {
     )
     expect(ids).toEqual(['["runtime:env-1","fresh-after-restart"]'])
   })
+
+  it('excludes timestamp-free alerts from catch-up and stamps emittedAt on plugin notifications', async () => {
+    const controller = new RuntimeMobileNotificationController()
+    const dispatched: { emittedAt?: number }[] = []
+    controller.onDispatched((event) => {
+      if (event.type === 'notification') {
+        dispatched.push({ emittedAt: event.emittedAt })
+      }
+    })
+    await controller.dispatchPlugin({ pluginId: 'demo', title: 'Done', body: 'Ready' }, undefined)
+    expect(typeof dispatched[0]?.emittedAt).toBe('number')
+
+    const selected = selectReconnectCatchupEvents(
+      [
+        createNotificationWire({
+          notificationSeq: 1,
+          notificationId: 'no-timestamp',
+          emittedAt: undefined
+        }),
+        createNotificationWire({
+          notificationSeq: 2,
+          notificationId: 'timestamped',
+          emittedAt: NOW - 10_000
+        })
+      ],
+      NOW
+    )
+    expect(selected.map((event) => event.notificationId)).toEqual(['timestamped'])
+  })
+
+  it('retires surviving persisted deliveries on startup seed and delivers late post-ready live frames', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-fwd-seed-reconcile-'))
+    cleanups.push(() => removeTreeSync(dir))
+    const controller = new RuntimeMobileNotificationController()
+    controller.configureDismissalStore(dir)
+    cleanups.push(() => controller.closeDismissals())
+
+    // Simulate a delivery persisted before hub restart.
+    controller.dispatch({
+      type: 'notification',
+      source: 'agent-task-complete',
+      title: 'Before restart',
+      body: 'Still active on phone',
+      executionHost: 'runtime:env-1',
+      notificationId: '["runtime:env-1","surviving-1"]',
+      emittedAt: NOW - 60_000,
+      desktopAway: true
+    })
+
+    const emitted: { type: string; notificationId?: string }[] = []
+    controller.onDispatched((event) => {
+      emitted.push({ type: event.type, notificationId: event.notificationId })
+    })
+
+    const session = new RemoteNotificationStreamSession('env-1', controller, () => NOW)
+    const seed = session.onReady('spoke-epoch-1')
+    // Seed snapshot includes dismissal for surviving-1 and a post-ready alert (seq 11) whose live frame arrives late.
+    session.completeMissedRead(
+      seed.generation,
+      [
+        createNotificationWire({ notificationSeq: 9, notificationId: 'pre-startup-old' }),
+        createDismissWire('surviving-1', 10),
+        createNotificationWire({ notificationSeq: 11, notificationId: 'post-ready-late-frame' })
+      ],
+      'spoke-epoch-1'
+    )
+    expect(emitted).toEqual([
+      { type: 'dismiss', notificationId: '["runtime:env-1","surviving-1"]' }
+    ])
+
+    // Late live frame for seq 11 arrives on the subscription socket after seed completed and is still delivered once.
+    const lateLive = createNotificationWire({
+      notificationSeq: 11,
+      notificationId: 'post-ready-late-frame'
+    })
+    session.onLiveEvent(lateLive)
+    session.onLiveEvent(lateLive)
+    expect(emitted).toEqual([
+      { type: 'dismiss', notificationId: '["runtime:env-1","surviving-1"]' },
+      { type: 'notification', notificationId: '["runtime:env-1","post-ready-late-frame"]' }
+    ])
+  })
+
+  it('preserves live bursts during pending seed/catchup, preserves live seed disconnect watermark, and retries transient catchup gaps', () => {
+    const controller = new RuntimeMobileNotificationController()
+    const emitted: string[] = []
+    controller.onDispatched((event) => {
+      if (event.notificationId) {
+        emitted.push(`${event.type}:${event.notificationId}`)
+      }
+    })
+
+    // 1) Disconnect during initial seed after live event 11 preserves event 11 and switches next connect to catchup.
+    const seedDisconnectSession = new RemoteNotificationStreamSession(
+      'env-1',
+      controller,
+      () => NOW
+    )
+    seedDisconnectSession.onReady('epoch-1')
+    seedDisconnectSession.onLiveEvent(
+      createNotificationWire({
+        notificationEpoch: 'epoch-1',
+        notificationSeq: 11,
+        notificationId: 'live-11'
+      })
+    )
+    seedDisconnectSession.onDisconnected()
+    const afterDisconnect = seedDisconnectSession.onReady('epoch-1')
+    expect(afterDisconnect).toMatchObject({ mode: 'catchup', epoch: 'epoch-1', lastSeenSeq: 11 })
+    expect(emitted).toEqual(['notification:["runtime:env-1","live-11"]'])
+
+    // 2) Transient catch-up read failure preserves pre-gap cursor while delivering live B, and retry recovers missed dismissal 2.
+    emitted.length = 0
+    const retrySession = new RemoteNotificationStreamSession('env-2', controller, () => NOW)
+    const initialSeed = retrySession.onReady('epoch-a')
+    retrySession.completeMissedRead(initialSeed.generation, [], 'epoch-a')
+    retrySession.onLiveEvent(
+      createNotificationWire({
+        notificationEpoch: 'epoch-a',
+        notificationSeq: 1,
+        notificationId: 'alert-a'
+      })
+    )
+    retrySession.onDisconnected()
+    const catchup = retrySession.onReady('epoch-a')
+    retrySession.onLiveEvent(
+      createNotificationWire({
+        notificationEpoch: 'epoch-a',
+        notificationSeq: 3,
+        notificationId: 'alert-b'
+      })
+    )
+    const retryAction = retrySession.failMissedRead(catchup.generation, { retryable: true })
+    expect(retryAction).toMatchObject({ mode: 'catchup', epoch: 'epoch-a', lastSeenSeq: 1 })
+    retrySession.completeMissedRead(
+      retryAction!.generation,
+      [
+        createDismissWire('alert-a', 2, 'epoch-a'),
+        createNotificationWire({
+          notificationEpoch: 'epoch-a',
+          notificationSeq: 3,
+          notificationId: 'alert-b'
+        })
+      ],
+      'epoch-a'
+    )
+    expect(emitted).toEqual([
+      'notification:["runtime:env-2","alert-a"]',
+      'notification:["runtime:env-2","alert-b"]',
+      'dismiss:["runtime:env-2","alert-a"]'
+    ])
+
+    // 3) >256 live events during pending seed are all delivered without eviction.
+    emitted.length = 0
+    const burstSession = new RemoteNotificationStreamSession('env-3', controller, () => NOW)
+    const burstSeed = burstSession.onReady('epoch-burst')
+    for (let seq = 1; seq <= 260; seq += 1) {
+      burstSession.onLiveEvent(
+        createNotificationWire({
+          notificationEpoch: 'epoch-burst',
+          notificationSeq: seq,
+          notificationId: `burst-${seq}`
+        })
+      )
+    }
+    burstSession.completeMissedRead(burstSeed.generation, [], 'epoch-burst')
+    expect(emitted).toHaveLength(260)
+    expect(emitted[0]).toBe('notification:["runtime:env-3","burst-1"]')
+    expect(emitted[259]).toBe('notification:["runtime:env-3","burst-260"]')
+  })
 })
