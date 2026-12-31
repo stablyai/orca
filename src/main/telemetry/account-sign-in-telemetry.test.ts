@@ -512,6 +512,13 @@ describe('account_sign_in_result telemetry', () => {
     'required ChatGPT backend conflicts with workspace routing',
     'OAuth callback returned access_denied'
   ]
+  const loginDisabled = 'ChatGPT login is disabled. Use API key login instead.'
+  const startErrors: Record<string, Error> = {
+    'old CLI': new Error('codex app-server exited before completing the session'),
+    missing: Object.assign(new Error('ENOENT'), { providerExecutableMissing: true }),
+    timeout: new CodexAppServerTimeoutError('deadline'),
+    refusal: new CodexAppServerRequestError('account/login/start', -1, loginDisabled)
+  }
   it.each([...saved, ...refused, 'cancel', 'timeout', 'missing', 'old CLI', 'refusal'])(
     'Windows Codex browser login handles %s',
     async (scenario) => {
@@ -524,25 +531,7 @@ describe('account_sign_in_result telemetry', () => {
       copyCompletion.success = false
       copyCompletion.error = scenario
       copyCompletion.silent = scenario === 'closed tab'
-      const exited = new Error('codex app-server exited before completing the session')
-      if (scenario === 'old CLI') {
-        copyCompletion.startError = exited
-      }
-      if (scenario === 'missing') {
-        copyCompletion.startError = Object.assign(new Error('ENOENT'), {
-          providerExecutableMissing: true
-        })
-      }
-      if (scenario === 'timeout') {
-        copyCompletion.startError = new CodexAppServerTimeoutError('deadline')
-      }
-      if (scenario === 'refusal') {
-        copyCompletion.startError = new CodexAppServerRequestError(
-          'account/login/start',
-          -1,
-          'ChatGPT login is disabled. Use API key login instead.'
-        )
-      }
+      copyCompletion.startError = startErrors[scenario]
       const result = runCodexLoginSession(home, {
         wslCommand: 'wsl.exe',
         proxyEnv: {},
@@ -550,9 +539,7 @@ describe('account_sign_in_result telemetry', () => {
           throw new Error('console')
         },
         killProcessTree() {},
-        setCancel(fn) {
-          cancel = fn
-        },
+        setCancel: (fn) => void (cancel = fn),
         onAuthUrl() {},
         openAuthUrl(url) {
           opened.push(url)
@@ -575,15 +562,13 @@ describe('account_sign_in_result telemetry', () => {
       } else if (scenario === 'cancel') {
         expect(failure).toMatchObject({ message: 'Codex sign-in was cancelled.' })
       } else if (scenario === 'timeout') {
-        expect(failure).toMatchObject({
-          signInOutcome: 'timeout',
-          data: { hostCopy: { code: 'codexSignInTimedOut' } }
-        })
+        expect(failure).toMatchObject({ signInOutcome: 'timeout' })
+        expect(failure).toMatchObject({ data: { hostCopy: { code: 'codexSignInTimedOut' } } })
       } else if (scenario === 'missing') {
         expect(failure).toMatchObject({ message: 'Codex CLI not found.' })
         expect(signInReason(failure)).toBe('cli_missing')
       } else if (scenario === 'refusal') {
-        expect(signInReason(failure)).toBe('config_blocked')
+        expect(signInReason(failure)).toBe('policy_blocked')
       } else {
         expect(failure).toMatchObject({ message: 'console' })
         expect(loginEnv?.CODEX_HOME).toBe(home)
