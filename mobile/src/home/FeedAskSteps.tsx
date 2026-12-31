@@ -74,8 +74,8 @@ export function FeedAskSteps({
     }
   })
   // A screen that led on, to a file or the changes, has its own Back and tools there.
-  const [, , screen] = useSegments() as string[]
-  const steps = opensBeside && active && asks.length > 0 && !LED_ON.has(screen ?? '')
+  const segments: string[] = useSegments()
+  const steps = opensBeside && active && asks.length > 0 && !LED_ON.has(segments[2] ?? '')
   useEffect(() => {
     setStepping(steps)
     return () => setStepping(false)
