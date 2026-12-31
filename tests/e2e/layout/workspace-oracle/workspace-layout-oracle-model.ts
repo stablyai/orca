@@ -1,11 +1,11 @@
 // Compare groups/order, all tab kinds, pane tree/bindings and custom titles; omit viewer-owned selection, focus, sizes and scroll.
 
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import type { TerminalPaneLayoutNode } from '../../../../src/shared/workspace-layout/terminal-tab-types'
-import '../../../../src/shared/workspace-layout/invariants/workspace-layout-rules'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
+import '#shared/workspace-layout/invariants/workspace-layout-rules'
 
-import type { WorkspaceLayoutViolation } from '../../../../src/shared/workspace-layout/invariants/workspace-layout-rule-types'
-import '../../../../src/shared/workspace-layout/invariants/workspace-layout-model-rules'
+import type { WorkspaceLayoutViolation } from '#shared/workspace-layout/invariants/workspace-layout-rule-types'
+import '#shared/workspace-layout/invariants/workspace-layout-model-rules'
 
 import type { LiveWorkspace } from './workspace-layout-oracle-feed'
 

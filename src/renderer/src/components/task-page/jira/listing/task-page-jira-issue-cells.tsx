@@ -5,8 +5,8 @@ import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { cn } from '@/lib/class-names'
-import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
-import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
+import type { JiraIssue } from '#shared/jira/jira-types'
+import { avatarInitialFor } from '#shared/text/avatar-initial'
 import {
   formatJiraEstimate,
   formatJiraStoryPoints,
@@ -16,7 +16,7 @@ import { getJiraPriorityTone } from './task-page-jira-status-tone'
 
 const MUTED_CELL = 'block truncate text-[12px] text-muted-foreground'
 
-export function noPriorityLabel(t: Translate = translate): string {
+function noPriorityLabel(t: Translate = translate): string {
   return t('auto.components.TaskPage.713179dfdc', 'No priority')
 }
 

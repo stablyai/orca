@@ -1,13 +1,13 @@
 import type {
   GitStageWorktreeScope,
   GitStageWorktreeScopeReceipt
-} from '../../../../shared/git/paths/git-stage-worktree-scope'
+} from '#shared/git/paths/git-stage-worktree-scope'
 import {
   normalizeRuntimeGitRelativePath,
   requireRuntimeGitProvider,
   type RuntimeGitCommandHost
 } from './runtime-git-command-target'
-import type { ConflictResolution } from '../../../../shared/source-control/listing/source-control-entry-actions'
+import type { ConflictResolution } from '#shared/source-control/listing/source-control-entry-actions'
 import {
   keepDiscardDirectoryMarker,
   type BulkDiscardReply

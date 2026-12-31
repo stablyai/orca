@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { catalogRuntimeId } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { catalogRuntimeId } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 import { worktreeCatalogRead } from './worktree-catalog-operations'
@@ -7,14 +7,14 @@ import { worktreeCatalogRead } from './worktree-catalog-operations'
 // Why: worktree.ps silently truncates at 200; use a high cap so large hosts don't drop workspaces.
 export const WORKTREE_PS_FULL_LIMIT = 10_000
 
-export type WorktreeCatalogAdmission<T> =
+type WorktreeCatalogAdmission<T> =
   | { kind: 'full'; snapshotId: string | null; worktrees: T[] }
   | { kind: 'unchanged'; snapshotId: string }
   // Entries are rows, or indexes into the catalog the caller holds under baseSnapshotId.
   | { kind: 'delta'; snapshotId: string; baseSnapshotId: string; rowsFromBase: (number | T)[] }
   | { kind: 'invalid' }
 
-export type PendingWorktreeCatalog = {
+type PendingWorktreeCatalog = {
   admission: WorktreeCatalogAdmission<Worktree>
   runtimeId?: string
   client: RpcClient
@@ -23,7 +23,7 @@ export type PendingWorktreeCatalog = {
 }
 
 // Keep fetch failure distinct from an empty host catalog (STA-3123).
-export type WorktreeCatalogFetchResult =
+type WorktreeCatalogFetchResult =
   | { kind: 'response'; pending: PendingWorktreeCatalog }
   | { kind: 'request_failed'; code: string }
 
@@ -81,7 +81,7 @@ export function admitWorktreeCatalogResponse(
   return { kind: 'invalid' }
 }
 
-export type WorktreeCatalogSnapshotParams = {
+type WorktreeCatalogSnapshotParams = {
   afterSnapshotId?: string | null
   acceptRowDelta: true
 }

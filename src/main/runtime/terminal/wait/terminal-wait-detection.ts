@@ -1,11 +1,11 @@
-import { isOpenCodeNativeTitle } from '../../../../shared/agent-status/title/providers/opencode-terminal-title'
+import { isOpenCodeNativeTitle } from '#shared/agent-status/title/providers/opencode-terminal-title'
 import { isQoderComposerReady } from './qoder-terminal-readiness'
-import { memoizeTitleClassification } from '../../../../shared/agent-status/title/terminal-title-classification-memo'
-import { detectAgentStatusFromTitle } from '../../../../shared/agent-status/title/agent-title-status'
-import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
-import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { TerminalCursorContext } from '../../../../shared/terminal/input/terminal-composer-draft'
+import { memoizeTitleClassification } from '#shared/agent-status/title/terminal-title-classification-memo'
+import { detectAgentStatusFromTitle } from '#shared/agent-status/title/agent-title-status'
+import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
+import type { RuntimeTerminalWaitBlockedReason } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { TerminalCursorContext } from '#shared/terminal/input/terminal-composer-draft'
 import {
   evaluateAgentStateRules,
   hasQuietReadyRules,

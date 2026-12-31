@@ -1,4 +1,4 @@
-import { composeWorktreeId, getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { composeWorktreeId, getRepoIdFromWorktreeId } from '#shared/worktree/id'
 
 /** The user removed these workspaces here: main must not keep their unsaved texts for a return. */
 export function forgetRemovedWorkspaceContent(

@@ -2,7 +2,7 @@
 import React from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { useHelpMenuController, type SetupMilestones } from '../sidebar/chrome/help-menu-controller'
-import type { OrcaProfileAuthStatus } from '../../../../shared/orca-profiles/orca-profiles'
+import type { OrcaProfileAuthStatus } from '#shared/orca-profiles/orca-profiles'
 import { AppRailAccountMenu } from './AppRailAccountMenu'
 import { AppRail } from './AppRail'
 import { useAppStore } from '@/store'

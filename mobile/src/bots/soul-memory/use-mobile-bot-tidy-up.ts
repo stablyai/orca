@@ -1,10 +1,11 @@
 // A bot's Tidy-up on its host, re-read with the route (botsChanged, reconnect, foreground) so a
 // run that ends, or one started on the desktop, shows without reopening Settings.
 import { useCallback, useEffect, useState } from 'react'
-import type { BotTidyUpView } from '../../../../src/shared/bots/soul-memory/bot-tidy-up'
+import type { BotTidyUpView } from '#shared/bots/soul-memory/bot-tidy-up'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { tidyUpGet, tidyUpNow, tidyUpUndo } from './bot-tidy-up-operations'
+import { failToast } from '../../components/feedback/fail-toast'
 
 /** The host's Tidy-up for this bot, with Tidy now and Undo. */
 export function useMobileBotTidyUp(
@@ -52,7 +53,8 @@ export function useMobileBotTidyUp(
       },
       (error) => {
         const code = error instanceof Error ? error.message : ''
-        showToast(
+        failToast(
+          showToast,
           code.includes('tidy_now_running')
             ? t('bots.tidyUp.nowRunning', 'Already tidying.')
             : code.includes('tidy_now_busy')
@@ -69,7 +71,8 @@ export function useMobileBotTidyUp(
           await tidyUpUndo.request(rpc, { botId, rowId }, { failWhenDisconnected: true })
         )
         if (!reply.undone) {
-          showToast(
+          failToast(
+            showToast,
             t(
               'bots.tidyUp.undoSuperseded',
               'Memory changed since this tidy-up, so it was left as it is.'
@@ -79,7 +82,8 @@ export function useMobileBotTidyUp(
         }
       },
       (error) =>
-        showToast(
+        failToast(
+          showToast,
           error instanceof Error && error.message.includes('tidy_up_stale')
             ? t('bots.tidyUp.undoStale', 'A newer tidy-up ran since. Review it before undoing.')
             : t('bots.tidyUp.undoFailed', 'Could not undo the tidy-up.'),

@@ -21,7 +21,7 @@ export function hostWorkerTurnStopDeps(
 }
 
 /** This process's stall timers; `deps` is read once, at the first arm. */
-export function usageLimitStallTimers(deps: () => WorkerTurnStopReportDeps): UsageLimitStallTimers {
+function usageLimitStallTimers(deps: () => WorkerTurnStopReportDeps): UsageLimitStallTimers {
   const startedAt = Date.now()
   let stalls: ChatWorkerUsageLimitStalls | undefined
   const get = () =>

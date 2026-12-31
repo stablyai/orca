@@ -6,7 +6,7 @@ import { botConnectorRowKey, openBotConnectorPage } from '@/lib/bots/settings/bo
 import { botWorkChoicesRowId } from '@/lib/bots/settings/bot-work-choices-row-id'
 import type { BotWorkTopic } from '#shared/bots/settings/bot-work-intro'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   type BotSettingsHost,
   type BotSettingsPage,

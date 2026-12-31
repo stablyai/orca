@@ -7,7 +7,7 @@ import { isFuseMountPoint } from './daemon-appimage-launch'
 import { appImageEphemeralRootOf } from '#shared/desktop-distribution/appimage/appimage-ephemeral-root'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
-export type DaemonHostImageVerdict = 'intact' | 'severed' | 'unknown' | 'not-ephemeral'
+type DaemonHostImageVerdict = 'intact' | 'severed' | 'unknown' | 'not-ephemeral'
 
 export type DaemonHostImageInspection = {
   verdict: DaemonHostImageVerdict
@@ -16,7 +16,7 @@ export type DaemonHostImageInspection = {
   bootId: string | null
 }
 
-export type DaemonHostImageProc = {
+type DaemonHostImageProc = {
   readlink(path: string): string
   readFile(path: string): string
   /** Tests entry existence; ENOENT and ENOTDIR mean absent, other errors propagate. */
