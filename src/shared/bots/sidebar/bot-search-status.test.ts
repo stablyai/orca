@@ -56,17 +56,21 @@ it.each<[Parameters<typeof botSearchStatuses>[0], BotSearchStatus[]]>([
 })
 
 it('takes a bot as failed only while its newest turn is the failed one', () => {
-  const turn = (updatedAt: number, outcome: 'failure' | 'success') => ({
+  const turn = (updatedAt: number, outcome: 'failure' | 'success', stateStartedAt = updatedAt) => ({
     state: 'done' as const,
     updatedAt,
+    stateStartedAt,
     mainAgent: { state: 'done' as const, outcome }
   })
   expect(botLatestTurnFailed(undefined, [])).toBe(false)
   expect(botLatestTurnFailed(turn(1, 'failure'), [])).toBe(true)
   expect(botLatestTurnFailed(turn(1, 'failure'), [turn(2, 'success')])).toBe(false)
   expect(botLatestTurnFailed(turn(1, 'success'), [turn(2, 'failure')])).toBe(true)
-  expect(botLatestTurnFailed(turn(1, 'failure'), [{ state: 'working', updatedAt: 0.5 }])).toBe(
+  expect(botLatestTurnFailed(turn(1, 'failure'), [{ state: 'working', stateStartedAt: 0.5 }])).toBe(
     false
   )
   expect(botLatestTurnFailed(undefined, [turn(2, 'failure')], 3)).toBe(false)
+  // A reconnect restamps `updatedAt` on a thread that failed before the Chat began.
+  expect(botLatestTurnFailed(undefined, [turn(4, 'failure', 2)], 3)).toBe(false)
+  expect(botLatestTurnFailed(turn(3, 'success'), [turn(4, 'failure', 2)])).toBe(false)
 })
