@@ -79,6 +79,8 @@ export type AutomationRunsStatusFilter = 'all' | 'successful' | 'failed' | 'acti
 export type AutomationRunsFilter = {
   status: AutomationRunsStatusFilter
   hostKeys: string[]
+  /** Labels of selected hosts, so a host whose last row disappeared can still be unselected. */
+  selectedHostLabels?: Record<string, string>
   query: string
 }
 
@@ -130,6 +132,25 @@ export function getAutomationRunsScope(row: AutomationListRow): AutomationRunsSc
   return row.automation.executionTargetType === 'ssh' || runHost?.kind === 'runtime'
     ? 'remote'
     : 'local'
+}
+
+/** Hosts with rows first (their label wins); then selected hosts that no longer have rows. */
+export function buildAutomationRunsHostOptions(
+  rows: readonly AutomationListRow[],
+  hostKeys: readonly string[],
+  selectedHostLabels: Readonly<Record<string, string>>,
+  fallbackLabel: (row: AutomationListRow) => string
+): { key: string; label: string }[] {
+  const options = new Map<string, string>()
+  for (const row of rows) {
+    options.set(getAutomationRunsHostKey(row), row.hostLabel || fallbackLabel(row))
+  }
+  for (const key of hostKeys) {
+    if (!options.has(key)) {
+      options.set(key, selectedHostLabels[key] ?? key)
+    }
+  }
+  return [...options].map(([key, label]) => ({ key, label }))
 }
 
 // Accents fold too, so `ejecucion` finds "Ejecución"; the text and the query fold the same way.

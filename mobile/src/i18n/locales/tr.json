@@ -3623,6 +3623,7 @@
       "workspaceKept": "“{{name}}” korundu"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "Kontroller: İptal edildi",
       "checksFailing": "Kontroller: Başarısız",
       "checksPassing": "Kontroller: Başarılı",
       "checksPending": "Kontroller: Beklemede",
@@ -4131,6 +4132,10 @@
       "reopenMr": "Merge request'i yeniden aç"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "Tek commit",
+      "rebaseDetailNoBase": "Her commit’i yeniden uygular",
+      "subtitleNoBase": "Hedef: pull request’in hedef branch’i",
+      "subtitleMrNoBase": "Hedef: merge request’in hedef branch’i",
       "squashDetail": "{{base}} üzerinde tek commit",
       "mergeDetail": "Her commit’i korur",
       "rebaseDetail": "Her commit’i {{base}} üzerine yeniden uygular",
@@ -5357,6 +5362,7 @@
       "selectAll": "Tümünü seç"
     },
     "terminalInput": {
+      "notSentAsking": "Gönderilmedi, ajanın bir sorusu var",
       "notSentReconnecting": "Gönderilmedi, yeniden bağlanılıyor"
     }
   },
@@ -10276,6 +10282,18 @@
         "notYet": "Teams’te {{name}} asistanına kimlerin soru sorabileceğini seçmek için önce kurulumu tamamlayın.",
         "noMatchDetail": "Yalnızca {{name}} ile ortak olduğunuz bir ekipteki kişiler eklenebilir. Diğer herkes size sormasını söyleyen özel bir not alır."
       }
+    },
+    "delete": {
+      "chats": "{{name}} ve tüm sohbetleri kalıcı olarak silinir.",
+      "chatsShared": "{{name}} ve herkesin onunla sohbetleri kalıcı olarak silinir.",
+      "trash": "Dosyaları Çöp Sepeti’ne taşınır.",
+      "recycleBin": "Dosyaları Geri Dönüşüm Kutusu’na taşınır.",
+      "noTrash": "Dosyaları o bilgisayarda kalır.",
+      "inUse": "İçinde bir proje veya çalışma alanı olduğu için klasörü kalır.",
+      "notItsOwn": "Başka bir şey kullanıyor olabileceği için klasörü kalır.",
+      "changed": "Bir şey değişti, bu yüzden {{name}} henüz silinmedi.",
+      "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
+      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar."
     }
   },
   "sidebar": {
