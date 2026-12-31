@@ -3,9 +3,6 @@ import type { BrowserExtensionMainWorldBridge } from '../api/browser-extension-m
 type ApiObject = Record<string, unknown>
 type ExtensionCallable = (...args: unknown[]) => unknown
 
-/** Main's first synthetic tab id (FIRST_DISCARDED_BROWSER_TAB_ID); a test pins the two together. */
-export const PRELOAD_FIRST_DISCARDED_TAB_ID = 1_000_000_000
-
 /**
  * Orca names documents itself in webNavigation and webRequest (Electron gives main no Chromium
  * document id), but Electron's native scripting and tabs.sendMessage resolve only Chromium's ids.
