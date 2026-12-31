@@ -73,7 +73,8 @@ export class PiRpcOptionObservations {
   ) {}
 
   seed(state: Parameters<typeof piRpcStateOptions>[0]): void {
-    this.observed = { models: [], modelsKnown: false, current: piRpcStateOptions(state) }
+    // Startup may have just selected a model. Keep its readback tied to that write.
+    this.prepare()({ models: [], modelsKnown: false, current: piRpcStateOptions(state) })
   }
 
   prepare(): (options: AgentSessionOptionsResult) => boolean {
