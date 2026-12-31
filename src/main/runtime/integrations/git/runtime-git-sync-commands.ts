@@ -1,9 +1,9 @@
-import type { GitCommitAction } from '../../../../shared/git/commands/git-commit-action'
+import type { GitCommitAction } from '#shared/git/commands/git-commit-action'
 import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
-} from '../../../../shared/git/remotes/git-fork-sync'
-import type { GitUpstreamDivergedProbeMode } from '../../../../shared/git/remotes/git-upstream-status'
+} from '#shared/git/remotes/git-fork-sync'
+import type { GitUpstreamDivergedProbeMode } from '#shared/git/remotes/git-upstream-status'
 import type {
   GitAbortOperationRequest,
   ContinueRebaseAction,
@@ -12,8 +12,8 @@ import type {
   GitUpstreamStatus,
   RebaseFromBaseResult,
   GitPullResult
-} from '../../../../shared/git/status/git-status-types'
-import type { GitPushTarget } from '../../../../shared/worktree/types'
+} from '#shared/git/status/git-status-types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import {
   assertRuntimeReadWslDistroRunning,
   readRuntimeGitUnlessWslStopped
@@ -23,7 +23,7 @@ import type {
   LocalBaseBranchSyncRequest,
   LocalBaseBranchSyncResult,
   LocalBaseBranchUndoResult
-} from '../../../../shared/worktree/base-refs/local-base-branch-sync'
+} from '#shared/worktree/base-refs/local-base-branch-sync'
 import type { StaleWorktreeBaseRetryResult } from '#shared/worktree/base-refs/stale-worktree-base'
 import type {
   LocalBaseBranchSyncScope,

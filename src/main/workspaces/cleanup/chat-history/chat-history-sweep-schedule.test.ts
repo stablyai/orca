@@ -3,7 +3,7 @@ import type { RuntimeStore } from '../../../runtime/construction/runtime-store-c
 import { ChatHistorySweepSchedule } from './chat-history-sweep-schedule'
 import { deleteChatHistoryOfDeletedWorkspaces } from './deleted-workspace-chat-history'
 import { listHostNativeChats } from './deleted-workspace-native-chats'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 
 vi.mock('./deleted-workspace-chat-history', () => ({
   deleteChatHistoryOfDeletedWorkspaces: vi.fn()

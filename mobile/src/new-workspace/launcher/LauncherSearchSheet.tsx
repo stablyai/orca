@@ -1,4 +1,4 @@
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { FlatList, Text, View } from 'react-native'
 import { X } from 'lucide-react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
@@ -9,6 +9,8 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { launcherStylesSheet } from './launcher-styles'
 import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 export type LauncherSheetRow = {
   kind: 'row'
@@ -65,6 +67,7 @@ function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(launcherStylesSheet)
   const [query, setQuery] = useState('')
+  const list = useRef<FlatList<LauncherSheetItem>>(null)
   const trimmed = query.trim()
   const items = children(trimmed)
   const first = items.find((item) => item.kind === 'row')
@@ -95,13 +98,14 @@ function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
       </View>
       <RisenSheetRows style={styles.results}>
         <FlatList
+          ref={list}
           data={items}
           keyExtractor={(item) => item.key}
           style={styles.results}
           contentContainerStyle={styles.resultsContent}
           initialNumToRender={16}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          {...dragDismissesKeyboard()}
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             <Text style={styles.empty}>
@@ -124,6 +128,7 @@ function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
             )
           }
         />
+        <SearchScroll query={query} list={list} />
       </RisenSheetRows>
     </View>
   )

@@ -1,8 +1,8 @@
 // Re-enter headers or an environment value for an unreadable server, saving via mcpServers.update.
 import { useState } from 'react'
 import { Plus } from 'lucide-react-native'
-import type { BotToolDetails, BotToolInput } from '../../../src/shared/bot-tools'
-import { createNonSecureContextUuid as createUuid } from '../../../src/shared/identifiers/non-secure-context-uuid'
+import type { BotToolDetails, BotToolInput } from '#shared/bot-tools'
+import { createNonSecureContextUuid as createUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { MobileBotToolValuePage } from '../bots/tools/MobileBotToolValuePage'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { ListRow } from '../components/list/ListGroup'

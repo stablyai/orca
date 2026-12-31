@@ -166,3 +166,105 @@ describe('tab create entry .local / .localhost folder file creation', () => {
     ).not.toContain('new-file')
   })
 })
+
+describe('tab create entry file locations', () => {
+  it('opens a listed file at its line instead of creating a file named after the location', async () => {
+    await ensureListedDomainParserLoaded()
+    const files = {
+      ...EMPTY_FILES,
+      files: [
+        'src/cart.ts',
+        'packages/web/src/app.ts',
+        'docs/plan:12.md',
+        'log/cart.ts:12',
+        'conf/localhost',
+        'conf/example.com',
+        'src/max.ts',
+        'src/Main.java',
+        'src/main.rs',
+        'src/cart.go'
+      ]
+    }
+    const optionsFor = (query: string) =>
+      getTabEntryOptions(query, files, 4, { allowAbsolutePaths: true }).map(
+        ({ classification }) => classification
+      )
+
+    expect(optionsFor('src/cart.ts:12:3')[0]).toMatchObject({
+      relativePath: 'src/cart.ts',
+      location: { line: 12, column: 3 }
+    })
+    expect(optionsFor('src/app.ts(4,1)')[0]).toMatchObject({
+      relativePath: 'packages/web/src/app.ts',
+      location: { line: 4, column: 1 }
+    })
+    expect(optionsFor('/repo/src/cart.ts:12')).toMatchObject([
+      { kind: 'absolute-file', filePath: '/repo/src/cart.ts', location: { line: 12 } }
+    ])
+    expect(optionsFor('src/missing.ts:12').map(({ kind }) => kind)).toEqual(['search'])
+    // `src/cart.ts` only resembles this name.
+    for (const query of ['src/car.ts:12', './src/car.ts:12', 'max(1,2)']) {
+      expect(optionsFor(query)[0]).toMatchObject({ kind: 'search' })
+    }
+    expect(optionsFor('./src/cart.ts:12')[0]).toMatchObject({
+      relativePath: 'src/cart.ts',
+      location: { line: 12 }
+    })
+    for (const [query, relativePath] of [
+      ['docs/plan:12.md', 'docs/plan:12.md'],
+      ['cart.ts:12', 'log/cart.ts:12']
+    ]) {
+      const [first] = optionsFor(query)
+      expect(first).toMatchObject({ kind: 'existing-file', relativePath })
+      expect(first).not.toHaveProperty('location')
+    }
+    // `.java`, `.rs` and `.go` names also read as web addresses.
+    for (const [query, relativePath, url] of [
+      ['Main.java:12', 'src/Main.java', 'https://main.java:12/'],
+      ['main.rs:12', 'src/main.rs', 'https://main.rs:12/'],
+      ['cart.go:12', 'src/cart.go', 'https://cart.go:12/']
+    ]) {
+      expect(optionsFor(query)).toMatchObject([
+        { kind: 'existing-file', relativePath, location: { line: 12 } },
+        { kind: 'host-url', url }
+      ])
+    }
+    expect(optionsFor('localhost:3000')).toMatchObject([
+      { kind: 'host-url', url: 'http://localhost:3000/' },
+      { relativePath: 'conf/localhost' }
+    ])
+    expect(optionsFor('example.com:8080')[0]).toEqual({
+      kind: 'host-url',
+      url: 'https://example.com:8080/'
+    })
+  })
+
+  it('opens an absolute path pasted with quotes as the same file', () => {
+    const optionsFor = (query: string) =>
+      getTabEntryOptions(query, EMPTY_FILES, 4, {
+        allowAbsolutePaths: true,
+        localPlatform: 'windows'
+      }).map(({ classification }) => classification)
+
+    expect(optionsFor('"C:\\repo\\src\\cart.ts"')).toEqual([
+      { kind: 'absolute-file', filePath: 'C:/repo/src/cart.ts' }
+    ])
+    expect(optionsFor('"C:\\repo\\my app\\cart.ts:12"')).toEqual([
+      {
+        kind: 'absolute-file',
+        filePath: 'C:/repo/my app/cart.ts',
+        location: { pathQuery: 'C:\\repo\\my app\\cart.ts', line: 12 }
+      }
+    ])
+    expect(optionsFor('"hello world"')[0]).toEqual({
+      kind: 'search',
+      engine: 'google',
+      query: '"hello world"'
+    })
+    expect(optionsFor('"/etc/passwd" vs "/etc/shadow"')).toContainEqual({
+      kind: 'search',
+      engine: 'google',
+      query: '"/etc/passwd" vs "/etc/shadow"'
+    })
+  })
+})

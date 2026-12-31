@@ -29,8 +29,11 @@ function toMessage(app: App, m: Message): Incoming {
 
 /** One place that turns an answer of the app into a result. */
 function result(answer: Answer): Result {
+  return answer.status === 'ok' ? { kind: 'done' } : failure(answer)
+}
+
+function failure(answer: Exclude<Answer, { status: 'ok' }>): Exclude<Result, { kind: 'done' }> {
   switch (answer.status) {
-    case 'ok': return { kind: 'done' }
     case 'too-fast': return { kind: 'later', afterMs: answer.waitMs }
     case 'too-long': return { kind: 'never', why: 'too-long' }
     case 'over': return { kind: 'never', why: 'expired' }
@@ -88,8 +91,9 @@ export default function activate(orca: OrcaWorkerApi) {
       const scan = await scanLogin(fields, { signal })
       scan.onCode((code) => show({ qr: code.content, until: code.until, text: 'Scan it' }))
       scan.onDigits(async () => {
-        const typed = await ask([{ key: 'digits', title: 'Digits shown on your phone' }])
-        return typed.digits ?? ''
+        const fields = [{ key: 'digits', title: 'Digits shown on your phone' }]
+        const { values } = await ask({ fields })
+        return values.digits ?? ''
       })
       const { login, user } = await scan.finished
       return { login, owner: person(user) }
@@ -115,29 +119,32 @@ export default function activate(orca: OrcaWorkerApi) {
         async send(post, signal) {
           const answer = await app.post(post, { signal })
           if (answer.status === 'moved') return { kind: 'moved', to: answer.newId }
-          return answer.status === 'ok'
-            ? { kind: 'done', id: answer.id, thread: answer.threadId, sentAt: answer.time }
-            : result(answer)
+          if (answer.status === 'ok') {
+            return { kind: 'done', id: answer.id, thread: answer.threadId, sentAt: answer.time }
+          }
+          return failure(answer)
         },
         edit: async (at, change, signal) => result(await app.change(at, change, { signal })),
         remove: async (at, signal) => result(await app.remove(at, { signal })),
         busy: async (at, on, signal) => result(await app.typing(at, on, { signal })),
         react: async (at, emoji, on, signal) => result(await app.react(at, emoji, on, { signal })),
         download: async (file, signal) => result(await app.save(file, { signal })),
-        async history(from, limit, signal) {
+        async history({ limit, ...from }, signal) {
           const read = await app.read(from, limit, { signal })
           return { kind: 'done', messages: read.map((m) => toMessage(app, m)) }
         },
-        async find(text, signal) {
+        async find({ text }, signal) {
           const { users, rooms } = await app.search(text, { signal })
-          const chats = rooms.map((r) => ({ id: r.id, kind: r.type, name: r.name }))
+          const chats = rooms
+            .filter((r) => r.type === 'group')
+            .map((r) => ({ id: r.id, kind: 'group' as const, name: r.name }))
           return { kind: 'done', people: users.map(person), chats }
         },
-        async canSee(who, where, signal) {
-          return { kind: 'done', sees: await app.isMember(who, where, { signal }) }
+        async isMember({ person, chat }, signal) {
+          return { kind: 'done', member: await app.isMember(person, chat, { signal }) }
         },
-        async openDirect(who, signal) {
-          return { kind: 'done', chat: await app.direct(who, { signal }) }
+        async openDirect({ person }, signal) {
+          return { kind: 'done', chat: await app.direct(person, { signal }) }
         },
         close: () => app.close()
       }

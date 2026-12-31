@@ -1,5 +1,5 @@
-export const MAX_PAGE_INITIATED_TABS_PER_WINDOW = 4
-export const PAGE_INITIATED_TAB_WINDOW_MS = 2_000
+const MAX_PAGE_INITIATED_TABS_PER_WINDOW = 4
+const PAGE_INITIATED_TAB_WINDOW_MS = 2_000
 
 export type PageInitiatedTabBudget = {
   /** Call only when opening a tab; successful calls consume the budget. */

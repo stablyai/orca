@@ -1,5 +1,5 @@
 import type { GitHubPRMergeMethod } from '../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitHubDescriptionEdit } from '../../../../../src/shared/work-items/issue-mutation-types'
+import type { GitHubDescriptionEdit } from '#shared/work-items/issue-mutation-types'
 import {
   githubPrAutoMergeSet,
   githubPrBodySet,

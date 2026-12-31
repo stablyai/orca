@@ -1,8 +1,8 @@
 /** A chat worker's permission prompt is its own journal item: Orca reads it there and answers it
  *  through the chat's ordinary prompt response, so the worker's chat and Orca share one record. */
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { structuredAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import type { AgentJournalApprovalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { structuredAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import type { AgentJournalApprovalItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { mintAgentSessionOperationId } from '../../mailbox/structured-pointer/structured-pointer-operation-id'
 import {
   chatApprovalRedactedAcrossLines,
@@ -15,11 +15,11 @@ import {
   ORCHESTRATION_PERSON_APPROVAL_CALLER_PREFIX,
   type WorkerApprovalAnswerDecision,
   type WorkerApprovalOutcome
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+} from '#shared/orchestration/approvals/worker-approval-payload'
 
 export { ORCHESTRATION_APPROVAL_CALLER_PREFIX }
 
-export type ChatWorkerPrompt = { revision: number; body: AgentJournalApprovalItem }
+type ChatWorkerPrompt = { revision: number; body: AgentJournalApprovalItem }
 export type ChatWorkerPromptReader = (
   sessionId: string,
   itemId: string
@@ -85,7 +85,7 @@ function recordedOutcome(
   return { by, ...decided, reason: null, reasonDelivered: false }
 }
 
-export type ChatWorkerApprovalAnswer =
+type ChatWorkerApprovalAnswer =
   | { ok: true; prompt: ChatWorkerPrompt; optionLabel: string }
   | {
       ok: false
@@ -98,7 +98,7 @@ export type ChatWorkerApprovalAnswer =
     }
 
 /** Why an agent's allow was refused: the worker's own agent says only a person may approve it. */
-export function personOnlyMessage(approvalId: string): string {
+function personOnlyMessage(approvalId: string): string {
   return `The worker's agent lets only a person approve ${approvalId}, so it stays with the user. You can deny it with a reason, or leave it.`
 }
 

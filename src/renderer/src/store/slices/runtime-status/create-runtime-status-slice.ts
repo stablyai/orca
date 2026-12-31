@@ -1,14 +1,14 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { notifyPairedServerChanged } from '@/lib/remote-pairing/paired-server-change'
 import { NO_PAIRED_DEVICE_IDS } from './paired-device-id-slot'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { knownRuntimeHostIds } from '@/runtime/hosts/known-runtime-host-ids'
 import { createRuntimeEnvironmentStatusRetention } from './runtime-environment-status-retention'
 import type { AppStoreGet } from '../../types'
 import type { RuntimeStatusSlice, RuntimeStatusStoreSetState } from './runtime-status-types'
 import { stageHostStatuses } from './host-status-transaction-draft'
 
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { runtimeEnvironmentStatusesEqual } from './runtime-environment-status-equality'
 import {
   clearRecentRuntimeCompatibilityFailure,
@@ -21,7 +21,7 @@ import {
   dismissRuntimeDisconnectedToast,
   showRuntimeDisconnectedToast
 } from './runtime-environment-disconnect-toast'
-import { reconcileCatalogRows } from '../../../../../shared/collections/catalog-row-reconcile'
+import { reconcileCatalogRows } from '#shared/collections/catalog-row-reconcile'
 import {
   createRuntimeStatusHydration,
   createUnprobedRuntimeStatusProbe,
@@ -44,10 +44,29 @@ import {
   classifyPeerReplacements,
   replacedRuntimeEnvironmentIds
 } from './runtime-environment-peer-replacement'
-import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
-import { isRelayedThroughAny } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
+import { isRelayedThroughAny } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { relayedHostsOfRetiredMachines } from './relayed-hosts-of-retired-machines'
 import { pruneRemovedHostFilters } from './retired-visible-workspace-hosts'
+
+// Sequence numbers belong to one backend. A catalog read may still be holding its last push.
+let backendGeneration = 0
+
+export function disconnectBackendRuntimeHosts(set: RuntimeStatusStoreSetState): void {
+  backendGeneration++
+  const checkedAt = Date.now()
+  set((state) => {
+    const replacements = Array.from(state.runtimeStatusByEnvironmentId, ([id, entry]) => {
+      const connectionGeneration =
+        runtimeStatusConnectionGeneration.advanceRuntimeEnvironmentConnectionGeneration(id)
+      return [
+        id,
+        { status: null, checkedAt, connectionGeneration, hostContactEpoch: entry.hostContactEpoch }
+      ] as const
+    })
+    return replacements.length ? stageHostStatuses(state, replacements, {}) : state
+  })
+}
 
 function haveSameIds(a: readonly { id: string }[], b: readonly { id: string }[]): boolean {
   return a.length === b.length && a.every((entry, index) => entry.id === b[index]?.id)
@@ -218,7 +237,12 @@ export const createRuntimeStatusSlice: (
       })
     if (snapshotOutrunsCatalog(snapshot, get())) {
       // Applied once after the re-read; a catalog that is still behind drops it as before.
-      void refreshRuntimeEnvironmentCatalog().then(apply)
+      const generation = backendGeneration
+      void refreshRuntimeEnvironmentCatalog().then(() => {
+        if (generation === backendGeneration) {
+          apply()
+        }
+      })
       return
     }
     apply()

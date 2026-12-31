@@ -1,6 +1,6 @@
 import type { Page } from '@stablyai/playwright-test'
 import type { PtyTransport } from '../../../../src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types'
-import { parseRemoteRuntimePtyId } from '../../../../src/shared/remote-runtime/remote-runtime-pty-id'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { resolveActiveTabId } from '../layout/terminal-pane-identity'
 
 export type ActivePaneConnection = {
