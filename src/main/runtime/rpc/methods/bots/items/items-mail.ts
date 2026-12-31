@@ -2,9 +2,19 @@
 // send one orchestration mail to that chat (or Home Chat when it takes no mail) and show a passive chat
 // note; the owner's answer mails the chat that asked instead, while it takes mail; same-bot sibling-chat
 // changes only show the passive chat note without waking the bot.
-import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
+import { botItemStaleDays } from '#shared/bots/bot-item-groups'
+import type { BotItemMailResult } from '../../../../../bots/items/bot-item-owed-mail'
+import {
+  botWorkChoiceTexts,
+  type BotWorkChoiceTexts
+} from '#shared/bots/settings/bot-work-choice-texts'
 import type { Bot } from '#shared/bot-types'
-import { botItemEventId, type BotItemActor } from '#shared/bots/items/bot-items'
+import {
+  BOT_ITEM_DAY_MS,
+  botItemEventId,
+  isBotItemSnoozed,
+  type BotItemActor
+} from '#shared/bots/items/bot-items'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '#shared/bots/items/bot-item-note-runs'
 import { nativeChatBotNoteAskedItems } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -27,13 +37,14 @@ import {
 } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { agentSessionAttachmentReferences } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { BotItemNoteBy } from '#shared/bots/items/bot-item-note'
-import { normalizeBotItemOwner } from '#shared/bots/items/bot-item-owner'
+import { normalizeBotItemOwner, parseBotItemMailUids } from '#shared/bots/items/bot-item-owner'
 import { appendBotItemNote, botItemNote } from '../../../../../bots/items/bot-item-chat-notes'
 import {
   botItemChangeMail,
   botItemMailImages,
   botItemMailWithoutExpiredImages
 } from '../../../../../bots/items/bot-items-mail-text'
+import { isQuestionCheckBack } from '../../../../../bots/items/bot-item-waiting-check-back'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
 import type { BotItemMail } from '../../../../../bots/items/bot-items-schema'
 import {
@@ -107,7 +118,8 @@ async function recipientTakingOver(
   const takesOver =
     recipient.sessionId !== owed.chatId ||
     owed.changes.some(({ event }) => event.kind === 'reassigned')
-  if (!items || !takesOver) {
+  // A question review carries no files and must not transfer earlier uploads.
+  if (!items || !takesOver || owed.changes.some(({ event }) => isQuestionCheckBack(event))) {
     return { ...recipient, takenOver: [] }
   }
   const uids = owed.changes.map(({ item }) => item.uid)
@@ -219,17 +231,112 @@ function leadActor(botId: string, changes: BotItemMail['changes']): BotItemActor
   )
 }
 
+// A fresh outbox page shares one set of possible receipts across all chats in the same write.
+const reviewReceipts = new WeakMap<number[], Set<string>>()
+
+function recordReviewReceipt(mail: BotItemMail): void {
+  const receipt = mail.reviewIds && reviewReceipts.get(mail.reviewIds)
+  if (receipt) {
+    for (const { item } of mail.changes) {
+      receipt.add(item.uid)
+    }
+  }
+}
+
+function pendingItemMail(runtime: OrcaRuntimeService, batch: BotItemMail): BotItemMail | null {
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const ids = batch.reviewIds
+  if (!ids) {
+    return db.inbox.getMessageById(botItemMailId(batch.id)) ? null : batch
+  }
+  let delivered = reviewReceipts.get(ids)
+  if (!delivered) {
+    delivered = new Set<string>()
+    for (const id of ids) {
+      const sent = db.inbox.getMessageById(botItemMailId(id))
+      if (sent) {
+        for (const uid of parseBotItemMailUids(sent.payload)) {
+          delivered.add(uid)
+        }
+      }
+    }
+    reviewReceipts.set(ids, delivered)
+  }
+  const changes = batch.changes.filter(({ item }) => !delivered.has(item.uid))
+  return changes.length ? { ...batch, id: changes[0].event.id, changes } : null
+}
+
+async function reviewMail(
+  runtime: OrcaRuntimeService,
+  owed: BotItemMail,
+  sessionId: string,
+  texts: BotWorkChoiceTexts
+) {
+  const reviews = owed.changes.flatMap(({ event, item }) =>
+    isQuestionCheckBack(event) ? [item] : []
+  )
+  const views = await runtime.parts.bots.botItems.views(reviews, true)
+  const questions = new Map(views.map((item) => [item.uid, item]))
+  // Read authoritative rows after routing and the asynchronous link joins.
+  const rows = await runtime.parts.bots.botItems
+    .openedStore()
+    ?.viewRows([...questions.keys()], false, undefined, false)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === owed.ownerBotId)
+  if (!rows || !bot || !botMailSessionStillCurrent(runtime, bot.id, owed.chatId, sessionId)) {
+    return null
+  }
+  const current = new Map(rows.items.map((item) => [item.uid, item]))
+  const staleDays = botItemStaleDays(bot.itemsStale)
+  const now = Date.now()
+  const deferred = new Set<number>()
+  const changes = owed.changes.filter(({ event, item }) => {
+    if (!isQuestionCheckBack(event)) {
+      return true
+    }
+    const row = current.get(item.uid)
+    if (
+      row?.questionEvent !== event.data.question ||
+      row.status !== 'needs_you' ||
+      row.assigneeKind
+    ) {
+      return false
+    }
+    if (
+      row.ownerBotId !== bot.id ||
+      row.chatId !== owed.chatId ||
+      bot.paused ||
+      staleDays === null ||
+      now - event.data.askedAt < staleDays * BOT_ITEM_DAY_MS ||
+      isBotItemSnoozed(row, now)
+    ) {
+      deferred.add(event.id)
+      return false
+    }
+    return true
+  })
+  const filtered = { ...owed, changes }
+  const isFor = changes.length ? mailIsFor(filtered) : undefined
+  const worksFor = isFor && askerNamed(runtime, bot.id, isFor)
+  return {
+    owed: filtered,
+    isFor,
+    mail: botItemChangeMail(changes, texts, worksFor, questions),
+    result: { deferred }
+  }
+}
+
 /** Handles one owed item write: mails and wakes the chat unless every change is this bot's own sibling-chat echo, and appends the passive chat note. */
 export async function sendBotItemMail(
   runtime: OrcaRuntimeService,
   owed: BotItemMail
-): Promise<boolean> {
+): Promise<BotItemMailResult> {
   // Settling an answered question must not tell a waiting worker its coordinator stopped before the answer's mail lands.
   const releases = answeredChatQuestions(owed.changes).map(({ sessionId }) =>
     runtime.parts.bots.holdQuestionSession(sessionId)
   )
   try {
-    return await mailBotItemChanges(runtime, owed)
+    const pending = pendingItemMail(runtime, owed)
+    return pending ? await mailBotItemChanges(runtime, pending) : true
   } finally {
     releases.forEach((release) => release())
   }
@@ -238,21 +345,21 @@ export async function sendBotItemMail(
 async function mailBotItemChanges(
   runtime: OrcaRuntimeService,
   owed: BotItemMail
-): Promise<boolean> {
+): Promise<BotItemMailResult> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
-  const id = botItemMailId(owed.id)
-  if (db.inbox.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
+  if (notedSelfEchoes.get(db)?.has(owed.id)) {
     return true
   }
+  const review = owed.reviewIds !== undefined
   const bot = runtime.parts.bots.records.list().find((entry) => entry.id === owed.ownerBotId)
   const texts = botWorkChoiceTexts(runtime.parts.bots.records.workChoices(bot ?? null))
-  const isFor = mailIsFor(owed)
-  const worksFor = bot && isFor && askerNamed(runtime, bot.id, isFor)
-  const mail = botItemChangeMail(owed.changes, texts, worksFor)
-  // Changes with nothing to say, or a bot that's gone, owe nothing.
-  if (!mail || !bot) {
+  const ordinaryFor = review ? undefined : mailIsFor(owed)
+  const worksFor = bot && ordinaryFor && askerNamed(runtime, bot.id, ordinaryFor)
+  const ordinary = review ? null : botItemChangeMail(owed.changes, texts, worksFor)
+  if (!bot || (!review && !ordinary)) {
     return true
   }
+  let result: BotItemMailResult = true
   const selfEcho = isSameBotSelfEcho(bot.id, owed.changes)
   // Before the recipient is chosen: a retried send settles again (skips only move forward), and no
   // await falls between the recipient check and the insert.
@@ -311,6 +418,19 @@ async function mailBotItemChanges(
         }
       }
     }
+    const ready = review
+      ? await reviewMail(runtime, owed, sessionId, texts)
+      : { owed, isFor: ordinaryFor, mail: ordinary, result: true as const }
+    if (!ready) {
+      return false
+    }
+    const { mail, isFor } = ready
+    if (!mail) {
+      return ready.result
+    }
+    owed = ready.owed
+    result = ready.result
+    const id = botItemMailId(owed.changes[0].event.id)
     const deliveredChanges = expired.size
       ? botItemMailWithoutExpiredImages(owed.changes, expired)
       : owed.changes
@@ -353,6 +473,7 @@ async function mailBotItemChanges(
       payload,
       orcaAuthored: 'item-mail'
     })
+    recordReviewReceipt(owed)
     noteQuestionEdge({ kind: 'mail', ids: [id] })
     runtime.parts.mail.notifyMessageArrived(to, 'status')
   }
@@ -382,5 +503,5 @@ async function mailBotItemChanges(
     }
     seen.add(owed.id)
   }
-  return true
+  return result
 }

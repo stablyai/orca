@@ -2,7 +2,7 @@ import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionConversationView } from '../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { codexProviderHandle } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -13,6 +13,7 @@ import {
 } from '../../../../../../shared/bots/turns/bot-memory-source'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { BOT_ITEM_WAITING_CHECK_BACK_MS } from '../../../../../bots/items/bot-item-waiting-check-back'
+import { sendOwedBotItemMailOnce } from '../../../../../bots/items/bot-item-owed-mail'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { createTrackedJournalOpener } from '../../../../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { structuredAgentStartJournal } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-start-journal'
@@ -45,6 +46,7 @@ const OWNER_ACTOR = { kind: 'owner' } as const
 let cleanup: (() => Promise<void>) | null = null
 
 afterEach(async () => {
+  vi.useRealTimers()
   const fn = cleanup
   cleanup = null
   setStructuredAgentSessionHost(null)
@@ -248,7 +250,7 @@ async function createRig() {
             shareRoles: { accessOf: () => 'member' }
           }
         },
-        orchestration: { getOrchestrationDb: () => mail },
+        orchestration: { getOrchestrationDb: () => mail, getExistingOrchestrationDb: () => mail },
         chatHost: { ensureStructuredAgentSessionHost: async () => {} },
         mail: {
           notifyMessageArrived: (to: string, type: string) => void wakes.push({ to, type })
@@ -367,6 +369,130 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     rig.items.waitingCheckBacks(4_000 + BOT_ITEM_WAITING_CHECK_BACK_MS, [BOT_ID], [])
     expect((await deliverLatest()).label).toBe('another agent')
   })
+
+  async function queueReviews(titles: string[]) {
+    const rig = await createRig()
+    for (const [index, title] of titles.entries()) {
+      const { uid } = rig.items.add(
+        {
+          ownerBotId: BOT_ID,
+          chatId: HOME,
+          source: { kind: 'home', title: null },
+          title,
+          status: 'working',
+          links: []
+        },
+        HOME_ACTOR
+      )
+      rig.items.set(
+        uid,
+        { status: 'needs_you', comment: 'Proceed?' },
+        HOME_ACTOR,
+        100 + index * 86400000
+      )
+    }
+    rig.items.waitingCheckBacks(432000100, [BOT_ID], [], { [BOT_ID]: 3 })
+    return rig
+  }
+
+  it('keeps the original review receipt when a transfer splits a batch before acknowledgement', async () => {
+    const rig = await queueReviews(['Release', 'Review'])
+    const batch = rig.items.owedMail(0).mails[0]
+    await sendBotItemMail(rig.runtime, batch)
+    await rig.restart()
+    rig.items.reassign(
+      batch.changes[0].item.uid,
+      { kind: 'bot', botId: BOT_ID, name: 'Repair Bot', chatId: SIBLING },
+      OWNER_ACTOR
+    )
+    for (const mail of rig.items.owedMail(0).mails) {
+      await sendBotItemMail(rig.runtime, mail)
+    }
+    expect(deliveredItems(rig).map((numbers) => numbers.toSorted())).toEqual([[1, 2]])
+    const reviewIds = new Set(batch.changes.map(({ event }) => `e${event.id}`))
+    const siblingReviews = rig.mail.inbox
+      .getAllMessages(`orca_session_id:${SIBLING}`)
+      .flatMap((row) =>
+        JSON.parse(row.payload!).botItems.filter((item: { eventId: string }) =>
+          reviewIds.has(item.eventId)
+        )
+      )
+    expect(siblingReviews).toEqual([])
+  })
+
+  it('finds the receipt even when deleting the new owner cleared the lead review before replay', async () => {
+    const rig = await queueReviews(['Release', 'Review'])
+    const batch = rig.items.owedMail(0).mails[0]
+    await sendBotItemMail(rig.runtime, batch)
+    rig.items.reassign(
+      batch.changes[0].item.uid,
+      { kind: 'bot', botId: OTHER_BOT_ID, name: 'Review Bot', chatId: OTHER_BOT_CHAT },
+      OWNER_ACTOR
+    )
+    rig.items.forgetBot(OTHER_BOT_ID)
+    await rig.restart()
+    for (const mail of rig.items.owedMail(0).mails) {
+      await sendBotItemMail(rig.runtime, mail)
+    }
+    expect(deliveredItems(rig).map((numbers) => numbers.toSorted())).toEqual([[1, 2]])
+  })
+
+  it('recovers the younger question when a longer review window split the batch before a crash', async () => {
+    const rig = await queueReviews(['Release', 'Review'])
+    vi.useFakeTimers({ toFake: ['Date'], now: 432000101 })
+    await sendBotItemMail(rig.runtime, rig.items.owedMail(0).mails[0])
+    await rig.restart()
+    vi.setSystemTime(518400101)
+    await sendBotItemMail(rig.runtime, rig.items.owedMail(0).mails[0])
+    expect(deliveredItems(rig)).toEqual([[2], [1]])
+  })
+
+  it('delivers the missing review after a crash between inbox insert and outbox acknowledgement', async () => {
+    const rig = await queueReviews(['Answered', 'Release', 'Review'])
+    const original = rig.items.owedMail(0).mails[0]
+    const [answered, active, later] = original.changes.toSorted(
+      (a, b) => a.item.number - b.item.number
+    )
+    rig.items.set(
+      answered.item.uid,
+      { status: 'working', comment: 'Already decided.' },
+      HOME_ACTOR,
+      432000101
+    )
+    vi.useFakeTimers({ toFake: ['Date'], now: 691200101 })
+    const until = 800000000
+    const snooze = (item: typeof later.item, end: number | null) =>
+      rig.items.ownerSnooze(
+        { items: [{ uid: item.uid, othersLastEventId: item.lastEventId }], until: end },
+        OWNER_ACTOR
+      )
+    snooze(later.item, until)
+    await sendBotItemMail(rig.runtime, original)
+    await rig.restart()
+    snooze(later.item, null)
+    snooze(active.item, until)
+    const retry = rig.items.owedMail(0).mails[0]
+    await sendBotItemMail(rig.runtime, retry)
+    await rig.restart()
+    snooze(active.item, null)
+    await sendOwedBotItemMailOnce(
+      rig.runtime.parts.bots.botItems.openedStore()!,
+      (mail) => sendBotItemMail(rig.runtime, mail),
+      (error) => {
+        throw error
+      }
+    )
+    expect(rig.items.owedMail(0).mails).toEqual([])
+    expect(deliveredItems(rig)).toEqual([[3], [2]])
+  })
+
+  function deliveredItems(rig: Awaited<ReturnType<typeof createRig>>) {
+    return rig.mail.inbox
+      .getAllMessages(`orca_session_id:${HOME}`)
+      .map((row) =>
+        JSON.parse(row.payload!).botItems.map((item: { number: number }) => item.number)
+      )
+  }
 
   it('stays idempotent across retries and host restarts without duplicating passive ask notes', async () => {
     const rig = await createRig()
