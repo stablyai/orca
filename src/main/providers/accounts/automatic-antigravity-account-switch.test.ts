@@ -109,7 +109,8 @@ async function runModelRefusalFallback(
       if (
         scenario === 'reset-during-prepare' &&
         !prepareFired &&
-        h.vault().selectedAccountId === 'b'
+        h.vault().selectedAccountId === 'b' &&
+        vaultReads > 0
       ) {
         prepareFired = true
         now = cutReset + 100

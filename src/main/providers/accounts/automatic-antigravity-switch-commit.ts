@@ -273,15 +273,14 @@ export function commitAgySwitchSelection(args: {
         releaseWrite?.()
       }
       const keep = settled && (committed || (Boolean(releaseWrite) && !definiteUnpublished))
+      const flush = () =>
+        boundedSwitchAwait(deps.flushState(), deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS, deps.now)
       if (keep) {
         saveWalk()
+        await flush().catch(() => {})
       }
       await quotaCuts.restoreAgySwitchOnFailure(
-        {
-          ...deps,
-          flushState: () =>
-            boundedSwitchAwait(deps.flushState(), deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS, deps.now)
-        },
+        { ...deps, flushState: flush },
         beforeState,
         recorded,
         settled && !keep

@@ -285,9 +285,12 @@ export function settleAgyTimedOutSelect(
       const { beforeState, recorded, releaseWrite, saveWalk } = getState()
       releaseWrite?.()
       const shouldRestore = !ok && (!releaseWrite || (err !== undefined && isPrePublish(err)))
-      await (shouldRestore
-        ? restoreAgySwitchOnFailure(deps, beforeState, recorded, true)
-        : saveWalk?.())
+      if (shouldRestore) {
+        await restoreAgySwitchOnFailure(deps, beforeState, recorded, true)
+      } else if (saveWalk) {
+        saveWalk()
+        await deps.flushState()
+      }
     })
     .catch(() => {})
 }
