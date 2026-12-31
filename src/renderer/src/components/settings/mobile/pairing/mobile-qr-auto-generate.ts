@@ -118,7 +118,7 @@ function clearPendingAutoGenerate(): void {
   stopNavigationWatcher()
 }
 
-export function requestMobileQrAutoGenerate(targetKey: string): void {
+function requestMobileQrAutoGenerate(targetKey: string): void {
   pendingAutoGenerate = { id: ++nextAutoGenerateId, targetKey }
   stopNavigationWatcher()
   // Clear unconsumed requests if Settings closes or navigates away even if the target pane never mounted.

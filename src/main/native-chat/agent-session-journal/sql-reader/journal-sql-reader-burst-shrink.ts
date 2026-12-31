@@ -1,9 +1,9 @@
 import type { ReaderSlot } from './journal-sql-reader-slot'
 
 // Let the first periodic maintenance pass reuse one reader, then release the utility host.
-export const MIN_WARM_JOURNAL_SQL_READERS = 1
-export const IDLE_BURST_READER_TTL_MS = 15_000
-export const IDLE_WARM_READER_TTL_MS = 75_000
+const MIN_WARM_JOURNAL_SQL_READERS = 1
+const IDLE_BURST_READER_TTL_MS = 15_000
+const IDLE_WARM_READER_TTL_MS = 75_000
 
 /** A busy second reader must not keep the third and fourth readers alive. */
 export class JournalSqlReaderIdleShrink {

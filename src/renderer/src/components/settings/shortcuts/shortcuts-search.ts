@@ -1,5 +1,5 @@
-import { isFloatingWorkspaceKeybindingActionId } from '../../../../../shared/settings/floating-workspace-cohort'
-import { KEYBINDING_DEFINITIONS } from '../../../../../shared/keybindings/definitions'
+import { isFloatingWorkspaceKeybindingActionId } from '#shared/settings/floating-workspace-cohort'
+import { KEYBINDING_DEFINITIONS } from '#shared/keybindings/definitions'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../search/settings-search-keywords'

@@ -45,7 +45,7 @@ export type AgentChildWorkView = {
   invocation: AgentChildWorkInvocationFence
 }
 
-export type AgentChildWorkViewAlias = Pick<
+type AgentChildWorkViewAlias = Pick<
   AgentChildWorkAliasInput,
   'childWorkId' | 'aliasKind' | 'alias' | 'fence'
 >

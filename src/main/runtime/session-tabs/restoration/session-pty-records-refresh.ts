@@ -11,7 +11,7 @@ import {
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
-export type SessionPtyRecordsRefreshHost = {
+type SessionPtyRecordsRefreshHost = {
   getController(): RuntimePtyController | null
   /** The last workspace listing, stale or not. */
   peekWorkspaces(): ReturnType<RuntimeResolvedWorktreeCache['peek']>

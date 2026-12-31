@@ -16,7 +16,7 @@ import type { SessionTabLists } from '../publication/session-tab-lists-contract'
 
 type OwnList = { person: TeammateTabListKey; worktreeId: string }
 
-export type ClientTabListReadsHost = {
+type ClientTabListReadsHost = {
   getBots(): readonly Bot[]
   explicitWorktreeId(selector: string): string | null
   resolveWorkspace(selector: string): Promise<{ id: string }>

@@ -9,14 +9,13 @@ const HOME_LAUNCHED_AT = Date.now()
 // enough for a computer dialing alongside it to answer, short of a Relay dial that is timing out.
 export const HOME_ACTIVE_DIAL_GRACE_MS = 1_500
 
-/** This computer has listed its agents this launch. */
-function listed(info: HostWorktreeInfo | undefined): boolean {
-  return info?.agents !== undefined || (info?.countsProvenAt ?? 0) >= HOME_LAUNCHED_AT
-}
-
 /** This computer's first read has answered this launch: listed, refused, or counted. */
 function landed(info: HostWorktreeInfo | undefined): boolean {
-  return info?.catalogUnavailable === true || listed(info)
+  return (
+    info?.catalogUnavailable === true ||
+    info?.agents !== undefined ||
+    (info?.countsProvenAt ?? 0) >= HOME_LAUNCHED_AT
+  )
 }
 
 /**
@@ -40,8 +39,6 @@ export function useHomeActiveAgents(
 ): {
   activeAgents: ReturnType<typeof selectActiveAgents>
   activePending: boolean
-  /** A computer still in reach has listed its agents, so having none waiting is known, not assumed. */
-  activeKnown: boolean
 } {
   const { hostStates, hosts, worktreeInfo } = agentList
   const activeAgents = useMemo(
@@ -91,8 +88,5 @@ export function useHomeActiveAgents(
   if (hostCatalogLoaded && !holding && !settled) {
     setSettled(true)
   }
-  const activeKnown = hosts.some(
-    (host) => !unreachableHosts.has(host.id) && listed(worktreeInfo[host.id])
-  )
-  return { activeAgents, activePending: holding && !settled, activeKnown }
+  return { activeAgents, activePending: holding && !settled }
 }

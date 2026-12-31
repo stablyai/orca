@@ -1,4 +1,4 @@
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // #15036: retry transient contention, but missing wal-index is structural; opaque driver text must not conflate them.
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from 'react'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import { useSettledMobileNativeChatInputLock } from '../field/use-mobile-native-chat-input-lease'
@@ -66,8 +66,10 @@ export function useMobileNativeChatOfflineQueue(args: {
 }): MobileNativeChatOfflineQueue {
   const { scope, inputLockReason, held, send, readTargetSelection } = args
   const lockReason = useSettledMobileNativeChatInputLock(inputLockReason)
-  // A gone agent holds sends as a dropped connection does: queued here, sent once it is back.
-  const holding = inputLockReason === 'disconnected' || inputLockReason === 'agent-exited'
+  // A gone agent holds sends as a dropped connection does. Settling counts too: a chat just back takes a send as the drain does.
+  const holding = [inputLockReason, lockReason].some(
+    (reason) => reason === 'disconnected' || reason === 'agent-exited'
+  )
   // Wait out the settle too, so a connection that blinks back doesn't send into a stale chat.
   const ready = inputLockReason === null && lockReason === null && !held
   const sends = useMobileNativeChatOfflineSends(scope)
@@ -184,6 +186,7 @@ export function useMobileNativeChatOfflineQueue(args: {
           readMobileNativeChatBoxQuestion(scope)
         )
       }
+      intent?.onQueued?.()
       // A queued message is a sent one to the user, so the terminal's History offers it too.
       recordTerminalInputHistory(text, 'chat')
       return true

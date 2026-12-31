@@ -3,19 +3,18 @@
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalPlainStatusItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../shared/agent-session/journal/agent-session-turn-notice'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
 import {
   automaticSwitchMovedToSentence,
   automaticSwitchNoteClientMessageId
-} from '../../../shared/agent-session/journal/automatic-switch-note'
-import { usageLimitModelFamily } from '../../../shared/agent-session/failures/agent-session-usage-limit'
+} from '#shared/agent-session/journal/automatic-switch-note'
+import { usageLimitModelFamily } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { automaticSwitchCutIdentity } from '../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
-  AutomaticAccountSwitchSkip,
-  AutomaticSwitchAdapter
+  AutomaticAccountSwitchSkip
 } from '../../providers/accounts/automatic-switch-adapter'
 import {
   automaticAccountSwitchOnwardMovedText,
@@ -45,24 +44,24 @@ export async function writeStructuredAgentSessionOrcaNote(
 /** The reason a cut stays put, naming the model when it hit that model's own limit. */
 function reasonText(
   reason: AutomaticAccountSwitchSkipReason,
-  adapter: Pick<AutomaticSwitchAdapter, 'provider' | 'label'>,
+  label: string,
   profiles: { from: string; to: string } | undefined,
   cut: AutomaticAccountSwitchCut
 ): string {
   if (reason !== 'all-cooling-down' || cut.cut.window !== 'weeklyModel') {
-    return automaticAccountSwitchReasonText(reason, adapter, profiles)
+    return automaticAccountSwitchReasonText(reason, label, profiles)
   }
   const model = usageLimitModelFamily(cut.record?.options?.model)
   return model
     ? translateAutomaticSwitchText(
         'accounts.automaticSwitchReason.allCoolingDownModel',
         'All saved {{agent}} accounts are out of {{model}} usage. This chat will continue once one resets.',
-        { agent: adapter.label, model }
+        { agent: label, model }
       )
     : translateAutomaticSwitchText(
         'accounts.automaticSwitchReason.allCoolingDownUnnamedModel',
         "All saved {{agent}} accounts are out of this model's usage. This chat will continue once one resets.",
-        { agent: adapter.label }
+        { agent: label }
       )
 }
 
@@ -133,10 +132,9 @@ export function createAutomaticSwitchNoteWriter(
     },
     writeResult: async (
       result: AutomaticAccountSwitchResult,
-      adapter: Pick<AutomaticSwitchAdapter, 'provider' | 'label'>,
+      label: string,
       canWriteReason: (cut: AutomaticAccountSwitchCut) => boolean
     ): Promise<boolean> => {
-      const { label } = adapter
       if (!('reasons' in result)) {
         const text =
           result.movedFrom &&
@@ -169,7 +167,7 @@ export function createAutomaticSwitchNoteWriter(
           if (canWriteReason(cut) && shouldExplainSkip(skip)) {
             const text = onwardFrom
               ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
-              : reasonText(reason, adapter, profiles, cut)
+              : reasonText(reason, label, profiles, cut)
             const wrote = await write(cut.id, cut.cut, text, hop)
             if (onwardFrom || reason === 'stays-on-profile') {
               const key = noteKey(cut.id, cut.cut, hop)
@@ -195,7 +193,7 @@ export function createAutomaticSwitchNoteWriter(
         if (canWriteReason(cut) && shouldExplainSkip(skip)) {
           const text = onwardFrom
             ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
-            : reasonText(reason, adapter, profiles, cut)
+            : reasonText(reason, label, profiles, cut)
           const wrote = await write(cut.id, cut.cut, text, hop)
           if (onwardFrom || reason === 'stays-on-profile') {
             const key = noteKey(cut.id, cut.cut, hop)

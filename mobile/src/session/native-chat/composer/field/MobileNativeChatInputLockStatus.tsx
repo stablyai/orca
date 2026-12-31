@@ -1,5 +1,6 @@
 import { Pressable, Text, View } from 'react-native'
 import { CloudOff } from 'lucide-react-native'
+import { Presence } from '../../../../components/motion/AutoHeight'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
@@ -42,26 +43,27 @@ export function MobileNativeChatInputLockStatus({
   const actions = reconnect ? [reconnect] : (notice?.actions ?? [])
   // Why always mounted: the polite live region must exist before its text changes.
   return (
-    <View>
-      <View style={text ? styles.inputLockStatusRow : undefined}>
-        {text && outage?.holdsSends ? (
-          <CloudOff size={type.fontSize} color={colors.textMuted} />
+    <View accessibilityLiveRegion="polite">
+      <Presence>
+        {text ? (
+          <View>
+            <View style={styles.inputLockStatusRow}>
+              {outage?.holdsSends ? (
+                <CloudOff size={type.fontSize} color={colors.textMuted} />
+              ) : null}
+              <Text style={[styles.inputLockStatus, type]}>{text}</Text>
+              {actions.length === 1 ? <LockStatusAction action={actions[0]} /> : null}
+            </View>
+            {actions.length > 1 ? (
+              <View style={styles.agentNoticeActions}>
+                {actions.map((action) => (
+                  <LockStatusAction key={action.label} action={action} />
+                ))}
+              </View>
+            ) : null}
+          </View>
         ) : null}
-        <Text
-          style={text ? [styles.inputLockStatus, type] : undefined}
-          accessibilityLiveRegion="polite"
-        >
-          {text}
-        </Text>
-        {actions.length === 1 ? <LockStatusAction action={actions[0]} /> : null}
-      </View>
-      {actions.length > 1 ? (
-        <View style={styles.agentNoticeActions}>
-          {actions.map((action) => (
-            <LockStatusAction key={action.label} action={action} />
-          ))}
-        </View>
-      ) : null}
+      </Presence>
     </View>
   )
 }

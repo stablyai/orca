@@ -2,12 +2,12 @@ import { useContext } from 'react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { recomputeOn } from '@/lib/recompute-on'
-import type { NativeChatBackgroundTaskBlock } from '../../../../../../shared/native-chat/native-chat-types'
-import { nativeChatBackgroundTaskRun } from '../../../../../../shared/native-chat/transcript/turns/native-chat-background-task-run'
+import type { NativeChatBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
+import { nativeChatBackgroundTaskRun } from '#shared/native-chat/transcript/turns/native-chat-background-task-run'
 import {
   nativeChatLooksLikeCommand,
   nativeChatTidyCommand
-} from '../../../../../../shared/native-chat/tools/native-chat-tidy-command'
+} from '#shared/native-chat/tools/native-chat-tidy-command'
 import { sayBackgroundTaskTranslated } from '@/lib/agent-status/presentation/background-task-words-text'
 import { NativeChatLiveSweep } from '../../conversation/turns/NativeChatLiveClock'
 import { NativeChatEventRow } from '../../messages/events/NativeChatEventRow'

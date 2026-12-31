@@ -36,7 +36,7 @@ export function getTabPaneBodyDroppableId(groupId: string): UniqueIdentifier {
   return `tab-group-pane-body:${groupId}`
 }
 
-export function getTabDragActivationDistance(enabled: boolean): number {
+function getTabDragActivationDistance(enabled: boolean): number {
   return enabled ? TAB_DRAG_ACTIVATION_DISTANCE_PX : Number.MAX_SAFE_INTEGER
 }
 
