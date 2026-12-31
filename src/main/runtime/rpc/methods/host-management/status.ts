@@ -8,6 +8,7 @@ import { StatusGetParams } from '#shared/rpc-contract/host-management/status-par
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { HostStatusReply } from '#shared/rpc-contract/host-management/status-rpc-results'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY } from '#shared/app-lifecycle/presence/desktop-client-presence'
 import { readHostMachineWithin } from '../../../hosts/platform-probe/runtime-host-machine'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../../../hosts/platform-probe/runtime-machine-name'
 import { botShareScopedView } from '../../../../bots/team-share/bot-share-scoped-view'
@@ -72,9 +73,18 @@ export const STATUS_METHODS = [
       const snapshot = await getRemoteServerUpdaterSnapshot(runtime.parts.host.getRuntimeId())
       // A cached miss can expire while other providers answer.
       await ensureBundledMobileWebBundleCheckedAsync()
+      const status = runtime.parts.host.getStatus()
       const hostDescriptor = getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())
       return {
-        ...runtime.parts.host.getStatus(),
+        ...status,
+        // Their being at a desk says nothing about the owner's, so their Orca never reports it here.
+        ...(teammate
+          ? {
+              capabilities: status.capabilities?.filter(
+                (capability) => capability !== NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY
+              )
+            }
+          : {}),
         ...receiptStatus(context),
         ...(hostDescriptor
           ? ({ hostDescriptor } satisfies AddedReplyField<HostStatusReply, 'hostDescriptor'>)
