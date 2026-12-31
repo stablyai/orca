@@ -88,7 +88,7 @@ function findHttpLinkInLogicalLines(
 function withoutNextRowNumber(candidate: WrappedLogicalLine): WrappedLogicalLine {
   const { text, rows, fingerprint } = candidate
   const cut = rows.findIndex((row, index) => {
-    if (index === 0 || !/^\d/.test(row.text)) {
+    if (index === 0 || row.isWrapped || !/^\d/.test(row.text)) {
       return false
     }
     const previous = rows[index - 1]
