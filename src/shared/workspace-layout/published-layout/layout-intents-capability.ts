@@ -19,3 +19,6 @@ export const LAYOUT_AUTOMATIC_RESTORE_CAPABILITY = 'layout.automaticRestore.v1' 
 export const LAYOUT_DRAWN_GROUP_RATIOS_CAPABILITY = 'layout.drawnGroupRatios.v1' as const
 
 export const LAYOUT_MOVE_PANE_TO_TAB_CAPABILITY = 'layout.movePaneToTab.v1' as const
+
+/** `moveTabToWorkspace` also takes terminal, chat and browser tabs, which keep their ids. */
+export const LAYOUT_MOVE_TAB_TO_WORKSPACE_CAPABILITY = 'layout.moveTabToWorkspace.v1' as const

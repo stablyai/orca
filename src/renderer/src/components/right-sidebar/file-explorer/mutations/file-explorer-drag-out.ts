@@ -1,4 +1,4 @@
-import { filesystemPathToFileUri } from '../../../../../../shared/file-links/file-uri-path'
+import { filesystemPathToFileUri } from '#shared/file-links/file-uri-path'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 

@@ -48,7 +48,9 @@ function relativePathViaRealPrefix(realRoot: string, path: string): string | nul
 
 // The registered root and the given path may spell the same directory through different symlinks.
 function relativePathInsideRealRoot(rootPath: string, path: string): string | null {
-  const realRoot = resolveRealPathSync(rootPath)
+  // Opening a WSL root would start its distro; a path outside every distro compares without it.
+  const realRoot =
+    isWslUncPath(rootPath) && !isWslUncPath(path) ? rootPath : resolveRealPathSync(rootPath)
   return realRoot === null
     ? null
     : (relativePathInsideRoot(realRoot, path) ?? relativePathViaRealPrefix(realRoot, path))
@@ -56,6 +58,13 @@ function relativePathInsideRealRoot(rootPath: string, path: string): string | nu
 
 // `./`, `../` and `.\` (PowerShell completion) are cwd-relative; the runtime rejects `.` and `..` segments.
 const CWD_RELATIVE_PREFIX = /^\.\.?(?:[\\/]|$)/
+
+/** Worktree-relative paths use `/`; only a Windows shell types `\` as a separator, elsewhere it is a filename character. */
+function withForwardSlashes(relativePath: string, cwd: string): string {
+  return process.platform === 'win32' && !getWslCallerDistro(cwd)
+    ? relativePath.replaceAll('\\', '/')
+    : relativePath
+}
 
 export async function resolveFilePath(
   ctx: HandlerContext,
@@ -69,11 +78,11 @@ export async function resolveFilePath(
     if (relativePath === '' || relativePath === '.') {
       throw worktreeRootTargetError()
     }
-    return relativePath
+    return withForwardSlashes(relativePath, ctx.cwd)
   }
   const path = cwdRelative ? resolvePath(ctx.cwd, typedPath) : typedPath
   if (!isRuntimePathAbsolute(path)) {
-    return path
+    return withForwardSlashes(path, ctx.cwd)
   }
   // Relativize only paths inside the worktree; leave others for the runtime guard.
   const result = await ctx.client.call('worktree.show', {

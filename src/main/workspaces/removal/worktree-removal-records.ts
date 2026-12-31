@@ -11,8 +11,8 @@ import {
 } from '../../filesystem/sidecar-snapshot-file'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { isWorktreeTrashPath } from './worktree-trash-rename'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const RECORDS_FILE_NAME = 'orca-worktree-removals.json'
 const RECORDS_VERSION = 1
@@ -40,6 +40,8 @@ export type WorktreeRemovalRecord = {
   preservedBranch?: PreservedWorktreeBranch
   deleteBranch: boolean
   force: boolean
+  /** A phone's delete: its force never discards changes in a multi-repo workspace's other repositories. */
+  keepCompanionChanges?: boolean
   requestedAt: number
   /** Cleanup failed; files, Git ownership or metadata may still need an explicit retry. */
   failure?: WorktreeRemovalFailure
@@ -119,6 +121,7 @@ function parseRecord(value: unknown): WorktreeRemovalRecord | null {
     deleteBranch: value.deleteBranch,
     force: value.force,
     requestedAt: value.requestedAt,
+    ...(value.keepCompanionChanges === true ? { keepCompanionChanges: true } : {}),
     ...(typeof value.gitdir === 'string' && value.gitdir ? { gitdir: value.gitdir } : {}),
     ...(typeof value.checkoutRootId === 'string' && value.checkoutRootId
       ? { checkoutRootId: value.checkoutRootId }

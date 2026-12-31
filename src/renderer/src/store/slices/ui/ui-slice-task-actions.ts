@@ -3,7 +3,10 @@ import { taskPageShownSource } from '@/lib/work-items/task-page-shown-source'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice } from './ui-slice-contract'
-import { findPrevLiveNonTaskStackHistoryIndex } from './workspace-navigation-history'
+import {
+  findPrevLiveNonTaskStackHistoryIndex,
+  taskHistoryDetail
+} from './workspace-navigation-history'
 import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import {
   CROSS_REPO_DISPLAY_LIMIT,
@@ -18,9 +21,40 @@ import { stripRepoQualifiers } from '../../../../../shared/work-items/task-query
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-github-search'
 import { resolveVisibleTaskProvider } from '../../../../../shared/work-items/task-providers'
-import type { AppStoreGet, AppStoreSet } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import {
+  linearListExtent,
+  linearTeamIdsForHost,
+  storedLinearTeamSelection
+} from '../linear/linear-team-choice'
 
 const LINEAR_TASK_PREFETCH_LIMIT = 36
+
+function tickedLinearTeamIds(
+  state: AppState,
+  sourceContext: TaskSourceContext | null
+): string[] | undefined {
+  return linearTeamIdsForHost(
+    state.getCachedLinearTeams(undefined, { sourceContext }) ?? [],
+    new Set(storedLinearTeamSelection(state.settings?.defaultLinearTeamSelection))
+  )
+}
+
+function prefetchLinearIssueList(state: AppState, sourceContext: TaskSourceContext | null): void {
+  // Why: TaskPage no longer exposes Linear preset filters; keep prefetch aligned with the default unsearched issue list.
+  const allTeamsList = { kind: 'list', filter: 'all' } as const
+  const tickedTeamIds = tickedLinearTeamIds(state, sourceContext)
+  const extent = tickedTeamIds
+    ? linearListExtent(LINEAR_TASK_PREFETCH_LIMIT, (limit) => {
+        const cached = state.getCachedLinearIssues({ ...allTeamsList, limit }, { sourceContext })
+        return Array.isArray(cached) ? null : cached
+      })
+    : null
+  const teamIds = extent === 'truncated' ? tickedTeamIds : undefined
+  const limit = typeof extent === 'number' ? extent : LINEAR_TASK_PREFETCH_LIMIT
+  state.prefetchLinearIssues({ ...allTeamsList, limit, teamIds }, { sourceContext })
+}
 
 export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
@@ -122,36 +156,7 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
         get().recordFeatureInteraction?.('jira-tasks')
       }
       // Why: record a Tasks visit in shared back/forward history; all task-source variants collapse to one deduped 'tasks' entry.
-      const detailEntry = data.openGitHubWorkItem
-        ? ({
-            kind: 'task-detail',
-            source: 'github',
-            workItem: data.openGitHubWorkItem,
-            sourceContext: data.openGitHubSourceContext,
-            initialTab: data.openGitHubInitialTab
-          } as const)
-        : data.openGitLabWorkItem
-          ? ({
-              kind: 'task-detail',
-              source: 'gitlab',
-              workItem: data.openGitLabWorkItem,
-              sourceContext: data.openGitLabSourceContext
-            } as const)
-          : data.openLinearIssue
-            ? ({
-                kind: 'task-detail',
-                source: 'linear',
-                issue: data.openLinearIssue,
-                sourceContext: data.openLinearSourceContext
-              } as const)
-            : data.openJiraIssue
-              ? ({
-                  kind: 'task-detail',
-                  source: 'jira',
-                  issue: data.openJiraIssue,
-                  sourceContext: data.openJiraSourceContext
-                } as const)
-              : null
+      const detailEntry = taskHistoryDetail(data)
       const currentEntry = get().worktreeNavHistory[get().worktreeNavHistoryIndex]
       const currentIsTaskStack =
         currentEntry === 'tasks' ||
@@ -217,19 +222,16 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
           data.openLinearSourceContext?.provider === 'linear' ? data.openLinearSourceContext : null
         if (query) {
           state.prefetchLinearIssues(
-            { kind: 'search', query, limit: LINEAR_TASK_PREFETCH_LIMIT },
-            { sourceContext }
-          )
-        } else {
-          // Why: TaskPage no longer exposes Linear preset filters; keep prefetch aligned with the default unsearched issue list.
-          state.prefetchLinearIssues(
             {
-              kind: 'list',
-              filter: 'all',
-              limit: LINEAR_TASK_PREFETCH_LIMIT
+              kind: 'search',
+              query,
+              limit: LINEAR_TASK_PREFETCH_LIMIT,
+              teamIds: tickedLinearTeamIds(state, sourceContext)
             },
             { sourceContext }
           )
+        } else {
+          prefetchLinearIssueList(state, sourceContext)
         }
       }
     },

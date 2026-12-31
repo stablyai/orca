@@ -34,6 +34,24 @@ import { errorMessage } from '#shared/errors/error-message'
 
 type DeleteAttempt = { step: NonNullable<LegacyJournalRetirementOutcome['delete_step']> }
 
+type LegacyRetirementParts = {
+  directory: string
+  writer: Pick<JournalSqlOwner, 'maintain'>
+  readers: Pick<
+    JournalSqlReaderPool,
+    'legacyProof' | 'importState' | 'recycleSourceReaders' | 'releaseSourceReaders'
+  >
+  conversions: Pick<JournalSqlConversions, 'ensure'>
+  boundary: () => Promise<boolean>
+  report: (error: unknown) => void
+  ownsProfile?: () => boolean
+  lock?: typeof acquireJournalLegacyFileLock
+  rest?: (started: number) => Promise<void>
+  eligibility?: ReturnType<typeof createJournalLegacyFileEligibility>
+  version?: string | null
+  deletes?: boolean | (() => boolean)
+}
+
 /**
  * Deletes the original journal once this store provably holds all of it, read from content: on a
  * later Orca version than the one that copied the profile, after the older-Orca reconcile absorbed
@@ -65,24 +83,37 @@ export class JournalLegacyRetirement {
   // Done because a cohort that keeps the file finished its proof; a later admission reopens it.
   private kept = false
 
-  constructor(
-    private readonly directory: string,
-    private readonly writer: Pick<JournalSqlOwner, 'maintain'>,
-    private readonly readers: Pick<
-      JournalSqlReaderPool,
-      'legacyProof' | 'importState' | 'recycleSourceReaders' | 'releaseSourceReaders'
-    >,
-    conversions: Pick<JournalSqlConversions, 'ensure'>,
-    boundary: () => Promise<boolean>,
-    private readonly report: (error: unknown) => void,
-    private readonly ownsProfile = () =>
-      ownsOrcadProfileDirectory(directory, journalRetirementDesktop()),
-    private readonly lock = acquireJournalLegacyFileLock,
-    rest: (started: number) => Promise<void> = async () => {},
-    private readonly eligibility = createJournalLegacyFileEligibility(),
-    private readonly version = journalRunningOrcaVersion(),
-    deletes: boolean | (() => boolean) = () => legacyJournalRetirementDeletes(directory)
-  ) {
+  private readonly directory: string
+  private readonly writer: LegacyRetirementParts['writer']
+  private readonly readers: LegacyRetirementParts['readers']
+  private readonly report: (error: unknown) => void
+  private readonly ownsProfile: () => boolean
+  private readonly lock: typeof acquireJournalLegacyFileLock
+  private readonly eligibility: ReturnType<typeof createJournalLegacyFileEligibility>
+  private readonly version: string | null
+
+  constructor({
+    directory,
+    writer,
+    readers,
+    conversions,
+    boundary,
+    report,
+    ownsProfile = () => ownsOrcadProfileDirectory(directory, journalRetirementDesktop()),
+    lock = acquireJournalLegacyFileLock,
+    rest = async () => {},
+    eligibility = createJournalLegacyFileEligibility(),
+    version = journalRunningOrcaVersion(),
+    deletes = () => legacyJournalRetirementDeletes(directory)
+  }: LegacyRetirementParts) {
+    this.directory = directory
+    this.writer = writer
+    this.readers = readers
+    this.report = report
+    this.ownsProfile = ownsProfile
+    this.lock = lock
+    this.eligibility = eligibility
+    this.version = version
     this.filename = journalDatabasePath(directory)
     this.resolveDeletes = typeof deletes === 'function' ? deletes : () => deletes
     this.deletes = this.resolveDeletes()

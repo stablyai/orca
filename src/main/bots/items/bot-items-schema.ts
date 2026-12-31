@@ -331,7 +331,8 @@ export type BotItemMail = {
   chatId: string
   /** The bot's other chat whose question this answers: the mail goes there while it takes mail. */
   askedByChatId?: string | null
-  changes: { event: BotItemEventRecord; item: BotItemRecord }[]
+  /** `workIsFor`: whom the item was made for, where its `made` event kept it. */
+  changes: { event: BotItemEventRecord; item: BotItemRecord; workIsFor?: unknown }[]
 }
 
 export type BotItemReassignTarget =

@@ -19,7 +19,7 @@ import type { LegacyRelayLivePane } from '../bridge/legacy-relay-bridge-leases'
 
 const MAX_IDENTITY_LENGTH = 512
 
-export const LEGACY_RELAY_CLI_UNVERIFIED =
+const LEGACY_RELAY_CLI_UNVERIFIED =
   "Orca could not confirm this terminal is one of this host's supervised Orca terminals, so its " +
   'orca command was refused. Run it in a new terminal on this host.'
 
@@ -66,11 +66,11 @@ export function resolveLegacyRelayCliCaller(
     throw new Error(LEGACY_RELAY_CLI_UNVERIFIED)
   }
   // A handle this runtime hosts elsewhere belongs to that terminal, never to a relay pane.
-  const hostedPane = runtime.getTerminalPaneKey(handle)
+  const hostedPane = runtime.parts.records.getTerminalPaneKey(handle)
   if (hostedPane && !isEquivalentPaneKey(hostedPane, paneKey)) {
     throw new Error(LEGACY_RELAY_CLI_UNVERIFIED)
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const own = (row: DispatchContextRow | undefined) =>
     row?.assignee_handle === handle && samePane(row.assignee_pane_key, paneKey) ? row : undefined
   const active = own(db.dispatchLookup.getActiveDispatchForIdentity(handle, paneKey))

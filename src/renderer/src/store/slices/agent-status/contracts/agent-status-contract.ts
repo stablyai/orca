@@ -8,16 +8,14 @@ import type {
 } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusObservation } from '../../../../../../shared/agent-status/contracts/agent-status-observation'
 import type { ProgramStatusFacet } from '../../../../../../shared/program-status/facet'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   AgentProviderSessionMetadata,
   ResumableTuiAgent,
   SleepingAgentLaunchConfig
 } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
-export type AgentStatusWorktreeShutdownReason =
-  | 'manual-sleep'
-  | 'remove-worktree'
-  | 'auto-hibernate-completed-agent'
+export type AgentStatusWorktreeShutdownReason = 'manual-sleep' | 'remove-worktree'
 
 export type AllAgentSessionCaptureMode = 'periodic' | 'quit'
 
@@ -28,6 +26,8 @@ export type DropAgentStatusByWorktreeOptions = {
 export type DropAgentStatusOptions = {
   /** Pane death permits cutoff/manual-unread cleanup; row dismissal preserves them so later hooks cannot resurrect cleared history. */
   paneRemoved?: boolean
+  /** A person dismissed the row of this saved thread; its agent may still run in the pane. */
+  dismissedThread?: string
 }
 
 export type DropAgentStatusByTabPrefixOptions = {
@@ -54,6 +54,9 @@ export type AgentLaunchConfigRegistryEntry = {
 export type AgentStatusPayload = ParsedAgentStatusPayload & {
   paneSleep?: AgentStatusEntry['paneSleep']
   subagentObservation?: AgentStatusEntry['subagentObservation']
+  personSentAt?: AgentStatusEntry['personSentAt']
+  pendingPromptIds?: AgentStatusEntry['pendingPromptIds']
+  turnFaultId?: AgentStatusEntry['turnFaultId']
   /** The host's child views for a structured session; see `AgentStatusEntry.children`. */
   children?: AgentStatusEntry['children']
   orchestration?: AgentStatusOrchestrationContext
@@ -85,6 +88,8 @@ export type AgentStatusRouting = {
   worktreeId?: string
   terminalHandle?: string
   connectionId?: string | null
+  /** The paired server this row's structured update came from; null clears the stamp. */
+  mirroredFromHostId?: ExecutionHostId | null
 }
 
 export type AgentStatusMetadata = {

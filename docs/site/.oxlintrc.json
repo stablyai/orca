@@ -6,6 +6,10 @@
     "node": true
   },
   "rules": {
+    "typescript/ban-ts-comment": [
+      "error",
+      { "ts-nocheck": true, "ts-check": false, "ts-expect-error": false, "ts-ignore": false }
+    ],
     "react/display-name": "error",
     "react/jsx-key": "error",
     "react/jsx-no-comment-textnodes": "error",

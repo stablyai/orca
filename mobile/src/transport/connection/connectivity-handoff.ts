@@ -11,7 +11,7 @@ export type NetworkStateReport = {
  * for an unchanged network, so a repeat is not a handoff. Each host's Relay recovery dials at most
  * once per handoff.
  */
-export class ConnectivityHandoffs {
+class ConnectivityHandoffs {
   private count = 0
   private connected: boolean | undefined
   private online: boolean | undefined

@@ -9,10 +9,11 @@ import { join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { hasCheckoutOnlyArchiveHook } from '../../../workspace-hooks/checkout-only-archive-hook'
+import { assertApprovedArchiveScript } from '../../../workspace-hooks/created-worktree-setup-trust'
 import { getEffectiveHooksFromConfig } from '../../../workspace-hooks/effective-hook-config'
 import { loadHooksAsync, readHooksFileAsync } from '../../../workspace-hooks/hooks'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import type { Repo } from '#shared/repository/repo-types'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 
 const CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS = 30_000
 const CONFIG_READ_FAILURE_TTL_MS = 2_000
@@ -148,6 +149,9 @@ export async function readWorktreeRemovalConfig(repo: Repo, worktreePath: string
   const root = await readHooksFileAsync(repo.path)
   return {
     hooks: getEffectiveHooksFromConfig(repo, root.hooks),
+    // Checks the same read that `hooks` runs from, so the file cannot change in between.
+    assertArchiveApproved: (approvedArchiveHash: string | undefined) =>
+      assertApprovedArchiveScript(repo, root.hooks, approvedArchiveHash),
     archiveOnlyInCheckout: await hasCheckoutOnlyArchiveHook(repo, worktreePath, root),
     linkedPaths: combineLinkPaths(repo, root.hooks?.worktree?.sharedDirectories ?? [])
   }

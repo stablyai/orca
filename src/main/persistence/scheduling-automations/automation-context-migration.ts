@@ -3,29 +3,27 @@ import type { AutomationDefinitionOperations } from './automation-definition-ope
 import type {
   Automation,
   AutomationSchedulerOwner,
-  AutomationUpdateInput
-} from '../../../shared/automations/automation-definition'
+  AutomationUpdateInput,
+  SentAutomation
+} from '#shared/automations/automation-definition'
 import type {
   AutomationPrecheckResult,
   AutomationRunOutputSnapshot
-} from '../../../shared/automations/history/automation-run'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { ProjectHostSetup } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { normalizeAutomationPrecheck } from '../../../shared/automations/launch/automation-precheck'
-import { hasExtraAgentArgs } from '../../../shared/agent-launch/startup/automation-extra-agent-args'
-import { getAutomationLegacyRepoId } from '../../../shared/automations/history/automation-run-identity'
-import { projectHostSetupProjectionFromRepos } from '../../../shared/project/host-setup/project-host-setup-projection'
+} from '#shared/automations/history/automation-run'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { normalizeAutomationPrecheck } from '#shared/automations/launch/automation-precheck'
+import { hasExtraAgentArgs } from '#shared/agent-launch/startup/automation-extra-agent-args'
+import { getAutomationLegacyRepoId } from '#shared/automations/history/automation-run-identity'
+import { projectHostSetupProjectionFromRepos } from '#shared/project/host-setup/project-host-setup-projection'
 import {
   type WorkspaceRunContext,
   buildTaskSourceContextFromRepo,
   buildWorkspaceRunContext
-} from '../../../shared/work-items/task-source-context'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/work-items/task-source-context'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 export function normalizeAutomationRunWorkspaceDisplayName(value: string | null): string | null {
   const trimmed = value?.trim()
@@ -113,7 +111,7 @@ export function normalizeAutomationSessionReuse(automation: Automation): Automat
     setupDecision,
     ...automationSetupTrustHash(setupDecision, setupTrustHash),
     reuseSession: automation.workspaceMode === 'existing' && automation.reuseSession === true
-  }
+  } satisfies SentAutomation
 }
 
 /** The approved setup hash only means something beside a saved `run`. */

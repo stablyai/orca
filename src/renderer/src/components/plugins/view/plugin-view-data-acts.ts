@@ -1,16 +1,13 @@
-import type { TestElement } from '../../../../../shared/plugins/declarative/testing/testing-tree'
+import type { TestElement } from '#shared/plugins/declarative/testing/testing-tree'
 import {
   enabledRow,
   expectType,
   isExpandable,
   nextSort,
   treeItem
-} from '../../../../../shared/plugins/declarative/testing/testing-data-controls'
-import type { PluginDeclarativeEventArg } from '../../../../../shared/plugins/declarative/plugin-declarative-messages'
-import type {
-  PluginShotAct,
-  PluginShotQuery
-} from '../../../../../shared/plugins/view/plugin-shot-acts'
+} from '#shared/plugins/declarative/testing/testing-data-controls'
+import type { PluginDeclarativeEventArg } from '#shared/plugins/declarative/plugin-declarative-messages'
+import type { PluginShotAct, PluginShotQuery } from '#shared/plugins/view/plugin-shot-acts'
 import type {
   PluginDeclarativeActExpansion,
   PluginDeclarativeActTarget,

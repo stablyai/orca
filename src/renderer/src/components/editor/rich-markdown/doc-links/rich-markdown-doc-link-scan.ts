@@ -11,7 +11,7 @@ type DocLinkParentContext = {
   type: { spec: { code?: boolean } }
 }
 
-export function isDocLinkLiteralCodeTextNode(
+function isDocLinkLiteralCodeTextNode(
   node: Pick<DocLinkTextNodeContext, 'marks'>,
   parent: DocLinkParentContext | null
 ): boolean {

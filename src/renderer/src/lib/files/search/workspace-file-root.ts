@@ -1,4 +1,4 @@
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 
 // Paired hosts resolve file RPCs relative to the Git checkout, without a caller-supplied root.
 export function workspaceFileRoot(
