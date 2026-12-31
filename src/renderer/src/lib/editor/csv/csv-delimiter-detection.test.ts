@@ -2,6 +2,11 @@ import { expect, it } from 'vitest'
 import { detectCsvDelimiter } from './csv-delimiter-detection'
 import { parseCsv } from './csv-parse'
 
+it('keeps paired mid-cell quotes around punctuation in a single column', () => {
+  const source = 'Note "a;b"\nOther "c;d"\nLast "e;f"'
+  expect(detectCsvDelimiter('notes.csv', source)).toBe(',')
+})
+
 it.each([';', '\t'])('finds %j after a literal inch mark in the first header cell', (separator) => {
   const source = `Screen 15"${separator}Qty\nLaptop${separator}3\nMonitor${separator}8`
   const delimiter = detectCsvDelimiter('inventory.csv', source)
