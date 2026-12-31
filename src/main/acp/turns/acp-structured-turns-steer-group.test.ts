@@ -109,6 +109,23 @@ describe('several messages sent while agy is replying', () => {
     }
   )
 
+  it('ends the turn a message opened when a broken reply looked like its answer and the retry hits the limit', async () => {
+    const h = await createAgyHarness()
+    h.send('m1', 'first question')
+    await tick()
+    h.usage()
+    h.toolCall()
+    await tick()
+    h.send('m2', 'message m2')
+    await tick()
+    h.replyAs('step-5', 'I will')
+    await tick()
+    h.replyAs('step-7', '\n\u26a0 You have exhausted your quota on this model.\n')
+    await tick()
+    expect(h.turns.running).toBe(false)
+    expect(h.endedTurns()).toEqual(['m1', 'm2'])
+  })
+
   it('stops a queued second message before it reaches the wire while settling the in-flight steer', async () => {
     const h = await createAgyHarness({ answersEarlier: false })
     await sendWhileReplying(h, ['m2'])
