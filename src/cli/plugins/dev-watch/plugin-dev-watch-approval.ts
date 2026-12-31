@@ -32,7 +32,7 @@ function firstLoadApprovalOf(error: unknown): FirstLoadApproval | null {
   return parsed.success ? parsed.data : null
 }
 
-export function pluginDevWatchApprovalQuestion(approval: FirstLoadApproval): string {
+function pluginDevWatchApprovalQuestion(approval: FirstLoadApproval): string {
   return [
     `${approval.name} needs your approval before Orca runs it. Approving grants:`,
     ...formatPluginGrantLines(approval),
@@ -99,7 +99,7 @@ export function pluginDevWatchConfirmFor(
 }
 
 /** readline works the same in Windows cmd, PowerShell and Windows Terminal as on POSIX ttys. */
-export function createTerminalConfirm(streams: PromptStreams): PluginDevWatchConfirm {
+function createTerminalConfirm(streams: PromptStreams): PluginDevWatchConfirm {
   return (question) =>
     new Promise((resolve) => {
       const rl = createInterface({ input: streams.input, output: streams.output })

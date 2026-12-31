@@ -4,7 +4,7 @@ import type { HostStatusGates } from '../../transport/connection/host-status-gat
 // Apart from the gate screen so a workspace's client can read capabilities without its UI.
 export const HostStatusGatesContext = createContext<HostStatusGates | null>(null)
 
-/** The gates, or null outside a host route (a screen mounted on its own, as the recorder does). */
+/** The gates, or null outside a host route (a screen mounted on its own). */
 export function useOptionalHostProtocolGates(): HostStatusGates | null {
   return useContext(HostStatusGatesContext)
 }

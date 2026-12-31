@@ -2,7 +2,7 @@
 // arrives with its agent's spawn and goes when that agent's relay ends or its owner is revoked. The
 // app reads them back only on its authenticated serve request, so a restarted app recognizes the
 // tokens its kept agents still carry. Nothing reaches disk.
-import { jsonObject } from '../../../shared/json-stream/json-value-property'
+import { jsonObject } from '#shared/json-stream/json-value-property'
 import type {
   ToolRelayFrontCaller,
   ToolRelayFrontGrant,
@@ -78,7 +78,12 @@ export class DaemonToolRelayKeptGrants {
     if (!kept || (kept.grants.length === 0 && !kept.caller)) {
       return false
     }
-    this.relays.set(relayId, { relayId, chatKey, ...kept })
+    this.relays.set(relayId, {
+      relayId,
+      chatKey,
+      grants: kept.grants,
+      caller: kept.caller
+    })
     return true
   }
 
@@ -99,7 +104,7 @@ export class DaemonToolRelayKeptGrants {
           relayId,
           chatKey: kept.chatKey,
           grants,
-          ...(caller ? { caller } : {})
+          caller
         })
       }
     }

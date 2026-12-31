@@ -5,9 +5,12 @@ import type {
   SessionOptionSelectChoice
 } from '#shared/native-chat/input/native-chat-session-options'
 import { nativeChatOptionValuesLabel } from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
-import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
+import { sayNativeChatSessionOptionTranslated } from './native-chat-session-option-labels-text'
 import type { NativeChatComposerPickedSwitch } from './native-chat-harness-switcher-options'
-import { effortSliderLevels, ULTRACODE_EFFORT } from './native-chat-effort-levels'
+import {
+  effortSliderLevels,
+  ULTRACODE_EFFORT
+} from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import './native-chat-effort-label.css'
 
 type EffortStep = { value: string; previous: string; direction: 1 | -1 }
@@ -31,17 +34,20 @@ export function useEffortLabel({
   modelPending,
   effort,
   pendingSwitch,
-  optionsLabel
+  optionsLabel,
+  say = sayNativeChatSessionOptionTranslated
 }: {
   agent: string | undefined
-  model: SessionOptionDescriptor
+  model: SessionOptionDescriptor | undefined
   modelPending: boolean
   effort: SessionOptionDescriptor | undefined
   pendingSwitch: NativeChatComposerPickedSwitch | null
   optionsLabel: string
+  /** The wording `optionsLabel` was built with. */
+  say?: typeof sayNativeChatSessionOptionTranslated
 }) {
   const liveModel =
-    model.kind.type === 'select' && model.valueSource !== 'unknown'
+    model?.kind.type === 'select' && model.valueSource !== 'unknown'
       ? model.kind.currentValue
       : undefined
   // A pending model can still carry the previous model's level until the agent replies.
@@ -49,7 +55,7 @@ export function useEffortLabel({
     ? undefined
     : pendingSwitch
       ? pendingSwitch.model
-      : (model.fallbackModel ?? liveModel)
+      : (model?.fallbackModel ?? liveModel)
   const live = !pendingSwitch && effort?.kind.type === 'select' ? effort.kind : undefined
   const label = pendingSwitch
     ? optionsLabel

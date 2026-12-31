@@ -24,7 +24,7 @@ function clip(value: string, maxLength: number): string {
     : `${sliceAtGraphemeCodeUnitLimit(normalized, maxLength - 1)}…`
 }
 
-export function mapPushAgentState(
+function mapPushAgentState(
   source: string,
   state: string | undefined
 ): MobilePushAgentState | null | undefined {

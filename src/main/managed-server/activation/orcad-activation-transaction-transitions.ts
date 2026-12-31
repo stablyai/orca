@@ -1,5 +1,5 @@
 import type { OrcadActivationRecord } from './orcad-activation-record'
-import type { OrcadManagedStopContext } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import type { OrcadManagedStopContext } from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { ORCAD_ACTIVATION_TRANSACTION_SCHEMA_VERSION } from './orcad-activation-transaction-schema'
 import type { OrcadCandidateProcess } from './orcad-foreground-candidate-process'
 import type {

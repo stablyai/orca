@@ -1,4 +1,4 @@
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 /** How long the drain at the agent's exit waits on a reading pause before it gives up. */
 const FINAL_DRAIN_PAUSE_WAIT_MS = 5_000

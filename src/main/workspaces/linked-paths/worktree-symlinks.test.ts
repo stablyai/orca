@@ -18,7 +18,7 @@ import {
   createWorktreeCopiedPaths,
   createWorktreeLinkedPaths,
   createWorktreeSharedPaths,
-  removeWorktreeSymlinks
+  removeWorktreeLinkedPaths
 } from './worktree-symlinks'
 
 const posixIt = process.platform === 'win32' ? it.skip : it
@@ -102,9 +102,29 @@ describe('createWorktreeCopiedPaths', () => {
     writeFileSync(join(worktree, '.env'), 'SECRET=2\n')
     expect(readFileSync(join(primary, '.env.shared'), 'utf8')).toBe('SECRET=1\n')
   })
+
+  posixIt('points package links in a copied folder at the worktree, not the primary', async () => {
+    worktree = join(root, 'workspaces', 'feature')
+    for (const checkout of [primary, worktree]) {
+      mkdirSync(join(checkout, 'packages', 'ui'), { recursive: true })
+      writeFileSync(join(checkout, 'packages', 'ui', 'index.js'), 'original\n')
+    }
+    mkdirSync(join(root, 'sibling'))
+    mkdirSync(join(primary, 'node_modules'))
+    symlinkSync('../packages/ui', join(primary, 'node_modules', 'ui'))
+    symlinkSync('../../sibling', join(primary, 'node_modules', 'sibling'))
+
+    await createWorktreeCopiedPaths(primary, worktree, ['node_modules'], { platform: 'linux' })
+
+    writeFileSync(join(worktree, 'node_modules', 'ui', 'index.js'), 'edited\n')
+    expect(readFileSync(join(worktree, 'packages', 'ui', 'index.js'), 'utf8')).toBe('edited\n')
+    expect(readFileSync(join(primary, 'packages', 'ui', 'index.js'), 'utf8')).toBe('original\n')
+    // A project outside the repository has no copy in the worktree.
+    expect(statSync(join(worktree, 'node_modules', 'sibling')).isDirectory()).toBe(true)
+  })
 })
 
-describe('removeWorktreeSymlinks', () => {
+describe('removeWorktreeLinkedPaths', () => {
   let root: string
   let primary: string
   let worktree: string
@@ -129,7 +149,7 @@ describe('removeWorktreeSymlinks', () => {
     symlinkSync(join(primary, 'node_modules'), join(worktree, 'node_modules'), 'junction')
     writeFileSync(join(worktree, 'notes.txt'), 'local notes\n')
 
-    await removeWorktreeSymlinks(worktree, ['node_modules', 'notes.txt'])
+    await removeWorktreeLinkedPaths(worktree, ['node_modules', 'notes.txt'])
 
     expect(existsSync(join(worktree, 'node_modules'))).toBe(false)
     expect(statSync(join(primary, 'node_modules')).isDirectory()).toBe(true)
@@ -141,7 +161,7 @@ describe('removeWorktreeSymlinks', () => {
     writeFileSync(join(primary, '.env'), 'SECRET=1\n')
     symlinkSync(join(primary, '.env'), join(worktree, '.env'), 'file')
 
-    await removeWorktreeSymlinks(worktree, ['.env'])
+    await removeWorktreeLinkedPaths(worktree, ['.env'])
 
     expect(existsSync(join(worktree, '.env'))).toBe(false)
     expect(statSync(join(primary, '.env')).isFile()).toBe(true)
@@ -149,7 +169,7 @@ describe('removeWorktreeSymlinks', () => {
 
   it('rejects unsafe paths without touching the filesystem', async () => {
     writeFileSync(join(root, 'outside-file'), 'DO_NOT_DELETE')
-    await removeWorktreeSymlinks(worktree, ['../outside-file'])
+    await removeWorktreeLinkedPaths(worktree, ['../outside-file'])
     expect(existsSync(join(root, 'outside-file'))).toBe(true)
   })
 
@@ -171,7 +191,7 @@ describe('removeWorktreeSymlinks', () => {
     expect(readdirSync(outside)).toEqual([])
 
     symlinkSync(primary, join(outside, 'keep-link'), linkType)
-    await removeWorktreeSymlinks(worktree, ['config/keep-link'])
+    await removeWorktreeLinkedPaths(worktree, ['config/keep-link'])
     expect(readdirSync(outside)).toEqual(['keep-link'])
   })
 

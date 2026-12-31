@@ -3,11 +3,11 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import {
   hostUsageLimitStops,
   type HostUsageLimitStop
-} from '../../../../src/shared/bots/hosts/host-usage-limit-stops'
+} from '#shared/bots/hosts/host-usage-limit-stops'
 import { readSharedNow, useSharedNowSnapshot } from '../../hooks/use-now'
 import { mobileStructuredSessionStatusFeed } from '../../session/native-chat/agent-session/mobile-structured-session-status-feed'
 import { useRpcClientContext } from '../../transport/connection/client-context'
-import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type TimedStop = HostUsageLimitStop & { now: number }
 

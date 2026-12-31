@@ -11,7 +11,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { describeClaudeProfile, readClaudeProfileObject } from '../profiles/claude-profile-paths'
-import { deleteClaudeKeychainCredentials } from '../runtime-auth/keychain'
+import { deleteClaudeKeychainCredentials } from '../runtime-auth/keychain-mutations'
 import { readClaudeStateObjectAsync } from './claude-state-login'
 
 export { isSameClaudeLogin } from './claude-state-login'

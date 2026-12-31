@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { WorkerAutoReleaseActivity } from './worker-auto-release-activity'
 import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent-transition-detector'
-import type { AgentPhase } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
+import type { AgentPhase } from '#shared/agent-status/lifecycle/agent-transitions'
 
 function moved(paneKey: string, from: AgentPhase, to: AgentPhase): AgentPaneChange {
   return {

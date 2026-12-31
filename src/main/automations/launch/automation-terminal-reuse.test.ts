@@ -74,6 +74,8 @@ function makeHarness(options: {
   tuiIdleSatisfied?: boolean
   tuiIdleBlockedReason?: string
   runs?: readonly AutomationRun[]
+  automationWorkspaceId?: string
+  liveWorktreeId?: string
 }) {
   const launchAgentTerminal = vi.fn(async () => ({
     handle: 'term-fresh',
@@ -89,10 +91,15 @@ function makeHarness(options: {
   }))
   let live = options.live ?? true
   const runtime = {
-    getTerminalHandleForPaneKey: () => (live ? 'term-1' : null),
-    getTerminalPtyIdForHandle: () => (live ? 'pty-1' : null),
-    getTerminalWorktreeIdForHandle: () => 'r1::wt1',
     parts: {
+      records: {
+        getTerminalHandleForPaneKey: () => (live ? 'term-1' : null),
+        getTerminalPtyIdForHandle: () => (live ? 'pty-1' : null),
+        getTerminalWorktreeIdForHandle: () => options.liveWorktreeId ?? 'r1::wt1'
+      },
+      host: {
+        requireStore: () => ({ getSettings: () => ({ activeCodexManagedAccountId: 'account-b' }) })
+      },
       catalog: {
         resolveManagedTerminalWorkspaceTarget: async () => ({
           scope: { folderWorkspace: null },
@@ -118,8 +125,7 @@ function makeHarness(options: {
       },
       ptyHost: { getPtyLivenessVerdict: () => ({ status: live ? 'live' : 'exited' }) },
       startupPrompts: { deliverStartupFollowup: vi.fn(async () => true) }
-    },
-    requireStore: () => ({ getSettings: () => ({ activeCodexManagedAccountId: 'account-b' }) })
+    }
   }
 
   const runLaunch = () =>
@@ -132,7 +138,7 @@ function makeHarness(options: {
         agentId: options.agentId ?? 'claude',
         prompt: 'Check status',
         workspaceMode: 'existing',
-        workspaceId: 'r1::wt1',
+        workspaceId: options.automationWorkspaceId ?? 'r1::wt1',
         reuseSession: true
       } as unknown as Automation,
       run: { id: 'run-2', title: 'Nightly', scheduledFor: 0, trigger: 'scheduled' },
@@ -188,5 +194,24 @@ describe('reusable terminal automation dispatch', () => {
     expect((await unreportedWindowsHost.runLaunch()).terminalHandle).toBe('term-fresh')
     expect(unreportedWindowsHost.waitForTerminal).not.toHaveBeenCalled()
     expect(unreportedWindowsHost.launchAgentTerminal).toHaveBeenCalledTimes(1)
+  })
+
+  it('reuses a live terminal when only Windows drive path separators differ', async () => {
+    const sameCheckout = makeHarness({
+      automationWorkspaceId: 'r1::C:\\app',
+      liveWorktreeId: 'r1::C:/app',
+      rows: [statusRow({})],
+      runs: [previousRun({ workspaceId: 'r1::C:/app' })]
+    })
+    expect((await sameCheckout.runLaunch()).terminalHandle).toBe('term-1')
+    expect(sameCheckout.launchAgentTerminal).not.toHaveBeenCalled()
+
+    const otherCheckout = makeHarness({
+      automationWorkspaceId: 'r1::C:\\app',
+      liveWorktreeId: 'r1::C:/other',
+      rows: [statusRow({})],
+      runs: [previousRun({ workspaceId: 'r1::C:/app' })]
+    })
+    expect((await otherCheckout.runLaunch()).terminalHandle).toBe('term-fresh')
   })
 })

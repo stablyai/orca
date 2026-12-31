@@ -1,6 +1,6 @@
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
-import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
-import { agentInlineImageMimeType } from '../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+import { isCommittedAgentSessionAttachmentPath } from '#shared/agent-session/agent-session-attachments'
+import { agentInlineImageMimeType } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { blobUrlCache, cacheLocalImageBlob, localImageBlobFits } from './local-image-src-cache'
 import { getLocalImageSrcCacheKey, localImagePathToSrc } from './local-image-src-path'
 

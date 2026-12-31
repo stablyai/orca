@@ -88,14 +88,27 @@ export const mspInitializeResultSchema = lazyZodSchema(() =>
 )
 export type MspInitializeResult = z.infer<typeof mspInitializeResultSchema>
 
-export const mspModelEffortVariantSchema = lazyZodSchema(() =>
-  z.looseObject({
-    effort: z.string(),
-    description: z.string().nullish()
-  })
+const mspModelEffortVariantSchema = lazyZodSchema(() =>
+  z
+    .looseObject({
+      effort: z.string().optional(),
+      tier: z.string().optional(),
+      description: z.string().nullish()
+    })
+    .refine((variant) => typeof variant.effort === 'string' || typeof variant.tier === 'string', {
+      message: 'Expected effort or tier'
+    })
+    .transform((variant) => {
+      const { tier, effort, ...rest } = variant
+      return {
+        ...rest,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refine() above guarantees tier is a string whenever effort is absent.
+        effort: effort ?? (tier as string)
+      }
+    })
 )
 
-export const mspModelCatalogEntrySchema = lazyZodSchema(() =>
+const mspModelCatalogEntrySchema = lazyZodSchema(() =>
   z.looseObject({
     modelId: z.string(),
     displayLabel: z.string(),
@@ -108,7 +121,8 @@ export const mspModelCatalogEntrySchema = lazyZodSchema(() =>
     isDefault: z.boolean().optional(),
     defaultReasoningEffort: z.string().nullish(),
     variants: z.array(z.string()).nullish(),
-    reasoningEffortVariants: z.array(mspModelEffortVariantSchema).nullish()
+    // Falls back to `variants`, so one odd entry does not hide every model.
+    reasoningEffortVariants: z.array(mspModelEffortVariantSchema).nullish().catch(undefined)
   })
 )
 export type MspModelCatalogEntry = z.infer<typeof mspModelCatalogEntrySchema>
@@ -119,7 +133,7 @@ export const mspModelListResultSchema = lazyZodSchema(() =>
   })
 )
 
-export const mspSessionSchema = lazyZodSchema(() =>
+const mspSessionSchema = lazyZodSchema(() =>
   z.looseObject({
     sessionId: z.string(),
     activeTurnId: z.string().nullish(),
@@ -142,7 +156,7 @@ export const mspSessionSchema = lazyZodSchema(() =>
 )
 export type MspSessionSnapshot = z.infer<typeof mspSessionSchema>
 
-export const mspPendingRequestPointerSchema = lazyZodSchema(() =>
+const mspPendingRequestPointerSchema = lazyZodSchema(() =>
   z.looseObject({
     kind: z.string(),
     approvalId: z.string().optional(),
@@ -166,7 +180,8 @@ export const mspSessionResumeResultSchema = lazyZodSchema(() =>
     history: z
       .looseObject({
         mode: z.string().optional(),
-        items: z.array(z.unknown()).optional(),
+        // Muse sends null here whenever it leaves the items out, as `excludeItems` asks.
+        items: z.array(z.unknown()).nullish(),
         events: z.array(z.unknown()).optional()
       })
       .optional()
@@ -199,7 +214,7 @@ export const mspApprovalRequirementRefSchema = lazyZodSchema(() =>
 )
 export type MspApprovalRequirementRef = z.infer<typeof mspApprovalRequirementRefSchema>
 
-export const mspApprovalChoiceSchema = lazyZodSchema(() =>
+const mspApprovalChoiceSchema = lazyZodSchema(() =>
   z.looseObject({
     choiceId: z.string(),
     decision: z.string(),
@@ -211,7 +226,7 @@ export const mspApprovalChoiceSchema = lazyZodSchema(() =>
 )
 export type MspApprovalChoice = z.infer<typeof mspApprovalChoiceSchema>
 
-export const mspApprovalStageSchema = lazyZodSchema(() =>
+const mspApprovalStageSchema = lazyZodSchema(() =>
   z.looseObject({
     index: z.number().int().optional(),
     command: z.string().optional(),
@@ -221,7 +236,7 @@ export const mspApprovalStageSchema = lazyZodSchema(() =>
   })
 )
 
-export const mspApprovalSubjectSchema = lazyZodSchema(() =>
+const mspApprovalSubjectSchema = lazyZodSchema(() =>
   z.looseObject({
     kind: z.string(),
     command: z.string().optional(),
@@ -241,7 +256,7 @@ export const mspApprovalSubjectSchema = lazyZodSchema(() =>
 )
 export type MspApprovalSubject = z.infer<typeof mspApprovalSubjectSchema>
 
-export const mspApprovalSubagentOriginSchema = lazyZodSchema(() =>
+const mspApprovalSubagentOriginSchema = lazyZodSchema(() =>
   z.looseObject({
     subagentId: z.string(),
     childSessionId: z.string(),
@@ -268,7 +283,7 @@ export const mspApprovalRequestSchema = lazyZodSchema(() =>
 )
 export type MspApprovalRequest = z.infer<typeof mspApprovalRequestSchema>
 
-export const mspUserInputOptionSchema = lazyZodSchema(() =>
+const mspUserInputOptionSchema = lazyZodSchema(() =>
   z.looseObject({
     label: z.string(),
     description: z.string().optional(),
@@ -285,7 +300,7 @@ export const mspUserInputOptionSchema = lazyZodSchema(() =>
   })
 )
 
-export const mspUserInputQuestionSchema = lazyZodSchema(() =>
+const mspUserInputQuestionSchema = lazyZodSchema(() =>
   z.looseObject({
     id: z.string(),
     header: z.string().optional(),
@@ -316,7 +331,7 @@ export const mspUserInputRequestSchema = lazyZodSchema(() =>
 )
 export type MspUserInputRequest = z.infer<typeof mspUserInputRequestSchema>
 
-export const mspTokenUsageSchema = lazyZodSchema(() =>
+const mspTokenUsageSchema = lazyZodSchema(() =>
   z.looseObject({
     inputTokens: z.number().int().nonnegative().optional(),
     outputTokens: z.number().int().nonnegative().optional(),
@@ -328,7 +343,7 @@ export const mspTokenUsageSchema = lazyZodSchema(() =>
 )
 export type MspTokenUsage = z.infer<typeof mspTokenUsageSchema>
 
-export const mspWorkflowChildSchema = lazyZodSchema(() =>
+const mspWorkflowChildSchema = lazyZodSchema(() =>
   z.looseObject({
     childId: z.string(),
     attempt: z.number().int().nonnegative(),

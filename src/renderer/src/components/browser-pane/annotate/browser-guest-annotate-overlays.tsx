@@ -1,4 +1,4 @@
-import type { BrowserGrabPayload } from '../../../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserGrabPayload } from '#shared/browser/element-grab/browser-grab-types'
 import { useHeldGrabAction } from './palette/use-held-grab-action'
 import { useCallback, useEffect, useState } from 'react'
 import { registerAnnotateEscapeInterceptor } from './palette/annotate-escape-interceptor'

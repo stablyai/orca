@@ -2,8 +2,8 @@ import type React from 'react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
 import { getGeneralWorkspaceSettingKeywords } from './general-search'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { normalizeWorkspaceDirInput } from '../../../../../shared/worktree/paths/workspace-dir-input'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { normalizeWorkspaceDirInput } from '#shared/worktree/paths/workspace-dir-input'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useTranslate } from '@/i18n/use-translate'
@@ -11,7 +11,7 @@ import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
@@ -153,6 +153,10 @@ export function RemoteWorkspaceDirectorySetting({
             return
           }
           if (e.key === 'Escape') {
+            if (draftValue !== confirmedValue) {
+              // Settings closes on an Escape nothing has handled.
+              e.preventDefault()
+            }
             skipNextBlurCommitRef.current = true
             editedRef.current = false
             setDraft(confirmedValue)

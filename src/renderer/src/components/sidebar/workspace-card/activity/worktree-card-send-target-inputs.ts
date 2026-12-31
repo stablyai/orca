@@ -4,7 +4,7 @@ import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtim
 import { selectSendApprovalGuardEnvironmentIds } from '@/runtime/hosts/capabilities/send-approval-guard-hosts'
 import type { RunningAgentTargetState } from '@/lib/agent-session/messaging/running-agent-targets'
 
-export type SendTargetInputsState = Pick<
+type SendTargetInputsState = Pick<
   AppState,
   | 'agentSendPopoverTargetMode'
   | 'agentStatusByPaneKey'

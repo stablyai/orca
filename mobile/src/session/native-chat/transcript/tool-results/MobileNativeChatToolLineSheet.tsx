@@ -7,13 +7,13 @@ import { Check, Copy } from 'lucide-react-native'
 import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryButton'
 import { SheetSecondaryButton } from '../../../../components/sheets/SheetSecondaryButton'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
-import { triggerError, triggerSuccess } from '../../../../platform/haptics/haptics'
+import { triggerError } from '../../../../platform/haptics/haptics'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { mobileNativeChatStepExitCode } from './mobile-native-chat-step-words'
-import { errorMessage } from '../../../../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Long enough to read "Copied", short enough that a second copy finds the button ready. */
 const COPIED_MS = 1600
@@ -82,7 +82,7 @@ export function MobileNativeChatToolLineSheet({
   const colors = useMobileColors()
   // A file step's sheet only opens the file; an edit's copies its diff beside that.
   const copies = !openFile || copyOutputLabel !== undefined
-  // Which copy just landed: its button says "Copied" with a green check for a moment, with a tap.
+  // Which copy just landed: its button says "Copied" with a green check for a moment.
   const [copied, setCopied] = useState<'command' | 'output' | null>(null)
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
@@ -98,7 +98,6 @@ export function MobileNativeChatToolLineSheet({
   const copy = (what: 'command' | 'output', value: string) => {
     void clipboard.writeText(value).then(
       () => {
-        triggerSuccess()
         setCopied(what)
         if (settle.current !== null) {
           clearTimeout(settle.current)

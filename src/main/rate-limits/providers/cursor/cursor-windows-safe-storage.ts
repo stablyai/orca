@@ -1,3 +1,4 @@
+import type { ChildProcess } from 'node:child_process'
 import { pbkdf2 } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -13,7 +14,8 @@ import type { EncryptionKeyResult } from '../../../browser/cookies/sources/chrom
 import { secretServiceProcessEnvironment } from '../../../linux-secret-service/session-bus-environment'
 import {
   execSecurityCommand,
-  isKeychainNotFoundError
+  isKeychainNotFoundError,
+  waitForSharedKeychainRead
 } from '../../../macos-keychain/generic-password'
 import { readChromiumLocalStateDpapiKey } from '../../../windows-dpapi/chromium-local-state-key'
 import { createLatestBlobDpapiUnprotect } from '../../../windows-dpapi/current-user-unprotect'
@@ -23,6 +25,8 @@ import { CursorKeychainPrompt } from './cursor-keychain-prompt'
 const SAFE_STORAGE_PREFIX = 'cursor-safe-storage:v1:'
 const IDE_KEY_ERROR = 'Unable to read the Cursor IDE encryption key'
 const CURSOR_KEYCHAIN_SERVICE = 'Cursor Safe Storage'
+// macOS saves "Always Allow" only if `security` still runs when the person answers.
+const MAC_KEY_ANSWER_TIMEOUT_MS = 10 * 60_000
 const PBKDF2_SALT = 'saltysalt'
 const PBKDF2_KEY_LENGTH = 16
 const pbkdf2Async = promisify(pbkdf2)
@@ -37,9 +41,7 @@ type CachedKeyLookup = {
   promise: Promise<EncryptionKeyResult | null>
   settled: boolean
   failed: boolean
-  interactive: boolean
-  sequence?: number
-  timedOut?: boolean
+  sequence: number
 }
 
 // Separate from the cursor-agent cache so the two blobs don't evict each other every poll.
@@ -91,11 +93,20 @@ function getLinuxV10PeanutsKey(): Promise<EncryptionKeyResult> {
   return linuxPeanutsKeyPromise
 }
 
-async function readMacCursorKey(timeout?: number): Promise<EncryptionKeyResult | null> {
+async function readMacCursorKey(): Promise<EncryptionKeyResult | null> {
+  let child: ChildProcess | undefined
+  const kill = () => child?.kill()
+  process.once('exit', kill)
   try {
     // Omit `-a` so both "Cursor" and "Cursor Key" Keychain account spellings match.
     const args = ['find-generic-password', '-s', CURSOR_KEYCHAIN_SERVICE, '-w']
-    const { stdout } = await execSecurityCommand(args, undefined, timeout)
+    const { stdout } = await execSecurityCommand(
+      args,
+      (started) => {
+        child = started
+      },
+      MAC_KEY_ANSWER_TIMEOUT_MS
+    )
     const password = stdout.trim()
     if (!password) {
       return null
@@ -107,6 +118,8 @@ async function readMacCursorKey(timeout?: number): Promise<EncryptionKeyResult |
       return null
     }
     throw error
+  } finally {
+    process.off('exit', kill)
   }
 }
 
@@ -145,22 +158,23 @@ async function readLinuxCursorSafeStorageV11Key(): Promise<EncryptionKeyResult |
 
 function readCachedSafeStorageKey(
   platform: 'darwin' | 'linux',
-  retryError: boolean,
-  timeout?: number
+  retryError: boolean
 ): Promise<EncryptionKeyResult | null> {
   const shouldRetry =
     retryError && cachedNonWindowsKey?.settled === true && cachedNonWindowsKey.failed
-  if (timeout === undefined && cachedNonWindowsKey?.platform === platform && !shouldRetry) {
-    if (cachedNonWindowsKey.interactive && !cachedNonWindowsKey.settled) {
-      return Promise.resolve(null)
-    }
+  if (cachedNonWindowsKey?.platform === platform && !shouldRetry) {
     return cachedNonWindowsKey.promise
   }
-  const fetchKey =
-    platform === 'darwin' ? readMacCursorKey(timeout) : readLinuxCursorSafeStorageV11Key()
+  return startSafeStorageKeyRead(platform)
+}
+
+function startSafeStorageKeyRead(
+  platform: 'darwin' | 'linux'
+): Promise<EncryptionKeyResult | null> {
+  const fetchKey = platform === 'darwin' ? readMacCursorKey() : readLinuxCursorSafeStorageV11Key()
   const entry: CachedKeyLookup = {
     platform,
-    interactive: timeout !== undefined,
+    sequence: Infinity,
     settled: false,
     failed: false,
     promise: fetchKey.then(
@@ -170,9 +184,8 @@ function readCachedSafeStorageKey(
         entry.failed = result === null
         return result
       },
-      (error) => {
+      () => {
         entry.sequence = ++CursorKeychainPrompt.sequence
-        entry.timedOut = error?.code === 'ETIMEDOUT'
         entry.settled = true
         entry.failed = true
         return null
@@ -251,16 +264,23 @@ async function decryptWithCachedPlatformKey(
   retryKeyError: boolean,
   click?: CursorKeychainPrompt
 ): Promise<CursorIdeTokenRead> {
+  const waitForKey = (key: Promise<EncryptionKeyResult | null>) =>
+    platform === 'darwin'
+      ? waitForSharedKeychainRead(
+          key,
+          click && Math.max(0, click.deadline - performance.now())
+        ).catch(() => null)
+      : key
   const entry = cachedNonWindowsKey
-  let keyResult = await (click ? entry?.promise : readCachedSafeStorageKey(platform, retryKeyError))
+  let keyResult = await (click
+    ? entry && waitForKey(entry.promise)
+    : waitForKey(readCachedSafeStorageKey(platform, retryKeyError)))
   let plaintext = keyResult && decryptChromiumEncryptedValue(encrypted, keyResult)
-  const shortTimeout = entry?.timedOut && !entry.interactive
-  if (click && !plaintext && ((entry?.sequence ?? 0) <= click.sequence || shortTimeout)) {
-    const remaining = Math.floor(click.deadline - performance.now())
+  if (click && !plaintext && (entry?.sequence ?? 0) <= click.sequence) {
     if (entry !== cachedNonWindowsKey) {
-      keyResult = await cachedNonWindowsKey?.promise
-    } else if (remaining >= 1 && !click.signal.aborted) {
-      keyResult = await readCachedSafeStorageKey(platform, false, remaining)
+      keyResult = cachedNonWindowsKey && (await waitForKey(cachedNonWindowsKey.promise))
+    } else if (click.deadline > performance.now() && !click.signal.aborted) {
+      keyResult = await waitForKey(startSafeStorageKeyRead(platform))
     }
     plaintext = keyResult && decryptChromiumEncryptedValue(encrypted, keyResult)
   }
