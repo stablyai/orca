@@ -45,10 +45,10 @@ export function useTapRest() {
 }
 
 /** For buttons that change what they do in place, such as Save into Overwrite: a tap right after a press, or
- *  right after `label` changed, was meant for what they did before. */
-export function usePressOnce(label: string | undefined) {
+ *  right after `action` changed, was meant for what they did before. */
+export function usePressOnce(action: string | undefined) {
   const { rest, isResting } = useTapRest()
-  useLayoutEffect(() => rest, [label, rest])
+  useLayoutEffect(() => rest, [action, rest])
   return (press: () => void) => () => {
     const ignored = isResting()
     // An ignored tap counts too, so a hand that keeps tapping presses nothing.

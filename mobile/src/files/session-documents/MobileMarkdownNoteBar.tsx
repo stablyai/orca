@@ -20,7 +20,10 @@ export type MobileMarkdownNoteBarProps = {
   /** The quiet way out at the leading edge, e.g. Discard. */
   quiet?: MobileMarkdownNoteBarAction
   /** The next step at the trailing edge, e.g. Save; secondary for a step that changes nothing. */
-  primary?: MobileMarkdownNoteBarAction & { secondary?: boolean }
+  primary?: MobileMarkdownNoteBarAction & {
+    id: 'save' | 'overwrite' | 'refresh' | 'restore' | 'copy'
+    secondary?: boolean
+  }
 }
 
 /** The note's next step at its foot, shown while the keyboard is down, on a sheet's primary button. */
@@ -29,7 +32,7 @@ export function MobileMarkdownNoteBar({ reason, quiet, primary }: MobileMarkdown
   const styles = useThemedStyles(stylesSheet)
   const primaryStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
   const insets = useSafeAreaInsets()
-  const once = usePressOnce(primary?.label)
+  const once = usePressOnce(primary?.id)
   const ink = primary?.secondary ? colors.textPrimary : colors.onAccent
   // With no quiet action, the reason takes the leading slot beside the button.
   const inlineReason = reason && !quiet && primary ? reason : null

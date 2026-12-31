@@ -89,8 +89,16 @@ export function DocumentEditDraftOfferBar({
       quiet={{ label: t('files.unsavedEditsOffer.discard', 'Discard'), onPress: onDiscard }}
       primary={
         offer.baseMatches
-          ? { label: t('files.unsavedEditsOffer.restore', 'Restore'), onPress: onRestore }
-          : { label: t('files.unsavedEditsOffer.copyMyEdits', 'Copy my edits'), onPress: onCopy }
+          ? {
+              id: 'restore',
+              label: t('files.unsavedEditsOffer.restore', 'Restore'),
+              onPress: onRestore
+            }
+          : {
+              id: 'copy',
+              label: t('files.unsavedEditsOffer.copyMyEdits', 'Copy my edits'),
+              onPress: onCopy
+            }
       }
     />
   )
@@ -114,10 +122,10 @@ export function DocumentFloatingBar({
   statusColor?: string
   statusLiveRegion?: 'none' | 'polite' | 'assertive'
   quiet: DocumentFloatingBarAction
-  primary: DocumentFloatingBarAction
+  primary: DocumentFloatingBarAction & { id: 'restore' | 'copy' | 'overwrite' }
 }) {
   const styles = useThemedStyles(mobileSessionReviewCommentStylesSheet)
-  const once = usePressOnce(primary.label)
+  const once = usePressOnce(primary.id)
   // Fades in over the editor rather than landing on it.
   const { motion } = useFadePresence(true)
   return (
