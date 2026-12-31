@@ -94,6 +94,18 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('reads the line in Simplified Chinese .NET Framework and PowerShell stack traces', () => {
+    const locations = (text: string): string[] =>
+      extractTerminalFileLinks(text, true).map((link) => `${link.pathText}|${link.line}`)
+    expect(locations('   在 Orders.Load(String id) 位置 c:\\app\\Program.cs:行号 33')).toContain(
+      'c:\\app\\Program.cs|33'
+    )
+    expect(locations('在 Copy-Build、C:\\app\\deploy.ps1 中: 第 27 行')).toContain(
+      'C:\\app\\deploy.ps1|27'
+    )
+    expect(locations('在 C:\\app\\deploy.ps1 中: 第 3 章')).toContain('C:\\app\\deploy.ps1|null')
+  })
+
   it('reads the line R prints after `#`, but not when letters follow it', () => {
     const locations = (text: string): string[] =>
       extractTerminalFileLinks(text).map((link) => `${link.pathText}:${link.line}`)
@@ -256,6 +268,7 @@ describe('terminal path helpers', () => {
     ['C:\\src\\Program.cs(12,25): error CS0103: no such name', 4, 'C:\\src\\Program.cs', 12, 25],
     ['src/a.cs(7): warning CS0168: unused', 3, 'src/a.cs', 7, null],
     ['C:\\My App\\src\\a.cs(5,2): warning CS0168', 4, 'C:\\My App\\src\\a.cs', 5, 2],
+    ['位置 C:\\My App\\a.cs:行号 12', 7, 'C:\\My App\\a.cs', 12, null],
     ['see notes.txt (12)', 5, 'notes.txt', null, null],
     ['app/(shop)/page.tsx', 2, 'app/(shop)/page.tsx', null, null],
     ['foo.ts(12) bar', 2, 'foo.ts', null, null],
