@@ -759,7 +759,6 @@
         "distroListUnavailable": "O Windows não forneceu ao Orca a lista de distribuições WSL instaladas. Tente novamente em instantes.",
         "wsl1": "{{distro}} usa WSL 1, que o Orca não suporta mais. Converta-a para WSL 2 em um terminal do Windows com: {{command}}",
         "notRegistered": "{{distro}} não é uma distribuição WSL instalada. Execute {{command}} em um terminal do Windows para ver as instaladas ou reinstale-a e tente novamente.",
-        "sshManaged": "{{distro}} já executa o servidor Orca de “{{server}}”, que este computador acessa por SSH. Remova esse servidor primeiro; ainda não há suporte para movê-lo para um host WSL.",
         "nodeDownload": "O Orca não conseguiu baixar o Node.js para o host {{distro}}. Verifique sua rede ou proxy, ou defina um espelho de download do Node.js.",
         "nodeDownloadMirrorTried": "O Orca não conseguiu baixar o Node.js para o host {{distro}}, nem mesmo pelo seu espelho de download do Node.js. Verifique sua rede ou proxy e a configuração do espelho.",
         "diskFull": "{{distro}} não tem espaço livre em disco suficiente para o servidor do Orca. Libere espaço em {{distro}} e tente novamente.",

@@ -9,7 +9,8 @@ import { wslMoveErrorCode } from '#shared/wsl-move/wsl-move-error-code'
 import type {
   WslHostFailedStep,
   WslHostHang,
-  WslHostFailureReason
+  WslHostFailureReason,
+  WslSharedServerKind
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type {
   WslMovePreview,
@@ -122,7 +123,12 @@ export type WslMoveOrchestratorStepEnd =
   | { away: Exclude<WslMovePresence, 'away'> }
   | { unverified: true }
   | { notRunning: true }
-  | { hostFailed: WslHostFailureReason; step?: WslHostFailedStep; hang?: WslHostHang }
+  | {
+      hostFailed: WslHostFailureReason
+      step?: WslHostFailedStep
+      hang?: WslHostHang
+      sharedServer?: WslSharedServerKind
+    }
   | { keptDisconnected: true }
   | { held: true }
   | undefined
