@@ -12,6 +12,7 @@ import {
   WSL_MOVE_PAUSE_REASON_VALUES
 } from '../../wsl-move/wsl-move-pause-reason'
 import {
+  WSL_MOVE_CONNECT_WAIT_VALUES,
   WSL_MOVE_DROP_STEP_VALUES,
   WSL_MOVE_HOST_DROP_VALUES
 } from '../../wsl-move/wsl-move-host-drop'
@@ -183,6 +184,8 @@ export const wslMoveSchema = lazyZodSchema(() =>
       // Both only with the `host_call_dropped` reset reason.
       host_drop: z.enum(WSL_MOVE_HOST_DROP_VALUES).optional(),
       drop_step: z.enum(WSL_MOVE_DROP_STEP_VALUES).optional(),
+      // Only with the `connect_timeout` host drop.
+      connect_wait: z.enum(WSL_MOVE_CONNECT_WAIT_VALUES).optional(),
       // Only with a `preview_failed` whose reset reason is `window_unavailable`.
       window_case: z.enum(WSL_MOVE_WINDOW_CASE_VALUES).optional(),
       unproven_chats_bucket: z.enum(WSL_MOVE_UNPROVEN_CHATS_BUCKETS).optional(),

@@ -1996,6 +1996,7 @@
     "common.cancel",
     "common.delete",
     "common.deleteNamed",
+    "common.loading",
     "components.managed-runtime.removeConfirm",
     "components.managed-runtime.removeDescription",
     "components.managed-runtime.removeKeep",
