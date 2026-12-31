@@ -54,18 +54,14 @@ function withMessageLocationSuffix(
 
 // V8, tomllib and Python json count columns from 1, tomlkit (Poetry's `at line 9 col 0`) from 0.
 const PARSER_LOCATION_REGEX =
-  /(?: at position \d+ \(line (\d+) column (\d+)\)| \(at line (\d+), column (\d+)\)|: line (\d+) column (\d+) \(char \d+\)| at line (\d+) col (\d+))\)?( (?:while parsing|in) .*)?$/s
-// parse-json ends ` while parsing '{…' in path`; npm's ` while parsing near "…"` names no path.
-const PATH_AFTER_LOCATION_REGEX = /(?:^|["']) in \S/
-const PATH_BEFORE_LOCATION_SEPARATOR_REGEX = /["']?: /y
-// Babel prints `src/a.js: /app/package.json: <message>` when a plugin reads a broken file.
-const LAST_PATH_BEFORE_LOCATION_REGEX = /^.*[/\\][^\s/\\:"']*(?=["']?: )/s
+  /(?: JSON at position \d+ \(line (\d+) column (\d+)\)| \(at line (\d+), column (\d+)\)|: line (\d+) column (\d+) \(char \d+\)| at line (\d+) col (\d+))\)?$/
+const PATH_BEFORE_MESSAGE_REGEX = /["']?: /y
+// Babel prints `src/a.js: package.json: <message>` when a plugin reads a broken file, so only the last one counts.
+// An error class (`json.decoder.JSONDecodeError: `) is no filename.
+const LAST_PATH_BEFORE_MESSAGE_REGEX =
+  /^.*(?:[/\\][^\s/\\:"']*|\.(?!\w*Error\b)[A-Za-z]\w*)(?=["']?: )/s
 
-type ParserLocation = LineHashLocation & {
-  textBefore: string
-  isPathAfter: boolean
-  minPathEndIndex: number
-}
+type ParserLocation = LineHashLocation & { textBefore: string; lastPathEndIndex: number }
 
 function readParserLocation(lineText: string): ParserLocation | null {
   const text = lineText.trimEnd()
@@ -75,32 +71,26 @@ function readParserLocation(lineText: string): ParserLocation | null {
     return null
   }
   const textBefore = text.slice(0, lineStartIndex + match.index)
-  const isPathAfter = PATH_AFTER_LOCATION_REGEX.test(match[9] ?? '')
-  const lastPathBefore = LAST_PATH_BEFORE_LOCATION_REGEX.exec(textBefore)?.[0] ?? ''
+  const lastPath = LAST_PATH_BEFORE_MESSAGE_REGEX.exec(textBefore)?.[0] ?? ''
   return {
     ...parseLineColumn(
       match[1] ?? match[3] ?? match[5] ?? match[7],
       match[2] ?? match[4] ?? match[6] ?? oneBasedColumnDigits(match[8])
     ),
     textBefore,
-    isPathAfter,
-    minPathEndIndex: isPathAfter ? text.length : Math.max(lineStartIndex, lastPathBefore.length)
+    lastPathEndIndex: Math.max(lineStartIndex, lastPath.length)
   }
 }
 
 function withParserLocation(
   link: ParsedTerminalFileLink,
-  lineText: string,
-  location: ParserLocation
+  { textBefore, lastPathEndIndex, line, column }: ParserLocation
 ): ParsedTerminalFileLink {
-  if (link.line !== null || link.endIndex < location.minPathEndIndex) {
+  if (link.line !== null || link.endIndex < lastPathEndIndex) {
     return link
   }
-  PATH_BEFORE_LOCATION_SEPARATOR_REGEX.lastIndex = link.endIndex
-  const isNamed = location.isPathAfter
-    ? lineText.endsWith(' in ', link.startIndex)
-    : PATH_BEFORE_LOCATION_SEPARATOR_REGEX.test(location.textBefore)
-  return isNamed ? { ...link, line: location.line, column: location.column } : link
+  PATH_BEFORE_MESSAGE_REGEX.lastIndex = link.endIndex
+  return PATH_BEFORE_MESSAGE_REGEX.test(textBefore) ? { ...link, line, column } : link
 }
 
 /** Reads the location that ends a line of text, for the path its message names. */
@@ -111,6 +101,6 @@ export function createLineEndLocationReader(
   const parserLocation = lineEnd ? null : readParserLocation(lineText)
   return (link) =>
     parserLocation
-      ? withParserLocation(link, lineText, parserLocation)
+      ? withParserLocation(link, parserLocation)
       : withMessageLocationSuffix(link, lineText, lineEnd)
 }

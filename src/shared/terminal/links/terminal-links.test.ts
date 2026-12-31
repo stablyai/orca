@@ -341,20 +341,6 @@ describe('terminal path helpers', () => {
       1
     ],
     [
-      'npm error JSON.parse Invalid package.json: JSONParseError: Expected double-quoted property name in JSON at position 122 (line 8 column 1) while parsing near "...\\n<<<<<<< HEAD\\n..."',
-      30,
-      'package.json',
-      8,
-      1
-    ],
-    [
-      `JSONError: Expected ',' or '}' after property value in JSON at position 46 (line 4 column 3) while parsing '{  "main": "./a.js"' in /home/u/my app/package.json`,
-      140,
-      '/home/u/my app/package.json',
-      4,
-      3
-    ],
-    [
       "Failed to load '/home/u/app/pyproject.toml': Invalid statement (at line 9, column 1)",
       20,
       '/home/u/app/pyproject.toml',
@@ -377,6 +363,13 @@ describe('terminal path helpers', () => {
     ],
     [
       'SyntaxError: /home/u/app/src/a.js: /home/u/app/package.json: Expected double-quoted property name in JSON at position 122 (line 8 column 1)',
+      20,
+      '/home/u/app/src/a.js',
+      null,
+      null
+    ],
+    [
+      'SyntaxError: /home/u/app/src/a.js: package.json: Expected double-quoted property name in JSON at position 122 (line 8 column 1)',
       20,
       '/home/u/app/src/a.js',
       null,
