@@ -163,6 +163,9 @@ type StreamingTurn = {
   turnItemId: string | null
 }
 
+const stepIdOf = ({ identity }: JournalReplacementItem): string =>
+  identity.provider === 'legacy' ? identity.recordId : agentJournalItemKey(identity)
+
 /** Streams CLI-adopted Antigravity steps directly into one bounded newest-item window with turn records. */
 export function createAntigravityImportCollector(providerSessionId: string, retainedBytes: number) {
   const window = createNewestItemWindow(retainedBytes)
@@ -173,7 +176,7 @@ export function createAntigravityImportCollector(providerSessionId: string, reta
   let unansweredAttempts: string[] = []
 
   const pushStep = (item: JournalReplacementItem): void => {
-    const stepId = agentJournalItemKey(item.identity)
+    const stepId = stepIdOf(item)
     const windowKey = window.push(item)
     const snapshots = turnStepKeys.get(stepId)
     if (snapshots) {
@@ -219,7 +222,7 @@ export function createAntigravityImportCollector(providerSessionId: string, reta
     },
     recordDiscardedAttempt(item: JournalReplacementItem): void {
       addReply(item)
-      unansweredAttempts.push(agentJournalItemKey(item.identity))
+      unansweredAttempts.push(stepIdOf(item))
     },
     recordItem(item: JournalReplacementItem): void {
       if (item.body.kind === 'message' && item.body.role === 'user') {

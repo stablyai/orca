@@ -3,7 +3,10 @@
 
 import { watch, type FSWatcher } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import type { AcpTurnRetryObserverFactory } from '../../acp/launch/acp-launch-observers'
+import type {
+  AcpSettledTurnHistory,
+  AcpTurnRetryObserverFactory
+} from '../../acp/launch/acp-launch-observers'
 import {
   antigravityTranscriptPath,
   emptyFileTail,
@@ -24,6 +27,29 @@ const MISSING_POLL_MAX_MS = 30_000
 const MAX_MISSING_PROBES = 8
 const MAX_WATCH_FAILURES = 2
 const MTIME_SKEW_GRACE_MS = 10
+
+async function retractDiscardedReplies(
+  history: AcpSettledTurnHistory,
+  providerSessionId: string,
+  transcriptPath: string,
+  turnStart: number
+): Promise<void> {
+  // Progress seeks past retry hints. Recheck this turn's compact log once for an explicit discard.
+  const settledTail = { ...emptyFileTail(), offset: turnStart }
+  const { size: end } = await stat(transcriptPath)
+  let previousOffset: number
+  do {
+    history.assertCurrent()
+    previousOffset = settledTail.offset
+    const { lines } = await readAppendedLinesResult(transcriptPath, settledTail)
+    if (lines.some((line) => line.includes('A response attempt was discarded'))) {
+      const { reconcileAntigravityDiscardedReplies } =
+        await import('./antigravity-transcript-reconcile')
+      await reconcileAntigravityDiscardedReplies(history, providerSessionId, transcriptPath)
+      return
+    }
+  } while (settledTail.offset > previousOffset && settledTail.offset < end)
+}
 
 export const observeAntigravityTurnRetries: AcpTurnRetryObserverFactory = (input) => {
   const { launch, providerSessionId, pid, now, publish } = input
@@ -308,21 +334,7 @@ export const observeAntigravityTurnRetries: AcpTurnRetryObserverFactory = (input
         return
       }
       try {
-        // Progress seeks past retry hints. Recheck this turn's compact log once for an explicit discard.
-        const settledTail = { ...emptyFileTail(), offset: turnStart }
-        const { size: end } = await stat(transcriptPath)
-        let previousOffset: number
-        do {
-          history.assertCurrent()
-          previousOffset = settledTail.offset
-          const { lines } = await readAppendedLinesResult(transcriptPath, settledTail)
-          if (lines.some((line) => line.includes('A response attempt was discarded'))) {
-            const { reconcileAntigravityDiscardedReplies } =
-              await import('./antigravity-transcript-reconcile')
-            await reconcileAntigravityDiscardedReplies(history, providerSessionId, transcriptPath)
-            return
-          }
-        } while (settledTail.offset > previousOffset && settledTail.offset < end)
+        await retractDiscardedReplies(history, providerSessionId, transcriptPath, turnStart)
       } catch {
         // An unavailable transcript or a changed owner can still reconcile at rest.
       }
