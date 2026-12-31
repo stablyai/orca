@@ -1,3 +1,5 @@
+import { sleepingPanes } from './manual-switch-sleeping-panes'
+import { AGENT_SESSION_RESTART_CONTINUE_TIMEOUT_MS } from '#shared/agent-session/lifecycle/resume/agent-session-restart-continue-timeout'
 import { beginProgress, progress, moveFailure } from './manual-switch-progress'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
@@ -18,7 +20,12 @@ type Answer =
   | Awaited<ReturnType<typeof inspect>>
   | { action: 'admitted' }
   | ReturnType<typeof progress>
-type Offer = { id: string; keys: Map<string, string>; running?: Batch['running'] }
+type Offer = {
+  sleeping: ReturnType<typeof sleepingPanes>
+  id: string
+  keys: Map<string, string>
+  running?: Batch['running']
+}
 const lane = (p: Provider) =>
   p === 'claude'
     ? 'activeClaudeManagedAccountIdsByRuntime'
@@ -135,8 +142,11 @@ async function execute(
             if (!row.run) {
               return tracking.checked('busy')
             }
-            const result = await row.run()
-            tracking.checked(moveFailure(result))
+            const result = await withTimeoutResult(
+              row.run(),
+              AGENT_SESSION_RESTART_CONTINUE_TIMEOUT_MS + 30_000
+            )
+            tracking.checked(result.ok ? moveFailure(result.value) : 'unconfirmed')
             return
           } finally {
             release()
@@ -183,14 +193,15 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
         liveCount += Number(row.live)
       }
     }
-    if (!keys.size || !pick.current()) {
+    const sleeping = sleepingPanes(pick, previous?.sleeping)
+    if ((!keys.size && !sleeping.size) || !pick.current()) {
       return none
     }
     const offerId = randomUUID()
-    receipt.offer = { id: offerId, keys, running: liveCount ? undefined : batch.running }
+    receipt.offer = { sleeping, id: offerId, keys, running: liveCount ? undefined : batch.running }
     receipt.timer.refresh()
     receipt.expires = Date.now() + 300_000
-    const counts = { count: keys.size, liveCount, ...batch.counts?.(keys) }
+    const counts = { count: keys.size + sleeping.size, liveCount, ...batch.counts?.(keys) }
     return { action: 'offer', offerId, accountLabel: pick.accountLabel, ...counts } as const
   } finally {
     batch.release?.()
@@ -248,7 +259,16 @@ export async function manualSwitch(
   }
   clearTimeout(receipt.timer)
   receipt.expires = 0
-  const tracking = beginProgress(runtime, owner, params, offer.id, offer.keys.size)
+  const tracking = beginProgress(
+    runtime,
+    owner,
+    params,
+    offer.id,
+    offer.keys.size + offer.sleeping.size
+  )
+  for (const save of offer.sleeping.values()) {
+    tracking.checked(save() ? undefined : 'changed')
+  }
   void Promise.resolve()
     .then(() => inspect(receipt, offer, tracking))
     .catch((error) => console.warn('[accounts] Session move failed', error))
