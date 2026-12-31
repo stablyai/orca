@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
-import { createListenerSet } from '../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export const EDITOR_PARK_SCOPE_ATTR = 'data-editor-park-scope'
@@ -9,7 +9,7 @@ const scopeByToken = new WeakMap<object, string>()
 const listeners = createListenerSet()
 const alwaysFalse = (): boolean => false
 
-export function getEditorParkScopeId(element: Element | null | undefined): string | null {
+function getEditorParkScopeId(element: Element | null | undefined): string | null {
   if (!element) {
     return null
   }
@@ -22,11 +22,7 @@ export function getEditorParkScopeId(element: Element | null | undefined): strin
  * Registers or clears an active transient draft for a specific editor parking scope.
  * Standalone surfaces outside any TabGroupEditorSlot have no scopeId and are ignored so they never block unrelated hidden editors.
  */
-export function setActiveDiffCommentDraft(
-  token: object,
-  active: boolean,
-  scopeId?: string | null
-): void {
+function setActiveDiffCommentDraft(token: object, active: boolean, scopeId?: string | null): void {
   if (active) {
     if (!scopeId) {
       return

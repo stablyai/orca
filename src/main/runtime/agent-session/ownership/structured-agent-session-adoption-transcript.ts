@@ -1,8 +1,8 @@
 import { stat } from 'node:fs/promises'
 import type { NativeCodexResumePreparation } from '../../../codex/history/resume/codex-ai-vault-session-resume'
 import type { StructuredAgentCliSourceLocator } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { resolveStructuredAgentSessionAdoption } from '../../../native-chat/conversation-adoption/structured-agent-session-history-adoption'
 import type {
   StructuredAgentTranscriptImport,

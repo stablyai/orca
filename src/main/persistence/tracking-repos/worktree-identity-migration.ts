@@ -2,21 +2,21 @@ import {
   folderWorkspaceKey,
   type WorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/workspace/identity/workspace-scope'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { withCrossStoreChildKey } from '../../../shared/worktree/lineage/cross-store-lineage-records'
+} from '#shared/execution-host/execution-host'
+import { withCrossStoreChildKey } from '#shared/worktree/lineage/cross-store-lineage-records'
 import {
   workspaceSessionPartitionHostId,
   workspaceSessionPartitionIdsForHost
-} from '../../../shared/workspace-session/workspace-session-partition-owner'
+} from '#shared/workspace-session/workspace-session-partition-owner'
 import { migrateWorkspaceSessionWorktreeIdentity } from './worktree-identity-session-migration'
 import { foldWorktreeSessionDestination } from './worktree-identity-session-merge'
 import { replaceWorkspaceSessionPartitions } from '../restoring-sessions/workspace-session-partition-replacement'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
 /** True when migrateWorktreeIdentity(state, oldWorktreeId, newWorktreeId) would overwrite state keyed by newWorktreeId (metadata aside). */
 export function hasWorktreeIdentityMigrationCollision(

@@ -1,5 +1,5 @@
 import { useShallow } from '@/store/shallow'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 
 const EMPTY_PENDING_STARTUP: Readonly<Record<string, unknown>> = Object.freeze({})

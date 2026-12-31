@@ -1,8 +1,8 @@
 // Read-only request-show resolves mutations whose response was lost in transit.
 
-export const MUTATION_REQUEST_STATES = ['completed', 'pending', 'absent'] as const
+const MUTATION_REQUEST_STATES = ['completed', 'pending', 'absent'] as const
 
-export type OrchestrationMutationRequestState = (typeof MUTATION_REQUEST_STATES)[number]
+type OrchestrationMutationRequestState = (typeof MUTATION_REQUEST_STATES)[number]
 
 export type OrchestrationMutationRequestShowResult = {
   requestId: string

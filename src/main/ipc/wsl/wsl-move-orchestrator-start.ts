@@ -3,7 +3,7 @@
  * after the move IPC registers (and a first Add may create it later still), so construction waits
  * for it, and a project-opened that arrives before then is replayed right after construction.
  */
-import { wslMoveJournalKey } from '../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestrator } from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
 import {
   getWslHostService,
@@ -26,6 +26,15 @@ export function noteWslMoveProjectOpened(distro: string, byUser: boolean): void 
     void orchestrator.trigger(distro, wake)
   } else if (byUser || !pendingProjectWakes.has(distro)) {
     pendingProjectWakes.set(distro, wake)
+  }
+}
+
+/** Callers have an app window: without its answer about slept panes every preview would fail. */
+export function checkEveryWslMoveDistro(): void {
+  if (orchestrator) {
+    void orchestrator
+      .checkEveryDistro()
+      .catch((error: unknown) => console.warn('[wsl-move] Could not check every distro', error))
   }
 }
 

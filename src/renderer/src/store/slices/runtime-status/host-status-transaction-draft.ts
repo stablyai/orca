@@ -1,4 +1,4 @@
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { replaceMapEntries } from '@/store/record-transitions/keyed-record-transitions'
 import {
   openStatusTransactionFor,

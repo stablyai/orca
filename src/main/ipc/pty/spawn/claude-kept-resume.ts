@@ -1,3 +1,4 @@
+import { customCliNamesClaudeFolder } from '../../../claude-accounts/runtime-auth/pane-launch-account'
 import { RESUME_COMMAND_REQUIRED } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { withoutInheritedClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { coldRestoreSource } from '../../../pty/host-env/saved-resume-admission'
@@ -114,6 +115,13 @@ export async function prepareColdClaudeShell(ctx: PtySpawnOperationState, paneKe
 export async function prepareClaudeTerminal(ctx: State) {
   const { args, codexSelectionTarget: target } = ctx
   const named = namedPaneStart(resolveEarlyPaneKey(args))
+  if (customCliNamesClaudeFolder(args.env, target)) {
+    if (named) {
+      throw new ClaudeResumeAccountError('cannot_check')
+    }
+    ctx.claudeAuth = null
+    return
+  }
   if (
     args.launchAgent === 'claude' &&
     args.resumeProviderSession &&

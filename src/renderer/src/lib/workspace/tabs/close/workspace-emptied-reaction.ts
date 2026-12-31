@@ -1,4 +1,4 @@
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { useAppStore } from '../../../../store/index'
 import { armFloatingPanelReclaimIntent } from '@/store/workspaces/floating/floating-workspace-focus-reclaim'
 import { isFloatingWorkspacePanelFocused } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
@@ -30,6 +30,6 @@ function leaveWorktreeIfEmpty(worktreeId: string): void {
     state.reconcileWorktreeTabModel(worktreeId).renderableTabCount === 0 &&
     !hasSplitLandingGroup(state, worktreeId)
   ) {
-    state.setActiveWorktree(null)
+    state.setActiveWorktree(null, undefined, { keepPendingCreation: true })
   }
 }

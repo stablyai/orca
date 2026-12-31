@@ -1,12 +1,12 @@
 import { writeClaudeTerminalFailure } from './claude-terminal-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { ClaudeBackgroundTaskRows } from '../../background-tasks/claude-background-task-rows'
-import { isOrcaWorkerStartTool } from '../../../../shared/cli/orca-cli-invocations'
+import { isOrcaWorkerStartTool } from '#shared/cli/orca-cli-invocations'
 import type { ClaudeToolOriginRegistry } from '../../subagents/claude-tool-origin-registry'
 import {
   claudeRecord,
@@ -20,8 +20,9 @@ import {
   readClaudeMessageEnvelope,
   type ClaudeToolUse
 } from './claude-structured-item-translation'
+import { endedJournalReasoning } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 import { claudeEnvelopeStopHookFeedbackRow } from './claude-stop-hook-feedback'
-import { AGENT_SESSION_GOAL_CHECK_PRESENTATION } from '../../../../shared/agent-session/thread-goals/agent-session-goal-check-display'
+import { AGENT_SESSION_GOAL_CHECK_PRESENTATION } from '#shared/agent-session/thread-goals/agent-session-goal-check-display'
 import {
   appendUnmodeledContent,
   type ClaudeProviderFrameFallback
@@ -44,6 +45,8 @@ import {
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import type { ClaudeAssistantFailures } from './claude-assistant-failures'
 import type { ClaudeUsageLimits } from './claude-usage-limits'
+import { claudeCommandOutcome } from './claude-command-outcome'
+import type { ClaudeCommandOutputTails } from './claude-command-output-tails'
 import type { ClaudeThreadGoal } from './claude-thread-goal'
 import { journalClaudeCompaction } from './claude-journal-compactions'
 import type { ClaudeMcpAppCapture } from '../mcp-apps/claude-mcp-apps'
@@ -69,6 +72,7 @@ export type ClaudeMessageJournalContext = {
   assistantFailures: ClaudeAssistantFailures
   usageLimits: ClaudeUsageLimits
   threadGoal: ClaudeThreadGoal
+  commandOutput: ClaudeCommandOutputTails
   mcpApps?: ClaudeMcpAppCapture
 }
 
@@ -78,7 +82,7 @@ export function journalClaudeStream(
   observedAt: number
 ): boolean {
   const placed = ctx.streamedBlocks.placeAt(message)
-  const delta = ctx.streamedBlocks.observe(message, observedAt)
+  const delta = ctx.streamedBlocks.observe(message)
   const thinking = ctx.streamedThinking.observe(message, observedAt)
   // Prefer message_start; use the first content delta for older streams that omit it.
   const source =
@@ -154,6 +158,10 @@ export function journalClaudeMessage(
   const terminalIdentity = root && usageLimit ? ctx.turn.identity : null
   const streamed =
     body && envelope.role === 'assistant' ? ctx.streamedBlocks.reconcile(envelope) : null
+  // Claude sends a reply's whole text only once that text has ended.
+  if (messageBody && envelope.role === 'assistant') {
+    Object.assign(messageBody, endedJournalReasoning(streamed ? observedAt : undefined))
+  }
   const identity = streamed?.identity ?? claudeMessageIdentity(envelope)
   ctx.streamedText.forget(agentJournalItemKey(identity))
   if (streamed?.retired) {
@@ -239,7 +247,9 @@ export function journalClaudeMessage(
     const tool = seen ?? { id: result.toolUseId, name: 'tool', input: null }
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
     const editPatch = results.length === 1 ? claudeJournalEditPatch(message, tool.input) : null
-    const resultBody = claudeToolBody({ tool, result, editPatch })
+    const { output, ...ended } = claudeCommandOutcome(tool, result)
+    const outcome = { ...ended, ...ctx.commandOutput.end(result.toolUseId) }
+    const resultBody = claudeToolBody({ tool, result: { ...result, output }, editPatch, outcome })
     const resultOptions = stamp(resultIdentity, resultBody)
     const written = { ...resultOptions, lifecycle: true }
     if (seen) {

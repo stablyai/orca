@@ -1,5 +1,5 @@
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
-import type { AgentJournalMcpApp } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import type { AgentJournalMcpApp } from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { hasMcpAppFiles } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
 import {
   CodexAppServerRequestError,

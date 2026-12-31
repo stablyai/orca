@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotHostUpdates } from '../../../../../../shared/rpc-contract/bots-params'
+import type { Bot } from '#shared/bot-types'
+import type { BotHostUpdates } from '#shared/rpc-contract/bots-params'
 import type { RpcContext } from '../../../core'
 import { BOT_SLACK_METHODS } from './bots-slack'
 
@@ -20,9 +20,13 @@ function removeFromT1({
   const method = BOT_SLACK_METHODS.find((entry) => entry.name === 'bots.slack.remove')!
   const context = {
     runtime: {
-      bots: { assertEnabled: () => {}, list: () => [saved], update },
-      notifyConnectorStatusChanged: () => {},
-      getConnectorCloud: () => ({ call, knownAccount, cloudFeatures: () => null })
+      parts: {
+        bots: {
+          notifyConnectorStatusChanged: () => {},
+          getConnectorCloud: () => ({ call, knownAccount, cloudFeatures: () => null }),
+          records: { assertEnabled: () => {}, list: () => [saved], update }
+        }
+      }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this handler is selected by name and receives valid removal parameters.

@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf
-} from '../../../shared/window-ownership/window-claims'
-import type { FolderLineageRecordOf } from '../../../shared/worktree/lineage/folder-lineage-parents'
-import type { Worktree } from '../../../shared/worktree/types'
-import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { FolderLineageRecordOf } from '#shared/worktree/lineage/folder-lineage-parents'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
 import {
   BOT_1_HOME,
   BOT_2_HOME,

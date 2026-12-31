@@ -2,12 +2,13 @@ import type {
   RemovedWorkEntry,
   ResetRemovedWork,
   RunRemovedWork
-} from '../../../shared/orchestration/orchestration-removed-work'
+} from '#shared/orchestration/orchestration-removed-work'
+import { orchestrationCliName } from '../agent-view'
 
 const count = (n: number, noun: string, plural = `${noun}s`): string =>
   `${n} ${n === 1 ? noun : plural}`
 const listCommand = (runId: string, serverFlag?: string): string =>
-  `orca orchestration run-show --id ${runId} --removed${serverFlag ? ` ${serverFlag}` : ''}`
+  `${orchestrationCliName()} orchestration run-show --id ${runId} --removed${serverFlag ? ` ${serverFlag}` : ''}`
 
 function partialNote(removed: RunRemovedWork): string {
   return removed.coverage === 'partial'

@@ -4,7 +4,7 @@ import type {
   AsyncSecretProtectionAdapter,
   SecretSealing,
   SecretStore
-} from '../../shared/secure-storage/secret-store'
+} from '#shared/secure-storage/secret-store'
 
 const ROUND_TRIP_PROBE = 'orca-safe-storage-probe'
 let roundTripVerified = false
@@ -134,7 +134,7 @@ function describeDesktop(): string {
 }
 
 // Electron omits getSelectedStorageBackend at runtime outside Linux despite its type declaration.
-function readLinuxBackend(): string | null {
+export function readLinuxBackend(): string | null {
   if (process.platform !== 'linux') {
     return null
   }

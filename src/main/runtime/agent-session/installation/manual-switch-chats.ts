@@ -224,7 +224,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
 
 export async function quotaCheck(pick: Pick) {
   const { runtime, provider, accountId, current, adapter } = pick
-  const service = runtime.getUsageRateLimits()
+  const service = runtime.parts.host.accounts.usageRateLimits()
   if (!service || !current()) {
     return
   }

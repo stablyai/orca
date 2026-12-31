@@ -2,10 +2,7 @@ import { readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { directoryTranscriptImport } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
-import {
-  isDshSessionLogPath,
-  selectDshCanonicalGenerationFiles
-} from '../../shared/dsh-session-log'
+import { isDshSessionLogPath, selectDshCanonicalGenerationFiles } from '#shared/dsh-session-log'
 
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 

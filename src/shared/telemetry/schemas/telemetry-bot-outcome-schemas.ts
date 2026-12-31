@@ -118,7 +118,7 @@ export const botWorkspaceCleanupRunSchema = lazyZodSchema(() => {
     })
 })
 /** One per press of Send in Send to bot…, from the renderer. */
-export const botTaskSentSchema = lazyZodSchema(() =>
+const botTaskSentSchema = lazyZodSchema(() =>
   obj({
     provider: en(TASK_PROVIDERS),
     surface: en(['list', 'board', 'detail', 'project']),

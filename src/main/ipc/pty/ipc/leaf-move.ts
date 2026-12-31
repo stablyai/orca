@@ -1,5 +1,5 @@
 import type { OptionalStorePartsPick } from '../../../persistence/loading-store/store-parts'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { rekeyMovedPaneOwners } from '../../../runtime/terminal/identity/moved-pane-owner-rekey'
@@ -8,7 +8,7 @@ import {
   isTerminalLeafMoveRequest,
   type TerminalLeafMoveRequest,
   type TerminalLeafMoveResult
-} from '../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
+} from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
 
 /** Durable move first; agent-status and orchestration keys follow only a committed move. */
 export async function commitLeafMoveAndRekey(

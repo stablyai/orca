@@ -11,11 +11,15 @@ import {
 } from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
 import {
   isPrimaryDeviceAttributesQuerySequence,
-  isTerminalPixelSizeQuerySequence
+  isTerminalPixelSizeQuerySequence,
+  isTerminalVersionQuerySequence
 } from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
-import { replyTerminalPixelSizeQuery } from '../../emulation/terminal-capability-replies'
+import {
+  replyTerminalPixelSizeQuery,
+  replyTerminalVersionQuery
+} from '../../emulation/terminal-capability-replies'
 
 export type HiddenOutputRestoreChunk = {
   answerSnapshotCoveredQueries: (
@@ -40,6 +44,7 @@ type HiddenOutputRestoreChunkSession = PaneSessionBase &
   Pick<
     ConnectPanePtySession,
     | 'transportStreamGeneration'
+    | 'replayPayloadGeneration'
     | 'canUseHiddenOutputSnapshot'
     | 'clearHiddenOutputRestoreState'
     | 'restoredSnapshot'
@@ -95,6 +100,7 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     const answeredQueries = scan.queries.filter(
       (query) =>
         isTerminalPixelSizeQuerySequence(query.data) ||
+        isTerminalVersionQuerySequence(query.data) ||
         isPrimaryDeviceAttributesQuerySequence(query.data)
     )
     if (answeredQueries.length > 0) {
@@ -115,7 +121,8 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
               session.pane.terminal,
               session.sendDesktopQueryReplyImmediate,
               query.data
-            )
+            ) &&
+            !replyTerminalVersionQuery(session.sendDesktopQueryReplyImmediate, query.data)
           ) {
             session.terminalCapabilityRepliesDisposable.replyPrimaryDeviceAttributesQuery()
           }
@@ -142,7 +149,10 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
       session.armHiddenOutputRestoreForegroundDeadline()
       return
     }
-    const pending: PendingHiddenOutputRestoreChunk = { data }
+    const pending: PendingHiddenOutputRestoreChunk = {
+      data,
+      imagesBefore: session.replayPayloadGeneration
+    }
     if (typeof meta?.seq === 'number') {
       pending.seq = meta.seq
     }
@@ -165,18 +175,19 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     chunk: PendingHiddenOutputRestoreChunk,
     snapshotSeq: number | undefined
   ): string | null {
-    if (typeof snapshotSeq !== 'number' || typeof chunk.seq !== 'number') {
+    const coveredSeq = Math.max(snapshotSeq ?? 0, chunk.coveredThroughSeq ?? 0)
+    if (coveredSeq === 0 || typeof chunk.seq !== 'number') {
       return chunk.data
     }
     const rawLength = chunk.rawLength ?? chunk.data.length
     const startSeq = chunk.seq - rawLength
-    if (snapshotSeq >= chunk.seq) {
+    if (coveredSeq >= chunk.seq) {
       return ''
     }
-    if (snapshotSeq <= startSeq) {
+    if (coveredSeq <= startSeq) {
       return chunk.data
     }
-    const offset = snapshotSeq - startSeq
+    const offset = coveredSeq - startSeq
     if (rawLength !== chunk.data.length) {
       return null
     }

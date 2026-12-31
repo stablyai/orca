@@ -1,3 +1,4 @@
+import { PLUGIN_PANEL_REQUEST_MAX_TIMEOUT_MS } from '../../workers/plugin-panel-bridge-protocol'
 import type { OrcaBridge, OrcaDisposable } from '../runtime/declarative-runtime-types'
 
 type Listener = (payload: unknown) => void
@@ -36,10 +37,13 @@ export function createTestingPanelFacades(
           typeof options === 'object' && options !== null && 'timeoutMs' in options
             ? options.timeoutMs
             : undefined
+        // Clamped like plugin-panel-shell-facades.ts, so mockHost does not refuse a timeout Orca accepts.
         return call('plugin.request', {
           name,
           ...(input === undefined ? {} : { input }),
-          ...(typeof timeoutMs === 'number' ? { timeoutMs } : {})
+          ...(typeof timeoutMs === 'number' && timeoutMs > 0
+            ? { timeoutMs: Math.min(Math.ceil(timeoutMs), PLUGIN_PANEL_REQUEST_MAX_TIMEOUT_MS) }
+            : {})
         }).then(pick('output'))
       },
       on: (event, handler) => listen(`message:${event}`, handler)

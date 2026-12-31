@@ -1,7 +1,7 @@
-import type { PluginBlockNotice } from '../../../shared/plugins/catalog/plugin-kill-list'
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
-import type { PluginHostImages } from '../../../shared/plugins/images/plugin-image-url'
-import type { PluginVmRecipeIdentities } from '../../../shared/plugins/approval/plugin-update-access-growth'
+import type { PluginBlockNotice } from '#shared/plugins/catalog/plugin-kill-list'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
+import type { PluginHostImages } from '#shared/plugins/images/plugin-image-url'
+import type { PluginVmRecipeIdentities } from '#shared/plugins/approval/plugin-update-access-growth'
 import type { PluginInstallResult } from '../installation/plugin-install'
 import type { PluginMarketplaceListing } from './plugin-marketplace-service'
 
@@ -35,5 +35,5 @@ export type PluginMarketplaceInstallResult = PluginInstallResult & { repositoryM
 
 export type PluginMarketplacePreviewIdentity = Pick<
   PluginMarketplaceInstallPreview,
-  'marketplaceSourceId' | 'marketplaceCommit' | 'pluginKey' | 'resolvedCommit'
+  'marketplaceSourceId' | 'marketplaceCommit' | 'pluginKey' | 'resolvedCommit' | 'source'
 >

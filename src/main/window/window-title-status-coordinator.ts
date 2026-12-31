@@ -1,8 +1,5 @@
-import type { AgentStatusPayload } from '../../shared/agent-status/contracts/agent-status-types'
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../shared/window-ownership/window-claims'
+import type { AgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import {
   savedWorkspaceCatalog,
   WORKTREE_METADATA_DOMAINS
@@ -70,7 +67,7 @@ export function shouldInvalidateWindowBaseTitles(
   if (options?.onlyExternalConversationLinks === true) {
     return false
   }
-  if (savedWorkspaceCatalog(domains)) {
+  if (savedWorkspaceCatalog(domains) || domains?.includes('hostRepoCatalogSnapshots')) {
     return true
   }
   if (hasTabWindows && domains?.some(isWorkspaceSessionDomain)) {

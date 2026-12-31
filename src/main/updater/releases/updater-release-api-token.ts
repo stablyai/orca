@@ -6,7 +6,7 @@ const TOKEN_RESOLVE_TIMEOUT_MS = 5_000
 // Cache misses too: spawning gh/WSL repeatedly is expensive when no token can be found.
 const TOKEN_TTL_MS = 5 * 60_000
 
-export type ReleaseApiToken = { token: string; rateLimitScope: string }
+type ReleaseApiToken = { token: string; rateLimitScope: string }
 type TokenCacheEntry = { token: ReleaseApiToken | null; expiresAt: number }
 
 let cached: TokenCacheEntry | null = null

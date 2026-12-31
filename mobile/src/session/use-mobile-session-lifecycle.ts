@@ -10,8 +10,8 @@ import { currentAppStateStatus } from '../platform/app-state-status'
 import { loadHosts } from '../host-catalog/host-store'
 import { loadTerminalAccessoryLayout } from '../terminal/key-input/terminal-accessory-layout'
 import {
-  recoverActiveTerminalAfterForeground,
-  shouldRecoverTerminalOnAppStateChange
+  createIosBackgroundResumeTracker,
+  recoverActiveTerminalAfterForeground
 } from '../terminal/webview/terminal-foreground-recovery'
 import {
   loadCustomKeys,
@@ -155,8 +155,14 @@ export function useMobileSessionLifecycle(
   )
 
   useEffect(() => {
+    let sawBackground = currentAppStateStatus() === 'background'
     const sub = AppState.addEventListener('change', (s: AppStateStatus) => {
-      if (s === 'active') {
+      if (s === 'background') {
+        sawBackground = true
+        return
+      }
+      if (s === 'active' && sawBackground) {
+        sawBackground = false
         refreshCustomKeys()
         refreshAccessoryLayout()
       }
@@ -170,15 +176,9 @@ export function useMobileSessionLifecycle(
 
   const pendingForegroundRecoveryRef = useRef(false)
   useEffect(() => {
-    let previousAppState: AppStateStatus | null = currentAppStateStatus()
+    const observeAppState = createIosBackgroundResumeTracker(currentAppStateStatus(), Platform.OS)
     const sub = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
-      const shouldRecover = shouldRecoverTerminalOnAppStateChange(
-        previousAppState,
-        nextAppState,
-        Platform.OS
-      )
-      previousAppState = nextAppState
-      if (!shouldRecover) {
+      if (!observeAppState(nextAppState)) {
         return
       }
       for (const terminalRef of terminalRefs.current.values()) {

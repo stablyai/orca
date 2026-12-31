@@ -1,12 +1,12 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorktreeRuntimeOwnerState } from '../ownership/worktree-runtime-owner-state'
 import {
   splitWorktreeSortOrderByHost,
   type WorktreeSortOrderHostGroup
 } from './worktree-sort-order-host-split'
 
-export type PersistedSortOrderEntry = Pick<WorktreeSortOrderHostGroup, 'orderedIds' | 'rowHostIds'>
+type PersistedSortOrderEntry = Pick<WorktreeSortOrderHostGroup, 'orderedIds' | 'rowHostIds'>
 export type PersistedSortOrderByHost = Map<string, PersistedSortOrderEntry>
 
 function sameStringList(a: readonly string[], b: readonly string[]): boolean {

@@ -1,7 +1,7 @@
 import { sameBrowserClientPageAuthority } from './browser-client-host-command-authority'
 import { browserCommandUrlDigest, retainBrowserCommandEvent } from './browser-command-retention'
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import {
   createPageState,
   failedCommandResult,
@@ -11,7 +11,7 @@ import {
   type PageState
 } from './browser-client-host-command-state'
 
-export type PageAdmission = {
+type PageAdmission = {
   page: PageState
   commit: () => void
 }

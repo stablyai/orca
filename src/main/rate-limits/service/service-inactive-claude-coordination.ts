@@ -6,12 +6,19 @@ export type ActivePass = {
   promise: Promise<void>
   generation: number
   nativeChatPreview: boolean
+  /** The accounts a switch asked for; the menu cannot join such a pass. */
+  only?: ReadonlySet<string>
   /** Set when a forced request joins, so the running pass still retries held 400s. */
   force: boolean
   isAborted: () => boolean
   abort: () => void
 }
-type QueuedPass = { nativeChatPreview: boolean; force: boolean; deferred: Def }
+type QueuedPass = {
+  nativeChatPreview: boolean
+  force: boolean
+  only?: ReadonlySet<string>
+  deferred: Def
+}
 
 export type InactiveClaudeCoordinatorState = {
   activePass: ActivePass | null

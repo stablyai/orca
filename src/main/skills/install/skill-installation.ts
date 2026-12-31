@@ -2,7 +2,7 @@ import type { LocalExtractedSkillPackage } from './skill-extracted-package-inspe
 import { canonicalRoot } from './skill-install-paths'
 
 import { join } from 'node:path'
-import type { SkillInstallResult } from '../../../shared/skills/installation/skill-install-contract'
+import type { SkillInstallResult } from '#shared/skills/installation/skill-install-contract'
 import {
   installLocalExtractedSkillPackage,
   installLocalSkillPackage,
@@ -46,6 +46,7 @@ export function skillInstallLocalInput(input: SkillInstallServiceInput): LocalSk
     expectedVersionId: input.expectedVersionId,
     sourceBundleDigest: input.sourceBundleDigest,
     conflictResolution: input.conflictResolution,
+    knownDigests: input.knownDigests,
     filesystem: input.filesystem,
     wslDistro: input.wslDistro,
     signal: input.signal

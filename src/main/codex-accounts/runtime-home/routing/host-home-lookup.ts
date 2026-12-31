@@ -1,6 +1,6 @@
 import { join } from 'node:path'
-import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   getOrcaUserDataPath,
   getSystemCodexHomePath,

@@ -3,9 +3,9 @@ import type { Session } from 'electron'
 import type {
   ProviderRateLimits,
   UsageRateLimitSource
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { getMainHttpClient } from '../../../network/http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
@@ -67,6 +67,8 @@ async function clearCursorSessionCookies(cursorSession: Session): Promise<void> 
   // Clear all cookies on this dedicated partition so subdomain (.cursor.com) cookies never leak across accounts.
   await cursorSession.clearStorageData({ storages: ['cookies'] })
 }
+
+export type CursorUsageSession = Pick<CursorAuthSession, 'source' | 'token'>
 
 export type CursorDashboardResponse = {
   status: number
@@ -171,12 +173,12 @@ export async function fetchCursorDashboard(
   }
 }
 
-export function cursorUsageSource(session: CursorAuthSession): UsageRateLimitSource {
+export function cursorUsageSource(session: CursorUsageSession): UsageRateLimitSource {
   return session.source === 'desktop' ? 'web' : 'cli'
 }
 
 /** Hash the account subject: renderer/mobile snapshots only need equality, not the raw identifier. */
-export function cursorAccountFingerprint(session: CursorAuthSession): string {
+export function cursorAccountFingerprint(session: CursorUsageSession): string {
   return createHash('sha256').update(session.token.subject).digest('hex').slice(0, 12)
 }
 
@@ -202,7 +204,7 @@ export type CursorDashboardJsonOutcome =
 
 export async function fetchCursorDashboardJson(
   url: string,
-  session: CursorAuthSession,
+  session: CursorUsageSession,
   signal: AbortSignal | undefined,
   networkProxySettings: NetworkProxySettings | undefined,
   method: 'GET' | 'POST' = 'GET'

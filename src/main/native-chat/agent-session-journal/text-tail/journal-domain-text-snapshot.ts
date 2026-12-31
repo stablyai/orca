@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from 'node:util'
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { appendJournalTextTail, writeJournalTextPayload } from './journal-text-tail'
 import { journalItemStatusMetadata } from '../items/journal-item-status-metadata'
-import { isAdmissibleAgentJournalMessageMetadata } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
+import { isAdmissibleAgentJournalMessageMetadata } from '#shared/agent-session/journal/agent-session-journal-schemas'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
 
 /** Stable text placement and classifications need no membership or indexed-column rewrite. */
