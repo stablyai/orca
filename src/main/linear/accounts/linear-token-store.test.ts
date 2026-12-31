@@ -223,6 +223,13 @@ describe('a saved Linear API key', () => {
 
   it('does not send an issue elsewhere when it is refused during the team lookup', async () => {
     expect(await connect('other-key')).toMatchObject({ ok: true })
+    accepted = new Set(['other-key'])
+    await expect(resolveLinearTeamInput('ENG')).rejects.toMatchObject({
+      code: 'linear_auth_expired'
+    })
+
+    accepted.add('key-1')
+    expect(await testConnection(WORKSPACE)).toMatchObject({ ok: true })
     await signIn()
     accepted = new Set(['other-key', 'Bearer new'])
     await expect(resolveLinearTeamInput('ENG')).rejects.toMatchObject({

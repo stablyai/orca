@@ -8,12 +8,14 @@ import type {
   LinearWorkspaceSelection
 } from '#shared/linear/workspace-types'
 import { errorMessage } from '#shared/errors/error-message'
+import { LINEAR_AUTHENTICATION_ERROR } from '#shared/secure-storage/integration-credential-errors'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import {
   getClients,
   isAuthError,
   type LinearClientForWorkspace
 } from '../accounts/linear-account-client'
+import { getCredentialError } from '../accounts/linear-token-store'
 import {
   fetchAllTeamLabels,
   fetchAllTeamMembers,
@@ -78,7 +80,10 @@ async function fetchTeamsPastRefusedKey(
   }
 }
 
-/** An 'all' read skips workspaces that refused the login; `authError` is the first refusal. */
+/**
+ * An 'all' read skips workspaces already known to be refused; `authError` is their first refusal.
+ * A new refusal fails it, so a team key cannot silently match another workspace.
+ */
 export async function listTeamsOrThrow(
   workspaceId?: LinearWorkspaceSelection | null,
   signal?: AbortSignal
@@ -87,11 +92,14 @@ export async function listTeamsOrThrow(
   let authError: unknown
   const results = await Promise.all(
     entries.map(async (entry) => {
+      const knownRefused =
+        workspaceId === 'all' &&
+        (await getCredentialError(entry.workspace.id)) === LINEAR_AUTHENTICATION_ERROR
       await acquire(signal)
       try {
         return await fetchTeamsPastRefusedKey(entry, signal)
       } catch (error) {
-        if (workspaceId !== 'all' || !isAuthError(error)) {
+        if (!knownRefused || !isAuthError(error)) {
           throw error
         }
         authError ??= error
