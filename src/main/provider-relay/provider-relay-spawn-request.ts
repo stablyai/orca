@@ -55,7 +55,7 @@ export async function prepareProviderRelaySpawn(
 }
 
 /** What the daemon is asked to spawn for a chat's agent; null where it can't relay. */
-export function providerRelaySpawnSpec(
+function providerRelaySpawnSpec(
   launch: ProviderProcessLaunch,
   client: DaemonClient,
   appVersion: ProviderRelaySpawnSpec['appVersion'],
