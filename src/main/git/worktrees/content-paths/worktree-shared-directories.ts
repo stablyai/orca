@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { hasCheckoutOnlyArchiveHook } from '../../../workspace-hooks/checkout-only-archive-hook'
+import { assertApprovedArchiveScript } from '../../../workspace-hooks/created-worktree-setup-trust'
 import { getEffectiveHooksFromConfig } from '../../../workspace-hooks/effective-hook-config'
 import { loadHooksAsync, readHooksFileAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '#shared/repository/repo-types'
@@ -144,8 +145,14 @@ function combineLinkPaths(repo: Pick<Repo, 'symlinkPaths'>, configured: readonly
   return [...new Set([...(repo.symlinkPaths ?? []), ...configured])]
 }
 
-export async function readWorktreeRemovalConfig(repo: Repo, worktreePath: string) {
+export async function readWorktreeRemovalConfig(
+  repo: Repo,
+  worktreePath: string,
+  approvedArchiveHash?: string
+) {
   const root = await readHooksFileAsync(repo.path)
+  // The hooks returned here are the ones that run, so nothing can change after this check.
+  assertApprovedArchiveScript(repo, root.hooks, approvedArchiveHash)
   return {
     hooks: getEffectiveHooksFromConfig(repo, root.hooks),
     archiveOnlyInCheckout: await hasCheckoutOnlyArchiveHook(repo, worktreePath, root),

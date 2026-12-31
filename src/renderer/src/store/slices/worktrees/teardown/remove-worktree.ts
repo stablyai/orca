@@ -11,6 +11,7 @@ import {
 import { wslBridgeOfflineRefusalDistro } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { StructuredSessionTeardownRefusedError } from '#shared/worktree/removal/structured-session-teardown-refusal'
 import { preservedBranchCleanupScopeKey } from '#shared/git/branches/preserved-branch-cleanup'
+import { askOnceMoreWhenArchiveHookChanged } from './archive-hook-changed-retry'
 import { getWorktreeDeleteStateKey } from './worktree-delete-state'
 import { holdConfirmedDiscards } from './removed-workspace-unsaved-files'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
@@ -36,6 +37,7 @@ export type AdmittedWorktreeRemoval = Pick<
     claim?: ReturnType<typeof branches.suspendPreservedBranchCleanup>
   }
   outcome?: wo.RemovalOutcome
+  archiveChangedSinceApproval?: boolean
 }
 export type CompleteWorktreeRemoval = (
   removal: AdmittedWorktreeRemoval
@@ -110,19 +112,25 @@ export function createRemoveWorktree(
     const releaseDiscards = holdConfirmedDiscards(options?.confirmedDiscards)
 
     try {
-      const result = await completeRemoval({
-        worktreeId,
-        requiredExecutionHostId,
-        options,
-        policy,
-        removalRoute,
-        hostId,
-        removalGenerationGuard,
-        sameIdSurvivingHostId,
-        deleteMark,
-        branchCleanup,
-        deleteStateKey,
-        outcome
+      const result = await askOnceMoreWhenArchiveHookChanged((archiveChangedSinceApproval) => {
+        // A refused claim cannot own the second attempt's branch cleanup.
+        branchCleanup.claim?.dispose()
+        branchCleanup.claim = undefined
+        return completeRemoval({
+          worktreeId,
+          requiredExecutionHostId,
+          options,
+          policy,
+          removalRoute,
+          hostId,
+          removalGenerationGuard,
+          sameIdSurvivingHostId,
+          deleteMark,
+          branchCleanup,
+          deleteStateKey,
+          outcome,
+          archiveChangedSinceApproval
+        })
       })
       if (trackOutcome && result.ok) {
         emitDelete(true, get, (m, t) =>

@@ -60,7 +60,8 @@ export async function executeWorktreeRemoval(
   // Resolve hooks and shared link paths before listing worktrees so no async I/O runs between listing and preflight.
   const { hooks, linkedPaths, archiveOnlyInCheckout } = await readWorktreeRemovalConfig(
     repo,
-    worktreePath
+    worktreePath,
+    args.skipArchive || args.requireMissingCheckout ? undefined : args.approvedArchiveHash
   )
   const registeredWorktrees = await listGitWorktreesStrict(
     repo.path,

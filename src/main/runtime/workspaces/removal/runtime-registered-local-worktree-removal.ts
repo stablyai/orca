@@ -82,6 +82,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   hasLocalOptions: boolean
   force: boolean
   runHooks: boolean
+  /** Hash of the shared archive script the user approved; any other content is refused. */
+  approvedArchiveHash?: string
   /** Explicit waiver for a FAILED archive hook. Never implied by `force` — see #19334. */
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
@@ -117,7 +119,11 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     hooks,
     linkedPaths: initialLinks,
     archiveOnlyInCheckout
-  } = await readWorktreeRemovalConfig(repo, canonicalPath)
+  } = await readWorktreeRemovalConfig(
+    repo,
+    canonicalPath,
+    args.runHooks ? args.approvedArchiveHash : undefined
+  )
   let warning: string | undefined
   // Archive refusal precedes refresh, preflights, PTY stop and Git deletion; failure must leave them untouched (#19334).
   let archiveHookOverride: ArchiveHookOverride | undefined

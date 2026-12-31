@@ -30092,6 +30092,7 @@
       "taskUnavailable": "O Orca não conseguiu verificar todos os repositórios. Restaure os checkouts ausentes em seus caminhos originais e tente novamente."
     },
     "archiveTrust": {
+      "changedKept": "O script de arquivamento não foi executado: orca.yaml mudou depois da sua aprovação. O espaço de trabalho foi mantido. Exclua-o novamente para revisar o novo script.",
       "deletedApproveTitle": "Aprovar o script de arquivamento de {{repo}}?",
       "deletedApproveBody": "O espaço de trabalho foi excluído sem executar o script. Aprove o script para que ele possa ser executado ao remover espaços de trabalho no futuro. Aprove somente se você confiar em <repo/>.",
       "inspectionFailed": "Não foi possível carregar orca.yaml para aprovação.",

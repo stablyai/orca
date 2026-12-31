@@ -29525,6 +29525,7 @@
       "taskUnavailable": "Orca 無法檢查每個存放庫。請將缺少的簽出目錄還原到原始路徑後重試。"
     },
     "archiveTrust": {
+      "changedKept": "封存指令碼未執行：orca.yaml 在你核准後已變更。工作區已保留。再次刪除即可檢閱新指令碼。",
       "deletedApproveTitle": "要核准 {{repo}} 的封存指令碼嗎？",
       "deletedApproveBody": "工作區已刪除，封存指令碼並未執行。核准後，日後移除工作區時即可執行這個指令碼。只有在信任 <repo/> 存放庫時才核准。",
       "inspectionFailed": "無法載入 orca.yaml 以供核准。",

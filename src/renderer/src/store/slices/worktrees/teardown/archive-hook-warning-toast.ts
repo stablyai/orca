@@ -21,6 +21,7 @@ import {
   type WorkspaceHookOwner
 } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import { getArchiveHookChangedKeptError } from './archive-hook-changed-retry'
 
 type ArchiveRemovalResult = Pick<
   RemoveWorktreeResult,
@@ -244,16 +245,42 @@ export async function prepareWorktreeArchiveHookRemoval(
   repoId: string,
   hostId: ExecutionHostId | undefined,
   forgetLocalOnly: boolean,
-  runtimeEnvironmentId?: string | null
+  runtimeEnvironmentId?: string | null,
+  /** The host refused the script approved before: ask about the new one. */
+  changedSinceApproval = false
 ): Promise<{
   skipArchive: boolean
+  approvedArchiveHash: string | undefined
   warn: (removalResult: ArchiveRemovalResult | undefined) => boolean
 }> {
   const archiveApproval: HookTrustApproval = forgetLocalOnly
     ? { decision: 'skip' }
-    : await ensureHooksApproved(get, repoId, 'archive', hostId, runtimeEnvironmentId)
+    : await ensureHooksApproved(
+        get,
+        repoId,
+        'archive',
+        hostId,
+        runtimeEnvironmentId,
+        undefined,
+        undefined,
+        undefined,
+        'workspace',
+        changedSinceApproval ? 'changed-archive' : undefined
+      )
+  // Only "Don't run" deletes without the new script; an unanswered question keeps the workspace.
+  if (
+    changedSinceApproval &&
+    archiveApproval.decision === 'skip' &&
+    (archiveApproval.skipReason !== 'declined' || archiveApproval.dismissed)
+  ) {
+    throw new Error(getArchiveHookChangedKeptError())
+  }
   return {
     skipArchive: archiveApproval.decision === 'skip',
+    // Whole-project trust covers later versions too, so there is nothing to compare.
+    approvedArchiveHash: archiveApproval.repoWideTrusted
+      ? undefined
+      : archiveApproval.approvedContentHash,
     warn: (removalResult) => {
       const repo = findHookRepo(get(), repoId, hostId)
       return warnIfArchiveHookDidNotRun({

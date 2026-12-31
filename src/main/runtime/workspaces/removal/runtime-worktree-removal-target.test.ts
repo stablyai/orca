@@ -256,6 +256,44 @@ it('refuses a nested child replaced with the same branch and HEAD after approval
   }
 })
 
+it('refuses a worktree.rm whose approved archive script is no longer in orca.yaml', async () => {
+  const { scratch, repoPath, path, canonicalPath, repo } = await initReplacementFixture()
+  try {
+    const ran = join(scratch, 'ran')
+    await writeFile(join(repoPath, 'orca.yaml'), `scripts:\n  archive: echo changed > '${ran}'\n`)
+    const store = partialRuntimeStore({
+      getProjects: () => [],
+      getRepos: () => [repo],
+      getRepo: (id) => (id === repo.id ? repo : undefined)
+    })
+    const rpc = new RpcDispatcher({
+      runtime: new OrcaRuntimeService(store),
+      methods: WORKTREE_METHODS
+    })
+    const reply = await rpc.dispatch({
+      id: 'rm',
+      authToken: 'test',
+      method: 'worktree.rm',
+      params: {
+        worktree: `path:${canonicalPath}`,
+        force: true,
+        runHooks: true,
+        // sha256 of "echo approved"
+        approvedArchiveHash: '3cd400b72ce0ef0b7e5756c88d48b6add3e9c2bdc48ee9bed4cd07ba5417101a',
+        waitForBackgroundRemoval: true
+      }
+    })
+    expect(reply).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('Archive script changed after it was approved') }
+    })
+    await expect(readFile(ran)).rejects.toThrow('ENOENT')
+    expect(await readFile(join(path, '.git'), 'utf8')).toContain('gitdir:')
+  } finally {
+    await removeTree(scratch)
+  }
+})
+
 it('asks beforePtyStop last, right before the first PTY stop, and keeps the checkout when it refuses', async () => {
   const { scratch, path, canonicalPath, repo, repoPath } = await initReplacementFixture()
   const recordsDir = join(scratch, 'records')
@@ -279,7 +317,13 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
     })
     const order: string[] = []
     let holding = false
-    let sessions = [{ id: `${repo.id}::${canonicalPath}@@pty`, cwd: canonicalPath, title: 'zsh' }]
+    let sessions = [
+      {
+        id: `${repo.id}::${canonicalPath}3cd400b72ce0ef0b7e5756c88d48b6add3e9c2bdc48ee9bed4cd07ba5417101apty`,
+        cwd: canonicalPath,
+        title: 'zsh'
+      }
+    ]
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worktree teardown only lists the provider's processes and shuts them down.
     const provider = {
       listProcesses: async () => {

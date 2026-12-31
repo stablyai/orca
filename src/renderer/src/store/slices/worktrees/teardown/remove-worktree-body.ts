@@ -67,7 +67,8 @@ export function createCompleteWorktreeRemoval(
     deleteMark,
     branchCleanup,
     deleteStateKey,
-    outcome
+    outcome,
+    archiveChangedSinceApproval
   }) => {
     const setOut = (patch: Partial<NonNullable<typeof outcome>>) =>
       outcome && Object.assign(outcome, patch)
@@ -78,7 +79,8 @@ export function createCompleteWorktreeRemoval(
       repoId,
       hostId,
       policy.forgetLocalOnly,
-      removalRoute?.runtimeEnvironmentId
+      removalRoute?.runtimeEnvironmentId,
+      archiveChangedSinceApproval
     )
     setOut({ phase: 'removal_dispatch' })
 
@@ -116,6 +118,7 @@ export function createCompleteWorktreeRemoval(
         hostId,
         force: policy.force,
         skipArchive: archiveHook.skipArchive,
+        approvedArchiveHash: archiveHook.approvedArchiveHash,
         get,
         target,
         options: policy.options,

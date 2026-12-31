@@ -131,6 +131,8 @@ export const WorktreeRemove = lazyZodSchema(() =>
     // Desktop force also means ordinary confirmed delete; PTY-stop waivers need their own field (#11960).
     allowUnverifiedPtyStop: OptionalBoolean,
     runHooks: OptionalBoolean,
+    // The shared archive script the user approved. A malformed hash never matches; older hosts strip it.
+    approvedArchiveHash: z.string().max(128).optional(),
     // Waive failed-hook refusal explicitly and record it; independent of force and whether hooks run (#19334).
     allowFailedArchiveHook: OptionalBoolean,
     // A phone's delete, forwarded to its recipe environment: force keeps the other repositories' changes. Older hosts strip it.

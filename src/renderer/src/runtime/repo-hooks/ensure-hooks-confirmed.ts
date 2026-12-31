@@ -209,7 +209,7 @@ export async function ensureHooksApproved(
   /** Setup for a create: read orca.yaml at the ref it checks out, not the project checkout. */
   createSource?: SetupHooksCreateSource,
   context: HookTrustContext = 'workspace',
-  review?: 'automation',
+  review?: 'automation' | 'changed-archive',
   preinspectedHooks?: OrcaHooks | null
 ): Promise<HookTrustApproval> {
   return enqueueTrustPrompt(async () => {
