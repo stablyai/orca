@@ -248,6 +248,7 @@ export class SshConnection {
     return connectSshWithRetries({
       attempts: this.attempts,
       dial: (connectGeneration) => this.dial(connectGeneration),
+      isLastQuestionDeclined: () => this.signIn.isLastQuestionDeclined,
       onConnected: () => this.reconnector.markInitialConnect(),
       setState: (status, error) => this.setState(status, error)
     })

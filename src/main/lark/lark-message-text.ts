@@ -65,7 +65,11 @@ export async function resolveLarkOwnerPlace<
 >(
   appsCache: ReadonlyMap<string, TApp>,
   credentialStore: { getAppsForBot(botId: string): Promise<readonly TApp[]> },
-  stateStore: { listSeenPeople(appId: string): readonly { openId: string; lastSeenAt: number }[] },
+  stateStore: {
+    listSeenPeople(
+      appId: string
+    ): readonly { openId: string; lastSeenAt: number; dmChatId?: string }[]
+  },
   botId: string
 ): Promise<OwnerPlaceTarget | null> {
   const byId = new Map<string, TApp>()
@@ -81,15 +85,15 @@ export async function resolveLarkOwnerPlace<
   }
   let best: OwnerPlaceTarget | null = null
   for (const app of byId.values()) {
-    const lastUsedAt =
-      stateStore.listSeenPeople(app.appId).find((p) => p.openId === app.ownerOpenId)?.lastSeenAt ??
-      0
+    const owner = stateStore.listSeenPeople(app.appId).find((p) => p.openId === app.ownerOpenId)
+    const lastUsedAt = owner?.lastSeenAt ?? 0
     if (!best || lastUsedAt > best.lastUsedAt) {
       best = {
         source: 'lark',
         externalId: larkConversationExternalId(
           app.appId,
-          `${LARK_OPEN_ID_PREFIX}${app.ownerOpenId!}`
+          // Their own conversation once they have written in it.
+          owner?.dmChatId ?? `${LARK_OPEN_ID_PREFIX}${app.ownerOpenId!}`
         ),
         label: 'your Feishu / Lark DM',
         lastUsedAt

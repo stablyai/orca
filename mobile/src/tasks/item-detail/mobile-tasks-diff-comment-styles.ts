@@ -77,7 +77,7 @@ export const mobileTasksDiffCommentStylesSheet = themedStyleSheet((colors) => ({
   },
   setupPromptBox: {
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     padding: spacing.md,
@@ -92,13 +92,6 @@ export const mobileTasksDiffCommentStylesSheet = themedStyleSheet((colors) => ({
   },
   linearStatesBlock: {
     paddingTop: spacing.sm
-  },
-  // A line of copy standing in for a row inside a ListGroup.
-  groupNote: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingVertical: spacing.md
   },
   emptyInlineText: {
     color: colors.textSecondary,

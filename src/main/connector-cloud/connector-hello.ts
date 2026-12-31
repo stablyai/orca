@@ -78,7 +78,7 @@ const PROMPT_KINDS = ['approval', 'question']
 const SOURCES = ['slack', 'linear', 'github', 'discord']
 
 // The answer as this machine reads it: the shared contract's wake offer beside the rest.
-export const ConnectorHelloAnswer = lazyZodSchema(() =>
+const ConnectorHelloAnswer = lazyZodSchema(() =>
   ConnectorHelloResponse.extend({
     wake: ConnectorHelloWakeOfferSchema,
     // Absent from a cloud that doesn't say which shares it holds; unreadable, it holds none.
@@ -86,7 +86,7 @@ export const ConnectorHelloAnswer = lazyZodSchema(() =>
   })
 )
 
-export type ConnectorHelloSaid = {
+type ConnectorHelloSaid = {
   /** Null: left out, so the cloud keeps the bots it has until its answer says whether it takes pages. */
   bots: ConnectorBot[] | null
   /** Sent in pages before the hello, which names them. */

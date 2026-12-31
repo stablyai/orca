@@ -37,12 +37,14 @@ export function gitErrorNextStep(error: string, t: Translate): string | null {
 
 /**
  * One plain sentence for a failed read or action, with Git's words as its details. `lead` is the
- * part of `error` that already says what failed, e.g. which file.
+ * part of `error` that already says what failed, e.g. which file; `failed` stands in where Git's
+ * words are all there is.
  */
 export function describeGitError(
   error: string,
   t: Translate,
-  lead: string | null
+  lead: string | null,
+  failed = t('sourceControl.runners.actionFailed', 'Source control action failed')
 ): LoadErrorDescription {
   const said = lead === null ? error : error.slice(lead.length).trim()
   if (lead !== null && said === '') {
@@ -50,7 +52,6 @@ export function describeGitError(
   }
   const step = gitErrorNextStep(said, t)
   if (step === null && GIT_OUTPUT.test(said)) {
-    const failed = t('sourceControl.runners.actionFailed', 'Source control action failed')
     return { message: lead ?? failed, details: said }
   }
   const { message, details } =

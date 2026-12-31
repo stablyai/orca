@@ -35,7 +35,7 @@ const RETAINED_CONFIG_KEYS: ReadonlyMap<string, StampedGitConfigKey> = new Map([
   ['lfs.storage', 'lfs.storage']
 ])
 
-export type ParsedGitConfigList = {
+type ParsedGitConfigList = {
   values: Map<StampedGitConfigKey, string>
   diffTextconvDrivers: Set<string>
   hasBlameIgnoreRevsFile: boolean
@@ -251,10 +251,7 @@ export function repoConfigCacheKey(commonDir: string): string {
   ].join('\0')
 }
 
-export function globalAttributesFile(
-  configured: string | undefined,
-  hostWorktreePath: string
-): string {
+function globalAttributesFile(configured: string | undefined, hostWorktreePath: string): string {
   if (configured) {
     return resolveGitConfigPath(configured, hostWorktreePath)
   }

@@ -3,6 +3,7 @@ import {
   AGENT_CHAT_PERMISSION_MODES,
   type AgentChatPermissionMode
 } from '../agent-launch/permissions/agent-chat-permission-mode'
+import { withoutPastedWindowsPathWrapping } from '../file-access/typed-wsl-host-path'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { isValidCustomAcpHttpsUrl, isValidCustomAcpIconUrl } from './custom-acp-agent-icon'
 import { isReservedCustomAcpAgentId, isValidCustomAcpAgentId } from './custom-acp-agent-id'
@@ -59,8 +60,9 @@ export const customAcpAgentConfigSchema = lazyZodSchema(() =>
       name: singleLine(80)
         .transform((value) => value.trim())
         .refine((value) => value.length > 0, 'Name is required'),
+      // Spawned without a shell, so pasted "Copy as path" quotes would be part of the file name.
       command: singleLine(1024)
-        .transform((value) => value.trim())
+        .transform((value) => withoutPastedWindowsPathWrapping(value).trim())
         .refine((value) => value.length > 0, 'Command is required'),
       args: z.array(singleLine(4096)).max(64).default([]),
       env: z

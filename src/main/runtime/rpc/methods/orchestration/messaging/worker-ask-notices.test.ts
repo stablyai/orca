@@ -6,6 +6,8 @@ import { startRestingQuestionReconciler } from '../../../../orchestration/mailbo
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { caller, DOCS_CHAT, RANGER_CHAT, WORKER } from './bot-recipient.test-fixture'
 import { workerAskNotices } from './worker-ask-notices'
+import { installQuestionReconciler } from '../../../../orchestration/mailbox/questions/question-reconciler-install'
+import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
 import { importFederatedControlMessage } from '../../../../orchestration/legacy-remote/federation-control-message'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { QuestionPartyReads } from '../../../../orchestration/mailbox/questions/question-party-facts'
@@ -14,8 +16,14 @@ import {
   HOST_TEST_NOW,
   HOST_TEST_THREAD
 } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { createQueuedMessageTestRig } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  createQueuedMessageTestRig,
+  type QueuedMessageTestRig
+} from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalItemBody
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 
 afterEach(() => {
@@ -296,6 +304,117 @@ it.each([
   }
 )
 
+/** A send the agent took, and where its turn stands now. */
+async function recordTurn(
+  rig: QueuedMessageTestRig,
+  id: string,
+  state: 'running' | 'completed'
+): Promise<void> {
+  await rig.journal().appendItem(
+    { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: `turn-of-${id}`, ordinal: 0 },
+    {
+      kind: 'turn',
+      turnId: `turn-of-${id}`,
+      startedAt: HOST_TEST_NOW,
+      userItemId: agentJournalSubmissionKey(id),
+      ...(state === 'running' ? { state } : { state, completedAt: HOST_TEST_NOW })
+    },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  // The agent echoes a send only after its turn started, so no idle moment shows in between.
+  await rig.settleAccepted(id, id)
+}
+
+it.each(['answers', 'skips it', 'closes the chat'] as const)(
+  "holds an ask while its chat coordinator's async question is open, until the person %s",
+  async (end) => {
+    const harness = createOrchestrationRpcHarness()
+    const { db, runtime } = harness.setup(false)
+    const coordinator = caller(DOCS_CHAT)
+    const rig = await createQueuedMessageTestRig({ sessionId: coordinator.sessionId })
+    setStructuredAgentSessionHost(rig.host)
+    const { reconciler, stop } = installQuestionReconciler(db, {
+      reads: {
+        liveSession: (root) => root,
+        chatReceiving: () => null,
+        chatHandingOver: () => false,
+        terminal: () => null,
+        terminalHandingOver: () => false,
+        botDeleted: () => false
+      },
+      notices: async (taker) => workerAskNotices(runtime, taker),
+      sessionParty: (sessionId) => `session:${sessionId}`,
+      terminalOfPty: () => null,
+      terminalOfPane: () => null,
+      subscribePtys: () => () => {},
+      subscribePanes: () => () => {}
+    })
+    onTestFinished(async () => {
+      stop()
+      setStructuredAgentSessionHost(null)
+      await rig.dispose()
+      harness.cleanup()
+    })
+    const run = db.runs.createRun({
+      objective: 'Review',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: coordinator.orcaSessionId
+    })
+    const task = db.tasks.createTask({ spec: 'Ship', runId: run.id })
+    const { message } = db.questions.createQuestion({
+      runId: run.id,
+      dispatchId: createRootDispatch(db, task.id, 'term_worker').id,
+      askerHandle: 'term_worker',
+      question: 'Ship?'
+    })
+    const told = () => db.questions.getQuestion(message.id)?.told
+    const decided = async () => {
+      await rig.host.collaboratorsForTests().clientDelivery.reobserveTurnEnd(DOCS_CHAT)
+      await reconciler.settled()
+    }
+
+    const first = await rig.workingSend()
+    await recordTurn(rig, first, 'running')
+    db.inbox.markAsRead([message.id], { kind: 'session', sessionId: DOCS_CHAT })
+    await decided()
+    expect(told()).toBeNull()
+    const card = await rig.journal().appendItem(
+      { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: `turn-of-${first}`, ordinal: 1 },
+      {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [
+          {
+            type: 'tool-call',
+            name: CODEX_ASYNC_QUESTION_TOOL,
+            callId: 'ask',
+            input: { questions: [{ title: 'Ship now?', options: ['Yes', 'No'] }] }
+          }
+        ]
+      },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    await recordTurn(rig, first, 'completed')
+    await decided()
+    expect(told()).toBeNull()
+
+    if (end === 'answers') {
+      const answer = await rig.workingSend()
+      await recordTurn(rig, answer, 'running')
+      await decided()
+      expect(told()).toBeNull()
+      await recordTurn(rig, answer, 'completed')
+      await decided()
+    } else if (end === 'skips it') {
+      await rig.host.mutations.skipAsyncQuestions(DOCS_CHAT, card.itemId)
+    } else {
+      await rig.host.close(DOCS_CHAT, 'user-close')
+    }
+    await vi.waitFor(() => expect(told()).toBe('unanswered'))
+  }
+)
+
 it("asks the chat whose mail started a finished worker's turn once no one reads its Run", async () => {
   const harness = createOrchestrationRpcHarness()
   const { db, runtime } = harness.setup(false)
@@ -321,23 +440,7 @@ it("asks the chat whose mail started a finished worker's turn once no one reads 
   const task = db.tasks.createTask({ spec: 'Ship', runId: run.id })
   const { id: dispatchId } = createRootDispatch(db, task.id, worker.address)
   // A real host, so handing a prompt to the agent moves it past where it was sent.
-  const turn = async (id: string, state: 'running' | 'completed') => {
-    await rig.settleAccepted(id, id)
-    await rig.journal(worker.sessionId).appendItem(
-      { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: `turn-of-${id}`, ordinal: 0 },
-      {
-        kind: 'turn',
-        turnId: `turn-of-${id}`,
-        startedAt: HOST_TEST_NOW,
-        userItemId: agentJournalSubmissionKey(id),
-        ...(state === 'running' ? { state } : { state, completedAt: HOST_TEST_NOW })
-      },
-      {
-        fence: rig.store.requireWritableRecord(worker.sessionId).lease.runtimeFence,
-        turnScope: AGENT_JOURNAL_THREAD_SCOPE
-      }
-    )
-  }
+  const turn = (id: string, state: 'running' | 'completed') => recordTurn(rig, id, state)
   await turn(await rig.workingSend(), 'completed')
   const report = { taskId: task.id, dispatchId, outcome: 'succeeded', result: 'done' } as const
   db.workerReports.settleWorkerReport(report)
@@ -365,3 +468,97 @@ it("asks the chat whose mail started a finished worker's turn once no one reads 
   )
   await expect(answer).resolves.toMatchObject({ answer: 'Slot B' })
 })
+
+it.each(['running', 'completed'] as const)(
+  'decides an ask on a fresh read when its %s coordinator chat changes during the first',
+  async (state) => {
+    const harness = createOrchestrationRpcHarness()
+    const { db, runtime } = harness.setup(false)
+    const coordinator = caller(DOCS_CHAT)
+    const rig = await createQueuedMessageTestRig({ sessionId: coordinator.sessionId })
+    setStructuredAgentSessionHost(rig.host)
+    const { reconciler, stop } = installQuestionReconciler(db, {
+      reads: {
+        liveSession: (root) => root,
+        chatReceiving: () => null,
+        chatHandingOver: () => false,
+        terminal: () => null,
+        terminalHandingOver: () => false,
+        botDeleted: () => false
+      },
+      notices: async (taker) => workerAskNotices(runtime, taker),
+      sessionParty: (sessionId) => `session:${sessionId}`,
+      terminalOfPty: () => null,
+      terminalOfPane: () => null,
+      subscribePtys: () => () => {},
+      subscribePanes: () => () => {}
+    })
+    onTestFinished(async () => {
+      stop()
+      setStructuredAgentSessionHost(null)
+      await rig.dispose()
+      harness.cleanup()
+    })
+    const { clientDelivery, sessions } = rig.host.collaboratorsForTests()
+    const session = sessions.get(DOCS_CHAT)!
+    const run = db.runs.createRun({
+      objective: 'Review',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: coordinator.orcaSessionId
+    })
+    const task = db.tasks.createTask({ spec: 'Ship', runId: run.id })
+    const { message } = db.questions.createQuestion({
+      runId: run.id,
+      dispatchId: createRootDispatch(db, task.id, 'term_worker').id,
+      askerHandle: 'term_worker',
+      question: 'Ship?'
+    })
+    const told = () => db.questions.getQuestion(message.id)?.told
+    const id = await rig.workingSend()
+    await rig.settleAccepted(id, id)
+    const append = (ordinal: number, body: AgentJournalItemBody) =>
+      rig
+        .journal()
+        .appendItem(
+          { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: `turn-of-${id}`, ordinal },
+          body,
+          { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+        )
+    const turn = (now: 'running' | 'completed') =>
+      append(0, {
+        kind: 'turn',
+        turnId: `turn-of-${id}`,
+        startedAt: HOST_TEST_NOW,
+        userItemId: agentJournalSubmissionKey(id),
+        ...(now === 'running' ? { state: now } : { state: now, completedAt: HOST_TEST_NOW })
+      })
+    await turn(state)
+    await clientDelivery.reobserveTurnEnd(DOCS_CHAT)
+
+    // The next status read is overtaken: by a new row, or by a change nothing publishes.
+    const { reads } = rig.journal()
+    const observer = reads.observer.bind(reads)
+    const overtaken = vi.spyOn(reads, 'observer').mockImplementationOnce(async (input) => {
+      const answer = await observer(input)
+      if (state === 'running') {
+        await append(2, { kind: 'tool-call', name: 'Read', input: {}, state: 'completed' })
+      } else {
+        session.operationalRevision = (session.operationalRevision ?? 0) + 1
+      }
+      return answer
+    })
+    session.operationalRevision = (session.operationalRevision ?? 0) + 1
+    db.inbox.markAsRead([message.id], { kind: 'session', sessionId: DOCS_CHAT })
+    await vi.waitFor(() => expect(overtaken.mock.calls.length).toBeGreaterThan(1))
+    await reconciler.settled()
+
+    if (state === 'running') {
+      await clientDelivery.reobserveTurnEnd(DOCS_CHAT)
+      await reconciler.settled()
+      expect(told()).toBeNull()
+      await turn('completed')
+    }
+    await vi.waitFor(() => expect(told()).toBe('unanswered'))
+  }
+)

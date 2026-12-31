@@ -76,7 +76,7 @@ class RelayProbeCleanupUnconfirmedError extends Error {
 }
 
 /** Keep every unknown explicit; missing tools must never imply absence. */
-export function relayEndpointIncumbentProbeCommand(nodePath: string, sockPath: string): string {
+function relayEndpointIncumbentProbeCommand(nodePath: string, sockPath: string): string {
   const sock = quotePosixShell(sockPath)
   const node = quotePosixShell(nodePath)
   return [
@@ -134,7 +134,7 @@ export function relayEndpointIncumbentProbeCommand(nodePath: string, sockPath: s
   ].join('\n')
 }
 
-export function parseRelayEndpointIncumbentProbe(
+function parseRelayEndpointIncumbentProbe(
   sockPath: string,
   output: string
 ): RelayEndpointIncumbent {

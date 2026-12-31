@@ -5,7 +5,7 @@ import type { Translate } from '../../i18n/use-translate'
 import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
 
-type PRCheckCounts = {
+export type PRCheckCounts = {
   passing: number
   failing: number
   cancelled: number
