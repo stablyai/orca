@@ -12,21 +12,29 @@ const looks = vi.hoisted((): Record<'took' | 'startedAt', number[]> => ({
   took: [],
   startedAt: []
 }))
-const drive = vi.hoisted(() => ({ connected: false }))
+const drive = vi.hoisted(() => ({ connected: false, storeAway: false }))
 vi.mock('node:fs/promises', async (original) => ({
   ...(await original<typeof FsPromises>()),
-  realpath: async (path: string) => path.replace('link', 'project'),
+  realpath: async (path: string) => {
+    if (path.includes('store') && drive.storeAway) {
+      throw Object.assign(new Error('missing'), { code: 'ENOENT' })
+    }
+    return path.replace('link', 'project')
+  },
   readFile: async (path: string) => {
     if (path === join('/mnt/worktree', '.git')) {
       return `gitdir: ${join('/mnt/project', '.git', 'worktrees', 'w')}`
+    }
+    if (path === join('/mnt/checkout', '.git')) {
+      return `gitdir: ${join('/mnt/store', 'project.git')}`
     }
     if (path === join('/mnt/project', '.git', 'worktrees', 'w', 'commondir')) {
       return '../..'
     }
     throw Object.assign(new Error('missing'), { code: 'ENOENT' })
   },
-  stat: async () => {
-    if (drive.connected) {
+  stat: async (path: string) => {
+    if (drive.connected && !(path.includes('store') && drive.storeAway)) {
       return { isDirectory: () => true }
     }
     looks.startedAt.push(Date.now())
@@ -38,6 +46,7 @@ vi.mock('node:fs/promises', async (original) => ({
 afterEach(() => {
   vi.useRealTimers()
   drive.connected = false
+  drive.storeAway = false
   looks.startedAt = []
 })
 
@@ -105,6 +114,20 @@ it('lets a Git scan go before looks that already wait, but never keeps the looks
   expect(looksWhileScanning).toBeLessThanOrEqual(7)
 })
 
+const lookAtGit = (gitDir: string) =>
+  readWorktreeStats({
+    type: 'git-primary',
+    owner: 1,
+    commonDirPath: gitDir,
+    statusRefPaths: [],
+    includePrimary: true
+  })
+const seesGit = async (gitDir: string): Promise<boolean> => {
+  await lookAtGit(gitDir)
+  const seen = await readWorktreeStats({ type: 'directory', path: join(gitDir, 'worktrees') })
+  return seen.type === 'directory' && seen.exists
+}
+
 // Git status missed a returned folder for over half a minute when it had left again between two Git looks.
 it.each([
   ['a link to the project', '/mnt/link'],
@@ -112,22 +135,9 @@ it.each([
 ])('starts the Git waits again when %s was back between two Git looks', async (_name, folder) => {
   vi.useFakeTimers({ now: 2_000_000 })
   const gitDir = join('/mnt/project', '.git')
-  const lookAtGit = () =>
-    readWorktreeStats({
-      type: 'git-primary',
-      owner: 1,
-      commonDirPath: gitDir,
-      statusRefPaths: [],
-      includePrimary: true
-    })
-  const seesGit = async (): Promise<boolean> => {
-    await lookAtGit()
-    const seen = await readWorktreeStats({ type: 'directory', path: join(gitDir, 'worktrees') })
-    return seen.type === 'directory' && seen.exists
-  }
-  await lookAtGit()
+  await lookAtGit(gitDir)
   await vi.advanceTimersByTimeAsync(5_000)
-  await lookAtGit()
+  await lookAtGit(gitDir)
 
   const back = vi.fn()
   watchForPathAvailability(folder, back)
@@ -135,8 +145,30 @@ it.each([
   await vi.advanceTimersByTimeAsync(1_000)
   expect(back).toHaveBeenCalledOnce()
   drive.connected = false
-  await lookAtGit()
+  await lookAtGit(gitDir)
   drive.connected = true
   await vi.advanceTimersByTimeAsync(5_000)
-  expect(await seesGit()).toBe(true)
+  expect(await seesGit(gitDir)).toBe(true)
+})
+
+// Looks at a drive that is still away can hang; another drive's return must not make them more frequent.
+it('keeps waiting for a Git folder on a drive that is still away', async () => {
+  vi.useFakeTimers({ now: 3_000_000 })
+  const gitDir = join('/mnt/store', 'project.git')
+  await lookAtGit(gitDir)
+  await vi.advanceTimersByTimeAsync(5_000)
+  await lookAtGit(gitDir)
+
+  const back = vi.fn()
+  watchForPathAvailability('/mnt/checkout', back)
+  drive.storeAway = true
+  drive.connected = true
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(back).toHaveBeenCalledOnce()
+  await lookAtGit(gitDir)
+  drive.storeAway = false
+  await vi.advanceTimersByTimeAsync(6_000)
+  expect(await seesGit(gitDir)).toBe(false)
+  await vi.advanceTimersByTimeAsync(4_000)
+  expect(await seesGit(gitDir)).toBe(true)
 })

@@ -25,12 +25,15 @@ export async function forgetMissingGitPath(path: string): Promise<void> {
   if (!queries) {
     return
   }
-  // A linked worktree's Git folder is in its main project, which nothing else may be looking for.
-  const gitDir = await resolveGitDir(path)
-  const commonDir = await resolveGitCommonDir(gitDir).catch(() => gitDir)
-  for (const gitPath of [path, commonDir]) {
-    // Git looks use the real path; the caller may have a link.
-    queries.forgetMissing(await realpath(gitPath).catch(() => gitPath))
+  // Git looks use the real path; the caller may have a link.
+  queries.forgetMissing(await realpath(path).catch(() => path))
+  // The Git folder can be elsewhere, on a drive that is still away: only one that was found starts again.
+  const commonDir = await resolveGitDir(path)
+    .then(resolveGitCommonDir)
+    .then((gitDir) => realpath(gitDir))
+    .catch(() => null)
+  if (commonDir) {
+    queries.forgetMissing(commonDir)
   }
 }
 
