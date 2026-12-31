@@ -38,7 +38,7 @@ import { readJournalSqlStatusState } from './status/journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './status/journal-sql-status-indicators'
 import { readJournalSqlQueue } from './queued-messages/journal-sql-queue-read'
 import { readJournalDomainItems } from './history/journal-sql-item-reads'
-import { readJournalFindRows } from './find/journal-domain-find'
+import { readJournalFindContext, readJournalFindRows } from './find/journal-domain-find'
 import type { JournalFindTextsRead, JournalFindTextsResult } from './find/journal-find-reads'
 import {
   readJournalDomainAcpHistory,
@@ -75,6 +75,10 @@ function read(
   switch (operation.kind) {
     case 'find-rows':
       return readJournalFindRows(scope, operation)
+    case 'find-context':
+      return readJournalFindContext(scope, operation)
+    case 'continuation-transcript':
+      throw new Error('continuation-transcript must be dispatched via stageContinuationTranscript')
     case 'find-texts':
       throw new Error('find-texts must be dispatched via readJournalSqlFindTexts')
     case 'mail-observation':

@@ -3,7 +3,7 @@
 import type { PersistedState } from '../orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../workspace-session/workspace-session-state-types'
 
-export type WslMoveDisposition =
+type WslMoveDisposition =
   /** Carried in the migration manifest; the path stage rewrites UNC to Linux. */
   | 'move'
   /** Desktop-side state rewritten in place after commit; the desktop stays its owner. */

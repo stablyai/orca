@@ -47,7 +47,7 @@ export function runUnroutedRequest(
 }
 
 /** Port of CodexSharedServerUnrouted: holds frames for unclaimed sessions, capped and TTL-swept. */
-export class AcpSharedServerUnrouted {
+class AcpSharedServerUnrouted {
   private readonly buckets = new Map<string, { frames: AcpUnroutedFrame[]; since: number }>()
   private count = 0
   private timer: ReturnType<typeof setTimeout> | null = null

@@ -24,7 +24,7 @@ import {
   PeerMailAckParams,
   PeerMailDeliverParams,
   PeerMailPullParams
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+} from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import {
   clientEnvironmentId,
   isClientEnvironment

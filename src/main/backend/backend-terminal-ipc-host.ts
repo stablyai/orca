@@ -1,3 +1,7 @@
+import { resumeSyntheticTitleSpinnerTimer } from '../startup/main-window/synthetic-title-runtime'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { RuntimeSystemAppearancePort } from '../host/runtime-desktop-host-ports'
+import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
 import type { BackendDocumentDirect } from './backend-document-peers'
 import type { IPtyProvider } from '../providers/pty/provider-contract'
 import type { PtyIpcSession } from '../ipc/pty/session'
@@ -14,6 +18,7 @@ import type {
 import { createBackendSyntheticSenderRegistry } from './backend-core-ipc-host'
 import {
   setPtyHostBindings,
+  type PtyRendererDelivery,
   type PtyIpcEvent,
   type PtyIpcSurface,
   type PtyWebContents
@@ -32,15 +37,21 @@ import {
   ConversationReferenceSchema
 } from '#shared/conversation-reference'
 
-export type BackendDesktopWindowSurface = Partial<RuntimeDesktopSurface>
+export type BackendDesktopWindowSurface = Partial<RuntimeDesktopSurface> & {
+  isWindowVisible?: (key: string) => boolean
+}
 
 type PtyInvokeListener = Parameters<PtyIpcSurface['handle']>[1]
 type PtyOnListener = Parameters<PtyIpcSurface['on']>[1]
 type Direct = Required<BackendDocumentDirect>
 
 export type BackendTerminalIpcHost = {
+  deliverBell(ptyId: string, emit: () => void): boolean
+  isVisible(window: PtyRendererDelivery): boolean
+  getSettings(): Pick<GlobalSettings, 'terminalMainSideEffectAuthority'> | undefined
   direct: Direct
   desktopTerminal: {
+    systemAppearance?: RuntimeSystemAppearancePort
     onInstalled(session: PtyIpcSession, hooks?: BackendAdoptedPtyHooks): void
     onRuntimePtyAttached(
       id: string,
@@ -98,6 +109,7 @@ export function createBackendTerminalIpcHost(
     }
   }
 
+  let sendingBell: string | undefined
   let documents: BackendTerminalDocumentRegistry | undefined
   let adopted: BackendAdoptedPtys | undefined
   let windowSurface: BackendDesktopWindowSurface | null = null
@@ -108,6 +120,7 @@ export function createBackendTerminalIpcHost(
       documents?.resolveFullTrustWindowOfSender(sender) ?? null
   })
   setRuntimeDesktopSurface({
+    sendToRenderers: broadcastToAllWindows,
     ...notices,
     hasWindow: (id) => windowSurface?.hasWindow?.(id) ?? false,
     hasLiveRenderer: (id) => windowSurface?.hasLiveRenderer?.(id) ?? false,
@@ -180,8 +193,35 @@ export function createBackendTerminalIpcHost(
   }
 
   return {
+    deliverBell(ptyId, emit) {
+      // The tracker flushes synchronously, but it catches failed port sends.
+      sendingBell = ptyId
+      try {
+        emit()
+      } catch {
+        // The legacy pty:data copy can throw after the tracker already reported delivery.
+      }
+      const delivered = sendingBell === undefined
+      sendingBell = undefined
+      return delivered
+    },
+    isVisible(window) {
+      const key = documents?.windowKeyOfSender(window.webContents)
+      return !!key && !!windowSurface?.isWindowVisible?.(key)
+    },
+    getSettings: () => documents?.getSettings(),
     desktopTerminal: {
-      sendTerminalSideEffects,
+      sendTerminalSideEffects(batch) {
+        const sent = sendTerminalSideEffects(batch)
+        if (
+          sent &&
+          sendingBell === batch.ptyId &&
+          batch.facts.some((fact) => fact.kind === 'bell')
+        ) {
+          sendingBell = undefined
+        }
+        return sent
+      },
       onInstalled(session, hooks) {
         adopted?.dispose()
         adopted =
@@ -197,7 +237,10 @@ export function createBackendTerminalIpcHost(
       }
     },
     direct: {
-      onAdmit: (binding, send) => documents?.admit(binding, send),
+      onAdmit(binding, send) {
+        documents?.admit(binding, send)
+        resumeSyntheticTitleSpinnerTimer()
+      },
       onRetire: (binding, reason) => documents?.onRetire(binding, reason),
       closeRetired: (id) => documents?.closeRetired(id),
       onStream(binding, frame) {

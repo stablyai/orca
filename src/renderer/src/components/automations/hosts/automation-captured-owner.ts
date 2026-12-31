@@ -17,7 +17,7 @@ import type { AutomationHostRecoveryAction } from './automation-host-status-desc
 /** Every action the page can start against one stored automation. */
 export type AutomationRowAction = 'edit' | 'save' | 'toggle' | 'delete' | 'run' | 'history'
 
-export type AutomationActionBlockReason = 'orphan' | 'unfenced'
+type AutomationActionBlockReason = 'orphan' | 'unfenced'
 
 export type AutomationActionBlock = {
   reason: AutomationActionBlockReason
@@ -40,7 +40,7 @@ export type AutomationActionAvailability =
   /** No metadata was captured; preserve the unfenced legacy path for mixed-version clients until host ownership can be established. */
   | { kind: 'uncaptured' }
 
-export const UNCAPTURED_AUTOMATION_OWNER: AutomationCapturedOwner = { owner: null, selector: null }
+const UNCAPTURED_AUTOMATION_OWNER: AutomationCapturedOwner = { owner: null, selector: null }
 
 /** Orphans retain pause, delete and history; execution requires a live owning host. */
 const ORPHAN_ACTIONS: ReadonlySet<AutomationRowAction> = new Set(['delete', 'toggle', 'history'])

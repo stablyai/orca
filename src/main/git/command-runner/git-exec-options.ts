@@ -1,7 +1,7 @@
 // Bound output to avoid V8 string overflow; match the relay's MAX_GIT_BUFFER.
 export const DEFAULT_GIT_MAX_BUFFER = 10 * 1024 * 1024
 
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 
 export type GitExecOptions = {
   cwd: string
@@ -36,6 +36,8 @@ export type GitExecOptions = {
   preferWslDirectGit?: boolean
   useConfiguredSshCommandForNetwork?: boolean
   terminationBarrier?: boolean | 'wait-for-posix-group'
+  /** POSIX, without terminationBarrier: wait between SIGTERM and SIGKILL, for a writer that must remove its lock files. */
+  terminationGraceMs?: number
   observeChildTermination?: (terminated: Promise<void>, writes: boolean) => void
   /** Resolves only when the full process tree is proven exited (never on Windows root-only fallback). */
   observeTreeTermination?: (verified: Promise<void>) => void

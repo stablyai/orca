@@ -3,9 +3,9 @@ import type {
   SshConfigHostResolution,
   SshConfigHostSummary,
   SshTarget
-} from '../../../shared/remote-runtime/ssh/ssh-types'
-import { SSH_CONFIG_HOST_RESULT_LIMIT } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { normalizeSshConfigAlias } from '../../../shared/remote-runtime/ssh/ssh-config-alias'
+} from '#shared/remote-runtime/ssh/ssh-types'
+import { SSH_CONFIG_HOST_RESULT_LIMIT } from '#shared/remote-runtime/ssh/ssh-types'
+import { normalizeSshConfigAlias } from '#shared/remote-runtime/ssh/ssh-config-alias'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,

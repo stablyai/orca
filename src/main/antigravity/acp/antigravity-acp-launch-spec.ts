@@ -22,7 +22,7 @@ import {
 import {
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   agyOrcaHomeArgs,
   antigravityAgyOrcaAccount,
@@ -38,8 +38,8 @@ import {
 } from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { ANTIGRAVITY_TRANSCRIPT_IMPORT } from '../transcripts/antigravity-transcript-import'
 import { forgetReconcileCacheEntry } from '../transcripts/antigravity-transcript-reconcile-cache'
-import { ANTIGRAVITY_ACCOUNT_TYPE_UNSUPPORTED } from '../../../shared/agent-accounts/antigravity/antigravity-launch-messages'
-import { agentSessionSetupFor } from '../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { ANTIGRAVITY_ACCOUNT_TYPE_UNSUPPORTED } from '#shared/agent-accounts/antigravity/antigravity-launch-messages'
+import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { deliverAntigravityInstructions } from '../../acp/launch/acp-instructions'
 import { antigravityOrcaHostSessionMeta } from './antigravity-orca-host-prompt'
 import { scrubAgyOrcaHomeEnvironment } from '../orca-home/antigravity-agy-orca-home-environment'

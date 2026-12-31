@@ -6,7 +6,7 @@ import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 const PAGES_PER_TICK = 256
 const PAGE = { kind: 'stored-output-compaction' } as const
 
-export type JournalStoredOutputPassHost = {
+type JournalStoredOutputPassHost = {
   readonly writer: Pick<JournalSqlOwner, 'maintain'>
   readonly readers: Pick<JournalSqlReaderPool, 'database'>
   readonly stopped: AbortController

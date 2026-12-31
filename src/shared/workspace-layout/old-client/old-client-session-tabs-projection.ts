@@ -27,15 +27,12 @@ import type { DesktopLayoutView, LayoutContentFacts } from '../persistence/works
 import type { LayoutContentTab, LayoutTab, WorkspaceLayout } from '../workspace-layout-model'
 
 /** Selections belong to the view: current desktop record or a phone’s own record when supported. */
-export type SessionTabsView = Pick<
+type SessionTabsView = Pick<
   DesktopLayoutView,
   'activeGroupIdByWorktree' | 'groups' | 'panes' | 'editorDrafts'
 >
 
-export type SessionTabsFacts = Pick<
-  LayoutContentFacts,
-  'tabLabels' | 'terminalRows' | 'browserTabs'
->
+type SessionTabsFacts = Pick<LayoutContentFacts, 'tabLabels' | 'terminalRows' | 'browserTabs'>
 
 /** The snapshot minus what only the runtime stamps: publication epoch, version and fences. */
 export type ProjectedSessionTabs = Omit<

@@ -1,5 +1,5 @@
-import type { OnboardingAgentSurfaceCohort } from '../../../../shared/telemetry/telemetry-settings-types'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { OnboardingAgentSurfaceCohort } from '#shared/telemetry/telemetry-settings-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import { setMigrationUnsupportedPtyPersistenceListener } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { moveChatReadMarksAtLoad } from '../../restoring-sessions/chat-read-mark-move-at-load'

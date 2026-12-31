@@ -16,7 +16,7 @@ export type DnrHostAccess = 'allowed' | 'withheld' | 'denied'
 /** Per-ruleset allowAllRequests decisions inherited by a frame's requests and child frames. */
 export type DnrFrameAllowState = ReadonlyMap<DnrRulesetMatcher, DnrRequestAction>
 
-export type DnrExtensionActionInfo = {
+type DnrExtensionActionInfo = {
   action: DnrRequestAction | null
   /** The request was withheld from this extension (it would have acted). */
   withheld: boolean

@@ -11,7 +11,7 @@ export type SessionSearchDemoRow = {
   age: string
 }
 
-export type SessionSearchDemoScene = { query: string; hits: SessionSearchDemoRow[] }
+type SessionSearchDemoScene = { query: string; hits: SessionSearchDemoRow[] }
 
 function assistantRole(t: Translate = translate): string {
   return t('featureTips.sessionSearch.demoRoleAssistant', 'Assistant')

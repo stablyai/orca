@@ -180,6 +180,7 @@ function CardThreadRow({
       }
       title={title}
       selected={selected}
+      unread={thread.unread}
       draggable={referenceable}
       onDragStart={
         referenceable ? (event) => startSidebarThreadReferenceDrag(event, thread, title) : undefined

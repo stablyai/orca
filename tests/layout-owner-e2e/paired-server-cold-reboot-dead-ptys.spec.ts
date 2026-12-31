@@ -6,12 +6,12 @@ import type { Page } from '@stablyai/playwright-test'
 import type {
   RuntimeTerminalListResult,
   RuntimeTerminalRead
-} from '../../src/shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeTerminalCreate } from '../../src/shared/terminal/runtime/runtime-terminal-create-contract'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import {
   HOST_TERMINAL_SURFACE_SEPARATOR,
   toWebTerminalSurfaceTabId
-} from '../../src/shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-surface-id'
 import { expect, test } from './electron-app/orca-app'
 import {
   cliClient,

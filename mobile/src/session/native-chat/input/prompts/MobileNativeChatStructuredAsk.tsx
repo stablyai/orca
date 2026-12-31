@@ -1,9 +1,9 @@
-import type { AgentJournalQuestion } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import { encodeAgentSessionQuestionAnswers } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
+import type { AgentJournalQuestion } from '#shared/agent-session/journal/agent-session-journal-types'
+import { encodeAgentSessionQuestionAnswers } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import {
   structuredQuestionAnswers,
   structuredQuestionCard
-} from '../../../../../../src/shared/native-chat/input/questions/structured-agent-question-card'
+} from '#shared/native-chat/input/questions/structured-agent-question-card'
 import { MobileNativeChatAsk } from './MobileNativeChatAsk'
 import {
   dropMobileNativeChatPromptDraft,
