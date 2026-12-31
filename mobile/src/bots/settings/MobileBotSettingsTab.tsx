@@ -96,7 +96,6 @@ export function MobileBotSettingsTab(props: {
   const closePage = () => (pageOnly && props.onBack ? props.onBack.onPress() : setPage(null))
   // Every page's own Back closes it, so none can miss the way back to the chat.
   const showPage = (next: SettingsRootPage | null) => (next ? setPage(next) : closePage())
-  const deletion = useMobileBotDelete({ ...props, bot, setSaving, page })
   const goBack = page && !OWN_BACK.includes(page) ? closePage : null
   useBackClaim(
     goBack &&
@@ -191,6 +190,9 @@ export function MobileBotSettingsTab(props: {
   }
 
   const featurePage = features.find((feature) => feature.page)?.page
+  // Each page slides in over the list, and back off it, as the pages the Items page pushes do.
+  const level = page ?? (featurePage ? 'feature' : null)
+  const deletion = useMobileBotDelete({ ...props, bot, setSaving, page: level })
   const levelNode = (): ReactNode => {
     if (featurePage) {
       return featurePage
@@ -301,8 +303,6 @@ export function MobileBotSettingsTab(props: {
       />
     )
   }
-  // Each page slides in over the list, and back off it, as the pages the Items page pushes do.
-  const level = page ?? (featurePage ? 'feature' : null)
   return (
     <>
       <PushLevels level={level ?? 'list'} depth={level ? 1 : 0}>

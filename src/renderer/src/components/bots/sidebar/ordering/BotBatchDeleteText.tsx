@@ -20,7 +20,7 @@ function namesText(t: Translate, all: readonly string[]): string {
 
 export type BotDeleteOutcomes = Map<Bot, 'deleted' | 'kept' | 'unclear'>
 
-/** Names every bot, after some of them could not be deleted. */
+/** Says what became of all of them, after some could not be deleted. */
 export function deletedSoFarText(t: Translate, outcomes: BotDeleteOutcomes): string {
   const named = (which: 'deleted' | 'kept' | 'unclear') =>
     [...outcomes].flatMap(([bot, outcome]) => (outcome === which ? bot.name : []))
@@ -71,6 +71,7 @@ function questionText(t: Translate, asked: readonly BotToDelete[]): string {
   }
   const count = asked.length
   const plans = asked.flatMap(({ plan }) => plan ?? [])
+  const shared = plans.some((plan) => plan.shared)
   const changed = asked.some(({ again }) => again)
     ? t('bots.batchMenu.changed', "Something changed, so these bots weren't deleted yet.")
     : ''
@@ -84,17 +85,22 @@ function questionText(t: Translate, asked: readonly BotToDelete[]): string {
       ...(plans.length === 0
         ? [t('bots.batchMenu.olderStay', 'Their chats and files stay.')]
         : [
-            t(
-              'bots.batchMenu.olderExcept',
-              'Their chats go too, except on computers with an older Orca.'
-            ),
+            shared
+              ? t(
+                  'bots.batchMenu.olderExceptShared',
+                  "Everyone's chats with them go too, except on computers with an older Orca."
+                )
+              : t(
+                  'bots.batchMenu.olderExcept',
+                  'Their chats go too, except on computers with an older Orca.'
+                ),
             filesText(t, asked)
           ])
     ])
   }
   return joinSentences([
     changed,
-    plans.some(({ shared }) => shared)
+    shared
       ? t(
           'bots.batchMenu.chatsShared',
           "This permanently deletes these {{count}} bots and everyone's chats with them.",

@@ -35988,7 +35988,8 @@
       "someFilesStay": "Bazı dosyaları olduğu yerde kalır.",
       "olderStay": "Sohbetleri ve dosyaları kalır.",
       "olderExcept": "Orca’nın daha eski olduğu bilgisayarlar dışında sohbetleri de silinir.",
-      "changed": "Bir şey değişti, bu yüzden bu botlar henüz silinmedi."
+      "changed": "Bir şey değişti, bu yüzden bu botlar henüz silinmedi.",
+      "olderExceptShared": "Orca’nın daha eski olduğu bilgisayarlar dışında herkesin onlarla sohbetleri de silinir."
     },
     "sideChats": "Yan sohbetler",
     "imessage": {

@@ -36241,7 +36241,8 @@
       "someFilesStay": "일부 파일은 지금 위치에 남습니다.",
       "olderStay": "채팅과 파일은 남습니다.",
       "olderExcept": "Orca가 이전 버전인 컴퓨터를 제외하고 채팅도 삭제됩니다.",
-      "changed": "변경된 내용이 있어 이 봇들은 아직 삭제되지 않았습니다."
+      "changed": "변경된 내용이 있어 이 봇들은 아직 삭제되지 않았습니다.",
+      "olderExceptShared": "Orca가 이전 버전인 컴퓨터를 제외하고 모든 사람이 이 봇들과 나눈 채팅도 삭제됩니다."
     },
     "sideChats": "사이드 채팅",
     "imessage": {

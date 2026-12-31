@@ -36900,7 +36900,8 @@
       "someFilesStay": "Algunos de sus archivos se quedan donde están.",
       "olderStay": "Sus chats y archivos se quedan.",
       "olderExcept": "Sus chats también se eliminan, salvo en ordenadores con un Orca más antiguo.",
-      "changed": "Algo ha cambiado, así que estos bots aún no se han eliminado."
+      "changed": "Algo ha cambiado, así que estos bots aún no se han eliminado.",
+      "olderExceptShared": "Los chats de todos con ellos también se eliminan, salvo en ordenadores con un Orca más antiguo."
     },
     "sideChats": "Chats laterales",
     "imessage": {

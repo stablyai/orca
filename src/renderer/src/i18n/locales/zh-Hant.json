@@ -35663,7 +35663,8 @@
       "someFilesStay": "它們的部分檔案會留在原處。",
       "olderStay": "它們的聊天和檔案會保留。",
       "olderExcept": "它們的聊天也會刪除，但 Orca 版本較舊的電腦除外。",
-      "changed": "情況有變，因此這些機器人尚未刪除。"
+      "changed": "情況有變，因此這些機器人尚未刪除。",
+      "olderExceptShared": "所有人與它們的聊天也會刪除，但 Orca 版本較舊的電腦除外。"
     },
     "discord": {
       "errors": {
