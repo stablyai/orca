@@ -1,8 +1,9 @@
 import { branchReader, unchangedFolderBranches } from './bot-folder-branches'
 import type { Choice, Departure } from './bot-folder-publication'
-import type { Finished, FoldResults } from './bot-folder-settlement'
+import type { Finished } from './bot-folder-settlement'
 import type { BotFolder, FolderLayout } from './bot-sidebar-folders'
 
+export { settledFolderClicks } from './bot-folder-branches'
 export const recentCompletions = 32
 
 type Click = {
@@ -35,20 +36,6 @@ export function recordFolderClick(
   entry.branches ??= []
   entry.settled.push([click.id, folded])
   entry.branches.push([click.id, click.branch])
-}
-
-export function settledFolderClicks(folders: readonly BotFolder[], result?: FoldResults) {
-  const settled = new Map(result?.settled)
-  if (result?.branches) {
-    const branches = new Map(result.branches)
-    const branch = branchReader(folders)
-    for (const id of settled.keys()) {
-      if (branches.get(id) !== branch(id)) {
-        settled.delete(id)
-      }
-    }
-  }
-  return settled
 }
 
 export function startFolderClick(
@@ -300,7 +287,18 @@ function validInterval(item: unknown): item is FoldInterval {
   )
 }
 
-type FailedMirrorRun = [first: number, last: number, firstFolded: boolean]
+type FailedMirrorRun = [first: number, last: number, firstFolded: boolean, until?: number]
+
+function validRun(run: unknown): run is FailedMirrorRun {
+  return (
+    validInterval(run) ||
+    (Array.isArray(run) &&
+      run.length === 4 &&
+      validInterval(run.slice(0, 3)) &&
+      Number.isFinite(run[3]) &&
+      run[3] > run[0])
+  )
+}
 
 type FoldDelays = {
   delayedFolds?: number[]
@@ -314,6 +312,9 @@ function intervals(layout: StoredHistory, waits?: Map<string, FoldDelays>) {
     return result
   }
   for (const folder of layout.folders) {
+    const runs: FailedMirrorRun[] = Array.isArray(folder?.failedMirrorRuns)
+      ? folder.failedMirrorRuns.slice(-recentCompletions).filter(validRun)
+      : []
     if (waits && typeof folder?.id === 'string') {
       if (Array.isArray(folder.delayedFolds)) {
         waits.set(folder.id, {
@@ -323,9 +324,6 @@ function intervals(layout: StoredHistory, waits?: Map<string, FoldDelays>) {
       if (Number.isFinite(folder.failedMirrorAt)) {
         const legacy: number[] = Array.isArray(folder.priorMirrorFailures)
           ? folder.priorMirrorFailures.slice(1 - recentCompletions).filter(Number.isFinite)
-          : []
-        const runs = Array.isArray(folder.failedMirrorRuns)
-          ? folder.failedMirrorRuns.slice(-recentCompletions).filter(validInterval)
           : []
         waits.set(folder.id, {
           ...waits.get(folder.id),
@@ -361,6 +359,14 @@ function intervals(layout: StoredHistory, waits?: Map<string, FoldDelays>) {
         ? [[0, start, !folded]]
         : []
     history.push([start, until, folded])
+    if (!waits && runs.some((run) => run[3] !== undefined)) {
+      for (const [from, , state, end] of runs) {
+        if (end !== undefined) {
+          history.push([from, end, state])
+        }
+      }
+      history.sort((a, b) => a[0] - b[0])
+    }
     result.set(folder.id, history)
   }
   return result
@@ -436,6 +442,16 @@ function compact(history: FoldInterval[], delays?: FoldDelays) {
     const kept = new Set(
       middle.toSorted((a, b) => priority(a) - priority(b)).slice(2 - recentCompletions)
     )
+    // Keep the exact opening interval with its run if the ordinary slots are all occupied.
+    for (const entry of middle) {
+      if (!kept.has(entry)) {
+        const run = delays?.failedMirrorRuns?.find(([from]) => from === entry[0])
+        if (run) {
+          run[2] = entry[2]
+          run[3] = entry[1]
+        }
+      }
+    }
     history = [history[0]!, ...middle.filter((entry) => kept.has(entry)), history.at(-1)!]
   }
   const [from, until, before] = history.at(-1)!
@@ -511,13 +527,9 @@ export function withFoldHistory(
       ))
   ) {
     const unchanged = unchangedFolderBranches(before, next)
-    for (const id of displaced.keys()) {
+    for (const id of new Set([...displaced.keys(), ...waits.keys()])) {
       if (!unchanged.has(id)) {
         displaced.delete(id)
-      }
-    }
-    for (const id of waits.keys()) {
-      if (!unchanged.has(id)) {
         waits.delete(id)
       }
     }

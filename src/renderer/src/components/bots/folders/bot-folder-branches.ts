@@ -1,5 +1,6 @@
 import { botFolderKey, botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-path'
 import { botFolderId } from '#shared/bots/folders/bot-folder-tree'
+import type { FoldResults } from './bot-folder-settlement'
 import type { BotFolder, FolderLayout } from './bot-sidebar-folders'
 
 // Reuse the layout index and member encodings across all results from one departure.
@@ -25,6 +26,20 @@ export function branchReader(folders: readonly BotFolder[]) {
     }
     return JSON.stringify([parents, members.sort()])
   }
+}
+
+export function settledFolderClicks(folders: readonly BotFolder[], result?: FoldResults) {
+  const settled = new Map(result?.settled)
+  if (result?.branches) {
+    const branches = new Map(result.branches)
+    const branch = branchReader(folders)
+    for (const id of settled.keys()) {
+      if (branches.get(id) !== branch(id)) {
+        settled.delete(id)
+      }
+    }
+  }
+  return settled
 }
 
 export function unchangedFolderBranches(before: FolderLayout, next: FolderLayout) {

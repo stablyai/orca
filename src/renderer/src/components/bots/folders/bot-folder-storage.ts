@@ -120,6 +120,7 @@ export function installBotFolderMirror(): () => void {
 let published: string | undefined
 let publishing = false
 let refresh = false
+let confirmedLayout: string | null | undefined
 let failedMirrorAt: number | undefined
 async function mirrorFolders(layout?: FolderLayout): Promise<void> {
   const snapshot = read()
@@ -129,11 +130,8 @@ async function mirrorFolders(layout?: FolderLayout): Promise<void> {
     return
   }
   const botSidebarFolders = botFolderMirrorOf(layout)
-  const pending = shareBotFolderFolds(
-    layout.folders,
-    pendingToggles,
-    inheritedFolds?.(layout.folders)
-  )
+  const { folders } = layout
+  const pending = shareBotFolderFolds(folders, pendingToggles, inheritedFolds?.(folders))
   for (const folder of botSidebarFolders.folders) {
     const target = pending.get(folder.id)
     if (target !== undefined) {
@@ -154,10 +152,11 @@ async function mirrorFolders(layout?: FolderLayout): Promise<void> {
     sendFolderReversals(botSidebarFolders.folders, pendingToggles)
     await set({ botSidebarFolders })
     published = signature
+    confirmedLayout = snapshot.raw
   } catch {
     published = undefined
-    // A move may already have sampled the stale mirror before a successful retry.
-    if (snapshot.layout === layout) {
+    // A rejected preview of a confirmed layout isn't a failed save. Retain actual failures across retries.
+    if (snapshot.layout === layout && snapshot.raw !== confirmedLayout) {
       failedMirrorAt = savedClicks(snapshot.raw).at(-1)?.[1]
     }
   }

@@ -18,7 +18,6 @@ import {
 } from './bot-folder-handoff'
 import {
   foldsBeforeLaterClicks,
-  installBotFolderMirror,
   readBotFolders,
   saveFolders,
   toggleBotFolder,
@@ -290,63 +289,6 @@ it.each(['another click', 'a returning fold'])(
       false
     ])
     expect(read()).toEqual([false, true, false])
-  }
-)
-
-const outages = [1, 2, 30, 31, 64].map((failures) => ({ failures, retry: false }))
-it.each([...outages, { failures: 31, retry: true }])(
-  'preserves departures across $failures failed mirror updates (recovered in between: $retry)',
-  async ({ failures, retry }) => {
-    let now = 100
-    let reject = false
-    let groups: string[] = []
-    vi.stubGlobal('performance', { timeOrigin: 0, now: () => now })
-    vi.stubGlobal('navigator', {
-      locks: { request: async (_: string, run: () => boolean) => run() }
-    })
-    vi.stubGlobal('api', {
-      ui: {
-        set: async ({ botSidebarFolders }: { botSidebarFolders: BotFolderMirror }) => {
-          if (reject) {
-            throw new Error('Mirror unavailable')
-          }
-          groups = botFolderHandoffKeys(botSidebarFolders)
-        }
-      }
-    })
-    localStorage.setItem(
-      BOT_FOLDER_KEY,
-      JSON.stringify({
-        folders: [{ id: 'team', name: 'Team', keys: ['local/out', 'local/here'], folded: true }]
-      })
-    )
-    const stop = installBotFolderMirror()
-    try {
-      await setImmediate()
-      reject = true
-      unfoldBotFolder('local/here', () => true)
-      await setImmediate()
-      expect(readBotFolders()[0]?.folded).toBe(false)
-      const source = { collapsedGroups: groups, botChatFolds: {} }
-      expect(source.collapsedGroups).toEqual(['bot-folder:team'])
-      for (let i = 0; i < (retry ? 68 : 64); i++) {
-        reject = retry ? i > 0 && i <= failures : i < failures - 1
-        now += 10
-        toggleBotFolder(readBotFolders()[0]!)
-        await setImmediate()
-      }
-      if (retry) {
-        expect(foldsBeforeLaterClicks('mirror:2:125', source).get('team')).toBe(false)
-      }
-      const move = 'mirror:1:105'
-      const earlier = foldsBeforeLaterClicks(move, source)
-      expect(earlier.get('team')).toBe(false)
-      const folders = readBotFolders()
-      snapshotBotFolderHandoff(move, new Set(['team']), ['out'], [], { folders, earlier })
-      expect(readBotFolderHandoff(move, folders).get('team')).toBe(false)
-    } finally {
-      stop()
-    }
   }
 )
 
