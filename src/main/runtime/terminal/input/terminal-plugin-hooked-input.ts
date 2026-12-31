@@ -1,3 +1,4 @@
+import { AGENT_MODEL_MAX_LENGTH } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
@@ -90,6 +91,9 @@ export class PluginHookedTerminalInput {
         const model =
           row &&
           row.agentType === agent &&
+          // Status previews can drop one extra code unit at a surrogate pair boundary.
+          row.model &&
+          row.model.length < AGENT_MODEL_MAX_LENGTH - 1 &&
           !row.agentEnded &&
           !row.paneSleep &&
           !row.structuredHost &&
