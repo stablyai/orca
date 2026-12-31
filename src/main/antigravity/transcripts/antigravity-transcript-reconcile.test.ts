@@ -18,6 +18,8 @@ import {
   TEST_NOW as NOW,
   TEST_PROVIDER_SESSION_ID as PROVIDER_SESSION_ID
 } from './antigravity-transcript-reconcile.test-fixture'
+import { recordingStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
+import { reconcileAntigravityTranscriptHistory } from './antigravity-transcript-reconcile'
 
 const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString()
 const agyUserLine = (stepIndex: number, text: string, seconds: number) =>
@@ -755,4 +757,52 @@ it('keeps a streamed draft agy discarded without a saved replacement', async () 
   ])
   const opened = await harness.openAtRest()
   expect(opened.journal.cursor()).toEqual(cursorBefore)
+})
+
+it('rethrows expected session-authority aborts without logging import-skipped or storing a cooldown', async () => {
+  const sessionId = 'session-reconcile-child-active'
+  const harness = await setupHarness(sessionId)
+  await harness.writeTranscript([agyUserLine(0, 'Outside turn', 1), agyReplyLine(1, 'Done.', 2)])
+  const opened = (
+    await openStructuredAgentSessionConversationJournal(
+      { journalDatabase: harness.journalDatabase, logger: harness.logger, store: harness.store },
+      harness.view
+    )
+  ).session
+
+  const { logger, entries } = recordingStructuredAgentSessionLogger()
+  let checks = 0
+  const assertCurrent = () => {
+    if (++checks >= 2) {
+      throw new Error('session-child-active')
+    }
+  }
+
+  try {
+    await expect(
+      reconcileAntigravityTranscriptHistory({
+        record: harness.view,
+        journal: opened.journal,
+        logger,
+        assertCurrent
+      })
+    ).rejects.toThrow('session-child-active')
+
+    expect(entries).toEqual([])
+
+    // No cooldown was stored, so a subsequent at-rest reconcile imports the turn immediately.
+    await reconcileAntigravityTranscriptHistory({
+      record: harness.view,
+      journal: opened.journal,
+      logger,
+      assertCurrent: () => {}
+    })
+    expect(
+      summarizeConversation(await harness.readItems(opened.journal)).filter(
+        (row) => !row.startsWith('turn:')
+      )
+    ).toEqual(['user:Outside turn', 'assistant:Done.'])
+  } finally {
+    await opened.journal.close()
+  }
 })

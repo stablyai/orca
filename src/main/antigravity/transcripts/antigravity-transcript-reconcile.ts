@@ -171,7 +171,13 @@ async function runReconcile(
         isSourceStillCurrent(record, providerSessionId, found, controller.signal)
       ),
       signal: controller.signal,
-      ...(input.assertCurrent ? { assertCurrent: input.assertCurrent } : {}),
+      ...(input.assertCurrent
+        ? {
+            assertCurrent: input.assertCurrent,
+            rethrowError: (error: unknown) =>
+              error instanceof Error && error.message.startsWith('session-')
+          }
+        : {}),
       timeoutMs: remainingMs,
       logger: input.logger,
       readView: (history, signal) =>
