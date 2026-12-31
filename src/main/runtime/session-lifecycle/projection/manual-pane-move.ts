@@ -149,7 +149,7 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
     )
   let busy = !isAgentPaneIdlePhase(mover.phaseOf(paneKey))
   let dispatch = mover.paneRestartDispatchId?.(paneKey)
-  if (dispatch === undefined && runtime.getExistingOrchestrationDb()) {
+  if (dispatch === undefined && runtime.parts.orchestration.getExistingOrchestrationDb()) {
     dispatch = mover.paneRestartDispatchId?.(paneKey)
   }
   const worker = mover.capturePaneRestartWorker?.(candidate)
@@ -191,7 +191,7 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
   if (!current()) {
     return refuse('superseded')
   }
-  if (!(await terminal.paneStillMoves?.(candidate))) {
+  if ((await terminal.paneStillMoves?.(candidate)) !== true) {
     return refuse('foreground_unverified')
   }
   const changed = beforeStop()
@@ -260,7 +260,7 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
           }
           const check = Promise.resolve(terminal.paneStillMoves?.(candidate))
           const foreground = await awaitWithinDeadline(check, deadline, Date.now)
-          return foreground.ok && !!foreground.value
+          return foreground.ok && foreground.value === true
         }
       )
       try {

@@ -6,10 +6,10 @@ import type {
   StructuredAgentSessionRestartResume
 } from './structured-agent-session-restart-resume-contract'
 import type { StructuredAgentSessionRestartAudience } from './structured-agent-session-restart-resume-set'
-import type { RecoveryDismissal } from '../../../runtime/agent-session/records/agent-session-recovery-capsule-entries'
+import type { RecoveryDismissal } from '../../../runtime/agent-session/records/recovery/agent-session-recovery-capsule-entries'
 import { restartCutOfMarker } from './structured-agent-session-restart-witnesses'
 
-export type StructuredAgentSessionDismissedCut = {
+type StructuredAgentSessionDismissedCut = {
   sessionId: string
   cut: StructuredAgentSessionRestartCut
 }

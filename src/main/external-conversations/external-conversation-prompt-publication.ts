@@ -1,4 +1,4 @@
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
 import type { ConversationEvent, ConversationSnapshot } from './external-conversation-events'
 
 export type PromptPublicationStatus = number | 'network' | 'aborted'

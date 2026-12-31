@@ -10,25 +10,29 @@ import {
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { structuredChatTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
-import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
+import { structuredChatDisplayName } from '#shared/agent-session/view/structured-chat-row-name'
 import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
-import { buildAgentSessionContinuationPrompt } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
-import type { AgentSessionContinuationRequest } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
+import { buildAgentSessionContinuationPrompt } from '#shared/agent-session/conversation-context/agent-session-continuation'
+import type { AgentSessionContinuationRequest } from '#shared/agent-session/conversation-context/agent-session-continuation'
 import { ClaudeSwitcherMenu } from '@/components/status-bar/accounts/ClaudeSwitcherMenu'
 import { AntigravityChatSwitcherMenu } from '@/components/status-bar/accounts/AntigravityChatSwitcherMenu'
 import { ProviderAccountChatButton } from '@/components/status-bar/accounts/ProviderAccountChatButton'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { NativeChatOrcaStopContext } from '@/components/native-chat/messages/notices/native-chat-orca-stop-context'
 import type { NativeChatOrcaStopView } from '@/components/native-chat/messages/notices/native-chat-orca-stop-context'
+import {
+  nativeChatHandOffWorkspace,
+  showNativeChatHandOff
+} from '@/components/native-chat/pane/actions/native-chat-hand-off-workspace'
 import { resolveNativeChatSessionContext } from '@/components/native-chat/pane/routing/native-chat-session-context'
-import type { AgentSessionOptionsResult } from '../../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
-import type { SessionOptionDescriptor } from '../../../../../shared/native-chat/input/native-chat-session-options'
-import { selectedNativeChatChoice } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
-import { usageLimitModelFamily } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
+import { selectedNativeChatChoice } from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { usageLimitModelFamily } from '#shared/agent-session/failures/agent-session-usage-limit'
 import type { NativeChatStructuredViewProps } from '@/components/native-chat/native-chat-view-types'
 import type { NativeChatFileLinkContext } from '@/components/native-chat/links/actions/native-chat-file-link-context'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
@@ -122,7 +126,6 @@ export function NativeChatUsageLimitActionsProvider({
   const [prepared, setPrepared] = useState<{
     key: string
     request: AgentSessionContinuationRequest
-    onStarted?: () => void
   } | null>(null)
   useLayoutEffect(() => {
     const current = { key: intentKey, pending: false }
@@ -158,11 +161,9 @@ export function NativeChatUsageLimitActionsProvider({
       if (!current || !active) {
         return false
       }
-      const result = await callStructuredAgentSession<AgentSessionOptionsResult>(
-        pane.target,
-        'agentSession.options',
-        { sessionId: pane.sessionId }
-      )
+      const result = await callStructuredAgentSession(pane.target, 'agentSession.options', {
+        sessionId: pane.sessionId
+      })
       return intent.current === current && canSwitch(result)
     },
     [active, pane.sessionId, pane.target]
@@ -222,7 +223,14 @@ export function NativeChatUsageLimitActionsProvider({
     stillSwitchable
   ])
   const openHandOff = useCallback(async (): Promise<void> => {
-    if (!active || !canHandOff || !directory || !recovery.epoch || !isTuiAgent(pane.agent)) {
+    const usageLimitTurnItemId = view.usageLimitTurnItemId
+    if (
+      !usageLimitTurnItemId ||
+      !canHandOff ||
+      !directory ||
+      !recovery.epoch ||
+      !isTuiAgent(pane.agent)
+    ) {
       return
     }
     const current = intent.current
@@ -231,7 +239,10 @@ export function NativeChatUsageLimitActionsProvider({
     }
     current.pending = true
     setPreparing(current.key)
-    const onStarted = view.onUsageLimitHandOffStarted
+    const usageLimitResetsAt =
+      view.usageLimitCut?.turnItemId === usageLimitTurnItemId
+        ? view.usageLimitCut.resetsAt
+        : undefined
     const context = await resolveNativeChatSessionContext({
       target: pane.target,
       sessionId: pane.sessionId,
@@ -264,40 +275,44 @@ export function NativeChatUsageLimitActionsProvider({
     if (buildAgentSessionContinuationPrompt(source, 'focused')) {
       setPrepared({
         key: current.key,
-        onStarted,
         request: {
           source,
-          worktreeId: directory.worktreeId,
-          workspacePath: directory.worktreePath,
-          initialCwd: directory.worktreePath,
-          groupId: pane.groupId,
+          ...nativeChatHandOffWorkspace(directory, pane.tabId, pane.groupId),
           launchSource: 'native_chat',
           avoidSourceAgent: true,
-          replacedSessionId: pane.sessionId
+          replacedSessionId: pane.sessionId,
+          cancelUsageLimitContinue: {
+            target: pane.target,
+            sessionId: pane.sessionId,
+            turnItemId: usageLimitTurnItemId,
+            ...(usageLimitResetsAt !== undefined ? { resetsAt: usageLimitResetsAt } : {})
+          }
         }
       })
     } else {
       current.pending = false
     }
   }, [
-    active,
     canHandOff,
     directory,
     pane.agent,
     pane.groupId,
     pane.sessionId,
+    pane.tabId,
     pane.target,
     recovery.epoch,
     chatTab,
     chatNaming,
     messages,
-    view.onUsageLimitHandOffStarted
+    view.usageLimitCut,
+    view.usageLimitTurnItemId
   ])
   const actions = useMemo<UsageLimitActions>(
     () => ({
       account,
       canAutoSwitch,
       showAutoSwitchLabel: pane.agent === 'codex',
+      agent: pane.agent,
       disabled,
       preparing: handOffPreparing,
       ...(canHandOff || (loading && isTuiAgent(pane.agent))
@@ -355,13 +370,13 @@ export function NativeChatUsageLimitActionsProvider({
         <AgentSessionContinuationDialog
           open
           request={request}
-          onStarted={prepared?.onStarted}
           onOpenChange={(open) => {
             if (!open) {
               intent.current = { key: intentKey, pending: false }
               setPrepared(null)
             }
           }}
+          onStarted={() => showNativeChatHandOff(request.worktreeId, directory?.worktreeId)}
         />
       ) : null}
     </UsageLimitActionsContext.Provider>

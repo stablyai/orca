@@ -3,10 +3,10 @@
 import {
   isAgentExecutableToken,
   unwrapAgentCommandSlice
-} from '../../../shared/agent-launch/startup/agent-executable-args'
-import { tokenizeStartupCommand } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { findOptionOccurrence } from '../../../shared/cli/command-option-occurrence'
-import { MCP_TOKEN_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-launch/startup/agent-executable-args'
+import { tokenizeStartupCommand } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { findOptionOccurrence } from '#shared/cli/command-option-occurrence'
+import { MCP_TOKEN_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { readOpenCodeInlineConfig } from '../../opencode/opencode-inline-config'
 import { withOpenCodeStandaloneServer } from '../../opencode/opencode-private-server'
 import {
@@ -16,7 +16,7 @@ import {
   withTokenReference,
   type TerminalMcpAdapter
 } from './terminal-mcp-delivery'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const opencode: TerminalMcpAdapter = {
   agent: 'opencode',

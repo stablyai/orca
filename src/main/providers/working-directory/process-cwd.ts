@@ -1,8 +1,8 @@
 import { execFile as execFileCb } from 'node:child_process'
 import { readlink } from 'node:fs/promises'
-import { LSOF_NONBLOCKING_ARGS } from '../../../shared/process-observation/lsof-nonblocking-args'
-import { readLibprocProcessFilePath } from '../../../shared/process-observation/darwin/libproc-addon'
-import { psLocaleEnvironment } from '../../../shared/process-observation/tables/ps-locale-environment'
+import { LSOF_NONBLOCKING_ARGS } from '#shared/process-observation/lsof-nonblocking-args'
+import { readLibprocProcessFilePath } from '#shared/process-observation/darwin/libproc-addon'
+import { psLocaleEnvironment } from '#shared/process-observation/tables/ps-locale-environment'
 
 // Coalesce/cache per-PID cwd reads briefly so rapid pane actions cannot accumulate lsof subprocesses.
 const CACHE_TTL_MS = 1500

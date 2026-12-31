@@ -43,7 +43,7 @@ const PALETTE_KEY_MAP: readonly (readonly [keyof TerminalColorOverrides, readonl
 
 const RECOGNIZED_COLOR_KEYS = new Set(PALETTE_KEY_MAP.flatMap(([, aliases]) => aliases))
 
-export type ParseExternalPaletteOptions = {
+type ParseExternalPaletteOptions = {
   sourceLabel?: string
   importedAt?: string
 }

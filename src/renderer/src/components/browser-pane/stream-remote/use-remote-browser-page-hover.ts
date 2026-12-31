@@ -4,8 +4,8 @@ import type {
   LatestRemoteBrowserInput,
   RemoteBrowserInputQueue
 } from './remote-browser-input-queue'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
 import type { RemoteBrowserRuntimeTarget } from './remote-browser-page-input-model'
 
 type RemoteBrowserHoverMove = {

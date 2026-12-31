@@ -1,5 +1,5 @@
 // Connect a Telegram bot with a pasted @BotFather token; it answers no one until its pair code claims it.
-import { botTelegramBots, type Bot } from '../../shared/bot-types'
+import { botTelegramBots, type Bot } from '#shared/bot-types'
 import {
   BOT_TELEGRAM_CONNECT_FAILED,
   BOT_TELEGRAM_LINK_LIMIT,
@@ -8,7 +8,7 @@ import {
   BOT_TELEGRAM_TOKEN_REJECTED,
   extractTelegramBotIdFromToken,
   type ConnectorTelegramClaimResult
-} from '../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
 import type { LocalConnectorConnectHost } from '../connector-cloud/local-connector-host-rpc'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import type { TelegramHostService } from './telegram-host-service'

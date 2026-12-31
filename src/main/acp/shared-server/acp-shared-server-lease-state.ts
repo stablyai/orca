@@ -13,8 +13,8 @@ import { dropUnroutedFrame, runUnroutedRequest } from './acp-shared-server-sessi
 import type { AcpSharedServerHost } from './acp-shared-server-types'
 
 /** Sized above LOAD_HISTORY_MAX_FRAMES (20_000) + settlements and ACP_MAX_LINE_BYTES (31 MiB) so no valid frame or history replay kills a paused lease. */
-export const MAX_PAUSED_QUEUE_ENTRIES = 20_480
-export const MAX_PAUSED_QUEUE_BYTES = 64 * 1024 * 1024
+const MAX_PAUSED_QUEUE_ENTRIES = 20_480
+const MAX_PAUSED_QUEUE_BYTES = 64 * 1024 * 1024
 
 export function diagnoseLease(
   onDiagnostic: AcpAgentConnectionOptions['onDiagnostic'],
@@ -52,13 +52,9 @@ function estimatePayloadBytes(value: unknown, depth = 0): number {
   }
 }
 
-export type LeaseExitListener = (
-  exit: ProviderProcessExit,
-  requested?: boolean,
-  lost?: Error
-) => void
+type LeaseExitListener = (exit: ProviderProcessExit, requested?: boolean, lost?: Error) => void
 
-export type TrackedLeaseRequest = {
+type TrackedLeaseRequest = {
   id: number
   onLateReply?: (result: unknown, hasResult: boolean) => void
 }

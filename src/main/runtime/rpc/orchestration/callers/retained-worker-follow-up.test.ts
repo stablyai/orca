@@ -102,7 +102,7 @@ describe('follow-up custody for retained worker chats', () => {
       creator: { kind: 'session', orcaSessionId: SESSION_X },
       maxDepth: 3,
       startOptions: { agent: 'claude' },
-      runtimeEpoch: h.runtime.getRuntimeId()
+      runtimeEpoch: h.runtime.parts.host.getRuntimeId()
     })
     if (withCustody) {
       h.db.workerAuthority.prepareStartingWorkerAuthority({
@@ -319,8 +319,8 @@ describe('follow-up custody for retained worker chats', () => {
       if (stage === 'dispatch_input') {
         h.db.workerStages.recordWorkerStage({ dispatchId: dispatch.id, stage })
       }
-      await h.runtime.reportUnconfirmedWorkerStart(dispatch.id)
-      await h.runtime.reportUnconfirmedWorkerStart(dispatch.id)
+      await h.runtime.parts.workers.reportUnconfirmedWorkerStart(dispatch.id)
+      await h.runtime.parts.workers.reportUnconfirmedWorkerStart(dispatch.id)
       expect(h.db.workerDispatches.getWorkerDispatch(dispatch.id)).toMatchObject({
         state: workerState,
         stage

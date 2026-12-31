@@ -1,3 +1,4 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import type { Reason } from './manual-switch-progress'
 import { isDeepStrictEqual } from 'node:util'
 import { savedCodexUser } from '../../../codex-accounts/credentials/saved-codex-user'
@@ -15,7 +16,7 @@ import { manualAccountMovesEnabled } from '../launch/structured-agent-account-ro
 export type Provider = 'claude' | 'codex'
 export type Pick = ReturnType<typeof capturePick>
 export function capturePick(runtime: Runtime, provider: Provider, accountId: string | null) {
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   const settings = store.getSettings()
   const host = getStructuredAgentSessionHost()
   const adapter = runtime.parts.usageLimits.getAutomaticSwitchRuntime().adapters.get(provider)
@@ -83,7 +84,7 @@ export function capturePick(runtime: Runtime, provider: Provider, accountId: str
     accountId,
     route,
     get auto() {
-      return store.getSettings().automaticAccountSwitching === true
+      return isAutomaticSwitchingOn(store.getSettings(), provider)
     },
     running: () => !isHostStoppingOrShuttingDown() && !host?.moveSignal().aborted,
     host,

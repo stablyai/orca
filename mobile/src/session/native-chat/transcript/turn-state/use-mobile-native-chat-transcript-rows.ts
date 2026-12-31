@@ -11,30 +11,28 @@ import {
 } from './mobile-native-chat-turn-line-sides'
 import {
   EMPTY_MOBILE_NATIVE_CHAT_FOLD_BASE,
+  EMPTY_MOBILE_NATIVE_CHAT_TURN_FOLD,
   mobileNativeChatFoldBase,
-  mobileNativeChatTurnFold
+  mobileNativeChatTurnFold,
+  type MobileNativeChatTurnFold
 } from './mobile-native-chat-turn-fold'
 import { mobileNativeChatStartRowTurnKeys } from './mobile-native-chat-start-row-turn-keys'
 import {
   mobileNativeChatRowGaps,
   type MobileNativeChatRowGaps
 } from '../projection/mobile-native-chat-row-gaps'
-import { rowDrawsNothing } from '../../../../../../src/shared/bots/items/bot-item-note-runs'
-import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
-import {
-  NATIVE_CHAT_EMPTY_TURN_FOLD,
-  type NativeChatTurnFold
-} from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold'
+import { rowDrawsNothing } from '#shared/bots/items/bot-item-note-runs'
+import type { NativeChatResolvedPrompt } from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
 import {
   nativeChatRowRendersProse,
   nativeChatRowSpeaksOrActs
-} from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-trailing-run'
-import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/transcript/folding/native-chat-trailing-run'
+import type { NativeChatTurnStatus } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   nativeChatWorkRunMember,
   nativeChatWorkRunSpans
-} from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-work-run'
+} from '#shared/native-chat/transcript/folding/native-chat-work-run'
 
 type TranscriptRows = {
   rows: readonly NativeChatMessage[]
@@ -103,8 +101,10 @@ export function useMobileNativeChatTranscriptRows({
   turnKeys,
   receipts,
   undrawnRows,
+  markerAnswers,
   completedByTurn,
   expandedTurnKeys,
+  keptOpenTurnKeys,
   liveReasoningId,
   turnDiffs,
   turnBars: { bars, quiet, active, activeTurnKey } = NO_TURN_BARS,
@@ -114,11 +114,15 @@ export function useMobileNativeChatTranscriptRows({
   enabled: boolean
   /** Bot answers that are only the quiet marker, which the list leaves out. */
   undrawnRows: ReadonlySet<number>
+  /** The answer each hidden quiet marker follows, which a closed turn keeps in view. */
+  markerAnswers?: ReadonlyMap<number, number>
   /** Turn diffs by the row they draw under (undefined: its turn changed nothing); one ends an
    *  item-note cluster there. */
   turnDiffs: ReadonlyMap<string, unknown>
   completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>
   expandedTurnKeys: ReadonlySet<string>
+  /** Turns that ended under the reader, whose steps have not left the screen. */
+  keptOpenTurnKeys: ReadonlySet<string>
   liveReasoningId: string | undefined
   /** Where turn bars draw, and the rows and bars quiet turns hide. */
   turnBars?: MobileNativeChatTurnBars
@@ -127,7 +131,7 @@ export function useMobileNativeChatTranscriptRows({
   /** Notes whose changes their reply says. */
   othersInReply?: ReadonlySet<number>
 }): {
-  fold: NativeChatTurnFold
+  fold: MobileNativeChatTurnFold
   trailingRunIndex: number
   workRuns: MobileNativeChatWorkRuns
   /** The gap above each drawn row, from its neighbour past rows this projection hides. */
@@ -157,16 +161,29 @@ export function useMobileNativeChatTranscriptRows({
   const foldBase = useMemo(
     () =>
       enabled
-        ? mobileNativeChatFoldBase({ rows, turnKeys: workTurnKeys, receipts, botAnswers })
+        ? mobileNativeChatFoldBase({
+            rows,
+            turnKeys: workTurnKeys,
+            receipts,
+            markerAnswers,
+            botAnswers
+          })
         : EMPTY_MOBILE_NATIVE_CHAT_FOLD_BASE,
-    [botAnswers, enabled, receipts, rows, workTurnKeys]
+    [botAnswers, enabled, markerAnswers, receipts, rows, workTurnKeys]
   )
   const fold = useMemo(
     () =>
       enabled
-        ? mobileNativeChatTurnFold(rows, workTurnKeys, foldBase, settledTurnKeys, expandedTurnKeys)
-        : NATIVE_CHAT_EMPTY_TURN_FOLD,
-    [enabled, expandedTurnKeys, foldBase, rows, settledTurnKeys, workTurnKeys]
+        ? mobileNativeChatTurnFold(
+            rows,
+            workTurnKeys,
+            foldBase,
+            settledTurnKeys,
+            expandedTurnKeys,
+            keptOpenTurnKeys
+          )
+        : EMPTY_MOBILE_NATIVE_CHAT_TURN_FOLD,
+    [enabled, expandedTurnKeys, foldBase, keptOpenTurnKeys, rows, settledTurnKeys, workTurnKeys]
   )
   // The turn owns liveness: its frontier stays live between calls, while earlier runs are settled.
   const trailingRunIndex = useMemo(
@@ -199,7 +216,10 @@ export function useMobileNativeChatTranscriptRows({
             completedByTurn,
             fold,
             wouldFoldRows: foldBase.wouldFoldRows,
-            expandedTurnKeys,
+            expandedTurnKeys:
+              keptOpenTurnKeys.size > 0
+                ? new Set([...expandedTurnKeys, ...keptOpenTurnKeys])
+                : expandedTurnKeys,
             rows,
             foldRows: foldBase.foldRows,
             turnKeys: workTurnKeys,
@@ -221,6 +241,7 @@ export function useMobileNativeChatTranscriptRows({
       expandedTurnKeys,
       fold,
       foldBase,
+      keptOpenTurnKeys,
       liveReasoningId,
       quiet,
       receipts,
@@ -238,6 +259,7 @@ export function useMobileNativeChatTranscriptRows({
         const receipt = receipts?.has(message.id) === true
         return {
           message,
+          turnKey: turnKeys[index],
           // An answered receipt stays drawn when its turn folds.
           hidden:
             ((fold.foldedRows.has(index) || undrawnRows.has(index)) && !receipt) ||

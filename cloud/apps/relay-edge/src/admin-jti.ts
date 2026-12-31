@@ -6,18 +6,20 @@
 // Entries live until the token could no longer verify (exp or iat + 2 min, whichever is first)
 // plus clock slack between the Worker and the object; expired ones are dropped on every call, so
 // the map holds at most the host's admin calls of the last few minutes. Only a token signed with
-// the director's (or erasure job's) key can add an entry.
+// the director's (or erasure job's) key can add an entry to ADMIN_JTI_KEY. The support lookup key's
+// ids have their own map, so that key can never fill the one an erasure needs.
 export const ADMIN_JTI_KEY = 'adminJtis'
-export const ADMIN_JTI_SLACK_MS = 60_000
+export const LOOKUP_JTI_KEY = 'lookupJtis'
+const ADMIN_JTI_SLACK_MS = 60_000
 // Far above any real per-host call rate; past it the object refuses rather than forgets ids.
 export const ADMIN_JTI_MAX = 512
 
 // What the Worker hands the object for a token that carried a jti.
-export type AdminReplayGuard = { jti: string; expiresAt: number }
+export type AdminReplayGuard = { jti: string; expiresAt: number; lookup?: true }
 export type SeenJtis = Record<string, number>
 // What an admin op answers instead of running (409): a reused jti, or a host whose map is full.
 export type ReplayRefusal = { outcome: 'replay' | 'jti_full' }
-export type JtiAdmission = { outcome: 'fresh' | ReplayRefusal['outcome']; seen: SeenJtis }
+type JtiAdmission = { outcome: 'fresh' | ReplayRefusal['outcome']; seen: SeenJtis }
 
 export function admitJti(
   stored: SeenJtis | undefined,

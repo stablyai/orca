@@ -166,7 +166,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     pick.signal.throwIfAborted()
     if (!runtime.parts.orchestration.openedDb) {
       await loadOrchestrationDbClassIfPresent({})
-      runtime.getExistingOrchestrationDbForReceipts()
+      runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
     }
     if (!(await pick.credentials()) || !pick.current()) {
       return none
@@ -255,7 +255,7 @@ export async function manualSwitch(
         receipt.offer ??= offer
       }))
   }
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   const key = lane(params.provider)
   const selected = store.getSettings()[key]
   if (selected?.hostPick?.keep && selected.host === params.accountId) {

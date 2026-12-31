@@ -1,9 +1,10 @@
 /** Each ready control socket to a WSL host says which Orca installation it belongs to. */
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { ORCAD_DECLARE_CLIENT_METHOD } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { ORCAD_DECLARE_CLIENT_METHOD } from '#shared/remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { wslHostClientInstanceId } from './wsl-host-client-instance'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 const DECLARE_TIMEOUT_MS = 10_000
 
@@ -29,7 +30,7 @@ export async function declareWslHostClient(
   )
     .then((response) => {
       // An older server lacks the method; it then has no peer check, so nothing reads the tag.
-      if (!response.ok && response.error.code !== 'method_not_found') {
+      if (!response.ok && !isMethodMissing(response.error, HOSTS_BEFORE.v1_4_244)) {
         console.warn('[wsl-hosts] The WSL host did not note this Orca:', response.error.message)
       }
     })

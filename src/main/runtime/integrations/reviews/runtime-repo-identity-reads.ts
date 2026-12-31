@@ -1,5 +1,5 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 import { getRepoSlug, getRepoUpstream } from '../../../github/client/fetch/repo-slug-upstream'
 import { getStoredRepoExecutionHostId } from '../../../workspaces/execution-host/repo-execution-host'
 import { hostedReviewSshConnectionId } from '../../../source-control/hosted-review-execution-host'

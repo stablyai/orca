@@ -25,7 +25,7 @@ describe("bots.roster's paired computers", () => {
   it("scopes paired computers to the caller's root agent for chats, minted-handle workers, and terminal agents", async () => {
     const runtime = new OrcaRuntimeService(null)
     const db = new OrchestrationDb(':memory:')
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     const sharedAgent = makeTestBot({
       id: 'shared-agent',
       name: 'Shared Agent',
@@ -38,8 +38,8 @@ describe("bots.roster's paired computers", () => {
       folderWorkspaceId: 'folder-other-agent',
       chatSessionId: '22222222-2222-4222-8222-222222222222'
     })
-    vi.spyOn(runtime.bots, 'list').mockReturnValue([sharedAgent, otherAgent])
-    vi.spyOn(runtime.bots, 'roster').mockResolvedValue([])
+    vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([sharedAgent, otherAgent])
+    vi.spyOn(runtime.parts.bots.records, 'roster').mockResolvedValue([])
     vi.spyOn(runtime.parts.orchestration, 'listOrchestrationWorkerServers').mockResolvedValue([])
     const workspaces = new Map([
       [sharedAgent.chatSessionId, folderWorkspaceKey(sharedAgent.folderWorkspaceId)],

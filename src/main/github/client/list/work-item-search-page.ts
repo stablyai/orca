@@ -1,9 +1,10 @@
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { isDefaultGitHubHost } from '../../../../shared/github/repositories/repository-identity-key'
-import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { isDefaultGitHubHost } from '#shared/github/repositories/repository-identity-key'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
 import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
 import {
   requestWorkItemSearch,
+  workItemSearchEnded,
   WORK_ITEM_SEARCH_CACHE_MS,
   type WorkItemSearchType
 } from './work-item-search-batch'
@@ -53,8 +54,9 @@ export async function searchWorkItemPage<T>(args: {
   page: number
   options: GitHubRepoExecOptions
   noCache?: boolean
+  skipExhausted?: boolean
   cacheResults?: boolean
-}): Promise<T[]> {
+}): Promise<{ nodes: T[]; acceptEnd?: () => void }> {
   const { options, noCache } = args
   const environment = { ...(options.env ?? process.env) }
   if (!Number.isSafeInteger(args.limit) || args.limit < 1) {
@@ -66,11 +68,16 @@ export async function searchWorkItemPage<T>(args: {
     throw new Error('Only the first 1000 search results are available (HTTP 422)')
   }
   const search = `${args.search} sort:created-desc`
-  const scope = JSON.stringify([
-    workItemSearchScope(options, environment),
-    args.searchType ?? 'ISSUE',
-    search
-  ])
+  const execution = workItemSearchScope(options, environment)
+  if (
+    !noCache &&
+    args.skipExhausted &&
+    offset > 0 &&
+    workItemSearchEnded(execution, args.search, args.searchType, offset)
+  ) {
+    return { nodes: [] }
+  }
+  const scope = JSON.stringify([execution, args.searchType ?? 'ISSUE', search])
   let position = 0
   let after: string | undefined
   if (!noCache) {
@@ -116,7 +123,7 @@ export async function searchWorkItemPage<T>(args: {
       throw new Error('GitHub search response missing pagination')
     }
     if (skipped.issueCount <= offset) {
-      return []
+      return { nodes: [] }
     }
     if (!skipped.pageInfo.hasNextPage) {
       throw new Error('GitHub search pagination ended before requested page')
@@ -125,7 +132,11 @@ export async function searchWorkItemPage<T>(args: {
     remember(position, skipped.pageInfo, at)
     after = skipped.pageInfo.endCursor ?? undefined
   }
-  const { value: result, at } = await requestWorkItemSearch<SearchConnection<T>>({
+  const {
+    value: result,
+    at,
+    end
+  } = await requestWorkItemSearch<SearchConnection<T>>({
     search,
     repository: args.repository,
     searchType: args.searchType,
@@ -142,5 +153,15 @@ export async function searchWorkItemPage<T>(args: {
     throw new Error('GitHub search response missing page')
   }
   remember(position + result.nodes.length, result.pageInfo, at)
-  return result.nodes.slice(offset - position, offset - position + limit)
+  const nodes = result.nodes.slice(offset - position, offset - position + limit)
+  if (!end || result.pageInfo.hasNextPage || position + result.nodes.length !== result.issueCount) {
+    return { nodes }
+  }
+  // Wait for the provider-specific fields to pass validation before skipping a later page.
+  return {
+    nodes,
+    acceptEnd: () => {
+      end.count = result.issueCount
+    }
+  }
 }

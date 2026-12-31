@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { relayOnlyEndpointRefusal } from '../pairing/runtime-relay-endpoint'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import type {
@@ -110,9 +111,26 @@ export function releaseControlOneLink(
   }
 }
 
+// Work a control connection runs before its own dial: a call routed onto that connection's link
+// would wait on the dial that is waiting for it.
+const linksWithheld = new AsyncLocalStorage<{ active: boolean }>()
+
+/** Runs `work` with every host's link withheld, so its calls dial sockets of their own until it ends. */
+export async function runWithRemoteRuntimeOneLinksWithheld<T>(work: () => Promise<T>): Promise<T> {
+  const scope = { active: true }
+  try {
+    return await linksWithheld.run(scope, work)
+  } finally {
+    scope.active = false
+  }
+}
+
 export function remoteRuntimeOneLinkFor(
   connection: PairedRuntimeConnection
 ): RemoteRuntimeOneLink | null {
+  if (linksWithheld.getStore()?.active === true) {
+    return null
+  }
   return links.get(linkKey(connection))?.() ?? null
 }
 
@@ -130,6 +148,7 @@ export async function sendRemoteRuntimeRequestOnOneLink<TResult>(
     prepareRequest?: RuntimeRequestPreparation
     prepareGuard?: RuntimeRequestGuard
     responseTimeoutMs?: number
+    onDispatched?: () => void
   }
 ): Promise<RuntimeRpcResponse<TResult>> {
   let params = call.params
@@ -160,6 +179,7 @@ export async function sendRemoteRuntimeRequestOnOneLink<TResult>(
       prepareRequest: call.prepareRequest,
       prepareGuard: call.prepareGuard,
       responseTimeoutMs: call.responseTimeoutMs,
+      onDispatched: call.onDispatched,
       beforeSend: () => {
         if (statusSocket !== null && link.socketGeneration.peek() !== statusSocket) {
           throw remoteRuntimeUnavailableError('Remote runtime connection changed before sending.')

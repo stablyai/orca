@@ -1,5 +1,5 @@
 import type { Terminal } from '@xterm/headless'
-import { readTerminalMouseEncoding } from '../../../shared/terminal/protocol/input-modes/terminal-mouse-encoding'
+import { readTerminalMouseEncoding } from '#shared/terminal/protocol/input-modes/terminal-mouse-encoding'
 import type { TerminalModes } from '../protocol/terminal-modes'
 
 // Empty-string barriers are lost by xterm 6.1 writeSync's truthiness loop (#6201); use a truthy zero-length Uint8Array.
@@ -55,7 +55,7 @@ function asModeCore(terminal: Terminal): TerminalCoreForModes | undefined {
   return (terminal as Terminal & { _core?: TerminalCoreForModes })._core
 }
 
-export function readKittyKeyboardFlags(terminal: Terminal): number {
+function readKittyKeyboardFlags(terminal: Terminal): number {
   const flags = asModeCore(terminal)?.coreService?.kittyKeyboard?.flags
   return typeof flags === 'number' ? flags : 0
 }

@@ -6,10 +6,10 @@ import {
   resolveNewChatPermissionForSettings,
   type AgentChatPermissionChoice,
   type AgentChatPermissionMode
-} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { isAgentFullAccessBlocked } from '../../../../../shared/agent-launch/permissions/agent-full-access-policy'
-import type { AgentPickerKeptDefaultPermission } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { BotAgent } from '../../../../../shared/bot-types'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { isAgentFullAccessBlocked } from '#shared/agent-launch/permissions/agent-full-access-policy'
+import type { AgentPickerKeptDefaultPermission } from '#shared/agent-launch/picker/agent-launch-picker'
+import type { BotAgent } from '#shared/bot-types'
 import { botAgentLabel } from '../core/bot-presentation'
 import type { BotHostPermissionState } from './use-bot-new-chat-permission'
 
