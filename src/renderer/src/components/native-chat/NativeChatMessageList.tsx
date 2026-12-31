@@ -437,7 +437,7 @@ export function NativeChatMessageList({
                   key={session.transcriptIdentity ?? session.sessionId}
                   rail={rail}
                   scrollRef={scrollRef}
-                  scrollMessageToTop={scrollMessageToTop}
+                  jumpToHeading={navigation.jumpToHeading}
                   onSelect={navigation.selectRailItem}
                   pendingId={navigation.pendingRailId}
                   listEnabled={isVisible}

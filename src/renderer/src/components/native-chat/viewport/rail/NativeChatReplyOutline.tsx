@@ -16,9 +16,27 @@ type Section = { key: number; node: HTMLElement; level: number; title: string }
 type Outline = { sections: Section[]; active: number }
 const CLOSED: Outline = { sections: [], active: 0 }
 
+function isVisibleHeading(node: HTMLElement): boolean {
+  // During the closing animation the body still has a box, but only the summary stays visible.
+  for (
+    let details = node.closest('details');
+    details;
+    details = details.parentElement?.closest('details') ?? null
+  ) {
+    if (!details.open && !details.querySelector(':scope > summary')?.contains(node)) {
+      return false
+    }
+  }
+  return node.checkVisibility()
+}
+
 // Use the reply occupying the most space on screen. Read only mounted prose, never tool output,
 // prompts or unrendered Markdown that might still be inside a fence.
-function readOutline(scroller: HTMLElement, open: boolean): Outline | null {
+function readOutline(
+  scroller: HTMLElement,
+  open: boolean,
+  selectedKey: number | undefined
+): Outline | null {
   if (!scroller.querySelector(`${REPLY} :is(${HEADINGS})`)) {
     return null
   }
@@ -40,7 +58,7 @@ function readOutline(scroller: HTMLElement, open: boolean): Outline | null {
   let active = 0
   for (const node of reply.querySelectorAll<HTMLElement>(HEADINGS)) {
     const title = node.textContent?.trim()
-    if (!title) {
+    if (!title || !isVisibleHeading(node)) {
       continue
     }
     if (!open) {
@@ -56,7 +74,10 @@ function readOutline(scroller: HTMLElement, open: boolean): Outline | null {
     }
     sections.push({ key, node, level: Number(node.tagName[1]), title })
   }
-  return sections.length > 0 ? { sections, active } : null
+  // The final heading may be too close to the end to ever reach the top of the viewport.
+  const selected =
+    selectedKey === undefined ? -1 : sections.findIndex((entry) => entry.key === selectedKey)
+  return sections.length > 0 ? { sections, active: selected >= 0 ? selected : active } : null
 }
 
 function sameOutline(a: Outline | null, b: Outline | null): boolean {
@@ -75,12 +96,12 @@ function sameOutline(a: Outline | null, b: Outline | null): boolean {
 function observeOutline(
   scroller: HTMLElement,
   open: boolean,
-  onChange: (next: Outline | null) => void
+  refreshOutline: () => void
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined
   const refresh = (): void => {
     timer = undefined
-    onChange(readOutline(scroller, open))
+    refreshOutline()
   }
   // Coalesce streaming chunks and window changes without waiting for a long answer to finish.
   const schedule = (): void => {
@@ -89,7 +110,12 @@ function observeOutline(
     }
   }
   const changes = new MutationObserver(schedule)
-  changes.observe(scroller, { childList: true, subtree: true, characterData: open })
+  changes.observe(scroller, {
+    childList: true,
+    subtree: true,
+    characterData: open,
+    attributeFilter: ['open']
+  })
   const sizes = new ResizeObserver(schedule)
   sizes.observe(scroller)
   scroller.addEventListener('scroll', schedule)
@@ -104,23 +130,28 @@ function observeOutline(
 
 export type NativeChatReplyOutlineProps = {
   scrollRef: RefObject<HTMLDivElement | null>
-  scrollMessageToTop: (element: HTMLElement, edge: 'start', inset: number) => void
+  jumpToHeading: (heading: HTMLElement) => void
 }
 
 export function NativeChatReplyOutline({
   scrollRef,
-  scrollMessageToTop
+  jumpToHeading
 }: NativeChatReplyOutlineProps): React.JSX.Element | null {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [outline, setOutline] = useState<Outline | null>(null)
+  const landing = useRef<{ key: number; top: number } | null>(null)
   const activeButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const scroller = scrollRef.current
     if (!scroller) {
       return
     }
-    return observeOutline(scroller, open, (next) => {
+    return observeOutline(scroller, open, () => {
+      if (landing.current && Math.abs(scroller.scrollTop - landing.current.top) > 1) {
+        landing.current = null
+      }
+      const next = readOutline(scroller, open, landing.current?.key)
       setOutline((previous) => (sameOutline(previous, next) ? previous : next))
       if (!next) {
         setOpen(false)
@@ -137,12 +168,14 @@ export function NativeChatReplyOutline({
   const label = t('components.native-chat.replyOutline', 'Reply outline')
   const { sections, active } = outline
   const minLevel = sections.reduce((level, entry) => Math.min(level, entry.level), 6)
-  const jump = (heading: HTMLElement): void => {
-    if (!scrollRef.current?.contains(heading)) {
+  const jump = (heading: HTMLElement, key: number): void => {
+    const scroller = scrollRef.current
+    if (!scroller?.contains(heading) || !isVisibleHeading(heading)) {
       return
     }
     setOpen(false)
-    scrollMessageToTop(heading, 'start', -12)
+    jumpToHeading(heading)
+    landing.current = { key, top: scroller.scrollTop }
     heading.animate(
       [{ backgroundColor: 'var(--accent)' }, { backgroundColor: 'transparent' }],
       1100
@@ -180,7 +213,7 @@ export function NativeChatReplyOutline({
               type="button"
               ref={active === index ? activeButton : undefined}
               aria-current={active === index ? 'location' : undefined}
-              onClick={() => jump(node)}
+              onClick={() => jump(node, key)}
               className={cn(
                 'block w-full truncate rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring',
                 active === index && 'bg-accent font-medium text-accent-foreground'

@@ -28,7 +28,7 @@ type Preview = {
 export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   rail,
   scrollRef,
-  scrollMessageToTop,
+  jumpToHeading,
   onSelect,
   pendingId = null,
   listEnabled = true
@@ -225,7 +225,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
       onWheel={browse}
     >
       {enabled && !search && (
-        <NativeChatReplyOutline scrollRef={scrollRef} scrollMessageToTop={scrollMessageToTop} />
+        <NativeChatReplyOutline scrollRef={scrollRef} jumpToHeading={jumpToHeading} />
       )}
       <div
         ref={railRef}
