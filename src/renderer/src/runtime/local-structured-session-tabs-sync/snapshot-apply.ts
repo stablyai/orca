@@ -156,6 +156,7 @@ export function applyLocalStructuredSessionTabSnapshots<
   let mergedPatch: Partial<WebSessionTabsSyncState> = {}
   let patchApplied = false
   let registriesGrew = false
+  let drawnSnapshotsByWorktree: Map<string, RuntimeMobileSessionTabsResult> | null = null
   // Received sender scopes apply before any tab check below can drop their frame.
   const received = next.agentSenderPublicationsByHost ?? {}
   const publications = receivedAgentSenderPublications(received, 'local', snapshots)
@@ -237,12 +238,7 @@ export function applyLocalStructuredSessionTabSnapshots<
         // Frames draw drawn workspaces and consume pending focus intents when the tab arrives.
         syncDrawnWebSessionTabsSnapshotLedgers(current, projected, owner, now, applyOptions)
         // Main's frames own this workspace's tabs, so the patch (tab structure only here) is dropped.
-        for (const change of drawnChatLabelChanges(
-          current.unifiedTabsByWorktree[snapshot.worktree] ?? [],
-          effectiveSnapshot
-        )) {
-          options.onDrawnChatLabel?.(change)
-        }
+        ;(drawnSnapshotsByWorktree ??= new Map()).set(snapshot.worktree, effectiveSnapshot)
       } else {
         working ??= { ...next }
         batchContext ??= { changedAgentPaneKeys, changedRecords: new Set(), openFilesIndex: null }
@@ -292,6 +288,16 @@ export function applyLocalStructuredSessionTabSnapshots<
   if (working && batchContext && (patchApplied || batchContext.changedRecords.size > 0)) {
     publishPresentationRecords(batchContext, mergedPatch)
     next = { ...working, ...mergedPatch }
+  }
+  if (drawnSnapshotsByWorktree && options.onDrawnChatLabel) {
+    for (const [worktreeId, effectiveSnapshot] of drawnSnapshotsByWorktree) {
+      for (const change of drawnChatLabelChanges(
+        next.unifiedTabsByWorktree[worktreeId] ?? [],
+        effectiveSnapshot
+      )) {
+        options.onDrawnChatLabel(change)
+      }
+    }
   }
   releaseCursorsOfRemovedWorktrees(next, registriesGrew)
   return next

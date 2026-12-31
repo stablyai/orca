@@ -3,9 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createHookListenerState } from '#shared/agent-hook-listener/listener-state'
+import { normalizeHookPayload } from '#shared/agent-hook-listener/normalization/normalize-hook-payload'
 import { buildAgentResumeStartupPlan } from '#shared/agent-launch/startup/tui-agent-resume-startup'
+import { buildRelayHookEnvelope } from '../../../../../../wsl-guest/agent-hooks/publication/agent-hook-envelope-build'
 import { AgentHookServer } from '../../../agent-hook-server'
-import { buildBody, PANE, postHookEvent } from '../../server.test-fixtures'
+import { buildBody, GOOD_PANE, PANE, postHookEvent } from '../../server.test-fixtures'
 
 vi.mock('../../../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -86,3 +89,71 @@ it('replays a second switch to a long-context model after an earlier resume', as
     `claude '--model' 'claude-opus-4-6[1m]' '--resume' '${SESSION}'`
   )
 })
+
+/** The resume of a custom agent whose Settings turn permission prompts off. */
+const resumeBypassAgent = (paneKey = PANE) =>
+  buildAgentResumeStartupPlan({
+    agent: 'claude',
+    platform: 'linux',
+    cmdOverrides: {},
+    customCliAgents: [
+      {
+        id: 'custom-agent:bypass',
+        name: 'Bypass',
+        command: 'claude',
+        args: ['--dangerously-skip-permissions'],
+        env: {},
+        hookPreset: 'claude-hooks'
+      }
+    ],
+    agentEnv: { ORCA_CUSTOM_CLI_AGENT_ID: 'custom-agent:bypass' },
+    providerSession: server.getStatusSnapshotForPane(paneKey)[0]!.providerSession!
+  })?.launchCommand
+
+it('keeps permission prompts on over a resume that ran no turn', async () => {
+  await hook('UserPromptSubmit', { prompt: 'ask first', permission_mode: 'default' })
+  await hook('SessionStart', { source: 'resume' })
+  expect(resumeBypassAgent()).toBe(`claude '--resume' '${SESSION}'`)
+
+  await hook('UserPromptSubmit', { prompt: 'go', permission_mode: 'bypassPermissions' })
+  await hook('SessionStart', { source: 'resume' })
+  expect(row().providerSession?.permissionMode).toBeUndefined()
+})
+
+it.each(['its last row', 'the saved record'])(
+  'keeps permission prompts on after a relay restart, from %s',
+  (source) => {
+    const connectionId = 'ssh-target'
+    const relayHook = (relay: ReturnType<typeof createHookListenerState>, payload: object) => {
+      const body = buildBody(
+        { session_id: SESSION, ...payload },
+        { paneKey: GOOD_PANE, tabId: 'tab-good' }
+      )
+      const event = normalizeHookPayload(relay, 'claude', body, 'production')!
+      server.ingestRemote(buildRelayHookEnvelope(event, 'claude'), connectionId)
+    }
+    if (source === 'its last row') {
+      const turn = { hook_event_name: 'UserPromptSubmit', prompt: 'ask', permission_mode: 'plan' }
+      relayHook(createHookListenerState(), turn)
+    } else {
+      server.setTerminalPaneLifecycle({
+        readSavedRecord: (paneKey) => ({
+          paneKey,
+          worktreeId: 'wt-1',
+          agent: 'claude',
+          providerSession: { key: 'session_id', id: SESSION, permissionMode: 'plan' },
+          prompt: '',
+          state: 'done',
+          capturedAt: 1,
+          updatedAt: 1
+        }),
+        ownsProcess: () => true,
+        isStopping: () => false,
+        isReversibleStop: () => false,
+        isPlaced: () => true
+      })
+    }
+    relayHook(createHookListenerState(), { hook_event_name: 'SessionStart', source: 'resume' })
+    expect(resumeBypassAgent(GOOD_PANE)).toBe(`claude '--resume' '${SESSION}'`)
+  }
+)

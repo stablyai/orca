@@ -26,6 +26,37 @@ export const noReservedDeep = (v: unknown): boolean =>
       ? denseEvery(v, noReservedDeep)
       : isActualPlainObject(v) &&
         Object.entries(v).every(([k, e]) => !RESERVED.has(k) && noReservedDeep(e))
+export const DROP_RESERVED = Symbol('drop-reserved')
+export function stripReservedDeep(v: unknown): unknown {
+  if (typeof v !== 'object' || v === null) {
+    return v
+  }
+  if (Array.isArray(v)) {
+    let out: unknown[] | null = null
+    for (let i = 0; i < v.length; i += 1) {
+      const c = Object.hasOwn(v, i) ? stripReservedDeep(v[i]) : DROP_RESERVED
+      out = c === DROP_RESERVED || c !== v[i] ? (out ?? v.slice(0, i)) : out
+      if (out && c !== DROP_RESERVED) {
+        out.push(c)
+      }
+    }
+    return out ?? v
+  }
+  if (!isActualPlainObject(v)) {
+    return DROP_RESERVED
+  }
+  let out: Obj | null = null
+  const entries = Object.entries(v)
+  for (let i = 0; i < entries.length; i += 1) {
+    const [k, val] = entries[i]
+    const c = RESERVED.has(k) ? DROP_RESERVED : stripReservedDeep(val)
+    out = c === DROP_RESERVED || c !== val ? (out ?? Object.fromEntries(entries.slice(0, i))) : out
+    if (out && c !== DROP_RESERVED) {
+      out[k] = c
+    }
+  }
+  return out ?? v
+}
 export function splitKnownKeys(
   raw: unknown,
   shape: Readonly<Record<string, unknown>>,

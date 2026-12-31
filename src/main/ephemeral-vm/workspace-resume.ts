@@ -14,7 +14,11 @@ import {
   pickEphemeralVmFailureCode
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { resumeEphemeralVmRuntime } from './runtime-service'
-import { connectRuntimeOwnedSshTarget, refreshRuntimeOwnedSshTarget } from './runtime-ssh'
+import {
+  captureRuntimeOwnedSshSession,
+  connectRuntimeOwnedSshTarget,
+  refreshRuntimeOwnedSshTarget
+} from './runtime-ssh'
 import { noteRecipeVmWakePairing } from './recipe-vm-wake-pairings'
 import { applyResumedRuntimePairing } from './runtime-resume-pairing'
 import { getRuntimeOwnedSshTargetId } from '../ssh/targets/ssh-target-runtime-ownership'
@@ -99,6 +103,7 @@ export async function resumeEphemeralVmWorkspace(
       errorCode: 'unreachableWithoutResume'
     })
   }
+  const closeSessionFromBeforeResume = captureRuntimeOwnedSshSession(runtime.id)
   const result = await resumeEphemeralVmRuntime({
     userDataPath,
     repoPath: recipeContext.repoPath,
@@ -147,10 +152,16 @@ export async function resumeEphemeralVmWorkspace(
   if (connection.type === 'ssh') {
     // A Disconnect of the VM's SSH host, standing when this wake was accepted or made since, must
     // hold: the wake's own connect would otherwise lift it.
-    if (
+    const userDisconnected = (): boolean =>
       request.sshHeld ||
       sshUserDisconnectCount(getRuntimeOwnedSshTargetId(runtime.id)) !== request.sshUserDisconnects
-    ) {
+    if (!result.skipped && !userDisconnected()) {
+      // A VM its provider stopped never went through that teardown; its old session died with it.
+      await closeSessionFromBeforeResume().catch((error: unknown) =>
+        console.warn('[ephemeral-vm] closing the SSH session from before the resume failed', error)
+      )
+    }
+    if (userDisconnected()) {
       // The VM is up; the user's later Disconnect keeps its host disconnected until they connect,
       // which then dials the address the resume reported.
       const target = refreshRuntimeOwnedSshTarget({ runtimeId: result.runtime.id, connection })

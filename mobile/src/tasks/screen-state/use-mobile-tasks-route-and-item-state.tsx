@@ -179,8 +179,10 @@ export function useMobileTasksRouteAndItemState() {
   const [showFilterSheet, setShowFilterSheet] = useState(false)
   const [showCreateTask, setShowCreateTask] = useState(false)
   const [showCreateTargetPicker, setShowCreateTargetPicker] = useState(false)
-  const { createDraftRepoId, setCreateDraftRepoId, ...createDraft } =
-    useTaskCreateDraft(showCreateTask)
+  const { createDraftRepoId, setCreateDraftRepoId, ...createDraft } = useTaskCreateDraft(
+    hostId,
+    showCreateTask
+  )
   const [pickedCreateRepoId, setCreateRepoId] = useState<string | null>(null)
   // Kept text goes to the repository it was typed for, not to the first one after Tasks opens again.
   const createRepoId = createDraftRepoId || pickedCreateRepoId
