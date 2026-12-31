@@ -85,7 +85,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     return { record, session, writer }
   }
   type Work = Parameters<typeof prompts.movePrompts>[0]
-  const moveTurn = (id: string, work: Work, active: ReturnType<Work['activeTurn']>) => {
+  const moveTurn = (id: string, work: Work, active: ReturnType<Work['activeTurn']> | undefined) => {
     const userItemId = active && readAgentJournalTurn(active.item.body)?.userItemId
     if (!active || !userItemId || (counted && batch.asked?.get(id) !== active.item.itemId)) {
       return
