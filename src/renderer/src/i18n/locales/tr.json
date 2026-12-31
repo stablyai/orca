@@ -16506,7 +16506,6 @@
           "restartAsWslHost": {
             "button": "WSL cihazı olarak yeniden başlat",
             "title": "WSL cihazı olarak yeniden başlatılsın mı?",
-            "description": "{{host}} üzerindeki tüm terminalleri ve ajanları (SSH cihazının açtıkları dahil) sonlandırır, ardından Orca sunucusunu WSL cihazı olarak yeniden başlatır.",
             "cancel": "İptal",
             "action": "Terminalleri kapat ve yeniden başlat"
           },
@@ -36326,7 +36325,8 @@
       "notItsOwn": "Başka bir şey kullanıyor olabileceği için klasörü kalır.",
       "changed": "Bir şey değişti, bu yüzden {{name}} henüz silinmedi.",
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
-      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar."
+      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
+      "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir."
     }
   },
   "plugins": {
