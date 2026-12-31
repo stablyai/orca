@@ -173,6 +173,14 @@ export function MobileStateButton({
   )
 }
 
+// A finger's 44 pt around one small line; the page ignores hitSlop.
+const detailsTarget = {
+  paddingVertical: 13,
+  marginVertical: -13,
+  paddingHorizontal: 12,
+  marginHorizontal: -12
+} as const
+
 export function MobileStateDetails({
   details,
   style
@@ -186,9 +194,8 @@ export function MobileStateDetails({
   return (
     <>
       <Pressable
-        style={({ pressed }) => pressed && pressedStyle}
+        style={({ pressed }) => [detailsTarget, pressed && pressedStyle]}
         onPress={() => setOpen(!open)}
-        hitSlop={8}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
       >
