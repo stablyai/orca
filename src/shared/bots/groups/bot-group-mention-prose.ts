@@ -33,8 +33,9 @@ const UNADDRESSED_PROSE =
 const CLOSING_FENCE = /(?<=[\r\n]) {0,3}(`{3,}|~{3,}) *(?=[\r\n]{0,2}$)/
 const NESTED_OPENER = /[\r\n] {0,3}`{3,}[^`\s][^`\r\n]*(?=[\r\n])/
 // Backticks after code on their line that close nothing: more code follows, or the closing line does.
+// The full-width `，。：；！？` is escaped: the orcad bundle must stay ASCII.
 const TICKS_IN_CODE_LINE =
-  /(?=`)(?<!`)(?<=\S[ \t]*)(`{3,})(?:[ \t]*(?:\r\n?|\n)$|(?![\s@,.:;!?，。：；！？`]))/g
+  /(?=`)(?<!`)(?<=\S[ \t]*)(`{3,})(?:[ \t]*(?:\r\n?|\n)$|(?![\s@,.:;!?\uFF0C\u3002\uFF1A\uFF1B\uFF01\uFF1F`]))/g
 // A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
 // so a stray quote before it never pairs with its opening quote.
 const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
