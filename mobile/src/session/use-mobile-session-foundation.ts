@@ -168,6 +168,7 @@ export function useMobileSessionFoundation() {
       insets,
       isWideLayout,
       activePanel,
+      dockedPanel,
       setActivePanel,
       sessionContentRowWidth,
       setSessionContentRowWidth,
