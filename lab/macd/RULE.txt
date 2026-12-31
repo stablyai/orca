@@ -481,6 +481,18 @@ WAIT    Asked for by the coordinator, written before the run. Is the wait seen i
           Cause, alike in both: the old service gives up its address, and only then the app checks the signature of the new version's copied helper (codesign --verify --strict), 7 to 9 s here.
           v1.4.329 has the same code (move aside and check). Times are from a CI Mac; how long it takes on users' Macs is not measured.
           (A first draft of PANES 3 and CLEANUP, with v1.4.327 only, stood here beside this one by mistake; removed before any run.)
+REAL    Asked for by the coordinator, written before the run. How long does a real in-app update keep terminals from taking typing? Orca's own updater checks, downloads and installs; no app
+          is swapped by the lab. From the 18:01 hourly to 1.4.330-hourly.202612312101, both protocol 77; no newer stable release exists yet. macOS 15 arm64, then 15 Intel, never both at once.
+          Four cells, 5 updates each, in turn and in reverse every other round: Bun with the next helper downloaded and checked before the restart; Node, whose switch is off; each without
+          and with a chat. The update is installed when Orca quits and the lab opens it, because a restart by the updater itself would come up without the port the lab looks through.
+          The window is shown (CI only). One terminal with 20 green rows fills it, a second one is for the CLI.
+          Reported per update, from the launch: until the CLI's typing runs, until typing in the window runs, how long codesign --verify ran (looked at 5 times a second), when the new
+          service started, and what the window shows meanwhile: no window, no terminal area, "Restoring terminal", empty pane or the old screen, with a picture at each change. Also which
+          lines typed in the window before that were lost.
+          An update counts only if Orca downloaded and installed it, Bun's next helper was ready before the quit (and absent for Node), both shells are the same process, the new service
+          runs on the expected runtime, and the old one with its chat lives on (or ended, without a chat). Otherwise it is UNANSWERED. After a failure in round 1 the job stops.
+          Decision: recommend B only if all three hold: codesign's median is at least 3 s in a Node cell on both chips; users see it (no old screen, or typing lost, during that time);
+          and real Macs show it too: median mac_daemon_start duration_ms of at least 3 s for runtime node, node_copy made, first_after_update true. Otherwise recommend nothing.
 
 OLDER   Added before any run, same request: #94591 (Retry looks again for older services) together with this PR. The older service is v1.4.313's (protocol 74, Node) with one
           terminal A, protocol 75 is Orca's own with one terminal B. "missed" = the older service's socket file is moved away while the app starts, and put back later.
