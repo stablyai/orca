@@ -7,7 +7,7 @@ import {
 } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
 import { fileExplorerIndent } from '../tree/file-explorer-indent'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 export type InlineInput = {
   parentPath: string
@@ -15,6 +15,7 @@ export type InlineInput = {
   depth: number
   existingName?: string
   existingPath?: string
+  existingIsDirectory?: boolean
   operationOwner?: TreeNode['operationOwner']
 }
 
@@ -99,7 +100,9 @@ export function InlineInputRow({
         }
         el.focus()
         if (inlineInput.type === 'rename' && inlineInput.existingName) {
-          const dotIndex = inlineInput.existingName.lastIndexOf('.')
+          const dotIndex = inlineInput.existingIsDirectory
+            ? -1
+            : inlineInput.existingName.lastIndexOf('.')
           if (dotIndex > 0) {
             el.setSelectionRange(0, dotIndex)
           } else {
@@ -113,7 +116,13 @@ export function InlineInputRow({
         }, 200)
       })
     },
-    [clearInlineInputTimers, imeEnter, inlineInput.existingName, inlineInput.type]
+    [
+      clearInlineInputTimers,
+      imeEnter,
+      inlineInput.existingIsDirectory,
+      inlineInput.existingName,
+      inlineInput.type
+    ]
   )
 
   const clearBlurTimeout = useCallback(() => {

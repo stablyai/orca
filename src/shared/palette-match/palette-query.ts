@@ -95,7 +95,11 @@ export function preparePaletteQuery(query: string): PreparedPaletteQuery {
 
   const seen = new Set<string>()
   const tokens: PaletteQueryToken[] = []
-  const rawTokens = normalized.split(' ').filter(Boolean)
+  const words = normalized.split(' ').filter(Boolean)
+  // Why: a standalone `-` or `&` in a title like `Notes - Draft` can't match a field on its own,
+  // so it is ignored beside real words instead of rejecting every result.
+  const meaningful = words.filter((word) => ALPHANUMERIC.test(word))
+  const rawTokens = meaningful.length ? meaningful : words
   for (const raw of rawTokens) {
     if (!raw || seen.has(raw)) {
       continue

@@ -126,7 +126,7 @@ export function applyJournalDomainSubmission(
     })
   }
   const sequence = initial.sequence + result.coordinates.length + 1
-  pauses.protectDraftsOnMailRelease(db, target, sequence, facts, input.body.from)
+  pauses.protectDraftsOnOrchestrationRelease(db, target, sequence, facts, input.body.from)
   const cursor = { epoch: target.epoch, sequence }
   const familyId = operation.consume?.messageId ?? input.queuedMessageId
   const options = readAgentSessionExecutionOptions(input.options)

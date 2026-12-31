@@ -26,6 +26,8 @@ export type ProviderTimelineStream = {
   /** True once a non-final save ran while tail writes were enabled and may need a closing fold. */
   mayHaveTail: boolean
   savedAt: number
+  /** When its first words were seen; a slow save must not start the row after its end. */
+  startedAt?: number
   pending: number
   closing: boolean
   /** Once a write finds a settled turn, later text cannot land. */
@@ -33,7 +35,7 @@ export type ProviderTimelineStream = {
 }
 
 /** Whether a stream's text is live (unsaved) in `epoch`, given whether it has buffered text. */
-export function providerTimelineTextIsLive(
+function providerTimelineTextIsLive(
   stream: ProviderTimelineStream,
   epoch: string,
   buffered: boolean
@@ -93,7 +95,7 @@ const lastLiveRow = new WeakMap<
   { placement: object; length: number; item: AgentJournalRenderItem }
 >()
 
-export function providerTimelineTextBody(
+function providerTimelineTextBody(
   stream: ProviderTimelineStream,
   text: string
 ): AgentJournalMessageItem {

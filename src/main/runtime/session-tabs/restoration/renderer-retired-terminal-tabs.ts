@@ -1,13 +1,13 @@
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { terminalLayoutContainsLeaf } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { terminalLayoutContainsLeaf } from '#shared/workspace-session/workspace-session-pane-ownership'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { terminalIsOfTab } from '../../session-lifecycle/close/closed-tab-terminal'
 import { getMobileSessionSnapshotTabIdentityKeys } from '../../session-lifecycle/projection/mobile-session-tab-merge'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { PtyPane } from '../../terminal/surface/pty-pane-query'
 
-export type RendererRetiredTerminalTabsHost = {
+type RendererRetiredTerminalTabsHost = {
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null
   isTerminalCreatePending(worktreeId: string, tabId: string): boolean
   hasLiveRuntimeOwnedPty(worktreeId: string, tab: RuntimeMobileSessionTerminalTab): boolean

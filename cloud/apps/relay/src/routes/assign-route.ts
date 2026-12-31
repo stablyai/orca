@@ -2,7 +2,11 @@ import { AssignmentRequestSchema } from '@orca-cloud/relay-contract/director-mes
 import type { RegionCorrectionResponse } from '@orca-cloud/relay-contract/region-correction'
 import { RELAY_DEFAULT_REGION } from '@orca-cloud/relay-contract/relay-regions'
 import type { Hono } from 'hono'
-import type { AssignedRelayAssignment, AssignOptions, RelayAssignment } from '../assignment/assignment-types.js'
+import type {
+  AssignedRelayAssignment,
+  AssignOptions,
+  RelayAssignment
+} from '../assignment/assignment-types.js'
 import {
   ReservePaceError,
   type ReservePlan
@@ -11,7 +15,7 @@ import { readBearer, type RelayTokenClaims } from '../authentication/relay-token
 import type { RelayConfig } from '../config.js'
 import { EDGE_CELL_ID } from '../edge-relay.js'
 import { relayHostLogDigest } from '../observability/relay-host-log-digest.js'
-import type { AssignmentUnavailableCause } from '../observability/relay-observability.js'
+import type { AssignmentUnavailableCause } from '../observability/relay-runtime-observer.js'
 import { createAssignAdmission } from './assign-admission.js'
 import { placeOnEdge } from './assign-edge-placement.js'
 import { rejectFailedAssignment } from './assign-failure.js'
@@ -124,7 +128,8 @@ export function registerAssignRoute(
       })
     }
     // Reserve placement: switched-on cells answer from the map; anything else keeps today's path below.
-    let step5: Pick<AssignOptions, 'epochFloor' | 'placeFresh' | 'regionReserve' | 'reserveSpill'> = {}
+    let step5: Pick<AssignOptions, 'epochFloor' | 'placeFresh' | 'regionReserve' | 'reserveSpill'> =
+      {}
     if (operations.reservePlacement && body.data.regionCorrection?.action !== 'report') {
       let plan: ReservePlan
       try {

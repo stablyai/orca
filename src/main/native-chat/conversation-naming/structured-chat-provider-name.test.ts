@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import {
+  extractContentText,
+  normalizeTitleText
+} from '../../ai-vault/parsing/session-scanner-text-normalization'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { formatBotRulesUpdate } from '#shared/bots/turns/bot-rules-update-text'
-import { botRecentChatsSection } from '../../bots/bot-recent-chats'
+import { botRecentChatsSection } from '../../bots/chats/bot-recent-chats'
 import { setAgentSessionRecordConversationName } from '../../runtime/agent-session/records/agent-session-record-conversation-name'
 import { createStructuredChatProviderNamer } from './structured-chat-provider-name'
 
@@ -30,7 +34,8 @@ function sideChat(saved: Partial<AgentSessionRecord> = {}) {
         setUserConversationName: async () => ({ record, applied: false, changed: false })
       }),
       getSettings: () => ({ nativeChatAutoName: true }),
-      workerTaskTitle: () => null
+      workerTaskTitle: () => null,
+      readJournalFirstPrompt: async () => ''
     },
     () => {},
     () => {}
@@ -66,4 +71,21 @@ describe('provider titles made of Orca context', () => {
     expect(await chat.namer.setProviderName('chat-1', 'Repair login redirects')).toBe(true)
     expect(chat.record().conversationName).toBe('Repair login redirects')
   })
+})
+
+it('keeps a CJK name over an English provider title, but not over a rename made in Codex', async () => {
+  const chat = sideChat({ conversationName: '解释 OTP 和 FeatureId.xlsx 的 API' })
+
+  expect(await chat.namer.setProviderName('chat-1', 'Explain OTP and FeatureId API')).toBe(false)
+  expect(chat.record().conversationName).toBe('解释 OTP 和 FeatureId.xlsx 的 API')
+
+  await chat.namer.setProviderName('chat-1', 'Login fix', { mayBeUserRename: true })
+  expect(chat.record().conversationName).toBe('Login fix')
+})
+
+it('discards a clipped recent-chats title so history can use the wire prompt', () => {
+  const clipped = `${recentChats.slice(0, 48)}…`
+  expect(normalizeTitleText(clipped)).toBeNull()
+  expect(extractContentText([{ text: recentChats }, { text: 'Fix login' }])).toBe('Fix login')
+  expect(normalizeTitleText('[Orca: bug] Fix login')).toBe('[Orca: bug] Fix login')
 })

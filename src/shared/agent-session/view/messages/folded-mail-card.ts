@@ -8,12 +8,13 @@ import { parseOrcaSessionAddress } from '../../identity/orca-session-address'
 import { isTerminalHandle } from '../../../terminal/terminal-handle-prefix'
 import { BOT_ITEM_MAIL_SENDER } from '../../../bots/items/bot-item-mail-sender'
 import { BACKGROUND_WAKE_SENDER } from '../../../orchestration/mailbox/background-wake-sender'
+import { UNNAMED_SENDER } from '../../../orchestration/mailbox/sender-address-name'
 import { collapseRepeatedReplyPrefixes } from '../../../orchestration/mailbox/reply-subject'
 import { createMailSenderLookup, mailSenderKey } from './mail-message-sender'
 import { agentMessageSavedKind } from './agent-message-presentation'
 import { mailPayloadDisplayText } from './mail-payload-display-text'
 
-export const FOLDED_MAIL_ICON_LIMIT = 5
+const FOLDED_MAIL_ICON_LIMIT = 5
 
 const SUBJECT_PREFIX = 'Subject: '
 const BANNER_TYPE_RE = /\(([a-z_]+)\) ────$/
@@ -57,7 +58,7 @@ export function isSelfNamedScriptSender(sender: AgentMessageSender | undefined):
     return false
   }
   const address = sender.party.address.trim()
-  if (!address || SYSTEM_SENDERS.has(address)) {
+  if (!address || address === UNNAMED_SENDER || SYSTEM_SENDERS.has(address)) {
     return false
   }
   if (

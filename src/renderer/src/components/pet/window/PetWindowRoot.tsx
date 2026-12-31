@@ -3,7 +3,7 @@ import {
   PET_WINDOW_BOB_PX,
   type PetWindowHost,
   type PetWindowPresentation
-} from '../../../../../shared/pets/pet-window-types'
+} from '#shared/pets/pet-window-types'
 import { PetCharacter } from '../PetCharacter'
 import { screenPoint, usePetPointerInteraction } from '../usePetPointerInteraction'
 import { useResolvedPet } from '../use-resolved-pet'

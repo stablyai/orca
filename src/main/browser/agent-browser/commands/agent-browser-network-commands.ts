@@ -1,17 +1,19 @@
 import type {
   BrowserInterceptEnableResult,
   BrowserInterceptDisableResult,
+  BrowserInterceptListResult,
   BrowserCaptureStartResult,
   BrowserCaptureStopResult,
   BrowserConsoleResult,
   BrowserNetworkLogResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import {
   toBrowserConsoleResult,
   toBrowserNetworkLogResult,
   type AgentBrowserConsoleOutput,
+  type AgentBrowserErrorsOutput,
   type AgentBrowserNetworkOutput
-} from '../observation/agent-browser-log-entries'
+} from '#shared/browser/automation/agent-browser-output'
 import { toInterceptList } from '../protocol/agent-browser-intercept'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 
@@ -46,7 +48,7 @@ export class AgentBrowserNetworkCommands {
   async interceptList(
     worktreeId?: string,
     browserPageId?: string
-  ): Promise<{ requests: unknown[] }> {
+  ): Promise<BrowserInterceptListResult> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
       return toInterceptList(
         await this.executor.execAgentBrowser(sessionName, ['network', 'requests'])
@@ -66,10 +68,7 @@ export class AgentBrowserNetworkCommands {
         'har',
         'start'
       ])
-      const session = this.executor.sessions.get(sessionName)
-      if (session) {
-        session.activeCapture = true
-      }
+      this.executor.sessions.get(sessionName)?.noteCapture(true)
       return result
     })
   }
@@ -84,10 +83,7 @@ export class AgentBrowserNetworkCommands {
         'har',
         'stop'
       ])
-      const session = this.executor.sessions.get(sessionName)
-      if (session) {
-        session.activeCapture = false
-      }
+      this.executor.sessions.get(sessionName)?.noteCapture(false)
       return result
     })
   }
@@ -101,7 +97,10 @@ export class AgentBrowserNetworkCommands {
       const output = await this.executor.execAgentBrowser<AgentBrowserConsoleOutput>(sessionName, [
         'console'
       ])
-      return toBrowserConsoleResult(output, limit)
+      const uncaught = await this.executor
+        .execAgentBrowser<AgentBrowserErrorsOutput>(sessionName, ['errors'])
+        .catch(() => undefined)
+      return toBrowserConsoleResult({ ...output, ...uncaught }, limit)
     })
   }
 

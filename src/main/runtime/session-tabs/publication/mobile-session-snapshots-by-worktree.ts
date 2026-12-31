@@ -69,6 +69,7 @@ const SNAPSHOT_VERSION_BUMP_FIELD_ROLES = {
   tabGroupLayout: 'content',
   retiredTerminalSurfaces: 'content',
   closedTerminalSurfaces: 'content',
+  lastTerminalTabIds: 'content',
   browserPageInventory: 'content',
   tabs: 'content'
 } as const satisfies Record<keyof RuntimeMobileSessionTabsSnapshot, SnapshotVersionBumpFieldRole>
@@ -81,7 +82,7 @@ const SNAPSHOT_CONTENT_FIELDS: readonly (keyof RuntimeMobileSessionTabsSnapshot)
   SNAPSHOT_VERSION_BUMP_FIELD_ROLES
 ).flatMap(([field, role]) => (role === 'content' && isSnapshotFieldKey(field) ? [field] : []))
 
-export function isVersionOnlySnapshotBump(
+function isVersionOnlySnapshotBump(
   previous: RuntimeMobileSessionTabsSnapshot | undefined,
   next: RuntimeMobileSessionTabsSnapshot
 ): boolean {

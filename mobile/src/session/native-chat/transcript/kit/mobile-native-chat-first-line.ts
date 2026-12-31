@@ -1,5 +1,5 @@
-import { firstMarkdownPlainLine } from '../../../../../../src/shared/markdown/markdown-plain-line'
-import { isQuietBotResult } from '../../../../../../src/shared/bot-quiet-result'
+import { firstMarkdownPlainLine } from '#shared/markdown/markdown-plain-line'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
 
 const HEADING = /^\s*#{1,6}\s+/
 

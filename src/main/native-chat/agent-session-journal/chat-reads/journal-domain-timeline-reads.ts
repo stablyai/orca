@@ -1,5 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalTimelineView } from '../writing/journal-timeline-view'
 import { isUnsettledJournalTimelineItem } from '../writing/journal-timeline-view'
 import {

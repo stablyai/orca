@@ -4,33 +4,34 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import {
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
-} from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
+} from '#shared/workspace-layout/published-layout/layout-intents-capability'
 import type {
   PublishedTab,
   PublishedWorkspaceLayout
-} from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type {
   LayoutApplyReply,
   LayoutCommand,
   LayoutCommandResult
-} from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import {
   editorFileKey,
   editorTabFile
-} from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import { serverTabIdOf } from '../../../shared/workspace-layout/published-layout/server-layout-ids'
-import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+} from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { shownFileExecutionHostId } from '#shared/workspace-layout/editor-tabs/workspace-layout-tab-host'
+import { serverTabIdOf } from '#shared/workspace-layout/published-layout/server-layout-ids'
+import type { PureClientDesktopOverlay } from '#shared/workspace-session/pure-client-desktop-overlay'
 import { peekBrowserClientHostId } from '../../browser/client-hosts/lifecycle/browser-client-host-id'
 import type { WorkspaceTabOverviewEntry } from '../window-ownership/window-hidden-tabs-overview'
 import type { GroupLayoutCommand } from '../window-ownership/window-group-commit'
@@ -107,7 +108,7 @@ export function remoteTabLabel(
 }
 
 /** Build Cmd+J cross-window overview entries directly from desktop main's in-memory remote layout cache. */
-export function buildRemoteWorkspaceTabOverview(
+function buildRemoteWorkspaceTabOverview(
   ws: WorkspaceIdentity,
   cache: RemoteServerLayoutCache,
   desktopOverlay?: PureClientDesktopOverlay | null,
@@ -135,6 +136,7 @@ export function buildRemoteWorkspaceTabOverview(
         continue
       }
       const file = tab.editorView?.file ?? editorTabFile(published, tab.entityId)
+      const fileHostId = file && shownFileExecutionHostId(file, workspaceKey, hostId)
       const browserTab =
         tab.kind === 'browser'
           ? published.browserTabs.find((entry) => entry.id === tab.entityId)
@@ -170,6 +172,7 @@ export function buildRemoteWorkspaceTabOverview(
         ),
         ...(file?.relativePath ? { secondaryText: file.relativePath } : {}),
         ...(file?.filePath ? { filePath: file.filePath } : {}),
+        ...(fileHostId ? { fileHostId } : {}),
         ...(browserTab ? { pageId: browserTab.pageIds?.[0] ?? tab.entityId } : {}),
         ...(tab.agentSessionAgent ? { agentSessionAgent: tab.agentSessionAgent } : {}),
         ...(isDirty !== undefined ? { isDirty } : {}),
@@ -197,11 +200,14 @@ export function readRemoteWorkspaceTabOverview(
 }
 
 /** Translate desktop-ID group-transfer commands issued by windowOwnership into paired-server IDs. */
-export function translateOwnershipCommandForServer(
+function translateOwnershipCommandForServer(
   cache: RemoteServerLayoutCache,
-  command: GroupLayoutCommand
+  ws: WorkspaceIdentity,
+  desktopCommand: GroupLayoutCommand
 ): LayoutCommand | null {
-  const key = command.workspace
+  // The server knows its workspace by the bare key.
+  const key = getWorktreeIdFromHostIdentity(ws)
+  const command = { ...desktopCommand, workspace: key }
   const mapTab = (desktopTabId: string): string =>
     cache.serverTabId(key, desktopTabId) ?? serverTabIdOf(desktopTabId)
   if (command.type === 'splitGroup') {
@@ -237,7 +243,7 @@ export function translateOwnershipCommandForServer(
   return null
 }
 
-export function translateServerResultForDesktop(
+function translateServerResultForDesktop(
   cache: RemoteServerLayoutCache,
   workspaceKey: string,
   result: LayoutCommandResult
@@ -255,7 +261,7 @@ export async function applyRemoteOwnershipCommand(
   command: GroupLayoutCommand,
   commit: (result: LayoutCommandResult, workspace: WorkspaceLayout | undefined) => boolean
 ): Promise<LayoutApplyReply> {
-  const serverCommand = translateOwnershipCommandForServer(session.cache, command)
+  const serverCommand = translateOwnershipCommandForServer(session.cache, ws, command)
   if (!serverCommand) {
     return { ok: false, code: 'workspace_not_found' }
   }
@@ -302,7 +308,7 @@ export async function applyRemoteDirectCommand(
   ws: WorkspaceIdentity,
   command: GroupLayoutCommand
 ): Promise<LayoutApplyReply> {
-  const serverCommand = translateOwnershipCommandForServer(session.cache, command)
+  const serverCommand = translateOwnershipCommandForServer(session.cache, ws, command)
   if (!serverCommand) {
     return { ok: false, code: 'workspace_not_found' }
   }
@@ -310,10 +316,7 @@ export async function applyRemoteDirectCommand(
   if (!reply || !reply.ok) {
     return reply ?? { ok: false, code: 'group_set_changed' }
   }
-  const result = translateServerResultForDesktop(
-    session.cache,
-    getWorktreeIdFromHostIdentity(ws),
-    reply.result
-  )
+  const { workspace } = serverCommand
+  const result = translateServerResultForDesktop(session.cache, workspace, reply.result)
   return tagUpstreamReplyFrameSeq({ ...reply, result })
 }

@@ -1,4 +1,7 @@
-import { WorkspaceHookSettingsSchema } from '../../workspace-setup/hooks/workspace-hook-settings-schema'
+import {
+  hookSettingsChangeFields,
+  WorkspaceHookSettingsSchema
+} from '../../workspace-setup/hooks/workspace-hook-settings-schema'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -145,6 +148,7 @@ export const ProjectGroupUpdate = lazyZodSchema(() =>
     groupId: requiredString('Missing group id'),
     updates: z.object({
       hookSettings: WorkspaceHookSettingsSchema.optional(),
+      ...hookSettingsChangeFields(),
       name: OptionalString,
       isCollapsed: z.boolean().optional(),
       tabOrder: OptionalFiniteNumber,

@@ -3,18 +3,18 @@ import type {
   WorkspaceCleanupRemoveResult
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { translate } from '@/i18n/i18n'
-import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateIdentity,
   getWorkspaceCleanupHostIdentity
-} from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import {
   useWorkspaceCleanupRunStore,
   type WorkspaceCleanupRunAttempts
 } from './workspace-cleanup-run-store'
 
 // A timed-out delete that never reports back would hold the run open forever.
-export const WORKSPACE_CLEANUP_PROVISIONAL_CEILING_MS = 5 * 60_000
+const WORKSPACE_CLEANUP_PROVISIONAL_CEILING_MS = 5 * 60_000
 
 export function getWorkspaceCleanupFailureIdentity(
   failure: Pick<WorkspaceCleanupFailure, 'worktreeId' | 'executionHostId'>

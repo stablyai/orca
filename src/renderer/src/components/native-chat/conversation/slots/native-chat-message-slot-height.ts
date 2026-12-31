@@ -1,4 +1,4 @@
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   estimateNativeChatRowHeight,
   nativeChatRowContentMetrics
@@ -11,7 +11,13 @@ export function nativeChatMessageSlotHeight(
   message: NativeChatMessage,
   slot: Pick<
     NativeChatMessageSlot,
-    'receipt' | 'status' | 'turnDiff' | 'openedPullRequests' | 'folded' | 'needsYou'
+    | 'receipt'
+    | 'status'
+    | 'turnDiff'
+    | 'openedPullRequests'
+    | 'folded'
+    | 'needsYou'
+    | 'webhookSetupCard'
   >,
   typography: NativeChatTranscriptSlotsInput['typography']
 ): number {
@@ -24,6 +30,7 @@ export function nativeChatMessageSlotHeight(
       turnDiffFileCount: slot.turnDiff?.files.length,
       hasOpenedPullRequests: (slot.openedPullRequests?.length ?? 0) > 0,
       folded: slot.folded,
+      webhookSetupCard: slot.webhookSetupCard,
       needsYouCount: slot.needsYou?.length
     },
     typography

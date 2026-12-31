@@ -32,13 +32,7 @@ import {
   sanitizeLocalDiscoveredAt
 } from './host-chat-naming-sanitize'
 
-export {
-  HostChatNamingSettingsSchema,
-  HostChatNamingUpdateSchema,
-  type HostChatNamingRecipe,
-  type HostChatNamingSettings,
-  type HostChatNamingUpdate
-}
+export { HostChatNamingUpdateSchema, type HostChatNamingSettings, type HostChatNamingUpdate }
 
 /** Project this host's chat-naming configuration for paired Desktop Settings reads (#72122). */
 export function projectHostChatNamingSettings(
@@ -100,8 +94,12 @@ export function projectWslHostChatNamingPush(
   const inheritedModelChoice = hasCustomRecipe
     ? resolveInheritedModelChoice(normalized, settings.commitMessageAi)
     : undefined
+  // A host entry outranks selectedModelByAgent, so an inherited one must not survive an explicit pick.
+  const inheritedLocalModels = Object.entries(
+    inheritedModelChoice?.selectedModelByAgentByHost?.[LOCAL_COMMIT_MESSAGE_HOST_KEY] ?? {}
+  ).filter(([agentId]) => !Object.hasOwn(explicitModelChoice?.selectedModelByAgent ?? {}, agentId))
   const mergedLocalByHost = {
-    ...inheritedModelChoice?.selectedModelByAgentByHost?.[LOCAL_COMMIT_MESSAGE_HOST_KEY],
+    ...Object.fromEntries(inheritedLocalModels),
     ...explicitModelChoice?.selectedModelByAgentByHost?.[LOCAL_COMMIT_MESSAGE_HOST_KEY]
   }
   const effectiveModelChoice = hasCustomRecipe

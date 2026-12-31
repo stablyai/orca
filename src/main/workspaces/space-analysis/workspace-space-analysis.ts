@@ -1,11 +1,11 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { spawnProcessOnWorkerThread } from '../../worker-thread-child-process/worker-thread-child-process'
-import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceScanProgress
-} from '../../../shared/workspace-disk-space/workspace-space-types'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+} from '#shared/workspace-disk-space/workspace-space-types'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import {
   WorkspaceSpaceScanCancelledError,
   createWorkspaceSpaceScanLimiter,
@@ -17,6 +17,7 @@ import {
   type WorkspaceSpaceAnalyzeOptions,
   type WorkspaceSpaceScanLimiters
 } from './workspace-space-repo-scan'
+import { withoutWslMovedRepos } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 const REPO_SCAN_CONCURRENCY = 2
 const LOCAL_WORKTREE_SCAN_CONCURRENCY = 1
@@ -97,7 +98,7 @@ export async function analyzeWorkspaceSpace(
 ): Promise<WorkspaceSpaceAnalysis> {
   throwIfWorkspaceSpaceScanAborted(options.signal)
   const scannedAt = Date.now()
-  const allRepos = store.getRepos()
+  const allRepos = withoutWslMovedRepos(store.getRepos())
   const reposToScan = options.hostOwnedOnly ? allRepos.filter(isRepoOnCatalogHost) : allRepos
   const progress: WorkspaceSpaceScanProgress = {
     scanId: options.scanId ?? String(scannedAt),

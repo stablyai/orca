@@ -1,7 +1,7 @@
 import { lstat } from 'node:fs/promises'
 import { posix } from 'node:path'
-import { WSL_CLAUDE_PROFILE_HELPER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
-import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import { WSL_CLAUDE_PROFILE_HELPER_FILENAME } from '#shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { runWslGuestNodeHelper } from '../../../wsl/execution/wsl-guest-node-helper'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { findClaudeAccount, getClaudeWslSelectionKey } from '../../selection/runtime-selection'
@@ -9,6 +9,22 @@ import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-rout
 import { claudeProfileMarkerPath } from '../claude-profile-paths'
 import { hasClaudeCredential } from '../setup/claude-profile-copied-address'
 import { wslClaudeProfile } from './claude-profile-wsl-paths'
+
+/** Throws when the next step would boot the distro. */
+export type RequireRunning = () => Promise<void>
+
+/** Past the lease: the user may just have stopped the distro, and a step would boot it. */
+export function requireRunningNow(distro: string): RequireRunning {
+  return () => assertWslUncPathRunning('', distro, { fresh: true })
+}
+
+// A few small file reads take milliseconds; a slower step before the next one makes it ask again.
+const READ_BURST_MS = 1_000
+
+/** Before each step of a usage read: one running list answers for a burst of them. */
+export function requireRunningForReads(distro: string): RequireRunning {
+  return () => assertWslUncPathRunning('', distro, { leaseMs: READ_BURST_MS })
+}
 
 export class WslAddressChecks {
   private readonly jobs = new Map<string, Promise<string>>()
@@ -78,7 +94,7 @@ export class WslAddressChecks {
       return 'skipped'
     }
     await this.setups.get(id)?.catch(() => {})
-    const requireRunning = () => assertWslUncPathRunning('', distro)
+    const requireRunning = requireRunningNow(distro)
     await requireRunning()
     const { profile } = wslClaudeProfile(home, distro, id)
     const marker = posix.join(posix.dirname(profile.home), 'address-checked.json')

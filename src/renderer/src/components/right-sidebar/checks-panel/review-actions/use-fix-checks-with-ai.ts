@@ -1,4 +1,5 @@
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
@@ -7,7 +8,7 @@ import {
   collectFixChecksPromptDetails,
   getBrokenChecks,
   hasGitHubCheckHandle
-} from '../../../../../../shared/source-control/checks/pr-checks-fix-prompt'
+} from '#shared/source-control/checks/pr-checks-fix-prompt'
 import { loadGitLabJobLogDetails } from '@/runtime/repository-gitlab/gitlab-job-trace-client'
 import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agent-launch'
 import { resolveWorktreeBranchLabel } from '@/lib/workspace/display/worktree-default-display-name'
@@ -16,24 +17,26 @@ import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-int
 import { useAppStore } from '@/store/index'
 import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { translate } from '@/i18n/i18n'
-import type { ChecksPanelCheckAndReviewActionsInput } from './check-and-review-action-dependencies'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useStateByKey } from '@/hooks/use-state-by-key'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-export function useFixChecksWithAI(model: ChecksPanelCheckAndReviewActionsInput) {
-  const {
-    activeReview,
-    activeWorktree,
-    activeWorktreeId,
-    checks,
-    fetchPRCheckDetails,
-    gitLabPipelineCheck,
-    gitLabProjectRefRef,
-    pr,
-    repo,
-    reviewActionKey,
-    sourceControlAiActionsVisible
-  } = model
+export function useFixChecksWithAI({
+  workspace,
+  checksRead,
+  readTracking,
+  review,
+  eligibility
+}: Pick<
+  ChecksPanelGroups,
+  'workspace' | 'checksRead' | 'readTracking' | 'review' | 'eligibility'
+>) {
+  const { activeWorktree, activeWorktreeId, repo } = workspace
+  const { checks, gitLabPipelineCheck } = checksRead
+  const { gitLabProjectRefRef } = readTracking
+  const { fetchPRCheckDetails } = appStoreActions
+  const { activeReview, pr, reviewActionKey } = review
+  const { sourceControlAiActionsVisible } = eligibility
   const [isFixingChecksWithAI, setIsFixingChecksWithAI] = useStateByKey<boolean>(
     reviewActionKey,
     false

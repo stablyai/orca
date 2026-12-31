@@ -6,22 +6,22 @@ import { createHash } from 'node:crypto'
 import { lstat, realpath } from 'node:fs/promises'
 import type { Stats } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   BOT_PACKAGE_SKILLS_MAX,
   BOT_AGENT_SKILLS_FOLDERS,
   BOT_OWN_SKILLS_FOLDER,
   type BotAgentSkillsFolder,
   type BotShareLeftOut
-} from '../../../shared/bots/sharing/bot-package'
+} from '#shared/bots/sharing/bot-package'
 import {
   checkSkillPackageShape,
   observeSkillPackage,
   SKILL_PACKAGE_OBSERVATION_LIMITS,
   type ObservedSkillPackage
 } from '../../skills/package-archive/skill-package-identity'
-import { readBotOwnSkills } from '../bot-own-skills'
-import { admittedSkill, scanSkillProject, type ScannedSkill } from '../bot-skill-projects'
+import { readBotOwnSkills } from '../skills/bot-own-skills'
+import { admittedSkill, scanSkillProject, type ScannedSkill } from '../skills/bot-skill-projects'
 import { ownPath, validPartName, within, type Home } from './bot-share-own-path'
 
 export type BotShareSkill = {

@@ -1,5 +1,5 @@
-import type { GenerationArgument } from '../../../shared/source-control/ai/generation/generation-argument'
-import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
+import type { GenerationArgument } from '#shared/source-control/ai/generation/generation-argument'
+import type { CommitMessagePlan } from '#shared/source-control/ai/generation/commit-message-plan'
 import type { AgentGenerationFailureOutput } from './agent-failure-output'
 
 /** Older Cursor builds reject --trust before reading the prompt. */

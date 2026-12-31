@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useAppStore } from '../../../../store/index'
-import type { TerminalPaneChatController } from '../../chat/use-terminal-pane-chat-state'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 
-export function useQueuedIssueCommandSplit({ tabId }: Pick<TerminalPaneChatController, 'tabId'>) {
+export function useQueuedIssueCommandSplit({ tabSurface }: Pick<TerminalPaneGroups, 'tabSurface'>) {
+  const { tabId } = tabSurface
   const [issueCommandSplit] = useState(
     () => useAppStore.getState().pendingIssueCommandSplitByTabId[tabId]
   )

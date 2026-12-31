@@ -1,26 +1,27 @@
 // Main's group level beside the workspace level: who draws each tab of a split workspace, and whose PTYs follow.
 
-import { isStructuredAgentSessionHostTabId } from '../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import { ownerWindowOf } from './moved-folder-window-owner'
+import { isStructuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import {
   filterWindowClaims,
   type WindowClaimMutationResult
-} from '../../../shared/window-ownership/window-claim-mutations'
+} from '#shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WindowClaims,
   type WorkspaceIdentity,
   type WorkspaceSplitWindow
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   ownerOfGroup,
   workspaceShareOf,
   type OwnershipLevels,
   type WorkspaceShare
-} from '../../../shared/window-ownership/window-group-claims'
-import { leafIdsOf } from '../../../shared/workspace-layout/commands/workspace-layout-command-steps'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
-import { groupOfTab } from '../../../shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
+} from '#shared/window-ownership/window-group-claims'
+import { leafIdsOf } from '#shared/workspace-layout/commands/workspace-layout-command-steps'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
+import { groupOfTab } from '#shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
 
 export { groupOfTab }
 import type { WindowOwnershipState } from './window-ownership-state'
@@ -62,7 +63,7 @@ export function ownerOfTab(
   ws: WorkspaceIdentity,
   tabId: string | undefined
 ): string {
-  const owner = state.applied.get(ws) ?? MAIN_WINDOW_KEY
+  const owner = ownerWindowOf(state.applied, ws)
   if (tabId === undefined || !state.appliedGroups.has(ws)) {
     return owner
   }
@@ -88,9 +89,7 @@ export function shareOf(
   ws: WorkspaceIdentity
 ): WorkspaceShare {
   if (!state.appliedGroups.has(ws)) {
-    return (state.applied.get(ws) ?? MAIN_WINDOW_KEY) === windowKey
-      ? { kind: 'all' }
-      : { kind: 'none' }
+    return { kind: ownerWindowOf(state.applied, ws) === windowKey ? 'all' : 'none' }
   }
   const groupIds = read(ws)?.groups.map((group) => group.id) ?? []
   return workspaceShareOf(ownershipLevelsOf(state), windowKey, ws, groupIds)

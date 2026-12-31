@@ -2,15 +2,16 @@
 // (SOUL.md, the final MEMORY.md, attributed notes, skill documents), its picture, and the source it came
 // from. The review shows exactly this and Create writes exactly this; nothing re-reads the archive.
 import { createHash } from 'node:crypto'
-import type { BotPackageV1, BotShareFlag } from '../../../shared/bots/sharing/bot-package'
+import type { BotPackageV1, BotShareFlag } from '#shared/bots/sharing/bot-package'
 import {
   BOT_SHARE_MEMORY_INDEX,
   type BotShareReview
-} from '../../../shared/bots/sharing/bot-share-received'
-import { scanBotText } from '../../../shared/bots/sharing/bot-text-scan'
-import { BOT_MEMORY_SEED } from '../bot-home'
+} from '#shared/bots/sharing/bot-share-received'
+import { scanBotText } from '#shared/bots/sharing/bot-text-scan'
+import { BOT_MEMORY_SEED } from '../workspaces/bot-home'
 import { scanBotPackage, type BotPackageContent } from './bot-package-content'
-import { BOT_DISPLAY_NAME_MAX, compareCodeUnits, landingLine } from './bot-package-transport'
+import { BOT_DISPLAY_NAME_MAX, landingLine } from './bot-package-transport'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 
 /** Where a received package came from, as the cloud and archive reader verified it. Never rewritten:
  *  Report and the copy's record name this version, whatever the review left out of it. */

@@ -1,5 +1,9 @@
 // Which of a bot's sidebar chats fold under its "Show N older" toggle: presentation only, nothing closes.
-import { chatIsGoing, type BotChatTreeChat, type BotChatTreeWorker } from '../bot-chat-tree'
+import {
+  chatIsGoing,
+  type BotChatTreeChat,
+  type BotChatTreeWorker
+} from '../chat-tree/bot-chat-tree'
 import {
   createWorkspaceOriginChatResolver,
   type BotSidebarWorkspaceLike
@@ -7,7 +11,7 @@ import {
 import type { BotSidebarChatView } from './bot-sidebar-tree'
 
 /** A settled chat this long unmoved, unchanged and unfocused, folds. */
-export const OLDER_BOT_CHAT_AGE_MS = 24 * 60 * 60 * 1000
+const OLDER_BOT_CHAT_AGE_MS = 24 * 60 * 60 * 1000
 
 /** Fewer than this due, nothing folds: a toggle in place of one row saves nothing. */
 export const OLDER_BOT_CHATS_MIN = 2
@@ -34,7 +38,7 @@ function settledChatDatedAt(chat: BotChatTreeChat): number {
   return Math.max(knownTime(chat.lastActiveAt), knownTime(chat.turnDone?.at), settledAt)
 }
 
-export type OlderBotChatHolds<T> = {
+type OlderBotChatHolds<T> = {
   /** When each chat tab was last focused, by the session id it shows (the chat's, or its successor's after /clear). */
   focusedAt: ReadonlyMap<string, number>
   /** Session ids held whatever their timestamps: the tab in front, a Reveal current target. */

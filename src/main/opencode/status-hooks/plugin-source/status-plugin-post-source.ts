@@ -1,5 +1,8 @@
+import { getPluginHookPostSource } from '../../../agent-hooks/installation/scripts/plugin-hook-post-source'
+
 export function getStatusPluginPostSource(hookPathname: string): string[] {
   return [
+    ...getPluginHookPostSource(),
     'async function post(hookEventName, extraProperties) {',
     '  // Refresh endpoint coordinates per post after Orca restarts; per-PTY identity stays in process.env.',
     '  const paneKey = process.env.ORCA_PANE_KEY;',
@@ -28,8 +31,7 @@ export function getStatusPluginPostSource(hookPathname: string): string[] {
     '  const timeout = setTimeout(() => controller.abort(), HOOK_POST_TIMEOUT_MS);',
     '  if (timeout.unref) timeout.unref();',
     '  try {',
-    '    const response = await fetch(url, {',
-    '      method: "POST",',
+    '    const response = await postToOrca(url, {',
     '      headers: {',
     '        "Content-Type": "application/json",',
     '        "X-Orca-Agent-Hook-Token": coords.token,',

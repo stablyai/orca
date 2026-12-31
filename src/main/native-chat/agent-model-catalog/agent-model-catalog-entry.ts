@@ -2,7 +2,8 @@ import {
   configuredDeclarationModels,
   mergedAgentModelCatalogModels,
   relistedLiveListing,
-  withoutDefaultModelFlags
+  withoutDefaultModelFlags,
+  withQoderCnChatKeys
 } from './agent-model-catalog-models'
 import {
   configuredCatalogChoice,
@@ -16,14 +17,14 @@ export {
   type AgentModelCatalogConfiguredDefault
 } from './agent-model-catalog-configured-row'
 import { withSeenRows, type SeenAgentModelRows } from './agent-model-catalog-seen-rows'
-import * as modelCatalogOwnership from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import { fillUnknownModelEfforts } from '../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
-import type { AgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
+import * as modelCatalogOwnership from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { fillUnknownModelEfforts } from '#shared/agent-session/options/model-catalog/agent-session-model-efforts'
+import type { AgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
 import type {
   AgentSessionFastModeSupport,
   AgentSessionModelCatalogResult
-} from '../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 
 /** Discovery owns configured defaults/freshness; live listings supply membership and effort menus. */
 export type AgentModelCatalogSource = 'discovery' | 'live'
@@ -40,7 +41,7 @@ export type AgentModelCatalogSuccess = {
   complete?: boolean
   accountKnown?: boolean
   canPersistVerification?: false
-  /** True when the CLI fell back to a bundled list after failing to refresh remotely. */
+  /** The CLI listed fallback models before its providers were available. Retry after backoff. */
   offlineFallback?: true
   configured?: { model?: string; effort?: string; serviceTier?: string }
   /** Launch-injected rows require independent account-catalog membership. */
@@ -103,6 +104,16 @@ export type AgentModelCatalogEntry = {
   /** Launch/config stamp observed when this entry's discovery ran. */
   inputStamp?: string
   verifiedAt?: number
+  /** Same-setup retry provenance only; never persisted as verification. */
+  hermesRetention?: {
+    stamp: string
+    at: number
+    restored?: true
+    recovery?: true
+    added?: string[]
+  }
+  /** A slow startup can retry on demand, then once across app restarts. */
+  startupFallback?: { retryAt?: number; restarted?: true }
   /** True when the last discovery reported the account/CLI unavailable despite listing models. */
   unavailable?: true
   /** In memory only: rows listed in this process that the listings may lack. */
@@ -113,9 +124,12 @@ export function agentModelCatalogResultFromEntry(
   entry: AgentModelCatalogEntry,
   namesDefault: boolean,
   listingNamesConfiguredModel: boolean,
-  useConfigured = true
+  useConfigured = true,
+  withPublished = (listed: AgentSessionModelOption[]) => listed
 ): Exclude<AgentSessionModelCatalogResult, { origin: 'unknown' }> {
-  const models = useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
+  const models = withPublished(
+    useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
+  )
   return {
     origin: entry.origin,
     models: models.map((m) => (namesDefault ? { ...m } : withoutDefaultModelFlags(m, entry.agent))),
@@ -149,7 +163,9 @@ export function agentModelCatalogEntry(
     live,
     configured,
     models: mergedAgentModelCatalogModels(
-      discovered,
+      agent === 'qoder-cn' && discovered && live
+        ? withQoderCnChatKeys(discovered, live)
+        : discovered,
       live,
       configured,
       modelCatalogOwnership.usesModelSpecificAcpEfforts(agent)
@@ -200,6 +216,24 @@ export function agentModelCatalogEntryWithSuccess(
   }
 }
 
+/** A signed-out probe misses what a login adds; Claude's can still name a newer model, and only a
+ *  stamp shows its saved list came from a signed-in check. */
+function addsNoModel(saved: AgentModelCatalogEntry, { models }: AgentModelCatalogSuccess) {
+  const ids = saved.inputStamp && new Set(saved.discovered?.models.map(({ id }) => id))
+  return !!ids && models.every(({ id }) => ids.has(id))
+}
+
+function priorModelEfforts(previous: AgentModelCatalogEntry | undefined) {
+  // A provider can list a model before its menu. Keep only previously confirmed menus.
+  if (previous?.startupFallback) {
+    return previous.verifiedAt === undefined ? [] : (previous.discovered?.models ?? [])
+  }
+  if (previous?.agent === 'dsh' && previous.inputStamp && previous.verifiedAt === undefined) {
+    return []
+  }
+  return previous?.models ?? []
+}
+
 function buildEntryWithSuccess(
   previous: AgentModelCatalogEntry | undefined,
   identity: { agent: string; fingerprint: string },
@@ -211,10 +245,10 @@ function buildEntryWithSuccess(
     if (source !== 'discovery' || success.models.length === 0) {
       return null
     }
-    // A signed-out probe misses the models an account or its endpoint adds.
     if (
-      (success.complete !== true || success.unavailable) &&
-      previous?.discovered?.complete === true
+      previous?.discovered?.complete === true &&
+      (success.complete !== true ||
+        (success.unavailable && (identity.agent !== 'claude' || addsNoModel(previous, success))))
     ) {
       return previous
     }
@@ -247,9 +281,10 @@ function buildEntryWithSuccess(
   }
   // A later listing must not forget a menu a chat confirmed; probes stay model-specific-only.
   const models =
-    modelCatalogOwnership.usesModelSpecificAcpEfforts(identity.agent) ||
-    modelCatalogOwnership.confirmsListedEffortAtSend(identity.agent)
-      ? fillUnknownModelEfforts(success.models, previous?.models ?? [])
+    !success.offlineFallback &&
+    (modelCatalogOwnership.usesModelSpecificAcpEfforts(identity.agent) ||
+      modelCatalogOwnership.confirmsListedEffortAtSend(identity.agent))
+      ? fillUnknownModelEfforts(success.models, priorModelEfforts(previous))
       : success.models
   if (models.length === 0) {
     return null
@@ -272,7 +307,8 @@ function buildEntryWithSuccess(
   let configured = previous?.configured ?? null
   if (choice) {
     const facts = configuredDefaultFacts(choice, configured)
-    configured = facts && { ...facts, at }
+    const learnedEffort = facts?.effort && !choice.effort && !configured?.fromDiscovery
+    configured = learnedEffort ? configured : facts && { ...facts, at, fromDiscovery: true }
   } else if (settings) {
     // The listing read the agent's settings but could not tell where its chats start.
     configured = null

@@ -20,7 +20,7 @@ import { consumeCommittedPtyShutdownExit } from '../../pty-transport/shutdown/pt
 import {
   isParkRestorableTerminalPty,
   type TerminalParkRestorePolicy
-} from '../retention/terminal-hidden-view-parking'
+} from '@/store/terminals/parking/terminal-hidden-view-parking'
 import type { ParkableTerminalTabModel } from './terminal-parked-watcher-reconciliation'
 import {
   capturedPanesByTabId,
