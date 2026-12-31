@@ -6,7 +6,7 @@ import {
 import { toError } from '#shared/errors/to-error'
 import { HEAVY_WORKER_HOST_NAME } from '../utility-worker-host/heavy-worker-host-name'
 import { setHeavyWorkerHost } from '../utility-worker-host/heavy-worker-spawn'
-import { HostedWorker } from '../utility-worker-host/hosted-worker'
+import { HostedWorker, isResourceStartFailure } from '../utility-worker-host/hosted-worker'
 import type {
   UtilityWorkerPort,
   UtilityWorkerPortEvent
@@ -16,43 +16,25 @@ const HANDOFF_MS = 10_000
 
 export function installBackendHeavyWorkerHost(control: Pick<BackendPortRpc, 'call'>) {
   let nextId = 0
-  let generation = 0
-  let paused: string | null = null
-  let pending: Promise<string | null> | undefined
   const jobs = new Map<number, { worker: HostedWorker; timer?: ReturnType<typeof setTimeout> }>()
   const call = (params: unknown) => control.call(BACKEND_HEAVY_WORKER_METHOD, params)
   setHeavyWorkerHost({
-    pauseMessage: () => paused ?? pending ?? null,
+    pauseMessage: async () => {
+      const message = await call({ op: 'status' }).catch(() => null)
+      return typeof message === 'string' ? message : null
+    },
     retry: () => {
-      generation++
-      paused = null
-      pending = undefined
       void call({ op: 'retry' }).catch(() => {})
     },
     spawn: (filename, { name, workerData }) => {
       const id = ++nextId
-      const attempt = generation
       let reported = false
       const report = (reason: BackendHeavyWorkerEndReason): void => {
         if (reported) {
           return
         }
         reported = true
-        const result = call({ op: 'ended', id, reason }).catch(() => null)
-        if (reason === 'exit' && name !== 'orca-workspace-space-scan') {
-          return
-        }
-        // Let main count this crash before Space measures its next folder.
-        const status = result.then((message) => {
-          if (pending === status) {
-            pending = undefined
-            if (typeof message === 'string') {
-              paused = message
-            }
-          }
-          return paused
-        })
-        pending = status
+        void call({ op: 'ended', id, reason }).catch(() => {})
       }
       const worker = new HostedWorker(
         id,
@@ -61,11 +43,7 @@ export function installBackendHeavyWorkerHost(control: Pick<BackendPortRpc, 'cal
         HEAVY_WORKER_HOST_NAME,
         {
           startFailed(error) {
-            report(
-              error?.code === 'ERR_WORKER_OUT_OF_MEMORY' || error?.code === 'ERR_WORKER_INIT_FAILED'
-                ? 'oom'
-                : 'start-failed'
-            )
+            report(isResourceStartFailure(error?.code) ? error.code : 'start-failed')
             worker.fail(error ?? new Error(`${HEAVY_WORKER_HOST_NAME} stopped`), 1)
           },
           portLost() {
@@ -78,6 +56,9 @@ export function installBackendHeavyWorkerHost(control: Pick<BackendPortRpc, 'cal
             clearTimeout(jobs.get(id)?.timer)
             jobs.delete(id)
             report('exit')
+          },
+          terminating() {
+            void call({ op: 'terminating', id, unanswered: worker.unanswered }).catch(() => {})
           },
           ack() {}
         }
@@ -100,9 +81,6 @@ export function installBackendHeavyWorkerHost(control: Pick<BackendPortRpc, 'cal
         .then(
           (message) => {
             if (typeof message === 'string') {
-              if (attempt === generation) {
-                paused = message
-              }
               worker.fail(new Error(message), 1)
             }
           },

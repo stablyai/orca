@@ -1,5 +1,6 @@
 import type { Language, Node, Parser, Query, Tree } from '@vscode/tree-sitter-wasm'
 import { getGrammarSpec, type TreeSitterGrammarId } from './language-grammar-registry'
+import { findScope, hasPythonExportConflict } from './lexical-name-scope'
 
 export type SymbolDefinitionSite = {
   /** 1-based line number. */
@@ -23,7 +24,7 @@ type TreeSitterModule = {
   Query: typeof Query
 }
 
-export type LoadedGrammar = {
+type LoadedGrammar = {
   language: Language
   query: Query
 }
@@ -132,7 +133,7 @@ async function loadGrammar(grammarId: TreeSitterGrammarId): Promise<LoadedGramma
   return pending
 }
 
-export async function loadParserAndGrammar(
+async function loadParserAndGrammar(
   grammarId: TreeSitterGrammarId
 ): Promise<{ parser: Parser; grammar: LoadedGrammar } | null> {
   try {
@@ -225,12 +226,13 @@ export function collectSymbolCaptures(
   tree: Tree,
   grammar: LoadedGrammar,
   symbolName: string,
-  cursorLine?: number
-): { definitionNodes: Node[]; importNodes: Node[] } | null {
+  cursor?: { grammarId: TreeSitterGrammarId; lineNumber: number }
+): { definitionNodes: Node[]; importNodes: Node[]; localFunctions?: Node[] } | null {
   const seenDefinitions = new Set<number>()
   const seenImports = new Set<number>()
   const definitionNodes: Node[] = []
   const importNodes: Node[] = []
+  const localFunctions: Node[] | undefined = cursor?.grammarId === 'csharp' ? [] : undefined
   let timedOut = false
   const queryDeadline = performance.now() + QUERY_TIMEOUT_MS
   // Why: query.matches honors progressCallback in @vscode/tree-sitter-wasm 0.3.1, whereas timeoutMicros on captures truncates silently.
@@ -252,6 +254,13 @@ export function collectSymbolCaptures(
         seenImports.add(node.startIndex)
         importNodes.push(node)
       } else if (
+        localFunctions &&
+        name === 'outline_name' &&
+        node.text === symbolName &&
+        node.parent?.type === 'local_function_statement'
+      ) {
+        localFunctions.push(node)
+      } else if (
         name === 'name' &&
         node.text === symbolName &&
         !seenDefinitions.has(node.startIndex) &&
@@ -267,7 +276,7 @@ export function collectSymbolCaptures(
   if (
     unconditional.length < definitionNodes.length &&
     importNodes.some(
-      (node) => bindsPythonName(node, symbolName) && isVisibleImport(node, cursorLine)
+      (node) => bindsPythonName(node, symbolName) && isVisibleImport(node, cursor?.lineNumber)
     )
   ) {
     return { definitionNodes: unconditional, importNodes }
@@ -276,18 +285,70 @@ export function collectSymbolCaptures(
   const declarations = definitionNodes.filter((node) => !isCommonJsExportName(node))
   return {
     definitionNodes: declarations.some(isModuleLevelDefinition) ? declarations : definitionNodes,
+    localFunctions,
     importNodes
   }
 }
 
+/** Only follow a single unconditional rename. A competing import (including a star)
+ * or a platform-dependent branch needs the workspace search to keep all candidates. */
+export async function findPythonReexportAlias(sourceText: string, symbolName: string) {
+  return withParsedTree(
+    'python',
+    sourceText,
+    (tree, grammar) => {
+      const captures = !tree.rootNode.hasError && collectSymbolCaptures(tree, grammar, symbolName)
+      if (
+        !captures ||
+        captures.definitionNodes.some(
+          (node) => !node.parent || findScope(node.parent)?.type !== 'function_definition'
+        )
+      ) {
+        return null
+      }
+      const bindings = captures.importNodes.filter(
+        (node) => bindsPythonName(node, symbolName) && isVisibleImport(node)
+      )
+      const statement = bindings[0]
+      if (
+        bindings.length !== 1 ||
+        statement?.parent?.type !== 'module' ||
+        statement.type !== 'import_from_statement'
+      ) {
+        return null
+      }
+      const specifier = statement.childForFieldName('module_name')?.text
+      const names = pythonNamesBoundTo(statement, symbolName)
+      const importedName = names[0]?.childForFieldName('name')?.text
+      if (
+        names.length !== 1 ||
+        !specifier?.startsWith('.') ||
+        /^\.+$/.test(specifier) ||
+        !importedName ||
+        importedName === symbolName
+      ) {
+        return null
+      }
+      return hasPythonExportConflict(sourceText, symbolName, statement)
+        ? null
+        : { specifier, importedName }
+    },
+    null
+  )
+}
+
 /** `import a.b` binds `a`, `import X as Y` binds `Y`, and `import *` may bind any name. */
-function bindsPythonName(statement: Node, symbolName: string): boolean {
+export function bindsPythonName(statement: Node, symbolName: string): boolean {
   return (
     statement.namedChildren.some((child) => child?.type === 'wildcard_import') ||
-    statement
-      .childrenForFieldName('name')
-      .some((name) => (name?.childForFieldName('alias') ?? name?.firstChild)?.text === symbolName)
+    pythonNamesBoundTo(statement, symbolName).length > 0
   )
+}
+
+function pythonNamesBoundTo(statement: Node, symbolName: string) {
+  return statement
+    .childrenForFieldName('name')
+    .filter((name) => (name?.childForFieldName('alias') ?? name?.firstChild)?.text === symbolName)
 }
 
 /** An import inside a function binds its name only there; one in a class body is not visible even in its methods. */
@@ -314,6 +375,13 @@ export function isCommonJsExportName(name: Node): boolean {
   return parentType === 'member_expression' || parentType === 'pair'
 }
 
+const ECMASCRIPT_MEMBER_TYPE =
+  /^(?:method_definition|method_signature|abstract_method_signature|public_field_definition|field_definition)$/
+
+export function isEcmascriptMember(declaration: Node): boolean {
+  return ECMASCRIPT_MEMBER_TYPE.test(declaration.type)
+}
+
 const MODULE_LEVEL_ANCESTOR =
   /^(?:program|export_statement|expression_statement|function_signature|internal_module|module|variable_declarator|\w+_(?:declaration|pattern))$/
 
@@ -327,9 +395,10 @@ export function isModuleLevelDefinition(name: Node): boolean {
   return true
 }
 
-/** TypeScript treats a function signature as a declaration only in ambient context; elsewhere it overloads the implementation that follows it. */
+/** TypeScript treats a function or class method signature as a declaration only in ambient context; elsewhere it overloads the implementation that follows it. */
 export function isOverloadSignature(decl: Node): boolean {
-  if (decl.type !== 'function_signature') {
+  const isClassMethod = decl.type === 'method_signature' && decl.parent?.type === 'class_body'
+  if (decl.type !== 'function_signature' && !isClassMethod) {
     return false
   }
   for (let ancestor = decl.parent; ancestor; ancestor = ancestor.parent) {

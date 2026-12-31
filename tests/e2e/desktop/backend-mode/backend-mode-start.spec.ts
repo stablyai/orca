@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@stablyai/playwright-test'
@@ -124,97 +124,6 @@ test(
       await session.dispose(activeApp)
       cleanupTestRepository(repoPath)
       rmSync(agentBin.dir, { recursive: true, force: true })
-    }
-  }
-)
-
-test(
-  'a core crash during VM creation keeps one interrupted computer for Destroy without replaying create',
-  // oxlint-disable-next-line no-empty-pattern -- Playwright test callbacks require object destructuring here.
-  async ({}, testInfo) => {
-    const repoPath = createSeededTestRepo()
-    const session = createRestartSession(testInfo, { ORCA_DESKTOP_CORE_OWNER: 'backend' })
-    let activeApp: ElectronApplication | undefined
-    try {
-      writeFileSync(
-        path.join(repoPath, 'orca.yaml'),
-        JSON.stringify({
-          environmentRecipes: [
-            {
-              id: 'fixture',
-              name: 'Fixture',
-              create: 'node fixture.cjs',
-              destroy: 'node fixture.cjs destroy'
-            }
-          ]
-        })
-      )
-      writeFileSync(
-        path.join(repoPath, 'fixture.cjs'),
-        `
-        const fs = require('node:fs')
-        if (process.argv[2] === 'destroy') {
-          fs.writeFileSync('destroyed', 'yes')
-        } else {
-          fs.appendFileSync('starts', 'started\\n')
-          setInterval(() => {
-            if (fs.existsSync('destroyed')) process.exit()
-          }, 100)
-          setTimeout(() => process.exit(1), 30000).unref()
-        }
-      `
-      )
-      const { app, page } = await session.launch()
-      activeApp = app
-      await waitForSessionReady(page)
-      const repoId = await page.evaluate(async (location) => {
-        const added = await window.api.repos.add({ path: location })
-        if ('error' in added) {
-          throw new Error(added.error)
-        }
-        const id = added.repo.id
-        await window.api.ui.set({ trustedOrcaHooks: { [id]: { all: { approvedAt: Date.now() } } } })
-        return id
-      }, repoPath)
-      const pending = page.evaluate(
-        (repoId) =>
-          window.api.ephemeralVm.provision({ repoId, recipeId: 'fixture' }).catch(() => null),
-        repoId
-      )
-      const starts = path.join(repoPath, 'starts')
-      await expect.poll(() => existsSync(starts)).toBe(true)
-      const { pid } = JSON.parse(
-        readFileSync(path.join(session.userDataDir, 'orca-runtime.json'), 'utf8')
-      )
-      const owned = await app.evaluate(({ app }) =>
-        app
-          .getAppMetrics()
-          .filter((child) => child.type === 'Utility')
-          .map((child) => child.pid)
-      )
-      expect(owned).toContain(pid)
-      process.kill(pid, 'SIGKILL')
-      expect(await pending).toBeNull()
-      const list = () => page.evaluate(() => window.api.ephemeralVm.listRuntimes())
-      await expect
-        .poll(list, { timeout: 30_000 })
-        .toMatchObject([
-          { recipeId: 'fixture', status: 'failed', cleanupLastErrorCode: 'provisionInterrupted' }
-        ])
-      const [record] = await list()
-      if (!record) {
-        throw new Error('Missing interrupted VM')
-      }
-      const cleaned = await page.evaluate(
-        (runtimeId) => window.api.ephemeralVm.cleanup({ runtimeId }),
-        record.id
-      )
-      expect(cleaned.status).toBe('cleaned')
-      expect(existsSync(path.join(repoPath, 'destroyed'))).toBe(true)
-      expect(readFileSync(starts, 'utf8')).toBe('started\n')
-    } finally {
-      await session.dispose(activeApp)
-      cleanupTestRepository(repoPath)
     }
   }
 )

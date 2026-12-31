@@ -4,8 +4,8 @@ import { isFiniteNumber } from '../../validation/finite-number'
 const BROWSER_SCREENCAST_KIND = 0x62
 const BROWSER_SCREENCAST_VERSION = 1
 const HEADER_BYTES = 16
-export const BROWSER_SCREENCAST_MAX_METADATA_BYTES = 64 * 1024
-export const BROWSER_SCREENCAST_METADATA_JSON_STRUCTURE_LIMITS = {
+const BROWSER_SCREENCAST_MAX_METADATA_BYTES = 64 * 1024
+const BROWSER_SCREENCAST_METADATA_JSON_STRUCTURE_LIMITS = {
   structuralTokens: 512,
   nestingDepth: 8
 } as const
@@ -42,7 +42,7 @@ export type BrowserScreencastViewportUpdate = {
   requestId?: number
 }
 
-export type BrowserScreencastControlMessage =
+type BrowserScreencastControlMessage =
   | { opcode: BrowserScreencastOpcode.Ack; seq: number }
   | ({ opcode: BrowserScreencastOpcode.UpdateViewport } & BrowserScreencastViewportUpdate)
 

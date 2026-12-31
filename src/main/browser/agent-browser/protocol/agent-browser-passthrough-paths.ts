@@ -85,9 +85,15 @@ export function resolveAgentBrowserPassthroughPaths(
   }
   const resolved = [...args]
   const positions: number[] = []
+  let afterDoubleDash = false
   for (let index = 1; index < args.length; index += 1) {
     const word = args[index]!
-    if (grammar.pathOptions?.includes(word)) {
+    if (afterDoubleDash) {
+      positions.push(index)
+    } else if (word === '--' && grammar.positional) {
+      // Only positional-path commands use `--` to end options; wait/diff/cookies do not.
+      afterDoubleDash = true
+    } else if (grammar.pathOptions?.includes(word)) {
       const value = args[index + 1]
       if (value !== undefined && !value.startsWith('--')) {
         resolved[index + 1] = resolveFileWord(value, resolvePath)

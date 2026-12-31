@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 
 // PR #69511: a scoped activation searched the mapped bucket a second time for its own stamp.
 it.each([100, 1_000])('looks up and updates the last of %i tabs without rescanning', (size) => {

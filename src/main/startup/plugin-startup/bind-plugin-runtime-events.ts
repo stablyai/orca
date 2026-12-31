@@ -3,6 +3,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { PluginService } from '../../plugins/plugin-service'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { setAgentToolHookTerminalResolver } from '../../agent-hooks/tool-events/agent-tool-call-reader'
+import { bindChatAppPlugins } from '../../plugins/chat-apps/chat-app-plugin-slot'
 import { projectPluginAgentStatusChangedPayload } from '../../plugins/events/plugin-agent-status-event'
 import { setPluginHookRunner } from '../../plugins/hooks/plugin-hook-dispatch'
 import {
@@ -77,4 +78,6 @@ export function bindMainProcessPluginRuntimeAndEvents(input: BindPluginRuntimeIn
     )
   )
   input.bindHostNotices(pluginService, store)
+  bindChatAppPlugins(pluginService)
+  registerRollback(() => bindChatAppPlugins(null))
 }

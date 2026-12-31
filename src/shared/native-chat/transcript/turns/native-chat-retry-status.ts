@@ -1,7 +1,7 @@
 import type { AgentSessionTurnRetryActivity } from '../../../agent-session/agent-session-wire'
 import { formatNativeChatDuration } from './native-chat-duration'
 
-export const NATIVE_CHAT_RETRY_STATUS_COPY = {
+const NATIVE_CHAT_RETRY_STATUS_COPY = {
   rateLimitedRetryingInAttempts:
     'Rate limited · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})',
   rateLimitedRetryingIn: 'Rate limited · retrying in {{duration}}',
@@ -38,7 +38,7 @@ const RETRY_COPY_PREFIX = {
   temporary_error: 'temporaryError'
 } as const
 
-export type NativeChatRetryCopyKey = keyof typeof NATIVE_CHAT_RETRY_STATUS_COPY
+type NativeChatRetryCopyKey = keyof typeof NATIVE_CHAT_RETRY_STATUS_COPY
 
 export function remainingNativeChatRetrySeconds(retryAt: number | undefined, now: number): number {
   if (retryAt === undefined || !Number.isFinite(retryAt)) {

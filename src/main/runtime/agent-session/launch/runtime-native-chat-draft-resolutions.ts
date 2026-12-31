@@ -1,10 +1,10 @@
-import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type {
   RuntimeMobileSessionTabsSnapshot,
   RuntimeNativeChatLaunchDraftResolution
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 
 type DraftResolutionTombstone = RuntimeNativeChatLaunchDraftResolution & { worktreeId: string }
 

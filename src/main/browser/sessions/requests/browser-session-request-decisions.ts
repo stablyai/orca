@@ -45,16 +45,15 @@ function warn(event: string, error: unknown): void {
   console.warn(`[browser] request decision for ${event} failed:`, error)
 }
 
-type BlockedMainFrameWatcher = (url: string, reason: 'extension' | 'proxy') => void
-const blockedMainFrameWatchers = new Map<number, BlockedMainFrameWatcher>()
+const blockedMainFrameWatchers = new Map<number, (url: string) => void>()
 
 /**
- * Calls `onBlocked` when the request gate cancels this webContents' main-frame load.
+ * Calls `onBlocked` when the decider (an extension) cancels this webContents' main-frame load.
  * A webview guest then fails without committing an error page or emitting any load failure.
  */
 export function watchDecisionBlockedMainFrames(
   webContentsId: number,
-  onBlocked: BlockedMainFrameWatcher
+  onBlocked: (url: string) => void
 ): () => void {
   blockedMainFrameWatchers.set(webContentsId, onBlocked)
   return () => {
@@ -64,15 +63,19 @@ export function watchDecisionBlockedMainFrames(
   }
 }
 
-export function noteBlockedMainFrame(
+function noteBlockedMainFrame(
   details: Electron.OnBeforeRequestListenerDetails,
-  reason: 'extension' | 'proxy'
+  response: Electron.CallbackResponse
 ): void {
-  if (details.resourceType === 'mainFrame' && details.webContentsId !== undefined) {
+  if (
+    response.cancel &&
+    details.resourceType === 'mainFrame' &&
+    details.webContentsId !== undefined
+  ) {
     const onBlocked = blockedMainFrameWatchers.get(details.webContentsId)
     reportingBlockedRequestId = details.id
     try {
-      onBlocked?.(details.url, reason)
+      onBlocked?.(details.url)
     } finally {
       reportingBlockedRequestId = null
     }
@@ -81,7 +84,7 @@ export function noteBlockedMainFrame(
 
 let reportingBlockedRequestId: number | null = null
 
-/** While the failure for a blocked main frame is reported, that request's id. */
+/** While the failure for an extension-blocked main frame is reported, that request's id. */
 export function blockedMainFrameRequestBeingReported(): number | null {
   return reportingBlockedRequestId
 }
@@ -93,9 +96,7 @@ export function answerBrowserSessionBeforeRequest(
   callback: (response: Electron.CallbackResponse) => void
 ): void {
   const answer = (response: Electron.CallbackResponse): void => {
-    if (response.cancel) {
-      noteBlockedMainFrame(details, 'extension')
-    }
+    noteBlockedMainFrame(details, response)
     callback(response)
   }
   let decision: ReturnType<BrowserSessionRequestDecider['beforeRequest']> = null

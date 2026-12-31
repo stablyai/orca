@@ -4,7 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import type { BrowserGrabPayload } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserGrabPayload } from '#shared/browser/element-grab/browser-grab-types'
 import { elementSelectionKey, selectedElementChipLabel } from '../grab/browser-multi-selection'
 import type { BrowserAnnotateTool } from './browser-annotate-tool-types'
 

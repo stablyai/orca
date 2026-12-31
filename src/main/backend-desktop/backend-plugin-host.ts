@@ -65,7 +65,11 @@ export function installBackendPluginHost(
       }
     })
     sessions.configurePluginFrameGuests({
-      ...state,
+      findApprovedPlugin: state.findApprovedPlugin,
+      listPluginKeys: state.listPluginKeys,
+      available: state.available,
+      revision: state.revision,
+      isKillListed: state.isKillListed,
       getKeybindings: () => mainProcessState.core.keybindings?.getOverrides(),
       getFloatingWorkspaceShortcutsActive: () =>
         mainProcessState.core.keybindings?.committedFloatingWorkspaceShortcutsActive() === true,
@@ -108,6 +112,30 @@ export function installBackendPluginHost(
           rebuildSystemTrayMenu()
         }
         return true
+      }
+      if (action.kind === 'dev') {
+        const plugin = state.findApprovedPlugin(action.params.pluginKey)
+        const { runPluginDevTool } = await import('../plugins/view/plugin-view-desktop-host')
+        if (
+          action.method !== 'shotReplay' &&
+          state.findApprovedPlugin(action.params.pluginKey) !== plugin
+        ) {
+          throw new Error('Plugin unavailable')
+        }
+        return runPluginDevTool(action, state, send, signal)
+      }
+      if (action.kind === 'inspect') {
+        const plugin = state.findApprovedPlugin(action.pluginKey)
+        if (!plugin) {
+          return 0
+        }
+        const { openPluginFrameGuestDevTools } =
+          await import('../plugins/panels/guest-isolation/plugin-frame-guest-diagnostics')
+        return !signal?.aborted &&
+          state.available() &&
+          state.findApprovedPlugin(action.pluginKey) === plugin
+          ? openPluginFrameGuestDevTools(action.pluginKey)
+          : 0
       }
       if (action.kind !== 'prepare' && action.kind !== 'clear') {
         const approval = state.approval(action.pluginKey)

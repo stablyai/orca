@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { existsSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -37,7 +38,7 @@ export function translatePluginRpcError(
     return error
   }
   const { code, message, data } = error.response.error
-  if (code === 'method_not_found') {
+  if (isMethodMissing(error, HOSTS_BEFORE.v1_4_252)) {
     return new RuntimeClientError(
       'runtime_unsupported',
       `The Orca host this command reached is too old for \`${method}\`.`,
@@ -233,11 +234,7 @@ export const PLUGIN_RUNTIME_HANDLERS: Record<string, CommandHandler> = {
   },
   'plugin restart': async (ctx) => {
     const result = await callPlugins(ctx, 'plugins.restart', { pluginKey: requirePluginKey(ctx) })
-    printPluginResult(
-      ctx,
-      result,
-      `Stopped ${result.pluginKey}'s worker; its next command or event starts the current code.`
-    )
+    printPluginResult(ctx, result, `Stopped ${result.pluginKey}'s worker.`)
   },
   'plugin enable': (ctx) => setEnabled(ctx, true),
   'plugin disable': (ctx) => setEnabled(ctx, false),

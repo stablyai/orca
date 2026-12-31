@@ -17,6 +17,7 @@ import { runPsInProcess } from '../darwin/libproc-process-table'
 /** Keep cheap captures separate: without tty=/command= they parse differently and cannot serve strict evidence readers. Share coalescing/TTL policy. */
 const cheapProcessTableReader = createProcessTableSnapshotReader<CheapProcessTableRow[]>({
   runPs: async () => {
+    const startedAtMsByPid = new Map<number, number>()
     const options = {
       env: psLocaleEnvironment(),
       timeoutMs: PS_TIMEOUT_MS,
@@ -25,8 +26,16 @@ const cheapProcessTableReader = createProcessTableSnapshotReader<CheapProcessTab
       background: true
     }
     const result =
-      (await runPsInProcess(CHEAP_PS_ARGS, options)) ??
-      (await runProcess({ program: 'ps', args: CHEAP_PS_ARGS, ...options }))
+      (await runPsInProcess(CHEAP_PS_ARGS, {
+        ...options,
+        onNativeRows: (nativeRows) => {
+          for (const { pid, startSec, startUsec } of nativeRows) {
+            if (startUsec !== undefined) {
+              startedAtMsByPid.set(pid, startSec * 1000 + Math.floor(startUsec / 1000))
+            }
+          }
+        }
+      })) ?? (await runProcess({ program: 'ps', args: CHEAP_PS_ARGS, ...options }))
     // A ceiling hit is truncation, not absence: name it in the domain vocabulary.
     if (result.outputTruncated) {
       throw new ProcessTableCaptureError('capture_truncated')
@@ -37,7 +46,11 @@ const cheapProcessTableReader = createProcessTableSnapshotReader<CheapProcessTab
     if (result.code !== 0) {
       throw new ProcessTableCaptureError(`ps_exit_${result.code ?? result.signal ?? 'unknown'}`)
     }
-    return parseCheapProcessTableRows(result.stdout)
+    const rows = parseCheapProcessTableRows(result.stdout)
+    for (const row of rows) {
+      row.startedAtMs = startedAtMsByPid.get(row.pid)
+    }
+    return rows
   },
   now: () => Date.now()
 })

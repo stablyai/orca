@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { BrowserViewportOverride } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserViewportOverride } from '#shared/browser/workspaces/browser-workspace-types'
 
 // An agent's viewport holds across loads and pane remounts until a user's viewport pick or the page's close clears it.
 const agentViewports = new Map<string, BrowserViewportOverride>()

@@ -25,6 +25,19 @@ function unavailableReason(status: UnreadStatus, t: Translate): string | undefin
   }
 }
 
+/** Why an inactive account shows no usage, in words. */
+export function antigravityUnreadReason(
+  status: InactiveAntigravityReadStatus,
+  t: Translate
+): string {
+  return (
+    unavailableReason(status, t) ??
+    (status === 'reading'
+      ? t('accounts.usageRead.reading', 'Reading usage…')
+      : t('accounts.usageRead.failed', "Orca couldn't read this account's usage"))
+  )
+}
+
 /** Each row's unread state as its host publishes it; null when an older or unreachable host can't say. */
 export function antigravityUnreadStatusResolver(
   reads: InactiveAntigravityRead[] | undefined

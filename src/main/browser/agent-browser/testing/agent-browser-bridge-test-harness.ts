@@ -89,6 +89,7 @@ export type MockWebContents = {
   getType: Mock<() => string>
   sendInputEvent: Mock<(event: Electron.KeyboardInputEvent) => void>
   setIgnoreMenuShortcuts: Mock<(ignore: boolean) => void>
+  session: EventEmitter
   debugger: MockWebContentsDebugger
 }
 
@@ -117,6 +118,7 @@ export function mockWebContents(
     getType: vi.fn(() => 'window'),
     sendInputEvent: vi.fn(),
     setIgnoreMenuShortcuts: vi.fn(),
+    session: new EventEmitter(),
     debugger: {
       isAttached: vi.fn(() => true),
       attach: vi.fn(),
@@ -165,7 +167,7 @@ export function agentBrowserCommandOf(
   }
   let start = 0
   while (args[start]?.startsWith('--')) {
-    start += 2
+    start += args[start] === '--json' ? 1 : 2
   }
   return args.slice(start).filter((arg) => arg !== '--json')
 }

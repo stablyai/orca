@@ -171,6 +171,7 @@ beforeEach(async () => {
         publicKey: server.getE2EEPublicKey() ?? ''
       }),
       onComputerReady: () => () => {},
+      keyTold: async () => {},
       passes,
       teammates: new TeammatePhones({
         passes,
@@ -449,7 +450,7 @@ describe('a phone opened by sign-in, once connected', () => {
         }))
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the share checks read only a bot's id and shares.
-      vi.spyOn(runtime.bots, 'list').mockReturnValue([bot] as unknown as Bot[])
+      vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([bot] as unknown as Bot[])
     })
     const bobs = (over: Record<string, unknown> = {}) =>
       pass({ sub: 'bob', sid: 'rtf_bob', ...over })
@@ -476,7 +477,7 @@ describe('a phone opened by sign-in, once connected', () => {
       })
       await acceptBotShare(
         {
-          bots: runtime.bots,
+          bots: runtime.parts.bots.records,
           mintOffer: (ask) => server.mintBotShareOffer(ask),
           revokeDevices: async () => true,
           putOffer: async (_bot, _share, { sealedOffer }) => {

@@ -6,13 +6,13 @@ import {
   botGroupTurnItems,
   isBotGroupMemberSession,
   type BotGroupMessage
-} from '../../../shared/bots/groups/bot-group'
-import { isQuietBotResult } from '../../../shared/bot-quiet-result'
+} from '#shared/bots/groups/bot-group'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
 import { botWorkAllowed, botWorkAttempt } from '../../runtime/construction/bot-work-allowed'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotGroupReplyIntent } from '../../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import { isHostShuttingDown } from '../../host/host-shutdown-state'
-import { botGroupAnsweredOperation } from '../../../shared/bots/groups/bot-group-turn-operations'
+import { botGroupAnsweredOperation } from '#shared/bots/groups/bot-group-turn-operations'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
@@ -200,6 +200,8 @@ async function saveEnd(
   const read = async () => {
     const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
     return (await host.journalReads(sessionId)).operationWindow({
+      caller: 'bot-group-latest',
+      includeUnansweredHistory: true,
       turnIds: [turnId],
       // The post a cut answer belongs to can be a few of Orca's own turns back.
       latestTurns: 6,

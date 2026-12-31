@@ -35,6 +35,9 @@ export class PaneStartFacts {
   moveLaunchFacts(from: string, to: string, ptyId: string | null): void {
     this.launchStatuses.move(from, to, ptyId)
     this.resumeOutcomes.move(from, to, ptyId)
+    if (this.startStatuses.peek(from)?.status === 'exited') {
+      this.startStatuses.move(from, to, ptyId)
+    }
   }
 
   /** The live start facts main lays over each published pane. */
@@ -46,15 +49,20 @@ export class PaneStartFacts {
     }
   }
 
-  /** Publishes a restored pane's start: starting, clear, or failed with its reason. */
-  showRestored(paneKey: string, start: 'starting' | 'clear' | { failed: unknown }): void {
+  /** Publishes a restored pane's start: starting, clear, or how it failed. */
+  showRestored(
+    paneKey: string,
+    start: 'starting' | 'clear' | { failed: unknown; automatic?: boolean }
+  ): void {
     if (start === 'clear') {
       this.startStatuses.clear(paneKey)
       return
     }
     this.startStatuses.set(
       paneKey,
-      start === 'starting' ? { status: 'starting' } : paneStartFailure(start.failed)
+      start === 'starting'
+        ? { status: 'starting' }
+        : paneStartFailure(start.failed, start.automatic)
     )
   }
 

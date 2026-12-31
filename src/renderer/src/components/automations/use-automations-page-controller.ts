@@ -32,7 +32,8 @@ export function useAutomationsPageController() {
     context: destination.automationDispatchContext,
     legacyTarget: destination.automationHostTargetFor,
     authorityForRow: destination.automationAuthorityForRow,
-    reloadToken: local.runHistoryReloadToken
+    reloadToken: local.runHistoryReloadToken,
+    setRelativeNow: local.setRelativeNow
   })
   const destinationForm = useAutomationsPageDestinationForm({
     store,
@@ -98,8 +99,7 @@ export function useAutomationsPageController() {
     setSelectedAutomationRunPageId,
     setRunPageOrigin,
     setRunNotFound,
-    selectExternalKey,
-    setListSearchQuery
+    selectExternalKey
   } = local
   const { selectAutomationRow } = list
   const selectHost = list.hostCatalog.selectHost
@@ -114,8 +114,7 @@ export function useAutomationsPageController() {
           setSelectedAutomationRunPageId,
           setRunPageOrigin,
           setRunNotFound,
-          selectExternalKey,
-          setListSearchQuery
+          selectExternalKey
         },
         selectAutomationRow,
         // The Runs page always spans every host, as the Runs tab sets it.
@@ -125,7 +124,6 @@ export function useAutomationsPageController() {
       selectHost,
       selectAutomationRow,
       selectExternalKey,
-      setListSearchQuery,
       setActivePaneTab,
       setIsDetailOpen,
       setPageView,

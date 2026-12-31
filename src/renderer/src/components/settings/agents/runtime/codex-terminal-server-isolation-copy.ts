@@ -36,7 +36,8 @@ export function getCodexTerminalServerIsolationSearchKeywords(t?: Translate): st
       ['auto.components.settings.agents.search.9f3becc4e8', 'shared'],
       ['auto.components.settings.agents.search.34337ed5c7', 'isolate'],
       ['auto.components.settings.agents.search.9a84e65118', 'agents overview'],
-      ['auto.components.settings.agents.search.6984d4291a', 'status']
+      ['auto.components.settings.agents.search.6984d4291a', 'status'],
+      ['settings.agents.codexSharedServerWarning.title', 'Warn about shared Codex servers']
     ],
     t
   )

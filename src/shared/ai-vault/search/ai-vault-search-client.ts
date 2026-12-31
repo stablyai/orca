@@ -16,15 +16,21 @@ import {
 import { compatibleSearchAgents } from './ai-vault-search-agent-compatibility'
 import { AI_VAULT_AGENTS } from '../contracts/ai-vault-types'
 import { unavailableSessionSearchStatus } from './ai-vault-search-unavailable-status'
+import { HOSTS_BEFORE, isMethodMissing } from '../../older-versions/hosts-before'
 
 export { unavailableSessionSearchStatus }
 
-// Only an explicit unknown-method refusal proves the old host lacks this surface.
+// Only an explicit refusal proves the old host lacks this surface.
 export function isUnknownSessionSearchMethod(error: unknown): boolean {
   if (!error || typeof error !== 'object' || !('code' in error)) {
     return false
   }
-  return error.code === -32601 || error.code === 'method_not_found'
+  return (
+    error.code === -32601 ||
+    // Main refused to ask a server that is too old.
+    error.code === 'runtime_compat_block' ||
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_206)
+  )
 }
 
 export function createSessionSearchClient(
@@ -53,7 +59,8 @@ export function createSessionSearchClient(
           ...hostRequest,
           supportedAgents: [...AI_VAULT_AGENTS],
           supportsQoderHistory: true,
-          supportsJcodeHistory: true
+          supportsJcodeHistory: true,
+          supportsCustomAcpHistory: true
         })
       } catch (error) {
         if (isUnknownSessionSearchMethod(error)) {

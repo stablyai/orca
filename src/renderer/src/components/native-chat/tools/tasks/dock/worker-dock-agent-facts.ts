@@ -1,5 +1,5 @@
-import { formatContextTokenCount } from '../../../../../../../shared/native-chat/native-chat-context-usage-summary'
-import { subagentEntryRunsOn } from '../../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
+import { formatContextTokenCount } from '#shared/native-chat/native-chat-context-usage-summary'
+import { subagentEntryRunsOn } from '#shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
 import { sayNativeChatSessionOptionTranslated as sayOption } from '../../../session/options/controls/native-chat-session-option-labels-text'
 import { sayNativeChatSubagentGroupTranslated as say } from '../../../subagents/native-chat-subagent-group-words-text'
 

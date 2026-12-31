@@ -27,7 +27,6 @@ async function profileReadsForWrites(
   })
   const gate = vi.fn(() => features)
   const drain = new BotItemSlackDrain({
-    enabled: () => false,
     existingStore: async () => null,
     accountId: () => cloud.signedInAccount(),
     knownAccountId: () => cloud.knownAccount(),

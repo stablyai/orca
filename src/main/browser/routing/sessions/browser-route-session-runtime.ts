@@ -1,4 +1,4 @@
-import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+import { BrowserClientProfileMetadata } from '#shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import { setBrowserSessionRedirectUnspecifiedToLoopback } from '../../sessions/requests/browser-session-request-gate'
 import { installBrowserRoutePartitionPolicies } from './browser-session-route-policies'
 import { validateBrowserRouteProfile } from './browser-route-profile-validation'
@@ -42,14 +42,10 @@ const bindingStore = {
     currentBindingStore().rebind(partition, fingerprint, storageScope, alias)
 }
 
-const releaseRouteSession = new Map<string, () => void>()
 export const browserRouteSessionRegistry = new BrowserRouteSessionRegistry({
   validateProfile: validateBrowserRouteProfile,
   getSession: (partition) => session.fromPartition(partition),
-  setupPolicies: async ({ partition, browserProfileId, profileMetadata, viewer, bindSession }) => {
-    if (bindSession) {
-      releaseRouteSession.set(partition, bindSession(session.fromPartition(partition)))
-    }
+  setupPolicies: async ({ partition, browserProfileId, profileMetadata, viewer }) => {
     // Default profiles arrive without metadata.
     const profile = profileMetadata
       ? { ...BrowserClientProfileMetadata.parse(profileMetadata), partition, source: null }
@@ -70,8 +66,6 @@ export const browserRouteSessionRegistry = new BrowserRouteSessionRegistry({
     )
   },
   clearPolicies: ({ partition }) => {
-    releaseRouteSession.get(partition)?.()
-    releaseRouteSession.delete(partition)
     setBrowserSessionRedirectUnspecifiedToLoopback(session.fromPartition(partition), false)
     browserSessionRegistry.clearRoutePartitionPolicies(partition)
   },

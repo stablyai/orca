@@ -1,5 +1,6 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { hasNoClaudePlan } from '#shared/agent-usage/rate-limits/usage-sign-out'
+import { isCodexUsageSignInRequired } from '#shared/agent-accounts/codex/codex-auth-errors'
 import {
   isSameClaudeUsageReset,
   isSameClaudeUsageWindow
@@ -63,6 +64,7 @@ export function mergeFetchAlongsideLive(options: {
     current.usageMetadata?.source !== 'live-session' ||
     changedAccount ||
     fresh.status === 'unavailable' ||
+    hasNoClaudePlan(fresh) ||
     isClaudeNonSubscriptionUsage(fresh) ||
     (fresh.provider === 'codex' && isCodexUsageSignInRequired(fresh))
   ) {

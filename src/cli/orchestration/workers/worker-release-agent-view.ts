@@ -3,7 +3,7 @@ import type { WorkerReleaseResult } from '#shared/orchestration/workers/orchestr
 import type {
   HelperStopOutcome,
   WorkerStopReceipt
-} from '../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
+} from '#shared/orchestration/workers/orchestration-worker-stop-receipt'
 
 type WorkerReleaseFields = {
   dispatchId: string

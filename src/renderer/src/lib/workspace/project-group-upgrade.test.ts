@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import { useAppStore } from '@/store'
 import { makeTabGroup, makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import { buildWorktreeRenameState } from '@/store/slices/worktrees/session/worktree-identity-rename-state'
