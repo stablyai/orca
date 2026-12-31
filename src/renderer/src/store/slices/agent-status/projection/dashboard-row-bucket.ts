@@ -29,7 +29,7 @@ export function readAgentRowTurnRecords(state: AgentRowUnreadState): AgentAttent
   }
 }
 
-export type DashboardRowBucketProjection = {
+type DashboardRowBucketProjection = {
   isTitleDerived: boolean
   dotState: DashboardCardDotState
   workingMode: DashboardAgentRow['entry']['workingMode']

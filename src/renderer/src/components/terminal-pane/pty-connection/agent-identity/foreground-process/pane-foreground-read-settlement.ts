@@ -2,8 +2,8 @@ import {
   isAgentForegroundWrapperProcess,
   recognizeAgentProcess,
   type RecognizedAgentProcess
-} from '../../../../../../../shared/agent-status/process/agent-process-recognition'
-import { isShellProcess } from '../../../../../../../shared/agent-status/process/shell-process-detection'
+} from '#shared/agent-status/process/agent-process-recognition'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import type {
   ForegroundReadReason,
   PaneForegroundAgentTrackerDeps

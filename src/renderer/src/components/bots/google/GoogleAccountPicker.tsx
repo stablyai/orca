@@ -89,7 +89,7 @@ export function GoogleAccountPicker({
   )
 }
 
-export function GoogleAccountPickerRow({
+function GoogleAccountPickerRow({
   account,
   on,
   onToggle,

@@ -10,12 +10,12 @@ import type { TerminalViewAttributes } from '#shared/terminal/protocol/queries/t
 import { publishTerminalViewAttributes } from './terminal-view-attributes-publisher'
 import { contrastRatio, hexToRgb, over, type Rgba } from '#shared/color/rgba-contrast'
 
-export function hexToRgba(hex: string, alpha: number): string {
+function hexToRgba(hex: string, alpha: number): string {
   const [r, g, b] = hexToRgb(hex)
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
-export function isHexColor(value: string): boolean {
+function isHexColor(value: string): boolean {
   return HEX_COLOR_RE.test(value)
 }
 

@@ -1,10 +1,7 @@
-import { AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../src/shared/workspace-layout/stable-pane-id'
+import { AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { errorMessage } from '#shared/errors/error-message'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { translate } from '../../i18n/mobile-i18n'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { readAgentLaunchCreateOutcome } from '../../session/agent-launch/agent-launch-request'
@@ -16,6 +13,7 @@ import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity
 import { sessionTabCreateTerminal } from '../../session/tabs/mobile-session-tab-write-operations'
 import { requestMobileSessionTerminalCreate } from '../../terminal/session/creation/mobile-session-terminal-create-request'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { PROMPT_NEEDS_NEWER_HOST, THREAD_NEEDS_NEWER_HOST } from '../creation/create-error-words'
 import { worktreeCreateCapabilityRead } from '../creation/mobile-workspace-create-operations'
 import { keepUnsentPrompt } from '../creation/unsent-prompt'
 
@@ -32,9 +30,6 @@ export type LauncherThreadStart =
   | { kind: 'started'; thread: StartedThread; promptSent: boolean }
   /** `uncertain`: it may be running, so sending again could start a second one. */
   | { kind: 'failed'; message: string; uncertain: boolean }
-
-/** Shown as the update notice, which names the computer. */
-export const THREAD_NEEDS_NEWER_HOST = 'thread_needs_newer_host'
 
 export function lostReplyOrFailure(error: unknown, lostReply: string): LauncherThreadStart {
   return isRpcDeliveryUnknown(error) || error instanceof RpcIncompatibleReplyError
@@ -97,14 +92,7 @@ export async function startLauncherThread(args: ThreadStartArgs): Promise<Launch
     const text = args.prompt.trim()
     const capabilities = status.accepted ? status.value.capabilities : null
     if (text && !capabilities?.includes(AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY)) {
-      return {
-        kind: 'failed',
-        uncertain: false,
-        message: translate(
-          'newWorkspace.launcher.promptNeedsUpdate',
-          'Update Orca on that computer to send a task at launch.'
-        )
-      }
+      return { kind: 'failed', message: PROMPT_NEEDS_NEWER_HOST, uncertain: false }
     }
     const launched = await launchAgentInExistingWorkspace({
       client,

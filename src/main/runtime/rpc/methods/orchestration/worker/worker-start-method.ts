@@ -32,6 +32,7 @@ import { resolveDispatchCreator } from '../runs/dispatch-creator'
 import { checkedWorkerOrigin, withCheckedWorkerOrigin } from '../../bots/items/worker-origin'
 import { decideStartMode, noteTerminalFallbackOnItem } from './start/worker-chat-lineage'
 import { withKeepOpenDefault } from './start/worker-keep-open-default'
+import { withBotWorkerLaunchDefaults } from './start/worker-bot-launch-defaults'
 import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
 import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
@@ -327,7 +328,7 @@ export async function prepareWorkerStart(
     }
   }
   return {
-    params,
+    params: followUp ? params : withBotWorkerLaunchDefaults(runtime, orchestrationCaller, params),
     followUp,
     coordinator,
     bindRun,

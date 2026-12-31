@@ -1,4 +1,4 @@
-import { parseGitLabIssueOrMRLink } from '../../shared/new-workspace/gitlab-links'
+import { parseGitLabIssueOrMRLink } from '#shared/new-workspace/gitlab-links'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalWorktreeLinkFlagValue } from './worktree-link-flag-value'
 

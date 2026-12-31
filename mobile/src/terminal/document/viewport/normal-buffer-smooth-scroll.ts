@@ -3,7 +3,7 @@ import { updateScrollIndicator } from './viewport-transform'
 import type { TerminalDocumentScope } from '../document-scope'
 import { cancelDocumentFrame, scheduleDocumentFrame } from '../document-frame-registry'
 
-export function clampNormalScrollLines(scope: TerminalDocumentScope, lines: number) {
+function clampNormalScrollLines(scope: TerminalDocumentScope, lines: number) {
   if (!scope.term || !scope.term.buffer || !scope.term.buffer.active || lines === 0) {
     return 0
   }
@@ -14,7 +14,7 @@ export function clampNormalScrollLines(scope: TerminalDocumentScope, lines: numb
   return Math.max(lines, -buffer.viewportY)
 }
 
-export function canScrollNormalBufferDelta(scope: TerminalDocumentScope, deltaY: number) {
+function canScrollNormalBufferDelta(scope: TerminalDocumentScope, deltaY: number) {
   if (!scope.term || !scope.term.buffer || !scope.term.buffer.active || deltaY === 0) {
     return false
   }

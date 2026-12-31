@@ -1,11 +1,11 @@
 import { useEffect, useState, type RefObject } from 'react'
-import { probeComputedColor } from '../../../../../../shared/color/browser-color-probe'
-import { parseTerminalColor } from '../../../../../../shared/terminal-themes/terminal-title-contrast'
-import { VISUAL_CONTRAST_COLORS } from '../../../../../../shared/native-chat/visuals/native-chat-visual-theme'
+import { probeComputedColor } from '#shared/color/browser-color-probe'
+import { parseTerminalColor } from '#shared/terminal-themes/terminal-title-contrast'
+import { VISUAL_CONTRAST_COLORS } from '#shared/native-chat/visuals/native-chat-visual-theme'
 import {
   NATIVE_CHAT_VISUAL_THEME_TOKENS,
   type NativeChatVisualTheme
-} from '../../../../../../shared/native-chat/visuals/native-chat-visual-shell'
+} from '#shared/native-chat/visuals/native-chat-visual-shell'
 
 // Visuals inherit the chat’s appearance scope, which can differ from the app root.
 const SCOPED_SOURCES: Partial<Record<string, readonly string[]>> = {

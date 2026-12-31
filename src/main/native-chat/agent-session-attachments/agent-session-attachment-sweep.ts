@@ -33,7 +33,7 @@ export type AgentSessionAttachmentSweepFacts = {
   onLegacyCustodyUnknown?: () => void
 }
 
-export type AgentSessionAttachmentSweepResult = { removed: string[] }
+type AgentSessionAttachmentSweepResult = { removed: string[] }
 
 export async function sweepAgentSessionAttachments(
   store: AgentSessionAttachmentStore,

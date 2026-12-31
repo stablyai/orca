@@ -1,4 +1,4 @@
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 const LINE_BREAK = /\r\n?|\n/g
 

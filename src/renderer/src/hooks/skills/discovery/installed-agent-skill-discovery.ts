@@ -14,7 +14,7 @@ import {
   writeInstalledAgentSkillDiscoveryCache
 } from './installed-agent-skill-discovery-cache'
 
-export const LOCAL_RUNTIME_TARGET: RuntimeClientTarget = { kind: 'local' }
+const LOCAL_RUNTIME_TARGET: RuntimeClientTarget = { kind: 'local' }
 
 let discoveryGeneration = 0
 let pendingDiscoveryByTarget = new Map<string, Promise<SkillDiscoveryResult>>()

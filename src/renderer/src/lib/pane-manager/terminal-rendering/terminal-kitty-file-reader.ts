@@ -6,7 +6,7 @@ export type KittyFileRequest = {
   length?: number
   signal: AbortSignal
 }
-export type KittyFileReader = (request: KittyFileRequest) => Promise<Uint8Array>
+type KittyFileReader = (request: KittyFileRequest) => Promise<Uint8Array>
 
 const readers = new WeakMap<Terminal, KittyFileReader>()
 

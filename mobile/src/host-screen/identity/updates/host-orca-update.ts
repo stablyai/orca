@@ -1,14 +1,14 @@
 import type {
   RemoteServerUpdateRestartImpact,
   RemoteServerUpdaterSnapshot
-} from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
+} from '#shared/remote-runtime/host-catalog/remote-server-update'
 import {
   downloadRemoteServerUpdate,
   installRemoteServerUpdate,
   type RemoteServerUpdateStageTransport
-} from '../../../../../src/shared/remote-runtime/host-updates/remote-server-update-stages'
-import { pollRemoteServerUpdater } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-updater-polling'
-import type { RemoteServerUpdateEntry } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-update-entry'
+} from '#shared/remote-runtime/host-updates/remote-server-update-stages'
+import { pollRemoteServerUpdater } from '#shared/remote-runtime/host-updates/remote-server-updater-polling'
+import type { RemoteServerUpdateEntry } from '#shared/remote-runtime/host-updates/remote-server-update-entry'
 import type { HostClientAcquisition } from '../../../transport/connection/host-client-acquisition-registry'
 import type { RpcClientContextValue } from '../../../transport/connection/rpc-client-context-contract'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'

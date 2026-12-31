@@ -11,7 +11,7 @@ import {
   type RelayAntigravityProbeArgs
 } from './relay-antigravity-host-probes'
 
-export type HostRepoOverride = {
+type HostRepoOverride = {
   sourceControlAi?: ReturnType<typeof normalizeRepoSourceControlAiOverrides>
 } | null
 

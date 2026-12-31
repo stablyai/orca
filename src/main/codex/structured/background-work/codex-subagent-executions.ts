@@ -11,7 +11,7 @@ const MAX_TURN_ORDINALS_PER_CHILD = 64
 // Codex's resolve_reasoning_effort maps Persistent to the Responses API alias "disabled" on spawn.
 const CODEX_AMBIGUOUS_SPAWN_EFFORT = 'disabled'
 
-export type CodexChildExecution = {
+type CodexChildExecution = {
   turnId: string
   state: NativeChatSubagentState
 }

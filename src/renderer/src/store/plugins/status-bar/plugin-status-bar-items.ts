@@ -27,7 +27,7 @@ export type ActivePluginStatusBarItem = {
 }
 
 /** Mirrors main's snapshot of `statusBar.update` changes. */
-export const usePluginStatusBarStore = create<{ overrides: PluginStatusBarOverrides }>(() => ({
+const usePluginStatusBarStore = create<{ overrides: PluginStatusBarOverrides }>(() => ({
   overrides: {}
 }))
 
@@ -47,7 +47,7 @@ function watchPluginStatusBar(): void {
     .catch(() => undefined)
 }
 
-export function collectPluginStatusBarItems(
+function collectPluginStatusBarItems(
   plugins: readonly PluginHostListEntry[],
   overrides: PluginStatusBarOverrides,
   t?: Translate
