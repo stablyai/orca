@@ -57,7 +57,7 @@ vi.mock('#shared/app-lifecycle/app-environment', () => ({
 }))
 vi.mock('@orca/process-host', () => ({ spawnProcess: () => agyState.child }))
 vi.mock('../codex-cli/command', () => ({
-  resolveCodexCommandAsync: () => Promise.resolve('codex')
+  resolveCodexCommandAsync: () => Promise.resolve(join(tmpdir(), 'codex'))
 }))
 vi.mock('../codex/app-server/codex-app-server-session', () => ({
   runCodexAppServerSession: async (
@@ -560,7 +560,10 @@ describe('account_sign_in_result telemetry', () => {
     const startFailures = [
       [{ syscall: 'write', code: 'EPIPE' }, 'process_exit'],
       [{ syscall: 'read', code: 'ECONNRESET' }, 'process_exit'],
-      [{ providerLaunchFailed: true, code: 'EACCES', path: 'codex' }, 'cli_unrunnable'],
+      [
+        { providerLaunchFailed: true, code: 'EACCES', path: join(tmpdir(), 'codex') },
+        'cli_unrunnable'
+      ],
       [{ providerLaunchFailed: true, code: 'ENOENT', path: 'launcher' }, 'unknown']
     ] as const
     for (const [failure, reason] of startFailures) {
