@@ -51,9 +51,7 @@ import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { prStateIcon } from '../source-control/review/status/pr-state-token'
-import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 import { useCachedHostWorktrees } from './tabs/use-cached-host-worktrees'
-import { SessionThreadsButton } from './threads/SessionThreadsButton'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import { RouteBesideHostListContext } from '../navigation/route-shown'
 import { useNavRail } from '../layout/nav-rail'
@@ -407,13 +405,6 @@ export function MobileSessionHeader({
               trailing={trailing}
               style={barStyles.inChrome}
             />
-            {inRail ? (
-              <SessionThreadsButton
-                hostId={hostId}
-                openPaneKey={sessionTabPaneKey(activeSessionTab)}
-                onLeave={controller.markdownActions.requestLeaveSession}
-              />
-            ) : null}
             {showRefreshLine ? <NavBarRefreshLine /> : null}
           </SafeAreaView>
         </View>

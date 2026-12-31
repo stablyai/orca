@@ -46,11 +46,18 @@ export const somethingWrong = (t: Translate): string =>
   t('common.loadError.generic', 'Something went wrong. Try again.')
 
 /** Request-bound approval context drawn directly above its buttons, matching the full card. */
-export function NeedsYouApprovalContext({ consent }: { consent: InlineApprovalConsent }) {
+export function NeedsYouApprovalContext({
+  consent,
+  whole = false
+}: {
+  consent: InlineApprovalConsent
+  /** Starts with all of a long command open, where the card scrolls. */
+  whole?: boolean
+}) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(whole)
   const shell = consent.detail
     ? readShellApprovalDetail(consent.detail, consent.toolName, consent.description)
     : null
@@ -193,12 +200,14 @@ export function NeedsYouAnswerRows({
   )
 }
 
-/** An approval's buttons: Deny and Allow share a row when they fit, else every choice stacks. */
+/** An approval's buttons: Deny and Allow share a row when they fit, else every choice stacks. `large`: a
+ *  card of its own over a chat, whose buttons also say what a choice means. */
 export function NeedsYouDecisionButtons({
   choices,
   title,
-  disabled
-}: Omit<RowAnswers, 'answer'> & { choices: readonly Decision[] }) {
+  disabled,
+  large = false
+}: Omit<RowAnswers, 'answer'> & { choices: readonly Decision[]; large?: boolean }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -231,12 +240,26 @@ export function NeedsYouDecisionButtons({
               })}
               style={({ pressed }) => [
                 styles.button,
+                large && styles.largeButton,
                 paired && styles.pairedButton,
                 primary && styles.primary,
                 pressed && pressedStyle
               ]}
             >
-              <Text style={[styles.buttonText, primary && styles.primaryText]}>{choice.label}</Text>
+              <Text
+                style={[
+                  styles.buttonText,
+                  large && styles.largeButtonText,
+                  primary && styles.primaryText
+                ]}
+              >
+                {choice.label}
+              </Text>
+              {large && choice.detail ? (
+                <Text style={[styles.buttonDetail, primary && styles.primaryText]}>
+                  {choice.detail}
+                </Text>
+              ) : null}
             </Pressable>
           )
         })}
@@ -359,6 +382,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.button,
     backgroundColor: colors.translucentFill
   },
+  largeButton: { minHeight: 48, paddingHorizontal: spacing.lg },
+  largeButtonText: { ...type.button },
+  buttonDetail: { ...type.rowSubtitle, textAlign: 'center', color: colors.textSecondary },
   // Equal halves: a long label wraps inside its own button.
   pairedButton: { flexGrow: 1, flexBasis: 112 },
   primary: { backgroundColor: colors.accentBlue },
