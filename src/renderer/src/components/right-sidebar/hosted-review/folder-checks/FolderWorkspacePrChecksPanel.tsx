@@ -301,14 +301,11 @@ export default function FolderWorkspacePrChecksPanel({
             {projection.rows.map((row) => (
               <FolderWorkspacePrChecksRow
                 key={row.id}
-                row={
-                  readingContextKeys.has(row.checkDetailsContextKey)
-                    ? { ...row, isRefreshing: true }
-                    : row
-                }
+                row={row}
                 expanded={expandedRowIds.has(row.id)}
-                onToggle={() => toggleRowExpanded(row.id)}
-                onLoadCheckDetails={(check, options) => loadCheckDetails(row, check, options)}
+                isReadingChecks={readingContextKeys.has(row.checkDetailsContextKey)}
+                onToggle={toggleRowExpanded}
+                onLoadCheckDetails={loadCheckDetails}
               />
             ))}
           </div>
