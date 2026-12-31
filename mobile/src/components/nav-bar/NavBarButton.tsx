@@ -127,7 +127,12 @@ export function NavBarButton({
   const draw = (Drawn: ComponentType<IconProps>) => (
     <Drawn
       size={iconSize}
-      color={iconColor ?? (prominent && !dimmed ? colors.onAccent : colors.textPrimary)}
+      color={
+        // As the strip's picked tab.
+        inRail && active
+          ? colors.accentBlue
+          : (iconColor ?? (prominent && !dimmed ? colors.onAccent : colors.textPrimary))
+      }
       strokeWidth={(ICON_STROKE * LUCIDE_BOX) / iconSize}
     />
   )
@@ -165,7 +170,7 @@ export function NavBarButton({
             styles.button,
             size !== NAV_BAR_BUTTON_SIZE && { width: size, height: size },
             place === 'bar' && styles.glass,
-            active && styles.active,
+            active && (inRail ? { backgroundColor: colors.translucentFill } : styles.active),
             prominent && (dimmed ? styles.prominentOff : styles.prominent),
             pressFeedbackStyle('glass', pressed, { fill: colors.translucentFill, reduceMotion })
           ]}
@@ -211,6 +216,12 @@ export function asNavBarButton<T>(component: T): T {
   barButtonTypes.add(component)
   return component
 }
+
+/** Back; none on a page with the list it came from beside it. */
+export const backButton = (onBack: (() => void) | null, label: string): ReactNode =>
+  onBack ? (
+    <NavBarButton icon={ChevronLeft} accessibilityLabel={label} onPress={onBack} />
+  ) : undefined
 
 function flatten(node: ReactNode): ReactNode[] {
   return Children.toArray(node).flatMap((child) =>

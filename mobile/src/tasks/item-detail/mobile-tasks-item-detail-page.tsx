@@ -30,7 +30,7 @@ import { spacing, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { NavBar } from '../../components/nav-bar/NavBar'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { backButton, NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { TransientToast } from '../../components/feedback/TransientToast'
 import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
@@ -119,7 +119,8 @@ export function MobileTasksItemDetailPage({
   workspaceCreation: StartWorkspaceActions
   sendToBot: SendTaskToBot
   item: ActionableTaskItem
-  onBack: () => void
+  /** Null while the list it was picked in stands beside it. */
+  onBack: (() => void) | null
   onOpenSubIssue: (child: LinearIssueChild) => void
   hasSubIssueOpen: boolean
   /** The sub-issues list with the page of the one tapped in it pushed over. */
@@ -147,11 +148,11 @@ export function MobileTasksItemDetailPage({
     if (pager.page && !pager.swipe.current.closing) {
       pager.close()
     } else {
-      onBack()
+      onBack?.()
     }
     return true
   }
-  useBackClaim(back)
+  useBackClaim(onBack || pager.page ? back : null)
   // The list's own line is under this page.
   const offlineLine = <RouteOfflineBanner hasData={detail !== null} asOf={readAt} />
   const main = (
@@ -260,7 +261,7 @@ function DetailNavBar({
   detail: DetailPayload | null
   copyKey: string
   sendToBot: SendTaskToBot
-  onBack: () => void
+  onBack: (() => void) | null
 }) {
   const t = useMobileTranslation()
   const anchor = useRef(null)
@@ -274,22 +275,25 @@ function DetailNavBar({
   return (
     <>
       <NavBar
-        leading={
-          <NavBarButton
-            icon={ChevronLeft}
-            onPress={onBack}
-            accessibilityLabel={t('common.back', 'Back')}
-          />
-        }
+        leading={backButton(onBack, t('common.back', 'Back'))}
         title={navTitle(item)}
         subtitle={navSubtitle(item)}
         trailing={
-          <NavBarButton
-            ref={anchor}
-            icon={Ellipsis}
-            accessibilityLabel={t('tasks.itemActions.moreActions', 'More actions')}
-            onPress={() => setOpen(true)}
-          />
+          <>
+            {onBack ? null : (
+              <NavBarButton
+                icon={ExternalLink}
+                accessibilityLabel={taskExternalOpenLabel(item, t)}
+                onPress={() => void openExternalLink(item.source.url)}
+              />
+            )}
+            <NavBarButton
+              ref={anchor}
+              icon={Ellipsis}
+              accessibilityLabel={t('tasks.itemActions.moreActions', 'More actions')}
+              onPress={() => setOpen(true)}
+            />
+          </>
         }
         refreshing={showRefreshLine || (rereading && model.detailRefreshing)}
       />
