@@ -144,8 +144,7 @@ export async function readReplyEvidence(
       await journal.recut(claim, cut, rejectionOf(send).failure)
     }
   }
-  // Its turn's opener, a send answered into that turn, or the cut send itself (and the sends in
-  // doubt beside it when the cut is a send's; one still pending gets its own turn).
+  // Its turn's opener, a send answered into that turn, or the cut send itself; other open sends end on their own.
   const inCut = (row: Unfilled, cutTurnId: string): boolean => {
     const message = messageOf(row)
     const submission = submissionOf(row)
@@ -157,11 +156,7 @@ export async function readReplyEvidence(
         submission?.answeredInTurn?.turnItemId === turnRow.itemId
       )
     }
-    return (
-      submission !== undefined &&
-      !submission.answeredInTurn &&
-      (submission.clientMessageId === cutTurnId || submission.dispatchState === 'unknown')
-    )
+    return submission?.clientMessageId === cutTurnId && !submission.answeredInTurn
   }
   // A turn cut's opener, or for a submission cut (a send no turn took yet) that send's own message.
   const cutOpener = (cutTurnId: string) => {

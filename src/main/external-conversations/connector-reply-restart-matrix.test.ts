@@ -133,18 +133,23 @@ describe('a restart cut, continued at launch', () => {
       })
       return connectorClaim!.origin.map((stamp) => stamp.deliveryId)
     }
-    const other = { source: 'slack', externalId: 'slack:T1:C2:3.4' }
-    admit(p.db, 'm1', asked('d1'))
-    admit(p.db, 'm2', {
-      ...asked('d2'),
-      connectorDelivery: { ...stampOf('d2'), conversation: other }
+    const inChannel = (id: string, channel: string) => ({
+      ...asked(id),
+      connectorDelivery: {
+        ...stampOf(id),
+        conversation: { source: 'slack', externalId: `slack:T1:${channel}:3.4` }
+      }
     })
-    // The cut send no turn took, and a message still waiting for its own turn.
+    admit(p.db, 'm1', asked('d1'))
+    admit(p.db, 'm2', inChannel('d2', 'C2'))
+    admit(p.db, 'm3', inChannel('d3', 'C3'))
+    // The cut send no turn took, a message still waiting for its own turn, and one no turn shows it took.
     p.show(
-      [p.message('m1'), p.message('m2')],
+      [p.message('m1'), p.message('m2'), p.message('m3')],
       [
         submissionOf('m1', { dispatchState: 'unknown' }),
-        submissionOf('m2', { dispatchState: 'pending' })
+        submissionOf('m2', { dispatchState: 'pending' }),
+        submissionOf('m3', { dispatchState: 'unknown', recovered: true })
       ]
     )
     expect(await next('c1', 'm1')).toEqual(['d1'])
@@ -158,7 +163,8 @@ describe('a restart cut, continued at launch', () => {
     await p.recovery.boot()
     expect(p.outcomes()).toEqual({
       d1: { outcome: 'answered', prose: 'All fixed.', head: 'd1' },
-      d2: { outcome: 'answered', prose: 'All fixed.', head: 'd2' }
+      d2: { outcome: 'answered', prose: 'All fixed.', head: 'd2' },
+      d3: { outcome: 'interrupted', category: 'unconfirmed', head: 'd3' }
     })
   })
 })
