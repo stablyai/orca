@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { hasActiveTraceSink } from './tracer'
 
 export type GitOperationCause = {
-  family: 'catalog' | 'refs' | 'status' | 'fetch' | 'setup' | 'cleanup' | 'checkpoint'
+  family: 'catalog' | 'refs' | 'status' | 'fetch' | 'setup' | 'cleanup'
   reason:
     | 'desktop-catalog'
     | 'runtime-catalog'
@@ -22,10 +22,6 @@ export type GitOperationCause = {
     | 'cleanup-runner'
     | 'branch-merged-check'
     | 'at-risk-files'
-    | 'checkpoint-capture'
-    | 'checkpoint-warmup'
-    | 'checkpoint-restore'
-    | 'checkpoint-cleanup'
   cache: 'miss' | 'expired' | 'refresh' | 'bypass-signal' | 'uncached'
 }
 

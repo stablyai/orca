@@ -1,7 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import type { AgentSessionRewindPartlyRestored } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
-import { runWithGitCause } from '../../observability/git-operation-cause'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import { isGitIndexLockedError, type CheckpointGitTarget } from './git/git-checkpoint-env'
 import { lostNotebookOutputs } from './git/git-checkpoint-notebook-outputs'
@@ -40,22 +39,7 @@ async function readSettledFolder(row: RewindCheckpointRow) {
 }
 
 /** Restore `row` using a scratch index and a raw byte-for-byte rollback backup (never touching `.git/index`). */
-export function executeRewindCheckpointRestore(input: {
-  sessionId: string
-  itemId: string
-  operationId: string
-  row: RewindCheckpointRow
-  isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
-  logger: StructuredAgentSessionLogger
-}): Promise<RewindFileRestoreOutcome> {
-  return runWithGitCause(
-    { family: 'checkpoint', reason: 'checkpoint-restore', cache: 'uncached' },
-    undefined,
-    () => runRewindCheckpointRestore(input)
-  )
-}
-
-async function runRewindCheckpointRestore(input: {
+export async function executeRewindCheckpointRestore(input: {
   sessionId: string
   itemId: string
   operationId: string

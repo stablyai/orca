@@ -1,5 +1,4 @@
 import { BoundedMap } from '#shared/collections/bounded-map'
-import { runWithGitCause } from '../../observability/git-operation-cause'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import { warmGitCheckpointIndex } from './git/git-checkpoint-capture'
 import { CheckpointDiskSpaceError } from './git/git-checkpoint-disk-space'
@@ -131,21 +130,16 @@ export class RewindCheckpointIndexWarmer {
     }
     const budget = combineCheckpointSignals(run.abort.signal, INDEX_WARMUP_BUDGET_MS)
     try {
-      await runWithGitCause(
-        { family: 'checkpoint', reason: 'checkpoint-warmup', cache: 'uncached' },
-        undefined,
-        () =>
-          warmGitCheckpointIndex(
-            {
-              cwd,
-              wslDistro,
-              signal: budget.signal,
-              timeoutMs: INDEX_WARMUP_BUDGET_MS,
-              admissionTier: 'background'
-            },
-            checkpointRef,
-            (bytes) => this.mayStore(lockKey, bytes)
-          )
+      await warmGitCheckpointIndex(
+        {
+          cwd,
+          wslDistro,
+          signal: budget.signal,
+          timeoutMs: INDEX_WARMUP_BUDGET_MS,
+          admissionTier: 'background'
+        },
+        checkpointRef,
+        (bytes) => this.mayStore(lockKey, bytes)
       )
       // Lift the pause only once, or a workspace too slow even when warmed would hold back every message.
       if (!passes.pauseLifted) {

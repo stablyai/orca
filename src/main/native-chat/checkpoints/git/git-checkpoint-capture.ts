@@ -40,7 +40,11 @@ import {
 import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
 import { exists, publishPrivateGitObjects } from './git-checkpoint-objects'
-import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
+import {
+  PRIVATE_OBJDIR_PREFIX,
+  privateObjdirsInUse,
+  sweepStaleCheckpointScratch
+} from './git-checkpoint-scratch-sweep'
 import { captureHeadCheckpoint, resolveCleanHead, seedCaptureIndex } from './git-checkpoint-seed'
 import { commitCheckpointTree, writeCheckpointTree } from './git-checkpoint-tree'
 import { CheckpointUnreadFileError } from './git-checkpoint-unread-files'
@@ -100,7 +104,9 @@ async function captureOnce(
   const tempIndexPath = path.join(gitCommonDir, `orca-checkpoint-index-${token}`)
   const keptIndexPath = `${tempIndexPath}.keep`
   const sharedObjects = path.join(gitCommonDir, 'objects')
-  const privateObjects = await mkdtemp(path.join(sharedObjects, 'tmp_objdir-orca-checkpoint-'))
+  const privateObjects = await mkdtemp(path.join(sharedObjects, PRIVATE_OBJDIR_PREFIX))
+  const privateObjdirName = path.basename(privateObjects)
+  privateObjdirsInUse.add(privateObjdirName)
   const privateLfs = path.join(privateObjects, 'lfs')
   void sweepStaleCheckpointScratch(gitCommonDir)
   const pendingChildExits = new Set<Promise<void>>()
@@ -289,7 +295,10 @@ async function captureOnce(
     if (!removed && exits.length > 0) {
       void Promise.allSettled(exits).then(async () => {
         await removeScratch()
+        privateObjdirsInUse.delete(privateObjdirName)
       })
+    } else {
+      privateObjdirsInUse.delete(privateObjdirName)
     }
   }
 }
