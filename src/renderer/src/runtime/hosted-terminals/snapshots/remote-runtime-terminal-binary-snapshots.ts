@@ -1,11 +1,11 @@
-import { isOlderWindowTerminalStreamEnd } from '../../../../../shared/terminal/stream/terminal-stream-end-verdict'
-import { RELEASE_SYNCHRONIZED_OUTPUT } from '../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { isOlderWindowTerminalStreamEnd } from '#shared/terminal/stream/terminal-stream-end-verdict'
+import { RELEASE_SYNCHRONIZED_OUTPUT } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import {
   TerminalStreamOpcode,
   decodeTerminalStreamText,
   type TerminalStreamFrame
-} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
-import { TERMINAL_MULTIPLEX_STREAM_LIMIT_ERROR } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import { TERMINAL_MULTIPLEX_STREAM_LIMIT_ERROR } from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import { recordE2eRemoteTerminalInitialSnapshotTruncated } from '../streams/diagnostics/remote-runtime-terminal-e2e-control'
 import { RemoteRuntimeTerminalResponseController } from '../streams/frames/remote-runtime-terminal-response-controller'
 import {
@@ -33,7 +33,10 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
       const requestId = stream.snapshotInfo?.requestId
       stream.snapshotTarget =
         typeof requestId === 'number' ||
-        (stream.initialSnapshotReceived && stream.pendingSnapshotRequest)
+        // An image the host pushed after dropping output never answers our request.
+        (stream.initialSnapshotReceived &&
+          stream.pendingSnapshotRequest &&
+          !stream.snapshotInfo?.pushedAfterOverflow)
           ? 'request'
           : stream.initialSnapshotReceived
             ? 'recovery'
@@ -93,6 +96,7 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
           alternateScreen: info?.alternateScreen,
           terminalOwner: info?.terminalOwner,
           lastTitle: info?.lastTitle,
+          mode2031Subscribed: info?.mode2031Subscribed,
           // Replay at host grid dimensions because wraps/cursor moves depend on it; pushes must carry the same dimensions as requests.
           cols: info?.cols,
           rows: info?.rows,

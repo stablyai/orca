@@ -5,15 +5,15 @@ import { terminalTabHasOwnerOutside } from '../ownership/terminal-tab-owner-inde
 import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
-} from '@/components/terminal-pane/provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { releaseTerminalLayoutPtyIds } from '../hydration/terminal-session-row-hydration'
 import { discardPreHandlerPtyState } from '@/components/terminal-pane/pty-transport/delivery/pty-pre-handler-buffer'
 import type { RetainedTerminalWorkspace } from '../terminal-actions'
-import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/terminal-tab-types'
 import '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
 import {
   restorePtyDataHandlersAfterFailedShutdown,
@@ -34,7 +34,7 @@ import { terminalShutdownBindings } from './terminal-shutdown-state'
 import { copyOnWriteRecord } from './terminal-shutdown-record'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
-export type TerminalShutdownGuardController = {
+type TerminalShutdownGuardController = {
   commitHandlerSnapshots: () => void
   markShutdownPending: () => void
   rollbackShutdown: () => void

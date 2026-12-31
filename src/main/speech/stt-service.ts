@@ -1,3 +1,4 @@
+import { speechGpuProbeAllowed } from './stt-gpu-failure-marker'
 import type { MessagePortMain } from 'electron'
 import {
   dictationVocabulary,
@@ -11,13 +12,14 @@ import { dictationConverterFor } from './dictation-traditional-chinese'
 import { getCatalogModel } from './model-catalog'
 import type { ModelManager } from './model-manager'
 import { sileroVadLanded } from './speech-vad-model'
-import type { SpawnSttWorkerProcess } from './stt-worker-process'
+import type { SpawnSttWorkerProcess, SttWorkerRequest } from './stt-worker-process'
 import { prewarmSttModel } from './stt-session-prewarm'
 import { startSttDictation } from './stt-session-start'
 import { createSttSessionState, sttEngineUsers, type SttSessionState } from './stt-session-state'
 import {
   prepareSttModelForDeletion,
   scheduleSttIdleTeardown,
+  shutDownSttEngine,
   stopSttDictation,
   teardownIdleSttEngine
 } from './stt-session-stop'
@@ -43,16 +45,100 @@ function cleanTranscriptEvents(sink: SttEventSink, clean: (text: string) => stri
     )
 }
 
+type SpeechDevice = { deviceType: string; name: string; description: string }
+
+export function hasHardwareGpu(devices: readonly SpeechDevice[]): boolean {
+  return devices.some(
+    ({ deviceType, name, description }) =>
+      (deviceType === 'gpu' || deviceType === 'igpu') &&
+      !/llvmpipe|lavapipe|swiftshader|microsoft basic render driver/i.test(`${name} ${description}`)
+  )
+}
+
+export function probeSpeechGpu(
+  spawn: SpawnSttWorkerProcess,
+  speechModulesDir: string,
+  signal?: AbortSignal
+): { result: Promise<boolean>; exit: Promise<number> } {
+  const worker = spawn()
+  const { promise: result, resolve } = Promise.withResolvers<boolean>()
+  const stop = (): void => resolve(false)
+  const timeout = setTimeout(stop, 10_000)
+  signal?.addEventListener('abort', stop)
+  // Bound the recommendation wait even if the driver is slow to exit.
+  const exit = result.then(() => {
+    clearTimeout(timeout)
+    signal?.removeEventListener('abort', stop)
+    worker.removeAllListeners()
+    return worker.terminate()
+  })
+  worker.on('exit', stop)
+  worker.on('error', stop)
+  worker.on('message', (reply: { devices?: SpeechDevice[] }) =>
+    resolve(hasHardwareGpu(reply.devices ?? []))
+  )
+  try {
+    worker.postMessage({ type: 'probe-backends', speechModulesDir } satisfies SttWorkerRequest)
+  } catch {
+    stop()
+  }
+  return { result, exit }
+}
+
+export function createSpeechGpuDetector(
+  probe: () => Promise<boolean>,
+  { platform, arch }: { platform: string; arch: string } = process
+): (allowed: boolean) => Promise<boolean> {
+  let cached: Promise<boolean> | undefined
+  return (allowed) => {
+    if (!allowed) {
+      return Promise.resolve(false)
+    }
+    if (platform === 'darwin') {
+      return Promise.resolve(arch === 'arm64')
+    }
+    if (platform !== 'linux' && platform !== 'win32') {
+      return Promise.resolve(false)
+    }
+    cached ??= probe().catch(() => false)
+    return cached
+  }
+}
+
 export class SttService {
   private readonly state: SttSessionState
 
-  constructor(modelManager: ModelManager, spawnWorker: SpawnSttWorkerProcess) {
+  constructor(
+    modelManager: ModelManager,
+    spawnWorker: SpawnSttWorkerProcess,
+    private readonly spawnProbe?: SpawnSttWorkerProcess
+  ) {
     this.state = createSttSessionState(modelManager, spawnWorker)
     modelManager.setProgressCallback((modelId) => {
       if (sileroVadLanded(modelManager, modelId)) {
         void this.reloadForVad()
       }
     })
+  }
+
+  private readonly probeShutdown = new AbortController()
+  private probeExit?: Promise<number>
+  private detectGpu?: ReturnType<typeof createSpeechGpuDetector>
+
+  async hasSpeechGpu(modulesDir: string | null): Promise<boolean> {
+    if (!modulesDir || this.state.shutDown) {
+      return false
+    }
+    const allowed = await speechGpuProbeAllowed(this.state.modelManager.getModelsDir(), modulesDir)
+    this.detectGpu ??= createSpeechGpuDetector(async () => {
+      if (!this.spawnProbe || this.probeShutdown.signal.aborted) {
+        return false
+      }
+      const probe = probeSpeechGpu(this.spawnProbe, modulesDir, this.probeShutdown.signal)
+      this.probeExit = probe.exit
+      return probe.result
+    })
+    return this.detectGpu(allowed)
   }
 
   /** A recognizer loaded before the VAD landed cuts text only at stop; reload it once no dictation uses it. */
@@ -164,5 +250,11 @@ export class SttService {
       return teardownIdleSttEngine(this.state)
     }
     return new Promise((resolve) => engine.onUnloaded.push(resolve))
+  }
+
+  /** For app exit: resolves once the speech process is gone; none starts after it. */
+  async shutDown(): Promise<void> {
+    this.probeShutdown.abort()
+    await Promise.all([shutDownSttEngine(this.state), this.probeExit])
   }
 }

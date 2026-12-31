@@ -34,11 +34,8 @@ const AdminRegisteredCellMigrationSupersedeSchema = z
   .strict()
   .refine(
     (value) =>
-      new Set([
-        value.sourceCellId,
-        value.currentTargetCellId,
-        value.replacementTargetCellId
-      ]).size === 3
+      new Set([value.sourceCellId, value.currentTargetCellId, value.replacementTargetCellId])
+        .size === 3
   )
 
 export function registerAssignmentMigrationRoutes(
@@ -47,104 +44,65 @@ export function registerAssignmentMigrationRoutes(
   operations: Pick<RelayAppOperations, 'assignments'>,
   rejectAdminOperation: RejectAdminOperation
 ): void {
-  app.post('/v1/admin/evacuate', async (context) => {
-    if (config.role !== 'director') {
-      return context.json({ error: 'director_only' }, 404)
-    }
-    if (!context.get('adminIdentity')) {
-      return context.json({ error: 'invalid_token' }, 401)
-    }
-    if (requestTooLarge(context.req.header('content-length'))) {
-      return context.json({ error: 'request_too_large' }, 413)
-    }
-    const body = AdminAssignmentMoveSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) {
-      return context.json({ error: 'invalid_request' }, 400)
-    }
-    try {
-      const migration = await operations.assignments.startEvacuation(
-        { userId: body.data.userId, relayHostId: body.data.relayHostId },
-        body.data.targetCellId
-      )
-      return context.json({ v: 1, migration })
-    } catch (error) {
-      return rejectAdminOperation(context, error, 409)
-    }
-  })
-  app.post('/v1/admin/migration-complete', async (context) => {
-    if (config.role !== 'director') {
-      return context.json({ error: 'director_only' }, 404)
-    }
-    if (!context.get('adminIdentity')) {
-      return context.json({ error: 'invalid_token' }, 401)
-    }
-    if (requestTooLarge(context.req.header('content-length'))) {
-      return context.json({ error: 'request_too_large' }, 413)
-    }
-    const body = AdminMigrationCompleteSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) {
-      return context.json({ error: 'invalid_request' }, 400)
-    }
-    try {
-      await operations.assignments.completeEvacuation(
-        { userId: body.data.userId, relayHostId: body.data.relayHostId },
-        body.data.assignmentEpoch
-      )
-      return context.json({ ok: true })
-    } catch (error) {
-      return rejectAdminOperation(context, error, 409)
-    }
-  })
-  app.post('/v1/admin/migration-supersede-cell', async (context) => {
-    if (config.role !== 'director') {
-      return context.json({ error: 'director_only' }, 404)
-    }
-    if (!context.get('adminIdentity')) {
-      return context.json({ error: 'invalid_token' }, 401)
-    }
-    if (requestTooLarge(context.req.header('content-length'))) {
-      return context.json({ error: 'request_too_large' }, 413)
-    }
-    const body = AdminRegisteredCellMigrationSupersedeSchema.safeParse(
-      await context.req.json().catch(() => null)
+  const postAdminOperation = <Body>(
+    path: string,
+    schema: z.ZodType<Body>,
+    run: (body: Body) => Promise<object>
+  ): void => {
+    app.post(path, async (context) => {
+      if (config.role !== 'director') {
+        return context.json({ error: 'director_only' }, 404)
+      }
+      if (!context.get('adminIdentity')) {
+        return context.json({ error: 'invalid_token' }, 401)
+      }
+      if (requestTooLarge(context.req.header('content-length'))) {
+        return context.json({ error: 'request_too_large' }, 413)
+      }
+      const body = schema.safeParse(await context.req.json().catch(() => null))
+      if (!body.success) {
+        return context.json({ error: 'invalid_request' }, 400)
+      }
+      try {
+        return context.json(await run(body.data))
+      } catch (error) {
+        return rejectAdminOperation(context, error, 409)
+      }
+    })
+  }
+
+  postAdminOperation('/v1/admin/evacuate', AdminAssignmentMoveSchema, async (body) => {
+    const migration = await operations.assignments.startEvacuation(
+      { userId: body.userId, relayHostId: body.relayHostId },
+      body.targetCellId
     )
-    if (!body.success) {
-      return context.json({ error: 'invalid_request' }, 400)
-    }
-    try {
-      const superseded = await operations.assignments.supersedeRegisteredCellEvacuations(
-        body.data.sourceCellId,
-        body.data.currentTargetCellId,
-        body.data.replacementTargetCellId,
-        body.data.limit
-      )
-      return context.json({ v: 1, superseded })
-    } catch (error) {
-      return rejectAdminOperation(context, error, 409)
-    }
+    return { v: 1, migration }
   })
-  app.post('/v1/admin/rebalance-dormant', async (context) => {
-    if (config.role !== 'director') {
-      return context.json({ error: 'director_only' }, 404)
-    }
-    if (!context.get('adminIdentity')) {
-      return context.json({ error: 'invalid_token' }, 401)
-    }
-    if (requestTooLarge(context.req.header('content-length'))) {
-      return context.json({ error: 'request_too_large' }, 413)
-    }
-    const body = AdminAssignmentMoveSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) {
-      return context.json({ error: 'invalid_request' }, 400)
-    }
-    try {
-      const assignment = await operations.assignments.rebalanceDormant(
-        { userId: body.data.userId, relayHostId: body.data.relayHostId },
-        body.data.targetCellId
+  postAdminOperation('/v1/admin/migration-complete', AdminMigrationCompleteSchema, async (body) => {
+    await operations.assignments.completeEvacuation(
+      { userId: body.userId, relayHostId: body.relayHostId },
+      body.assignmentEpoch
+    )
+    return { ok: true }
+  })
+  postAdminOperation(
+    '/v1/admin/migration-supersede-cell',
+    AdminRegisteredCellMigrationSupersedeSchema,
+    async (body) => {
+      const superseded = await operations.assignments.supersedeRegisteredCellEvacuations(
+        body.sourceCellId,
+        body.currentTargetCellId,
+        body.replacementTargetCellId,
+        body.limit
       )
-      return context.json({ v: 1, assignment })
-    } catch (error) {
-      return rejectAdminOperation(context, error, 409)
+      return { v: 1, superseded }
     }
+  )
+  postAdminOperation('/v1/admin/rebalance-dormant', AdminAssignmentMoveSchema, async (body) => {
+    const assignment = await operations.assignments.rebalanceDormant(
+      { userId: body.userId, relayHostId: body.relayHostId },
+      body.targetCellId
+    )
+    return { v: 1, assignment }
   })
 }

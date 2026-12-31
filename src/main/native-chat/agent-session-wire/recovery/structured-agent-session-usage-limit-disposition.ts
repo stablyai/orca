@@ -8,10 +8,11 @@ import {
   switchFreeIdentity,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
 } from './structured-agent-session-usage-limit-chain'
+import { effectiveCutCooldownResetAt } from '#shared/agent-accounts/account-cooldown-codec'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import { publishedUsageLimitContinue } from './structured-agent-session-usage-limit-published'
 
 /** Whether the connector requests a usage-limit cut owes still wait for its automatic continue. */
@@ -67,6 +68,20 @@ export function isUsageLimitCutStillBlocked(
   return hold.unknownReset || hold.resetsAt > now
 }
 
+/** False once reset, for one model's limit and for an unnamed one: subagents may be working. */
+export function wholeAccountStillSpent(cut: HostUsageLimitCut & SwitchReset, now: number): boolean {
+  const spent = cut.blockers?.filter(
+    (b) => b.provider === 'codex' || b.scope === '5h' || b.scope === '7d'
+  )
+  if (!spent?.length && cut.window !== 'session' && cut.window !== 'weekly') {
+    return false
+  }
+  // A switch's time only stands in for a reset the limit never named.
+  const resetsAt = cut.resetFromSwitch ? undefined : cut.resetsAt
+  const limit = { resetsAt, turnEndedAt: cut.turnEndedAt ?? now }
+  return effectiveCutCooldownResetAt(limit, now, spent) > now
+}
+
 export function usageLimitAsleep(
   auto: UsageLimitContinueDeps['host']['usageLimitAutoContinue'],
   record: ReturnType<UsageLimitContinueDeps['host']['store']['getRecord']>
@@ -83,7 +98,7 @@ export function usageLimitAsleep(
 
 // A manual pick does not grant consent to run the independent reset timer early.
 export function waitingForManualContinue(
-  deps: UsageLimitContinueDeps,
+  deps: Pick<UsageLimitContinueDeps, 'host' | 'now'>,
   holds: UsageLimitAccountHolds,
   id: string,
   cut: HostUsageLimitCut & SwitchReset
@@ -112,9 +127,11 @@ export function usageLimitCutContinuable(
   const record = host.store.getRecord(id)
   return (
     cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
-    (selected || host.usageLimitAutoContinue?.isEnabled() === true) &&
+    (selected || host.usageLimitAutoContinue?.isEnabled(record?.provider) === true) &&
     host.ephemeralSession?.(id) !== true &&
     record !== null &&
+    // Imported turns have no local owner. Only a new limit here can restart a moved chat.
+    !(cut.fence === 0 && 'movedFrom' in record) &&
     !cutPredatesProviderSwitch(record, cut) &&
     record.location.executionHostId === host.store.hostId &&
     !usageLimitAsleep(host.usageLimitAutoContinue, record) &&
@@ -133,7 +150,10 @@ export const cancelsCut = (
   cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'> & SwitchReset
 ) =>
   cancel?.turnItemId === cut.turnItemId &&
-  (cut.resetFromSwitch === true || cut.resetsAt === undefined || cancel.resetsAt === cut.resetsAt)
+  (cut.resetFromSwitch === true ||
+    cut.resetsAt === undefined ||
+    cancel.resetsAt === 0 ||
+    cancel.resetsAt === cut.resetsAt)
 
 /** Pending through a temporary hold (asleep workspace, moving attribution, an unread reset);
  *  ambiguous after a send that threw unconfirmed; ended once no continue will come for this cut:
@@ -202,13 +222,20 @@ export function resolvePublishedUsageLimitState(args: {
   const published = publishedUsageLimitContinue(cut, hold, state)
   const chainEligible =
     args.record?.provider === 'antigravity' ? cut.chain === 0 : isEligibleSwitchChain(cut.chain)
-  const canSwitch = chainEligible && published?.state === 'scheduled' && !published.limitedAccount
+  const canSwitch =
+    chainEligible &&
+    published?.state === 'scheduled' &&
+    (!published.limitedAccount || hold.spentHost)
   const earlier =
     canSwitch &&
     !hold.unknownReset &&
     args.record?.location.wslDistro === null &&
     args.now !== undefined
-      ? args.auto?.earliestSwitchResetAt?.(args.record, args.now, cut.turnEndedAt)
+      ? args.auto?.earliestSwitchResetAt?.(
+          hold.spentHost ? { ...args.record, launchedAccount: undefined } : args.record,
+          args.now,
+          cut.turnEndedAt
+        )
       : undefined
   return earlier &&
     args.now !== undefined &&
@@ -224,8 +251,7 @@ export function readUsageLimitCutDispositionForController(
   deps: UsageLimitContinueDeps,
   cold: UsageLimitColdCuts,
   holds: UsageLimitAccountHolds,
-  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
-  isEnabled: () => boolean
+  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
 ): Promise<UsageLimitCutDisposition> {
   return cold.read(id, true, 'fresh').then((raw) => {
     const record = deps.host.store.getRecord(id)
@@ -237,7 +263,7 @@ export function readUsageLimitCutDispositionForController(
       turnItemId,
       continuable:
         cut !== null &&
-        isEnabled() &&
+        deps.host.usageLimitAutoContinue?.isEnabled(record?.provider) === true &&
         deps.host.ephemeralSession?.(id) !== true &&
         holds.schedulable(id, cut, deps.now()) &&
         record?.location.executionHostId === deps.host.store.hostId &&

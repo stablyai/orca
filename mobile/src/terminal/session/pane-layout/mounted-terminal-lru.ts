@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 const MOUNTED_TERMINAL_LIMIT = 3
 
 /** Visible terminals, then the most recently visible others, up to the limit; the rest unmount. */
-export function nextMountedTerminalHandles(
+function nextMountedTerminalHandles(
   previous: readonly string[],
   visible: readonly string[],
   live: readonly string[]
@@ -23,7 +23,7 @@ export function nextMountedTerminalHandles(
   return unchanged ? previous : next
 }
 
-// Lives with the terminal frame, so a frame mounted again starts with only its visible panes.
+// Lives with the session, so a terminal comes back as it was left after a file, note or browser tab.
 export function MountedTerminalPanes<T extends { handle: string }>({
   terminals,
   visibleHandles,

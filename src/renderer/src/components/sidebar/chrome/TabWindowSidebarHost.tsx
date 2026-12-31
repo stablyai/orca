@@ -35,17 +35,17 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import {
   resolveWorkspaceAgent,
   workspaceMayHaveAgent
-} from '../../../../../shared/bots/workspace-agent-resolution'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
-import { createHostScopedRepoOf } from '../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+} from '#shared/bots/work/workspace-agent-resolution'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { createHostScopedRepoOf } from '#shared/sidebar-list/feed/sidebar-feed-index'
 import { SidebarLoadingStatus } from '../SidebarLoadingStatus'
 import { ScopedWindowSidebarList } from './ScopedWindowSidebarList'
 import { readWorktreeListShortcut } from '../worktree-list/navigation/use-keyboard'
 import { watchSidebarInput } from '../worktree-list/navigation/watch-pending-sidebar-rename'
 
 const SidebarBotsSection = lazyWithPreload(() =>
-  import('@/components/bots/SidebarBotsSection').then((module) => ({
+  import('@/components/bots/sidebar/SidebarBotsSection').then((module) => ({
     default: module.SidebarBotsSection
   }))
 )

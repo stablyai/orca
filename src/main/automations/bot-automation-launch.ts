@@ -1,21 +1,25 @@
+import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import type {
   Automation,
   AutomationBotResultsTo
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { onceDueAt } from '../../shared/automation-once'
-import { automationRunMemoryLabel } from '../bots/bot-turn-source'
+import { automationRunMemoryLabel } from '../bots/turns/bot-turn-source'
 import { automationRunOperationId } from './launch/automation-run-operation'
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../shared/connector-bot-linear-contract'
 import { opaqueSlackPlaceFromEvent } from '../../shared/connectors/slack-place'
 import type { LinkableChat } from '../external-conversations/external-conversation-chat-delivery'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import type { Bot } from '../../shared/bot-types'
-import { automationActsFor, type BotHomeOf } from '../../shared/bots/bot-home-of'
+import { automationActsFor, type BotHomeOf } from '../../shared/bots/chats/bot-home-of'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { botForFreshRun } from './bot-run-target'
 import type { AutomationBotLauncher, AutomationLaunch } from './launch/automation-launch'
-import type { BotRunCompletion, BotRunResult } from '../bots/bot-run-results'
-import type { BotRunSend, BotTurnWatch } from '../bots/bot-run-turn-watch'
+import type { BotRunCompletion, BotRunResult } from '../bots/runs/bot-run-results'
+import type { BotRunSend, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
 import {
   automationDeadlinePrompt,
   automationEventAsker,
@@ -23,9 +27,9 @@ import {
 } from './automation-event-prompt'
 import { withAutomationRerunContext } from './automation-rerun'
 import { captureAutomationRunMessage } from './automation-run-message-capture'
-import type { BotRunFields } from '../bots/bot-run-message-body'
+import type { BotRunFields } from '../bots/runs/bot-run-message-body'
 import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
-import { BotSessionRefusedError } from '../bots/bot-session-refused-error'
+import { BotSessionRefusedError } from '../bots/chats/bot-session-refused-error'
 import { watchAndDeliverBotRun } from './bot-run-watch-delivery'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { errorMessage } from '../../shared/errors/error-message'
@@ -167,6 +171,7 @@ function threadResults(
     sessionId,
     agent: target.bot.agent,
     bot: { kind: 'bot', botId: target.bot.id },
+    account: event?.account,
     ...(slackPlace ? { slackPlace } : {})
   }
   return event?.conversation && threads?.adopt(event.conversation, chat, run.title)
@@ -178,7 +183,9 @@ function threadResults(
 export function createBotAutomationDispatcher(
   sessions: BotAutomationSessions,
   results: BotRunResults,
-  threads?: BotRunThreads
+  threads: BotRunThreads | undefined,
+  /** How the bot works now, the host's default included. */
+  workChoices: (bot: Bot) => BotWorkChoices
 ): AutomationBotLauncher {
   return async ({ automation, run, target, gate }) => {
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
@@ -189,7 +196,8 @@ export function createBotAutomationDispatcher(
             automation.prompt,
             onceDue,
             Boolean(automation.on?.length),
-            automation.once?.by === undefined
+            automation.once?.by === undefined,
+            botWorkChoiceTexts(workChoices(target.bot)).questions.expiredWait
           )
         : automationRunPrompt(automation.prompt, run.event, asker)
     const text = withAutomationRerunContext(prompt, run)
@@ -202,6 +210,7 @@ export function createBotAutomationDispatcher(
     const saved = automation.bot?.resultsTo ?? 'chat'
     const route: ThreadRoute =
       saved === 'thread' ? await threadRoute(threads, run, runsIn) : { kind: 'take' }
+    let runBot = target.bot
     // Built once: the chat's admission may hand it to the run before the send returns.
     let launch: AutomationLaunch | undefined
     // The run took the launch's completion, so its turn watch alone reports how the run ends.
@@ -217,7 +226,7 @@ export function createBotAutomationDispatcher(
         route.kind === 'owner' || route.kind === 'post'
           ? 'thread'
           : saved === 'thread'
-            ? threadResults(threads, run, target, send.sessionId)
+            ? threadResults(threads, run, { ...target, bot: runBot }, send.sessionId)
             : saved
       launch = {
         sessionKind: 'chat',
@@ -240,7 +249,7 @@ export function createBotAutomationDispatcher(
           sessions,
           automation,
           run,
-          bot: target.bot,
+          bot: runBot,
           runsIn,
           resultsTo,
           ...(route.kind === 'take' ? {} : { threadPost: route.conversation }),
@@ -271,6 +280,9 @@ export function createBotAutomationDispatcher(
     let send: BotRunSend
     try {
       gate.check()
+      if (runsIn === 'new' && route.kind === 'take' && !automation.bot?.agentSetup) {
+        runBot = botForFreshRun(target, getStructuredAgentSessionHost()?.deps.store)
+      }
       send =
         destination.kind === 'session'
           ? await sessions.sendToSession(target.bot, destination.sessionId, text, fields)
@@ -284,7 +296,7 @@ export function createBotAutomationDispatcher(
               )
             : runsIn === 'chat'
               ? await sessions.sendToChat(target.bot, home, text, fields)
-              : await sessions.startConversation(target.bot, {
+              : await sessions.startConversation(runBot, {
                   text,
                   title: run.title,
                   run: fields,

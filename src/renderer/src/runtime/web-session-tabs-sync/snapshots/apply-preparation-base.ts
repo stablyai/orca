@@ -1,7 +1,7 @@
 import { carryBrowserInitializationReceipt } from '../tab-projection/browser-initialization-presentation'
 import { collectUnhydratedMirroredTabRetractions } from '../agent-status/mirrored-status-tab-retractions'
 import { isWebSessionTabsWorktreeRemovalFrame } from '../tracking/session-tabs-inventory-absence'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   WebSessionTabsBatchContext,
   WebSessionTabsSnapshotApplyOptions,
@@ -21,8 +21,8 @@ import {
   isWebAgentSessionHandoffPostCreateSnapshotConfirmed,
   clearWebAgentSessionHandoff
 } from '../../hosted-terminals/creation/agent-launch/web-agent-session-handoff'
-import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import {
   isReadyTerminalTab,
   isTerminalSurfaceTab,
@@ -35,8 +35,8 @@ import {
   isTerminalRowRetiredByHost
 } from '../tab-projection/host-retired-terminal-rows'
 import { LOCAL_STRUCTURED_SESSION_OWNER } from '../../native-chat/local-sessions/local-structured-session-owner'
-import { wslMovedLocalChatIds } from '@/store/repos/wsl-moved-host-chat-copies'
-import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { wslMovedLocalChatIds } from '@/runtime/workspace-layout/server/wsl-moved-host-chat-copies'
+import { hostSnapshotAffirmsWorktreeContents } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { logHostTerminalTabsShrunk } from '../tab-projection/host-terminal-tab-drop-log'
 
 export function prepareWebSessionTabsSnapshotBase(
@@ -112,9 +112,8 @@ export function prepareWebSessionTabsSnapshotBase(
   const currentTerminalTabs = state.tabsByWorktree[worktreeId] ?? []
   const existingTerminalById = new Map(currentTerminalTabs.map((tab) => [tab.id, tab]))
   const reconcilesNonAgentTabs = options?.contentScope !== 'agent-session'
-  const terminalSurfaceTabs = reconcilesNonAgentTabs
-    ? snapshot.tabs.filter(isTerminalSurfaceTab)
-    : []
+  const reconcilesTerminals = reconcilesNonAgentTabs && options?.contentScope !== 'browser'
+  const terminalSurfaceTabs = reconcilesTerminals ? snapshot.tabs.filter(isTerminalSurfaceTab) : []
   const readyTerminalTabs = terminalSurfaceTabs.filter(isReadyTerminalTab)
   const nextRemotePtyIds = new Set(
     readyTerminalTabs.map((tab) => toRemoteRuntimePtyId(tab.terminal, environmentId))
@@ -148,7 +147,7 @@ export function prepareWebSessionTabsSnapshotBase(
   }
   const exactProvisionalHandoffs = new Set(provisionalHandoffHostTabIds.keys())
   const hostRetiredTerminals = collectHostRetiredTerminals(snapshot, environmentId)
-  const retainedTerminalTabs = reconcilesNonAgentTabs
+  const retainedTerminalTabs = reconcilesTerminals
     ? currentTerminalTabs.filter(
         (tab) =>
           !shouldReplaceTerminalTab(
@@ -193,7 +192,7 @@ export function prepareWebSessionTabsSnapshotBase(
           !hostSnapshotAffirmsWorktreeContents(snapshot)
         ? null
         : []
-  if (reconcilesNonAgentTabs) {
+  if (reconcilesTerminals) {
     logHostTerminalTabsShrunk(
       environmentId,
       worktreeId,
@@ -206,7 +205,7 @@ export function prepareWebSessionTabsSnapshotBase(
   const removedTerminalIds = new Set(
     currentTerminalTabs.filter((tab) => !retainedTerminalIds.has(tab.id)).map((tab) => tab.id)
   )
-  if (reconcilesNonAgentTabs && !isWebSessionTabsWorktreeRemovalFrame(snapshot)) {
+  if (reconcilesTerminals && !isWebSessionTabsWorktreeRemovalFrame(snapshot)) {
     for (const tabId of collectUnhydratedMirroredTabRetractions({
       state,
       environmentId,

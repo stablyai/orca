@@ -1,7 +1,7 @@
 // The agents shared with this account, as its sharing switch (`teamSharingOn`) allows: off, nothing
 // reads the cloud, lists a share or keeps a link up, and the kept shares stay on disk as they are.
-import type { SharedBotHostsState } from '../../../shared/bots/shared-bot-hosts'
-import type { Bot } from '../../../shared/bot-types'
+import type { SharedBotHostsState } from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { Bot } from '#shared/bot-types'
 import { endSharedBotHostConnections } from './shared-bot-host-link'
 import { sharedBotHostKey, type SharedBotHostEntry } from './shared-bot-host-store'
 import { SharedBotHosts, type SharedBotHostsDeps } from './shared-bot-hosts'

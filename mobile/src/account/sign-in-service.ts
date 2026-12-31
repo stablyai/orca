@@ -1,17 +1,17 @@
 import * as z from 'zod'
-import { lazyZodSchema } from '../../../src/shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { resolveMobileDeviceLabel } from '../host-credentials/mobile-device-label'
 import { encodeBase64Bytes } from '../transport/encryption/base64-byte-codec'
 import { generateKeyPair } from '../transport/encryption/e2ee'
+import { ComputerKeys } from './computers/computer-keys'
 import type { PhoneSession, SignInAttempt } from './phone-account-store'
+import { askService, type ServiceAnswer } from './service-request'
 import { PHONE_PROFILE_ID, SIGN_IN_RETURN_ADDRESS } from './sign-in-page'
 
-const REQUEST_TIMEOUT_MS = 15_000
-// A new phone shows an empty page until this answers.
+// A new phone shows no way to sign in until this answers.
 const OPEN_TIMEOUT_MS = 3_000
-
-/** `status` null: no answer came, so the service may or may not have acted. */
-type ServiceAnswer = { status: number | null; body?: unknown; date?: string | null }
+// The service locks the account before it answers.
+const DELETION_TIMEOUT_MS = 60_000
 
 const SessionAnswer = lazyZodSchema(() =>
   z.object({
@@ -19,7 +19,8 @@ const SessionAnswer = lazyZodSchema(() =>
     refreshToken: z.string().min(1),
     expiresAt: z.number(),
     cloud: z.object({ userId: z.string().min(1), email: z.string().min(1) }),
-    phonePass: z.object({ token: z.string(), expiresAt: z.number() }).optional()
+    phonePass: z.object({ token: z.string(), expiresAt: z.number() }).optional(),
+    computerKeys: ComputerKeys.optional().catch(undefined)
   })
 )
 const Open = lazyZodSchema(() => z.object({ clientId: z.literal('orca-mobile') }))
@@ -33,7 +34,7 @@ function readSession(
   if (!session) {
     return null
   }
-  const { accessToken, refreshToken, expiresAt, cloud, phonePass } = session
+  const { accessToken, refreshToken, expiresAt, cloud, phonePass, computerKeys } = session
   const refreshedAt = Date.now()
   return {
     userId: cloud.userId,
@@ -44,47 +45,25 @@ function readSession(
     // Both by the service's clock when it says its time.
     accessTokenLifeMs: expiresAt - (Date.parse(answer.date ?? '') || refreshedAt),
     phoneKey,
-    phonePass
+    phonePass,
+    computerKeys
   }
 }
 
 /** The sign-in service's routes for a phone. Nothing here logs: every body and address holds a secret. */
 export function signInService(serviceUrl: string) {
-  async function call(
+  const call = (
     path: string,
     body?: object,
-    timeoutMs = REQUEST_TIMEOUT_MS
-  ): Promise<ServiceAnswer> {
-    // Hermes has no AbortSignal.timeout.
-    const abort = new AbortController()
-    const timer = setTimeout(() => abort.abort(), timeoutMs)
-    try {
-      const response = await fetch(`${serviceUrl}/v1/desktop/auth/${path}`, {
-        credentials: 'omit',
-        ...(body && {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(body)
-        }),
-        signal: abort.signal
-      })
-      // Only a page in between, like a Wi-Fi login, answers in HTML; the service was not reached.
-      if (response.headers.get('content-type')?.includes('text/html')) {
-        return { status: null }
-      }
-      const date = response.headers.get('date')
-      return { status: response.status, body: await response.json().catch(() => undefined), date }
-    } catch {
-      return { status: null }
-    } finally {
-      clearTimeout(timer)
-    }
-  }
+    options?: { timeoutMs?: number; accessToken?: string }
+  ) => askService(`${serviceUrl}/v1/desktop/${path}`, { body, ...options })
 
   return {
     /** Whether the service takes phone sign-ins at all; null when it can't be asked. */
     async isOpen(): Promise<boolean | null> {
-      const { status, body } = await call('clients/orca-mobile', undefined, OPEN_TIMEOUT_MS)
+      const { status, body } = await call('auth/clients/orca-mobile', undefined, {
+        timeoutMs: OPEN_TIMEOUT_MS
+      })
       return status === 200 && Open.safeParse(body).success ? true : status === 404 ? false : null
     },
 
@@ -97,7 +76,7 @@ export function signInService(serviceUrl: string) {
         publicKeyB64: encodeBase64Bytes(publicKey),
         secretKeyB64: encodeBase64Bytes(secretKey)
       }
-      const answer = await call('session', {
+      const answer = await call('auth/session', {
         code,
         codeVerifier,
         nonce,
@@ -115,7 +94,7 @@ export function signInService(serviceUrl: string) {
       refreshToken,
       phoneKey
     }: PhoneSession): Promise<PhoneSession | 'ended' | 'unavailable'> {
-      const answer = await call('refresh', { refreshToken, phoneKey: phoneKey.publicKeyB64 })
+      const answer = await call('auth/refresh', { refreshToken, phoneKey: phoneKey.publicKeyB64 })
       if (answer.status === 401 && Ended.safeParse(answer.body).success) {
         return 'ended'
       }
@@ -127,8 +106,21 @@ export function signInService(serviceUrl: string) {
      * service ends the whole sign-in.
      */
     async signOut(refreshToken: string): Promise<boolean> {
-      const { status, body } = await call('logout', { refreshToken })
+      const { status, body } = await call('auth/logout', { refreshToken })
       return (status === 200 && body !== undefined) || [204, 401, 404].includes(status ?? 0)
-    }
+    },
+
+    /** Null for any answer that is not clearly the keys; `refused`: not with this token. */
+    async computerKeys(accessToken: string): Promise<ComputerKeys | 'refused' | null> {
+      const { status, body } = await call('computer-keys', undefined, { accessToken })
+      const keys = status === 200 && ComputerKeys.safeParse(body).data
+      return status === 401 ? 'refused' : keys || null
+    },
+
+    /** Asks what stops the deletion, or starts it. */
+    deletion: (accessToken: string, start?: { email: string; refreshToken: string }) =>
+      call('account/deletion', start, { accessToken, timeoutMs: DELETION_TIMEOUT_MS })
   }
 }
+
+export type SignInService = ReturnType<typeof signInService>

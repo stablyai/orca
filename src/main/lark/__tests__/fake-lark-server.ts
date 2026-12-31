@@ -15,13 +15,7 @@ import {
 import type { FakeLarkListMessagesRequest } from './fake-lark-messages'
 import { decodePbbp2Frame, encodePbbp2Frame, type Pbbp2Frame } from '../lark-pbbp2'
 
-export type {
-  FakeLarkAppConfig,
-  FakeLarkEndpointOverride,
-  FakeLarkPushAck,
-  FakeLarkWsClientConfig,
-  RecordedMessageOp
-} from './fake-lark-http'
+export type { FakeLarkAppConfig } from './fake-lark-http'
 
 export class FakeLarkServer {
   private readonly server: Server

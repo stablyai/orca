@@ -5,15 +5,18 @@ import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
 import { SquarePen } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useAppActive } from '../../hooks/use-now'
+import { useRouteShown } from '../../navigation/route-shown'
+import { useLastConnectedAt } from '../../transport/connection/client-context-connection-metrics'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
-import { feedback, spacing } from '../../theme/mobile-theme'
+import { feedback, pressedStyle, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { botSessionStart } from '../core/bot-sheet-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import { hostBotsKey, openBotHomeChat } from '../core/host-bots-read'
-import type { BotChatTreeChat } from '../../../../src/shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import { MobileBotChatTree, type BotChatTreeNote } from '../chat-tree/MobileBotChatTree'
 import { usePhoneBotChatTree } from '../chat-tree/use-phone-bot-chat-tree'
 import {
@@ -24,7 +27,7 @@ import {
 import { MobileNativeChatDeliveryNotice } from '../../session/native-chat/transcript/notices/MobileNativeChatDeliveryNotice'
 import { sharedAgentChatHeld, sharedAgentChats } from './shared-agent-chat-held'
 import { useSharedAgentPage } from './use-shared-agent-page'
-import type { BotChatSearchAsk } from '../../../../src/shared/bots/use-bot-chat-search'
+import type { BotChatSearchAsk } from '#shared/bots/chats/use-bot-chat-search'
 
 export function sharedAgentChatHref(
   hostId: string,
@@ -42,21 +45,24 @@ export function MobileSharedAgentPage() {
   const colors = useMobileColors()
   const insets = useSafeAreaInsets()
   const router = useRouteHandoff()
-  const params = useLocalSearchParams<{ hostId: string; environmentId: string }>()
+  const params = useLocalSearchParams<{ hostId: string; environmentId: string; name?: string }>()
   const page = useSharedAgentPage(params.hostId, params.environmentId)
   const agent = page.kind === 'agent' ? page : null
+  const shown = useRouteShown()
+  const active = useAppActive()
+  const showing = active && shown
+  const lastConnectedAt = useLastConnectedAt(showing && agent?.live ? params.hostId : undefined)
   const tree = usePhoneBotChatTree({
     client: agent?.client ?? null,
     botId: agent?.view.botId ?? '',
-    // Read while away too: the phone answers with the host's last list.
-    showing: agent !== null,
-    reads: agent?.reads ?? 0
+    showing,
+    reads: lastConnectedAt ?? 0,
+    // While away the phone answers once from the host's last list.
+    followReplies: agent?.live
   })
   const held = agent?.view.held
-  const chats = useMemo(
-    () => sharedAgentChats(tree.kind === 'tree' ? tree.chats : [], held ?? []),
-    [tree, held]
-  )
+  const listed = tree.kind === 'tree' ? tree.chats : null
+  const chats = useMemo(() => sharedAgentChats(listed ?? [], held ?? []), [listed, held])
   const note = useCallback<BotChatTreeNote>(
     (chat) => {
       const word = sharedAgentChatHeld(held ?? [], chat.chatId)
@@ -110,7 +116,7 @@ export function MobileSharedAgentPage() {
       .catch(() => {})
   }
   if (page.kind !== 'agent') {
-    return <MobileSharedAgentUnavailable page={page} onBack={back} />
+    return <MobileSharedAgentUnavailable page={page} name={params.name} onBack={back} />
   }
   const { view, bot } = page
   const name = bot?.name ?? view.botName
@@ -130,7 +136,11 @@ export function MobileSharedAgentPage() {
           // Away, a new chat can only wait for the host when its messages are held.
           disabled={!page.live && !view.holds}
           accessibilityState={{ disabled: !page.live && !view.holds }}
-          style={[styles.newChat, !page.live && !view.holds ? styles.newChatDisabled : null]}
+          style={({ pressed }) => [
+            styles.newChat,
+            !page.live && !view.holds ? styles.newChatDisabled : null,
+            pressed && pressedStyle
+          ]}
           onPress={() => void startChat().catch(() => {})}
         >
           <SquarePen size={18} color={colors.accentBlue} />

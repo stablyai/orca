@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { createSshConnectionCallbacks } from '../../ipc/ssh/ssh-connection-state-callbacks'
 import { requestCredential } from '../../ipc/ssh/ssh-passphrase'
 import {
@@ -183,7 +183,7 @@ describe.skipIf(process.platform === 'win32')('a helper answer the host refuses'
     writeFileSync(
       sshPath,
       `#!/bin/sh
-[ "$1" = -G ] && exit 1
+for arg in "$@"; do [ "$arg" = -G ] && exit 1; done
 for try in 1 2 3; do
   if [ "$("$SSH_ASKPASS" "password:")" = "$(cat "${join(dir, 'accepted')}")" ]; then
     echo ORCA-SYSTEM-SSH-OK

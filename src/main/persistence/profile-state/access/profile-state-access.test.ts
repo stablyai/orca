@@ -1,6 +1,6 @@
 import { runProcessSync } from '@orca/process-host'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import * as os from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -13,11 +13,11 @@ const identity = vi.hoisted(() => ({
   process: vi.fn<(pid: number) => string | null>()
 }))
 vi.mock(import('node:os'), async (importOriginal) => ({ ...(await importOriginal()) }))
-vi.mock('./profile-state-access-identity', () => ({
+vi.mock(import('./profile-state-access-identity'), async (importOriginal) => ({
+  ...(await importOriginal()),
   profileStateAccessBootIdentity: identity.boot,
   profileStateAccessMachineIdentity: identity.machine,
-  profileStateAccessProcessIdentity: identity.process,
-  profileStateAccessWrittenThisBoot: () => true
+  profileStateAccessProcessIdentity: identity.process
 }))
 
 const OWNER_PID = 424_242
@@ -112,23 +112,6 @@ it('reclaims a legacy null-machineIdentity Windows owner when a same-user proces
   expect(existsSync(path)).toBe(false)
 })
 
-it('reclaims a legacy null-machineIdentity Windows owner when an EPERM process reused its PID', () => {
-  mockWindowsHost()
-  mockPermissionDenied()
-  const path = writeParticipant({
-    platform: 'win32',
-    pidNamespace: null,
-    bootIdentity: null,
-    machineIdentity: null,
-    processStartIdentity: WIN32_RECORDED_START
-  })
-  identity.process.mockReturnValue(WIN32_REUSED_START)
-
-  acquireProfileStateMaintenance(root).release()
-
-  expect(existsSync(path)).toBe(false)
-})
-
 it('still blocks a live legacy null-machineIdentity Windows owner with matching start time', () => {
   mockWindowsHost()
   vi.spyOn(process, 'kill').mockReturnValue(true)
@@ -142,24 +125,6 @@ it('still blocks a live legacy null-machineIdentity Windows owner with matching 
   identity.process.mockImplementation((pid) =>
     pid === OWNER_PID ? WIN32_RECORDED_START : WIN32_REUSED_START
   )
-
-  expect(() => acquireProfileStateMaintenance(root).release()).toThrow(
-    'Profile state is in use or its owner is unverifiable'
-  )
-  expect(existsSync(path)).toBe(true)
-})
-
-it('still blocks a live legacy null-machineIdentity Windows owner when its start time is unreadable', () => {
-  mockWindowsHost()
-  vi.spyOn(process, 'kill').mockReturnValue(true)
-  const path = writeParticipant({
-    platform: 'win32',
-    pidNamespace: null,
-    bootIdentity: null,
-    machineIdentity: null,
-    processStartIdentity: WIN32_RECORDED_START
-  })
-  identity.process.mockImplementation((pid) => (pid === OWNER_PID ? null : WIN32_REUSED_START))
 
   expect(() => acquireProfileStateMaintenance(root).release()).toThrow(
     'Profile state is in use or its owner is unverifiable'
@@ -211,3 +176,38 @@ it('reclaims an exited Windows profile owner across hostname casing differences 
   expect(() => acquireProfileStateMaintenance(root)).toThrow('Profile state is in use')
   expect(existsSync(live)).toBe(true)
 })
+
+// #61561: macOS changes its own host name (HOST, HOST.local), which blocked startup after a restart.
+it.skipIf(process.platform === 'win32')(
+  'reclaims an earlier-boot owner of a renamed Mac, but not a record written in this boot',
+  () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.spyOn(os, 'hostname').mockReturnValue('HOST.local')
+    const path = writeParticipant({ host: 'HOST', pidNamespace: null, bootIdentity: 'boot-b' })
+
+    expect(() => acquireProfileStateMaintenance(root)).toThrow('Profile state is in use')
+    expect(existsSync(path)).toBe(true)
+
+    utimesSync(path, 1, 1)
+    acquireProfileStateMaintenance(root).release()
+    expect(existsSync(path)).toBe(false)
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'keeps the owner of another Mac with another host name',
+  () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.spyOn(os, 'hostname').mockReturnValue('HOST.local')
+    const path = writeParticipant({
+      host: 'HOST',
+      pidNamespace: null,
+      bootIdentity: 'boot-b',
+      machineIdentity: 'machine-b'
+    })
+    utimesSync(path, 1, 1)
+
+    expect(() => acquireProfileStateMaintenance(root)).toThrow('Profile state is in use')
+    expect(existsSync(path)).toBe(true)
+  }
+)

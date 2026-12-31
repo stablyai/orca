@@ -5,17 +5,78 @@ import {
   formatHostForOrigin,
   isDefaultPort,
   isUnspecifiedHost,
+  mayBeWebsite,
   shouldReplace,
   worktreeIdFromCacheKey,
   type CacheKey,
   type ListenerScanState
 } from './advertised-url-parsing'
-import type { AdvertisedUrl, AdvertisedUrlChangeEvent } from './advertised-url-watcher'
+import type {
+  AdvertisedUrl,
+  AdvertisedUrlChangeEvent,
+  AdvertisedUrlListenerObservation
+} from './advertised-url-watcher'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 
 export type CachedAdvertisedUrl = AdvertisedUrl & {
   snapshotListenerPid?: number
   reprintListenerPid?: number
-  pendingReprint?: boolean
+  pendingReprintAt?: number
+}
+
+/** A listener created after the reprint cannot be the server that printed it. */
+export function mayHavePrintedPendingReprint(
+  entry: CachedAdvertisedUrl,
+  listener: Pick<AdvertisedUrlListenerObservation, 'terminalPtyId' | 'creationTimeMs'> | undefined
+): boolean {
+  return (
+    entry.pendingReprintAt !== undefined &&
+    listener?.terminalPtyId === entry.ptyId &&
+    listener.creationTimeMs !== undefined &&
+    listener.creationTimeMs <= entry.pendingReprintAt
+  )
+}
+
+/**
+ * Default-port origins announced since their port last had a listener. Website links parse as
+ * servers on 80/443, so announcing every repeat would force a port scan per printed link.
+ */
+export class AnnouncedExternalOrigins {
+  private readonly events = new Map<string, AdvertisedUrlChangeEvent>()
+
+  constructor(private readonly maxEntries: number) {}
+
+  /** Returns false when this origin was already announced. */
+  announce(worktreeId: string, { origin, port }: AdvertisedUrl): boolean {
+    const key = `${cacheKey(worktreeId, port)} ${origin}`
+    const repeated = this.events.delete(key)
+    this.events.set(key, { worktreeId, port })
+    if (this.events.size > this.maxEntries) {
+      const [oldest] = this.events.keys()
+      this.events.delete(oldest)
+    }
+    return !repeated
+  }
+
+  forgetListening(observations: ReadonlyMap<string, ReadonlyMap<number, unknown>>): void {
+    this.forgetWhere(({ worktreeId, port }) => observations.get(worktreeId)?.has(port) === true)
+  }
+
+  forgetWorktree(id: string): void {
+    this.forgetWhere(({ worktreeId }) => physicalWorkspaceOf(worktreeId) === id)
+  }
+
+  clear(): void {
+    this.events.clear()
+  }
+
+  private forgetWhere(matches: (event: AdvertisedUrlChangeEvent) => boolean): void {
+    for (const [key, event] of this.events) {
+      if (matches(event)) {
+        this.events.delete(key)
+      }
+    }
+  }
 }
 
 export function considerAdvertisedUrl(args: {
@@ -26,6 +87,7 @@ export function considerAdvertisedUrl(args: {
   cache: Map<CacheKey, CachedAdvertisedUrl>
   validationBaselines: Map<CacheKey, ListenerScanState>
   startupAbsentAllowances: Set<CacheKey>
+  announcedExternalOrigins: AnnouncedExternalOrigins
   currentScanState: ListenerScanState | undefined
   maxCacheEntries: number
 }): AdvertisedUrlChangeEvent[] {
@@ -50,7 +112,12 @@ export function considerAdvertisedUrl(args: {
       args.currentScanState?.kind === 'present' ? args.currentScanState.pid : undefined
   }
   const key = cacheKey(args.worktreeId, port)
-  const existing = args.cache.get(key)
+  const cached = args.cache.get(key)
+  // An empty scan ended the reprinted server, so the next banner starts over.
+  const existing =
+    cached?.pendingReprintAt !== undefined && cached.validatedListenerPid === undefined
+      ? undefined
+      : cached
   const reprint = existing?.ptyId === candidate.ptyId && existing.origin === candidate.origin
   if (
     existing &&
@@ -61,7 +128,7 @@ export function considerAdvertisedUrl(args: {
   ) {
     if (reprint) {
       // Late scans still need the validated PID until a live lookup checks the reprint.
-      existing.pendingReprint = true
+      existing.pendingReprintAt = args.timestamp
     }
     existing.lastSeenAt = args.timestamp
     return []
@@ -84,7 +151,11 @@ export function considerAdvertisedUrl(args: {
     args.startupAbsentAllowances.add(key)
   }
   const changedEvents = enforceAdvertisedUrlCacheLimit(args)
-  if (!existing || existing.origin !== candidate.origin) {
+  const mayBeExternal = mayBeWebsite(candidate) && args.currentScanState?.kind !== 'present'
+  if (
+    existing?.origin !== candidate.origin &&
+    (!mayBeExternal || args.announcedExternalOrigins.announce(args.worktreeId, candidate))
+  ) {
     changedEvents.push({ worktreeId: args.worktreeId, port })
   }
   return dedupeChangeEvents(changedEvents)

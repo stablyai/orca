@@ -1,21 +1,20 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
-import {
-  isPtySessionIdOwnedByWorktree,
-  PTY_SESSION_ID_SEPARATOR
-} from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execution-host-pty-id'
+import { PTY_SESSION_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { isPanePtyOfWorktree } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { terminalProviderHasAuthoritativeSnapshot } from '../../../terminal/provider-snapshots/terminal-provider-snapshot-capability'
 import {
   TERMINAL_WORKTREE_COLD_PARK_DELAY_MS,
   selectIdsBeyondHotRetain,
   type ColdParkRetainCandidate,
   type TerminalColdParkPolicyOverrides
-} from './terminal-hidden-view-parking'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+} from '@/store/terminals/parking/terminal-hidden-view-parking'
+import type { AppState } from '@/store/types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { createWorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
 
 // Budget hidden worktrees by count and absolute TTL: measured pane heap grows with scrollback. Last-active exempts only the cap; unrestorable live tabs must remain mounted, and scrollback depth is unbounded, so force-park may free nothing.
-export const TERMINAL_HIDDEN_WORKTREE_RETENTION_LIMIT = 4
+const TERMINAL_HIDDEN_WORKTREE_RETENTION_LIMIT = 4
 export const TERMINAL_HIDDEN_WORKTREE_RETENTION_TTL_MS = 15 * 60_000
 
 export function createTerminalWorktreeTopologyProjection(
@@ -36,10 +35,15 @@ export function createTerminalWorktreeTopologyProjection(
 
 export function hasPendingRetentionSpawnWork(
   tab: Pick<TerminalTab, 'id' | 'ptyId' | 'pendingActivationSpawn'>,
-  pendingStartupByTabId: Readonly<Record<string, unknown>>
+  pendingStartupByTabId: Readonly<Record<string, unknown>>,
+  state: Pick<AppState, 'ptyIdsByTabId' | 'terminalLayoutsByTabId'>
 ): boolean {
   if (pendingStartupByTabId[tab.id] !== undefined) {
     return true
+  }
+  // With a live PTY a leftover flag is only sort metadata, but a terminal shown as chat keeps its reader position only while mounted.
+  if (state.ptyIdsByTabId[tab.id]?.length && !state.terminalLayoutsByTabId[tab.id]?.chatLeafId) {
+    return false
   }
   // Paired mirrors never spawn locally; their host PTY proves activation-suppression residue is finished.
   return Boolean(tab.pendingActivationSpawn && (!tab.ptyId || !isRemoteRuntimePtyId(tab.ptyId)))
@@ -53,10 +57,10 @@ export function isEvictionExemptTerminalPty(
   return classifyEvictionExemptTerminalPty(ptyId, worktreeId) !== null
 }
 
-export type EvictionExemptTerminalPtyRoute = 'fail-open' | 'foreign-worktree' | 'capability-unknown'
+type EvictionExemptTerminalPtyRoute = 'fail-open' | 'foreign-worktree' | 'capability-unknown'
 
 // Route counts distinguish daemon fail-open from unknown snapshot capability when all-exempt force-park frees nothing.
-export function classifyEvictionExemptTerminalPty(
+function classifyEvictionExemptTerminalPty(
   ptyId: string | null | undefined,
   worktreeId: string
 ): EvictionExemptTerminalPtyRoute | null {
@@ -67,13 +71,13 @@ export function classifyEvictionExemptTerminalPty(
   if (separatorIdx === -1) {
     return 'fail-open'
   }
-  if (!isPtySessionIdOwnedByWorktree(ptyId, worktreeId)) {
+  if (!isPanePtyOfWorktree(ptyId, worktreeId)) {
     return 'foreign-worktree'
   }
   return terminalProviderHasAuthoritativeSnapshot(ptyId) ? null : 'capability-unknown'
 }
 
-export type EvictionExemptRouteCounts = {
+type EvictionExemptRouteCounts = {
   failOpen: number
   foreignWorktree: number
   capabilityUnknown: number

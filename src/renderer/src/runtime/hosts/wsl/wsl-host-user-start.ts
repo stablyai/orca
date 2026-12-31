@@ -3,8 +3,8 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { selectStoppedWslDistro } from './wsl-host-stopped-status'
 import { selectWslHostAwaitingUserConnect } from './wsl-host-awaiting-user-connect'
-import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { relayedWslHostOf } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** "<distro> is stopped", the same words the chat and terminal Start offers use. */
 export function stoppedWslHostMessage(environmentId: string | null | undefined): string {
@@ -24,6 +24,8 @@ export function wslHostStartFailedMessage(environmentId: string): string {
 }
 
 const starting = new Map<string, Promise<boolean>>()
+/** Starts asked for only by pane cards, which then say a failure themselves. */
+const startedOnlyFromCards = new Set<string>()
 
 /**
  * Start is the user acting on the host, so it may boot the distro; then the host reconnects.
@@ -33,9 +35,14 @@ const starting = new Map<string, Promise<boolean>>()
 export function startWslHostAndReloadProjects(
   environmentId: string,
   /** `quiet`: the caller decides whether a failure is told (New bot waits on main first). */
-  { quiet = false }: { quiet?: boolean } = {}
+  { quiet = false, fromPaneCard = false }: { quiet?: boolean; fromPaneCard?: boolean } = {}
 ): Promise<boolean> {
   const pending = starting.get(environmentId)
+  if (!fromPaneCard) {
+    startedOnlyFromCards.delete(environmentId)
+  } else if (!pending) {
+    startedOnlyFromCards.add(environmentId)
+  }
   if (pending) {
     return pending
   }
@@ -45,8 +52,13 @@ export function startWslHostAndReloadProjects(
     try {
       // Why lazy: terminal creation imports this module, and most never start a host.
       const { connectRuntimeHostAndReloadProjects } =
-        await import('@/components/status-bar/host-connections/runtime-environment-explicit-connect')
-      return await connectRuntimeHostAndReloadProjects(environmentId, quiet ? null : failure)
+        await import('@/runtime/hosts/connections/runtime-environment-explicit-connect')
+      const { failedStartCardInView } = await import('./wsl-start-card-in-view')
+      const toldByCard = (): boolean =>
+        startedOnlyFromCards.has(environmentId) && failedStartCardInView(environmentId)
+      return await connectRuntimeHostAndReloadProjects(environmentId, () =>
+        quiet || toldByCard() ? null : failure
+      )
     } catch {
       if (!quiet) {
         toast.error(failure)

@@ -1,14 +1,14 @@
-import { refusesPaneResume } from '../../../agent-hooks/server/pane-agent-identity'
-import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import type { TerminalLaunchResult } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { refusesPaneResume } from '../../../agent-hooks/server/panes/pane-agent-identity'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import type { TerminalLaunchResult } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type {
   AgentStatusIpcPayload,
   RefusedPaneResume
-} from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
-export type ConversationInOtherTerminalHost = {
+type ConversationInOtherTerminalHost = {
   getAgentRowsForProviderSession(
     agent: RefusedPaneResume['agent'],
     providerSession: RefusedPaneResume['providerSession']
@@ -59,7 +59,8 @@ export class ConversationInOtherTerminal {
     const startedAt = this.host.readProcessStartedAt(ptyId, pty?.incarnationId)
     const describesReplacedProcess =
       startedAt !== null && (row.evidenceObservedAt ?? row.receivedAt) < startedAt
-    const resumed = this.host.getLaunchResult(ptyId)?.savedResumeDecision
+    const launch = this.host.getLaunchResult(ptyId)
+    const resumed = launch?.savedResumeDecision
     if (
       describesReplacedProcess &&
       !(
@@ -67,7 +68,12 @@ export class ConversationInOtherTerminal {
         // A pane whose user quit its agent came back as a plain shell, whatever was admitted.
         !refusesPaneResume(this.host.readPaneAgentIdentity(row.paneKey)) &&
         resumed.agent === session.agent &&
-        agentProviderSessionsEqual(session.agent, resumed.providerSession, session.providerSession)
+        agentProviderSessionsEqual(
+          session.agent,
+          // A restore that followed a moved conversation launched another session than it was asked for.
+          launch?.resumeProviderSession ?? resumed.providerSession,
+          session.providerSession
+        )
       )
     ) {
       return false

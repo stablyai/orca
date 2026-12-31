@@ -1,12 +1,9 @@
 import { dirname } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import { forkProcess } from '@orca/process-host/fork-process'
-import {
-  isBunAotExecutable,
-  isBunStandaloneRuntime
-} from '../../shared/runtime/bun-compiled-executable'
-import { nodeModeEnv } from '../../shared/runtime/install-sibling-require'
-import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
+import { isBunAotExecutable, isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
+import { nodeModeEnv } from '#shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import { getSttWorkerPath } from './stt-worker-paths'
 import {
   logSttWorkerStderr,

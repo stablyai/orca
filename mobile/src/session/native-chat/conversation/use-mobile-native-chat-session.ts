@@ -1,15 +1,24 @@
 import type { MobileSessionItemPresentation } from '../../mobile-session-item-target'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { EMPTY_NATIVE_CHAT_TRANSCRIPT } from '../../../../../src/shared/native-chat/transcript/messages/native-chat-transcript-retention'
 import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
+import { EMPTY_NATIVE_CHAT_TRANSCRIPT } from '#shared/native-chat/transcript/messages/native-chat-transcript-retention'
+import {
+  boundNativeChatWindow,
   createNativeChatMerger,
   replaceList
-} from '../../../../../src/shared/native-chat/transcript/streaming/native-chat-merge'
+} from '#shared/native-chat/transcript/streaming/native-chat-merge'
 import type {
   NativeChatMessage,
   NativeChatTurnLifecycle
-} from '../../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatTranscriptPage } from '../../../../../src/shared/native-chat/transcript/streaming/native-chat-transcript-frames'
+} from '#shared/native-chat/native-chat-types'
+import type { NativeChatTranscriptPage } from '#shared/native-chat/transcript/streaming/native-chat-transcript-frames'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { nativeChatSessionPageRead } from '../agent-session/mobile-native-chat-page-read-operations'
 import {
@@ -17,6 +26,7 @@ import {
   type MobileNativeChatStreamFrame
 } from '../transcript/ingestion/mobile-native-chat-stream-frame'
 import { keepMobileNativeChatStreamOpen } from '../transcript/ingestion/mobile-native-chat-stream-keeper'
+import { createOpenCodeHistoryRefresh } from '../transcript/ingestion/mobile-opencode-history-refresh'
 import {
   useMobileOlderPageLoader,
   type OlderPagePhase
@@ -40,10 +50,8 @@ export type MobileNativeChatSession = MobileSessionItemPresentation & {
   /** This phone's /clear is out and its divider has not landed: the old rows are hidden. */
   clearing?: boolean
   hasMore: boolean
-  /** `olderPages === 'loading'`, kept because recorded RPC fixtures read it. */
-  loadingEarlier: boolean
   olderPages?: OlderPagePhase
-  loadEarlier: () => void
+  loadEarlier: (maxPages?: number) => void
   /** Latest provider turn boundary from the transcript feed; absent from older hosts. */
   transcriptLifecycle?: NativeChatTurnLifecycle
   /** When the rows on screen were saved, while they are an earlier launch's copy no read has confirmed. */
@@ -54,17 +62,109 @@ const INITIAL_LIMIT = 40
 const PAGE = 60
 const MAX_MESSAGES = 2000
 
-function nextPageWindow(limit: number, listLength: number) {
-  // Live output grows the list past the last read, so the next page counts from what is held.
-  const held = Math.max(limit, listLength)
-  const nextLimit = Math.min(held + PAGE, MAX_MESSAGES)
-  return nextLimit > held ? { nextLimit, pageLimit: nextLimit - held } : null
+// OpenCode rows carry their own page cursor, even when trimming drops the snapshot cursor.
+function openCodePageCursor(messages: readonly NativeChatMessage[]): number | null {
+  const offset = messages[0]?.transcriptOffset
+  return offset !== undefined && Number.isSafeInteger(offset) && offset >= 0 ? offset : null
 }
 
-type ReadSessionResult =
-  | (Pick<NativeChatTranscriptPage, 'messages'> &
-      Partial<Pick<NativeChatTranscriptPage, 'hasMore' | 'beforeOffset'>>)
-  | { error: string }
+type PageWindow = {
+  firstId: string | undefined
+  beforeOffset: number | null
+  nextLimit: number
+  pageLimit: number
+}
+
+function nextPageWindow(
+  limit: number,
+  live: NativeChatMessage[],
+  cursor: number | null,
+  copy: cache.MobileNativeChatCachedTranscript | undefined
+): PageWindow | 'failed' | null {
+  const initial = copy?.messages ?? live
+  const firstId = initial[0]?.id
+  const beforeOffset = copy ? (copy.beforeOffset ?? null) : cursor
+  // A replacement and stream end can land together before the cache publishes the new window.
+  if (live.length && (live[0]?.id !== firstId || cursor !== beforeOffset)) {
+    return 'failed'
+  }
+  // Only cursorless reads need to grow the previous request. Cursor pages fill the space left now.
+  const held = beforeOffset === null ? Math.max(limit, initial.length) : initial.length
+  const nextLimit = Math.min(held + PAGE, MAX_MESSAGES)
+  return nextLimit > held ? { nextLimit, pageLimit: nextLimit - held, firstId, beforeOffset } : null
+}
+
+type ReadSessionPage = Pick<NativeChatTranscriptPage, 'messages'> &
+  Partial<Pick<NativeChatTranscriptPage, 'hasMore' | 'beforeOffset'>>
+
+function extendPage(
+  current: NativeChatMessage[],
+  payload: unknown,
+  page: PageWindow,
+  unconfirmed: boolean
+): cache.MobileNativeChatCachedTranscript | null {
+  if (
+    payload === null ||
+    typeof payload !== 'object' ||
+    'error' in payload ||
+    !('messages' in payload) ||
+    !Array.isArray(payload.messages)
+  ) {
+    return null
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the forwarded page has rows and the legacy error variant was excluded.
+  const result = payload as ReadSessionPage
+  const { nextLimit, pageLimit, beforeOffset } = page
+  let messages: NativeChatMessage[]
+  let cursor: number | null = null
+  let hasMore = result.messages.length >= nextLimit
+  if (beforeOffset !== null && result.beforeOffset != null) {
+    if (result.beforeOffset === beforeOffset && (result.messages.length || result.hasMore)) {
+      return null
+    }
+    if (unconfirmed) {
+      // A saved byte offset can point inside a rewritten transcript.
+      const incoming = new Set(result.messages.map((message) => message.id))
+      if (current.some((message) => incoming.has(message.id))) {
+        return null
+      }
+    }
+    messages = [...result.messages, ...current]
+    cursor = result.beforeOffset
+    hasMore = result.hasMore ?? result.messages.length >= pageLimit
+  } else if (unconfirmed) {
+    // Keep the saved rows wherever a growing tail overlaps, even if newer output has arrived.
+    const start = result.messages.findIndex((message) => message.id === current[0]?.id)
+    if (
+      start === -1 ||
+      current.some(
+        (message, i) =>
+          i + start < result.messages.length && result.messages[i + start]?.id !== message.id
+      )
+    ) {
+      return null
+    }
+    messages = [...result.messages.slice(0, start), ...current]
+  } else {
+    const after = current.findIndex((message) => message.id === result.messages.at(-1)?.id)
+    messages = after === -1 ? result.messages : [...result.messages, ...current.slice(after + 1)]
+  }
+  // Appends during the read may have filled part of the requested window.
+  const rows = boundNativeChatWindow(messages, MAX_MESSAGES)
+  return {
+    messages: rows,
+    beforeOffset: rows === messages ? cursor : null,
+    hasMore
+  }
+}
+
+function useHeldTranscript(identity: string | null) {
+  // Store completion and page settlement already render this hook. Read the latest snapshot on each.
+  return useSyncExternalStore(subscribeToNothing, () =>
+    identity === null ? undefined : cache.heldMobileNativeChatTranscript(identity)
+  )
+}
+
 // Retain paged history across contiguous replay; ordered read windows replace while live appends merge by id.
 export function useMobileNativeChatSession(args: {
   client: RpcClient | null
@@ -106,18 +206,20 @@ export function useMobileNativeChatSession(args: {
   const [hasMore, setHasMore] = useState(false)
   const { phase: olderPages, load: loadOlderPages, supersede } = useMobileOlderPageLoader()
   const beforeOffsetRef = useRef<number | null>(null)
+  const deletionVersionRef = useRef(0)
   // Cache the id index so live appends cost incoming rows rather than rescanning all history.
   const mergerRef = useRef(createNativeChatMerger())
   const limitRef = useRef(INITIAL_LIMIT)
-  const sessionIdRef = useRef<string | null>(sessionId)
-  sessionIdRef.current = sessionId
-  // Only the first real snapshot establishes the base; subsequent snapshots are reconnect replays.
-  const snapshotSeenRef = useRef(false)
+  const identityRef = useRef(identity)
+  const publishedRef = useRef<cache.MobileNativeChatCachedTranscript | undefined>(undefined)
+  // Frames can settle or unsettle a page before React commits the new status.
+  const readyRef = useRef(false)
   const settledReady = settled?.status === 'ready'
   useEffect(() => {
     if (settledReady) {
       const beforeOffset = beforeOffsetRef.current
-      cache.cacheMobileNativeChatTranscript(identity, { messages, hasMore, beforeOffset })
+      publishedRef.current = { messages, hasMore, beforeOffset }
+      cache.cacheMobileNativeChatTranscript(identity, publishedRef.current)
       noteChatTranscript(
         identity,
         messages,
@@ -137,21 +239,32 @@ export function useMobileNativeChatSession(args: {
   const setList = useCallback((next: readonly NativeChatMessage[]) => {
     replaceList(mergerRef.current, next)
     setMessages(mergerRef.current.list)
+    return mergerRef.current.list
   }, [])
+
+  // A page waiting for this client to reconnect still belongs to the same window.
+  useLayoutEffect(() => {
+    identityRef.current = identity
+    publishedRef.current = undefined
+    return supersede
+  }, [client, identity, readingStore, supersede])
 
   useEffect(() => {
     let cancelled = false
-    // Invalidate pages before early idle/waiting returns can clear their source.
-    supersede()
+    supersede({ keepLoading: connected })
     limitRef.current = INITIAL_LIMIT
-    snapshotSeenRef.current = false
+    let snapshotSeen = false
+    readyRef.current = false
     const cached = readingStore ? undefined : cache.heldMobileNativeChatTranscript(identity)
     if (cached && !cache.mobileNativeChatTranscriptCache.has(identity)) {
       cache.cacheMobileNativeChatTranscript(identity, cached)
     }
     const holdsCachedRows = Boolean(cached?.messages.length)
     setList(cached?.messages ?? EMPTY_NATIVE_CHAT_TRANSCRIPT)
-    setRead(null)
+    // A short list can request a page during layout. Arm it after this window's reset.
+    setRead(
+      client && agent && sessionId && !readingStore ? { client, identity, status: 'loading' } : null
+    )
     setError(undefined)
     setHasMore(cached?.hasMore ?? false)
     beforeOffsetRef.current = cached?.beforeOffset ?? null
@@ -159,6 +272,23 @@ export function useMobileNativeChatSession(args: {
       return
     }
 
+    const history = createOpenCodeHistoryRefresh({
+      client,
+      agent,
+      sessionId,
+      transcriptPath,
+      merger: mergerRef.current,
+      retryPageSize: PAGE,
+      publish: (page) => {
+        if (beforeOffsetRef.current !== page.beforeOffset) {
+          supersede()
+        }
+        const next = setList(boundNativeChatWindow(page.messages, MAX_MESSAGES))
+        beforeOffsetRef.current = next.length === page.messages.length ? page.beforeOffset : null
+        limitRef.current = Math.max(INITIAL_LIMIT, next.length)
+        setHasMore(page.hasMore)
+      }
+    })
     const unsubscribe = keepMobileNativeChatStreamOpen({
       client,
       agent,
@@ -172,7 +302,13 @@ export function useMobileNativeChatSession(args: {
         }
         const frame = raw as MobileNativeChatStreamFrame
         // No file yet says nothing about rows this subscription already holds: unsettle the read, keep the rows.
-        if (resuming && frame.type === 'snapshot' && frame.pending) {
+        if (
+          frame.type === 'snapshot' &&
+          frame.pending &&
+          (resuming || cache.heldMobileNativeChatTranscript(identity)?.messages.length)
+        ) {
+          history?.cancel()
+          readyRef.current = false
           setRead({ client, identity, status: 'awaiting-transcript' })
           return
         }
@@ -181,30 +317,41 @@ export function useMobileNativeChatSession(args: {
           frame,
           // Bound by retained capacity, not the read page, so busy turns cannot drop rows under a scrolled-up reader.
           limit: MAX_MESSAGES,
-          replaceSnapshot: !snapshotSeenRef.current
+          replaceSnapshot: !snapshotSeen,
+          // A replacement can keep live pages only when older reads stop before the retained rows.
+          retainOpenCodePages:
+            !!history &&
+            (snapshotSeen || cached?.savedAt === undefined) &&
+            (frame.type !== 'replacement' || beforeOffsetRef.current !== null)
         })
+        history?.observe(frame, applied)
         if (applied.kind === 'ignored') {
           return
         }
         if (applied.kind === 'error') {
+          readyRef.current = false
           setRead({
             client,
             identity,
             status: 'error',
-            rowsUnconfirmed: holdsCachedRows && !snapshotSeenRef.current
+            rowsUnconfirmed: holdsCachedRows && !snapshotSeen
           })
           setError(applied.error)
           return
         }
+        if (applied.rowsRemoved) {
+          deletionVersionRef.current += 1
+        }
         if (frame.type === 'snapshot' && !applied.pending) {
           // Pending windows establish no transcript base; the next real snapshot must still replace.
-          snapshotSeenRef.current = true
+          snapshotSeen = true
         }
         if (
           applied.windowReplaced ||
-          (frame.type === 'snapshot' && beforeOffsetRef.current === null)
+          applied.hasMore === false ||
+          (frame.type !== 'appended' && beforeOffsetRef.current === null)
         ) {
-          // Replacement/replay invalidates cursorless pages; cursor pages survive only while their captured window/cursor still match.
+          // A growing-tail read can overwrite a newer replacement, even when its first row is unchanged.
           supersede()
         }
         if (applied.windowReplaced) {
@@ -225,17 +372,21 @@ export function useMobileNativeChatSession(args: {
           beforeOffsetRef.current = applied.beforeOffset
         }
         if (applied.cursorInvalidated) {
-          // After trimming invalidates the cursor, growing-tail reads avoid gaps behind the retained window.
           supersede()
           beforeOffsetRef.current = null
+          setHasMore(true)
         }
+        if (history && beforeOffsetRef.current === null && !applied.pending) {
+          beforeOffsetRef.current = openCodePageCursor(applied.messages)
+        }
+        readyRef.current = !applied.pending
         setRead({ client, identity, status: applied.pending ? 'awaiting-transcript' : 'ready' })
       }
     })
 
     return () => {
       cancelled = true
-      supersede()
+      history?.cancel()
       unsubscribe()
     }
   }, [
@@ -250,72 +401,86 @@ export function useMobileNativeChatSession(args: {
     supersede
   ])
 
-  const loadEarlier = useCallback(() => {
-    if (!client || !agent || !sessionId || !hasMore) {
-      return
-    }
-    // Capture the page’s session so late replies cannot land in a newly selected chat.
-    const requestSessionId = sessionId
-    loadOlderPages(async ({ timeoutMs, isCurrent }) => {
-      const page = nextPageWindow(limitRef.current, mergerRef.current.list.length)
-      if (!page) {
-        setHasMore(false)
-        return 'end'
-      }
-      const { nextLimit, pageLimit } = page
-      const beforeOffset = beforeOffsetRef.current
-      const response = await nativeChatSessionPageRead.request(
-        client,
-        {
-          agent,
-          sessionId,
-          limit: beforeOffset === null ? nextLimit : pageLimit,
-          capabilities: { transcriptSourceOrder: 1 },
-          ...(beforeOffset === null ? {} : { beforeOffset }),
-          ...(transcriptPath ? { transcriptPath } : {})
-        },
-        { timeoutMs, budgetSpansConnect: true }
-      )
-      const accepted = nativeChatSessionPageRead.interpret(response)
-      // Accepted legacy-union replies may be absent/null; validate before using the in operator.
-      const payload = accepted.accepted ? accepted.value : null
-      if (payload === null || typeof payload !== 'object') {
-        return 'failed'
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: main cast this payload unread; the reader hands back the same result.
-      const result = payload as ReadSessionResult
-      if ('error' in result) {
-        return 'failed'
-      }
-      // Apply pages only to their captured window/cursor; otherwise retry from the new window.
-      if (
-        !isCurrent() ||
-        sessionIdRef.current !== requestSessionId ||
-        beforeOffsetRef.current !== beforeOffset
-      ) {
-        return 'end'
-      }
-      limitRef.current = nextLimit
-      let more: boolean
-      if (beforeOffset !== null && result.beforeOffset != null) {
-        beforeOffsetRef.current = result.beforeOffset
-        setList([...result.messages, ...mergerRef.current.list])
-        more = nextLimit < MAX_MESSAGES && (result.hasMore ?? result.messages.length >= pageLimit)
-      } else {
-        // Legacy hosts return a growing tail instead of cursor pages; preserve rows streamed during the read.
-        const live = mergerRef.current.list
-        const after = live.findIndex((message) => message.id === result.messages.at(-1)?.id)
-        setList(after === -1 ? result.messages : [...result.messages, ...live.slice(after + 1)])
-        more = result.messages.length >= nextLimit
-      }
-      setHasMore(more)
-      return more ? 'drew' : 'end'
-    })
-  }, [client, agent, sessionId, transcriptPath, hasMore, setList, loadOlderPages])
-
   // Show the cached rows through any unsettled read: a reopen paints at once, and a disconnect or error can't blank the conversation.
-  const held = settledReady ? undefined : cache.heldMobileNativeChatTranscript(identity)
+  const held = useHeldTranscript(settledReady ? null : identity)
   const visibleMessages = settledReady ? messages : (held?.messages ?? EMPTY_NATIVE_CHAT_TRANSCRIPT)
+
+  // Retain the host's hasMore at capacity. A live deletion can make room again.
+  const canPage =
+    visibleMessages.length < MAX_MESSAGES &&
+    (settledReady ? hasMore : settled !== null && held?.hasMore === true)
+  const loadEarlier = useCallback(
+    (maxPages?: number) => {
+      if (!client || !agent || !sessionId || !canPage || identityRef.current !== identity) {
+        return
+      }
+      loadOlderPages(async ({ timeoutMs, isCurrent }) => {
+        const source = cache.heldMobileNativeChatTranscript(identity)
+        if (held && source !== held) {
+          return 'end'
+        }
+        const rows = mergerRef.current.list
+        const page = nextPageWindow(limitRef.current, rows, beforeOffsetRef.current, held)
+        if (page === 'failed') {
+          return page
+        }
+        if (!page) {
+          if (held) {
+            cache.cacheMobileNativeChatTranscript(identity, { ...held, hasMore: false })
+          }
+          setHasMore(false)
+          return 'end'
+        }
+        const { nextLimit, pageLimit, firstId, beforeOffset } = page
+        const deletionVersion = deletionVersionRef.current
+        const response = await nativeChatSessionPageRead.request(
+          client,
+          {
+            agent,
+            sessionId,
+            limit: beforeOffset === null ? nextLimit : pageLimit,
+            capabilities: { transcriptSourceOrder: 1 },
+            ...(beforeOffset === null ? {} : { beforeOffset }),
+            ...(transcriptPath ? { transcriptPath } : {})
+          },
+          { timeoutMs, budgetSpansConnect: true }
+        )
+        const accepted = nativeChatSessionPageRead.interpret(response)
+        // A contiguous replay can confirm the copy, or the stream can end while the page is in flight.
+        const live = mergerRef.current.list
+        const latest = cache.heldMobileNativeChatTranscript(identity)
+        const copy = readyRef.current ? undefined : latest
+        const current = live.length ? live : (copy?.messages ?? live)
+        if (
+          !isCurrent() ||
+          (!readyRef.current && !copy) ||
+          (latest !== source && latest !== publishedRef.current) ||
+          current[0]?.id !== firstId ||
+          (current === live ? beforeOffsetRef.current : (copy?.beforeOffset ?? null)) !==
+            beforeOffset
+        ) {
+          return 'end'
+        }
+        // A deletion can also affect rows beyond the verified window. Re-read within this gesture’s budget.
+        if (deletionVersion !== deletionVersionRef.current) {
+          return 'drew-nothing'
+        }
+        const next = extendPage(current, accepted.accepted ? accepted.value : null, page, !!copy)
+        if (!next) {
+          return 'failed'
+        }
+        limitRef.current = nextLimit
+        beforeOffsetRef.current = next.beforeOffset
+        const merged = setList(next.messages)
+        if (copy) {
+          cache.cacheMobileNativeChatTranscript(identity, { ...copy, ...next, messages: merged })
+        }
+        setHasMore(next.hasMore)
+        return next.hasMore ? 'drew' : 'end'
+      }, maxPages)
+    },
+    [client, agent, sessionId, transcriptPath, identity, held, canPage, setList, loadOlderPages]
+  )
 
   return {
     // Withhold rows until they belong to this identity; passive reset otherwise exposes previous-tab history for one commit.
@@ -328,8 +493,7 @@ export function useMobileNativeChatSession(args: {
       settled?.rowsUnconfirmed === true ||
       held?.savedAt !== undefined,
     error,
-    hasMore,
-    loadingEarlier: olderPages === 'loading',
+    hasMore: canPage,
     olderPages,
     loadEarlier,
     transcriptLifecycle: lifecycle?.identity === identity ? lifecycle.lifecycle : undefined,

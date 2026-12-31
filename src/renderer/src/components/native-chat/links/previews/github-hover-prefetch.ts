@@ -1,4 +1,4 @@
-import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { useAppStore } from '@/store/index'
 import {
   loadGitHubLinkPreview,
@@ -22,8 +22,9 @@ export function prefetchGitHubLinkPeek(
   if (!target) {
     return () => {}
   }
-  const { source, link } = target
+  const { source } = target
   const controller = new AbortController()
+  const link = { ...target.link, prefetch: controller.signal }
   void slots.acquire(0, controller.signal).then(
     async (release) => {
       try {

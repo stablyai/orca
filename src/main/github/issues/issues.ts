@@ -1,8 +1,8 @@
-import type { ClassifiedError } from '../../../shared/errors/classified-error'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
-import type { IssueInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { ClassifiedError } from '#shared/errors/classified-error'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { IssueInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { mapIssueInfo } from '../api/github-read-response'
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
 import {
@@ -46,7 +46,7 @@ export async function getIssue(
   if (repositoryRateLimitGuard(ownerRepo, bucket, ghOptions).blocked) {
     return null
   }
-  await acquire()
+  await acquire(undefined, 'refresh')
   try {
     if (ownerRepo) {
       // ETag revalidation avoids spending primary quota when the issue has not changed.

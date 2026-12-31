@@ -4,6 +4,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobilePendingButton } from '../controls/MobilePendingButton'
 import { sheetPrimaryButtonStylesSheet } from './SheetPrimaryButton'
+import { ControlSwap } from '../motion/ControlSwap'
 
 /** The quiet choice under a SheetPrimaryButton, e.g. "Paste code" under "Scan code", or Cancel. */
 export function SheetSecondaryButton({
@@ -32,7 +33,9 @@ export function SheetSecondaryButton({
       label={label}
       icon={
         Icon ? (
-          <Icon size={17} color={iconColor ?? colors.textSecondary} strokeWidth={2} />
+          <ControlSwap swapKey={Icon.displayName ?? ''} icon>
+            <Icon size={17} color={iconColor ?? colors.textSecondary} strokeWidth={2} />
+          </ControlSwap>
         ) : undefined
       }
       style={[sheetPrimaryButtonStyles.button, styles.button]}

@@ -1,15 +1,15 @@
 import { useContext, useMemo } from 'react'
 import { Text, View } from 'react-native'
 import {
+  diffForToolCallRow,
   diffFromText,
-  diffFromToolCall,
   type NativeChatDiffLine
-} from '../../../../../../src/shared/native-chat/tools/native-chat-diff'
-import type { NativeChatWebSearchResult } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-identity'
+} from '#shared/native-chat/tools/native-chat-diff'
+import type { NativeChatWebSearchResult } from '#shared/native-chat/tools/native-chat-tool-identity'
 import type {
   NativeChatToolCallBlock,
   NativeChatToolResultBlock
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { MobileSyntaxSegments } from '../../../../components/code-presentation/MobileSyntaxSegments'
 import { MarkdownLinkHandlerContext } from '../../../../components/markdown/links/markdown-link-handler'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
@@ -77,6 +77,7 @@ function DiffView({ lines, fontScale }: { lines: NativeChatDiffLine[]; fontScale
 // Defer output diff/highlight work until its row opens.
 export function ToolLineDetail({
   call,
+  hasDiffRow,
   body,
   fullCommand,
   commandLanguage,
@@ -88,6 +89,7 @@ export function ToolLineDetail({
   fullOutput
 }: {
   call: NativeChatToolCallBlock | undefined
+  hasDiffRow: boolean
   body: NativeChatToolResultBlock | undefined
   fullCommand: string | null
   commandLanguage: string | null
@@ -101,11 +103,7 @@ export function ToolLineDetail({
 }): React.JSX.Element {
   const styles = useThemedStyles(toolStylesSheet)
   const t = useMobileTranslation()
-  const diff = call
-    ? diffFromToolCall(call.name, call.input)
-    : body
-      ? diffFromText(body.output)
-      : null
+  const diff = call ? diffForToolCallRow(call, hasDiffRow) : body ? diffFromText(body.output) : null
   const command = useMemo(
     () =>
       !diff && fullCommand && commandLanguage

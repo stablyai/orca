@@ -18,7 +18,7 @@ export type NativeChatDiffTarget = {
 
 export type NativeChatDiffReveal = NativeChatDiffTarget & { requestId: number }
 
-export type NativeChatTurnDiffEdit = {
+type NativeChatTurnDiffEdit = {
   call: NativeChatToolCallBlock
   result: NativeChatToolResultBlock | undefined
   fileIndex: number
@@ -158,7 +158,8 @@ export function nativeChatUnsettledTurnKey(
   return working && !queueSendsNext ? liveTurnKey : undefined
 }
 
-export const NATIVE_CHAT_TURN_DIFF_FILE_LIMIT = 20
+/** Files the phone card shows before "Show N more"; matches desktop's `NATIVE_CHAT_TURN_DIFF_SHOWN_FILES`. */
+export const NATIVE_CHAT_TURN_DIFF_FILE_LIMIT = 5
 
 /** Compare recorded inputs so unrelated streaming turns do not repaint existing outcome cards. */
 export function sameNativeChatTurnDiff(

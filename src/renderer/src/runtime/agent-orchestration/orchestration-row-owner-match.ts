@@ -1,6 +1,6 @@
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
-import type { StructuredTab } from '@/components/native-chat/session/status/structured-agent-session-tabs'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   sameDetectedWorktreeOwnershipBuckets,
   sameRepoSessionOwnership,
@@ -43,7 +43,7 @@ export type RowLedger = {
   rows: RowIdentities
 }
 
-export type RowOwnerChange =
+type RowOwnerChange =
   | { kind: 'same' }
   | { kind: 'active-only'; worktreeIds: string[] }
   | { kind: 'changed' }

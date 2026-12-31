@@ -3,8 +3,8 @@ import {
   BOT_GITHUB_OFF,
   GITHUB_BOT_MENTION,
   type ConnectorGitHubInstallation
-} from '../../../../../shared/connector-bot-github-contract'
-import type { Bot } from '../../../../../shared/bot-types'
+} from '#shared/connector-bot-github-contract'
+import type { Bot } from '#shared/bot-types'
 import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { hostSetupErrorMessage } from '@/lib/host-copy/bot-host-copy'
 

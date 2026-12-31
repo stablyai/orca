@@ -1,25 +1,25 @@
 import {
   textGenerationFailure,
   textGenerationFailureCodeFields
-} from '../../../../shared/text-generation/text-generation-failure-copy'
+} from '#shared/text-generation/text-generation-failure-copy'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { ResolvedSourceControlAiGenerationParams } from '../../../../shared/source-control/ai/source-control-ai-operation-resolution'
-import type { HostedReviewProvider } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { ResolvedSourceControlAiGenerationParams } from '#shared/source-control/ai/source-control-ai-operation-resolution'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   cancelGeneratePullRequestFieldsLocal,
   generatePullRequestFieldsFromContext,
   resolveCommitMessageSettings,
   type GeneratePullRequestFieldsResult
 } from '../../../text-generation/commit-message-text-generation'
-import { getCommitMessageModelDiscoveryHostKey } from '../../../../shared/source-control/ai/generation/commit-message-host-key'
+import { getCommitMessageModelDiscoveryHostKey } from '#shared/source-control/ai/generation/commit-message-host-key'
 import { getPullRequestDraftContext } from '../../../text-generation/pull-request-context/pull-request-context'
 import { prepareLocalCommitMessageAgentEnv } from '../../../text-generation/execution/commit-message-agent-environment'
-import { SSH_HOST_NOT_SERVED_MESSAGE } from '../../../providers/ssh-host-not-served-error'
-import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import { sshHostNotServedMessage } from '../../../providers/ssh-host-not-served-error'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
-import { withLinkedIssueDraftContext } from '../../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
+import { withLinkedIssueDraftContext } from '#shared/source-control/ai/recipes/source-control-ai-action-variables'
 import { resolveSourceControlAiLinkedIssueMeta } from '../../source-control/source-control-ai-linked-issue'
 import { resolveHostedReviewBodyForGeneration } from '../../../source-control/pull-request-template'
 import { loadPullRequestLinkedIssue } from '../../../source-control/pull-request-linked-issue'
@@ -81,7 +81,7 @@ export function registerFilesystemGitPullRequestGenerationHandlers(
         }
       }
       if (args.connectionId) {
-        return { success: false, error: SSH_HOST_NOT_SERVED_MESSAGE }
+        return { success: false, error: sshHostNotServedMessage(args.connectionId) }
       }
 
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)

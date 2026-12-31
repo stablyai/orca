@@ -2,20 +2,17 @@ import type { WorktreeMetaBatchUpdate } from './worktree-meta-update-options'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import { runtimeTargetForWorktreeOwner } from '../listing/worktree-owner-target'
 import { applyWorktreeUpdateBatch } from './worktree-meta-update-application'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   applyDetectedWorktreeUpdateBatch,
   findKnownWorktreeById,
   getFolderWorkspaceMetaUpdates
 } from '../listing/detected-worktree-meta'
 import { persistWorktreeMeta } from './worktree-meta-persist'
-import { withPendingSidebarRowWrites } from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
+import { withPendingSidebarRowWrites } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
 import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -35,12 +32,14 @@ export function createUpdateWorktreesMeta(
 ): WorktreeSlice['updateWorktreesMeta'] {
   const update: WorktreeSlice['updateWorktreesMeta'] = async (updates) => {
     if (updates.length === 0) {
-      return
+      return { succeeded: [] }
     }
 
     const gitWorktreeUpdates: WorktreeMetaBatchUpdate[] = []
     const folderWorkspaceUpdates: {
+      entry: WorktreeMetaBatchUpdate
       folderWorkspaceId: string
+      executionHostId?: ExecutionHostId
       updates: ReturnType<typeof getFolderWorkspaceMetaUpdates>
     }[] = []
     for (const entry of updates) {
@@ -49,7 +48,9 @@ export function createUpdateWorktreesMeta(
         const folderUpdates = getFolderWorkspaceMetaUpdates(entry.updates)
         if (Object.keys(folderUpdates).length > 0) {
           folderWorkspaceUpdates.push({
+            entry,
             folderWorkspaceId: scope.folderWorkspaceId,
+            executionHostId: entry.executionHostId,
             updates: folderUpdates
           })
         }
@@ -79,11 +80,23 @@ export function createUpdateWorktreesMeta(
       })
     }
 
+    const succeeded: WorktreeMetaBatchUpdate[] = []
     await Promise.all([
-      ...folderWorkspaceUpdates.map(({ folderWorkspaceId, updates }) =>
-        get().updateFolderWorkspace(folderWorkspaceId, updates)
+      ...folderWorkspaceUpdates.map(
+        async ({ entry, folderWorkspaceId, executionHostId, updates }) => {
+          try {
+            if (
+              await get().updateFolderWorkspace(folderWorkspaceId, updates, { executionHostId })
+            ) {
+              succeeded.push(entry)
+            }
+          } catch (err) {
+            console.error('Failed to update folder workspace meta:', err)
+          }
+        }
       ),
-      ...gitWorktreeUpdates.map(async ({ worktreeId, updates, executionHostId }) => {
+      ...gitWorktreeUpdates.map(async (entry) => {
+        const { worktreeId, updates, executionHostId } = entry
         try {
           const state = get()
           const ownerHostIds = executionHostId
@@ -109,6 +122,7 @@ export function createUpdateWorktreesMeta(
                   )
                 })
               ))
+          succeeded.push(entry)
         } catch (err) {
           if (isRuntimeSelectorNotFoundError(err)) {
             void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
@@ -119,6 +133,7 @@ export function createUpdateWorktreesMeta(
         }
       })
     ])
+    return { succeeded }
   }
   return (updates) =>
     withPendingSidebarRowWrites(

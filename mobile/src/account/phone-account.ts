@@ -1,8 +1,9 @@
+import type { ComputerKeys } from './computers/computer-keys'
 import { useSyncExternalStore } from 'react'
 import type {
   AccountDeletionPreviewResult,
   AccountDeletionStartResult
-} from '../../../src/shared/orca-profiles/account-deletion'
+} from '#shared/orca-profiles/account-deletion'
 import { noAccountDeletion } from './phone-account-deletion'
 import type { PhoneSession } from './phone-account-store'
 import { createServicePhoneAccount } from './service-phone-account'
@@ -30,6 +31,8 @@ export type PhoneAccountOn = {
   /** The methods the service has on, so a broken one hides without an app release. */
   methods: readonly SignInMethod[]
   account: { email: string } | null
+  /** The service ended the sign-in since the app started, and nobody here asked for it. */
+  signedOutByService: boolean
   /** Why the last sign-in failed, for one that ended after the system closed the app; the next `signIn` clears it. */
   lastProblem: SignInProblem | null
 }
@@ -57,15 +60,29 @@ export type PhoneAccount = {
   signIn: (request: SignInRequest) => Promise<SignInResult>
   signOut: () => Promise<void>
   previewDeletion: () => Promise<AccountDeletionPreviewResult>
-  /** Signs this phone out once deletion has started. */
-  startDeletion: (email: string) => Promise<AccountDeletionStartResult>
+  /** Signs this phone out once deletion has started, right after `onStarted`. */
+  startDeletion: (email: string, onStarted?: () => void) => Promise<AccountDeletionStartResult>
   /** The one way to a token. Pass the token that was just refused to get a newer one. */
   freshToken: (refusedToken?: string) => Promise<PhoneToken>
+  /** The sign-in as it is stored, without asking the service. Its pass outlives its token by an hour. */
+  heldSession: () => Pick<
+    PhoneSession,
+    'accessToken' | 'phoneKey' | 'phonePass' | 'computerKeys'
+  > | null
+  /** Which computers are the account's, asked now. Null when that can't be told. */
+  computerKeys: () => Promise<ComputerKeys | null>
   /**
    * Finishes a sign-in whose page came back through a link; any other link is ignored. Gives the problem
    * to show, once, when no open sheet is waiting to show it.
    */
   takeReturn: (url: string) => Promise<SignInProblem | null>
+  /**
+   * Names this phone's sign-in by its public key, which no later one ever has again. Null when signed
+   * out; undefined while that can't be told, as before `load` or after the phone lost what it stored.
+   */
+  signInKey: () => string | null | undefined
+  /** False while the stored sign-in can't be read. */
+  load: () => Promise<boolean>
   /** Runs while the app does; returns its stop. */
   start: () => () => void
 }
@@ -77,7 +94,11 @@ const OFF: PhoneAccount = {
   signOut: async () => {},
   ...noAccountDeletion,
   freshToken: async () => ({ status: 'unavailable' }),
+  heldSession: () => null,
+  computerKeys: async () => null,
   takeReturn: async () => null,
+  signInKey: () => undefined,
+  load: async () => false,
   start: () => () => {}
 }
 

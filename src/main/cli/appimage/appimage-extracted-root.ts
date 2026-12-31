@@ -9,14 +9,14 @@ import {
   appImageCacheDigest,
   appImageNamespaceKey,
   resolveAppImageCacheKey
-} from '../../../shared/desktop-distribution/appimage/appimage-cache-identity'
+} from '#shared/desktop-distribution/appimage/appimage-cache-identity'
 import {
   APPIMAGE_EXTRACTION_TIMEOUT_MS,
   getAppImageActiveExtractionPath,
   pruneAppImageExtractedRoots,
   trackAppImageExtraction
 } from './appimage-extraction-pruning'
-import type { AppImageDescriptor } from '../../updater/linux-package/appimage-descriptor'
+import type { AppImageDescriptor } from './appimage-descriptor'
 import {
   isAppImageStableLauncherReady,
   publishAppImageLauncherEndpoint,

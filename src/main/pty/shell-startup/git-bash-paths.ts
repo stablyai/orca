@@ -1,5 +1,5 @@
 import { win32 as pathWin32 } from 'node:path'
-import { isWindowsGitBashShell } from '../../../shared/shell/launch/windows-terminal-shell'
+import { isWindowsGitBashShell } from '#shared/shell/launch/windows-terminal-shell'
 
 function readEnv(env: NodeJS.ProcessEnv, names: string[]): string | undefined {
   for (const name of names) {

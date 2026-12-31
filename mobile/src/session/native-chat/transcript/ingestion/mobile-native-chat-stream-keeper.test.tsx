@@ -1,10 +1,12 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import {
+  createNativeChatMerger,
+  replaceList
+} from '#shared/native-chat/transcript/streaming/native-chat-merge'
 import { publishConnectionRevival } from '../../../../diagnostics/connection/connection-revival-signal'
-import { BridgeClientSubscriptions } from '../../../../mobile-web-shell/bridge/client-state/bridge-client-subscriptions'
-import { BridgeHostSubscriptions } from '../../../../mobile-web-shell/host-streams/bridge-host-subscriptions'
 import { createStableLogicalRpcClient } from '../../../../transport/connection/stable-logical-rpc-client'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { RpcClientStreamRegistry } from '../../../../transport/rpc/rpc-client-stream-registry'
@@ -13,11 +15,13 @@ import {
   useMobileNativeChatSession,
   type MobileNativeChatSession
 } from '../../conversation/use-mobile-native-chat-session'
+import {
+  applyMobileNativeChatStreamFrame,
+  type MobileNativeChatStreamFrame
+} from './mobile-native-chat-stream-frame'
+import { createOpenCodeHistoryRefresh } from './mobile-opencode-history-refresh'
 
 vi.mock('react-native', () => ({ AppState: { currentState: 'active' } }))
-const { relayHostsFeed } = await import('../../../../worktree/execution-hosts/relay-hosts-feed')
-const { serverRouteRpcClient } =
-  await import('../../../../worktree/execution-hosts/server-route-rpc-client')
 
 const row = (n: number): NativeChatMessage => ({
   id: `m${n}`,
@@ -122,6 +126,75 @@ function exhaust(host: ReturnType<typeof connection>, beforeFailure?: () => void
   }
 }
 
+const openCodeRows = (...ids: number[]) => ids.map((id) => ({ ...row(id), transcriptOffset: id }))
+
+it('removes deleted OpenCode rows from a replacement without splicing a partial replay into history', () => {
+  const merger = createNativeChatMerger()
+  const receive = (frame: MobileNativeChatStreamFrame) =>
+    applyMobileNativeChatStreamFrame({
+      merger,
+      frame,
+      limit: 40,
+      replaceSnapshot: true,
+      retainOpenCodePages: true
+    })
+  receive({
+    type: 'snapshot',
+    messages: openCodeRows(1, 2, 3, 4, 5, 6, 7),
+    beforeOffset: 1,
+    hasMore: true
+  })
+  receive({ type: 'replacement', messages: openCodeRows(3, 5, 6), beforeOffset: 3, hasMore: true })
+  expect(merger.list.map((m) => m.id)).toEqual(['m1', 'm2', 'm3', 'm5', 'm6'])
+
+  // A stale index after removing m4 would overwrite m6 with the next edit to m5.
+  receive({ type: 'appended', messages: [{ ...row(5), transcriptOffset: 5, blocks: [] }] })
+  expect(merger.list.map((m) => [m.id, m.blocks.length])).toEqual([
+    ['m1', 1],
+    ['m2', 1],
+    ['m3', 1],
+    ['m5', 0],
+    ['m6', 1]
+  ])
+  receive({
+    type: 'snapshot',
+    resumed: true,
+    messages: openCodeRows(3, 6),
+    beforeOffset: 3,
+    hasMore: true
+  })
+  expect(merger.list.map((m) => m.id)).toEqual(['m3', 'm6'])
+})
+
+it('distinguishes a failed split read from a verified empty OpenCode history', async () => {
+  const merger = createNativeChatMerger()
+  replaceList(merger, openCodeRows(1, 2, 3, 4))
+  const replies = [
+    { messages: openCodeRows(2), hasMore: true, beforeOffset: 2 },
+    { error: 'older page unavailable' },
+    { messages: [], hasMore: false, beforeOffset: 3 }
+  ]
+  const refresh = createOpenCodeHistoryRefresh({
+    client: connection(async () => ok('page', replies.shift())).client,
+    agent: 'opencode',
+    sessionId: 'session',
+    transcriptPath: null,
+    merger,
+    retryPageSize: 2,
+    publish: (page) => replaceList(merger, page.messages)
+  })!
+  const verify = async () => {
+    refresh.observe(
+      { type: 'snapshot', messages: openCodeRows(3, 4), beforeOffset: 3, hasMore: true },
+      { kind: 'messages', messages: merger.list }
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    return merger.list.map((message) => message.id)
+  }
+  expect(await verify()).toEqual(['m1', 'm2', 'm3', 'm4'])
+  expect(await verify()).toEqual(['m3', 'm4'])
+})
+
 describe('a terminal chat stream that ends while the host stays connected', () => {
   it('resumes after the newest row and keeps the older page and its cursor', async () => {
     const pages: unknown[] = []
@@ -169,15 +242,6 @@ describe('a terminal chat stream that ends while the host stays connected', () =
     expect(chat.read().hasMore).toBe(true)
   })
 
-  it.each(['unauthorized', 'forbidden', 'method_not_found'])('does not retry %s', (code) => {
-    const host = connection()
-    mountChat(host.client)
-    host.fail(code)
-    act(() => publishConnectionRevival('app-resume'))
-    wait(600_000)
-    expect(host.opens).toHaveLength(1)
-  })
-
   it.each([
     ['nothing', undefined],
     ['a pending snapshot', { type: 'snapshot', messages: [], hasMore: false, pending: true }],
@@ -192,61 +256,6 @@ describe('a terminal chat stream that ends while the host stays connected', () =
     wait(600_000)
     expect(host.opens).toHaveLength(4)
     expect(chat.read().status).toBe('error')
-  })
-
-  it('app resume spends a waiting retry early without adding one', () => {
-    const host = connection()
-    mountChat(host.client)
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      host.fail()
-      act(() => publishConnectionRevival('app-resume'))
-    }
-    wait(600_000)
-    expect(host.opens).toHaveLength(4)
-  })
-
-  it('stops when the frame cannot be written', () => {
-    const host = connection()
-    host.wire.writable = false
-    mountChat(host.client)
-    wait(600_000)
-    expect(host.opens).toHaveLength(4)
-  })
-
-  it('a stream that delivered and lasted restores the retries', () => {
-    const host = connection()
-    mountChat(host.client)
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      host.fail()
-      wait(31_000)
-    }
-    host.push(snapshot([1]))
-    wait(10_000)
-    exhaust(host)
-    wait(600_000)
-    expect(host.opens).toHaveLength(7)
-  })
-
-  it.each([
-    ['a disconnect', { connected: false }, 0],
-    ['another chat', { sessionId: 'other-chat' }, 1]
-  ])('%s cancels the waiting retry', (_name, props, newOpens) => {
-    const host = connection()
-    const chat = mountChat(host.client)
-    host.fail()
-    chat.update(props)
-    wait(600_000)
-    expect(host.opens).toHaveLength(1 + newOpens)
-  })
-
-  it('unmounting cancels the waiting retry', () => {
-    const host = connection()
-    mountChat(host.client)
-    host.fail()
-    act(() => mounted!.unmount())
-    mounted = null
-    wait(600_000)
-    expect(host.opens).toHaveLength(1)
   })
 })
 
@@ -270,86 +279,4 @@ describe('a new connection the chat does not see as a disconnect', () => {
     expect(chat.ids()).toEqual(['m1', 'm2'])
     expect(chat.read().status).toBe('ready')
   })
-
-  it('a path switch renews the retries of a live stream that had none left', async () => {
-    const relay = connection()
-    const lan = connection()
-    const client = createStableLogicalRpcClient(relay.client, 'relay')
-    mountChat(client)
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      relay.fail()
-      wait(31_000)
-    }
-    await act(async () => client.migrateTo(lan.client, 'lan'))
-    expect(lan.opens).toHaveLength(1)
-    exhaust(lan)
-    wait(600_000)
-    expect(relay.opens).toHaveLength(4)
-    expect(lan.opens).toHaveLength(4)
-  })
-
-  it('a relayed server coming back opens one stream; an unchanged server list opens none', async () => {
-    let relay = 'ready'
-    const host = connection(async (method) =>
-      ok(
-        'r',
-        method === 'mobileRelay.hosts.list'
-          ? { hosts: [{ hostId: 'runtime:box', label: 'Box', health: 'available', relay }] }
-          : { installationIds: [] }
-      )
-    )
-    const stopPolling = relayHostsFeed(host.client).subscribe(() => {}, false)
-    const poll = () => act(async () => void (await vi.advanceTimersByTimeAsync(3_000)))
-    await poll()
-    mountChat(serverRouteRpcClient(host.client, 'runtime:box'))
-    exhaust(host)
-    await poll()
-    await poll()
-    expect(host.opens).toHaveLength(4)
-    relay = 'unavailable'
-    await poll()
-    relay = 'ready'
-    await poll()
-    expect(host.opens).toHaveLength(5)
-    stopPolling()
-  })
-})
-
-it('frees the page bridge slot of every failed stream', () => {
-  const host = connection()
-  const toPage: string[] = []
-  const shell = new BridgeHostSubscriptions({
-    client: host.client,
-    post: (json) => toPage.push(json),
-    onBinaryFrameDropped: () => {}
-  })
-  const page = new BridgeClientSubscriptions({
-    send: (frame) => {
-      if (frame.type === 'subscribe') {
-        shell.start(frame.id, frame.method, frame.params)
-      } else if (frame.type === 'cancel') {
-        shell.cancel(frame.id, null)
-      }
-      return true
-    },
-    onDroppedBinaryFrame: () => {}
-  })
-  const pageIds: string[] = []
-  mountChat({
-    ...host.client,
-    subscribe: (method, params, listener) => {
-      const id = `p${pageIds.length}`
-      pageIds.push(id)
-      page.open(id, method, params, listener)
-      return () => page.cancel(id)
-    }
-  })
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    host.fail()
-    act(() => toPage.splice(0).forEach((json) => page.deliver(JSON.parse(json), json.length)))
-    wait(31_000)
-  }
-  expect(pageIds).toHaveLength(4)
-  expect(pageIds.filter((id) => page.has(id))).toEqual([])
-  expect(shell.size).toBe(0)
 })

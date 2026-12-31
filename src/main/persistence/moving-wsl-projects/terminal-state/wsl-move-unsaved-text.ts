@@ -2,15 +2,15 @@
 import {
   omitStoredFields,
   pickStoredFields
-} from '../../../../shared/workspace-layout/persistence/stored-record-fields'
-import { EDITOR_DRAFT_FIELDS } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { holdsUnsavedText as fileHoldsUnsavedText } from '../../../../shared/workspace-session/repeated-editor-files'
-import { editorFileKey } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import type { WslMoveUnsavedFile } from '../../../../shared/wsl-move/wsl-move-typing-lock'
+} from '#shared/workspace-layout/persistence/stored-record-fields'
+import { EDITOR_DRAFT_FIELDS } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { holdsUnsavedText as fileHoldsUnsavedText } from '#shared/workspace-session/repeated-editor-files'
+import { editorFileKey } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type { WslMoveUnsavedFile } from '#shared/wsl-move/wsl-move-typing-lock'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
-} from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 
 type OpenFiles = NonNullable<WorkspaceSessionState['openFilesByWorktree']>
 
@@ -59,4 +59,31 @@ export function holdsUnsavedText(
   return (session.openFilesByWorktree?.[worktreeId] ?? []).some(
     (file) => file.dirtyDraftContent !== undefined && editorFileKey(file) === fileKey
   )
+}
+
+/**
+ * The texts, from any window, a reload would not bring back. The session has one place per file, so
+ * two texts of one file never both survive. Without `session`, only what the windows say.
+ */
+export function unsavedFilesReloadLoses(
+  files: readonly WslMoveUnsavedFile[],
+  session?: Pick<WorkspaceSessionState, 'openFilesByWorktree'>
+): WslMoveUnsavedFile[] {
+  const freeDrafts = new Map<string, Set<string>>()
+  const claimed = new Set<string>()
+  return files.filter(({ worktreeId, fileKey, inSession }) => {
+    let drafts = freeDrafts.get(worktreeId)
+    if (session && !drafts) {
+      drafts = new Set(
+        (session.openFilesByWorktree?.[worktreeId] ?? [])
+          .filter((row) => row.dirtyDraftContent !== undefined)
+          .map(editorFileKey)
+      )
+      freeDrafts.set(worktreeId, drafts)
+    }
+    const claim = JSON.stringify([worktreeId, fileKey])
+    const free = !claimed.has(claim) && (!drafts || drafts.has(fileKey))
+    claimed.add(claim)
+    return !inSession || !free
+  })
 }

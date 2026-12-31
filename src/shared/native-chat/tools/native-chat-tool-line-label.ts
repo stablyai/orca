@@ -19,7 +19,7 @@ import type { NativeChatToolCallBlock, NativeChatToolResultBlock } from '../nati
 import { isPlainRecord } from '../../validation/plain-record'
 
 /** Shared desktop/mobile tool verbs; desktop translates the English record. */
-export const NATIVE_CHAT_TOOL_ROW_VERB_COPY = {
+const NATIVE_CHAT_TOOL_ROW_VERB_COPY = {
   running: 'Running',
   ran: 'Ran',
   reading: 'Reading',
@@ -194,8 +194,8 @@ const ANTIGRAVITY_TASK_ROWS = new Map<string, NativeChatTaskRow>([
   ...ANTIGRAVITY_SUBAGENT_ROWS
 ])
 
-// Claude's WebFetch and Antigravity's read_url_content fetch one URL rather than search.
-const WEB_FETCH_ROW_WORDS = new Set(['webfetch', 'read_url_content'])
+// Claude's WebFetch, Grok/Copilot's web_fetch, and Antigravity's read_url_content fetch one URL.
+const WEB_FETCH_ROW_WORDS = new Set(['webfetch', 'web_fetch', 'read_url_content'])
 
 /** What a tool row says: the verb for its category and state, and the target it names. */
 export function nativeChatToolLineLabel(

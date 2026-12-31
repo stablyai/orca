@@ -49,7 +49,7 @@ export const acpPromptTurnId = (clientMessageId: string): string =>
 export class AcpPromptTurns {
   current?: AcpPromptTurn
   /** A late RPC can supply a failure reason after the turn ends. */
-  private last?: Pick<AcpPromptTurn, 'clientMessageId' | 'turn'>
+  last?: Pick<AcpPromptTurn, 'clientMessageId' | 'turn'>
 
   constructor(
     private readonly sessionId: string,

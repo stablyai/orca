@@ -3,11 +3,11 @@ import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilitie
 import { useAppStore } from '@/store'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { PortalContainerContext } from '../../ui/portal-container-context'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type { BotProposal } from '../../../../../shared/bots/bot-proposal'
-import type { BotShareReview } from '../../../../../shared/bots/bot-share-received'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type { BotProposal } from '#shared/bots/create/bot-proposal'
+import type { BotShareReview } from '#shared/bots/sharing/bot-share-received'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { NewBotDialog } from './NewBotDialog'
 
 // Review shots at a 340 and a 480 px dialog. The dialog is fixed, so it portals into a transformed box

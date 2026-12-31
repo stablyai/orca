@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { ConnectorPageBrowserMenuEntry } from './ConnectorPageBrowserPicker'
 import { botConnectorTitleSeparator, type BotConnectorTitle } from './bot-connector-titles'
 
 /** A connector's one next step when it needs the owner, shown in place of its status. */
@@ -35,7 +36,7 @@ export type BotConnectorFix = {
 }
 
 /** `warning`: works, but something the owner fixes outside Orca keeps part of it from working. */
-export type BotConnectorStatusTone = IntegrationCardStatusTone | 'warning'
+type BotConnectorStatusTone = IntegrationCardStatusTone | 'warning'
 
 /** A row's status; `listOnly` when its open page says it in full in its body instead. */
 export type BotConnectorStatus = { label: string; tone: BotConnectorStatusTone; listOnly?: boolean }
@@ -78,7 +79,10 @@ export type BotConnectorActions = {
   /** Which of the owner's accounts the bot uses, e.g. Google's; opens the row's menu popover. */
   accounts?: { label: string; onClick: () => void } | null
   /** More access on the connected account: GitHub repositories or organizations, or another workspace. */
-  add?: { label: string; onClick: () => void } | null
+  add?:
+    | { label: string; onClick: () => void }
+    | Omit<React.ComponentProps<typeof ConnectorPageBrowserMenuEntry>, 'icon'>
+    | null
   /** Another account of the owner's on the service, e.g. a second GitHub login. */
   addAccount?: { label: string; onClick: () => void } | null
   link?: { label: string; onClick: () => void } | null
@@ -90,7 +94,7 @@ export type BotConnectorActions = {
 }
 
 /** A popover a menu item opens, anchored to the ⋯ button; `content` is its PopoverContent. */
-export type BotConnectorMenuPopover = {
+type BotConnectorMenuPopover = {
   open: boolean
   onOpenChange: (open: boolean) => void
   content: React.ReactNode
@@ -187,7 +191,9 @@ export function BotConnectorMenu({
             {accounts.label}
           </DropdownMenuItem>
         ) : null}
-        {add ? (
+        {add && 'onChoose' in add ? (
+          <ConnectorPageBrowserMenuEntry {...add} icon={<Plus />} />
+        ) : add ? (
           <DropdownMenuItem onSelect={add.onClick}>
             <Plus />
             {add.label}

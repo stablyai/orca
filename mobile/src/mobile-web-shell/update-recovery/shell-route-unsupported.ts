@@ -68,7 +68,7 @@ export function reduceRouteUnsupported(
       flow: session.flow + 1
     })
   }
-  const verdict = gateVerdict(gates)
+  const verdict = gateVerdict(gates, session.state.compat)
   if (verdict.kind === 'open') {
     // Only wall when the latest manifest read for this session still matches this build.
     if (session.confirmedHostBuildId === buildId) {

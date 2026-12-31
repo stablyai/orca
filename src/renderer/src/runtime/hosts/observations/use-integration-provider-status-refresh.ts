@@ -6,7 +6,7 @@ import {
   getEnvironmentRuntimeIdentityKey,
   useEnvironmentRuntimeContextKey
 } from '@/runtime/hosts/observations/provider-runtime-context'
-import type { SettingsHostScope } from '@/components/settings/host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'

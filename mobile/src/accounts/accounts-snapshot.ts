@@ -147,9 +147,10 @@ const ManagedDataAccountsStateSchema = z
 
 export const AccountsSnapshotSchema = z
   .object({
-    // Older hosts omit managed OpenCode and Devin profiles.
+    // Older hosts omit managed OpenCode, Devin, and Muse profiles.
     opencode: ManagedDataAccountsStateSchema.optional(),
     devin: ManagedDataAccountsStateSchema.optional(),
+    muse: ManagedDataAccountsStateSchema.optional(),
     claude: z
       .object({
         accounts: z.array(ClaudeAccountSummarySchema),
@@ -217,9 +218,6 @@ export const AccountsSnapshotSchema = z
 export type RateLimitWindow = z.infer<typeof RateLimitWindowSchema>
 export type ProviderRateLimits = z.infer<typeof ProviderRateLimitsSchema>
 export type InactiveAccountUsage = z.infer<typeof InactiveAccountUsageSchema>
-export type AntigravityAccountUsage = z.infer<typeof AntigravityAccountUsageSchema>
-export type RateLimitRuntimeTarget = z.infer<typeof RateLimitRuntimeTargetSchema>
-export type ManagedDataAccountsState = z.infer<typeof ManagedDataAccountsStateSchema>
 export type AccountsSnapshot = z.infer<typeof AccountsSnapshotSchema>
 
 export class AccountsSnapshotError extends Error {

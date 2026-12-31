@@ -3,10 +3,10 @@
 import type {
   RemoteLayoutSnapshot,
   RemoteLayoutSnapshotWorkspace
-} from '../../shared/remote-runtime/session-graph/remote-layout-snapshot'
-import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeMobileSessionTabsResult } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+} from '#shared/remote-runtime/session-graph/remote-layout-snapshot'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type RemoteLayoutSnapshotStore = {
   getRemoteLayoutSnapshot?(environmentId: string): RemoteLayoutSnapshot | undefined
@@ -48,6 +48,7 @@ function isSessionTabsFrame(value: unknown): value is SessionTabsFrame {
 function displayed({
   navigationIntent: _command,
   retiredTerminalSurfaces: _proofs,
+  closedTerminalSurfaces: _closed,
   ...workspace
 }: RuntimeMobileSessionTabsResult): RemoteLayoutSnapshotWorkspace {
   return workspace

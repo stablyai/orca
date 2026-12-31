@@ -7,14 +7,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
 import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
-import { slackOrcaWorkspace } from '../../../../../shared/bots/slack-orca-setup'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import { slackOrcaWorkspace } from '#shared/bots/slack-orca-setup'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { slackTeamState } from '@/lib/bot-slack-state'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
 import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
-import { BotSlackPostAs } from './BotSlackPostAs'
 import { SlackTryItPreview } from './SlackTryItPreview'
 import {
   ConnectorSetupHeader,
@@ -22,9 +21,11 @@ import {
   connectorSetupFor
 } from '../connectors/connector-connect-parts'
 import { SlackOpenAppButton } from './SlackOpenAppButton'
+import { BotSlackPostAs } from './BotSlackPostAs'
+import { SlackOwnerRow } from './SlackOwnerRow'
 import { SlackConfigTokenForm } from './SlackConfigTokenForm'
 import { SlackTeamName } from './SlackWorkspacesSettings'
-import { BotHostSignInButton } from '../BotHostSignInButton'
+import { BotHostSignInButton } from '../hosts/BotHostSignInButton'
 import { useBotSlackSetup } from './use-bot-slack-setup'
 import { useSlackHandOffOffer } from './use-slack-hand-off-offer'
 import { useBotHostOutage } from '../connectors/use-bot-host-outage'
@@ -40,7 +41,7 @@ import { SlackSetupPrepare } from './SlackSetupPrepare'
 import { SlackSetupProgress } from './SlackSetupProgress'
 import { SlackUncertainStep } from './SlackUncertainStep'
 import { SlackWaitingStep } from './SlackWaitingStep'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import {
   SlackSetupDialogSurface,
   useSlackSetupTitle,
@@ -360,7 +361,17 @@ function BotSlackSetupFlow({
               }
             />
             {installedState?.state === 'installed' ? (
-              <BotSlackPostAs bot={bot} slack={installedState} setupState={step.setupState} />
+              <div className="divide-y divide-border rounded-lg border border-border bg-background empty:hidden">
+                {installedState.needsOwner ? (
+                  <SlackOwnerRow bot={bot} slack={installedState} onLink={onClose} />
+                ) : null}
+                <BotSlackPostAs
+                  bot={bot}
+                  slack={installedState}
+                  setupState={step.setupState}
+                  className="p-3"
+                />
+              </div>
             ) : null}
             <DialogFooter>
               <SlackOpenAppButton bot={bot} slack={installedState} />

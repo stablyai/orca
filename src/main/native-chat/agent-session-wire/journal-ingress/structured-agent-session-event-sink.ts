@@ -10,7 +10,6 @@ import type { AgentJournalTurnScope } from '../../../../shared/agent-session/jou
 import type { AgentSessionPromptSuggestion } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import * as dispatch from './structured-agent-session-dispatch'
-export type { StructuredAgentSessionPublishOptions } from './structured-agent-session-dispatch'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
 import type { JournalTimelineItemResolution } from '../../agent-session-journal/writing/journal-timeline-resolution'
@@ -90,6 +89,8 @@ export type StructuredAgentSessionEventSink = StructuredAgentSessionTransitionSi
     /** Reads the existing stream owner; no text is copied into the sink. */
     bindLiveText?(source: StructuredAgentSessionLiveTextSource): () => void
     publishLiveText?(): StructuredAgentSessionSinkAdmission
+    /** Whether a viewer shows this chat now. */
+    shown?(): boolean
     observeExit?: exits.StructuredAgentSessionExitObservation['record']
     /** Adapters report only their acquisition's own spontaneous root exit, never a requested close. */
     observeRootExit?: exits.StructuredAgentSessionRootExitReceipt['observe']
@@ -288,6 +289,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
     sink: {
       bindLiveText: queue.bindLiveText,
       publishLiveText: queue.publishLiveText,
+      shown: queue.shown,
       observeExit: exit.record,
       observeRootExit: rootExit.observe,
       onRootExit: rootExit.listen,

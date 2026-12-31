@@ -1,6 +1,6 @@
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { workspaceRootGroupId } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import { workspaceRootGroupId } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   replaceRecordEntries,
   replaceTabBuckets
@@ -121,6 +121,15 @@ export function ensureWorktreeGroup(
   // The root group id main and the Loader mint for a workspace with no group.
   const groupId = workspaceRootGroupId(worktreeId)
   return { group: { id: groupId, worktreeId, activeTabId: null, tabOrder: [] }, created: true }
+}
+
+/** The empty root group this window made for an empty workspace; no host ever lists it. */
+export function isLoneEmptyRootGroup(groups: readonly TabGroup[], worktreeId: string): boolean {
+  return (
+    groups.length === 1 &&
+    groups[0]!.tabOrder.length === 0 &&
+    groups[0]!.id === workspaceRootGroupId(worktreeId)
+  )
 }
 
 export function updateGroup(groups: TabGroup[], updated: TabGroup): TabGroup[] {

@@ -1,9 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
 import { StringDecoder } from 'node:string_decoder'
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { buildForwardProcessSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
+import { createSystemSshEnv } from '../system-ssh-env'
 import { signalSystemSsh } from '../system-ssh-termination'
 import { waitForSystemSshForwardStop } from './system-ssh-forward-process'
 import { reserveBrowserTunnelOrcaListenerPort } from '../../../browser/network/tunnels/browser-network-tunnel-destination-policy'
@@ -39,7 +40,8 @@ export async function startSystemSshDynamicForwardProcess(
   args.splice(destinationIndex === -1 ? 0 : destinationIndex, 0, ...dynamicArgs)
   const process = spawn(sshPath, args, {
     stdio: ['ignore', 'ignore', 'pipe'],
-    windowsHide: true
+    windowsHide: true,
+    env: createSystemSshEnv()
   })
   // The -D listener is an unauthenticated SOCKS proxy into the SSH target's network.
   const releaseTunnelReservation = reserveBrowserTunnelOrcaListenerPort(localPort)

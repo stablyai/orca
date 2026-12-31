@@ -1,14 +1,14 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { PairedServerListItem } from '../../../../../shared/rpc-contract/paired-server-asks-params'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PairedServerListItem } from '#shared/rpc-contract/paired-server-asks-params'
+import { errorMessage } from '#shared/errors/error-message'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import {
   requestPairedServerHost,
   showPairedServerAccess,
   usePairedServerHosts
-} from '@/components/bots/use-paired-server-client-mentions'
+} from '@/components/bots/hosts/use-paired-server-client-mentions'
 import { setPairedServerAgentAccess } from './use-paired-server-agent-access'
 import { PairedServerAgentAccessSection } from './PairedServerAgentAccessSwitch'
 import {
