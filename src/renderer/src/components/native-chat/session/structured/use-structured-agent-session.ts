@@ -46,7 +46,13 @@ import { queuedMessagesBlockRewind } from '#shared/agent-session/lifecycle/rewin
 import { useStructuredAgentSessionRewind } from '../../messages/actions/use-structured-agent-session-rewind'
 import { useStructuredAgentSessionTranscript } from './use-structured-agent-session-transcript'
 
-export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) {
+export function useStructuredAgentSession(
+  args: StructuredAgentSessionViewArgs &
+    Pick<
+      Parameters<typeof useStructuredAgentSessionOptions>[0],
+      'onProviderObserved' | 'providerSwitchFence'
+    >
+) {
   const {
     agent,
     hostStopping = false,

@@ -171,8 +171,9 @@ describe('resolveStructuredSessionActiveAgent', () => {
 })
 
 describe('superseded status gating', () => {
+  let mem: ReturnType<typeof draftStore.createMemoryNativeChatComposerDraftStorage>
   beforeEach(async () => {
-    const mem = draftStore.createMemoryNativeChatComposerDraftStorage()
+    mem = draftStore.createMemoryNativeChatComposerDraftStorage()
     return (draftStore.setNativeChatComposerDraftStorageForTests(mem), hydrateDrafts())
   })
   afterEach(() => {
@@ -290,29 +291,60 @@ describe('superseded status gating', () => {
     early.rerender({ f: 6, s: CODEX })
     expect([...sel(early.result.current), pAt(early, 6, AGY)]).toEqual([CODEX, CODEX, AGY])
   })
-  it('preserves pick fence across identical foreign draft adoption but not distinct target replacement', async () => {
-    const adopt = async (id: string, target?: Record<string, unknown>) => {
+  it('preserves pick fence across mounted and unmounted identical foreign draft adoption but not distinct replacement or clear-then-repick', async () => {
+    const send = async (key: string, next: draftStore.StoredNativeChatComposerDraft) => {
+      await mem.write(key, next)
+      const ch = new BroadcastChannel('orca-native-chat-composer-drafts')
+      await act(async () => {
+        const seen = new Promise<void>((r) => {
+          const u = draftMem.subscribeToNativeChatComposerDraft(key, () => (u(), r()))
+        })
+        await (ch.postMessage({ scopeKey: key }), seen)
+      })
+      ch.close()
+    }
+    const adopt = async (
+      id: string,
+      o: { unmount?: boolean; target?: Record<string, unknown>; clear?: boolean } = {}
+    ) => {
       const c = await mountPicked(id)
       act(() => push(id, { stagedTargetSelection: CODEX, updatedAt: 2 }))
       const key = scopeOf(id)
       expect(await writeSettled(key)).toBe(true)
       const prev = draftOf(id)
-      const ov = target ? { targetSelection: target } : {}
-      const raw = { ...draftMem.records.get(key), text: 'foreign edit', savedAt: 1000, ...ov }
-      const p = draftStore.parseStoredNativeChatComposerDraft(raw)!
-      const got = target ? p.targetSelection?.options : p.targetSelection
-      expect([p.targetSelection !== prev, got]).toEqual([true, target ? CODEX2.options : prev])
-      act(() => (draftMem.installNativeChatDraftRecord(key, p), draftMem.notifyScope(key)))
-      return c
+      const ov = o.target ? { targetSelection: o.target } : {}
+      const p = draftStore.parseStoredNativeChatComposerDraft({
+        ...draftMem.records.get(key),
+        text: 'foreign edit',
+        savedAt: 1000,
+        ...ov
+      })!
+      void (o.unmount && c.unmount())
+      if (o.clear) {
+        await send(key, { text: 'cleared', images: [], savedAt: 999 })
+        expect(draftOf(id)).toBeUndefined()
+      }
+      await send(key, p)
+      expect(draftOf(id) === prev).toBe(!o.target && !o.clear)
+      return o.unmount ? mountCase(id, 6, { stagedTargetSelection: CODEX, updatedAt: 3 }) : c
     }
-    const same = await adopt('s-adopt-same')
-    expect(same.cur().h?.pickedTargetSelection).toEqual(CODEX)
-    await same.settle(askOpts('claude', 6))
-    end(same, snap(same, 's-adopt-same'), [6, undefined, ...KEPT])
+    for (const [id, unmount] of [
+      ['s-adopt-m', false],
+      ['s-adopt-u', true]
+    ] as const) {
+      const c = await adopt(id, { unmount })
+      expect(c.cur().h?.pickedTargetSelection).toEqual(CODEX)
+      await c.settle(askOpts('claude', 6))
+      end(c, snap(c, id), [6, undefined, ...KEPT])
+    }
     const next = { ...CODEX2, pickedOnHost: 'local', pickedFromAgent: 'claude' }
-    const diff = await adopt('s-adopt-diff', next)
+    const diff = await adopt('s-adopt-diff', { target: next })
     expect(draftOf('s-adopt-diff')?.options).toEqual(CODEX2.options)
     await diff.settle(askOpts('claude', 6))
-    expect(snap(diff, 's-adopt-diff').slice(2)).toEqual(NONE)
+    end(diff, snap(diff, 's-adopt-diff').slice(2), NONE)
+    const cleared = await adopt('s-adopt-clear', { unmount: true, clear: true })
+    expect(cleared.cur().h?.pickedTargetSelection).toEqual(CODEX)
+    await cleared.settle(askOpts('claude', 6))
+    end(cleared, snap(cleared, 's-adopt-clear').slice(2), NONE)
   })
 })
