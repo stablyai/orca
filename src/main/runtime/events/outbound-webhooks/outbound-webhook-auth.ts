@@ -8,8 +8,8 @@ import type {
   DeliveryDeviceAuthOutcome,
   OutboundWebhookDeliveryEngine
 } from './outbound-webhook-delivery'
-import { planRevocationReconciliation } from './outbound-webhook-mutations'
-import { toOutboundWebhookView, type CommittedWebhookRecord } from './outbound-webhook-store'
+import { planRevocationReconciliation, toOutboundWebhookView } from './outbound-webhook-mutations'
+import type { CommittedWebhookRecord } from './outbound-webhook-store'
 
 export type WebhookAuthSnapshotCheck = {
   generation: number
@@ -146,7 +146,7 @@ export class OutboundWebhookAuthGate {
     snapshot: ReadonlyMap<string, CommittedWebhookRecord>
     delivery: Pick<OutboundWebhookDeliveryEngine, 'cancelSubscription'>
     onStoppedSubscription: (id: string) => void
-    nextGeneration: () => number
+    startingGeneration: number
     timestamp: number
     commit: (
       nextSnapshot: ReadonlyMap<string, CommittedWebhookRecord>,
@@ -161,7 +161,7 @@ export class OutboundWebhookAuthGate {
     const { fencedIds, newlyRevokedIds, nextSnapshot } = planRevocationReconciliation({
       snapshot: args.snapshot,
       statusFor: auth.statusFor,
-      generationForId: () => args.nextGeneration(),
+      startingGeneration: args.startingGeneration,
       timestamp: args.timestamp
     })
     for (const id of fencedIds) {

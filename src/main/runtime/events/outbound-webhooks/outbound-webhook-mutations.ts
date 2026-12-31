@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import {
   normalizeOutboundWebhookFilters,
+  parseOutboundWebhookFilters,
+  SAFE_OUTBOUND_FOLDER_KEY_RE,
   sameNormalizedWebhookFilters
 } from '#shared/outbound-webhooks/outbound-webhook-filters'
 import {
@@ -8,7 +10,10 @@ import {
   OutboundWebhookError,
   type OutboundAgentEvent,
   type OutboundAgentEventType,
-  type OutboundWebhookFilters
+  type OutboundWebhookDiagnostics,
+  type OutboundWebhookFilters,
+  type OutboundWebhookPausedReason,
+  type OutboundWebhookView
 } from '#shared/outbound-webhooks/outbound-webhook-types'
 import type {
   OutboundWebhookRegisterInput,
@@ -16,11 +21,72 @@ import type {
 } from '#shared/rpc-contract/outbound-webhooks/outbound-webhooks-params'
 import type { DeliveryDeviceAuthOutcome, DeliveryTarget } from './outbound-webhook-delivery'
 import {
-  isWebhookEffectivelyEnabled,
   MAX_OUTBOUND_WEBHOOK_SUBSCRIPTIONS,
   type CommittedWebhookRecord,
   type StoredField
 } from './outbound-webhook-store'
+
+export function defaultWebhookDiagnostics(): OutboundWebhookDiagnostics {
+  return {
+    lastDeliveryAt: null,
+    lastStatus: null,
+    lastError: null,
+    consecutiveFailures: 0,
+    droppedCount: 0
+  }
+}
+
+export function deriveWebhookPausedReason(
+  record: Pick<CommittedWebhookRecord, 'revoked' | 'url' | 'secret'>,
+  options?: {
+    aclDegraded?: boolean
+    authStatus?: DeliveryDeviceAuthOutcome
+  }
+): OutboundWebhookPausedReason | null {
+  if (record.revoked || options?.authStatus === 'revoked') {
+    return 'device_revoked'
+  }
+  if (record.url === null || record.secret === null) {
+    return 'secret_unreadable'
+  }
+  if (options?.authStatus === 'indeterminate') {
+    return 'pairing_unavailable'
+  }
+  if (options?.aclDegraded) {
+    return 'store_paused'
+  }
+  return null
+}
+
+export function isWebhookEffectivelyEnabled(
+  record: Pick<CommittedWebhookRecord, 'enabled' | 'revoked' | 'url' | 'secret'>
+): boolean {
+  return record.enabled && deriveWebhookPausedReason(record) === null
+}
+
+export function toOutboundWebhookView(
+  record: CommittedWebhookRecord,
+  diagnostics: OutboundWebhookDiagnostics,
+  options?: {
+    aclDegraded?: boolean
+    authStatus?: DeliveryDeviceAuthOutcome
+  }
+): OutboundWebhookView {
+  const pausedReason = deriveWebhookPausedReason(record, options)
+  return {
+    id: record.id,
+    name: record.name,
+    urlDisplay: record.urlDisplay,
+    events: [...record.events],
+    filters: { ...record.filters },
+    enabled: record.enabled && pausedReason === null,
+    pausedReason,
+    createdByDeviceId: record.createdByDeviceId,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    diagnostics: { ...diagnostics }
+  }
+}
 
 export function matchesWebhookFilters(
   filters: OutboundWebhookFilters,
@@ -48,23 +114,51 @@ export function matchesWebhookFilters(
 export function canonicalWebhookFilters(
   filters: OutboundWebhookFilters | undefined
 ): OutboundWebhookFilters {
-  return normalizeOutboundWebhookFilters(filters)
+  const parsed = parseOutboundWebhookFilters(filters)
+  if (!parsed.ok) {
+    throw new OutboundWebhookError('invalid_argument', parsed.message)
+  }
+  return parsed.filters
 }
 
-export function computeRegisterFingerprint(
+function hashRegisterPayload(
   callerKey: string,
-  input: OutboundWebhookRegisterInput
+  input: OutboundWebhookRegisterInput,
+  filters: OutboundWebhookFilters
 ): string {
   const payload = {
     callerKey,
     url: input.url,
     events: [...new Set(input.events)].sort(),
-    filters: canonicalWebhookFilters(input.filters),
+    filters,
     name: input.name ?? null,
     enabled: input.enabled ?? true,
     secretHash: input.secret ? createHash('sha256').update(input.secret).digest('hex') : null
   }
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex')
+}
+
+export function computeRegisterFingerprints(
+  callerKey: string,
+  input: OutboundWebhookRegisterInput
+): { primary: string; accepted: ReadonlySet<string> } {
+  const canonical = canonicalWebhookFilters(input.filters)
+  const primary = hashRegisterPayload(callerKey, input, canonical)
+  const accepted = new Set<string>([primary])
+  // Preserve backward compatibility with persisted legacy fingerprints that stored `<host>|folder:<id>` unsplit.
+  if (
+    canonical.executionHostId &&
+    canonical.workspaceId &&
+    SAFE_OUTBOUND_FOLDER_KEY_RE.test(canonical.workspaceId)
+  ) {
+    const { executionHostId, workspaceId, ...rest } = canonical
+    const legacyFilters: OutboundWebhookFilters = {
+      ...rest,
+      workspaceId: `${executionHostId}|${workspaceId}`
+    }
+    accepted.add(hashRegisterPayload(callerKey, input, legacyFilters))
+  }
+  return { primary, accepted }
 }
 
 function sameEventSet(
@@ -78,11 +172,11 @@ export function findCommittedIdempotentRecord(
   snapshot: ReadonlyMap<string, CommittedWebhookRecord>,
   callerKey: string,
   operationId: string,
-  fingerprint: string
+  acceptedFingerprints: ReadonlySet<string>
 ): CommittedWebhookRecord | null {
   for (const record of snapshot.values()) {
     if (record.operationId === operationId && (record.createdByDeviceId ?? 'local') === callerKey) {
-      if (record.operationFingerprint !== fingerprint) {
+      if (!record.operationFingerprint || !acceptedFingerprints.has(record.operationFingerprint)) {
         throw new OutboundWebhookError(
           'idempotency_conflict',
           'operationId was already committed with different parameters'
@@ -226,11 +320,11 @@ export function buildSyntheticTestEvent(
   }
 }
 
-/** Pure revocation reconciliation transition using caller-supplied base monotonic generation. */
+/** Pure revocation reconciliation transition using a read-only starting generation (zero side effects). */
 export function planRevocationReconciliation(args: {
   snapshot: ReadonlyMap<string, CommittedWebhookRecord>
   statusFor: (deviceId: string) => DeliveryDeviceAuthOutcome
-  generationForId: (id: string) => number
+  startingGeneration: number
   timestamp: number
 }): {
   fencedIds: string[]
@@ -240,6 +334,7 @@ export function planRevocationReconciliation(args: {
   const fencedIds: string[] = []
   const newlyRevokedIds: string[] = []
   let nextSnapshot: Map<string, CommittedWebhookRecord> | null = null
+  let nextGen = args.startingGeneration
   for (const record of args.snapshot.values()) {
     if (!record.createdByDeviceId || args.statusFor(record.createdByDeviceId) !== 'revoked') {
       continue
@@ -251,8 +346,9 @@ export function planRevocationReconciliation(args: {
         ...record,
         revoked: true,
         updatedAt: args.timestamp,
-        generation: args.generationForId(record.id)
+        generation: nextGen
       })
+      nextGen += 1
       newlyRevokedIds.push(record.id)
     }
   }

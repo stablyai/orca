@@ -1,7 +1,10 @@
 import type { OutboundAgentEvent } from '#shared/outbound-webhooks/outbound-webhook-types'
 import type { OutboundWebhookDeliveryEngine } from './outbound-webhook-delivery'
-import { collectMatchingSubscriptions } from './outbound-webhook-mutations'
-import { isWebhookEffectivelyEnabled, type OutboundWebhookStore } from './outbound-webhook-store'
+import {
+  collectMatchingSubscriptions,
+  isWebhookEffectivelyEnabled
+} from './outbound-webhook-mutations'
+import type { OutboundWebhookStore } from './outbound-webhook-store'
 
 const MAX_STARTUP_EVENT_BUFFER = 100
 const MAX_PENDING_RECOVERY_PER_SUBSCRIPTION = 100
@@ -138,9 +141,7 @@ export class OutboundWebhookEventRouter {
       return
     }
     state.queue.length = 0
-    if (!state.inFlight) {
-      this.recoveryBySubscription.delete(id)
-    }
+    this.recoveryBySubscription.delete(id)
   }
 
   dispose(): void {
@@ -222,6 +223,13 @@ export class OutboundWebhookEventRouter {
       .finally(() => {
         if (state.inFlight === run) {
           state.inFlight = null
+        }
+        // Drop map entries for subscriptions that were deleted while recovery was in flight.
+        if (
+          this.recoveryBySubscription.get(id) === state &&
+          !this.deps.store.getCommittedSnapshot().has(id)
+        ) {
+          this.recoveryBySubscription.delete(id)
         }
       })
     state.inFlight = run

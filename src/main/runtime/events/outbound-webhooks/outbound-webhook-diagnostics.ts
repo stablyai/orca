@@ -1,6 +1,7 @@
 import type { OutboundWebhookDiagnostics } from '#shared/outbound-webhooks/outbound-webhook-types'
 import type { WebhookDeliveryAttemptResult } from './outbound-webhook-http-client'
-import { defaultWebhookDiagnostics, type CommittedWebhookRecord } from './outbound-webhook-store'
+import { defaultWebhookDiagnostics } from './outbound-webhook-mutations'
+import type { CommittedWebhookRecord } from './outbound-webhook-store'
 
 const DIAGNOSTICS_FLUSH_DEBOUNCE_MS = 250
 

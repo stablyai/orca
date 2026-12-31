@@ -11,9 +11,7 @@ import {
   OUTBOUND_AGENT_EVENT_TYPES,
   type OutboundAgentEventType,
   type OutboundWebhookDiagnostics,
-  type OutboundWebhookFilters,
-  type OutboundWebhookPausedReason,
-  type OutboundWebhookView
+  type OutboundWebhookFilters
 } from '#shared/outbound-webhooks/outbound-webhook-types'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
@@ -135,68 +133,6 @@ const PersistedStoreSchema = lazyZodSchema(() => {
 type PersistedStoreFile = z.infer<typeof PersistedStoreSchema>
 type PersistedSubscriptionRecord = PersistedStoreFile['subscriptions'][number]
 
-export function defaultWebhookDiagnostics(): OutboundWebhookDiagnostics {
-  return {
-    lastDeliveryAt: null,
-    lastStatus: null,
-    lastError: null,
-    consecutiveFailures: 0,
-    droppedCount: 0
-  }
-}
-
-export function deriveWebhookPausedReason(
-  record: Pick<CommittedWebhookRecord, 'revoked' | 'url' | 'secret'>,
-  options?: {
-    aclDegraded?: boolean
-    authStatus?: 'authorized' | 'revoked' | 'indeterminate'
-  }
-): OutboundWebhookPausedReason | null {
-  if (record.revoked || options?.authStatus === 'revoked') {
-    return 'device_revoked'
-  }
-  if (record.url === null || record.secret === null) {
-    return 'secret_unreadable'
-  }
-  if (options?.authStatus === 'indeterminate') {
-    return 'pairing_unavailable'
-  }
-  if (options?.aclDegraded) {
-    return 'store_paused'
-  }
-  return null
-}
-
-export function isWebhookEffectivelyEnabled(
-  record: Pick<CommittedWebhookRecord, 'enabled' | 'revoked' | 'url' | 'secret'>
-): boolean {
-  return record.enabled && deriveWebhookPausedReason(record) === null
-}
-
-export function toOutboundWebhookView(
-  record: CommittedWebhookRecord,
-  diagnostics: OutboundWebhookDiagnostics,
-  options?: {
-    aclDegraded?: boolean
-    authStatus?: 'authorized' | 'revoked' | 'indeterminate'
-  }
-): OutboundWebhookView {
-  const pausedReason = deriveWebhookPausedReason(record, options)
-  return {
-    id: record.id,
-    name: record.name,
-    urlDisplay: record.urlDisplay,
-    events: [...record.events],
-    filters: { ...record.filters },
-    enabled: record.enabled && pausedReason === null,
-    pausedReason,
-    createdByDeviceId: record.createdByDeviceId,
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
-    diagnostics: { ...diagnostics }
-  }
-}
-
 export class OutboundWebhookStoreError extends Error {
   constructor(
     readonly code: StoreLoadFailureCode | 'store_paused' | 'store_unconfigured',
@@ -220,10 +156,17 @@ export class OutboundWebhookStore {
     this.filePath = options.profileDirectory ? join(options.profileDirectory, STORE_FILENAME) : ''
   }
 
-  /** Monotonic per-store generation counter so reloaded or recreated subscriptions never reuse an older generation. */
-  nextGeneration(): number {
-    this.generationCounter += 1
-    return this.generationCounter
+  /** Read-only next monotonic generation; counter advances only when loadStructure or commitSnapshot publishes. */
+  peekNextGeneration(): number {
+    return this.generationCounter + 1
+  }
+
+  private advanceGenerationTo(records: Iterable<Pick<CommittedWebhookRecord, 'generation'>>): void {
+    for (const record of records) {
+      if (record.generation > this.generationCounter) {
+        this.generationCounter = record.generation
+      }
+    }
   }
 
   isConfigured(): boolean {
@@ -388,9 +331,11 @@ export class OutboundWebhookStore {
     }
 
     const nextSnapshot = new Map<string, CommittedWebhookRecord>()
+    let nextGen = this.generationCounter
     for (const item of validated.data.subscriptions) {
       // Fail closed if either persisted revocation field indicates device revocation.
       const revoked = item.revoked === true || item.pausedReason === 'device_revoked'
+      nextGen += 1
       nextSnapshot.set(item.id, {
         id: item.id,
         name: item.name,
@@ -408,10 +353,11 @@ export class OutboundWebhookStore {
         operationFingerprint: item.operationFingerprint ?? null,
         createdAt: item.createdAt,
         updatedAt: item.updatedAt,
-        generation: this.nextGeneration()
+        generation: nextGen
       })
       loadedDiagnostics.set(item.id, { ...item.diagnostics })
     }
+    this.generationCounter = nextGen
     this.snapshot = nextSnapshot
     this.loadFailureCode = null
     this.loaded = true
@@ -460,26 +406,33 @@ export class OutboundWebhookStore {
     return sealWebhookFieldAsync(secret, this.options)
   }
 
-  /** Atomically publishes an immutable snapshot; memory swaps only inside onPublished after rename succeeds. */
+  /** Atomically publishes an immutable snapshot; preserves live unsealed credentials and skips memory overwrite for diagnostics-only flushes. */
   async commitSnapshot(
     nextSnapshot: ReadonlyMap<string, CommittedWebhookRecord>,
     readDiagnostics: (record: CommittedWebhookRecord) => OutboundWebhookDiagnostics,
     hooks?: {
       shouldPublish?: () => boolean
       onPublished?: () => void
+      keepCurrentSnapshot?: boolean
     }
   ): Promise<boolean> {
     this.assertWritable()
+    const applyPublished = (): void => {
+      if (!hooks?.keepCurrentSnapshot) {
+        this.snapshot = mergePreservedUnsealedCredentials(this.snapshot, nextSnapshot)
+        this.advanceGenerationTo(nextSnapshot.values())
+      }
+      hooks?.onPublished?.()
+    }
     if (!this.filePath) {
       if (hooks?.shouldPublish && !hooks.shouldPublish()) {
         return false
       }
-      this.snapshot = nextSnapshot
-      hooks?.onPublished?.()
+      applyPublished()
       return true
     }
 
-    const payload: PersistedStoreFile = {
+    const payload: PersistedStoreFile = PersistedStoreSchema.parse({
       schemaVersion: SCHEMA_VERSION,
       subscriptions: [...nextSnapshot.values()].map((record): PersistedSubscriptionRecord => ({
         id: record.id,
@@ -499,7 +452,7 @@ export class OutboundWebhookStore {
         updatedAt: record.updatedAt,
         diagnostics: { ...readDiagnostics(record) }
       }))
-    }
+    })
 
     let published = false
     try {
@@ -511,8 +464,7 @@ export class OutboundWebhookStore {
           shouldPublish: hooks?.shouldPublish,
           onPublished: () => {
             published = true
-            this.snapshot = nextSnapshot
-            hooks?.onPublished?.()
+            applyPublished()
           }
         }
       )
@@ -539,4 +491,35 @@ export class OutboundWebhookStore {
       throw error
     }
   }
+}
+
+/** Retains lock-free unsealed credentials completed while an unrelated commit was staging on disk. */
+function mergePreservedUnsealedCredentials(
+  liveSnapshot: ReadonlyMap<string, CommittedWebhookRecord>,
+  nextSnapshot: ReadonlyMap<string, CommittedWebhookRecord>
+): ReadonlyMap<string, CommittedWebhookRecord> {
+  let merged: Map<string, CommittedWebhookRecord> | null = null
+  for (const [id, nextRecord] of nextSnapshot) {
+    if (nextRecord.url !== null && nextRecord.secret !== null) {
+      continue
+    }
+    const live = liveSnapshot.get(id)
+    if (
+      !live ||
+      live.generation !== nextRecord.generation ||
+      live.rawUrlField.kind !== nextRecord.rawUrlField.kind ||
+      live.rawUrlField.value !== nextRecord.rawUrlField.value ||
+      live.rawSecretField.kind !== nextRecord.rawSecretField.kind ||
+      live.rawSecretField.value !== nextRecord.rawSecretField.value
+    ) {
+      continue
+    }
+    const url = nextRecord.url ?? live.url
+    const secret = nextRecord.secret ?? live.secret
+    if (url !== nextRecord.url || secret !== nextRecord.secret) {
+      merged ??= new Map(nextSnapshot)
+      merged.set(id, { ...nextRecord, url, secret })
+    }
+  }
+  return merged ?? nextSnapshot
 }

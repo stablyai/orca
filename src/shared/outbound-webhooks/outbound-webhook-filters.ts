@@ -7,88 +7,122 @@ import type { OutboundWebhookFilters } from './outbound-webhook-types'
 
 const WT2_FILTER_RE = /^wt2:([^:]+):([^:]+)$/
 const SAFE_WT2_PART_RE = /^[A-Za-z0-9._~%-]+$/
+export const SAFE_OUTBOUND_FOLDER_KEY_RE = /^folder:[^/\\\s|]+$/
 
-function parseEmbeddedWorkspaceHost(
-  workspaceId: string
-):
-  | { valid: true; host?: string; normalizedWorkspaceId: string }
-  | { valid: false; message: string } {
-  if (workspaceId.startsWith('|')) {
-    return { valid: false, message: 'filters.workspaceId must not start with an empty host prefix' }
+/** Strictly parses `wt2:<encodedHost>:<encodedInstance>`, verifying both parts decode cleanly to non-empty strings. */
+export function parseValidWt2Identity(identity: string): { host: string; instance: string } | null {
+  const match = WT2_FILTER_RE.exec(identity)
+  if (!match || !SAFE_WT2_PART_RE.test(match[1]) || !SAFE_WT2_PART_RE.test(match[2])) {
+    return null
   }
-  if (workspaceId.startsWith('wt2:')) {
-    const match = WT2_FILTER_RE.exec(workspaceId)
-    if (!match || !SAFE_WT2_PART_RE.test(match[1]) || !SAFE_WT2_PART_RE.test(match[2])) {
+  try {
+    const host = decodeURIComponent(match[1])
+    const instance = decodeURIComponent(match[2])
+    return host && instance ? { host, instance } : null
+  } catch {
+    return null
+  }
+}
+
+/** Single idempotent parser returning either a validated canonical filter object or an explicit error message. */
+export function parseOutboundWebhookFilters(
+  filters: OutboundWebhookFilters | undefined
+): { ok: true; filters: OutboundWebhookFilters } | { ok: false; message: string } {
+  if (!filters) {
+    return { ok: true, filters: {} }
+  }
+  let executionHostId = filters.executionHostId
+  let workspaceId = filters.workspaceId
+  if (workspaceId !== undefined) {
+    if (workspaceId.startsWith('|')) {
       return {
-        valid: false,
-        message: 'filters.workspaceId has an invalid wt2:<host>:<instance> format'
+        ok: false,
+        message: 'filters.workspaceId must not start with an empty host prefix'
       }
     }
-    try {
-      const host = decodeURIComponent(match[1])
-      const instance = decodeURIComponent(match[2])
-      if (!host || !instance) {
+    if (workspaceId.includes('|')) {
+      if (!isWorktreeHostIdentity(workspaceId)) {
         return {
-          valid: false,
-          message: 'filters.workspaceId wt2 host and instance must be non-empty'
+          ok: false,
+          message: 'filters.workspaceId has an invalid host-qualified folder format'
         }
       }
-      return { valid: true, host, normalizedWorkspaceId: workspaceId }
-    } catch {
-      return { valid: false, message: 'filters.workspaceId contains malformed percent-encoding' }
+      const host = getExecutionHostIdFromWorktreeHostIdentity(workspaceId)
+      const inner = getWorktreeIdFromHostIdentity(workspaceId)
+      // Host-qualified workspace filters must wrap a single canonical folder:<id> without nested prefixes.
+      if (!host || !SAFE_OUTBOUND_FOLDER_KEY_RE.test(inner)) {
+        return {
+          ok: false,
+          message:
+            'Host-qualified filters.workspaceId must use <executionHostId>|folder:<id> format'
+        }
+      }
+      if (executionHostId && executionHostId !== host) {
+        return {
+          ok: false,
+          message: 'filters.executionHostId conflicts with the host embedded in filters.workspaceId'
+        }
+      }
+      executionHostId = host
+      workspaceId = inner
+    } else if (workspaceId.startsWith('wt2:')) {
+      const parsedWt2 = parseValidWt2Identity(workspaceId)
+      if (!parsedWt2) {
+        return {
+          ok: false,
+          message: 'filters.workspaceId has an invalid wt2:<host>:<instance> format'
+        }
+      }
+      if (executionHostId && executionHostId !== parsedWt2.host) {
+        return {
+          ok: false,
+          message: 'filters.executionHostId conflicts with the host embedded in filters.workspaceId'
+        }
+      }
+    } else if (
+      workspaceId.startsWith('folder:') &&
+      !SAFE_OUTBOUND_FOLDER_KEY_RE.test(workspaceId)
+    ) {
+      return {
+        ok: false,
+        message: 'filters.workspaceId folder key must use canonical folder:<id> format'
+      }
     }
   }
-  if (isWorktreeHostIdentity(workspaceId)) {
-    const host = getExecutionHostIdFromWorktreeHostIdentity(workspaceId)
-    const inner = getWorktreeIdFromHostIdentity(workspaceId)
-    if (!host || !inner) {
-      return { valid: false, message: 'filters.workspaceId has an invalid host-qualified format' }
+  return {
+    ok: true,
+    filters: {
+      ...(executionHostId ? { executionHostId } : {}),
+      ...(workspaceId ? { workspaceId } : {}),
+      ...(filters.sessionId ? { sessionId: filters.sessionId } : {}),
+      ...(filters.dispatchId ? { dispatchId: filters.dispatchId } : {}),
+      ...(filters.agent ? { agent: filters.agent } : {})
     }
-    return { valid: true, host, normalizedWorkspaceId: inner }
   }
-  return { valid: true, normalizedWorkspaceId: workspaceId }
 }
 
 /** Validates filter combinations shared across RPC schemas and persisted store records. */
 export function validateOutboundWebhookFilters(
   filters: OutboundWebhookFilters | undefined
 ): string | null {
-  if (!filters || !filters.workspaceId) {
-    return null
-  }
-  const parsed = parseEmbeddedWorkspaceHost(filters.workspaceId)
-  if (!parsed.valid) {
-    return parsed.message
-  }
-  if (filters.executionHostId && parsed.host && parsed.host !== filters.executionHostId) {
-    return 'filters.executionHostId conflicts with the host embedded in filters.workspaceId'
-  }
-  return null
+  const parsed = parseOutboundWebhookFilters(filters)
+  return parsed.ok ? null : parsed.message
 }
 
-/** Normalizes equivalent host-qualified folder filters (`local|folder:box` === `{ executionHostId: 'local', workspaceId: 'folder:box' }`). */
+/** Idempotent filter normalization shared across storage, matching, equivalence and fingerprinting. */
 export function normalizeOutboundWebhookFilters(
   filters: OutboundWebhookFilters | undefined
 ): OutboundWebhookFilters {
-  if (!filters) {
-    return {}
-  }
-  let executionHostId = filters.executionHostId
-  let workspaceId = filters.workspaceId
-  if (workspaceId && isWorktreeHostIdentity(workspaceId)) {
-    const host = getExecutionHostIdFromWorktreeHostIdentity(workspaceId)
-    const inner = getWorktreeIdFromHostIdentity(workspaceId)
-    if (host && inner) {
-      executionHostId ??= host
-      workspaceId = inner
-    }
+  const parsed = parseOutboundWebhookFilters(filters)
+  if (parsed.ok) {
+    return parsed.filters
   }
   return {
-    ...(executionHostId ? { executionHostId } : {}),
-    ...(workspaceId ? { workspaceId } : {}),
-    ...(filters.sessionId ? { sessionId: filters.sessionId } : {}),
-    ...(filters.dispatchId ? { dispatchId: filters.dispatchId } : {}),
-    ...(filters.agent ? { agent: filters.agent } : {})
+    ...(filters?.executionHostId ? { executionHostId: filters.executionHostId } : {}),
+    ...(filters?.workspaceId ? { workspaceId: filters.workspaceId } : {}),
+    ...(filters?.sessionId ? { sessionId: filters.sessionId } : {}),
+    ...(filters?.dispatchId ? { dispatchId: filters.dispatchId } : {}),
+    ...(filters?.agent ? { agent: filters.agent } : {})
   }
 }
 

@@ -11,6 +11,10 @@ import {
   type TerminalPendingPromptKind
 } from '#shared/notifications/agent-turn-notification-fields'
 import {
+  parseValidWt2Identity,
+  SAFE_OUTBOUND_FOLDER_KEY_RE
+} from '#shared/outbound-webhooks/outbound-webhook-filters'
+import {
   OUTBOUND_AGENT_EVENT_SUMMARIES,
   type OutboundAgentEvent,
   type OutboundAgentEventType
@@ -25,9 +29,6 @@ import { worktreeMetaIdentityKey } from '#shared/worktree/identity'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ActiveOrchestrationCorrelation } from '../../orchestration/workers/chat-worker-dispatches'
 import { notifyRuntimeListeners } from '../runtime-listener-delivery'
-
-const SAFE_WT2_IDENTITY_RE = /^wt2:([A-Za-z0-9._~%-]+):([A-Za-z0-9._~%-]+)$/
-const SAFE_FOLDER_KEY_RE = /^folder:[^/\\\s]+$/
 
 export type AgentLifecycleEventListener = (event: OutboundAgentEvent) => void
 
@@ -50,21 +51,14 @@ export type StructuredTurnLifecycleInput = {
 }
 
 function matchesWt2Host(identity: string, executionHostId?: string): boolean {
-  const match = SAFE_WT2_IDENTITY_RE.exec(identity)
-  if (!match) {
+  const parsed = parseValidWt2Identity(identity)
+  if (!parsed) {
     return false
   }
-  if (!executionHostId) {
-    return true
-  }
-  try {
-    return decodeURIComponent(match[1]) === executionHostId
-  } catch {
-    return false
-  }
+  return !executionHostId || parsed.host === executionHostId
 }
 
-/** Keeps only canonical opaque workspace references (`wt2:<host>:<instance>` or path-free `folder:<id>`), rejecting host-mismatched pre-encoded IDs. */
+/** Keeps only canonical opaque workspace references (`wt2:<host>:<instance>` or path-free `folder:<id>`), rejecting malformed or host-mismatched IDs. */
 export function sanitizeOutboundWorkspaceId(
   candidate: string | undefined,
   stableIdentityKey?: string,
@@ -86,10 +80,14 @@ export function sanitizeOutboundWorkspaceId(
     }
     const inner = getWorktreeIdFromHostIdentity(candidate)
     const parsedInner = parseWorkspaceKey(inner)
-    return parsedInner?.type === 'folder' && SAFE_FOLDER_KEY_RE.test(inner) ? inner : undefined
+    return parsedInner?.type === 'folder' && SAFE_OUTBOUND_FOLDER_KEY_RE.test(inner)
+      ? inner
+      : undefined
   }
   const parsed = parseWorkspaceKey(candidate)
-  return parsed?.type === 'folder' && SAFE_FOLDER_KEY_RE.test(candidate) ? candidate : undefined
+  return parsed?.type === 'folder' && SAFE_OUTBOUND_FOLDER_KEY_RE.test(candidate)
+    ? candidate
+    : undefined
 }
 
 /** Read-only host-scoped workspace resolution shared by terminal and chat observers: never migrates metadata or falls back across hosts. */

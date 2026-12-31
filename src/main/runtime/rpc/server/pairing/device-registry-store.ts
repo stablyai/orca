@@ -31,7 +31,8 @@ export class DeviceRegistryStore {
   private registryLostRows = false
   /** Most recent runtime disk read saw unreadable or corrupt registry contents. */
   private hotReadCorrupt = false
-  private corruptFilePending = false
+  /** Exact raw file contents observed on a corrupt startup read; cleared on any healthy read or successful save. */
+  private startupCorruptRawSnapshot: string | null = null
   private mutationVersion = 0
   private readonly writer: DeviceRegistryWriter
 
@@ -124,6 +125,7 @@ export class DeviceRegistryStore {
       return
     }
     this.hotReadCorrupt = false
+    this.startupCorruptRawSnapshot = null
     this.registryDoubtful = this.registryLostRows || external.disk.doubtful
     if (!sameAdoptedRows(this.rows, external.adopted)) {
       this.applyAdoptedRows(external.adopted)
@@ -138,6 +140,7 @@ export class DeviceRegistryStore {
     }
     // Synchronize evidence trust before publishing structural changes so sync peeks match async reads.
     this.hotReadCorrupt = false
+    this.startupCorruptRawSnapshot = null
     this.registryDoubtful = this.registryLostRows || disk.doubtful
     const adopted = mergeDeviceRegistrySave(this.rows, this.rows, disk, this.writer.getRemovedIds())
     if (!sameAdoptedRows(this.rows, adopted)) {
@@ -158,7 +161,7 @@ export class DeviceRegistryStore {
     this.registryUnreadable = read.unreadable
     this.registryDoubtful = read.doubtful
     this.registryLostRows = read.lostRows
-    this.corruptFilePending = read.corruptFilePending
+    this.startupCorruptRawSnapshot = read.corruptFilePending ? (read.raw ?? null) : null
     this.rows = withoutEphemeralRows(read.devices)
     for (const device of this.rows) {
       if (
@@ -213,6 +216,7 @@ export class DeviceRegistryStore {
       }
       reconciled = true
       this.hotReadCorrupt = false
+      this.startupCorruptRawSnapshot = null
       // Propagate disk doubtfulness BEFORE publishing notices so sync checks match async reads.
       this.registryDoubtful = this.registryLostRows || meta.doubtful
       this.sessionTokens.dropAllExcept(written)
@@ -226,9 +230,9 @@ export class DeviceRegistryStore {
     try {
       result = this.writer.write(before, devices, {
         ...options,
-        backupCorrupt: this.corruptFilePending,
-        onCorruptBackedUp: () => {
-          this.corruptFilePending = false
+        startupCorruptRawSnapshot: this.startupCorruptRawSnapshot,
+        onStartupCorruptConsumed: () => {
+          this.startupCorruptRawSnapshot = null
         },
         // Strict writes may throw on post-rename dir sync; reconcile once before surfacing the error.
         onPublished: reconcile
@@ -250,9 +254,9 @@ export class DeviceRegistryStore {
     this.assertReadable()
     try {
       return await this.writer.writeAsync(snapshotDevices, snapshotDevices, {
-        backupCorrupt: this.corruptFilePending,
-        onCorruptBackedUp: () => {
-          this.corruptFilePending = false
+        startupCorruptRawSnapshot: this.startupCorruptRawSnapshot,
+        onStartupCorruptConsumed: () => {
+          this.startupCorruptRawSnapshot = null
         },
         isValid: () => this.unsaved.isCurrent(batch),
         onPublished: (persisted, meta) => {
@@ -272,6 +276,7 @@ export class DeviceRegistryStore {
             this.writer.getRemovedIds()
           )
           this.hotReadCorrupt = false
+          this.startupCorruptRawSnapshot = null
           this.registryDoubtful = this.registryLostRows || meta.doubtful
           this.rows = merged
           this.mutationVersion += 1

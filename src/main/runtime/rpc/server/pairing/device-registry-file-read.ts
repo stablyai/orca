@@ -71,18 +71,23 @@ function classifyRegistryReadError(error: unknown, doubtful: boolean): DeviceReg
 }
 
 export function readDeviceRegistryFile(registryPath: string): DeviceRegistryFileRead {
-  // Quarantined copies block revocation verdicts until removed, even if no rewrite landed.
-  const doubtful = corruptRegistryCopyExists(registryPath)
+  let raw: string | null = null
+  let readError: unknown = null
   try {
     hardenExistingSecureFile(registryPath)
-    const raw = readFileSync(registryPath, 'utf-8')
-    try {
-      return { ...parseRegistryJsonText(raw, doubtful), raw }
-    } catch (error) {
-      return { ...classifyRegistryReadError(error, doubtful), raw }
-    }
+    raw = readFileSync(registryPath, 'utf-8')
   } catch (error) {
-    return { ...classifyRegistryReadError(error, doubtful), raw: null }
+    readError = error
+  }
+  // Check quarantine copies AFTER reading so a concurrent quarantine-then-replace is always observed.
+  const doubtful = corruptRegistryCopyExists(registryPath)
+  if (readError !== null || raw === null) {
+    return { ...classifyRegistryReadError(readError, doubtful), raw: null }
+  }
+  try {
+    return { ...parseRegistryJsonText(raw, doubtful), raw }
+  } catch (error) {
+    return { ...classifyRegistryReadError(error, doubtful), raw }
   }
 }
 
@@ -90,9 +95,20 @@ export function readDeviceRegistryFile(registryPath: string): DeviceRegistryFile
 export async function readDeviceRegistryFileAsync(
   registryPath: string
 ): Promise<DeviceRegistryFileRead> {
-  const doubtful = await corruptRegistryCopyExistsAsync(registryPath)
+  let raw: string | null = null
+  let readError: unknown = null
   try {
-    return parseRegistryJsonText(await readFile(registryPath, 'utf-8'), doubtful)
+    raw = await readFile(registryPath, 'utf-8')
+  } catch (error) {
+    readError = error
+  }
+  // Check quarantine copies AFTER reading so a concurrent quarantine-then-replace is always observed.
+  const doubtful = await corruptRegistryCopyExistsAsync(registryPath)
+  if (readError !== null || raw === null) {
+    return classifyRegistryReadError(readError, doubtful)
+  }
+  try {
+    return parseRegistryJsonText(raw, doubtful)
   } catch (error) {
     return classifyRegistryReadError(error, doubtful)
   }

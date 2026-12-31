@@ -185,20 +185,28 @@ export class OutboundWebhookService {
     return this.registrations.run({
       input,
       createdByDeviceId,
-      snapshot: this.store.getCommittedSnapshot(),
+      getSnapshot: () => this.store.getCommittedSnapshot(),
+      refreshTarget: (id) => this.unsealRecordIfNeeded(id),
       toView: (record) => this.toEffectiveView(record),
       policy: this.policy,
       store: this.store,
       shutdownSignal: this.shutdownAbort.signal,
       assertNotDisposed: () => this.assertNotDisposed(),
-      commitPrepared: ({ callerKey, fingerprint, secret, generatedSecret, sealed }) =>
+      commitPrepared: ({
+        callerKey,
+        fingerprint,
+        acceptedFingerprints,
+        secret,
+        generatedSecret,
+        sealed
+      }) =>
         this.runLockedMutation(createdByDeviceId, async (authRevision) => {
           if (input.operationId) {
             const existing = findCommittedIdempotentRecord(
               this.store.getCommittedSnapshot(),
               callerKey,
               input.operationId,
-              fingerprint
+              acceptedFingerprints
             )
             if (existing) {
               return { webhook: this.toEffectiveView(existing) }
@@ -212,7 +220,7 @@ export class OutboundWebhookService {
             fingerprint,
             secret,
             sealed,
-            generation: this.store.nextGeneration(),
+            generation: this.store.peekNextGeneration(),
             timestamp: this.now()
           })
           await this.commit(nextSnapshot, {
@@ -231,8 +239,14 @@ export class OutboundWebhookService {
   async list(includeDisabled = true): Promise<OutboundWebhookView[]> {
     await this.ensureStructureLoaded()
     this.store.assertReadable()
-    const ids = [...this.store.getCommittedSnapshot().keys()]
-    await Promise.all(ids.map((id) => this.unsealRecordIfNeeded(id)))
+    const snapshot = this.store.getCommittedSnapshot()
+    // Active-only listing skips unsealing already-disabled or revoked records so slow disabled entries cannot stall it.
+    const idsToUnseal = includeDisabled
+      ? [...snapshot.keys()]
+      : [...snapshot.values()]
+          .filter((record) => record.enabled && !record.revoked && !this.auth.isFenced(record.id))
+          .map((record) => record.id)
+    await Promise.all(idsToUnseal.map((id) => this.unsealRecordIfNeeded(id)))
     return this.auth.buildEffectiveViews({
       records: [...this.store.getCommittedSnapshot().values()],
       readDiagnostics: (record) => this.diagnostics.read(record),
@@ -248,7 +262,10 @@ export class OutboundWebhookService {
   ): Promise<{ webhook: OutboundWebhookView; generatedSecret?: string }> {
     this.assertNotDisposed()
     await this.ensureStructureLoaded()
-    await this.unsealRecordIfNeeded(input.id)
+    // Disabling a subscription without touching its secret never needs to wait on credential unsealing.
+    if (input.enabled !== false || input.secret !== undefined || input.rotateSecret === true) {
+      await this.unsealRecordIfNeeded(input.id)
+    }
     if (callerDeviceId) {
       await this.auth.assertAuthorized(callerDeviceId, this.onAuthRevoked)
     }
@@ -263,7 +280,7 @@ export class OutboundWebhookService {
         isRevokedFence: (id) => this.auth.isFenced(id),
         nextSecret: secretUpdate?.secret,
         nextSealedSecret: secretUpdate?.sealed,
-        nextGeneration: this.store.nextGeneration(),
+        nextGeneration: this.store.peekNextGeneration(),
         timestamp: this.now()
       })
       await this.commit(nextSnapshot, {
@@ -316,20 +333,21 @@ export class OutboundWebhookService {
   async test(id: string, callerDeviceId: string | null = null): Promise<OutboundWebhookTestResult> {
     this.assertNotDisposed()
     const deadlineAt = this.now() + this.attemptTimeoutMs
-    const timeoutResult = (eventId: string): OutboundWebhookTestResult => ({
+    const eventId = `evt_${randomUUID().replace(/-/g, '')}`
+    const timedOut = (): OutboundWebhookTestResult => ({
       delivered: false,
       status: null,
       error: 'timeout',
       eventId
     })
-    const prepareTarget = async (): Promise<void> => {
+    const prepare = async (): Promise<void> => {
       await this.ensureStructureLoaded()
       if (this.store.getLoadFailureCode() === null) {
         await this.unsealRecordIfNeeded(id)
       }
     }
-    if ((await raceWithTimeout(prepareTarget(), deadlineAt - this.now())) === 'timeout') {
-      return timeoutResult(`evt_${randomUUID().replace(/-/g, '')}`)
+    if ((await raceWithTimeout(prepare(), deadlineAt - this.now())) === 'timeout') {
+      return timedOut()
     }
     this.assertNotDisposed()
     this.store.assertReadable()
@@ -339,30 +357,20 @@ export class OutboundWebhookService {
       this.store.isAclDegraded(),
       (candidateId) => this.auth.isFenced(candidateId)
     )
-    const synthetic = buildSyntheticTestEvent(
-      record,
-      this.options.hostId(),
-      `evt_${randomUUID().replace(/-/g, '')}`,
-      this.now()
-    )
     const remainingMs = deadlineAt - this.now()
     if (remainingMs <= 0) {
-      return timeoutResult(synthetic.eventId)
+      return timedOut()
     }
+    const synthetic = buildSyntheticTestEvent(record, this.options.hostId(), eventId, this.now())
     const result = await this.delivery.deliverTest({
       subscriptionId: record.id,
       expectedGeneration: record.generation,
-      eventId: synthetic.eventId,
+      eventId,
       rawBody: JSON.stringify(synthetic),
       callerDeviceId,
       timeoutMs: remainingMs
     })
-    return {
-      delivered: result.ok,
-      status: result.status,
-      error: result.error,
-      eventId: synthetic.eventId
-    }
+    return { delivered: result.ok, status: result.status, error: result.error, eventId }
   }
 
   /** Coalesces concurrent device-access reconciliation passes so at most one active loop runs per service. */
@@ -375,7 +383,7 @@ export class OutboundWebhookService {
           if (this.disposed) {
             return null
           }
-          await this.ensureStructureLoadedInsideLock()
+          await this.loadStructureOnceInsideLock()
           if (this.store.getLoadFailureCode() !== null) {
             return null
           }
@@ -383,7 +391,7 @@ export class OutboundWebhookService {
             snapshot: this.store.getCommittedSnapshot(),
             delivery: this.delivery,
             onStoppedSubscription: this.onStoppedSubscription,
-            nextGeneration: () => this.store.nextGeneration(),
+            startingGeneration: this.store.peekNextGeneration(),
             timestamp: this.now(),
             commit: (nextSnapshot, expectedAuthRevision, onPublished) =>
               this.commit(nextSnapshot, { callerDeviceId: null, expectedAuthRevision, onPublished })
@@ -407,16 +415,7 @@ export class OutboundWebhookService {
     if (this.loadStructurePromise) {
       return this.loadStructurePromise
     }
-    const run = this.withMutationLock(async () => {
-      const loaded = await this.store.loadStructure()
-      if (this.store.getLoadFailureCode() !== null) {
-        this.router.clearStartupPendingEvents()
-        return
-      }
-      this.diagnostics.syncLoaded(this.store.getCommittedSnapshot(), loaded)
-      // Flush pre-load buffered events inside the lock before any later registration or edit commits.
-      this.router.flushStartupPendingEvents()
-    })
+    const run = this.withMutationLock(() => this.loadStructureOnceInsideLock())
       .catch((error) => {
         this.router.clearStartupPendingEvents()
         console.warn('[outbound-webhooks] Startup load failed:', error)
@@ -430,13 +429,18 @@ export class OutboundWebhookService {
     return run
   }
 
-  private async ensureStructureLoadedInsideLock(): Promise<void> {
-    if (!this.store.isLoaded() || this.store.getLoadFailureCode() !== null) {
-      const loaded = await this.store.loadStructure()
-      if (this.store.getLoadFailureCode() === null) {
-        this.diagnostics.syncLoaded(this.store.getCommittedSnapshot(), loaded)
-      }
+  /** Single shared structure-load path inside the lock so reconcile and normal startup never double-load or drop buffered events. */
+  private async loadStructureOnceInsideLock(): Promise<void> {
+    if (this.store.isLoaded() && this.store.getLoadFailureCode() === null) {
+      return
     }
+    const loaded = await this.store.loadStructure()
+    if (this.store.getLoadFailureCode() !== null) {
+      this.router.clearStartupPendingEvents()
+      return
+    }
+    this.diagnostics.syncLoaded(this.store.getCommittedSnapshot(), loaded)
+    this.router.flushStartupPendingEvents()
   }
 
   private unsealRecordIfNeeded(id: string): Promise<void> {
@@ -477,7 +481,7 @@ export class OutboundWebhookService {
   ): Promise<T> {
     return this.withMutationLock(async () => {
       this.assertNotDisposed()
-      await this.ensureStructureLoadedInsideLock()
+      await this.loadStructureOnceInsideLock()
       this.store.assertWritable()
       const authRevision = callerDeviceId
         ? await this.auth.assertAuthorized(callerDeviceId, this.onAuthRevoked)
@@ -514,7 +518,7 @@ export class OutboundWebhookService {
         await this.store.commitSnapshot(
           this.store.getCommittedSnapshot(),
           (entry) => this.diagnostics.read(entry),
-          { shouldPublish: () => this.isStoreHealthy() }
+          { keepCurrentSnapshot: true, shouldPublish: () => this.isStoreHealthy() }
         )
       }
     })

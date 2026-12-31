@@ -26,7 +26,7 @@ export const OUTBOUND_WEBHOOK_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Validates the destination URL and signs deliveries using Standard Webhooks HMAC-SHA256 headers.',
       'Requires public HTTPS unless private destinations are explicitly enabled on the Orca host.',
-      'Filter flags match exact event fields: --execution-host (e.g. local or ssh:<name>), --workspace (opaque wt2:<host>:<instance>, <host>|folder:<id>, or folder:<id> from `orca worktree list --json`), --session (Orca conversation ID), --dispatch, and --agent.',
+      'Filter flags match exact event fields: --execution-host (e.g. local, ssh:<id>, runtime:<id>), --workspace (opaque wt2:<host>:<instance>, <host>|folder:<id>, or folder:<id> from `orca worktree list --json`), --session (Orca conversation ID), --dispatch, and --agent.',
       'For folder workspaces that share an ID across hosts, pass --execution-host or a host-qualified <host>|folder:<id> workspace filter to isolate a single host.',
       'Use --secret-stdin to keep custom signing secrets out of shell history and process arguments; generated secrets are printed once.',
       'Pass --operation-id to make registration retries idempotent after a timeout.'

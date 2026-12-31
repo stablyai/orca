@@ -5,7 +5,7 @@ import {
 } from '#shared/outbound-webhooks/outbound-webhook-types'
 import type { OutboundWebhookRegisterInput } from '#shared/rpc-contract/outbound-webhooks/outbound-webhooks-params'
 import {
-  computeRegisterFingerprint,
+  computeRegisterFingerprints,
   findCommittedIdempotentRecord
 } from './outbound-webhook-mutations'
 import { decodeWebhookSecret, generateWebhookSecret } from './outbound-webhook-signer'
@@ -61,7 +61,8 @@ export class OutboundWebhookRegistrationGate {
   async run(args: {
     input: OutboundWebhookRegisterInput
     createdByDeviceId: string | null
-    snapshot: ReadonlyMap<string, CommittedWebhookRecord>
+    getSnapshot: () => ReadonlyMap<string, CommittedWebhookRecord>
+    refreshTarget: (id: string) => Promise<void>
     toView: (record: CommittedWebhookRecord) => OutboundWebhookView
     policy: () => WebhookDestinationPolicy
     store: Pick<OutboundWebhookStore, 'sealCredentials'>
@@ -70,13 +71,17 @@ export class OutboundWebhookRegistrationGate {
     commitPrepared: (prepared: {
       callerKey: string
       fingerprint: string
+      acceptedFingerprints: ReadonlySet<string>
       secret: string
       generatedSecret?: string
       sealed: { urlDisplay: string; rawUrlField: StoredField; rawSecretField: StoredField }
     }) => Promise<RegisterResult>
   }): Promise<RegisterResult> {
     const callerKey = args.createdByDeviceId ?? 'local'
-    const fingerprint = computeRegisterFingerprint(callerKey, args.input)
+    const { primary: fingerprint, accepted: acceptedFingerprints } = computeRegisterFingerprints(
+      callerKey,
+      args.input
+    )
     const opKey = args.input.operationId ? `${callerKey}\0${args.input.operationId}` : null
     if (opKey) {
       const pending = this.inFlight.get(opKey)
@@ -90,23 +95,25 @@ export class OutboundWebhookRegistrationGate {
         return { webhook: (await pending.promise).webhook }
       }
       const existing = findCommittedIdempotentRecord(
-        args.snapshot,
+        args.getSnapshot(),
         callerKey,
         args.input.operationId!,
-        fingerprint
+        acceptedFingerprints
       )
       if (existing) {
-        return { webhook: args.toView(existing) }
+        await args.refreshTarget(existing.id)
+        const latest = args.getSnapshot().get(existing.id) ?? existing
+        return { webhook: args.toView(latest) }
       }
     }
-    if (args.snapshot.size >= MAX_OUTBOUND_WEBHOOK_SUBSCRIPTIONS) {
+    if (args.getSnapshot().size >= MAX_OUTBOUND_WEBHOOK_SUBSCRIPTIONS) {
       throw new OutboundWebhookError(
         'limit_exceeded',
         `Maximum outbound webhook subscriptions (${MAX_OUTBOUND_WEBHOOK_SUBSCRIPTIONS}) reached`
       )
     }
 
-    const work = this.executePrepared(args, callerKey, fingerprint)
+    const work = this.executePrepared(args, callerKey, fingerprint, acceptedFingerprints)
     if (!opKey) {
       return work
     }
@@ -128,13 +135,15 @@ export class OutboundWebhookRegistrationGate {
       commitPrepared: (prepared: {
         callerKey: string
         fingerprint: string
+        acceptedFingerprints: ReadonlySet<string>
         secret: string
         generatedSecret?: string
         sealed: { urlDisplay: string; rawUrlField: StoredField; rawSecretField: StoredField }
       }) => Promise<RegisterResult>
     },
     callerKey: string,
-    fingerprint: string
+    fingerprint: string,
+    acceptedFingerprints: ReadonlySet<string>
   ): Promise<RegisterResult> {
     let releasePermit: (() => void) | null = null
     try {
@@ -159,7 +168,12 @@ export class OutboundWebhookRegistrationGate {
         args.input.url,
         args.input.secret
       )
-      return await args.commitPrepared({ callerKey, fingerprint, ...credentials })
+      return await args.commitPrepared({
+        callerKey,
+        fingerprint,
+        acceptedFingerprints,
+        ...credentials
+      })
     } finally {
       releasePermit()
     }
