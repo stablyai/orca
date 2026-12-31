@@ -155,6 +155,10 @@ const isInNewFolder = (cwd: string | undefined, folders: MovedFolders): boolean 
     ({ toInDistro }) => cwd === toInDistro || cwd?.startsWith(`${toInDistro}/`) === true
   )
 
+/** cmd reads the doubled quotes as none, and either shell may expand the rest: it could name another folder. */
+const isPlainInWindowsShells = (value: string): boolean =>
+  /^[\p{L}\p{M}\p{N} _.\\/:()'@#+~[\]{}-]*$/u.test(value)
+
 /** Rebuilt, as the stored line is written for Windows also where the chat's agent runs in the distro. */
 function commandInNewFolder(
   row: ChatRow,
@@ -170,6 +174,9 @@ function commandInNewFolder(
     return null
   }
   const inDistro = Boolean(filePath && parseWslUncPath(filePath))
+  if (!inDistro && ![to.cwd, codexHome ?? '', row.sessionId].every(isPlainInWindowsShells)) {
+    return null
+  }
   const platform = inDistro ? 'linux' : 'win32'
   const command = buildAiVaultResumeCommand({
     agent: row.agent,
@@ -178,10 +185,6 @@ function commandInNewFolder(
     platform,
     codexHome: getAiVaultResumeCodexHome(codexHome, platform)
   })
-  // cmd or PowerShell would expand these inside the quotes, which can name another folder.
-  if (!inDistro && /[%$`]/.test(command)) {
-    return null
-  }
   return row.agent === 'codex' ? codexResumeInCurrentFolder(command) : command
 }
 
