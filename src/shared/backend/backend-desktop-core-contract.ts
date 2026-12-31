@@ -185,6 +185,7 @@ export const UpdateBlockersSchema = lazyZodSchema(() =>
   z.object({
     runningWork: z.boolean(),
     workingAgents: z.boolean(),
+    chatMove: z.boolean(),
     wslMove: z.enum(['move', 'undo']).nullable()
   })
 )

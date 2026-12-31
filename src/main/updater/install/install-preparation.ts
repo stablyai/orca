@@ -17,7 +17,7 @@ import { prepareRendererForUpdate } from '../../window/renderer-relays/native-un
 import type { InstallHandoff } from './install-handoff'
 import type { RequiredTeamRestart } from './required-team-restart'
 
-export type InstallBlockers = Pick<UpdateBlockers, 'runningWork' | 'wslMove'>
+export type InstallBlockers = Pick<UpdateBlockers, 'runningWork' | 'chatMove' | 'wslMove'>
 export type BackendInstallCheck = {
   read(): Promise<InstallBlockers>
   assertConnected(): void
@@ -93,6 +93,7 @@ export class InstallPreparation {
     if (
       !wslHold &&
       !chatMoveInstallHeld() &&
+      !backend?.chatMove &&
       !((automatic || afterDownload) && (backend?.runningWork || hasAutomaticInstallBlockingWork()))
     ) {
       return true

@@ -54,6 +54,7 @@ type UpdaterSetupHooks = {
   updateInstallMode?: UpdateInstallMode
   isServeMode?: boolean
   hasWorkingAgents?: () => boolean | Promise<boolean>
+  isBackendMovingChat?: () => Promise<boolean>
 }
 
 type UpdaterPolicyModule = {
@@ -139,7 +140,8 @@ function buildUpdaterSetupOptions(
           }
         )
       },
-      hasWorkingAgents: options?.hasWorkingAgents ?? (() => false)
+      hasWorkingAgents: options?.hasWorkingAgents ?? (() => false),
+      isBackendMovingChat: options?.isBackendMovingChat
     },
     getUpdateDelayDays: () =>
       normalizeUpdateDelayDays(nativeSettings.getSettings().updateDelayDays),
