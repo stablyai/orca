@@ -21,6 +21,9 @@ class AudioEngine {
     private static let stopping = DispatchGroup()
     private static let sessionOwnerLock = NSLock()
     private static var sessionOwnerCounter: UInt64 = 0
+    // Last output port types seen while the session category still exposed its outputs.
+    // A record-only category can report an empty output list for CarPlay or Bluetooth.
+    private static var lastReadableOutputPortTypes: [String] = []
     private var sessionOwner: UInt64 = 0
 
     public var onMicDataCallback: ((Data) -> Void)?
@@ -98,10 +101,24 @@ class AudioEngine {
     private func setupAudioSession(activate: Bool = true) throws {
         let session = AVAudioSession.sharedInstance()
 
+        // Category, route decision, activation, and the ownership update share one critical
+        // section: a delayed teardown retry can never restore playback between the category
+        // write and setActive(true), and every successful activation claims a fresh owner token.
+        Self.sessionOwnerLock.lock()
+        defer { Self.sessionOwnerLock.unlock() }
+
         // Recording-only: avoids call-style speaker routing and VoiceProcessingIO start/stop sounds in silent mode.
         // CarPlay keeps the head unit in call mode ("External dialog") when a recording asks for HFP, so on
         // that route only the built-in microphone is offered; other Bluetooth inputs keep HFP.
-        let outputs = session.currentRoute.outputs.map { $0.portType.rawValue }
+        // A record-only category can hide output ports (including CarPlay) and return an empty list,
+        // so reuse the decision made while the route was last readable; never treat empty as safe.
+        let routeReadable = session.category != .record
+        let outputs = routeReadable
+            ? session.currentRoute.outputs.map { $0.portType.rawValue }
+            : Self.lastReadableOutputPortTypes
+        if routeReadable {
+            Self.lastReadableOutputPortTypes = outputs
+        }
         let options: AVAudioSession.CategoryOptions =
             RecordingRoutePolicy.allowsBluetoothHFP(outputPortTypes: outputs) ? [.allowBluetoothHFP] : []
         let applyRecordCategory = {
@@ -114,12 +131,6 @@ class AudioEngine {
                 print("Could not allow haptics during recording: \(error.localizedDescription)")
             }
         }
-
-        // Category, activation, and the ownership update share one critical section: a delayed
-        // teardown retry can never restore playback between the category write and setActive(true),
-        // and every successful activation claims a fresh owner token.
-        Self.sessionOwnerLock.lock()
-        defer { Self.sessionOwnerLock.unlock() }
         try applyRecordCategory()
         guard activate, !isTornDown else { return }
         try session.setActive(true)
