@@ -1387,6 +1387,16 @@
         "insert": "Вставить",
         "codeBlock": "Блок кода",
         "math": "Формула"
+      },
+      "page": {
+        "titlePlaceholder": "Страница без названия",
+        "starterTodo": "Список дел",
+        "starterTracker": "Отслеживание проекта",
+        "starterWeekly": "Еженедельный отчёт",
+        "starterFeedback": "Учёт отзывов",
+        "moreTemplates": "Другие шаблоны",
+        "templateReadError": "Не удалось прочитать шаблон.",
+        "templatesDescription": "Выберите шаблон Markdown для вставки."
       }
     },
     "markdownPreview": {
@@ -35358,6 +35368,7 @@
       "emptySubtitle": "Спрашивайте {{name}} о чём угодно. Он помнит важное между чатами.",
       "nothingToReport": "Сообщать нечего",
       "mentionPaused": "Приостановлен",
+      "mentionNameOnHost": "{{name}} на {{host}}",
       "mentionUnreachable": "Недоступен",
       "mentionPlaceholder": "Спросите о чём угодно, @ или /",
       "mentionLabel": "Упомянут бот: {{name}}",

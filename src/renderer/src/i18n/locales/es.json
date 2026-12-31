@@ -28133,6 +28133,16 @@
         "insert": "Insertar",
         "codeBlock": "Bloque de código",
         "math": "Matemáticas"
+      },
+      "page": {
+        "titlePlaceholder": "Página sin título",
+        "starterTodo": "Lista de tareas",
+        "starterTracker": "Seguimiento del proyecto",
+        "starterWeekly": "Informe semanal",
+        "starterFeedback": "Seguimiento de comentarios",
+        "moreTemplates": "Más plantillas",
+        "templateReadError": "No se pudo leer la plantilla.",
+        "templatesDescription": "Elige una plantilla de Markdown para insertar."
       }
     },
     "fileLoad": {
@@ -32877,6 +32887,7 @@
       "emptySubtitle": "Pregúntale lo que quieras a {{name}}. Recuerda lo importante entre chats.",
       "nothingToReport": "Nada que informar",
       "mentionPaused": "En pausa",
+      "mentionNameOnHost": "{{name}} en {{host}}",
       "mentionUnreachable": "Inaccesible",
       "mentionPlaceholder": "Pregunta lo que quieras, @ o /",
       "mentionLabel": "Bot mencionado: {{name}}",
