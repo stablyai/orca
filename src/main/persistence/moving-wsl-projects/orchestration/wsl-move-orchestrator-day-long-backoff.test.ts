@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
-import { WSL_MOVE_TEXT_NOT_KEPT_DETAIL } from '#shared/wsl-move/wsl-move-driver-types'
+import {
+  WSL_MOVE_TEXT_NOT_KEPT_DETAIL,
+  type WslMovePreview
+} from '#shared/wsl-move/wsl-move-driver-types'
 import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import type { WslMovePresence } from './wsl-move-orchestrator-ports'
 import { wslMoveKeepsFailing } from './wsl-move-orchestrator-failing'
+import { WSL_MOVE_WINDOW_UNAVAILABLE } from './wsl-move-orchestrator-failures'
 import { blocker, fakePorts, ready, type Fake } from './wsl-move-orchestrator.test-support'
 
 const MIN = 60_000
@@ -194,6 +198,61 @@ describe('a move whose preview keeps failing', () => {
     orchestrator.userPreviewed('Ubuntu', ready('Ubuntu'))
     expect(tries()).toBe(0)
     expect(orchestrator.list()[0]?.state.kind).toBe('backoff')
+  })
+
+  // The bridge goes offline on it, so less than a check of everything left must not do.
+  it('has passed only once a check got through for everything left', async () => {
+    const passed = () => orchestrator.list()[0]?.failing?.passed
+    const next = async (preview: WslMovePreview) => {
+      vi.mocked(ports.preview).mockResolvedValueOnce(preview)
+      await orchestrator.trigger('Ubuntu', 'connect')
+      return passed()
+    }
+    const stopped = { failed: 'distro_stopped' as const, setupError: 'stopped' }
+    vi.mocked(ports.prepareHost).mockResolvedValueOnce(stopped)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.failing?.tries).toBe(0)
+    expect(passed()).toBeUndefined()
+    const later = [{ kind: 'repo' as const, id: 'r2' }]
+    expect(await next(Object.assign(ready('Ubuntu', [blocker]), { later }))).toBeUndefined()
+    const code = 'wsl_move_terminals_blocked'
+    expect(await next({ outcome: 'refused', code, blockers: [blocker] })).toBeUndefined()
+    // Nothing holds for a terminal that is still starting, and it may never get there.
+    expect(await next(ready('Ubuntu', [blocker]))).toBeUndefined()
+    const lasting = { ...blocker, actions: ['skip-project' as const] }
+    expect(await next(ready('Ubuntu', [lasting]))).toBe('check')
+  })
+
+  it('has passed a check whose start only waits, but not once a start failed', async () => {
+    const failing = () => orchestrator.list()[0]?.failing
+    vi.mocked(ports.preview).mockRejectedValueOnce(new Error('broken'))
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(failing()).toMatchObject({ tries: 1, checks: true })
+    vi.mocked(ports.start).mockRejectedValueOnce(new Error(WSL_MOVE_WINDOW_UNAVAILABLE))
+    await ports.advance(5 * MIN)
+    expect(ports.start).toHaveBeenCalledTimes(1)
+    expect(failing()).toMatchObject({ tries: 0, passed: 'check' })
+    vi.mocked(ports.start).mockRejectedValue(new Error('broken'))
+    for (const tries of [1, 2]) {
+      await ports.advance(60 * MIN)
+      expect(failing()?.tries).toBeGreaterThanOrEqual(tries)
+      expect(failing()?.passed).toBeUndefined()
+      expect(failing()?.checks).toBeUndefined()
+    }
+  })
+
+  // A drive Windows didn't answer for, or a project added meanwhile: Orca's own result names neither.
+  it('has moved only once no project is left, whatever the move itself says', async () => {
+    let isLeft = true
+    ports.leavesProjects = () => isLeft
+    vi.mocked(ports.start).mockRejectedValueOnce(new Error('broken'))
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await ports.advance(5 * MIN)
+    expect(orchestrator.list()[0]).toMatchObject({ state: { kind: 'done' }, failing: { tries: 0 } })
+    expect(orchestrator.list()[0]?.failing?.passed).toBeUndefined()
+    isLeft = false
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(orchestrator.list()[0]?.failing?.passed).toBe('move')
   })
 
   // At the computer Orca never checks further, so old failed set-ups would add up to "for good".

@@ -14,11 +14,11 @@ import { readFirefoxOriginAttributes, readFirefoxOriginSuffix } from '../firefox
 import { readFirefoxSessionCookies } from '../firefox-session-cookies'
 import { resolveCookieImportBrowser } from '../resolve-cookie-import-browser'
 import { isMacPrivacyDenial } from '../browser-cookie-macos-privacy-denial'
-import type { DetectedBrowser } from '../browser-cookie-source-profiles'
+import type { CookieSiteSource } from './browser-cookie-source-sites-protocol'
 
 type SourceHost = { host: string; expiresAt: number }
 
-function countSites(hosts: Iterable<SourceHost>): BrowserCookieSourceSite[] {
+function countSites(hosts: Iterable<SourceHost>): Map<string, number> {
   const now = Date.now() / 1_000
   const counts = new Map<string, number>()
   const siteByHost = new Map<string, string | null>()
@@ -35,6 +35,10 @@ function countSites(hosts: Iterable<SourceHost>): BrowserCookieSourceSite[] {
       counts.set(site, (counts.get(site) ?? 0) + 1)
     }
   }
+  return counts
+}
+
+function rankSites(counts: Map<string, number>): BrowserCookieSourceSite[] {
   return [...counts]
     .map(([site, cookies]) => ({ site, cookies }))
     .sort((a, b) => b.cookies - a.cookies || a.site.localeCompare(b.site))
@@ -189,7 +193,7 @@ async function readFirefoxHosts(sourcePath: string): Promise<SourceHost[]> {
   return hosts
 }
 
-async function sourceHosts(browser: DetectedBrowser): Promise<SourceHost[]> {
+async function sourceHosts(browser: CookieSiteSource): Promise<SourceHost[]> {
   if (browser.family === 'firefox') {
     return readFirefoxHosts(browser.cookiesPath)
   }
@@ -200,6 +204,10 @@ async function sourceHosts(browser: DetectedBrowser): Promise<SourceHost[]> {
     }))
   }
   return readChromiumHosts(browser.cookiesPath)
+}
+
+export async function countCookieImportSourceSites(source: CookieSiteSource): Promise<number> {
+  return countSites(await sourceHosts(source)).size
 }
 
 /** Sites with unexpired cookies in a source profile, most cookies first. Returns no cookie values. */
@@ -215,7 +223,7 @@ export async function listCookieImportSourceSites(request: {
     return browserCookieImportFailure('databaseNotFound', { browser: browser.label })
   }
   try {
-    return { ok: true, sites: countSites(await sourceHosts(browser)) }
+    return { ok: true, sites: rankSites(countSites(await sourceHosts(browser))) }
   } catch (error) {
     const isCopyError = error instanceof SnapshotCopyError
     const underlying = isCopyError ? error.cause : error

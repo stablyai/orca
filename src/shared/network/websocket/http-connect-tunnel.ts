@@ -20,7 +20,7 @@ export type ConnectRequestOptions = ClientRequestArgs & {
   checkServerIdentity?: TlsConnectionOptions['checkServerIdentity']
 }
 
-export type HttpConnectTunnelParams = {
+type HttpConnectTunnelParams = {
   proxyUrl: URL
   isSecure: boolean
   targetHost: string

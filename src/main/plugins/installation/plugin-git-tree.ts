@@ -59,7 +59,7 @@ function validatePath(path: string): void {
 }
 
 /** Parses `git ls-tree -r -t -l -z` output; anything but plain files and directories is refused. */
-export function parsePluginGitTree(bytes: Buffer): PluginGitTreeEntry[] {
+function parsePluginGitTree(bytes: Buffer): PluginGitTreeEntry[] {
   const entries: PluginGitTreeEntry[] = []
   let totalBytes = 0
   for (const { mode, type, object, sizeText, path } of readPluginGitTreeRecords(bytes)) {

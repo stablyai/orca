@@ -64,7 +64,7 @@ export function isKiroAgentConfigFileName(fileName: string): boolean {
   return fileName.endsWith('.json')
 }
 
-export function getKiroManagedScriptFileName(): string {
+function getKiroManagedScriptFileName(): string {
   return process.platform === 'win32' ? `${KIRO_SCRIPT_BASE}.cmd` : `${KIRO_SCRIPT_BASE}.sh`
 }
 

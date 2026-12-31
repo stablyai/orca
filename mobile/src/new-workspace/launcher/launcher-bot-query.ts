@@ -1,7 +1,7 @@
 import {
   matchBotSearchText,
   startsUnspacedBotSearchWord
-} from '../../../../src/shared/bots/sidebar/bot-sidebar-search'
+} from '#shared/bots/sidebar/bot-sidebar-search'
 
 const BOT_QUERY = /(^|.)@([^\s@]*)$/su
 

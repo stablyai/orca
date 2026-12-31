@@ -1,4 +1,4 @@
-import { createRawMarkdownCodeSpanScanner } from '../../../../../src/shared/markdown/markdown-code-span-runs'
+import { createRawMarkdownCodeSpanScanner } from '#shared/markdown/markdown-code-span-runs'
 
 /** The five characters that cannot appear literally in the document's own markup. */
 const HTML_ESCAPES: Record<string, string> = {

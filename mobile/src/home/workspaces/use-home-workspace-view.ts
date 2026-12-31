@@ -23,7 +23,7 @@ import {
 const LOADING_VIEW = { ...DEFAULT_HOME_WORKSPACE_VIEW }
 const workspaceWrites: StoredWriteQueue<HomeWorkspaceView> = {}
 
-export type HomeWorkspaceSettings = WorkspaceOptionsModel['settings'] & {
+type HomeWorkspaceSettings = WorkspaceOptionsModel['settings'] & {
   setGroupBy: (groupBy: MobileViewState['groupBy'] | 'computer') => void
   setVisibleComputers: (ids: readonly string[] | null) => void
   toggleCollapsed: (key: string) => void

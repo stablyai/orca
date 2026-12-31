@@ -34,28 +34,29 @@ export class AntigravityAutomaticSelectionBlocked extends AntigravitySelectionSu
 /** Why an automatic selection can't run now: `busy` passes once other account work ends;
  *  `keychain` waits for a person. */
 export type AntigravityAutomaticSelectionBlock = 'busy' | 'keychain' | null
+export type AntigravitySelectionKind = 'chat' | 'terminal'
 
 export function antigravityAutomaticSelectionGate(
   state: () => {
     backend: AntigravityCredentialBackend
     briefAccessFailed: boolean
-    pending: number
+    pending: (kind?: AntigravitySelectionKind) => number
   }
 ) {
-  const now = (): AntigravityAutomaticSelectionBlock => {
+  const now = (kind?: AntigravitySelectionKind): AntigravityAutomaticSelectionBlock => {
     const { backend, briefAccessFailed, pending } = state()
     return !backend.automaticSelection || briefAccessFailed
       ? 'keychain'
-      : pending > 0
+      : pending(kind) > 0
         ? 'busy'
         : null
   }
   return {
     now,
     /** Also asks the backend; a check that didn't answer in time counts as busy. */
-    check: async (): Promise<AntigravityAutomaticSelectionBlock> =>
-      now() ??
-      ((ready) => (ready === 'timeout' ? 'busy' : ready ? now() : 'keychain'))(
+    check: async (kind?: AntigravitySelectionKind): Promise<AntigravityAutomaticSelectionBlock> =>
+      now(kind) ??
+      ((ready) => (ready === 'timeout' ? 'busy' : ready ? now(kind) : 'keychain'))(
         await state().backend.automaticSelection!()
       ),
     rejection: (block: 'busy' | 'keychain') =>
@@ -87,6 +88,7 @@ export function isDefinitePrePublishFailure(error: unknown): boolean {
 }
 export type AntigravitySelectionGuard = {
   source: string
+  kind?: AntigravitySelectionKind
   prepare: () => Promise<(() => void) | undefined>
 }
 export type AntigravityCredentialBackend = AntigravityUsageReadDeps['backend'] & {

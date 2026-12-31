@@ -1,3 +1,4 @@
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { AUTOMATIC_UPDATE_MODES } from '../../updater/automatic-update-mode'
@@ -112,6 +113,9 @@ export const appOpenedSchema = lazyZodSchema(() =>
       bun_aot_runtime_enabled: z.boolean().optional(),
       opencode_saved_accounts: z.enum(['0', '1', '2+', 'unreadable']).optional(),
       automatic_account_switching: z.boolean().optional(),
+      automatic_account_switch_disabled_providers: z
+        .array(z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS))
+        .optional(),
       signing_provider: signingProviderSchema.optional(),
       linux_package_type: linuxPackageTypeSchema.optional(),
       linux_distro_id: linuxDistroIdSchema.optional(),
@@ -181,6 +185,19 @@ export type AppUpdateOutcome = z.infer<typeof appUpdateOutcomeSchema>
 
 export const appEventSchemas = {
   app_opened: appOpenedSchema,
+  automatic_account_switch_provider_changed: lazyZodSchema(() =>
+    z.strictObject({
+      provider: z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS),
+      enabled: z.boolean()
+    })
+  ),
+  account_page_action: lazyZodSchema(() =>
+    z.strictObject({
+      provider: z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS),
+      action: z.enum(['switch', 'pause', 'resume', 'sign_in_again', 'add_cli_login']),
+      from: z.enum(['account_row', 'provider_row', 'menu'])
+    })
+  ),
   app_update_outcome: appUpdateOutcomeSchema,
   opencode_account_removed_continued: lazyZodSchema(() =>
     z
@@ -336,6 +353,15 @@ export const agentErrorSchema = lazyZodSchema(() =>
       error_class: errorClassSchema,
       agent_kind: agentKindSchema,
       nth_repo_added: nthRepoAddedSchema
+    })
+    .strict()
+)
+
+export const terminalAccountRefusedSchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent: z.enum(['opencode', 'opencode2', 'devin', 'muse']),
+      reason: z.enum(['removed', 'unreadable'])
     })
     .strict()
 )

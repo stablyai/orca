@@ -1,9 +1,9 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useEffect, useRef, useState } from 'react'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import type { WorkspaceCleanupRules } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { WorkspaceCleanupPreview } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import type { WorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import type { WorkspaceCleanupPreview } from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { newRemovals } from './workspace-cleanup-preview-matches'
 import {
   setWorkspaceCleanupRuleEnabled,

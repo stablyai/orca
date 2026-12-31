@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Forward guest loopback hooks over framed stdio and expose home-scoped installer operations (STA-1515).
 // Exit with stdin: a lingering listener can let WSL forwarding capture the freed Windows port and blackhole hooks.
-import { AGENT_HOOK_INFER_INTERRUPT_METHOD } from '../shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
-import { CLAUDE_AGENT_VIEW_RELAY_METHOD } from '../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+import { AGENT_HOOK_INFER_INTERRUPT_METHOD } from '#shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
+import { CLAUDE_AGENT_VIEW_RELAY_METHOD } from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 import { homedir } from 'node:os'
 
 import { RELAY_SENTINEL } from './transport/wire/protocol'
@@ -16,16 +16,16 @@ import {
   AGENT_HOOK_INSTALL_PLUGINS_METHOD,
   AGENT_HOOK_REQUEST_REPLAY_METHOD,
   AGENT_HOOK_PANE_ROOT_METHOD
-} from '../shared/agent-hook-listener/transport/agent-hook-relay'
+} from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import { publishAgentHookEnvelope } from './agent-hooks/publication/agent-hook-envelope-publication'
-import { createLocalHookRootEvidenceReader } from '../shared/agent-hook-listener/presence/hook-process-root-evidence-reader'
+import { createLocalHookRootEvidenceReader } from '#shared/agent-hook-listener/presence/hook-process-root-evidence-reader'
 import { createRelayPaneRootResolver } from './agent-hooks/presence/relay-pane-root'
 import {
   sanitizeWslHookInstanceKey,
   WSL_HOOK_RELAY_INSTANCE_ENV,
   wslHookRelayEndpointDir
-} from '../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import { errorMessage } from '../shared/errors/error-message'
+} from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { errorMessage } from '#shared/errors/error-message'
 
 async function main(): Promise<void> {
   // Non-AOT standalone orcad launches this script with BUN_BE_BUN=1; strip it before spawning child CLIs.

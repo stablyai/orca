@@ -1,11 +1,8 @@
 // Where a Google setup is stuck, as the parts of a card: what's wrong, and its buttons. An action that
 // needs the computer (a key file, a Google Cloud page) has no button; the card says to do it there.
 import { useState } from 'react'
-import type {
-  GoogleSetupAction,
-  GoogleSetupBlocker
-} from '../../../../../../src/shared/google/google-setup-blocker'
-import { googleSetupActionAnswer } from '../../../../../../src/shared/google/google-setup-card-view'
+import type { GoogleSetupAction, GoogleSetupBlocker } from '#shared/google/google-setup-blocker'
+import { googleSetupActionAnswer } from '#shared/google/google-setup-card-view'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
@@ -34,7 +31,7 @@ const AMBER_BLOCKERS: ReadonlySet<GoogleSetupBlocker['kind']> = new Set([
   'api-off'
 ])
 
-export type MobileGoogleSetupStuck = {
+type MobileGoogleSetupStuck = {
   /** Where it is stuck, or why the last press was refused. */
   problem: MobileNativeChatCardProblem
   /** The last press was refused. */

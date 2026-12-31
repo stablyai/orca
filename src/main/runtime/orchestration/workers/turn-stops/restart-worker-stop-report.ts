@@ -11,7 +11,7 @@ import { crashCutResumeMarker } from '../../../../native-chat/agent-session-wire
 import { restartCutOfMarker } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-witnesses'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { StructuredAgentSessionRestartCut } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
-import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   reportSavedInterruption,
   type RestartWorkerChats,
@@ -57,7 +57,8 @@ export type RestartWorkerStopReportDeps = {
 const CUT_BY: Record<StructuredAgentSessionRestartCut['cause'], string> = {
   crash: 'Orca crashed during its turn',
   quit: 'Orca quit during its turn',
-  update: 'Orca restarted to update during its turn'
+  update: 'Orca restarted to update during its turn',
+  move: 'Orca stopped its turn to move the chat'
 }
 
 export function openDispatchIds(db: OrchestrationDb): string[] {

@@ -1,4 +1,4 @@
-import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
+import { addWslEnvKeys, WSLENV_EXCLUDED_KEYS } from '../../../shared/shell/wsl/wsl-env'
 import {
   commandLineLength,
   MAX_COMMAND_LINE_CHARS
@@ -17,6 +17,7 @@ import { isWslHostFailureExitCode } from './wsl-process-failure'
 import { mayStartWslExec } from '../discovery/wsl-background-exec-gate'
 import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 import {
+  doubtWslDistroRunning,
   recordWslDistroMayHaveStopped,
   wslDistroMayHaveStoppedAt
 } from '../discovery/wsl-distro-stop-window'
@@ -136,7 +137,7 @@ function buildHostEnv(env: WslSpec['env']): NodeJS.ProcessEnv {
   }
   // Exclude path-shaped and interop control variables from WSLENV translation.
   const crossable = Object.keys(env ?? {}).filter(
-    (key) => !['PATH', 'HOME', 'TMP', 'TEMP', 'WSLENV', 'WSL_UTF8'].includes(key.toUpperCase())
+    (key) => !WSLENV_EXCLUDED_KEYS.has(key.toUpperCase())
   )
   if (crossable.length > 0 || hasWslEnvOverride) {
     addWslEnvKeys(merged, crossable)
@@ -218,7 +219,7 @@ function notStartedResult(environmentResolved: boolean, timedOut = false): WslRe
 
 function noteWslRunOutcome(
   distro: string | undefined,
-  result: { code: number | null; timedOut: boolean },
+  result: { code: number | null; timedOut: boolean; stdout: string; stderr: string },
   aborted: boolean,
   runStartedAt: number
 ): void {
@@ -240,6 +241,9 @@ function noteWslRunOutcome(
       noteActiveWslUserActLaunched(effective)
     }
     return
+  }
+  if (effective && result.code !== 0 && !result.stdout && !result.stderr) {
+    doubtWslDistroRunning(effective)
   }
   if (!effective || wslDistroMayHaveStoppedAt(effective) < runStartedAt) {
     // Any run starts its distro; a background gate must stop holding "stopped" for it.

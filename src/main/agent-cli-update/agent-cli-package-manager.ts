@@ -2,8 +2,8 @@
 
 import { readlink, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
-import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
-import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+import { resolveCliCommandAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
 
 export type AgentCliPackageManager = {
   kind: 'npm' | 'bun'

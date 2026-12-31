@@ -1,7 +1,7 @@
 import type {
   TerminalPreviewConnectResult,
   TerminalPreviewDataPayload
-} from '../../../../../../shared/terminal/replay/terminal-preview'
+} from '#shared/terminal/replay/terminal-preview'
 
 const PREVIEW_SCROLLBACK_ROWS = 24
 const RESYNC_RETRY_DELAY_MS = 150

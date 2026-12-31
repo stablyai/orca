@@ -3,7 +3,7 @@ import {
   listGitLabWorkItemsForSource,
   lookupGitLabWorkItemByPathForSource
 } from '@/lib/work-items/gitlab/gitlab-work-item-source-lookup'
-import { parseGitLabIssueOrMRLink } from '../../../../../shared/new-workspace/gitlab-links'
+import { parseGitLabIssueOrMRLink } from '#shared/new-workspace/gitlab-links'
 import { findLinkInText } from '#shared/text/link-in-text'
 import { RESULT_LIMIT } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { useSourceSearchRecovery } from './use-source-search-recovery'

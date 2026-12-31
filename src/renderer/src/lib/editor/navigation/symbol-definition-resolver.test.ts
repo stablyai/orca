@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { escapeRegex } from '../../../../../shared/text/regex-escaping'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import {
   buildRelativeImportCandidates,
   extractImportSpecifierAtColumn,
@@ -225,7 +225,7 @@ describe('import-path-resolver', () => {
     expect(buildRelativeImportCandidates('src/a.ts', '../../../etc/passwd', 'ecmascript')).toEqual(
       []
     )
-    expect(buildRelativeImportCandidates('src/a.ts', './utils.js', 'ecmascript')).toContain(
+    expect(buildRelativeImportCandidates('src/a.ts', './utils.js', 'ecmascript').at(0)).toBe(
       'src/utils.ts'
     )
     expect(joinWorktreePath('/repo/wt', 'src/utils.ts')).toBe('/repo/wt/src/utils.ts')
