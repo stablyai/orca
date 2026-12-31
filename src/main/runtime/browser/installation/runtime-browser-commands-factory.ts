@@ -110,7 +110,7 @@ export function runtimeBrowserCommandsFactorySupportsClientHosting(): boolean {
 
 /** Desktop-hosted pages here take the Default profile only, so the host's Profile switcher cannot apply. */
 export function runtimeBrowserCommandsFactoryLimitsClientPagesToDefaultProfile(): boolean {
-  // Matches supportsClientHosting: an engine-less host declares hosting statically, a probe only gates engine-backed hosts.
+  // As in runtimeBrowserCommandsFactorySupportsClientHosting: an engine-less host declares hosting statically, a probe only gates engine-backed hosts.
   if (currentOptions.clientHostingWithoutEngine === true) {
     return currentOptions.limitsClientPagesToDefaultProfile === true
   }
