@@ -299,8 +299,17 @@ export class BackendRpcOutgoing {
         return
       }
       this.dequeueWaiter(queue, next)
-      const { method, params, signal, waitSignal, idleExempt, resolve, reject, transfer, dispatch } =
-        next
+      const {
+        method,
+        params,
+        signal,
+        waitSignal,
+        idleExempt,
+        resolve,
+        reject,
+        transfer,
+        dispatch
+      } = next
       const alreadyAborted = signal?.aborted === true || waitSignal?.aborted === true
       this.cleanupWaiter(next)
       if (alreadyAborted) {
