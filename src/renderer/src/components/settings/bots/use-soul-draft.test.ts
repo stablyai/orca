@@ -49,7 +49,7 @@ vi.mock('@/runtime/files/mutations/runtime-file-mutation-client', () => ({
   }
 }))
 const closeWindow = vi.hoisted(() => ({
-  save: async (_automatic: boolean, _closeWaits: () => boolean) => true
+  save: async (_automatic: boolean, _closeWaits: () => boolean): Promise<boolean | 'stay'> => true
 }))
 vi.mock('@/app-shell/shutdown/use-save-before-window-close', () => ({
   useSaveBeforeWindowClose: (_draft: unknown, save: typeof closeWindow.save) => {
@@ -326,11 +326,11 @@ it('stops only the first close over a text that could not be saved', async () =>
   host.unreachable = true
   act(() => page.soul.current.setDraft('mine'))
   expect(await close(true)).toBe(true)
-  expect(await close()).toBe(false)
+  expect(await close()).toBe('stay')
   expect(page.soul.current.draft).toBe('mine')
   expect(await close()).toBe(true)
   act(() => page.soul.current.setDraft('mine, and more'))
-  expect(await close()).toBe(false)
+  expect(await close()).toBe('stay')
   expect(await close()).toBe(true)
 
   host.unreachable = false
@@ -338,7 +338,7 @@ it('stops only the first close over a text that could not be saved', async () =>
   expect(host.disk).toBe('mine, and more')
   host.unreachable = true
   act(() => page.soul.current.setDraft('later'))
-  expect(await close()).toBe(false)
+  expect(await close()).toBe('stay')
 })
 
 it('still stops for a changed file after a save that failed too late to stop the close', async () => {
@@ -350,4 +350,23 @@ it('still stops for a changed file after a save that failed too late to stop the
   host.disk = 'theirs'
   expect(await act(() => closeWindow.save(false, () => true))).toBe(false)
   expect(await act(() => closeWindow.save(false, () => true))).toBe(true)
+})
+
+it('lets a close save the text typed while the save before it failed', async () => {
+  const page = await openSoul()
+  const close = () => act(() => closeWindow.save(false, () => true))
+  let answer = (): void => {}
+  host.slow.save = new Promise((resolve) => {
+    answer = resolve
+  })
+  host.unreachable = true
+  act(() => page.soul.current.setDraft('one'))
+  const closing = closeWindow.save(false, () => true)
+  act(() => page.soul.current.setDraft('two'))
+  answer()
+  expect(await act(() => closing)).toBe(true)
+  expect(await close()).toBe('stay')
+  host.unreachable = false
+  expect(await close()).toBe(true)
+  expect(host.disk).toBe('two')
 })

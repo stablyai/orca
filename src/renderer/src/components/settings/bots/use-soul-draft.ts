@@ -64,11 +64,12 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, editKey: stri
         outcome === 'failed' &&
         !automatic &&
         closeWaits() &&
-        soulEditAt(editKey) !== undefined &&
+        // Text typed meanwhile gets its own save first.
+        soulEditAt(editKey)?.draft === text &&
         failedTextStoppedClose.current !== text
       if (stops) {
         failedTextStoppedClose.current = text
-        return false
+        return 'stay'
       }
       if (outcome !== 'changed-on-disk') {
         return true
