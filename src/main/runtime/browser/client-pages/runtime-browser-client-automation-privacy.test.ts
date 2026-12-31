@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { routeRuntimeBrowserClientAutomation } from './runtime-browser-client-automation'
 import type { RuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
 import type { BrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry'
-import type { BrowserClientAutomationResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+import type { BrowserClientAutomationResult } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import {
   BrowserClientPageCommandError,
   browserClientPageCommandFailure

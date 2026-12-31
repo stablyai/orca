@@ -7,21 +7,29 @@ import {
   publishWslHostsGateState,
   resolveWslHostsGateState,
   type WslHostsGateState
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
-import type { OrcadDeploymentLink } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
+import type { OrcadDeploymentLink } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { wslHostRunRefusal, WSL_HOST_REMOVING_MESSAGE } from './wsl-host-add-admission'
 import type {
   WslHostsMovedProjects,
   WslHostsPolicyState
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+} from '#shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+import { noteWslHostFailure, wslHostAddFailureReason } from './wsl-host-failure-note'
+import {
+  noteWslMoveAutoMoveAtLaunch,
+  noteWslMoveAutoMoveLive,
+  resolvedWslMoveAutoMove
+} from './wsl-move-auto-move-policy'
 import { wslBridgeOffline } from './wsl-bridge-offline'
 import { adoptWslBridgeOffline } from './wsl-bridge-offline-rollout'
 import {
   isWslHostsSettingOn,
   type WslHostsSetting
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
-import { createListenerSet } from '../../../shared/collections/listener-set'
+} from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import type { WslBridgeStaysOnReason } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export const WSL_HOSTS_GATED_OFF_MESSAGE = 'WSL hosts are turned off for this launch of Orca.'
 
@@ -101,6 +109,7 @@ export type WslHostsResolvedGate = {
   state: WslHostsGateState
   policy: WslHostsPolicyState | null
   movedProjects: WslHostsMovedProjects
+  autoMove?: ReturnType<typeof resolvedWslMoveAutoMove>
   /** The bridge's end state for the run; absent from older mains, so off. */
   bridgeOffline?: boolean
 }
@@ -110,6 +119,7 @@ export function resolvedWslHostsGate(): WslHostsResolvedGate {
     state: wslHostsGateState(),
     policy: policyState,
     movedProjects,
+    autoMove: resolvedWslMoveAutoMove(),
     bridgeOffline: wslBridgeOffline()
   }
 }
@@ -121,6 +131,12 @@ export function resolvedWslHostsGate(): WslHostsResolvedGate {
 export function adoptWslHostsGate(gate: WslHostsResolvedGate): void {
   notePolicy(gate.policy, () => gate.movedProjects)
   adoptWslBridgeOffline(gate.bridgeOffline === true)
+  if (gate.autoMove) {
+    noteWslMoveAutoMoveAtLaunch(gate.autoMove.atLaunch, gate.autoMove.confirmed)
+    if (gate.autoMove.liveCap !== null) {
+      noteWslMoveAutoMoveLive(gate.autoMove.liveCap)
+    }
+  }
   // Serve-only is all that a promoted fact decides, so one stands for both.
   promoted =
     gate.state === 'open'
@@ -160,7 +176,23 @@ export const WSL_MOVE_ORCHESTRATOR_AUTO_ENV = 'ORCA_WSL_MOVE_AUTO'
 
 /** Whether the orchestrator may start a move on its own now (Stage 2 also needs its rollout). */
 export function wslMoveAutoStartsEnabled(settings: WslHostsSetting | null | undefined): boolean {
-  return process.env[WSL_MOVE_ORCHESTRATOR_AUTO_ENV] !== '0' && wslHostsOptedIn(settings)
+  return wslMoveAutoStartsRefusal(settings) === null
+}
+
+/** What keeps the orchestrator from starting moves here; null when nothing does. */
+export function wslMoveAutoStartsRefusal(
+  settings: WslHostsSetting | null | undefined
+): WslBridgeStaysOnReason | null {
+  if (
+    process.env[WSL_MOVE_ORCHESTRATOR_AUTO_ENV] === '0' ||
+    !isWslHostsInternalGateOpen(process.env)
+  ) {
+    return 'launch_variable'
+  }
+  if (!wslHostsAcceptNewWork()) {
+    return 'policy_block'
+  }
+  return isWslHostsSettingOn(settings) ? null : 'hosts_setting_off'
 }
 
 /** The internal gate itself, less a remote policy block: adding hosts and starting moves need it. */
@@ -231,15 +263,23 @@ export function assertWslHostRunAllowed(
 ): void {
   const refusal = wslHostRunRefusal(gate)
   if (refusal || removing.has(environmentId)) {
-    throw new Error(refusal?.message ?? WSL_HOST_REMOVING_MESSAGE)
+    throw noteWslHostFailure(
+      new Error(refusal?.message ?? WSL_HOST_REMOVING_MESSAGE),
+      refusal ? wslHostAddFailureReason(refusal) : 'no_host'
+    )
   }
 }
 
 export function wslHostRuntimeCallGuard(
   message: string,
-  reason: 'parked' | 'unavailable' | 'idle'
+  reason: 'parked' | 'unavailable' | 'idle',
+  data?: { terminalsGone: boolean }
 ): Error {
-  return reason === 'idle'
-    ? Object.assign(new Error(message), { code: RUNTIME_IDLE_STOPPED_ERROR_CODE })
-    : new Error(message)
+  return noteWslHostFailure(
+    // Only this class reaches a window with its code; IPC keeps nothing but another error's message.
+    reason === 'idle'
+      ? new RemoteRuntimeClientError(RUNTIME_IDLE_STOPPED_ERROR_CODE, message, { data })
+      : new Error(message),
+    reason === 'parked' ? 'distro_stopped' : 'not_connected'
+  )
 }

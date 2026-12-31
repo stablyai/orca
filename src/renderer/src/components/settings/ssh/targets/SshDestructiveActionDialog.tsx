@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Info, Loader2 } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import {
@@ -21,6 +22,7 @@ type SshDestructiveActionDialogProps = {
   /** Several names, one per line; long lists collapse past the first few. */
   targetLabels?: readonly string[]
   notice?: string
+  children?: ReactNode
   actionLabel: string
   busyLabel?: string
   isBusy?: boolean
@@ -35,6 +37,7 @@ export function SshDestructiveActionDialog({
   targetLabel,
   targetLabels,
   notice,
+  children,
   actionLabel,
   busyLabel,
   isBusy = false,
@@ -91,6 +94,7 @@ export function SshDestructiveActionDialog({
                   {notice}
                 </p>
               ) : null}
+              {children}
             </div>
           </DialogDescription>
         </DialogHeader>

@@ -1,4 +1,5 @@
 import { Check } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import type { IntegrationStepState } from './use-integration-connection-status'
 import { useTranslate } from '@/i18n/use-translate'
@@ -72,9 +73,9 @@ export function IntegrationStep(props: {
           </span>
         ) : null}
       </button>
-      {expanded ? (
+      <Collapse open={expanded}>
         <div className="space-y-2 border-t border-border bg-card p-3">{props.children}</div>
-      ) : null}
+      </Collapse>
     </div>
   )
 }

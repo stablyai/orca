@@ -1,4 +1,4 @@
-import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
+import { isTailscaleEndpoint } from '#shared/remote-runtime/remote-runtime-tailscale-hint'
 import type { LivenessTimeoutEvidence } from '../../transport/rpc/rpc-session-liveness-watchdog'
 import type {
   ConnectionLogEntry,
@@ -6,6 +6,11 @@ import type {
   ConnectionLogSink,
   MobileConnectionDiagnosticPath
 } from './connection-log-types'
+
+// Endpoint verification never takes ownership of the live connection.
+export function verificationProbeLog(sink: ConnectionLogSink): ConnectionLogSink {
+  return (entry) => sink({ ...entry, verificationProbe: true })
+}
 
 export class DirectConnectionLog {
   private sequence = 0

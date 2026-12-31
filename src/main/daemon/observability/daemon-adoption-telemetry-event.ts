@@ -1,16 +1,16 @@
 import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   classifyDaemonAppVersionMatch,
   classifyDaemonPtyCwd,
   classifyDaemonSpawnerPath,
   isMacTccFolderClass,
   type DaemonSpawnerPathClass
-} from '../../../shared/telemetry/daemon-adoption-telemetry'
-import { bucketDaemonLiveSessionCount } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
-import type { EventProps } from '../../../shared/telemetry/telemetry-event-classification'
+} from '#shared/telemetry/daemon-adoption-telemetry'
+import { bucketDaemonLiveSessionCount } from '#shared/telemetry/daemon-lifecycle-telemetry'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { track } from '../../telemetry/client'
 import { readDaemonPidRecordAsync } from '../endpoint/identity/daemon-endpoint-incarnation'
 import { getDaemonMacCodeIdentity } from '../executable-host/macos/daemon-mac-code-identity'
@@ -33,7 +33,7 @@ import {
   runTccDenialCapture
 } from '../permissions/tcc-denial-capture'
 
-export type DaemonAdoptionOrigin = Pick<
+type DaemonAdoptionOrigin = Pick<
   EventProps<'daemon_pty_cwd_denied'>,
   'app_version_match' | 'code_identity' | 'spawner_path_class'
 >
@@ -49,7 +49,7 @@ function stableCopyPrefix(): string | null {
   }
 }
 
-export async function classifyDaemonAdoptionOrigin(
+async function classifyDaemonAdoptionOrigin(
   pidRecord: ParsedDaemonPid | null
 ): Promise<DaemonAdoptionOrigin> {
   const appVersionMatch = classifyDaemonAppVersionMatch(
@@ -92,7 +92,7 @@ export async function trackDaemonAdopted(
 }
 
 /** Confirm daemon denial with one app-side directory read shared by telemetry and the notice. */
-export async function hasDaemonPtyCwdDenialDiverged(
+async function hasDaemonPtyCwdDenialDiverged(
   cwd: string | undefined,
   cwdReadableByDaemon: boolean | undefined
 ): Promise<boolean> {
@@ -107,7 +107,7 @@ export async function hasDaemonPtyCwdDenialDiverged(
 }
 
 /** Readable spawns provide the control group for cwd-denial telemetry. */
-export async function trackDaemonPtyCwdVerdict(
+async function trackDaemonPtyCwdVerdict(
   event: 'daemon_pty_cwd_denied' | 'daemon_pty_cwd_readable',
   cwd: string,
   pidPath: string | null

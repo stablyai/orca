@@ -21,7 +21,7 @@ function findVerticalScroller(element: HTMLElement, boundary?: HTMLElement): HTM
  * but not with full padding gets what room is left, so it is never cut off; one taller than the view
  * shows its top. Positions are relative to the scroller's top edge.
  */
-export function settingsRevealDelta({
+function settingsRevealDelta({
   targetTop,
   targetHeight,
   viewHeight
@@ -41,7 +41,7 @@ export function settingsRevealDelta({
 }
 
 // Reveal inside the capped list before measuring the target against the page.
-export function revealInSettingsList(target: HTMLElement, boundary?: HTMLElement): void {
+function revealInSettingsList(target: HTMLElement, boundary?: HTMLElement): void {
   for (
     let scroller = findVerticalScroller(target, boundary);
     scroller;
@@ -61,7 +61,7 @@ export function revealInSettingsList(target: HTMLElement, boundary?: HTMLElement
  * the edge padding below the target when that still leaves the section's top on screen.
  * Positions are relative to the scroller's top edge.
  */
-export function settingsSectionRevealDelta({
+function settingsSectionRevealDelta({
   sectionTop,
   sectionMarginTop,
   targetBottom,

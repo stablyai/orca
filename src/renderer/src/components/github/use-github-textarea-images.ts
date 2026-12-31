@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { clipboardEventHasRealText } from '@/lib/clipboard/clipboard-real-text'
 import {
   useGitHubImageEvents,
@@ -87,13 +87,23 @@ export function useGitHubTextareaImages(
     const to = Math.max(end, ...touched.map((marker) => marker.end))
     const delta = inserted.length - (to - from)
     let display = previous.display.slice(0, from) + inserted + previous.display.slice(to)
-    let markers = previous.markers
-      .filter((marker) => !touched.includes(marker))
-      .map((marker) =>
-        marker.start >= to
+    let searchFrom = 0
+    let markers = previous.markers.flatMap((marker) => {
+      if (!touched.includes(marker)) {
+        return marker.start >= to
           ? { ...marker, start: marker.start + delta, end: marker.end + delta }
           : marker
-      )
+      }
+      // Formatting a selection rewrites the text around a label but keeps the label itself.
+      const token = previous.display.slice(marker.start, marker.end)
+      const offset =
+        start <= marker.start && marker.end <= end ? inserted.indexOf(token, searchFrom) : -1
+      if (offset === -1) {
+        return []
+      }
+      searchFrom = offset + token.length
+      return { ...marker, start: from + offset, end: from + searchFrom }
+    })
     // Undo can restore labels after their range disappeared; only this draft's generated labels retire.
     const active = new Set(markers.map((marker) => marker.start))
     const removed: { start: number; length: number }[] = []

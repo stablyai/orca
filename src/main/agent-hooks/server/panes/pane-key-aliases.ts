@@ -15,7 +15,7 @@ export type PaneKeyAliasEntry = {
   authorityVerified: boolean
 }
 
-export const PANE_KEY_ALIASES_MAX = 1024
+const PANE_KEY_ALIASES_MAX = 1024
 
 /** Where a pane's status lives now, by each older key its processes may still post. */
 export class PaneKeyAliases extends Map<string, PaneKeyAliasEntry> {

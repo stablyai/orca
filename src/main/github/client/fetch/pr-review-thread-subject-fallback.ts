@@ -1,4 +1,4 @@
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { githubRepositoryWebHost } from '../../repositories/github-repository-host'
 import { extractGraphqlErrors } from '../../project-view/project-error-classification'
 import type { PRConversationField } from './pr-review-threads-query'

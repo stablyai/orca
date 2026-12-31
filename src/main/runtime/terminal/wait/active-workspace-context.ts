@@ -8,7 +8,7 @@ import {
   type PairedWorkspaceContextSource
 } from './active-worktree-context-fallback'
 
-export type ActiveWorkspaceContextResolverHost = {
+type ActiveWorkspaceContextResolverHost = {
   getStore(): RuntimeStore | null
   resolveWorkspaceSelector(
     selector: string,
@@ -28,7 +28,7 @@ export class ActiveWorkspaceContextResolver {
 
   /** The workspace the stored session focuses; null on the start screen, never another tab's. */
   async resolve(): Promise<ActiveWorkspaceContext | null> {
-    const session = this.host.getStore()?.getWorkspaceSession?.()
+    const session = this.host.getStore()?.getWorkspaceSession()
     const hostId = session?.activeWorkspaceExecutionHostId ?? undefined
     const worktreeId = activeSessionWorkspaceId(session)
     if (!worktreeId) {

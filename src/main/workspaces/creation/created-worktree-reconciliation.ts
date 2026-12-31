@@ -8,7 +8,7 @@ import { listWorktreesSharedStrict } from '../../git/worktrees/catalog/worktree-
 // Import directly because suites mock the worktree barrel wholesale.
 import { WORKTREE_LIST_TIMEOUT_MS } from '../../git/worktrees/worktree-operation-options'
 import type { GitWorktreeExecOptions } from '../../git/worktrees/worktree-operation-options'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 
 export function findCreatedWorktree<T extends { path: string; branch?: string }>(

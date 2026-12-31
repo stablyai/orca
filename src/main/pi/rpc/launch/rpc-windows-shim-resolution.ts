@@ -1,10 +1,10 @@
 import { win32 } from 'node:path'
 import { resolveWindowsCmdShimAsync } from '@orca/process-host/windows-cmd-shim-resolution'
-import { hasExplicitTuiLaunchCommand } from '../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
+import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
 import {
   firstWindowsPathKey,
   normalizeWindowsPathSegmentKey
-} from '../../../../shared/shell/launch/windows-path-budget'
+} from '#shared/shell/launch/windows-path-budget'
 import { managedAgentCommandFor } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import type {
   StructuredAgentCommand,

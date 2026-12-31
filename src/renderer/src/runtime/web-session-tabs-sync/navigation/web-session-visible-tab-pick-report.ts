@@ -1,11 +1,11 @@
 import {
   CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX,
   type RuntimeMobileSessionTabsResult
-} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId
-} from '../../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-surface-id'
 import { useAppStore } from '../../../store/index'
 import { getRuntimeEnvironmentConnectionGeneration } from '../../../store/slices/runtime-status/runtime-status-connection-generation'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../../lib/workspace/ownership/worktree-runtime-owner'
@@ -43,7 +43,7 @@ let stopWatchingActiveWorkspace: (() => void) | null = null
 
 /** A tab click records its activation only after an async hop; settle before comparing so a
  *  report can never race the user's own pick to the server. */
-export const VISIBLE_TAB_PICK_SETTLE_MS = 1500
+const VISIBLE_TAB_PICK_SETTLE_MS = 1500
 
 function connectionGeneration(environmentId: string): string {
   return `${captureWebSessionIntentOwner(environmentId).pairingRevision}\0${getRuntimeEnvironmentConnectionGeneration(environmentId)}`

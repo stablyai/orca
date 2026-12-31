@@ -95,10 +95,12 @@ function HostServerNames({
 export function BotHostMcpServersRow({
   bot,
   enabled,
+  refreshing,
   workspaceKey
 }: {
   bot: Bot
   enabled: boolean
+  refreshing: boolean
   workspaceKey: string | null
 }): React.JSX.Element {
   const t = useTranslate()
@@ -130,9 +132,15 @@ export function BotHostMcpServersRow({
       >
         {t('settings.bots.tools.hostMcpManage', 'Manage')}
       </Button>
+      {refreshing ? (
+        <span role="status" className="shrink-0 text-xs text-muted-foreground">
+          {t('common.loading', 'Loading…')}
+        </span>
+      ) : null}
       <Switch
+        className={refreshing ? 'hidden' : undefined}
         checked={enabled}
-        disabled={saving}
+        disabled={saving || refreshing}
         pending={saving ? 'saving' : undefined}
         aria-label={title}
         onCheckedChange={set}

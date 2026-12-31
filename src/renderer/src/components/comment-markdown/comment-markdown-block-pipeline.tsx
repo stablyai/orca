@@ -4,6 +4,7 @@ import remend from 'remend'
 import Markdown from 'react-markdown'
 import { unified, type Processor } from 'unified'
 import remarkParse from 'remark-parse'
+import { maskCodexFileCitations } from '#shared/native-chat/file-access/codex-file-citation'
 import type { CommentMarkdownExtension } from './CommentMarkdown'
 import { useChatMathRendering } from './chat-markdown-math-rendering'
 import { rehypeWordFade } from './comment-markdown-word-fade'
@@ -153,10 +154,12 @@ export function useMarkdownBlocks(
     if (!growing || !last || last.literalMath) {
       return
     }
-    const text = remend(last.text, {
+    const masked = math ? maskCodexFileCitations(last.text) : null
+    const closed = remend(masked?.text ?? last.text, {
       linkMode: 'text-only',
       ...(math ? { katex: false, inlineKatex: false } : {})
     })
+    const text = masked?.restore(closed) ?? closed
     if (text === last.text) {
       return
     }

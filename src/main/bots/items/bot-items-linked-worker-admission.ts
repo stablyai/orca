@@ -13,6 +13,7 @@ const CHAIN_MAX = 32
 export type KeptWorkerEntry = {
   worker: BotWorkWorker
   report: LinkedWorkerState['report'] | undefined
+  bodyOmitted?: boolean
   dispatchId: string
   resourceId: string | null
   notedBy: readonly string[]
@@ -26,6 +27,7 @@ export type KeptWorkerEntry = {
 export type Finished = {
   ref: string
   worker: BotWorkWorker
+  bodyOmitted?: boolean
   /** Undefined: past the report budget. */
   report: LinkedWorkerState['report'] | undefined
   reason: string | null
@@ -35,7 +37,7 @@ export type Finished = {
 }
 
 /** A worker that may be kept: local, finished, its newest Dispatch settled and its terminal released. */
-export function finishedOf(
+function finishedOf(
   ref: string,
   worker: BotWorkWorker,
   report: LinkedWorkerState['report'] | undefined,
@@ -80,7 +82,7 @@ export function finishedOf(
 /** The Dispatches from `ref` to its newest by follow-ups alone, its terminal never owned outside them;
  *  null otherwise. A Dispatch has at most one follow-up, so only the newest can gain one, which the
  *  fingerprint checks; a lineage that took another path would need the whole walk mirrored. */
-export function plainChain(db: OrchestrationDb, finished: Finished): string[] | null {
+function plainChain(db: OrchestrationDb, finished: Finished): string[] | null {
   const chain = [finished.latestId]
   for (let id = finished.latestId; id !== finished.ref;) {
     let parent: string | null | undefined
@@ -124,7 +126,7 @@ function holdsMoreThan(json: string, max: number): boolean {
 }
 
 /** The first `count` values, read straight off the iterator: a long queue is never copied whole. */
-export function firstOf<T>(values: Iterable<T>, count: number): T[] {
+function firstOf<T>(values: Iterable<T>, count: number): T[] {
   const first: T[] = []
   for (const value of values) {
     if (first.length >= count) {
@@ -213,6 +215,7 @@ export function collectReadStatesAndFinished(args: {
       worker: BotWorkWorker
       report: LinkedWorkerState['report'] | undefined
       reason: string | null
+      bodyOmitted?: boolean
     }
   ])[]
   workers: ReadonlyMap<string, BotWorkWorker | null>
@@ -222,12 +225,18 @@ export function collectReadStatesAndFinished(args: {
   keptChars: number
   maxReportChars: number
   includeReports?: boolean
+  includeReportBody?: boolean
 }): { states: Map<string, LinkedWorkerState | null>; finished: Finished[] } {
   const states = new Map<string, LinkedWorkerState | null>()
+  const compact = args.includeReportBody === false
+  const project = (report: LinkedWorkerState['report'] | undefined) =>
+    compact && report ? { subject: report.subject, body: null } : report
   for (const [ref, kept] of args.used) {
     const report =
-      kept.report === undefined ? args.reports.get(kept.worker.dispatchId) : kept.report
-    states.set(ref, { worker: kept.worker, report: report ?? null, reason: kept.reason })
+      kept.report === undefined || (!compact && kept.bodyOmitted)
+        ? args.reports.get(kept.worker.dispatchId)
+        : kept.report
+    states.set(ref, { worker: kept.worker, report: project(report) ?? null, reason: kept.reason })
   }
   const finished: Finished[] = []
   let pendingChars = 0
@@ -239,22 +248,23 @@ export function collectReadStatesAndFinished(args: {
     const omitReport = args.includeReports === false
     const read = worker.host === 'local' && !omitReport ? args.reports.get(worker.dispatchId) : null
     const reason = args.reasons.get(worker.dispatchId) ?? null
-    states.set(ref, { worker, report: read ?? null, reason })
-    const fits =
-      !omitReport && args.keptChars + pendingChars + reportLength(read) <= args.maxReportChars
+    states.set(ref, { worker, report: project(read) ?? null, reason })
+    const fits = (size: number) => args.keptChars + pendingChars + size <= args.maxReportChars
+    const omitBody = read?.body != null && (compact || !fits(reportLength(read)))
+    const candidate = omitBody ? { subject: read.subject, body: null } : read
+    const kept = !omitReport && fits(reportLength(candidate)) ? candidate : undefined
     const item =
-      read === undefined
-        ? null
-        : finishedOf(ref, worker, fits ? read : undefined, reason, args.lineageOf.get(ref))
+      read === undefined ? null : finishedOf(ref, worker, kept, reason, args.lineageOf.get(ref))
     if (item) {
-      pendingChars += fits ? reportLength(read) : 0
+      item.bodyOmitted = omitBody
+      pendingChars += reportLength(kept)
       finished.push(item)
     }
   }
   return { states, finished }
 }
 
-export function buildKeptWorkerEntry(
+function buildKeptWorkerEntry(
   item: Finished,
   chain: readonly string[],
   cloned: { worker: BotWorkWorker; report: LinkedWorkerState['report'] | undefined },
@@ -262,6 +272,7 @@ export function buildKeptWorkerEntry(
 ): KeptWorkerEntry {
   return {
     ...cloned,
+    bodyOmitted: item.bodyOmitted,
     dispatchId: item.latestId,
     resourceId: item.resource?.id ?? null,
     notedBy: [...new Set([...chain, item.worker.dispatchId])],

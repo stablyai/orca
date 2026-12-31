@@ -13,20 +13,17 @@ import { useSourceControlUpstreamStatusFetch } from '../sync/use-upstream-status
 import { useRebaseAutoStashProbe } from '../sync/use-rebase-auto-stash-probe'
 import { useOrcaRebaseMarker } from '../sync/use-orca-rebase-marker'
 import { checksPanelDivergedTwins } from '../../checks-panel/presentation/checks-panel-empty-state'
-import { hasUpstreamPatchIdCollision } from '../../../../../../shared/git/remotes/git-upstream-status'
-import type {
-  GitConflictOperation,
-  GitUpstreamStatus
-} from '../../../../../../shared/git/status/git-status-types'
-import type { GitPushTarget } from '../../../../../../shared/worktree/types'
-import type { DivergedTwinsNextStep } from '../../../../../../shared/source-control/decisions/source-control-primary-action-decision-types'
+import { hasUpstreamPatchIdCollision } from '#shared/git/remotes/git-upstream-status'
+import type { GitConflictOperation, GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import type { GitPushTarget } from '#shared/worktree/types'
+import type { DivergedTwinsNextStep } from '#shared/source-control/decisions/source-control-primary-action-decision-types'
 import type { OrcaRebaseMarker } from './worktree-operation-store'
 import { resolveSourceControlRebaseModel } from './base-rebase-state'
 import { useSourceControlPanelFoundation } from './use-panel-foundation'
 import { useChangeScopeSync } from './use-change-scope-sync'
 
 /** Whitespace twins: Pull merges both; a paused merge or rebase owns the panel instead. */
-export function resolveDivergedTwinsNextStep(args: {
+function resolveDivergedTwinsNextStep(args: {
   conflictOperation: GitConflictOperation
   remoteStatus: GitUpstreamStatus | undefined
   orcaRebase: OrcaRebaseMarker | null
@@ -130,7 +127,7 @@ export function useSourceControlPanelModel() {
       remoteStatus: remoteStatusForActions,
       orcaRebase: foundation.orcaRebase,
       branchName,
-      pushTarget: activeWorktree?.pushTarget,
+      pushTarget: foundation.reviewPushTarget,
       statusHead: activeGitStatusHead,
       orcaRebaseApplies
     }
@@ -143,7 +140,8 @@ export function useSourceControlPanelModel() {
     runCompoundCommitAction,
     runRemoteAction
   } = commitFlows
-  const { handleCreatePullRequest, prGenerating } = reviewFlows
+  const { handleCreatePullRequest } = reviewFlows
+  const { generating: prGenerating } = reviewFlows.reviewForm
 
   const rebaseModel = resolveSourceControlRebaseModel({
     summary: branchSummary,
@@ -179,6 +177,7 @@ export function useSourceControlPanelModel() {
     hostedReviewCreation,
     branchSummary,
     branchName,
+    hasCommits: activeGitStatusHead !== '(initial)',
     canUseHostedReviewPushTarget,
     isCreatePrIntentInFlight,
     remoteStatus,

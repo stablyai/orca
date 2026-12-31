@@ -25,7 +25,7 @@ import type {
 
 const DEFAULT_BOUNDS_DEBOUNCE_MS = 500
 
-export type AppWindowListCoordinatorOptions = {
+type AppWindowListCoordinatorOptions = {
   saveDebounceMs?: number
   firstPaintFallbackMs?: number
   yieldAfterPaint?: () => Promise<void>
@@ -35,6 +35,7 @@ export type AppWindowListCoordinatorOptions = {
 export class AppWindowListCoordinator {
   private persistence: WindowListPersistence | null = null
   private startupSnapshot: PersistedWindowRecord[] = []
+  private lastClosedMain: PersistedWindowRecord | null = null
   private startupLoadPromise: Promise<PersistedWindowRecord[]> = Promise.resolve([])
   private readonly trackedByWebContentsId = new Map<number, TrackedWindowState>()
   private readonly metadata = new WindowListMetadataStore((windowKey) => {
@@ -97,6 +98,7 @@ export class AppWindowListCoordinator {
     const persistence = new WindowListPersistence(windowListFilePath(profileDirectory))
     this.persistence = persistence
     this.startupSnapshot = []
+    this.lastClosedMain = null
     this.restoreRunner.reset()
     this.frozenForQuit = false
     this.restoring = false
@@ -174,6 +176,10 @@ export class AppWindowListCoordinator {
     }
   }
 
+  pendingLaunchRecords(): readonly PersistedWindowRecord[] {
+    return this.startupSnapshot.filter((record) => record.kind !== 'main')
+  }
+
   getStartupPlan(options?: { primaryFullScreenDisplayId?: number | null }): WindowRestorePlan {
     return planWindowRestore(this.startupSnapshot, {
       filter: this.restoreFilter ?? undefined,
@@ -238,7 +244,8 @@ export class AppWindowListCoordinator {
   snapshot(): PersistedWindowRecord[] {
     return boundsTracker.buildWindowListSnapshot(
       this.trackedByWebContentsId.values(),
-      this.metadata.asReadonlyMap()
+      this.metadata.asReadonlyMap(),
+      this.lastClosedMain
     )
   }
 
@@ -254,6 +261,7 @@ export class AppWindowListCoordinator {
     this.persistence?.close()
     this.persistence = null
     this.startupSnapshot = []
+    this.lastClosedMain = null
     this.startupLoadPromise = Promise.resolve([])
     this.awaitingLaunchRestore = this.restoring = this.frozenForQuit = false
   }
@@ -296,6 +304,13 @@ export class AppWindowListCoordinator {
       onPainted: (win) => this.paintedWindows.add(win),
       onChanged: () => this.schedulePersist()
     })
+    if (entry.kind === 'main') {
+      this.lastClosedMain = null
+    } else {
+      this.startupSnapshot = this.startupSnapshot.filter(
+        (record) => record.windowKey !== entry.windowKey
+      )
+    }
     this.trackedByWebContentsId.set(entry.webContentsId, tracked)
     this.schedulePersist()
   }
@@ -304,6 +319,9 @@ export class AppWindowListCoordinator {
     const tracked = this.trackedByWebContentsId.get(entry.webContentsId)
     if (!tracked) {
       return
+    }
+    if (entry.kind === 'main') {
+      this.lastClosedMain = boundsTracker.buildClosedMainWindowRecord(tracked)
     }
     tracked.clearBoundsTimer()
     tracked.disposeListeners()

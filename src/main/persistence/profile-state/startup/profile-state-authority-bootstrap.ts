@@ -27,7 +27,7 @@ import {
   type ProfileStateStorageClassification
 } from '../database/profile-state-storage-classification'
 
-export type ProfileStateAuthorityBootstrapResult = {
+type ProfileStateAuthorityBootstrapResult = {
   classification: ProfileStateStorageClassification
   migrated: boolean
 } & (
@@ -38,7 +38,7 @@ export type ProfileStateAuthorityBootstrapResult = {
   | { authority: undefined; initialState?: never }
 )
 
-export type ProfileStateAuthorityBootstrapOptions = {
+type ProfileStateAuthorityBootstrapOptions = {
   userDataPath?: string
   dataFile: string
   databaseFile: string

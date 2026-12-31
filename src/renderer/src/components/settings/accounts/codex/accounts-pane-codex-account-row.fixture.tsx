@@ -1,8 +1,8 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { translate } from '@/i18n/i18n'
-import type { CodexRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
-import { indexAccountUsageObservations } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { CodexRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
+import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { renderCodexAccountRow } from './accounts-pane-codex-account-row'
@@ -175,6 +175,30 @@ const pausedFixtureUsage = indexAccountUsageObservations(codexReading('primary',
   { accountId: 'backup', rateLimits: codexReading('backup', 62) },
   { accountId: 'personal', rateLimits: codexReading('personal', 18) }
 ])
+
+export const automaticSwitchingSystemDefault = defineFixture({
+  width: 720,
+  render: () => (
+    <div className="bg-background p-6">
+      <SettingsGroup title="Codex">
+        <div data-settings-row="" className="space-y-2 py-3">
+          {[false, true].map((systemCodexActive) => (
+            <div key={String(systemCodexActive)}>
+              {renderCodexSystemDefaultButton(
+                {
+                  ...model(false),
+                  systemCodexActive,
+                  pausedAccounts: { isPaused: () => false, toggle: () => {} }
+                },
+                translate
+              )}
+            </div>
+          ))}
+        </div>
+      </SettingsGroup>
+    </div>
+  )
+})
 
 export const pausedAccount = defineFixture({
   width: 720,

@@ -3,7 +3,7 @@ import type {
   OrcaProfileCloudSummary,
   OrcaProfileSummary,
   OrcaProfileIndex
-} from '../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import { observeActiveTeamProfile } from './active-team-capabilities'
 
 type CliLock = NonNullable<OrcaProfileCloudSummary['lastAgentCliLock']>

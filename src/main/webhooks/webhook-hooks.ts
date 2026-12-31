@@ -7,14 +7,14 @@ import {
   isWebhookTrigger,
   type AutomationEventTrigger,
   type AutomationWebhookTrigger
-} from '../../shared/automation-event-triggers'
-import type { Automation } from '../../shared/automations/automation-definition'
+} from '#shared/automation-event-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
 import {
   hookIdOfRule,
   webhookRuleId,
   type WebhookFilters
-} from '../../shared/connector-webhook-contract'
-import type { WebhookView } from '../../shared/connector-webhook-routes'
+} from '#shared/connector-webhook-contract'
+import type { WebhookView } from '#shared/connector-webhook-routes'
 import type { ConnectorFailure } from '../connector-cloud/connector-cloud-request'
 import { webhookRetryDelayMs } from './webhook-call-outcomes'
 import type { WebhookCloudCalls } from './webhook-cloud-routes'
@@ -26,7 +26,7 @@ type HookChange = NonNullable<LedgerHook['change']>
 const STALE_INTENT_MS = 10 * 60 * 1000
 const MINT_ATTEMPTS = 3
 
-export const WEBHOOKS_UNSUPPORTED = "Orca Cloud doesn't support webhooks yet."
+const WEBHOOKS_UNSUPPORTED = "Orca Cloud doesn't support webhooks yet."
 export const WEBHOOKS_NOT_CONNECTED =
   "This Orca isn't connected to Orca Cloud, so it can't make a webhook. Sign in to Orca and try again."
 
@@ -71,7 +71,7 @@ export function dropWebhookRule<T>(
       )
 }
 
-export type WebhookHooksDeps = {
+type WebhookHooksDeps = {
   ledger: WebhookHostLedger
   cloud: WebhookCloudCalls
   automations: {

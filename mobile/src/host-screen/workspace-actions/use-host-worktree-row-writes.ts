@@ -1,27 +1,44 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
+import { translate } from '../../i18n/mobile-i18n'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   getWorktreeRowIdentity,
   isSameWorktreeRow
 } from '../../worktree/row-presentation/worktree-host-row-identity'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import { worktreePinWrite } from '../host-screen-operations'
 import type { HostScreenState } from '../use-host-screen-state'
 import { worktreeReadStateWrite, worktreeStatusWrite } from './workspace-row-menu-operations'
 
-type RowPatch = Partial<Pick<Worktree, 'unread' | 'workspaceStatus'>>
+export type RowPatch = Partial<
+  Pick<Worktree, 'displayName' | 'isPinned' | 'unread' | 'workspaceStatus'>
+>
 
-/** Read state and status, written at the row's owner as desktop does, drawn before the host answers. */
+/** A list drawn elsewhere shows `patch` at once; the call it returns takes the host's answer. */
+export type OnRowPatched = (row: Worktree, patch: RowPatch) => (answer: RowPatch) => void
+
+/** Optimistic row edits written at the row's owner. */
 export function useHostWorktreeRowWrites(args: {
   clientForRow: (item: Worktree) => RpcClient | null
-  state: Pick<HostScreenState, 'setServerWorkspaces' | 'setWorktrees' | 'setLastKnownWorktrees'>
+  hostId: string | undefined
+  onRowPatched?: OnRowPatched
+  state: Pick<
+    HostScreenState,
+    'setActionError' | 'setServerWorkspaces' | 'setWorktrees' | 'setLastKnownWorktrees'
+  >
+  updateLocalPins: (worktreeId: string, pinned: boolean) => void
 }) {
-  const { clientForRow, state } = args
-  const { setServerWorkspaces, setWorktrees, setLastKnownWorktrees } = state
+  const { clientForRow, hostId, onRowPatched, state, updateLocalPins } = args
+  const { setActionError, setServerWorkspaces, setWorktrees, setLastKnownWorktrees } = state
   // Writes to one row field run in order; only the latest one's refusal puts the row back, to the
   // value the host last took.
   const writesRef = useRef(
     new Map<string, { id: number; done: Promise<unknown>; committed: RowPatch }>()
   )
+  // The sidebar is reused across computers; the last one's late answers must not edit this one's rows.
+  useEffect(() => {
+    writesRef.current = new Map()
+  }, [hostId])
 
   const patchRow = useCallback(
     (item: Worktree, patch: RowPatch) => {
@@ -33,8 +50,11 @@ export function useHostWorktreeRowWrites(args: {
       }
       setWorktrees(apply)
       setLastKnownWorktrees(apply)
+      if (patch.isPinned !== undefined) {
+        updateLocalPins(item.worktreeId, patch.isPinned)
+      }
     },
-    [setServerWorkspaces, setWorktrees, setLastKnownWorktrees]
+    [setServerWorkspaces, setWorktrees, setLastKnownWorktrees, updateLocalPins]
   )
 
   const write = useCallback(
@@ -42,51 +62,70 @@ export function useHostWorktreeRowWrites(args: {
       item: Worktree,
       patch: RowPatch,
       previous: RowPatch,
-      send: (client: RpcClient) => Promise<boolean>
+      send: (client: RpcClient) => Promise<boolean>,
+      quiet = false
     ) => {
       const rowClient = clientForRow(item)
       if (!rowClient) {
         return
       }
       const key = `${getWorktreeRowIdentity(item)}:${Object.keys(patch).join()}`
-      const before = writesRef.current.get(key)
+      const writes = writesRef.current
+      const before = writes.get(key)
       const id = (before?.id ?? 0) + 1
       patchRow(item, patch)
+      const settle = onRowPatched?.(item, patch)
       const done = (before?.done ?? Promise.resolve())
         .then(() => send(rowClient))
         .catch(() => false)
         .then((accepted) => {
-          const entry = writesRef.current.get(key)
-          if (!entry) {
+          const entry = writes.get(key)
+          if (!entry || writes !== writesRef.current) {
             return
           }
           if (accepted) {
             entry.committed = patch
-          } else if (entry.id === id) {
+          }
+          if (entry.id !== id) {
+            return
+          }
+          if (!accepted) {
             patchRow(item, entry.committed)
+            if (!quiet) {
+              setActionError(
+                translate('home.automationsTab.toggleFailed', 'Couldn’t update {{name}}', {
+                  name: item.displayName || item.repo
+                })
+              )
+            }
           }
+          settle?.(entry.committed)
           // Settled with nothing queued behind it: the next write starts from the row as then listed.
-          if (entry.id === id) {
-            writesRef.current.delete(key)
-          }
+          writes.delete(key)
         })
-      writesRef.current.set(key, { id, done, committed: before?.committed ?? previous })
+      writes.set(key, { id, done, committed: before?.committed ?? previous })
     },
-    [clientForRow, patchRow]
+    [clientForRow, onRowPatched, patchRow, setActionError]
   )
 
   const setWorktreeUnread = useCallback(
     /** `arrival`: opening the workspace reads its flag, as arriving on the desktop does, and leaves its agents' alerts alone. */
     (item: Worktree, unread: boolean, cause: 'mark' | 'arrival' = 'mark') =>
-      write(item, { unread }, { unread: item.unread }, async (client) => {
-        const reply = await worktreeReadStateWrite.request(client, {
-          worktree: `id:${item.worktreeId}`,
-          isUnread: unread,
-          // As desktop's Mark Read: the agents' alerts are read too.
-          ...(unread || cause === 'arrival' ? {} : { acknowledgeAttention: true })
-        })
-        return worktreeReadStateWrite.interpret(reply).accepted
-      }),
+      write(
+        item,
+        { unread },
+        { unread: item.unread },
+        async (client) => {
+          const reply = await worktreeReadStateWrite.request(client, {
+            worktree: `id:${item.worktreeId}`,
+            isUnread: unread,
+            // As desktop's Mark Read: the agents' alerts are read too.
+            ...(unread || cause === 'arrival' ? {} : { acknowledgeAttention: true })
+          })
+          return worktreeReadStateWrite.interpret(reply).accepted
+        },
+        cause === 'arrival'
+      ),
     [write]
   )
 
@@ -107,5 +146,17 @@ export function useHostWorktreeRowWrites(args: {
     [write]
   )
 
-  return { setWorktreeUnread, setWorktreeStatus }
+  const setWorktreePin = useCallback(
+    (item: Worktree, isPinned: boolean, wasPinned: boolean) =>
+      write(item, { isPinned }, { isPinned: wasPinned }, async (client) => {
+        const reply = await worktreePinWrite.request(client, {
+          worktree: `id:${item.worktreeId}`,
+          isPinned
+        })
+        return worktreePinWrite.interpret(reply).accepted
+      }),
+    [write]
+  )
+
+  return { setWorktreePin, setWorktreeUnread, setWorktreeStatus }
 }

@@ -22,6 +22,9 @@ export function MobileEdgeFade({
   return (
     <View
       pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      aria-hidden
       style={[
         styles.fade,
         horizontal ? styles.horizontal : styles.vertical,

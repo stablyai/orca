@@ -1,11 +1,11 @@
-import type { RuntimeHostStatusSnapshot } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { REMOTE_RUNTIME_CONNECT_FAILURE_PHRASE } from '../../../../../shared/remote-runtime/remote-runtime-connect-bound'
+import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { REMOTE_RUNTIME_CONNECT_FAILURE_PHRASE } from '#shared/remote-runtime/remote-runtime-connect-bound'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 
-import type { RuntimeHostConnectionState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+import type { RuntimeHostConnectionState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 
 // Shared so the execution host registry folds a relayed WSL copy on the same verdict bot listings use.
-export { runtimeHostConnectionStateForEntry } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+export { runtimeHostConnectionStateForEntry } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 
 /**
  * Only this verdict earns the destructive glyph. 'checking' and 'reconnecting' are

@@ -3,8 +3,8 @@
  * that may skip part of the scope check.
  * COMPAT(legacy-relay-bridge): revisit 2027-01-15.
  */
-import { ORCHESTRATION_ASK_MAX_TIMEOUT_MS } from '../../../../shared/orchestration/mailbox/orchestration-ask-timeout'
-import { isDurableMutation } from '../../../../shared/orchestration/orchestration-rpc-contract'
+import { ORCHESTRATION_ASK_MAX_TIMEOUT_MS } from '#shared/orchestration/mailbox/orchestration-ask-timeout'
+import { isDurableMutation } from '#shared/orchestration/orchestration-rpc-contract'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { RpcAnyMethodDeclaration } from '../../../runtime/rpc/core'
 import { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
@@ -37,7 +37,7 @@ export function cappedInboxLimit(limit: number | undefined): number | undefined 
   return limit === undefined ? undefined : Math.min(Math.max(1, Math.floor(limit)), MAX_INBOX_ROWS)
 }
 
-export const LEGACY_RELAY_CLI_BUSY =
+const LEGACY_RELAY_CLI_BUSY =
   'This host already has too many older-terminal orca commands waiting on this desktop. ' +
   'Let some finish, then try again.'
 
@@ -117,7 +117,7 @@ export function isExactLegacyRelayCliReplay(
   call: LegacyRelayCliCall,
   methods: readonly RpcAnyMethodDeclaration[]
 ): boolean {
-  const receipt = runtime
+  const receipt = runtime.parts.orchestration
     .getOrchestrationDb()
     .mutationReceipts.getMutationReceipt(fingerprint, requestId)
   // Typed as any method, as the dispatcher does: the union of every method's params is too large to infer.

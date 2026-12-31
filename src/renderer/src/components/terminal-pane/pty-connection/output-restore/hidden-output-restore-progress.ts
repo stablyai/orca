@@ -1,7 +1,8 @@
 import type { Terminal } from '@xterm/xterm'
 import {
   HIDDEN_OUTPUT_RESTORE_DEFERRED_RETRY_MS,
-  HIDDEN_OUTPUT_RESTORE_FOREGROUND_TIMEOUT_MS
+  HIDDEN_OUTPUT_RESTORE_FOREGROUND_TIMEOUT_MS,
+  HIDDEN_OUTPUT_RESTORE_OVERDUE_MS
 } from './hidden-output-restore-limits'
 import {
   cancelScheduledHiddenOutputRestore,
@@ -19,6 +20,14 @@ export class HiddenOutputRestoreProgress {
   private readonly terminal: Terminal
   private owed = false
   private task: Promise<void> | null = null
+  // Unlike `task`, this survives abandonment: the snapshot is still being fetched or drawn.
+  private running: {
+    task: Promise<void>
+    ptyId: string | null
+    drawing: boolean
+  } | null = null
+  private lossSince: number | null = null
+  private lossDisclosed = false
   // The bookkeeping belongs to one PTY even when reattach reuses the pane object.
   private owner: string | null = null
   private legacyHostPtyId: string | null = null
@@ -31,6 +40,8 @@ export class HiddenOutputRestoreProgress {
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private foregroundDeadlineTimer: ReturnType<typeof setTimeout> | null = null
   private currentGeneration = 0
+  private request = 0
+  private paintedImageSeq: number | null = null
 
   constructor(terminal: Terminal) {
     this.terminal = terminal
@@ -97,16 +108,79 @@ export class HiddenOutputRestoreProgress {
 
   track(task: Promise<void>): void {
     this.task = task
+    this.running = { task, ptyId: this.owner, drawing: false }
+    this.lossSince ??= Date.now()
+  }
+
+  noteSnapshotAnswered(): void {
+    if (this.running) {
+      this.running.drawing = true
+    }
+    this.endLoss()
+  }
+
+  /** Whether an abandoned restore of this PTY is still being fetched or drawn. */
+  isAbandonedRunning(ptyId: string): boolean {
+    return this.task === null && this.running?.ptyId === ptyId
+  }
+
+  /** True once per loss, when no snapshot arrived in time over all requests together. */
+  takeOverdueLoss(): boolean {
+    if (this.lossDisclosed || this.running?.drawing) {
+      return false
+    }
+    // Hiding the tab stopped the clock, and an old request still open keeps a new one from starting it.
+    this.lossSince ??= Date.now()
+    this.lossDisclosed = Date.now() - this.lossSince >= HIDDEN_OUTPUT_RESTORE_OVERDUE_MS
+    return this.lossDisclosed
+  }
+
+  /** The user was told, and a later request may still repair it. */
+  keepLossDisclosed(): void {
+    this.lossDisclosed = true
+  }
+
+  /** The loss is repaired, given up or hidden; returns whether the user was told. */
+  endLoss(): boolean {
+    const disclosed = this.lossDisclosed
+    this.lossSince = null
+    this.lossDisclosed = false
+    return disclosed
   }
 
   settle(task: Promise<void>): void {
     if (this.task === task) {
       this.task = null
     }
+    if (this.running?.task === task) {
+      this.running = null
+    }
   }
 
   beginSnapshot(): void {
+    if (this.task !== null && this.running) {
+      this.running.drawing = false
+    }
     this.owed = false
+    this.request += 1
+    this.paintedImageSeq = null
+  }
+
+  /** Numbers the snapshot requests, so an image can tell which one it arrived during. */
+  get snapshotRequest(): number {
+    return this.request
+  }
+
+  /** The host pushed an image during `request` and the pane now shows it. */
+  notePaintedImage(seq: number | undefined, request: number): void {
+    this.paintedImageSeq = seq !== undefined && request === this.request ? seq : null
+  }
+
+  /** The seq the pane already shows when a snapshot at `seq` would take it back. */
+  paintedPast(seq: number | undefined): number | undefined {
+    return seq !== undefined && this.paintedImageSeq !== null && seq < this.paintedImageSeq
+      ? this.paintedImageSeq
+      : undefined
   }
 
   oweAfterMissedSnapshot(): void {

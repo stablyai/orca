@@ -1,5 +1,5 @@
 import { orcaSessionAddressSql } from '../orca-session-address-sql'
-import type { OrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
+import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { RunRow } from '../orchestration-records'
 
 type RunCoordinatorOrcaSessionFields = Pick<
@@ -25,4 +25,9 @@ export function currentRunCoordinatorOrcaSessionIdSql(row: string): string {
 /** The coordinator's `orca_session_id:<id>` address in SQL; NULL when it has no current Orca session id. */
 export function currentRunCoordinatorSessionAddressSql(row: string): string {
   return orcaSessionAddressSql(currentRunCoordinatorOrcaSessionIdSql(row))
+}
+
+/** Every address the current coordinator of `row` sends mail from, as a SQL `IN` list. */
+export function currentRunCoordinatorAddressesSql(row: string): string {
+  return `(${row}.coordinator_handle, ${currentRunCoordinatorSessionAddressSql(row)})`
 }

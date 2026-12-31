@@ -6,6 +6,7 @@ import type { PtyHost } from '../terminal/lifecycle/pty-host-contract'
 import type { PtyRegistry } from '../terminal/lifecycle/pty-registry-contract'
 import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
 import type { TerminalStops } from '../terminal/stop/terminal-stops-contract'
+import type { MainSurfaces } from '../terminal/surface/main-surfaces-contract'
 import type { WorkspaceLookups } from '../workspaces/catalog/workspace-lookups-contract'
 import type { RuntimeOrcadMigrationImport } from './migration/runtime-orcad-migration-import'
 
@@ -18,6 +19,7 @@ export type HostMovesDeps = {
   host: RuntimeHost
   records: TerminalRecords
   catalog: WorkspaceLookups
+  mainSurfaces: MainSurfaces
   events: RuntimeEvents
   ptyHost: PtyHost
   tabs: SessionTabLists
@@ -28,6 +30,3 @@ export type HostMovesDeps = {
     'refreshPtyWorktreeRecordsFromController' | 'refreshRecordsWithInventory'
   >
 }
-
-/** What the runtime service offers its callers from here. */
-export const HOST_MOVES_API = ['orcadMigration', 'wslMoveTerminals'] as const

@@ -1,7 +1,7 @@
 import { nativeChatApprovalAcceptKey } from '../../native-chat-agent-support'
 
 /** The facts in a status row's `{ approval: { tool, summary, noAlways } }` envelope; callers own labels. */
-export type NativeChatApprovalEnvelope = {
+type NativeChatApprovalEnvelope = {
   tool: string
   summary?: string
   /** Option 2 of the prompt is not "don't ask again"; absent from hosts that predate the marker. */

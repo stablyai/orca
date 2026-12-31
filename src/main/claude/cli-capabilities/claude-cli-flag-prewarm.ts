@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
 import { wslMovedChatSource } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { mayBeInWslWithoutLookup } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-unread-journal-folders'

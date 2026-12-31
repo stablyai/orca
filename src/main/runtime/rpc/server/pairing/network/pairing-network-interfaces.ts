@@ -3,11 +3,11 @@ import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os'
 import {
   isVirtualBridgeInterface,
   selectAutoAdvertisedPairingAddress
-} from '../../../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
-import { isLinkLocalAddress } from '../../../../../../shared/network/link-local-address'
-import { isPairingWildcardHostname } from '../../../../../../shared/network/pairing-url'
-import { classifyRemotePairingHostname } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
-import { isTailnetIPv4Address } from '../../../../../../shared/network/tailnet-address'
+} from '#shared/remote-runtime/pairing/pairing-address-auto-selection'
+import { isLinkLocalAddress } from '#shared/network/link-local-address'
+import { isPairingWildcardHostname } from '#shared/remote-runtime/pairing/pairing-url'
+import { classifyRemotePairingHostname } from '#shared/remote-runtime/pairing/remote-pairing-address'
+import { isTailnetIPv4Address } from '#shared/network/tailnet-address'
 import { getWindowsDefaultRouteInterfaceNames } from './windows-default-route-interfaces'
 import { getLinuxUsbTetherInterfaceNames } from './linux-usb-tether-interfaces'
 
@@ -29,7 +29,7 @@ const NO_HARDWARE_ADDRESS = '00:00:00:00:00:00'
  * custom name; real Wi-Fi and Ethernet adapters always have one. Windows TUN adapters can hold the
  * default route, so route evidence alone would advertise them.
  */
-export function isTunnelPairingInterface(name: string, mac: string): boolean {
+function isTunnelPairingInterface(name: string, mac: string): boolean {
   return mac === NO_HARDWARE_ADDRESS || TUNNEL_INTERFACE_NAME_PATTERN.test(name)
 }
 

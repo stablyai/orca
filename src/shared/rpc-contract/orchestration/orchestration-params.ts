@@ -7,11 +7,7 @@ import {
   requiredString
 } from '../rpc-param-primitives'
 
-export type DispatchMutationMessageType =
-  | 'worker_done'
-  | 'heartbeat'
-  | 'escalation'
-  | 'decision_gate'
+type DispatchMutationMessageType = 'worker_done' | 'heartbeat' | 'escalation' | 'decision_gate'
 
 export function isDispatchMutationMessageType(
   type: string | undefined
@@ -106,7 +102,10 @@ export const CheckParams = lazyZodSchema(() =>
 export const ReplyParams = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing --id'),
-    body: requiredString('Missing --body'),
+    body: requiredString('Missing --body').refine(
+      (body) => body.trim().length > 0,
+      'Missing --body'
+    ),
     from: OptionalString,
     run: OptionalString,
     // Optional check: mail from a paired server always answers there.
@@ -117,6 +116,8 @@ export const ReplyParams = lazyZodSchema(() =>
 export const InboxParams = lazyZodSchema(() =>
   z.object({
     limit: OptionalFiniteNumber,
+    // One message, however old; the other filters still apply.
+    id: OptionalString,
     // Filter inbox by handle to agree with check --all.
     terminal: OptionalString,
     // Only this Run's mail; a paired Orca's inbox is always narrowed to its Run.

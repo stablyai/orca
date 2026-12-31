@@ -5,9 +5,9 @@
  */
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   durableWriteTempPath,
   removeStaleDurableWriteTempFiles,

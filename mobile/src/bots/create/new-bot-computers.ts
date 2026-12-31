@@ -1,8 +1,8 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
-import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+} from '#shared/execution-host/execution-host'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { BotComputerAnswer } from '../links/bot-link-host-reads'
 import { hostBotsKey, pairedHostIdOfBotsKey } from '../core/host-bots-read'

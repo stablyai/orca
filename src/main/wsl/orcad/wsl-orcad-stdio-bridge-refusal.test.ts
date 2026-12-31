@@ -3,7 +3,7 @@ import { Duplex, PassThrough } from 'node:stream'
 import { expect, it, vi } from 'vitest'
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
-import { ORCAD_STDIO_BRIDGE_REFUSED } from '../../managed-server/lifecycle/orcad-stdio-bridge-script'
+import { ORCAD_STDIO_BRIDGE_REFUSED } from '../../managed-server/lifecycle/stdio-bridge/orcad-stdio-bridge-script'
 import { listenWslOrcadStdioBridge } from './wsl-orcad-stdio-bridge'
 
 vi.mock('../filesystem/wsl-unc-access-gate', async (original) => ({
@@ -36,6 +36,7 @@ it('reports a refused bridge with the time it was opened', async () => {
     {
       resolveBridge: async () => ({ command: '', mode: 'raw', wrapCommand: true }),
       checkBridge: async () => undefined,
+      controlSocketExists: async () => false,
       openChannel
     }
   )

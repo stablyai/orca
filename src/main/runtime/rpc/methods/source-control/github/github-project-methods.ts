@@ -1,5 +1,6 @@
 import { defineMethod } from '../../../core'
-import { SlugRepo } from '../../../../../../shared/rpc-contract/github/github-repo-target-params'
+import { rememberClientWrite } from '../../client-writes/client-write-answers'
+import { SlugRepo } from '#shared/rpc-contract/github/github-repo-target-params'
 import {
   ClearProjectItemField,
   GithubProjectListAccessibleParams,
@@ -15,13 +16,14 @@ import {
   SlugIssueTypeUpdate,
   SlugIssueUpdate,
   SlugPullRequestUpdate
-} from '../../../../../../shared/rpc-contract/github/github-project-params'
+} from '#shared/rpc-contract/github/github-project-params'
 
 export const GITHUB_PROJECT_METHODS = [
   defineMethod({
     name: 'github.project.listAccessible',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: GithubProjectListAccessibleParams,
     handler: async (params, { runtime }) => runtime.listGitHubProjects(params)
   }),
@@ -29,6 +31,7 @@ export const GITHUB_PROJECT_METHODS = [
     name: 'github.project.listLabelsBySlug',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SlugRepo,
     handler: async (params, { runtime }) => runtime.listGitHubLabelsBySlug(params)
   }),
@@ -36,6 +39,7 @@ export const GITHUB_PROJECT_METHODS = [
     name: 'github.project.listAssignableUsersBySlug',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SlugAssignableUsers,
     handler: async (params, { runtime }) => runtime.listGitHubAssignableUsersBySlug(params)
   }),
@@ -43,6 +47,7 @@ export const GITHUB_PROJECT_METHODS = [
     name: 'github.project.listIssueTypesBySlug',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SlugRepo,
     handler: async (params, { runtime }) => runtime.listGitHubIssueTypesBySlug(params)
   }),
@@ -50,6 +55,7 @@ export const GITHUB_PROJECT_METHODS = [
     name: 'github.project.resolveRef',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: ProjectRef,
     handler: async (params, { runtime }) => runtime.resolveGitHubProjectRef(params)
   }),
@@ -57,6 +63,7 @@ export const GITHUB_PROJECT_METHODS = [
     name: 'github.project.listViews',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: ProjectViews,
     handler: async (params, { runtime }) => runtime.listGitHubProjectViews(params)
   }),
@@ -64,6 +71,7 @@ export const GITHUB_PROJECT_METHODS = [
     name: 'github.project.viewTable',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: ProjectViewTable,
     handler: async (params, { runtime }) => runtime.getGitHubProjectViewTable(params)
   }),
@@ -71,6 +79,7 @@ export const GITHUB_PROJECT_METHODS = [
     name: 'github.project.workItemDetailsBySlug',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ProjectWorkItemDetailsBySlug,
     handler: async (params, { runtime }) => runtime.getGitHubProjectWorkItemDetailsBySlug(params)
   }),
@@ -78,6 +87,7 @@ export const GITHUB_PROJECT_METHODS = [
     name: 'github.project.updateItemField',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: ProjectItemField,
     handler: async (params, { runtime }) => runtime.updateGitHubProjectItemField(params)
   }),
@@ -85,6 +95,7 @@ export const GITHUB_PROJECT_METHODS = [
     name: 'github.project.clearItemField',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: ClearProjectItemField,
     handler: async (params, { runtime }) => runtime.clearGitHubProjectItemField(params)
   }),
@@ -92,6 +103,7 @@ export const GITHUB_PROJECT_METHODS = [
     name: 'github.project.updateIssueBySlug',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SlugIssueUpdate,
     handler: async (params, { runtime }) => runtime.updateGitHubIssueBySlug(params)
   }),
@@ -99,6 +111,7 @@ export const GITHUB_PROJECT_METHODS = [
     name: 'github.project.updatePullRequestBySlug',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SlugPullRequestUpdate,
     handler: async (params, { runtime }) => runtime.updateGitHubPullRequestBySlug(params)
   }),
@@ -106,6 +119,7 @@ export const GITHUB_PROJECT_METHODS = [
     name: 'github.project.updateIssueTypeBySlug',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SlugIssueTypeUpdate,
     handler: async (params, { runtime }) => runtime.updateGitHubIssueTypeBySlug(params)
   }),
@@ -113,13 +127,18 @@ export const GITHUB_PROJECT_METHODS = [
     name: 'github.project.addIssueCommentBySlug',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SlugIssueComment,
-    handler: async (params, { runtime }) => runtime.addGitHubIssueCommentBySlug(params)
+    handler: ({ clientWriteId, ...params }, context) =>
+      rememberClientWrite('github.project.addIssueCommentBySlug', clientWriteId, context, () =>
+        context.runtime.addGitHubIssueCommentBySlug(params)
+      )
   }),
   defineMethod({
     name: 'github.project.updateIssueCommentBySlug',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SlugIssueCommentEdit,
     handler: async (params, { runtime }) => runtime.updateGitHubIssueCommentBySlug(params)
   }),
@@ -127,6 +146,7 @@ export const GITHUB_PROJECT_METHODS = [
     name: 'github.project.deleteIssueCommentBySlug',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SlugIssueCommentDelete,
     handler: async (params, { runtime }) => runtime.deleteGitHubIssueCommentBySlug(params)
   })

@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   StructuredSessionTeardownRefusedError,
   STRUCTURED_SESSION_TEARDOWN_REFUSAL_KIND
-} from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/worktree/removal/structured-session-teardown-refusal'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { RuntimeRpcCallError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
 import type * as RuntimeRpcCallModule from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'

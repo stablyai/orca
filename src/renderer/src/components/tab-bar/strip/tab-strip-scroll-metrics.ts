@@ -32,14 +32,14 @@ export function attachSidewaysWheel(el: HTMLDivElement | null): (() => void) | u
   return () => el.removeEventListener('wheel', onWheel)
 }
 
-export type TabStripThumbLayout = {
+type TabStripThumbLayout = {
   widthPx: number
   leftPx: number
 }
 
 type TabStripScrollBox = Pick<HTMLElement, 'scrollWidth' | 'clientWidth' | 'scrollLeft'>
 
-export const TAB_STRIP_THUMB_MIN_WIDTH_PX = 18
+const TAB_STRIP_THUMB_MIN_WIDTH_PX = 18
 
 const OVERFLOW_EPSILON_PX = 1
 

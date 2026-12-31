@@ -1,5 +1,5 @@
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
-import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
+import type { ChatHostRuntime } from '../../../../../session-tabs/chat/structured-chat-host-contract'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import {
   chatAssigneeSessionId,
   observeChatAssignee
@@ -22,7 +22,7 @@ export type SessionWorkerObservation = {
 
 /** Read session records for structured/chat workers; null selects the PTY path. */
 export async function inspectSessionWorker(
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
+  runtime: ChatHostRuntime,
   db: OrchestrationDb,
   dispatchId: string,
   terminalHandle: string
@@ -30,7 +30,7 @@ export async function inspectSessionWorker(
   const chat = chatAssigneeSessionId(terminalHandle)
   if (chat) {
     // Chat address is its exact identity; ensure host records are installed after restart.
-    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
     const observed = observeChatAssignee(chat, db)
     return {
       terminal: null,
@@ -44,7 +44,7 @@ export async function inspectSessionWorker(
   if (!structured) {
     return null
   }
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   // Structured registry proves pane/lineage identity without a PTY.
   // Omit agentWait: terminal scans cannot see journal questions, and null falsely claims no wait.
   const exact = db.workerStops.isDispatchProcessCurrent({
@@ -71,7 +71,7 @@ export async function inspectSessionWorker(
 
 /** Session verdicts read records that a restart leaves uninstalled until something asks. */
 export async function ensureSessionWorkerRecords(
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
+  runtime: ChatHostRuntime,
   rows: readonly { agentTerminalHandle: string | null }[]
 ): Promise<void> {
   if (
@@ -81,6 +81,6 @@ export async function ensureSessionWorkerRecords(
         isStructuredWorkerHandle(row.agentTerminalHandle)
     )
   ) {
-    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   }
 }

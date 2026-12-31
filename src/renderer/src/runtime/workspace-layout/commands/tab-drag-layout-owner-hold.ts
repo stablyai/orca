@@ -14,7 +14,7 @@ import {
   layoutFramesFlowing
 } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   applyTabDropAsToday,
   tabDropCommandFor,

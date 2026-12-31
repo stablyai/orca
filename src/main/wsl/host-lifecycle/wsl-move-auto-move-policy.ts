@@ -12,11 +12,11 @@
  * a typo still stops moves. Once off it stays off until the next launch.
  */
 import { createHash } from 'node:crypto'
-import type { WslHostsAutoMove } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
-import { wslMoveAutoMovesBridgeProjects } from '../../../shared/wsl-move/wsl-move-rollout-stage'
+import type { WslHostsAutoMove } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+import { wslMoveAutoMovesBridgeProjects } from '#shared/wsl-move/wsl-move-rollout-stage'
 import type { Store } from '../../persistence/loading-store/store'
 import { readInstallId } from '../../telemetry/install-id'
-import { createListenerSet } from '../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 let atLaunch: WslHostsAutoMove = false
 // The narrowest percent any download allowed this run (a latch: a later "on" never widens it).
@@ -36,6 +36,10 @@ export function noteWslMoveAutoMoveAtLaunch(rollout: WslHostsAutoMove, fromCode 
   if (fromCode) {
     confirmed = true
   }
+}
+
+export function resolvedWslMoveAutoMove() {
+  return { atLaunch: percentOf(atLaunch), confirmed, liveCap }
 }
 
 function narrowTo(percent: number): void {
@@ -89,6 +93,15 @@ export function wslMoveAutoMovesBucket(bucket: number | null): boolean {
     confirmed &&
     wslMoveAutoMovesBridgeProjects(atLaunch, bucket) &&
     (liveCap === null || wslMoveAutoMovesBridgeProjects(liveCap, bucket))
+  )
+}
+
+/** Whether a policy downloaded this run, not the launch, is what leaves this install out. */
+export function wslMoveAutoMoveNarrowedPast(bucket: number | null): boolean {
+  return (
+    liveCap !== null &&
+    wslMoveAutoMovesBridgeProjects(atLaunch, bucket) &&
+    !wslMoveAutoMovesBridgeProjects(liveCap, bucket)
   )
 }
 

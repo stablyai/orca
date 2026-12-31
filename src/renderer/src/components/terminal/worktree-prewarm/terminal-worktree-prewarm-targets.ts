@@ -4,7 +4,7 @@ import { parkedTerminalTabCoverage } from '../../terminal-pane/parking/output-wa
 import { BACKGROUND_WORKTREE_MEASURE_WINDOW_MS } from '../workspace-mounting/background-terminal-worktree-visibility'
 import type { TerminalPrewarmStage } from './terminal-worktree-prewarm'
 import type { AppState } from '@/store/types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 
 export function selectRevealTerminalTabIds(state: AppState, worktreeId: string): Set<string> {
   const revealTabIds = new Set<string>()

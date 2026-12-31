@@ -4,7 +4,7 @@ import {
   type CombinedDiffFileTreeMode
 } from '../resolve-changes/combined-diff-section-identity'
 
-export function getCombinedDiffFileTreeNavigationIndex({
+function getCombinedDiffFileTreeNavigationIndex({
   mode,
   entry,
   sectionIndexByKey

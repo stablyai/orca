@@ -6,7 +6,7 @@ import {
   ORCAD_STOP_REQUEST_FILENAME,
   type OrcadManagedStopContext,
   type OrcadManagedStopRequest
-} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import {
   orcadManagedStopRequestPath,
   validateOrcadManagedStopRequest
@@ -17,13 +17,13 @@ import {
   holdOrcadTerminalAdmissionUntilExit,
   ownsOrcadStopAdmissionFence
 } from './orcad-stop-terminal-admission'
-import { watchedDirectoryDeletionCheck } from '../../../../shared/file-watch/windows-deleted-directory-watch'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { watchedDirectoryDeletionCheck } from '#shared/file-watch/windows-deleted-directory-watch'
+import { errorMessage } from '#shared/errors/error-message'
 import { ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS } from './orcad-stop-deadlines'
 import { runBoundedOrcadStopPrepare } from './orcad-bounded-stop-prepare'
-import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
-export type OrcadStopRequestListener = { close(): void }
+type OrcadStopRequestListener = { close(): void }
 
 const DEFAULT_POLL_INTERVAL_MS = 1_000
 
