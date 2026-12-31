@@ -11,6 +11,12 @@ import {
 // A row's typed text fields; an empty field is left out, and a row with none is removed.
 type DraftFields = Readonly<Record<string, string>>
 
+/** Names a field the store leaves out when the row is too big with it, so the typed text still fits. */
+export const spareDraftField = (name: string): string => `~${name}`
+
+const withoutSpareFields = (fields: DraftFields): DraftFields =>
+  Object.fromEntries(Object.entries(fields).filter(([name]) => !name.startsWith('~')))
+
 const savedFieldsSchema = z.record(z.string(), z.string())
 
 type Slot = {
@@ -53,8 +59,9 @@ function slotFor(key: string, hostId?: string): Slot {
         if (length >= slot.overCap) {
           return null
         }
-        if (fitsDeviceStore(slot.fields)) {
-          return slot.fields
+        const fitting = [slot.fields, withoutSpareFields(slot.fields)].find(fitsDeviceStore)
+        if (fitting) {
+          return fitting
         }
         slot.overCap = length
         return null

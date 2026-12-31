@@ -18,7 +18,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { loadDurableDraftFields, useDurableDraftField } from '../drafts/durable-draft-fields'
+import { loadDurableDraftFields } from '../drafts/durable-draft-fields'
 import { durableDraftRowKey } from '../drafts/durable-draft-rows'
 import { useBackClaim } from '../navigation/use-back-claim'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -42,11 +42,12 @@ import {
   forgetBotAutomationText,
   keepBotAutomationText,
   keptBotAutomationText,
+  replacesOtherText,
   runningBotAutomationSave,
   startBotAutomationSave,
-  STARTED_FROM,
-  storedTextHash,
-  type BotAutomationTextField
+  textStarts,
+  useTextStarts,
+  type AutomationTextField
 } from './bot-automation-kept-text'
 import { BotAutomationTargetRows } from './BotAutomationTargetRows'
 import { BotAutomationWhenRows } from './BotAutomationWhenRows'
@@ -103,13 +104,13 @@ export function BotAutomationEditor(props: {
   // As last read, where `saved` stays what the edits are measured from.
   const [stored, setStored] = useState<MobileAutomation | null>(null)
   const [draft, setDraft] = useState<BotAutomationDraft | null>(null)
+  const [starts, setStarts] = useTextStarts(draft, stored)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [agents, setAgents] = useState<BotAgent[] | null>(null)
   const [reload, setReload] = useState(0)
   // False once it closes, sliding away included: a late save must not move the page, nor Back ask again.
   const open = useRef(true)
-  const wasRead = useRef(false)
   useEffect(
     () => () => {
       open.current = false
@@ -146,9 +147,9 @@ export function BotAutomationEditor(props: {
           // so a save sends only what was edited here.
           setSaved((current) => current ?? automation)
           setStored(automation)
-          const typed = keptBotAutomationText(textKey, automation, !wasRead.current)
-          wasRead.current = true
-          setDraft((current) => current ?? { ...botAutomationDraft(automation), ...typed })
+          const kept = keptBotAutomationText(textKey, automation)
+          setDraft((current) => current ?? { ...botAutomationDraft(automation), ...kept.typed })
+          setStarts((current) => ({ ...kept.starts, ...current }))
           setError(null)
         }
       })
@@ -207,24 +208,26 @@ export function BotAutomationEditor(props: {
 
   const change = (patch: Partial<BotAutomationDraft>) => {
     setDraft((current) => (current ? { ...current, ...patch } : current))
-    if (saved) {
-      keepBotAutomationText(textKey, saved, patch)
+    if (saved && stored && draft) {
+      keepBotAutomationText(
+        textKey,
+        saved,
+        patch,
+        textStarts({ ...draft, ...patch }, stored, starts)
+      )
     }
     setError(null)
   }
 
-  const changedElsewhere = (field: BotAutomationTextField) =>
-    stored && draft?.[field] !== saved?.[field] ? (
+  const changedElsewhere = (field: AutomationTextField) =>
+    saved && stored && draft && replacesOtherText(field, draft, saved, stored, starts) ? (
       <ChangedSinceTyped
-        textKey={textKey}
-        field={field}
-        stored={stored}
         disabled={disabled}
         onUseStored={() => {
           const text = { [field]: stored[field] }
           setSaved((current) => current && { ...current, ...text })
           setDraft((current) => current && { ...current, ...text })
-          keepBotAutomationText(textKey, stored, text)
+          keepBotAutomationText(textKey, stored, text, {})
           setError(null)
         }}
       />
@@ -487,20 +490,10 @@ export function BotAutomationEditor(props: {
 }
 
 /** Shown under typed text whose stored copy is no longer the one it started from. */
-function ChangedSinceTyped(props: {
-  textKey: string
-  field: BotAutomationTextField
-  stored: MobileAutomation
-  disabled: boolean
-  onUseStored: () => void
-}) {
+function ChangedSinceTyped(props: { disabled: boolean; onUseStored: () => void }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const automationStyles = useThemedStyles(automationStylesSheet)
-  const [from] = useDurableDraftField(props.textKey, STARTED_FROM[props.field])
-  if (!from || from === storedTextHash(props.stored, props.field)) {
-    return null
-  }
   return (
     <>
       <Text accessibilityLiveRegion="polite" style={[automationStyles.meta, styles.changed]}>
