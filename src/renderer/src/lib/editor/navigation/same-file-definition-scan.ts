@@ -6,6 +6,7 @@ import {
   findGoPackageQualifier,
   type GoPackageQualifier
 } from './go-package-qualifier'
+import type { LocalSymbolImport } from './import-path-resolver'
 import { findJavaLocalDeclaration } from './java-local-definition'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import {
@@ -45,6 +46,7 @@ type SameFileDefinitionSite = SymbolDefinitionSite & {
 type SameFileDefinitionScan = {
   sites: SameFileDefinitionSite[]
   importStatementsText: string | null
+  aliasedImport?: LocalSymbolImport
   goPackageQualifier?: GoPackageQualifier | null
   moduleQualifier?: ModuleQualifier | null
   localBinding?: SymbolDefinitionSite | null
@@ -58,6 +60,7 @@ export type SameFileDefinitions = {
   /** Real import / `export ... from` / macro statements that mention the symbol, plus every Rust `mod x;`, joined in document order.
    * Null when the grammar has no import captures or the tree has syntax errors. */
   importStatementsText: string | null
+  aliasedImport?: LocalSymbolImport
   goPackageQualifier: GoPackageQualifier | null
   moduleQualifier: ModuleQualifier | null
   /** The parameter or local variable that the plain name at the cursor means, when no definition query lists it. */
@@ -129,6 +132,7 @@ export async function lookupSameFileDefinitions(
     ownDeclTargets,
     outOfScopeTargets: receiverTargets.length > 0 ? receiverTargets : outOfScopeTargets,
     importStatementsText: scan.importStatementsText,
+    aliasedImport: scan.aliasedImport,
     goPackageQualifier: scan.goPackageQualifier ?? null,
     moduleQualifier: scan.moduleQualifier ?? null,
     localBindingTarget: scan.localBinding
@@ -178,12 +182,16 @@ export async function scanSameFileDefinitions(
           return { sites: [], importStatementsText: null, localBinding: nodeToSite(variable) }
         }
       }
-      const localBinding =
-        scopeTypes && !moduleScopeOnly
-          ? findLocalBinding(tree, sourceText, symbolName, captures, lineNumber, column)
-          : null
-      if (localBinding) {
-        return { sites: [], importStatementsText: null, localBinding: nodeToSite(localBinding) }
+      if (scopeTypes && !moduleScopeOnly) {
+        const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
+        const aliasedImport = findAliasedImportSource(user)
+        if (aliasedImport) {
+          return { sites: [], importStatementsText: '', aliasedImport }
+        }
+        const localBinding = findLocalBinding(user, sourceText, symbolName, captures)
+        if (localBinding) {
+          return { sites: [], importStatementsText: null, localBinding: nodeToSite(localBinding) }
+        }
       }
       if ((grammarId === 'go' || grammarId === 'cpp') && !moduleScopeOnly) {
         const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
@@ -270,17 +278,41 @@ export async function scanSameFileDefinitions(
   )
 }
 
+// In `import { parse as parseDate }`, `parse` names the export, even if another import binds it locally.
+function findAliasedImportSource(user: Node | null): LocalSymbolImport | null {
+  const item = user?.parent
+  if (
+    !user ||
+    item?.type !== 'import_specifier' ||
+    !item.childForFieldName('alias') ||
+    !item.childForFieldName('name')?.equals(user)
+  ) {
+    return null
+  }
+  const statement = item.parent?.parent?.parent
+  const source = statement?.childForFieldName('source')
+  if (!source || statement?.hasError) {
+    return null
+  }
+  const length = source.endIndex - source.startIndex - 2
+  if (length < 1 || length > 512) {
+    return null
+  }
+  return {
+    specifier: source.text.slice(1, -1),
+    importedName: user.text,
+    isDefault: user.text === 'default'
+  }
+}
+
 /** The first parameter, loop variable or other name in the nearest scope that binds the plain name at the cursor.
  * Null when that scope has a definition the queries list, or an import of the name. */
 function findLocalBinding(
-  tree: Tree,
+  user: Node | null,
   sourceText: string,
   symbolName: string,
-  { definitionNodes, importNodes }: { definitionNodes: Node[]; importNodes: Node[] },
-  lineNumber: number,
-  column: number
+  { definitionNodes, importNodes }: { definitionNodes: Node[]; importNodes: Node[] }
 ): Node | null {
-  const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
   if (!user || !isPlainName(user) || isTagOrTypeQualifier(user)) {
     return null
   }
