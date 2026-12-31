@@ -6,7 +6,7 @@ import type {
   ModPaneSpace,
   ModPaneTextStyle,
   ModPaneTone
-} from '../../../../../src/shared/agent-session/mod-panes/tree/mod-pane-tree-model'
+} from '#shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 import {
   concentricRadius,
   radii,

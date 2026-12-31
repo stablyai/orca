@@ -1,9 +1,9 @@
-import type { ModPaneNode } from '../../../../../src/shared/agent-session/mod-panes/tree/mod-pane-tree-model'
+import type { ModPaneNode } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 import {
   decodeSvgBase64,
   readSvgIntrinsicSize,
   type SvgIntrinsicSize
-} from '../../../../../src/shared/file-preview/svg-document'
+} from '#shared/file-preview/svg-document'
 
 export type ModSvgNode = Extract<ModPaneNode, { kind: 'svg' }>
 

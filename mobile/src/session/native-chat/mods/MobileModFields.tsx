@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react-native'
 import type {
   ModPaneNode,
   ModPanePress
-} from '../../../../../src/shared/agent-session/mod-panes/tree/mod-pane-tree-model'
+} from '#shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 import { FieldTextInput } from '../../../components/composer-input/FieldTextInput'
 import { PickerModal } from '../../../components/sheets/PickerModal'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'

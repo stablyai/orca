@@ -5,8 +5,8 @@ import {
   type AgentSessionModPaneOperation,
   type AgentSessionModPaneRoster,
   type AgentSessionModPlacedRow
-} from '../../../../../src/shared/agent-session/mod-panes/agent-session-mod-panes'
-import { openModAsks } from '../../../../../src/shared/agent-session/mod-panes/answer-mod-ask'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
+import { openModAsks } from '#shared/agent-session/mod-panes/answer-mod-ask'
 import { useWindowDimensions } from 'react-native'
 import { useAppActive } from '../../../hooks/use-now'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'

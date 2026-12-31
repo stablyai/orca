@@ -1,11 +1,11 @@
 import { createContext, memo, useContext, useMemo, type ReactNode } from 'react'
-import type { AgentSessionModPlacedRow } from '../../../../../src/shared/agent-session/mod-panes/agent-session-mod-panes'
+import type { AgentSessionModPlacedRow } from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 import {
   modPlacedRowTime,
   modRowsStartLoaded
-} from '../../../../../src/shared/agent-session/mod-panes/mod-placed-row-time'
-import { anchorNativeChatTimedRows } from '../../../../../src/shared/native-chat/transcript/native-chat-timed-row-anchors'
-import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/agent-session/mod-panes/mod-placed-row-time'
+import { anchorNativeChatTimedRows } from '#shared/native-chat/transcript/native-chat-timed-row-anchors'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { MobileModSite } from './MobileModSite'
 import { MobileModPlacedContext } from './mobile-mod-contexts'

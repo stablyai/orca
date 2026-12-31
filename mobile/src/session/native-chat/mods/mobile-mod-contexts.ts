@@ -2,7 +2,7 @@ import { createContext, type ComponentType } from 'react'
 import type {
   AgentSessionModPaneRoster,
   AgentSessionModPlacedRow
-} from '../../../../../src/shared/agent-session/mod-panes/agent-session-mod-panes'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 import type { MobileModSiteStore } from './mobile-mod-site-store'
 import type { MobileModSiteDrawingProps } from './MobileModSiteDrawing'
 

@@ -3,9 +3,9 @@ import { Pressable, Text, useWindowDimensions, View } from 'react-native'
 import type {
   AgentSessionModPane,
   AgentSessionModSurface
-} from '../../../../../src/shared/agent-session/mod-panes/agent-session-mod-panes'
-import { readModPaneTree } from '../../../../../src/shared/agent-session/mod-panes/tree/mod-pane-tree'
-import type { ModPaneNode } from '../../../../../src/shared/agent-session/mod-panes/tree/mod-pane-tree-model'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
+import { readModPaneTree } from '#shared/agent-session/mod-panes/tree/mod-pane-tree'
+import type { ModPaneNode } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'

@@ -1,15 +1,15 @@
 import { useMemo, type ReactNode } from 'react'
-import { agentJournalToolCallLifecycle } from '../../../../../src/shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import { agentJournalToolCallLifecycle } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import {
   isToolCallBlock,
   type NativeChatToolCallBlock,
   type NativeChatToolResultBlock
-} from '../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import {
   modRewrittenCall,
   modRewrittenResult,
   modToolOutput
-} from '../../../../../src/shared/agent-session/mod-panes/mod-rewritten-props'
+} from '#shared/agent-session/mod-panes/mod-rewritten-props'
 import { MobileModSite } from './MobileModSite'
 
 type ToolBlock = NativeChatToolCallBlock | NativeChatToolResultBlock

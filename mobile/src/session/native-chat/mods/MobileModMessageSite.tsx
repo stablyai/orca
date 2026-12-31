@@ -1,8 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
-import {
-  isTextBlock,
-  type NativeChatBlock
-} from '../../../../../src/shared/native-chat/native-chat-types'
+import { isTextBlock, type NativeChatBlock } from '#shared/native-chat/native-chat-types'
 import { MobileModSite } from './MobileModSite'
 
 /** The mod's words where the reply's first were, so an attachment stays before or after them. */

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
-import type { ModPaneNode } from '../../../../../src/shared/agent-session/mod-panes/tree/mod-pane-tree-model'
+import type { ModPaneNode } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { MobileModEngineContext, MobileModTree } from './MobileModTree'
 import type { MobileModAct } from './mobile-mod-site-store'

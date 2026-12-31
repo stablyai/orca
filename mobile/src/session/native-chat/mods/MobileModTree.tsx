@@ -3,7 +3,7 @@ import { Image, Pressable, ScrollView, Text, View } from 'react-native'
 import type {
   ModPaneInline,
   ModPaneNode
-} from '../../../../../src/shared/agent-session/mod-panes/tree/mod-pane-tree-model'
+} from '#shared/agent-session/mod-panes/tree/mod-pane-tree-model'
 import { LoadingSpinner } from '../../../components/feedback/LoadingSpinner'
 import { MobileMarkdownBotCardContext } from '../../../components/markdown/blocks/mobile-markdown-bot-card-context'
 import { MarkdownLinkHandlerContext } from '../../../components/markdown/links/markdown-link-handler'

@@ -8,8 +8,8 @@ import {
   type ReactNode
 } from 'react'
 import type { StyleProp, ViewStyle } from 'react-native'
-import type { AgentSessionModSite } from '../../../../../src/shared/agent-session/mod-panes/agent-session-mod-panes'
-import { readModSiteTree } from '../../../../../src/shared/agent-session/mod-panes/tree/mod-pane-tree'
+import type { AgentSessionModSite } from '#shared/agent-session/mod-panes/agent-session-mod-panes'
+import { readModSiteTree } from '#shared/agent-session/mod-panes/tree/mod-pane-tree'
 import { MobileModColumnsContext, MobileModSitesContext } from './mobile-mod-contexts'
 import type { MobileModAct, MobileModSiteAnswer, MobileModSiteStore } from './mobile-mod-site-store'
 

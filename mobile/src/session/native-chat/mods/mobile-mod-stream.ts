@@ -1,4 +1,4 @@
-import type { AgentSessionModPaneEvent } from '../../../../../src/shared/agent-session/mod-panes/agent-session-mod-panes'
+import type { AgentSessionModPaneEvent } from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 

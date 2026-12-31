@@ -1,7 +1,7 @@
 import type {
   AgentSessionModAsk,
   AgentSessionModAskAnswer
-} from '../../../../../src/shared/agent-session/mod-panes/agent-session-mod-panes'
+} from '#shared/agent-session/mod-panes/agent-session-mod-panes'
 
 export type MobileModDraft = { read: () => string; write: (text: string) => void }
 
