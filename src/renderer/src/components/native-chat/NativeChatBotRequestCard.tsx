@@ -175,7 +175,7 @@ function KnownBotRequestCard({
       content={content}
       streaming={streaming}
       variant="document"
-      className="text-sm"
+      className="text-sm [&>:first-child]:mt-0 [&>:last-child]:mb-0"
       renderCodeBlock={streaming ? undefined : NativeChatCodeBlock}
     />
   )
