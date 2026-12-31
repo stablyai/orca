@@ -66,9 +66,8 @@ export function PRActionsPanel({
       sourceContext,
       ownerRepo
     })
-  const showState = (state: GitHubWorkItem['state'], refused?: boolean): void => {
+  const showState = (state: GitHubWorkItem['state']): void => {
     onStateChange(state)
-    reread.keepState(state, refused)
     appStoreActions.patchWorkItem(item.id, { state }, item.repoId, { sourceContext, ownerRepo })
     if (projectOrigin) {
       appStoreActions.patchProjectRowContent(projectOrigin.cacheKey, projectOrigin.projectItemId, {

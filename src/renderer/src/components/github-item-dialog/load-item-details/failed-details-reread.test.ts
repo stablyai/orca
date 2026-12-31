@@ -1,7 +1,6 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import {
-  keepOwnPRState,
   invalidateWorkItemDetailsCacheForKey,
   settleWorkItemComment,
   workItemDetailsCache
@@ -28,12 +27,8 @@ const details: GitHubWorkItemDetails = {
 const read = (load: () => Promise<GitHubWorkItemDetails | null>) =>
   startWorkItemDetailsFetch(KEY, load).settled
 const failedReads = () => workItemDetailsCache.get(KEY)?.failedReads
-const ownState = () => workItemDetailsCache.get(KEY)?.ownChange?.state
 
-afterEach(() => {
-  vi.useRealTimers()
-  workItemDetailsCache.clear()
-})
+afterEach(() => workItemDetailsCache.clear())
 
 it('remembers a failed re-read until a read is accepted', async () => {
   await read(async () => details)
@@ -61,37 +56,4 @@ it('remembers a failed re-read until a read is accepted', async () => {
 
   await read(async () => details)
   expect(failedReads()).toBeUndefined()
-})
-
-it("keeps the user's own close through failed re-reads until a read is accepted", async () => {
-  await read(async () => details)
-  keepOwnPRState(KEY, 'closed')
-  invalidateWorkItemDetailsCacheForKey(KEY)
-  await read(async () => null)
-  await read(() => Promise.reject(new Error('Request timed out')))
-  expect(ownState()).toBe('closed')
-
-  await read(async () => details)
-  expect(ownState()).toBeUndefined()
-})
-
-it('goes back to the earlier own change on a refusal, unless a newer read replaced it', async () => {
-  vi.useFakeTimers()
-  await read(async () => details)
-  vi.advanceTimersByTime(1)
-  keepOwnPRState(KEY, 'closed')
-  vi.advanceTimersByTime(1)
-  keepOwnPRState(KEY, 'open')
-  keepOwnPRState(KEY, 'closed', true)
-  expect(ownState()).toBe('closed')
-
-  const answer = Promise.withResolvers<GitHubWorkItemDetails>()
-  const reading = read(() => answer.promise)
-  vi.advanceTimersByTime(1)
-  keepOwnPRState(KEY, 'open')
-  answer.resolve(details)
-  await reading
-  expect(ownState()).toBe('open')
-  keepOwnPRState(KEY, 'closed', true)
-  expect(ownState()).toBeUndefined()
 })

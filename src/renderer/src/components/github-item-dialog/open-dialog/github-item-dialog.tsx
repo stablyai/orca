@@ -20,7 +20,6 @@ import { useGitHubWorkItemDetails } from '../load-item-details/use-github-work-i
 import {
   FailedDetailsRereadContext,
   FailedDetailsRereadNotice,
-  newestPRState,
   useFailedDetailsReread
 } from '../load-item-details/failed-details-reread'
 import { WorkItemDetailsErrorPane } from '../load-item-details/work-item-details-error-pane'
@@ -144,10 +143,7 @@ function GitHubItemDialogItem({
     useGitHubItemDialogLinkCopy(workItem)
 
   const reread = useFailedDetailsReread(detailsCacheKey)
-  const resolvedWorkItemState =
-    workItem && details && !isIssuePage
-      ? newestPRState(workItem, details.item, reread)
-      : (details?.item.state ?? workItemState)
+  const resolvedWorkItemState = details?.item.state ?? workItemState
   // Why: the opening list row can be stale; the detail payload has authoritative state, so refresh the local edit UI from it.
   useEffect(() => {
     if (resolvedWorkItemState) {

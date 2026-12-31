@@ -4,9 +4,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import {
-  keepOwnPRState,
   subscribeWorkItemDetailsCache,
   workItemDetailsCache,
   type WorkItemDetailsCacheEntry
@@ -19,29 +17,14 @@ export type FailedDetailsReread = {
   retrying: boolean
   /** The live answer, for a write that waited on a confirmation. */
   failedNow: () => boolean
-  ownChange?: WorkItemDetailsCacheEntry['ownChange']
-  /** `refused`: GitHub did not take the last change, and `state` is shown again. */
-  keepState: (state: GitHubWorkItem['state'], refused?: boolean) => void
 }
 
 export const FailedDetailsRereadContext = createContext<FailedDetailsReread>({
   failed: false,
   failedAgain: false,
   retrying: false,
-  failedNow: () => false,
-  keepState: () => {}
+  failedNow: () => false
 })
-
-/** GitHub cannot undo a merge; after a failed read, a newer list row knows more than the details. */
-export function newestPRState(
-  row: Pick<GitHubWorkItem, 'state' | 'updatedAt'>,
-  details: Pick<GitHubWorkItem, 'state' | 'updatedAt'>,
-  { failed, ownChange = details }: FailedDetailsReread
-): GitHubWorkItem['state'] {
-  const known = failed ? ownChange : details
-  const rowIsNewer = failed && Date.parse(row.updatedAt) > Date.parse(known.updatedAt)
-  return row.state === 'merged' || rowIsNewer ? row.state : known.state
-}
 
 function readEntry(key: string | null): WorkItemDetailsCacheEntry | undefined {
   return key ? workItemDetailsCache.get(key) : undefined
@@ -58,17 +41,14 @@ export function useFailedDetailsReread(detailsCacheKey: string | null): FailedDe
   )
   const count = failedRereadCount(entry)
   const rereading = Boolean(entry?.pending || entry?.rereadOwed)
-  const ownChange = entry?.ownChange
   return useMemo(
     () => ({
       failed: count > 0,
       failedAgain: count > 1,
       retrying: count > 0 && rereading,
-      failedNow: () => failedRereadCount(readEntry(detailsCacheKey)) > 0,
-      ownChange,
-      keepState: (state, refused) => keepOwnPRState(detailsCacheKey, state, refused)
+      failedNow: () => Boolean(readEntry(detailsCacheKey)?.failedReads)
     }),
-    [count, rereading, ownChange, detailsCacheKey]
+    [count, rereading, detailsCacheKey]
   )
 }
 

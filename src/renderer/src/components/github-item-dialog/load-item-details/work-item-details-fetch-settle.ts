@@ -27,7 +27,6 @@ import {
   forgetReadComments,
   WORK_ITEM_DETAILS_FRESH_MS,
   markUserActionWorkItemDetailsRead,
-  ownChangeSince,
   touchWorkItemDetailsCache,
   workItemDetailsCache,
   withWorkItemDetailsItem
@@ -180,7 +179,6 @@ export async function settleWorkItemDetailsFetch(
     errorCode: undefined,
     rereadOwed: undefined,
     failedReads: undefined,
-    ownChange: ownChangeSince(startedAt, prev.ownChange),
     fetchedAt: Date.now()
   })
   args.onAccepted?.(details)
@@ -227,8 +225,7 @@ export function startWorkItemDetailsFetch(
     pending: inflight,
     error: previous?.error,
     errorCode: previous?.errorCode,
-    failedReads: previous?.failedReads,
-    ownChange: previous?.ownChange
+    failedReads: previous?.failedReads
   })
   const settled = settleWorkItemDetailsFetch({ ...options, detailsCacheKey: key, inflight })
   return {

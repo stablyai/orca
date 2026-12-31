@@ -23,7 +23,6 @@ import { GitHubWorkItemTargetContext } from '@/lib/work-items/github/github-work
 import { useGitHubWorkItemDetails } from '@/components/github-item-dialog/load-item-details/use-github-work-item-details'
 import {
   FailedDetailsRereadNotice,
-  newestPRState,
   useFailedDetailsReread
 } from '@/components/github-item-dialog/load-item-details/failed-details-reread'
 import { WorkItemDetailsErrorPane } from '@/components/github-item-dialog/load-item-details/work-item-details-error-pane'
@@ -115,7 +114,7 @@ function PullRequestPageItem({
   })
 
   const reread = useFailedDetailsReread(detailsCacheKey)
-  const detailsState = details && newestPRState(workItem, details.item, reread)
+  const detailsState = details?.item.state
   // Sync lifted edit state during render so each refresh commits once instead of twice.
   const [syncedFrom, setSyncedFrom] = useState<{
     workItemId: typeof workItemId
@@ -141,9 +140,6 @@ function PullRequestPageItem({
     // Why: post-write rereads land in details, not the workItem prop; follow a changed details state so actions and header show what the host has (even after a failed write).
     if (detailsChanged && detailsState) {
       setLocalState(detailsState)
-    }
-    if (detailsState === 'merged') {
-      setLocalState('merged')
     }
   }
 

@@ -22,7 +22,6 @@ import { summarizeProviderChecks } from '#shared/source-control/checks/provider-
 export const WORK_ITEM_DETAILS_CACHE_MAX = 50
 export const WORK_ITEM_DETAILS_FRESH_MS = 30_000
 export const WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE = 'Unable to load details for this GitHub item.'
-type OwnPRChange = Pick<GitHubWorkItem, 'state' | 'updatedAt'> & { before?: OwnPRChange }
 export type WorkItemDetailsCacheEntry = {
   details: GitHubWorkItemDetails | null
   /** 0 when the next open must read again, e.g. after a failed read or a posted comment. */
@@ -34,8 +33,6 @@ export type WorkItemDetailsCacheEntry = {
   rereadOwed?: true
   /** Failed reads since the last accepted one; only an accepted read clears it. */
   failedReads?: number
-  /** The state the user set since the last accepted read; stands in for the details' while reads fail. */
-  ownChange?: OwnPRChange
   viewed?: { requests: Map<string, object>; paths: ReadonlySet<string> }
 }
 export const optimisticWorkItemComments = new Map<string, PRComment[]>()
@@ -114,7 +111,6 @@ function markWorkItemDetailsRereadOwed(key: string): boolean {
       fetchedAt: prev.fetchedAt,
       rereadOwed: true,
       failedReads: prev.failedReads,
-      ownChange: prev.ownChange,
       viewed: prev.viewed
     })
   } else {
@@ -230,34 +226,6 @@ export function patchCachedPRChecks(
     error: undefined,
     errorCode: undefined
   })
-}
-
-export function keepOwnPRState(
-  cacheKey: string | null,
-  state: GitHubWorkItem['state'],
-  refused?: boolean
-): void {
-  const prev = cacheKey ? workItemDetailsCache.get(cacheKey) : undefined
-  if (cacheKey && prev?.details) {
-    const before = prev.ownChange
-    // Shown again after a refusal, `state` is not news; only the refused change itself goes.
-    const ownChange = !refused
-      ? { state, updatedAt: new Date().toISOString(), before }
-      : before?.state === state
-        ? before
-        : before?.before
-    touchWorkItemDetailsCache(cacheKey, { ...prev, ownChange })
-  }
-}
-
-/** A read cannot have seen a change made after it began. */
-export function ownChangeSince(
-  startedAt: number,
-  change: OwnPRChange | undefined
-): OwnPRChange | undefined {
-  return change && Date.parse(change.updatedAt) > startedAt
-    ? { ...change, before: ownChangeSince(startedAt, change.before) }
-    : undefined
 }
 
 export function patchCachedPRReviewRequests(
