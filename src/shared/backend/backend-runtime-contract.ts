@@ -1,3 +1,4 @@
+import { savedBrowserTabsSchema } from './backend-saved-browser-tabs'
 import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from './backend-telemetry-ipc-channels'
 import {
   DesktopNoticeSchema,
@@ -7,6 +8,7 @@ import {
 import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
 import { MOBILE_RELAY_STATUSES } from '../remote-runtime/relay/mobile-relay-status'
 import { z } from 'zod'
+import { RELEASE_CHANNELS } from '../updater/release-channel'
 import { backendTeamRulesSchema } from './backend-team-rules-contract'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { RuntimeRpcEnvelopeSchema } from '../remote-runtime/rpc/runtime-rpc-envelope'
@@ -44,6 +46,8 @@ export const BACKEND_RUNTIME_STREAM_EVENT_METHOD = 'runtime-stream.event'
 export const BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD = 'runtime-cleanup.connection'
 export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
+export const BACKEND_BROWSER_STREAM = 'runtime-browser-stream.start'
+export const BACKEND_BROWSER_VIEWER = 'runtime-browser-viewer.message'
 export const BACKEND_BROWSER_HOST = 'runtime-browser.host'
 export const BACKEND_BROWSER_COMMAND = 'runtime-browser.command'
 export const BACKEND_BROWSER_ANSWER = 'runtime-browser-answer.command'
@@ -268,6 +272,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       paneKey: z.string(),
       ids: z.array(z.string()).readonly().optional()
     }),
+    savedBrowserTabsSchema,
     z.object({ op: z.literal('appMetrics') }),
     z.object({ op: z.literal('desktopAway') }),
     z.object({
@@ -281,6 +286,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
         z.object({ kind: z.literal('quit') })
       ])
     }),
+    z.object({ op: z.literal('plugin'), action: z.unknown() }),
     backendTeamRulesSchema,
     z.object({
       op: z.literal('send'),
@@ -300,6 +306,8 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       url: z.string(),
       consoleOrigin: z.string().optional()
     }),
+    z.object({ op: z.literal('speechMicrophone') }),
+    z.object({ op: z.literal('speechLocale') }),
     z.object({
       op: z.literal('deviceClipboard'),
       text: z.string(),
@@ -325,6 +333,14 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     }),
     z.object({
       op: z.literal('settingsSnapshot'),
+      updateUi: z
+        .object({
+          releaseChannelOverride: z.enum(RELEASE_CHANNELS).nullish().catch(null),
+          lastUpdateCheckAt: z.number().nullable(),
+          pendingUpdateNudgeId: z.string().nullish(),
+          dismissedUpdateNudgeId: z.string().nullish()
+        })
+        .optional(),
       settings: z.record(z.string(), z.unknown())
     }),
     z.object({

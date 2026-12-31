@@ -214,11 +214,13 @@ export function launcherPlaceChoice(
     }
   }
   return {
-    label: placement.missing
-      ? t('newWorkspace.launcher.placeGone', 'Choose a workspace')
-      : place
-        ? launcherPlaceName(place, selectedRepoIsGit, t)
-        : typedName || newWorkspaceLabel,
+    label: placement.loading
+      ? t('common.loading', 'Loading…')
+      : placement.missing
+        ? t('newWorkspace.launcher.placeGone', 'Choose a workspace')
+        : place
+          ? launcherPlaceName(place, selectedRepoIsGit, t)
+          : typedName || newWorkspaceLabel,
     icon: <LauncherPlaceIcon place={place} isGit={selectedRepoIsGit} size={15} />,
     menu:
       placement.places.length > 0 || placement.missing

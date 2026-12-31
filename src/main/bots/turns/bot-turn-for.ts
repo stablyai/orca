@@ -1,4 +1,4 @@
-// Whom a bot's running turn acts for, as its Slack actions tell Orca Cloud (item 167): another Orca bot
+// Whom a bot's running turn acts for, as its Slack actions tell Orca Cloud: another Orca bot
 // hears a post as that person, and a read by the owner's turn reads as the owner. Only the owner's own
 // turn says owner. A request Orca didn't verify as the chat itself (another session, or none it could
 // verify) says none, so its post counts as no one, not even the person its turn started for.

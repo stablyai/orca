@@ -1,3 +1,4 @@
+import type { TerminalViewAttributes } from '../terminal/protocol/queries/terminal-view-attributes'
 import type { OrcaRootTrace } from '../agent-hook-listener/configuration/orca-root-trace-read'
 import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
@@ -105,8 +106,10 @@ export type BackendBootstrap = {
   isPackaged: boolean
   desktopPid?: number
   systemPrefersDark?: boolean
+  terminalViewAttributes?: TerminalViewAttributes
   windowRestoresTerminals?: boolean
   agentHookEndpointNamespace?: string
+  pluginShortcuts?: { overrides: Record<string, string[] | undefined>; floating?: boolean }
   orcaRootTrace?: OrcaRootTrace
   windowRestore?: BackendWindowRestore
   desktopLaunchId?: string
@@ -145,6 +148,8 @@ export function backendBootstrapRequirements(role: BackendSupervisorRole): {
 export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
   channels: {
     'runtime-browser': 128,
+    'runtime-browser-stream': 16,
+    'runtime-browser-viewer': 128,
     [BACKEND_BROWSER_ROWS]: 1,
     'runtime-browser-answer': 16,
     'runtime-call': 256,
@@ -160,7 +165,7 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
     secrets: 64
   },
   maxWaiting: 4_096,
-  neverWait: ['runtime-subscribe']
+  neverWait: ['runtime-subscribe', 'runtime-browser-stream', 'runtime-browser-viewer']
 }
 
 export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {

@@ -307,7 +307,7 @@ it('keeps a refused paired host quiet when a focus re-check fails with backend_u
   const seen: unknown[] = []
   const reads = [
     () => Promise.resolve({ refusedWslDistro: 'orca-qa' }),
-    () => Promise.reject(new Error('backend_unavailable: disconnected')),
+    () => Promise.reject(new Error('Orca backend disconnected. Try again after it reconnects.')),
     () => Promise.resolve({ value: 'ok' })
   ]
   const stop = watchRefusedWslRead<{ refusedWslDistro?: string; value?: string }>({

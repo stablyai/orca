@@ -29,7 +29,7 @@ type QueuedLocalReply = {
   entry: JournalConnectorFilledReply
 }
 
-export type LocalTurnReplyQueueDeps = {
+type LocalTurnReplyQueueDeps = {
   journal: () => ConnectorReplyJournal | null
   onSaved?: () => void
   setTimer?: (run: () => void, delayMs: number) => TimerHandle

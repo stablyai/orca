@@ -952,7 +952,7 @@
         "fixChecks": "Corrección de comprobaciones fallidas",
         "fixCommitFailure": "Corrección de errores de commit",
         "fixPushFailure": "Corrección de errores de push",
-        "pullRequest": "Detalles de la pull request",
+        "pullRequest": "Detalles del pull request",
         "resolveComments": "Resolución de comentarios de revisión",
         "resolveConflicts": "Resolución de conflictos"
       }
@@ -2388,6 +2388,10 @@
     },
     "projects": {
       "showCheckouts": "Mostrar checkouts de {{name}}",
+      "thisComputer": "Este equipo",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "+{{count}} más",
+      "checkoutsOnMachines": "{{count}} checkouts: {{machines}}",
       "scripts": "Scripts",
       "overviewDescription": "Elige un proyecto para editar repositorios, secretos, hooks y valores predeterminados de los espacios de trabajo."
     },
@@ -2643,19 +2647,6 @@
           "repack": "repack",
           "maintenance": "mantenimiento",
           "disk": "disco"
-        }
-      },
-      "macTerminalHostIdentity": {
-        "title": "Mantener el acceso a la red local en los terminales",
-        "description": "Evita que los terminales de este Mac pierdan tu red local tras una actualización o un fallo de Orca.",
-        "copy": "Sin esta opción, los terminales de este Mac pueden perder tu red local («No route to host») cuando Orca se actualiza o falla su servicio de terminales. Activarla o desactivarla se aplica al reiniciar el servicio de terminales. Eso finaliza las sesiones en curso; salir de Orca no basta.",
-        "restartBanner": "Reinicia el servicio de terminales para aplicar el cambio. Esto finaliza las sesiones en curso.",
-        "restart": "Reiniciar terminales",
-        "kw": {
-          "localNetwork": "red local",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "terminal"
         }
       },
       "unifiedSidebar": {
@@ -3576,8 +3567,8 @@
             "postUpdatePrompt": "Usa {{value0}} para publicar una actualización de finalización en la incidencia de Linear vinculada, con los cambios realizados y cómo se verificaron.",
             "moveStateSummary": "Avanza el estado del flujo de trabajo de Linear a medida que progresa el trabajo.",
             "moveStatePrompt": "Usa {{value0}} para mover la incidencia de Linear vinculada a En revisión, ahora que el cambio está listo.",
-            "attachPrSummary": "Vincula la pull request o merge request con la incidencia de Linear al abrirla.",
-            "attachPrPrompt": "Usa {{value0}} para adjuntar esta pull request o merge request a la incidencia de Linear vinculada.",
+            "attachPrSummary": "Vincula el pull request o merge request con la incidencia de Linear al abrirlo.",
+            "attachPrPrompt": "Usa {{value0}} para adjuntar este pull request o merge request a la incidencia de Linear vinculada.",
             "triageFollowupsSummary": "Establece responsable, prioridad o estimación, y crea tickets de seguimiento vinculados a un ticket principal.",
             "triageFollowupsPrompt": "Usa {{value0}} para clasificar la incidencia de Linear vinculada —establece la prioridad y la estimación— y crea un ticket de seguimiento subordinado para la limpieza aplazada."
           }
@@ -22721,6 +22712,7 @@
         "waitForBackgroundTasks": "Espera a que terminen las tareas en segundo plano.",
         "messagesUnsettled": "Un mensaje que enviaste antes todavía no está confirmado.",
         "settleEarlierMessage": "Espera a que se entregue tu mensaje anterior o vuelve a enviarlo.",
+        "botPaused": "Este bot está en pausa.",
         "queueTooLarge": "Hay demasiado texto esperando en la cola.",
         "shrinkQueue": "Elimina un mensaje de la cola o espera a que se entregue uno y vuelve a intentarlo.",
         "messageTooLarge": "Supera el límite de 256 KB por mensaje.",
@@ -24413,9 +24405,9 @@
         "what": {
           "github": {
             "issue_opened": "Issue abierto",
-            "pr_opened": "Pull request abierta",
+            "pr_opened": "Pull request abierto",
             "pr_pushed": "Push",
-            "pr_merged": "Fusionada",
+            "pr_merged": "Fusionado",
             "comment": "Comentario",
             "review_comment": "Comentario de revisión",
             "review": "Revisión",
@@ -24426,8 +24418,8 @@
             "ci_finished": "CI completada",
             "ci_passed": "CI superada",
             "pr_conflicted": "Conflictos",
-            "pr_closed": "Cerrada",
-            "pr_ready": "Lista para revisión",
+            "pr_closed": "Cerrado",
+            "pr_ready": "Listo para revisión",
             "labeled": "Etiquetado",
             "issue_closed": "Issue cerrado",
             "deploy_finished": "Despliegue completado",
@@ -24524,7 +24516,8 @@
         "rewindStays": "Los mensajes que ya están en Slack se quedan allí.",
         "switch": "Publicar este chat en Slack",
         "tooltipOff": "Tus mensajes se quedan en Orca",
-        "tooltipOn": "Tus mensajes y las respuestas de {{bot}} también se publican en este hilo de Slack"
+        "tooltipOn": "Tus mensajes y las respuestas de {{bot}} también se publican en este hilo de Slack",
+        "changeFailed": "No se pudo cambiar la opción de publicar en Slack. Inténtalo de nuevo."
       },
       "typedBy": {
         "anotherComputer": "otro equipo",
@@ -25063,6 +25056,25 @@
       "movedProjectChat": {
         "text": "Este proyecto se movió al host {{distro}}, así que los chats nuevos empiezan allí.",
         "open": "Nuevo chat allí"
+      },
+      "move": {
+        "continuesOn": "Continúa en {{computer}}",
+        "connect": "Conectar",
+        "tryAgain": "Reintentar",
+        "keepHere": "Mantener aquí",
+        "notThere": "El chat no está en {{computer}}.",
+        "cannotReach": "No se puede acceder a {{computer}}. Es posible que el chat ya esté allí.",
+        "movingTo": "Moviendo a {{computer}}…",
+        "unpaired": "Este chat está en {{computer}}, que ya no está emparejado.",
+        "deleted": "Este chat se eliminó en {{computer}}."
+      },
+      "terminalInstall": {
+        "installing": "Instalando {{agent}}",
+        "terminal": "Se instala en un terminal.",
+        "pairedTerminal": "Se instala en un terminal del equipo que ejecuta este chat.",
+        "website": "Abre el sitio web de {{agent}}.",
+        "orCheckCommand": "O revisa su Comando en Ajustes › Agentes",
+        "checkCommand": "Revisa su Comando en Ajustes › Agentes"
       }
     },
     "tab": {
@@ -30143,6 +30155,7 @@
       "taskUnavailable": "Orca no pudo comprobar todos los repositorios. Restaura los checkouts que faltan en sus rutas originales e inténtalo de nuevo."
     },
     "archiveTrust": {
+      "changedKept": "El script de archivado no se ejecutó: orca.yaml cambió después de que lo aprobaras. El espacio de trabajo se conservó. Elimínalo de nuevo para revisar el nuevo script.",
       "deletedApproveTitle": "¿Aprobar el script de archivado de {{repo}}?",
       "deletedApproveBody": "El espacio de trabajo se eliminó sin ejecutar el script. Apruébalo para que pueda ejecutarse al eliminar espacios de trabajo en el futuro. Apruébalo solo si confías en <repo/>.",
       "inspectionFailed": "No se pudo cargar orca.yaml para la aprobación.",
@@ -32080,6 +32093,7 @@
       "earlierRunQueued": "Una ejecución programada anterior aún esperaba para iniciarse, así que Orca omitió esta.",
       "mailSenderNotConfirmed": "Un correo nuevo coincidía con esta regla, pero Orca no pudo confirmar el remitente con las comprobaciones de Gmail, así que se omitió.",
       "chatMoveInProgress": "Se está trasladando este chat. No se envió ningún mensaje.",
+      "gitIndexLocked": "El archivo index.lock de Git está bloqueando este espacio de trabajo, así que Orca omitió esta ejecución. Espera a que Git termine. Si aquí no se está ejecutando ningún comando de Git, elimina el archivo e inténtalo de nuevo. Para encontrarlo, ejecuta esto en el espacio de trabajo: git rev-parse --git-path index.lock",
       "sessionBusy": "Sesión ocupada",
       "precheckDidNotExit": "La comprobación previa no terminó en {{seconds}} s.",
       "newWorkspaceDidNotStart": "El nuevo espacio de trabajo y su agente no se iniciaron en {{seconds}} s.",
@@ -34748,12 +34762,14 @@
         "slackRefusedReason": "Slack se negó a configurar la app: {{reason}}",
         "unknownBot": "Orca Cloud aún no conoce este bot. Vuelve a intentarlo en un minuto.",
         "wrongWorkspace": "La app de Slack de este bot está en otro espacio de trabajo. Primero quítala de Slack.",
+        "workspaceLimit": "Este bot ya está en {{count}} espacios de trabajo de Slack, el máximo posible. Quítalo de uno e inténtalo de nuevo.",
         "notInstalled": "Primero agrega este bot a Slack.",
         "signedOut": "Inicia sesión en Orca Cloud para conectar Slack.",
         "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo.",
         "handOffExpired": "Ese traspaso caducó o ya se usó. Vuelve a intentarlo.",
         "tripExpired": "Slack no terminó. Es posible que un inicio de sesión más reciente lo haya reemplazado. Empieza de nuevo.",
         "wrongAccount": "Este inicio de sesión se inició desde otra cuenta de Orca. Vuelve a iniciar sesión con Slack desde esta cuenta.",
+        "appLimit": "Este espacio de trabajo de Slack ha alcanzado su límite de aplicaciones. Libera espacio quitando aplicaciones en Slack o mejora el plan de Slack, e inténtalo de nuevo.",
         "orcaLimit": "Orca no puede añadir más bots a este espacio de trabajo de Slack ahora mismo. Aun así, puedes conectar solo este."
       },
       "howToAsk": "Menciona a <code>@{{name}}</code> en un canal o envíale un mensaje directo.",
@@ -36012,12 +36028,6 @@
       "mcpServerStale": "Este servidor ha cambiado desde que abriste el editor. Vuelve a abrirlo antes de guardar.",
       "agentDisabledWithAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. Agentes disponibles en este host: {{agents}}.",
       "agentDisabledNoAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. No hay agentes de bot ejecutables disponibles actualmente en este host."
-    },
-    "lookAroundEvery": {
-      "every4h": "Cada 4 horas, de 8:00 a 20:00",
-      "every2h": "Cada 2 horas, de 8:00 a 20:00",
-      "twiceDaily": "Dos veces al día, a las 8:00 y a las 13:00",
-      "mornings": "Cada mañana a las 8:00"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
@@ -38156,8 +38166,10 @@
     "finishedUnread": "Agente terminado · No leído",
     "delete": "Eliminar hilo",
     "deleteTitle": "¿Eliminar el hilo «{{title}}»?",
-    "deleteClosed": "Lo quita de la barra lateral. Se conservan las sesiones guardadas y los archivos.",
-    "deleteOpen": "Cierra el panel y detiene cualquier agente en ejecución. Se conservan las sesiones guardadas y los archivos.",
+    "deleteClosed": "Lo quita de la lista en todos tus dispositivos. Se conservan las sesiones guardadas y los archivos.",
+    "deleteClosedHere": "Lo quita de la barra lateral. Se conservan las sesiones guardadas y los archivos.",
+    "deleteOpen": "Cierra el panel, detiene cualquier agente en ejecución y quita el hilo de todos tus dispositivos. Se conservan las sesiones guardadas y los archivos.",
+    "deleteOpenHere": "Cierra el panel y detiene cualquier agente en ejecución. Se conservan las sesiones guardadas y los archivos.",
     "changed": "El hilo ha cambiado. Inténtalo de nuevo.",
     "stopUnconfirmed": "No se pudo confirmar que el agente se haya detenido. Vuelve a intentar eliminar el hilo.",
     "closeError": "No se pudo cerrar el hilo.",
@@ -38428,6 +38440,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Vuelve al chat en el equipo original o quita las menciones de bots para enviar.",
     "searchingFor": "Buscando «{{query}}»…",
     "chatWith": "Chatear con {{name}}",
     "messageContact": "Enviar mensaje a {{name}}",
@@ -38569,10 +38582,20 @@
     "description": "Elige un espacio de trabajo del mismo host."
   },
   "pullRequestSidebar": {
+    "changes": "Cambios",
     "checksPassed": "Aprobados: {{count}}",
+    "couldNotLoadChanges": "No se pudieron cargar los archivos modificados",
     "couldNotLoadChecks": "No se pudieron cargar los checks",
+    "loadingChangedFiles": "Cargando archivos modificados",
     "loadingChecks": "Cargando checks",
+    "noChangedFiles": "No hay archivos modificados",
     "noChecksYet": "Aún no hay checks",
-    "openOnProvider": "Abrir en {{provider}}"
+    "openOnProvider": "Abrir en {{provider}}",
+    "retry": "Reintentar",
+    "statusChangeFailed": "No se pudo cambiar el estado",
+    "statusRefreshFailed": "No se pudo actualizar el estado",
+    "writePermissionDenied": "No tienes permiso para modificar esta solicitud de revisión ({{review}}).",
+    "writeUnreachable": "No se puede conectar con {{host}}.",
+    "writeFailureDetails": "Detalles"
   }
 }
