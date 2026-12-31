@@ -21,7 +21,7 @@ type ConversationPrompts = {
   pending: Set<Attempt>
 }
 
-export type SnapshotPromptSource = 'live' | 'restated' | 'none'
+type SnapshotPromptSource = 'live' | 'restated' | 'none'
 
 /** Why a snapshot entry reads as it does, for the snapshot's trace only; never sent. */
 export type SnapshotEntryTrace = {
