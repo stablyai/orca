@@ -2,6 +2,7 @@
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
 
 import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
+import { decodeMarkdownEntity } from '#shared/text/html-entities'
 import { GLOB_DOUBLE_STAR_PATTERN, maskQuotedGlobMarks } from '#shared/markdown/markdown-glob-stars'
 import { codeSpanEnds, IMAGE_DESTINATION, matchLinkDestination } from './google-docs-markdown-scan'
 import { markdownHardBreaks } from './google-docs-hard-breaks'
@@ -28,7 +29,8 @@ const LINK_ESCAPE = new RegExp(
   `${ESCAPED_PUNCTUATION.source}|&(?:amp|AMP|#0{0,5}38|#[xX]0{0,4}26);`,
   'g'
 )
-const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)`, 'g')
+const ENTITY = String.raw`&(?:#[xX][\da-fA-F]{1,6}|#\d{1,7}|[A-Za-z][A-Za-z\d]{0,31});`
+const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)|${ENTITY}`, 'g')
 const LABEL_CHAR = String.raw`\\.|[^[\]\\]`
 // A path such as `app/[[...slug]]/page.tsx` nests two deep.
 const LABEL = String.raw`((?:${LABEL_CHAR}|\[(?:${LABEL_CHAR}|\[(?:${LABEL_CHAR})*\](?!\())*\](?!\())+)`
@@ -109,6 +111,11 @@ function inline(line: string, offset: number, spans: Span[], marks = INLINE): st
     marks.lastIndex = last
     if (escaped !== undefined) {
       text += escaped
+      continue
+    }
+    if (whole.startsWith('&')) {
+      // Docs drops these two controls, which would shift every later style.
+      text += decodeMarkdownEntity(whole).replace(/[\f\r]/, ' ')
       continue
     }
     const start = offset + text.length
