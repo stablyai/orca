@@ -1,4 +1,8 @@
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  isBuiltInAiVaultAgent,
+  type AiVaultAgent,
+  type BuiltInAiVaultAgent
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import { noteAiVaultScanContentRead } from '../scan-lifecycle/ai-vault-scan-progress'
 import {
   openTranscriptReadStream,
@@ -142,7 +146,7 @@ const GEMINI: SessionScopeCwdSource = {
   }
 }
 
-export const AI_VAULT_SCOPE_CWD_SOURCES: Record<AiVaultAgent, SessionScopeCwdSource> = {
+export const AI_VAULT_SCOPE_CWD_SOURCES: Record<BuiltInAiVaultAgent, SessionScopeCwdSource> = {
   claude: { kind: 'bucket', layout: CLAUDE_CWD_BUCKET_LAYOUT },
   pi: { kind: 'bucket', layout: PI_CWD_BUCKET_LAYOUT },
   codebuddy: { kind: 'bucket', layout: CODEBUDDY_CWD_BUCKET_LAYOUT },
@@ -209,11 +213,15 @@ export function scopeOnlyScan(
   return options.scopeOnly === true && (options.scopePaths?.length ?? 0) > 0
 }
 
+export function scopeCwdSource(agent: AiVaultAgent): SessionScopeCwdSource | undefined {
+  return isBuiltInAiVaultAgent(agent) ? AI_VAULT_SCOPE_CWD_SOURCES[agent] : undefined
+}
+
 export function scopeWalksAgentFiles(
   agent: AiVaultAgent,
   scopePaths: readonly string[] | undefined
 ): boolean {
-  const kind = AI_VAULT_SCOPE_CWD_SOURCES[agent].kind
+  const kind = scopeCwdSource(agent)?.kind
   return (scopePaths?.length ?? 0) > 0 && (kind === 'read' || kind === 'parse')
 }
 

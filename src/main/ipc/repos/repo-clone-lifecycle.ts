@@ -25,7 +25,7 @@ import {
 import {
   type ClaimedCloneTarget,
   cleanupClaimedCloneTarget,
-  cloneUrlFromForgePage,
+  cloneUrlFromPaste,
   deriveValidatedClonePath,
   getClonePathComparisonKey,
   getSavedProjectPathKeys
@@ -99,17 +99,7 @@ export function registerRepoCloneHandlers(
   )
 
   ipc.handle('repos:clone', async (event, requested: RepoCloneArgs): Promise<Repo> => {
-    const args = { ...requested, url: cloneUrlFromForgePage(requested.url) }
-    const { clonePath, saved } = await admitClonePath(
-      store,
-      deriveValidatedClonePath(args),
-      args.url
-    )
-    if (saved) {
-      emitRepoAdded('clone_url', true, true)
-      return saved
-    }
-    // Register before canonicalization and lock wait so Cancel can abort at any pre-spawn point.
+    // Register before the first await so Cancel can abort at any pre-spawn point.
     const pendingController = new AbortController()
     addPendingDesktopCloneController(pendingController)
     let savedPathKeys: string[] = []
@@ -117,6 +107,18 @@ export function registerRepoCloneHandlers(
     const findSaved = (kind?: 'git'): Repo | undefined => findLocalSaved(savedPathKeys, kind)
     let repo: Repo
     try {
+      const url = await cloneUrlFromPaste(requested.url, requested.destination)
+      const args = { ...requested, url }
+      const { clonePath, saved } = await admitClonePath(
+        store,
+        deriveValidatedClonePath(args),
+        args.url
+      )
+      throwIfSignalAborted(pendingController.signal)
+      if (saved) {
+        emitRepoAdded('clone_url', true, true)
+        return saved
+      }
       repo = await runWithResolvedClonePathLock(
         clonePath,
         async ({ lockKey, resolvedClonePath, resolvedDestination }) => {
