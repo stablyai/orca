@@ -84,6 +84,9 @@ export function useAutomationSearchSelection({
       }
       return
     }
+    if (selectedRowKey !== null) {
+      selectAutomationRow(null)
+    }
     if (selectedExternalKey !== first.id) {
       selectExternalKey(first.id)
     }
