@@ -12,6 +12,8 @@ import {
   resolveSetupAgentSequenceLaunchCommand,
   SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV
 } from '#shared/agent-launch/startup/setup-agent-sequencing'
+import { unwrapAgentCommandSlice } from '#shared/agent-launch/startup/agent-command-setup-prefix'
+import { ORCA_HERMES_STARTUP_QUERY_ENV } from '#shared/agent-launch/startup/hermes-startup-query'
 import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { tokenizeCommandLine } from '#shared/agent-status/process/agent-command-line-entrypoint'
 import {
@@ -37,7 +39,13 @@ async function installForLaunch(
       onInstallError: recordManagedHookInstallFailure,
       shouldContinue: (candidate) => isAgentStatusHooksEnabledForAgent(getSettings(), candidate)
     })
-    if (agent === 'claude' && status?.state === 'installed') {
+    // A malformed default home must not block an independent managed profile.
+    if (
+      agent === 'claude' &&
+      status &&
+      status.state !== 'skipped' &&
+      isAgentStatusHooksEnabledForAgent(getSettings(), agent)
+    ) {
       const { getClaudeProfileRouter } =
         await import('../../claude-accounts/profiles/routing/claude-profile-installed-router')
       await getClaudeProfileRouter()?.prepareTerminalHooks()
@@ -60,10 +68,26 @@ export function terminalHookAgent(
   if (!target) {
     return
   }
-  const command = env?.[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]
+  const planned = env?.[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]
     ? (resolveSetupAgentSequenceLaunchCommand(env, launchCommand) ?? launchCommand)
     : launchCommand
-  const args = tokenizeCommandLine(extractAgentLaunchCommand(command)).slice(1)
+  let command = extractAgentLaunchCommand(planned)
+  for (const shell of ['posix', 'powershell', 'cmd'] as const) {
+    const { start, end, unsafeSetupDir } = unwrapAgentCommandSlice(command, shell)
+    if (start && !unsafeSetupDir) {
+      command = extractAgentLaunchCommand(command.slice(start, end))
+      break
+    }
+  }
+  if (
+    target === 'hermes' &&
+    env?.[ORCA_HERMES_STARTUP_QUERY_ENV] &&
+    (command.startsWith('sh -c ') ||
+      command.startsWith('powershell.exe -NoProfile -EncodedCommand '))
+  ) {
+    return target
+  }
+  const args = tokenizeCommandLine(command).slice(1)
   const login = agentSessionSetupFor(target)?.loginCommand.slice(1)
   if (login?.length && login.every((word, i) => word === args[i])) {
     return
