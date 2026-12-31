@@ -42,13 +42,14 @@ export function tabListHomeSessionId(
 export function botHomeChatPinRefusal(
   homeSessionId: string | null,
   sessionId: string,
-  isPinned: boolean | undefined
+  isPinned: boolean | undefined,
+  options?: { allowSideChatPin?: boolean }
 ): string | null {
   if (isPinned === undefined || !homeSessionId) {
     return null
   }
   const home = sessionId === homeSessionId
-  if (home === isPinned) {
+  if (home === isPinned || (!home && options?.allowSideChatPin === true)) {
     return null
   }
   return home ? "A bot's Home chat stays pinned" : "A bot's side chats can't be pinned"

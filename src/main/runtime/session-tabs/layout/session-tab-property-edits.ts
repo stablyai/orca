@@ -35,13 +35,13 @@ export class SessionTabPropertyEdits {
     const snapshot = tabs.mobileSessionTabsByWorktree.get(worktreeId)
     const hostTabId =
       (snapshot && resolveMobileSessionHostTabId(snapshot, requested.tabId)) ?? requested.tabId
-    this.refuseBotHomePin(worktreeId, snapshot, hostTabId, requested.isPinned)
 
     const { color, isPinned, viewMode, customTitle } = requested
     const edit = { color, isPinned, viewMode, customTitle }
     if (await tabs.mainLayoutRenames.setTabProps(worktreeId, hostTabId, edit)) {
       return { updated: true }
     }
+    this.refuseBotHomePin(worktreeId, snapshot, hostTabId, requested.isPinned)
     // Attached renderers own and republish props; headless writes would be overwritten.
     const windowHoldsLayout = windowOwns(worktreeId) && window.hasAuthoritativeWindow()
     if (windowHoldsLayout) {
