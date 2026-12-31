@@ -8,6 +8,7 @@ import type {
   UsageLimitSweepDeps
 } from './structured-agent-session-host-background'
 import {
+  matchesUsageLimitReply,
   usageLimitContinueIdentity as identity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -30,6 +31,8 @@ import {
 import type * as send from './structured-agent-session-usage-limit-send'
 import {
   activeUsageLimitCut,
+  cancelsCut,
+  isUsageLimitAttemptExhausted,
   isUsageLimitCutStillBlocked,
   openUsageLimitChats,
   isUsageLimitChatOpen,
@@ -300,23 +303,47 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   /** Only the outward notice waits. The next account needs to claim the cut immediately. */
   noticeAt = async (id: string, turnItemId: string) => {
-    if ((await this.awaitLimitSwitch(id, turnItemId)) === 'moved') {
+    const verdict = await this.awaitLimitSwitch(id, turnItemId)
+    if (verdict === 'moved') {
       return 'moved'
     }
     const cut = this.activeCut(id, await this.deps.readLoadedCut(id))
     if (this.disposed) {
       return 'moved'
     }
-    if (cut && cut.turnItemId !== turnItemId && cut.signedOut?.turnItemId !== turnItemId) {
+    if (cut && !matchesUsageLimitReply(cut, turnItemId)) {
       return 'superseded'
     }
+    if (cut && cancelsCut(this.deps.host.store.getRecord(id)?.usageLimitContinueCancel, cut)) {
+      return undefined
+    }
+    if (verdict === 'held' && (!cut || !this.holds.isSwitchedMove(id, cut))) {
+      return 'held'
+    }
+    if (cut?.signedOut && this.onwardPending(id, cut)) {
+      const now = this.deps.now()
+      const hold = this.holds.verdict(id, cut, now)
+      return !hold.unknownReset && !hold.awaitingRoom && hold.resetsAt > now
+        ? hold.resetsAt
+        : 'held'
+    }
     const shown = this.readState(id, cut)
-    return shown?.state === 'scheduled'
-      ? (shown.switchResetAt ?? shown.continueAt ?? shown.resetsAt)
-      : undefined
+    const reset =
+      shown?.state === 'scheduled'
+        ? (shown.switchResetAt ?? shown.continueAt ?? shown.resetsAt)
+        : undefined
+    return verdict === 'held' && (!reset || reset <= this.deps.now()) ? 'held' : reset
   }
 
-  disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> => {
+  disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> =>
+    (await this.readDisposition(id, turnItemId)).disposition
+
+  pendingReplyTurn = async (id: string, turnItemId: string) => {
+    const cut = await this.readDisposition(id, turnItemId)
+    return cut.disposition === 'pending' ? cut.turnItemId : undefined
+  }
+
+  private readDisposition = async (id: string, turnItemId: string) => {
     await this.deps.host.adapter?.usageLimitResetRead?.(id, turnItemId)
     return readUsageLimitCutDispositionForController(
       id,
@@ -326,9 +353,16 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.holds,
       this.attempts,
       (sessionId, cut) =>
-        Boolean(this.deps.accountSwitch?.holdsEnd(sessionId, this.activeCut(sessionId, cut)))
+        Boolean(this.deps.accountSwitch?.holdsEnd(sessionId, this.activeCut(sessionId, cut))) ||
+        this.onwardPending(sessionId, cut)
     )
   }
+
+  private onwardPending = (
+    id: string,
+    cut: HostUsageLimitCut
+  ): cut is send.UsageLimitContinueSendCut =>
+    this.eligible(id, cut) && !isUsageLimitAttemptExhausted(cut, this.attempts.get(id))
 
   private eligible = (id: string, cut: HostUsageLimitCut): cut is send.UsageLimitContinueSendCut =>
     this.continuable(id, cut) &&

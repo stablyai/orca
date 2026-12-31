@@ -1,3 +1,4 @@
+import type { SlackNotice } from './external-conversation-reply-recovery'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { answersThroughOutbox } from '../../shared/agent-session/journal/journal-connector-reply'
 // The ends of chat turns their conversation didn't ask for: one adopted for its prompt tells how it
@@ -23,6 +24,7 @@ import type { TurnLeave } from './external-conversation-thread-leaves'
 export type { SlackMirrorTurn } from './slack-mirror'
 
 export type ChatTurnEnd = {
+  slackNotice?: SlackNotice
   ended: Omit<Extract<ConversationEvent, { kind: 'turn-ended' }>, 'origin'>
   news: Extract<ChatNews, { kind: 'turn-ended' }>
   agent: BotAgent
@@ -129,6 +131,7 @@ function turnTimesOf(ended: ChatTurnEnd['ended']): { tookMs?: number; turnStarte
 }
 
 export type ChatTurnReplies = {
+  slackNotice?: SlackNotice
   /** Fills the reply outbox rows an ended turn answered. */
   replyFill?: () => ConversationReplyFill | null
 }
@@ -148,16 +151,20 @@ export type RepliedTurnEnd = 'told' | 'not-covered' | 'unsafe'
 export function replyEndState(
   failure: EndedTurnReplies['failure'],
   paused: boolean,
-  notice: number | 'moved' | 'superseded' | undefined
+  notice: Awaited<ReturnType<SlackNotice>>
 ) {
-  if (notice === 'moved' || notice === 'superseded') {
+  if (typeof notice === 'string') {
     return { stopReason: null }
   }
-  if (paused && failure && typeof notice === 'number') {
+  if (failure && paused && typeof notice === 'number') {
     return {
       paused: true as const,
       resumes: true as const,
-      failure: { ...failure, usageLimit: { ...failure.usageLimit, resetsAt: notice } }
+      failure: {
+        ...failure,
+        category: 'usage_limit' as const,
+        usageLimit: { ...failure.usageLimit, resetsAt: notice }
+      }
     }
   }
   return { ...(paused ? { paused: true as const } : {}), ...(failure ? { failure } : {}) }
@@ -165,17 +172,22 @@ export function replyEndState(
 
 async function replyNotice(
   end: ChatTurnEnd,
-  turnItemId: string,
+  limitTurnId: string | undefined,
   link: ExternalConversationLink,
   { failure }: ReturnType<typeof turnFailure>,
-  filled: FilledTurn
+  filled: FilledTurn,
+  reportUsageLimit = false
 ) {
   const limit = getStructuredAgentSessionHost()?.usageLimitContinue
   const notice = await (
-    link.source === 'slack' && failure?.category === 'usage_limit' && limit
-      ? limit.noticeAt(end.news.sessionId, turnItemId)
+    link.source === 'slack' && limitTurnId && limit && end.slackNotice
+      ? end.slackNotice(end.news.sessionId, limitTurnId)
       : filled.resumesAt?.()
   )?.catch(() => undefined)
+  // A worker report has no outbox row to deliver a terminal failure.
+  if (reportUsageLimit && notice === 'unavailable') {
+    return { failure }
+  }
   return replyEndState(failure, filled.paused, notice)
 }
 
@@ -197,12 +209,16 @@ export async function endRepliedTurn(
     return 'told'
   }
   const failure = turnFailure(end, turn)
+  const limitFailure =
+    failure.failure?.category === 'usage_limit' ||
+    (failure.failure &&
+      turn.opener?.body.kind === 'message' &&
+      turn.opener.body.connectorClaim?.cutKind === 'usage_limit')
   const reportUsageLimit =
     !turn.stamps?.length &&
     Boolean(reportCurrentLink) &&
     answersThroughOutbox(link.source) &&
-    end.news.outcome === 'failure' &&
-    failure.failure?.category === 'usage_limit'
+    limitFailure
   if (!fill || (!turn.stamps?.length && !reportUsageLimit)) {
     return 'not-covered'
   }
@@ -255,7 +271,8 @@ export async function endRepliedTurn(
   if (!outboxed) {
     return threw ? 'unsafe' : 'not-covered'
   }
-  const state = await replyNotice(end, turn.turnItemId, link, failure, filled)
+  const limitTurnId = limitFailure ? turn.turnItemId : undefined
+  const state = await replyNotice(end, limitTurnId, link, failure, filled, reportUsageLimit)
   await end.workersChecked()
   const liveLink = reportCurrentLink?.()
   if (

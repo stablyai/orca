@@ -114,7 +114,7 @@ async function buildIssueContextResult(
   return result
 }
 
-export function collectInlineMedia(
+function collectInlineMedia(
   result: LinearIssueContextResult
 ): LinearIssueContextResult['inlineMedia'] {
   const media = [
