@@ -9,16 +9,17 @@ import {
 import { warmUpWebShell } from './warm-up-web-shell'
 import {
   countAgentsNeedingYouByHost,
-  selectAgentsNeedingYou,
+  selectWaitingAgents,
   type AgentListInput
 } from '../agents/agent-list-rows'
+import { useThreadClock } from '../agents/threads/use-thread-clock'
+import { useThreadWrites } from '../agents/threads/use-thread-writes'
 import { useAgentActivityWrites } from '../agents/use-agent-activity-writes'
 import { activityBotItemsQuery } from '../activity/activity-bot-items-query'
 import { useActivityBotCount } from '../activity/use-activity-bot-items'
 import { accountsSnapshotOptions } from '../accounts/accounts-snapshot-stream'
 import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
-import { useNow } from '../hooks/use-now'
 import { loadHomeOnboardingSteps } from '../onboarding/home-onboarding'
 import { mobileOnboardingDestination } from '../onboarding/mobile-onboarding-plan'
 import {
@@ -50,9 +51,14 @@ import { useHomeStoredCountsRestore } from './use-home-stored-counts-restore'
 import { useHomeUnreachableHosts } from './use-home-unreachable-hosts'
 import { useMobileHomeHostConnections } from './use-mobile-home-host-connections'
 import { useHomeAgentRefetch } from './use-home-agent-refetch'
+import { useBotsLastAsks } from './use-bots-last-asks'
 import { useHomeActiveAgents } from './use-home-active-agents'
+import { useHomeAnswers } from './use-home-answers'
 import { hydrateHomeTabHosts } from './tabs/home-tab-host'
 import { useHomeWorktreeInfo } from './use-home-wsl-agents'
+import { useLeftQueuedMessages } from './use-left-queued-messages'
+import { useKeptWorkspaces } from './workspaces/use-kept-workspaces'
+import { useWorkspaceReadAhead } from './workspaces/use-workspace-read-ahead'
 
 export type MobileHomeData = ReturnType<typeof useMobileHomeData>
 
@@ -106,6 +112,9 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
 
   // A hidden Home reads nothing; coming back reads what went stale meanwhile.
   const worktreeInfo = useHomeWorktreeInfo(homeHosts, isLive, homeFocused, hostStates)
+  const keptWorkspaces = useKeptWorkspaces(worktreeInfo)
+  useLeftQueuedMessages({ allClients, hostLastConnected, worktreeInfo, focused: homeFocused })
+  useWorkspaceReadAhead(allClients, worktreeInfo, homeFocused)
   const statsQueries = useMemo(
     () => homeHosts.map((host) => homeQueryOptions(homeStatsQuery, host)),
     [homeHosts]
@@ -220,31 +229,29 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   const sortedHosts = useMemo(() => sortHostsByLastConnected(hosts), [hosts])
   const sortedHostCatalog = useMemo(() => sortHostsByLastConnected(hostCatalog), [hostCatalog])
   // One clock for every agent count, so Feed, the Agents badge and each desktop agree.
-  const now = useNow(30_000, homeFocused)
+  const now = useThreadClock(homeFocused)
   const {
     refreshAgents,
     refreshFeed: refreshHosts,
-    refetchWrittenAgents
+    refetchWrittenAgents,
+    refetchThreads
   } = useHomeAgentRefetch(allClientsRef)
   const refreshFeed = useCallback(async () => {
     await Promise.all([refreshHosts(), phoneComputers.refresh()])
   }, [refreshHosts])
   const agentActivity = useAgentActivityWrites(allClients, refetchWrittenAgents)
   const { pendingActivity } = agentActivity
+  const { pendingThreads, change: changeThread } = useThreadWrites(allClients, refetchThreads)
   const agentList = useMemo<AgentListInput>(
     () => ({
       hosts: sortedHosts,
       hostStates,
       worktreeInfo,
       now,
-      pendingActivity
+      pendingActivity,
+      pendingThreads
     }),
-    [sortedHosts, hostStates, worktreeInfo, now, pendingActivity]
-  )
-  const agentsNeedingYou = useMemo(() => selectAgentsNeedingYou(agentList), [agentList])
-  const needsYouByHost = useMemo(
-    () => countAgentsNeedingYouByHost(agentsNeedingYou),
-    [agentsNeedingYou]
+    [sortedHosts, hostStates, worktreeInfo, now, pendingActivity, pendingThreads]
   )
   const connectedHosts = useMemo(
     () => sortedHosts.filter((host) => hostStates[host.id] === 'connected'),
@@ -262,7 +269,18 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   const hostsConnecting = hosts.some(
     (host) => hostStates[host.id] !== 'connected' && !unreachableHosts.has(host.id)
   )
-  const { activeAgents, activePending, activeKnown } = useHomeActiveAgents(
+  const waitingAgents = useMemo(() => selectWaitingAgents(agentList), [agentList])
+  // A computer still redialing keeps its count; one Home gave up on keeps only its rows on Feed.
+  const agentsNeedingYou = useMemo(
+    () => waitingAgents.filter((row) => !unreachableHosts.has(row.hostId)),
+    [waitingAgents, unreachableHosts]
+  )
+  const needsYouByHost = useMemo(
+    () => countAgentsNeedingYouByHost(agentsNeedingYou),
+    [agentsNeedingYou]
+  )
+  const answers = useHomeAnswers(agentList)
+  const { activeAgents, activePending } = useHomeActiveAgents(
     agentList,
     autoConnectHostIds,
     hostAttempts,
@@ -279,9 +297,15 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     subscribed: homeFocused
   })
 
+  const lastAskingBots = useBotsLastAsks(bots.rows, hostStates)
+  const askingBots = useMemo(
+    () => lastAskingBots.filter((row) => !unreachableHosts.has(row.pairedHostId)),
+    [lastAskingBots, unreachableHosts]
+  )
   const needsYou = useFeedAsks({
-    agents: agentsNeedingYou,
-    bots: bots.rows,
+    agents: waitingAgents,
+    bots: lastAskingBots,
+    away: unreachableHosts,
     clients: allClients,
     active: homeFocused,
     now,
@@ -293,7 +317,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     [needsYou.asks, needsYou.unfetchedAsks, bots.rows]
   )
   const activityNeedsYou =
-    agentsNeedingYou.length + useActivityBotCount(bots.rows, allClients, homeFocused, now)
+    agentsNeedingYou.length + useActivityBotCount(askingBots, allClients, homeFocused, now)
   const watching = useAppInForeground(homeFocused)
   const { asks, askingBotIds, unfetchedItemsByBot } = needsYou
   const liveBotsList = useMemo(
@@ -320,9 +344,10 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     botsListReady: settledBotsList !== null,
     accountsByHost,
     applyAgentActivity: agentActivity.apply,
+    changeThread,
     activeAgents,
     activePending,
-    activeKnown,
+    answers,
     bots,
     agentList,
     agentsNeedingYou,
@@ -333,6 +358,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     hostConnections,
     homeFocused,
     hostsConnecting,
+    keptWorkspaces,
     needsYouByHost,
     refreshAgents,
     refreshFeed,

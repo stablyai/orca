@@ -41,7 +41,7 @@ export function toneForGitLabBucket(remaining: number, limit: number): 'ok' | 'w
   return 'ok'
 }
 
-export function useGitLabRateLimitSnapshot(
+function useGitLabRateLimitSnapshot(
   target: RuntimeClientTarget,
   options?: { autoRefresh?: boolean }
 ): {

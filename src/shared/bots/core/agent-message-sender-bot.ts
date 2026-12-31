@@ -23,6 +23,7 @@ export function isLocalBotSender(
 ): sender is AgentMessageSender {
   return Boolean(
     sender &&
+    !sender.botWorker &&
     !sender.host &&
     !sender.botHostId &&
     !sender.botId &&

@@ -5,7 +5,7 @@ export const MOBILE_MARKDOWN_EDIT_MAX_BYTES = 256 * 1024
 /** Over-budget mobile reads return a UTF-8-boundary prefix marked truncated. Matches the 2 MiB terminal snapshot; relay splice cap is 8 MiB. */
 export const MOBILE_MARKDOWN_READ_MAX_BYTES = 2 * 1024 * 1024
 
-export type RuntimeMarkdownReadOnlyReason =
+type RuntimeMarkdownReadOnlyReason =
   | 'unsupported_preview'
   | 'unsupported_tab'
   | 'unsupported_untitled'

@@ -142,6 +142,9 @@ export function createPaneAgentStatusReaders(
     readScreenLines: (ptyId) => screens.terminalScreens.readLines(ptyId),
     readRuledScreen: (ptyId) => screens.terminalScreens.readRuled(ptyId),
     readCaughtUpRuledScreen: (ptyId) => screens.terminalScreens.readCaughtUpRuled(ptyId),
+    readPlaceholderPrefix: (ptyId, fromBottom, line) =>
+      screens.terminalScreens.wholeModel(ptyId)?.emulator.readPlaceholderPrefix(fromBottom, line) ??
+      null,
     getOutputClockAt: (ptyId) => reattachedAgentStatus.readOutputClockAt(ptyId),
     // Why the pane's own agent: a wait's caller types at once, without mail's probe of a hook-named one.
     isSettledForDelivery: (ptyId) =>

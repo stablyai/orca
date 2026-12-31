@@ -1,15 +1,15 @@
 import { useQuickCommandEditor, type QuickCommandSession } from './quick-command-recovery'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { ConfirmContent } from '../../components/sheets/ConfirmModal'
+import { ConfirmContent, useDiscardQuestion } from '../../components/sheets/ConfirmModal'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
-import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
-import { terminalQuickCommandMatchesWorkspaceProject } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-project-scope'
-import { searchTerminalQuickCommands } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-search'
+} from '#shared/execution-host/execution-host'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
+import { terminalQuickCommandMatchesWorkspaceProject } from '#shared/terminal/quick-commands/terminal-quick-command-project-scope'
+import { searchTerminalQuickCommands } from '#shared/terminal/quick-commands/terminal-quick-command-search'
 import { useQuickCommands } from './use-quick-commands'
 import { QuickCommandEditorForm } from './QuickCommandEditorForm'
 import { QuickCommandAgentPicker, QuickCommandsList } from './QuickCommandsList'
@@ -21,8 +21,28 @@ import {
 } from './quick-command-draft'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
+// The menu closes, then opens the sheet: its read stays wanted across that gap.
+const MENU_HANDOFF_MS = 1000
+
+function useMenuHandoff(menuOpen: boolean): boolean {
+  const [held, setHeld] = useState(menuOpen)
+  if (menuOpen && !held) {
+    setHeld(true)
+  }
+  useEffect(() => {
+    if (menuOpen) {
+      return undefined
+    }
+    const timer = setTimeout(() => setHeld(false), MENU_HANDOFF_MS)
+    return () => clearTimeout(timer)
+  }, [menuOpen])
+  return held
+}
+
 type Props = QuickCommandSession & {
   available: boolean
+  /** The menu with this sheet's row is open: read the list now, so the sheet opens with it. */
+  menuOpen: boolean
   repoId: string | null
   repoName: string | null
   executionHostId: string | null
@@ -34,6 +54,7 @@ export function QuickCommandsSheet(props: Props) {
   const {
     visible,
     available,
+    menuOpen,
     setVisible,
     client,
     repoId,
@@ -43,16 +64,16 @@ export function QuickCommandsSheet(props: Props) {
     onLaunch
   } = props
   const t = useMobileTranslation()
+  const handedOver = useMenuHandoff(menuOpen)
   const { commands, projectSetups, loading, ready, error, persist, retry } = useQuickCommands({
     client,
-    enabled: visible && available,
+    enabled: (visible || handedOver) && available,
     readProjectSetups: repoId !== null
   })
   const targetHostId = normalizeExecutionHostId(executionHostId) ?? LOCAL_EXECUTION_HOST_ID
   const { view, setView, draft, setDraft, sentCommandIdRef, restoring } =
     useQuickCommandEditor(props)
   const [query, setQuery] = useState('')
-  const [deleting, setDeleting] = useState<TerminalQuickCommand | null>(null)
   const [saving, setSaving] = useState(false)
   const saveOwnerRef = useRef<symbol | null>(null)
   const draftRevisionRef = useRef(0)
@@ -125,13 +146,6 @@ export function QuickCommandsSheet(props: Props) {
     }
   }
 
-  const handleDelete = (command: TerminalQuickCommand) => {
-    // Why: quick commands sync with desktop, so an accidental one-tap delete
-    // removes shared data rather than only dismissing a local row.
-    setDeleting(command)
-    setView('delete')
-  }
-
   const handleSave = async () => {
     if (!draft || !ready || saveOwnerRef.current !== null) {
       return
@@ -188,104 +202,130 @@ export function QuickCommandsSheet(props: Props) {
     (['label', 'command', 'prompt'] as const).some(
       (field) => draft[field].trimEnd() !== draft.initial[field].trimEnd()
     )
+  const close = () => setVisible(false)
+  const guard = useDiscardQuestion({
+    unsaved: Boolean(hasUnsavedText),
+    subject: title,
+    onClose: close
+  })
+  const dismissProps =
+    view === 'delete'
+      ? { dismissible: false, onDismissBlocked: () => setView('editor') }
+      : guard.dismissProps
 
   return (
-    <BottomDrawer visible={visible} dismissible={!hasUnsavedText} onClose={() => setVisible(false)}>
-      {/* Validation scans the whole prompt, so a hidden sheet skips it. */}
-      {visible && view === 'editor' && draft ? (
-        <SheetHeader
-          title={title}
-          leading={{ label: t('common.cancel', 'Cancel'), onPress: backToList }}
-          trailing={
-            retry
-              ? { label: t('common.retry', 'Retry'), onPress: retry }
-              : {
-                  label: draft.id
-                    ? t('common.save', 'Save')
-                    : t('session.quickCommandsSheet.add', 'Add'),
-                  onPress: () => void handleSave(),
-                  disabled: !ready || !isQuickCommandDraftValid(draft, agentPromptMaxLength),
-                  busy: saving
-                }
-          }
-        />
-      ) : view === 'agent' ? (
-        <SheetHeader
-          title={title}
-          onBack={{
-            label: t('common.back', 'Back'),
-            onPress: () => {
-              draftRevisionRef.current += 1
-              setView('editor')
+    <BottomDrawer visible={visible} question={guard.question} {...dismissProps} onClose={close}>
+      <Fragment key={view}>
+        {/* Validation scans the whole prompt, so a hidden sheet skips it. */}
+        {visible && view === 'editor' && draft ? (
+          <SheetHeader
+            title={title}
+            leading={{
+              label: t('common.cancel', 'Cancel'),
+              symbol: 'close',
+              onPress: () => guard.leave(backToList),
+              takesBack: true
+            }}
+            trailing={
+              retry
+                ? { label: t('common.retry', 'Retry'), symbol: 'reset', onPress: retry }
+                : {
+                    label: draft.id
+                      ? t('common.save', 'Save')
+                      : t('session.quickCommandsSheet.add', 'Add'),
+                    symbol: 'check',
+                    onPress: () => void handleSave(),
+                    disabled: !ready || !isQuickCommandDraftValid(draft, agentPromptMaxLength),
+                    busy: saving
+                  }
             }
-          }}
-        />
-      ) : view === 'delete' ? null : (
-        <SheetHeader title={title} />
-      )}
+          />
+        ) : view === 'agent' ? (
+          <SheetHeader
+            title={title}
+            onBack={{
+              label: t('common.back', 'Back'),
+              onPress: () => {
+                draftRevisionRef.current += 1
+                setView('editor')
+              }
+            }}
+          />
+        ) : view === 'delete' ? null : (
+          <SheetHeader title={title} />
+        )}
 
-      {view === 'list' ? (
-        <QuickCommandsList
-          repoCommands={repoCommands}
-          globalCommands={globalCommands}
-          totalCount={scoped.count}
-          query={query}
-          loading={loading}
-          disabled={!ready}
-          error={error}
-          onQueryChange={setQuery}
-          onLaunch={handleLaunch}
-          onEdit={openEditor}
-          onDelete={handleDelete}
-          onAdd={() => openEditor()}
-        />
-      ) : null}
+        {view === 'list' ? (
+          <QuickCommandsList
+            repoCommands={repoCommands}
+            globalCommands={globalCommands}
+            totalCount={scoped.count}
+            query={query}
+            loading={loading}
+            disabled={!ready}
+            error={error}
+            onQueryChange={setQuery}
+            onLaunch={handleLaunch}
+            onEdit={openEditor}
+            onAdd={() => openEditor()}
+          />
+        ) : null}
 
-      {view === 'delete' && deleting ? (
-        <ConfirmContent
-          title={t('common.delete', 'Delete')}
-          message={[
-            deleting.label || t('session.quickCommandsSheet.untitled', 'Untitled'),
-            t(
-              'session.quickCommandsSheet.deleteConfirmMessage',
-              'This quick command will be removed from your saved list.'
-            )
-          ]}
-          confirmLabel={t('common.delete', 'Delete')}
-          destructive
-          onConfirm={() => void persist({ type: 'delete', id: deleting.id })}
-          onCancel={() => setView('list')}
-        />
-      ) : null}
+        {view === 'delete' && draft?.id ? (
+          <ConfirmContent
+            title={t('common.delete', 'Delete')}
+            message={[
+              draft.initial.label || t('session.quickCommandsSheet.untitled', 'Untitled'),
+              t(
+                'session.quickCommandsSheet.deleteConfirmMessage',
+                'This quick command will be removed from your saved list.'
+              )
+            ]}
+            confirmLabel={t('common.delete', 'Delete')}
+            destructive
+            onConfirm={() => {
+              if (draft.id) {
+                void persist({ type: 'delete', id: draft.id })
+                backToList()
+              }
+            }}
+            // A lost connection holds the confirm back: the delete would be dropped unsaid.
+            confirmInSheet={{ ready, busy: false }}
+            onCancel={() => setView('editor')}
+          />
+        ) : null}
 
-      {view === 'editor' && draft ? (
-        <QuickCommandEditorForm
-          draft={draft}
-          error={error}
-          repoId={repoId}
-          repoName={repoName}
-          agentPromptMaxLength={agentPromptMaxLength}
-          onChange={(patch) => {
-            draftRevisionRef.current += 1
-            setDraft((current) => (current ? { ...current, ...patch } : current))
-          }}
-          onOpenAgentPicker={() => {
-            draftRevisionRef.current += 1
-            setView('agent')
-          }}
-        />
-      ) : null}
+        {view === 'editor' && draft ? (
+          <QuickCommandEditorForm
+            draft={draft}
+            error={error}
+            repoId={repoId}
+            repoName={repoName}
+            agentPromptMaxLength={agentPromptMaxLength}
+            onChange={(patch) => {
+              draftRevisionRef.current += 1
+              setDraft((current) => (current ? { ...current, ...patch } : current))
+            }}
+            onOpenAgentPicker={() => {
+              draftRevisionRef.current += 1
+              setView('agent')
+            }}
+            onDelete={draft.id ? () => setView('delete') : undefined}
+            deleteDisabled={!ready || saving}
+          />
+        ) : null}
 
-      {view === 'agent' && draft ? (
-        <QuickCommandAgentPicker
-          selected={draft.agent}
-          onSelect={(agent) => {
-            draftRevisionRef.current += 1
-            setDraft((current) => (current ? { ...current, agent } : current))
-            setView('editor')
-          }}
-        />
-      ) : null}
+        {view === 'agent' && draft ? (
+          <QuickCommandAgentPicker
+            selected={draft.agent}
+            onSelect={(agent) => {
+              draftRevisionRef.current += 1
+              setDraft((current) => (current ? { ...current, agent } : current))
+              setView('editor')
+            }}
+          />
+        ) : null}
+      </Fragment>
     </BottomDrawer>
   )
 }

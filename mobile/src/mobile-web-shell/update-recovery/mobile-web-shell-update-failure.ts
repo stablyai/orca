@@ -1,4 +1,4 @@
-import type { MobileWebBundleErrorCode } from '../../../../src/shared/mobile-web-bundle/bundle-rpc-contract'
+import type { MobileWebBundleErrorCode } from '#shared/mobile-web-bundle/bundle-rpc-contract'
 import {
   isMobileWebBundleTransportFailure,
   readMobileWebBundleErrorCode
@@ -32,7 +32,7 @@ export type MobileWebShellUpdateFailureCause = {
 }
 
 // Transport failure alone proves nothing about bundle validity.
-export type MobileWebShellReadFailure = 'transport' | 'bundle'
+type MobileWebShellReadFailure = 'transport' | 'bundle'
 
 export function readFailureSide(
   reason: MobileWebShellUpdateFailureReason

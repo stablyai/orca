@@ -1,4 +1,4 @@
-import type { WslHostWindowsDriveRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import type { WslHostWindowsDriveRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 
 export type AddRepoPathOptions = {
   /** Return a folder to the caller without activating its synthetic workspace. */
