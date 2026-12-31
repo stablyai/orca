@@ -559,7 +559,7 @@ describe('preview lifecycle hooks and error delivery (#96700 review fixes)', () 
           pendingBrowserFocusPageIdRef: useRef(null),
           switchSessionTabRef: useRef(null)
         },
-        feedback: { scheduleDelayedAction: () => {}, showToast: () => {} },
+        feedback: { scheduleDelayedAction: () => {}, showToast: () => true },
         subscriptions: { unsubscribeTerminal: () => {} },
         terminalSubscriber: { subscribeToTerminal: () => true },
         terminalList: { fetchTerminals: async () => true },
@@ -717,7 +717,12 @@ describe('preview lifecycle hooks and error delivery (#96700 review fixes)', () 
           tabSwitchSeqRef
         },
         selection: { pendingSelectionRef },
-        feedback: { showToast: (msg: unknown) => toasts.push(msg) },
+        feedback: {
+          showToast: (msg: unknown) => {
+            toasts.push(msg)
+            return true
+          }
+        },
         tabSwitching: {
           switchSessionTab: (tab: MobileSessionTab) => {
             activeIdRef.current = tab.id
