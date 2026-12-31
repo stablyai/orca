@@ -149,6 +149,12 @@ it('routes two webhooks in one all-reply room only to their own seats until a me
       { source: 'webhook' as const, event: 'call' as const, id: webhookRuleId(hook(index)), rev: 1 }
     ]
   })
+  // Event admission compares occurredAt with the automation's creation time.
+  const now = 1_800_000_000_000
+  vi.useFakeTimers({ now, toFake: ['Date'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
   const { store: saved, automation } = await storeWith(binding(0))
   vi.mocked(saved.getBots).mockReturnValue(bots)
   const other = saved.createAutomation({
@@ -162,7 +168,6 @@ it('routes two webhooks in one all-reply room only to their own seats until a me
     ...binding(1)
   })
   const entries = [automation, other]
-  const now = 1_800_000_000_000
   const envelope = {
     receivedAt: now,
     contentType: 'application/json',
