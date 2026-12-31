@@ -1,3 +1,7 @@
+import { toWorktreeRelativePath } from '#shared/terminal/links/terminal-links'
+import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
+import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
@@ -16,6 +20,14 @@ import { useAppStore } from '@/store/index'
 
 type OsDocumentTarget = { worktreeId: string; groupId: string; created: boolean }
 
+function hasWorkspaceView(state: AppState): boolean {
+  return (
+    state.activeView === 'terminal' &&
+    !selectStartPageShown(state) &&
+    !selectFloatingWorkspacePanelVisible(state)
+  )
+}
+
 /** Bind a multi-file selection to one visible, local destination. Never use a remote path for a shell request. */
 function osDocumentTarget(state: AppState): OsDocumentTarget | null {
   const worktreeId = state.activeWorktreeId
@@ -23,9 +35,7 @@ function osDocumentTarget(state: AppState): OsDocumentTarget | null {
     !state.settings?.editorOpenOsFilesToSide ||
     !worktreeId ||
     worktreeId === FLOATING_TERMINAL_WORKTREE_ID ||
-    state.activeView !== 'terminal' ||
-    selectStartPageShown(state) ||
-    selectFloatingWorkspacePanelVisible(state) ||
+    !hasWorkspaceView(state) ||
     getKnownExecutionHostIdForWorktree(state, worktreeId) !== LOCAL_EXECUTION_HOST_ID
   ) {
     return null
@@ -57,6 +67,7 @@ function osDocumentTarget(state: AppState): OsDocumentTarget | null {
 function stillLocal({ worktreeId, groupId }: OsDocumentTarget): boolean {
   const state = useAppStore.getState()
   return (
+    hasWorkspaceView(state) &&
     state.activeWorktreeId === worktreeId &&
     getKnownExecutionHostIdForWorktree(state, worktreeId) === LOCAL_EXECUTION_HOST_ID &&
     !!state.groupsByWorktree[worktreeId]?.some((group) => group.id === groupId)
@@ -67,12 +78,35 @@ async function openInRightSplit(
   target: OsDocumentTarget,
   filePath: string
 ): Promise<string | undefined> {
-  // OS documents may be outside the project. Their floating-workspace basename
-  // cannot identify a file relative to the active project's root.
+  const { worktreeId } = target
+  const worktreePath = selectKnownWorktreeById(
+    useAppStore.getState(),
+    worktreeId,
+    LOCAL_EXECUTION_HOST_ID
+  )?.path
+  let relativePath = filePath
+  if (worktreePath) {
+    const candidate = toWorktreeRelativePath(filePath, worktreePath, {
+      foldUnicode: worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath)
+    })
+    if (candidate) {
+      // Keep project navigation for contained files. A link outside the root is a user-named file.
+      const stat = await statUserOpenedPath(
+        { target: { kind: 'local' }, worktreeId, worktreePath },
+        filePath
+      )
+      if (!stillLocal(target)) {
+        return undefined
+      }
+      if (!stat.escapesWorktree) {
+        relativePath = candidate
+      }
+    }
+  }
   return useAppStore.getState().openFile(
     {
       filePath,
-      relativePath: filePath,
+      relativePath,
       worktreeId: target.worktreeId,
       language: detectLanguage(filePath),
       mode: 'edit',
