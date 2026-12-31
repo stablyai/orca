@@ -54,7 +54,10 @@ function reboundFromMaps(
 }
 
 /** Changed/new bindings on panes retained after the write. */
-function reboundLeafIds(before: WorkspaceSessionState, after: WorkspaceSessionState): string[] {
+export function reboundLeafIds(
+  before: WorkspaceSessionState,
+  after: WorkspaceSessionState
+): string[] {
   const prevLayouts = before.terminalLayoutsByTabId
   const nextLayouts = after.terminalLayoutsByTabId
   if (prevLayouts === nextLayouts) {

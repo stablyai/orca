@@ -26,7 +26,8 @@ import type { RuntimeStore } from '../../../construction/runtime-store-contract'
 import type { WorkspaceOverviewPart } from '../../../workspaces/process-listing/workspace-overview-part'
 import type { AgentPaneActivityChange } from '#shared/agent-status/presentation/agent-list-status'
 import { agentAttentionTurnAt } from '#shared/agent-status/presentation/agent-turn-unread'
-import { MEMBER_OWN } from '../../callers/rpc-method-callers'
+import { MEMBER_FILTERED, MEMBER_OWN } from '../../callers/rpc-method-callers'
+import { teammateAgentOrchestration } from '../../../../bots/team-share/teammate-workspace-view'
 
 function activityMarksRegistry(host: { requireStore: () => RuntimeStore }) {
   try {
@@ -311,9 +312,10 @@ export const AGENT_ACTIVITY_METHODS = [
     name: AGENT_ACTIVITY_ORCHESTRATION_METHOD,
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
+    callers: { phone: 'refused', teammate: MEMBER_FILTERED },
     params: AgentActivityOrchestrationParams,
-    handler: async (params, { runtime }): Promise<AgentActivityOrchestrationResult> =>
-      runtime.parts.crew.readAgentOrchestrationSince(params.sinceRevision)
+    handler: async (params, context): Promise<AgentActivityOrchestrationResult> =>
+      (await teammateAgentOrchestration(context)) ??
+      context.runtime.parts.crew.readAgentOrchestrationSince(params.sinceRevision)
   })
 ]

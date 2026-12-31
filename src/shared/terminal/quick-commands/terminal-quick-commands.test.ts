@@ -350,6 +350,21 @@ it.each<[string, string[], string]>([
     'escaped backslash before a closing quote',
     ["printf '%s' 'first", "second' '\\\\'", 'ls'],
     "printf '%s' 'first\nsecond' '\\\\'; ls"
+  ],
+  [
+    'backslash at a line end in single quotes',
+    ["sed '1i\\", "header' file", 'ls'],
+    "sed '1i\\\nheader' file; ls"
+  ],
+  [
+    'line continuations in double quotes and outside quotes',
+    ['echo "a \\', 'b" \\', 'c', 'ls'],
+    'echo "a b" c; ls'
+  ],
+  [
+    'line continuation after an apostrophe in double quotes',
+    ['echo "it\'s \\', 'b"', 'ls'],
+    'echo "it\'s b"; ls'
   ]
 ])('keeps the line breaks of quoted text for a bracketed paste: %s', (_name, lines, expected) => {
   const { command } = flattenTerminalQuickCommand(
