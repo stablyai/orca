@@ -125,22 +125,24 @@ export default function FolderWorkspacePrChecksPanel({
     if (forceRefresh) {
       lastForcedManualRefreshGenerationRef.current = manualRefreshGeneration
     }
-    let cancelled = false
+    const controller = new AbortController()
     void runLimitedParentPrChecksRefreshes({
       candidates,
       concurrency: 3,
       force: forceRefresh,
+      signal: controller.signal,
       fetchHostedReviewForBranch,
       fetchPRChecks,
       onOutcome: (identity, outcome) => {
-        if (cancelled) {
-          return
-        }
         setRefreshOutcomes((current) => new Map(current).set(identity, outcome))
       }
     })
     return () => {
-      cancelled = true
+      controller.abort()
+      setRefreshOutcomes((current) => {
+        const next = new Map([...current].filter(([, outcome]) => outcome.kind !== 'loading'))
+        return next.size === current.size ? current : next
+      })
     }
   }, [
     isVisible,

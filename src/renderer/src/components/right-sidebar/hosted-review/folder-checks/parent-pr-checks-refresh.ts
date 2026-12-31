@@ -64,6 +64,7 @@ type RunLimitedParentPrChecksRefreshesArgs = {
   candidates: readonly ParentPrChecksRefreshCandidate[]
   concurrency?: number
   force?: boolean
+  signal?: AbortSignal
   fetchHostedReviewForBranch: FetchHostedReview
   fetchPRChecks?: FetchPRChecks
   onOutcome?: (identity: string, outcome: ParentPrChecksRefreshOutcome) => void
@@ -105,6 +106,7 @@ export async function runLimitedParentPrChecksRefreshes({
   candidates,
   concurrency = 3,
   force = false,
+  signal,
   fetchHostedReviewForBranch,
   fetchPRChecks,
   onOutcome
@@ -115,7 +117,7 @@ export async function runLimitedParentPrChecksRefreshes({
   let cursor = 0
 
   const runWorker = async (): Promise<void> => {
-    while (cursor < queue.length) {
+    while (cursor < queue.length && !signal?.aborted) {
       const candidate = queue[cursor]
       cursor += 1
       outcomes.set(candidate.identity, { kind: 'loading' })
@@ -124,8 +126,13 @@ export async function runLimitedParentPrChecksRefreshes({
         candidate,
         fetchHostedReviewForBranch,
         fetchPRChecks,
-        force
+        force,
+        signal
       )
+      if (signal?.aborted) {
+        outcomes.delete(candidate.identity)
+        return
+      }
       outcomes.set(candidate.identity, outcome)
       onOutcome?.(candidate.identity, outcome)
     }
@@ -139,7 +146,8 @@ async function refreshParentPrChecksCandidate(
   candidate: ParentPrChecksRefreshCandidate,
   fetchHostedReviewForBranch: FetchHostedReview,
   fetchPRChecks: FetchPRChecks | undefined,
-  force: boolean
+  force: boolean,
+  signal?: AbortSignal
 ): Promise<ParentPrChecksRefreshOutcome> {
   try {
     const review = await fetchHostedReviewForBranch(candidate.repo.path, candidate.branch, {
@@ -157,7 +165,7 @@ async function refreshParentPrChecksCandidate(
       // This API conflates misses and provider errors as null; keep it neutral rather than claiming absence or failure.
       return { kind: 'unavailable' }
     }
-    if (review.provider === 'github') {
+    if (review.provider === 'github' && !signal?.aborted) {
       await fetchPRChecks?.(
         candidate.repo.path,
         review.number,

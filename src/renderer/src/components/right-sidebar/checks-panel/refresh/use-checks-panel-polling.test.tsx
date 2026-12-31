@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
 import { cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { useAppStore } from '@/store/index'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import {
+  getParentPrChecksRefreshCandidates,
+  runLimitedParentPrChecksRefreshes
+} from '../../hosted-review/folder-checks/parent-pr-checks-refresh'
 import { useChecksPanelEntryRefreshAndTitleActions } from './use-checks-panel-entry-refresh-and-title-actions'
 import { getWorktreeOperationStore } from '../../source-control/panel/worktree-operation-store'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
@@ -168,6 +175,56 @@ it('drops a missing result after switching projects and back without another rea
   rerender('team/a')
   await poll
   expect(setChecksError).not.toHaveBeenCalled()
+})
+
+it('stops folder PR checks and queued reviews when navigation aborts a pending review', async () => {
+  const candidates = getParentPrChecksRefreshCandidates({
+    repos: ['a', 'b'].map((id) => ({
+      id,
+      path: `/${id}`,
+      displayName: id,
+      badgeColor: '',
+      addedAt: 0
+    })),
+    worktrees: [
+      makeWorktree({ id: 'wt-a', repoId: 'a', linkedPR: 7 }),
+      makeWorktree({ id: 'wt-b', repoId: 'b' })
+    ]
+  })
+  const controller = new AbortController()
+  const review = Promise.withResolvers<HostedReviewInfo>()
+  const lastPublished = new Map<string, string>()
+  const checksCache = new Map<string, PRCheckDetail[]>()
+  const refresh = runLimitedParentPrChecksRefreshes({
+    candidates,
+    concurrency: 1,
+    signal: controller.signal,
+    fetchHostedReviewForBranch: () => review.promise,
+    fetchPRChecks: async (path) => {
+      checksCache.set(path, [])
+      return []
+    },
+    onOutcome: (identity, outcome) => {
+      lastPublished.set(identity, outcome.kind)
+    }
+  })
+  expect(lastPublished.get(candidates[0].identity)).toBe('loading')
+  controller.abort()
+  review.resolve({
+    provider: 'github',
+    number: 7,
+    title: 'PR',
+    state: 'open',
+    url: 'https://github.com/team/a/pull/7',
+    status: 'success',
+    updatedAt: '2026-01-01T00:00:00Z',
+    mergeable: 'MERGEABLE'
+  })
+  const outcomes = await refresh
+  expect(outcomes).toEqual(new Map())
+  expect(lastPublished.get(candidates[0].identity)).toBe('loading')
+  expect(lastPublished.has(candidates[1].identity)).toBe(false)
+  expect(checksCache.has('/a')).toBe(false)
 })
 
 async function creatingReview() {
