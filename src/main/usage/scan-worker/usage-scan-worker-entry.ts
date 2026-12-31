@@ -1,4 +1,5 @@
 import { parentPort } from 'node:worker_threads'
+import { readClaudeReusedChatWindowUsage } from '../../claude-usage/claude-reused-chat-window-usage'
 import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
 import { scanOpenCodeUsageDatabases } from '../../opencode-usage/scanner'
@@ -71,6 +72,12 @@ async function runRequest(
       ...(await (request.providerId === 'claude'
         ? splitClaudeUsageCacheFile(request)
         : splitUsageCacheFile(request)))
+    }
+  }
+  if (request.operation === 'claudeChatTurn') {
+    return {
+      operation: 'claudeChatTurn',
+      session: await readClaudeReusedChatWindowUsage(request.turn, request.profileDirs)
     }
   }
   request.sourceCache.timeZone = getUsageTimeZoneKey()

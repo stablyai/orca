@@ -6,10 +6,9 @@ import { estimateCostUsd } from './codex-usage-cost-estimate'
 import { shouldForceAutomationUsageScan } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
 import {
   isRunWorktreeEntry,
-  findPinnedSessionBeforeRun,
-  matchAutomationUsageSessions
+  matchAutomationUsageSessions,
+  pinnedSessionPredatesRun
 } from '../usage/provider-lifecycle/automation-usage-session-match'
-import { readCodexReusedChatWindowUsage } from './codex-reused-chat-window-usage'
 
 type CodexAutomationAttributionDeps = {
   /** Read state after refresh, which may replace the persisted snapshot. */
@@ -53,18 +52,15 @@ export async function resolveCodexAutomationRunUsage(
     return unavailable('no_matching_session', 'Run session metadata is incomplete.')
   }
 
-  // A reused chat's thread holds earlier runs' turns, so count only this run's; no rescan needed.
-  const reusedBeforeScan = findPinnedSessionBeforeRun(deps.getState().sessions, input)
-  const scanState = reusedBeforeScan
-    ? null
-    : await deps.refresh(
-        shouldForceAutomationUsageScan(
-          deps.getState().scanState,
-          input.completedAt,
-          deps.isScanning()
-        )
-      )
-  if (scanState?.lastScanError) {
+  // Rescans only move a session's start earlier, so this run can never match.
+  if (pinnedSessionPredatesRun(deps.getState().sessions, input)) {
+    return unavailable('no_matching_session', 'No Codex usage session matched this run.')
+  }
+
+  const scanState = await deps.refresh(
+    shouldForceAutomationUsageScan(deps.getState().scanState, input.completedAt, deps.isScanning())
+  )
+  if (scanState.lastScanError) {
     return unavailable('scan_failed', scanState.lastScanError)
   }
 
@@ -76,32 +72,20 @@ export async function resolveCodexAutomationRunUsage(
     completedAt: input.completedAt
   })
 
-  const reusedChat =
-    reusedBeforeScan ??
-    (candidates.length === 0 ? findPinnedSessionBeforeRun(deps.getState().sessions, input) : null)
-  if (candidates.length === 0 && !reusedChat) {
+  if (candidates.length === 0) {
     return unavailable('no_matching_session', 'No Codex usage session matched this run.')
   }
-  const indexed = reusedChat ?? candidates[0]
-  const session = reusedChat
-    ? await readCodexReusedChatWindowUsage(reusedChat.sessionId, {
-        startedAt,
-        completedAt: input.completedAt
-      })
-    : indexed
-  if (!session) {
-    return unavailable('no_matching_session', "No Codex usage was logged in this run's window.")
-  }
+  const session = candidates[0]
   // Why: Codex subagent threads log under their own session ids in the parent's location, so an
   // exact thread-id match would silently leave their usage out of the run.
-  const sessionLocations = new Set(indexed.locationBreakdown.map((entry) => entry.locationKey))
+  const sessionLocations = new Set(session.locationBreakdown.map((entry) => entry.locationKey))
   const hasConcurrentSession =
     providerSessionId !== null &&
     deps.getState().sessions.some((other) => {
       if (
-        other.sessionId === indexed.sessionId ||
+        other.sessionId === session.sessionId ||
         // A thread rooted elsewhere is an unrelated chat; an unknown root may be this run's subagent.
-        (other.rootSessionId && other.rootSessionId !== indexed.sessionId) ||
+        (other.rootSessionId && other.rootSessionId !== session.sessionId) ||
         !other.locationBreakdown.some((entry) => sessionLocations.has(entry.locationKey))
       ) {
         return false

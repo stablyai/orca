@@ -1,4 +1,7 @@
-import type { AutomationUsageClient } from '#shared/backend/backend-service-contract'
+import type {
+  AutomationUsageClient,
+  AutomationUsageInput
+} from '#shared/backend/backend-service-contract'
 import type { Automation } from '#shared/automations/automation-definition'
 import {
   automationRunTurnEnded,
@@ -66,15 +69,15 @@ function getAutomationUsageProvider(agent: string | undefined): AutomationRunUsa
 export async function collectAutomationRunUsage({
   automation,
   run,
+  claudeChatTurn,
   claudeUsage,
-  codexUsage,
-  previousChatRunEndAt = null
+  codexUsage
 }: {
   automation: Automation | undefined
   run: AutomationRun
+  claudeChatTurn?: AutomationUsageInput['claudeChatTurn']
   claudeUsage: AutomationUsageClient | null
   codexUsage: AutomationUsageClient | null
-  previousChatRunEndAt?: number | null
 }): Promise<AutomationRunUsage> {
   const collectedAt = Date.now()
   const unavailable = (
@@ -92,9 +95,6 @@ export async function collectAutomationRunUsage({
     )
   }
   const { agent, providerSessionId } = resolveRunUsageSource(run, automation)
-  // A run queued behind an earlier one in its chat starts before that turn ends.
-  const startedAt =
-    run.startedAt === null ? null : Math.max(run.startedAt, previousChatRunEndAt ?? 0)
   const provider = getAutomationUsageProvider(agent)
   if (automation.executionTargetType === 'ssh') {
     return unavailable(
@@ -107,13 +107,16 @@ export async function collectAutomationRunUsage({
     if (!claudeUsage) {
       return unavailable('claude', 'scan_failed', 'Claude usage store is unavailable.')
     }
+    const requireChatTurn =
+      run.sessionKind === 'chat' && (automation.reuseSession || automation.bot?.runsIn === 'chat')
     return claudeUsage
       .getAutomationRunUsage({
         worktreeId: run.workspaceId,
         terminalSessionId: run.terminalSessionId,
         providerSessionId,
-        startedAt,
-        completedAt: collectedAt
+        startedAt: run.startedAt,
+        completedAt: collectedAt,
+        ...(requireChatTurn ? { claudeChatTurn: claudeChatTurn ?? null } : {})
       })
       .catch(() =>
         unavailable('claude', 'scan_failed', 'Claude usage was unavailable when this run finished.')
@@ -128,7 +131,7 @@ export async function collectAutomationRunUsage({
         worktreeId: run.workspaceId,
         terminalSessionId: run.terminalSessionId,
         providerSessionId,
-        startedAt,
+        startedAt: run.startedAt,
         completedAt: collectedAt
       })
       .catch(() =>
@@ -138,24 +141,11 @@ export async function collectAutomationRunUsage({
   return unavailable(null, 'provider_unsupported', 'This agent does not report usage to Orca yet.')
 }
 
-/** When the chat's latest earlier run had its usage counted, so this run's window starts after it. */
-function previousChatRunEndAt(store: Store, run: AutomationRun): number | null {
-  if (run.sessionKind !== 'chat' || !run.chatSessionId) {
-    return null
-  }
-  let endAt: number | null = null
-  for (const other of store.listAutomationRuns()) {
-    if (other.id !== run.id && other.chatSessionId === run.chatSessionId && other.usage) {
-      endAt = Math.max(endAt ?? 0, other.usage.collectedAt)
-    }
-  }
-  return endAt
-}
-
 export async function writeAutomationRunUsage(input: {
   store: Store
   runs: AutomationRunWriter
   run: AutomationRun
+  claudeChatTurn?: AutomationUsageInput['claudeChatTurn']
   claudeUsage: AutomationUsageClient | null
   codexUsage: AutomationUsageClient | null
 }): Promise<AutomationRun> {
@@ -163,9 +153,9 @@ export async function writeAutomationRunUsage(input: {
   const usage = await collectAutomationRunUsage({
     automation: store.listAutomations().find((entry) => entry.id === run.automationId),
     run,
+    claudeChatTurn: input.claudeChatTurn,
     claudeUsage: input.claudeUsage,
-    codexUsage: input.codexUsage,
-    previousChatRunEndAt: previousChatRunEndAt(store, run)
+    codexUsage: input.codexUsage
   })
   // Retention may prune the finalized run while usage collection awaits.
   try {

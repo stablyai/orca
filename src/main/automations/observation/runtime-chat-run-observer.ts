@@ -295,7 +295,11 @@ function createChatRunReader({
           if (!current()) {
             continue
           }
-          finish(result)
+          finish(
+            limit.followed && result.claudeChatTurn
+              ? { ...result, claudeChatTurn: undefined }
+              : result
+          )
           return
         }
       } while (dirty && !state.settled)

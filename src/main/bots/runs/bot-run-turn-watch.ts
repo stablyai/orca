@@ -2,6 +2,8 @@
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { randomUUID } from 'node:crypto'
 import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import type { AutomationClaudeChatTurn } from '#shared/backend/backend-service-constants'
+import { claudeUsageTurn } from '../../automations/observation/claude-automation-usage-turn'
 import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type {
   AgentJournalSubmission,
@@ -50,7 +52,7 @@ export type BotRunUnavailable =
   /** Its turn's end could not be read. */
   | 'unread'
 
-export type BotTurnEnd = { followedLimit?: true } & (
+export type BotTurnEnd = { followedLimit?: true; claudeChatTurn?: AutomationClaudeChatTurn } & (
   | {
       outcome: AgentJournalTurnOutcome
       turnItemId?: string
@@ -81,7 +83,7 @@ export type BotRunSend = {
 
 export type BotTurnWatch = {
   /** Follows the prompt to its turn's end, updating send in place if the queue moves to a new Home. */
-  next(send: BotRunSend): Promise<BotTurnEnd>
+  next(send: BotRunSend, includeClaudeUsage?: true): Promise<BotTurnEnd>
   dispose(): void
 }
 
@@ -123,7 +125,8 @@ async function readRunTurn(
   signal: AbortSignal,
   waitForBackground: boolean,
   capExpired: boolean,
-  undecidedIn: string | undefined
+  undecidedIn: string | undefined,
+  includeClaudeUsage: boolean
 ): Promise<BotTurnEnd | (BackgroundWaitScope & { undecidedIn?: string }) | null> {
   const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
   // Work that ends during the journal read may open a follow-up turn that read missed.
@@ -191,14 +194,33 @@ async function readRunTurn(
       ? { outcome: 'failure', message: '', interrupted: true }
       : unavailable('unread')
   }
+  const readUsageTurn = () => {
+    if (!includeClaudeUsage || shared || cut || outcome !== 'success') {
+      return undefined
+    }
+    const { submissions } = observed.journal
+    const submission =
+      submissions.findLast((entry) => entry.queuedMessageId === send.clientMessageId) ??
+      submissions.find((entry) => entry.clientMessageId === send.clientMessageId)
+    return claudeUsageTurn(sent.turn, submission, sent.itemId, items)
+  }
   if (waitForBackground && !shared && !cut && outcome === 'success') {
     const live = [liveBefore, liveWork()]
     const closedItsChat = chatClosedOnItsOwnTurn(send)
-    return resolveRunBackgroundWork(observed.journal, sent, live, capExpired, closedItsChat)
+    return resolveRunBackgroundWork(
+      observed.journal,
+      sent,
+      live,
+      capExpired,
+      closedItsChat,
+      readUsageTurn
+    )
   }
   const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
+  const claudeChatTurn = readUsageTurn()
   return {
     outcome,
+    ...(claudeChatTurn ? { claudeChatTurn } : {}),
     ...(outcome === 'failure' ? { turnItemId: sent.itemId, shared } : {}),
     message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
     ...(outcome === 'failure'
@@ -301,7 +323,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
   }
   return {
     dispose,
-    next: async (send) => {
+    next: async (send, includeClaudeUsage) => {
       if (ended) {
         throw stopped()
       }
@@ -375,7 +397,8 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             abort.signal,
             waitForBackground,
             bgWait.expired(),
-            undecidedIn
+            undecidedIn,
+            includeClaudeUsage === true
           ).catch(() => unavailable('unread'))
           if (end && 'waitingSince' in end) {
             bgWait.arm(end)

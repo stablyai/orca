@@ -51,7 +51,7 @@ export type ClaudeUsageParsedSourceTurn = ClaudeUsageParsedTurn & {
   dedupeKey: string | null
 }
 
-function addClaudeUsageTurn(
+export function addClaudeUsageTurn(
   turns: ClaudeUsageParsedSourceTurn[],
   byKey: Map<string, ClaudeUsageParsedSourceTurn>,
   turn: ClaudeUsageParsedSourceTurn
@@ -77,7 +77,7 @@ function mayEncodeAssistantType(line: string): boolean {
   return line.includes('assistant')
 }
 
-function parseClaudeUsageSourceRecord(
+export function parseClaudeUsageSourceRecord(
   line: string,
   fallbackSessionId: string | null = null
 ): ClaudeUsageParsedSourceTurn | null {

@@ -19,6 +19,7 @@ import { formatLocalDay } from '../usage/reporting/range-query/usage-calendar-ra
 import { dailyRowsOn } from '../usage/reporting/range-query/usage-scope-filters'
 import {
   scanClaudeUsageFilesViaWorker,
+  readClaudeChatTurnUsageViaWorker,
   splitUsageCacheFileViaWorker
 } from '../usage/scan-worker/usage-scan-worker-spawn'
 import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
@@ -171,7 +172,12 @@ export class ClaudeUsageStore extends UsageProviderStoreLifecycle<
       {
         getState: () => this.state,
         refresh: (force) => this.refresh(force),
-        isScanning: () => this.getScanState().isScanning
+        isScanning: () => this.getScanState().isScanning,
+        readChatTurn: async (turn) => {
+          const profileDirs = await this.host.claudeProfileDirs()
+          this.host.signal.throwIfAborted()
+          return readClaudeChatTurnUsageViaWorker(turn, profileDirs)
+        }
       },
       { signal: this.host.signal }
     )

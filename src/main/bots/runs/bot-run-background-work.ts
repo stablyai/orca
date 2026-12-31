@@ -19,6 +19,7 @@ import {
   type LiveBackgroundWorkSummary
 } from '#shared/agent-status/child-work/agent-background-work'
 import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import type { AutomationClaudeChatTurn } from '#shared/backend/backend-service-constants'
 import { awakeNow } from '../../power/awake-clock'
 import { awakeClock, type BackgroundRunPower } from '../automations/bot-background-run'
 
@@ -148,7 +149,8 @@ export function resolveRunBackgroundWork(
   sent: RunTurn,
   liveWork: readonly (LiveBackgroundWorkSummary | undefined)[],
   capExpired: boolean,
-  closedItsChat = false
+  closedItsChat = false,
+  readRootUsageTurn?: () => AutomationClaudeChatTurn | undefined
 ) {
   if (!closedItsChat && liveWork.some((work) => work?.interruptedFor?.has(sent.itemId))) {
     return { outcome: 'failure' as const, message: '', interrupted: true as const }
@@ -242,6 +244,13 @@ export function resolveRunBackgroundWork(
     return failed
   }
   const ended = success()
+  // A run that spans wake turns no longer has a single provable usage boundary.
+  if (!active && chain.length === 1 && 'outcome' in ended && ended.outcome === 'success') {
+    const claudeChatTurn = readRootUsageTurn?.()
+    if (claudeChatTurn) {
+      return { ...ended, claudeChatTurn }
+    }
+  }
   return active && 'outcome' in ended && ended.outcome === 'success'
     ? { ...ended, backgroundTimedOut: true as const }
     : ended
