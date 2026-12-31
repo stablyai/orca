@@ -29,6 +29,7 @@ import { useBackClaim } from '../navigation/use-back-claim'
 import { triggerError } from '../platform/haptics/haptics'
 import { SettingsSection } from '../settings/settings-screen-frame'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { isWriteUnconfirmed } from '../transport/rpc/remembered-write'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileMcpCustomServerPage, type McpCustomPreset } from './MobileMcpCustomServerPage'
 import { mcpServerAdd, type PhoneMcpServer } from './mcp-server-operations'
@@ -58,7 +59,7 @@ export function MobileMcpAddSheet(props: {
   const [filter, setFilter] = useState<McpServerCatalogCategory | null>(null)
   const [barHeight, setBarHeight] = useState(0)
   const [adding, setAdding] = useState<string | null>(null)
-  const [failed, setFailed] = useState<{ id: string; text: string } | null>(null)
+  const [failed, setFailed] = useState<{ id: string; text: string; lost: boolean } | null>(null)
   const sendAdd = useToolAddSend()
   const open = useRef(true)
   useEffect(
@@ -157,7 +158,11 @@ export function MobileMcpAddSheet(props: {
       .catch((caught: unknown) => {
         if (open.current) {
           triggerError()
-          setFailed({ id: entry.id, text: toolChangeErrorText(caught) })
+          setFailed({
+            id: entry.id,
+            text: toolChangeErrorText(caught),
+            lost: isWriteUnconfirmed(caught)
+          })
         }
       })
       .finally(() => open.current && setAdding(null))
@@ -242,7 +247,10 @@ export function MobileMcpAddSheet(props: {
                   entry={entry}
                   added={onHost(entry) !== undefined}
                   busy={adding === entry.id}
-                  problem={failed?.id === entry.id ? failed.text : null}
+                  // The add whose answer was lost did go through once the app is listed.
+                  problem={
+                    failed?.id === entry.id && !(failed.lost && onHost(entry)) ? failed.text : null
+                  }
                   online={props.online}
                   onPress={() => pick(entry)}
                 />
@@ -268,9 +276,7 @@ function CatalogRow(props: {
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
-  const { entry, added, busy } = props
-  // The add whose answer was lost did go through.
-  const problem = added ? null : props.problem
+  const { entry, added, busy, problem } = props
   return (
     <ListRow
       leading={<AppLogo slug={entry.id} />}

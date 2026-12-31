@@ -9,7 +9,7 @@ export type LoadErrorDescription = {
 
 const LONGEST = 160
 const TRANSPORT_FAILURE =
-  /\bE(CONNRESET|CONNREFUSED|TIMEDOUT|PIPE|NOTFOUND|HOSTUNREACH)\b|socket|connection (closed|lost|reset)|timed out|^not connected\b/i
+  /\bE(CONNRESET|CONNREFUSED|TIMEDOUT|PIPE|NOTFOUND|HOSTUNREACH)\b|socket|connection (closed|lost|reset|interrupted|replaced|retry limit|migration)|^relay session\b|timed out|^not connected\b/i
 // RPC codes and method names ("Unknown method: git.history").
 const PROTOCOL_TEXT =
   /\b[a-z]+_(error|not_found|failed)\b|\b[a-z]+\.[a-zA-Z]+ failed\b|\bmethod:? \S+\.\S|\([a-z]+\.[a-z]+[A-Z]\w*\)/

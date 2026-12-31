@@ -13,12 +13,12 @@ const latestPicks = new WeakMap<RpcClient, Map<string, object>>()
  *  computer is back, instead of reading as refused. */
 export async function sendAccountPick<T>(
   client: RpcClient,
-  provider: string,
+  place: string,
   send: () => Promise<T>
 ): Promise<T> {
   const pick = {}
   const picks = latestPicks.get(client) ?? new Map<string, object>()
-  latestPicks.set(client, picks.set(provider, pick))
+  latestPicks.set(client, picks.set(place, pick))
   try {
     return await send()
   } catch (lost) {
@@ -26,7 +26,7 @@ export async function sendAccountPick<T>(
       isWriteUnconfirmed(lost) &&
       (await waitForRpcClientReconnected(client, RECONNECT_WAIT_MS)) &&
       // A newer pick stands.
-      picks.get(provider) === pick
+      picks.get(place) === pick
     ) {
       return send()
     }
@@ -57,7 +57,9 @@ export async function requestProviderAccountSelect(
         : 'accounts.selectCodex'
   // Use distinct WSL-targeted RPC: older hosts silently strip unknown fields, so version skew must fail before mutation.
   const params = codexTarget?.runtime === 'wsl' ? { accountId, target: codexTarget } : { accountId }
-  const res = await sendAccountPick(client, provider, () => client.sendRequest(method, params))
+  // Windows and each WSL distro keep an account of their own.
+  const place = [provider, codexTarget?.wslDistro].join()
+  const res = await sendAccountPick(client, place, () => client.sendRequest(method, params))
   if (!res.ok) {
     throw new RpcRefusedError(res.error.code, res.error.message, res.error.data)
   }
