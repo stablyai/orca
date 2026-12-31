@@ -93,7 +93,26 @@ export function buildPaneActivityEvents(args: PaneEventInputs): ActivityEvent[] 
     })
   }
 
-  for (const history of newestActivityHistoryEntries(args.entry.stateHistory).toReversed()) {
+  // Visit the newest state first: two completions can share an observation time and therefore an id.
+  // Monitoring live turns surface only via the 'monitoring' snapshot, never as a working event.
+  const currentState =
+    args.liveState === 'working' || isHistoricalActivityState(args.entry.state)
+      ? args.entry.state
+      : null
+  if (
+    currentState !== null &&
+    args.entry.sessionBoundary !== true &&
+    args.entry.stateStartedAt > args.clearedAt
+  ) {
+    append(
+      currentState,
+      args.entry.stateStartedAt,
+      args.entry.stateObservedAt ?? args.entry.stateStartedAt,
+      agentAttentionTurnAt(args.entry),
+      args.entry
+    )
+  }
+  for (const history of newestActivityHistoryEntries(args.entry.stateHistory)) {
     if (history.startedAt <= args.clearedAt) {
       continue
     }
@@ -106,23 +125,5 @@ export function buildPaneActivityEvents(args: PaneEventInputs): ActivityEvent[] 
     )
   }
 
-  // Monitoring live turns surface only via the 'monitoring' snapshot, never as a working event.
-  const currentState =
-    args.liveState === 'working' || isHistoricalActivityState(args.entry.state)
-      ? args.entry.state
-      : null
-  if (currentState === null || args.entry.sessionBoundary === true) {
-    return events
-  }
-  if (args.entry.stateStartedAt <= args.clearedAt) {
-    return events
-  }
-  append(
-    currentState,
-    args.entry.stateStartedAt,
-    args.entry.stateObservedAt ?? args.entry.stateStartedAt,
-    agentAttentionTurnAt(args.entry),
-    args.entry
-  )
-  return events
+  return events.toReversed()
 }
