@@ -1,13 +1,11 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { InsideBottomDrawerContext } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { useAppScreenFocused } from '../navigation/use-app-screen-focus'
 import { RouteBackActiveContext, useRouteShown } from '../navigation/route-shown'
 import { SideRail, useSideRailGround, useSideRailStrip } from './side-rail'
+import { NavRailFrontContext, OutsideNavRailContext } from './nav-rail-scope'
 import type { SideRailSlot } from './side-rail-claims'
 import { sideRailInUse } from './side-rail-strip'
-
-const OutsideNavRailContext = createContext(false)
-const NavRailFrontContext = createContext(true)
 
 /** Whether this screen's bar buttons stand in the side strip rather than in its bar. */
 export function useNavRail(): boolean {
@@ -33,14 +31,4 @@ export function NavRailGround({ color }: { color: string }): null {
   const inFront = useInFront()
   useSideRailGround(inFront ? color : null)
   return null
-}
-
-/** A list or panel beside the screen keeps its own buttons in its own bar. */
-export function OutsideNavRail({ children }: { children: ReactNode }) {
-  return <OutsideNavRailContext value>{children}</OutsideNavRailContext>
-}
-
-/** A tab kept mounted while another one shows. */
-export function NavRailTab({ shown, children }: { shown: boolean; children: ReactNode }) {
-  return <NavRailFrontContext value={shown}>{children}</NavRailFrontContext>
 }
