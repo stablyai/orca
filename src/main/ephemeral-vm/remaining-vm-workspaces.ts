@@ -9,6 +9,7 @@ import type {
 } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { listVmRuntimeEnvironments } from './vm-runtime-environments'
+import { hasPendingRelayedRemoval } from './relayed-workspace-removal'
 
 export type CallVmEnvironment = (
   environmentId: string,
@@ -97,6 +98,9 @@ export async function findVmKeptAfterDeletion(
   // A retry after a lost reply sees only selector_not_found, with no recovery details.
   if (keepForCommitRecovery) {
     return { runtime, update: { keepForCommitRecovery: true } }
+  }
+  if (hasPendingRelayedRemoval(userDataPath, runtime)) {
+    return { runtime }
   }
   const runtimeEnvironmentId =
     runtime.runtimeEnvironmentId ??

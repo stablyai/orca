@@ -5,6 +5,7 @@ import {
   listEphemeralVmRuntimes,
   updateEphemeralVmRuntimeStatus
 } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import { listEphemeralVmRuntimesAsync } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import {
   findEphemeralVmWorkspaceOwner,
   isProvisionedRootRuntime,
@@ -19,6 +20,7 @@ import {
 } from '#shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { findVmKeptAfterDeletion, type CallVmEnvironment } from './remaining-vm-workspaces'
+import { trackRelayedRemoval } from './relayed-workspace-removal'
 
 export type RecipeWorkspaceRemoveParams = z.infer<typeof WorktreeRemove>
 
@@ -43,30 +45,38 @@ const Removed = lazyZodSchema(() =>
 )
 
 function findRecipeRemovalOwner(
-  userDataPath: string,
+  runtimes: readonly EphemeralVmRuntimeRecord[],
   params: { worktree: string; hostId?: string }
 ): EphemeralVmRuntimeRecord | undefined {
   if (!params.hostId || !params.worktree.startsWith('id:')) {
     return undefined
   }
-  const owner = findEphemeralVmWorkspaceOwner(
-    listEphemeralVmRuntimes(userDataPath),
-    params.worktree.slice(3),
-    params.hostId
-  )
+  const owner = findEphemeralVmWorkspaceOwner(runtimes, params.worktree.slice(3), params.hostId)
   // Without a serving Orca host there is nobody to ask for Git removal; SSH-only workspaces keep the ordinary path.
   return owner?.runtimeEnvironmentId ? owner : undefined
 }
 
-/**
- * Only a caller that asked for the environment's destroy (`destroyHost`) is routed here; every
- * other removal of the same workspace keeps today's path, so no existing client changes behavior.
- */
-export function ownsRecipeWorkspaceRemoval(
-  userDataPath: string,
-  params: RecipeWorkspaceRemoveParams
-): boolean {
-  return params.destroyHost === true && findRecipeRemovalOwner(userDataPath, params) !== undefined
+export function recipeWorkspaceRemovalRouting(userDataPath: () => string) {
+  return {
+    owns: (params: RecipeWorkspaceRemoveParams) =>
+      params.destroyHost === true &&
+      findRecipeRemovalOwner(listEphemeralVmRuntimes(userDataPath()), params) !== undefined,
+    // A relayed sibling can leave an unreferenced commit on the owner's disk.
+    trackRelayed: (environmentId: string, sshTargetId?: string) =>
+      trackRelayedRemoval(userDataPath(), environmentId, sshTargetId, (path, matches) => {
+        for (const runtime of listEphemeralVmRuntimes(path)) {
+          if (
+            matches(runtime) &&
+            !runtime.keepForCommitRecovery &&
+            !isProvisionedRootRuntime(runtime) &&
+            runtime.status !== 'cleaned' &&
+            runtime.cleanupStatus !== 'succeeded'
+          ) {
+            updateEphemeralVmRuntimeStatus(path, runtime.id, { keepForCommitRecovery: true })
+          }
+        }
+      })
+  }
 }
 
 function recipeDestroys(runtime: EphemeralVmRuntimeRecord): boolean {
@@ -154,7 +164,7 @@ export async function removeRecipeWorkspace(
   orderDestroy: <T>(destroy: () => Promise<T>) => Promise<T> = (destroy) => destroy(),
   waitForRemoval: CheckoutRemovalWait = DEFAULT_CHECKOUT_REMOVAL_WAIT
 ): Promise<RecipeWorkspaceRemoval> {
-  const runtime = findRecipeRemovalOwner(userDataPath, params)
+  const runtime = findRecipeRemovalOwner(await listEphemeralVmRuntimesAsync(userDataPath), params)
   if (!runtime?.runtimeEnvironmentId) {
     throw new Error('Recipe workspace ownership changed. Refresh and try again.')
   }

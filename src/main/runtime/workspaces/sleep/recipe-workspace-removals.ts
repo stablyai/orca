@@ -18,6 +18,7 @@ type RecipeEnvironments = ReadonlyMap<string, RecipeEnvironmentDescription>
 /** What the host that provisions recipe VMs answers for their workspaces. */
 export type RecipeWorkspaceRemovalHooks = {
   owns(params: RecipeWorkspaceRemoveParams): boolean
+  trackRelayed(environmentId: string, sshTargetId?: string): (reply: unknown) => void
   remove(params: RecipeWorkspaceRemoveParams): Promise<RecipeWorkspaceRemoval>
   describe(hostId: string): RecipeEnvironments | Promise<RecipeEnvironments>
 }
@@ -37,6 +38,13 @@ export class RecipeWorkspaceRemovals {
 
   owns(params: RecipeWorkspaceRemoveParams): boolean {
     return this.hooks?.owns(params) ?? false
+  }
+
+  trackRelayed(
+    environmentId: string,
+    sshTargetId?: string
+  ): ((reply: unknown) => void) | undefined {
+    return this.hooks?.trackRelayed(environmentId, sshTargetId)
   }
 
   remove(params: RecipeWorkspaceRemoveParams): Promise<RecipeWorkspaceRemoval> {
