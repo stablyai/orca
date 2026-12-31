@@ -113,11 +113,13 @@ export async function settleWorkItemDetailsFetch(
   let result: GitHubWorkItemDetails | null = null
   let error: string | undefined
   let targetError = false
+  let emptyAnswer = false
   try {
     result = await inflight
   } catch (err) {
     error = readIpcErrorDetail(err) ?? 'Failed to load details'
     targetError = err instanceof GitHubWorkItemTargetError
+    emptyAnswer = err instanceof GitHubWorkItemTargetError && err.emptyAnswer
   }
   const prev = workItemDetailsCache.get(detailsCacheKey)
   if (prev?.pending !== inflight) {
@@ -138,15 +140,15 @@ export async function settleWorkItemDetailsFetch(
   } catch (err) {
     error = readIpcErrorDetail(err) ?? 'Failed to load details'
     targetError = err instanceof GitHubWorkItemTargetError
+    emptyAnswer = err instanceof GitHubWorkItemTargetError && err.emptyAnswer
     result = null
   }
   if (error || result === null) {
-    const loaded = prev.details?.item
-    // Offline looks the same as gone here, so a loaded item stays shown.
+    // Offline and gone answer alike, so a loaded item stays shown.
     if (
-      targetError &&
-      loaded &&
-      (!args.target || matchesGitHubWorkItemTarget(loaded, args.target))
+      emptyAnswer &&
+      args.target &&
+      matchesGitHubWorkItemTarget(prev.details?.item, args.target)
     ) {
       targetError = false
       error = undefined
@@ -155,7 +157,6 @@ export async function settleWorkItemDetailsFetch(
     touchWorkItemDetailsCache(detailsCacheKey, {
       ...prev,
       pending: undefined,
-      // The next open reads again.
       fetchedAt: 0,
       ...(targetError ? { details: null } : {}),
       ...(args.userAction
