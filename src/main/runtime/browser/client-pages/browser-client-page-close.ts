@@ -50,9 +50,9 @@ export async function retireRuntimeBrowserClientPage(
     clientPage.placement
   )
   // Retained tabs outlive placements; requiring an absent host would make them impossible to dismiss.
-  const hadPlacement = Boolean(!initializing && authority.getPlacement(clientPage.browserPageId))
   if (
-    hadPlacement &&
+    !initializing &&
+    authority.getPlacement(clientPage.browserPageId) &&
     !authority.queueAwayPageClose(clientPage.browserPageId, clientPage.placement)
   ) {
     await closeRuntimeBrowserClientPage(authority, {
@@ -60,12 +60,10 @@ export async function retireRuntimeBrowserClientPage(
       placement: clientPage.placement
     })
   }
-  const pages = host.getRuntimeBrowserPageRegistry()
-  if (!pages.retirePage(clientPage.browserPageId, clientPage.placement)) {
-    if (!hadPlacement || pages.getPage(clientPage.browserPageId)) {
-      throw new Error('browser_page_placement_stale')
-    }
-    return { closed: true }
+  if (
+    !host.getRuntimeBrowserPageRegistry().retirePage(clientPage.browserPageId, clientPage.placement)
+  ) {
+    throw new Error('browser_page_placement_stale')
   }
   if (host.retireRuntimeOwnedBrowserSessionTab) {
     host.retireRuntimeOwnedBrowserSessionTab(clientPage.workspaceId, clientPage.browserPageId)

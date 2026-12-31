@@ -153,13 +153,6 @@ export class BrowserHostCommandLedger {
     return { event, result: record.result }
   }
 
-  issuedCloseResult(browserPageId: string, generation: number) {
-    const page = this.pages.get(browserPageId)
-    return page?.generation === generation && page.terminalCommandIssued
-      ? page.records.get(page.nextIssueSequence - 1)?.result
-      : undefined
-  }
-
   unansweredAwayCloses(): BrowserClientHostCommandEvent[] {
     return [...this.pages.values()].flatMap((page) => {
       const last = page.records.get(page.nextIssueSequence - 1)

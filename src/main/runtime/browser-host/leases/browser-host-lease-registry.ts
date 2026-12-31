@@ -290,14 +290,12 @@ export class BrowserHostLeaseRegistry {
     const { authorityRuntimeId, authorityEpoch } = this
     const targetAuthority = { authorityRuntimeId, authorityEpoch, ...identity }
     const { pageHostGeneration } = expected
-    const result =
-      ledger.issuedCloseResult(browserPageId, pageHostGeneration) ??
-      ledger.issue({
-        browserPageId,
-        pageHostGeneration,
-        command: { type: 'closePage', targetAuthority },
-        allowDetached: true
-      }).result
+    const { result } = ledger.issue({
+      browserPageId,
+      pageHostGeneration,
+      command: { type: 'closePage', targetAuthority },
+      allowDetached: true
+    })
     // The fence releases the placement when the computer never answers.
     void result.then(
       (settled) => {
