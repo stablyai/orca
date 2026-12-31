@@ -98,24 +98,41 @@ function accountOf(launch: AgentSessionLaunchedAccount | undefined): string | nu
       : (launch?.accountId ?? null)
 }
 
-/** The first free note for the stopped turn, unless its move is already recorded. */
-function freeNote(state: JournalSqlStatusContext, stoppedTurnId: string, settled: boolean) {
+const noteKey = (turnItemId: string) =>
+  agentJournalSubmissionKey(automaticSwitchNoteClientMessageId(turnItemId))
+
+/** The lines about this move: the turn's own, or an older build's between the two turns. */
+function movesWritten(state: JournalSqlStatusContext, last: string, turnItemId: string) {
+  const { db, prefix } = state.scope
+  const position = `(SELECT sequence,sequence_index,ordinal
+    FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?)`
+  return db
+    .prepare(`SELECT item_id FROM journal_items INDEXED BY sqlite_autoindex_journal_items_1
+    WHERE session_id=? AND epoch=? AND item_id>? AND item_id<? AND hidden=0 AND kind='status'
+      AND (turn_item_id=? OR (turn_item_id IS NULL
+        AND (sequence,sequence_index,ordinal)>${position}
+        AND (sequence,sequence_index,ordinal)<${position}))`)
+    .all(...prefix, noteKey(''), noteKey('~'), turnItemId, ...prefix, last, ...prefix, turnItemId)
+    .flatMap((row) => {
+      const { itemId, body, turnScope } = state.displayed(
+        String(state.scope.examined(row).item_id)
+      )!
+      return body.kind === 'status' && readAutomaticSwitchMove(itemId, body.text)
+        ? [{ text: body.text, own: turnScope?.kind === 'turn' }]
+        : []
+    })
+}
+
+/** The first free note id under the stopped turn. */
+function freeNoteId(state: JournalSqlStatusContext, stoppedTurnId: string): string | undefined {
   const base = automaticSwitchNoteClientMessageId(stoppedTurnId)
-  const written: string[] = []
-  let noteId: string | undefined
   for (let hop = 0; hop <= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT + 1; hop++) {
     const name = hop ? `${base}:${hop}` : base
-    const row = state.displayed(agentJournalSubmissionKey(name))
-    if (!row) {
-      noteId ??= name
-    } else if (row.body.kind === 'status' && readAutomaticSwitchMove(row.itemId, row.body.text)) {
-      if (settled || row.turnScope?.kind === 'turn') {
-        return null
-      }
-      written.push(row.body.text)
+    if (!state.displayed(agentJournalSubmissionKey(name))) {
+      return name
     }
   }
-  return noteId === undefined ? null : { noteId, written }
+  return undefined
 }
 
 /** Compares the account that ran `through`, or the newest turn that worked, with the account of
@@ -150,12 +167,14 @@ export function readJournalAccountMove(
     stoppedTurnIds.find(
       (id) => !openedItself(state, id) && !hostUsageLimitContinueTag(openedBy(state, id))
     ) ?? stoppedTurnIds.at(-1)
-  const note = request && freeNote(state, request, through !== turnItemId)
-  if (!note) {
+  const noteId = request && freeNoteId(state, request)
+  const lines = noteId ? movesWritten(state, last, turnItemId) : []
+  if (!noteId || lines.some(({ own }) => own || through !== turnItemId)) {
     return null
   }
   return {
-    ...note,
+    noteId,
+    written: lines.map(({ text }) => text),
     turnItemId,
     messageId: openedBy(state, turnItemId)?.clientMessageId,
     accountId: to.accountId,

@@ -662,6 +662,38 @@ it('records the move when background reports are what met the limits', async () 
   ])
 })
 
+it('keeps the one line an older version filed under the second of two stops', async () => {
+  const chat = await manualPickChat({ switchingOn: true })
+  const journal = await chat.journal()
+  const auto = chat.host.deps.usageLimitAutoContinue!
+  const label = auto.moveAccountLabel
+  auto.moveAccountLabel = undefined
+  await appendUsageLimitedTurn(journal, {
+    name: 'report',
+    fence: chat.fence(),
+    userItemId: agentJournalSubmissionKey('report'),
+    at: NOW + 500,
+    resetsAt: RESET
+  })
+  await journal.appendItem(
+    {
+      provider: 'orca',
+      clientMessageId: automaticSwitchNoteClientMessageId(agentJournalSubmissionKey('report'))
+    },
+    { kind: 'status', text: 'Moved to B.', tone: 'notice' },
+    { fence: chat.fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  const worked = await continueOn(chat, 'b', 1_000)
+  await completeTurn(chat.current, journal, chat.fence, worked, NOW + 25_000, 'worked')
+  auto.moveAccountLabel = label
+  const read = vi.spyOn(journal.reads, 'input')
+  const { sessions } = chat.host.collaboratorsForTests()
+  sessions.set(SESSION, sessions.get(SESSION)!)
+  await eventually(async () => expect(read).toHaveBeenCalledWith({ kind: 'account-move' }))
+  expect(await read.mock.results.at(-1)!.value).toMatchObject({ move: null })
+  expect(await moveTexts(journal)).toEqual(['Moved to B.'])
+})
+
 it('folds a refused retry when only the turns after the limited one are loaded', async () => {
   const chat = await manualPickChat({ switchingOn: true })
   const journal = await chat.journal()
