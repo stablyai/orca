@@ -5,7 +5,7 @@ import {
 } from './app-provider-relays'
 import { pooledRelayRunGate, type PooledRelayRun } from './provider-relay-pooled-runs'
 
-export type PooledRelayServer = {
+type PooledRelayServer = {
   readonly exited: boolean
   readonly ready: Promise<unknown>
   readonly keep?: { readonly endedChats: ReadonlySet<string> } | undefined

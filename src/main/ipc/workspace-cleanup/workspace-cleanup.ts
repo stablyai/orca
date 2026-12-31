@@ -1,7 +1,7 @@
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { pairingEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { WORKSPACE_CLEANUP_IPC_CHANNELS } from '../../../shared/backend/backend-worktree-ipc-channels'
+import { WORKSPACE_CLEANUP_IPC_CHANNELS } from '#shared/backend/backend-worktree-ipc-channels'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type {
@@ -10,9 +10,9 @@ import type {
   WorkspaceCleanupScanResult,
   WorkspaceCleanupSnapshotPruneBatchArgs,
   WorkspaceCleanupSnapshotPruneRecordArgs
-} from '../../../shared/workspace-cleanup/workspace-cleanup'
-import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { applyWorkspaceCleanupDismissArgs } from '../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { applyWorkspaceCleanupDismissArgs } from '#shared/workspace-cleanup/workspace-cleanup-ui-state'
 import type { WorkspaceCleanupPRBackfillRuntime } from '../../workspaces/cleanup/scan/workspace-cleanup-pr-backfill'
 import type { WorkspaceCleanupBotHoldsRuntime } from '../../workspaces/cleanup/scan/workspace-cleanup-scan-bot-holds'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
@@ -171,7 +171,7 @@ export function registerWorkspaceCleanupHandlers(
           await import('../../workspaces/cleanup/workspace-cleanup-removal-snapshot-prune')
         if (args.pairing) {
           const { resolveEnvironment } =
-            await import('../../../shared/remote-runtime/host-store/runtime-environment-store')
+            await import('#shared/remote-runtime/host-store/runtime-environment-store')
           const id = pairingEnvironmentId(args.pairing.environmentId)
           const current = await resolveEnvironment(getAppEnvironment().getPath('userData'), id)
           if (

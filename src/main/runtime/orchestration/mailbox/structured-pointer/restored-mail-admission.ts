@@ -3,6 +3,7 @@
 // A later ordinary delivery to the mailbox (a new message, a check) may start one again, as before.
 import { liftStructuredQueueRestartHold } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-pause'
 import { rewindInDoubt } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-send-preparation'
+import { holdMailForStoppedDistro } from '../delivery-hold/stopped-distro-mail-hold'
 import type { StructuredMailboxPointerHost } from './structured-mailbox-pointer-host-contract'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { holdsOnlyAgentMail } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-lease-release'
@@ -183,8 +184,8 @@ export function canWakeRestartHeldBotChat(
   )
 }
 
-/** Its owner did not stop, clear or cut it, nothing failed or is pending, and it holds only other
- *  agents' mail. */
+/** Its owner did not stop, clear or cut it, nothing is pending or failed but at a usage limit that
+ *  ended, and it holds only other agents' mail. */
 async function botChatMayLiftRestartHold(
   journal: Pick<AgentSessionJournal, 'queuedMessages' | 'reads'>
 ): Promise<boolean> {
@@ -193,7 +194,7 @@ async function botChatMayLiftRestartHold(
     // turn may have been cut without the journal saying so.
     (await holdsOnlyAgentMail(
       journal,
-      (reason) => reason !== 'restarted',
+      (reason, limitEnded) => reason !== 'restarted' && !limitEnded,
       () => true
     )) &&
     (await journal.reads.orcaStopCut().then(
@@ -221,6 +222,12 @@ export async function wakeStructuredMailQueue(
     canResumeEvictedIdleChat(host, sessionId, mailboxHandle)
   if (!host || !mailboxHandle || (!evictedIdle && !canWakeRestartHeldBotChat(host, sessionId))) {
     host?.queued.refresh(sessionId)
+    return
+  }
+  // Lifted now, a person's held card could go out too and boot the stopped distro.
+  const run = () => void wakeStructuredMailQueue(host, sessionId, mailboxHandle)
+  const waiter = { name: `wake:${mailboxHandle}`, run }
+  if (await holdMailForStoppedDistro(host.deps, sessionId, waiter)) {
     return
   }
   try {

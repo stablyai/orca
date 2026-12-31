@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import {
   differentCheckoutAtPathError,
   unconfirmedCheckoutAtPathError
-} from '../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import { readCheckoutMarkerFile } from '../../filesystem/checkout-marker-file'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import {

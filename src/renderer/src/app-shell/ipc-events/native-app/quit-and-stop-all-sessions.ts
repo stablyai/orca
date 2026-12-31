@@ -25,7 +25,7 @@ function stoppedEverySession(summary: KillAllTerminalSurfacesSummary): boolean {
 
 // Why Settings' Kill all sessions: it retires the tabs too, so nothing reopens or resumes them
 // on next launch, and it sweeps every daemon generation.
-export async function stopAllSessionsThenQuit(): Promise<void> {
+export async function stopAllSessionsThenQuit(backendIncarnation?: string): Promise<void> {
   if (stopAllInFlight) {
     return
   }
@@ -48,7 +48,12 @@ export async function stopAllSessionsThenQuit(): Promise<void> {
     }
     const summary = await runKillAllTerminalSurfaces(
       snapshotKillAllTerminalSurfaceIds(),
-      undefined,
+      backendIncarnation !== undefined
+        ? {
+            killDaemonSessions: () => window.api.ui.stopDaemonSessionsForQuit!(backendIncarnation),
+            killPty: (id) => window.api.ui.stopPtyForQuit!(backendIncarnation, id)
+          }
+        : undefined,
       { abortOnIncompleteInventory: true }
     )
     if (!stoppedEverySession(summary)) {
@@ -65,7 +70,7 @@ export async function stopAllSessionsThenQuit(): Promise<void> {
       showStopAllFailure()
       return
     }
-    if ((await window.api.ui.quitAfterStoppingAllSessions?.()) === false) {
+    if ((await window.api.ui.quitAfterStoppingAllSessions?.(backendIncarnation)) === false) {
       console.warn(
         '[quit-and-stop-all-sessions] Main still lists a terminal session after Kill all'
       )

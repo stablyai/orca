@@ -1,4 +1,4 @@
-export type ComposerBranchSelection = {
+type ComposerBranchSelection = {
   baseBranch: string
   branchNameOverride: string | undefined
   branchAutoName: string

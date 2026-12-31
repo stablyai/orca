@@ -1,9 +1,9 @@
 import type { Dispatch, SetStateAction } from 'react'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type {
   TerminalQuickCommand,
   TerminalQuickCommandScope
-} from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+} from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -34,7 +34,7 @@ function getRepoLabel(repo: Pick<Repo, 'displayName' | 'path'>): string {
   return repo.displayName || repo.path
 }
 
-export function getQuickCommandProjectScopeRepoId(
+function getQuickCommandProjectScopeRepoId(
   repos: readonly Pick<Repo, 'id'>[],
   lastRepoScopeId: string | null
 ): string | null {
@@ -53,6 +53,7 @@ export function TerminalQuickCommandScopeField({
   setDraft
 }: TerminalQuickCommandScopeFieldProps): React.JSX.Element {
   const t = useTranslate()
+  const projectScopeRepoId = getQuickCommandProjectScopeRepoId(repos, lastRepoScopeId)
   const chooseProjectLabel = t(
     'auto.components.terminal.quick.commands.TerminalQuickCommandScopeField.2496523a6f',
     'Choose project'
@@ -79,15 +80,14 @@ export function TerminalQuickCommandScopeField({
               setDraft((current) => ({ ...current, scope: { type: 'global' } }))
             }
             if (value === 'repo' && selectedScope.type !== 'repo') {
-              const repoId = getQuickCommandProjectScopeRepoId(repos, lastRepoScopeId)
-              if (!repoId) {
+              if (!projectScopeRepoId) {
                 return
               }
               // Global toggling must preserve the chosen project instead of selecting the first repo.
-              rememberRepoScopeId(repoId)
+              rememberRepoScopeId(projectScopeRepoId)
               setDraft((current) => ({
                 ...current,
-                scope: { type: 'repo', repoId }
+                scope: { type: 'repo', repoId: projectScopeRepoId }
               }))
             }
           }}
@@ -102,7 +102,7 @@ export function TerminalQuickCommandScopeField({
           </ToggleGroupItem>
           <ToggleGroupItem
             value="repo"
-            disabled={repos.length === 0}
+            disabled={!projectScopeRepoId}
             className={QUICK_COMMAND_TOGGLE_ITEM_CLASS}
           >
             {t(

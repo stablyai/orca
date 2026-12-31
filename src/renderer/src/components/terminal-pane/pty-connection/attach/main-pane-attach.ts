@@ -6,9 +6,9 @@ import {
   paneStartOwner,
   whenPaneStartOwnerSettles
 } from '@/store/terminals/tabs/creation/pane-start-owner'
-import type { PaneAttachReply } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { PaneAttachReply } from '#shared/terminal/pty/lifecycle/pane-attach-reply'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { errorMessage } from '#shared/errors/error-message'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
 import { onPaneAttachMiss, type MainPaneAttachMissSession } from './main-pane-attach-miss'
@@ -20,7 +20,7 @@ import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagn
 import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
 import {
   CODEX_WINDOWS_RESTART_UNAVAILABLE,
-  notifyWindowsCodexRestartKeptOldAccount,
+  notifyConfirmedCodexRestartRecovery,
   handleWindowsCodexRestartError,
   settleKeptWindowsCodexRestartPty
 } from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
@@ -31,7 +31,9 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneAttachAttempt, PaneSessionBase } from '../pane-session-field-groups'
 
 export type MainPaneAttach = {
-  mainStartAttach?: object | null
+  mainStartAttach?: { keepsOutput?: boolean } | null
+  /** Agent Sleep saved this pane's text; the wake's paint shows it once. */
+  wokenFromSleep?: boolean
   paneStartOwnerWait?: (() => void) | null
 }
 
@@ -87,6 +89,7 @@ export type MainPaneAttachSession = PaneAttachAttempt &
     ConnectPanePtySession,
     | 'claimPendingReplacedPtyId'
     | 'resetFreshSpawnFollowOutput'
+    | 'terminalRecoveryGeneration'
     | 'pendingSpawnDeferral'
     | 'enterSpawnDeferredSleep'
     | 'mergeStartupEnvWithPaneIdentity'
@@ -100,14 +103,17 @@ export function attachMainStartedPane(session: MainPaneAttachSession): void {
 }
 
 /** Resolves true once the pane is bound to main's terminal. */
-export function reattachMainStartedPane(session: MainPaneAttachSession): Promise<boolean> {
+export function reattachMainStartedPane(
+  session: MainPaneAttachSession,
+  restarted = false
+): Promise<boolean> {
   const generation = session.transportStreamGeneration
   return (async () => {
     if (!isAgentStatusStartupSnapshotReady()) {
       await awaitAgentStatusStartupSnapshot()
     }
     return !session.disposed && generation === session.transportStreamGeneration
-      ? connectMainStartedPane(session)
+      ? connectMainStartedPane(session, restarted)
       : false
   })().catch((error: unknown) => {
     if (!session.disposed) {
@@ -173,9 +179,9 @@ export function restartMainStartedPane(
             reattachRoutedPaneAfterStart(session, replaced)
             return
           }
-          void reattachMainStartedPane(session).then((attached) => {
+          void reattachMainStartedPane(session, true).then((attached) => {
             if (attached && result.keptOldAccount && result.ptyId && !session.disposed) {
-              void notifyWindowsCodexRestartKeptOldAccount(result.ptyId, 'codex', replaced)
+              notifyConfirmedCodexRestartRecovery(result.ptyId, replaced)
             }
           })
         },
@@ -197,7 +203,10 @@ export function restartMainStartedPane(
   }
 }
 
-async function connectMainStartedPane(session: MainPaneAttachSession): Promise<boolean> {
+async function connectMainStartedPane(
+  session: MainPaneAttachSession,
+  restarted: boolean
+): Promise<boolean> {
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> ATTACH MAIN-STARTED PANE`)
   // Main judged this terminal at its start: the reattach result never asks main to start it again.
   const mainStartAttach = {}
@@ -256,10 +265,10 @@ async function connectMainStartedPane(session: MainPaneAttachSession): Promise<b
     if (!result || !answer || answer.state !== 'attached') {
       await abandon()
       if (answer && answer.state !== 'attached') {
-        onPaneAttachMiss(session, answer, () => reattachMainStartedPane(session))
+        onPaneAttachMiss(session, answer, () => reattachMainStartedPane(session, restarted))
       } else if (paneOwnerRefusal) {
         armPaneOwnerRetry(session, outputCallbacks.generation, () =>
-          reattachMainStartedPane(session)
+          reattachMainStartedPane(session, restarted)
         )
       }
       return false
@@ -270,7 +279,9 @@ async function connectMainStartedPane(session: MainPaneAttachSession): Promise<b
     if (ptyId && claimFreshPaneStart(session.cacheKey)) {
       // The start this window asked for, as its own spawn would be: an untouched exit keeps the tab.
       session.spawnedFreshPtyId = ptyId
+      restarted = true
     }
+    session.transport.earlyPaste?.shellStarted(ptyId, restarted)
     const accepted = await session.handleReattachResult(
       result,
       ptyId,
@@ -306,7 +317,9 @@ async function connectMainStartedPane(session: MainPaneAttachSession): Promise<b
     const message = errorMessage(error)
     if (isCurrent() && isPaneOwnerRefusal(message)) {
       session.reportError(message)
-      armPaneOwnerRetry(session, outputCallbacks.generation, () => reattachMainStartedPane(session))
+      armPaneOwnerRetry(session, outputCallbacks.generation, () =>
+        reattachMainStartedPane(session, restarted)
+      )
       return false
     }
     throw error

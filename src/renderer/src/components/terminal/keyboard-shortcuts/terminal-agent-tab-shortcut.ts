@@ -1,8 +1,5 @@
-import type {
-  KeybindingActionId,
-  KeybindingOverrides
-} from '../../../../../shared/keybindings/types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { KeybindingActionId, KeybindingOverrides } from '#shared/keybindings/types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { useAppStore } from '../../../store/index'
 import type { AppState } from '../../../store/types'
 import { readDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'

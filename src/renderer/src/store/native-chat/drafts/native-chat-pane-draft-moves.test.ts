@@ -10,6 +10,7 @@ import {
 import {
   addNativeChatPendingAttachment,
   dropNativeChatPendingAttachmentsForTab,
+  reorderNativeChatImages,
   settleNativeChatPendingAttachment
 } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import { hydrateNativeChatComposerDrafts } from './native-chat-composer-draft-load'
@@ -58,6 +59,29 @@ it('keeps an unread draft and a pending paste when its former tab closes', async
   await nativeChatComposerDraftWritesSettled()
   expect([...storage.drafts].map(([scope, draft]) => [scope, draft.text, draft.images])).toEqual([
     [to, 'Waiting\n\nEarly addition', [{ id: 'paste', path: '/tmp/retained.png' }]]
+  ])
+})
+
+it('keeps image numbers when reordered pastes finish out of order after the pane moves', async () => {
+  const storage = createMemoryNativeChatComposerDraftStorage()
+  setNativeChatComposerDraftStorageForTests(storage)
+  setNativeChatComposerDraftOwnerResolver((key) => (key === to ? live : undefined))
+  await hydrateNativeChatComposerDrafts()
+  for (const id of ['a', 'b', 'c', 'd']) {
+    addNativeChatPendingAttachment(from, { id, path: '', pending: true })
+  }
+  settleNativeChatPendingAttachment(from, 'a', '/images/a.png')
+  settleNativeChatPendingAttachment(from, 'd', '/images/d.png')
+  reorderNativeChatImages(from, ['c', 'd', 'b', 'a'])
+  moveNativeChatPaneDraft(move)
+  settleNativeChatPendingAttachment(from, 'b', '/images/b.png')
+  settleNativeChatPendingAttachment(from, 'c', '/images/c.png')
+  await nativeChatComposerDraftWritesSettled()
+  expect(storage.drafts.get(to)?.images).toEqual([
+    { id: 'c', path: '/images/c.png' },
+    { id: 'd', path: '/images/d.png' },
+    { id: 'b', path: '/images/b.png' },
+    { id: 'a', path: '/images/a.png' }
   ])
 })
 

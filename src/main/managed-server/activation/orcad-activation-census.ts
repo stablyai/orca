@@ -6,7 +6,7 @@ import {
   isAnsweredOrcadTerminalCensus,
   type OrcadTerminalCensus,
   UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   censusNeedsHostDaemonProtocols,
   CURRENT_ORCAD_DAEMON_PROTOCOL

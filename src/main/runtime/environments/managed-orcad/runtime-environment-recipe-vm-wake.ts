@@ -1,10 +1,10 @@
 import {
   findEnvironmentEphemeralVmRuntime,
   isEphemeralVmSuspended
-} from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep'
-import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import {
   RECIPE_VM_OPEN_HOLD_MS,
   RUNTIME_ENVIRONMENT_ASLEEP_ERROR_CODE,
@@ -15,7 +15,7 @@ import {
   RUNTIME_ENVIRONMENT_WAKING_ERROR_CODE,
   RUNTIME_ENVIRONMENT_WAKING_MESSAGE,
   type RecipeVmWakeIntent
-} from '../../../../shared/remote-runtime/recipe-vm-wake'
+} from '#shared/remote-runtime/recipe-vm-wake'
 import { getRecipeVmWaker } from '../../workspaces/sleep/recipe-vm-waker-registry'
 import { latestRecipeVmWake } from '../../../ephemeral-vm/recipe-vm-wake-pairings'
 import {

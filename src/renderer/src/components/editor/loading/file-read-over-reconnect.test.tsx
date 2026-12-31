@@ -6,8 +6,8 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store/index'
 import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { WslHostStatus } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { useEditorPanelContentState } from './useEditorPanelContentState'
 
 type Read = PromiseWithResolvers<{ content: string; isBinary: boolean }>
@@ -283,7 +283,7 @@ it.each([
   await act(async () => click())
   await act(() => vi.advanceTimersByTimeAsync(0))
   expect(reads).toHaveLength(before + 1)
-  expect(reads[before]!.wakeWslDistro).toBeFalsy()
+  expect(reads[before]!.wakeWslDistro).toBe(true)
   await answer(before, 'on disk')
   expect(content()?.content).toBe('on disk')
 })

@@ -1,4 +1,4 @@
-import type { VerifyAndAddRuntimeEnvironmentResult } from '../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import type { VerifyAndAddRuntimeEnvironmentResult } from '#shared/remote-runtime/pairing/remote-pairing-verification'
 import { withRuntimeEnvironmentStatusOwner } from '../connections/runtime-environment-request-connections'
 import { clearRuntimeEnvironmentManualDisconnect } from '../connectivity/runtime-environment-manual-disconnect'
 

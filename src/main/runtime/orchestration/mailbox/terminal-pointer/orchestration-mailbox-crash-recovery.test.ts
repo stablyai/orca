@@ -24,7 +24,7 @@ import {
 import { registerBoundPty } from '../../../terminal/layout/bind-first-pane.test-fixture'
 import { checkBoundMailbox } from './orchestration-mailbox-check.test-fixture'
 
-import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { RpcDispatcher } from '../../../rpc/dispatcher'
 import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
 import { OrchestrationDb } from '../../db/orchestration-db'
@@ -34,6 +34,10 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { MAILBOX_POINTER_ENTER_ATTEMPTED } from '../../db/messages/mailbox-pointer-enter-state'
 
+// A Windows host holds a pointer's Enter back longer than this test waits.
+vi.mock('../../../terminal/input/pty-write-host-platform', () => ({
+  resolvePtyWriteHostPlatform: () => 'darwin'
+}))
 vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => tmpdir()), isPackaged: false },
   BrowserWindow: { fromId: vi.fn(() => null) },
@@ -54,7 +58,7 @@ describe('orchestration mailbox crash recovery', () => {
     const db = new OrchestrationDb(':memory:')
     const { runtime } = await createRuntime(db)
     await registerSecondPane(runtime)
-    await runtime.listTerminals()
+    await runtime.parts.queries.listTerminals()
     const run = createBoundRun(db, 'Update during a dispatch')
     const task = db.tasks.createTask({ spec: 'work', runId: run.id })
     vi.spyOn(runtime.parts.agents, 'isTerminalRunningAgent').mockImplementationOnce(async () => {
@@ -94,7 +98,7 @@ describe('orchestration mailbox crash recovery', () => {
       subject: 'Finished while unbound',
       deliveryContract: 'current_delivery'
     })
-    runtime.notifyMessageArrived(report.to_handle, report.type)
+    runtime.parts.mail.notifyMessageArrived(report.to_handle, report.type)
     await vi.advanceTimersByTimeAsync(90 * 60_000)
     expect(pointerCount(write)).toBe(0)
     expect(db.inbox.getMessageById(report.id)?.delivered_at).toBeNull()
@@ -137,7 +141,7 @@ describe('orchestration mailbox crash recovery', () => {
       }
       return true
     })
-    first.runtime.setPtyController({
+    first.runtime.parts.ptyHost.setPtyController({
       write,
       writeWithSettlement: settledWriteStub(write),
       kill: vi.fn(),
@@ -178,7 +182,7 @@ describe('orchestration mailbox crash recovery', () => {
       leafId: SECOND_LEAF_ID,
       incarnationId: 'second-pane-incarnation'
     })
-    runtime.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
+    runtime.parts.records.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
     const capture = join(__dirname, '../../../__fixtures__/codex-0-150-1-turn.txt')
     const screen = readFileSync(capture, 'utf8')
     runtime.parts.ingestion.onPtyData(SECOND_PTY_ID, `${screen}\r\nbash-prompt$ `, 1)

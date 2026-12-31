@@ -1,4 +1,4 @@
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'

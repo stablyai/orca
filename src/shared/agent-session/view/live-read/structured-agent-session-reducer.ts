@@ -56,7 +56,8 @@ import { queuePublicationRetainingMail } from './retain-queued-mail-blocks'
 import {
   actionablePromptIdsAfterStructuredAgentSessionBatch,
   hostWorkingAfterStructuredAgentSessionBatch,
-  latestTurnAfterStructuredAgentSessionBatch
+  latestTurnAfterStructuredAgentSessionBatch,
+  withUnloadedPreviousTurn
 } from '../structured-agent-session-live-turn'
 import {
   foldStructuredAgentSubagentRoster,
@@ -104,6 +105,7 @@ export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
   hostClock?: StructuredAgentHostClock
   /** Retain received roster entries by agent ID beyond the item window; absent until a page arrives. */
   subagentRoster?: StructuredAgentSubagentRoster
+  askers?: AgentSessionHistoryPage['askers']
   /** Whole-journal turn state; older hosts omit it and require loaded-item fallback. */
   latestTurn?: AgentSessionLatestTurn | null
   /** Host-actionable prompts; older hosts treat every pending item as waiting. */
@@ -302,7 +304,12 @@ export function reduceStructuredAgentSession(
     error: undefined,
     readRefusal: undefined,
     commands: event.commands !== undefined ? event.commands : state.commands,
-    latestTurn: latestTurnAfterStructuredAgentSessionBatch(state.latestTurn, event),
+    latestTurn: withUnloadedPreviousTurn(
+      state.latestTurn,
+      latestTurnAfterStructuredAgentSessionBatch(state.latestTurn, event),
+      event.batch.items,
+      items
+    ),
     actionablePromptIds: actionablePromptIdsAfterStructuredAgentSessionBatch(
       state.actionablePromptIds,
       event

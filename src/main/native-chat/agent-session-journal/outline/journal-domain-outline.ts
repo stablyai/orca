@@ -1,8 +1,8 @@
 import {
   projectAgentSessionConversationOutline,
   type AgentSessionConversationOutline
-} from '../../../../shared/agent-session/view/messages/agent-session-conversation-outline'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/view/messages/agent-session-conversation-outline'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type Database from '../../../sqlite/sync-database'
 import { boundJournalConversationOutline } from './journal-outline-budget'
 import type { JournalOutlineSource } from './journal-domain-outline-source'
@@ -53,8 +53,9 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
     ? `SELECT outline_source_json FROM journal_items
     INDEXED BY journal_items_outline_source WHERE session_id=? AND epoch=? AND ${OUTLINE_SOURCE_ROW_SQL}
     ORDER BY sequence,sequence_index,ordinal`
-    : `SELECT outline_source_json FROM journal_items
-    INDEXED BY journal_items_visible_position WHERE session_id=? AND epoch=? AND hidden=0
+    : // Only root rows keep a source; walking every visible row reads each subagent row's payload.
+      `SELECT outline_source_json FROM journal_items
+    INDEXED BY journal_items_root_position WHERE session_id=? AND epoch=? AND hidden=0 AND root=1
     AND outline_source_json IS NOT NULL ORDER BY sequence,sequence_index,ordinal`
   const sources = db
     .prepare(sourcesSql)

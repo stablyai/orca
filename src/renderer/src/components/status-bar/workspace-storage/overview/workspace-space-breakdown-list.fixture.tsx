@@ -1,10 +1,10 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { compactWorkspaceSpaceItems } from '../../../../../../shared/workspace-disk-space/workspace-space-compaction'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { compactWorkspaceSpaceItems } from '#shared/workspace-disk-space/workspace-space-compaction'
 import type {
   WorkspaceSpaceItem,
   WorkspaceSpaceWorktree
-} from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+} from '#shared/workspace-disk-space/workspace-space-types'
 import { WorkspaceSpaceBreakdownList } from './workspace-space-breakdown-list'
 
 const MB = 1024 ** 2

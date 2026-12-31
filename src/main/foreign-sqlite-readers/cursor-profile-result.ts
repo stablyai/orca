@@ -1,5 +1,4 @@
-import { z } from 'zod'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type CursorDesktopProfile = {
   accessToken: string | null
@@ -17,27 +16,36 @@ export function cursorProfileReadFailure(): CursorDesktopProfileReadResult {
   return { status: 'error', error: 'Unable to read the Cursor desktop login' }
 }
 
-const nullableString = lazyZodSchema(() => z.string().nullable())
-const resultSchema = lazyZodSchema(() =>
-  z.discriminatedUnion('status', [
-    z.object({ status: z.literal('missing') }),
-    z.object({ status: z.literal('error'), error: z.string() }),
-    z.object({
-      status: z.literal('ok'),
-      profile: z.object({
-        accessToken: nullableString,
-        email: nullableString,
-        membershipType: nullableString,
-        subscriptionStatus: nullableString
-      })
-    })
-  ])
-)
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === 'string'
+}
 
 // Validate structured-clone replies at the worker boundary.
 export function parseCursorProfileReadResult(
   value: unknown
 ): CursorDesktopProfileReadResult | null {
-  const parsed = resultSchema.safeParse(value)
-  return parsed.success ? parsed.data : null
+  if (!isPlainRecord(value)) {
+    return null
+  }
+  if (value.status === 'missing') {
+    return { status: 'missing' }
+  }
+  if (value.status === 'error' && typeof value.error === 'string') {
+    return { status: 'error', error: value.error }
+  }
+  if (value.status === 'ok' && isPlainRecord(value.profile)) {
+    const { accessToken, email, membershipType, subscriptionStatus } = value.profile
+    if (
+      isNullableString(accessToken) &&
+      isNullableString(email) &&
+      isNullableString(membershipType) &&
+      isNullableString(subscriptionStatus)
+    ) {
+      return {
+        status: 'ok',
+        profile: { accessToken, email, membershipType, subscriptionStatus }
+      }
+    }
+  }
+  return null
 }

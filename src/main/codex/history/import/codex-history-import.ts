@@ -1,7 +1,7 @@
 import { mkdir, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   COMPRESSED_ROLLOUT_SUFFIX,
   rolloutTwinPath

@@ -1,4 +1,4 @@
-import { isRestoreSpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import { isRestoreSpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import { beginPtySpawnForWorktree } from '../../../pty/host-env/fresh-spawn-routing'
 import { makePaneSpawnReservationKey } from '../pane/spawn-reservation'
 import { assemblePtySpawnLaunchOptions } from '../spawn/spawn-options-assembly'
@@ -53,6 +53,9 @@ export async function buildPtyIpcSpawnOptions(
     claudeAuth: ctx.claudeAuth
   })
   ctx.spawnOptions = launch.spawnOptions
+  if (ctx.dataAccountAttachOnly) {
+    ctx.spawnOptions.attachOnly = true
+  }
   ctx.applyTeamRules = launch.applyTeamRules
   if (args.wslPassiveRestore === true) {
     ctx.spawnOptions.wslPassiveRestore = true
@@ -65,6 +68,10 @@ export async function buildPtyIpcSpawnOptions(
     ctx.deps.runtime?.parts.crew.claudeTeamLeads.shareLeadMcpEnv(launch.env)
   }
   ctx.launchCommand = launch.launchCommand
+  if (launch.resumeArgvDropped) {
+    // Commit then treats the fresh Claude like a dropped Codex resume: nothing restored, nothing held.
+    ctx.codexResumeLaunch = { ...ctx.codexResumeLaunch, droppedResumeArgv: true }
+  }
   ctx.terminalMcp = launch.terminalMcp
   ctx.antigravityAccountNotice = ctx.preAdoptedStablePane
     ? undefined

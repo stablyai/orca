@@ -106,6 +106,7 @@ export function parseOrchestration(value: unknown): Record<string, unknown> | nu
     'displayName',
     'parentTerminalHandle',
     'parentPaneKey',
+    'restoredParentPaneKey',
     'coordinatorHandle',
     'orchestrationRunId'
   ]

@@ -1,17 +1,17 @@
 import type {
   RuntimeMobileSessionClosedTerminalSurface,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { hasClosedTerminalTabRecord } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { hasClosedTerminalTabRecord } from '#shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import {
   appendClosedTerminalSurfaces,
   dropClosedSurfacesOfListedTabs
-} from '../../../../shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
+} from '#shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { workspaceSessionListsTerminalTab } from '#shared/workspace-session/workspace-session-terminal-tab-close'
 
-export type TerminalTabCloseEvidence = {
+type TerminalTabCloseEvidence = {
   session: () => WorkspaceSessionState | null
   /** Whether the host certified the process exited, not merely disconnected. */
   ptyExited: (ptyId: string) => boolean

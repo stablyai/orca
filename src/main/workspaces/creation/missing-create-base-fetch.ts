@@ -1,6 +1,6 @@
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
-import { isSafeGitRefName } from '../../../shared/git/status/git-status-upstream-ref'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
@@ -83,7 +83,7 @@ export async function fetchMissingCreateBase(
   }
   const remotes = await listCachedRemoteNames(repo.path, null, options)
   try {
-    if (remotes?.length !== 1 || remotes[0] !== recorded) {
+    if (!remotes || !remotes.includes(recorded) || remotes.includes('origin')) {
       if (!originFetch.ok && originFetch.errorKind !== 'missing_remote_ref') {
         return
       }

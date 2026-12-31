@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { AGENT_TUI_CLEAR_INPUT_MAX } from '#shared/agent-launch/startup/agent-tui-input-clear'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
 import { CLIENT_WRITE_METHODS } from '../client-writes/client-write-methods'
@@ -10,7 +11,7 @@ const SECRET_BEARER_TOKEN = 'secret-bearer-token-do-not-leak-0123456789abcdef'
 describe('mobile terminal driver identity boundary', () => {
   it('replaces mobile bearer-token client.id with pairedDeviceId before publishing driver state', async () => {
     const runtime = new OrcaRuntimeService()
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => 'bash'
@@ -24,12 +25,15 @@ describe('mobile terminal driver identity boundary', () => {
     })
 
     const observedDrivers: unknown[] = []
-    const unsubscribe = runtime.subscribeToDriverChanges('pty-1', (driver) => {
+    const unsubscribe = runtime.parts.views.subscribeToDriverChanges('pty-1', (driver) => {
       observedDrivers.push(driver)
     })
 
     try {
-      await runtime.handleMobileSubscribe('pty-1', 'dev-mobile-1', { cols: 80, rows: 24 })
+      await runtime.parts.views.handleMobileSubscribe('pty-1', 'dev-mobile-1', {
+        cols: 80,
+        rows: 24
+      })
       const response = await dispatcher.dispatch(
         {
           id: 'req-1',
@@ -50,12 +54,15 @@ describe('mobile terminal driver identity boundary', () => {
         }
       )
       expect(response.ok).toBe(true)
-      expect(runtime.getDriver('pty-1')).toEqual({ kind: 'mobile', clientId: 'dev-mobile-1' })
+      expect(runtime.parts.views.getDriver('pty-1')).toEqual({
+        kind: 'mobile',
+        clientId: 'dev-mobile-1'
+      })
       expect(JSON.stringify(observedDrivers)).not.toContain(SECRET_BEARER_TOKEN)
       expect(observedDrivers).toContainEqual({ kind: 'mobile', clientId: 'dev-mobile-1' })
 
-      runtime.onClientDisconnected('dev-mobile-1')
-      expect(runtime.getDriver('pty-1')).toEqual({ kind: 'idle' })
+      runtime.parts.views.onClientDisconnected('dev-mobile-1')
+      expect(runtime.parts.views.getDriver('pty-1')).toEqual({ kind: 'idle' })
     } finally {
       unsubscribe()
       await runtime.parts.exits.onPtyExit('pty-1', 0)
@@ -72,7 +79,55 @@ describe('mobile terminal driver identity boundary', () => {
         ok: true,
         result: { send: { accepted: true } }
       })
-      expect(phone.runtime.getDriver('pty-1')).toEqual({ kind: 'idle' })
+      expect(phone.runtime.parts.views.getDriver('pty-1')).toEqual({ kind: 'idle' })
+    } finally {
+      await phone.runtime.parts.exits.onPtyExit('pty-1', 0)
+    }
+  })
+
+  it('types and submits a message asked for whole though its phone leaves after the clear', async () => {
+    const phone = await viewingPhone((data) => data === AGENT_TUI_CLEAR_INPUT_MAX)
+    try {
+      await phone.sendNotes({
+        client: { id: 'dev-mobile-1', type: 'mobile' },
+        clearInput: true,
+        precedingWrites: [{ text: 'photo.png', settleMs: 0 }]
+      })
+
+      expect(phone.writes).toEqual([AGENT_TUI_CLEAR_INPUT_MAX, 'photo.png', NOTES, '\r'])
+      expect(await phone.askForAnswer()).toMatchObject({
+        ok: true,
+        result: { send: { accepted: true } }
+      })
+    } finally {
+      await phone.runtime.parts.exits.onPtyExit('pty-1', 0)
+    }
+  })
+
+  it('stops an answer at Escape, so its later keys never reach the prompt', async () => {
+    const client = { id: 'dev-mobile-1', type: 'mobile' }
+    let phone!: Awaited<ReturnType<typeof viewingPhone>>
+    let escaped: Promise<unknown> | undefined
+    phone = await viewingPhone((data) => {
+      if (data === '1') {
+        escaped = phone.sendNotes({ client, text: '\x1b', enter: false, clientWriteId: undefined })
+      }
+      return false
+    })
+    try {
+      await phone.sendNotes({
+        client,
+        text: '2',
+        enter: false,
+        precedingWrites: [{ text: '1', settleMs: 50 }]
+      })
+      await escaped
+
+      expect(phone.writes).toEqual(['1', '\x1b'])
+      expect(await phone.askForAnswer()).toMatchObject({
+        ok: true,
+        result: { send: { accepted: false } }
+      })
     } finally {
       await phone.runtime.parts.exits.onPtyExit('pty-1', 0)
     }
@@ -113,9 +168,9 @@ async function viewingPhone(disconnectsAfter: (data: string) => boolean = () => 
   const writes: string[] = []
   const disconnect = (): void => {
     socket.abort()
-    runtime.onClientDisconnected('dev-mobile-1')
+    runtime.parts.views.onClientDisconnected('dev-mobile-1')
   }
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId, data) => {
       writes.push(data)
       if (disconnectsAfter(data)) {
@@ -139,18 +194,18 @@ async function viewingPhone(disconnectsAfter: (data: string) => boolean = () => 
     clientKind: 'mobile',
     caller: { kind: 'paired-device', deviceId: 'dev-mobile-1' }
   } as const
-  await runtime.handleMobileSubscribe('pty-1', 'dev-mobile-1', { cols: 80, rows: 24 })
+  await runtime.parts.views.handleMobileSubscribe('pty-1', 'dev-mobile-1', { cols: 80, rows: 24 })
   return {
     runtime,
     writes,
     disconnect,
-    sendNotes: () =>
+    sendNotes: (extra: object = {}) =>
       dispatcher.dispatch(
         {
           id: 'req-1',
           authToken: '',
           method: 'terminal.send',
-          params: { terminal, text: NOTES, enter: true, clientWriteId: 'write-1' }
+          params: { terminal, text: NOTES, enter: true, clientWriteId: 'write-1', ...extra }
         },
         { ...caller, signal: socket.signal }
       ),

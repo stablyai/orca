@@ -2,8 +2,8 @@
 import {
   normalizeNodeDistMirrorUrl,
   type NodeDistMirrorRefusal
-} from '../../../shared/node-runtime/node-dist-mirror'
-import type { SshManagedServerStatus } from '../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/node-runtime/node-dist-mirror'
+import type { SshManagedServerStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import { translate } from '@/i18n/i18n'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useAppStore } from '@/store/index'
@@ -70,7 +70,7 @@ export function openNodeDistMirrorSettings(): void {
   })
 }
 
-export type SaveNodeDistMirrorResult =
+type SaveNodeDistMirrorResult =
   | { outcome: 'retrying'; retry: Promise<unknown> }
   | { outcome: 'refused'; reason: NodeDistMirrorRefusal }
   | { outcome: 'save-failed'; message: string }

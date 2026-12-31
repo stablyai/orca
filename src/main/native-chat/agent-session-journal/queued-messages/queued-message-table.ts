@@ -10,7 +10,7 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../shared/a
 export type QueuedMessageState = 'waiting' | 'dispatched' | 'returned' | 'withdrawn'
 
 /** Pre-switch queued cards require explicit Send on the new harness; publish as a plain hold. */
-export const QUEUED_MESSAGE_HELD_PROVIDER_SWITCH = 'provider_switch' as const
+const QUEUED_MESSAGE_HELD_PROVIDER_SWITCH = 'provider_switch' as const
 
 /** Per-card conversion hold; unknown reasons remain held, retired reasons derive from queue pauses. */
 export type QueuedMessageHoldReason =
@@ -61,6 +61,8 @@ export type QueuedMessageRow = {
   /** Where the journal stood when it was queued: a Stop's pause holds only cards queued before
    *  it. Null on cards from builds before it was recorded, which read as queued before any Stop. */
   queuedAt: AgentJournalCursor | null
+  /** Clock time it was queued; absent on older cards. */
+  sentAt?: number
   options?: AgentSessionExecutionOptions
   /** Agent whose execution options were saved in `options`; absent on legacy cards. */
   optionsAgent?: string

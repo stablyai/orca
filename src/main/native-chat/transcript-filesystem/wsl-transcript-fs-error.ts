@@ -1,9 +1,9 @@
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import {
   aiVaultScanIssueText,
   type AiVaultScanIssueText
-} from '../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { errorMessage } from '#shared/errors/error-message'
 
 type WslTranscriptFsFailureCode = 'timeout' | 'capacity' | 'unavailable'
 

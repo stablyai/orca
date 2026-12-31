@@ -1,5 +1,5 @@
-import { agentSessionWriteNoticeEnglish } from '../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import { translate } from '@/i18n/i18n'
+import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 
 export type ActiveAgentNotesSendStatus =
   | 'sent'
@@ -55,7 +55,7 @@ export function activeAgentNotesSendFailureMessage(
   status: ActiveAgentNotesSendStatus,
   options: {
     explicitTarget?: boolean
-    code?: ActiveAgentNotesSendFailureCode
+    code?: string
     /** What was being delivered; Add to chat reuses this wording for a selection. */
     subject?: 'notes' | 'selection'
   } = {}
@@ -151,7 +151,7 @@ export function activeAgentNotesSendFailureMessage(
           )
       break
     case 'unconfirmed':
-      message = agentSessionWriteNoticeEnglish(['sendOutcomeLost'])
+      message = agentSessionWriteNoticeText(['sendOutcomeLost'])
       break
     case 'sent':
       message = ''

@@ -13,6 +13,20 @@ afterEach(() => {
 describe('stripCredentialsFromMessage', () => {
   it.each([
     ['https://user:secret@host/repo', 'https://host/repo'],
+    [
+      'https://:pat_secret@dev.azure.com/org/proj/_git/repo',
+      'https://dev.azure.com/org/proj/_git/repo'
+    ],
+    ['https://ghp_secret:@github.com/org/repo', 'https://github.com/org/repo'],
+    ['https://alice@corp.com:s3cret@gitlab.com/org/repo.git', 'https://gitlab.com/org/repo.git'],
+    [
+      'https://:pa@ss@host/repo ssh://:secret@host/repo ssh://alice@corp.com:s3cret@host/repo ssh://git@host:22/repo',
+      'https://host/repo ssh://host/repo ssh://host/repo ssh://git@host:22/repo'
+    ],
+    ['https://user:pa"ss@host/repo', 'https://host/repo'],
+    ['https://to"ken@host/repo', 'https://host/repo'],
+    ['https://user:pa<s>s@host/repo', 'https://host/repo'],
+    ["'https://user:pa'ss@host/repo'", "'https://host/repo'"],
     ['custom+git.1://user:sec:ret@host/repo', 'custom+git.1://host/repo'],
     ['SSH://git:secret@host/repo', 'SSH://host/repo'],
     ['HTTPS://token@host/repo', 'HTTPS://host/repo'],
@@ -59,6 +73,19 @@ describe('normalizeGitErrorMessage', () => {
         ' ! [rejected] main -> main (stale info)',
         "error: failed to push some refs to 'origin'"
       ].join('\n')
+    )
+  })
+
+  it.each([
+    'Rebasing (1/1)\rerror: custom merge failed\nerror: could not apply 0280d60... needs merge\n',
+    'Rebasing (4/4)\rCould not apply 0280d60... needs merge'
+  ])('keeps the rebase stop line of a conflicted pull: %j', (stderr) => {
+    const error = Object.assign(new Error(`Command failed: git pull\n${stderr}`), {
+      stdout: 'Auto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt\n'
+    })
+
+    expect(normalizeGitErrorMessage(error, 'pull')).toMatch(
+      /^CONFLICT \(content\): Merge conflict in a\.txt\n(?:error: c|C)ould not apply 0280d60\.\.\. needs merge$/
     )
   })
 })

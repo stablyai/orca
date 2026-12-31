@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest'
+import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
 import { agentHookRuntimeDeps } from '../../agent-hooks/runtime/agent-hook-runtime-deps'
 import type { AgentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { ProviderSessionStatusRows } from '../../agent-hooks/server/rows/provider-session-status-rows'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { makePty, makeRow } from '../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
@@ -12,7 +14,7 @@ import {
 
 vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
-vi.mock('../../../shared/agent-status/process/agent-process-presence-probe', () => ({
+vi.mock('#shared/agent-status/process/agent-process-presence-probe', () => ({
   probeAgentProcessPresence: async () => 'exited'
 }))
 
@@ -40,7 +42,7 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
     getPaneAgentIdentity: status?.getPaneAgentIdentity,
     checkHookAgentPresence: status?.checkHookAgentPresence ?? (async () => other.presence ?? null)
   })
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     getForegroundProcess: async () => null,
     write: () => true,
     kill: () => true,
@@ -60,7 +62,7 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
     })
   })
   if (other.startedAt !== undefined) {
-    runtime.terminalRunFacts.recordSpawnCommit({
+    runtime.parts.records.terminalRunFacts.recordSpawnCommit({
       id: 'pty-other',
       spawnRequestedAt: other.startedAt
     })
@@ -133,4 +135,20 @@ it.each<[string, OtherPane]>([
   ['shell only replaced the one that ran it', { live: true, startedAt: 2_000 }]
 ])('restores a conversation when the other %s', async (_name, other) => {
   expect(await verdicts(other)).toEqual(['admitted', 'admitted'])
+})
+
+it('finds a custom Claude agent that still runs the conversation its record saved as Claude', async () => {
+  syncCustomCliProcessConfigs([
+    { id: 'claude-work', name: 'Work', command: 'claude', args: [], hookPreset: 'claude-hooks' }
+  ])
+  try {
+    const row = makeRow({ paneKey: OTHER, providerSession, agentType: 'claude-work' })
+    const rows = new ProviderSessionStatusRows({
+      snapshot: () => [row],
+      snapshotForPane: () => [row]
+    })
+    expect(rows.forSession('claude', providerSession)).toEqual([row])
+  } finally {
+    syncCustomCliProcessConfigs([])
+  }
 })

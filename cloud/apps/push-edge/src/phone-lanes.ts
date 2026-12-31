@@ -3,11 +3,23 @@ import type { QueuedAlert, Receipt, ShardChange, ShardState } from './shard-stat
 
 // A lane this quiet has died with the request it ran in. Longer than two provider timeouts plus a
 // token refresh, so a slow send is not repeated.
-export const LANE_STALLED_MS = 45_000
-export const LATE_MS = 10_000
+const LANE_STALLED_MS = 45_000
+const LATE_MS = 10_000
 
 export type SendResult = (PushProviderOutcome | { status: 'covered' }) & { receipt?: Receipt }
-export type LaneCounter = 'sent' | 'dead' | 'error' | 'retry' | 'late' | 'expired' | 'stalled'
+type LaneCounter =
+  | 'sent'
+  | 'covered'
+  | 'dead'
+  | 'error'
+  | 'retry'
+  | 'late'
+  | 'expired'
+  | 'dismissed'
+  | 'stalled'
+  // Sent without its text, or for a dismissal not at all: a restart took what it needs.
+  | 'general'
+  | 'dismissal_lost'
 
 type Lane = {
   turn: number
@@ -96,10 +108,17 @@ export class PhoneLanes {
       }
       const now = this.now()
       lane.activeAt = now
-      if (alert.expiresAt <= now || state.isDismissed(alert.host, alert.notification)) {
-        if (alert.expiresAt <= now) {
-          count('expired')
-        }
+      const over =
+        alert.expiresAt <= now
+          ? 'expired'
+          : state.isDismissed(alert)
+            ? 'dismissed'
+            : // The phone finds what to remove by an ID that is never saved.
+              alert.general && alert.notification.kind === 'dismiss'
+              ? 'dismissal_lost'
+              : null
+      if (over) {
+        count(over)
         record({ t: 'done', id: alert.id })
         continue
       }
@@ -136,8 +155,9 @@ export class PhoneLanes {
     }
     lane.sending = null
     lane.freeAt = this.now()
-    if (result.status !== 'covered') {
-      count(result.status)
+    count(result.status)
+    if (result.status === 'sent' && alert.general) {
+      count('general')
     }
     if (result.status === 'error' && result.retryable) {
       const backoff = Math.min(30_000, 1000 * 2 ** Math.min(attempts, 5))

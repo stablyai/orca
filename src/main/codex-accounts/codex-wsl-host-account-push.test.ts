@@ -45,12 +45,12 @@ beforeEach(() => {
   vi.stubEnv('ORCA_USER_DATA_PATH', folder)
   installFakeAppEnvironment({ getPath: () => folder })
 })
-afterEach(() => {
+afterEach(async () => {
   Object.defineProperty(process, 'platform', { value: platform })
   vi.unstubAllEnvs()
   mainProcessState.core.codexRuntimeHome = null
   installWslOrcadAccountEnvDependencies(null)
-  closeTestStores()
+  await closeTestStores()
   rmSync(folder, { recursive: true, force: true })
 })
 
@@ -84,7 +84,7 @@ it.skipIf(platform === 'win32').each([
       activeCodexManagedAccountIdsByRuntime: { host: null, wsl: { [distro.toLowerCase()]: 'a' } }
     })
     rememberWslHome(distro, `\\\\wsl.localhost\\${distro}\\home\\dev`)
-    installWslOrcadAccountShim(store)
+    installWslOrcadAccountShim(store, mainProcessState.core)
     Object.defineProperty(process, 'platform', { value: 'win32' })
 
     wsl.running = [distro]

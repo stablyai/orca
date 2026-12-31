@@ -2,11 +2,11 @@ import { AcpRpcError } from '../transport/acp-errors'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import { GROK_TEXT_TASK_ENV } from '../../grok/grok-text-task'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { rm } from 'node:fs/promises'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type {
@@ -81,8 +81,9 @@ export async function cleanupAcpTextTaskProtocol(
 ): Promise<void> {
   try {
     await waitForPromiseWithSignal(work(), AbortSignal.timeout(2_000))
-  } catch (error) {
-    logger?.warn('Naming helper protocol cleanup failed', { scope: 'acp-text-task', error })
+  } catch {
+    // A closed connection's error carries the agent's stderr, so only the fixed line is logged.
+    logger?.warn('Naming helper protocol cleanup failed', { scope: 'acp-text-task' })
   }
 }
 
@@ -155,7 +156,8 @@ export async function removeAcpTextTaskDir(
   if (!cwd) {
     return
   }
-  await rm(cwd, { recursive: true, force: true }).catch((error) =>
-    logger?.warn('Naming helper files could not be removed', { scope: 'acp-text-task', error })
+  // The error names the temp path, so only the fixed line is logged.
+  await rm(cwd, { recursive: true, force: true }).catch(() =>
+    logger?.warn('Naming helper files could not be removed', { scope: 'acp-text-task' })
   )
 }

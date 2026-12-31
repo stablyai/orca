@@ -76,7 +76,7 @@ describe('restart-reissued worker handle across finished and federated Dispatche
       taskId: 'task_remote_restart',
       homePeerFingerprint: 'home_peer',
       protocolVersion: 1,
-      runtimeEpoch: runtime.getRuntimeId(),
+      runtimeEpoch: runtime.parts.host.getRuntimeId(),
       mutationReceipt: {
         callerFingerprint: 'home_peer',
         requestId: 'attach_request',

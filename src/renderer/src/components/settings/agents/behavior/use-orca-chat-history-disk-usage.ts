@@ -9,8 +9,8 @@ import {
   getWindowParkVisible,
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { OrcaChatHistoryDiskUsage } from '../../../../../../shared/workspace-cleanup/orca-chat-history-disk-usage'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { OrcaChatHistoryDiskUsage } from '#shared/workspace-cleanup/orca-chat-history-disk-usage'
 
 const DISK_USAGE_TIMEOUT_MS = 10_000
 

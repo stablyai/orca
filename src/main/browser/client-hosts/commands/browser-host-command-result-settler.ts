@@ -8,7 +8,7 @@ const DEFAULT_MAX_UNSETTLED_COMMAND_RESULTS = 256
 
 export type BrowserHostCommandResultAdmission = { active: boolean; commandKey: string }
 
-export type BrowserHostCommandResultAdmissionResult = {
+type BrowserHostCommandResultAdmissionResult = {
   admission: BrowserHostCommandResultAdmission
   duplicate: boolean
 }

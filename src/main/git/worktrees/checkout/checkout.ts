@@ -7,13 +7,17 @@ import {
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import {
+  pendingWslDriveCheckoutGitRouting,
+  runsMinimalStat
+} from '../../command-runner/host-routing/wsl-drive-checkout-git-routing'
 import { gitEnvWithoutYesNoPrompt } from '../../command-runner/git-environment/git-no-prompt-env'
 import { translateWorktreePath } from '../catalog/worktree-path-comparison'
 import { parseCheckoutSkippedPaths } from './checkout-skipped-paths'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 
 /** Reject empty and option-like names here too: relay callers can bypass RPC schema validation. */
-export function assertValidBranchName(branch: string): void {
+function assertValidBranchName(branch: string): void {
   if (branch.length === 0 || branch.startsWith('-')) {
     throw new Error('invalid_branch_name')
   }
@@ -23,25 +27,36 @@ export function assertValidBranchName(branch: string): void {
 export async function checkoutBranch(
   worktreePath: string,
   branch: string,
-  options: GitRuntimeOptions & { detached?: boolean } = {},
+  options: GitRuntimeOptions & { detached?: boolean; leaveSubmodules?: boolean } = {},
   creation?: BranchSwitchCreation
 ): Promise<{ skippedPaths: string[] }> {
   assertValidBranchName(branch)
-  // Why --no-overwrite-ignore: the switch guard reads status, which never lists ignored files (a local `.env`).
+  const gitOptions = gitOptionsForWorktree(worktreePath, options)
+  // Status never lists ignored files.
+  const switchArgs = ['checkout', '--no-overwrite-ignore']
+  if (creation?.kind !== 'new') {
+    await pendingWslDriveCheckoutGitRouting(switchArgs, gitOptions)
+    // A full check re-reads a whole WSL drive checkout; status already rechecks watched edits there.
+    if (!runsMinimalStat(switchArgs, worktreePath, options)) {
+      switchArgs.unshift('-c', 'core.checkStat=default', '-c', 'core.trustctime=true')
+    }
+    if (options.leaveSubmodules) {
+      switchArgs.unshift('-c', 'submodule.recurse=false')
+    }
+  }
   const args =
     creation?.kind === 'new'
       ? ['checkout', '--no-track', '-b', branch, '--']
       : creation?.kind === 'remote'
-        ? ['checkout', '--no-overwrite-ignore', '--track', '-b', branch, creation.startPoint, '--']
+        ? [...switchArgs, '--track', '-b', branch, creation.startPoint, '--']
         : [
-            'checkout',
-            '--no-overwrite-ignore',
+            ...switchArgs,
             ...(options.detached ? ['--detach', `${branch}^{commit}`] : [branch]),
             '--'
           ]
   const { stderr } = await runWithGitReadCacheInvalidation(() =>
     gitExecFileAsync(args, {
-      ...gitOptionsForWorktree(worktreePath, options),
+      ...gitOptions,
       // A locked file must fail the checkout, not open a prompt while the switch lock is held.
       ...gitEnvWithoutYesNoPrompt()
     })

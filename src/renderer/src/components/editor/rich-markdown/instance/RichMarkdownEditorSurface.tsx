@@ -28,7 +28,7 @@ import type { NotesSendMenuScope } from '../../review-note-delivery/NotesSendMen
 import type { MarkdownReviewNote } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import type { RichMarkdownAnnotationTarget } from '../review/rich-markdown-review-annotations'
 import type { RichMarkdownReviewNotePosition } from '../review/rich-markdown-review-note-layout'
-import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { focusRichMarkdownEditorFromSearch } from '../search/rich-markdown-search-focus'
 
 function shouldFocusEmptyEditorFromSurfaceClick(
@@ -46,6 +46,7 @@ function shouldFocusEmptyEditorFromSurfaceClick(
 }
 
 type RichMarkdownEditorSurfaceProps = {
+  scrollCacheKey: string
   editor: Editor | null
   editorFontZoomLevel: number
   rootElement: HTMLDivElement | null
@@ -123,6 +124,7 @@ type RichMarkdownEditorSurfaceProps = {
   onCloseSlashMenu: () => void
   onCloseDocLinkMenu: () => void
   onOpenAnnotationPopover: () => void
+  onAnnotationBodyChange: (body: string) => void
   onCancelAnnotationPopover: () => void
   onSubmitAnnotation: (body: string) => Promise<void>
   onCopyReviewNotes: () => void
@@ -186,6 +188,7 @@ export function RichMarkdownEditorSurface({
   onCloseSlashMenu,
   onCloseDocLinkMenu,
   onOpenAnnotationPopover,
+  onAnnotationBodyChange,
   onCancelAnnotationPopover,
   onSubmitAnnotation,
   onCopyReviewNotes,
@@ -197,7 +200,8 @@ export function RichMarkdownEditorSurface({
   onSubmitReviewCommentEdit,
   onReviewNoteContentResize,
   onNavigateTableOfContentsItem,
-  onCloseTableOfContents
+  onCloseTableOfContents,
+  scrollCacheKey
 }: RichMarkdownEditorSurfaceProps): React.JSX.Element {
   const wrapCode = useRichMarkdownCodeWrap(editor)
   return (
@@ -208,6 +212,9 @@ export function RichMarkdownEditorSurface({
         scrollContainerRef={scrollContainerRef}
       >
         <MarkdownTableOfContentsPanel
+          key={scrollCacheKey}
+          stateKey={scrollCacheKey}
+          itemsReady={showTableOfContents}
           items={tableOfContentsItems}
           onClose={onCloseTableOfContents ?? (() => {})}
           onNavigate={onNavigateTableOfContentsItem}
@@ -339,6 +346,7 @@ export function RichMarkdownEditorSurface({
         <RichMarkdownAnnotationOverlay
           target={annotationTarget}
           popover={annotationPopover}
+          onBodyChange={onAnnotationBodyChange}
           markdownSourceLineOffset={markdownSourceLineOffset}
           onOpenPopover={onOpenAnnotationPopover}
           onCancelPopover={onCancelAnnotationPopover}

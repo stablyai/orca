@@ -1,7 +1,7 @@
-import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
-import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
-import { projectGroupHookTrustKey } from '../../../../src/shared/workspace-setup/hooks/workspace-hook-owner'
-import { isFolderWorkspaceInstanceId } from '../../../../src/shared/worktree/id'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { projectGroupHookTrustKey } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import { isFolderWorkspaceInstanceId } from '#shared/worktree/id'
 import type { OrcaHookTrustPrompt } from '../../components/hook-trust/OrcaHookTrustDrawer'
 import { newWorkspaceUiStateRead } from '../../new-workspace/creation/runtime/new-workspace-operations'
 import {
@@ -9,6 +9,7 @@ import {
   usesVersionedOrcaHookTrust,
   wasOrcaHookPreviouslyApproved
 } from '../../new-workspace/creation/setup-hook-trust'
+import { hostRepoId } from '../../tasks/repositories/twin-repo-ids'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { worktreeArchiveHookTrustRead } from '../host-screen-operations'
@@ -16,7 +17,9 @@ import type { RowClients } from './use-host-worktree-delete'
 
 type ArchiveHookDecision =
   /** `unreachable`: a read got no reply, so whether a script must run first is unknown. */
-  | { kind: 'run' | 'skip' | 'unreachable' }
+  | { kind: 'skip' | 'unreachable' }
+  /** The hash is the approved version; whole-project trust and a project without a script have none. */
+  | { kind: 'run'; approvedArchiveHash?: string }
   | {
       kind: 'ask'
       prompt: OrcaHookTrustPrompt
@@ -64,6 +67,9 @@ export async function decideArchiveHookRun(
     if (archiveTrust === null) {
       return { kind: 'run' }
     }
+    if (archiveTrust.contentHash === args.approvedArchiveHash) {
+      return { kind: 'run', approvedArchiveHash: archiveTrust.contentHash }
+    }
     // Trust lives on the paired desktop, whichever host owns the workspace.
     const uiReply = await replyOrNull(() =>
       newWorkspaceUiStateRead.request(args.desktopClient, undefined, READ_OPTIONS)
@@ -83,12 +89,15 @@ export async function decideArchiveHookRun(
       groupId !== null ||
       isFolderWorkspaceInstanceId(args.item.worktreeId)
     if (
-      archiveTrust.contentHash === args.approvedArchiveHash ||
       isOrcaHookTrusted(trust, args.repos, trustRepoId, 'archive', archiveTrust.contentHash, {
         sharedFolderArchive
       })
     ) {
-      return { kind: 'run' }
+      const wholeProject =
+        !usesVersionedOrcaHookTrust(args.repos, trustRepoId) && trust[hostRepoId(trustRepoId)]?.all
+      return wholeProject
+        ? { kind: 'run' }
+        : { kind: 'run', approvedArchiveHash: archiveTrust.contentHash }
     }
     return {
       kind: 'ask',
@@ -100,6 +109,7 @@ export async function decideArchiveHookRun(
         repoName: args.item.repo,
         scriptContent: archiveTrust.scriptContent,
         contentHash: archiveTrust.contentHash,
+        changed: args.approvedArchiveHash !== undefined,
         previouslyApproved: wasOrcaHookPreviouslyApproved(trust, trustRepoId, 'archive'),
         versionOnly: usesVersionedOrcaHookTrust(args.repos, trustRepoId),
         ...(sharedFolderArchive ? { sharedFolder: sharedFolder ?? null } : {})

@@ -70,15 +70,18 @@ export function warnOfTextsOnlyInWindow(
 function textsOnlyInWindow(state: AppState): OpenFile[] {
   const kept = state.openFiles.filter((file) => {
     const listing = selectDetectedWorktreesByRepo(state)[getRepoIdFromWorktreeId(file.worktreeId)]
-    const hostId = file.runtimeEnvironmentId
-      ? toRuntimeExecutionHostId(file.runtimeEnvironmentId)
-      : LOCAL_EXECUTION_HOST_ID
-    return listing?.keptWorktreeIdsByHost?.[hostId]?.includes(file.worktreeId) === true
+    return listing?.keptWorktreeIdsByHost?.[draftHostId(file)]?.includes(file.worktreeId) === true
   })
   // Desktop windows save the text of edit tabs only, browser windows none.
   return lastViewUnsavedFiles(state, new Set(kept.map(({ id }) => id))).filter(
     (file) => file.mode !== 'edit' || isWebClientLocation()
   )
+}
+
+function draftHostId({ runtimeEnvironmentId }: OpenFile) {
+  return runtimeEnvironmentId
+    ? toRuntimeExecutionHostId(runtimeEnvironmentId)
+    : LOCAL_EXECUTION_HOST_ID
 }
 
 /** All of them at once: one button per file would replace the text copied before. */
@@ -99,7 +102,7 @@ async function copyTexts(fileIds: ReadonlySet<string>): Promise<void> {
         : texts
             .map(
               ({ file, text }) =>
-                `${workspaceName(file.worktreeId, undefined)}: ${file.relativePath}\n\n${text}`
+                `${workspaceName(file.worktreeId, draftHostId(file))}: ${file.relativePath}\n\n${text}`
             )
             .join('\n\n'),
     successMessage: translate('editor.recoveredText.copied', 'Copied'),

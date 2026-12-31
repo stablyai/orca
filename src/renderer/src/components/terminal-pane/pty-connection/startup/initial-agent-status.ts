@@ -1,9 +1,9 @@
 import { useAppStore } from '@/store'
-import { resolveCompatibleAgentTypeForOwner } from '../../../../../../shared/agent-status/title/agent-title-owner'
+import { resolveCompatibleAgentTypeForOwner } from '#shared/agent-status/title/agent-title-owner'
 import { rendererAgentStatusObservations } from '@/lib/agent-status/evidence/renderer-agent-status-observations'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import type { SavedResumeStartupSource } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { SavedResumeStartupSource } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 
 export type InitialAgentStatus = {
   applyInitialAgentStatus: (terminalTitle?: string) => void

@@ -12,10 +12,10 @@ const { requireFake } = vi.hoisted(() => {
 })
 
 const bun = vi.hoisted(() => ({ compiled: false }))
-vi.mock('../../shared/runtime/bun-compiled-executable', () => ({
+vi.mock('#shared/runtime/bun-compiled-executable', () => ({
   isBunCompiledExecutable: () => bun.compiled
 }))
-vi.mock('../../shared/runtime/install-sibling-require', () => ({
+vi.mock('#shared/runtime/install-sibling-require', () => ({
   ORCA_APP_RESOURCES_PATH_ENV: 'ORCA_APP_RESOURCES_PATH',
   installSiblingDir: () => '/slot',
   installSiblingRequire: () => requireFake
