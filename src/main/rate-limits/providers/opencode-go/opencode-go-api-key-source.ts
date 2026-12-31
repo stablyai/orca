@@ -12,6 +12,7 @@ import { getManagedDataAccountService } from '../../../managed-data-accounts/ser
 import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 import {
   detectOpenCodeCredentialBackend,
+  type OpenCodeAgentEnabled,
   type OpenCodeCredentialBackend
 } from '../../../opencode/accounts/opencode-credential-backend'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
@@ -169,6 +170,7 @@ export async function resolveOpenCodeGoApiKey(input: {
   settingsOverride?: string
   environment?: NodeJS.ProcessEnv
   backend?: OpenCodeCredentialBackend
+  isAgentEnabled?: OpenCodeAgentEnabled
   cwd?: string
 }): Promise<OpenCodeGoApiKeyResolution> {
   const override = trimmedKey(input.settingsOverride)
@@ -192,7 +194,7 @@ export async function resolveOpenCodeGoApiKey(input: {
   }
   const detected = input.backend
     ? { backend: input.backend, managedCopy: false }
-    : await detectOpenCodeCredentialBackend(environment, input.cwd)
+    : await detectOpenCodeCredentialBackend(environment, input.cwd, input.isAgentEnabled)
   const backend = detected?.backend
   let databaseUnreadable = false
   let consoleLogin: OpenCodeConsoleLogin | undefined

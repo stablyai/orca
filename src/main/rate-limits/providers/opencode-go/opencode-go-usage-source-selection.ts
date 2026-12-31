@@ -10,7 +10,10 @@ import {
 } from './opencode-go-api-key-source'
 import { makeOpenCodeGoZenBalance, type OpenCodeGoUsageWindows } from './opencode-go-status-parsing'
 import type { OpenCodeConsoleLogin } from '../../../foreign-sqlite-readers/opencode-go-credential-result'
-import type { OpenCodeCredentialBackend } from '../../../opencode/accounts/opencode-credential-backend'
+import type {
+  OpenCodeAgentEnabled,
+  OpenCodeCredentialBackend
+} from '../../../opencode/accounts/opencode-credential-backend'
 import {
   fetchOpenCodeGoUsageWithApiKey,
   type OpenCodeGoUsageApiOutcome
@@ -22,6 +25,7 @@ export type OpenCodeGoUsageSourceInput = {
   settingsApiKey?: string
   environment?: NodeJS.ProcessEnv
   backend?: OpenCodeCredentialBackend
+  isAgentEnabled?: OpenCodeAgentEnabled
   cwd?: string
   cookie: string
   workspaceIdOverride?: string
@@ -200,6 +204,7 @@ export async function fetchOpenCodeGoUsage(
       }
   const apiKeyResolution = await resolveOpenCodeGoApiKey({
     settingsOverride: input.settingsApiKey,
+    isAgentEnabled: input.isAgentEnabled,
     ...context
   })
   if (input.signal?.aborted) {
