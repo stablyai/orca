@@ -14,6 +14,11 @@ import {
 } from '../input/file-drop/terminal-native-file-drop-destination'
 import { reportUnpastedDropUploads } from '../input/file-drop/terminal-native-file-drop'
 import {
+  captureTerminalDropTarget,
+  getCurrentTerminalDropTransport
+} from '../input/file-drop/terminal-drop-target'
+import { isTerminalPanePasteTargetCurrent } from '../input/paste/terminal-paste-target-state'
+import {
   hasTerminalDraftSince,
   markLastTerminalInputUntyped,
   readTerminalTypedAt
@@ -33,6 +38,7 @@ export function createTerminalClipboardCopiedFiles(
   const { managerRef, paneTransportsRef, ...destination } = args
   const { tabId, pane } = args
   const transport = paneTransportsRef.current.get(pane.id)
+  const target = transport && captureTerminalDropTarget(pane, transport)
   const typedAtPaste = transport && readTerminalTypedAt(tabId, pane.leafId, transport)
   return {
     hasImage: window.api.ui.clipboardHasImage,
@@ -65,15 +71,41 @@ export function createTerminalClipboardCopiedFiles(
       return wsl ? toLocalWslDropPath(path, wsl) : path
     },
     pasteUploadedImage: async (path, paste) => {
-      if (transport && hasTerminalDraftSince(tabId, pane.leafId, transport, typedAtPaste)) {
+      const isCapturedTargetCurrent = (captured = target): boolean => {
+        const manager = managerRef.current
+        const paneTransports = paneTransportsRef.current
+        if (!manager || !captured) {
+          return false
+        }
+        return captured.ptyId === null
+          ? isTerminalPanePasteTargetCurrent({
+              ...captured,
+              manager,
+              paneTransports,
+              mayBeUnconnected: true
+            })
+          : getCurrentTerminalDropTransport(manager, paneTransports, captured) !== null
+      }
+      if (
+        !transport ||
+        !isCapturedTargetCurrent() ||
+        hasTerminalDraftSince(tabId, pane.leafId, transport, typedAtPaste)
+      ) {
         reportUnpastedDropUploads({ tabId, pane }, [path])
         return false
       }
-      const typedAt = transport && readTerminalTypedAt(tabId, pane.leafId, transport)
-      const pasted = await paste()
-      if (pasted && transport) {
+      const typedAt = readTerminalTypedAt(tabId, pane.leafId, transport)
+      const boundTarget = target?.ptyId === null ? captureTerminalDropTarget(pane, transport) : null
+      const pasted = await paste(
+        () =>
+          isCapturedTargetCurrent() &&
+          (!boundTarget || boundTarget.ptyId === null || isCapturedTargetCurrent(boundTarget))
+      )
+      if (pasted) {
         // The paste was recorded as typing, which would hold back an overlapping upload.
         markLastTerminalInputUntyped(tabId, pane.leafId, transport, typedAt)
+      } else {
+        reportUnpastedDropUploads({ tabId, pane }, [path])
       }
       return pasted
     }

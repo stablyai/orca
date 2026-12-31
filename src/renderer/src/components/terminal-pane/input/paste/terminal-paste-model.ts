@@ -47,6 +47,7 @@ export type TerminalPastePlan = {
 }
 
 export type TerminalPasteTextOptions = {
+  isCapturedTargetCurrent?: () => boolean
   agentInForeground?: boolean
   forceBracketedPaste?: boolean
   forceBracketedPasteForMultiline?: boolean

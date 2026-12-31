@@ -63,13 +63,7 @@ type PasteTextIntoTerminalPaneArgs = {
   inputKind: 'driving' | 'launch'
   isTargetCurrent: (mayBeUnconnected?: boolean) => boolean
   canContinue: () => boolean
-  planOptions?: Pick<
-    TerminalPasteTextOptions,
-    | 'agentInForeground'
-    | 'forceBracketedPaste'
-    | 'forceBracketedPasteForMultiline'
-    | 'windowsInputRecordNewline'
-  >
+  planOptions?: TerminalPasteTextOptions
 }
 
 export async function pasteTextIntoTerminalPane({
@@ -80,10 +74,13 @@ export async function pasteTextIntoTerminalPane({
   runtime,
   transport,
   inputKind,
-  isTargetCurrent,
+  isTargetCurrent: isPaneCurrent,
   canContinue,
   planOptions
 }: PasteTextIntoTerminalPaneArgs): Promise<TerminalPasteExecutionResult> {
+  const { isCapturedTargetCurrent } = planOptions ?? {}
+  const isTargetCurrent = (mayBeUnconnected?: boolean): boolean =>
+    isPaneCurrent(mayBeUnconnected) && (isCapturedTargetCurrent?.() ?? true)
   const hold = (): boolean =>
     inputKind === 'driving' &&
     isTargetCurrent(true) &&
@@ -122,7 +119,7 @@ export async function pasteTextIntoTerminalPane({
     isTargetCurrent,
     hold,
     isPasteMode: () => pane.terminal.modes?.bracketedPasteMode === true,
-    canContinue,
+    canContinue: () => canContinue() && (isCapturedTargetCurrent?.() ?? true),
     isHoldingInput: isHolding
   })
 }

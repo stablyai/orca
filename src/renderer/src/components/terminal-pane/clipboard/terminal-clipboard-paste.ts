@@ -19,8 +19,11 @@ export type TerminalClipboardCopiedFiles = {
   paste: (paths: string[]) => Promise<void>
   /** A saved local image as the pane's shell reads it: a local WSL pane needs its Linux path. */
   toPaneShellPath: (path: string) => string
-  /** Offers the path in a notice instead when the user typed during the upload. */
-  pasteUploadedImage: (path: string, paste: () => boolean | Promise<boolean>) => Promise<boolean>
+  /** Offers the path in a notice if the upload can no longer be pasted. */
+  pasteUploadedImage: (
+    path: string,
+    paste: (isCapturedTargetCurrent: () => boolean) => boolean | Promise<boolean>
+  ) => Promise<boolean>
 }
 
 type PasteTerminalClipboardDeps = {
@@ -120,10 +123,11 @@ export async function pasteTerminalClipboard({
     }
     const isLocal = !connectionId && !runtimeEnvironmentId
     const pastedPath = isLocal && copiedFiles ? copiedFiles.toPaneShellPath(filePath) : filePath
-    const pasteImagePath = (): boolean | Promise<boolean> =>
+    const pasteImagePath = (isCapturedTargetCurrent?: () => boolean): boolean | Promise<boolean> =>
       pasteText(pastedPath, {
         // Generated image paths must bypass the Ctrl+C stale-text path.
-        forceBracketedPaste: true
+        forceBracketedPaste: true,
+        isCapturedTargetCurrent
       })
     const result = await (isLocal || !copiedFiles
       ? pasteImagePath()

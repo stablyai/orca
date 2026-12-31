@@ -19,6 +19,7 @@ import type { ConnectPanePtySession } from '../../pty-connection/connect-pane-pt
 import { installTerminalInputActivity } from '../../pty-connection/input/terminal-input-activity'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import { pasteTerminalPaneMenuClipboard } from '../paste/terminal-pane-menu-paste'
+import { runTerminalPtyInputTransaction } from '@/lib/terminal/input/terminal-pty-input-transaction'
 import { getTerminalPaneSplitMountLeaseTabIds } from '../../layout/split/terminal-pane-split-request-routing'
 
 const TAB_ID = 'tab-1'
@@ -28,7 +29,7 @@ function openRemotePane() {
   const sent: string[] = []
   const pane = { id: 1, leafId: LEAF_ID }
   const transport = {
-    getPtyId: () => 'remote:env-1@@pty-1',
+    getPtyId: (): string | null => 'remote:env-1@@pty-1',
     isConnected: () => true,
     getExecutionHostId: () => 'runtime:env-1',
     getPtyIncarnationId: (): string | null => 'process-1',
@@ -209,7 +210,7 @@ it('keeps a hidden pane mounted for its upload', async () => {
   expect([...getTerminalPaneSplitMountLeaseTabIds()]).toEqual([])
 })
 
-it('pastes overlapping screenshots, but never into a draft typed during the upload', async () => {
+function openScreenshotPane() {
   const { sent, transport } = openRemotePane()
   const input = connectInput(transport)
   const terminal = {
@@ -237,9 +238,12 @@ it('pastes overlapping screenshots, but never into a draft typed during the uplo
     forceBracketedMultilineTextPaste: false,
     onPasteError: () => {}
   }
-  const paste = (path: string) => {
+  const paste = (path: string, duringUpload?: () => void) => {
     const upload = Promise.withResolvers<string>()
-    saveClipboardImageAsTempFile.mockReturnValueOnce(upload.promise)
+    saveClipboardImageAsTempFile.mockImplementationOnce(() => {
+      duringUpload?.()
+      return upload.promise
+    })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the paste only reads the pane and transport members faked above.
     const pasted = pasteTerminalPaneMenuClipboard(context as never, pane as never, 'context-menu')
     return async () => {
@@ -249,6 +253,78 @@ it('pastes overlapping screenshots, but never into a draft typed during the uplo
       vi.advanceTimersByTime(1)
     }
   }
+  return { sent, transport, input, paste }
+}
+
+it.for(['keeps', 'replaces'])(
+  'handles a queued screenshot when the pane %s its first bound process',
+  async (action, { onTestFinished }) => {
+    const { sent, transport, paste } = openScreenshotPane()
+    const runtime = await import('../paste/terminal-paste-runtime')
+    const owner = vi
+      .spyOn(runtime, 'resolveTerminalPasteRuntimeEnvironmentId')
+      .mockReturnValueOnce('env-1')
+    onTestFinished(() => owner.mockRestore())
+    transport.getPtyId = () => null
+    transport.getPtyIncarnationId = () => null
+    const ptyId = 'remote:env-1@@pty-1'
+    const blocker = Promise.withResolvers<void>()
+    const earlier = runTerminalPtyInputTransaction(ptyId, () => blocker.promise)
+    const pasted = paste('/tmp/first.png', () => {
+      transport.getPtyId = () => ptyId
+      transport.getPtyIncarnationId = () => 'process-1'
+    })()
+    await vi.advanceTimersByTimeAsync(0)
+    if (action === 'replaces') {
+      transport.getPtyIncarnationId = () => 'process-2'
+    }
+    blocker.resolve()
+    await Promise.all([earlier, pasted])
+    if (action === 'replaces') {
+      expect(sent).toEqual([])
+      expect(mocks.message).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ description: '/tmp/first.png' })
+      )
+      return
+    }
+    expect(sent).toEqual(['\u001b[200~/tmp/first.png\u001b[201~'])
+    expect(mocks.message).not.toHaveBeenCalled()
+  }
+)
+
+it('reports a screenshot when the same PTY hosts a new process during upload', async () => {
+  const { sent, transport, paste } = openScreenshotPane()
+  const finishReplacement = paste('/tmp/replaced.png', () => {
+    transport.getPtyIncarnationId = () => 'process-2'
+  })
+  await finishReplacement()
+  expect(sent).toEqual([])
+  expect(mocks.message).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ description: '/tmp/replaced.png' })
+  )
+})
+
+it('reports a screenshot when the process changes while queued behind another PTY transaction', async () => {
+  const { sent, transport, paste } = openScreenshotPane()
+  const blocker = Promise.withResolvers<void>()
+  const earlier = runTerminalPtyInputTransaction(transport.getPtyId(), () => blocker.promise)
+  const pasted = paste('/tmp/queued.png')()
+  // Let the upload and paste planning finish while the earlier transaction still owns the PTY.
+  await vi.advanceTimersByTimeAsync(0)
+  transport.getPtyIncarnationId = () => 'process-2'
+  blocker.resolve()
+  await Promise.all([earlier, pasted])
+  expect(sent).toEqual([])
+  expect(mocks.message).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ description: '/tmp/queued.png' })
+  )
+})
+
+it('pastes overlapping screenshots, but never into a draft typed during the upload', async () => {
+  const { sent, input, paste } = openScreenshotPane()
   const finishFirst = paste('/tmp/a.png')
   const finishSecond = paste('/tmp/b.png')
   await finishSecond()
