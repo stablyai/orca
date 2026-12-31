@@ -9,6 +9,7 @@ import { getCheckCounts } from '@/components/github/pr-check-counts'
 import { createCheckRunDetailsRequestId } from '@/store/slices/editor/checks/check-run-details-tab'
 import { translate } from '@/i18n/i18n'
 import { useCheckDetailsResize } from '../logs/check-details-resize'
+import { checksPanelReviewStableKey } from '../comments/pr-comments-ai-launch-ack'
 import {
   type CheckDetailsLoadState,
   type CheckDetailsStickySurface,
@@ -44,11 +45,6 @@ const USER_CHECK_DETAILS_READ: CheckDetailsReadOptions = { wakeWslDistro: true }
 // Only remember explicit collapses across sidebar remounts.
 const collapsedFailures = new BoundedMap<string, true>({ maxEntries: 128 })
 
-function collapseKey(row: CheckRow): string {
-  // Checks may report a newer commit before the review refreshes.
-  return JSON.stringify([row.key, row.check.observedHeadSha])
-}
-
 export function useChecksListState({
   checks,
   checkDetailsContextKey,
@@ -74,14 +70,19 @@ export function useChecksListState({
   )
   detailsContextRef.current = checkDetailsContextKey
   const sorted = React.useMemo(() => sortChecksBySeverity(checks), [checks])
-  const rows = React.useMemo(
-    () =>
-      sorted.map((check, index) => ({
-        check,
-        key: getCheckDetailsKey(checkDetailsContextKey, check, index)
-      })),
-    [checkDetailsContextKey, sorted]
-  )
+  const rows = React.useMemo(() => {
+    const reviewKey = checksPanelReviewStableKey(checkDetailsContextKey)
+    return sorted.map((check, index) => {
+      const key = getCheckDetailsKey(checkDetailsContextKey, check, index)
+      // Checks can report the next commit before the review refreshes.
+      const head = check.observedHeadSha
+      const collapseKey =
+        head && !checkDetailsContextKey.endsWith(`::${head}`)
+          ? getCheckDetailsKey(`${reviewKey}::${head}`, check, index)
+          : key
+      return { check, key, collapseKey }
+    })
+  }, [checkDetailsContextKey, sorted])
   // Share the pill's classifier for skipped passes and completed-without-verdict unresolved checks.
   const {
     passing: passingCount,
@@ -110,7 +111,7 @@ export function useChecksListState({
         ? rows.find((row) => isFailedCheck(row.check))
         : undefined
     const autoExpandKey =
-      firstFailure && !collapsedFailures.has(collapseKey(firstFailure))
+      firstFailure && !collapsedFailures.has(firstFailure.collapseKey)
         ? firstFailure.key
         : undefined
     const nextExpanded = reconcileExpandedCheckKeys(expandedCheckKeys, rows, autoExpandKey)
@@ -308,7 +309,7 @@ export function useChecksListState({
   ])
 
   const toggleCheckExpanded = useCallback(
-    (row: { check: PRCheckDetail; key: string }) => {
+    (row: CheckRow) => {
       const willExpand = !expandedCheckKeys.has(row.key)
       setExpandedCheckKeys((current) => {
         const next = new Set(current)
@@ -321,11 +322,11 @@ export function useChecksListState({
       })
       if (willExpand) {
         if (openFirstFailure) {
-          collapsedFailures.delete(collapseKey(row))
+          collapsedFailures.delete(row.collapseKey)
         }
         requestCheckDetails(row, USER_CHECK_DETAILS_READ)
       } else if (openFirstFailure && isFailedCheck(row.check)) {
-        collapsedFailures.set(collapseKey(row), true)
+        collapsedFailures.set(row.collapseKey, true)
       }
     },
     [expandedCheckKeys, openFirstFailure, requestCheckDetails]
@@ -358,7 +359,7 @@ export function useChecksListState({
   }
 }
 
-type CheckRow = { check: PRCheckDetail; key: string }
+type CheckRow = { check: PRCheckDetail; key: string; collapseKey: string }
 
 function reconcileCheckDetailsWithRows(
   current: Record<string, CheckDetailsLoadState>,
