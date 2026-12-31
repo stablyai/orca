@@ -217,7 +217,7 @@ export function filterWorkspaceSpaceRows(
   const trimmedQuery = query.trim()
   const composedQuery = toComposedSearchQuery(trimmedQuery)
   return rows.filter((row) => {
-    if (onlyDeletable && !row.canDelete) {
+    if (onlyDeletable && (!row.canDelete || row.status !== 'ok')) {
       return false
     }
     if (!composedQuery.lower) {

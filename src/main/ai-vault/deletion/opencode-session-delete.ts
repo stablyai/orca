@@ -23,7 +23,7 @@ import {
   OPENCODE_DELETE_SESSION_ID_PATTERN
 } from './session-delete-command'
 
-export type OpenCodeHostSessionDeleteArgs = {
+type OpenCodeHostSessionDeleteArgs = {
   agent: AiVaultDatabaseRowAgent
   filePath: string
   sessionId?: string

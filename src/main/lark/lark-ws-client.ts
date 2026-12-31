@@ -25,12 +25,12 @@ import {
 } from './lark-pbbp2'
 import { pullLarkWsEndpoint } from './lark-ws-endpoint'
 
-export type LarkWsErrorInfo = {
+type LarkWsErrorInfo = {
   code?: number
   authRejected: boolean
 }
 
-export type LarkWsClientOptions = {
+type LarkWsClientOptions = {
   appId: string
   appSecret: string
   domain: string

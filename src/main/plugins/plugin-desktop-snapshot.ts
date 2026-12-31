@@ -1,0 +1,74 @@
+import { isDeepStrictEqual } from 'node:util'
+import type { PluginLanguagePackRegistration } from '#shared/plugins/artifacts/plugin-language-pack-artifact'
+import type { PluginFrameTheme } from '#shared/plugins/frames/plugin-frame-bridge'
+import type { PluginCommandRegistration } from './commands/plugin-command-registry'
+import type { ValidDiscoveredPlugin } from './discovery/plugin-discovery'
+
+export const PLUGIN_DESKTOP_METHOD = 'runtime-ipc.plugin'
+
+export type PluginDesktopSnapshot = {
+  approved: { plugin: ValidDiscoveredPlugin; revision: string }[]
+  blocked: string[]
+  commands: readonly PluginCommandRegistration[]
+  runnable: string[]
+  languages: PluginLanguagePackRegistration[]
+}
+
+export type PluginDesktopAction =
+  | { kind: 'snapshot'; snapshot: PluginDesktopSnapshot }
+  | { kind: 'clear'; pluginKey: string }
+  | {
+      kind: 'prepare'
+      pluginKey: string
+      surface: 'panel' | 'editor'
+      id: string
+      theme: PluginFrameTheme | null
+    }
+
+export type PluginDesktopRequest =
+  | { kind: 'image'; url: string; method: string; range: string | null }
+  | { kind: 'verify'; pluginKey: string; rootDir: string; contentHash: string | null }
+  | { kind: 'log'; pluginKey: string; level: 'warn' | 'error'; line: string }
+
+export class PluginDesktopState {
+  private approved = new Map<string, PluginDesktopSnapshot['approved'][number]>()
+  private blocked = new Set<string>()
+  private runnable = new Set<string>()
+  private commands: readonly PluginCommandRegistration[] = []
+  private current = false
+
+  replace(snapshot: PluginDesktopSnapshot): void {
+    this.approved = new Map(
+      snapshot.approved.map((entry) => {
+        const key = entry.plugin.pluginKey
+        const prior = this.current && this.approved.get(key)
+        return [
+          key,
+          prior &&
+          prior.revision === entry.revision &&
+          isDeepStrictEqual(prior.plugin, entry.plugin)
+            ? prior
+            : entry
+        ]
+      })
+    )
+    this.blocked = new Set(snapshot.blocked)
+    this.runnable = new Set(snapshot.runnable)
+    this.commands = snapshot.commands
+    this.current = true
+  }
+
+  disconnect(): void {
+    this.current = false
+  }
+
+  readonly available = () => this.current
+  readonly findApprovedPlugin = (key: string) => this.approved.get(key)?.plugin ?? null
+  readonly revision = (key: string) => this.approved.get(key)?.revision
+  readonly listPluginKeys = () => [...this.approved.keys(), ...this.blocked]
+  readonly isKillListed = (key: string) => this.blocked.has(key)
+  readonly chords = {
+    commands: () => this.commands,
+    isRunnable: (key: string) => this.current && this.runnable.has(key)
+  }
+}
