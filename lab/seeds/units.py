@@ -121,7 +121,7 @@ elif which == "statuspart":
     for tree, letter in BOTH:
         split(tree, f"e{letter}", "edge", 1760001, 500, 4, first=0, SETTLE="1")
     units += [{**u, "name": f"{u['name']}k", "env": {**u["env"], "MARKER": "1"}} for u in units if u["lab"] in ("q", "qp", "edge")]
-elif which == "real1":
+elif which in ("real1", "real2"):
     # Not counted: main of set 6 against the frozen pair, with the product's own delivery in place of the lab's. See real-delivery.txt.
     for tree, letter in BOTH:
         for tag, env in (("", {}), ("n", {"NOEXIT": "1"})):
@@ -138,6 +138,9 @@ elif which == "real1":
     for unit in units:
         if unit["lab"] in ("q", "qp"):
             unit["env"]["MARKER"] = "1"
+    if which == "real2":
+        # The seeds of real1 again, and as many new ones.
+        units += [{**u, "name": f"{u['name']}f", "start": u["start"] + 1000000} for u in units]
 else:
     sys.exit("unknown set")
 names = [u["name"] for u in units]

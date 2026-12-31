@@ -766,7 +766,7 @@ async function runReal(all: string, n: number) {
   }
   failNext = false
   const lateShow = plan(4) === 0
-  if (!visible.current && !(feat.exit && lateShow)) flip()
+  if (!visible.current && !(feat.exit && !process.env.NOEXIT && lateShow)) flip()
   if (feat.exit && !process.env.NOEXIT) {
     await tick(plan(12))
     if (!visible.current) note('EXIT WHILE HIDDEN')
@@ -1060,6 +1060,7 @@ async function run(all: string, from: number) {
       onPausedOutputDropped: () => {
         wasPaused = true
         wire.push('PAUSED OUTPUT DROPPED')
+        ;(p as any).noteDroppedOutput?.()
         session.handleRemotePausedOutputDropped()
       },
       onError: (e: any) => seen.push(`error ${e}`)

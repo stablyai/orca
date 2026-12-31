@@ -38,3 +38,11 @@ Still left out, on both sides
 Compared: main 3124cb73 (the main of set 6) and the frozen a1a3de1a, on seeds never used before.
 Local seeds run twice, once with the shell left running, as a shell that exits may take the last repaint with it.
 A send that fails is only tried while more output follows, because the product repairs it with the next output.
+
+real2 (NOT A COUNTED SET), written before it ran
+- What: main of set 6 against the frozen pair plus the proposed fixes (branch commit in plan.json). The seeds of real1 again, and as many new ones.
+- Why: real1 showed faults of the frozen pair that the old lab could not reach. This shows whether the fixes end them and add nothing.
+- Two changes to the lab since real1:
+  1. NOEXIT left a quarter of the panes of "exit" seeds hidden for good, on both sides alike, so their text counted as wrong. They are shown again now.
+  2. The product tells the reader of remote output when the host dropped paused output, once the proposed fix is in. The lab does the same; main has no such call and is not touched.
+- A seed that is wrong only with the fixes is explained one by one.

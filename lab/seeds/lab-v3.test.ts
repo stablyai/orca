@@ -464,6 +464,7 @@ async function viewer(runtime: any, opt: Opt) {
       onOutputSkipped: () => (p as any).noteSkippedOutput?.(),
       onPausedOutputDropped: () => {
         wire.push('PAUSED OUTPUT DROPPED')
+        ;(p as any).noteDroppedOutput?.()
         session.handleRemotePausedOutputDropped()
       },
       onError: (e: any) => seen.push(`error ${e}`)

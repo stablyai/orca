@@ -591,6 +591,7 @@ async function run(all: string, from: number) {
       onPausedOutputDropped: () => {
         wasPaused = true
         wire.push('PAUSED OUTPUT DROPPED')
+        ;(p as any).noteDroppedOutput?.()
         session.handleRemotePausedOutputDropped()
       },
       onError: (e: any) => seen.push(`error ${e}`)
