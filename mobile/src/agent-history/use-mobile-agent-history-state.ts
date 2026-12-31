@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { mobileChatShownName } from '../session/fork/mobile-fork-marked-name'
 import { useQueryClient } from '@tanstack/react-query'
 import { mobileStructuredSessionStatusFeed } from '../session/native-chat/agent-session/mobile-structured-session-status-feed'
-import type { AgentSessionConversationNames } from '../../../src/shared/agent-session/conversation-naming/agent-session-conversation-names'
+import type { AgentSessionConversationNames } from '#shared/agent-session/conversation-naming/agent-session-conversation-names'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -11,7 +11,7 @@ import type {
   AiVaultScanIssue,
   AiVaultScope,
   AiVaultSession
-} from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { defineHostQuery, readHostQueryLive, useHostQuery } from '../query/host-query'
@@ -29,7 +29,7 @@ import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-mes
 import { MOBILE_AI_VAULT_CAPABILITY } from './agent-history-capability'
 import { translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { subscribeToNothing } from '../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export { MOBILE_AI_VAULT_CAPABILITY }
 

@@ -2100,6 +2100,7 @@
       "onlyForBot": "Uniquement pour {{name}}",
       "permissionDefaultTooltipTeamDisabled": "Votre équipe a désactivé « {{configured}} ». Le bot démarre donc en mode « {{mode}} ».",
       "fileChangedOnDisk": "{{file}} a été modifié sur le disque.",
+      "soulEditKept": "Votre modification est conservée. Rouvrez Âme pour l’enregistrer.",
       "pictureCurrent": "Image actuelle",
       "agent": "Agent",
       "agentModelDescription": "S’applique aux chats des bots et aux automatisations. Les Home Chats et groupes existants sont mis à jour au prochain message.",
@@ -31951,7 +31952,8 @@
       "driveProjectRefusalPaired": "Cet espace de travail se trouve dans {{distro}} sur un autre ordinateur, où Orca ne l’ouvre plus depuis Windows. Sur cet ordinateur, retirez-le d’Orca (ses fichiers restent dans {{distro}}) ou ouvrez-le depuis un terminal WSL.",
       "driveRefusalPaired": "Les projets de lecteur Windows ouverts via {{distro}} sur un autre ordinateur sont hors ligne. Sur cet ordinateur, ouvrez-les à leur chemin de lecteur Windows ou retirez-les d’Orca.",
       "refusalPaired": "Les projets dans {{distro}} ouverts depuis Windows sur un autre ordinateur sont hors ligne. Sur cet ordinateur, déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca. Si {{distro}} utilise WSL 1, convertissez-le d’abord là-bas : {{command}}",
-      "removeNotInstalled": "Cela retire uniquement {{name}} d’Orca. Ses fichiers se trouvaient dans {{distro}}, que WSL ne répertorie plus comme installé."
+      "removeNotInstalled": "Cela retire uniquement {{name}} d’Orca. Ses fichiers se trouvaient dans {{distro}}, que WSL ne répertorie plus comme installé.",
+      "terminalsKeepWorking": "Les terminaux encore en cours d’exécution continuent de fonctionner jusqu’à ce que vous les fermiez."
     },
     "typingLock": {
       "title": "Finalisation du déplacement du projet…",

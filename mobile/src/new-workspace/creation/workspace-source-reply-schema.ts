@@ -1,9 +1,5 @@
 import * as z from 'zod'
-import {
-  openEnum,
-  salvagedOptional,
-  salvagingArray
-} from '../../../../src/shared/validation/zod-salvage'
+import { openEnum, salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 import { SSH_CONNECTION_STATUS } from '../../transport/connection/ssh-connection-status-arms'
 import { SETUP_RUN_POLICIES } from './runtime/new-workspace-reply-schema'
 

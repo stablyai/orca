@@ -14,7 +14,7 @@ type CarriedPromptInput = Pick<
 >
 
 /** Wire a carried launch's registered spawn baseline and brief-fetch watch into worker readiness. */
-export function createCarriedWorkerReadiness(args: {
+function createCarriedWorkerReadiness(args: {
   input: CarriedPromptInput
   db: OrchestrationDb
   dispatchId: string

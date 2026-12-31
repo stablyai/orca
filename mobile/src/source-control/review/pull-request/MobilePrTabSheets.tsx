@@ -4,12 +4,9 @@ import { Text, View } from 'react-native'
 import { GitMerge } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../i18n/mobile-i18n'
-import type {
-  GitHubPRMergeMethod,
-  PRInfo
-} from '../../../../../src/shared/github/pull-requests/pull-request-types'
-import { projectPRCheckOwner } from '../../../../../src/shared/github/checks/complete-pr-check-owner'
-import { resolveGitHubPRMergeMethods } from '../../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
+import type { GitHubPRMergeMethod, PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { projectPRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
 import { KeyedBottomDrawer } from '../../../components/bottom-drawer/keyed-bottom-drawer'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'

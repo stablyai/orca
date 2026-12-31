@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   BotAccessDecision,
   ConnectorAccessRequest
-} from '../../../../src/shared/connector-bot-access-contract'
+} from '#shared/connector-bot-access-contract'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { accessDecideFailureLine } from './bot-access-request-copy'
