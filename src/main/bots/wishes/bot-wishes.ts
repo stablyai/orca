@@ -72,11 +72,11 @@ export class BotWishes {
     return this.asked(async () =>
       this.ofBot(botId)
         .filter(({ file, decided }) => file === 'soul' && decided?.how === 'yes')
-        .map(({ id, title, askedBy, decided }) => ({
+        .map(({ id, edits, title, askedBy, decided }) => ({
           id,
           at: decided!.at,
           by: { kind: 'owner' as const, approved: { by: decided!.name ?? decided!.by, askedBy } },
-          change: changedLines(decided!.text),
+          change: changedLines(edits, decided!.text),
           undoable: false,
           chat: null,
           title
@@ -251,12 +251,21 @@ export class BotWishes {
   }
 }
 
-/** What a yes really changed: some of what a request names may have been there already. */
-function changedLines({ before, after } = { before: '', after: '' }) {
-  const hunks = diffArrays(before.split(/\r?\n/), after.split(/\r?\n/))
+const MAX_CHANGED_LINES = 256
+const linesOf = (text = ''): string[] => text.split(/\r?\n/)
+
+/** What a yes really changed: some of what a request names may have been there already. Past the bound,
+ *  all that it names. */
+function changedLines(edits: StoredWish['edits'], text?: { before: string; after: string }) {
+  const hunks = diffArrays(linesOf(text?.before), linesOf(text?.after), {
+    maxEditLength: MAX_CHANGED_LINES
+  })
+  const named = { added: edits.map(({ next }) => next), removed: edits.map(({ old }) => old) }
   const of = (kind: 'added' | 'removed') =>
-    hunks
-      .flatMap((hunk) => (hunk[kind] ? hunk.value : []))
+    (
+      hunks?.flatMap((hunk) => (hunk[kind] ? hunk.value : [])) ??
+      named[kind].flatMap((lines) => linesOf(lines))
+    )
       .filter((line) => line.trim())
       .map((line) => ({ line, after: null }))
   return { added: of('added'), removed: of('removed') }

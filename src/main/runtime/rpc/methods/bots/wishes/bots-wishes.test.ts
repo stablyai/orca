@@ -277,6 +277,20 @@ describe('a wish for the soul or memory', () => {
     expect(await call(null, 'soulHistory')).toEqual({ rows: [] })
   })
 
+  it('names the lines of a request whose change is too long to compare', async () => {
+    const block = (word: string) => [
+      'Kept.',
+      ...Array.from({ length: 200 }, (_, at) => `${word} ${at}.`)
+    ]
+    const [old, next] = [block('Old'), block('New')]
+    writeFileSync(soul(), old.join('\n'))
+    await press(await ask({ edits: [{ old: old.join('\n'), next: next.join('\n') }] }))
+    const lines = (all: string[]) => all.map((line) => ({ line }))
+    expect(await call(null, 'soulHistory')).toMatchObject({
+      rows: [{ change: { removed: lines(old), added: lines(next) } }]
+    })
+  })
+
   it('saves nothing once the text or the wish is not what the person saw', async () => {
     const id = await ask()
     const { mark } = await show(id)
