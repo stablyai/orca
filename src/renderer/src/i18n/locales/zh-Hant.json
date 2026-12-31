@@ -1262,6 +1262,16 @@
         "insert": "插入",
         "codeBlock": "程式碼區塊",
         "math": "數學"
+      },
+      "page": {
+        "titlePlaceholder": "未命名頁面",
+        "starterTodo": "待辦清單",
+        "starterTracker": "專案追蹤表",
+        "starterWeekly": "每週進度報告",
+        "starterFeedback": "意見回饋追蹤表",
+        "moreTemplates": "更多範本",
+        "templateReadError": "無法讀取範本。",
+        "templatesDescription": "選擇要插入的 Markdown 範本。"
       }
     },
     "markdownPreview": {
@@ -8584,7 +8594,7 @@
           "4f8368c272": "僅 Orca 工作樹",
           "cfe2282ffa": "未知",
           "7765a4c3e1": "不適用",
-          "2d41fd45c6": "• 上次掃描錯誤：{{value0}}",
+          "2d41fd45c6": " • 上次掃描錯誤：{{value0}}",
           "rangeLast7Days": "過去 7 天",
           "rangeLast30Days": "過去 30 天",
           "rangeLast90Days": "過去 90 天",
@@ -8633,7 +8643,7 @@
           "4fe8820098": "所有本機 Codex 用量",
           "201766b754": "僅 Orca 工作樹",
           "bf6cf2d4dd": "未知",
-          "8a6655f7a2": "• 上次掃描錯誤：{{value0}}",
+          "8a6655f7a2": " • 上次掃描錯誤：{{value0}}",
           "rangeLast7Days": "過去 7 天",
           "rangeLast30Days": "過去 30 天",
           "rangeLast90Days": "過去 90 天",
@@ -8674,7 +8684,7 @@
           "144a6050e9": "所有本機 OpenCode 用量",
           "e04c58327c": "僅 Orca 工作樹",
           "362231082f": "未知",
-          "6cc7782458": "• 上次掃描錯誤：{{value0}}",
+          "6cc7782458": " • 上次掃描錯誤：{{value0}}",
           "rangeLast7Days": "過去 7 天",
           "rangeLast30Days": "過去 30 天",
           "rangeLast90Days": "過去 90 天",
@@ -11085,9 +11095,6 @@
           "codexConfigSyncBlankSource": "由於 {{value0}} 為空，Codex 仍在使用上次同步的設定。同步資料夾完成下載前出現這種情況是正常的。",
           "codexConfigSyncManagedHomeUnavailable": "Orca 剛才無法讀取此帳戶的 Codex 檔案，因此設定可能無法同步。這種情況通常會自行恢復——防毒軟體或備份工具可能只是短暫鎖定了這些檔案。",
           "codexConfigSyncUnreadableSource": "由於無法讀取 {{value0}}，Codex 仍在使用上次同步的設定。請檢查該檔案的權限。",
-          "codexLoginLinkPending": "請在要用來登入 Codex 的瀏覽器或設定檔中開啟此連結。",
-          "codexLoginLinkCopy": "複製連結",
-          "codexLoginLinkOpen": "開啟",
           "7c5d8a4e1b": "MiniMax API 金鑰未儲存。",
           "4d2c7b9e83": "MiniMax API 金鑰已儲存。",
           "f8a4b9d210": "MiniMax 端點",
@@ -19556,6 +19563,14 @@
           "pairedDescription": "重新配對之前，它無法連線。",
           "removed": "手機已移除",
           "notRemoved": "無法移除手機"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca 無法連線到 Relay 服務。請檢查網路連線或 DNS，或使用區域網路。",
+          "timeout": "Relay 服務未及時回應。請檢查網路連線，或使用區域網路。",
+          "proxy": "Orca 無法套用你的代理伺服器設定，因此未連線到 Relay。請檢查代理伺服器設定，或使用區域網路。",
+          "serverError": "Relay 服務傳回錯誤（HTTP {{status}}）。請稍後再試，或使用區域網路。",
+          "connectionClosed": "Orca 與 Relay 服務的連線已關閉。請稍後再試，或使用區域網路。",
+          "unknown": "Orca Relay 目前未連線。請稍後再試，或使用區域網路。"
         }
       },
       "gitlab": {
@@ -24128,7 +24143,6 @@
         "uploadWslOffline": "無法附加 {{name}}：Orca 不再從 Windows 開啟它在 {{distro}} 中的專案。請先將檔案複製到 Windows 資料夾。",
         "uploadOldHost": "{{host}} 無法接收檔案。請更新該主機上的 Orca。",
         "uploadMoreNotAttached": "另有 {{count}} 個檔案未附加",
-        "uploadingLabel": "上傳中",
         "waitingForUpload": "正在等待上傳完成…",
         "pasteSaving": "正在儲存貼上的文字…",
         "mentionUnavailable": "無法傳送訊息到此聊天",
@@ -26099,6 +26113,7 @@
         "continuesOn": "在 {{computer}} 上繼續",
         "connect": "連線",
         "tryAgain": "重試",
+        "continueInCopy": "在副本中繼續",
         "keepHere": "留在這裡",
         "notThere": "聊天不在 {{computer}} 上。",
         "cannotReach": "無法連線到 {{computer}}。聊天可能已經在那裡。",
@@ -26961,7 +26976,7 @@
           "gitUnknown": "無法讀取 Git 狀態",
           "wslStopped": "WSL 發行版未執行",
           "archiveUnavailable": "無法封存",
-          "archiveScript": "有封存指令碼",
+          "archiveScript": "可能有封存指令碼",
           "removing": "已在移除中",
           "folderWorkspaceSibling": "此工作區中的另一個存放庫仍在使用中",
           "waiting": "等待中",
@@ -28631,6 +28646,12 @@
     "sessionAccountUnknown": "未知",
     "errors": {
       "runtimeHostsUnavailable": "無法使用執行環境主機。"
+    },
+    "oldFolder": {
+      "title": "要在原始資料夾中繼續嗎？",
+      "description": "此聊天曾在 {{folder}} 中執行。其工作區之後可能已移至 Windows 磁碟機。如果已移動，在那裡啟動的代理程式會變更你在工作區中看不到的檔案。",
+      "handOff": "若要在你的工作區中繼續，請使用「{{action}}」。",
+      "confirm": "在原始資料夾中繼續"
     }
   },
   "common": {
@@ -28651,6 +28672,13 @@
     "remove": "移除"
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "{{agent}} 帳戶已移除",
+      "removedDetail": "此終端機的對話已隨之刪除。",
+      "unreadable": "無法讀取 {{agent}} 帳戶",
+      "tryAgain": "再試一次",
+      "trying": "正在重試…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "Orca 無法使用選取的帳戶安全地重新啟動 Codex。請再試一次「重新啟動」，或開啟新的 Codex 窗格。",
       "title": "已切換 Codex 帳戶",
@@ -32140,6 +32168,7 @@
       "emptySubtitle": "有問題儘管問 {{name}}。它會在各個聊天之間記住重要的事。",
       "nothingToReport": "沒有需要回報的內容",
       "mentionPaused": "已暫停",
+      "mentionNameOnHost": "{{host}} 上的 {{name}}",
       "mentionUnreachable": "無法聯絡",
       "mentionPlaceholder": "有問題儘管問，@ 或 /",
       "mentionLabel": "已提及 bot：{{name}}",
@@ -33903,7 +33932,7 @@
         "slackRefusedReason": "Slack 拒絕設定該應用程式：{{reason}}",
         "unknownBot": "Orca Cloud 尚未識別此 bot。請過一分鐘後重試。",
         "wrongWorkspace": "此 bot 的 Slack 應用程式位於另一個工作區。請先將其從 Slack 中移除。",
-        "workspaceLimit": "這個 bot 已加入 {{count}} 個 Slack 工作區，達到上限。請先將它從其中一個工作區移除，然後再試一次。",
+        "workspaceLimit": "此 bot 已達到 {{count}} 個 Slack 工作區的上限，包括尚未安裝的工作區。請每次將它從一個工作區移除，然後再試一次。",
         "notInstalled": "請先將此 bot 新增到 Slack。",
         "signedOut": "請登入 Orca Cloud 以連線 Slack。",
         "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",

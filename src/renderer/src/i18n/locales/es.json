@@ -9988,9 +9988,6 @@
           },
           "62ab430f94": "Pega el encabezado Cookie completo desde DevTools de tu navegador → Red → cualquier solicitud de opencode.ai, incluido __Host-console_session (p. ej.",
           "0335bd31d5": "Pega el encabezado Cookie completo de opencode.ai, incluido __Host-console_session, para obtener el límite de velocidad.",
-          "codexLoginLinkPending": "Abre este enlace en el navegador o perfil que quieras usar para iniciar sesión en Codex.",
-          "codexLoginLinkCopy": "Copiar enlace",
-          "codexLoginLinkOpen": "Abrir",
           "7c5d8a4e1b": "La clave de API de MiniMax no se guardó.",
           "4d2c7b9e83": "Clave de API de MiniMax guardada.",
           "f8a4b9d210": "Endpoint de MiniMax",
@@ -10661,7 +10658,7 @@
         "ManageSessionKillDialog": {
           "6bf4627168": "Cancelar",
           "ad9832aa26": ". Cualquier trabajo no guardado en ese panel se perderá. Esto no se puede deshacer.",
-          "8401328fed": "Fuerza el cierre de ",
+          "8401328fed": "Fuerza el cierre de",
           "87dcafc85c": "¿Finalizar esta sesión?",
           "0b0db4c68c": "Finalizar sesión",
           "d3dba51b15": "Finalizando…"
@@ -11467,8 +11464,8 @@
           "d5a234456f": "Cancelar",
           "c3ce71aad6": "Introduce la frase de contraseña",
           "abaa0dc653": "Introduce la contraseña",
-          "ce4fdf7914": "Introduce la frase de contraseña para ",
-          "dbf9b6f2d0": "Introduce la contraseña para ",
+          "ce4fdf7914": "Introduce la frase de contraseña para",
+          "dbf9b6f2d0": "Introduce la contraseña para",
           "c55f105262": "No se pudo cancelar la solicitud de credencial SSH",
           "b8e88fd0de": "No se pudo enviar la credencial SSH",
           "405066423c": "Desbloquear",
@@ -15095,7 +15092,7 @@
             "weekly": "Semanal",
             "mcp": "MCP mensual"
           },
-          "resetIn": "— se reinicia en {{value0}}",
+          "resetIn": " — se reinicia en {{value0}}",
           "keySaved": "Clave de API de GLM Coding Plan guardada.",
           "keySaveFailed": "Error al actualizar las credenciales de GLM Coding Plan.",
           "subtitle": "Muestra el uso de GLM Coding Plan en la barra de estado con una clave de API de Z.AI o Zhipu. No requiere la CLI de ZCode.",
@@ -18520,6 +18517,14 @@
           "pairedDescription": "No podrá conectarse hasta que lo emparejes de nuevo.",
           "removed": "Teléfono quitado",
           "notRemoved": "No se pudo quitar el teléfono"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca no pudo conectar con el servicio Relay. Comprueba tu conexión de red o el DNS, o usa LAN.",
+          "timeout": "El servicio Relay no respondió a tiempo. Comprueba tu conexión de red o usa LAN.",
+          "proxy": "Orca no pudo aplicar tu configuración de proxy, por lo que no se conectó a Relay. Revisa la configuración de proxy o usa LAN.",
+          "serverError": "El servicio Relay devolvió un error (HTTP {{status}}). Vuelve a intentarlo más tarde o usa LAN.",
+          "connectionClosed": "Se cerró la conexión de Orca con el servicio Relay. Vuelve a intentarlo más tarde o usa LAN.",
+          "unknown": "Orca Relay no está conectado en este momento. Vuelve a intentarlo más tarde o usa LAN."
         }
       },
       "gitlab": {
@@ -22932,7 +22937,6 @@
         "codeLanguagePick": "Lenguaje del bloque de código",
         "retryUpload": "Reintentar subida",
         "uploadFailed": "Error de subida",
-        "uploadingLabel": "Subiendo",
         "waitingForUpload": "Esperando a que termine la subida…",
         "pasteSaving": "Guardando el texto pegado…",
         "mentionUnavailable": "No se puede enviar a este chat",
@@ -25062,6 +25066,7 @@
         "continuesOn": "Continúa en {{computer}}",
         "connect": "Conectar",
         "tryAgain": "Reintentar",
+        "continueInCopy": "Continuar en una copia",
         "keepHere": "Mantener aquí",
         "notThere": "El chat no está en {{computer}}.",
         "cannotReach": "No se puede acceder a {{computer}}. Es posible que el chat ya esté allí.",
@@ -25965,7 +25970,7 @@
           "gitUnknown": "No se pudo leer el estado de Git",
           "wslStopped": "La distribución de WSL no está en ejecución",
           "archiveUnavailable": "Archivado no disponible",
-          "archiveScript": "Tiene un script de archivado",
+          "archiveScript": "Puede tener un script de archivado",
           "removing": "Ya se está eliminando",
           "folderWorkspaceSibling": "Otro repositorio de este espacio de trabajo sigue en uso",
           "waiting": "En espera",
@@ -28126,6 +28131,16 @@
         "insert": "Insertar",
         "codeBlock": "Bloque de código",
         "math": "Matemáticas"
+      },
+      "page": {
+        "titlePlaceholder": "Página sin título",
+        "starterTodo": "Lista de tareas",
+        "starterTracker": "Seguimiento del proyecto",
+        "starterWeekly": "Informe semanal",
+        "starterFeedback": "Seguimiento de comentarios",
+        "moreTemplates": "Más plantillas",
+        "templateReadError": "No se pudo leer la plantilla.",
+        "templatesDescription": "Elige una plantilla de Markdown para insertar."
       }
     },
     "fileLoad": {
@@ -29208,6 +29223,13 @@
     "remove": "Quitar"
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "Cuenta de {{agent}} eliminada",
+      "removedDetail": "La conversación de esta terminal se eliminó con ella.",
+      "unreadable": "No se pudo leer la cuenta de {{agent}}",
+      "tryAgain": "Intentar de nuevo",
+      "trying": "Intentando de nuevo…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "Orca no puede reiniciar Codex de forma segura con la cuenta seleccionada. Vuelve a elegir «Reiniciar» o abre un nuevo panel de Codex.",
       "title": "Cuenta de Codex cambiada",
@@ -29855,6 +29877,12 @@
     "antigravityChatToCli": "Chat → CLI",
     "errors": {
       "runtimeHostsUnavailable": "Los hosts de ejecución no están disponibles."
+    },
+    "oldFolder": {
+      "title": "¿Reanudar en la carpeta original?",
+      "description": "Este chat se ejecutó en {{folder}}. Es posible que su espacio de trabajo se haya movido desde entonces a una unidad de Windows. En ese caso, un agente iniciado ahí cambiará archivos que no ves en tu espacio de trabajo.",
+      "handOff": "Para continuar en tu espacio de trabajo, usa «{{action}}».",
+      "confirm": "Reanudar en la carpeta original"
     }
   },
   "fileSearch": {
@@ -32870,6 +32898,7 @@
       "emptySubtitle": "Pregúntale lo que quieras a {{name}}. Recuerda lo importante entre chats.",
       "nothingToReport": "Nada que informar",
       "mentionPaused": "En pausa",
+      "mentionNameOnHost": "{{name}} en {{host}}",
       "mentionUnreachable": "Inaccesible",
       "mentionPlaceholder": "Pregunta lo que quieras, @ o /",
       "mentionLabel": "Bot mencionado: {{name}}",
@@ -34763,7 +34792,7 @@
         "slackRefusedReason": "Slack se negó a configurar la app: {{reason}}",
         "unknownBot": "Orca Cloud aún no conoce este bot. Vuelve a intentarlo en un minuto.",
         "wrongWorkspace": "La app de Slack de este bot está en otro espacio de trabajo. Primero quítala de Slack.",
-        "workspaceLimit": "Este bot ya está en {{count}} espacios de trabajo de Slack, el máximo posible. Quítalo de uno e inténtalo de nuevo.",
+        "workspaceLimit": "Este bot ha alcanzado el límite de {{count}} espacios de trabajo de Slack, incluidos aquellos donde aún no está instalado. Quítalo de un espacio de trabajo cada vez y vuelve a intentarlo después de cada uno.",
         "notInstalled": "Primero agrega este bot a Slack.",
         "signedOut": "Inicia sesión en Orca Cloud para conectar Slack.",
         "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo.",
