@@ -6,6 +6,7 @@ import {
 } from '@/lib/list-interaction/use-list-multi-selection'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { AutomationListRow } from './automation-list-row-identity'
 import type { AutomationListViewItem } from './automation-list-view'
 
@@ -32,7 +33,12 @@ export function useAutomationListSelection(
     }
     // Escape leaves the page otherwise.
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !hasVisibleOverlay()) {
+      if (
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        !isImeOwnedKeyboardEvent(event) &&
+        !hasVisibleOverlay()
+      ) {
         event.preventDefault()
         clearSelection()
       }

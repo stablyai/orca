@@ -31649,6 +31649,21 @@
       "replaceDetails": "オートメーションの名前、プロンプト、スケジュール、実行漏れの猶予時間が置き換わります。",
       "discardNamed": "「{{name}}」への変更は失われます。",
       "discardDetails": "エディターを閉じると、この下書きは削除されます。"
+    },
+    "batch": {
+      "failed": "{{names}} を変更できませんでした: {{reason}}",
+      "deleteTitle_one": "{{count}} 件の自動化を削除しますか？",
+      "deleteTitle_other": "{{count}} 件の自動化を削除しますか？",
+      "deleteDescription": "実行履歴も削除されます。ワークスペースは残ります。",
+      "more": "他 {{count}} 件",
+      "deleteConfirm_one": "{{count}} 件の自動化を削除",
+      "deleteConfirm_other": "{{count}} 件の自動化を削除",
+      "pause_one": "{{count}} 件の自動化を一時停止",
+      "pause_other": "{{count}} 件の自動化を一時停止",
+      "resume_one": "{{count}} 件の自動化を再開",
+      "resume_other": "{{count}} 件の自動化を再開",
+      "delete_one": "{{count}} 件の自動化を削除…",
+      "delete_other": "{{count}} 件の自動化を削除…"
     }
   },
   "codeHost": {

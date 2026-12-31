@@ -31615,6 +31615,21 @@
       "replaceDetails": "Name, Prompt, Zeitplan und Nachholfrist der Automatisierung werden ersetzt.",
       "discardNamed": "Änderungen an „{{name}}“ gehen verloren.",
       "discardDetails": "Beim Schließen des Editors wird dieser Entwurf gelöscht."
+    },
+    "batch": {
+      "failed": "Konnte nicht geändert werden: {{names}}. {{reason}}",
+      "deleteTitle_one": "{{count}} Automatisierung löschen?",
+      "deleteTitle_other": "{{count}} Automatisierungen löschen?",
+      "deleteDescription": "Löscht auch den Ausführungsverlauf. Arbeitsbereiche bleiben erhalten.",
+      "more": "und {{count}} weitere",
+      "deleteConfirm_one": "{{count}} Automatisierung löschen",
+      "deleteConfirm_other": "{{count}} Automatisierungen löschen",
+      "pause_one": "{{count}} Automatisierung pausieren",
+      "pause_other": "{{count}} Automatisierungen pausieren",
+      "resume_one": "{{count}} Automatisierung fortsetzen",
+      "resume_other": "{{count}} Automatisierungen fortsetzen",
+      "delete_one": "{{count}} Automatisierung löschen…",
+      "delete_other": "{{count}} Automatisierungen löschen…"
     }
   },
   "codeHost": {

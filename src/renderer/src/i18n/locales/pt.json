@@ -32192,6 +32192,26 @@
       "replaceDetails": "Isso substitui o nome, o prompt, o agendamento e o período de tolerância da automação.",
       "discardNamed": "As alterações em “{{name}}” serão perdidas.",
       "discardDetails": "Fechar o editor excluirá este rascunho."
+    },
+    "batch": {
+      "failed": "Não foi possível alterar {{names}}: {{reason}}",
+      "deleteTitle_one": "Excluir {{count}} automação?",
+      "deleteTitle_many": "Excluir {{count}} automações?",
+      "deleteTitle_other": "Excluir {{count}} automações?",
+      "deleteDescription": "Também exclui o histórico de execuções. Os espaços de trabalho são mantidos.",
+      "more": "e mais {{count}}",
+      "deleteConfirm_one": "Excluir {{count}} automação",
+      "deleteConfirm_many": "Excluir {{count}} automações",
+      "deleteConfirm_other": "Excluir {{count}} automações",
+      "pause_one": "Pausar {{count}} automação",
+      "pause_many": "Pausar {{count}} automações",
+      "pause_other": "Pausar {{count}} automações",
+      "resume_one": "Retomar {{count}} automação",
+      "resume_many": "Retomar {{count}} automações",
+      "resume_other": "Retomar {{count}} automações",
+      "delete_one": "Excluir {{count}} automação…",
+      "delete_many": "Excluir {{count}} automações…",
+      "delete_other": "Excluir {{count}} automações…"
     }
   },
   "codeHost": {

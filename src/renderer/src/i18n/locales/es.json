@@ -32285,6 +32285,26 @@
       "replaceDetails": "Se reemplazarán el nombre, el prompt, la programación y el período de gracia de la automatización.",
       "discardNamed": "Se perderán los cambios de «{{name}}».",
       "discardDetails": "Si cierras el editor, se eliminará este borrador."
+    },
+    "batch": {
+      "failed": "No se pudo cambiar {{names}}: {{reason}}",
+      "deleteTitle_one": "¿Eliminar {{count}} automatización?",
+      "deleteTitle_many": "¿Eliminar {{count}} automatizaciones?",
+      "deleteTitle_other": "¿Eliminar {{count}} automatizaciones?",
+      "deleteDescription": "También se elimina su historial de ejecuciones. Los espacios de trabajo se conservan.",
+      "more": "y {{count}} más",
+      "deleteConfirm_one": "Eliminar {{count}} automatización",
+      "deleteConfirm_many": "Eliminar {{count}} automatizaciones",
+      "deleteConfirm_other": "Eliminar {{count}} automatizaciones",
+      "pause_one": "Pausar {{count}} automatización",
+      "pause_many": "Pausar {{count}} automatizaciones",
+      "pause_other": "Pausar {{count}} automatizaciones",
+      "resume_one": "Reanudar {{count}} automatización",
+      "resume_many": "Reanudar {{count}} automatizaciones",
+      "resume_other": "Reanudar {{count}} automatizaciones",
+      "delete_one": "Eliminar {{count}} automatización…",
+      "delete_many": "Eliminar {{count}} automatizaciones…",
+      "delete_other": "Eliminar {{count}} automatizaciones…"
     }
   },
   "codeHost": {

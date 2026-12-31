@@ -32285,6 +32285,26 @@
       "replaceDetails": "Le nom, le prompt, la planification et le délai de grâce de l’automatisation seront remplacés.",
       "discardNamed": "Les modifications apportées à « {{name}} » seront perdues.",
       "discardDetails": "La fermeture de l’éditeur supprimera ce brouillon."
+    },
+    "batch": {
+      "failed": "Impossible de modifier {{names}} : {{reason}}",
+      "deleteTitle_one": "Supprimer {{count}} automatisation ?",
+      "deleteTitle_many": "Supprimer {{count}} automatisations ?",
+      "deleteTitle_other": "Supprimer {{count}} automatisations ?",
+      "deleteDescription": "Supprime aussi leur historique d’exécution. Les espaces de travail sont conservés.",
+      "more": "et {{count}} de plus",
+      "deleteConfirm_one": "Supprimer {{count}} automatisation",
+      "deleteConfirm_many": "Supprimer {{count}} automatisations",
+      "deleteConfirm_other": "Supprimer {{count}} automatisations",
+      "pause_one": "Mettre {{count}} automatisation en pause",
+      "pause_many": "Mettre {{count}} automatisations en pause",
+      "pause_other": "Mettre {{count}} automatisations en pause",
+      "resume_one": "Reprendre {{count}} automatisation",
+      "resume_many": "Reprendre {{count}} automatisations",
+      "resume_other": "Reprendre {{count}} automatisations",
+      "delete_one": "Supprimer {{count}} automatisation…",
+      "delete_many": "Supprimer {{count}} automatisations…",
+      "delete_other": "Supprimer {{count}} automatisations…"
     }
   },
   "codeHost": {

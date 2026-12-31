@@ -31506,6 +31506,21 @@
       "replaceDetails": "Otomasyonun adı, istemi, zamanlaması ve tolerans süresi değiştirilecek.",
       "discardNamed": "“{{name}}” üzerinde yaptığınız değişiklikler kaybolacak.",
       "discardDetails": "Düzenleyiciyi kapatırsanız bu taslak silinecek."
+    },
+    "batch": {
+      "failed": "{{names}} değiştirilemedi: {{reason}}",
+      "deleteTitle_one": "{{count}} otomasyon silinsin mi?",
+      "deleteTitle_other": "{{count}} otomasyon silinsin mi?",
+      "deleteDescription": "Çalıştırma geçmişi de silinir. Çalışma alanları kalır.",
+      "more": "ve {{count}} tane daha",
+      "deleteConfirm_one": "{{count}} otomasyonu sil",
+      "deleteConfirm_other": "{{count}} otomasyonu sil",
+      "pause_one": "{{count}} otomasyonu duraklat",
+      "pause_other": "{{count}} otomasyonu duraklat",
+      "resume_one": "{{count}} otomasyonu sürdür",
+      "resume_other": "{{count}} otomasyonu sürdür",
+      "delete_one": "{{count}} otomasyonu sil…",
+      "delete_other": "{{count}} otomasyonu sil…"
     }
   },
   "codeHost": {

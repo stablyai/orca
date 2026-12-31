@@ -31566,6 +31566,21 @@
       "replaceDetails": "这将替换自动化的名称、提示词、运行计划和宽限期。",
       "discardNamed": "对“{{name}}”的更改将丢失。",
       "discardDetails": "关闭编辑器将删除此草稿。"
+    },
+    "batch": {
+      "failed": "无法更改 {{names}}：{{reason}}",
+      "deleteTitle_one": "删除 {{count}} 个自动化？",
+      "deleteTitle_other": "删除 {{count}} 个自动化？",
+      "deleteDescription": "其运行历史也会被删除。工作区会保留。",
+      "more": "及另外 {{count}} 个",
+      "deleteConfirm_one": "删除 {{count}} 个自动化",
+      "deleteConfirm_other": "删除 {{count}} 个自动化",
+      "pause_one": "暂停 {{count}} 个自动化",
+      "pause_other": "暂停 {{count}} 个自动化",
+      "resume_one": "恢复 {{count}} 个自动化",
+      "resume_other": "恢复 {{count}} 个自动化",
+      "delete_one": "删除 {{count}} 个自动化…",
+      "delete_other": "删除 {{count}} 个自动化…"
     }
   },
   "codeHost": {

@@ -338,16 +338,19 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
         className={AUTOMATIONS_FLUSH_TABS_CLASS}
         endRef={toolbarRef}
         end={
-          <AutomationListToolbar
-            listSearchQuery={listSearchQuery}
-            isListSearchQueryTooLarge={isListSearchQueryTooLarge}
-            onListSearchQueryChange={onListSearchQueryChange}
-            onSearchArrowNavigate={handleSearchArrowNavigate}
-            onSearchEnter={handleSearchEnter}
-            listFilter={listFilter}
-            onListFilterChange={onListFilterChange}
-            hostEntries={hostFilterMenu.hosts}
-          />
+          // The search's Enter and arrows follow the opened row, so its highlight comes back.
+          <div className="contents" onFocus={() => selection.clearSelection()}>
+            <AutomationListToolbar
+              listSearchQuery={listSearchQuery}
+              isListSearchQueryTooLarge={isListSearchQueryTooLarge}
+              onListSearchQueryChange={onListSearchQueryChange}
+              onSearchArrowNavigate={handleSearchArrowNavigate}
+              onSearchEnter={handleSearchEnter}
+              listFilter={listFilter}
+              onListFilterChange={onListFilterChange}
+              hostEntries={hostFilterMenu.hosts}
+            />
+          </div>
         }
       />
       <div className={RAIL_PAGE_GUTTER_X}>

@@ -31668,6 +31668,21 @@
       "replaceDetails": "자동화 이름, 프롬프트, 일정 및 유예 시간이 바뀝니다.",
       "discardNamed": "“{{name}}”의 변경 사항이 사라집니다.",
       "discardDetails": "편집기를 닫으면 이 초안이 삭제됩니다."
+    },
+    "batch": {
+      "failed": "다음 자동화를 변경하지 못했습니다: {{names}}. {{reason}}",
+      "deleteTitle_one": "자동화 {{count}}개를 삭제하시겠습니까?",
+      "deleteTitle_other": "자동화 {{count}}개를 삭제하시겠습니까?",
+      "deleteDescription": "실행 기록도 삭제됩니다. 워크스페이스는 유지됩니다.",
+      "more": "외 {{count}}개",
+      "deleteConfirm_one": "자동화 {{count}}개 삭제",
+      "deleteConfirm_other": "자동화 {{count}}개 삭제",
+      "pause_one": "자동화 {{count}}개 일시 중지",
+      "pause_other": "자동화 {{count}}개 일시 중지",
+      "resume_one": "자동화 {{count}}개 재개",
+      "resume_other": "자동화 {{count}}개 재개",
+      "delete_one": "자동화 {{count}}개 삭제…",
+      "delete_other": "자동화 {{count}}개 삭제…"
     }
   },
   "codeHost": {

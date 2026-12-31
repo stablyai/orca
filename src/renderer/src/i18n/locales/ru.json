@@ -32817,6 +32817,31 @@
       "replaceDetails": "Будут заменены название автоматизации, запрос, расписание и допустимая задержка запуска.",
       "discardNamed": "Изменения в «{{name}}» будут потеряны.",
       "discardDetails": "При закрытии редактора этот черновик будет удалён."
+    },
+    "batch": {
+      "failed": "Не удалось изменить {{names}}: {{reason}}",
+      "deleteTitle_one": "Удалить {{count}} автоматизацию?",
+      "deleteTitle_few": "Удалить {{count}} автоматизации?",
+      "deleteTitle_many": "Удалить {{count}} автоматизаций?",
+      "deleteTitle_other": "Удалить {{count}} автоматизаций?",
+      "deleteDescription": "История запусков тоже будет удалена. Рабочие пространства останутся.",
+      "more": "и ещё {{count}}",
+      "deleteConfirm_one": "Удалить {{count}} автоматизацию",
+      "deleteConfirm_few": "Удалить {{count}} автоматизации",
+      "deleteConfirm_many": "Удалить {{count}} автоматизаций",
+      "deleteConfirm_other": "Удалить {{count}} автоматизаций",
+      "pause_one": "Приостановить {{count}} автоматизацию",
+      "pause_few": "Приостановить {{count}} автоматизации",
+      "pause_many": "Приостановить {{count}} автоматизаций",
+      "pause_other": "Приостановить {{count}} автоматизаций",
+      "resume_one": "Возобновить {{count}} автоматизацию",
+      "resume_few": "Возобновить {{count}} автоматизации",
+      "resume_many": "Возобновить {{count}} автоматизаций",
+      "resume_other": "Возобновить {{count}} автоматизаций",
+      "delete_one": "Удалить {{count}} автоматизацию…",
+      "delete_few": "Удалить {{count}} автоматизации…",
+      "delete_many": "Удалить {{count}} автоматизаций…",
+      "delete_other": "Удалить {{count}} автоматизаций…"
     }
   },
   "codeHost": {
