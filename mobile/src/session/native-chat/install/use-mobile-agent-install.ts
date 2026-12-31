@@ -45,11 +45,35 @@ const LOOK_INTERVAL_MS = 3_000
 const AGENT_IN_FRONT_RECHECK_MS = 15_000
 const PUBLISH_TIMEOUT_MS = 10_000
 
-/** Asks the host again which agents it has; its next availability frame carries the answer. */
+function positiveSafeInt(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
+}
+
+function refreshAvailabilityRevision(reply: unknown): number | undefined {
+  if (typeof reply !== 'object' || reply === null || !('result' in reply)) {
+    return undefined
+  }
+  const { result } = reply
+  if (typeof result !== 'object' || result === null || !('availabilityRevision' in result)) {
+    return undefined
+  }
+  return positiveSafeInt(result.availabilityRevision)
+}
+
+function snapshotRevision(snapshot: unknown): number | undefined {
+  if (typeof snapshot !== 'object' || snapshot === null || !('revision' in snapshot)) {
+    return undefined
+  }
+  return positiveSafeInt(snapshot.revision)
+}
+
+/** Asks the host again which agents it has; its next correlated availability frame carries the answer. */
 async function refreshHostAgents(client: RpcClient, worktreeId: string): Promise<boolean> {
   const feed = mobileStructuredAgentAvailabilityFeed(client)
   const before = feed.getSnapshot()
-  let seen = false
+  let targetRevision: number | undefined
+  let baselineAfterReply: ReturnType<typeof feed.getSnapshot> | null = null
+  let seenBeforeReply = false
   let settled = false
   let resolveWait: ((answered: boolean) => void) | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -67,28 +91,50 @@ async function refreshHostAgents(client: RpcClient, worktreeId: string): Promise
     stop = null
     resolveWait?.(answered)
   }
+  const matchesTarget = (current: ReturnType<typeof feed.getSnapshot>): boolean => {
+    if (targetRevision !== undefined) {
+      const revision = snapshotRevision(current)
+      return revision !== undefined && revision >= targetRevision
+    }
+    return baselineAfterReply !== null && current !== baselineAfterReply
+  }
   stop = feed.subscribe(() => {
-    if (feed.getSnapshot() !== before) {
-      seen = true
-      if (resolveWait) {
+    const current = feed.getSnapshot()
+    if (baselineAfterReply !== null) {
+      if (matchesTarget(current)) {
         finish(true)
       }
+      return
+    }
+    if (current !== before) {
+      seenBeforeReply = true
     }
   })
+  let reply: Awaited<ReturnType<typeof preflightRefreshAgentsRead.request>>
   try {
-    const reply = await preflightRefreshAgentsRead.request(client, { worktreeId })
+    reply = await preflightRefreshAgentsRead.request(client, { worktreeId })
     preflightRefreshAgentsRead.interpret(reply)
   } catch (error) {
     finish(false)
     throw error
   }
-  if (seen || feed.getSnapshot() !== before) {
-    finish(true)
-    return true
+  targetRevision = refreshAvailabilityRevision(reply)
+  const current = feed.getSnapshot()
+  if (targetRevision !== undefined) {
+    if (matchesTarget(current)) {
+      finish(true)
+      return true
+    }
+    baselineAfterReply = current
+    return new Promise((resolve) => {
+      resolveWait = resolve
+      timer = setTimeout(() => finish(false), PUBLISH_TIMEOUT_MS)
+    })
   }
+  baselineAfterReply = current
   return new Promise((resolve) => {
     resolveWait = resolve
-    timer = setTimeout(() => finish(false), PUBLISH_TIMEOUT_MS)
+    timer = setTimeout(() => finish(seenBeforeReply), PUBLISH_TIMEOUT_MS)
   })
 }
 
@@ -159,9 +205,29 @@ export function useMobileAgentInstall(
   const command = missing ? agentSessionInstallCommand(agent, gates?.hostPlatform) : null
   const page = missing ? agentSessionInstallPage(agent) : null
   const actionable = missing && Boolean(command || page)
+  const activeOwner = useRef<{ client: RpcClient; worktreeId: string; agent: string } | null>(null)
+  useEffect(() => {
+    activeOwner.current = watching && actionable && client ? { client, worktreeId, agent } : null
+    return () => {
+      activeOwner.current = null
+    }
+  }, [watching, actionable, client, worktreeId, agent])
+  const isCurrentOwner = (
+    expectedClient: RpcClient,
+    expectedWorktreeId: string,
+    expectedAgent: string
+  ): boolean => {
+    const owner = activeOwner.current
+    return (
+      owner !== null &&
+      owner.client === expectedClient &&
+      owner.worktreeId === expectedWorktreeId &&
+      owner.agent === expectedAgent
+    )
+  }
   const agentSoughtAt = useRef(0)
   const lookNow = async (): Promise<void> => {
-    if (!client || !actionable) {
+    if (!client || !actionable || !isCurrentOwner(client, worktreeId, agent)) {
       return
     }
     if (install?.phase !== 'running') {
@@ -172,6 +238,9 @@ export function useMobileAgentInstall(
       return
     }
     const progress = await installerProgress(install.tabId)
+    if (!isCurrentOwner(client, worktreeId, agent)) {
+      return
+    }
     if (progress === 'agentInFront') {
       // Found, its frame ends the install; not found says nothing yet, so the install goes on.
       if (Date.now() - agentSoughtAt.current >= AGENT_IN_FRONT_RECHECK_MS) {
@@ -181,6 +250,9 @@ export function useMobileAgentInstall(
       return
     }
     if (progress === 'running' || !(await refreshHostAgents(client, worktreeId))) {
+      return
+    }
+    if (!isCurrentOwner(client, worktreeId, agent)) {
       return
     }
     // The frame that ends the wait clears a found agent; still missing here, the install failed.

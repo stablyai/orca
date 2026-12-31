@@ -24,7 +24,11 @@ const state: {
 const inspectRequest = vi.fn(async () => ({}))
 const refreshRequest = vi.fn(async () => ({}))
 const availabilityListeners = new Set<() => void>()
-let snapshot: { state: 'received'; byAgent: Map<string, { chatProgram: string }> } = {
+let snapshot: {
+  state: 'received'
+  byAgent: Map<string, { chatProgram: string }>
+  revision?: number
+} = {
   state: 'received',
   byAgent: new Map([['gemini', { chatProgram: 'missing' }]])
 }
@@ -267,20 +271,30 @@ it('pauses 3 s inspection polling while the route is covered and rechecks once o
   unmount()
 })
 
-it('correlates an availability frame published before the refresh RPC reply and releases on RPC failure', async () => {
+it('correlates a pre-reply availability frame by revision and releases on RPC failure', async () => {
   vi.useFakeTimers()
-  snapshot = { state: 'received', byAgent: new Map([['gemini', { chatProgram: 'missing' }]]) }
+  let rev = 1
+  snapshot = {
+    state: 'received',
+    byAgent: new Map([['gemini', { chatProgram: 'missing' }]]),
+    revision: rev
+  }
   refreshRequest.mockImplementation(async () => {
-    snapshot = { state: 'received', byAgent: new Map([['gemini', { chatProgram: 'missing' }]]) }
+    rev += 1
+    snapshot = {
+      state: 'received',
+      byAgent: new Map([['gemini', { chatProgram: 'missing' }]]),
+      revision: rev
+    }
     availabilityListeners.forEach((listener) => listener())
-    return {}
+    return { ok: true, result: { agents: [], availabilityRevision: rev } }
   })
   const { latest, unmount } = await mountInstall()
   expect(refreshRequest).toHaveBeenCalledTimes(1)
   expect(availabilityListeners.size).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
 
-  // An ended installer resolves immediately as failed when the host notifies before replying.
+  // An ended installer resolves immediately as failed when the correlated frame arrives before the reply.
   state.installerProgress = 'ended'
   await act(async () => {
     latest.card!.act()
@@ -301,6 +315,129 @@ it('correlates an availability frame published before the refresh RPC reply and 
   expect(availabilityListeners.size).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
   retry.unmount()
+})
+
+it('does not mark an ended install failed from an unrelated pre-reply missing publication', async () => {
+  vi.useFakeTimers()
+  snapshot = {
+    state: 'received',
+    byAgent: new Map([['gemini', { chatProgram: 'missing' }]]),
+    revision: 1
+  }
+  let resolveRefresh: ((value: Record<string, unknown>) => void) | undefined
+  refreshRequest.mockImplementationOnce(async () => ({
+    ok: true,
+    result: { agents: [], availabilityRevision: 1 }
+  }))
+  const { latest, rerender, unmount } = await mountInstall()
+  await publishMissingFrame()
+  expect(refreshRequest).toHaveBeenCalledTimes(1)
+
+  refreshRequest.mockImplementationOnce(
+    () =>
+      new Promise<Record<string, unknown>>((resolve) => {
+        resolveRefresh = resolve
+      })
+  )
+  state.installerProgress = 'ended'
+  await act(async () => {
+    latest.card!.act()
+  })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3_000)
+  })
+  expect(refreshRequest).toHaveBeenCalledTimes(2)
+
+  // An earlier unrelated pass publishes missing before the requested refresh replies with revision 3.
+  snapshot = {
+    state: 'received',
+    byAgent: new Map([['gemini', { chatProgram: 'missing' }]]),
+    revision: 2
+  }
+  await act(async () => {
+    availabilityListeners.forEach((listener) => listener())
+    resolveRefresh?.({ ok: true, result: { agents: [], availabilityRevision: 3 } })
+  })
+  await rerender()
+  expect(latest.card?.card.failed).toBe(false)
+  expect(latest.card?.card.working).toBe(true)
+
+  // The requested derivation's available frame clears the install cleanly.
+  state.program = 'available'
+  snapshot = {
+    state: 'received',
+    byAgent: new Map([['gemini', { chatProgram: 'available' }]]),
+    revision: 3
+  }
+  await act(async () => {
+    availabilityListeners.forEach((listener) => listener())
+  })
+  await rerender()
+  await rerender()
+  expect(latest.card).toBeNull()
+  expect(availabilityListeners.size).toBe(0)
+
+  unmount()
+})
+
+it('skips follow-up refresh RPCs when the route is covered while awaiting inspection and re-enters on return', async () => {
+  vi.useFakeTimers()
+  snapshot = { state: 'received', byAgent: new Map([['gemini', { chatProgram: 'missing' }]]) }
+  const { latest, rerender, unmount } = await mountInstall()
+  await publishMissingFrame()
+  expect(refreshRequest).toHaveBeenCalledTimes(1)
+
+  let resolveInspect: ((value: Record<string, unknown>) => void) | undefined
+  inspectRequest.mockImplementation(
+    () =>
+      new Promise<Record<string, unknown>>((resolve) => {
+        resolveInspect = resolve
+      })
+  )
+  state.installerProgress = 'ended'
+  await act(async () => {
+    latest.card!.act()
+  })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3_000)
+  })
+  expect(inspectRequest).toHaveBeenCalledTimes(1)
+
+  // Covering the route before inspection finishes prevents the hidden follow-up refresh RPC.
+  state.routeShown = false
+  await rerender()
+  await act(async () => {
+    resolveInspect?.({})
+  })
+  expect(refreshRequest).toHaveBeenCalledTimes(1)
+
+  // Returning to the visible route re-enters inspection and runs the refresh while visible.
+  state.routeShown = true
+  await rerender()
+  expect(inspectRequest).toHaveBeenCalledTimes(2)
+  await act(async () => {
+    resolveInspect?.({})
+  })
+  expect(refreshRequest).toHaveBeenCalledTimes(2)
+
+  // Also guard the agentInFront branch if covered while awaiting inspection.
+  await publishMissingFrame()
+  await act(async () => {
+    latest.card!.act()
+  })
+  state.installerProgress = 'agentInFront'
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(15_000)
+  })
+  expect(inspectRequest).toHaveBeenCalledTimes(3)
+  state.routeShown = false
+  await rerender()
+  await act(async () => {
+    resolveInspect?.({})
+  })
+  expect(refreshRequest).toHaveBeenCalledTimes(2)
+
+  unmount()
 })
 
 it('rechecks once when delayed missing discovery flips actionable true without looping on extra frames', async () => {
