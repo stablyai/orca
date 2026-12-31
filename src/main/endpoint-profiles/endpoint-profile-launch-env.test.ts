@@ -39,7 +39,10 @@ import {
   endpointProfileLaunchEnv,
   terminalHoldsProfileClosedToAutomations
 } from './endpoint-profile-launch-env'
-import { resetEndpointProfileSessionBindingsForTests } from './endpoint-profile-session-binding'
+import {
+  recordEndpointProfileTerminalLaunch,
+  resetEndpointProfileSessionBindingsForTests
+} from './endpoint-profile-session-binding'
 import { runUnattendedLaunch } from './unattended-launch-scope'
 import { buildPiRpcLaunch } from '../pi/rpc/launch/rpc-launch'
 import { piEndpointProfileLaunch } from '../pi/rpc/launch/pi-endpoint-profile'
@@ -420,6 +423,7 @@ describe('endpoint profile launch env', () => {
       await selectEndpointProfile({ agent: 'claude', id }, selection)
 
       // Two spawns of one terminal at once: when the first one's save fails, neither gets the key.
+      const other = await addClaude()
       const bindingsFile = join(userData, 'endpoint-profile-session-bindings.json')
       rmSync(bindingsFile)
       mkdirSync(bindingsFile)
@@ -439,6 +443,23 @@ describe('endpoint profile launch env', () => {
       expect((await chatLaunch()).ANTHROPIC_AUTH_TOKEN).toBe(KEY)
       const saved = () => JSON.parse(readFileSync(bindingsFile, 'utf8'))
       expect(saved()['claude-chat-2']).toMatchObject({ profileId: id, keyed: true })
+      // Spawns of one terminal on two profiles whose saves both fail: a retry of the first saves again.
+      rmSync(bindingsFile)
+      mkdirSync(bindingsFile)
+      const failed = await Promise.allSettled([
+        recordEndpointProfileTerminalLaunch('pty-5', id),
+        recordEndpointProfileTerminalLaunch('pty-5', other)
+      ])
+      expect(failed.map((result) => result.status)).toEqual(['rejected', 'rejected'])
+      rmSync(bindingsFile, { recursive: true })
+      const retried: Record<string, string> = {}
+      await applyEndpointProfileEnvironment(retried, {
+        launchAgent: 'claude',
+        settings,
+        ptyId: 'pty-5'
+      })
+      expect(retried.ANTHROPIC_AUTH_TOKEN).toBe(KEY)
+      expect(saved()['terminal:pty-5']).toMatchObject({ profileId: id, keyed: true })
 
       // After a restart an unreadable store is not an empty one: no terminal reads as safe, a new
       // launch gets no key, and nothing writes over the saved bindings.
