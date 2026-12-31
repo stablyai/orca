@@ -5997,8 +5997,8 @@
             "copyTerminalId": "터미널 ID 복사",
             "2cf85a6a55": "창 ID 복사",
             "06c2b0f043": "창 크기 균등화",
-            "98bccf4fa2": "터미널을 아래로 분할",
-            "20e565d865": "터미널 오른쪽 분할",
+            "98bccf4fa2": "창을 아래로 분할",
+            "20e565d865": "창 오른쪽 분할",
             "8a7ddb8b8a": "에이전트 세션 포크…",
             "0a82b0608c": "빠른 명령 추가...",
             "9528a65ef8": "빠른 명령 없음",
@@ -6408,8 +6408,8 @@
             "20baa43c05": "없음",
             "60f958ec75": "탭 고정",
             "417722e9c2": "탭 고정 해제",
-            "splitTerminalRight": "터미널을 오른쪽으로 분할",
-            "splitTerminalDown": "터미널을 아래로 분할"
+            "splitTerminalRight": "창을 오른쪽으로 분할",
+            "splitTerminalDown": "창을 아래로 분할"
           },
           "TabBar": {
             "b1a132357f": "새 탭",
@@ -18473,8 +18473,8 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "생각 중…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "터미널을 아래로 분할",
-            "e370fa8c2b": "터미널을 오른쪽으로 분할",
+            "ca2cfbf188": "창을 아래로 분할",
+            "e370fa8c2b": "창을 오른쪽으로 분할",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "편집",
             "0d93c298a7": "throw src/auth",
@@ -30294,8 +30294,8 @@
       "terminalToggleNativeChat": "채팅 UI와 터미널 간 전환",
       "terminalClosePane": "활성 창 닫기",
       "terminalCopySessionId": "세션 ID 복사",
-      "terminalSplitRight": "터미널 오른쪽으로 분할",
-      "terminalSplitDown": "터미널 아래로 분할",
+      "terminalSplitRight": "창 오른쪽으로 분할",
+      "terminalSplitDown": "창 아래로 분할",
       "terminalSwitchInputSource": "입력 소스/언어 전환(네이티브)",
       "newAgentTab": "새 {{agent}} 탭",
       "tabNewBrowserSplitRight": "오른쪽 분할에 새 브라우저 탭",
