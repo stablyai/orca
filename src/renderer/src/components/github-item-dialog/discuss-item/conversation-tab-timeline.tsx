@@ -137,7 +137,7 @@ function getTimelineActivityTemplate(
   }
 }
 
-function renderTimelineActivityMessage(
+export function renderTimelineActivityMessage(
   activity: GitHubIssueTimelineItem,
   t: Translate = translate
 ): React.ReactNode {

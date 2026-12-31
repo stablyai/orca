@@ -43,7 +43,7 @@ function hasTrailingTypedLine(data: string): boolean {
   return tail.length > 0 && !extractOnlyTerminalQueryReplies(tail)
 }
 
-export type SessionShellReadyBarrierDeps = {
+type SessionShellReadyBarrierDeps = {
   sessionId: string
   subprocess: SubprocessHandle
   responderParser?: HeadlessEmulator['responderParser'] | undefined

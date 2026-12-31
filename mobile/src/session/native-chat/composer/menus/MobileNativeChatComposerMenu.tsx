@@ -1,3 +1,4 @@
+import { glassSurface } from '../../../../components/glass/glass-surface'
 import { MobileNativeChatComposerMenuReservation } from '../field/MobileNativeChatComposerAllocation'
 import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { MobileNativeChatComposerMenuLayer } from './MobileNativeChatComposerMenuLayer'
@@ -288,16 +289,18 @@ function MenuRow({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   card: {
     flexShrink: 1,
     marginHorizontal: 10,
     marginBottom: spacing.sm,
     paddingVertical: 6,
-    borderRadius: radii.floating,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.composerBorder,
-    backgroundColor: colors.chatPanel,
+    borderRadius: radii.menu,
+    ...glassSurface('docked', scheme, {
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.composerBorder,
+      backgroundColor: colors.chatPanel
+    }),
     overflow: 'hidden'
   },
   scroll: {
