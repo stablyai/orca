@@ -9,6 +9,16 @@ const NEAR_PX = 40
 
 type Tap = { control: Element; x: number; y: number; at: number }
 
+let last: (Tap & { until: number; settledAt: number }) | null = null
+
+/** What the last tap set moving comes to rest under the finger in `ms`: a double tap lasts at least until then. */
+export function stretchDoubleTap(ms: number): void {
+  if (last !== null) {
+    last.settledAt = performance.now() + ms
+    last.until = Math.max(last.until, last.settledAt)
+  }
+}
+
 /**
  * The second half of a double tap lands on whatever has just slid, opened or closed under the finger, so a
  * tap this close after the last one, in time and place, is ignored on another control. Not when the last
@@ -16,7 +26,6 @@ type Tap = { control: Element; x: number; y: number; at: number }
  */
 export function startIgnoringRepeatTaps(): void {
   let down: Tap | null = null
-  let last: (Tap & { until: number }) | null = null
   let isRepeat = false
   pressRules.ignoresTouch = () => isRepeat
 
@@ -56,10 +65,14 @@ export function startIgnoringRepeatTaps(): void {
         last.until = Math.max(last.until, down.at + DOUBLE_TAP_MS)
         return
       }
-      const tap = { ...down, until: Infinity }
+      const tap = { ...down, until: Infinity, settledAt: 0 }
       last = tap
       requestAnimationFrame(() => {
-        tap.until = Math.max(tap.at + DOUBLE_TAP_MS, performance.now() + TOO_SOON_TO_ANSWER_MS)
+        tap.until = Math.max(
+          tap.at + DOUBLE_TAP_MS,
+          performance.now() + TOO_SOON_TO_ANSWER_MS,
+          tap.settledAt
+        )
       })
     },
     true

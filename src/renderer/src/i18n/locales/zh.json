@@ -37738,6 +37738,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "要发送，请切换回原电脑上的聊天，或移除对 bot 的提及",
     "searchingFor": "正在搜索“{{query}}”…",
     "chatWith": "与 {{name}} 对话",
     "messageContact": "给 {{name}} 发消息",
