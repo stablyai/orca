@@ -30,9 +30,26 @@ it('keeps nonbreaking spaces in the linked occurrence of a repeated label', () =
       '<input type="checkbox"> <a href="https://example.org/api">API&nbsp;docs</a>'
     )
   ).toBe('☑ [API\u00a0docs](https://example.org/api)')
+  expect(
+    withPastedLinks(
+      '☑ API\u00a0docs',
+      '<input type="checkbox"> <a href="https://example.org/api">API docs</a>'
+    )
+  ).toBe('☑ [API\u00a0docs](https://example.org/api)')
 })
 
-it('keeps every link when many nonbreaking labels are plain-spaced in a long text', () => {
+it('does not skip a link to reach a later label with matching nonbreaking spaces', () => {
+  expect(
+    withPastedLinks(
+      '☑ API docs then guide then API\u00a0docs',
+      '<input type="checkbox"> <a href="https://example.org/api">API&nbsp;docs</a> then <a href="https://example.org/guide">guide</a> then API&nbsp;docs'
+    )
+  ).toBe(
+    '☑ [API docs](https://example.org/api) then [guide](https://example.org/guide) then API\u00a0docs'
+  )
+})
+
+it('keeps every link when many labels differ from a long text in nonbreaking spaces', () => {
   const filler = ' word'.repeat(200)
   const numbers = Array.from({ length: 100 }, (_, i) => i + 100)
   const linkedText = (label: (n: number) => string) =>
@@ -49,6 +66,12 @@ it('keeps every link when many nonbreaking labels are plain-spaced in a long tex
   ).toBe(expected)
   // An unrelated no-break space in the text turns the exact lookup on.
   expect(withPastedLinks(`${linkedText((n) => `API ${n}`)}\u00a0`, html)).toBe(`${expected}\u00a0`)
+  expect(
+    withPastedLinks(
+      linkedText((n) => `API\u00a0${n}`),
+      html.replaceAll('&nbsp;', ' ')
+    )
+  ).toBe(linkedText((n) => `[API\u00a0${n}](https://example.org/${n})`))
 })
 
 it('accounts for list markers and hidden text when locating repeated labels', () => {
