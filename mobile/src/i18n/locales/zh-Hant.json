@@ -3698,7 +3698,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "無法將封存指令碼設為信任。",
       "keptUnconfirmed": "無法透過 Git 確認，因此 Orca 保留了此工作區。",
-      "keptListed": "Git 顯示此路徑仍有簽出目錄，因此 Orca 保留了此工作區。"
+      "keptListed": "Git 顯示此路徑仍有簽出目錄，因此 Orca 保留了此工作區。",
+      "archiveScriptChanged": "封存指令碼未執行：orca.yaml 在你核准後已變更。工作區已保留。再次刪除即可檢閱新指令碼。"
     }
   },
   "navigation": {
@@ -6617,6 +6618,8 @@
       "loadGitLabTasksFailed": "載入 GitLab 任務失敗",
       "loadGitHubTasksFailed": "載入 GitHub 任務失敗",
       "loadLinearContextFailed": "載入 Linear 資訊失敗",
+      "linearCredentialLocked": "無法解密已儲存的 Linear 憑證。請允許存取鑰匙圈，或重新連線 Linear。",
+      "loadLinearIssuesFailed": "無法載入 Linear 議題。請再試一次。",
       "loadMoreGitHubTasksFailed": "載入更多 GitHub 任務失敗",
       "loadTasksFailed": "載入任務失敗",
       "updateIssueSourceFailed": "更新議題來源失敗",
@@ -7073,6 +7076,7 @@
       "earlierRunQueued": "先前的排程執行仍在等待啟動，因此 Orca 略過了這次執行。",
       "mailSenderNotConfirmed": "有新郵件符合此規則，但 Orca 無法根據 Gmail 的檢查結果確認寄件者，因此已略過。",
       "chatMoveInProgress": "此聊天正在移轉中。未傳送訊息。",
+      "gitIndexLocked": "Git 的 index.lock 檔案正在阻擋此工作區，因此 Orca 略過了這次執行。請等待 Git 完成。如果此處沒有正在執行的 Git 指令，請刪除該檔案後再試。若要尋找該檔案，請在此工作區中執行：git rev-parse --git-path index.lock",
       "sessionBusy": "工作階段忙碌中",
       "precheckDidNotExit": "預檢未在 {{seconds}} 秒內結束。",
       "newWorkspaceDidNotStart": "新工作區及其代理程式未在 {{seconds}} 秒內啟動。",
@@ -9260,6 +9264,7 @@
         "slackRefusedReason": "Slack 拒絕設定該應用程式：{{reason}}",
         "unknownBot": "Orca Cloud 尚未識別此 bot。請過一分鐘後重試。",
         "wrongWorkspace": "此 bot 的 Slack 應用程式位於另一個工作區。請先將其從 Slack 中移除。",
+        "workspaceLimit": "此 bot 已在 {{count}} 個 Slack 工作區中，達到上限。請先將其從其中一個工作區移除，然後重試。",
         "notInstalled": "請先將此 bot 新增到 Slack。",
         "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
         "orcaLimit": "Orca 目前無法在此 Slack 工作區加入更多 bot。你仍可只連接這一個。"
