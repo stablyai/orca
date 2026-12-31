@@ -8,6 +8,8 @@ import { startHostBotRefresh } from '../../../bots/core/host-bot-refresh'
 import { readHostMethodReply } from '../../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { SlackMirrorStatus } from '#shared/connectors/connector-slack-mirror-contract'
 import { slackMirrorAvailable } from '#shared/connectors/slack-mirror-state'
+import { setSlackMirrorSwitch } from '#shared/connectors/slack-mirror-switch'
+import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
 import {
   slackMirrorLinksRead,
   slackMirrorPost,
@@ -19,12 +21,17 @@ import {
 export type MobileSlackMirror = {
   botName: string
   link: MobileSlackMirrorLink
-  setOn: (on: boolean) => Promise<void>
+  /** False only when the change surely did not take. */
+  setOn: (on: boolean) => Promise<boolean>
   post: (itemId: string, action: 'retry' | 'dismiss' | 'delete') => Promise<void>
   status: () => Promise<SlackMirrorStatus | null>
   /** Opens the chat's Slack sheet, which the session screen draws. */
   openSheet: () => void
 }
+
+/** Stands in while no chat is connected. */
+const readNoLink = (): Promise<MobileSlackMirrorLink | null> =>
+  Promise.reject(new Error('slack_link_unread'))
 
 export const MobileSlackMirrorContext = createContext<MobileSlackMirror | null>(null)
 
@@ -40,7 +47,7 @@ export function useMobileSlackMirror(
   openSheet: () => void
 ): MobileSlackMirror | null {
   const [link, setLink] = useState<MobileSlackMirrorLink | null>(null)
-  const readRef = useRef<() => void>(() => {})
+  const readRef = useRef(readNoLink)
   const folderId = bot?.folderWorkspaceId ?? null
   const botId = bot?.id ?? null
   useEffect(() => {
@@ -51,41 +58,38 @@ export function useMobileSlackMirror(
     let current = true
     let issued = 0
     let lastApplied = 0
-    const read = (): void => {
+    const read = async (): Promise<MobileSlackMirrorLink | null> => {
       const readId = ++issued
-      void slackMirrorLinksRead
-        .request(client)
-        .then((reply) => {
-          // A multipart folder list can finish after a newer thread update.
-          if (!current || readId < lastApplied) {
-            return
-          }
-          const answer = readHostMethodReply(reply, slackMirrorLinksRead.interpret)
-          if (answer.kind !== 'answered') {
-            return
-          }
-          lastApplied = readId
-          const found = (answer.value[folderId] ?? []).find(
-            (entry) =>
-              entry.sessionId === sessionId &&
-              entry.bot.botId === botId &&
-              slackMirrorAvailable(entry)
-          )
-          setLink(found ?? null)
-        })
-        .catch(() => {})
+      const reply = await slackMirrorLinksRead.request(client)
+      const answer = readHostMethodReply(reply, slackMirrorLinksRead.interpret)
+      if (answer.kind !== 'answered') {
+        return readNoLink()
+      }
+      const found =
+        (answer.value[folderId] ?? []).find(
+          (entry) =>
+            entry.sessionId === sessionId &&
+            entry.bot.botId === botId &&
+            slackMirrorAvailable(entry)
+        ) ?? null
+      // A multipart folder list can finish after a newer thread update.
+      if (current && readId >= lastApplied) {
+        lastApplied = readId
+        setLink(found)
+      }
+      return found
     }
     readRef.current = read
     const stop = startHostBotRefresh({
       client,
       appState: AppState,
-      refresh: read,
+      refresh: () => void read().catch(() => {}),
       listed: () => lastApplied > 0,
       interest: () => ({ kinds: ['threads'] })
     })
     return () => {
       current = false
-      readRef.current = () => {}
+      readRef.current = readNoLink
       stop()
     }
   }, [client, folderId, botId, sessionId, connState])
@@ -101,18 +105,31 @@ export function useMobileSlackMirror(
     ) {
       return null
     }
-    const after = (sent: Promise<unknown>) =>
-      sent.then(
-        () => readRef.current(),
-        () => readRef.current()
-      )
+    const reread = () => void readRef.current().catch(() => {})
     return {
       botName,
       link,
       openSheet,
-      setOn: (on) => after(slackMirrorSet.request(client, { sessionId, on })),
+      setOn: (on) =>
+        setSlackMirrorSwitch({
+          on,
+          send: async () => {
+            const reply = await slackMirrorSet.request(
+              client,
+              { sessionId, on },
+              { failWhenDisconnected: true }
+            )
+            const { ok } = slackMirrorSet.interpret(reply)
+            if (ok) {
+              reread()
+            }
+            return ok
+          },
+          readBack: readRef.current,
+          mayHaveRun: isRpcDeliveryUnknown
+        }),
       post: (itemId, action) =>
-        after(slackMirrorPost.request(client, { sessionId, itemId, action })),
+        slackMirrorPost.request(client, { sessionId, itemId, action }).then(reread, reread),
       status: async () => {
         try {
           const reply = await slackMirrorStatusRead.request(client, { sessionId })

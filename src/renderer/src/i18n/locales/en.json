@@ -25721,7 +25721,8 @@
         "rewindStays": "Messages already in Slack stay there.",
         "switch": "Post this chat to Slack",
         "tooltipOff": "Your messages stay in Orca",
-        "tooltipOn": "Your messages and {{bot}}'s replies also post to this Slack thread"
+        "tooltipOn": "Your messages and {{bot}}'s replies also post to this Slack thread",
+        "changeFailed": "Couldn't change Slack posting. Try again."
       },
       "typedBy": {
         "anotherComputer": "another computer",

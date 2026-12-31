@@ -2185,7 +2185,8 @@
         "copyText": "Copy text",
         "reasonEmpty": "There was nothing to post.",
         "reasonTooLong": "The message is too long for Slack.",
-        "reasonFile": "A file is too large for Slack."
+        "reasonFile": "A file is too large for Slack.",
+        "changeFailed": "Couldn't change Slack posting. Try again."
       },
       "dismissDeliveryNotice": "Dismiss",
       "typedBy": {
