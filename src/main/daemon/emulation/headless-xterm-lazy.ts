@@ -5,10 +5,15 @@ import { bindXtermFastPath } from './xterm-fast-path-switch'
 type XtermHeadless = typeof XtermHeadlessModule
 type XtermSerialize = typeof XtermSerializeModule
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 let xtermHeadlessModule: XtermHeadless | null = null
 let xtermSerializeModule: XtermSerialize | null = null
 
 function ensureXtermWindowPolyfill(): void {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    return
+  }
   // ELECTRON_RUN_AS_NODE lacks the window global @xterm/headless's environment check expects.
   if (globalThis.window === undefined) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Node globalThis is an extensible object; assigning the browser window alias is guarded by an undefined check.

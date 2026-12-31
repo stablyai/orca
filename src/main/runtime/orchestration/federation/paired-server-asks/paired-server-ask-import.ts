@@ -78,7 +78,7 @@ function declineBody(machine: string, to: string, reason: PairedServerDeclineRea
 
 /** Its asker hears it was declined or unpaired by the reply route, so a question settles by its id.
  *  The notice's id follows the ask's, so a replayed import queues no second one. */
-export function declinePairedServerAsk(
+function declinePairedServerAsk(
   runtime: { parts: { host: Pick<RuntimeHostPart, 'readMachineName'> } },
   db: OrchestrationDb,
   ask: { conversationId: string; messageId: string; to: string; subject: string },
@@ -202,7 +202,7 @@ function decideAsk(
   ask: z.infer<typeof ClientAskPayload>
 ): void {
   const name = parseBotAddress(ask.to)
-  const bot = name ? botOfAddress(runtime.bots.list(), name) : null
+  const bot = name ? botOfAddress(runtime.parts.bots.records.list(), name) : null
   const row = {
     message_id: item.messageId,
     conversation_id: item.conversationId,
@@ -224,7 +224,7 @@ function decideAsk(
       reason
     )
   const access = getPairedServerAccess(db, asks.serverKey)?.state
-  if (!bot || bot.paused || !runtime.bots.enabled()) {
+  if (!bot || bot.paused || !runtime.parts.bots.records.enabled()) {
     decline({ kind: 'no_active_bot' })
   } else if (access === 'allowed') {
     holdPairedServerAsk(db, { ...row, bot_id: bot.id, state: 'admit' })
@@ -236,7 +236,7 @@ function decideAsk(
     if (listPairedServerAsks(db, { state: 'card', serverKey: asks.serverKey }).length === 1) {
       notifyPairedServerCardsChanged(runtime, [bot.id])
     } else {
-      runtime.notifyBotsChanged({ kinds: ['chats'] })
+      runtime.parts.bots.notifyBotsChanged({ kinds: ['chats'] })
     }
   }
 }

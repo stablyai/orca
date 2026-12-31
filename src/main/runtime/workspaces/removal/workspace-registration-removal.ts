@@ -71,6 +71,7 @@ export async function removeOrphanOrFolderWorktree({
   repo,
   force = false,
   allowUnverifiedPtyStop = false,
+  keepCompanionChanges,
   archive,
   beforeCallerStop
 }: {
@@ -83,6 +84,7 @@ export async function removeOrphanOrFolderWorktree({
   repo?: Repo
   force?: boolean
   allowUnverifiedPtyStop?: boolean
+  keepCompanionChanges?: boolean
   /** Same opt-in as worktree removal: archive runs only when the caller asked for hooks. */
   archive: { runHooks: boolean; allowFailedArchiveHook: boolean }
   /** Replies to a caller inside the target after every refusal, just before the PTY teardown. */
@@ -166,14 +168,20 @@ export async function removeOrphanOrFolderWorktree({
     // A Task Folder rooted in an offline distro is read below even when forced.
     assertWslBridgePathOnline(existingMeta.taskFolderRoot)
   }
-  if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
-    await assertCompanionMembersCleanForRemoval({
-      members: existingMeta.taskFolderMembers,
-      anchorCheckoutPath: '',
-      discardSubmoduleWork: allowUnverifiedPtyStop,
-      force
-    })
+  const assertCompanionsClean = async (): Promise<void> => {
+    if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
+      await assertCompanionMembersCleanForRemoval({
+        taskFolderRoot: existingMeta.taskFolderRoot,
+        members: existingMeta.taskFolderMembers,
+        anchorCheckoutPath: '',
+        worktreeId: removalTarget.id,
+        discardSubmoduleWork: allowUnverifiedPtyStop,
+        force,
+        checkForcedChanges: keepCompanionChanges
+      })
+    }
   }
+  await assertCompanionsClean()
   // Archive failure must refuse before watcher, PTY or metadata teardown (#19334).
   const archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
     store,
@@ -183,6 +191,8 @@ export async function removeOrphanOrFolderWorktree({
     ...(existingMeta?.taskFolderRoot ? { workspacePath: existingMeta.taskFolderRoot } : {}),
     runArchive: archive.runHooks,
     allowFailure: archive.allowFailedArchiveHook,
+    // The archive script could have written since the check above; nothing is stopped yet.
+    ...(keepCompanionChanges ? { afterArchive: assertCompanionsClean } : {}),
     runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo)
   })
   // Without --run-hooks, look at the folder only to warn, and never start its stopped WSL distro for that.
@@ -226,7 +236,9 @@ export async function removeOrphanOrFolderWorktree({
         taskFolderRoot: existingMeta.taskFolderRoot,
         members: existingMeta.taskFolderMembers,
         anchorCheckoutPath: '',
+        worktreeId: removalTarget.id,
         discardSubmoduleWork: allowUnverifiedPtyStop,
+        keepCompanionChanges,
         force,
         deleteBranch: existingMeta.preserveBranchOnDelete !== true,
         onRemainingMembers: (taskFolderMembers) => {

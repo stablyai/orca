@@ -296,7 +296,7 @@ export function ensureProcessRuntimeNotifier(
     }
   })
 
-  state.detachClientEvents = runtime.onClientEvent(
+  state.detachClientEvents = runtime.parts.events.clientEvents.on(
     (event) => {
       if (event.type === 'linearLinkedIssueUpdated') {
         targets.sendToAllFull('linear:linkedIssueUpdated', event)

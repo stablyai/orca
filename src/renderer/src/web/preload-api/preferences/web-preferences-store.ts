@@ -1,14 +1,15 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import * as chatSettings from './web-native-chat-settings'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import { normalizeWorktreeVisibilityDefaults } from '../../../../../shared/worktree/visibility/external-worktree-visibility'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
-import { osc52ClipboardDefaultOnOverridesPersistedOff } from '../../../../../shared/terminal/clipboard/osc52-clipboard-settings'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { normalizeWorktreeVisibilityDefaults } from '#shared/worktree/visibility/external-worktree-visibility'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import { osc52ClipboardDefaultOnOverridesPersistedOff } from '#shared/terminal/clipboard/osc52-clipboard-settings'
 import {
   applyPRBotAuthorOverride,
   normalizePRBotAuthorOverrides
-} from '../../../../../shared/source-control/review-comments/pr-bot-author-overrides'
+} from '#shared/source-control/review-comments/pr-bot-author-overrides'
 import { readStoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
 import * as prefNorm from './web-preference-normalization'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
@@ -121,6 +122,33 @@ function settleRuntimeSettings(patch: Partial<GlobalSettings>): GlobalSettings {
   return next
 }
 
+/** The only host settings a browser copies from settings.get and settings.update; it keeps its own for the rest. */
+function hostSettingsKeptByBrowser(
+  host: HostSettingsReply,
+  environmentId: string,
+  environmentStillActive: boolean,
+  pairingStillActive: boolean
+): Partial<GlobalSettings> {
+  return {
+    ...cardPreferences.read(host, environmentId, environmentStillActive),
+    ...(typeof host.minimaxGroupId === 'string' ? { minimaxGroupId: host.minimaxGroupId } : {}),
+    ...(typeof host.minimaxUsageModels === 'string'
+      ? { minimaxUsageModels: host.minimaxUsageModels }
+      : {}),
+    ...(host.minimaxEndpoint === 'overseas' || host.minimaxEndpoint === 'cn'
+      ? { minimaxEndpoint: host.minimaxEndpoint }
+      : {}),
+    ...(Array.isArray(host.prBotAuthorOverrides)
+      ? { prBotAuthorOverrides: normalizePRBotAuthorOverrides(host.prBotAuthorOverrides) }
+      : {}),
+    ...prefNorm.runtimeChatPermissionSetting(host),
+    ...(pairingStillActive ? prefNorm.runtimeWorkspaceDirectorySettings(host) : {}),
+    // Read-only host capability; a host without a sharing service omits it, which must not keep a stale local grant.
+    artifactSharingEnabled: host.artifactSharingEnabled === true,
+    agentSkillSharingEnabled: host.agentSkillSharingEnabled === true
+  }
+}
+
 export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> {
   const local = getStoredSettings()
   const requestedEnvironment = requireActiveEnvironmentOrNull()
@@ -142,20 +170,6 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
         : null
       webRuntimeState.worktreeVisibilityDefaultsRuntimeValue = visibilityDefaults ?? null
     }
-    Object.assign(
-      runtimeSettings,
-      cardPreferences.read(
-        result.settings,
-        requestedEnvironment.id,
-        currentEnvironment?.id === requestedEnvironment.id
-      )
-    )
-    if (typeof result.settings.minimaxGroupId === 'string') {
-      runtimeSettings.minimaxGroupId = result.settings.minimaxGroupId
-    }
-    if (typeof result.settings.minimaxUsageModels === 'string') {
-      runtimeSettings.minimaxUsageModels = result.settings.minimaxUsageModels
-    }
     if (zcodePlanSiteOwner(currentEnvironment) === requestedSiteOwner) {
       // Older hosts predate the rollout and retain access.
       skillsPageOwner = result.settings.skillsPageAvailable !== false ? requestedSiteOwner : null
@@ -164,28 +178,16 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
       webRuntimeState.zcodePlanSiteRuntimeValue =
         site === 'zai' || site === 'bigmodel' ? site : null
     }
-    if (
-      result.settings.minimaxEndpoint === 'overseas' ||
-      result.settings.minimaxEndpoint === 'cn'
-    ) {
-      runtimeSettings.minimaxEndpoint = result.settings.minimaxEndpoint
-    }
-    if (Array.isArray(result.settings.prBotAuthorOverrides)) {
-      runtimeSettings.prBotAuthorOverrides = normalizePRBotAuthorOverrides(
-        result.settings.prBotAuthorOverrides
-      )
-    }
     Object.assign(
       runtimeSettings,
-      prefNorm.runtimeChatPermissionSetting(result.settings),
-      prefNorm.isSameRuntimeEnvironment(currentEnvironment, requestedEnvironment)
-        ? prefNorm.runtimeWorkspaceDirectorySettings(result.settings)
-        : {}
+      hostSettingsKeptByBrowser(
+        result.settings,
+        requestedEnvironment.id,
+        currentEnvironment?.id === requestedEnvironment.id,
+        prefNorm.isSameRuntimeEnvironment(currentEnvironment, requestedEnvironment)
+      )
     )
     chatSettings.publish(requestedEnvironment, result.settings)
-    // Read-only host capability; a host without a sharing service omits it, which must not keep a stale local grant.
-    runtimeSettings.artifactSharingEnabled = result.settings.artifactSharingEnabled === true
-    runtimeSettings.agentSkillSharingEnabled = result.settings.agentSkillSharingEnabled === true
     return settingsForActiveVisibilityOwner(settleRuntimeSettings(runtimeSettings))
   } catch {
     // Why: unpaired/offline web clients keep a local settings fallback.
@@ -259,24 +261,29 @@ export async function syncRuntimeBackedSettings(
             ? await chatSettings.call(requestedEnvironment, 'settings.update', runtimeUpdates)
             : await callRuntimeResult('settings.update', runtimeUpdates, 15_000)
         chatSettings.publish(requestedEnvironment, result.settings)
-        const runtimeSettings = prefNorm.stripBrowserLocalRuntimeSettings(result.settings)
-        delete runtimeSettings.activeRuntimeEnvironmentId
         const sameEnvironment = prefNorm.isSameRuntimeEnvironment(
           requireActiveEnvironmentOrNull(),
           requestedEnvironment
         )
         const updatedVisibilityDefaults = normalizeWorktreeVisibilityDefaults(
-          runtimeSettings.worktreeVisibilityDefaults
+          result.settings.worktreeVisibilityDefaults
         )
         if (sameEnvironment && updatedVisibilityDefaults) {
           webRuntimeState.worktreeVisibilityDefaultsRuntimeEnvironmentId = requestedEnvironment.id
           webRuntimeState.worktreeVisibilityDefaultsRuntimeValue = updatedVisibilityDefaults
         }
-        delete runtimeSettings.worktreeVisibilityDefaults
-        if (!sameEnvironment) {
-          prefNorm.stripStaleEnvironmentRuntimeSettings(runtimeSettings)
-        }
-        return settleRuntimeSettings(runtimeSettings)
+        const kept = hostSettingsKeptByBrowser(
+          result.settings,
+          requestedEnvironment.id,
+          sameEnvironment,
+          sameEnvironment
+        )
+        // Fallbacks for keys an older host omits belong to settings.get; tabs on other hosts share this record.
+        return settleRuntimeSettings(
+          Object.fromEntries(
+            Object.entries(kept).filter(([key]) => Object.hasOwn(result.settings, key))
+          )
+        )
       } catch (error) {
         if (
           visibilityDefaults ||

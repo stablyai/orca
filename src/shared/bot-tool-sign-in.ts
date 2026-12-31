@@ -2,6 +2,7 @@
 import { z } from 'zod'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
+import { pastedReturnAddress } from './pasted-return-address'
 
 /** A tool row's sign-in. Present only on tools Orca signs in to; any other tool has none. */
 export type BotToolSignInStatus =
@@ -165,7 +166,7 @@ export function botToolSignInPastedQuery(
   let expected: URL
   let state: string | null
   try {
-    address = new URL(pasted.trim())
+    address = new URL(pastedReturnAddress(pasted, attempt.redirectUri))
     expected = new URL(attempt.redirectUri)
     state = new URL(attempt.authorizationUrl).searchParams.get('state')
   } catch {

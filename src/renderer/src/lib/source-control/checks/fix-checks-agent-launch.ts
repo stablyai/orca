@@ -3,7 +3,7 @@ import { fixChecksAgentPlacement, isActiveWorkspaceCopy } from './fix-checks-age
 import { startAgentLaunchInBackground } from '@/lib/agent-session/launch/new-tab/background-agent-launch'
 import { agentActionSender } from '@/lib/workspace/ownership/owner-agent-action'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { AgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 import {
@@ -28,22 +28,22 @@ import { findGithubPrWorkspaceAttachment } from '@/lib/work-items/github/github-
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { agentTabLaunchStore } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { launchWorkItemDirect } from '@/lib/workspace/creation/work-item/launch-work-item-direct'
-import { readSourceControlLaunchRecipeAgentId } from '../../../../../shared/source-control/ai/source-control-launch-agent-selection'
+import { readSourceControlLaunchRecipeAgentId } from '#shared/source-control/ai/source-control-launch-agent-selection'
 import { resolveRepoWorktreeLaunchPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { resolveSourceControlActionRecipe } from '../../../../../shared/source-control/ai/source-control-ai-operation-policy'
+import { resolveSourceControlActionRecipe } from '#shared/source-control/ai/source-control-ai-operation-policy'
 import {
   type SourceControlActionRecipe,
   DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES,
   renderSourceControlActionCommandTemplate
-} from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { translate } from '@/i18n/i18n'
-import { projectSourceControlActionLaunch } from '../../../../../shared/source-control/ai/recipes/source-control-action-launch-preferences'
+import { projectSourceControlActionLaunch } from '#shared/source-control/ai/recipes/source-control-action-launch-preferences'
 
 type SavedAgentOverrideResult =
   | { kind: 'agent'; agent: TuiAgent }
@@ -240,8 +240,9 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
       agent,
       { renderedPrompt: prompt, settings: store.settings }
     )
-    const inBackground =
-      args.keepsViewIfLeft === true && !isActiveWorkspaceCopy(targetWorktreeId, hostId)
+    const inBackground = args.isStillOnPage
+      ? !args.isStillOnPage()
+      : args.keepsViewIfLeft === true && !isActiveWorkspaceCopy(targetWorktreeId, hostId)
     const result = launchAgentInNewTabWithOutcome({
       requestId: args.requestId ?? createNonSecureContextUuid(),
       workspaceExecutionHostId: hostId,

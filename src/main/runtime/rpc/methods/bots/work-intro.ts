@@ -62,11 +62,13 @@ async function usedBefore(runtime: OrcaRuntimeService, bots: readonly Bot[]) {
   if (bots.length === 0) {
     return false
   }
-  const hasItem = await runtime.botItems.numbers.known()
+  const hasItem = await runtime.parts.bots.botItems.numbers.known()
   return (
     hasItem &&
     (hasItem(1) ||
-      (await Promise.all(bots.map(({ id }) => runtime.botWork.hasStarted(id)))).includes(true))
+      (await Promise.all(bots.map(({ id }) => runtime.parts.bots.botWork.hasStarted(id)))).includes(
+        true
+      ))
   )
 }
 
@@ -88,11 +90,13 @@ async function prepareTip(
   const owed = (state: BotWorkIntro | undefined): state is BotWorkTopic[] =>
     Array.isArray(state) && !state.includes(topic)
   // Finding the writer reads the database, so not once the owner was told.
-  const writer = owed(await decideBotWorkIntro(runtime, runtime.bots.list())) ? findWriter() : null
+  const writer = owed(await decideBotWorkIntro(runtime, runtime.parts.bots.records.list()))
+    ? findWriter()
+    : null
   if (!writer) {
     return null
   }
-  const tip = botWorkChoiceTexts(runtime.bots.workChoices(writer.bot))[topic].introTip
+  const tip = botWorkChoiceTexts(runtime.parts.bots.records.workChoices(writer.bot))[topic].introTip
   if (tip === null) {
     return null
   }
@@ -138,7 +142,7 @@ async function ownersTurnInOrca(
   if (turn.typedByAnother || turn.sentByAgentCli) {
     return null
   }
-  const link = runtime.getExternalConversationSeam()?.linkForSession(sessionId)
+  const link = runtime.parts.bots.getExternalConversationSeam()?.linkForSession(sessionId)
   const own =
     turn.askers.length > 0 &&
     turn.askers.every((asker) => asker.kind === 'owner') &&

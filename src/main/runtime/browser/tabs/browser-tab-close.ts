@@ -61,15 +61,14 @@ export class RuntimeBrowserTabClose {
     const bridge = this.host.getAgentBrowserBridge()
     if (!bridge) {
       // Even without a live browser session, a retained row may still need retirement.
-      if (
-        pageParam &&
-        params.worktree &&
-        this.targets.retireGhostBrowserSessionRow(
+      if (pageParam && params.worktree) {
+        const retired = this.targets.retireGhostBrowserSessionRow(
           (await this.host.resolveWorkspaceSelector(params.worktree)).id,
           pageParam
         )
-      ) {
-        return { closed: true }
+        if (retired instanceof Promise ? await retired : retired) {
+          return { closed: true }
+        }
       }
       throw new BrowserError('browser_no_tab', 'No browser session is active')
     }
@@ -133,7 +132,8 @@ export class RuntimeBrowserTabClose {
         return { closed: false }
       }
       if (explicitPage && !bridge.getRegisteredTabs(worktreeId).has(resolvedTabId)) {
-        if (this.targets.retireGhostBrowserSessionRow(worktreeId, resolvedTabId)) {
+        const retired = this.targets.retireGhostBrowserSessionRow(worktreeId, resolvedTabId)
+        if (retired instanceof Promise ? await retired : retired) {
           // A freed page keeps its history and downloads in the backend until closed there too.
           await offscreen.closeTab(resolvedTabId)
           return { closed: true }
@@ -161,7 +161,8 @@ export class RuntimeBrowserTabClose {
       tabId &&
       !bridge.getRegisteredTabs(worktreeId).has(tabId)
     ) {
-      if (this.targets.retireGhostBrowserSessionRow(worktreeId, tabId)) {
+      const retired = this.targets.retireGhostBrowserSessionRow(worktreeId, tabId)
+      if (retired instanceof Promise ? await retired : retired) {
         return { closed: true }
       }
       const scope = worktreeId ? ' in this worktree' : ''

@@ -5,18 +5,18 @@ import {
   ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_TYPES_RUNTIME_CAPABILITY,
   ORCHESTRATION_TEAMMATE_PEER_MAIL_RUNTIME_CAPABILITY
-} from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+} from '#shared/orchestration/orchestration-runtime-capabilities'
 import type {
   PeerMailMessageType,
   PeerMailRelayPayload,
   PeerMailSender
-} from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
-import type { BotRequestAsker } from '../../../../../shared/bots/access/bot-acts-for'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { RuntimeBotsPart } from '../../../agent-session/runtime-bots-part'
 import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
 import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
@@ -28,8 +28,9 @@ import { generateId } from '../../db/generated-id'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 
-export type PeerMailRuntime = Pick<OrcaRuntimeService, 'bots'> & {
+type PeerMailRuntime = {
   parts: {
+    bots: Pick<RuntimeBotsPart, 'records'>
     records: Pick<TerminalRecordsPart, 'getTerminalHandleForPaneKey'>
     host: Pick<RuntimeHostPart, 'getRuntimeId' | 'readMachineName'>
     orchestration: Pick<
@@ -66,7 +67,7 @@ export function peerMailSenderLabel(runtime: PeerMailRuntime, sender: string): s
 export function peerMailSender(runtime: PeerMailRuntime, address: string): PeerMailSender {
   const named = runtime.parts.mail.orchestrationSenderNames.sender(address)
   const sessionId = named.party.orcaSessionId ?? parseOrcaSessionAddress(address)
-  const bot = sessionId ? botOfSession(runtime.bots, sessionId) : null
+  const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
   const hostId = getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())?.installationId
   return {
     name: named.name,
@@ -195,6 +196,7 @@ export async function deliverPeerMail(
     attachments?: readonly string[]
     sender: PeerMailSender
     askers?: readonly BotRequestAsker[]
+    isFor?: readonly BotRequestAsker[]
   }
 ): Promise<z.infer<typeof PeerMailDeliveryHeld>[]> {
   const result = await runtime.parts.orchestration.callOrchestrationWorkerServer(
@@ -216,7 +218,8 @@ export async function deliverPeerMail(
       ...(message.item ? { item: message.item } : {}),
       ...(message.attachments?.length ? { attachments: message.attachments } : {}),
       sender: message.sender,
-      ...(message.askers ? { askers: message.askers } : {})
+      ...(message.askers ? { askers: message.askers } : {}),
+      ...(message.isFor ? { isFor: message.isFor } : {})
     },
     DELIVER_TIMEOUT_MS,
     undefined,

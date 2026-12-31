@@ -5,7 +5,7 @@ import { Loader2 } from 'lucide-react'
 import type {
   DocPreviewFileFailure,
   DocPreviewFileFailureReason
-} from '../../../../../shared/document-preview/doc-preview-scheme'
+} from '#shared/document-preview/doc-preview-scheme'
 import type { HtmlDocPreviewProps } from './html-doc-preview-props'
 import { BrowserGuestAnnotateOverlays } from '@/components/browser-pane/annotate/browser-guest-annotate-overlays'
 import { attachDocPreviewWebview } from './doc-preview-webview-attach'
@@ -292,6 +292,7 @@ export function HtmlDocPreview({
           onRenderProcessGone,
           onNavigated: syncHistory,
           onDocumentCommitted: (event) => {
+            appStoreActions.invalidateBrowserPageAnnotationGeometry(previewId)
             setBlockedRequests(null)
             setCommittedUrl(event.url)
             locationRestore.onDocumentCommitted(event.url)

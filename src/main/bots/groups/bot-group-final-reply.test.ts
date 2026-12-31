@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { GroupJournal } from '#shared/bots/groups/bot-group-turn-takeovers'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -48,17 +48,19 @@ function room() {
     rmSync(directory, { recursive: true, force: true })
   })
   const runtime = {
-    bots: {
-      assertEnabled: () => {},
-      enabled: () => true,
-      list: () => [
-        { id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' },
-        { id: 'bot-1', name: 'Bob', avatar: null, agent: 'claude' },
-        { id: 'bot-2', name: 'Eve', avatar: null, agent: 'claude' }
-      ]
-    },
-    notifyBotGroupsChanged: () => {},
     parts: {
+      bots: {
+        notifyBotGroupsChanged: () => {},
+        records: {
+          assertEnabled: () => {},
+          enabled: () => true,
+          list: () => [
+            { id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' },
+            { id: 'bot-1', name: 'Bob', avatar: null, agent: 'claude' },
+            { id: 'bot-2', name: 'Eve', avatar: null, agent: 'claude' }
+          ]
+        }
+      },
       orchestration: {
         getOrchestrationDb: () => db,
         getExistingOrchestrationDbForReceipts: () => db
@@ -128,6 +130,20 @@ it('replays an ordinary reply below what came since and hands it off once on vet
   })
   expect(store.messages(groupId).filter((line) => line.mentioned)).toHaveLength(1)
   expect(store.listing()[0].latest?.text).toBe('@Bob finish')
+})
+
+it('hands off to a name in the link text but not to names in link targets', async () => {
+  const { groups, store, groupId, append } = room()
+  await resumeBotGroupReplies(groups, () => true)
+  append('original')
+  const reply = '[@Eve][@Bob] check [this build](@Bob).\n\n[@Bob]: https://example.org/release'
+  journal.mockResolvedValueOnce({ snapshot: snapshot('original', 'success', say(reply)) })
+  await noteBotGroupMemberReply(groups.runtime, SESSION, 'original')
+  await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
+  expect(store.messages(groupId).map((line) => line.id)).toEqual([
+    'original',
+    'handoff:original:bot-2'
+  ])
 })
 
 it('recovers a completed owner turn and both peer handoffs once after restart', async () => {

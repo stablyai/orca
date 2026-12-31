@@ -1,5 +1,6 @@
 import type { editor as monacoEditor } from 'monaco-editor'
 import { createRoot, type Root } from 'react-dom/client'
+import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { COMBINED_DIFF_VIEWPORT_SELECTOR } from '../editor/combined-diff/scroll-viewport/combined-diff-viewport'
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
 import { wasNoteBoxLeftInUse } from './note-edit-focus'
@@ -46,7 +47,7 @@ const DRAFT_ZONE_DEFAULT_HEIGHT = 152
 /** Below Monaco's default of 10000, so notes sit right under their line, above removed code. */
 export const NOTE_ZONE_ORDINAL = 0
 
-export type ResizableZoneEntry = {
+type ResizableZoneEntry = {
   zoneId: string
   domNode: HTMLElement
   delegate: monacoEditor.IViewZone
@@ -77,12 +78,12 @@ export function resizeDiffCommentZone(
   })
 }
 
-export type DraftZoneDelegate = monacoEditor.IViewZone & {
+type DraftZoneDelegate = monacoEditor.IViewZone & {
   readonly focused: boolean
   focusDraft: () => void
 }
 
-export function createDraftZoneDelegate(
+function createDraftZoneDelegate(
   dom: HTMLElement,
   marginDom: HTMLElement,
   lineNumber: number,
@@ -151,6 +152,8 @@ export function createDraftZoneDelegate(
 export function revealFocusedDiffCommentDraft({ delegate, domNode }: DraftZoneEntry): void {
   if (delegate.focused) {
     domNode.firstElementChild?.scrollIntoView({ block: 'nearest' })
+    // A combined diff that is still restoring its old place would scroll back.
+    requestVirtualizedScrollAnchorRecord(domNode.closest(COMBINED_DIFF_VIEWPORT_SELECTOR))
   }
 }
 

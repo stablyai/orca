@@ -1,4 +1,4 @@
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../agent-session/runtime-bots-part'
 import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
 import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { AgentMailPart } from '../../mailbox/agent-mail-part'
@@ -49,9 +49,9 @@ export type BoundTerminalCloseRuntime = {
 /** Archives a worker's output, then closes its terminal or chat and what is bound to it. */
 export type WorkerTerminalReleaseRuntime = WorkerObservationRuntime &
   BoundTerminalCloseRuntime &
-  StructuredSessionSurfaceRuntime &
-  Pick<OrcaRuntimeService, 'bots'> & {
+  StructuredSessionSurfaceRuntime & {
     parts: {
+      bots: Pick<RuntimeBotsPart, 'records'>
       orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>
       mail: Pick<AgentMailPart, 'forgetStructuredSessionMail' | 'notifyMessageArrived'>
       workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession' | 'isWorkerAgentInTurn'>

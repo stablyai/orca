@@ -4,6 +4,7 @@ import type { DesktopPairingNotification } from '../../../../shared/remote-runti
 import {
   ORCAD_IDLE_STOP_CLOSE_CODE,
   ORCAD_IDLE_STOP_CLOSE_REASON,
+  ORCAD_IDLE_STOP_TERMINALS_ENDED_REASON,
   ORCAD_STOPPING_CLOSE_CODE,
   ORCAD_STOPPING_CLOSE_REASON
 } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
@@ -47,7 +48,7 @@ export class OrcaRuntimeRpcServer implements BotShareDevices {
   constructor(options: OrcaRuntimeRpcServerOptions) {
     const { runtime, userDataPath } = options
     this.parts = createRuntimeRpcParts(options)
-    runtime.configureNotificationDismissalStore(userDataPath)
+    runtime.parts.events.mobileNotifications.configureDismissalStore(userDataPath)
     runtime.parts.host.setHasPairedRemoteClients(this.parts.identity.hasPairedRemoteClients)
     // Its share device store owns teammates' devices; the share list and connector reach them here.
     runtime.parts.host.botShareDevices = this
@@ -77,12 +78,16 @@ export class OrcaRuntimeRpcServer implements BotShareDevices {
     }
   }
 
-  /** Refuses every later message undispatched; 4410 promises nothing unanswered ran, else 1012. */
-  fenceForIdleStop(): void {
+  /** Refuses every later message undispatched; 4410 promises nothing unanswered ran, else 1012.
+   *  Only the reason tells that no terminal is left: older desktops redial after a 1012. */
+  fenceForIdleStop(terminalsGone: boolean): void {
     const clean = this.parts.admission.fenceForIdleStop()
+    const idleReason = terminalsGone
+      ? ORCAD_IDLE_STOP_TERMINALS_ENDED_REASON
+      : ORCAD_IDLE_STOP_CLOSE_REASON
     this.parts.sockets.current?.closeAllConnections(
       clean ? ORCAD_IDLE_STOP_CLOSE_CODE : ORCAD_STOPPING_CLOSE_CODE,
-      clean ? ORCAD_IDLE_STOP_CLOSE_REASON : ORCAD_STOPPING_CLOSE_REASON
+      clean ? idleReason : ORCAD_STOPPING_CLOSE_REASON
     )
   }
 

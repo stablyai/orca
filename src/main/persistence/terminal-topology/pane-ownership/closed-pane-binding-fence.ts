@@ -13,7 +13,7 @@ import { diffStringSets } from '#shared/workspace-layout/layout-cache-oracle-dif
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from '../../../runtime/terminal/surface/layout-cache-oracle-gate'
+} from '../layout-cache-oracle-gate'
 
 // Five minutes covers credential/connect/relay waits; unique pane IDs make longer fences harmless apart from memory.
 export const CLOSED_PANE_BINDING_FENCE_MS = 5 * 60_000

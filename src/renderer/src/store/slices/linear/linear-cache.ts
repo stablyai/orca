@@ -131,9 +131,11 @@ export function getSelectedWorkspaceId(
 export function linearSearchCacheKey(
   workspaceId: LinearWorkspaceSelection | null | undefined,
   query: string,
-  limit: number
+  limit: number,
+  teamIds?: readonly string[]
 ): string {
-  return `${workspaceId ?? 'default'}::search::${query}::${limit}`
+  const key = `${workspaceId ?? 'default'}::search::${query}::${limit}`
+  return teamIds ? `${key}::${teamIds.join()}` : key
 }
 
 export function linearListCacheKey(

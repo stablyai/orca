@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { CURSOR_SESSION_OPTION_CATALOG } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-gemini-cursor'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import { CURSOR_LAUNCH_SPEC } from '../../cursor/cursor-acp-launch-spec'
 import { structuredAgentSessionCurrentOptions } from '../../native-chat/agent-session-wire/options/structured-agent-session-current-options'
@@ -195,6 +196,18 @@ async function readCursorRestingOptions(
     { records: null }
   )
 }
+
+it('restores the Cursor CLI prefix for saved Grok variants without reapplying options', () => {
+  const compose = CURSOR_SESSION_OPTION_CATALOG.composeModelValue
+  const values = { effort: 'low', fastMode: true }
+  expect(compose?.('grok-4.6-high', values)).toBe('cursor-grok-4.6-high')
+  expect(compose?.('grok-4.5-medium-fast', values)).toBe('cursor-grok-4.5-medium-fast')
+  expect(compose?.('grok-4.6-fast', values)).toBe('cursor-grok-4.6-fast')
+  expect(compose?.('cursor-grok-4.6-high', values)).toBe('cursor-grok-4.6-high')
+  expect(compose?.('grok-4.7-high', values)).toBe('grok-4.7-high')
+  expect(compose?.('grok-4.6-foo-high', values)).toBe('grok-4.6-foo-high')
+  expect(compose?.('grok-4.6', {})).toBe('grok-4.6')
+})
 
 it('resolves saved Cursor CLI model ids and effort aliases to the listed chat options at rest', async () => {
   const auto = await readCursorRestingOptions({ model: 'auto' })

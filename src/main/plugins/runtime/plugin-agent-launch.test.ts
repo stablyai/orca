@@ -26,8 +26,8 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
   let approved = true
 
   const runtime = {
-    bots: { list: () => [] },
     parts: {
+      bots: { records: { list: () => [] } },
       host: {
         getRuntimeId: () => 'fixture-runtime',
         requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { codex: true } }) })

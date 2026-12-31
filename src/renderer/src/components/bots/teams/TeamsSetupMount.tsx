@@ -9,7 +9,14 @@ import { teamsSetup } from './teams-setup-request'
 const BotTeamsSetupDialog = lazyWithRetry(() =>
   import('./BotTeamsSetupDialog').then((module) => ({ default: module.BotTeamsSetupDialog }))
 )
+const TeamsUpdateDialog = lazyWithRetry(() =>
+  import('./TeamsUpdateDialog').then((module) => ({ default: module.TeamsUpdateDialog }))
+)
+const TeamsLeftoverDialog = lazyWithRetry(() =>
+  import('./TeamsLeftoverDialog').then((module) => ({ default: module.TeamsLeftoverDialog }))
+)
 
+/** Teams' setup dialogs at the app root. */
 export function TeamsSetupMount(): React.JSX.Element | null {
   const t = useTranslate()
   const request = teamsSetup.useRequest()
@@ -28,12 +35,28 @@ export function TeamsSetupMount(): React.JSX.Element | null {
         />
       }
     >
-      <BotTeamsSetupDialog
-        key={request.key}
-        bot={listed ?? request.bot}
-        companyId={request.companyId}
-        onClose={close}
-      />
+      {request.left ? (
+        <TeamsLeftoverDialog
+          key={request.key}
+          bot={request.bot}
+          {...request.left}
+          onClose={close}
+        />
+      ) : request.update && request.companyId ? (
+        <TeamsUpdateDialog
+          key={request.key}
+          bot={listed ?? request.bot}
+          companyId={request.companyId}
+          onClose={close}
+        />
+      ) : (
+        <BotTeamsSetupDialog
+          key={request.key}
+          bot={listed ?? request.bot}
+          companyId={request.companyId}
+          onClose={close}
+        />
+      )}
     </Suspense>
   )
 }

@@ -32,9 +32,11 @@ import { BotHostSignInButton } from '../hosts/BotHostSignInButton'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { botTeamsErrorMessage, isTeamsHostError, isTeamsRefusalFinal } from './bot-teams-copy'
 import { teamsSetupStep, teamsStateMoves } from './teams-setup-step'
-import { TeamsProblem, TeamsProgressLine } from './TeamsSetupParts'
+import { TeamsCompanyStep } from './TeamsCompanyStep'
+import { TeamsConsentMessage, TeamsProblem, TeamsProgressLine } from './TeamsSetupParts'
 
 const TEAMS = { id: 'teams', Icon: TeamsIcon } as const
+const TRIP = 'teams-setup'
 
 function TeamsHowItLooks({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
@@ -47,17 +49,86 @@ function TeamsHowItLooks({ bot }: { bot: Bot }): React.JSX.Element {
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{bot.name}</p>
           <p className="text-xs text-muted-foreground">
-            {t('bots.teams.prepare.seen', 'This is how people see it in Teams.')}
+            {t('bots.teams.prepare.seen', 'In Teams, people see this name, not this picture.')}
           </p>
         </div>
       </div>
       <p className="text-sm">
         {t(
           'bots.teams.prepare.check',
-          'Check the name and picture first. Changing them later needs your Teams admin again.'
+          'Check the name first. Changing it later needs your Teams admin again.'
         )}
       </p>
     </>
+  )
+}
+
+/** Microsoft never comes back from its own refusal, so what to do then is said while it waits. */
+function TeamsSignInWaiting({
+  name,
+  allowUrl,
+  workAccount,
+  onCancel
+}: {
+  name: string
+  allowUrl: string | undefined
+  workAccount: string
+  onCancel: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const stopped = allowUrl ? (
+    <>
+      <p>
+        {t(
+          'bots.teams.setup.stoppedHelp',
+          'Use your work account. If Microsoft still stops you, send your admin this message.'
+        )}
+      </p>
+      <TeamsConsentMessage name={name} link={allowUrl} />
+    </>
+  ) : (
+    workAccount
+  )
+  return (
+    <ConnectWaiting
+      label={t('bots.teams.setup.waiting', 'Finish signing in to Microsoft in your browser…')}
+      onCancel={onCancel}
+      help={stopped}
+    />
+  )
+}
+
+function TeamsNotTheMaker({
+  name,
+  domain,
+  code
+}: {
+  name: string
+  domain: string | undefined
+  code: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <TeamsProblem
+      headline={
+        domain
+          ? t(
+              'bots.teams.problem.notTheMaker',
+              'Someone else began setting {{name}} up at {{company}}.',
+              { name, company: domain }
+            )
+          : t(
+              'bots.teams.problem.notTheMakerUnnamed',
+              'Someone else at your company began setting {{name}} up.',
+              { name }
+            )
+      }
+      next={t(
+        'bots.teams.problem.notTheMakerNext',
+        'Microsoft lets only that person finish. Ask them, or sign in with the account you began with.'
+      )}
+      code={code}
+    />
   )
 }
 
@@ -76,7 +147,7 @@ function TeamsSetupFlow({
   const { name, hostId, id } = bot
   const hostName = useBotHostLabel(hostId)
   const view = useBotTeams(bot)
-  const signIn = useConnectorConnect(hostId, 'teams')
+  const signIn = useConnectorConnect(hostId, 'teams', TRIP)
   // The company a sign-in here proved: it can be another than the row's.
   const [provedId, setProvedId] = useState<string | null>(null)
   const setup = signIn.status === 'linked' ? signIn.link.teamsSetup : undefined
@@ -92,19 +163,32 @@ function TeamsSetupFlow({
     bot,
     company && teamsStateMoves(company),
     view.status === 'ready'
-      ? `${looks} ${view.companies.map((entry) => `${entry.companyId} ${entry.state}`).join()}`
+      ? `${looks} ${view.companies.map((entry) => `${entry.companyId} ${entry.state} ${entry.needsOwner}`).join()}`
       : null
   )
 
   const signInAgain = (switchAccount = false): void =>
-    void startTeamsSetup(hostId, id, { bot: { hostId, id }, destination: 'regular', switchAccount })
+    void startTeamsSetup(hostId, id, {
+      bot: { hostId, id },
+      destination: 'regular',
+      switchAccount,
+      owner: TRIP
+    })
   const closeButton = (
     <Button variant="ghost" onClick={onClose}>
       {t('bots.teams.setup.close', 'Close')}
     </Button>
   )
-  const microsoftButton = (label: string, switchAccount?: boolean): React.JSX.Element => (
-    <Button autoFocus onClick={() => signInAgain(switchAccount)}>
+  const microsoftButton = (
+    label: string,
+    switchAccount?: boolean,
+    variant: 'default' | 'outline' = 'default'
+  ): React.JSX.Element => (
+    <Button
+      variant={variant}
+      autoFocus={variant === 'default'}
+      onClick={() => signInAgain(switchAccount)}
+    >
       {label}
       <ExternalLink />
     </Button>
@@ -126,7 +210,7 @@ function TeamsSetupFlow({
         reason={orcaCloudSignInReason('teams')}
         onCancel={onClose}
         onSignedIn={() => {
-          cancelConnectorConnect(hostId, 'teams')
+          cancelConnectorConnect(hostId, 'teams', TRIP)
           return refreshBotTeams(bot)
         }}
       />
@@ -143,7 +227,7 @@ function TeamsSetupFlow({
         ) : isTeamsRefusalFinal(code) ? null : (
           <Button
             onClick={() => {
-              cancelConnectorConnect(hostId, 'teams')
+              cancelConnectorConnect(hostId, 'teams', TRIP)
               void refreshBotTeams(bot)
             }}
           >
@@ -191,37 +275,18 @@ function TeamsSetupFlow({
         )
       case 'sign-in':
         return (
-          <ConnectWaiting
-            label={t('bots.teams.setup.waiting', 'Finish signing in to Microsoft in your browser…')}
-            onCancel={() => cancelConnectorConnect(hostId, 'teams')}
-            // Microsoft never comes back from its own refusal, so this is said while it waits.
-            help={workAccount}
+          <TeamsSignInWaiting
+            name={name}
+            allowUrl={step.allowUrl}
+            workAccount={workAccount}
+            onCancel={() => cancelConnectorConnect(hostId, 'teams', TRIP)}
           />
         )
       case 'sign-in-failed':
         if (step.code === 'not_the_maker') {
           return (
             <>
-              <TeamsProblem
-                headline={
-                  domain
-                    ? t(
-                        'bots.teams.problem.notTheMaker',
-                        'Someone else began setting {{name}} up at {{company}}.',
-                        { name, company: domain }
-                      )
-                    : t(
-                        'bots.teams.problem.notTheMakerUnnamed',
-                        'Someone else at your company began setting {{name}} up.',
-                        { name }
-                      )
-                }
-                next={t(
-                  'bots.teams.problem.notTheMakerNext',
-                  'Microsoft lets only that person finish. Ask them, or sign in with the account you began with.'
-                )}
-                code={step.code}
-              />
+              <TeamsNotTheMaker name={name} domain={domain} code={step.code} />
               <DialogFooter>
                 {closeButton}
                 {microsoftButton(
@@ -248,20 +313,34 @@ function TeamsSetupFlow({
           </>
         )
       case 'company':
-        return checkAgain(t('bots.teams.unknown', 'Orca can’t check {{name}} in Teams.', { name }))
+        return (
+          <TeamsCompanyStep
+            bot={bot}
+            company={step.company}
+            domain={domain}
+            closeButton={closeButton}
+            signInButton={microsoftButton}
+            checkAgain={checkAgain}
+            onClose={onClose}
+          />
+        )
     }
   })()
+  const done = company?.state === 'installed' && !company.needsOwner
   return (
     <>
       <ConnectorSetupHeader
         connector={TEAMS}
-        title={title}
+        title={done ? t('bots.teams.done.title', '{{name}} is in Teams', { name }) : title}
         intro={connectorSetupFor(bot, hostName)}
         line={
-          domain && company
-            ? t('bots.teams.setup.signedInAt', 'signed in at {{company}}', { company: domain })
-            : undefined
+          !domain || !company
+            ? undefined
+            : done
+              ? t('bots.teams.done.at', 'at {{company}}', { company: domain })
+              : t('bots.teams.setup.signedInAt', 'signed in at {{company}}', { company: domain })
         }
+        done={done}
       />
       <div className="space-y-4">{body}</div>
     </>
@@ -281,11 +360,11 @@ export function BotTeamsSetupDialog({
   const t = useTranslate()
   const aside = useSetupStepAside()
   const { hostId } = bot
-  const waiting = useConnectorConnect(hostId, 'teams').status === 'waiting'
+  const waiting = useConnectorConnect(hostId, 'teams', TRIP).status === 'waiting'
   // An "Open Orca" return lands here.
   useConnectorSetupOpen('teams', true)
   // Closed or replaced by another assistant's, it stops listening for a sign-in still in the browser.
-  useEffect(() => () => cancelConnectorConnect(hostId, 'teams'), [hostId])
+  useEffect(() => () => cancelConnectorConnect(hostId, 'teams', TRIP), [hostId])
   const title = t('bots.teams.setup.title', 'Connect Microsoft Teams')
   return (
     <ConnectorSetupDialog

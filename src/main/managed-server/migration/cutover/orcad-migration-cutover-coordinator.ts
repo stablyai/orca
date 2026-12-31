@@ -24,7 +24,7 @@ import {
   exportedOrcadMigrationBlobSource,
   transferOrcadMigrationBlobs
 } from '../transfers/orcad-migration-blob-coordinator'
-import type { OrcadMigrationExportedBlob } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-migration-manifest-export'
+import type { OrcadMigrationExportedBlob } from '../../../persistence/migrating-orcad-catalog/source/automations/orcad-automation-run-history-export'
 import type { OrcadMigrationPreflightStore } from '../../../ssh/targets/ssh-target-orcad-preflight'
 import { sshRelayMigrationCutoverPort } from '../../../ssh/migration-source/orcad-migration-ssh-relay-source'
 import type { SshTargetOrcadClaims } from '../../../ssh/targets/ssh-target-orcad-claims'
