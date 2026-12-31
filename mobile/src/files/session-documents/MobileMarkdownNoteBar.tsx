@@ -15,7 +15,7 @@ type MobileMarkdownNoteBarAction = {
 }
 
 export type MobileMarkdownNoteBarProps = {
-  /** One line about the note, e.g. a save error or "Changed on desktop". */
+  /** One line about the note, e.g. a save error or "Changed on Studio". */
   reason?: { text: string; color?: string }
   /** The quiet way out at the leading edge, e.g. Discard. */
   quiet?: MobileMarkdownNoteBarAction
