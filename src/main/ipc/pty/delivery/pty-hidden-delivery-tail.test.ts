@@ -11,9 +11,12 @@ import {
   clearHiddenRendererPtyDeliveryState,
   consumeHiddenRendererPtyDropMemory,
   setRendererPtyDeliveryInterest
-} from './pty-hidden-delivery-gate'
-import { getRetainedHiddenPtyTailChars, HIDDEN_TAIL_MAX_CHARS } from './pty-hidden-delivery-tail'
-import { ptySizes } from './visibility-state'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
+import {
+  getRetainedHiddenPtyTailChars,
+  HIDDEN_TAIL_MAX_CHARS
+} from '../../../pty/delivery/pty-hidden-delivery-tail'
+import { ptySizes } from '../../../pty/delivery/visibility-state'
 import { wirePtyIpcSession } from './wire-session'
 
 const PTY = 'pty-hidden-tail'

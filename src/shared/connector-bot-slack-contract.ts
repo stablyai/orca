@@ -309,6 +309,9 @@ export const BOT_SLACK_REMOVE_TIMEOUT_MS = 45_000
 /** A bare 404 on `${slack}/connect`: a cloud from before Sign in with Slack. */
 export const BOT_SLACK_SIGN_IN_OFF = 'slack_sign_in_off'
 
+/** The bot is in as many Slack workspaces as a hello carries. */
+export const BOT_SLACK_WORKSPACE_LIMIT = 'slack_workspace_limit'
+
 /** The desktop's own codes, beside the cloud's (grant_expired, unknown_bot, wrong_workspace, …). */
 export const BOT_SLACK_DESKTOP_ERRORS = {
   signedOut: 'signed_out',

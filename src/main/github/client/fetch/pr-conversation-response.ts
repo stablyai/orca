@@ -68,13 +68,13 @@ const threadSchema = lazyZodSchema(() =>
 const threadConnection = lazyZodSchema(() =>
   z.object({ nodes: z.array(threadSchema.nullable()), pageInfo })
 )
-export type PRConversationSources = {
+type PRConversationSources = {
   comments?: z.infer<typeof commentConnection>
   reviews?: z.infer<typeof commentConnection>
   reviewThreads?: z.infer<typeof threadConnection>
   reviewThreadsRead: boolean
 }
-export type PRReviewThread = z.infer<typeof threadSchema>
+type PRReviewThread = z.infer<typeof threadSchema>
 const envelopeSchema = lazyZodSchema(() =>
   z.object({
     data: z
