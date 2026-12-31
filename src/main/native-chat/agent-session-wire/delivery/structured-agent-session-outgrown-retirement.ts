@@ -45,7 +45,7 @@ export function retainedStructuredAgentSessionWork(
       deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.(provider) === true
     )
   }
-  const scheduled = () => deps.adapter.usageLimitWork?.(id) === 'schedule-or-workflow'
+  const scheduled = () => deps.adapter.usageLimitWork?.(id)?.schedule === true
   return {
     currentWork: () =>
       readHostStructuredAgentSessionWork({ store: deps.store, sessions }, id, {
@@ -53,7 +53,10 @@ export function retainedStructuredAgentSessionWork(
       }),
     childWork: () => source.readChildWork(id),
     childWorkOpen: () => source.childWorkOpen(id),
-    holdsAccountSwitch: () => switchingOn() && scheduled(),
+    holdsAccountSwitch: () => {
+      const work = deps.adapter.usageLimitWork?.(id)
+      return work?.command === true || work?.schedule === true
+    },
     nonAgentChildWorkOpen: (atLimit) =>
       (atLimit && scheduled()) ||
       source.childWorkOpen(id, atLimit && switchingOn() ? 'blocks-limit-switch' : 'non-agent'),

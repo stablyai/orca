@@ -1,18 +1,21 @@
 import type { ReactNode } from 'react'
 import {
   ActivityIndicator,
-  Pressable,
   StyleSheet,
   Text,
   View,
   type Insets,
   type StyleProp,
   type TextStyle,
+  type ViewProps,
   type ViewStyle
 } from 'react-native'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useStartTick } from '../../platform/haptics/start-tick'
 import { feedback } from '../../theme/mobile-theme'
+import { GlassPressable } from './GlassPressable'
+import { pressFeedbackStyle } from './press-feedback'
 import { ControlSwap, SwapFace } from '../motion/ControlSwap'
 
 /**
@@ -29,6 +32,8 @@ export function MobilePendingButton({
   disabled = false,
   onPress,
   onLongPress,
+  onPointerDown,
+  onPointerUp,
   style,
   labelStyle,
   numberOfLines = 1,
@@ -51,6 +56,9 @@ export function MobilePendingButton({
   disabled?: boolean
   onPress: () => void
   onLongPress?: () => void
+  /** From `useTapAfterFlick`. */
+  onPointerDown?: ViewProps['onPointerDown']
+  onPointerUp?: ViewProps['onPointerUp']
   style: StyleProp<ViewStyle>
   labelStyle?: StyleProp<TextStyle>
   /** 0 lets a long label wrap inside the button. */
@@ -62,7 +70,7 @@ export function MobilePendingButton({
   spinnerColor: string
   /** A control whose unavailable state is part of its design (an empty composer's Send). */
   disabledStyle?: StyleProp<ViewStyle>
-  /** How it answers a finger, in place of dimming. */
+  /** How it answers a finger, in place of the glass swell. */
   pressLook?: (pressed: boolean) => StyleProp<ViewStyle>
   hitSlop?: number | Insets
   accessibilityLabel?: string
@@ -73,9 +81,10 @@ export function MobilePendingButton({
   contentStyle?: StyleProp<ViewStyle>
 }): React.JSX.Element {
   const off = disabled || pending
+  const reduceMotion = useReduceMotion()
   const notePress = useStartTick(pending)
   return (
-    <Pressable
+    <GlassPressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
@@ -95,11 +104,17 @@ export function MobilePendingButton({
             }
           : undefined
       }
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
       hitSlop={hitSlop}
       testID={testID}
-      style={({ pressed }) => [
+      style={(pressed) => [
         style,
-        pressLook ? pressLook(pressed) : pressed && styles.pressed,
+        pressLook
+          ? pressLook(pressed)
+          : !children
+            ? pressFeedbackStyle('glass', pressed, { fill: '', reduceMotion, wide: true })
+            : pressed && styles.pressed,
         disabled && !pending && (disabledStyle ?? styles.disabled)
       ]}
     >
@@ -128,7 +143,7 @@ export function MobilePendingButton({
           </View>
         </>
       )}
-    </Pressable>
+    </GlassPressable>
   )
 }
 

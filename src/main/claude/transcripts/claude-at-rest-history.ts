@@ -32,11 +32,11 @@ import type { ClaudeTranscriptTail } from './claude-transcript-tail'
 import { isClaudeTranscriptFinalReply } from './claude-transcript-turn-end'
 import { proveClaudeExternalHistoryAdvance } from './claude-at-rest-history-proof'
 
-export const CLAUDE_AT_REST_TIMEOUT_MS = 10_000
-export const CLAUDE_AT_REST_MAX_BYTES = 8 * 1024 * 1024
-export const CLAUDE_AT_REST_MAX_RECORDS = 2_000
+const CLAUDE_AT_REST_TIMEOUT_MS = 10_000
+const CLAUDE_AT_REST_MAX_BYTES = 8 * 1024 * 1024
+const CLAUDE_AT_REST_MAX_RECORDS = 2_000
 
-export type ClaudeAtRestHistoryReconciler = {
+type ClaudeAtRestHistoryReconciler = {
   reconcile: (input: StructuredAgentSessionGoneRun) => Promise<void>
   proveAdvance: (
     input: Advance

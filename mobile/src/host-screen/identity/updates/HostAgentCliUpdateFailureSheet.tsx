@@ -62,7 +62,7 @@ export function HostAgentCliUpdateFailureSheet(props: {
               product: AGENT_CLI_PRODUCT_NAMES[failure.agent]
             })}
             subtitle={props.hostName}
-            leading={{ label: t('common.close', 'Close'), onPress: props.onClose }}
+            leading={{ label: t('common.close', 'Close'), symbol: 'close', onPress: props.onClose }}
           />
           {failure.command ? (
             <ListGroup>
@@ -129,7 +129,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   output: {
     maxHeight: 260,
     marginTop: spacing.md,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     backgroundColor: colors.sheetGroup
   },
   outputContent: { padding: spacing.lg },

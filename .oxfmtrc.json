@@ -9,7 +9,6 @@
     "cloud/apps/relay-edge/src/object-store-schema.generated.ts",
     "cloud/apps/relay-edge/src/splice-relay.ts",
     "cloud/apps/relay-edge/test/ingress-e2e.ts",
-    "cloud/apps/relay/src/assignment/reserve-placement/reserve-assignment.ts",
     "cloud/apps/relay/src/config.ts",
     "cloud/apps/relay/src/credentials/credential-store.ts",
     "resources/licenses/**",

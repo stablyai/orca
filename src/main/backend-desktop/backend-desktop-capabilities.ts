@@ -1,3 +1,4 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   BrowserWindow,
   type IpcMainInvokeEvent,
@@ -6,6 +7,8 @@ import {
   type WebFrameMain
 } from 'electron'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { MAX_MEMORY_CLOUD_SESSIONS } from '#shared/orca-profiles/orca-profiles'
 import { pathToFileURL } from 'node:url'
 import { agentTokenUsageDailySchema } from '#shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import { claudeProfileTranscriptDirs } from '../claude-usage/transcript-file-discovery'
@@ -18,6 +21,8 @@ import { windowOfSender } from '../window/app-window-registry'
 import { desktopRendererHtmlPath } from '../window/desktop-bundle-paths'
 import { isRendererDocumentNavigation } from '../window/security/renderer-document-navigation'
 import {
+  DESKTOP_SECRETS_MEMORY_METHOD,
+  DesktopSecretsMemoryParamsSchema,
   DESKTOP_SECRETS_SEAL_METHOD,
   DESKTOP_SECRETS_STATUS_METHOD,
   DESKTOP_SECRETS_UNSEAL_METHOD
@@ -81,6 +86,9 @@ export function listBackendWindows(trustedOnly: boolean): WebContents[] {
         c !== null && !c.isDestroyed() && (!trustedOnly || backendDocumentRole(c) !== null)
     )
 }
+
+// The app outlives its individual runtime control ports.
+const sessionSecrets = new BoundedMap<string, string>({ maxEntries: MAX_MEMORY_CLOUD_SESSIONS })
 
 export function createBackendDesktopCapabilities(
   store: UsageWorktreeSource | null,
@@ -159,7 +167,27 @@ export function createBackendDesktopCapabilities(
       return getBrowserExtensionInstallStore().list().length > 0
     }
     if (method === DESKTOP_SECRETS_STATUS_METHOD) {
-      return secretsHost.status()
+      const status = await secretsHost.status()
+      return onRuntimeControl && status.electronSyncAvailable && sessionSecrets.size
+        ? { ...status, sessionKeys: sessionSecrets.keys() }
+        : status
+    }
+    if (method === DESKTOP_SECRETS_MEMORY_METHOD && onRuntimeControl) {
+      const request = DesktopSecretsMemoryParamsSchema.parse(params)
+      switch (request.op) {
+        case 'read':
+          return sessionSecrets.get(request.key) ?? null
+        case 'publish':
+          // Cached reads do not cross the port. Replay their order before admitting a new key.
+          for (const key of request.recent ?? []) {
+            sessionSecrets.get(key)
+          }
+          sessionSecrets.set(request.key, request.value)
+          return null
+        case 'delete':
+          sessionSecrets.delete(request.key)
+          return null
+      }
     }
     if (method === DESKTOP_SECRETS_SEAL_METHOD) {
       return secretsHost.seal(params)
@@ -264,6 +292,7 @@ export async function stopBackendUtilityChild(args: {
   exited: Promise<void>
   isCurrentChild: (child: UtilityProcess) => boolean
   deadlineMs: number
+  reason: AgentSessionResumeTrigger
 }): Promise<void> {
   if (!args.child) {
     return
@@ -284,7 +313,7 @@ export async function stopBackendUtilityChild(args: {
   deadline.unref?.()
   let postedStop = false
   try {
-    child.postMessage({ type: 'stop' })
+    child.postMessage({ type: 'stop', reason: args.reason })
     postedStop = true
   } catch {}
   // Keep control and owner-watch open after explicit stop so backend shutdown cleanups can finish cleanly.

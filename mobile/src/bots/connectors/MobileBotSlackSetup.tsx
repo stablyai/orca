@@ -157,6 +157,7 @@ export function MobileBotSlackSetup(props: {
       subtitle={t('bots.setup.for', 'for {{name}}', { name: props.botName })}
       leading={{
         label: asked ? t('common.close', 'Close') : t('bots.slack.setup.cancel', 'Cancel'),
+        symbol: 'close',
         onPress: props.onClose
       }}
       trailing={
@@ -167,6 +168,7 @@ export function MobileBotSlackSetup(props: {
                 : tokenStep.reconnect
                   ? t('bots.slack.setup.reconnectShort', 'Reconnect')
                   : t('bots.slack.setup.createShort', 'Create'),
+              symbol: tokenStep.unsure || tokenStep.reconnect ? undefined : 'check',
               disabled: !canCreate,
               onPress: () => send(trimmed)
             }

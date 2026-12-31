@@ -43,7 +43,7 @@ import { homeInView, homeReady, startHomeLaunch } from '../src/home/home-launch'
 import { APP_PAGE_RECORD_KEY } from '../src/mobile-web-shell/app-page/app-page-record'
 import { usePairingLinks } from '../src/navigation/use-pairing-links'
 import { readWorkspaceRouteExecutionHost } from '../src/navigation/route-param-reader'
-import { consumeInitialLaunchIntent } from '../src/navigation/initial-launch-intent'
+import { takeLaunchNotification } from '../src/navigation/initial-launch-intent'
 import { recoverMobileRelayPairing } from '../src/pairing/mobile-relay-pairing-recovery'
 import { appUpdateChecker, isRetiredGithubAndroidApp } from '../src/app-update/app-update-runtime'
 import { phoneAccount } from '../src/account/phone-account'
@@ -259,9 +259,7 @@ export default function RootLayout() {
       }
     }
 
-    const initialResponse = consumeInitialLaunchIntent('notification')
-      ? getInitialNotificationResponse()
-      : null
+    const initialResponse = takeLaunchNotification() ? getInitialNotificationResponse() : null
     if (initialResponse) {
       void handleNotificationResponse(initialResponse)
     }
