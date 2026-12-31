@@ -95,24 +95,30 @@ export function useMcpServerActions(args: {
     saved: boolean
     failureUntil: number
     say?: ReturnType<typeof setTimeout>
-  }>({ tail: Promise.resolve(), out: 0, saved: false, failureUntil: 0 })
+    removed: Set<string>
+  }>({ tail: Promise.resolve(), out: 0, saved: false, failureUntil: 0, removed: new Set() })
   useEffect(() => {
     const queue = writes.current
     return () => clearTimeout(queue.say)
   }, [])
   // One at a time: an answer is the whole server, so an older one landing last would undo a newer.
   const change = useCallback(
-    (work: (client: RpcClient) => Promise<{ server: PhoneMcpServer }>): Promise<boolean> => {
+    (
+      work: (client: RpcClient) => Promise<{ server: PhoneMcpServer | null; removedId?: string }>,
+      serverId?: string
+    ): Promise<boolean> => {
       const queue = writes.current
       clearTimeout(queue.say)
       queue.out += 1
       const write = queue.tail.then(async () => {
-        const answer = await run(work)
+        // A write still waiting when its server was removed has nothing to change.
+        const gone = serverId !== undefined && queue.removed.has(serverId)
+        const answer = gone ? null : await run(work)
         queue.out -= 1
         if (answer) {
           queue.saved = true
-          applyServer(answer.server)
-        } else {
+          applyServer(answer.server, answer.removedId)
+        } else if (!gone) {
           queue.failureUntil = Date.now() + FAILURE_SHOWN_MS
         }
         // Several changes in a row say it once, after the last, and never over why one failed.
@@ -153,7 +159,7 @@ export function useMcpServerActions(args: {
             return mcpServerSetAgentEnabled.interpret(
               await mcpServerSetAgentEnabled.request(live, { id: server.id, agent, enabled }, WRITE)
             )
-          })
+          }, server.id)
         )
       }
     },
@@ -213,14 +219,16 @@ export function useMcpServerActions(args: {
       const write = prior
         .then((prevOk): Promise<boolean> =>
           prevOk
-            ? change(async (live) =>
-                mcpServerSetWorkspaces.interpret(
-                  await mcpServerSetWorkspaces.request(
-                    live,
-                    { id: server.id, workspaces, base },
-                    WRITE
-                  )
-                )
+            ? change(
+                async (live) =>
+                  mcpServerSetWorkspaces.interpret(
+                    await mcpServerSetWorkspaces.request(
+                      live,
+                      { id: server.id, workspaces, base },
+                      WRITE
+                    )
+                  ),
+                server.id
               )
             : Promise.resolve(false)
         )
@@ -236,10 +244,12 @@ export function useMcpServerActions(args: {
   const setShared = useCallback(
     (server: PhoneMcpServer, enabled: boolean) =>
       flip(sharedSwitch(server), enabled, () =>
-        change(async (live) =>
-          mcpServerSetSharedProcess.interpret(
-            await mcpServerSetSharedProcess.request(live, { id: server.id, enabled }, WRITE)
-          )
+        change(
+          async (live) =>
+            mcpServerSetSharedProcess.interpret(
+              await mcpServerSetSharedProcess.request(live, { id: server.id, enabled }, WRITE)
+            ),
+          server.id
         )
       ),
     [change, flip]
@@ -247,18 +257,24 @@ export function useMcpServerActions(args: {
 
   const update = useCallback(
     (server: PhoneMcpServer, version: string, config: BotToolInput): Promise<boolean> =>
-      change(async (live) =>
-        mcpServerUpdate.interpret(
-          await mcpServerUpdate.request(live, { id: server.id, version, config }, WRITE)
-        )
+      change(
+        async (live) =>
+          mcpServerUpdate.interpret(
+            await mcpServerUpdate.request(live, { id: server.id, version, config }, WRITE)
+          ),
+        server.id
       ),
     [change]
   )
 
   const signOut = useCallback(
     (server: PhoneMcpServer) =>
-      void change(async (live) =>
-        mcpServerSignOut.interpret(await mcpServerSignOut.request(live, { id: server.id }, WRITE))
+      void change(
+        async (live) =>
+          mcpServerSignOut.interpret(
+            await mcpServerSignOut.request(live, { id: server.id }, WRITE)
+          ),
+        server.id
       ),
     [change]
   )
@@ -273,15 +289,16 @@ export function useMcpServerActions(args: {
         ),
         confirmLabel: t('mcpServers.remove', 'Remove'),
         destructive: true,
+        // Queued behind the writes already made, or a late answer would put the server back.
         onConfirm: () =>
-          void run(async (live) => {
+          void change(async (live) => {
             mcpServerRemove.interpret(await mcpServerRemove.request(live, { id: server.id }, WRITE))
+            writes.current.removed.add(server.id)
             onRemoved()
-            applyServer(null, server.id)
-            void sayApplies()
-          })
+            return { server: null, removedId: server.id }
+          }, server.id)
       }),
-    [run, applyServer, sayApplies, t]
+    [change, t]
   )
 
   const copy = useCallback(
