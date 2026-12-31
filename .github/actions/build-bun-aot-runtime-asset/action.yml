@@ -10,6 +10,14 @@ inputs:
     description: Record this commit's start-order list to .build/orca-runtime-order instead of building (Linux only).
     required: false
     default: 'false'
+  order-run-id:
+    description: Workflow run that recorded this commit's start-order list, when it is another run.
+    required: false
+    default: ''
+  order-token:
+    description: Token with actions read access, needed with order-run-id.
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -165,6 +173,8 @@ runs:
       with:
         pattern: orca-runtime-order-${{ steps.check.outputs.sha }}
         merge-multiple: true
+        run-id: ${{ inputs.order-run-id || github.run_id }}
+        github-token: ${{ inputs.order-token }}
         path: .build/orca-runtime-order
 
     - name: Build and smoke-test Bun AOT desktop runtime release asset

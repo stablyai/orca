@@ -111,10 +111,18 @@ export async function smokeWorkerHost({
       stderr += chunk.toString('utf8')
     })
     const loadedPorts = new Set()
+    let catalogPending = recordOrder
+    let chatPending = true
+    const settleWhenDone = () => {
+      if (!catalogPending && !chatPending) {
+        settle('SIGTERM')
+      }
+    }
     const sendChatRead = () => {
       const operation = chatReads.shift()
       if (!operation) {
-        settle('SIGTERM')
+        chatPending = false
+        settleWhenDone()
         return
       }
       child.send({
@@ -171,13 +179,16 @@ export async function smokeWorkerHost({
         typeof raw.data.json === 'string'
       ) {
         lastWorkerMessage = raw.data.json
-        if (raw.data.json.includes('"type":"failed"')) {
+        if (/"type":"(?:failed|listing:buildDetectedGitError)"/.test(raw.data.json)) {
           settle(
             'SIGKILL',
             new Error(
               `utility-worker-host-entry worker (portId=${raw.portId}) reported failure: ${raw.data.json} stderr=${stderr}`
             )
           )
+        } else if (raw.data.json.includes('"type":"listing:buildDetectedGitResult"')) {
+          catalogPending = false
+          settleWhenDone()
         } else if (
           recordOrder &&
           raw.portId === 2 &&

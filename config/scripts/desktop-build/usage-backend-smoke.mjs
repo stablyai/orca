@@ -20,6 +20,8 @@ const RECORDED_USAGE_CALLS = [
   ])
 ]
 
+const isCompletedScan = (state) => !state?.lastScanError && Boolean(state?.lastScanCompletedAt)
+
 /** Enough history that the saved usage cache is compressed, as it is for real histories. */
 function writeRecordedClaudeHistory(projects) {
   for (let session = 0; session < 40; session++) {
@@ -176,13 +178,12 @@ export async function smokeUsageBackend({
         fail(`${stage} failed: ${data.error?.message ?? 'unknown error'}`)
       } else if (data.id === 'enable') {
         send({ id: 'scan', method: 'claudeUsage:refresh', params: { force: true } })
+      } else if (stage.endsWith(':refresh') && !isCompletedScan(data.result)) {
+        // A failed scan still answers ok.
+        fail(
+          `${stage} did not complete: ${data.result?.lastScanError ?? 'missing completion time'}`
+        )
       } else if (data.id === 'scan') {
-        if (data.result?.lastScanError || !data.result?.lastScanCompletedAt) {
-          fail(
-            `usage scan did not complete: ${data.result?.lastScanError ?? 'missing completion time'}`
-          )
-          return
-        }
         send({
           id: 'snapshot',
           method: 'claudeUsage:getSnapshot',
