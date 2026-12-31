@@ -18,12 +18,15 @@ export function botItemDescriptionSnippet(text: string): string {
   while (true) {
     // Stop at a line's end: a link cut in half would show its address.
     const scanEnd = text.indexOf('\n', scanLength)
-    const plain = markdownPlainText(scanEnd === -1 ? text : text.slice(0, scanEnd), {
-      isWholeSource: true
-    })
+    const scanned = scanEnd === -1 ? text : text.slice(0, scanEnd)
+    const isInsideComment = scanned.lastIndexOf('<!--') > scanned.lastIndexOf('-->')
+    const plain = markdownPlainText(scanned, { isWholeSource: true })
     // The last line can be a table header cut off from its delimiter row, so the preview must end before it.
     const lastLineLength = scanEnd - text.lastIndexOf('\n', scanEnd - 1)
-    if (scanEnd === -1 || plain.length > BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT + lastLineLength) {
+    if (
+      scanEnd === -1 ||
+      (!isInsideComment && plain.length > BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT + lastLineLength)
+    ) {
       return clipAtWord(plain, BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT)
     }
     scanLength = 2 * scanEnd
