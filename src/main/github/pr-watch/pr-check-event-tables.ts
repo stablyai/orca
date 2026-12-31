@@ -96,7 +96,7 @@ function sameCheckContexts(
   )
 }
 
-export type PRPendingHead = {
+type PRPendingHead = {
   prKey: string
   headSha: string
   movedAt: number | null

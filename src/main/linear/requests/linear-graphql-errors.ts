@@ -1,14 +1,14 @@
 import { parseRetryAfterHeaderMs } from '#shared/network/retry-after-header'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type LinearGraphQLError = {
+type LinearGraphQLError = {
   message: string
   type?: string
   path?: string[]
   extensions?: Record<string, unknown>
 }
 
-export type LinearErrorDetails = {
+type LinearErrorDetails = {
   status?: number
   errors?: LinearGraphQLError[]
   data?: unknown

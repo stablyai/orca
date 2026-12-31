@@ -14,7 +14,8 @@ import {
   hostModelCatalogAgentGeneration,
   readHostModelCatalogSnapshot,
   recordHostModelCatalogSnapshot,
-  subscribeHostModelCatalogForgotten
+  subscribeHostModelCatalogForgotten,
+  subscribeHostModelCatalogListed
 } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 
 // Model lists live in the host snapshots; only why an agent listed none is kept here.
@@ -36,6 +37,10 @@ subscribeHostModelCatalogForgotten((hostKey, agents) => {
       asking.delete(key)
     }
   }
+})
+// A chat's listed answer for the same workspace is newer than any failure the picker kept.
+subscribeHostModelCatalogListed((hostKey, agent, worktree) => {
+  unavailable.delete(`${hostPrefix(hostKey, agent)}${worktree}`)
 })
 
 const answerKey = (target: RuntimeClientTarget, agent: string, worktree?: string): string =>

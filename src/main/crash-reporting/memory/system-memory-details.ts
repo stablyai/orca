@@ -25,7 +25,7 @@ type SystemMemoryInfoLike = {
 type SystemMemoryInfoReader = () => SystemMemoryInfoLike | null
 
 /** Describes the evidence this platform supplies, without inferring unmeasured pressure. */
-export type SystemMemoryPressureSignal =
+type SystemMemoryPressureSignal =
   | 'available-commit-hard-capped'
   | 'available-commit-volume-cotimed'
   | 'available-commit-unqualified'
