@@ -137,9 +137,11 @@ export async function endSlackSwitch(
   }
   if (cut && end.slackNotice && end.current()) {
     return end
-      .slackNotice(end.news.sessionId, cut, () => {
-        delayed = true
-        return finish
+      .slackNotice(end.news.sessionId, cut, {
+        onQuit: finish,
+        onHeld: () => {
+          delayed = true
+        }
       })
       .then(finish, () => finish())
   }

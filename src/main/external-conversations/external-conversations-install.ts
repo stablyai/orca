@@ -163,8 +163,8 @@ export function installExternalConversations(
       },
       replyFill: () => replyOutbox?.fill ?? null,
       flushSlackHolds: () => replyOutbox?.flushSlackHolds(),
-      slackNotice: (id, turn, onHeld) =>
-        replyOutbox?.slackNotice(id, turn, onHeld) ?? Promise.resolve('unavailable'),
+      slackNotice: (id, turn, hooks) =>
+        replyOutbox?.slackNotice(id, turn, hooks) ?? Promise.resolve('unavailable'),
       enqueueLocalTurnReply: (event, mode) =>
         replyOutbox?.enqueueLocalTurnReply(event, mode) ?? false,
       unwatchedChatHost: runtimeChatHost(runtime),

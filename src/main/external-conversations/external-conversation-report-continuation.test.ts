@@ -221,6 +221,7 @@ describe('report turn continuation keeps its connector thread link', () => {
       [
         'restart',
         'quit',
+        'quit during read',
         'superseded',
         'manual',
         ...(mode === 'event' ? ['steered', 'steered Continue'] : [])
@@ -238,8 +239,10 @@ describe('report turn continuation keeps its connector thread link', () => {
     }
     let notice: 'held' | 'superseded' | 'moved' | undefined =
       action === 'manual' ? undefined : action.startsWith('steered') ? 'moved' : 'held'
+    const first = Promise.withResolvers<undefined>()
+    const noticeAt = async () => (action === 'quit during read' ? first.promise : notice)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the switch verdict is read.
-    setStructuredAgentSessionHost({ usageLimitContinue: { noticeAt: async () => notice } } as never)
+    setStructuredAgentSessionHost({ usageLimitContinue: { noticeAt } } as never)
     try {
       await r.endTurn({
         turnItemId: 't1',
@@ -251,8 +254,11 @@ describe('report turn continuation keeps its connector thread link', () => {
       if (notice === 'held') {
         expect(r.postedThreadReplies().turnEndedEvents).toEqual([])
       }
-      if (action === 'quit') {
+      if (action.startsWith('quit')) {
         r.seam().flushSlackHolds()
+        expect(r.postedThreadReplies().turnEndedEvents).toHaveLength(1)
+        first.resolve(undefined)
+        await new Promise((resolve) => setImmediate(resolve))
       } else if (action === 'superseded') {
         notice = 'superseded'
         r.statusChanged()

@@ -54,7 +54,7 @@ type Unfilled = JournalConnectorReplyRow
 export type SlackNotice = (
   id: string,
   turn: string,
-  onHeld?: () => () => void
+  hooks?: { onQuit: () => void; onHeld: () => void }
 ) => Promise<number | 'moved' | 'superseded' | 'unavailable' | undefined>
 
 type SlackWait = {
@@ -73,12 +73,12 @@ export class ConnectorReplyRecovery {
   }
 
   // Listen before reading so a switch settling during the read cannot strand a held notice.
-  readonly slackNotice: SlackNotice = async (id, turn, onHeld) => {
+  readonly slackNotice: SlackNotice = async (id, turn, hooks) => {
     const limit = getStructuredAgentSessionHost()?.usageLimitContinue
     if (!limit) {
       return 'unavailable'
     }
-    const wait: SlackWait = { id, changed: Promise.withResolvers<void>() }
+    const wait: SlackWait = { id, onQuit: hooks?.onQuit, changed: Promise.withResolvers<void>() }
     this.notices.add(wait)
     let ended = false
     try {
@@ -94,7 +94,7 @@ export class ConnectorReplyRecovery {
         if (notice !== 'held') {
           return notice
         }
-        wait.onQuit ??= onHeld?.()
+        hooks?.onHeld()
         await wait.changed.promise
         wait.changed = Promise.withResolvers<void>()
         ended =

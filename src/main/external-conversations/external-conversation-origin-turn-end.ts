@@ -114,6 +114,10 @@ export function resolveOriginTurnEnd(input: {
   }
 }
 
+function slackEventEligible(turn: EndedChatTurn, limited: boolean, resumed: boolean) {
+  return turn.turnAnsweredOthers ? resumed && turn.turnHasLocalSteer : limited || resumed
+}
+
 // A Slack event can give its own new chat a thread without writing a reply row.
 // Runs posted into an existing thread have a separate result sender.
 function answersSlackEvent(
@@ -207,11 +211,10 @@ export async function settleReadTurnEnd(input: {
       turn.failure?.kind === 'usageLimitReached'
     const body = (prior?.[0] ?? turn.opener)?.body
     if (body?.kind === 'message' && body.origin === 'automation-run') {
-      const resumed = prior?.length === 1
-      const eligible = turn.turnAnsweredOthers
-        ? resumed && turn.turnHasLocalSteer
-        : limited || resumed
-      if (eligible && answersSlackEvent(deps.store, link, body.automationRun)) {
+      if (
+        slackEventEligible(turn, limited, prior?.length === 1) &&
+        answersSlackEvent(deps.store, link, body.automationRun)
+      ) {
         return endSlackSwitch(end, turn, {
           words: originEnd.words(replied),
           links: await links()
