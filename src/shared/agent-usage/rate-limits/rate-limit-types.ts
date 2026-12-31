@@ -104,6 +104,7 @@ export type UsageRateLimitMetadata = {
   authProvenance?: string
   /** Grok: the login behind a reading or an expired sign-in, only compared and never shown. Older hosts omit it. */
   loginIdentity?: string
+  grokPlanRefused?: true
   lastSuccessfulSource?: UsageRateLimitSource
   /** Unix ms timestamp before which usage refetches should not be attempted (from HTTP Retry-After). */
   retryAtMs?: number

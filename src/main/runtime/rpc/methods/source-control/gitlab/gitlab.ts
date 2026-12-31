@@ -1,6 +1,7 @@
 import { defineMethod } from '../../../core'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { normalizeGitLabIssueListArgs } from '../../../../../gitlab/requests/gitlab-preload-args'
+import { limitJobLogToContentBudget } from '../../../../../gitlab/pipelines/job-log-omitted-head'
 import { toGitLabJobLogExcerptResult } from '#shared/source-control/checks/gitlab/gitlab-job-log-excerpt'
 import {
   CreateIssue,
@@ -22,6 +23,7 @@ import {
   WorkItemsList
 } from '#shared/rpc-contract/source-control/gitlab-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { remoteFileContentBudget } from '../../files/files-remote-content-budget'
 import { GITLAB_COMMENT_METHODS } from './gitlab-comment-methods'
 
 export const GITLAB_METHODS = [
@@ -171,13 +173,18 @@ export const GITLAB_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: JobTrace,
-    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.jobTrace']> => {
+    handler: async (
+      params,
+      { runtime, clientKind, requestId }
+    ): Promise<RpcResultByMethod['gitlab.jobTrace']> => {
       const result = await runtime.getGitLabRepoJobTrace(
         params.repo,
         params.jobId,
         params.projectRef
       )
-      return params.logExcerpt ? toGitLabJobLogExcerptResult(result) : result
+      return params.logExcerpt
+        ? toGitLabJobLogExcerptResult(result)
+        : limitJobLogToContentBudget(result, remoteFileContentBudget(clientKind, requestId))
     }
   }),
   defineMethod({

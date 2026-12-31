@@ -25,6 +25,35 @@ export function useHoldTaps(): () => void {
   return useContext(HoldTapsContext)
 }
 
+// The second tap lands a little off the first.
+const SECOND_TAP_SLOP = 12
+
+/** Lies over a menu where the button it grew from was, until a double tap is over: its second half would pick a row. */
+export function SecondTapCover({
+  button
+}: {
+  button: { x: number; y: number; width: number; height: number }
+}) {
+  const [up, setUp] = useState(true)
+  useEffect(() => {
+    const timer = setTimeout(() => setUp(false), SECOND_TAP_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  return up ? (
+    <View
+      // It draws nothing, so the app would leave it out and let the touch through.
+      collapsable={false}
+      style={{
+        position: 'absolute',
+        left: button.x - SECOND_TAP_SLOP,
+        top: button.y - SECOND_TAP_SLOP,
+        width: button.width + 2 * SECOND_TAP_SLOP,
+        height: button.height + 2 * SECOND_TAP_SLOP
+      }}
+    />
+  ) : null
+}
+
 /** For a list whose tapped row folds away: `hold` rests its touches until the rows below have landed
  *  under the finger and a double tap is over, so its second half can't hit the next row. */
 export function useHoldFoldingRows(): [held: boolean, hold: () => void] {
