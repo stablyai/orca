@@ -162,15 +162,13 @@ export function MobileSessionActiveContent(props: {
   // Review notes are for working-tree diffs only.
   const fileTabTakesNotes =
     activeFileTab?.diffSource === 'staged' || activeFileTab?.diffSource === 'unstaged'
-  useAnnounceShownToast(
-    toastContent,
-    !(showLoadingState || showEmptyState || showOfflineState || activePendingTerminalTab)
-  )
+  useAnnounceShownToast(toastContent, !(showLoadingState || showEmptyState || showOfflineState))
   const chatDock = useChatDockHeight()
   const toast = (
     <ChatToast
       message={toastContent}
-      bottomInset={0}
+      // No bar sits under an opening terminal, so the toast itself clears the system bar.
+      bottomInset={activePendingTerminalTab ? controller.screenLayout.insets.bottom : 0}
       dock={chatDock}
       floor={controller.screenLayout.insets.bottom}
       lift={keyboardLift}
@@ -444,6 +442,7 @@ export function MobileSessionActiveContent(props: {
         )}
       </View>
       {cover}
+      {activePendingTerminalTab ? toast : null}
     </View>
   )
 }
