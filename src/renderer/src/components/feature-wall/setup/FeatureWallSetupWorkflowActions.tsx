@@ -15,14 +15,13 @@ import {
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  findRepoForHost,
-  getRepoRowIdentity,
-  isSameRepoTarget
-} from '@/store/repos/repo-host-identity'
+import { getRepoRowIdentity, isSameRepoTarget } from '@/store/repos/repo-host-identity'
 import { currentStartPage, shownStartPage, targetHostId } from '@/store/slices/ui/start-page-state'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
-import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
@@ -49,13 +48,15 @@ function readSetupGuideGitRepo(gitRepos: readonly Repo[]): Repo | null {
   const { activeRepoId, startPages } = useAppStore.getState()
   const page = shownStartPage(startPages)
   const draft = page && currentStartPage(page).draft
-  const hostId = draft && targetHostId(draft.resume)
-  const chosen =
-    draft?.repoId &&
-    findRepoForHost(gitRepos, draft.repoId, {
-      hostId: typeof hostId === 'string' ? hostId : null
-    })
-  return chosen || (gitRepos.find((entry) => entry.id === activeRepoId) ?? gitRepos[0] ?? null)
+  const hostId = (draft && targetHostId(draft.resume)) ?? LOCAL_EXECUTION_HOST_ID
+  const chosen = gitRepos.filter((entry) => entry.id === draft?.repoId)
+  return (
+    chosen.find((entry) => getRepoExecutionHostId(entry) === hostId) ??
+    chosen[0] ??
+    gitRepos.find((entry) => entry.id === activeRepoId) ??
+    gitRepos[0] ??
+    null
+  )
 }
 
 export function AddReposAction(): React.JSX.Element {
