@@ -234,7 +234,9 @@ it('keeps the workspace of another project that lies inside, on delete, delete a
     ] as const) {
       expect(await rpc.dispatch({ id: method, authToken: 'test', method, params })).toMatchObject({
         ok: false,
-        error: { message: expect.stringContaining(`is inside it: "other" at ${inner.path}.`) }
+        error: {
+          message: `Refusing to delete worktree because it contains another registered worktree: ${inner.path}`
+        }
       })
       expect(await readFile(work, 'utf8')).toBe('unsaved')
     }
@@ -265,7 +267,9 @@ it('deletes no nested worktree while one of them is also a folder project', asyn
         approved.map(({ path, head, branch }) => ({ path, head, branch })),
         { force: true, hostId: 'local' }
       )
-    ).rejects.toThrow(`is inside it: "saved" at ${nested}.`)
+    ).rejects.toThrow(
+      `Refusing to delete worktree because it contains another registered worktree: ${nested}`
+    )
     expect(await readdir(nested)).toEqual(['.git'])
   } finally {
     await removeTree(scratch)
