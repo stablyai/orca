@@ -8,9 +8,23 @@ export function isAntigravitySystemMessageRecord(record: Record<string, unknown>
   return extractString(record.type) === 'SYSTEM_MESSAGE'
 }
 
+/** A PLANNER_RESPONSE step that failed; a following SYSTEM/ERROR_MESSAGE may explicitly discard it. */
+export function isAntigravityFailedAttemptRecord(record: Record<string, unknown>): boolean {
+  return (
+    extractString(record.source) === 'MODEL' &&
+    extractString(record.type) === 'PLANNER_RESPONSE' &&
+    extractString(record.status)?.toUpperCase() === 'ERROR'
+  )
+}
+
+/** agy writes SYSTEM/ERROR_MESSAGE to say the failed attempt before it was discarded and not kept. */
+export function isAntigravityAttemptDiscardRecord(record: Record<string, unknown>): boolean {
+  return extractString(record.source) === 'SYSTEM' && extractString(record.type) === 'ERROR_MESSAGE'
+}
+
 export function decodeAntigravityTranscriptRecord(
   record: Record<string, unknown>
-): { recordId: string; message: NativeChatMessage } | null {
+): { recordId: string; message: NativeChatMessage; failedAttempt?: true } | null {
   // Some agy builds write the step index as a string.
   const step = typeof record.step_index === 'number' ? String(record.step_index) : record.step_index
   if (typeof step !== 'string' || !/^\d+$/.test(step)) {
@@ -54,7 +68,8 @@ export function decodeAntigravityTranscriptRecord(
         timestamp,
         source: 'transcript',
         ...(model ? { model } : {})
-      }
+      },
+      ...(isAntigravityFailedAttemptRecord(record) ? { failedAttempt: true as const } : {})
     }
   }
   return null

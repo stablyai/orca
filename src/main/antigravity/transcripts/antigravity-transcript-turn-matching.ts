@@ -33,6 +33,8 @@ export type DecodedAntigravityStep = {
   contextStripped?: true
   altFullText?: string
   observedAt?: number
+  /** True when this model step ended with status ERROR and a later SYSTEM ERROR_MESSAGE can discard it. */
+  failedAttempt?: true
   /** True when this assistant step followed a SYSTEM_MESSAGE wakeup and must not join the user's owner turn. */
   afterSystemMessage?: true
 }

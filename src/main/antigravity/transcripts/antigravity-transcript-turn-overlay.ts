@@ -13,6 +13,8 @@ type RawTurn = {
   user: DecodedAntigravityStep | null
   assistants: DecodedAntigravityStep[]
   sawSystemMessage?: true
+  /** Only failed assistant steps were recorded and a SYSTEM/ERROR_MESSAGE discarded them all. */
+  dropped?: true
   finalized?: AntigravityTranscriptTurn
 }
 type SeenLoc = { turnIndex: number; assistantIndex?: number }
@@ -70,7 +72,8 @@ function mutableOverlayTurn(overlay: TranscriptReadOverlay, index: number): RawT
     patched = {
       user: orig.user,
       assistants: [...orig.assistants],
-      ...(orig.sawSystemMessage ? { sawSystemMessage: true as const } : {})
+      ...(orig.sawSystemMessage ? { sawSystemMessage: true as const } : {}),
+      ...(orig.dropped ? { dropped: true as const } : {})
     }
     patchedTurns.set(index, patched)
   }
@@ -95,6 +98,38 @@ export function recordTranscriptSystemMessage(overlay: TranscriptReadOverlay): v
   const current = mutableOverlayTurn(overlay, tailIndex)
   if (current) {
     current.sawSystemMessage = true
+  }
+}
+
+/** Drops the failed model step(s) an explicit SYSTEM/ERROR_MESSAGE says the provider discarded. */
+export function recordTranscriptAttemptDiscard(overlay: TranscriptReadOverlay): void {
+  const { base, appendedTurns, addedRecordIds } = overlay
+  const baseCount = base.rawTurns.length
+  const total = baseCount + appendedTurns.length
+  if (total === 0) {
+    return
+  }
+  const tailIndex = total - 1
+  const current = mutableOverlayTurn(overlay, tailIndex)
+  if (!current) {
+    return
+  }
+  let dropped = false
+  while (current.assistants.at(-1)?.failedAttempt) {
+    const step = current.assistants.pop()!
+    addedRecordIds.delete(step.recordId)
+    dropped = true
+  }
+  if (!dropped) {
+    return
+  }
+  current.finalized = undefined
+  if (current.user === null && current.assistants.length === 0) {
+    current.dropped = true
+    // An assistant-only turn that lost its only steps must not remain as an empty turn.
+    if (tailIndex >= baseCount) {
+      appendedTurns.pop()
+    }
   }
 }
 
@@ -171,7 +206,7 @@ export function materializeTranscriptTurns(
     const turn =
       i < baseCount ? (patchedTurns.get(i) ?? base.rawTurns[i]!) : appendedTurns[i - baseCount]!
     // Orca journals `/compact` as a command turn excluded from journal turns; drop matching transcript steps so they cannot shift alignment.
-    if (turn.user?.fullText === '/compact') {
+    if (turn.dropped || turn.user?.fullText === '/compact') {
       continue
     }
     if (!turn.finalized) {
