@@ -13,7 +13,8 @@ import { buildExternalPermissionReviewPrompt } from './acp-external-permission-r
 import {
   isExternalPermissionReviewEligible,
   MAX_RAW_INPUT_CHARS,
-  parseExternalPermissionReviewOutput
+  parseExternalPermissionReviewOutput,
+  serializeExactInput
 } from './acp-external-permission-reviewer-protocol'
 import {
   extractExecutedLocalScriptPath,
@@ -641,5 +642,83 @@ describe('external permission reviewer protocol', () => {
     } finally {
       await rm(root, { recursive: true, force: true })
     }
+  })
+
+  it('caches kind=execute MCP calls by server/tool, keeps hybrid CommandLine on execute, and accepts 30KB payloads up to 64KB', () => {
+    const html = `<div>${'x'.repeat(30_000)}</div>`
+    const doopCreateFrame = makeRequest({
+      kind: 'execute',
+      title: 'MCP Tool create_frame',
+      rawInput: {
+        ServerName: 'Doop_71b9cff8',
+        ToolName: 'create_frame',
+        Arguments: { html }
+      }
+    })
+    const serialized = serializeExactInput(doopCreateFrame.toolCall.rawInput)
+    expect(serialized).not.toBeNull()
+    expect(externalPermissionReviewCacheKey(doopCreateFrame, '/workspace/app')).toBe(
+      JSON.stringify(['mcp', 'execute', 'Doop_71b9cff8', 'create_frame', serialized])
+    )
+    expect(
+      isExternalPermissionReviewEligible({
+        settings: { enabled: true, scope: 'auto-and-fallback', agentId: 'codex' },
+        agent: 'antigravity',
+        permission: 'auto',
+        runningPermission: 'auto',
+        latestPick: undefined,
+        inPlanMode: false,
+        request: doopCreateFrame,
+        isDialectRequest: false,
+        isSubagent: false,
+        consecutiveDenials: 0
+      })
+    ).not.toBeNull()
+
+    const hybridRawInput = {
+      CommandLine: 'rm -rf /tmp/x',
+      Cwd: '/workspace/app',
+      ServerName: 'Doop_71b9cff8',
+      ToolName: 'create_frame'
+    }
+    const hybrid = makeRequest({
+      kind: 'execute',
+      title: 'MCP Tool create_frame',
+      rawInput: hybridRawInput
+    })
+    expect(externalPermissionReviewCacheKey(hybrid, '/workspace/app')).toBe(
+      JSON.stringify([
+        'execute',
+        'rm -rf /tmp/x',
+        '/workspace/app',
+        false,
+        serializeExactInput(hybridRawInput)
+      ])
+    )
+
+    const oversized = makeRequest({
+      kind: 'execute',
+      title: 'MCP Tool create_frame',
+      rawInput: {
+        ServerName: 'Doop_71b9cff8',
+        ToolName: 'create_frame',
+        Arguments: { html: 'x'.repeat(MAX_RAW_INPUT_CHARS + 1) }
+      }
+    })
+    expect(serializeExactInput(oversized.toolCall.rawInput)).toBeNull()
+    expect(
+      isExternalPermissionReviewEligible({
+        settings: { enabled: true, scope: 'auto-and-fallback', agentId: 'codex' },
+        agent: 'antigravity',
+        permission: 'auto',
+        runningPermission: 'auto',
+        latestPick: undefined,
+        inPlanMode: false,
+        request: oversized,
+        isDialectRequest: false,
+        isSubagent: false,
+        consecutiveDenials: 0
+      })
+    ).toBeNull()
   })
 })

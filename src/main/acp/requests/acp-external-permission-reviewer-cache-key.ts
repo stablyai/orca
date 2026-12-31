@@ -13,6 +13,28 @@ import {
 const MCP_SERVER_KEYS = ['ServerName', 'server_name', 'serverName'] as const
 const MCP_TOOL_KEYS = ['ToolName', 'tool_name', 'toolName'] as const
 
+function readMcpIdentity(
+  rawInput: unknown
+): { readonly serverName: string; readonly toolName: string } | null | undefined {
+  if (!isRecord(rawInput)) {
+    return undefined
+  }
+  if (
+    workerApproval.COMMAND_INPUT_KEYS.some((key) => key in rawInput && rawInput[key] !== undefined)
+  ) {
+    return undefined
+  }
+  const serverName = workerApproval.readConsistentStringField(rawInput, MCP_SERVER_KEYS, false)
+  const toolName = workerApproval.readConsistentStringField(rawInput, MCP_TOOL_KEYS, false)
+  if (serverName === null || toolName === null) {
+    return null
+  }
+  if (serverName?.trim() && toolName?.trim()) {
+    return { serverName, toolName }
+  }
+  return undefined
+}
+
 /** Exact cache key for reviewer-approved `forSession` decisions; binds full arguments and fails closed. */
 export function externalPermissionReviewCacheKey(
   request: RequestPermissionRequest,
@@ -23,6 +45,23 @@ export function externalPermissionReviewCacheKey(
     return null
   }
   const { toolCall } = request
+  const mcpIdentity = readMcpIdentity(toolCall.rawInput)
+  if (mcpIdentity === null) {
+    return null
+  }
+  if (mcpIdentity) {
+    const serializedInput = serializeExactInput(toolCall.rawInput)
+    if (serializedInput === null) {
+      return null
+    }
+    return JSON.stringify([
+      'mcp',
+      toolCall.kind ?? '',
+      mcpIdentity.serverName,
+      mcpIdentity.toolName,
+      serializedInput
+    ])
+  }
   if (toolCall.kind === 'execute') {
     if (!isRecord(toolCall.rawInput)) {
       return null

@@ -18,10 +18,10 @@ import type { ExternalPermissionReviewScriptPreview } from './acp-external-permi
 export const MAX_CONSECUTIVE_REVIEWER_DENIALS = 3
 export const MAX_SESSION_REVIEWER_DENIALS = 20
 export const EXTERNAL_PERMISSION_REVIEW_TIMEOUT_MS = 30_000
-export const MAX_RAW_INPUT_CHARS = 16_000
+export const MAX_RAW_INPUT_CHARS = 64_000
 export const MAX_TITLE_CHARS = 500
 
-const MAX_SERIALIZE_KEYS = 500
+const MAX_SERIALIZE_KEYS = 2_000
 const MAX_REASON_CHARS = 240
 const MAX_GUIDANCE_CHARS = 320
 export const BYPASS_SANDBOX_KEYS = ['BypassSandbox', 'bypass_sandbox', 'bypassSandbox'] as const
