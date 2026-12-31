@@ -80,20 +80,20 @@ it('invokes onTerminalTab when uniquely recovering a created terminal after a lo
     nativeChat: { nativeChatController: { setTabView: vi.fn() } }
   })
 
-  let handleCreateTerminal!: ReturnType<
+  let createTerminal!: ReturnType<
     typeof useMobileSessionTerminalCreateActions
   >['handleCreateTerminal']
-  const Harness = (): null => {
-    ;({ handleCreateTerminal } = useMobileSessionTerminalCreateActions(scope))
-    return null
-  }
+  const Harness = (): null => (
+    (createTerminal = useMobileSessionTerminalCreateActions(scope).handleCreateTerminal),
+    null
+  )
   let renderer!: ReactTestRenderer
   act(() => {
     renderer = create(createElement(Harness))
   })
   try {
     await act(async () => {
-      await handleCreateTerminal(undefined, {
+      await createTerminal(undefined, {
         startupCommand: 'npm i -g @google/gemini-cli',
         startupCommandDelivery: 'shell-ready',
         terminalView: true,
