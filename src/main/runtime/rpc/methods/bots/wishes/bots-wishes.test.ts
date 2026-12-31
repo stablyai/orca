@@ -515,6 +515,11 @@ describe('a wish for the soul or memory', () => {
       const newer = `${id}.${(await show(id)).told!.at}`
       await change([person(LEA)], { requestId: newer, title: 'Same words, new title' })
       const renamed = await show(id)
+      // The older answer's version comes last, when the newer one's already waits.
+      await expect(change([person(LEA)], { requestId: answered })).rejects.toMatchObject({
+        code: 'item_changed'
+      })
+      expect(await show(id)).toEqual(renamed)
       await change([person(LEA)], { requestId: id, next: 'Never deploy in summer.' })
       for (const seen of [mark, told.mark, renamed.mark]) {
         await expect(call(null, 'decide', { id, mark: seen, yes: true })).rejects.toMatchObject({

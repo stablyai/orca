@@ -127,10 +127,10 @@ export class BotWishes {
       if (wish.chatId !== chatId || wish.file !== file) {
         throw noWish()
       }
-      if (told && String(told.at) !== answer) {
+      if ((told && String(told.at)) !== answer) {
         throw new BotItemError(
           'item_changed',
-          'Somebody answered this request again, so nothing was sent. That answer comes to this chat; send a version that follows it.'
+          'This request changed since that answer, so nothing was sent. If a newer answer comes to this chat, send a version that follows it.'
         )
       }
       const next = { ...wish, ...words, reworded: true as const }

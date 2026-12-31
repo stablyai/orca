@@ -319,29 +319,27 @@ it.each<[string, Record<string, unknown>[], asked: string[] | null]>([
   }
 )
 
-it.each(['none', 'the owner’s'])(
-  'takes nobody’s word for a command whose turn has ended, with %s running since',
-  async (next) => {
+it.each(['before', 'while it is read', 'while it is read, and the next one runs'])(
+  'takes nobody’s word for a command whose turn ends %s',
+  async (ends) => {
     const turn = (turnId: string, state: 'running' | 'completed') => ({
       ...message(turnId),
       body: { kind: 'turn' as const, turnId, state, userItemId: `of-${turnId}` }
     })
-    const leas = [message('of-t1', typed('lea')), turn('t1', 'completed')]
-    const owners = [message('of-t2', typed()), turn('t2', 'running')]
-    journals[RANGER_THREAD] = [leas[0]!, turn('t1', 'running')]
+    const ended = [message('of-t1', typed()), turn('t1', 'completed')]
+    const next = [message('of-t2', typed()), turn('t2', 'running')]
+    journals[RANGER_THREAD] = ends === 'before' ? ended : [ended[0]!, turn('t1', 'running')]
     const wishes: { askedBy: string | null; people: BotRequestAsker[] }[] = []
     const make = async (wish: (typeof wishes)[number]) => {
       wishes.push(wish)
       return { id: 'w1', again: false }
     }
     Object.assign(runtime.parts.bots, { botWishes: { make } })
-    if (next === 'none') {
-      journals[RANGER_THREAD] = leas
-    }
     const asked = askForChange()
-    // The next turn starts while the first is being read.
     queueMicrotask(() =>
-      queueMicrotask(() => next !== 'none' && (journals[RANGER_THREAD] = [...leas, ...owners]))
+      queueMicrotask(() => {
+        journals[RANGER_THREAD] = ends.endsWith('runs') ? [...ended, ...next] : ended
+      })
     )
     expect(await asked).toMatchObject({ kind: 'asked' })
     expect(wishes[0]).toMatchObject({ askedBy: null, people: [{ kind: 'unknown' }] })

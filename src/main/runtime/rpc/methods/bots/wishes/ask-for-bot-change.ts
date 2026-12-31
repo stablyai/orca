@@ -30,10 +30,12 @@ export async function askForBotChange(
   const sessionId = sessionCallerOf(orchestrationCaller)?.sessionId
   const chatId =
     sessionId && isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
-  const running = sessionId
-    ? (await (await requireStructuredHost(runtime)).currentWork(sessionId))?.activeTurn()?.item
-        .itemId
-    : undefined
+  const runningTurn = async () =>
+    sessionId
+      ? (await (await requireStructuredHost(runtime)).currentWork(sessionId))?.activeTurn()?.item
+          .itemId
+      : undefined
+  const running = await runningTurn()
   const read = await readBotWriteTurn(runtime, sessionId, pairedDeviceId)
   const { dispatchBriefs } = runtime.parts.orchestration.getOrchestrationDb()
   if (!read || !chatId || dispatchBriefs.workerChatStamp(chatId) !== null) {
@@ -43,7 +45,8 @@ export async function askForBotChange(
   }
   const { bot, turn, inConversation } = read
   // Once the turn it was called in has ended, the newest one may be somebody else's.
-  const itsTurn = running !== undefined && turn.turnItemId === running
+  const itsTurn =
+    running !== undefined && turn.turnItemId === running && (await runningTurn()) === running
   const { botWishes, records } = runtime.parts.bots
   const { shareRoles } = records
   const wrote = (itsTurn && turn.wrote) || []
