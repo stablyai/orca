@@ -55,6 +55,11 @@ type OwnedRuntimeContext = {
   linearWorkspaceId: string | null
 }
 
+// Shown at once on the next opening, until that one's own read lands.
+const lastSettings = new Map<string, NewWorktreeRuntimeSettings>()
+const settingsKey = (hostId: string | undefined, serverId: string | undefined) =>
+  `${hostId ?? ''}\n${serverId ?? ''}`
+
 export function useNewWorkspaceRuntimeContext(
   client: RpcClient | null,
   visible: boolean,
@@ -79,7 +84,7 @@ export function useNewWorkspaceRuntimeContext(
   // changes. A fresh owner per selection keeps A -> B -> A from reviving the first A's callbacks.
   const [context, setContext] = useState<OwnedRuntimeContext>(() => ({
     owner: { hostId, serverId },
-    runtimeSettings: null,
+    runtimeSettings: lastSettings.get(settingsKey(hostId, serverId)) ?? null,
     settingsPending: true,
     defaultWorktreeHostId: null,
     defaultWorktreeHostAccepted: false,
@@ -92,7 +97,7 @@ export function useNewWorkspaceRuntimeContext(
   if (!matchesOwner) {
     setContext({
       owner: { hostId, serverId },
-      runtimeSettings: null,
+      runtimeSettings: lastSettings.get(settingsKey(hostId, serverId)) ?? null,
       settingsPending: true,
       defaultWorktreeHostId: null,
       defaultWorktreeHostAccepted: false,
@@ -114,9 +119,11 @@ export function useNewWorkspaceRuntimeContext(
     [owner]
   )
   const setRuntimeSettings = useCallback(
-    (settings: NewWorktreeRuntimeSettings) =>
-      publish({ runtimeSettings: settings, settingsPending: false }),
-    [publish]
+    (settings: NewWorktreeRuntimeSettings) => {
+      lastSettings.set(settingsKey(owner.hostId, owner.serverId), settings)
+      publish({ runtimeSettings: settings, settingsPending: false })
+    },
+    [owner, publish]
   )
   const setTrustedOrcaHooks = useCallback(
     (trust: PersistedTrustedOrcaHooks) => publish({ trustedOrcaHooks: trust }),
