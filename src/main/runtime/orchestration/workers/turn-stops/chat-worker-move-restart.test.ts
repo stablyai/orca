@@ -5,6 +5,10 @@ import { continueStructuredAgentSessionsAtLaunch } from '../../../agent-session/
 import { workerRestartChats } from './interrupted-chat-worker'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { worker } from './chat-worker-move.test-fixture'
+import {
+  allowWorkerTerminalAutoClose,
+  keepWorkerTerminalOpen
+} from '../../db/worker-terminal/worker-terminal-user-keep'
 import { rig } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-manual-account-move.test-fixture'
 import {
   HOST_TEST_SESSION as id,
@@ -21,6 +25,12 @@ import {
   relayed
 } from '../../../../native-chat/agent-session-wire/host/testing/provider-relay-kept-run.test-fixture'
 import { installProviderRelayRoute } from '../../../../provider-relay/app-provider-relays'
+
+// A released Codex worker's thread is archived by the real CLI.
+vi.mock(import('../../../../codex/history/archive/codex-thread-archive'), async (original) => ({
+  ...(await original()),
+  archiveCodexThreadSoon: vi.fn()
+}))
 
 let incarnation = 0
 function nextRuntime() {
@@ -145,6 +155,74 @@ it.each(['stopping', 'stop_unknown'])(
     await restart(w, reconcileLeases)
     expect(readStop(w)).toEqual({ status: 'failed', failure_count: 0, worker: 'stopped' })
     expect(w.mail()).toHaveLength(1)
+  }
+)
+
+async function stopLeftInVisibleChat() {
+  const w = await worker({ resting: true, durable: true })
+  await rig.store.setSessionTabVisibility(id, true)
+  w.db.messages.insertMessage({
+    from: 'term_coordinator',
+    to: `dispatch:${w.dispatch.id}`,
+    subject: 'More work',
+    body: 'more',
+    type: 'status'
+  })
+  w.db.workerStops.beginWorkerStop(w.dispatch.id, 'ended-runtime')
+  return w
+}
+
+it('closes the visible chat of a stop cut off by a restart and releases its archived worker', async () => {
+  const w = await stopLeftInVisibleChat()
+  const { db, dispatch } = w
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatch.id)!
+  db.terminalArchives.storeWorkerTerminalArchive({
+    dispatchId: dispatch.id,
+    resourceId: resource.id,
+    kind: 'transcript_pin',
+    content: '{}'
+  })
+  await restart(w, reconcileLeases)
+  await restart(w, reconcileLeases)
+  expect(readStop(w)).toEqual({ status: 'failed', failure_count: 0, worker: 'stopped' })
+  expect(rig.host.tabs.getSessionTabId(id)).toBeNull()
+  expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatch.id)?.release_state).toBe(
+    'released'
+  )
+  expect(w.mail()).toHaveLength(1)
+})
+
+it.each(['a person wrote since', 'the user keeps its chat open', 'closing its chat fails'])(
+  'keeps a cut-off stop retryable when %s',
+  async (scenario) => {
+    const w = await stopLeftInVisibleChat()
+    await restart(w, async () => {
+      await reconcileLeases()
+      if (scenario === 'closing its chat fails') {
+        vi.spyOn(rig.host, 'close').mockRejectedValue(new Error('close failed'))
+        return
+      }
+      if (scenario === 'the user keeps its chat open') {
+        const { db, dispatch } = w
+        const pane = db.dispatches.getDispatchContextById(dispatch.id)!.assignee_pane_key!
+        expect(keepWorkerTerminalOpen(db, pane)).toBe(1)
+        return
+      }
+      vi.spyOn(rig.host.deps.journalDatabase.readers, 'point').mockResolvedValue({
+        kind: 'latest-person-accepted-at',
+        at: Number.MAX_SAFE_INTEGER
+      })
+    })
+    expect(readStop(w)).toEqual({ status: 'dispatched', failure_count: 0, worker: 'stopping' })
+    expect(rig.host.tabs.getSessionTabId(id)).not.toBeNull()
+    expect(w.mail()).toEqual([])
+    const { db } = w
+    allowWorkerTerminalAutoClose(
+      db,
+      db.dispatches.getDispatchContextById(w.dispatch.id)!.assignee_pane_key!,
+      () => null
+    )
+    expect(db.workerStops.beginWorkerStop(w.dispatch.id, 'restarted').disposition).toBe('stopping')
   }
 )
 
