@@ -37,6 +37,7 @@ it('keeps a prepared conversion out from under live windows but resumes a failed
       createBackendWslStartup(
         { paths: { userData: root }, coreReadyAt },
         () => {},
+        async () => undefined,
         (reason) => requests.push(reason)
       ).beforeDriveAnswers('p1')
     await start(2)

@@ -42,6 +42,10 @@ export function EditorFontFamilySetting({
         )}
         control={
           <FontAutocomplete
+            ariaLabel={t(
+              'auto.components.settings.EditorFontFamilySetting.458ec82128',
+              'Editor font family'
+            )}
             value={settings.editorFontFamily ?? ''}
             suggestions={fontSuggestions}
             onRequestSuggestions={onRequestFontSuggestions}

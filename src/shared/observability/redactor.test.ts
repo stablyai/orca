@@ -32,6 +32,12 @@ describe('redactor — labeled key-value', () => {
       text: 'denied Authorization: Basic c3ludGhldGlj next Authorization=Token synthetic-token next Bearer opaque~+/=; harness unavailable; token expired',
       secrets: ['c3ludGhldGlj', 'synthetic-token', 'opaque~+/='],
       keep: ['denied', 'harness unavailable', 'token expired']
+    },
+    {
+      name: 'AWS secret access keys and passphrases',
+      text: 'sts {"SecretAccessKey":"synthetic/aws+secret","Expiration":"soon"} then export AWS_SECRET_ACCESS_KEY="synthetic/exported" and gpg --passphrase=synthetic-phrase passphrase_file: /run/secrets/gpg key_passphrase: synthetic-yaml',
+      secrets: ['synthetic/aws+secret', 'synthetic/exported', 'synthetic-phrase', 'synthetic-yaml'],
+      keep: ['"Expiration":"soon"', 'then export', 'passphrase_file: /run/secrets/gpg']
     }
   ])('redacts $name without losing evidence', ({ text, secrets, keep }) => {
     const out = redactString(text)
@@ -252,6 +258,7 @@ describe('redactor — attribute-key blocklist', () => {
       DB_PASSWD: 'plain-db-passwd',
       MYSQL_PWD: 'plain-mysql-pwd',
       serverSecretKey: 'plain-server',
+      sshKeyPassphrase: 'plain-passphrase',
       keep: 'ok'
     })
     expect(out).not.toHaveProperty('ANTHROPIC_API_KEY')
@@ -271,6 +278,7 @@ describe('redactor — attribute-key blocklist', () => {
     expect(out).not.toHaveProperty('DB_PASSWD')
     expect(out).not.toHaveProperty('MYSQL_PWD')
     expect(out).not.toHaveProperty('serverSecretKey')
+    expect(out).not.toHaveProperty('sshKeyPassphrase')
     expect(out).toHaveProperty('keep', 'ok')
   })
 
