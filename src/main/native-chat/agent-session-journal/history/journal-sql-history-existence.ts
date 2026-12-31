@@ -1,3 +1,4 @@
+import { isAutopilotBrief } from '#shared/agent-session/requests/autopilot-brief'
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import type {
@@ -146,7 +147,12 @@ export function hasAcceptedOrdinarySubmissionAfter(
     }
     try {
       const body: AgentJournalMessageItem = JSON.parse(rawBody)
-      if (body.kind === 'message' && !body.command && !isPromptCommand(body)) {
+      if (
+        body.kind === 'message' &&
+        !body.command &&
+        !isPromptCommand(body) &&
+        !isAutopilotBrief(body)
+      ) {
         return true
       }
     } catch {

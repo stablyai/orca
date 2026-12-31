@@ -79,6 +79,7 @@ export type StructuredAgentSessionSendRequest = Pick<
   | 'replyCustody'
   | 'targetSelection'
 > & {
+  autopilot?: boolean
   onSettled?: (outcome: StructuredAgentSessionSendOutcome) => void
   /** Do the other thing than the follow-up setting: Cmd/Ctrl+Enter, or the phone's hold menu. */
   alternate?: true

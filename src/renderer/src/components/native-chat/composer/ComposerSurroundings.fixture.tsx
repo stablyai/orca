@@ -1,3 +1,4 @@
+import { AutopilotTrigger } from '../autopilot/Autopilot'
 import { useRef } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
@@ -176,6 +177,7 @@ function scene(
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
     render: () => (
       <div style={{ width }}>
+        <AutopilotTrigger open={() => {}} />
         <UsageLimitFixtureProviders state={usage} active={stopped}>
           {(block) => (
             <NativeChatUsageLimitDock

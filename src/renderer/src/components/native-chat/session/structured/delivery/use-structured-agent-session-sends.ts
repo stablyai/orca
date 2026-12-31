@@ -138,7 +138,10 @@ export function useStructuredAgentSessionSends(args: {
         targetSelection: request?.targetSelection,
         currentAgent: activeAgent
       })
-      const captured = sendSelection?.() ?? { options: sendOptions?.() }
+      const pick = request?.autopilot ? request.targetSelection : undefined
+      const captured = pick
+        ? { optionsAgent: pick.agent, options: pick.options, selection: pick.options }
+        : (sendSelection?.() ?? { options: sendOptions?.() })
       const sent = sendStructuredAgentSessionMessage({
         sessionId,
         target,

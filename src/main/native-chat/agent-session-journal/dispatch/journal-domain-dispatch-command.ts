@@ -1,3 +1,4 @@
+import { isAutopilotBrief } from '#shared/agent-session/requests/autopilot-brief'
 import type Database from '../../../sqlite/sync-database'
 import {
   agentSessionSendCarriesStoppedHistory,
@@ -31,6 +32,7 @@ export function applyJournalDomainDispatchCommand(
   const personal = journalDomainSubmission(scope, input.clientMessageId, 'personal') !== undefined
   const canCarry =
     input.turnScope.kind === 'thread' &&
+    !isAutopilotBrief(input.body) &&
     agentSessionSendDeliversStoppedHistory(personal, input.body) &&
     agentSessionSendCarriesStoppedHistory(input.body)
   const floor = canCarry ? new JournalSqlStatusContext(scope).contextFloor() : 0

@@ -1,3 +1,5 @@
+import { isAutopilotBrief } from '#shared/agent-session/requests/autopilot-brief'
+import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { assertChatTakesSend } from '../termination/structured-agent-session-update-admission'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -89,6 +91,22 @@ type SendContext = Pick<
   | 'currentWork'
 >
 
+function changedAutopilotTarget(
+  requested: StructuredAgentSessionTargetSelection | undefined,
+  admitted: StructuredAgentSessionTargetSelection | undefined,
+  staged: unknown,
+  stale: boolean
+): boolean {
+  return Boolean(
+    staged ||
+    stale ||
+    !admitted ||
+    admitted.agent !== requested?.agent ||
+    !admitted.options?.model ||
+    admitted.options.model !== requested?.options?.model
+  )
+}
+
 /** Capture only live host authority; the writer decides and persists queue or immediate admission. */
 export async function admitStructuredAgentSessionSend(
   context: StructuredAgentSessionMutationContext,
@@ -175,6 +193,26 @@ export async function admitStructuredAgentSessionSend(
         {}
     }
   }
+  // Never let a concurrent pick or a disabled switch redirect a self-contained phase.
+  const autopilot = params.targetSelection && isAutopilotBrief(params.body)
+  if (
+    autopilot &&
+    changedAutopilotTarget(
+      params.targetSelection,
+      targetSelection,
+      record?.stagedTargetSelection,
+      staleSwitchFence
+    )
+  ) {
+    return {
+      ok: false,
+      refusal: refuse(
+        'agent_session_operation_invalid',
+        { reason: 'optionRejected' },
+        'The chat selection changed. Review it before restarting Autopilot.'
+      )
+    }
+  }
   // Never bake the outgoing harness's model/effort onto a send composed for a previous harness.
   const captured =
     staleOptionsAgent || staleSwitchFence
@@ -193,7 +231,7 @@ export async function admitStructuredAgentSessionSend(
       : false
   // Never steer a message meant for a newly selected harness into the old harness's running turn.
   const requested = structuredAgentSessionSendDelivery({
-    requested: params.delivery,
+    requested: autopilot ? 'queue-if-active' : params.delivery,
     targetAgent,
     currentAgent: record?.provider
   })

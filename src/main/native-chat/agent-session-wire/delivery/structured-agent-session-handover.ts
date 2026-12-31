@@ -1,3 +1,4 @@
+import { isAutopilotBrief } from '#shared/agent-session/requests/autopilot-brief'
 // Commit pending/settlement around an external provider call so concurrent sends remain acceptable.
 
 import {
@@ -90,7 +91,8 @@ export async function beginSubmissionHandover(
   let carried: StoppedHistoryDelivery | null = null
   let providerHandoffText: string | null = null
   let providerHandoffPending = false
-  const rideAlong = structuredAgentSessionRideAlong(ctx, submission, body)
+  const briefOnly = isAutopilotBrief(body)
+  const rideAlong = structuredAgentSessionRideAlong(ctx, submission, body, briefOnly)
   const outgoing = (): AgentJournalMessageItem =>
     rideAlong.outgoing(
       carried ? withStoppedHistory(body, carried.messages) : body,
@@ -103,7 +105,7 @@ export async function beginSubmissionHandover(
     const pending = rec?.providerHandoff?.contextRequired === true
     const fence = pending ? rec?.providerSwitchedAtFence : switched
     const retained = ctx.journal.retainedHandoffs
-    let needsHandoff = (pending || switched !== undefined) && !isPromptCommand(body)
+    let needsHandoff = !briefOnly && (pending || switched !== undefined) && !isPromptCommand(body)
     if (needsHandoff && fence !== undefined) {
       if (
         retained.switchFence === fence ||

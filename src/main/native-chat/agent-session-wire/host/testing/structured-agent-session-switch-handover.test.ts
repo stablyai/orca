@@ -151,6 +151,40 @@ describe('send-bound in-chat switching at handover', () => {
     )
   })
 
+  it('keeps prior chat history out of a self-contained Autopilot provider switch', async () => {
+    const current = await createRig()
+    const first = await current.workingSend()
+    await appendAssistantReply(current, 'Private earlier note', 'turn-1')
+    await current.settleAccepted(first, 'first')
+    const brief = '[Orca Autopilot · self-contained task v1]\nImplement the approved plan'
+    const before = current.dispatch.mock.calls.length
+    await current.send(brief, undefined, {
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    }).result
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    const call = current.dispatch.mock.calls[before]!
+    expect(dispatchedText(call)).toContain(brief)
+    expect(dispatchedText(call)).not.toContain('Private earlier note')
+    await current.settleAccepted(call[0].clientMessageId, 'codex-1')
+    const fence = current.store.getConversation(SESSION)!.currentFence
+    const second = current.send(brief, undefined, { fence })
+    await second.result
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 2))
+    expect(dispatchedText(current.dispatch.mock.calls[before + 1]!)).not.toContain(
+      'Private earlier note'
+    )
+    await current.settleAccepted(second.id, 'codex-2')
+    const manual = current.send('Resume the previous discussion', undefined, { fence })
+    await manual.result
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 3))
+    expect(dispatchedText(current.dispatch.mock.calls[before + 2]!)).toContain(
+      'Private earlier note'
+    )
+    await current.settleAccepted(manual.id, 'codex-3')
+    expect(current.store.getRecord(SESSION)?.providerHandoff).toBeUndefined()
+  })
+
   it('1. idle switch admits an ordinary submission, switches at handover, writes one divider, and hands off context once', async () => {
     const current = await createRig()
     const first = await current.workingSend()
@@ -230,12 +264,17 @@ describe('send-bound in-chat switching at handover', () => {
     )
     expect(current.dispatch.mock.calls).toHaveLength(sent)
 
+    const isolated = current.send('[Orca Autopilot · self-contained task v1]\nInspect the parser')
+    await isolated.result
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(sent + 1))
+    expect(dispatchedText(current.dispatch.mock.calls[sent]!)).not.toContain('milk, eggs, bread')
+    await current.settleAccepted(isolated.id, 'isolated')
     const next = current.send('Continue on Codex', undefined, {
       targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
     })
     expect(await next.result).toMatchObject({ ok: true })
-    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(sent + 1))
-    const text = dispatchedText(current.dispatch.mock.calls[sent]!)
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(sent + 2))
+    const text = dispatchedText(current.dispatch.mock.calls[sent + 1]!)
     expect(text).toContain('Claude inspected auth.ts.')
     expect(text.split('milk, eggs, bread')).toHaveLength(2)
     expect(text.split('[image] /private-fixture/list.png')).toHaveLength(2)
