@@ -177,7 +177,8 @@ export function getWindowResetLabel(
     return null
   }
   const duration = formatResetDuration(window.resetsAt - now, (value, unit) =>
-    formatResetUnit(value, unit, t)
+    // Keeps a number and its unit on one line when the label wraps.
+    formatResetUnit(value, unit, t).replaceAll(' ', '\u00a0')
   )
   return t('accounts.usage.resetsIn', 'Resets in {{duration}}', { duration })
 }
