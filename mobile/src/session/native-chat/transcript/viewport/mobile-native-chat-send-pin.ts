@@ -21,7 +21,14 @@ export type MobileNativeChatPinScroller = {
   getBoundingClientRect: () => { top: number; bottom: number }
 }
 type Box = HTMLElement
-type Room = { key: string; messageId?: string; content: Box; count: number; answered: boolean }
+type Room = {
+  key: string
+  messageId?: string
+  content: Box
+  count: number
+  answered: boolean
+  height: number
+}
 type Expected = {
   after: string | null
   count: number
@@ -81,7 +88,7 @@ function sentRoom(
   const answered =
     row?.pendingSend !== undefined ||
     (row !== undefined && expected?.settledIds?.has(row.id) === true)
-  return { key, messageId: row?.id, content, count: userRowCount(cur), answered }
+  return { key, messageId: row?.id, content, count: userRowCount(cur), answered, height: 0 }
 }
 
 /** A shortened chat clamps the scroll; go on from there so regrowth cannot throw the ease back up. */
@@ -169,9 +176,11 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     room.key = found.key
     const { content } = room
     const { above } = roomAround(found.el, content)
-    const next = `${Math.round(above + s.clientHeight - underComposer(s) - topPadding(content))}px`
-    if (content.style.minHeight !== next) {
-      content.style.minHeight = next
+    const height = above + s.clientHeight - underComposer(s) - topPadding(content)
+    // The same place reads a hair apart while the chat moves; rounded, it would flip between two heights.
+    if (Math.abs(height - room.height) >= 0.1) {
+      room.height = height
+      content.style.minHeight = `${height}px`
     }
   }
 
