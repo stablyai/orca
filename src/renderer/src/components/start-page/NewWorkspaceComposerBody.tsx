@@ -45,7 +45,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { getFolderWorkspacePrimaryActionLabel } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { useComposerQuickAgent } from '../new-workspace/composer/use-composer-quick-agent'
-import { ComposerHandToBotPicker } from '../new-workspace/composer/ComposerHandToBotPicker'
+import { ComposerHandToBotPicker } from '@/components/new-workspace/composer/ComposerHandToBotPicker'
 import type { HandToBotPick } from '@/lib/workspace/creation/hand-over-created-worktree'
 
 type ComposerBodyProps = {
