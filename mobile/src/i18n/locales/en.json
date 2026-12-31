@@ -293,7 +293,8 @@
       "denied": "Your computer didn’t give Orca permission for this.",
       "exists": "Something with this name already exists.",
       "missing": "This is no longer on your computer.",
-      "diskFull": "Your computer’s disk is full."
+      "diskFull": "Your computer’s disk is full.",
+      "needsUpdate": "Update Orca on your computer to use this."
     },
     "offline": {
       "waitingFor": "Waiting for {{host}}",
@@ -504,6 +505,7 @@
       "keyRow": "Key row",
       "leaveAppFooter": "When terminals go back to your computer’s size. “Never” keeps the phone size.",
       "leaveAppSaveFailed": "Your choice for {{name}} wasn’t saved. Try again.",
+      "leaveAppNeedsNewerOrca": "Changing this needs a newer version.",
       "noComputers": "No computers paired yet.",
       "pinchFooter": "Pinch in a terminal to change the size.",
       "reorderKeys": "Reorder keys",
@@ -6223,6 +6225,7 @@
     "sent": {
       "ready": "Ready",
       "unconfirmed": "Couldn’t confirm the workspace",
+      "unconfirmedStart": "Couldn’t confirm it started",
       "title": "New workspaces",
       "creatingSeveral_one": "Creating {{count}} workspace…",
       "creatingSeveral_other": "Creating {{count}} workspaces…",

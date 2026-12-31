@@ -309,6 +309,7 @@
       "keyRow": "キー列",
       "leaveAppFooter": "ターミナルをコンピュータのサイズに戻すまでの時間です。「戻さない」ではスマートフォンのサイズのままです。",
       "leaveAppSaveFailed": "{{name}} の選択を保存できませんでした。もう一度お試しください。",
+      "leaveAppNeedsNewerOrca": "この設定を変更するには新しいバージョンが必要です。",
       "noComputers": "ペアリングされたコンピュータはまだありません。",
       "pinchFooter": "ターミナルでピンチ操作すると、サイズを変更できます。",
       "reorderKeys": "キーを並べ替え",
@@ -1946,7 +1947,8 @@
       "denied": "コンピュータが Orca にこの操作を許可していません。",
       "exists": "同じ名前の項目がすでにあります。",
       "missing": "これはコンピュータにもうありません。",
-      "diskFull": "コンピュータのディスクがいっぱいです。"
+      "diskFull": "コンピュータのディスクがいっぱいです。",
+      "needsUpdate": "この機能を使うには、コンピュータの Orca をアップデートしてください。"
     },
     "offline": {
       "waitingFor": "{{host}} の接続待ち",
@@ -3785,6 +3787,7 @@
     "sent": {
       "ready": "準備完了",
       "unconfirmed": "ワークスペースを確認できませんでした",
+      "unconfirmedStart": "開始を確認できませんでした",
       "title": "新規ワークスペース",
       "creatingSeveral_one": "{{count}} 個のワークスペースを作成中…",
       "creatingSeveral_other": "{{count}} 個のワークスペースを作成中…",

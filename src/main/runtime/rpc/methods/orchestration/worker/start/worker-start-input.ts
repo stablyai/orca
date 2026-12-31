@@ -18,8 +18,12 @@ import type { WorkerStartParams } from '../../../../../../../shared/rpc-contract
 import type { ArchivedWorkerResume } from './worker-start-archive-resume'
 
 export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
-  /** Set internally when `model`/`effort` were defaulted from `--retry-of` or a follow-up, never supplied by callers. */
+  /** Set internally when `model`/`effort` were defaulted from `--retry-of`, a follow-up or a bot's chat, never supplied by callers. */
   inheritedLaunchPreferences?: boolean
+  /** Set internally when `model` came from a bot's chat, never supplied by callers. */
+  modelFromBotChat?: true
+  /** Set internally when `effort` came from a bot's chat, never supplied by callers. */
+  effortFromBotChat?: true
   /** Set internally when `worktree` was defaulted from `--retry-of`, never supplied by callers. */
   inheritedWorktree?: boolean
   /** Set internally once `resumeFrom` restored the archive into this start's worktree. */

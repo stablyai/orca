@@ -170,8 +170,10 @@ export const sshInventorySchema = z.object({
 })
 export type MobileAutomation = z.output<typeof automationSchema>
 export type MobileAutomationRow = z.output<typeof automationListSchema>[number] & {
-  /** The name of the paused bot stopping it; see `useRowsWithPausedBots`. */
+  /** The name of the paused bot stopping it; see `useRowsWithBots`. */
   pausedBot?: string
+  /** The bot it runs as: missing until its computer lists its bots, null once that leaves it out. */
+  botName?: string | null
 }
 export type MobileAutomationRun = z.output<typeof runSchema>
 export type AutomationSetup = z.output<typeof setupInventorySchema>['setups'][number]

@@ -19,7 +19,8 @@ import {
   createProviderAccountServices,
   type ProviderAccountStatusBarVisibilitySource
 } from '../../providers/accounts/provider-account-services'
-import type { CodexRuntimeAuthSync } from '../../providers/accounts/agent-auth-restart-preservation'
+import type { desktopAccountOptions } from '../../providers/accounts/desktop-account-inputs'
+import type { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
 import { createCodexSessionResumeLaunchPreparation } from '../../codex/history/resume/codex-session-resume-launch-preparation'
 import { prepareCodexAiVaultSessionResume } from '../../codex/history/resume/codex-ai-vault-session-resume'
@@ -34,7 +35,7 @@ type StructuredLaunchInput = Parameters<
 
 type OrcadAccountServices = {
   services: RuntimeAccountServices
-  codexRuntimeHome: CodexRuntimeAuthSync
+  codexRuntimeHome: CodexRuntimeHomeService
   prepareCodexHome: ReturnType<typeof createCodexRuntimeHomeLaunchPreparation>
   prepareClaudeAuth: PrepareClaudeAuth
   /** Pin auto-resume to the account home that recorded the session. */
@@ -69,6 +70,7 @@ export function createOrcadAccountServices(args: {
     selectLaunchHome: GetSelectedCodexHomePath
     readLaunchHome: (launchEnv?: NodeJS.ProcessEnv) => string | null | Promise<string | null>
   }
+  desktopOptions?: ReturnType<typeof desktopAccountOptions>
   statusBarVisibility?: ProviderAccountStatusBarVisibilitySource
   isWslHost?: () => boolean
 }): OrcadAccountServices | null {
@@ -77,6 +79,7 @@ export function createOrcadAccountServices(args: {
   }
   const { store, clientCodexHomes } = args
   const services = createProviderAccountServices(store, {
+    ...args.desktopOptions,
     resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings()),
     setClaudeStatusLineListener: args.setClaudeStatusLineListener,
     statusBarVisibility: args.statusBarVisibility

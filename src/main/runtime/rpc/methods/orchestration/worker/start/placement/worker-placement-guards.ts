@@ -2,7 +2,7 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { WorkerStartInput } from '../worker-start-input'
 
 /** An attached tester's or reviewer's role, for its terminal launch. */
-export function attachedRoleOf(params: WorkerStartInput): {
+export function attachedRoleOf(params: Pick<WorkerStartInput, 'with' | 'role'>): {
   attachedRole?: 'tester' | 'reviewer'
 } {
   return params.with && (params.role === 'tester' || params.role === 'reviewer')

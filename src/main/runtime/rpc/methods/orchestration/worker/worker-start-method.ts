@@ -31,6 +31,7 @@ import {
   refuseAccountGrantFromNonPeer,
   refuseAccountOnOlderServer
 } from './start/launch/worker-account-launch'
+import { withBotWorkerLaunchDefaults } from './start/worker-bot-launch-defaults'
 import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
 import type { WorkerStartInput } from './start/worker-start-input'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
@@ -331,7 +332,7 @@ export async function prepareWorkerStart(
     }
   }
   return {
-    params,
+    params: followUp ? params : withBotWorkerLaunchDefaults(runtime, orchestrationCaller, params),
     followUp,
     coordinator,
     bindRun,

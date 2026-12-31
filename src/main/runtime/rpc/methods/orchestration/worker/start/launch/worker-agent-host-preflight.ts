@@ -14,12 +14,12 @@ import {
 } from '../../../../../../orchestration/workers/launch/worker-agent-computer-words'
 import {
   joinWorkerStartWarnings,
-  settleWorkerLaunchPreferencesForMode
+  settleWorkerLaunchPreferencesForMode,
+  type ResolvedWorkerLaunch
 } from './worker-launch-preferences'
-import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import type { OrchestrationWorkerLaunchReceipt } from './worker-launch-preferences'
 
 import { chatWorkerMode } from '../../../chat-assignee-admission'
+import { withoutBotLaunchChoicesOffHost } from '../worker-bot-launch-defaults'
 import { lineageModeForResolvedAgent } from '../worker-chat-lineage'
 import type { WorkerStartInput } from '../worker-start-input'
 import type { OrcaSessionId } from '../../../../../../../../shared/agent-session/identity/orca-session-address'
@@ -39,14 +39,7 @@ export async function preflightWorkerLaunchMode(
     creationTarget?: { repoSelector: string }
     chat: OrcaSessionId | null
     reopensTerminal?: true
-    resolvedLaunch: {
-      launch: {
-        preferences: AgentLaunchPreferences | undefined
-        receipt: OrchestrationWorkerLaunchReceipt
-        accountEnv?: Record<string, string>
-      }
-      warning?: string
-    }
+    resolvedLaunch: { launch: ResolvedWorkerLaunch; warning?: string }
   }
 ) {
   const decided = lineageModeForResolvedAgent(args.runtime, args.mode, args)
@@ -73,18 +66,41 @@ export async function preflightWorkerLaunchMode(
       args.runtime.parts.host.requireStore().getSettings().agentCmdOverrides?.codex,
     env: args.resolvedLaunch.launch.accountEnv
   })
+  const resolved = args.resolvedLaunch.launch
   const settled = settleWorkerLaunchPreferencesForMode(
     args.agent,
     args.reopensTerminal ? 'terminal' : mode.mode,
     args.params.inheritedLaunchPreferences,
-    args.resolvedLaunch.launch,
+    mode.mode === 'terminal'
+      ? await withoutBotLaunchChoicesOffHost({
+          workers: args.runtime.parts.workers,
+          params: args.params,
+          agent: args.agent,
+          launch: resolved,
+          target: launchTarget(args)
+        })
+      : resolved,
     args.resolvedLaunch.warning
   )
   const launch =
     mode.mode === 'terminal' && !args.reopensTerminal && !args.params.inheritedLaunchPreferences
       ? await withAntigravityConfiguredEffort(args, settled.launch)
       : settled.launch
-  return { mode, launch, warning: joinWorkerStartWarnings(settled.warning) }
+  return {
+    mode,
+    // Each step above may rebuild the launch; the worker's account stays whatever its preferences became.
+    launch: resolved.accountEnv ? { ...launch, accountEnv: resolved.accountEnv } : launch,
+    warning: joinWorkerStartWarnings(settled.warning)
+  }
+}
+
+function launchTarget({
+  creationTarget,
+  resolvedWorktree
+}: Pick<Parameters<typeof preflightWorkerLaunchMode>[0], 'creationTarget' | 'resolvedWorktree'>) {
+  return creationTarget
+    ? { repo: creationTarget.repoSelector }
+    : { worktree: resolvedWorktree && `id:${resolvedWorktree.id}` }
 }
 
 /** A chat takes agy's configured level itself; a terminal's bare `--model` needs it spelled out. */
@@ -100,9 +116,7 @@ async function withAntigravityConfiguredEffort(
     return launch
   }
   const configured = await readAntigravityConfiguredEffort(args.runtime, model, async () =>
-    args.creationTarget
-      ? { repo: args.creationTarget.repoSelector }
-      : { worktree: args.resolvedWorktree && `id:${args.resolvedWorktree.id}` }
+    launchTarget(args)
   )
   return configured && launch.receipt.effective
     ? {
