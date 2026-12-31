@@ -16,6 +16,7 @@ import {
 } from '../../ssh/remote-exec/remote-exec-command'
 import { isSshSessionLimitError } from '../../ssh/connection/ssh-session-limit-error'
 import type { OrcadHostTransport } from './orcad-host-transport'
+import { hasActiveSshInstallLockHolder } from './remote-install-lock-holder'
 import { REMOTE_INSTALL_TIMEOUT_MS } from './remote-deploy-timing'
 import {
   ORCAD_INSTALL_MODEL,
@@ -218,6 +219,21 @@ export async function uploadReusingInstalledSlot(options: {
     // Kept open while the upload runs: copying past its end would delay a fast link.
     const copyInput = new PassThrough()
     copyInput.write(copyBatches(candidates))
+    if (hasActiveSshInstallLockHolder(conn)) {
+      const copied = await copyCandidates(candidates, copyInput)
+        .finally(() => copyInput.end())
+        .catch((error) => {
+          if (hostMayStillWrite || signal?.aborted) {
+            throw error
+          }
+          return new Set<string>()
+        })
+      await uploadOnly(
+        join(scratchDir, 'changed'),
+        files.filter(({ path }) => !copied.has(path))
+      )
+      return true
+    }
     const settled = await Promise.allSettled([
       uploadOnly(
         join(scratchDir, 'changed'),

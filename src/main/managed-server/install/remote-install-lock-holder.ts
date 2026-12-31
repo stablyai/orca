@@ -17,6 +17,9 @@ import {
 
 const HOLDER_ANSWER_TIMEOUT_MS = 15_000
 const UNMARK_ATTEMPTS = 2
+const activeSshHolders = new WeakMap<object, Set<object>>()
+export const hasActiveSshInstallLockHolder = (conn: object): boolean =>
+  Boolean(activeSshHolders.get(conn)?.size)
 
 /** The distro never confirmed an abandoned holder's mark was cleared, so installing is unsafe. */
 class InstallLockUnmarkError extends Error {
@@ -166,8 +169,13 @@ export async function startInstallLockHolder(
   }
   channel.off('data', onData)
   channel.resume()
+  const active = ssh && !closed ? (activeSshHolders.get(conn) ?? new Set()) : null
+  if (active) {
+    activeSshHolders.set(conn, active.add(channel))
+  }
   const lost = new Promise<void>((resolve) => {
     const settle = (): void => {
+      active?.delete(channel)
       if (!released) {
         resolve()
       }
@@ -184,6 +192,7 @@ export async function startInstallLockHolder(
       release: () => {
         if (!released) {
           released = true
+          active?.delete(channel)
           channel.close()
         }
       }

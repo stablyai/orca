@@ -6,8 +6,10 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
@@ -148,7 +150,7 @@ function createShSshTransport(options: ShTransportOptions = {}): ShTransportHand
       }
       commands.push(command)
       if (options.maxSessions !== undefined && openChannels.size >= options.maxSessions) {
-        throw new Error('Channel open failure: open failed')
+        throw Object.assign(new Error('Channel open failure: open failed'), { reason: 2 })
       }
       const child = spawn('/bin/sh', ['-c', command], {
         env: options.env ?? process.env
@@ -212,33 +214,10 @@ async function waitUntil(check: () => boolean, timeoutMs = 3_000): Promise<boole
 /** Build a minimal PATH directory with standard POSIX utilities except `flock`. */
 function makePathWithoutFlock(): string {
   const bin = makeTempDir('orca-no-flock-bin-')
-  const tools = [
-    'sh',
-    'cat',
-    'mkdir',
-    'rmdir',
-    'mv',
-    'rm',
-    'ls',
-    'grep',
-    'head',
-    'sleep',
-    'stat',
-    'date',
-    'touch',
-    'find',
-    'tr',
-    'sed',
-    'wc',
-    'chmod',
-    'base64',
-    'gzip',
-    'tar',
-    'setsid',
-    'timeout',
-    'uname',
-    'id'
-  ]
+  const tools =
+    'sh cat mkdir rmdir mv rm ls grep head sleep stat date touch find tr sed wc chmod base64 gzip tar setsid timeout uname id'.split(
+      ' '
+    )
   for (const tool of tools) {
     const resolved = spawnSync('/bin/sh', ['-c', `command -v ${tool}`], {
       encoding: 'utf8'
@@ -612,6 +591,81 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
       }
     )
     expect(result).toBe('OK')
+  }, 15_000)
+
+  it('uploads only changed files during an update on a two-session server', async () => {
+    const root = makeTempDir('orca-ssh-update-max2-')
+    const baseDir = join(root, '.orca-remote')
+    const oldSlotDir = join(baseDir, 'orcad-1.0.0+aaaaaaaaaaaaaaaa')
+    const newSlotDir = join(baseDir, 'orcad-1.0.1+bbbbbbbbbbbbbbbb')
+    const localDir = join(root, 'local-orcad')
+    const writeFiles = (dir: string, files: Record<string, string>) => {
+      for (const [rel, body] of Object.entries(files)) {
+        const full = join(dir, rel)
+        mkdirSync(dirname(full), { recursive: true })
+        writeFileSync(full, body, {
+          mode: rel === 'orcad' || rel.startsWith('bin/') ? 0o755 : 0o644
+        })
+      }
+    }
+    const listFiles = (dir: string, prefix = ''): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const rel = prefix ? `${prefix}/${entry.name}` : entry.name
+        return entry.isDirectory() ? listFiles(join(dir, entry.name), rel) : [rel]
+      })
+    writeFiles(oldSlotDir, {
+      orcad: '#!/bin/sh\necho old\n',
+      'bin/sidecar': 'same-sidecar-bytes',
+      'assets/unchanged.bin': 'same-asset-bytes',
+      '.install-complete': ''
+    })
+    writeFiles(localDir, {
+      orcad: '#!/bin/sh\necho new-version\n',
+      'bin/sidecar': 'same-sidecar-bytes',
+      'assets/unchanged.bin': 'same-asset-bytes',
+      'assets/added.js': 'new-asset'
+    })
+
+    const uploadedBatches: string[][] = []
+    let transport!: ShTransportHandle
+    transport = createShSshTransport({
+      maxSessions: 2,
+      onUploadDirectory: async (src, dst) => {
+        if (transport.openChannels.size >= 2) {
+          throw Object.assign(new Error('Channel open failure: open failed'), { reason: 2 })
+        }
+        const slot = { child: null as unknown as ChildProcessWithoutNullStreams, command: 'sftp' }
+        transport.openChannels.add(slot)
+        try {
+          uploadedBatches.push(listFiles(src).sort())
+          await new Promise((r) => setTimeout(r, 50))
+          mkdirSync(dst, { recursive: true })
+          cpSync(src, dst, { recursive: true })
+        } finally {
+          transport.openChannels.delete(slot)
+        }
+      }
+    })
+
+    const result = await installOrcadBundle(
+      {
+        conn: transport.conn,
+        host: LINUX_HOST,
+        localOrcadDir: localDir,
+        target: 'linux-x64-glibc',
+        requiredArtifacts: ['orcad'],
+        skipExecutableChmod: true,
+        nodeRuntimeArchive: async () => {
+          throw new Error('standalone slot should not fetch node')
+        }
+      },
+      '1.0.1+bbbbbbbbbbbbbbbb',
+      newSlotDir
+    )
+    expect(result).toBe('uploaded')
+    expect(uploadedBatches).toEqual([['assets/added.js', 'orcad']])
+    expect(readFileSync(join(newSlotDir, 'assets/unchanged.bin'), 'utf8')).toBe('same-asset-bytes')
+    expect(statSync(join(newSlotDir, 'bin/sidecar')).mode & 0o100).toBe(0o100)
   }, 15_000)
 
   it('reports the original connection error on SSH when the link drops before HOLDER_HELD, keeping WSL distro text', async () => {
