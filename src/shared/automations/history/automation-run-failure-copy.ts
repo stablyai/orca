@@ -81,7 +81,7 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   chatMoveInProgress: 'This chat is being moved. No message was sent.',
   sessionBusy: 'Session busy',
   gitIndexLocked:
-    'Git is busy in this workspace (.git/index.lock is held). Wait for the other Git operation to finish and try again.',
+    "Git's index.lock file is blocking this workspace, so Orca skipped this run. Wait for Git to finish. If no Git command is running here, delete the file and try again. To find it, run this in the workspace: git rev-parse --git-path index.lock",
   precheckDidNotExit: 'Precheck did not exit within {{seconds}} s.',
   newWorkspaceDidNotStart: 'The new workspace and its agent did not start within {{seconds}} s.',
   chatDidNotTakeRun: "The agent's chat did not take this run within {{seconds}} s.",

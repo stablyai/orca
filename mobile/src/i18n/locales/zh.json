@@ -515,7 +515,7 @@
       "continuedOutside": "已在此聊天之外继续",
       "continuedOutsideRewound": "已在此聊天之外继续。上方较早的回复已不在此对话的历史记录中",
       "continuedInNewHome": "已在新的主聊天中继续",
-      "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子智能体可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
+      "antigravityOutdated": "你的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子智能体可能会被停止；已完成的后台命令可能要在你发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
       "dshSandboxKept": "此聊天保存时开启了 DeepSeek Harness 沙盒，因此命令和文件更改会从沙盒中开始。在“完全访问”模式下，在沙盒外运行的请求会自动获得批准。如需不使用沙盒工作，请开始新聊天",
       "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
       "historyItemTooLarge": "聊天的这一部分过大，无法显示",
@@ -3698,7 +3698,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "信任归档脚本失败。",
       "keptUnconfirmed": "无法通过 Git 确认，因此 Orca 保留了此工作区",
-      "keptListed": "Git 在此路径下列出了一个检出目录，因此 Orca 保留了此工作区"
+      "keptListed": "Git 在此路径下列出了一个检出目录，因此 Orca 保留了此工作区",
+      "archiveScriptChanged": "归档脚本未运行：orca.yaml 在你批准后发生了更改。工作区已保留。再次删除即可查看新脚本。"
     }
   },
   "navigation": {
@@ -6617,6 +6618,8 @@
       "loadGitLabTasksFailed": "加载 GitLab 任务失败",
       "loadGitHubTasksFailed": "加载 GitHub 任务失败",
       "loadLinearContextFailed": "加载 Linear 上下文失败",
+      "linearCredentialLocked": "无法解密已保存的 Linear 凭据。请允许访问钥匙串，或重新连接 Linear。",
+      "loadLinearIssuesFailed": "无法加载 Linear 议题。请重试。",
       "loadMoreGitHubTasksFailed": "加载更多 GitHub 任务失败",
       "loadTasksFailed": "加载任务失败",
       "updateIssueSourceFailed": "更新议题源失败",
@@ -7073,6 +7076,7 @@
       "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
       "mailSenderNotConfirmed": "有新邮件符合此规则，但 Orca 无法根据 Gmail 的检查结果确认发件人，因此已跳过。",
       "chatMoveInProgress": "此聊天正在转移中。未发送消息。",
+      "gitIndexLocked": "Git 的 index.lock 文件正在阻塞此工作区，因此 Orca 跳过了本次运行。请等待 Git 完成。如果此处没有正在运行的 Git 命令，请删除该文件后重试。要查找该文件，请在此工作区中运行：git rev-parse --git-path index.lock",
       "sessionBusy": "会话繁忙",
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其智能体未在 {{seconds}} 秒内启动。",
