@@ -6844,7 +6844,7 @@
       "closeMergeRequest": "Закрыть запрос на слияние",
       "closePullRequest": "Закрыть пул-реквест",
       "gitlabTodoKind": "Задача {{target}}",
-      "linearTicket": "Тикет Linear",
+      "linearTicket": "Задача Linear",
       "openInGitLab": "Открыть в GitLab",
       "openInJira": "Открыть в Jira",
       "openInLinear": "Открыть в Linear",
