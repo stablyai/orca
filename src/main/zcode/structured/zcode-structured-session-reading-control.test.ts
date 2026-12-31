@@ -132,7 +132,7 @@ it('pauses the provider instead of failing the journal queue when a resume loads
     signal: new AbortController().signal
   })
 
-  // The host attaches the journal only after open returns; all unpaused replies land first here.
+  // Binding the journal late stands in for slow writes, so every row queues until then.
   await setImmediate()
   expect(failures).toEqual([])
   expect(pauses).toBe(1)
