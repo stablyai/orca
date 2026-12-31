@@ -27,12 +27,13 @@ function isHtmlInPreview(source: string): boolean {
   )
 }
 
-function headingAnchorText(node: Node): string {
+function headingAnchorText(node: Node, dropHtml: boolean): string {
   if (node instanceof Element && node.matches(INLINE_MATH_SELECTOR)) {
     // Preview slugs the LaTeX before KaTeX adds its visual and accessible text.
     return node.getAttribute('data-latex') ?? ''
   }
   if (
+    dropHtml &&
     node instanceof Element &&
     node.matches(INLINE_HTML_SELECTOR) &&
     isHtmlInPreview(node.textContent ?? '')
@@ -42,7 +43,24 @@ function headingAnchorText(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) {
     return node.textContent ?? ''
   }
-  return Array.from(node.childNodes, headingAnchorText).join('')
+  return Array.from(node.childNodes, (child) => headingAnchorText(child, dropHtml)).join('')
+}
+
+function findHeadingBySlug(
+  headings: NodeListOf<HTMLElement>,
+  slug: string,
+  dropHtml: boolean
+): HTMLElement | null {
+  const slugger = new MarkdownHeadingSlugger()
+  for (const heading of headings) {
+    const text = heading.querySelector(`${INLINE_MATH_SELECTOR}, ${INLINE_HTML_SELECTOR}`)
+      ? headingAnchorText(heading, dropHtml)
+      : (heading.textContent ?? '')
+    if (slugger.slug(text) === slug) {
+      return heading
+    }
+  }
+  return null
 }
 
 // Match preview suffixes for duplicate headings so anchors resolve to the same heading.
@@ -74,19 +92,16 @@ export function scrollToAnchorInEditor(
     // Malformed %-escapes: fall back to the raw fragment.
   }
   const headings = root.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')
-  const slugger = new MarkdownHeadingSlugger()
-  for (const heading of headings) {
-    const text = heading.querySelector(`${INLINE_MATH_SELECTOR}, ${INLINE_HTML_SELECTOR}`)
-      ? headingAnchorText(heading)
-      : (heading.textContent ?? '')
-    if (slugger.slug(text) === decoded) {
-      revealMarkdownNavigationDetails(heading)
-      scrollRichMarkdownElementIntoView(heading, {
-        behavior: motionSafeScrollBehavior(),
-        block: 'start'
-      })
-      return heading
-    }
+  // Why: a [[doc#heading]] link slugs the raw heading text, tags included.
+  const heading =
+    findHeadingBySlug(headings, decoded, true) ?? findHeadingBySlug(headings, decoded, false)
+  if (heading) {
+    revealMarkdownNavigationDetails(heading)
+    scrollRichMarkdownElementIntoView(heading, {
+      behavior: motionSafeScrollBehavior(),
+      block: 'start'
+    })
+    return heading
   }
   return decoded.toLowerCase() === 'top' ? scrollToTop() : null
 }
