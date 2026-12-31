@@ -20,15 +20,15 @@ export function useReadBeforePress(
   const isDrawn = useRef(false)
   const pointerDownAt = useRef<number | null>(null)
   const notePlace = useCallback(
-    (shownAt?: number) => {
+    (at?: number) => {
       const { left = 0, bottom = 0 } = answersRef.current?.getBoundingClientRect() ?? {}
       if (
         Math.abs(left - place.current.left) > MOVED_PX ||
         Math.abs(bottom - place.current.bottom) > MOVED_PX
       ) {
         place.current = { left, bottom, since: performance.now() }
-      } else if (shownAt !== undefined) {
-        place.current = { left, bottom, since: Math.max(place.current.since, shownAt) }
+      } else if (at !== undefined) {
+        place.current = { left, bottom, since: Math.max(place.current.since, at) }
       }
     },
     [answersRef]
