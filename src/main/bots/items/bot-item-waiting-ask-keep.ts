@@ -100,8 +100,8 @@ function itemEventRecords(db: SyncDatabase, uid: string, upToId?: number) {
 
 const ASKED_TEXT_MAX = 2_500
 
-/** What a question comment asks, for a reader that never saw it: its context, shortened so the question
- *  lines after it stay whole, or alone its prose. */
+/** What a question comment asks, for a reader that never saw it: its context, shortened to keep the
+ *  question lines after it whole; a comment with no ask is all prose. */
 export function askedTextOf(data: Record<string, unknown>): string {
   const { body, decisions } = botItemQuestionShape(data)
   const context = body.trim()
