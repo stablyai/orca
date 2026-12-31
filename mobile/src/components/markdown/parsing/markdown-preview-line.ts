@@ -1,4 +1,4 @@
-import { markdownPlainText } from '../../../../../src/shared/markdown/markdown-plain-text'
+import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
 
 // A one-line preview never shows more than this, so a long reply costs no more than a short one.
 export const PREVIEW_SOURCE_CHARS = 1000

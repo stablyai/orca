@@ -3,10 +3,10 @@ import { sayMobileAgentSessionFailure } from './agent-session-failure-copy'
 import {
   readAgentSessionWslOffline,
   wslOfflineSentence
-} from '../../../../../src/shared/agent-session/failures/agent-session-wsl-offline'
-import type { AgentSessionRefusalReference } from '../../../../../src/shared/agent-session/failures/agent-session-wire-refusals'
-import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+} from '#shared/agent-session/failures/agent-session-wsl-offline'
+import type { AgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 
 export const unconfirmedMessage = (agent: TuiAgent): string =>
   translate(
