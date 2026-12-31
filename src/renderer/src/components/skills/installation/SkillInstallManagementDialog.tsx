@@ -329,6 +329,7 @@ export function SkillInstallManagementDialog({
       }
       const summary = summarizeManagedSkillRemoval(operations, selected.installs.length)
       setResult(summary.lastResult)
+      setNotice(summary.notice)
       // A partial removal also deletes the receipt, but the summary only counts `removed`.
       const receiptsChanged = operations.some(
         (operation) =>
@@ -342,8 +343,10 @@ export function SkillInstallManagementDialog({
       if (summary.complete || kept || receiptsChanged) {
         await load()
       }
-      // load() clears the notice, so set it afterwards.
-      setNotice(summary.notice)
+      // load() clears the notice; only a mixed removal still needs it.
+      if (!summary.complete && !kept) {
+        setNotice(summary.notice)
+      }
       if (kept?.status === 'kept-for-host') {
         setError(managedRemovalKeptForHost(kept, t))
       }
