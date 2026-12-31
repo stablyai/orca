@@ -127,6 +127,8 @@ export async function serveAppAct(
       if (app.isWaiting()) {
         return { done: false }
       }
+      // A page from before `home-tab-shown` says only this, once the user picks a tab in it.
+      endHomeTabRequest()
       recordHomeTab(act.tab)
       return { done: true }
     case 'open-update': {
