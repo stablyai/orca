@@ -64,6 +64,27 @@ const ISOLATED_LAZY_CHUNKS = [
     why: 'Keep terminal.list independent of unrelated feature code.'
   },
   {
+    name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}chat-startup`,
+    roots: [
+      '/src/main/runtime/agent-session/installation/structured-agent-session-journal-open.ts',
+      '/src/main/runtime/agent-session/records/agent-session-record-store.ts',
+      '/src/main/runtime/agent-session/records/agent-session-record-forgets.ts'
+    ],
+    rootsName: 'the chat-startup rule in MAIN_LAZY_DOMAIN_RULES',
+    why: 'Opening the saved chat journal must not load unrelated lazy domains.'
+  },
+  {
+    name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}workspace-catalog`,
+    roots: [
+      '/src/main/ipc/repos/repo-creation-handlers.ts',
+      '/src/main/ipc/repos/repo-update-handler.ts',
+      '/src/main/runtime/rpc/methods/workspaces/worktree-catalog-methods.ts',
+      '/src/main/workspaces/watchers/stat-worker/worktree-stat-queries.ts'
+    ],
+    rootsName: 'the workspace-catalog rule in MAIN_LAZY_DOMAIN_RULES',
+    why: 'Everyday repo/worktree catalog and stat queries must not load bots, agents, or remote chunks.'
+  },
+  {
     name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}media-preview`,
     roots: ['/src/main/media/backend-media-preview-reader.ts'],
     rootsName: 'the media-preview rule in MAIN_LAZY_DOMAIN_RULES',

@@ -3709,6 +3709,7 @@
       "workspaceKept": "\"{{name}}\"을(를) 유지했습니다"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "체크: 취소됨",
       "checksFailing": "체크: 실패",
       "checksPassing": "체크: 통과",
       "checksPending": "체크: 대기 중",

@@ -3797,6 +3797,7 @@
       "workspaceKept": "Se conservó \"{{name}}\""
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "Checks: cancelados",
       "checksFailing": "Checks: fallidos",
       "checksPassing": "Checks: superados",
       "checksPending": "Checks: pendientes",
