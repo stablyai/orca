@@ -1,8 +1,5 @@
-import type { BotAccessCopyId } from '../../../../src/shared/bots/access/bot-access-copy'
-import {
-  botAccessAdvice,
-  botStartingPermission
-} from '../../../../src/shared/bots/access/bot-access-reach'
+import type { BotAccessCopyId } from '#shared/bots/access/bot-access-copy'
+import { botAccessAdvice, botStartingPermission } from '#shared/bots/access/bot-access-reach'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { ListRow } from '../../components/list/ListGroup'

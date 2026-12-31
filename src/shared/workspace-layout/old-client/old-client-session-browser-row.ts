@@ -9,7 +9,7 @@ import {
 } from '../persistence/workspace-layout-beside'
 import type { LayoutContentTab, WorkspaceLayout } from '../workspace-layout-model'
 
-export type BrowserRowScope = {
+type BrowserRowScope = {
   key: string
   workspace: WorkspaceLayout
   facts: Pick<LayoutContentFacts, 'browserTabs'>

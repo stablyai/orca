@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react'
-import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import {
   NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_PAGES,
   nativeChatUsageLimitCutNeedsOlderRows
-} from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 
 /** Pages back past a no-work wake turn to the turn its usage limit ended, one counted page per head. */
 export function useMobileUsageLimitLookback(args: {

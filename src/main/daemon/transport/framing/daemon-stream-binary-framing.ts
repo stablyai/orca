@@ -19,7 +19,7 @@ const FRAME_HEADER_BYTES = 5
 const DATA_META_LENGTH_BYTES = 2
 const MAX_DATA_META_BYTES = 0xffff
 // Share the NDJSON ceiling to keep reader bounds and writer splitting consistent.
-export const BINARY_STREAM_MAX_FRAME_BYTES = NDJSON_MAX_LINE_BYTES
+const BINARY_STREAM_MAX_FRAME_BYTES = NDJSON_MAX_LINE_BYTES
 
 export type StreamDataPayloadMeta = {
   seq?: number
@@ -164,7 +164,7 @@ function decodeDataFrame(body: Buffer): DaemonEvent | null {
   return meta as DaemonEvent
 }
 
-export type BinaryStreamFrameReader = {
+type BinaryStreamFrameReader = {
   feed(chunk: Buffer): void
 }
 

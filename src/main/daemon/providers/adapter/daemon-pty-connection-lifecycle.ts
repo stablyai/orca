@@ -4,8 +4,8 @@ import type { DaemonPtyIdentityAudit } from './daemon-pty-identity-audit'
 import type { DaemonPtyProducers } from './daemon-pty-producers'
 import { supportsColorQueryReplyColors } from '../../protocol/daemon-protocol-version'
 import type { DaemonClient } from '../../transport/client/daemon-client'
-import { getPtyOwnerDeviceThemes } from '../../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
-import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
+import { getPtyOwnerDeviceThemes } from '#shared/terminal/pty/ingress/pty-owner-color-query-colors'
+import type { TerminalOscColorQueryReplyColors } from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
 
 type ConnectionLifecycleParts = {
   client: Pick<

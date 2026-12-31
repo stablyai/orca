@@ -74,7 +74,7 @@ export async function writeRemoteInstallFile(
 type SftpExecFallbackReason = 'sftp-unavailable' | 'sftp-sandboxed'
 
 /** Retry via exec stdin only on definitive SFTP refusal; uncertain transfers must surface. */
-export function classifySftpFailureForExecFallback(error: unknown): SftpExecFallbackReason | null {
+function classifySftpFailureForExecFallback(error: unknown): SftpExecFallbackReason | null {
   if (!(error instanceof Error) || isUnconfirmedSshCommandTermination(error)) {
     return null
   }

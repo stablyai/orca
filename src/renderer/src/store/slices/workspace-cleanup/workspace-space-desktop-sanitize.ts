@@ -6,7 +6,7 @@ import type {
 import { isRemovedRuntimeHostId } from '../../host-catalog/removed-runtime-host-rows'
 import type { AppState } from '../../types'
 
-export type DesktopWorkspaceSpaceSanitizeState = Pick<
+type DesktopWorkspaceSpaceSanitizeState = Pick<
   Partial<AppState>,
   | 'removedRuntimeEnvironmentIds'
   | 'runtimeEnvironments'

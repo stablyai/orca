@@ -14,8 +14,7 @@ import type { ChatRequestError } from './chat-worker-error-words'
 import { stopReportId } from './worker-turn-stop-report'
 
 // Keep ASCII in source bundles.
-export const ANTIGRAVITY_NOT_FOUND_WARNING =
-  '\u26a0 NOT_FOUND (code 404): Requested entity was not found.'
+const ANTIGRAVITY_NOT_FOUND_WARNING = '\u26a0 NOT_FOUND (code 404): Requested entity was not found.'
 
 const AUTO_CONTINUE_CALLER = { callerKey: 'trusted-local:worker-auto-continue' } as const
 const FALLBACK_EPOCH_MS = 1_700_000_000_000
@@ -25,7 +24,7 @@ const CONTINUE_BODY = {
   blocks: [{ type: 'text' as const, text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }]
 }
 
-export type AntigravityNotFoundContinueOutcome =
+type AntigravityNotFoundContinueOutcome =
   | 'continued'
   | 'already-continued-this-turn'
   | 'budget-spent'
@@ -54,9 +53,7 @@ export function autoContinueReportId(dispatchId: string): string {
   return stopReportId(dispatchId, 'antigravity-not-found-auto-continue')
 }
 
-export function autoContinueOperationId(
-  dispatch: Pick<DispatchContextRow, 'id' | 'created_at'>
-): string {
+function autoContinueOperationId(dispatch: Pick<DispatchContextRow, 'id' | 'created_at'>): string {
   const parsed = Date.parse(dispatch.created_at)
   const ts = Number.isFinite(parsed) && parsed >= 0 ? Math.trunc(parsed) : FALLBACK_EPOCH_MS
   const hash = createHash('sha256')
@@ -66,7 +63,7 @@ export function autoContinueOperationId(
   return `${String(ts).padStart(13, '0').slice(0, 13)}-${hash}`
 }
 
-export function readAutoContinuedRequestId(db: OrchestrationDb, dispatchId: string): string | null {
+function readAutoContinuedRequestId(db: OrchestrationDb, dispatchId: string): string | null {
   const row = db.inbox.getMessageById(autoContinueReportId(dispatchId))
   if (!row) {
     return null

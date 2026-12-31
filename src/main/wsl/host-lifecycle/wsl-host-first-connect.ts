@@ -1,6 +1,6 @@
 /** Before Add persists its record, removal/disable/startup cannot find the connection or detached holder. Every unsuccessful Add must release both here. */
-import { errorMessage } from '../../../shared/errors/error-message'
-import type { WslHostAddResult } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { errorMessage } from '#shared/errors/error-message'
+import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import {
@@ -22,10 +22,11 @@ import {
 } from '../discovery/wsl-distro-unsupported'
 import { confirmWslDistroRunsPastDeath } from '../orcad/wsl-orcad-background-death-check'
 import { WslOrcadUnrecordedInstanceError } from '../orcad/wsl-orcad-instance-adoption'
-import { isSshCommandExitError, isSshExecTimeout } from '../../ssh/remote-exec/remote-exec-command'
+import { isSshExecTimeout } from '../../ssh/remote-exec/remote-exec-command'
 import { failedStepOf } from './wsl-host-failure-note'
 import { askAgainAfterSleep, wslHostFailureReason, wslHostHangOf } from './wsl-host-failure-reason'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
+import { wslHostCommandErrors, wslHostQuotedCommand } from './wsl-host-quoted-command'
 import { nodeDownloadBlockedMirror } from '../../managed-server/install/node-download-blocked'
 import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
 import { RemoteInstallOutOfSpaceError } from '../../managed-server/install/remote-install-out-of-space'
@@ -68,10 +69,7 @@ export async function wslHostAddCommandRefusal(
   error: unknown,
   distro: string
 ): Promise<WslHostAddRefusal | null> {
-  const commands = sshFailureChain(error).filter(
-    (node) => isSshCommandExitError(node) || isSshExecTimeout(node) || isCutOffCommand(node)
-  )
-  if (commands.length === 0) {
+  if (wslHostCommandErrors(error).length === 0) {
     return null
   }
   const state = await confirmWslDistroRunsPastDeath(distro, performance.now(), {
@@ -79,7 +77,7 @@ export async function wslHostAddCommandRefusal(
   }).catch(() => 'unverifiable' as const)
   const failureDetail = errorMessage(error)
   // Only a stop says more than an error with words of its own.
-  const quoted = commands.find((node) => failureDetail.includes(errorMessage(node)))
+  const quoted = wslHostQuotedCommand(error)
   if (state !== 'stopped' && !quoted) {
     return null
   }
@@ -102,11 +100,6 @@ export async function wslHostAddCommandRefusal(
         failureReason: 'wsl_not_ready',
         failureDetail
       }
-}
-
-/** The shell it ran in ended under it, as on a terminate: no exit status. */
-function isCutOffCommand(node: object): boolean {
-  return node instanceof Error && 'stdout' in node && 'exitCode' in node && node.exitCode === null
 }
 
 export async function abandonWslHostAdd(connector: AddConnector, distro: string): Promise<void> {
@@ -137,10 +130,12 @@ export async function connectForWslHostAdd(
     const stillWanted = (): boolean => lateRefusal() === null
     void noteWslHostSetupError(distro, error, { adding: true, stillWanted })
     const typed = typedConnectRefusal(error, distro)
-    const command = typed || options.noBoot ? null : await wslHostAddCommandRefusal(error, distro)
+    // A deferral can quote the command that failed too.
+    const own = typed && typed.kind !== 'deferred'
+    const command = own || options.noBoot ? null : await wslHostAddCommandRefusal(error, distro)
     await abandonWslHostAdd(connector, distro)
     if (typed) {
-      return typed
+      return command ? withCommandText(typed, command) : typed
     }
     const kind = connectFailureKind(error)
     // Only a stop says more than a distro that answered that it can't run Orca.
@@ -163,6 +158,17 @@ export async function connectForWslHostAdd(
     return refusal
   }
   return { connection }
+}
+
+/** The deferral stays one, in words that quote no command; a stop replaces it. */
+function withCommandText(
+  deferral: WslHostAddRefusal,
+  command: WslHostAddRefusal
+): WslHostAddRefusal {
+  const { message, errorCode, errorParams, failureDetail } = command
+  return command.kind === 'distro-stopped'
+    ? command
+    : { ...deferral, message, errorCode, errorParams, failureDetail }
 }
 
 /** A distro Orca can't run in reads apart from a connect that may work on retry. */

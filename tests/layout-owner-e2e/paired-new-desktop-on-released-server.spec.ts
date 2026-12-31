@@ -7,13 +7,13 @@ import os from 'node:os'
 import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import { RuntimeRpcFailureError } from '../../src/cli/runtime/connection/types'
-import { toRemoteRuntimePtyId } from '../../src/shared/remote-runtime/remote-runtime-pty-id'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import type {
   RuntimeTerminalListResult,
   RuntimeTerminalRead
-} from '../../src/shared/terminal/runtime/runtime-terminal-contracts'
-import { LAYOUT_INTENTS_RUNTIME_CAPABILITY } from '../../src/shared/workspace-layout/published-layout/layout-intents-capability'
-import { toHostSessionTabId } from '../../src/shared/workspace-layout/terminal-surface-id'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { LAYOUT_INTENTS_RUNTIME_CAPABILITY } from '#shared/workspace-layout/published-layout/layout-intents-capability'
+import { toHostSessionTabId } from '#shared/workspace-layout/terminal-surface-id'
 import { expect, test } from './electron-app/orca-app'
 import { readSessionTabs } from './layout-checks/layout-compat-baseline'
 import {

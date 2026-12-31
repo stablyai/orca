@@ -2,25 +2,25 @@
 // work. Each view is built field by field from an allowlist, never by trimming the owner's answer, so a
 // field the cloud or host adds later never reaches a teammate unread. No secret, app id, install or
 // sign-in link, or other agent's id is on any list.
-import { botDiscordServers, botLinearWorkspaces, type Bot } from '../../../shared/bot-types'
-import type { BotOwnTool, BotToolProblem, BotTools } from '../../../shared/bot-tools'
-import type { BotToolSignInStatus } from '../../../shared/bot-tool-sign-in'
-import type { ComposioConnections, ComposioStatus } from '../../../shared/composio/composio-apps'
+import { botDiscordServers, botLinearWorkspaces, type Bot } from '#shared/bot-types'
+import type { BotOwnTool, BotToolProblem, BotTools } from '#shared/bot-tools'
+import type { BotToolSignInStatus } from '#shared/bot-tool-sign-in'
+import type { ComposioConnections, ComposioStatus } from '#shared/composio/composio-apps'
 import type {
   ConnectorBotSlackState,
   ConnectorBotSlackStateResponse
-} from '../../../shared/connector-bot-slack-contract'
-import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
+} from '#shared/connector-bot-slack-contract'
+import type { ConnectorLinearState } from '#shared/connector-bot-linear-contract'
 import {
   gitHubLinkedAccounts,
   gitHubUserFor,
   type ConnectorGitHubState
-} from '../../../shared/connector-bot-github-contract'
+} from '#shared/connector-bot-github-contract'
 import type {
   ConnectorDiscordGuild,
   ConnectorDiscordState,
   ConnectorDiscordUser
-} from '../../../shared/connector-bot-discord-contract'
+} from '#shared/connector-bot-discord-contract'
 import {
   BOT_TELEGRAM_LINK_LIMIT,
   BOT_TELEGRAM_NOT_CONNECTED,
@@ -44,10 +44,7 @@ import {
   BOT_TEAMS_ERRORS,
   type ConnectorBotTeamsCompany
 } from '#shared/connector-bot-teams-contract'
-import type {
-  GoogleAccountView,
-  GoogleStatusView
-} from '../../../shared/google/google-connect-types'
+import type { GoogleAccountView, GoogleStatusView } from '#shared/google/google-connect-types'
 import { CONNECTOR_CONNECT_ERRORS } from '../../../../cloud/packages/connector-contract/src/connect-messages'
 import { DEFAULT_CONNECTOR_ORIGIN } from '../../connector-cloud/connector-origin'
 import { publicTeamsPage } from '#shared/connectors/microsoft-page-url'

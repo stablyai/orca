@@ -231,10 +231,12 @@ describe('mobile crash reports', () => {
     // The window the caller draws around the native record must hold the error's own time.
     const window = { from: NOW - 60_000, to: NOW + 5_000 }
     expect(store.takeNativeEcho({ from: NOW - 3_600_000, to: NOW - 1_800_000 })).toBe(false)
-    // A native record from another build is another crash.
-    expect(store.takeNativeEcho({ ...window, build: '0.0.39 211' })).toBe(false)
+    // iOS reuses build numbers across versions.
+    expect(store.takeNativeEcho({ ...window, build: '0.0.40 211' })).toBe(false)
+    expect(store.takeNativeEcho({ ...window, build: '0.0.39 212' })).toBe(false)
+    expect(store.takeNativeEcho({ ...window, build: '212' })).toBe(false)
     expect(store.takeNativeEcho({ ...window, build: '0.0.40 212' })).toBe(true)
-    expect(store.takeNativeEcho({ ...window, build: '212' })).toBe(true)
+    expect(store.takeNativeEcho(window)).toBe(true)
     expect(store.takeNativeEcho(window)).toBe(false)
   })
 })

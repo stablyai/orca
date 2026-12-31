@@ -1,4 +1,4 @@
-import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { noteAgyVersion } from '../../antigravity/accounts/agy-account-selection'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'

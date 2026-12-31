@@ -19,12 +19,12 @@ import {
   GOOGLE_ACCOUNT_VERIFICATION_HELP_HOST,
   GOOGLE_VERIFICATION_CHALLENGE_HOST,
   type AntigravityVerificationTarget
-} from '../../../../shared/agent-accounts/antigravity/antigravity-account-verification'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-accounts/antigravity/antigravity-account-verification'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AntigravityChatAuth,
   AntigravityChatSignInState
-} from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** A running flow another client started: the host tells only its starter the id. */

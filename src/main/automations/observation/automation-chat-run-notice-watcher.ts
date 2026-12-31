@@ -15,7 +15,7 @@ import {
 } from './automation-run-owner-notice'
 import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 
-export type ChatRunNoticeHost = {
+type ChatRunNoticeHost = {
   currentWork(sessionId: string): Promise<{
     working(): boolean
     actionablePrompts?(): readonly AgentJournalRenderItem[]
@@ -29,7 +29,7 @@ export type ChatRunNoticeHost = {
 
 const QUIET_RETRY_DELAYS_MS = [30_000, 60_000, 120_000] as const
 
-export type ChatRunNoticeWatcher = {
+type ChatRunNoticeWatcher = {
   onPublication: (
     kind: string,
     publication:

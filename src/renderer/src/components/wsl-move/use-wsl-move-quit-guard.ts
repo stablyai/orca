@@ -19,7 +19,7 @@ function answeredWithin(answer: Promise<boolean>, timeoutMs: number): Promise<bo
  * Quitting (or closing the window) mid-move loses the run; the next launch undoes it safely, but
  * the user should choose that. Asks only while main reports a move running.
  */
-export async function confirmQuitDuringWslMove(
+async function confirmQuitDuringWslMove(
   isRunning: () => Promise<boolean>,
   confirm: (options: ConfirmationDialogOptions) => Promise<boolean>
 ): Promise<boolean> {
