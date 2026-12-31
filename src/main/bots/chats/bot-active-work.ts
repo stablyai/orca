@@ -136,6 +136,37 @@ export function botActiveWorkSection(
       keyLine: base
     }
   }
+  // A wait can name a dispatch without granting access to it. Use only this item's links
+  // and the worker rows already visible to the current bot and caller.
+  let workersById: Map<string, BotWorkerSummary> | undefined
+  const waitingRow = (item: ItemRead): Row => {
+    const note = item.wait?.text
+    if (!note) {
+      return itemRow(item, 'waiting')
+    }
+    const label = `waiting on ${title(note, agent)}`
+    const id = /^dispatch:([A-Za-z0-9._-]{1,128})(?:\s|$)/.exec(note)?.[1]
+    if (!id) {
+      return itemRow(item, label)
+    }
+    // The link describes only its latest follow-up. Never attribute that result to its predecessor.
+    for (const link of item.links) {
+      if (link.kind !== 'dispatch' || (link.ref !== id && link.latest !== id)) {
+        continue
+      }
+      if (link.latest && link.latest !== id) {
+        return itemRow(item, `${label} [dispatch continued in a follow-up]`)
+      }
+      const state = link.idle && link.state === 'working' ? 'idle' : link.state
+      const report = link.report ? ', report available' : ''
+      return itemRow(item, `${label} [dispatch ${state}${report}]`)
+    }
+    // An absent row in this bounded view does not prove the worker is gone.
+    workersById ??= new Map(workers.map((row) => [row.dispatchId, row]))
+    const worker = workersById.get(id)
+    const state = worker?.idle && worker.state === 'working' ? 'idle' : (worker?.state ?? 'unknown')
+    return itemRow(item, `${label} [dispatch ${state}]`)
+  }
   const workerRow = (worker: BotWorkerSummary, label: string): Row => {
     const line = `dispatch:${worker.dispatchId} ${label}: ${title(worker.title, agent)}${workerPr(worker)}`
     return {
@@ -190,9 +221,7 @@ export function botActiveWorkSection(
     ...items
       .filter((item) => item.status === 'waiting')
       .toSorted((a, b) => a.lastActivityAt - b.lastActivityAt)
-      .map((item) =>
-        itemRow(item, item.wait ? `waiting on ${title(item.wait.text, agent)}` : 'waiting')
-      ),
+      .map(waitingRow),
     ...own
       .filter(
         (worker) =>
@@ -283,7 +312,8 @@ export function botActiveWorkSection(
   const more = hiddenAfter(shown.length)
   const text = render(shown, more)
   const key = JSON.stringify([
-    // The base row and stale boolean, so renames and turning stale resend without daily day-count churn.
+    // keyLine includes the wait target's state and report availability, but never its report text.
+    // Renames and turning stale resend without daily day-count churn.
     shown
       .map(({ id, state, keyLine }) => [id, state, keyLine])
       .toSorted(([a], [b]) => a.localeCompare(b)),
