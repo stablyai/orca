@@ -20,20 +20,29 @@ import type { KeptChat } from '#shared/agent-session/view/kept-chat-account-hook
 const ACCOUNT = '{account}'
 const HOST = '{host}'
 
-/** One line in which the names give way first, then the words around them. */
-type Words = { text: string; names: Record<string, string>; place: KeptAccountWordsProps['place'] }
-function NamedText({ text, names, place }: Words) {
+type Words = {
+  text: string
+  names: Record<string, string>
+  place: KeptAccountWordsProps['place']
+  flows?: boolean
+}
+/** One line in which the names give way first, then the words around them. `flows`: plain text instead. */
+function NamedText({ text, names, place, flows }: Words) {
   return text.split(/(\{account\}|\{host\})/).map((part) =>
     part in names ? (
       <bdi
         key={part}
-        className={cn(
-          // The title bar sizes the line by its shortest form, so this one may break anywhere.
-          place === 'chat'
-            ? 'shrink-[999] truncate'
-            : 'line-clamp-1 shrink-[99999] break-all whitespace-normal',
-          names[part].length < 8 ? 'shrink-0' : 'min-w-[8ch]'
-        )}
+        className={
+          flows
+            ? undefined
+            : cn(
+                // The title bar sizes the line by its shortest form, so this one may break anywhere.
+                place === 'chat'
+                  ? 'shrink-[999] truncate'
+                  : 'line-clamp-1 shrink-[99999] break-all whitespace-normal',
+                names[part].length < 8 ? 'shrink-0' : 'min-w-[8ch]'
+              )
+        }
         title={names[part]}
       >
         {names[part]}
@@ -41,7 +50,11 @@ function NamedText({ text, names, place }: Words) {
     ) : (
       <span
         key={part}
-        className={cn(place === 'chat' ? 'min-w-0 truncate' : 'shrink-0', 'whitespace-pre')}
+        className={
+          flows
+            ? undefined
+            : cn(place === 'chat' ? 'min-w-0 truncate' : 'shrink-0', 'whitespace-pre')
+        }
       >
         {part}
       </span>
@@ -168,7 +181,9 @@ function SignedOut({ account, target, place }: KeptAccountWordsProps): React.JSX
   const box =
     place === 'chat'
       ? 'order-last w-full'
-      : 'absolute inset-x-0 top-full bg-popover whitespace-normal select-text'
+      : 'absolute inset-x-0 top-full bg-popover whitespace-normal text-foreground select-text'
+  // With a computer's name too, a narrow chat needs a second line; a title bar has only one.
+  const flows = !local && (place === 'chat' || !!remote?.prompt)
   const names = { [ACCOUNT]: account.label ?? '', [HOST]: host }
   const text = local
     ? t('components.native-chat.signInNotice.notSignedInOnAccount', '{{account}} is signed out.', {
@@ -193,13 +208,14 @@ function SignedOut({ account, target, place }: KeptAccountWordsProps): React.JSX
       <p
         data-kept-account-text=""
         className={cn(
-          'flex flex-1 select-text',
-          remote?.prompt && '[&>bdi:last-of-type]:min-w-0',
-          place === 'chat' ? 'min-w-0 overflow-hidden' : 'basis-auto',
+          'flex-1 select-text',
+          place === 'chat'
+            ? ['min-w-0', flows ? '[overflow-wrap:anywhere]' : 'flex overflow-hidden']
+            : ['basis-auto', flows ? 'line-clamp-1 break-all whitespace-normal' : 'flex'],
           textClass(place)
         )}
       >
-        <NamedText text={text} names={names} place={place} />
+        <NamedText text={text} names={names} place={place} flows={flows} />
       </p>
       {remote?.prompt ? (
         <div className={box}>{remote.prompt}</div>
