@@ -1,4 +1,6 @@
 import { runWithFinally } from '@/lib/run-with-finally'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { AGENT_SESSION_QUEUED_MESSAGE_DELETE_FINGERPRINT_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useStructuredAgentSessionQueuedReorder } from './use-structured-agent-session-queued-reorder'
 // Host owns durable queued drafts; this pane routes card/header actions and holds only open-edit typing.
 
@@ -94,7 +96,14 @@ export function useStructuredAgentSessionQueuedMessages(args: {
 }) {
   const { admit, capturePresentation, isWorking, queuePause, steerInterrupts } = args
   const { chatAgent, enabled, mutate, nextWhileMonitoring, sending = NO_SENDS, submissions } = args
-  const { sessionId, sendFingerprintCapable = false } = args.editTransport
+  const { composerScopeKey, editTransport } = args
+  const { sessionId, target, sendFingerprintCapable = false } = editTransport
+  const deleteFingerprintCapable =
+    useStructuredAgentSessionHostCapabilityState(
+      enabled ? target : null,
+      AGENT_SESSION_QUEUED_MESSAGE_DELETE_FINGERPRINT_RUNTIME_CAPABILITY,
+      true
+    ) === 'supported'
   const queueSource = useMemo(() => createQueueBatchCardSource(), [])
   const queuedMessages = queueSource(args.queuedMessages)
   const queuePaused = queuePause !== null
@@ -163,10 +172,13 @@ export function useStructuredAgentSessionQueuedMessages(args: {
       queuedMessages: latestRef.current.queuedMessages,
       sending: latestRef.current.sending,
       sendFingerprintCapable,
+      deleteFingerprintCapable,
+      composerScopeKey,
+      target,
       isCurrent,
       mutate: admit()?.mutate ?? null
     }),
-    [admit, sendFingerprintCapable, sessionId]
+    [admit, composerScopeKey, deleteFingerprintCapable, sendFingerprintCapable, sessionId, target]
   )
   const steer = useCallback(
     async (messageId: string): Promise<void> => {

@@ -217,7 +217,7 @@ export const QueuedMessageActionParams = lazyZodSchema(() =>
 )
 
 /** Older clients and host-initiated sends only identify the card. */
-export const QueuedMessageSendParams = lazyZodSchema(() =>
+export const ReviewedQueuedMessageActionParams = lazyZodSchema(() =>
   QueuedMessageActionParams.extend({
     expectedBodyFingerprint: z
       .string()

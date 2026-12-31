@@ -10,6 +10,11 @@ import {
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { translate } from '@/i18n/i18n'
+import { returnMessageToComposer } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
+import { queuedMessageEditableText } from '#shared/native-chat/input/queued-messages/queued-message-edit'
+import { startQueuedEditLease } from './editing/structured-agent-session-queued-edit-lease'
+import { structuredSessionOperationId } from '../session/structured/writes/structured-agent-session-operation-id'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
@@ -183,17 +188,89 @@ export function alreadySentQueuedMessageNotice(): void {
   )
 }
 
-export async function sendQueuedMessageCard(args: {
+type QueuedCardAction = {
   sessionId: string
   messageId: string
-  sending: readonly StructuredAgentSessionPendingSend[]
-  sendFingerprintCapable: boolean
   cards: readonly QueuedMessageCard[]
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   isCurrent: () => boolean
   mutate: StructuredAgentSessionMutate | null
-}): Promise<void> {
-  const { messageId } = args
+  deleteFingerprintCapable?: boolean
+  composerScopeKey?: string
+}
+
+type QueuedCardSendAction = QueuedCardAction & {
+  sending: readonly StructuredAgentSessionPendingSend[]
+  sendFingerprintCapable: boolean
+  target: RuntimeClientTarget
+}
+
+function queuedCardRecovery(args: QueuedCardAction) {
+  const scope = args.composerScopeKey
+  const card = args.cards.find(({ messageId }) => messageId === args.messageId)
+  const body = args.queuedMessages?.find(({ messageId }) => messageId === args.messageId)?.body
+  if (
+    !scope ||
+    !args.deleteFingerprintCapable ||
+    !body ||
+    !card ||
+    card.from ||
+    card.orca ||
+    card.itemOwner ||
+    card.automationRun ||
+    queuedMessageEditableText(body) === null
+  ) {
+    return undefined
+  }
+  const fingerprint = agentSessionSendBodyFingerprint(args.sessionId, body)
+  return {
+    fingerprint,
+    restore: () => {
+      returnMessageToComposer(
+        scope,
+        `queue-undo-${args.messageId}`,
+        body.blocks,
+        undefined,
+        undefined,
+        body.skills,
+        { independent: true }
+      )
+    }
+  }
+}
+
+const SEND_UNDO_MS = 5_000
+
+function waitForQueuedSendUndo(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const notice = toast.message(
+      translate(
+        'components.native-chat.queuedMessages.sendingSoon',
+        'Sending queued message in 5 seconds.'
+      ),
+      {
+        duration: Infinity,
+        action: {
+          label: translate('components.native-chat.queuedMessages.undo', 'Undo'),
+          onClick: () => {
+            clearTimeout(timer)
+            resolve(true)
+          }
+        }
+      }
+    )
+    const timer = setTimeout(() => {
+      toast.dismiss(notice)
+      resolve(false)
+    }, SEND_UNDO_MS)
+  })
+}
+
+export async function sendQueuedMessageCard(args: QueuedCardSendAction): Promise<void> {
+  const { messageId, mutate } = args
+  if (!mutate) {
+    return
+  }
   // Bind Send to the visible draft before waiting for a pending send to settle.
   const body =
     args.queuedMessages?.find((card) => card.messageId === messageId)?.body ??
@@ -202,25 +279,86 @@ export async function sendQueuedMessageCard(args: {
     args.sendFingerprintCapable && body
       ? { expectedBodyFingerprint: agentSessionSendBodyFingerprint(args.sessionId, body) }
       : {}
-  if ((await awaitSendingQueuedCardRecorded({ ...args, unconfirmedKind: 'send' })) === 'queued') {
-    await args.mutate?.('agentSession.queuedMessageSend', 'agentSession.queuedMessageSend', {
+  if ((await awaitSendingQueuedCardRecorded({ ...args, unconfirmedKind: 'send' })) !== 'queued') {
+    return
+  }
+  const send = () =>
+    mutate('agentSession.queuedMessageSend', 'agentSession.queuedMessageSend', {
       messageId,
       ...reviewed
     })
+  const recovery = queuedCardRecovery(args)
+  if (!recovery || !args.sendFingerprintCapable) {
+    await send()
+    return
+  }
+  if (!args.isCurrent()) {
+    return
+  }
+
+  // A renderer timer alone cannot stop the host's drain from sending the card.
+  const lease = startQueuedEditLease({
+    target: args.target,
+    sessionId: args.sessionId,
+    messageId,
+    editId: structuredSessionOperationId(),
+    expectedBodyFingerprint: recovery.fingerprint,
+    onLost: () => {}
+  })
+  try {
+    const hold = await lease.acquired.catch(() => null)
+    if (hold?.status !== 'held') {
+      if (args.isCurrent()) {
+        toast.error(
+          translate(
+            'components.native-chat.queuedMessages.sendHoldFailed',
+            'Could not prepare this queued message to send. Check the queue and try again.'
+          )
+        )
+      }
+      return
+    }
+    if (await waitForQueuedSendUndo()) {
+      if (await withdrawQueuedMessageCard(args, recovery.fingerprint)) {
+        recovery.restore()
+      }
+    } else {
+      await send()
+    }
+  } finally {
+    lease.end()
   }
 }
 
-export async function deleteQueuedMessageCard(args: {
-  sessionId: string
-  messageId: string
-  cards: readonly QueuedMessageCard[]
-  queuedMessages: readonly AgentSessionQueuedMessage[] | null
-  isCurrent: () => boolean
-  mutate: StructuredAgentSessionMutate | null
-}): Promise<void> {
+async function withdrawQueuedMessageCard(
+  args: QueuedCardAction,
+  expectedBodyFingerprint?: string
+): Promise<boolean> {
+  const result = await args.mutate?.(
+    'agentSession.queuedMessageDelete',
+    'agentSession.queuedMessageDelete',
+    {
+      messageId: args.messageId,
+      ...(expectedBodyFingerprint ? { expectedBodyFingerprint } : {})
+    }
+  )
+  if (result && (result.deleted || result.disposition !== 'dispatched')) {
+    const settled = findStructuredAgentSessionPendingSend(args.sessionId, args.messageId)
+    if (settled?.phase === 'recorded' && settled.recordedDisposition === 'queued') {
+      updateStructuredAgentSessionPendingSend(args.sessionId, args.messageId, null)
+    }
+  }
+  if (args.isCurrent() && result && !result.deleted && result.disposition === 'dispatched') {
+    alreadySentQueuedMessageNotice()
+  }
+  return result?.deleted === true
+}
+
+export async function deleteQueuedMessageCard(args: QueuedCardAction): Promise<void> {
   if (stopStructuredAgentSessionPendingSend(args.sessionId, args.messageId)) {
     return
   }
+  const recovery = queuedCardRecovery(args)
   const state = await awaitSendingQueuedCardRecorded({ ...args, unconfirmedKind: 'command' })
   if (state === 'dispatched') {
     if (args.isCurrent()) {
@@ -231,19 +369,21 @@ export async function deleteQueuedMessageCard(args: {
   if (state !== 'queued') {
     return
   }
-  const result = await args.mutate?.(
-    'agentSession.queuedMessageDelete',
-    'agentSession.queuedMessageDelete',
-    { messageId: args.messageId }
-  )
-  if (result && (result.deleted || result.disposition !== 'dispatched')) {
-    const settled = findStructuredAgentSessionPendingSend(args.sessionId, args.messageId)
-    if (settled?.phase === 'recorded' && settled.recordedDisposition === 'queued') {
-      updateStructuredAgentSessionPendingSend(args.sessionId, args.messageId, null)
-    }
-  }
-  if (args.isCurrent() && result && !result.deleted && result.disposition === 'dispatched') {
-    alreadySentQueuedMessageNotice()
+  if (
+    (await withdrawQueuedMessageCard(args, recovery?.fingerprint)) &&
+    recovery &&
+    args.isCurrent()
+  ) {
+    toast.message(
+      translate('components.native-chat.queuedMessages.deleted', 'Queued message deleted.'),
+      {
+        duration: 15_000,
+        action: {
+          label: translate('components.native-chat.queuedMessages.undo', 'Undo'),
+          onClick: recovery.restore
+        }
+      }
+    )
   }
 }
 

@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished } from 'vitest'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
-import { QueuedMessageSendParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
+import { ReviewedQueuedMessageActionParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import {
   HOST_TEST_SESSION as sessionId,
   hostTestOperationId
@@ -45,12 +45,25 @@ it('only sends the returned draft the window reviewed, even after another window
     const fields = { messageId, expectedBodyFingerprint }
     return rig.host.queued.queuedMessageSend(
       QUEUED_RIG_CALLER,
-      QueuedMessageSendParams.parse({
+      ReviewedQueuedMessageActionParams.parse({
         envelope: rig.envelope(fields, 'agentSession.queuedMessageSend', id),
         ...fields
       })
     )
   }
+  const staleDelete = { messageId, expectedBodyFingerprint: seen }
+  expect(
+    await rig.host.queued.queuedMessageDelete(QUEUED_RIG_CALLER, {
+      ...staleDelete,
+      envelope: rig.envelope(staleDelete, 'agentSession.queuedMessageDelete', hostTestOperationId())
+    })
+  ).toMatchObject({
+    ok: false,
+    refusal: {
+      code: 'agent_session_operation_invalid',
+      message: 'The queue changed. Check the latest messages and try again.'
+    }
+  })
   const staleId = hostTestOperationId()
   expect(await send(seen, staleId)).toMatchObject({
     ok: false,
