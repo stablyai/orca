@@ -106,12 +106,11 @@ export function useFileExplorerWatch({
   operationOwner
 }: UseFileExplorerWatchParams): void {
   const explorerScope = useFileExplorerWorkspaceScope()
+  const scopedHostId = explorerScope?.hostId
   // Subscribe by worktree ownership; focused host is only a legacy default.
   const { runtimeEnvironmentId, watchConnectionId } = useAppStoreFields(
     workspaceOwnerKeys,
-    useShallow((s) =>
-      getFileExplorerWatchTarget(s, activeWorktreeId, operationOwner, explorerScope?.hostId)
-    )
+    useShallow((s) => getFileExplorerWatchTarget(s, activeWorktreeId, operationOwner, scopedHostId))
   )
   const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
   const followSymlinks = useAppStoreKey(
@@ -201,6 +200,7 @@ export function useFileExplorerWatch({
     return bindFileExplorerWatch({
       worktreePath,
       activeWorktreeId,
+      hostId: scopedHostId,
       activeRuntimeEnvironmentId: runtimeEnvironmentId,
       watchConnectionId,
       setDirCache,
@@ -239,6 +239,7 @@ export function useFileExplorerWatch({
   }, [
     worktreePath,
     activeWorktreeId,
+    scopedHostId,
     runtimeEnvironmentId,
     watchConnectionId,
     setDirCache,

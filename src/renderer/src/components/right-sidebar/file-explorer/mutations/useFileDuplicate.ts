@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { basename, dirname, joinPath } from '@/lib/path'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { copyRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation-client'
@@ -17,12 +18,14 @@ type UseFileDuplicateParams = {
   activeWorktreeId: string | null
   worktreePath: string | null
   refreshDir: (dirPath: string) => Promise<void>
+  hostId?: ExecutionHostId
 }
 
 export function useFileDuplicate({
   activeWorktreeId,
   worktreePath,
-  refreshDir
+  refreshDir,
+  hostId
 }: UseFileDuplicateParams): (node: TreeNode) => void {
   return useCallback(
     (node: TreeNode) => {
@@ -36,7 +39,8 @@ export function useFileDuplicate({
         const historyMark = getFileExplorerHistoryMark()
         const operationGuard = captureFileExplorerOperationGuard(
           activeWorktreeId,
-          node.operationOwner
+          node.operationOwner,
+          hostId
         )
         const context = {
           target: operationGuard.route.target,
@@ -97,6 +101,6 @@ export function useFileDuplicate({
         )
       })
     },
-    [activeWorktreeId, worktreePath, refreshDir]
+    [activeWorktreeId, worktreePath, refreshDir, hostId]
   )
 }

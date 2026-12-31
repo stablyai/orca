@@ -47,7 +47,7 @@ export type RightSidebarState = {
   setRightSidebarTab: (tab: ActiveRightSidebarTab, options?: { focusVaultSearch?: boolean }) => void
   reconcileRightSidebarTab: (previous: ActiveRightSidebarTab, tab: ActiveRightSidebarTab) => void
   rememberRightSidebarTab: (workspaceKey: string, tab: ActiveRightSidebarTab | null) => void
-  showRightSidebarFiles: () => void
+  showRightSidebarFiles: (options?: { worktreeId?: string | null }) => void
   showRightSidebarSearch: (payload?: {
     query?: string | null
     includePattern?: string | null
@@ -113,9 +113,9 @@ export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): Ri
               ])
             }
       ),
-    showRightSidebarFiles: () =>
+    showRightSidebarFiles: (options) =>
       set((s) => {
-        const id = s.activeWorktreeId
+        const id = options?.worktreeId ?? s.activeWorktreeId
         const search = id ? s.fileSearchStateByWorktree[id] : undefined
         const revision = ++lastFileSearchRevision
         return {

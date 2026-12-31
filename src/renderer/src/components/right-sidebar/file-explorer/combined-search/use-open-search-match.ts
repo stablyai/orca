@@ -20,6 +20,7 @@ export function useOpenSearchMatch({
 }): (fileResult: SearchFileResult, match: SearchMatch) => void {
   const explorerScope = useFileExplorerWorkspaceScope()
   const scopedPlacementId = explorerScope?.placementWorkspaceId
+  const scopedHostId = explorerScope?.hostId
   const openFile = appStoreActions.openFile
   const setMarkdownViewMode = appStoreActions.setMarkdownViewMode
   const setPendingEditorReveal = appStoreActions.setPendingEditorReveal
@@ -43,6 +44,7 @@ export function useOpenSearchMatch({
         match,
         openFile,
         placementWorkspaceId: scopedPlacementId,
+        hostId: scopedHostId,
         setMarkdownViewMode,
         setPendingEditorReveal,
         revealRafRef,
@@ -54,6 +56,7 @@ export function useOpenSearchMatch({
       liveQueryRef,
       openFile,
       scopedPlacementId,
+      scopedHostId,
       resultOwner,
       resultQuery,
       setMarkdownViewMode,

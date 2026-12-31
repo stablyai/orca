@@ -20,6 +20,7 @@ import {
   wslNotRunningRefusalDistro
 } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { useFileExplorerWorkspaceScope } from '../panel/file-explorer-workspace-context'
 
 type UseFileExplorerTreeLoadEffectsParams = {
   /** The store worktree id, keying the user's own switches to this workspace. */
@@ -63,6 +64,8 @@ export function useFileExplorerTreeLoadEffects({
   resetSelection,
   clearNameFilter
 }: UseFileExplorerTreeLoadEffectsParams): void {
+  const explorerScope = useFileExplorerWorkspaceScope()
+  const scopedHostId = explorerScope?.hostId
   const [completedStaleRefreshes, setCompletedStaleRefreshes] = useState(0)
   const staleRefreshRef = useRef<{
     worktreePath: string
@@ -97,8 +100,14 @@ export function useFileExplorerTreeLoadEffects({
     if (!visibleFilesWorktreePath) {
       return
     }
-    const workspace = fileExplorerWorktreeSnapshotKey(workspaceKey, visibleFilesWorktreePath)
-    const owner = fileExplorerTreeOwner(workspaceKey, visibleFilesWorktreePath)?.key ?? workspace
+    const workspace = fileExplorerWorktreeSnapshotKey(
+      workspaceKey,
+      visibleFilesWorktreePath,
+      scopedHostId
+    )
+    const owner =
+      fileExplorerTreeOwner(workspaceKey, visibleFilesWorktreePath, followSymlinks, scopedHostId)
+        ?.key ?? workspace
     const decision = decideFileExplorerReset(
       { workspace: lastWorkspaceOwnerKeyRef.current, owner: lastOwnerKeyRef.current },
       { workspace, owner }
@@ -125,7 +134,7 @@ export function useFileExplorerTreeLoadEffects({
     const wake = workspaceKey !== null && takeRecentWorkspaceSwitchWake(workspaceKey, 'explorer')
     resetAndLoad(wake ? { wakeWslDistro: true } : undefined)
     clearFileExplorerUndoHistory()
-  }, [visibleFilesWorktreePath, workspaceKey, followSymlinks, resetSelection]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visibleFilesWorktreePath, workspaceKey, scopedHostId, followSymlinks, resetSelection]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Retry prior errors after SSH providers register; explorer startup may precede connection readiness.
   const sshGenRef = useRef(sshConnectedGeneration)
@@ -151,7 +160,7 @@ export function useFileExplorerTreeLoadEffects({
 
   // The same for a runtime host (WSL or SSH server): a relaunch can load before it answers.
   const runtimeEnvironmentId = useAppStoreFields(workspaceOwnerKeys, (s) =>
-    runtimeEnvironmentIdOrLocalUnlessTwin(s, workspaceKey)
+    runtimeEnvironmentIdOrLocalUnlessTwin(s, workspaceKey, scopedHostId)
   )
   const retryAfterContactRef = useRef(() => {})
   const retryOnDistroRunningRef = useRef<(distro: string | null) => void>(() => {})

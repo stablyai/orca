@@ -56,7 +56,8 @@ export function useFileExplorerTree(
     { dirCache, sourceWorkspaceId },
     listedFor,
     activeWorktreeId,
-    worktreePath
+    worktreePath,
+    hostId
   )
   const dirCacheRef = useRef(dirCache)
   useLayoutEffect(() => {
@@ -209,7 +210,8 @@ export function useFileExplorerTree(
       const owner = treeOwnerRef.current
       if (
         owner &&
-        owner.workspaceKey !== fileExplorerWorktreeSnapshotKey(activeWorktreeId, worktreePath)
+        owner.workspaceKey !==
+          fileExplorerWorktreeSnapshotKey(activeWorktreeId, worktreePath, hostId)
       ) {
         return
       }
@@ -218,12 +220,13 @@ export function useFileExplorerTree(
         wakeWslDistro: options?.wakeWslDistro
       })
     },
-    [activeWorktreeId, worktreePath, loadDir]
+    [activeWorktreeId, hostId, worktreePath, loadDir]
   )
 
   const loadMoreDir = useFileExplorerLoadMoreDir({
     activeWorktreeId,
     worktreePath,
+    hostId,
     dirCacheRef,
     loadingDirPathsRef,
     dirLoadTracker,
@@ -246,6 +249,7 @@ export function useFileExplorerTree(
       resetFileExplorerTree({
         activeWorktreeId,
         worktreePath,
+        hostId,
         options,
         dirLoadTracker,
         dirCacheRef,
@@ -263,7 +267,15 @@ export function useFileExplorerTree(
         updateLoadingDirPaths
       })
     },
-    [activeWorktreeId, dirLoadTracker, worktreePath, loadDir, refreshTree, updateLoadingDirPaths]
+    [
+      activeWorktreeId,
+      dirLoadTracker,
+      hostId,
+      worktreePath,
+      loadDir,
+      refreshTree,
+      updateLoadingDirPaths
+    ]
   )
 
   const getCacheOwner = useCallback(() => treeOwnerRef.current, [])

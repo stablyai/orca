@@ -38,6 +38,7 @@ import { activityItemStatus } from './activity-bar-item-names'
 import { useBotForWorkspace, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import type { Bot } from '../../../../../shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { usePublishedBotsNeedsYou } from '../../bots/needs-you/bot-needs-you-published'
 import { useBotGroupMembers } from '../../bots/groups/use-bot-group-members'
 import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner'
@@ -51,6 +52,7 @@ export type RightSidebarActivityItems = {
   /** Bot pages and group homes lead with Home and arrange from the bot-page order. */
   showsHomeTab: boolean
   isGroupHome: boolean
+  botGroup: BotGroup | null
   groupMembers: readonly Bot[]
 }
 
@@ -110,7 +112,11 @@ export function useRightSidebarActivityItems({
     isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) && !hasMultiRepoGitMembers : false)
   const hasProjectOverview = !!useOriginalFolderProject(activeRepo, activeWorktree)
   const isBot = bot !== null
-  const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
+  const activeHostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
+  const group = useBotGroupForWorkspace(
+    isFolderWorkspace ? physicalActiveWorktreeId : null,
+    activeHostId
+  )
   const isGroupHome = group !== null
   const groupMembers = useBotGroupMembers(group)
   // A bot's first tab is Home: its badge counts Orca's asks and items in Needs you. A group's counts
@@ -233,6 +239,7 @@ export function useRightSidebarActivityItems({
     installedPluginTabKeys,
     showsHomeTab,
     isGroupHome,
+    botGroup: group,
     groupMembers
   }
 }

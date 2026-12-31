@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { DirCache, UseFileExplorerTreeResult } from '@/lib/files/explorer/file-explorer-types'
 import {
@@ -9,6 +10,7 @@ import {
 export type FileExplorerListedWorkspace = {
   worktreeId: string | null | undefined
   worktreePath: string | null
+  hostId?: ExecutionHostId
 }
 
 const NO_LISTINGS: Record<string, DirCache> = {}
@@ -19,17 +21,22 @@ export function useFileExplorerShownListings(
   tree: Pick<UseFileExplorerTreeResult, 'dirCache' | 'sourceWorkspaceId'>,
   listedFor: FileExplorerListedWorkspace | null,
   worktreeId: string | null | undefined,
-  worktreePath: string | null
+  worktreePath: string | null,
+  hostId?: ExecutionHostId
 ): Pick<UseFileExplorerTreeResult, 'shownDirCache' | 'sourceWorkspaceId'> {
   const followSymlinks = useAppStoreKey(
     'settings',
     (settings) => settings?.followSymlinkedDirectories ?? false
   )
-  if (listedFor?.worktreeId === worktreeId && listedFor?.worktreePath === worktreePath) {
+  if (
+    listedFor?.worktreeId === worktreeId &&
+    listedFor?.worktreePath === worktreePath &&
+    listedFor?.hostId === hostId
+  ) {
     return { shownDirCache: tree.dirCache, sourceWorkspaceId: tree.sourceWorkspaceId }
   }
   const saved = peekFileExplorerTree(
-    fileExplorerTreeOwner(worktreeId, worktreePath, followSymlinks)
+    fileExplorerTreeOwner(worktreeId, worktreePath, followSymlinks, hostId)
   )
   return {
     shownDirCache: saved ?? NO_LISTINGS,

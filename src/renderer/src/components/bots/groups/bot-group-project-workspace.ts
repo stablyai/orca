@@ -69,7 +69,15 @@ type ResolveBotGroupLinkedWorkspaceInput = {
   worktreeBuckets: Readonly<Record<string, readonly Worktree[] | undefined>>
   detectedWorktreeBuckets: Readonly<Record<string, DetectedWorktreeListResult | undefined>>
   folders: readonly FolderWorkspace[]
+  selectedWorkspaceKey?: string | null
   selectedWorktreeId?: string | null
+}
+
+/** Composite host-qualified key so twin worktree or folder IDs on distinct hosts stay distinct. */
+export function botGroupWorkspaceCandidateKey(
+  candidate: Pick<BotGroupLinkedWorkspaceCandidate, 'hostId' | 'worktreeId'>
+): string {
+  return `${candidate.hostId}\0${candidate.worktreeId}`
 }
 
 type ProjectLinkRef = {
@@ -184,6 +192,46 @@ function candidateFromFolder(
   }
 }
 
+function groupReposById(repos: readonly Repo[]): Map<string, Repo[]> {
+  const byId = new Map<string, Repo[]>()
+  for (const repo of repos) {
+    const existing = byId.get(repo.id)
+    if (existing) {
+      existing.push(repo)
+    } else {
+      byId.set(repo.id, [repo])
+    }
+  }
+  return byId
+}
+
+function explicitWorktreeHostId(worktree: WorktreeLike): ExecutionHostId | undefined {
+  if (worktree.runtimeOwnerEnvironmentId) {
+    return toRuntimeExecutionHostId(worktree.runtimeOwnerEnvironmentId)
+  }
+  return worktree.hostId
+}
+
+function findMatchingRepoForWorktree(
+  worktree: WorktreeLike,
+  reposById: ReadonlyMap<string, readonly Repo[]>,
+  scopeHostId: ExecutionHostId
+): Repo | undefined {
+  const matching = reposById.get(worktree.repoId) ?? []
+  const explicitHostId = explicitWorktreeHostId(worktree)
+  if (explicitHostId) {
+    return matching.find((repo) => getRepoExecutionHostId(repo) === explicitHostId)
+  }
+  const allowed = matching.filter((repo) =>
+    isHostAllowedForScope(getRepoExecutionHostId(repo), scopeHostId)
+  )
+  return (
+    allowed.find((repo) => getRepoExecutionHostId(repo) === scopeHostId) ??
+    allowed[0] ??
+    matching[0]
+  )
+}
+
 function findDirectWorkspaceCandidate(
   directId: string,
   groupHostId: ExecutionHostId,
@@ -205,7 +253,7 @@ function findDirectWorkspaceCandidate(
     return candidateFromFolder(folder, project)
   }
 
-  const repoById = new Map(input.repos.map((repo) => [repo.id, repo]))
+  const reposById = groupReposById(input.repos)
   const buckets = [
     ...Object.values(input.worktreeBuckets).flatMap((rows) => rows ?? []),
     ...Object.values(input.detectedWorktreeBuckets).flatMap((result) => result?.worktrees ?? [])
@@ -214,13 +262,13 @@ function findDirectWorkspaceCandidate(
     if (entry.id !== directId) {
       return false
     }
-    const hostId = worktreeExecutionHostId(entry, repoById.get(entry.repoId))
-    return isHostAllowedForScope(hostId, groupHostId)
+    const repo = findMatchingRepoForWorktree(entry, reposById, groupHostId)
+    return isHostAllowedForScope(worktreeExecutionHostId(entry, repo), groupHostId)
   })
   if (!match) {
     return null
   }
-  const repo = repoById.get(match.repoId)
+  const repo = findMatchingRepoForWorktree(match, reposById, groupHostId)
   const project = match.projectId
     ? (input.projects.find((entry) => entry.id === match.projectId) ?? null)
     : null
@@ -317,9 +365,9 @@ function collectProjectCandidates(
   groupHomeFolderId: string,
   input: ResolveBotGroupLinkedWorkspaceInput
 ): BotGroupLinkedWorkspaceCandidate[] {
-  const repoById = new Map(input.repos.map((repo) => [repo.id, repo]))
+  const reposById = groupReposById(input.repos)
   const matchedRepos = collectProjectRepoIds(project, input.projectHostSetups, input.repos)
-    .flatMap((id) => repoById.get(id) ?? [])
+    .flatMap((id) => reposById.get(id) ?? [])
     .filter((repo) => isHostAllowedForScope(getRepoExecutionHostId(repo), scopeHostId))
     .sort((left, right) => {
       const leftExact = getRepoExecutionHostId(left) === scopeHostId ? 0 : 1
@@ -329,10 +377,21 @@ function collectProjectCandidates(
 
   const candidates: BotGroupLinkedWorkspaceCandidate[] = []
   for (const repo of matchedRepos) {
+    const repoHostId = getRepoExecutionHostId(repo)
     const known = input.worktreeBuckets[repo.id] ?? []
     const detected = input.detectedWorktreeBuckets[repo.id]?.worktrees ?? []
     const combined = sortWorktreesWithinRepo([...known, ...detected])
     for (const worktree of combined) {
+      const explicitHost = explicitWorktreeHostId(worktree)
+      if (
+        explicitHost &&
+        explicitHost !== repoHostId &&
+        matchedRepos.some(
+          (other) => other.id === repo.id && getRepoExecutionHostId(other) === explicitHost
+        )
+      ) {
+        continue
+      }
       const hostId = worktreeExecutionHostId(worktree, repo)
       if (!isHostAllowedForScope(hostId, scopeHostId)) {
         continue
@@ -378,7 +437,7 @@ export function resolveBotGroupLinkedWorkspace(
     if (!candidate || candidate.worktreeId === selfHomeKey) {
       return
     }
-    const key = `${candidate.hostId}\0${candidate.worktreeId}`
+    const key = botGroupWorkspaceCandidateKey(candidate)
     if (seenKeys.has(key)) {
       return
     }
@@ -419,9 +478,13 @@ export function resolveBotGroupLinkedWorkspace(
   }
 
   const selected =
-    (input.selectedWorktreeId
-      ? candidates.find((candidate) => candidate.worktreeId === input.selectedWorktreeId)
-      : undefined) ?? candidates[0]
+    (input.selectedWorkspaceKey
+      ? candidates.find(
+          (candidate) => botGroupWorkspaceCandidateKey(candidate) === input.selectedWorkspaceKey
+        )
+      : input.selectedWorktreeId
+        ? candidates.find((candidate) => candidate.worktreeId === input.selectedWorktreeId)
+        : undefined) ?? candidates[0]
 
   return {
     status: 'resolved',

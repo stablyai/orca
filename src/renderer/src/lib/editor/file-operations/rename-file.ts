@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { basename, dirname, joinPath } from '@/lib/path'
 import {
   commitFileExplorerOp,
@@ -20,6 +21,7 @@ type RenameFileArgs = {
   worktreeId: string
   worktreePath: string
   operationOwner?: FileExplorerOperationOwner
+  hostId?: ExecutionHostId
   refreshDir?: (dirPath: string) => Promise<void>
   /** The file is an open user-named document, so the rename (and its Undo) may go anywhere. */
   documentScoped?: boolean
@@ -35,7 +37,8 @@ export async function renameFileOnDisk(args: RenameFileArgs): Promise<void> {
   try {
     const operationGuard = captureFileExplorerOperationGuard(
       worktreeId,
-      args.operationOwner ?? getFileExplorerOperationOwner(worktreeId)
+      args.operationOwner ?? getFileExplorerOperationOwner(worktreeId, args.hostId),
+      args.hostId
     )
     const operationRoute = operationGuard.route
     const fileContext = {

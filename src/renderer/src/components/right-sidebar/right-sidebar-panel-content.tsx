@@ -31,8 +31,9 @@ function ExplorerPanel({
   recoveryEnabled: boolean
 }): React.JSX.Element {
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeHostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
   const hasWorkspace = activeWorktreeId !== null
-  const group = useBotGroupForWorkspace(activeWorktreeId)
+  const group = useBotGroupForWorkspace(activeWorktreeId, activeHostId)
   // Only a committed explorer has SSH generations and cache guards to retain across ownership gaps.
   const [mounted, setMounted] = useState(false)
   const returnFocus = useRef(false)

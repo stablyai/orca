@@ -12,6 +12,7 @@ import {
   type NameMatchCandidates,
   type NameMatchResults
 } from '../combined-search/name-match-results'
+import { useFileExplorerWorkspaceScope } from './file-explorer-workspace-context'
 
 const NO_NAME_MATCHES: NameMatchResults = { total: 0, matches: [] }
 const NO_CANDIDATES: NameMatchCandidates = []
@@ -47,11 +48,13 @@ export function useFileExplorerNameFilter({
   remotePreviewLimit?: number
   refreshNonce?: number
 }): UseFileExplorerNameFilterResult {
+  const explorerScope = useFileExplorerWorkspaceScope()
   const hasNameFilterQuery = query.trim().length > 0
   const queryTooLarge = useMemo(() => isNameFilterQueryTooLarge(query), [query])
   const nameFilterFiles = useRuntimeFileListForWorktree({
     enabled: hasNameFilterQuery && !queryTooLarge,
     worktreeId: activeWorktreeId,
+    folderHostId: explorerScope?.hostId,
     query,
     hideDotfiles: !showDotfiles,
     // Why: a remote host returns only its top matches, so it has to know the folder.

@@ -33,6 +33,7 @@ type UseFileExplorerHandlersParams = {
       suppressActiveRuntimeFallback?: boolean
       focusEditor?: boolean
       placementWorkspaceId?: string
+      executionHostId?: ExecutionHostId
     }
   ) => string | Promise<string | undefined>
   makePreviewFilePermanent: (fileId: string) => void
@@ -158,7 +159,8 @@ export async function activateFileExplorerNode(args: {
       focusEditor: true,
       // Suppress runtime fallback for explicit local opens.
       suppressActiveRuntimeFallback: fileRuntimeEnvironmentId === null,
-      ...(placementId ? { placementWorkspaceId: placementId } : {})
+      ...(placementId ? { placementWorkspaceId: placementId } : {}),
+      ...(args.hostId ? { executionHostId: args.hostId } : {})
     }
   )
 }

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { Folder } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
+import { findBotGroupByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
@@ -7,6 +9,7 @@ import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace
 import type { Project, ProjectHostSetup } from '#shared/project/project-types'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
+import type { ActivityBarItem } from '../../right-sidebar/activity-bar/activity-bar-buttons'
 import { getDefaultRightSidebarActivityItems } from '../../right-sidebar/activity-bar/right-sidebar-default-activity-items'
 import { getVisibleRightSidebarActivityItems } from '../../right-sidebar/activity-bar/right-sidebar-activity-visibility'
 import {
@@ -14,6 +17,7 @@ import {
   clampRightSidebarPanelWidth
 } from '../../right-sidebar/layout/right-sidebar-width'
 import {
+  botGroupWorkspaceCandidateKey,
   getNextBotGroupFilesToggleAction,
   isBotGroupFilesPanelOpen,
   resolveBotGroupLinkedWorkspace,
@@ -525,10 +529,147 @@ describe('resolveBotGroupLinkedWorkspace', () => {
       candidates: []
     })
   })
+
+  it('keeps duplicate repo ids distinct by host regardless of catalog ordering', () => {
+    const repoA = makeRepo({
+      id: 'shared-repo',
+      path: '/srv/a/repo',
+      displayName: 'repo-a',
+      executionHostId: 'runtime:a'
+    })
+    const repoB = makeRepo({
+      id: 'shared-repo',
+      path: '/srv/b/repo',
+      displayName: 'repo-b',
+      executionHostId: 'runtime:b'
+    })
+    const wtA = makeWorktree({
+      id: 'shared-repo::/srv/a/repo',
+      repoId: 'shared-repo',
+      path: '/srv/a/repo',
+      hostId: 'runtime:a',
+      runtimeOwnerEnvironmentId: 'a',
+      isMainWorktree: true
+    })
+    const wtB = makeWorktree({
+      id: 'shared-repo::/srv/b/repo',
+      repoId: 'shared-repo',
+      path: '/srv/b/repo',
+      hostId: 'runtime:b',
+      runtimeOwnerEnvironmentId: 'b',
+      isMainWorktree: true
+    })
+    const project = makeProject({
+      id: 'proj-shared',
+      displayName: 'Shared Repo Project',
+      sourceRepoIds: ['shared-repo']
+    })
+    const botA = makeBot({ id: 'bot-a', hostId: 'runtime:a', projectId: 'proj-shared' })
+    const groupA = makeGroup({
+      id: 'g-a',
+      hostId: 'runtime:a',
+      members: [{ botId: 'bot-a', sessionId: 's-a' }]
+    })
+
+    for (const repos of [
+      [repoA, repoB],
+      [repoB, repoA]
+    ]) {
+      const resolved = resolveBotGroupLinkedWorkspace({
+        group: groupA,
+        bots: [botA],
+        projects: [project],
+        projectHostSetups: [],
+        repos,
+        worktreeBuckets: { 'shared-repo': [wtA, wtB] },
+        detectedWorktreeBuckets: {},
+        folders: []
+      })
+      expect(resolved.status).toBe('resolved')
+      if (resolved.status === 'resolved') {
+        expect(resolved.selected.hostId).toBe('runtime:a')
+        expect(resolved.selected.worktreeId).toBe('shared-repo::/srv/a/repo')
+        expect(resolved.selected.label).toContain('repo-a')
+      }
+    }
+  })
+
+  it('disambiguates twin workspace candidates by host-qualified selection key', () => {
+    const localFolder = makeFolder({
+      id: 'shared-folder',
+      projectId: 'proj-twin',
+      folderPath: '/code/twin',
+      name: 'Twin local',
+      executionHostId: 'local'
+    })
+    const sshFolder = makeFolder({
+      id: 'shared-folder',
+      projectId: 'proj-twin',
+      folderPath: '/srv/twin',
+      name: 'Twin ssh',
+      connectionId: 'box',
+      executionHostId: 'ssh:box'
+    })
+    const project = makeProject({
+      id: 'proj-twin',
+      displayName: 'Twin Project',
+      sourceRepoIds: []
+    })
+    const bot = makeBot({ id: 'bot-local', hostId: 'local', projectId: 'proj-twin' })
+    const group = makeGroup({
+      id: 'g-twin',
+      hostId: 'local',
+      members: [{ botId: 'bot-local', sessionId: 's-twin' }]
+    })
+
+    const sshKey = botGroupWorkspaceCandidateKey({
+      hostId: 'ssh:box',
+      worktreeId: 'folder:shared-folder'
+    })
+    const resolved = resolveBotGroupLinkedWorkspace({
+      group,
+      bots: [bot],
+      projects: [project],
+      projectHostSetups: [],
+      repos: [],
+      worktreeBuckets: {},
+      detectedWorktreeBuckets: {},
+      folders: [localFolder, sshFolder],
+      selectedWorkspaceKey: sshKey
+    })
+
+    expect(resolved.status).toBe('resolved')
+    if (resolved.status === 'resolved') {
+      expect(resolved.candidates).toHaveLength(2)
+      expect(resolved.selected.hostId).toBe('ssh:box')
+      expect(resolved.selected.worktreePath).toBe('/srv/twin')
+    }
+  })
+
+  it('scopes bot group workspace lookup by execution host when local and paired share an id', () => {
+    const localGroup = makeGroup({
+      id: 'group-local',
+      hostId: 'local',
+      folderWorkspaceId: 'fw-shared'
+    })
+    const pairedGroup = makeGroup({
+      id: 'group-paired',
+      hostId: 'runtime:studio',
+      folderWorkspaceId: 'fw-shared'
+    })
+    // Local group is listed first (matching reflatten ordering).
+    const groups = [localGroup, pairedGroup]
+
+    expect(findBotGroupByWorkspace(groups, 'folder:fw-shared', 'runtime:studio')?.id).toBe(
+      'group-paired'
+    )
+    expect(findBotGroupByWorkspace(groups, 'folder:fw-shared', 'local')?.id).toBe('group-local')
+    expect(findBotGroupByWorkspace(groups, 'folder:fw-shared', 'runtime:other')).toBeNull()
+  })
 })
 
 describe('bot group right-sidebar Files visibility, toggle, and width clamping', () => {
-  it('exposes Home and Files tabs on bot group homes while hiding unrelated workspace tabs', () => {
+  it('exposes Home, Files, and pluginKey panels on bot group homes while hiding unrelated workspace tabs', () => {
     const items = getDefaultRightSidebarActivityItems({
       t: translate,
       explorerShortcut: '',
@@ -538,8 +679,15 @@ describe('bot group right-sidebar Files visibility, toggle, and width clamping',
       isBot: false,
       showsHomeTab: true
     })
+    const pluginWithoutOnBotPage: ActivityBarItem = {
+      id: 'plugin:acme/panel',
+      pluginKey: 'acme',
+      icon: Folder,
+      title: 'Acme Panel',
+      shortcut: ''
+    }
 
-    const visible = getVisibleRightSidebarActivityItems(items, {
+    const visible = getVisibleRightSidebarActivityItems([...items, pluginWithoutOnBotPage], {
       isFolder: true,
       isFolderWorkspace: true,
       hasRemoteHost: false,
@@ -547,7 +695,11 @@ describe('bot group right-sidebar Files visibility, toggle, and width clamping',
       isGroupHome: true
     })
 
-    expect(visible.map((item) => item.id)).toEqual(['bot-activity', 'explorer'])
+    expect(visible.map((item) => item.id)).toEqual([
+      'bot-activity',
+      'explorer',
+      'plugin:acme/panel'
+    ])
     expect(visible.find((item) => item.id === 'explorer')?.labeledTab).toBe(true)
     expect(visible.find((item) => item.id === 'explorer')?.title).toBe('Files')
   })

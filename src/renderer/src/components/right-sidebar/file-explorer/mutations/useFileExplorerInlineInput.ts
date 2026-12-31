@@ -212,6 +212,7 @@ export function useFileExplorerInlineInput({
             worktreeId: activeWorktreeId,
             worktreePath,
             operationOwner: inlineInput.operationOwner,
+            ...(scopedHostId ? { hostId: scopedHostId } : {}),
             refreshDir
           })
           // A click elsewhere also submits, and Undo then belongs there.
@@ -288,7 +289,8 @@ export function useFileExplorerInlineInput({
                   newlyCreated: true,
                   // A slow host can answer after the user has moved on to another field.
                   focusEditor: typingFocusTarget() === null,
-                  ...(placementId ? { placementWorkspaceId: placementId } : {})
+                  ...(placementId ? { placementWorkspaceId: placementId } : {}),
+                  ...(scopedHostId ? { executionHostId: scopedHostId } : {})
                 }
               )
             }

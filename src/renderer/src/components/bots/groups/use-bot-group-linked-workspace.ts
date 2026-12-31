@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useState } from 'react'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
-import { useBots } from '@/lib/bot-catalog'
+import { readBots, useBots } from '@/lib/bot-catalog'
 import { botRefKey } from '@/lib/bot-hosts'
+import { useAppStore } from '@/store'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import {
@@ -32,16 +33,36 @@ const EMPTY_CATALOG = {
   folders: []
 }
 
-// Remember per-group workspace picker choices across panel switches within this app session.
-const rememberedWorktreeByGroup = new Map<string, string>()
+// Remember per-group host-qualified workspace choices across panel switches within this app session.
+const rememberedWorkspaceKeyByGroup = new Map<string, string>()
+
+/** Lazily resolves the linked workspace id currently selected for a bot group without render subscriptions. */
+export function resolveActiveBotGroupFilesWorktreeId(group: BotGroup | null): string | null {
+  if (!group) {
+    return null
+  }
+  const state = useAppStore.getState()
+  const resolution = resolveBotGroupLinkedWorkspace({
+    group,
+    bots: readBots(),
+    projects: state.projects,
+    projectHostSetups: state.projectHostSetups,
+    repos: state.repos,
+    worktreeBuckets: selectWorktreesByRepo(state),
+    detectedWorktreeBuckets: selectDetectedWorktreesByRepo(state),
+    folders: selectFolderWorkspaces(state),
+    selectedWorkspaceKey: rememberedWorkspaceKeyByGroup.get(botRefKey(group)) ?? null
+  })
+  return resolution.status === 'resolved' ? resolution.selected.worktreeId : null
+}
 
 export function useBotGroupLinkedWorkspace(group: BotGroup | null): {
   resolution: BotGroupLinkedWorkspaceResolution
-  selectWorktreeId: (worktreeId: string) => void
+  selectWorkspaceKey: (workspaceKey: string) => void
 } {
   const groupKey = group ? botRefKey(group) : null
   const [selectedByGroup, setSelectedByGroup] = useState<Readonly<Record<string, string>>>(() =>
-    Object.fromEntries(rememberedWorktreeByGroup)
+    Object.fromEntries(rememberedWorkspaceKeyByGroup)
   )
   const bots = useBots(group !== null, 'roster')
   const catalog = useAppStoreFieldsWhen(
@@ -57,28 +78,28 @@ export function useBotGroupLinkedWorkspace(group: BotGroup | null): {
     })),
     EMPTY_CATALOG
   )
-  const selectedWorktreeId = groupKey ? (selectedByGroup[groupKey] ?? null) : null
+  const selectedWorkspaceKey = groupKey ? (selectedByGroup[groupKey] ?? null) : null
   const resolution = useMemo(
     () =>
       resolveBotGroupLinkedWorkspace({
         group,
         bots,
         ...catalog,
-        selectedWorktreeId
+        selectedWorkspaceKey
       }),
-    [group, bots, catalog, selectedWorktreeId]
+    [group, bots, catalog, selectedWorkspaceKey]
   )
-  const selectWorktreeId = useCallback(
-    (worktreeId: string) => {
+  const selectWorkspaceKey = useCallback(
+    (workspaceKey: string) => {
       if (!groupKey) {
         return
       }
-      rememberedWorktreeByGroup.set(groupKey, worktreeId)
+      rememberedWorkspaceKeyByGroup.set(groupKey, workspaceKey)
       setSelectedByGroup((previous) =>
-        previous[groupKey] === worktreeId ? previous : { ...previous, [groupKey]: worktreeId }
+        previous[groupKey] === workspaceKey ? previous : { ...previous, [groupKey]: workspaceKey }
       )
     },
     [groupKey]
   )
-  return { resolution, selectWorktreeId }
+  return { resolution, selectWorkspaceKey }
 }

@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
+import { getConnectionIdForWorktreeCopy } from '@/lib/workspace/ownership/connection-owner-resolution'
+import { useAppStore } from '@/store/index'
 import { getRuntimeGitIgnoredPaths } from '@/runtime/source-control/git/runtime-git-status-client'
 import { buildIgnoredSet } from '#shared/git/status/git-path-decoration'
 import { getWorktreeGitOwnerTarget } from '../../source-control/sync/worktree-git-owner-target'
@@ -7,12 +10,14 @@ import {
   createFileExplorerWorktreeSnapshots,
   fileExplorerWorktreeSnapshotKey
 } from '@/lib/files/explorer/file-explorer-worktree-snapshots'
+import { useFileExplorerWorkspaceScope } from '../panel/file-explorer-workspace-context'
 
 const EMPTY_IGNORED_PATHS: readonly string[] = []
 const FILE_EXPLORER_IGNORED_QUERY_DEBOUNCE_MS = 300
 
 type IgnoredPathResult = {
   activeWorktreeId: string
+  hostId?: ExecutionHostId
   paths: string[]
   worktreePath: string
 }
@@ -36,11 +41,13 @@ export function relativePathListsEqual(a: readonly string[], b: readonly string[
 function getEffectiveFileExplorerIgnoredPaths({
   activeWorktreeId,
   canLoadIgnoredPaths,
+  hostId,
   ignoredPathResult,
   worktreePath
 }: {
   activeWorktreeId: string | null
   canLoadIgnoredPaths: boolean
+  hostId?: ExecutionHostId
   ignoredPathResult: IgnoredPathResult | null
   worktreePath: string | null
 }): readonly string[] {
@@ -50,9 +57,12 @@ function getEffectiveFileExplorerIgnoredPaths({
   // Same-host switches keep Files mounted, so fall back to this workspace's last answer until git replies.
   const result =
     ignoredPathResult?.activeWorktreeId === activeWorktreeId &&
-    ignoredPathResult.worktreePath === worktreePath
+    ignoredPathResult.worktreePath === worktreePath &&
+    ignoredPathResult.hostId === hostId
       ? ignoredPathResult
-      : lastIgnoredPathResults.peek(fileExplorerWorktreeSnapshotKey(activeWorktreeId, worktreePath))
+      : lastIgnoredPathResults.peek(
+          fileExplorerWorktreeSnapshotKey(activeWorktreeId, worktreePath, hostId)
+        )
   // Retain same-worktree answers while expanded-folder queries refresh to prevent ignored-row flashes.
   return result?.paths.length ? result.paths : EMPTY_IGNORED_PATHS
 }
@@ -123,6 +133,8 @@ export function useFileExplorerIgnoredPaths({
   shouldDebounceIgnoredQuery: boolean
   worktreePath: string | null
 }): readonly string[] {
+  const explorerScope = useFileExplorerWorkspaceScope()
+  const scopedHostId = explorerScope?.hostId
   const [ignoredPathResult, setIgnoredPathResult] = useState<IgnoredPathResult | null>(null)
 
   useEffect(() => {
@@ -136,18 +148,21 @@ export function useFileExplorerIgnoredPaths({
       const result =
         previous && relativePathListsEqual(previous.paths, paths)
           ? previous
-          : { activeWorktreeId, paths, worktreePath }
+          : { activeWorktreeId, hostId: scopedHostId, paths, worktreePath }
       lastIgnoredPathResults.keep(key, result)
       setIgnoredPathResult(result)
     }
     const refresh = (): void => {
-      const connectionId = getConnectionId(activeWorktreeId) ?? undefined
+      const connectionId =
+        (scopedHostId
+          ? getConnectionIdForWorktreeCopy(useAppStore.getState(), activeWorktreeId, scopedHostId)
+          : getConnectionId(activeWorktreeId)) ?? undefined
       const target = getWorktreeGitOwnerTarget(activeWorktreeId)
       if (!target) {
         return
       }
       // The workspace can change hosts before React cleans up the old request.
-      const key = fileExplorerWorktreeSnapshotKey(activeWorktreeId, worktreePath)
+      const key = fileExplorerWorktreeSnapshotKey(activeWorktreeId, worktreePath, scopedHostId)
       cancel = requestIgnoredPaths(key, {
         context: { target, worktreeId: activeWorktreeId, worktreePath, connectionId },
         paths: relativePaths,
@@ -170,6 +185,7 @@ export function useFileExplorerIgnoredPaths({
     activeWorktreeId,
     canLoadIgnoredPaths,
     relativePaths,
+    scopedHostId,
     shouldDebounceIgnoredQuery,
     worktreePath
   ])
@@ -177,6 +193,7 @@ export function useFileExplorerIgnoredPaths({
   return getEffectiveFileExplorerIgnoredPaths({
     activeWorktreeId,
     canLoadIgnoredPaths,
+    hostId: scopedHostId,
     ignoredPathResult,
     worktreePath
   })

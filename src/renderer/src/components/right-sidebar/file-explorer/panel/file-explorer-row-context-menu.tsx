@@ -156,6 +156,8 @@ function FileExplorerRowActions({
   const showCopyFileAction = shouldShowCopyFileAction(node, connectionId, selectionSize)
   const explorerScope = useFileExplorerWorkspaceScope()
   const scopedWorktreeId = explorerScope?.worktreeId
+  const scopedHostId = explorerScope?.hostId
+  const scopedPlacementId = explorerScope?.placementWorkspaceId
   const { activeWorktreeId, canOpenInOrcaBrowser, revealOwner } = useAppStoreFields(
     filePreviewKeys,
     useShallow((state) => {
@@ -165,10 +167,15 @@ function FileExplorerRowActions({
         canOpenInOrcaBrowser:
           !node.isDirectory &&
           !!worktreeId &&
-          canShowWorkspaceFileBrowserAction(state, worktreeId, node.path),
+          canShowWorkspaceFileBrowserAction(state, worktreeId, node.path, scopedHostId),
         revealOwner: getWorkspaceFileRevealOwner(state, worktreeId, {
           connectionId,
-          runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
+          runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(
+            state,
+            worktreeId,
+            scopedHostId
+          ),
+          hostId: scopedHostId
         })
       }
     })
@@ -181,13 +188,19 @@ function FileExplorerRowActions({
     if (!activeWorktreeId) {
       return
     }
-    const result = openFileInBrowserTab({ filePath: node.path, worktreeId: activeWorktreeId })
+    const placementId = resolveExplorerPlacementWorkspaceId(activeWorktreeId, scopedPlacementId)
+    const result = openFileInBrowserTab({
+      filePath: node.path,
+      worktreeId: activeWorktreeId,
+      ...(placementId ? { placementWorkspaceId: placementId } : {}),
+      ...(scopedHostId ? { fileExecutionHostId: scopedHostId } : {})
+    })
     if (result.status === 'unsupported') {
       toast.error(result.message)
       return
     }
     onPaneOpening()
-  }, [activeWorktreeId, node.path, onPaneOpening])
+  }, [activeWorktreeId, node.path, onPaneOpening, scopedHostId, scopedPlacementId])
   const handleDownload = useCallback(() => {
     // The runtime serves the bytes; a bare SSH connection id no longer has a route.
     const downloadTarget = runtimeDownloadContext ?? connectionId
@@ -275,7 +288,7 @@ function FileExplorerRowActions({
           onSelect={() => {
             const placementId = resolveExplorerPlacementWorkspaceId(
               activeWorktreeId,
-              explorerScope?.placementWorkspaceId
+              scopedPlacementId
             )
             openMarkdownPreview(
               {
@@ -285,7 +298,8 @@ function FileExplorerRowActions({
                 // Why never undefined: that would read the file from the default host.
                 runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(
                   useAppStore.getState(),
-                  activeWorktreeId
+                  activeWorktreeId,
+                  scopedHostId
                 ),
                 language: 'markdown'
               },

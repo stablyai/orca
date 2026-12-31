@@ -23,6 +23,7 @@ import {
   dropFileExplorerHistoryThrough,
   getFileExplorerHistoryMark
 } from '@/lib/files/explorer/fileExplorerUndoRedo'
+import { useFileExplorerWorkspaceScope } from '../panel/file-explorer-workspace-context'
 
 const FILE_EXPLORER_DROP_DIR_ATTRIBUTE = 'data-file-explorer-drop-dir'
 
@@ -60,6 +61,8 @@ export function useFileExplorerImport({
   operationOwner
 }: UseFileExplorerImportParams): (root: HTMLElement | null) => void {
   const t = useTranslate()
+  const explorerScope = useFileExplorerWorkspaceScope()
+  const scopedHostId = explorerScope?.hostId
   const rootRef = useRef<HTMLElement | null>(null)
   const [sequence] = useState(createOsFileDropSequence)
   // Read committed scope after import so speculative navigation cannot select into the wrong workspace.
@@ -91,7 +94,7 @@ export function useFileExplorerImport({
         return null
       }
       try {
-        const guard = captureFileExplorerOperationGuard(worktreeId, operationOwner)
+        const guard = captureFileExplorerOperationGuard(worktreeId, operationOwner, scopedHostId)
         const historyMark = getFileExplorerHistoryMark()
         return { worktreeId, worktreePath, destinationDir, guard, historyMark }
       } catch (error) {

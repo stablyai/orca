@@ -13,7 +13,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { botRefKey } from '@/lib/bot-hosts'
 import { useSourceControlWatchConsumer } from '@/lib/editor/external-changes/watching/source-control-watch-consumers'
 import { FileExplorer } from '@/components/right-sidebar/right-sidebar-panel-loaders'
-import type { BotGroupLinkedWorkspaceCandidate } from './bot-group-project-workspace'
+import {
+  botGroupWorkspaceCandidateKey,
+  type BotGroupLinkedWorkspaceCandidate
+} from './bot-group-project-workspace'
 import { useBotGroupLinkedWorkspace } from './use-bot-group-linked-workspace'
 
 function BotGroupWorkspacePicker({
@@ -23,9 +26,10 @@ function BotGroupWorkspacePicker({
 }: {
   candidates: readonly BotGroupLinkedWorkspaceCandidate[]
   selected: BotGroupLinkedWorkspaceCandidate
-  onSelect: (worktreeId: string) => void
+  onSelect: (workspaceKey: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const selectedKey = botGroupWorkspaceCandidateKey(selected)
   return (
     <div
       data-bot-group-workspace-picker=""
@@ -52,17 +56,17 @@ function BotGroupWorkspacePicker({
           collisionPadding={8}
           className="w-72 max-w-[calc(100vw-1rem)]"
         >
-          <DropdownMenuRadioGroup value={selected.worktreeId} onValueChange={onSelect}>
-            {candidates.map((candidate) => (
-              <DropdownMenuRadioItem
-                key={`${candidate.hostId}:${candidate.worktreeId}`}
-                value={candidate.worktreeId}
-              >
-                <span className="min-w-0 truncate" title={candidate.worktreePath}>
-                  {candidate.label}
-                </span>
-              </DropdownMenuRadioItem>
-            ))}
+          <DropdownMenuRadioGroup value={selectedKey} onValueChange={onSelect}>
+            {candidates.map((candidate) => {
+              const candidateKey = botGroupWorkspaceCandidateKey(candidate)
+              return (
+                <DropdownMenuRadioItem key={candidateKey} value={candidateKey}>
+                  <span className="min-w-0 truncate" title={candidate.worktreePath}>
+                    {candidate.label}
+                  </span>
+                </DropdownMenuRadioItem>
+              )
+            })}
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -84,7 +88,7 @@ export function BotGroupFileExplorerPanel({
   recoveryEnabled: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const { resolution, selectWorktreeId } = useBotGroupLinkedWorkspace(group)
+  const { resolution, selectWorkspaceKey } = useBotGroupLinkedWorkspace(group)
   const watchKey = `bot-group-explorer:${botRefKey(group)}`
   const watchTarget = useMemo(
     () =>
@@ -138,7 +142,7 @@ export function BotGroupFileExplorerPanel({
       <BotGroupWorkspacePicker
         candidates={resolution.candidates}
         selected={resolution.selected}
-        onSelect={selectWorktreeId}
+        onSelect={selectWorkspaceKey}
       />
     ) : null
 

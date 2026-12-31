@@ -18,12 +18,14 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 
 function getResolvedFolderHost(
   state: WorktreeRuntimeOwnerState,
-  folderWorkspaceId: string
+  folderWorkspaceId: string,
+  hostId?: ExecutionHostId
 ): ExecutionHostId | null {
   const preferredHostId =
-    state.activeWorktreeId === folderWorkspaceKey(folderWorkspaceId)
+    hostId ??
+    (state.activeWorktreeId === folderWorkspaceKey(folderWorkspaceId)
       ? (state.activeWorkspaceExecutionHostId ?? undefined)
-      : undefined
+      : undefined)
   const folder = findIndexedFolderWorkspaceOwner(
     state.folderWorkspaces,
     folderWorkspaceId,
@@ -52,7 +54,8 @@ function getResolvedFolderHost(
 /** Require hydrated ownership: restored SSH worktrees can collide with local repo rows while catalogs load. */
 export function getResolvedExecutionHostIdForWorktree(
   state: WorktreeRuntimeOwnerState,
-  worktreeId: string | null | undefined
+  worktreeId: string | null | undefined,
+  hostId?: ExecutionHostId
 ): ExecutionHostId | null {
   if (!worktreeId) {
     return null
@@ -64,12 +67,13 @@ export function getResolvedExecutionHostIdForWorktree(
   }
   const scope = parseWorkspaceKey(worktreeId)
   if (scope?.type === 'folder') {
-    return getResolvedFolderHost(state, scope.folderWorkspaceId)
+    return getResolvedFolderHost(state, scope.folderWorkspaceId, hostId)
   }
   const preferredHostId =
-    state.activeWorktreeId === worktreeId
+    hostId ??
+    (state.activeWorktreeId === worktreeId
       ? (state.activeWorkspaceExecutionHostId ?? undefined)
-      : undefined
+      : undefined)
   return (
     resolveQualifiedWorktreeExecutionOwner(
       selectWorktreesByRepo(state),

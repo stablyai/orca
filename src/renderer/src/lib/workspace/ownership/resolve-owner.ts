@@ -208,9 +208,13 @@ function nestedRepoTargetId(
 /** Two hosts publish this workspace (or contest it), so no host-routed action may pick one. */
 export function isTwinWorkspace(
   state: WorktreeOperationRouteState,
-  workspaceId: string | null | undefined
+  workspaceId: string | null | undefined,
+  hostId?: ExecutionHostId
 ): boolean {
-  return !!workspaceId && resolveOwner(state, { workspaceId }).kind === 'ambiguous'
+  return (
+    !!workspaceId &&
+    resolveOwner(state, { workspaceId, ...(hostId ? { hostId } : {}) }).kind === 'ambiguous'
+  )
 }
 
 /** Transport to the workspace's owner, or `null` when the rows name none or disagree. */

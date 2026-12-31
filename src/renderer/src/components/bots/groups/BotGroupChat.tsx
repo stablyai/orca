@@ -306,6 +306,7 @@ export function BotGroupChat({
           : null}
         {group && roomName && !surface.find.isOpen ? (
           <BotGroupChatHeader
+            group={group}
             members={headerMembers}
             title={roomName}
             showIdentity={messages.length > 0 || Boolean(pendingRow)}

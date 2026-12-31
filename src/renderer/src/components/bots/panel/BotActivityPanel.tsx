@@ -102,7 +102,7 @@ export default function BotActivityPanel(): React.JSX.Element | null {
   const workspaceId = useAppStoreKey('activeWorktreeId')
   const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
   const bot = useBotForWorkspace(workspaceId, hostId)
-  const group = useBotGroupForWorkspace(bot ? null : workspaceId)
+  const group = useBotGroupForWorkspace(bot ? null : workspaceId, hostId)
   if (group) {
     return <BotGroupItemsPanel key={botRefKey(group)} group={group} />
   }

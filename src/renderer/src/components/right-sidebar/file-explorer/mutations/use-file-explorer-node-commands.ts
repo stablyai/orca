@@ -88,6 +88,7 @@ export function useFileExplorerNodeCommands({
 }: UseFileExplorerNodeCommandsParams): UseFileExplorerNodeCommandsResult {
   const explorerScope = useFileExplorerWorkspaceScope()
   const scopedWorktreeId = explorerScope?.worktreeId
+  const scopedHostId = explorerScope?.hostId
   const collapseDirSubtree = appStoreActions.collapseDirSubtree
   const openModal = appStoreActions.openModal
   const showRightSidebarSearch = appStoreActions.showRightSidebarSearch
@@ -143,7 +144,12 @@ export function useFileExplorerNodeCommands({
     [selectedPaths, selectedNodes, deleteRows]
   )
 
-  const handleDuplicate = useFileDuplicate({ activeWorktreeId, worktreePath, refreshDir })
+  const handleDuplicate = useFileDuplicate({
+    activeWorktreeId,
+    worktreePath,
+    refreshDir,
+    hostId: scopedHostId
+  })
   const handleRowClick = useCallback(
     (node: TreeNode, event: React.MouseEvent<HTMLButtonElement>) => {
       if (!isClickOnRowMovedByOpenedLink(node, event.detail)) {

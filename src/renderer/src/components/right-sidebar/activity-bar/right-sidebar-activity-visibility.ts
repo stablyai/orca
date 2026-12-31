@@ -28,7 +28,12 @@ export function getVisibleRightSidebarActivityItems(
 ): ActivityBarItem[] {
   if (isGroupHome) {
     // Home leads; Files browses the group's linked project workspace, followed by app-wide plugin panels.
-    return [...items.filter((item) => item.botOnly), ...items.filter((item) => item.onBotPage)]
+    return [
+      ...items.filter((item) => item.botOnly),
+      ...items.filter(
+        (item) => !item.botOnly && (item.id === 'explorer' || Boolean(item.pluginKey))
+      )
+    ]
   }
   if (isBot) {
     // A bot's own tabs lead; Files comes last.

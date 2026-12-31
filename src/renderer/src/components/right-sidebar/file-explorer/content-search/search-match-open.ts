@@ -1,4 +1,5 @@
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import type { FileSearchResultOwner } from '@/lib/files/search/file-search-result-owner'
@@ -32,9 +33,11 @@ export function openMatchResult(params: {
       suppressActiveRuntimeFallback: boolean
       requireSelectionForResult: boolean
       placementWorkspaceId?: string
+      executionHostId?: ExecutionHostId
     }
   ) => string | Promise<string | undefined>
   placementWorkspaceId?: string | null
+  hostId?: ExecutionHostId
   setMarkdownViewMode: (fileId: string, mode: 'source') => void
   setPendingEditorReveal: (reveal: PendingEditorReveal | null) => void
   revealRafRef: React.RefObject<number | null>
@@ -61,6 +64,7 @@ export function openMatchResult(params: {
     resultOwner.worktreeId,
     placementWorkspaceId
   )
+  const executionHostId = params.hostId ?? parseExecutionHostId(resultOwner.executionHostId)?.id
   const opened = openFile(
     {
       filePath: fileResult.filePath,
@@ -73,7 +77,8 @@ export function openMatchResult(params: {
     {
       suppressActiveRuntimeFallback: resultOwner.runtimeEnvironmentId === null,
       requireSelectionForResult: true,
-      ...(placementId ? { placementWorkspaceId: placementId } : {})
+      ...(placementId ? { placementWorkspaceId: placementId } : {}),
+      ...(executionHostId ? { executionHostId } : {})
     }
   )
   cancelRevealFrame(revealRafRef)

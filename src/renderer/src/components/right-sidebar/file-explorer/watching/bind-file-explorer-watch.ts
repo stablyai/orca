@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import {
   fileExplorerTreeOwner,
@@ -39,6 +40,7 @@ type WatchBindingParams = Pick<
 > & {
   worktreePath: string
   activeWorktreeId: string
+  hostId?: ExecutionHostId
   activeRuntimeEnvironmentId: string | null
   watchConnectionId: string | null
   recheckRepointedLinks: (payload: FsChangedPayload) => void
@@ -48,6 +50,7 @@ type WatchBindingParams = Pick<
 export function bindFileExplorerWatch({
   worktreePath,
   activeWorktreeId,
+  hostId,
   activeRuntimeEnvironmentId,
   watchConnectionId,
   setDirCache,
@@ -95,9 +98,10 @@ export function bindFileExplorerWatch({
   // Evaluated per call: a policy reset re-keys the cache owner without re-running this effect.
   const ownsCacheWorkspace = (): boolean =>
     getCacheOwner()?.workspaceKey ===
-    fileExplorerWorktreeSnapshotKey(currentWorktreeId, currentWorktreePath)
+    fileExplorerWorktreeSnapshotKey(currentWorktreeId, currentWorktreePath, hostId)
   const ownsCache = (): boolean =>
-    getCacheOwner()?.key === fileExplorerTreeOwner(currentWorktreeId, currentWorktreePath)?.key
+    getCacheOwner()?.key ===
+    fileExplorerTreeOwner(currentWorktreeId, currentWorktreePath, undefined, hostId)?.key
   let disposed = false
   let deferredDisplayRoot: { path: string; recreated: boolean } | null = null
 

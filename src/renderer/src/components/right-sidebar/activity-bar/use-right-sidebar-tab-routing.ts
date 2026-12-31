@@ -9,6 +9,7 @@ import { resolveRightSidebarEffectiveTab } from './right-sidebar-effective-tab'
 import { useInstalledPluginRouteReconciliation } from '../plugin-panels/use-installed-plugin-route-reconciliation'
 import type { RightSidebarActivityItems } from './use-right-sidebar-activity-items'
 import { openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
+import { resolveActiveBotGroupFilesWorktreeId } from '@/components/bots/groups/use-bot-group-linked-workspace'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 import { appStoreActions } from '@/store/actions'
 import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
@@ -132,7 +133,8 @@ export function useRightSidebarTabRouting(
       endSharedBotPendingOpen()
     }
     if (tab === 'explorer') {
-      showRightSidebarFiles()
+      const linkedWorktreeId = resolveActiveBotGroupFilesWorktreeId(items.botGroup)
+      showRightSidebarFiles(linkedWorktreeId ? { worktreeId: linkedWorktreeId } : undefined)
       return
     }
     // Connectors again, while it shows a connector's page: back to the list.

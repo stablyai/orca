@@ -1,4 +1,5 @@
 import type { RefObject, Dispatch, SetStateAction } from 'react'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   DirCache,
   FileExplorerTreeRefreshOutcome,
@@ -19,6 +20,7 @@ import {
 export function resetFileExplorerTree({
   activeWorktreeId,
   worktreePath,
+  hostId,
   options,
   dirLoadTracker,
   dirCacheRef,
@@ -37,6 +39,7 @@ export function resetFileExplorerTree({
 }: Pick<UseFileExplorerTreeResult, 'loadDir' | 'refreshTree'> & {
   activeWorktreeId: string | null | undefined
   worktreePath: string | null
+  hostId?: ExecutionHostId
   options?: { wakeWslDistro?: boolean }
   dirLoadTracker: FileExplorerDirLoadTracker
   dirCacheRef: RefObject<Record<string, DirCache>>
@@ -55,13 +58,13 @@ export function resetFileExplorerTree({
   // Reset tokens so previous-worktree responses cannot repopulate the cleared tree.
   dirLoadTracker.reset()
   staleDirsRef.current.clear()
-  const owner = fileExplorerTreeOwner(activeWorktreeId, worktreePath)
+  const owner = fileExplorerTreeOwner(activeWorktreeId, worktreePath, undefined, hostId)
   // A same-workspace reset (setting change, error retry) finds no snapshot and lists afresh.
   const snapshot = switchFileExplorerTree(treeOwnerRef.current, dirCacheRef.current, owner)
   treeOwnerRef.current = owner
   dirCacheRef.current = snapshot ?? {}
   setDirCache(dirCacheRef.current)
-  setListedFor({ worktreeId: activeWorktreeId, worktreePath })
+  setListedFor({ worktreeId: activeWorktreeId, worktreePath, hostId })
   setSourceWorkspaceId(snapshot ? activeWorktreeId?.trim() || null : null)
   updateLoadingDirPaths(() => EMPTY_FILE_EXPLORER_LOADING_DIRS)
   setRootError(null)

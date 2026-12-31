@@ -159,12 +159,28 @@ export function useBotForChatTab(
   return findBotForChatTab(bots, workspaceId, tabHostId, () => hostlessLocal)
 }
 
-/** The group whose room lives in this folder workspace; like a bot's home, only with bots on. */
-export function useBotGroupForWorkspace(workspaceId: string | null): BotGroup | null {
-  const botsEnabled = useBotsEnabled()
+/** With `hostId`, only the group on that host, so twin folder ids across hosts stay distinct. */
+export function findBotGroupByWorkspace<
+  G extends Pick<BotGroup, 'folderWorkspaceId'> & { hostId?: ExecutionHostId }
+>(groups: readonly G[], workspaceId: string | null, hostId?: ExecutionHostId): G | null {
   const physical = workspaceId ? physicalWorkspaceOf(workspaceId) : null
+  if (!physical) {
+    return null
+  }
+  const scoped = hostId
+    ? groups.filter((group) => (group.hostId ?? LOCAL_EXECUTION_HOST_ID) === hostId)
+    : groups
+  return botOfHomeWorkspace(scoped, physical)
+}
+
+/** The group whose room lives in this folder workspace; like a bot's home, only with bots on. */
+export function useBotGroupForWorkspace(
+  workspaceId: string | null,
+  hostId?: ExecutionHostId
+): BotGroup | null {
+  const botsEnabled = useBotsEnabled()
   const groups = useBotGroups(botsEnabled && workspaceMayHaveAgent(workspaceId))
-  return botOfHomeWorkspace(groups, physical)
+  return findBotGroupByWorkspace(groups, workspaceId, hostId)
 }
 
 /** Whether `tab` is the locked Home of the workspace that holds it, as its row shows it; with agents off there is no Home. */

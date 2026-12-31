@@ -1,6 +1,7 @@
 import { Files } from 'lucide-react'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { botGroupFaces } from '#shared/bots/groups/bot-group-face-layout'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -15,6 +16,7 @@ import {
   getNextBotGroupFilesToggleAction,
   isBotGroupFilesPanelOpen
 } from './bot-group-project-workspace'
+import { resolveActiveBotGroupFilesWorktreeId } from './use-bot-group-linked-workspace'
 
 const SIDEBAR_FILES_FIELDS = [
   'rightSidebarOpen',
@@ -23,10 +25,12 @@ const SIDEBAR_FILES_FIELDS = [
 ] as const
 
 export function BotGroupChatHeader({
+  group = null,
   members,
   title,
   showIdentity = true
 }: {
+  group?: BotGroup | null
   members: readonly Bot[]
   title: string
   /** Hide centered faces and title on the empty start screen while keeping header actions available. */
@@ -57,7 +61,10 @@ export function BotGroupChatHeader({
     if (getNextBotGroupFilesToggleAction(sidebarState) === 'close') {
       appStoreActions.setRightSidebarOpen(false)
     } else {
-      appStoreActions.showRightSidebarFiles()
+      const linkedWorktreeId = resolveActiveBotGroupFilesWorktreeId(group)
+      appStoreActions.showRightSidebarFiles(
+        linkedWorktreeId ? { worktreeId: linkedWorktreeId } : undefined
+      )
     }
   }
 

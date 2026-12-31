@@ -10,9 +10,12 @@ import { useFileExplorerWorkspaceScope } from '../panel/file-explorer-workspace-
 export function useFileExplorerShownReadError(): (readError: string | null) => string | null {
   const t = useTranslate()
   const explorerScope = useFileExplorerWorkspaceScope()
+  const scopedHostId = explorerScope?.hostId
   const storeActiveWorktreeId = useAppStoreKey('activeWorktreeId')
   const worktreeId = explorerScope ? explorerScope.worktreeId : storeActiveWorktreeId
-  const offlineHostLabel = useOfflineRuntimeHostLabel(useWorkspaceRuntimeEnvironmentId(worktreeId))
+  const offlineHostLabel = useOfflineRuntimeHostLabel(
+    useWorkspaceRuntimeEnvironmentId(worktreeId, scopedHostId)
+  )
   return (readError) => {
     if (readError === null) {
       return null

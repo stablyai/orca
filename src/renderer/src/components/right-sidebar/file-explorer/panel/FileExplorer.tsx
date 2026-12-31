@@ -75,7 +75,7 @@ function FileExplorerFiles({
   // An agent's folder shared with this account: browsed and opened here, never changed.
   const readOnly = fileExplorerOwnerReadOnly(owner)
   const runtimeEnvironmentId = useAppStoreFields(workspaceOwnerKeys, (s) =>
-    runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
+    runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId, targetHostId)
   )
   const wslHostUnavailable = useWslHostUnavailableReason(activeWorktreeId)
   const stoppedWslHost = useWslHostReadOutage(activeWorktreeId)
@@ -85,7 +85,8 @@ function FileExplorerFiles({
   const openInOwner = useAppStoreFields(workspaceOwnerKeys, (s) =>
     getWorkspaceFileRevealOwner(s, activeWorktreeId, {
       connectionId: activeRepo?.connectionId,
-      runtimeEnvironmentId
+      runtimeEnvironmentId,
+      hostId: targetHostId
     })
   )
   const activeExpandedDirs = useAppStoreKey('expandedDirs', (expandedDirs) =>
