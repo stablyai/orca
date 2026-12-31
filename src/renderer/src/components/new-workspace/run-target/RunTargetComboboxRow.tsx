@@ -94,7 +94,7 @@ export function RunTargetRow({
           <span className={cn('truncate', current && 'font-medium')}>{label}</span>
           <ProjectOptionDetail
             detail={detail}
-            className="text-[11px] leading-[15px] text-muted-foreground"
+            className="text-xs leading-4 text-muted-foreground"
           />
         </span>
       ) : (

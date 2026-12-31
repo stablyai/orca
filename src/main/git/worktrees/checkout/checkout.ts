@@ -17,7 +17,7 @@ import { parseCheckoutSkippedPaths } from './checkout-skipped-paths'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 
 /** Reject empty and option-like names here too: relay callers can bypass RPC schema validation. */
-export function assertValidBranchName(branch: string): void {
+function assertValidBranchName(branch: string): void {
   if (branch.length === 0 || branch.startsWith('-')) {
     throw new Error('invalid_branch_name')
   }

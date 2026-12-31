@@ -8,7 +8,7 @@ export function notify(scope: TerminalDocumentScope, msg: Record<string, unknown
   scope.postToHost(msg)
 }
 
-export function engineErrorText(err: unknown) {
+function engineErrorText(err: unknown) {
   if (!err) {
     return ''
   }
@@ -29,7 +29,7 @@ export function engineErrorText(err: unknown) {
   }
 }
 
-export function chromeVersionText() {
+function chromeVersionText() {
   const match = String(navigator.userAgent || '').match(/(?:Chrome|Chromium)\/([0-9.]+)/)
   return match ? 'Chrome ' + match[1] : 'Chrome version unknown'
 }

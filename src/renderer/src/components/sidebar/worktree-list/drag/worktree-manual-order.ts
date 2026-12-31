@@ -9,7 +9,7 @@ export type WorktreeDragGroup = {
   worktreeIds: readonly string[]
 }
 
-export type WorktreeDragLineageRow = {
+type WorktreeDragLineageRow = {
   worktreeId: string
   depth: number
 }

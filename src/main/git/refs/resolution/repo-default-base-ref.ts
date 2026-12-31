@@ -1,14 +1,14 @@
 import { readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { InFlightPromiseDedupe } from '#shared/concurrency/in-flight-promise-dedupe'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import {
   DEFAULT_BASE_REF_PROBES,
   readDefaultBaseRefViaExec,
   type GitExec
-} from '../../../../shared/git/refs/git-default-base-ref'
+} from '#shared/git/refs/git-default-base-ref'
 import { readEffectiveLocalGitConfigSignature } from '../../remotes/effective-git-config-signature'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
@@ -19,7 +19,7 @@ import {
   isSafeRefName,
   readWorkingTreeComponent
 } from '../../source-control/input-stamps/worktree-diff-stamp'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 export type LocalGitExecOptions = {
   wslDistro?: string

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   history,
   readInbox,

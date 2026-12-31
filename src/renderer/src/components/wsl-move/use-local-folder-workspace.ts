@@ -1,7 +1,7 @@
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { resolveFolderWorkspaceHost } from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { resolveFolderWorkspaceHost } from '#shared/folder-workspaces/folder-workspace-execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 
 /** This computer's folder workspace with that id, if there is one. */
 export function useLocalFolderWorkspace(folderWorkspaceId: string): FolderWorkspace | undefined {

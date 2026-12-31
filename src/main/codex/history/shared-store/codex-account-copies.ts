@@ -179,6 +179,8 @@ export function listCodexAccountCopies(args: {
   // The rest of the launch's time is for moving, comparing and deleting.
   const walkBy = Date.now() + Math.max(0, args.deadline - Date.now()) / 3
   let reserved = 0
+  // Copies left only for this launch's remaining budget: a later launch can still take them.
+  let waitingForBudget = 0
   for (const { root, copy } of walkCopies(args.accountHome, args.storeHome, walkBy, stop)) {
     if (Date.now() > walkBy) {
       stop.cut = true
@@ -214,6 +216,7 @@ export function listCodexAccountCopies(args: {
       continue
     }
     if (reserved + 2 * candidate.size > args.maxBytes) {
+      waitingForBudget += 1
       tally.deferred += 1
       continue
     }
@@ -228,7 +231,8 @@ export function listCodexAccountCopies(args: {
   tally.error += stop.failed
   // A walk that didn't reach every copy keeps the notes it didn't look at.
   const partial = stop.cut || stop.failed > 0
-  noteHomeWalk(args.accountHome, { complete: !partial, found: candidates.length + oversized.size })
+  const found = candidates.length + oversized.size + waitingForBudget
+  noteHomeWalk(args.accountHome, { complete: !partial, found })
   const next: KeptRecord = {
     differs: partial ? { ...kept.differs, ...stillKept } : stillKept,
     oversized: [...(partial ? new Set([...kept.oversized, ...oversized]) : oversized)].sort()

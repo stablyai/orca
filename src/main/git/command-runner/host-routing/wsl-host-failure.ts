@@ -12,10 +12,7 @@ function outputText(value: unknown): string {
 }
 
 /** Decode WSL launch diagnostics from stdout, stripping UTF-16LE NULs when WSL_UTF8 was ignored. */
-export function readWslHostFailureDiagnostic(
-  error: unknown,
-  command: ResolvedCommand
-): string | null {
+function readWslHostFailureDiagnostic(error: unknown, command: ResolvedCommand): string | null {
   if (!command.wsl || !error || typeof error !== 'object') {
     return null
   }

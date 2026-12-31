@@ -3,7 +3,7 @@ import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { GitLabPipelineJob, GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabPipelineJob, GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import { showGitLabMutationError, type JobTraceState } from './gitlab-item-dialog-parts'
 import type { GitLabDialogRepoSelector } from './gitlab-item-dialog-types'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
@@ -58,7 +58,12 @@ export function useGitLabPipelineActions(
         }
         finishLoad(
           result.ok
-            ? { loading: false, trace: result.trace, finishedAt: job.finishedAt }
+            ? {
+                loading: false,
+                trace: result.trace,
+                traceHeadCode: result.traceHeadCode,
+                finishedAt: job.finishedAt
+              }
             : { loading: false, error: codeHostErrorText(result) }
         )
       } catch (error) {

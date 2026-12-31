@@ -2,13 +2,14 @@
 
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
-import type { AgentSessionAgentAvailability } from '../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { AgentSessionAgentAvailability } from '#shared/agent-session/agent-discovery/agent-session-agent-availability'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { onManagedRuntimeReleasesChanged } from '../../../node-runtime/managed-runtime-installation'
 import { onAgentsRefreshedOnHost } from '../../../preflight/agents-refreshed-on-host'
 import { ACP_LAUNCH_SPECS } from '../../../agent-acp/acp-launch-registry'
+import { onCustomAcpAgentsChanged } from '../../../acp/launch/custom-acp-launch-registry'
 import {
   observeStructuredAgentLaunch,
   resolveHostStructuredAgentLaunchEnvironment,
@@ -16,18 +17,18 @@ import {
   type LaunchEnvironmentSettings
 } from './structured-agent-launch-support'
 import {
-  STRUCTURED_AGENT_RUNTIME_METADATA,
-  structuredAgentRuntimeMetadata
+  structuredAgentRuntimeMetadata,
+  structuredAgentRuntimeMetadataList
 } from '../installation/structured-agent-runtime-metadata'
 import type { StructuredAgentRuntimeMetadata } from '../installation/structured-agent-runtime-registration-types'
 import { recaptureHostShellEnvironment } from '../environment/structured-agent-shell-environment'
 import { readWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-session/capabilities/structured-chat-platform-support'
-import { chatProgramInstalled } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { structuredChatUnavailableOnPlatform } from '#shared/agent-session/capabilities/structured-chat-platform-support'
+import { chatProgramInstalled } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
-import { normalizePathEntry } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { withCliCommandLookupPass } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { normalizePathEntry } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { withCliCommandLookupPass } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
 
 export type StructuredAgentAvailabilityReader = (
   agents: readonly AgentSessionAgentAvailability[]
@@ -43,6 +44,7 @@ const HEALTH_SETTINGS = [
   'nativeChatShellEnvironmentVariables',
   // Why: the saved method picks the home new Antigravity chats run agy in (hostAlternative).
   'antigravityChatAuth',
+  'customAcpAgents',
   ...SHELL_SETTINGS
 ] as const satisfies readonly (keyof GlobalSettings)[]
 
@@ -186,7 +188,7 @@ export function structuredAgentChatPrograms(
   agents: readonly string[],
   host: HealthHost
 ): Promise<ReadonlyMap<string, AgentSessionAgentAvailability['chatProgram']>> {
-  const looked = STRUCTURED_AGENT_RUNTIME_METADATA.filter(({ definition }) =>
+  const looked = structuredAgentRuntimeMetadataList().filter(({ definition }) =>
     agents.includes(definition.agent)
   )
   return withCliCommandLookupPass(
@@ -212,7 +214,7 @@ export async function installedStructuredChatAgents(
         (entry): entry is StructuredAgentRuntimeMetadata =>
           entry !== null && !options.skipAgents?.has(entry.definition.agent)
       )
-    : STRUCTURED_AGENT_RUNTIME_METADATA.filter(
+    : structuredAgentRuntimeMetadataList().filter(
         (entry) => !options?.skipAgents?.has(entry.definition.agent)
       )
   if (candidates.length === 0) {
@@ -244,7 +246,7 @@ export function installStructuredAgentAvailability(
       .then(() =>
         withCliCommandLookupPass(() =>
           Promise.all(
-            STRUCTURED_AGENT_RUNTIME_METADATA.map(
+            structuredAgentRuntimeMetadataList().map(
               async (agent): Promise<AgentSessionAgentAvailability> => {
                 const [host, chatProgram] = await Promise.all([
                   observeHostAgent(agent, runtimeHost),
@@ -271,6 +273,7 @@ export function installStructuredAgentAvailability(
   })
   onAgentsRefreshedOnHost(() => derive(false))
   onManagedRuntimeReleasesChanged(() => derive(false))
+  onCustomAcpAgentsChanged(() => derive(false))
   // A host program's new answer (e.g. agy found incompatible at a chat start) changes its chat program.
   ACP_LAUNCH_SPECS.forEach((spec) => spec.hostBackend?.onSelectionChanged?.(() => derive(false)))
   derive()

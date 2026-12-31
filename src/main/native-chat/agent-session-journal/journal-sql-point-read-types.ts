@@ -1,7 +1,9 @@
+import type { AgentSessionContinuationContext } from '#shared/agent-session/agent-session-wire'
 import type {
   CodexRepliesRead,
   readCodexReplies
 } from './provider-history/journal-domain-codex-replies'
+import type { ContinuationTranscript } from '../conversation-context/agent-session-continuation-transcript'
 import type { AgentSessionLaunchedAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
 import type { CodexHistoryRead } from './provider-history/journal-domain-codex-history'
@@ -57,6 +59,8 @@ import type {
 } from './store/journal-sql-queued-messages'
 import type { JournalSqlItemRead, JournalSqlItemReadResult } from './history/journal-sql-item-reads'
 import type {
+  JournalFindContextRead,
+  JournalFindContextResult,
   JournalFindRowsRead,
   JournalFindRowsResult,
   JournalFindTextsRead,
@@ -75,6 +79,7 @@ import type { JournalAcpBackgroundTasksRead } from './provider-history/journal-d
 export type JournalSqlPointRead = {
   sessionId: string
   operation:
+    | JournalFindContextRead
     | JournalFindRowsRead
     | JournalFindTextsRead
     | { kind: 'mail-observation'; attempt: JournalMailAttempt }
@@ -85,6 +90,7 @@ export type JournalSqlPointRead = {
         compareSubmissions: boolean
       }
     | { kind: 'saved-content' }
+    | { kind: 'continuation-transcript'; input: ContinuationTranscript }
     | { kind: 'conversation-outline'; budgetBytes: number }
     | { kind: 'rewind-target'; itemId: string }
     | { kind: 'rewind-cut'; target: JournalRewindSelection }
@@ -120,6 +126,7 @@ export type JournalSqlPointRead = {
     | { kind: 'item'; itemId: string }
     | { kind: 'item-detail'; itemId: string }
     | { kind: 'item-launch-account'; itemId: string }
+    | { kind: 'handoff-carrier'; clientMessageId: string }
     | { kind: 'submission'; clientMessageId: string }
     | { kind: 'submission-body'; clientMessageId: string; family?: true }
     | { kind: 'acceptance'; clientMessageId: string }
@@ -140,12 +147,14 @@ export type JournalSqlPointRead = {
 }
 
 export type JournalSqlPointReadResult =
+  | JournalFindContextResult
   | JournalFindRowsResult
   | JournalFindTextsResult
   | { kind: 'mail-observation'; observation: JournalMailObservation }
   | { kind: 'rewind-cut'; cut: JournalRewindCut | null }
   | { kind: 'fork-boundary'; boundary: JournalForkBoundary }
   | { kind: 'saved-content'; content: JournalSavedContent }
+  | { kind: 'continuation-transcript'; transcript: AgentSessionContinuationContext }
   | {
       kind: 'conversation-outline'
       outline: AgentSessionConversationOutline
@@ -191,6 +200,7 @@ export type JournalSqlPointReadResult =
   | { kind: 'item'; item: AgentJournalRenderItem | null }
   | { kind: 'item-detail'; item: AgentJournalRenderItem | null }
   | { kind: 'item-launch-account'; account: AgentSessionLaunchedAccount | undefined }
+  | { kind: 'handoff-carrier'; retained: boolean; submission?: AgentJournalSubmission }
   | { kind: 'submission'; submission: AgentJournalSubmission | undefined }
   | { kind: 'submission-body'; body: AgentJournalMessageItem | null }
   | { kind: 'acceptance'; receipt: AgentJournalAcceptanceReceipt | null }

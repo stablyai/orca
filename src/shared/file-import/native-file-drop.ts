@@ -1,6 +1,6 @@
 import { measureUtf8ByteLength } from '../text/utf8-byte-limits'
 
-export const ORCA_INTERNAL_FILE_DRAG_TYPE = 'text/x-orca-file-path'
+const ORCA_INTERNAL_FILE_DRAG_TYPE = 'text/x-orca-file-path'
 
 export const NATIVE_FILE_DROP_MAX_PATHS = 256
 export const NATIVE_FILE_DROP_MAX_PATH_BYTES = 256 * 1024
@@ -15,7 +15,7 @@ export type NativeFileDropRejectedPayload = {
 }
 
 // Why tokens: the renderer owns the localized copy; main never sends display text.
-export const NATIVE_FILE_DROP_COPY_FAILURE_REASONS = [
+const NATIVE_FILE_DROP_COPY_FAILURE_REASONS = [
   'missing',
   'permission-denied',
   'changed',
@@ -33,17 +33,17 @@ export const NATIVE_FILE_DROP_COPY_FAILURE_REASONS = [
 export type NativeFileDropCopyFailureReason = (typeof NATIVE_FILE_DROP_COPY_FAILURE_REASONS)[number]
 
 /** What path validation alone can reject a drop for. */
-export type NativeFileDropSizeRejectionReason = 'paths-too-large' | 'too-many-paths'
+type NativeFileDropSizeRejectionReason = 'paths-too-large' | 'too-many-paths'
 
 /** `unresolved-paths`: the OS handed us file items no path could be read from
  *  (promised/virtual files), which used to be swallowed with no feedback.
  *  `temp-copy-failed`: main could not copy a macOS drag-temp file; only main sends it. */
-export type NativeFileDropRejectionReason =
+type NativeFileDropRejectionReason =
   | NativeFileDropSizeRejectionReason
   | 'unresolved-paths'
   | 'temp-copy-failed'
 
-export type NativeFileDropPathValidation =
+type NativeFileDropPathValidation =
   | { byteLength: number; pathCount: number; status: 'accepted' }
   | {
       byteLength: number

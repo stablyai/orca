@@ -152,7 +152,8 @@ function projectTurn(
       segment = { images: [], answer: undefined }
       producers.set(message.agentId, segment)
     }
-    const facts = nativeChatTurnFoldRow(message, turnKey, undefined)
+    // A call with an app is its own result, shown or not, so no picture attaches to it.
+    const facts = nativeChatTurnFoldRow(message, turnKey, undefined, false, () => true)
     if (facts.endsAnswer) {
       finish(segment)
       segment = { images: [], answer: undefined }

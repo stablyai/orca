@@ -49,13 +49,6 @@ export function decodeHostStatusReply(reply: RpcResponse): ReturnType<typeof rea
   return decoded
 }
 
-// Keep each caller's own call shape.
-function sendStatusGet(client: HostStatusClient, options: SendRequestOptions | undefined) {
-  return options
-    ? hostStatusProbe.request(client, undefined, options)
-    : hostStatusProbe.request(client)
-}
-
 // The live direct connection that answers this client's status.get, or null when none may hold an answer.
 // status.get carries no params, so a view that routes by params sends it where its base client would.
 function statusConnection(
@@ -113,7 +106,7 @@ export function sendHostStatusRead(
 ): Promise<RpcResponse> {
   const live = statusConnection(client)
   if (!live) {
-    return sendStatusGet(client, options)
+    return hostStatusProbe.request(client, undefined, options)
   }
   const { connection, epoch } = live
   let entry = statuses.get(connection)
@@ -133,7 +126,7 @@ export function sendHostStatusRead(
   const owner = entry
   // Other readers join this send, so one reader's abort or fence must not fail theirs; it is a read, so sending is safe.
   const { signal: _signal, beforeSend: _beforeSend, ...shared } = options ?? {}
-  const pending = sendStatusGet(client, options && shared).then((reply) => {
+  const pending = hostStatusProbe.request(client, undefined, options && shared).then((reply) => {
     const status = decodeHostStatusReply(reply)?.status
     const now = statusConnection(client)
     if (status && now?.connection === connection && now.epoch === epoch) {

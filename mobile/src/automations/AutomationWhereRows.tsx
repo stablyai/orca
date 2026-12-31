@@ -115,7 +115,11 @@ export function AutomationWhereRows(props: {
         title={t('automations.mobile.project', 'Project')}
         value={
           setup?.label ??
-          (props.current ? t('automations.mobile.savedTarget', 'Saved target') : loading)
+          (props.current
+            ? t('automations.mobile.savedTarget', 'Saved target')
+            : targets
+              ? t('automations.mobile.notSet', 'Not set')
+              : loading)
         }
         picker
         disabled={disabled}

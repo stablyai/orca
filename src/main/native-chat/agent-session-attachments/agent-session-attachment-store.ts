@@ -58,6 +58,7 @@ export class AgentSessionAttachmentStore {
   // Latest content write per folder, and pending writes by file so a re-send queues nothing.
   private readonly contentWrites = new Map<string, Promise<void>>()
   private readonly pendingContent = new Set<string>()
+  private contentWritesFailing = false
   // The chat each upload this launch was made for: it reads its file back before any message claims it
   // (a composer chip's thumbnail), which a shared agent's guard asks the claims for.
   private readonly uploadedFor = new AttachmentUploaderChats(UPLOAD_IDLE_TTL_MS)
@@ -245,7 +246,19 @@ export class AgentSessionAttachmentStore {
       .then(() => writeContent(uploadDir, path, bytes))
       // Once more, in case a sweep removed a crash-left part folder mid-write.
       .catch(() => writeContent(uploadDir, path, bytes))
-      .catch(() => {})
+      .then(
+        () => {
+          this.contentWritesFailing = false
+        },
+        (error: unknown) => {
+          if (!this.contentWritesFailing) {
+            // The code only: the path can carry the name of a person's file.
+            const code = error instanceof Error && 'code' in error ? error.code : 'unknown'
+            console.warn('[agent-session-attachments] Failed to store a chat file:', code)
+          }
+          this.contentWritesFailing = true
+        }
+      )
     this.contentWrites.set(uploadId, written)
     this.pendingContent.add(path)
     void written.then(() => {

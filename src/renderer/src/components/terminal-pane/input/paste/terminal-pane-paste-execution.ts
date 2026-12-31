@@ -26,7 +26,7 @@ import { createTerminalClipboardCopiedFiles } from '../../clipboard/terminal-cli
 import type {
   ClipboardPasteContent,
   ReadClipboardPasteContentOptions
-} from '../../../../../../shared/clipboard/clipboard-paste-content'
+} from '#shared/clipboard/clipboard-paste-content'
 import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import {
   reportUnpastedClipboardEventFiles,

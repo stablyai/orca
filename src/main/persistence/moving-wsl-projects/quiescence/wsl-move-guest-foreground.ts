@@ -17,6 +17,8 @@ import { isShellProcess } from '#shared/agent-status/process/shell-process-detec
 export type WslGuestPaneForeground =
   | 'shell-idle'
   | 'process-running'
+  /** Nothing else runs than OpenCode's shared service, which outlives its window. */
+  | 'opencode-service'
   | 'unverifiable'
   | { agent: string }
 
@@ -32,6 +34,8 @@ export type WslGuestProcessRow = {
   argc: number | null
   paneKey: string | null
   comm: string
+  /** Its whole command line is `opencode serve --service`; npm names the program `opencode.exe` on Linux too. */
+  isOpenCodeService?: true
   /** The process's working directory, from /proc/<pid>/cwd; read for pane processes only. */
   cwd?: string
 }
@@ -54,8 +58,12 @@ export const WSL_GUEST_PANE_PROCESS_SCRIPT = [
   '  d=${e%/environ}',
   `  k=$(tr '\\0' '\\n' < "$e" 2>/dev/null | sed -n 's/^ORCA_PANE_KEY=//p' | head -n 1)`,
   `  n=$(tr '\\0' '\\n' < "$d/cmdline" 2>/dev/null | wc -l)`,
+  '  s=',
+  `  [ "$n" -eq 3 ] && case "$(tr '\\0' ' ' < "$d/cmdline" 2>/dev/null)" in`,
+  "    'opencode serve --service '|*'/opencode serve --service '|*'/opencode.exe serve --service ') s=opencode-service;;",
+  '  esac',
   '  w=$(readlink "$d/cwd" 2>/dev/null)',
-  `  printf '%s\\t%s\\t%s\\t%s\\n' "\${d#/proc/}" "$n" "$k" "$w"`,
+  `  printf '%s\\t%s\\t%s\\t%s\\t%s\\n' "\${d#/proc/}" "$n" "$k" "$s" "$w"`,
   'done',
   `echo ${END}`
 ].join('\n')
@@ -87,7 +95,7 @@ export function parseWslGuestPaneProcesses(stdout: string): WslGuestProcessRow[]
   }
   for (const line of lines.slice(tagged + 1, end)) {
     // The cwd is last and may itself hold a tab.
-    const [pid, argc, paneKey, ...cwd] = line.split('\t')
+    const [pid, argc, paneKey, service, ...cwd] = line.split('\t')
     const row = rows.get(Number(pid))
     if (!row || paneKey === undefined) {
       continue
@@ -97,6 +105,7 @@ export function parseWslGuestPaneProcesses(stdout: string): WslGuestProcessRow[]
       ...row,
       argc: Number.isInteger(Number(argc?.trim())) ? Number(argc.trim()) : null,
       paneKey: paneKey.trim() || null,
+      ...(service === 'opencode-service' ? { isOpenCodeService: true as const } : {}),
       ...(readableCwd(folder) ? { cwd: folder } : {})
     })
   }
@@ -146,7 +155,9 @@ export function classifyWslGuestPaneForeground(
   ) {
     return { agent: agents[0].agent }
   }
-  return 'process-running'
+  return busy.every((row) => row.isOpenCodeService && row.sid !== shell.sid)
+    ? 'opencode-service'
+    : 'process-running'
 }
 
 /** The folder the pane's shell is in; null unless exactly one shell owns the pane. */

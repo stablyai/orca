@@ -90,6 +90,38 @@ async function installedFile(
   return packagedCommandFile(program, programRealPath)
 }
 
+/** Whose copy a running agent is: the user's own, Orca's, or not proven either way. */
+export type AgentCliOwner = 'own' | 'orca' | 'unknown'
+
+/** Orca's own copies live in its data folder and update without asking. */
+async function isOrcaAgentCopy(realPath: string): Promise<boolean> {
+  const root = join(getProfileUserDataPath(), 'agent-runtimes')
+  const realRoot = await realpath(root).catch(() => root)
+  return isPathInsideOrEqual(root, realPath) || isPathInsideOrEqual(realRoot, realPath)
+}
+
+/** Whose copy the program a chat just started is; call it only for a process this launch spawned. */
+export async function launchedAgentCliOwner(launch: {
+  command: string
+  prefixArgs?: readonly string[]
+  /** A Command setting may name a wrapper, which has no update of its own. */
+  custom?: boolean
+}): Promise<AgentCliOwner> {
+  const { command } = launch
+  if (launch.custom || launch.prefixArgs?.length || !isAbsolute(command)) {
+    return 'unknown'
+  }
+  const file = await packagedCommandFile(command)
+  if (!file) {
+    return 'unknown'
+  }
+  if (await isOrcaAgentCopy(file)) {
+    return 'orca'
+  }
+  // A version manager's shim can run another copy in this folder than the one Orca updates.
+  return VERSION_MANAGER_BIN.test(command) || SHIM_LAUNCHER.test(file) ? 'unknown' : 'own'
+}
+
 export async function findOwnAgentCli(
   agent: AgentCliUpdateAgent,
   settings: AgentCliUpdateSettings
@@ -138,11 +170,7 @@ export async function findOwnAgentCli(
   const realPath =
     (volta && (await packagedCommandFile(volta.target))) ??
     (await installedFile(program, programRealPath, findMise, env))
-  // Orca's own copies live in its data folder and update without asking.
-  if (
-    !realPath ||
-    isPathInsideOrEqual(join(getProfileUserDataPath(), 'agent-runtimes'), realPath)
-  ) {
+  if (!realPath || (await isOrcaAgentCopy(realPath))) {
     return null
   }
   const unwritableDirectory = await unwritableInstallDirectory(realPath)
@@ -183,6 +211,7 @@ async function systemPackageOf(realPath: string): Promise<ManagedPackage | null>
 
 // A shim its manager has no version for resolves to that manager's own binary.
 const SHIM_LAUNCHER = /\/(?:mise|volta-shim)$/
+const VERSION_MANAGER_BIN = /[\\/](?:shims|\.?volta[\\/]bin)[\\/]/i
 
 const managedElsewhere = (realPath: string): boolean =>
   /\/(?:Cellar|Caskroom)\//.test(realPath) || SHIM_LAUNCHER.test(realPath)

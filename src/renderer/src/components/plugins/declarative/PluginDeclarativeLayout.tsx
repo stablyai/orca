@@ -5,7 +5,7 @@ import type {
   PluginDeclarativeChild,
   PluginDeclarativeNode,
   PluginDeclarativeProps
-} from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+} from '#shared/plugins/declarative/plugin-declarative-catalog'
 import { usePluginDeclarativeHostValue } from './plugin-declarative-host-value'
 import { sendValue, type PluginDeclarativeEmit } from './PluginDeclarativeControls'
 import { PluginDeclarativeIconGlyph } from './plugin-declarative-icons'

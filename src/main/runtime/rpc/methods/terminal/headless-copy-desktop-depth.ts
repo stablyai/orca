@@ -1,6 +1,6 @@
 import type { HeadlessScreensPart } from '../../../terminal/output/headless-screens-part'
 import type { TerminalOutputPart } from '../../../terminal/output/terminal-output-part'
-import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
+import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '#shared/terminal/replay/terminal-scrollback-policy'
 
 type HeadlessCopySource = {
   parts: {

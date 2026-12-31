@@ -257,7 +257,12 @@ describe('listWorkItemQueries single GraphQL batch performance contract (STA-328
     // 1 repo × 3 queries (cold open): 1 GraphQL search + 1 coalesced merge metadata = 2 gh calls.
     const beforeOneCold = activeIo.read()
     const single = await runWithFlushedTimers(
-      listWorkItemQueries('/repos/single-repo', FOR_YOU_QUERIES, 24, 1)
+      listWorkItemQueries({
+        repoPath: '/repos/single-repo',
+        queries: FOR_YOU_QUERIES,
+        limit: 24,
+        page: 1
+      })
     )
     const oneColdSearchCalls = calls.filter(isGraphqlSearchCall)
     expect(oneColdSearchCalls).toHaveLength(1)
@@ -277,7 +282,14 @@ describe('listWorkItemQueries single GraphQL batch performance contract (STA-328
     calls.length = 0
     const beforeOneRefresh = activeIo.read()
     await runWithFlushedTimers(
-      listWorkItemQueries('/repos/single-repo', FOR_YOU_QUERIES, 24, 1, undefined, null, true)
+      listWorkItemQueries({
+        repoPath: '/repos/single-repo',
+        queries: FOR_YOU_QUERIES,
+        limit: 24,
+        page: 1,
+        connectionId: null,
+        noCache: true
+      })
     )
     expect(calls.filter(isGraphqlSearchCall)).toHaveLength(1)
     expect(activeIo.delta(beforeOneRefresh)).toEqual({ fs: 0, rpc: 1, sql: 0 })
@@ -287,7 +299,11 @@ describe('listWorkItemQueries single GraphQL batch performance contract (STA-328
     const repoPaths = Array.from({ length: 20 }, (_, i) => `/repos/project-${i + 1}`)
     const beforeTwentyCold = activeIo.read()
     const twentyResults = await runWithFlushedTimers(
-      Promise.all(repoPaths.map((path) => listWorkItemQueries(path, FOR_YOU_QUERIES, 24, 1)))
+      Promise.all(
+        repoPaths.map((path) =>
+          listWorkItemQueries({ repoPath: path, queries: FOR_YOU_QUERIES, limit: 24, page: 1 })
+        )
+      )
     )
     expect(calls.filter(isGraphqlSearchCall)).toHaveLength(20)
     expect(activeIo.delta(beforeTwentyCold)).toEqual({ fs: 0, rpc: 40, sql: 0 })
@@ -306,7 +322,14 @@ describe('listWorkItemQueries single GraphQL batch performance contract (STA-328
     await runWithFlushedTimers(
       Promise.all(
         repoPaths.map((path) =>
-          listWorkItemQueries(path, FOR_YOU_QUERIES, 24, 1, undefined, null, true)
+          listWorkItemQueries({
+            repoPath: path,
+            queries: FOR_YOU_QUERIES,
+            limit: 24,
+            page: 1,
+            connectionId: null,
+            noCache: true
+          })
         )
       )
     )
@@ -338,7 +361,12 @@ describe('listWorkItemQueries single GraphQL batch performance contract (STA-328
       })
     )
     const read = (path: string, page: number, noCache = false) =>
-      listWorkItems(path, 1, 'is:issue is:open', page, undefined, null, {
+      listWorkItems({
+        repoPath: path,
+        limit: 1,
+        query: 'is:issue is:open',
+        page,
+        connectionId: null,
         noCache,
         skipExhausted: page > 1
       })
