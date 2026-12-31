@@ -66,7 +66,7 @@ export function isBusyStatus(status: RuntimeWorktreePsSummary['status']): boolea
   return status === 'working' || status === 'permission'
 }
 
-export function worktreePsAgents(
+function worktreePsAgents(
   row: RuntimeWorktreePsSummary | undefined
 ): readonly RuntimeWorktreeAgentRow[] {
   return row?.agents ?? []

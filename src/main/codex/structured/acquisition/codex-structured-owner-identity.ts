@@ -1,10 +1,10 @@
-import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionJournalIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   agentSessionProviderHandleKey,
   codexProviderHandle
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { AgentSessionProcessIdentity } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionProcessIdentity } from '#shared/agent-session/lifecycle/agent-session-record'
 import { readProcessStartTimeMs } from '../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 
 const START_TIME_READ_ATTEMPTS = 3
@@ -38,7 +38,7 @@ export function codexSpawnedProcessIdentity(
   }
 }
 
-export async function codexProcessIdentity(
+async function codexProcessIdentity(
   input: {
     identity: AgentSessionJournalIdentity
     spawnToken: string

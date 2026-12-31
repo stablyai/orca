@@ -12,7 +12,6 @@ import { translate } from '@/i18n/i18n'
 import { resolveWorktreeCreateBaseBranch } from '@/runtime/source-control/worktree-creation/worktree-create-base'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { resolveParentBranchBase } from '../workspace-start-point/parent-branch-start-point'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
 
 export function useQuickSubmitPreparation(
@@ -45,7 +44,7 @@ export function useQuickSubmitPreparation(
   const prepareQuickSubmit = useCallback(
     async (
       smartGitHubResolution: PendingSmartGitHubSubmitResolution,
-      requestedAgent: TuiAgent | null,
+      requestedAgent: string | null,
       workspaceNameSeed: string,
       handoff?: Pick<ComposerCreateHandoff, 'isHandedOff'>
     ) => {

@@ -1,13 +1,13 @@
 import type { OverlayRectSource } from '../../describe-page/browser-annotation-geometry'
 import { useLayoutEffect, useRef, type RefObject } from 'react'
-import type { BrowserGrabLabelAvoidArea } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserGrabLabelAvoidArea } from '#shared/browser/element-grab/browser-grab-types'
 
 // Until the page is registered with main (a fresh page), the area is refused; try again for a few seconds.
 const RETRY_MS = 300
 const MAX_RETRIES = 10
 
 /** The palette and hint's footprint relative to the page frame, in this window's pixels; null if unmeasurable. */
-export function measureGrabLabelAvoidArea(
+function measureGrabLabelAvoidArea(
   frame: OverlayRectSource,
   covers: readonly (HTMLElement | null)[]
 ): BrowserGrabLabelAvoidArea | null {

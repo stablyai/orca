@@ -32,7 +32,7 @@ type HeldHistoryOutputParts = {
 }
 
 /** `files` are only what could still be read when the save starts them over. */
-export type HistoryFilesRead = { files: ColdRestoreInfo | null; startsOver: boolean }
+type HistoryFilesRead = { files: ColdRestoreInfo | null; startsOver: boolean }
 
 /** Output a refused save left out of the files, and what the next save builds on. */
 export class DaemonHeldHistoryOutput {
@@ -107,6 +107,7 @@ export class DaemonHeldHistoryOutput {
     const files = await this.parts.historyReader.detectColdRestore(sessionId, {
       ignoreCleanEnd: true,
       throwIfLocked,
+      isLogCut: await this.parts.historyManager?.isLogCut(sessionId),
       withoutBatchSeq: kept?.followsLog
         ? kept.seq
         : this.parts.needs.refusedScreens.get(sessionId)?.withoutBatchSeq,

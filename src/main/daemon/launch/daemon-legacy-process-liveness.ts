@@ -1,17 +1,17 @@
 import { readFile, stat } from 'node:fs/promises'
-import { DEADLINE_PASSED, monotonicNow } from '../../../shared/concurrency/deadline-settle-notifier'
-import { loadLibprocAddon } from '../../../shared/process-observation/darwin/libproc-addon'
+import { DEADLINE_PASSED, monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
+import { loadLibprocAddon } from '#shared/process-observation/darwin/libproc-addon'
 import {
   isNativeReaderHealthy,
   readFreshNativeTable,
   registerNativeRequest
-} from '../../../shared/process-observation/darwin/libproc-native-reads'
-import { readPsStdoutBudgeted } from '../../../shared/process-observation/darwin/libproc-process-table'
-import { psLocaleEnvironment } from '../../../shared/process-observation/tables/ps-locale-environment'
+} from '#shared/process-observation/darwin/libproc-native-reads'
+import { readPsStdoutBudgeted } from '#shared/process-observation/darwin/libproc-process-table'
+import { psLocaleEnvironment } from '#shared/process-observation/tables/ps-locale-environment'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import { readSystemBootId } from '../../system/system-boot'
 import { getDaemonPidPath } from './daemon-spawner'
-import { hasErrorCode, isFileMissing } from '../../../shared/errors/errno-code'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
 /**
  * The strict, non-blocking form, for callers that read false as "no daemon here": exit proof, and

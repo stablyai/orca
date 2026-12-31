@@ -8,20 +8,20 @@ import {
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import { runtimeRpcTargetForAuthorityKey } from '../../../runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   isWslHostRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
-} from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   isRuntimeHostContactRevoked,
   type RuntimeEnvironmentStatus
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   HEADLESS_RUNTIME_WINDOW_ID,
   type RuntimeStatus
-} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { StatusBarItem } from '#shared/ui-chrome/ui-chrome-types'
 
 const REMOTE_ANTIGRAVITY_SYNC_TIMEOUT_MS = 15_000
 

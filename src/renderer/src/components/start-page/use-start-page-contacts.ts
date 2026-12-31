@@ -26,6 +26,7 @@ import { useHostStructuredAgent } from '@/runtime/native-chat/agent-catalogs/use
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 import { structuredAgentAcceptsImages } from '#shared/agent-session/options/structured-agent-image-support'
 import { botGroupMemberBots } from '#shared/bots/groups/bot-group-roster'
@@ -126,9 +127,11 @@ function useLastContactSettling(
 
 const contactKey = ({ kind, ...ref }: StartPageContactPick): string => `${kind}:${botRefKey(ref)}`
 
+type ContactDraft = { target: string; text: string; newChatId: string }
+
 async function startContactChat(
   contact: StartPageContact,
-  text: string,
+  { text, newChatId }: ContactDraft,
   images: readonly NativeChatComposerDraftImage[],
   onClose: (outcome: ComposerSubmitOutcome) => void,
   isCancelled: () => boolean,
@@ -146,7 +149,7 @@ async function startContactChat(
     await ('bot' in source
       ? chats.startBotChatWithMessage(
           source.bot,
-          { text, attachments: imageSendAttachments(images) },
+          { text, attachments: imageSendAttachments(images), newChatId },
           onSaid,
           isInFront
         )
@@ -228,6 +231,7 @@ export function useStartPageContacts({
     resumed ? { pick: resumed } : opensChat && offered ? readLastContact() : null
   )
   const [starting, setStarting] = useState(false)
+  const retry = useRef<ContactDraft | null>(null)
   const picked = offered && stored ? stored.pick : null
   const unsettled = stored?.unsettled ? picked : null
   const settle = useCallback((keeps: boolean): void => {
@@ -261,7 +265,17 @@ export function useStartPageContacts({
         return
       }
       setStarting(true)
-      return startContactChat(contact, text, images, onClose, isCancelled, isInFront, setStarting)
+      const target = JSON.stringify([contact.key, images])
+      const draft =
+        retry.current?.target === target && retry.current.text === text
+          ? retry.current
+          : { target, text, newChatId: createNonSecureContextUuid() }
+      retry.current = draft
+      const close = (outcome: ComposerSubmitOutcome) => {
+        retry.current = null
+        onClose(outcome)
+      }
+      return startContactChat(contact, draft, images, close, isCancelled, isInFront, setStarting)
     },
     [contact, starting, onClose, isCancelled, isInFront]
   )

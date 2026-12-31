@@ -345,6 +345,12 @@ export function parseBotItemEventId(value: string): number | null {
   return match ? Number(match[1]) : null
 }
 
+/** An item's number as Orca shows it: `7`, `#7` in the app, `item:7` in a link; null for a uid. */
+export function parseBotItemNumber(value: string): number | null {
+  const match = /^(?:#|item:)?(\d+)$/.exec(value.trim())
+  return match ? Number(match[1]) : null
+}
+
 /** A PR ref as people write it: `owner/repo#41230`. */
 export function parseBotItemPrRef(value: string): { repo: string; number: number } | null {
   const match = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(value.trim())

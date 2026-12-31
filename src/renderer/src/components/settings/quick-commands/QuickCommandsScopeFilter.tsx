@@ -1,6 +1,6 @@
 import { Check, ChevronsUpDown } from 'lucide-react'
 import type { Dispatch, SetStateAction } from 'react'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { Button } from '../../ui/button'
 import { Command, CommandItem, CommandList } from '../../ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
@@ -31,7 +31,7 @@ function ScopeTriggerLabel({
   const selectedRepos = repos.filter((repo) => effectiveSelection.has(repo.id))
   const parts: string[] = []
   if (includesGlobal) {
-    parts.push('Global')
+    parts.push(t('auto.components.settings.QuickCommandsPane.8c877dec41', 'Global'))
   }
   if (selectedRepos.length > 0) {
     const [first, ...rest] = selectedRepos

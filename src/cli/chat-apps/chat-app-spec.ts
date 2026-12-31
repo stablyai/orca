@@ -10,14 +10,14 @@ export const CHAT_TEXT_FILE_NOTE =
 export const CHAT_WOKEN_NOTE =
   'To answer the thread that woke you, use `orca bot reply`; a post there is refused.'
 
-export type ChatAppVerbSpec = {
+type ChatAppVerbSpec = {
   readonly summary: string
   readonly usage: string
   readonly extraFlags?: readonly string[]
   readonly notes: readonly string[]
 }
 
-export type ChatAppSpecRegistration = {
+type ChatAppSpecRegistration = {
   readonly source: ChatAppSource
   readonly command: string
   readonly verbs: Partial<Record<CoreChatVerb, ChatAppVerbSpec>>

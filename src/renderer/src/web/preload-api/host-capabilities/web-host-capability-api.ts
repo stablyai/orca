@@ -1,9 +1,8 @@
+import { withSkillSourceOwners } from '#shared/skills/discovery/skill-source-owner'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RefreshAgentsResult } from '../../../../../preload/api/preflight/preflight-api'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import { withSkillSourceOwners } from '#shared/skills/discovery/skill-source-owner'
-import { SKILL_DELETE_CAPABILITY } from '../../../../../shared/skills/capabilities/skill-install-capability'
-import { callRuntimeResult, getRemoteRuntimeStatus } from '../../runtime/client/web-runtime-calls'
+import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { getBrowserPlatform } from '../web-storage'
 
@@ -106,11 +105,6 @@ export function createSkillsApi(): NonNullable<Partial<PreloadApi>['skills']> {
     previewBundleInstall: () =>
       Promise.reject(new Error('Skill installation requires the desktop app.')),
     removeInstall: () => Promise.reject(new Error('Skill installation requires the desktop app.')),
-    // Disable deletion when the paired host predates the capability.
-    deleteSupported: async () => {
-      const status = await getRemoteRuntimeStatus().catch(() => null)
-      return status?.capabilities?.includes(SKILL_DELETE_CAPABILITY) === true
-    },
     previewDelete: (request) => callRuntimeResult('skills.previewDelete', request, 60_000),
     delete: (request) => callRuntimeResult('skills.delete', request, 5 * 60_000),
     listManagedInstalls: () =>

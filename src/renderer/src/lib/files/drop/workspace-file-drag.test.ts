@@ -8,7 +8,7 @@ import {
   WORKSPACE_FILE_PATHS_MIME,
   writeWorkspaceFileDragSource
 } from './workspace-file-drag'
-import { shellEscapePath } from '../../../../../shared/shell/launch/shell-path-quoting'
+import { shellEscapePath } from '#shared/shell/launch/shell-path-quoting'
 
 function createFakeDataTransfer(): Pick<DataTransfer, 'getData' | 'setData' | 'types'> {
   const store = new Map<string, string>()

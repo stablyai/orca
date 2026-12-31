@@ -1,6 +1,7 @@
 import type { AgentUsageLimitsPart } from '../../runtime/agent-session/agent-usage-limits-part'
 import { launchAccountFencedError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { RuntimeConstructionDependencies } from '../../runtime/construction/runtime-construction-dependencies'
+import type { RuntimeAccountServices } from '../../runtime/agent-session/environment/runtime-account-services'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RuntimeAccountController } from '../../runtime/agent-session/environment/runtime-account-controller'
 import type {
@@ -14,8 +15,12 @@ import type {
 } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
-import type { CodexRuntimeAuthSync } from '../../providers/accounts/agent-auth-restart-preservation'
+import {
+  createProviderAccountServices,
+  type ProviderAccountStatusBarVisibilitySource
+} from '../../providers/accounts/provider-account-services'
+import type { desktopAccountOptions } from '../../providers/accounts/desktop-account-inputs'
+import type { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
 import { createCodexSessionResumeLaunchPreparation } from '../../codex/history/resume/codex-session-resume-launch-preparation'
 import { prepareCodexAiVaultSessionResume } from '../../codex/history/resume/codex-ai-vault-session-resume'
@@ -30,7 +35,9 @@ type StructuredLaunchInput = Parameters<
 
 type OrcadAccountServices = {
   stopSignIns: () => Promise<void>
-  codexRuntimeHome: CodexRuntimeAuthSync
+  services: RuntimeAccountServices
+  claudeRuntimeAuth: ReturnType<typeof createProviderAccountServices>['claudeRuntimeAuth']
+  codexRuntimeHome: CodexRuntimeHomeService
   prepareCodexHome: ReturnType<typeof createCodexRuntimeHomeLaunchPreparation>
   prepareClaudeAuth: PrepareClaudeAuth
   /** Pin auto-resume to the account home that recorded the session. */
@@ -69,6 +76,8 @@ export function createOrcadAccountServices(args: {
     selectLaunchHome: GetSelectedCodexHomePath
     readLaunchHome: (launchEnv?: NodeJS.ProcessEnv) => string | null | Promise<string | null>
   }
+  desktopOptions?: ReturnType<typeof desktopAccountOptions>
+  statusBarVisibility?: ProviderAccountStatusBarVisibilitySource
   isWslHost?: () => boolean
 }): OrcadAccountServices | null {
   if ((args.isWslHost ?? isWslHostOrcadProcess)()) {
@@ -76,8 +85,10 @@ export function createOrcadAccountServices(args: {
   }
   const { store, clientCodexHomes } = args
   const services = createProviderAccountServices(store, {
+    ...args.desktopOptions,
     resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings()),
-    setClaudeStatusLineListener: args.setClaudeStatusLineListener
+    setClaudeStatusLineListener: args.setClaudeStatusLineListener,
+    statusBarVisibility: args.statusBarVisibility
   })
   const stopSignIns = async () => {
     await Promise.all([services.claudeAccounts.stopSignIn(), services.codexAccounts.stopSignIn()])
@@ -105,8 +116,15 @@ export function createOrcadAccountServices(args: {
         .adapters.get('codex')
         ?.advanceBlockedSelectionForResume?.(input)) ?? false
   })
+  const accountServices: RuntimeAccountServices = {
+    claudeAccounts: services.claudeAccounts,
+    codexAccounts: services.codexAccounts,
+    rateLimits: services.rateLimits
+  }
   return {
     stopSignIns,
+    services: accountServices,
+    claudeRuntimeAuth: services.claudeRuntimeAuth,
     codexRuntimeHome,
     prepareCodexHome,
     prepareClaudeAuth,
@@ -161,11 +179,7 @@ export function createOrcadAccountServices(args: {
     listCodexSessionHomes: () => codexRuntimeHome.getHostCodexHomePathsForSessionDiscovery(),
     attachToRuntime: (runtime) => {
       usageLimits = runtime.parts.usageLimits
-      runtime.parts.host.accounts.setServices({
-        claudeAccounts: services.claudeAccounts,
-        codexAccounts: services.codexAccounts,
-        rateLimits: services.rateLimits
-      })
+      runtime.parts.host.accounts.setServices(accountServices)
       runtime.parts.host.accounts.setCommitMessageAgentEnvironment({
         prepareForCodexLaunch: prepareCodexHome,
         prepareForClaudeLaunch: prepareClaudeAuth,

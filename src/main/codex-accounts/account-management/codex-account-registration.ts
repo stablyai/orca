@@ -3,15 +3,15 @@ import { replaceCodexAuth } from '../../codex/structured/launch/codex-auth-epoch
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   WINDOWS_RM_MAX_RETRIES,
   WINDOWS_RM_RETRY_DELAY_MS
-} from '../../../shared/file-write/windows-transient-lock-removal'
+} from '#shared/file-write/windows-transient-lock-removal'
 import type {
   CodexManagedAccount,
   CodexRateLimitAccountsState
-} from '../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { CodexRuntimeHomeService } from '../runtime-home-service'
@@ -31,8 +31,8 @@ import {
   normalizeCodexRuntimeSelection,
   setSelectedCodexAccountIdForTarget
 } from './runtime-selection'
-import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
-import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
+import { hostSystemDefaultUsageId } from '#shared/agent-accounts/host-system-default-usage'
 
 type CodexAccountRegistrationDependencies = {
   store: Store
@@ -124,12 +124,10 @@ export class CodexAccountRegistration {
       undefined,
       account.id
     )
-    await this.loginThroughStagingHome(managedHomePath, account.id, login)
-    const identity = await this.dependencies.readIdentityFromHome(managedHomePath, account.id)
+    const loginFields = await this.loginThroughStagingHome(managedHomePath, account.id, login)
 
     const settings = this.dependencies.store.getSettings()
-    const now = Date.now()
-    const loginFields = codexLoginFields(identity, now)
+    const now = loginFields.lastAuthenticatedAt
     const updatedAccounts = settings.codexManagedAccounts.map((entry) =>
       entry.id === accountId ? { ...entry, ...loginFields, updatedAt: now } : entry
     )
@@ -177,7 +175,7 @@ export class CodexAccountRegistration {
     managedHomePath: string,
     accountId: string,
     login: (managedHomePath: string) => Promise<void>
-  ): Promise<void> {
+  ) {
     const stagingHomePath = join(managedHomePath, REAUTH_STAGING_DIR_NAME)
     removeStagingHome(stagingHomePath)
     mkdirSync(stagingHomePath, { recursive: true })
@@ -191,7 +189,7 @@ export class CodexAccountRegistration {
     }
     try {
       await login(stagingHomePath)
-      await replaceCodexAuth(managedHomePath, () =>
+      return await replaceCodexAuth(managedHomePath, () =>
         this.dependencies.managedHomes.importAuthFromHome(
           stagingHomePath,
           managedHomePath,

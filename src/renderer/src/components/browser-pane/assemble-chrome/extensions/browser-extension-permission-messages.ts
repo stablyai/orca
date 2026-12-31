@@ -6,11 +6,11 @@ import {
   browserExtensionPermissionWarning,
   type BrowserExtensionHostWarning,
   type BrowserExtensionPermissionWarning
-} from '../../../../../../shared/browser/extensions/browser-extension-permission-warnings'
+} from '#shared/browser/extensions/browser-extension-permission-warnings'
 import {
   unsupportedBrowserExtensionFeatures,
   type UnsupportedBrowserExtensionFeature
-} from '../../../../../../shared/browser/extensions/browser-extension-unsupported-features'
+} from '#shared/browser/extensions/browser-extension-unsupported-features'
 
 /** Plain-language wording for the shared warning rules (browser-extension-permission-warnings). */
 

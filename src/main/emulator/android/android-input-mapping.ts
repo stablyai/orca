@@ -1,5 +1,5 @@
 import { EmulatorError } from '../emulator-errors'
-import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
+import type { EmulatorKeyName } from '#shared/emulator/emulator-key-name'
 
 export type DeviceScreenSize = { width: number; height: number }
 
