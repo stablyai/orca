@@ -93,9 +93,10 @@ export function readHostCommandTab(
 }
 
 /** Captures the command's pane at creation, before any split can occur. */
-function hostCommandTab(tabId: string): HostCommandTab {
-  const root = useAppStore.getState().terminalLayoutsByTabId[tabId]?.root
-  return { tabId, createdAt: Date.now(), leafId: root?.type === 'leaf' ? root.leafId : undefined }
+function hostCommandTab(tabId: string, leafId?: string): HostCommandTab {
+  const root = leafId ? undefined : useAppStore.getState().terminalLayoutsByTabId[tabId]?.root
+  const paneLeafId = leafId || (root?.type === 'leaf' ? root.leafId : undefined)
+  return { tabId, createdAt: Date.now(), leafId: paneLeafId }
 }
 
 export function isHostCommandPane(command: HostCommandTab, paneKey: string): boolean {
@@ -200,7 +201,7 @@ export function useNativeChatHostCommandTerminal(input: {
             return false
           }
           if (outcome.mirroredTabId) {
-            openCommandTabs.set(key, hostCommandTab(outcome.mirroredTabId))
+            openCommandTabs.set(key, hostCommandTab(outcome.mirroredTabId, outcome.leafId))
           }
         } else {
           const store = useAppStore.getState()
