@@ -9,7 +9,8 @@ import { createListenerSet } from '#shared/collections/listener-set'
 import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
-type OpenedWorker = { chat: string; dispatchId: string }
+/** Keeps the worker itself: a finished one can leave the chat's list while its chat stays open. */
+type OpenedWorker = { chat: string; worker: OrchestrationSessionWorker }
 
 let opened: OpenedWorker | null = null
 const listeners = createListenerSet()
@@ -23,10 +24,10 @@ export function closeWorkerChatPanel(): void {
   setOpened(null)
 }
 
-/** The Dispatch opened from `chat`, or null while its list shows. */
-export function useOpenedWorker(chat: string | undefined): string | null {
+/** The worker opened from `chat`, as it was then, or null while its list shows. */
+export function useOpenedWorker(chat: string | undefined): OrchestrationSessionWorker | null {
   const current = useSyncExternalStore(listeners.subscribe, () => opened)
-  return current && current.chat === chat ? current.dispatchId : null
+  return current && current.chat === chat ? current.worker : null
 }
 
 /** Opens the worker beside `chat` where the panel can show it, else in its own tab. */
@@ -43,7 +44,7 @@ export function openWorkerBesideChat(
     selectFocusedChatTab(state, state.activeWorktreeId)?.entityId === chat &&
     isWorkspaceOwnedByThisWindow(beside.worktreeId, beside.executionHostId)
   ) {
-    setOpened({ chat, dispatchId: worker.dispatchId })
+    setOpened({ chat, worker })
     state.setRightSidebarTab('bot-activity')
     state.setRightSidebarOpen(true)
     return

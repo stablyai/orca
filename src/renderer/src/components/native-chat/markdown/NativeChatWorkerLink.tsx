@@ -1,7 +1,8 @@
-import type { KeyboardEvent, ReactNode } from 'react'
+import { useContext, type KeyboardEvent, type ReactNode } from 'react'
 import { MessageCircle } from 'lucide-react'
 import { WorkerActivityDetails } from '@/components/bots/work/WorkerActivityRow'
 import { chatWorkerGroup, chatWorkerGroupLabel } from '@/components/bots/work/chat-worker-groups'
+import { InsideMarkdownAnchorContext } from '@/components/comment-markdown/comment-markdown-github-attachment-media'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useTranslate } from '@/i18n/use-translate'
 import { sessionWorkerNeverStarted } from '#shared/orchestration-session-workers'
@@ -18,8 +19,10 @@ export function NativeChatWorkerLink({
 }): React.JSX.Element {
   const t = useTranslate()
   const openWorker = useOpenChatWorker()
+  // Raw HTML can wrap a title in its own link, which wins.
+  const insideLink = useContext(InsideMarkdownAnchorContext)
   const worker = useNativeChatWorkers().find((each) => each.dispatchId === dispatchId)
-  if (!worker || !openWorker || sessionWorkerNeverStarted(worker)) {
+  if (insideLink || !worker || !openWorker || sessionWorkerNeverStarted(worker)) {
     return <>{children}</>
   }
   const open = (): void => openWorker(worker)

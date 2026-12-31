@@ -28,8 +28,7 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
   const opened = useOpenedWorker(tab?.entityId)
   const search = useWorkerSearch(tab?.entityId, target, workers)
   const openedWorker = opened
-    ? (workers.find((worker) => worker.dispatchId === opened) ??
-      search.shown.find((worker) => worker.dispatchId === opened))
+    ? (workers.find((worker) => worker.dispatchId === opened.dispatchId) ?? opened)
     : undefined
   const openedTab = useAppStoreFields(
     ['unifiedTabsByWorktree', 'groupsByWorktree', 'activeWorktreeId'],
