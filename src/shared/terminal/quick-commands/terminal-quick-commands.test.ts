@@ -558,7 +558,7 @@ it('strips a trailing `#` comment only when the shell supports `#` comments', ()
   expect(run('linux')).toBe('echo a; dir')
 })
 
-it('keeps text that PowerShell and WSL read differently when a paired host reports only its default shell', () => {
+it('keeps text that the Windows shell and WSL read differently when a paired host reports only its default shell', () => {
   const run = (shellFamily: AgentStartupShell, lines: string[]) =>
     flattenTerminalQuickCommandForReportedShell(
       { id: 'id', label: 'Label', command: lines.join('\n'), appendEnter: true },
@@ -571,6 +571,9 @@ it('keeps text that PowerShell and WSL read differently when a paired host repor
   )
   expect(run('posix', ['cd "C:\\src\\"', 'git commit -m "fix # 3"', 'git push'])).toBe(
     'cd "C:\\src\\"; git commit -m "fix # 3"; git push'
+  )
+  expect(run('cmd', ['git reset --soft HEAD^', 'git status'])).toBe(
+    'git reset --soft HEAD^; git status'
   )
 })
 
