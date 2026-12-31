@@ -1,8 +1,17 @@
-import { Component, useCallback, useEffect, useLayoutEffect, type ReactNode } from 'react'
+import {
+  Component,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode
+} from 'react'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { usePathname, useRouter, type Href } from 'expo-router'
 import { useSafeAreaFrame } from 'react-native-safe-area-context'
 import { HostSidebarShownContext } from '../layout/host-sidebar-reveal'
+import { ListFoldContext, MakeRoomContext } from '../layout/list-fold'
 import { OutsideNavRail } from '../layout/nav-rail-scope'
 import { PaneWidthContext } from '../layout/pane-size'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
@@ -11,6 +20,7 @@ import {
   setOpensBeside,
   showBeside,
   shownBeside,
+  touchBeside,
   useHrefBeside
 } from '../navigation/open-beside.web'
 import { RouteShownContext } from '../navigation/route-shown'
@@ -35,6 +45,17 @@ export function HomePanes({ children }: { children: ReactNode }) {
   const href = useHrefBeside()
   const wide = getResponsiveLayoutMetrics(width, height).isWideLayout
   const atHome = !pathname.startsWith('/h/')
+  const [chosenFold, setFolded] = useState(false)
+  // A list that was folded for one screen is there again for the next.
+  if (atHome && chosenFold) {
+    setFolded(false)
+  }
+  const folded = wide && !atHome && chosenFold
+  const fold = useMemo(
+    () => (wide && !atHome ? { folded, toggle: () => setFolded((was) => !was) } : null),
+    [wide, atHome, folded]
+  )
+  const makeRoom = useMemo(() => (wide && !folded ? () => setFolded(true) : null), [wide, folded])
   const open = useCallback(
     (href: Href) => {
       // One screen at a time: Back from any of them returns to the list.
@@ -74,22 +95,30 @@ export function HomePanes({ children }: { children: ReactNode }) {
   )
   return (
     <View style={styles.row}>
-      <View style={[wide ? styles.list : styles.fill, !wide && !atHome && styles.hidden]}>
+      <View style={[wide ? styles.list : styles.fill, (wide ? folded : !atHome) && styles.hidden]}>
         <PaneWidthContext value={wide ? LIST_WIDTH : null}>
           <RouteShownContext value={wide || atHome}>
             <OutsideNavRail when={wide}>
-              <MobileHomeScreen />
+              <ListFoldContext value={fold}>
+                <MobileHomeScreen />
+              </ListFoldContext>
             </OutsideNavRail>
           </RouteShownContext>
         </PaneWidthContext>
       </View>
-      <View style={[styles.fill, wide && styles.divided, !wide && atHome && styles.hidden]}>
-        <PaneWidthContext value={wide ? room - LIST_WIDTH : null}>
+      <View
+        onTouchStart={touchBeside}
+        onKeyDownCapture={touchBeside}
+        style={[styles.fill, wide && !folded && styles.divided, !wide && atHome && styles.hidden]}
+      >
+        <PaneWidthContext value={wide ? room - (folded ? 0 : LIST_WIDTH) : null}>
           <BesideHomeContext value>
             <HostSidebarShownContext value={wide}>
-              <BesideFault at={pathname} onFault={onFault}>
-                {children}
-              </BesideFault>
+              <MakeRoomContext value={makeRoom}>
+                <BesideFault at={pathname} onFault={onFault}>
+                  {children}
+                </BesideFault>
+              </MakeRoomContext>
             </HostSidebarShownContext>
           </BesideHomeContext>
         </PaneWidthContext>

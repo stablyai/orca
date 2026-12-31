@@ -25816,7 +25816,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "Variables de entorno disponibles",
-        "saveFailed": "Es posible que la configuración de hooks de {{name}} no se haya guardado. Revísala e inténtalo de nuevo."
+        "saveFailed": "Es posible que la configuración de hooks de {{name}} no se haya guardado. Revísala e inténtalo de nuevo.",
+        "savedLater": "Un guardado posterior en {{name}} funcionó. Aún puedes copiar el texto que falló antes."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "Aprobar",
