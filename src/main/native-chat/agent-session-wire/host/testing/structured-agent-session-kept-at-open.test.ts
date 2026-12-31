@@ -534,7 +534,7 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
-  'preserves replaced-runtime identity across restarts while a terminal daemon is silent or fails reattach, then releases the owner once gone',
+  'keeps the replaced runtime across restarts while a terminal daemon is silent or fails reattach, never blocking a requested start',
   async () => {
     const { pid: liveDaemonPid, agent: liveDaemon } = liveAgent()
     try {
@@ -593,7 +593,13 @@ it.skipIf(process.platform === 'win32')(
       expect(
         await resolveStructuredSessionRecovery(
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery reads only store/probe/now/stop
-          { store: store as never, probeRecord, now: () => 10, stopOwnerProcess },
+          {
+            store: store as never,
+            probeRecord,
+            now: () => 10,
+            stopOwnerProcess,
+            holdForTerminalHost: true
+          },
           SESSION
         )
       ).toBe('unresolved')
@@ -601,6 +607,19 @@ it.skipIf(process.platform === 'win32')(
       expect(stopOwnerProcess).not.toHaveBeenCalled()
       expect(current.lease.ownerProcess?.runtime).toBe('runtime-1')
       expect(current.lease.runtimeFence).toBe(3)
+
+      // A send meanwhile starts at once: its own gate asks the daemon, so nothing refuses it earlier.
+      const held = current
+      expect(
+        await resolveStructuredSessionRecovery(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery reads only store/probe/now/stop
+          { store: store as never, probeRecord, now: () => 10, stopOwnerProcess },
+          SESSION
+        )
+      ).toBe('resolved')
+      expect(stopOwnerProcess).not.toHaveBeenCalled()
+      expect(current.lease.claimStatus).toBe('released')
+      current = held
 
       // Once daemon lists the relay ('kept'), recovery releases unproven without signalling the PID.
       listing = [relay('r-silent')]

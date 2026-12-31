@@ -325,9 +325,13 @@ export class StructuredAgentSessionHostRuntimeState {
     }
   }
 
-  resolveRecovery(sessionId: string): Promise<'resolved' | 'unresolved' | 'not-applicable'> {
+  resolveRecovery(
+    sessionId: string,
+    options?: { holdForTerminalHost: boolean }
+  ): Promise<'resolved' | 'unresolved' | 'not-applicable'> {
     return resolveStructuredSessionRecovery(
       {
+        ...options,
         store: this.deps.store,
         probeRecord: (record) => this.probeRecord(record),
         now: () => this.deps.now?.() ?? Date.now(),

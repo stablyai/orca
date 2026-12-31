@@ -169,17 +169,8 @@ export function applyJournalSqlSendAdmission(
   }
   let queue = false
   let staleCard = false
-  // Without its kept agent attached yet, the chat looks idle even while its last turn still runs under the terminal host.
-  const keptTurnRunning =
-    facts.send.replaced?.kept === true &&
-    facts.send.child === null &&
-    eligibility.context.runningTurn() !== null
   if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
-    queue =
-      eligibility.prompts.length > 0 ||
-      eligibility.work.working() ||
-      keptTurnRunning ||
-      !!eligibility.pending
+    queue = eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
     queue ||= operation.fromAgent && journalFailureHoldsSend(db, scope, facts, input.body.from)
     if (!queue) {
       const next = nextJournalDomainQueueCard(db, scope, {
