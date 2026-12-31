@@ -169,6 +169,7 @@
       "notificationSettingsFailed": "Bildirim ayarları güncellenemedi. Tekrar deneyin.",
       "progress": "Başlangıç adımlarındaki ilerleme",
       "saveChoiceFailed": "Seçiminiz kaydedilemedi. Tekrar deneyin.",
+      "saveChoiceUnconfirmed": "Orca, seçiminizin kaydedildiğini doğrulayamadı.",
       "stepProgress": "{{total}} adımın {{step}}. adımı"
     },
     "notifications": {
@@ -3613,6 +3614,7 @@
       "markUnread": "Okunmadı Olarak İşaretle",
       "deleteFailed": "“{{name}}” silinemedi",
       "muteNotifications": "Bildirimleri sessize al",
+      "muteUnconfirmed": "Orca, bildirim değişikliğinizin kaydedildiğini doğrulayamadı.",
       "unmuteNotifications": "Bildirimlerin sesini aç",
       "status": "Durum",
       "handOff": "Devret",
@@ -9804,7 +9806,13 @@
       "composioKeyNeedsPermission": "Bu Composio anahtarında bir izin eksik. {{permission}} izni gerekir.",
       "composioKeyMissingPermission": "Bu Composio anahtarında Orca'nın ihtiyaç duyduğu bir izin eksik.",
       "agentDisabledWithAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede kullanılabilir ajanlar: {{agents}}.",
-      "agentDisabledNoAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede şu anda çalıştırılabilir bot ajanı yok."
+      "agentDisabledNoAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede şu anda çalıştırılabilir bot ajanı yok.",
+      "deleteChatsUnavailable": "Orca şu anda bu botun sohbetlerini açamıyor, bu yüzden hiçbir şey silinmedi.",
+      "deleteWorkerRunning": "Klasöründe onun başlatmadığı bir worker hâlâ çalışıyor. Önce onu durdurun, sonra botu silin.",
+      "deleteSharedWorkspace": "Başka bir bot bu botun çalışma alanını kullanıyor, bu yüzden silinemez.",
+      "deleteTrashFailed": "Dosyaları Çöp Sepeti’ne taşınamadı, bu yüzden hiçbir şey silinmedi.",
+      "deleteRecycleBinFailed": "Dosyaları Geri Dönüşüm Kutusu’na taşınamadı, bu yüzden hiçbir şey silinmedi.",
+      "deleteUnfinished": "Bu botun sohbetlerinden biri silinemedi. Tamamlamak için botu yeniden silin."
     },
     "automations": {
       "paused": "Duraklatıldı",
