@@ -1,10 +1,10 @@
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
-import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import {
   getAllowedFolderProjectGroupIds,
   type FolderProjectFilterRepo
-} from '../../../../src/shared/sidebar-list/folders/folder-workspace-project-filter'
+} from '#shared/sidebar-list/folders/folder-workspace-project-filter'
 import {
   createFolderParentListing,
   NO_HIDDEN_PROJECTS,

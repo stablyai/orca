@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { NO_HIDDEN_PROJECTS } from '../../../../src/shared/project/catalog/hidden-projects'
-import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
-import type { Repo } from '../../../../src/shared/repository/repo-types'
-import { buildMobileProjectSectionCatalog } from '../../../../src/shared/sidebar-list/catalog/mobile-project-sections-contract'
-import { ProjectSectionCatalogSchema } from '../../../../src/shared/sidebar-list/catalog/project-section-catalog-schema'
-import { NO_WORKSPACE_ROW_FILTERS } from '../../../../src/shared/workspace-view/workspace-row-filters'
+import { NO_HIDDEN_PROJECTS } from '#shared/project/catalog/hidden-projects'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { buildMobileProjectSectionCatalog } from '#shared/sidebar-list/catalog/mobile-project-sections-contract'
+import { ProjectSectionCatalogSchema } from '#shared/sidebar-list/catalog/project-section-catalog-schema'
+import { NO_WORKSPACE_ROW_FILTERS } from '#shared/workspace-view/workspace-row-filters'
 import {
   buildProjectSectionCatalog,
   hasReadableProjectGroupMembership

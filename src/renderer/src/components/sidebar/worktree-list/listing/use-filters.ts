@@ -17,14 +17,14 @@ import {
   type WorkspaceRowFilters
 } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   getFolderWorkspaceHostIdentity,
   getFolderWorkspaceWorktreeHostId,
   projectGroupIdFromRepoId
-} from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
-import { resolveFolderFilterRepoIdsForReveal } from '../../../../../../shared/sidebar-list/folders/folder-workspace-project-filter'
+} from '#shared/folder-workspaces/folder-workspace-worktree'
+import { indexHiddenProjects } from '#shared/project/catalog/hidden-projects'
+import { resolveFolderFilterRepoIdsForReveal } from '#shared/sidebar-list/folders/folder-workspace-project-filter'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   getWorktreeExecutionHostId,

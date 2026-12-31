@@ -29,14 +29,11 @@ import {
   withoutPoppedOutRepos
 } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
 import { withoutBotListedFolderWorkspaces } from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
-import {
-  indexHiddenProjects,
-  type HiddenProjects
-} from '../../../../../../shared/project/catalog/hidden-projects'
+import { indexHiddenProjects, type HiddenProjects } from '#shared/project/catalog/hidden-projects'
 import {
   filterFolderWorkspacesForSelectedRepos,
   type FolderProjectFilterRepo
-} from '../../../../../../shared/sidebar-list/folders/folder-workspace-project-filter'
+} from '#shared/sidebar-list/folders/folder-workspace-project-filter'
 import {
   filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts,
