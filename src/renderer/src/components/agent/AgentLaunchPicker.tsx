@@ -290,6 +290,8 @@ export const AgentLaunchPicker = memo(
           label: t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal'),
           icon: <Terminal className="size-4" />,
           matches: agentPickerBlankTerminalMatches,
+          // A picked custom chat agent can be missing from the rows, which must not check this one.
+          checked: agent !== null && !tuiAgent ? false : undefined,
           isDefault: defaultAgent === 'blank',
           onSetDefault: onSetDefault ? () => onSetDefault('blank') : undefined,
           onSelect: onSelectBlankTerminal
