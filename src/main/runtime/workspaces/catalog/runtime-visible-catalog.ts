@@ -106,7 +106,7 @@ export function runtimeVisibleFolderWorkspace(
   return store ? visibleFolderWorkspace(catalogStore(store), folderWorkspaceId) : null
 }
 
-export type RuntimeHiddenRepos = {
+type RuntimeHiddenRepos = {
   readonly size: number
   hasRepo: (repo: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>) => boolean
   hasWorktree: (worktree: { repoId: string; hostId?: string | null }) => boolean

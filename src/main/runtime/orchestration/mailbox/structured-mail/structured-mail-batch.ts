@@ -22,10 +22,10 @@ import {
   type StructuredMailSourceResult
 } from './structured-mail-source'
 
-export type StructuredMailSplitReason = 'place' | 'size'
+type StructuredMailSplitReason = 'place' | 'size'
 
 /** One member of a folded card: the message and what its own card would have carried. */
-export type StructuredMailBatchMember = {
+type StructuredMailBatchMember = {
   message: MessageRow
   followUp: ReportFollowUpAction | undefined
   reportItem?: BotItemReportFact | null
@@ -145,7 +145,7 @@ export function structuredMailBatchMessage(
 /** Several messages already offered whole, whose send is in doubt: one card that names them and says
  *  to read them with `check`, never their content again. Null when their conversation routing differs
  *  or the pointer card exceeds a chat message's size limit. */
-export function structuredMailPointerBatchMessage(
+function structuredMailPointerBatchMessage(
   input: StructuredMailBatchContext & {
     members: readonly MessageRow[]
   }
