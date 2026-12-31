@@ -21,6 +21,52 @@ function formatPercent(value: number | null): string {
   return `${Math.round(value * 100)}%`
 }
 
+type EnableProviderButtonConfig = {
+  id: string
+  variant: 'default' | 'secondary' | 'outline'
+  label: string
+  enabled: boolean
+  onEnable: () => void
+}
+
+function UsageOverviewEmptyEnableCard({
+  buttons
+}: {
+  buttons: EnableProviderButtonConfig[]
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5">
+      <div className="max-w-xl space-y-3">
+        <div>
+          <h4 className="text-sm font-semibold text-foreground">
+            {t('auto.components.stats.UsageOverviewPane.49405ccc8d', 'Start tracking tokens')}
+          </h4>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t(
+              'auto.components.stats.UsageOverviewPane.6c00c46815',
+              'Enable a provider to scan local agent logs and build the combined token ledger.'
+            )}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {buttons.map((button) => (
+            <Button
+              key={button.id}
+              variant={button.variant}
+              size="sm"
+              onClick={button.onEnable}
+              disabled={!button.enabled}
+            >
+              {button.label}
+            </Button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function UsageOverviewPane(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -208,80 +254,63 @@ export function UsageOverviewPane(): React.JSX.Element {
         </div>
 
         {allProvidersKnown && !overview.hasAnyEnabledProvider ? (
-          <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5">
-            <div className="max-w-xl space-y-3">
-              <div>
-                <h4 className="text-sm font-semibold text-foreground">
-                  {t('auto.components.stats.UsageOverviewPane.49405ccc8d', 'Start tracking tokens')}
-                </h4>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {t(
-                    'auto.components.stats.UsageOverviewPane.6c00c46815',
-                    'Enable a provider to scan local agent logs and build the combined token ledger.'
-                  )}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableClaudeUsage()
-                  }}
-                  disabled={!claudeScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.0ea0cae435', 'Enable Claude')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableCodexUsage()
-                  }}
-                  disabled={!codexScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.2f1ee2878b', 'Enable Codex')}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableOpenCodeUsage()
-                  }}
-                  disabled={!openCodeScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.2d13e57f72', 'Enable OpenCode')}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableMuseUsage()
-                  }}
-                  disabled={!museScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.enableMuse', 'Enable Muse')}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableAntigravityUsage()
-                  }}
-                  disabled={!antigravityScanState}
-                >
-                  {t(
-                    'auto.components.stats.UsageOverviewPane.enableAntigravity',
-                    'Enable Antigravity'
-                  )}
-                </Button>
-              </div>
-            </div>
-          </div>
+          <UsageOverviewEmptyEnableCard
+            buttons={[
+              {
+                id: 'claude',
+                variant: 'default',
+                label: t('auto.components.stats.UsageOverviewPane.0ea0cae435', 'Enable Claude'),
+                enabled: Boolean(claudeScanState),
+                onEnable: () => {
+                  recordFeatureInteraction('usage-tracking')
+                  void enableClaudeUsage()
+                }
+              },
+              {
+                id: 'codex',
+                variant: 'secondary',
+                label: t('auto.components.stats.UsageOverviewPane.2f1ee2878b', 'Enable Codex'),
+                enabled: Boolean(codexScanState),
+                onEnable: () => {
+                  recordFeatureInteraction('usage-tracking')
+                  void enableCodexUsage()
+                }
+              },
+              {
+                id: 'opencode',
+                variant: 'outline',
+                label: t('auto.components.stats.UsageOverviewPane.2d13e57f72', 'Enable OpenCode'),
+                enabled: Boolean(openCodeScanState),
+                onEnable: () => {
+                  recordFeatureInteraction('usage-tracking')
+                  void enableOpenCodeUsage()
+                }
+              },
+              {
+                id: 'muse',
+                variant: 'outline',
+                label: t('auto.components.stats.UsageOverviewPane.enableMuse', 'Enable Muse'),
+                enabled: Boolean(museScanState),
+                onEnable: () => {
+                  recordFeatureInteraction('usage-tracking')
+                  void enableMuseUsage()
+                }
+              },
+              {
+                id: 'antigravity',
+                variant: 'outline',
+                label: t(
+                  'auto.components.stats.UsageOverviewPane.enableAntigravity',
+                  'Enable Antigravity'
+                ),
+                enabled: Boolean(antigravityScanState),
+                onEnable: () => {
+                  recordFeatureInteraction('usage-tracking')
+                  void enableAntigravityUsage()
+                }
+              }
+            ]}
+          />
         ) : overview.hasAnyEnabledProvider ? (
           <>
             <div className="mt-4 grid gap-3 @md:grid-cols-2 @4xl:grid-cols-4">
@@ -310,7 +339,7 @@ export function UsageOverviewPane(): React.JSX.Element {
             {!overview.hasAnyData && allProvidersKnown ? (
               <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5 text-sm text-muted-foreground">
                 {t(
-                  'auto.components.stats.UsageOverviewPane.noLocalUsageYetWithAntigravity',
+                  'auto.components.stats.UsageOverviewPane.noLocalUsageYet',
                   'No local Claude, Codex, OpenCode, Muse, or Antigravity usage found yet. The overview will populate after the next agent session writes token logs.'
                 )}
               </div>

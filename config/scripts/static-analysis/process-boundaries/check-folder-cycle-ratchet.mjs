@@ -30,7 +30,10 @@ const TREES = [
 const IMPORT = /\b(?:from|import|require)\s*\(?\s*(['"])([^'"\n]+)\1/g
 const SHOWN_IMPORTS = 3
 /** Approved exceptions as 'src/main: bots <-> git', names in alphabetical order, each with a comment that says why. */
-const ALLOWED_PAIRS = new Set([])
+const ALLOWED_PAIRS = new Set([
+  // Provider usage packages share the usage scan-worker protocol/entry/spawn boundary like claude-usage and muse-usage.
+  'src/main: antigravity-usage <-> usage'
+])
 
 function isCheckedSource(file) {
   return (

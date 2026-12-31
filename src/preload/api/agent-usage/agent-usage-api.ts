@@ -24,7 +24,7 @@ import type { ShownCodexResetOffer } from '#shared/agent-accounts/codex/codex-re
 import type {
   AntigravityUsageBreakdownKind,
   AntigravityUsageSnapshot
-} from '../../../shared/agent-usage/analytics/antigravity-usage-types'
+} from '#shared/agent-usage/analytics/antigravity-usage-types'
 import type {
   AntigravityTargetUsageRead,
   HeldTargetUsageLogins,

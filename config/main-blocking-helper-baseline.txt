@@ -661,6 +661,8 @@
 2 src/main/mcp-servers/terminal/terminal-mcp-wsl-servers.ts # resolves the managed WSL CLI launcher (getManagedWslCliDir) once per data folder per run
 1 src/main/memory/hydrate-local-pty-registry.ts
 13 src/main/mimo/hook-service.ts
+1 src/main/antigravity-usage/antigravity-usage-provider.ts # calls scanAntigravityUsageFilesViaWorker
+1 src/main/antigravity-usage/store.ts # calls splitUsageCacheFileViaWorker
 1 src/main/muse-usage/muse-usage-provider.ts
 1 src/main/muse-usage/store.ts
 1 src/main/muse/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
@@ -1590,7 +1592,7 @@
 1 src/main/updater/update-install-exit-watchdog.ts
 2 src/main/updater/updater-events.ts
 2 src/main/updater/windows-bridge-onehop/startup.ts # one-shot Windows signing-bridge startup/shutdown reusing resolveWindowsUpdateInstallDirectory and armUpdateInstallExitWatchdog (#66318)
-6 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
+7 src/main/usage/scan-worker/usage-scan-worker-spawn.ts # adds scanAntigravityUsageFilesViaWorker
 1 src/main/warp-themes/auto-discovered-theme-files.ts
 6 src/main/warp-themes/discovery.ts
 1 src/main/warp-themes/index.ts

@@ -3,7 +3,7 @@ import type {
   AntigravityUsageDailyPoint,
   AntigravityUsageSessionRow,
   AntigravityUsageSummary
-} from '../../../../shared/agent-usage/analytics/antigravity-usage-types'
+} from '#shared/agent-usage/analytics/antigravity-usage-types'
 import { UsageBreakdownSection, type UsageBreakdownRow } from './UsageBreakdownSection'
 import { UsageDailyTokenChart } from './UsageDailyTokenChart'
 import { UsageRecentSessionsTable } from './UsageRecentSessionsTable'

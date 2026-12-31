@@ -26,7 +26,7 @@ import type {
   AntigravityUsageRange,
   AntigravityUsageScope,
   AntigravityUsageSnapshot
-} from '../../../../../shared/agent-usage/analytics/antigravity-usage-types'
+} from '#shared/agent-usage/analytics/antigravity-usage-types'
 import type { UsageSnapshot, UsageProviderTypes, UsageFailure } from './usage-provider-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 

@@ -25,7 +25,7 @@ import type {
 
 const YIELD_EVERY_FILES = 10
 
-export const antigravityUsageAggregation = createUsageEventAggregation<
+const antigravityUsageAggregation = createUsageEventAggregation<
   AntigravityUsageAttributedEvent,
   AntigravityUsageMetric
 >({
@@ -52,7 +52,9 @@ async function yieldToEventLoop(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve))
 }
 
-async function statTranscript(ref: AntigravityTranscriptRef): Promise<AntigravityTranscriptInfo | null> {
+async function statTranscript(
+  ref: AntigravityTranscriptRef
+): Promise<AntigravityTranscriptInfo | null> {
   try {
     const fileStat = await stat(ref.path)
     return fileStat.isFile() ? { ...ref, mtimeMs: fileStat.mtimeMs, size: fileStat.size } : null
@@ -61,7 +63,7 @@ async function statTranscript(ref: AntigravityTranscriptRef): Promise<Antigravit
   }
 }
 
-export async function parseAntigravityUsageFile(
+async function parseAntigravityUsageFile(
   input: AntigravityUsageFileParseInput
 ): Promise<AntigravityUsagePersistedFile> {
   const events: AntigravityUsageAttributedEvent[] = []

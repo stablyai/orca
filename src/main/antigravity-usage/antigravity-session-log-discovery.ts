@@ -24,7 +24,7 @@ export type AntigravityDiscoveryRoots = {
   sessionSlotsDirs?: string[]
 }
 
-export function resolveDefaultAntigravityCliBrainDir(home = homedir()): string {
+function resolveDefaultAntigravityCliBrainDir(home = homedir()): string {
   return join(home, '.gemini', 'antigravity-cli', 'brain')
 }
 
@@ -186,14 +186,25 @@ export async function resolveAntigravityConversationCwds(
             .prepare(
               `SELECT conversation_id, workspace_uris FROM ${SUMMARY_TABLE} WHERE conversation_id IN (${placeholders})`
             )
-            .all(...chunk) as { conversation_id: string; workspace_uris: string | null }[]
+            .all(...chunk)
           for (const row of rows) {
-            if (cwdByConversationId.has(row.conversation_id)) {
+            if (typeof row !== 'object' || row === null) {
               continue
             }
-            const workspacePath = parseWorkspaceUriPath(row.workspace_uris)
+            const conversationId =
+              'conversation_id' in row && typeof row.conversation_id === 'string'
+                ? row.conversation_id
+                : null
+            if (!conversationId || cwdByConversationId.has(conversationId)) {
+              continue
+            }
+            const rawUris =
+              'workspace_uris' in row && typeof row.workspace_uris === 'string'
+                ? row.workspace_uris
+                : null
+            const workspacePath = parseWorkspaceUriPath(rawUris)
             if (workspacePath) {
-              cwdByConversationId.set(row.conversation_id, workspacePath)
+              cwdByConversationId.set(conversationId, workspacePath)
             }
           }
         }

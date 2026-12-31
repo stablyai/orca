@@ -4,7 +4,7 @@ import { Activity, DatabaseZap, FolderKanban, Sigma, Sparkles } from 'lucide-rea
 import type {
   AntigravityUsageRange,
   AntigravityUsageScope
-} from '../../../../shared/agent-usage/analytics/antigravity-usage-types'
+} from '#shared/agent-usage/analytics/antigravity-usage-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AntigravityUsageDetails } from './AntigravityUsageDetails'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'

@@ -22,7 +22,7 @@ import type {
   AntigravityUsageDailyPoint,
   AntigravityUsageScanState,
   AntigravityUsageSummary
-} from '../../../../shared/agent-usage/analytics/antigravity-usage-types'
+} from '#shared/agent-usage/analytics/antigravity-usage-types'
 
 export type UsageProviderId = 'claude' | 'codex' | 'opencode' | 'muse' | 'antigravity'
 
