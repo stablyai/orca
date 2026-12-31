@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import type {
   DashboardBucket,
   DashboardCard
