@@ -2,11 +2,18 @@ import { agentStatusAuthorityObservedAt } from '#shared/agent-status/contracts/a
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { readWebChatMark } from '../structured-sessions/chat-read-mark-aliases'
 
+export function activityStatusObservedAt(entry: AgentStatusEntry): number {
+  // Migration notices stay fresh indefinitely. Their start time identifies the actual notice,
+  // so clearing one must still let a restarted agent report on this pane.
+  const observedAt = agentStatusAuthorityObservedAt(entry)
+  return observedAt === Number.MAX_SAFE_INTEGER ? entry.stateStartedAt : observedAt
+}
+
 export function isActivityStatusCleared(entry: AgentStatusEntry, clearedAt: number): boolean {
   return (
     clearedAt > 0 &&
     entry.stateStartedAt <= clearedAt &&
-    agentStatusAuthorityObservedAt(entry) <= clearedAt
+    activityStatusObservedAt(entry) <= clearedAt
   )
 }
 

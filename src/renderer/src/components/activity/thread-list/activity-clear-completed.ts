@@ -1,5 +1,5 @@
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
-import { agentStatusAuthorityObservedAt } from '#shared/agent-status/contracts/agent-status-freshness'
+import { activityStatusObservedAt } from '@/store/slices/agent-status/live-status/activity-status-cutoff'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
@@ -62,7 +62,7 @@ export function planClearCompletedActivity(
         : displayed
     const cutoff =
       source && (thread.currentAgentEntry || source.mirroredEvidenceReceivedAt !== undefined)
-        ? agentStatusAuthorityObservedAt(source)
+        ? activityStatusObservedAt(source)
         : now
     cutoffPatch[thread.paneKey] = Math.max(previousCutoff ?? 0, thread.latestTimestamp, cutoff)
     restorePatch[thread.paneKey] = previousCutoff

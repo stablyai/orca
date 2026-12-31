@@ -160,9 +160,14 @@ export function hasActivityInboxAgentAttention(
     reportingAgentOrchestration(source.runtimeAgentOrchestrationByPaneKey)
   for (const unsupported of Object.values(source.migrationUnsupportedByPtyId)) {
     // Only a pane with a workspace row has an Activity row to show it; child workers are never listed.
-    const paneKey = migrationUnsupportedToAgentStatusEntry(unsupported)?.paneKey
+    const entry = migrationUnsupportedToAgentStatusEntry(unsupported)
+    if (!entry) {
+      continue
+    }
+    const { paneKey } = entry
+    const clearedAt = readWebChatMark(source, 'activityClearedAtByPaneKey', paneKey) ?? 0
     if (
-      paneKey &&
+      !isActivityStatusCleared(entry, clearedAt) &&
       projection.rowWorktree(paneKey) &&
       !isChildWorkerEntry(source.agentStatusByPaneKey.get(paneKey)) &&
       runtimeOrchestration?.[paneKey] === undefined
