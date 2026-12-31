@@ -224,7 +224,7 @@ const AccountReading = React.memo(function AccountReading({
               )
             }
           >
-            <div className="grid min-h-5 grid-cols-[minmax(0,1fr)_minmax(36px,1fr)_auto] items-center gap-x-1">
+            <div className="grid min-h-5 grid-cols-[minmax(0,1.35fr)_minmax(32px,1fr)_auto] items-center gap-x-1">
               <span className="truncate text-muted-foreground">{name}</span>
               <UsageBar
                 usedPercent={window.usedPercent}
