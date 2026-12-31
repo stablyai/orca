@@ -39,29 +39,34 @@ export type MobileAgentInstall = {
 }
 
 /** `tabId`: the installer's terminal, which the host made `at`. */
-type TerminalInstall = { phase: 'running'; tabId: string; at: number } | { phase: 'failed' }
-
+type TerminalInstall =
+  | { phase: 'running'; tabId: string; terminal?: string; at: number }
+  | { phase: 'failed' }
+type RunningInstall = Extract<TerminalInstall, { phase: 'running' }>
+type InstallCheck = { progress: AgentInstallerProgress | 'closed'; goneHandle?: string }
+type ObservedTab = {
+  seen: boolean
+  initialTabs?: readonly { id: string }[]
+  reconcile: 'idle' | 'pending' | 'absent'
+}
 const LOOK_INTERVAL_MS = 3_000
 const AGENT_IN_FRONT_RECHECK_MS = 15_000
 const PUBLISH_TIMEOUT_MS = 10_000
-const UNLISTED_TAB_GRACE_LOOKS = 3
-
-function positiveSafeInt(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
-}
-
-function refreshAvailabilityRevision(reply: unknown): number | undefined {
-  const result =
-    typeof reply === 'object' && reply !== null && 'result' in reply ? reply.result : null
-  return typeof result === 'object' && result !== null && 'availabilityRevision' in result
-    ? positiveSafeInt(result.availabilityRevision)
-    : undefined
-}
-
-function snapshotRevision(snapshot: unknown): number | undefined {
-  return typeof snapshot === 'object' && snapshot !== null && 'revision' in snapshot
-    ? positiveSafeInt(snapshot.revision)
-    : undefined
+const TERMINAL_GONE = /^terminal_(gone|exited|handle_stale|not_found)$/
+const field = (v: unknown, k: string): unknown =>
+  typeof v === 'object' && v !== null ? Reflect.get(v, k) : undefined
+const positiveSafeInt = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : undefined
+const refreshAvailabilityRevision = (reply: unknown) =>
+  positiveSafeInt(field(field(reply, 'result'), 'availabilityRevision'))
+const snapshotRevision = (snapshot: unknown) => positiveSafeInt(field(snapshot, 'revision'))
+const isTerminalGoneReply = (reply: unknown): boolean => {
+  const err = field(reply, 'ok') === false ? field(reply, 'error') : undefined
+  const code = field(err, 'code')
+  return (
+    (typeof code === 'string' && TERMINAL_GONE.test(code)) ||
+    field(err, 'message') === 'terminal_gone'
+  )
 }
 
 /** Asks the host again which agents it has; its next correlated availability frame carries the answer. */
@@ -72,33 +77,24 @@ async function refreshHostAgents(client: RpcClient, worktreeId: string): Promise
   let baselineAfterReply: ReturnType<typeof feed.getSnapshot> | null = null
   let settled = false
   let resolveWait: ((answered: boolean) => void) | null = null
-  let timer: ReturnType<typeof setTimeout> | null = null
+  let timer: ReturnType<typeof setTimeout> | undefined
   let stop: (() => void) | null = null
   const finish = (answered: boolean): void => {
     if (settled) {
       return
     }
     settled = true
-    if (timer !== null) {
-      clearTimeout(timer)
-      timer = null
-    }
+    clearTimeout(timer)
     stop?.()
-    stop = null
     resolveWait?.(answered)
   }
-  const matchesTarget = (current: ReturnType<typeof feed.getSnapshot>): boolean => {
-    if (targetRevision !== undefined) {
-      const revision = snapshotRevision(current)
-      return current !== before && revision !== undefined && revision >= targetRevision
-    }
-    return baselineAfterReply !== null && current !== baselineAfterReply
-  }
-  stop = feed.subscribe(() => {
-    if (baselineAfterReply !== null && matchesTarget(feed.getSnapshot())) {
-      finish(true)
-    }
-  })
+  const matchesTarget = (current: ReturnType<typeof feed.getSnapshot>): boolean =>
+    targetRevision !== undefined
+      ? current !== before && (snapshotRevision(current) ?? 0) >= targetRevision
+      : baselineAfterReply !== null && current !== baselineAfterReply
+  stop = feed.subscribe(
+    () => baselineAfterReply !== null && matchesTarget(feed.getSnapshot()) && finish(true)
+  )
   let reply: Awaited<ReturnType<typeof preflightRefreshAgentsRead.request>>
   try {
     reply = await preflightRefreshAgentsRead.request(client, { worktreeId })
@@ -110,8 +106,7 @@ async function refreshHostAgents(client: RpcClient, worktreeId: string): Promise
   targetRevision = refreshAvailabilityRevision(reply)
   const current = feed.getSnapshot()
   if (targetRevision !== undefined && matchesTarget(current)) {
-    finish(true)
-    return true
+    return (finish(true), true)
   }
   baselineAfterReply = current
   return new Promise((resolve) => {
@@ -120,7 +115,26 @@ async function refreshHostAgents(client: RpcClient, worktreeId: string): Promise
   })
 }
 
-type ObservedTab = { seen: boolean; initialTabs?: readonly { id: string }[]; unlistedLooks: number }
+const liveTabs = (c: MobileSessionActiveContentController) =>
+  c.tabState?.sessionTabsRef?.current ?? c.tabState?.sessionTabs
+const tabRevision = (c: MobileSessionActiveContentController) =>
+  c.tabReconciliation?.getSessionTabsApplicationRevision?.() ??
+  c.tabState?.appliedSessionTabsRevisionRef?.current
+const markTabSeen = (t?: ObservedTab) => void (t && ((t.seen = true), (t.reconcile = 'idle')))
+const hasReappearedTab = (
+  c: MobileSessionActiveContentController,
+  tabId: string,
+  check: InstallCheck
+) => {
+  const tab =
+    check.progress === 'closed' || check.goneHandle !== undefined
+      ? liveTabs(c)?.find((e) => e.id === tabId)
+      : undefined
+  return Boolean(
+    tab &&
+    (check.progress === 'closed' || tab.type !== 'terminal' || tab.terminal !== check.goneHandle)
+  )
+}
 
 function syncObservedTabs(
   map: Map<string, ObservedTab> | null,
@@ -128,35 +142,51 @@ function syncObservedTabs(
   sessionTabs: readonly { id: string }[] | undefined,
   watching: boolean
 ): void {
-  if (!map?.size) {
-    return
-  }
-  for (const [tabId, tracked] of map) {
-    const running = [...installs.values()].some((e) => e.phase === 'running' && e.tabId === tabId)
-    if (!running) {
-      map.delete(tabId)
+  for (const [tabId, tracked] of map ?? []) {
+    if (![...installs.values()].some((e) => e.phase === 'running' && e.tabId === tabId)) {
+      map?.delete(tabId)
     } else if (
       !tracked.seen &&
       sessionTabs &&
       (!watching || sessionTabs !== tracked.initialTabs) &&
-      sessionTabs.some((entry) => entry.id === tabId)
+      sessionTabs.some((e) => e.id === tabId)
     ) {
-      tracked.seen = true
+      markTabSeen(tracked)
     }
   }
 }
 
 function absentTabProgress(
+  tabId: string,
   tracked: ObservedTab | undefined,
-  fetchTabs?: () => Promise<void>
-): AgentInstallerProgress {
-  if (!tracked || tracked.seen || ++tracked.unlistedLooks >= UNLISTED_TAB_GRACE_LOOKS) {
-    return 'ended'
+  controller: MobileSessionActiveContentController
+): InstallCheck {
+  if (!tracked || tracked.seen || tracked.reconcile === 'absent') {
+    return { progress: 'closed' }
   }
-  if (tracked.unlistedLooks === 1) {
-    void fetchTabs?.()?.catch?.(() => {})
+  const fetchTabs = controller.tabReconciliation?.fetchSessionTabs
+  if (tracked.reconcile === 'pending' || !fetchTabs) {
+    return { progress: 'running' }
   }
-  return 'running'
+  const revBefore = tabRevision(controller)
+  tracked.reconcile = 'pending'
+  void fetchTabs().then(
+    () => {
+      if (tracked.seen || liveTabs(controller)?.some((e) => e.id === tabId)) {
+        markTabSeen(tracked)
+        return
+      }
+      const revAfter = tabRevision(controller)
+      tracked.reconcile =
+        revBefore === undefined || (revAfter !== undefined && revAfter > revBefore)
+          ? 'absent'
+          : 'idle'
+    },
+    () => {
+      tracked.reconcile = 'idle'
+    }
+  )
+  return { progress: 'running' }
 }
 
 /** Setup for a chat whose agent its computer says is missing; null otherwise, an unknown answer included. */
@@ -197,15 +227,13 @@ export function useMobileAgentInstall(
     new Map()
   )
   const install = terminalInstalls.get(agent)
-  const setInstall = (next: TerminalInstall | undefined): void =>
+  const setInstall = (next: TerminalInstall | undefined, expected?: TerminalInstall): void =>
     setTerminalInstalls((current) => {
-      const copy = new Map(current)
-      if (next) {
-        copy.set(agent, next)
-      } else {
-        copy.delete(agent)
+      if (expected && current.get(agent) !== expected) {
+        return current
       }
-      return copy
+      const copy = new Map(current)
+      return next ? copy.set(agent, next) : (copy.delete(agent), copy)
     })
   // An install that brought the agent, wherever it ran, leaves nothing to say.
   if (install && program === 'available') {
@@ -218,37 +246,47 @@ export function useMobileAgentInstall(
     () => syncObservedTabs(observedTabs.current, terminalInstalls, sessionTabs, watching),
     [terminalInstalls, sessionTabs, watching]
   )
-  const installerProgress = async (tabId: string): Promise<AgentInstallerProgress> => {
-    const tracked = observedTabs.current?.get(tabId)
-    const tab = controller.tabState?.sessionTabs?.find((entry) => entry.id === tabId)
-    if (tab && tracked) {
-      tracked.seen = true
-      tracked.unlistedLooks = 0
+  const installerProgress = async (active: RunningInstall): Promise<InstallCheck> => {
+    const tracked = observedTabs.current?.get(active.tabId)
+    const tab = liveTabs(controller)?.find((e) => e.id === active.tabId)
+    if (!tab && (!tracked || tracked.seen)) {
+      return { progress: 'closed' }
     }
-    if (!tab || !client || tab.type !== 'terminal' || typeof tab.terminal !== 'string') {
-      return tab
-        ? 'running'
-        : absentTabProgress(tracked, controller.tabReconciliation?.fetchSessionTabs)
+    if (tab) {
+      markTabSeen(tracked)
     }
-    const reply = await terminalProcessInspect.request(client, {
-      terminal: tab.terminal,
-      scanChildProcesses: true
-    })
-    return agentInstallerProgress(terminalProcessInspect.interpret(reply), agent)
+    const handle = tab
+      ? tab.type === 'terminal'
+        ? (tab.terminal ?? active.terminal)
+        : undefined
+      : active.terminal
+    if (client && typeof handle === 'string') {
+      const reply = await terminalProcessInspect.request(client, {
+        terminal: handle,
+        scanChildProcesses: true
+      })
+      if (isTerminalGoneReply(reply)) {
+        return { progress: 'ended', goneHandle: handle }
+      }
+      const seen = terminalProcessInspect.interpret(reply)
+      if (seen) {
+        return { progress: agentInstallerProgress(seen, agent) }
+      }
+    }
+    return tab ? { progress: 'running' } : absentTabProgress(active.tabId, tracked, controller)
   }
   const command = missing ? agentSessionInstallCommand(agent, gates?.hostPlatform) : null
   const page = missing ? agentSessionInstallPage(agent) : null
   const actionable = missing && Boolean(command || page)
-  const activeOwner = useRef<{ client: RpcClient; worktreeId: string; agent: string } | null>(null)
+  const activeOwner = useRef<[RpcClient, string, string, TerminalInstall | undefined] | null>(null)
   useEffect(() => {
-    activeOwner.current = watching && actionable && client ? { client, worktreeId, agent } : null
-    return () => {
-      activeOwner.current = null
-    }
-  }, [watching, actionable, client, worktreeId, agent])
-  const isCurrentOwner = (c: RpcClient, w: string, a: string): boolean => {
+    activeOwner.current =
+      watching && actionable && client ? [client, worktreeId, agent, install] : null
+    return () => void (activeOwner.current = null)
+  }, [watching, actionable, client, worktreeId, agent, install])
+  const isCurrentOwner = (c: RpcClient, w: string, a: string, expected?: TerminalInstall) => {
     const o = activeOwner.current
-    return o !== null && o.client === c && o.worktreeId === w && o.agent === a
+    return o !== null && o[0] === c && o[1] === w && o[2] === a && (!expected || o[3] === expected)
   }
   const agentSoughtAt = useRef(0)
   const lookNow = async (): Promise<void> => {
@@ -262,11 +300,11 @@ export function useMobileAgentInstall(
     if (Date.now() - install.at < LOOK_INTERVAL_MS) {
       return
     }
-    const progress = await installerProgress(install.tabId)
-    if (!isCurrentOwner(client, worktreeId, agent)) {
+    const check = await installerProgress(install)
+    if (!isCurrentOwner(client, worktreeId, agent, install)) {
       return
     }
-    if (progress === 'agentInFront') {
+    if (check.progress === 'agentInFront') {
       // Found, its frame ends the install; not found says nothing yet, so the install goes on.
       if (Date.now() - agentSoughtAt.current >= AGENT_IN_FRONT_RECHECK_MS) {
         agentSoughtAt.current = Date.now()
@@ -274,16 +312,21 @@ export function useMobileAgentInstall(
       }
       return
     }
-    if (progress === 'running' || !(await refreshHostAgents(client, worktreeId))) {
+    if (
+      check.progress === 'running' ||
+      !(await refreshHostAgents(client, worktreeId)) ||
+      !isCurrentOwner(client, worktreeId, agent, install)
+    ) {
       return
     }
-    if (!isCurrentOwner(client, worktreeId, agent)) {
+    if (hasReappearedTab(controller, install.tabId, check)) {
+      markTabSeen(observedTabs.current?.get(install.tabId))
       return
     }
     // The frame that ends the wait clears a found agent; still missing here, the install failed.
     const answer = mobileStructuredAgentAvailabilityFeed(client).getSnapshot()
     if (answer.state === 'received' && answer.byAgent.get(agent)?.chatProgram === 'missing') {
-      setInstall({ phase: 'failed' })
+      setInstall({ phase: 'failed' }, install)
     }
   }
   const looking = useRef(false)
@@ -292,18 +335,11 @@ export function useMobileAgentInstall(
       looking.current = true
       void lookNow()
         .catch(() => {})
-        .finally(() => {
-          looking.current = false
-        })
+        .finally(() => (looking.current = false))
     }
   })
-  const installing = install?.phase === 'running'
-  const polling = watching && actionable && installing
-  useEffect(() => {
-    if (watching && actionable) {
-      look()
-    }
-  }, [watching, agent, actionable])
+  const polling = watching && actionable && install?.phase === 'running'
+  useEffect(() => void (watching && actionable && look()), [watching, agent, actionable])
   useEffect(() => {
     if (!polling) {
       return
@@ -321,13 +357,13 @@ export function useMobileAgentInstall(
     busy: false,
     act: () => {
       if (command) {
-        nativeChatTerminalRunner(controller)(command, (tabId) => {
+        nativeChatTerminalRunner(controller)(command, (tabId, terminal) => {
           ;(observedTabs.current ??= new Map()).set(tabId, {
             seen: false,
             initialTabs: controller.tabState?.sessionTabs,
-            unlistedLooks: 0
+            reconcile: 'idle'
           })
-          setInstall({ phase: 'running', tabId, at: Date.now() })
+          setInstall({ phase: 'running', tabId, terminal: terminal ?? undefined, at: Date.now() })
         })
       } else if (page) {
         openExternalLink(page)
