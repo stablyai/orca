@@ -137,7 +137,7 @@ export function createAccountSwitchController(
         switchRuntimeCurrent(record, live, () => attributionCurrent(id))
       return current === true &&
         record.provider === 'antigravity' &&
-        context.deps.adapter?.usageLimitWork?.(id) === 'schedule-or-workflow'
+        context.deps.adapter?.usageLimitWork?.(id)?.schedule
         ? verdicts.deferSchedule(id, cut)
         : current
     }
@@ -158,7 +158,7 @@ export function createAccountSwitchController(
           // The old agent may be gone by the time the continuation starts.
           if (entry.record.provider === 'antigravity') {
             entry.commandsRunning =
-              context.deps.adapter?.usageLimitWork?.(id) === 'command' ||
+              context.deps.adapter?.usageLimitWork?.(id)?.command === true ||
               context.childWorkOpen(id, 'commands')
           }
           list.push(entry)
