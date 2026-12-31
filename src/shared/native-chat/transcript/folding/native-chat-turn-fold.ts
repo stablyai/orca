@@ -19,7 +19,6 @@ import {
   isAgentSessionWakeupBoundaryBlock
 } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { isQuietBotResult } from '../../../bot-quiet-result'
-import { reportBeforeMarker } from './native-chat-report-before-marker'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
 import {
   deriveNativeChatRowContent,
@@ -286,33 +285,6 @@ function isAnswerCandidate(row: NativeChatTurnFoldRow): boolean {
   )
 }
 
-/** Last assistant words before a quiet close. Skips tools, reasoning, notices and the marker itself. */
-function lastVisibleReplyBeforeQuiet(
-  rows: readonly NativeChatTurnFoldRow[],
-  quietIndex: number,
-  turnKey: string
-): number | undefined {
-  for (let index = quietIndex - 1; index >= 0; index -= 1) {
-    const row = rows[index]
-    if (!row || row.turnKey !== turnKey) {
-      break
-    }
-    if (
-      row.role === 'reasoning' ||
-      row.quietMarker ||
-      row.explainsTurn ||
-      row.outlivesTurn ||
-      !row.draws
-    ) {
-      continue
-    }
-    if (row.role === 'assistant' && row.replyEnd === 'words' && row.rendersProse) {
-      return index
-    }
-  }
-  return undefined
-}
-
 /** Last assistant prose/system failure per turn, after each steer, before each steer or send-back, leading into each question, and before another reply; no answer means fold all work. */
 export function nativeChatTurnAnswerRows(
   rows: readonly NativeChatTurnFoldRow[],
@@ -324,21 +296,14 @@ export function nativeChatTurnAnswerRows(
   const wordsBeforeFailure = new Map<string, number>()
   const previousDrawn = new Map<string, number>()
   const lastThought = new Map<string, number>()
-  const beforeMarker = new Map<number, number>()
+  /** A bot's last real words, which stay when its turn closes on an undrawn marker. */
+  const lastBotWords = new Map<string, number>()
   const retainReply = (index: number) => {
     answers.add(index)
-    const report = reportBeforeMarker(rows, beforeMarker, index)
-    if (report !== undefined) {
-      answers.add(report)
-    }
-    const row = rows[index]
-    // A quiet close draws nothing, so the last words the person already saw must stay.
-    // Tools between them are not a later answer and must not hide those words.
-    if (row?.quietMarker && row.turnKey !== undefined) {
-      const earlier = lastVisibleReplyBeforeQuiet(rows, index, row.turnKey)
-      if (earlier !== undefined) {
-        answers.add(earlier)
-      }
+    const { quietMarker, turnKey } = rows[index]!
+    const said = quietMarker && turnKey !== undefined ? lastBotWords.get(turnKey) : undefined
+    if (said !== undefined) {
+      answers.add(said)
     }
   }
   const retainAnswer = (turnKey: string, index: number) => {
@@ -374,6 +339,7 @@ export function nativeChatTurnAnswerRows(
     ) {
       retainAnswer(row.turnKey, answer)
       latest.delete(row.turnKey)
+      lastBotWords.delete(row.turnKey)
     }
     if (row.steersTurn) {
       awaitingSteerReply.add(row.turnKey)
@@ -385,9 +351,6 @@ export function nativeChatTurnAnswerRows(
       lastThought.set(row.turnKey, index)
     } else if (row.draws && !row.outlivesTurn) {
       // Durable task/roster cards outlive the turn and do not stand as post-reply work.
-      if (previous !== undefined && row.quietMarker && latest.has(row.turnKey)) {
-        beforeMarker.set(index, previous)
-      }
       // Back-to-back replies within a turn all stay visible; a reply that work follows folds.
       if (previous !== undefined && rows[previous]?.replyEnd === 'words' && row.replyEnd) {
         if ((lastThought.get(row.turnKey) ?? -1) > previous) {
@@ -401,6 +364,9 @@ export function nativeChatTurnAnswerRows(
         }
       }
       previousDrawn.set(row.turnKey, index)
+    }
+    if (row.botReply && !row.quietMarker) {
+      lastBotWords.set(row.turnKey, index)
     }
     if (isAnswerCandidate(row)) {
       const said = latest.get(row.turnKey)

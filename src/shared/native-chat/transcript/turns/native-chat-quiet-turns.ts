@@ -86,8 +86,8 @@ const reports = new WeakMap<
   { preceding: readonly WeakRef<NativeChatMessage>[]; result: MarkerPredecessor | undefined }
 >()
 
-/** Reads the terminal reply across row boundaries, sharing the verdict with the transcript fold. */
-export function nativeChatReportBeforeMarker(
+/** Reads the terminal reply across row boundaries. */
+function nativeChatReportBeforeMarker(
   newestFirst: readonly NativeChatMessage[]
 ): MarkerPredecessor | undefined {
   const newest = newestFirst[0]
