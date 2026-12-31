@@ -170,7 +170,7 @@ check(
 check(
   'director path counts leave out the non-status records',
   sql.includes(
-    "blob1 = 'director' AND startsWith(blob2, 'assign:') AND blob2 NOT IN ('assign:elsewhere', 'assign:take_back', 'resolve:unassigned')) AS director_assign,"
+    "blob1 = 'director' AND startsWith(blob2, 'assign:') AND blob2 NOT IN ('assign:elsewhere', 'assign:owner_claim', 'assign:take_back', 'resolve:unassigned')) AS director_assign,"
   )
 )
 check(

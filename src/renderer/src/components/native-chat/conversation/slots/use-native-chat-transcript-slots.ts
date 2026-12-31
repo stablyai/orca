@@ -195,17 +195,29 @@ export function useNativeChatTranscriptSlots(
   }, [structureRows, turnKeys, liveTurnKey, working, unresolvedRowIds])
   const newest = liveTail.kind === 'quiet' ? liveTail.thoughts.at(-1) : undefined
   const thinking = newest !== undefined && structureRows[newest]!.state !== 'completed'
-  const liveStep = useNativeChatLiveStep(liveTail, {
+  const heldUp =
+    retry !== null ||
+    (Boolean(activityText) && !isNativeChatThoughtHeadline(thinking, activityText))
+  const seenStep = useNativeChatLiveStep(liveTail, {
     transcriptKey: input.transcriptKey,
     liveTurnKey,
     journalItems: input.journalItems,
     hostClockOffsetMs: input.hostClockOffsetMs,
-    heldUp:
-      retry !== null ||
-      (Boolean(activityText) && !isNativeChatThoughtHeadline(thinking, activityText)),
+    heldUp,
     openThoughtId: thinking ? structureRows[newest]!.id : undefined,
     readCurrent: input.readCurrent
   })
+  const pauseDraws =
+    tailRow === 'activity' && !input.turnEnded && !stopping && !heldUp && !waitingFor
+  const pauseThoughtId = newest === undefined ? undefined : structureRows[newest]!.id
+  const liveStep = useMemo(
+    () => ({
+      ...seenStep,
+      pause:
+        pauseDraws && seenStep.pause ? { ...seenStep.pause, thoughtId: pauseThoughtId } : undefined
+    }),
+    [seenStep, pauseDraws, pauseThoughtId]
+  )
   const { shownPauses } = liveStep
   const startedAt = liveStep.previousPauseStart ?? liveStep.startedAt
   // A retry started the clock over, so what ended before it stands as a pause of its own.
@@ -229,6 +241,7 @@ export function useNativeChatTranscriptSlots(
         ? null
         : nativeChatLiveLine({
             draws,
+            space: liveStep.endedCallSeconds !== undefined,
             thinking,
             stopping,
             activityText,
@@ -244,6 +257,7 @@ export function useNativeChatTranscriptSlots(
       waitingFor,
       delivering,
       draws,
+      liveStep.endedCallSeconds,
       pause,
       startedAt,
       stopping,

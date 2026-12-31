@@ -35,7 +35,7 @@ export function getDshRemoteConfigPath(remoteHome: string): string {
   return pathPosix.join(remoteHome.replace(/\/$/, ''), '.dsh', 'cordis.patch.yml')
 }
 
-export function getDshManagedScriptFileName(): string {
+function getDshManagedScriptFileName(): string {
   return process.platform === 'win32' ? `${DSH_SCRIPT_BASE}.cmd` : `${DSH_SCRIPT_BASE}.sh`
 }
 

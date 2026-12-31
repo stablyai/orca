@@ -6,7 +6,10 @@ import {
 } from '#shared/github/checks/checks-detail-polling-policy'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
-import type { PRAutoRefreshCadence } from '#shared/source-control/hosted-review/review-refresh-policy'
+import {
+  reviewRefreshIntervalMs,
+  type PRAutoRefreshCadence
+} from '#shared/source-control/hosted-review/review-refresh-policy'
 import { useHostQuery } from '../../../query/host-query'
 import {
   NO_SOURCE_CONTROL_SETTINGS_INPUT,
@@ -138,6 +141,8 @@ export function useMobilePrPolling({
   const pr = state.kind === 'ready' ? state.data.pr : null
   const watching = live !== false && focused && connected
   const running = watching && pr !== null && queries !== null
+  // An agent or a teammate can open the branch's PR while the screen says there is none.
+  const readsBranch = running || (watching && state.kind === 'none' && queries !== null)
   const host = queries?.host ?? NO_HOST
   const target = queries?.target ?? NO_TARGET
 
@@ -156,7 +161,7 @@ export function useMobilePrPolling({
     host,
     { exec: target.exec },
     NO_SOURCE_CONTROL_SETTINGS_INPUT,
-    { enabled: running, select: selectPrAutoRefresh }
+    { enabled: readsBranch, select: selectPrAutoRefresh }
   )
   const hostCadence = hostSettings.data ?? 'default'
   const delay = useMemo(
@@ -164,14 +169,17 @@ export function useMobilePrPolling({
     [running, current, prState, checksStatus, hostCadence]
   )
   const refetchInterval = delay ?? false
+  const branchDelay = running
+    ? delay
+    : reviewRefreshIntervalMs({ hasReview: false, selected: true }, hostCadence)
   useHostQuery(prBranchReviewQuery, host, target, queries?.branchInput ?? NO_BRANCH, {
-    enabled: running && queries?.branchInput != null,
+    enabled: readsBranch && queries?.branchInput != null,
     notifyOnChangeProps: [],
     // A host still revalidating the shown answer asks to be read again soon; "off" asks nothing.
     refetchInterval: (review) =>
-      running && hostCadence !== 'off' && review?.retryAfterMs !== undefined
+      readsBranch && hostCadence !== 'off' && review?.retryAfterMs !== undefined
         ? Math.max(REVALIDATION_RETRY_FLOOR_MS, review.retryAfterMs)
-        : refetchInterval
+        : (branchDelay ?? false)
   })
   // On from the start: turned on after a failed first read, it would ask again at once.
   const checksRead = useHostQuery(prChecksQuery, host, target, queries?.checksInput ?? NO_CHECKS, {
