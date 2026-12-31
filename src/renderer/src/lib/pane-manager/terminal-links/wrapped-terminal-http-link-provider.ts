@@ -22,7 +22,7 @@ export function createWrappedTerminalHttpLinkProvider(
         bufferLineNumber
       )) {
         const hardWrapped = hasHardWrappedRows(logicalLine)
-        // Why: of the soft rows, xterm's web-links addon only misses links that CJK prose cuts.
+        // Why: on soft rows xterm's web-links addon provides every link, except those the guard drops for CJK text.
         if (hardWrapped ? !joinHardWraps || links.length > 0 : !/[^ -~]/.test(logicalLine.text)) {
           continue
         }
@@ -30,7 +30,7 @@ export function createWrappedTerminalHttpLinkProvider(
           const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
           if (
             !range ||
-            !(hardWrapped ? range.start.y !== range.end.y : parsed.cutFromProse) ||
+            !(hardWrapped ? range.start.y !== range.end.y : parsed.addonLinkDropped) ||
             bufferLineNumber < range.start.y ||
             bufferLineNumber > range.end.y ||
             terminalLogicalLinkHasOscLink(

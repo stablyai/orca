@@ -21,8 +21,8 @@ type ParsedTerminalHttpLink = {
   url: string
   startIndex: number
   endIndex: number
-  /** Glued prose was cut from the text, so xterm's web-links addon cannot provide this link. */
-  cutFromProse: boolean
+  /** The text reads as a url with glued prose, so the web-links addon's link for it is dropped. */
+  addonLinkDropped: boolean
 }
 
 export function extractTerminalHttpLinks(lineText: string): ParsedTerminalHttpLink[] {
@@ -74,7 +74,10 @@ function* iterateTerminalHttpUrlCandidates(lineText: string): Generator<ParsedTe
       )
     )
     // Why test first: only non-ASCII text can hold CJK prose, and splitting is the slower check.
-    const pieces = /[^ -~]/.test(text) ? splitAtProseUrlTerminators(text) : [text]
+    const proseCut = /[^ -~]/.test(text) ? splitAtProseUrlTerminators(text) : [text]
+    const pieces = isDelimitedHttpUrl(lineText, startIndex, startIndex + text.length)
+      ? [text]
+      : proseCut
     let pieceEnd = startIndex
     for (const piece of pieces) {
       const pieceStart = pieceEnd
@@ -85,11 +88,18 @@ function* iterateTerminalHttpUrlCandidates(lineText: string): Generator<ParsedTe
           url: lineText.slice(pieceStart, endIndex),
           startIndex: pieceStart,
           endIndex,
-          cutFromProse: pieces.length > 1
+          addonLinkDropped: proseCut.length > 1
         }
       }
     }
   }
+}
+
+/** Whether `[text](url)` or `<url>` marks where the url ends, so CJK in it is never glued prose. */
+function isDelimitedHttpUrl(lineText: string, startIndex: number, endIndex: number): boolean {
+  const opener = readHttpUrlOpener(lineText, startIndex)
+  const closer = lineText[endIndex]
+  return (opener === '](' && closer === ')') || (opener === '<' && closer === '>')
 }
 
 function findNextHttpSchemeIndex(lineText: string, searchStart: number): number {
@@ -118,6 +128,16 @@ export function readUnderscoreEmphasisOpener(lineText: string, startIndex: numbe
   // Five units: three underscores and the character before them, which may be a surrogate pair.
   const before = lineText.slice(Math.max(0, startIndex - 5), startIndex)
   return UNDERSCORE_EMPHASIS_OPENER.exec(before)?.[1] ?? ''
+}
+
+/** The `](`, `<` or underscore emphasis right before a url, which helps decide where the url ends. */
+export function readHttpUrlOpener(lineText: string, startIndex: number): string {
+  if (lineText[startIndex - 1] === '<') {
+    return '<'
+  }
+  return lineText.slice(Math.max(0, startIndex - 2), startIndex) === ']('
+    ? ']('
+    : readUnderscoreEmphasisOpener(lineText, startIndex)
 }
 
 function trimUnderscoreEmphasisCloser(
