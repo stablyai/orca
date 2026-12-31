@@ -5,6 +5,7 @@ import {
   initializeActiveTeamProfile,
   observeActiveTeamSession
 } from '../../orca-profiles/cloud-auth/active-team-capabilities'
+import { fetchNewestAgedOrcadRelease } from './orcad-release-age-policy'
 import { checkOrcadPinnedVersion, type OrcadUpdatePolicyFetch } from './orcad-update-team-policy'
 
 const ROOT = '/orca-orcad-update-policy-test'
@@ -48,6 +49,40 @@ afterEach(() => {
   const profile = createDefaultLocalOrcaProfile(1)
   initializeActiveTeamProfile(ROOT, profile)(undefined)
   observeActiveTeamSession(ROOT, profile.id, undefined)
+})
+
+describe('fetchNewestAgedOrcadRelease', () => {
+  it('continues past a page containing only filtered releases', async () => {
+    const requests: string[] = []
+    const fetchFn: OrcadUpdatePolicyFetch = async (input) => {
+      requests.push(input)
+      const releases =
+        requests.length === 1
+          ? Array.from({ length: 50 }, (_, index) => ({
+              tag_name: `v1.4.${index}-rc.1`,
+              published_at: '2020-01-01T00:00:00.000Z'
+            }))
+          : [{ tag_name: 'v1.4.300', published_at: '2020-01-01T00:00:00.000Z' }]
+      return new Response(JSON.stringify(releases))
+    }
+
+    await expect(fetchNewestAgedOrcadRelease(DAY_MS, fetchFn)).resolves.toBe('1.4.300')
+    expect(requests).toHaveLength(2)
+    expect(requests[1]).toContain('&page=2')
+  })
+
+  it('stops on an empty raw page and reports non-OK responses as unknown', async () => {
+    let requests = 0
+    const emptyFetch: OrcadUpdatePolicyFetch = async () => {
+      requests += 1
+      return new Response('[]')
+    }
+    await expect(fetchNewestAgedOrcadRelease(DAY_MS, emptyFetch)).resolves.toBeNull()
+    expect(requests).toBe(1)
+    await expect(
+      fetchNewestAgedOrcadRelease(DAY_MS, async () => new Response(null, { status: 404 }))
+    ).resolves.toBeUndefined()
+  })
 })
 
 describe('checkOrcadPinnedVersion', () => {
