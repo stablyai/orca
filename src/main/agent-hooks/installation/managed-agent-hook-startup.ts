@@ -1,3 +1,4 @@
+import { isWslHostOrcadProcessAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { Store } from '../../persistence/loading-store/store'
 import { AGENT_HOOK_TARGETS } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { readAgentHookAdmissionPhase } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -10,6 +11,7 @@ import {
   reconcileCodexHooks
 } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import {
+  completedHookSetup,
   ensureAgentHookBirthProof,
   isHookStartupQuitting,
   runAfterAgentHookBirthProof,
@@ -30,14 +32,24 @@ export function reconcileStartupManagedAgentHooks(host: {
   shouldHydrateShellPath: boolean
 }): Promise<void> {
   return import('./managed-agent-hook-controls')
-    .then(async ({ installManagedAgentHooks: installHooks, refreshManagedAgentHookScripts }) => {
+    .then(async (hooks) => {
       if (host.isQuitting()) {
         return
       }
       const settings = host.getSettings()
       const phase = readAgentHookAdmissionPhase(settings)
+      const off = pluginAgents.filter(
+        (agent) => !isAgentStatusHooksEnabledForAgent(settings, agent)
+      )
+      if (off.length && !host.birthProof && phase !== 'waiting') {
+        await hooks.removeManagedAgentHooks({
+          agents: off,
+          launchSettings: settings,
+          keepSharedEntries: isWslHostOrcadProcessAsync
+        })
+      }
       if (!phase && !isAgentStatusHooksEnabled(settings)) {
-        await refreshManagedAgentHookScripts({ resolveWindowsRuntimePath: false })
+        await hooks.refreshManagedAgentHookScripts({ resolveWindowsRuntimePath: false })
         return
       }
       // Desktop Codex has its own startup pass, including the selected account.
@@ -49,9 +61,9 @@ export function reconcileStartupManagedAgentHooks(host: {
       if (agents?.length === 0) {
         return
       }
-      await installHooks(settings, {
+      await hooks.installManagedAgentHooks(settings, {
         agents,
-        birthProof: host.birthProof,
+        waitingPanesOnly: !host.birthProof,
         probeHelper: true,
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
@@ -89,7 +101,7 @@ export function startDesktopAgentHooks(host: {
   const startManaged = () => {
     void reconcileStartupManagedAgentHooks({
       getSettings: () => host.store.getSettings(),
-      birthProof: !!birthProof,
+      birthProof: completedHookSetup.has(host.store),
       isQuitting: birthProof ? () => isHookStartupQuitting(host.store) : host.isQuitting,
       shouldHydrateShellPath: host.isPackaged
     })
@@ -140,19 +152,14 @@ export function startDesktopAgentHooks(host: {
       }
       return
     }
-    const unsubscribe = host.store.onSettingsChanged?.((updates, settings) => {
+    const unsubscribe = host.store.onSettingsChanged?.((updates) => {
       if (!('agentHookAdmission' in updates) || waiting()) {
         return
       }
       unsubscribe?.()
       stopWaiting = undefined
       // Explicit commands have their own install pass.
-      const admission = settings.agentHookAdmission
-      if (
-        host.isQuitting() ||
-        admission?.version !== 3 ||
-        (admission.phase !== 'awaiting_launch' && !admission.autoOff)
-      ) {
+      if (host.isQuitting() || !completedHookSetup.has(host.store)) {
         return
       }
       if (skippedCodex && isCodexEnabled()) {
