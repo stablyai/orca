@@ -3,8 +3,6 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { AppState } from '@/store/types'
 
-type MovedChat = { chat: string; host: ExecutionHostId; workspace: string }
-
 /** The computer each moved chat went on to, by session id, from every host that said so. */
 const computers = new Map<string, string>()
 const installations = new Set<string>()
@@ -14,19 +12,19 @@ const readComputers = () => ({
   computerOf: (sessionId: string) => computers.get(sessionId)
 })
 let snapshot = readComputers()
-const listeners = new Set<(moved: readonly MovedChat[]) => void>()
+const listeners = new Set<(moved: readonly string[]) => void>()
 
 /** The names that changed in one frame, which can bring hundreds. */
 export function publishMovedChats(
-  host: ExecutionHostId,
+  _host: ExecutionHostId,
   names: readonly AgentSessionConversationName[]
 ): void {
-  const moved: MovedChat[] = []
+  const moved: string[] = []
   for (const { sessionId: chat, movedTo: to } of names) {
     if (to?.state === 'moved' && computers.get(chat) !== to.installationId) {
       computers.set(chat, to.installationId)
       installations.add(to.installationId)
-      moved.push({ chat, host, workspace: to.workspaceId })
+      moved.push(chat)
     }
   }
   if (moved.length > 0) {
@@ -37,9 +35,16 @@ export function publishMovedChats(
 
 export const readMovedChats = () => snapshot
 
-export function subscribeMovedChats(listener: (moved: readonly MovedChat[]) => void): () => void {
+export function subscribeMovedChats(listener: (moved: readonly string[]) => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
+}
+
+export function resetMovedChatsForTests(): void {
+  computers.clear()
+  installations.clear()
+  snapshot = readComputers()
+  listeners.clear()
 }
 
 export const COMPUTER_FIELDS = [

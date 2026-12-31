@@ -1,17 +1,18 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import {
   COMPUTER_FIELDS,
   environmentOfComputer,
   readMovedChats,
   subscribeMovedChats
 } from '@/runtime/native-chat/status/moved-chats'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { chatPaneKey, chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { useThreadHistory } from './thread-history'
-import { settledThreadKey } from './thread-keys'
 import type { SidebarThread } from './thread-record'
-
-const NO_TERMINAL = { agent: '', provider: null, pane: '' }
 
 const chatOf = ({ saved, paneKey }: SidebarThread) =>
   saved?.chat ?? chatPaneKeySessionId(paneKey) ?? ''
@@ -20,18 +21,59 @@ const chatOf = ({ saved, paneKey }: SidebarThread) =>
  *  computer is not paired here; deleting the chat there must not bring the copy back. */
 export function useWithoutMovedCopies(history: ReturnType<typeof useThreadHistory>) {
   const { threads, doneThreads, closed, listed } = history
-  const closedRecords = closed.records
+  const closedChats = useMemo(() => {
+    const chats = new Set<string>()
+    let hasLocal = false
+    const remotes = new Set<string>()
+    for (const row of [...closed.threads, ...closed.doneThreads]) {
+      const chat = chatOf(row)
+      if (!chat) {
+        continue
+      }
+      chats.add(chat)
+      const target = row.saved && structuredAgentSessionTargetForHost(row.saved.host)
+      if (target?.kind === 'local') {
+        hasLocal = true
+      } else if (target?.kind === 'environment') {
+        remotes.add(target.environmentId)
+      }
+    }
+    return { chats, hasLocal, remotes: [...remotes].sort() }
+  }, [closed.threads, closed.doneThreads])
+  const connectedRemotes = useAppStoreFieldsWhen(
+    closedChats.remotes.length > 0,
+    ['runtimeStatusByEnvironmentId'],
+    (state) =>
+      closedChats.remotes
+        .filter(
+          (id) =>
+            runtimeHostConnectionStateForEntry(state.runtimeStatusByEnvironmentId.get(id)) ===
+            'connected'
+        )
+        .join('\n'),
+    ''
+  )
+  // Keep one host-level status feed active for hosts with closed chats even with zero open tabs on them.
+  useEffect(() => {
+    const targets: RuntimeClientTarget[] = [
+      ...(closedChats.hasLocal ? [{ kind: 'local' as const }] : []),
+      ...(connectedRemotes
+        ? connectedRemotes
+            .split('\n')
+            .map((environmentId) => ({ kind: 'environment' as const, environmentId }))
+        : [])
+    ]
+    const releases = targets.map((target) => getStructuredAgentSessionStatusFeed(target).activate())
+    return () => releases.forEach((release) => release())
+  }, [closedChats.hasLocal, connectedRemotes])
   const subscribe = useCallback(
     (wake: () => void) =>
       subscribeMovedChats((moved) => {
-        const has = (row: (typeof moved)[number]) =>
-          listed(chatPaneKey(row.chat)) ||
-          closedRecords.get(`history:${settledThreadKey({ ...row, ...NO_TERMINAL })}`)
-        if (moved.some(has)) {
+        if (moved.some((chat) => listed(chatPaneKey(chat)) || closedChats.chats.has(chat))) {
           wake()
         }
       }),
-    [listed, closedRecords]
+    [listed, closedChats.chats]
   )
   const { installations, computerOf } = useSyncExternalStore(subscribe, readMovedChats)
   const unpaired = useAppStoreFieldsWhen(

@@ -1,6 +1,11 @@
 // Persist whole memory records, journal unconfirmed changes on unload, and adopt other windows’ confirmed writes.
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import {
+  STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX,
+  structuredAgentSessionDraftScopeKey,
+  structuredAgentSessionIdOfDraftScope
+} from './native-chat-draft-scope'
 import * as launches from './native-chat-launch-draft-checkpoint'
 import {
   sameNativeChatComposerDraftContent,
@@ -41,14 +46,48 @@ import {
 
 const PERSIST_DEBOUNCE_MS = 250
 const CHANNEL_NAME = 'orca-native-chat-composer-drafts'
+const CHAT_MOVE_RECEIPT_PREFIX = 'chat-move-'
 
 let flushTimer: ReturnType<typeof setTimeout> | null = null
 let flushOnHideInstalled = false
 const inFlight = new Set<Promise<boolean>>()
 // Per scope, the writes not yet settled: each resolves true once committed, false when refused.
 const scopeWrites = new Map<string, Set<Promise<boolean>>>()
+const settledChatDraftMoves = new Set<string>()
+const movedChatReceipts = new Map<string, string>()
 let channel: BroadcastChannel | null = null
 export const broadcastDraft = (scopeKey: string) => channel?.postMessage({ scopeKey })
+
+export function chatMoveDraftReceipt(from: string, to: string): string | undefined {
+  const source = structuredAgentSessionIdOfDraftScope(from)
+  return source && structuredAgentSessionIdOfDraftScope(to)
+    ? `${CHAT_MOVE_RECEIPT_PREFIX}${source}:${to}`
+    : undefined
+}
+
+export function isChatDraftMoveSettled(from: string, to: string): boolean {
+  const receipt = chatMoveDraftReceipt(from, to)
+  return receipt !== undefined && settledChatDraftMoves.has(receipt)
+}
+
+/** Remember committed chat-to-chat moves across reloads and keep receipts while a spared source exists. */
+export function noteLoadedChatDraftMoveReceipts(receipts: Map<string, number>): void {
+  const marker = `:${STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX}`
+  for (const id of receipts.keys()) {
+    if (!id.startsWith(CHAT_MOVE_RECEIPT_PREFIX)) {
+      continue
+    }
+    settledChatDraftMoves.add(id)
+    const split = id.indexOf(marker, CHAT_MOVE_RECEIPT_PREFIX.length)
+    const source =
+      split > CHAT_MOVE_RECEIPT_PREFIX.length
+        ? structuredAgentSessionDraftScopeKey(id.slice(CHAT_MOVE_RECEIPT_PREFIX.length, split))
+        : null
+    if (source && records.has(source)) {
+      receipts.delete(id)
+    }
+  }
+}
 
 export {
   isKeptLocalPaste,
@@ -69,6 +108,7 @@ function confirm(
       notifyScope(scopeKey)
     }
     if (!change.draft && movedRevisions.delete(scopeKey)) {
+      movedChatReceipts.delete(scopeKey)
       // Another window may have written here since; show what it left.
       adoptForeignChange({ scopeKey })
     }
@@ -133,29 +173,48 @@ function persist(scopeKey: string): void {
   const storage = nativeChatComposerDraftStorage()
   const receipt = draft?.launchReceipt ?? launches.pendingLaunchReceipts.get(scopeKey)
   const movedIn = new Map<string, DraftRecord | undefined>()
+  const moveReceipts: string[] = []
   for (const [from, move] of deferredRemovals) {
     if (move.together && move.destinationScope === scopeKey && at >= move.savedAt) {
       movedIn.set(from, movedRevisions.get(from))
+      const id = chatMoveDraftReceipt(from, scopeKey)
+      if (id) {
+        moveReceipts.push(id)
+        movedChatReceipts.set(from, id)
+      }
     }
   }
-  const removeMoved = (stored: unknown, sources: Map<string, unknown>) => {
+  const movedReceipt = moved ? movedChatReceipts.get(scopeKey) : undefined
+  const removeMoved = (
+    stored: unknown,
+    sources: Map<string, unknown>,
+    committed: ReadonlySet<string>
+  ) => {
     for (const [from, revision] of movedIn) {
-      if (!stillHolds(sources.get(from), revision)) {
+      const moveReceipt = chatMoveDraftReceipt(from, scopeKey)
+      if ((moveReceipt && committed.has(moveReceipt)) || !stillHolds(sources.get(from), revision)) {
         sources.delete(from)
       }
     }
-    return moved && !stillHolds(stored, moved) ? undefined : draft
+    return moved &&
+      ((movedReceipt && settledChatDraftMoves.has(movedReceipt)) || !stillHolds(stored, moved))
+      ? undefined
+      : draft
   }
+  const receipts = [...(receipt ? [receipt] : []), ...moveReceipts]
   const write =
     change.retire || replay
       ? writeMovedPaneDraft(scopeKey, change, replay)
       : movedIn.size || moved !== undefined || (!draft && receipt)
-        ? storage.update(scopeKey, removeMoved, movedIn.keys(), receipt ? [receipt] : [])
+        ? storage.update(scopeKey, removeMoved, movedIn.keys(), receipts)
         : draft
           ? storage.write(scopeKey, draft, receipt ?? paneEdits.firstPaneDraftWrite(record))
           : storage.remove([scopeKey])
   const written = write.then(
     () => {
+      for (const id of moveReceipts) {
+        settledChatDraftMoves.add(id)
+      }
       const ids = replay ? [...replay.steps.keys()] : !retire && receipt ? [receipt] : undefined
       confirm(scopeKey, change, ids)
       return true
@@ -273,6 +332,7 @@ export function persistNativeChatComposerDraft(
     deferredRemovals.delete(scopeKey)
     if (movedRevisions.size) {
       movedRevisions.delete(scopeKey)
+      movedChatReceipts.delete(scopeKey)
     }
   }
   if (!load.hydrated && append && !load.editedBeforeLoad.has(scopeKey)) {
@@ -373,4 +433,6 @@ export function resetNativeChatComposerDraftPersistenceForTests(): void {
   launches.resetLaunchDraftRecoveryForTests()
   inFlight.clear()
   scopeWrites.clear()
+  settledChatDraftMoves.clear()
+  movedChatReceipts.clear()
 }

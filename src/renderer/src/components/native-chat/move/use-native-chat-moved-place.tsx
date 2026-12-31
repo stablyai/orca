@@ -25,6 +25,9 @@ import { NativeChatActionButton } from '../composer/controls/NativeChatActionBut
 import type { NativeChatComposerNotice } from '../composer/controls/native-chat-composer-notice'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import { moveChatDraft } from '@/lib/agent-session/launch/structured-chat-moved-project'
+import { nativeChatComposerDraftsLoaded } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
+import { isChatDraftMoveSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { followMovedChat } from './follow-moved-chat'
 
 async function readComputerName(target: RuntimeClientTarget): Promise<string> {
@@ -52,9 +55,23 @@ export function useNativeChatMovedPlace(
   }
   const { movedTo, movedFrom } = useSyncExternalStore(subscribe, read, read) ?? {}
   useEffect(() => {
-    if (isVisible && movedFrom && worktreeId) {
-      const executionHostId = executionHostIdForStructuredTarget(target)
-      void moveChatDraft({ sessionId, worktreeId, executionHostId }, movedFrom)
+    if (!isVisible || !movedFrom || !worktreeId) {
+      return
+    }
+    const from = structuredAgentSessionDraftScopeKey(movedFrom)
+    const to = structuredAgentSessionDraftScopeKey(sessionId)
+    if (isChatDraftMoveSettled(from, to)) {
+      return
+    }
+    const executionHostId = executionHostIdForStructuredTarget(target)
+    let current = true
+    void nativeChatComposerDraftsLoaded().then((loaded) => {
+      if (current && loaded && !isChatDraftMoveSettled(from, to)) {
+        void moveChatDraft({ sessionId, worktreeId, executionHostId }, movedFrom)
+      }
+    })
+    return () => {
+      current = false
     }
   }, [isVisible, movedFrom, sessionId, target, worktreeId])
   const environmentId = useAppStoreFieldsWhen(
