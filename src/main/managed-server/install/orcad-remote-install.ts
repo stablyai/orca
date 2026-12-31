@@ -122,8 +122,6 @@ export async function installOrcadBundle(
   const token = `${cleanupConn ? LOCAL_INSTALL_OWNER_PREFIX : ''}${randomUUID()}`
   const owner = { fileName: ORCAD_FENCE_OWNER_FILENAME, token }
   rememberHeldOrcadFence(token)
-  const linuxSsh =
-    !cleanupConn && !options.localWslHost && isLinuxSshLockHost(options.conn, options.host)
   let waited = false
   const lockOptions = {
     signal: operationSignal,
@@ -143,7 +141,7 @@ export async function installOrcadBundle(
             options.onInstallLockWait?.(wait)
           }
         }
-      : linuxSsh
+      : isLinuxSshLockHost(options.conn, options.host)
         ? { probeExitedHolder: true }
         : {})
   }
@@ -185,7 +183,7 @@ export async function installOrcadBundle(
     const held = localFence ? null : await holdInstallLock(options, remoteDir, owner)
     if (held) {
       ;({ holder, conn, signal, releaseGate, holderLost } = held)
-    } else if (!localFence && linuxSsh) {
+    } else if (!localFence) {
       holder = await startSshInstallLockHolder(
         { conn: options.conn, host: options.host, signal: operationSignal },
         joinRemotePath(options.host, remoteDir, RELAY_INSTALL_LOCK_NAME),

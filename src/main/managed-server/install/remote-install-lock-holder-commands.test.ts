@@ -197,6 +197,32 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
     expect(readFileSync(join(lock, INSTALL_LOCK_HOLDER_FILENAME), 'utf8')).toBe('')
   })
 
+  it('still waits on busy when unrelated stderr is printed alongside flock', async () => {
+    const lock = lockOwnedBy('t-first')
+    const holder = await holdLock(lock)
+    holder.stdin.end()
+    await exited(holder)
+    const realFlock = sh('command -v flock').stdout
+    const fakeBin = mkdtempSync(join(tmpdir(), 'orca-noisy-flock-'))
+    roots.push(fakeBin)
+    writeFileSync(
+      join(fakeBin, 'flock'),
+      `#!/bin/sh\necho "ERROR: ld.so: object '/missing.so' from LD_PRELOAD cannot be preloaded: ignored." >&2\nexec '${realFlock}' "$@"\n`
+    )
+    chmodSync(join(fakeBin, 'flock'), 0o755)
+    const holderFile = join(lock, INSTALL_LOCK_HOLDER_FILENAME)
+    // Hold an exclusive lock briefly (like a contender's probe) so the fenced command hits busy once.
+    const probeLock = start(`exec 8<'${holderFile}' && flock -x 8 && echo LOCKED && sleep 1.2`)
+    expect(await line(probeLock, 'LOCKED')).toBe(true)
+    const guard = posixOrcadFenceGuard({ lockDir: lock, token: 't-first', flockBacked: true })
+    const result = sh(`${guard} echo RAN`, {
+      ...process.env,
+      PATH: `${fakeBin}:${process.env.PATH ?? '/usr/bin:/bin'}`
+    })
+    await exited(probeLock)
+    expect(result).toEqual({ code: 0, stdout: 'RAN' })
+  })
+
   it('releases fd 7 immediately after a fenced state copy (heartbeat does not keep the lock)', async () => {
     const lock = lockOwnedBy('t-first')
     const root = mkdtempSync(join(tmpdir(), 'orca-snapshot-fd7-'))

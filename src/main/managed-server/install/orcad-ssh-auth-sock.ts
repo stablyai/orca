@@ -213,15 +213,7 @@ async function refreshManagedOrcadSshAuthSockInternal(
 export async function prepareOrcadLaunchSshAuth(
   target: { conn: OrcadHostTransport; host: RemoteHostPlatform; signal?: AbortSignal },
   userDataDir: string,
-  runCommand: (
-    execTarget: { conn: OrcadHostTransport; host: RemoteHostPlatform; signal?: AbortSignal },
-    command: string
-  ) => Promise<string> = (execTarget, command) =>
-    execCommand(execTarget.conn, command, {
-      wrapCommand: execTarget.host.commandDialect !== 'powershell',
-      timeoutMs: REFRESH_TIMEOUT_MS,
-      signal: execTarget.signal
-    })
+  runCommand: (execTarget: typeof target, command: string, timeoutMs: number) => Promise<string>
 ): Promise<{
   options: { preparedSshAuthSock?: PreparedLaunchSshAuthSock | null }
   handleLaunchError: (
@@ -249,7 +241,7 @@ export async function prepareOrcadLaunchSshAuth(
     })
     if (command) {
       try {
-        const output = await runCommand(target, command)
+        const output = await runCommand(target, command, REFRESH_TIMEOUT_MS)
         preparedSshAuthSock = parsePreparedLaunchSshAuthSock(output, userDataDir)
       } catch (error) {
         if (error instanceof OrcadFenceLostError) {
@@ -274,7 +266,7 @@ export async function prepareOrcadLaunchSshAuth(
         ? `rm -f ${sockQ} ${sockQ}.owner ${sockQ}.gen ${scriptQ} 2>/dev/null || :`
         : `rm -f ${scriptQ} 2>/dev/null || :`
     try {
-      await runCommand(execTarget, rmCmd)
+      await runCommand(execTarget, rmCmd, REFRESH_TIMEOUT_MS)
     } catch (error) {
       if (error instanceof OrcadFenceLostError) {
         throw error

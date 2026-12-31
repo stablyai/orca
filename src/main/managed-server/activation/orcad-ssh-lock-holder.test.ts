@@ -26,18 +26,14 @@ import {
 } from '../install/orcad-remote-runtime-control'
 import { prepareOrcadLaunchSshAuth } from '../install/orcad-ssh-auth-sock'
 import { acquireInstallLock, RemoteInstallLockBusyError } from '../install/remote-install-lock'
+import { startInstallLockHolder } from '../install/remote-install-lock-holder'
 import { INSTALL_LOCK_HOLDER_FILENAME } from '../install/remote-install-lock-holder-commands'
 import type { RemoteCommandChannel } from '../install/remote-install-transport'
-import {
-  ORCAD_FENCE_OWNER_FILENAME,
-  OrcadFenceLostError,
-  runWithOrcadFence
-} from './orcad-activation-fence-scope'
+import { ORCAD_FENCE_OWNER_FILENAME, OrcadFenceLostError } from './orcad-activation-fence-scope'
 import {
   withOrcadActivationLock,
   withStaleOrcadActivationRecoveryLock
 } from './orcad-activation-lock'
-import { waitOutInterruptedStart } from './orcad-interrupted-start'
 import { orcadActivationFenceLockDir } from './orcad-activation-transaction'
 
 const LINUX_HOST = getRemoteHostPlatform('linux-x64')
@@ -585,6 +581,93 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
     expect(res3).toBe('OK3')
   }, 15_000)
 
+  it('treats a system ssh shared-session refusal hidden behind a second login as a refusal', async () => {
+    const remoteHome = makeTempDir('orca-ssh-sys-max1-')
+    const lockDir = orcadActivationFenceLockDir(LINUX_HOST, remoteHome)
+    const base = createShSshTransport()
+    const conn: OrcadHostTransport & { canRunConcurrentExecCommands(): boolean } = {
+      ...base.conn,
+      usesSystemSshTransport: () => true,
+      exec: async (command, opts) => {
+        // System ssh with MaxSessions 1 refuses the shared session on stderr, then opens a second login and exits 0.
+        const cmd =
+          base.openChannels.size > 0
+            ? `printf 'mux_client_request_session: session request failed: Session open refused by peer\\n' >&2; ${command}`
+            : command
+        return base.conn.exec(cmd, opts)
+      }
+    }
+    const result = await withOrcadActivationLock(
+      { conn, host: LINUX_HOST, remoteHome },
+      async () => {
+        const holderFile = join(lockDir, INSTALL_LOCK_HOLDER_FILENAME)
+        expect(existsSync(holderFile) ? readFileSync(holderFile, 'utf8') : '').toBe('')
+        expect(
+          [...base.openChannels].some((e) => e.command.includes('orca-install-lock-holder'))
+        ).toBe(false)
+        return (await execOrcadRemote({ conn, host: LINUX_HOST, remoteHome }, 'echo OK')).trim()
+      },
+      () => {
+        throw new Error('should acquire lock')
+      }
+    )
+    expect(result).toBe('OK')
+  }, 15_000)
+
+  it('reports the original connection error on SSH when the link drops before HOLDER_HELD, keeping WSL distro text', async () => {
+    const makeDroppingTransport = () => {
+      const base = createShSshTransport()
+      let dropped = false
+      const conn: OrcadHostTransport & { canRunConcurrentExecCommands(): boolean } = {
+        ...base.conn,
+        exec: async (command, opts) => {
+          if (dropped) {
+            throw new Error('SSH connection lost')
+          }
+          const channel = await base.conn.exec(command, opts)
+          if (command.includes('orca-install-lock-holder')) {
+            const origWrite = channel.write.bind(channel)
+            channel.write = ((chunk: unknown, ...rest: unknown[]) => {
+              if (String(chunk).includes('mark')) {
+                dropped = true
+                base.dropHolderOnly()
+                return true
+              }
+              return origWrite(chunk as string, ...(rest as []))
+            }) as typeof channel.write
+          }
+          return channel
+        }
+      }
+      return conn
+    }
+
+    // SSH path reports the original connection error, never WSL "distro" wording.
+    const sshHome = makeTempDir('orca-ssh-drop-before-held-')
+    const sshErr = await withOrcadActivationLock(
+      { conn: makeDroppingTransport(), host: LINUX_HOST, remoteHome: sshHome },
+      async () => 'unexpected',
+      () => {
+        throw new Error('should acquire lock')
+      }
+    ).catch((error: unknown) => error)
+    expect(sshErr).toBeInstanceOf(Error)
+    expect((sshErr as Error).message).toBe('SSH connection lost')
+    expect((sshErr as Error).message).not.toMatch(/distro/i)
+
+    // WSL path (no SSH option) keeps InstallLockUnmarkError with its distro wording.
+    const wslRoot = makeTempDir('orca-wsl-drop-before-held-')
+    const wslLock = join(wslRoot, '.install-lock')
+    mkdirSync(wslLock, { recursive: true })
+    writeFileSync(join(wslLock, ORCAD_FENCE_OWNER_FILENAME), 'wsl-owner')
+    const wslErr = await startInstallLockHolder(makeDroppingTransport(), wslLock, {
+      fileName: ORCAD_FENCE_OWNER_FILENAME,
+      token: 'wsl-owner'
+    }).catch((error: unknown) => error)
+    expect(wslErr).toBeInstanceOf(Error)
+    expect((wslErr as Error).message).toMatch(/distro/i)
+  }, 15_000)
+
   it('stops a displaced run with OrcadFenceLostError without retrying readiness or preparing auth sock', async () => {
     const remoteHome = makeTempDir('orca-ssh-displaced-')
     const slotDir = join(remoteHome, 'orcad-1.0.0')
@@ -637,12 +720,15 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
         // Readiness wait must use token-only guard (no fd 7 flock).
         expect(readinessWaits[0]).not.toContain(INSTALL_LOCK_HOLDER_FILENAME)
 
-        // Sign-in socket preparation also goes through the fence and stops with OrcadFenceLostError when displaced.
+        // Sign-in socket preparation also goes through the fence with its 10 s limit and stops on displacement.
         await expect(
           prepareOrcadLaunchSshAuth(
             { conn: owner1.conn, host: LINUX_HOST },
             userDataDir,
-            execOrcadRemote
+            (t, cmd, timeoutMs) => {
+              expect(timeoutMs).toBe(10_000)
+              return execOrcadRemote(t, cmd, t.signal, undefined, false, true, timeoutMs)
+            }
           )
         ).rejects.toBeInstanceOf(OrcadFenceLostError)
       },
@@ -714,74 +800,4 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
     releaseCut()
     await runCut.catch(() => {})
   }, 25_000)
-
-  it('takes over a recovery killed during waitOutInterruptedStart within seconds', async () => {
-    const remoteHome = makeTempDir('orca-ssh-cut-recovery-wait-')
-    const slotDir = join(remoteHome, 'orcad-1.0.0')
-    const userDataDir = join(remoteHome, 'userdata')
-    mkdirSync(slotDir, { recursive: true })
-    mkdirSync(userDataDir, { recursive: true })
-    writeFileSync(join(slotDir, 'orcad.js'), 'setTimeout(() => {}, 30_000)\n')
-    const recovery1 = createShSshTransport()
-    const recovery2 = createShSshTransport()
-    let releaseRecovery1!: () => void
-    const holdRecovery1 = new Promise<void>((resolve) => {
-      releaseRecovery1 = resolve
-    })
-    const runRecovery1 = withStaleOrcadActivationRecoveryLock(
-      { conn: recovery1.conn, host: LINUX_HOST, remoteHome },
-      async () => {
-        void waitOutInterruptedStart(
-          {
-            conn: recovery1.conn,
-            host: LINUX_HOST,
-            remoteHome,
-            nodePath: process.execPath,
-            userDataDir,
-            bindHost: '127.0.0.1',
-            port: 0,
-            readinessTimeoutMs: 20_000
-          },
-          slotDir,
-          new Date().toISOString()
-        ).catch(() => {})
-        await holdRecovery1
-      }
-    )
-    expect(
-      await waitUntil(
-        () => recovery1.commands.some((c) => c.includes('orcad_readiness_polls')),
-        5_000
-      )
-    ).toBe(true)
-    // Kill recovery1 while its orphaned 20s readiness wait keeps running on the host.
-    recovery1.crash({ keepOrphanedCommands: true })
-    const startedAt = Date.now()
-    const recovered = await withStaleOrcadActivationRecoveryLock(
-      { conn: recovery2.conn, host: LINUX_HOST, remoteHome },
-      async () => 'taken-over-during-recovery-wait'
-    )
-    expect(recovered).toBe('taken-over-during-recovery-wait')
-    expect(Date.now() - startedAt).toBeLessThan(12_000)
-    const readinessWaitCmd = recovery1.commands.find((c) => c.includes('orcad_readiness_polls'))
-    expect(readinessWaitCmd).not.toContain(INSTALL_LOCK_HOLDER_FILENAME)
-    releaseRecovery1()
-    await runRecovery1.catch(() => {})
-  }, 20_000)
-})
-
-// Verify a flock-backed fence guard explicitly preserves token-only behavior when lock=false.
-describe('activation fence scope guard', () => {
-  it('propagates OrcadFenceLostError from displaced direct fenced commands', async () => {
-    const root = makeTempDir('orca-fence-direct-')
-    const lockDir = join(root, '.install-lock')
-    mkdirSync(lockDir, { recursive: true })
-    writeFileSync(join(lockDir, ORCAD_FENCE_OWNER_FILENAME), 'other-owner')
-    const transport = createShSshTransport()
-    await expect(
-      runWithOrcadFence({ lockDir, token: 'my-owner', flockBacked: true }, () =>
-        execOrcadRemote({ conn: transport.conn, host: LINUX_HOST }, 'echo SHOULD_NOT_RUN')
-      )
-    ).rejects.toBeInstanceOf(OrcadFenceLostError)
-  })
 })

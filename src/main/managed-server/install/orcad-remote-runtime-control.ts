@@ -67,14 +67,16 @@ export async function execOrcadRemote(
   signal = target.signal,
   beforeDispatch?: () => void,
   readOnly = false,
-  holdFenceLock = !readOnly
+  holdFenceLock = !readOnly,
+  timeoutMs?: number
 ): Promise<string> {
   const fence = currentOrcadFence()
   const run = (line: string): Promise<string> =>
     execCommand(target.conn, line, {
       wrapCommand: target.host.commandDialect !== 'powershell',
       signal,
-      ...(readOnly ? { readOnly } : {})
+      ...(readOnly ? { readOnly } : {}),
+      ...(timeoutMs !== undefined ? { timeoutMs } : {})
     })
   try {
     if (!fence) {
@@ -110,14 +112,8 @@ export function runOrcadReadinessWait(
   remoteInstallDir: string,
   waitSeconds: number
 ): Promise<string> {
-  return execOrcadRemote(
-    target,
-    orcadReadinessWaitCommand(target.host, remoteInstallDir, waitSeconds),
-    target.signal,
-    undefined,
-    false,
-    false
-  )
+  const command = orcadReadinessWaitCommand(target.host, remoteInstallDir, waitSeconds)
+  return execOrcadRemote(target, command, target.signal, undefined, false, false)
 }
 
 /** Only confirmed failures use fallback; unconfirmed failures and lost fences propagate. */
@@ -185,7 +181,9 @@ export async function launchOrcadAndAwaitReadiness(
     )
   } else {
     const launchDetach = target.conn.orcadLaunchDetach ?? 'nohup'
-    const authSock = await prepareOrcadLaunchSshAuth(target, spec.userDataDir, execOrcadRemote)
+    const authSock = await prepareOrcadLaunchSshAuth(target, spec.userDataDir, (t, cmd, ms) =>
+      execOrcadRemote(t, cmd, t.signal, undefined, false, true, ms)
+    )
     const launchCommand = orcadLaunchCommand(
       target.host,
       spec,

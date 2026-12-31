@@ -6,6 +6,7 @@ import {
   execCommand,
   isUnconfirmedSshCommandTermination
 } from '../../ssh/remote-exec/remote-exec-command'
+import { isSshSessionLimitError } from '../../ssh/connection/ssh-session-limit-error'
 import {
   INSTALL_LOCK_HOLDER_HELD,
   INSTALL_LOCK_HOLDER_MARK,
@@ -34,22 +35,15 @@ export type InstallLockHolder = { lost: Promise<void>; release(): void }
 /** `fenceable`: the holder file exists in a lock this owner holds, so commands can still be fenced. */
 type InstallLockHolderStart = { holder: InstallLockHolder } | { holder: null; fenceable: boolean }
 
-type InstallLockHolderTransport = RemoteInstallTransport & {
-  readonly canRunConcurrentExecCommands?: () => boolean
-}
-
 /** Without a confirmed holder the lock is left unmarked, so contenders keep the age rules. */
 export async function startInstallLockHolder(
-  conn: InstallLockHolderTransport,
+  conn: RemoteInstallTransport,
   lockDir: string,
   owner: InstallLockOwnerFile,
   signal?: AbortSignal,
-  options?: { probeConcurrentChannel?: boolean }
+  ssh = false
 ): Promise<InstallLockHolderStart> {
   signal?.throwIfAborted()
-  if (conn.canRunConcurrentExecCommands?.() === false) {
-    return { holder: null, fenceable: false }
-  }
   let channel: Awaited<ReturnType<RemoteInstallTransport['exec']>>
   try {
     channel = await conn.exec(installLockHolderCommand(lockDir, owner), { signal })
@@ -107,18 +101,30 @@ export async function startInstallLockHolder(
     signal?.throwIfAborted()
     return { holder: null, fenceable: false }
   }
-  if (options?.probeConcurrentChannel) {
-    const ok = await execCommand(conn, ':', { wrapCommand: true, signal }).then(
-      () => !closed,
+  if (ssh) {
+    let refused: unknown
+    const ok = await execCommand(conn, ':', {
+      wrapCommand: true,
+      signal,
+      onStderr: (stderr) => {
+        if (isSshSessionLimitError(new Error(stderr))) {
+          refused = stderr.trim()
+        }
+      }
+    }).then(
+      () => !closed && !refused,
       (error) => {
-        console.warn(
-          '[ssh] Second channel refused beside lock holder; keeping an unbacked lock',
-          error
-        )
+        refused = error
         return false
       }
     )
     if (!ok) {
+      if (refused) {
+        console.warn(
+          '[ssh] Second channel refused beside lock holder; keeping an unbacked lock',
+          refused
+        )
+      }
       close()
       if (!closed) {
         await new Promise<void>((resolve) => {
@@ -156,7 +162,7 @@ export async function startInstallLockHolder(
       }
     }
     // A mark may outlive its holder and invite a takeover mid-install: stop, and let cleanup remove the lock.
-    throw new InstallLockUnmarkError(unmarkError)
+    throw ssh ? unmarkError : new InstallLockUnmarkError(unmarkError)
   }
   channel.off('data', onData)
   channel.resume()
@@ -200,12 +206,13 @@ export async function startSshInstallLockHolder(
   lockDir: string,
   owner: InstallLockOwnerFile
 ): Promise<InstallLockHolder | null> {
-  if (!isLinuxSshLockHost(target.conn, target.host)) {
+  if (
+    !isLinuxSshLockHost(target.conn, target.host) ||
+    target.conn.canRunConcurrentExecCommands?.() === false
+  ) {
     return null
   }
-  const { holder } = await startInstallLockHolder(target.conn, lockDir, owner, target.signal, {
-    probeConcurrentChannel: true
-  })
+  const { holder } = await startInstallLockHolder(target.conn, lockDir, owner, target.signal, true)
   if (!holder) {
     return null
   }

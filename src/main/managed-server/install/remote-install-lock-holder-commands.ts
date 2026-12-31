@@ -33,12 +33,12 @@ function ownerPath(lockDir: string, ownerFileName: string): string {
 }
 
 function lockLoop(fd: number, mode: '-s' | '-x', giveUp: string): string {
-  // Retry only silent "busy" (exit 1, no stderr); real flock errors stop at once.
+  // Retry "busy" (exit 1 without a flock: error); real flock errors stop at once.
   return (
     `held_tries=0; while :; do ` +
     `held_err=$(LC_ALL=C flock ${mode} -n ${fd} 2>&1); held_rc=$?; ` +
     `[ "$held_rc" -eq 0 ] && break; ` +
-    `if [ "$held_rc" -ne 1 ] || [ -n "$held_err" ]; then ${giveUp}; fi; ` +
+    `case "$held_rc:$held_err" in 1:*flock:*) false;; 1:*) true;; *) false;; esac || ${giveUp}; ` +
     `held_tries=$((held_tries + 1)); ` +
     `[ "$held_tries" -ge ${SHARED_LOCK_ATTEMPTS} ] && ${giveUp}; sleep 1; done;`
   )
