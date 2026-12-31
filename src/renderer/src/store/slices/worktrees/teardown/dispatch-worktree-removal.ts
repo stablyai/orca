@@ -85,7 +85,7 @@ export async function dispatchWorktreeRemoval(args: {
       })
     if (!args.proof || !receiptId) {
       await settle()
-      return {}
+      return { commitRecoveryUnknown: true }
     }
     const read = () => readConfirmedHostRow(args, receiptId, error)
     let confirmed = await read()

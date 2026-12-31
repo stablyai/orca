@@ -174,12 +174,12 @@ export async function removeRecipeWorkspace(
       hostId: 'local',
       waitForBackgroundRemoval: true
     })
-    // The environment positively reporting no such workspace (an earlier removal whose destroy
-    // failed or whose reply was lost) proves the checkout is gone; anything else blocks the destroy.
+    // A missing checkout confirms removal but cannot tell us about an unreferenced commit.
     const alreadyGone = !response.ok && response.error.code === 'selector_not_found'
     if (!response.ok && !alreadyGone) {
       throw rpcFailure(response)
     }
+    let hasFinalReply = false
     if (response.ok) {
       // The qualifier travels only as a literal alongside the kept gate, never through a spread.
       const { replacementCheckoutUnconfirmed, ...removed } = Removed.parse(response.result)
@@ -196,8 +196,9 @@ export async function removeRecipeWorkspace(
       }
       // An older environment Orca answers on acceptance; wait for the checkout to disappear, since
       // afterwards the phone can no longer find the row to ask again.
+      hasFinalReply = removed.removed === true && removed.removing !== true
       if (
-        (removed.removing === true || removed.removed !== true) &&
+        !hasFinalReply &&
         !(await waitForCheckoutGone(ports, environmentId, params.worktree, waitForRemoval))
       ) {
         throw new Error(
@@ -211,7 +212,7 @@ export async function removeRecipeWorkspace(
       runtime,
       {
         workspaceId: params.worktree.slice(3),
-        keepForCommitRecovery: needsVmForCommitRecovery(checkoutResult)
+        keepForCommitRecovery: !hasFinalReply || needsVmForCommitRecovery(checkoutResult)
       },
       undefined,
       ports.call

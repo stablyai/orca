@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { removeTempDirs } from '../../shared/testing/remove-temp-dirs.test-support'
-import { upsertEphemeralVmRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import {
+  listEphemeralVmRuntimes,
+  upsertEphemeralVmRuntime
+} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
 import { removeRecipeWorkspace } from './workspace-removal'
 
@@ -40,6 +43,35 @@ function seedRecipeRuntime(): string {
   })
   return userDataPath
 }
+
+it('keeps the VM on a retry without the removal result even when every ref was pushed', async () => {
+  const userDataPath = seedRecipeRuntime()
+  const result = await removeRecipeWorkspace(
+    userDataPath,
+    {
+      worktree: `id:${worktreeId}`,
+      hostId: toRuntimeExecutionHostId(environmentId),
+      destroyHost: true
+    },
+    {
+      call: async (_, method) =>
+        method === 'worktree.rm'
+          ? { id: '1', ok: false, error: { code: 'selector_not_found', message: 'Gone' } }
+          : {
+              id: '2',
+              ok: true,
+              result: { worktrees: [], vmCommitsOnRemotes: true },
+              _meta: { runtimeId: environmentId }
+            },
+      cleanup: async () => {
+        throw new Error('destroy would lose a commit with no ref')
+      }
+    }
+  )
+
+  expect(result.host.state).toBe('kept')
+  expect(listEphemeralVmRuntimes(userDataPath)[0]?.keepForCommitRecovery).toBe(true)
+})
 
 it('treats replacementCheckoutAtPath as settled without polling worktree.show or destroying the VM', async () => {
   const userDataPath = seedRecipeRuntime()

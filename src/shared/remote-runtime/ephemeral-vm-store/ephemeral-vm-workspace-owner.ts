@@ -46,10 +46,12 @@ function runtimeOwnsWorkspace(runtime: EphemeralVmRuntimeRecord, workspaceId: st
   )
 }
 
-/** A recovery command may name a commit that no longer has a ref for the VM to check. */
+/** Only the final reply can report a commit that no longer has a ref for the VM to check. */
 export function needsVmForCommitRecovery(result: RemoveWorktreeResult | undefined): boolean {
   const nested = result?.nestedBranchRecoveries
   return Boolean(
+    result?.commitRecoveryUnknown ||
+    result?.removing ||
     result?.unsavedDetachedHead ||
     (result?.branchRecovery && result.branchRecovery.status !== 'restored') ||
     (nested !== undefined &&
