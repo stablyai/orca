@@ -410,7 +410,7 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
   })
 
   it.skipIf(process.getuid?.() === 0).each(['meta.json', 'checkpoint.json', 'output.log'])(
-    'restores every row after a restart that finds %s locked for a moment',
+    'restores and keeps saving every row after a restart that finds %s locked for a moment',
     async (name) => {
       const { restart, print, printAndSleep, historyPath } = restartableHost()
       const pane = { sessionId: 'pane', cols: 80, rows: 24 }
@@ -434,6 +434,12 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
       releaseLock.run = () => chmodSync(file, 0o600)
       expect((await second.spawn(pane)).coldRestore?.scrollback ?? '').toMatch(
         /FIRST-OUTPUT[^]*LAST-CHECKPOINTED[^]*ONLY-IN-LOG/
+      )
+
+      await printAndSleep('AFTER-THE-LOCK')
+      const third = await restart()
+      expect((await third.spawn(pane)).coldRestore?.scrollback ?? '').toMatch(
+        /FIRST-OUTPUT[^]*LAST-CHECKPOINTED[^]*ONLY-IN-LOG[^]*AFTER-THE-LOCK/
       )
     }
   )
