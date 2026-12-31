@@ -1,9 +1,14 @@
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '#shared/concurrency/abort-signal-reason'
 import type { GitRuntimeOptions } from '../../git/command-runner/git-runtime-options'
 import { checkIgnoredPaths } from '../../git/source-control/ignores/check-ignored-paths'
 import { checkoutBranch, listLocalBranches } from '../../git/worktrees/checkout/checkout'
 import { getHistory, getHistoryRefs } from '../../git/source-control/history'
 import { gitFastForward, gitFetch, gitPull, gitPush } from '../../git/remotes/remote'
 import { getRemoteCommitUrl, getRemoteFileUrl } from '../../git/remotes/repo-remote-queries'
+import type { ForgeRemoteResolvers } from '../../git/remotes/self-hosted-remote'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {
@@ -42,8 +47,9 @@ import type { GitDiffContentOptions } from '../../git/source-control/diffs/git-b
 /** Per-worktree execution options; build one provider per call and never cache it (WSL routing). */
 export type LocalGitProviderOptions = GitRuntimeOptions & {
   diffContent?: GitDiffContentOptions
+  forgeRemotes?: ForgeRemoteResolvers
   /** Shared symlinks Git cannot ignore. Lazy: only status and stage-all read the repo config. */
-  getSharedLinkPaths?: () => readonly string[]
+  getSharedLinkPaths?: (purpose: 'read' | 'stage') => readonly string[] | Promise<readonly string[]>
 }
 
 /** Methods needing extra local inputs, such as repo paths or pinned diffs, retain their existing call sites. */
@@ -66,12 +72,17 @@ const remoteRebaseModule = () => import('../../git/remotes/remote-rebase')
 const rebaseContinueModule = () => import('../../git/source-control/mutations/rebase-continue')
 
 export function createLocalGitProvider(options: LocalGitProviderOptions = {}): LocalGitProvider {
-  const { getSharedLinkPaths = () => [], diffContent, ...base } = options
+  const { getSharedLinkPaths = () => [], diffContent, forgeRemotes, ...base } = options
   const interactive = { ...base, admissionTier: 'interactive' as const }
   return {
-    getStatus: (worktreePath, statusOptions) => {
+    getStatus: async (worktreePath, statusOptions) => {
       // Shared directory symlinks do not match Git directory-only ignore rules.
-      const sharedLinkPaths = getSharedLinkPaths()
+      const signal = base.signal ?? statusOptions?.signal
+      throwIfSignalAborted(signal)
+      const sharedLinkPaths = await waitForPromiseWithSignal(
+        Promise.resolve(getSharedLinkPaths('read')),
+        signal
+      )
       return getStatus(worktreePath, {
         ...statusOptions,
         ...base,
@@ -120,7 +131,7 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       if (scope) {
         await stageWorktreeChanges(worktreePath, scope, {
           ...interactive,
-          sharedLinkPaths: getSharedLinkPaths()
+          sharedLinkPaths: scope === 'all' ? await getSharedLinkPaths('stage') : []
         })
         return
       }
@@ -142,13 +153,8 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
         ...request
       }),
     readRebaseAutoStash: (worktreePath) => readRebaseAutoStash(worktreePath, base),
-    checkoutBranch: (worktreePath, branch, creation, detached) =>
-      checkoutBranch(
-        worktreePath,
-        branch,
-        { ...interactive, ...(detached ? { detached } : {}) },
-        creation
-      ),
+    checkoutBranch: (worktreePath, branch, creation, detached, leaveSubmodules) =>
+      checkoutBranch(worktreePath, branch, { ...interactive, detached, leaveSubmodules }, creation),
     listLocalBranches: (worktreePath) => listLocalBranches(worktreePath, base),
     getBranchCompare: (worktreePath, baseRef, compareOptions) =>
       getBranchCompare(worktreePath, baseRef, {
@@ -195,11 +201,14 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       }),
     getRemoteFileUrl: async (worktreePath, relativePath, line, endLine) => {
       await awaitWindowsHostGitEnvironmentReady({ ...base, cwd: worktreePath })
-      return getRemoteFileUrl(worktreePath, relativePath, line, endLine, base)
+      return getRemoteFileUrl(worktreePath, relativePath, line, endLine, {
+        ...base,
+        forgeRemotes
+      })
     },
     getRemoteCommitUrl: async (worktreePath, sha) => {
       await awaitWindowsHostGitEnvironmentReady({ cwd: worktreePath })
-      return getRemoteCommitUrl(worktreePath, sha)
+      return getRemoteCommitUrl(worktreePath, sha, { forgeRemotes })
     }
   }
 }

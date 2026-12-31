@@ -1,16 +1,15 @@
 import type {
   GitHubPRRefreshCandidate,
   PRRefreshOutcome
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { PRInfo } from '../../../../shared/github/pull-requests/pull-request-types'
-import { prChecksDone } from '../../../../shared/github/pull-requests/refresh/pr-quiet-refresh'
-export { prChecksDone } from '../../../../shared/github/pull-requests/refresh/pr-quiet-refresh'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { prChecksDone } from '#shared/github/pull-requests/refresh/pr-quiet-refresh'
 import {
   getPRAutoRefreshCadence,
   reviewRefreshIntervalMs,
   scaleReviewRefreshInterval,
   type PRAutoRefreshCadence
-} from '../../../../shared/source-control/hosted-review/review-refresh-policy'
+} from '#shared/source-control/hosted-review/review-refresh-policy'
 import type { PRRefreshQueue, PRRefreshQueueEntry } from './pr-refresh-queue'
 import type { PRRefreshRetryState } from './pr-refresh-retry-state'
 
@@ -27,7 +26,7 @@ export type PRWatchJobHooks = {
 }
 
 /** A watch overdue by one background interval outranks visible reads, so none starves. */
-export const PR_WATCH_AGING_MS = 120_000
+const PR_WATCH_AGING_MS = 120_000
 const PR_WATCH_PRIORITY = 20
 // An aged watch takes the next budgeted start above visible reads (40), then yields one back
 // (30), so under saturation watches and visible rows alternate and neither starves.
@@ -36,6 +35,7 @@ const YIELDING_PR_WATCH_PRIORITY = 30
 // A watch skipped while its repo's WSL distro is stopped looks again later, without starting it.
 const PR_WATCH_SKIPPED_RETRY_MS = 15 * 60_000
 const HEAD_CHECKS_INTERVAL_MS = 120_000
+const MERGED_LONG_AGO_MS = 60 * 60_000
 
 /** What a watch's next read is planned from, so a cadence change derives it again from the same
  *  anchor: a read of the PR (when, and the state it showed), an earlier head's read, or the
@@ -56,7 +56,7 @@ export function prWatchSettled(pr: PRInfo): boolean {
 
 /** The cadence every CI-line watch read follows, current head and earlier heads alike: a chat asked
  *  for this PR's CI result, so "off" slows the watch to Minimal rather than ending it unanswered. */
-export function prWatchCadence(
+function prWatchCadence(
   cadence: PRAutoRefreshCadence = getPRAutoRefreshCadence()
 ): Exclude<PRAutoRefreshCadence, 'off'> {
   return cadence === 'off' ? 'minimal' : cadence
@@ -77,7 +77,10 @@ export function prWatchReadPlan(
       state: pr?.state ?? null,
       checksStatus: pr && !prChecksDone(pr) ? 'pending' : (pr?.checksStatus ?? null),
       hasReview: pr !== null,
-      selected: false
+      selected: false,
+      // updatedAt is never before the merge, so this can only underestimate its age.
+      mergedLongAgo:
+        pr?.state === 'merged' && outcome.fetchedAt - Date.parse(pr.updatedAt) > MERGED_LONG_AGO_MS
     }
   }
 }
@@ -94,12 +97,6 @@ export function prWatchPlanDueAt(plan: Exclude<PRWatchPlan, { kind: 'failure' }>
   }
   const interval = reviewRefreshIntervalMs(plan.pr, prWatchCadence())
   return interval === null ? null : plan.at + interval
-}
-
-/** A watch's next read: the background cadence, or none once the PR has settled. */
-export function prWatchNextDueAt(outcome: PRRefreshOutcome): number | null {
-  const plan = prWatchReadPlan(outcome)
-  return plan && prWatchPlanDueAt(plan)
 }
 
 /** A new watch keeps the earliest due time; a read from elsewhere only defers a queued one. The

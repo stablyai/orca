@@ -6,9 +6,11 @@ import {
   type QueryState
 } from '@tanstack/react-query'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'
+import { useSignInKey } from '../../account/computers/use-account-computers'
 import { useDirectPairingInstallations } from '../../host-descriptors/direct-pairing-installations'
 import { useKeptByKey } from '../../hooks/use-kept-by-key'
 import { hostObserverOptions } from '../../query/host-query'
+import { isHostNotConnectedError } from '../../query/host-query-errors'
 import { hostConnectionEpoch } from '../../query/host-status-query'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -21,7 +23,9 @@ import {
   type HomeBotRowsInput
 } from './home-bot-rows'
 import { useHomeSharedAgentRows } from './use-home-shared-agent-rows'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { botsListScope } from './use-settled-bots-list'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import {
   homeBotsQuery,
   homeRelayedBotGroupsQuery,
@@ -30,7 +34,7 @@ import {
 } from './home-bots-query'
 import { homeBotOwnWorkQuery, type HomeBotOwnWork } from './home-bot-own-work-query'
 import { mergeHomeRelayedBotGroups, selectHomeRelayedGroupTargets } from './home-relayed-bot-groups'
-import type { KeptComputerBots } from '../../bots/kept-computer-bots'
+import type { KeptComputerBots } from '../../bots/hosts/kept-computer-bots'
 import {
   foldKeptHomeComputer,
   hydrateKeptHomeComputers,
@@ -41,7 +45,10 @@ import {
 // A read that failed and isn't retrying ends that computer's first listing.
 const combine = (results: QueryObserverResult<HomeComputerBots>[]) => ({
   data: results.map((result) => result.data),
-  failed: results.map((result) => result.isError && result.fetchStatus === 'idle')
+  failed: results.map(
+    (result) =>
+      result.isError && result.fetchStatus === 'idle' && !isHostNotConnectedError(result.error)
+  )
 })
 const combineOwnWork = (results: QueryObserverResult<HomeBotOwnWork | null>[]) =>
   results.map((result) => result.data ?? null)
@@ -62,6 +69,7 @@ export function useHomeBots(args: {
 }) {
   const { homeHosts, hosts, hostStates, unreachableHosts, worktreeInfo, now, subscribed } = args
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const queries = useMemo(
     () =>
       homeHosts.map((host) => ({
@@ -165,6 +173,16 @@ export function useHomeBots(args: {
         unreachableHosts.has(hostId) ||
         failed[at] === true)
   )
+  // Every computer has said all it will for now: its bots with their agents, a failure, or out of reach.
+  const settled = homeHosts.every(
+    ({ hostId }, at) =>
+      unreachableHosts.has(hostId) ||
+      failed[at] === true ||
+      (fresh.has(hostId) &&
+        hydrated.has(hostId) &&
+        (worktreeInfo[hostId]?.agents !== undefined ||
+          worktreeInfo[hostId]?.catalogUnavailable === true))
+  )
   const computedRelayedTargets = useMemo(
     () =>
       selectHomeRelayedGroupTargets({
@@ -212,7 +230,7 @@ export function useHomeBots(args: {
     const runtimesByInstall = new Map<string, Set<string>>()
     for (const host of hosts) {
       const pairing = pairings.get(host.id)
-      if (pairing?.runtimeId) {
+      if (pairing?.runtimeId && pairing.installationId) {
         const set = runtimesByInstall.get(pairing.installationId) ?? new Set<string>()
         set.add(pairing.runtimeId)
         runtimesByInstall.set(pairing.installationId, set)
@@ -242,7 +260,8 @@ export function useHomeBots(args: {
       kept,
       hydrated,
       worktreeInfo,
-      t
+      t,
+      intlLocale
     }),
     [
       hostsWithInstallations,
@@ -254,7 +273,8 @@ export function useHomeBots(args: {
       kept,
       hydrated,
       worktreeInfo,
-      t
+      t,
+      intlLocale
     ]
   )
   const botsEntry = useMemo((): BotsCache => {
@@ -296,13 +316,25 @@ export function useHomeBots(args: {
     [reads]
   )
   const shared = useHomeSharedAgentRows(homeHosts, hostStates, botsReadAt)
+  const signInKey = useSignInKey()
+  const scope = useMemo(
+    () =>
+      botsListScope(
+        signInKey,
+        hostIds.map((id) => ({ id, generation: records.get(id)?.generation })),
+        shared.map((row) => row.key)
+      ),
+    [signInKey, hostIds, records, shared]
+  )
   const listed = useMemo(
     () => ({
       ...bots,
       rows: shared.length === 0 ? bots.rows : [...bots.rows, ...shared].sort(compareHomeBotRows),
-      firstListed
+      firstListed,
+      settled,
+      scope
     }),
-    [bots, shared, firstListed]
+    [bots, shared, firstListed, settled, scope]
   )
   return listed
 }

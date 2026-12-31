@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AgentSessionAccountUsage } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentSessionAccountUsage } from '#shared/agent-session/lifecycle/accounts/agent-session-account-usage'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import {
   CODEX_RESET_AUTHORITY_READING,
@@ -30,7 +30,7 @@ export function useNativeChatAccountUsage(
   }, [])
   const read = useCallback(
     () =>
-      callStructuredAgentSession<AgentSessionAccountUsage>(target, 'agentSession.accountUsage', {
+      callStructuredAgentSession(target, 'agentSession.accountUsage', {
         sessionId
       }),
     [sessionId, target]

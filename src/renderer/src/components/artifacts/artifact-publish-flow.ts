@@ -1,16 +1,12 @@
 import { toast } from 'sonner'
-import type {
-  ArtifactCloudOperation,
-  ArtifactPublishResult,
-  ArtifactWriteRequest
-} from '../../../../shared/artifacts/artifacts'
+import type { ArtifactPublishResult, ArtifactWriteRequest } from '#shared/artifacts/artifacts'
 import {
   ARTIFACT_MAX_CONTENT_BYTES,
   ARTIFACT_MAX_REQUEST_BYTES,
   ARTIFACT_RATE_LIMITED_CODE,
   artifactContentByteLength,
   artifactWriteRequestByteLength
-} from '../../../../shared/artifacts/artifacts'
+} from '#shared/artifacts/artifacts'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -18,7 +14,7 @@ import { useAppStore } from '@/store'
 
 const LOCAL_RUNTIME = { kind: 'local' } as const
 
-export type ArtifactPublishPreparationErrorCode =
+type ArtifactPublishPreparationErrorCode =
   | 'empty'
   | 'too-large'
   | 'unreadable'
@@ -52,9 +48,7 @@ function describeErrorCause(cause: unknown): { name?: string; code?: string } | 
   return { name: typeof cause }
 }
 
-export function validateArtifactPublishRequest(
-  request: ArtifactWriteRequest
-): ArtifactWriteRequest {
+function validateArtifactPublishRequest(request: ArtifactWriteRequest): ArtifactWriteRequest {
   if (!request.content) {
     throw new ArtifactPublishPreparationError('empty')
   }
@@ -89,11 +83,7 @@ export async function publishArtifactFromSurface(
       return null
     }
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const result = await callRuntimeRpc<ArtifactCloudOperation<ArtifactPublishResult>>(
-        LOCAL_RUNTIME,
-        'artifacts.publish',
-        request
-      )
+      const result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.publish', request)
       if (result.status === 'ok') {
         showArtifactPublishedToast(result.value)
         return result.value

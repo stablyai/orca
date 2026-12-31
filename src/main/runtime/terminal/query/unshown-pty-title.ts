@@ -1,5 +1,5 @@
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { resolveTerminalTabTitle } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { resolveTerminalTabTitle } from '#shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
   readGeneratedTitlesEnabled,

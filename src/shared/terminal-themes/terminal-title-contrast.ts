@@ -1,4 +1,6 @@
 import type { Rgba } from '../color/rgba-contrast'
+import { isWhitespaceCode } from '../text/whitespace-code'
+import { clamp } from '../numbers/clamp'
 
 type RgbaColor = { r: number; g: number; b: number; a: number }
 
@@ -49,7 +51,7 @@ function compositeTerminalBackground(
   }
 
   // Composite transparent terminal backgrounds with the app surface before choosing title contrast.
-  const alpha = clampNumber(color.a * (options.backgroundOpacity ?? 1), 0, 1)
+  const alpha = clamp(color.a * (options.backgroundOpacity ?? 1), 0, 1)
   const appSurface = APP_SURFACE_COLORS[options.appSurface ?? 'dark']
   return alpha < 1 ? compositeRgb(color, appSurface, alpha) : { ...color, a: 1 }
 }
@@ -139,20 +141,7 @@ function getCssRgbFunctionWhitespaceParts(body: string, maxParts: number): strin
 }
 
 function isCssRgbFunctionWhitespaceSeparator(code: number): boolean {
-  return (
-    code === 47 ||
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
+  return code === 47 || isWhitespaceCode(code)
 }
 
 function parseCssRgbChannel(channel: string): number | null {
@@ -174,7 +163,7 @@ function parseCssAlpha(alpha: string): number | null {
   if (!Number.isFinite(value)) {
     return null
   }
-  return clampNumber(value, 0, 1)
+  return clamp(value, 0, 1)
 }
 
 function compositeRgb(foreground: RgbaColor, background: RgbaColor, alpha: number): RgbaColor {
@@ -203,8 +192,4 @@ function contrastRatio(
   const lighter = Math.max(foregroundLuminance, backgroundLuminance)
   const darker = Math.min(foregroundLuminance, backgroundLuminance)
   return (lighter + 0.05) / (darker + 0.05)
-}
-
-function clampNumber(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value))
 }

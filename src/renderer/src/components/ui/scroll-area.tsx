@@ -5,6 +5,7 @@ import { cn } from '@/lib/class-names'
 
 function ScrollArea({
   className,
+  scrollbarClassName,
   viewportClassName,
   viewportRef,
   viewportTabIndex,
@@ -12,6 +13,7 @@ function ScrollArea({
   children,
   ...props
 }: React.ComponentProps<typeof ScrollAreaPrimitive.Root> & {
+  scrollbarClassName?: string
   viewportClassName?: string
   viewportRef?: React.Ref<HTMLDivElement>
   /** Set e.g. -1 so the viewport can receive programmatic focus (explorer keyboard shortcuts after inline rename). */
@@ -36,7 +38,7 @@ function ScrollArea({
       >
         {children}
       </ScrollAreaPrimitive.Viewport>
-      <ScrollBar />
+      <ScrollBar className={scrollbarClassName} />
       <ScrollAreaPrimitive.Corner />
     </ScrollAreaPrimitive.Root>
   )

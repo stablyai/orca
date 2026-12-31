@@ -1,6 +1,6 @@
 import type { ManagedPaneInternal } from '../pane-manager-types'
 import type { ForegroundTerminalOutputTarget } from '../terminal-output/pane-terminal-foreground-render-settle'
-import { recordTerminalWebglDiagnostic } from '../../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
+import { recordTerminalWebglDiagnostic } from '#shared/terminal/diagnostics/terminal-webgl-diagnostics'
 import { isElementInVisiblePaneManager } from '../pane-manager-registry'
 import { getWindowParkVisible } from '../../window-activity/window-park-visibility'
 import {
@@ -9,7 +9,7 @@ import {
   terminalWebglAtlasInteractionEndsAt,
   whenTerminalWebglAtlasRebuildUnparked
 } from './terminal-webgl-atlas-rebuild-interaction'
-import { paneIsCoveredByNativeChat } from '@/components/terminal-pane/chat/native-chat-covered-pane'
+import { paneIsCoveredByNativeChat } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
 
 // A 4096² merged page means the shared atlas reached ~64 MiB; on Apple GPUs each context keeps its upload memory until the context is destroyed (GiBs across panes).
 const ATLAS_REBUILD_PAGE_SIZE = 4096

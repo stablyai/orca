@@ -1,4 +1,4 @@
-import { PLUGIN_HOOKS_SINCE } from '../../../shared/plugins/manifest/plugin-schema-field-docs'
+import { PLUGIN_HOOKS_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
 import {
   COMMON_FILES,
   json,

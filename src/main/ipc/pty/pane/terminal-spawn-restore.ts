@@ -1,13 +1,13 @@
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { HeadlessScreensPart } from '../../../runtime/terminal/output/headless-screens-part'
 import { rendererSerializerReadiness } from './serializer-state'
-import { buildFreshShellViewportSequence } from '../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
+import { buildFreshShellViewportSequence } from '#shared/terminal/viewport/terminal-fresh-shell-viewport'
 
 export function seedHeadlessTerminalFromSpawnResult(
-  runtime: OrcaRuntimeService | undefined,
+  screens: Pick<HeadlessScreensPart, 'seedHeadlessTerminal'> | undefined,
   result: PtySpawnResult
 ): void {
-  if (!runtime || (result.isReattach === true && rendererSerializerReadiness.has(result.id))) {
+  if (!screens || (result.isReattach === true && rendererSerializerReadiness.has(result.id))) {
     return
   }
   if (typeof result.snapshot === 'string' && result.snapshot.length > 0) {
@@ -15,7 +15,7 @@ export function seedHeadlessTerminalFromSpawnResult(
       typeof result.snapshotCols === 'number' && typeof result.snapshotRows === 'number'
         ? { cols: result.snapshotCols, rows: result.snapshotRows }
         : undefined
-    runtime.seedHeadlessTerminal(result.id, result.snapshot, size, {
+    screens.seedHeadlessTerminal(result.id, result.snapshot, size, {
       ...(typeof result.snapshotKittyKeyboardFlags === 'number'
         ? { kittyKeyboardFlags: result.snapshotKittyKeyboardFlags }
         : {}),
@@ -39,12 +39,12 @@ export function seedHeadlessTerminalFromSpawnResult(
       result.coldRestore.shellPositionAnsi ??
       buildFreshShellViewportSequence(size?.rows ?? 24, process.platform === 'win32')
     const seed = result.coldRestore.scrollback + position
-    runtime.seedHeadlessTerminal(result.id, seed, size, {
+    screens.seedHeadlessTerminal(result.id, seed, size, {
       cwd: result.coldRestore.cwd,
       oscLinks: result.coldRestore.oscLinks,
       preferProviderIfExisting: true
     })
   } else if (typeof result.replay === 'string' && result.replay.length > 0) {
-    runtime.seedHeadlessTerminal(result.id, result.replay)
+    screens.seedHeadlessTerminal(result.id, result.replay)
   }
 }

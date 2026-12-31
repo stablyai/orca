@@ -3,10 +3,10 @@
 import {
   agentSessionReadHistoryRefusalParts,
   agentSessionWriteNotDoneParts
-} from '../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
-import type { AgentSessionRefusalReference } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { isFinalAgentSessionReadRefusal } from '../../../../../../shared/agent-session/failures/structured-agent-session-read-refusal'
-import { agentSessionWriteNoticeText } from './agent-session-write-notice-text'
+} from '#shared/agent-session/failures/agent-session-refusal-notice'
+import type { AgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { isFinalAgentSessionReadRefusal } from '#shared/agent-session/failures/structured-agent-session-read-refusal'
+import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 
 export type StructuredAgentSessionReadFailureNotice = {
   text: string

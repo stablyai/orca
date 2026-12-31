@@ -16,7 +16,10 @@ import { applyClaudeEnvPatch } from '../../../claude-accounts/runtime-auth/envir
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { withoutInheritedClaudeConfigDir } from './claude-config-dir-pin'
 import { stripInheritedAgentSessionEnv } from '../../../../shared/agent-launch/startup/parent-agent-session-env'
-import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
+import {
+  overlayEnvironmentVariables,
+  readEnvironmentVariable
+} from '../../../../shared/shell/launch/environment-overlay'
 import {
   inheritWindowsDiscoveryPath,
   readWindowsDiscoveryPath
@@ -55,6 +58,15 @@ export type ClaudeEnvDeps = {
 export type ClaudeChildEnvSources = StructuredAgentCommand & {
   overlay: Record<string, string> | undefined
   inheritedEnv: Record<string, string>
+}
+
+/** The home Claude itself resolves `~/` from, for the Arguments setting. */
+export function claudeChildHomePath({
+  inheritedEnv,
+  overlay
+}: Pick<ClaudeChildEnvSources, 'inheritedEnv' | 'overlay'>): string | undefined {
+  const env = overlayEnvironmentVariables(inheritedEnv, overlay, process.platform)
+  return readEnvironmentVariable(env, process.platform === 'win32' ? 'USERPROFILE' : 'HOME')
 }
 
 export function resolveClaudeChildEnvSources(deps: ClaudeEnvDeps): Promise<ClaudeChildEnvSources> {
@@ -133,19 +145,7 @@ export async function claudeChildEnvAsync(
     : env
 }
 
-// Version probes need the launch runtime and PATH, without auth credentials.
-export function claudeProbeEnv(sources: ClaudeChildEnvSources): Record<string, string> {
-  return withOrcaClaudeChatEntrypoint(
-    applyClaudeEnvPatch(
-      claudeChildEnv(sources),
-      {},
-      { stripAuthEnv: true, platform: process.platform }
-    ),
-    process.platform
-  )
-}
-
-/** Async counterpart to claudeProbeEnv, keeping runtime PATH pairing off the main thread. */
+/** Keeps runtime PATH pairing off the main thread. */
 export async function claudeProbeEnvAsync(
   sources: ClaudeChildEnvSources
 ): Promise<Record<string, string>> {

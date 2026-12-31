@@ -1,8 +1,9 @@
-import { botTidyUp, patchTidyUp } from '../bots/bot-tidy-up'
+import { botTidyUp, patchTidyUp } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
-  BOT_AGENTS,
+  BotAgentSchema,
+  botLinearWorkspaces,
   botMemberSource,
   botSlackApps,
   withoutBotMember,
@@ -10,13 +11,17 @@ import {
   type Bot,
   type BotMember
 } from '../bot-types'
-import { botMembersFullError, planBotMemberAdds } from '../bots/bot-member-capacity'
-import { BotTakeOverSchema } from '../bots/bot-take-over'
-import { botLookAround, patchLookAround } from '../bots/bot-look-around'
-import { withBotOfferAnswer } from '../bots/bot-offer-answers'
-import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
-import { withUnrecordedBotHomeAgents } from '../bots/bot-home-of'
+import { botMembersFullError, planBotMemberAdds } from '../bots/access/bot-member-capacity'
+import { BotTakeOverSchema } from '../bots/work/bot-take-over'
+import { botLookAround, patchLookAround } from '../bots/look-around/bot-look-around'
+import { withBotOfferAnswer } from '../bots/requests/bot-offer-answers'
+import {
+  type BotCancelledWait,
+  withBotCancelledWait
+} from '../bots/automations/bot-cancelled-waits'
+import { withUnrecordedBotHomeAgents } from '../bots/chats/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
+import { Identifier } from './structured-agent-session/structured-agent-session-identifiers'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
 export * from './bots-lifecycle-params'
@@ -132,6 +137,16 @@ export const BotChatOpen = lazyZodSchema(() =>
   })
 )
 
+/** Some of a bot's chats, by the ids `orca bot chats` prints, closed with their history kept. */
+export const BotChatsClose = lazyZodSchema(() =>
+  z.object({
+    /** The bot by id or name, resolved by the host from its roster alone. */
+    bot: OptionalString,
+    callerSessionId: OptionalString,
+    chatIds: z.array(z.string().min(1)).min(1).max(100)
+  })
+)
+
 /** Every bot with what it is for; run from a bot's chat, that bot is marked as itself. */
 /** `allComputers`: the paired servers' bots too, after this host's own; `withoutChats`: no Chats
  *  line, so no bot's chats are read. */
@@ -145,11 +160,11 @@ export const BotRoster = lazyZodSchema(() =>
 )
 
 /** A new conversation with the bot; `agent` runs it on another of the agents a bot can be.
- *  `newChatId`: a shared teammate's id for this new chat, so their start and their message held while
- *  the host was away open the same one; the owner's starts ignore it. */
+ *  `newChatId` keeps starts with a first message separate until delivery and identifies retries. */
 export const BotSessionStart = lazyZodSchema(() =>
   BotChat.extend({
-    agent: z.enum(BOT_AGENTS).optional(),
+    agent: BotAgentSchema.optional(),
+    tabGroupId: Identifier('Invalid group id').optional(),
     newChatId: z.string().min(1).max(128).optional()
   })
 )
@@ -178,12 +193,14 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
     | 'itemActivityMarks'
     | 'shares'
     | 'slackPending'
+    | 'teamsCompanies'
+    | 'pluginAccounts'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait
   }
 export type BotDeleteParams = z.infer<typeof BotDelete>
-export { BotAvatarRead, BotAvatarUpload, type BotAvatarUploadParams } from './bot-avatar-params'
+export { BotAvatarRead, BotAvatarUpload } from './bot-avatar-params'
 export type BotSessionStartParams = z.infer<typeof BotSessionStart>
 /** A run that couldn't start, sent again from its card in that chat. */
 export const BotRunSendAgainParams = lazyZodSchema(() =>
@@ -198,7 +215,7 @@ export type BotChatResetParams = z.infer<typeof BotChatReset>
 
 /** Who can ask after the people an update takes off and adds, applied to the list the host has now.
  *  Throws botMembersFullError, saving nothing, when an add would pass a limit. */
-export function applyBotMemberUpdates(
+function applyBotMemberUpdates(
   members: readonly BotMember[],
   updates: Pick<BotUpdateParams['updates'], 'removeMember' | 'removeMembers' | 'addMembers'>
 ): BotMember[] {
@@ -212,6 +229,21 @@ export function applyBotMemberUpdates(
     throw botMembersFullError(plan.full)
   }
   return plan.members
+}
+
+/** The people but those of `source` in a workspace the bot is no longer in. */
+function membersStillIn(
+  members: readonly BotMember[],
+  source: string,
+  workspaceIds: readonly string[]
+): BotMember[] {
+  const kept = new Set(workspaceIds)
+  return members.filter(
+    (member) =>
+      botMemberSource(member) !== source ||
+      member.workspaceId === undefined ||
+      kept.has(member.workspaceId)
+  )
 }
 
 /** A null permission mode clears the override, so the bot's chats follow the native chat default. */
@@ -229,9 +261,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     cancelledWait,
     lookAtRevision,
     lookAtEpoch,
+    codeWork,
+    questions,
     ...rest
   } = updates
-  const next: Bot = { ...bot, ...rest }
+  const next: Bot = {
+    ...bot,
+    ...rest,
+    ...(codeWork !== undefined ? { codeWork: codeWork ?? undefined } : {}),
+    ...(questions !== undefined ? { questions: questions ?? undefined } : {})
+  }
   if (projectId === null) {
     delete next.projectId
   } else if (projectId !== undefined) {
@@ -270,53 +309,52 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     // A workspace's people go with it, so a removed workspace never hands them to another.
     // Untagged people are the first workspace's as it was before this update.
     const first = botSlackApps(bot)[0] ?? botSlackApps(next)[0]
-    const teams = new Set(next.slackApps.map((app) => app.teamId))
     const tagged = withSlackMembersTagged({
       members: next.members,
       slack: null,
       slackApps: first ? [first] : []
     }).members
-    next.members = tagged.filter(
-      (member) =>
-        botMemberSource(member) !== 'slack' ||
-        member.workspaceId === undefined ||
-        teams.has(member.workspaceId)
-    )
+    const teamIds = next.slackApps.map((app) => app.teamId)
+    next.members = membersStillIn(tagged, 'slack', teamIds)
   }
   if (rest.linearWorkspaces) {
     next.linear = rest.linearWorkspaces[0] ?? null
   } else if (rest.linear !== undefined) {
     next.linearWorkspaces = rest.linear ? [rest.linear] : []
   }
-  if (rest.discordServers) {
-    // Drop Discord access entries for servers removed from this record.
-    const guilds = new Set(rest.discordServers.map((server) => server.guildId))
+  // People go with their server, company or app, as Slack's go with their workspace.
+  if (rest.linearWorkspaces || rest.linear !== undefined) {
+    const workspaceIds = botLinearWorkspaces(next).map((workspace) => workspace.workspaceId)
+    next.members = membersStillIn(next.members, 'linear', workspaceIds)
+  }
+  if (rest.github !== undefined) {
+    const removedIds = rest.github?.removedInstallationIds ?? []
     next.members = next.members.filter(
       (member) =>
-        botMemberSource(member) !== 'discord' ||
-        member.workspaceId === undefined ||
-        guilds.has(member.workspaceId)
+        botMemberSource(member) !== 'github' ||
+        (rest.github !== null && !removedIds.includes(member.workspaceId ?? ''))
     )
+  }
+  if (rest.discordServers) {
+    const guildIds = rest.discordServers.map((server) => server.guildId)
+    next.members = membersStillIn(next.members, 'discord', guildIds)
+  }
+  if (next.teamsCompanies) {
+    // On every update, as Slack's: an add that lands after a disconnect lets nobody in later.
+    const companyIds = next.teamsCompanies.map((company) => company.companyId)
+    next.members = membersStillIn(next.members, 'teams', companyIds)
+  }
+  if (next.pluginAccounts) {
+    const accountIds = next.pluginAccounts.map((account) => account.id)
+    next.members = membersStillIn(next.members, 'plugin', accountIds)
   }
   if (rest.telegramBots) {
-    // Drop Telegram access entries for bots removed from this record.
-    const telegramBotIds = new Set(rest.telegramBots.map((entry) => entry.telegramBotId))
-    next.members = next.members.filter(
-      (member) =>
-        botMemberSource(member) !== 'telegram' ||
-        member.workspaceId === undefined ||
-        telegramBotIds.has(member.workspaceId)
-    )
+    const telegramBotIds = rest.telegramBots.map((entry) => entry.telegramBotId)
+    next.members = membersStillIn(next.members, 'telegram', telegramBotIds)
   }
   if (rest.larkApps) {
-    // Drop Lark access entries for apps removed from this record.
-    const appIds = new Set(rest.larkApps.map((app) => app.appId))
-    next.members = next.members.filter(
-      (member) =>
-        botMemberSource(member) !== 'lark' ||
-        member.workspaceId === undefined ||
-        appIds.has(member.workspaceId)
-    )
+    const appIds = rest.larkApps.map((app) => app.appId)
+    next.members = membersStillIn(next.members, 'lark', appIds)
   }
   if (permissionMode === null) {
     delete next.permissionMode

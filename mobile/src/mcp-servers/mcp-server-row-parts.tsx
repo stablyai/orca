@@ -4,7 +4,7 @@ import { Image, Text, View } from 'react-native'
 import { Globe, Lock, SquareTerminal } from 'lucide-react-native'
 import type { BotToolDetails } from '../../../src/shared/bot-tools'
 import { composioLogoUrl } from '../../../src/shared/composio/composio-apps'
-import { MobileConnectorLogo } from '../bots/MobileConnectorSourceIcon'
+import { MobileConnectorLogo } from '../bots/connectors/MobileConnectorSourceIcon'
 import { LIST_ROW_PADDING } from '../components/list/ListGroup'
 import type { Translate } from '../i18n/mobile-i18n'
 import { radii, spacing, typography } from '../theme/mobile-theme'
@@ -54,7 +54,7 @@ export function McpStatusDot({ tone }: { tone: 'amber' | 'red' }) {
 }
 
 /** A detail as the mocks draw it: a small label, then the value in the code face. */
-export function McpDetailRow({
+function McpDetailRow({
   label,
   value,
   secret = false

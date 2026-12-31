@@ -12,6 +12,7 @@ import {
   useNativeChatViewMemory,
   type NativeChatViewTab
 } from '../../pane/ownership/native-chat-view-memory'
+import type { NativeChatTranscriptWindow } from './native-chat-transcript-window-types'
 import {
   createMermaidRowSizeTracker,
   type MermaidRowSizeTracker
@@ -19,7 +20,7 @@ import {
 
 const KEPT_ROW_SIZE_SETS = 1
 type KeptRow = VirtualItem & { measuredWidth?: number }
-export type KeptRowSizes = { width: number | undefined; rows: KeptRow[] }
+type KeptRowSizes = { width: number | undefined; rows: KeptRow[] }
 
 type VirtualizerHandle = Virtualizer<HTMLDivElement, Element>
 
@@ -47,17 +48,6 @@ function rowSizeTracker(instance: VirtualizerHandle): RowSizeTracker {
     rowSizeTrackers.set(instance, tracker)
   }
   return tracker
-}
-
-export function mermaidDiagramCountChanged(
-  instance: VirtualizerHandle,
-  key: VirtualItem['key']
-): boolean {
-  return rowSizeTrackers.get(instance)?.mermaid.diagramCountChanged(key) === true
-}
-
-export function rowWidthChanged(instance: VirtualizerHandle, key: VirtualItem['key']): boolean {
-  return rowSizeTrackers.get(instance)?.reflowedKey === key
 }
 
 export function retainMeasuredRowSizes(
@@ -190,6 +180,18 @@ export function syncVirtualizerKeptRowSizesOnSwap(
     pendingSeededWidths.set(virtualizer, seeded)
   } else {
     pendingSeededWidths.delete(virtualizer)
+  }
+}
+
+export function committedNativeChatRowSizes(
+  virtualizer: VirtualizerHandle
+): ReturnType<NativeChatTranscriptWindow['committedRowSizes']> {
+  return {
+    height: virtualizer.scrollRect?.height ?? 0,
+    gap: virtualizer.options.gap,
+    sizes: new Map(
+      lastCommittedVirtualItems.get(virtualizer)?.map(({ index, size }) => [index, size])
+    )
   }
 }
 

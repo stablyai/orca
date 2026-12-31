@@ -1,10 +1,10 @@
-import { readRasterImageDimensions } from '../../../../shared/file-preview/raster-image-dimensions'
+import { readRasterImageDimensions } from '#shared/file-preview/raster-image-dimensions'
 import type { RuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import type { FetchedRepoIcon } from './repo-icon-remote-fetch'
 
 export type IconPngEncoder = NonNullable<RuntimeDesktopSurface['encodeRepoIconPng']>
 
-export type IconDataUrlLimits = {
+type IconDataUrlLimits = {
   maxDataUrlLength: number
   /** Largest source edge decoded; bigger images are refused as decode bombs. */
   maxDecodeEdgePx: number

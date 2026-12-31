@@ -1,20 +1,17 @@
-import type { RemoteServerUpdaterSnapshot } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
-import type { RemoteServerUpdateStageTransport } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-update-stages'
-import { RemoteServerUpdaterStatusError } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-updater-polling'
+import type { RemoteServerUpdaterSnapshot } from '#shared/remote-runtime/host-catalog/remote-server-update'
+import type { RemoteServerUpdateStageTransport } from '#shared/remote-runtime/host-updates/remote-server-update-stages'
+import { RemoteServerUpdaterStatusError } from '#shared/remote-runtime/host-updates/remote-server-updater-polling'
 import type { RpcClientContextValue } from '../../../transport/connection/rpc-client-context-contract'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 import { scopeRpcClientToExecutionHost } from '../../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { translate } from '../../../i18n/mobile-i18n'
+import { checkHostUpdater } from './host-orca-update-check'
 import { hostUpdaterFailureText } from './host-orca-update-failure-copy'
 
 type RuntimeExecutionHostId = `runtime:${string}`
-import {
-  updaterCheck,
-  updaterDownload,
-  updaterInstall,
-  updaterStatusRead
-} from './host-orca-update-operations'
+import { updaterDownload, updaterInstall, updaterStatusRead } from './host-orca-update-operations'
 
 export const STATUS_READ_TIMEOUT_MS = 15_000
 // The restart wait reads status and then asks why the old process failed; one read serves both.
@@ -89,8 +86,7 @@ export function stageTransport(
       last && Date.now() - last.at < SAME_TICK_MS
         ? Promise.resolve(last.snapshot)
         : readSnapshot(client(), timeoutMs ?? STATUS_READ_TIMEOUT_MS),
-    check: async (_id, options) =>
-      updaterCheck.interpret(await updaterCheck.request(client(), options)),
+    check: (_id, options) => checkHostUpdater(client(), options),
     download: async () => updaterDownload.interpret(await updaterDownload.request(client())),
     install: async (_id, options) =>
       updaterInstall.interpret(await updaterInstall.request(client(), options ?? {})),
@@ -103,8 +99,6 @@ export function stageTransport(
     describeError: (error) =>
       error instanceof RemoteServerUpdaterStatusError
         ? hostUpdaterFailureText(error.status, translate)
-        : error instanceof Error
-          ? error.message
-          : String(error)
+        : errorMessage(error)
   }
 }

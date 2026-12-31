@@ -1,9 +1,9 @@
 import { platform } from 'node:os'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type {
   TerminalColorOverrides,
   TerminalThemeSlot
-} from '../../shared/terminal-themes/terminal-color-overrides'
+} from '#shared/terminal-themes/terminal-color-overrides'
 import {
   inferTerminalThemeMode,
   makeCustomTerminalThemeSelection,
@@ -14,9 +14,9 @@ import {
   normalizeTerminalThemeName,
   TERMINAL_ANSI_COLOR_KEYS,
   type TerminalCustomTheme
-} from '../../shared/terminal-themes/terminal-custom-themes'
-import { DEFAULT_TERMINAL_THEME_DARK } from '../../shared/terminal-themes/terminal-theme-selection'
-import { TERMINAL_THEME_CATALOG } from '../../shared/terminal-themes/terminal-theme-catalog'
+} from '#shared/terminal-themes/terminal-custom-themes'
+import { DEFAULT_TERMINAL_THEME_DARK } from '#shared/terminal-themes/terminal-theme-selection'
+import { TERMINAL_THEME_CATALOG } from '#shared/terminal-themes/terminal-theme-catalog'
 import { mapGhosttyToOrca } from './mapper'
 import { pathFor, resolveGhosttyThemeColors } from './theme-resolution'
 
@@ -158,9 +158,11 @@ async function resolveTheme(
   const themes = [...claimedThemes.values(), ...existingThemes]
   const findTheme = (label: string): TerminalCustomTheme | undefined => {
     const key = label.normalize().toLowerCase()
-    return themes.find(
+    const matches = themes.filter(
       (theme) => theme.source === 'ghostty' && theme.name.normalize().toLowerCase() === key
     )
+    // Older imports could save two spellings of one name as separate themes.
+    return matches.find((theme) => theme.name === label) ?? matches[0]
   }
   let existing = findTheme(name)
   const claimed = claimedThemes.get(existing?.id ?? `ghostty:${normalizeTerminalThemeId(name)}`)

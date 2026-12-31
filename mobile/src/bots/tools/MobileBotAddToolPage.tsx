@@ -1,7 +1,7 @@
 // Add a tool from the phone: pasting a server URL or start command is the whole job, and the host
 // reads it as the desktop's Add a tool does (bots.tools.add with its source).
 import { useState, type ReactNode } from 'react'
-import { botToolNameFrom, freeBotToolName } from '../../../../src/shared/bot-tools'
+import { botToolNameFrom, freeBotToolName } from '#shared/bot-tools'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { TextField } from '../../components/composer-input/TextField'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -9,7 +9,8 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botAgentLabel } from '../mobile-bot-sheet-copy'
+import { toolChangeErrorText } from '../core/bot-failure-message'
+import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
 import { botToolAdd, type PhoneOwnTool } from './bot-tool-operations'
 import type { ToolsBot } from './bot-tool-words'
 
@@ -56,7 +57,7 @@ export function MobileBotAddToolPage(props: {
       .then((response) => props.onAdded(botToolAdd.interpret(response).tool))
       .catch((caught: unknown) => {
         setSaving(false)
-        setError(caught instanceof Error ? caught.message : String(caught))
+        setError(toolChangeErrorText(caught))
       })
   }
   return (

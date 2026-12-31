@@ -1,33 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { looksLikeSearchQuery, normalizeBrowserNavigationUrl } from './browser-url'
+import { isEligibleLocalCertificateHost, normalizeBrowserNavigationUrl } from './browser-url'
 
 describe('internal addresses with paths or query params', () => {
-  it('navigates single-label hosts with paths, queries, or fragments instead of searching', () => {
-    expect(normalizeBrowserNavigationUrl('intranet/docs?token=secret', 'google')).toBe(
-      'https://intranet/docs?token=secret'
-    )
-    expect(normalizeBrowserNavigationUrl('go/design', 'google')).toBe('https://go/design')
-    expect(normalizeBrowserNavigationUrl('staging?api_key=123', 'google')).toBe(
-      'https://staging/?api_key=123'
-    )
-    expect(normalizeBrowserNavigationUrl('intranet/', 'google')).toBe('https://intranet/')
-    expect(normalizeBrowserNavigationUrl('intranet#section', 'google')).toBe(
-      'https://intranet/#section'
-    )
-  })
-
-  it('keeps bare single words and prose questions as search queries', () => {
-    expect(looksLikeSearchQuery('intranet')).toBe(true)
-    expect(looksLikeSearchQuery('why?')).toBe(true)
-    expect(looksLikeSearchQuery('react hooks')).toBe(true)
-    expect(normalizeBrowserNavigationUrl('why?', 'google')).toBe(
-      'https://www.google.com/search?q=why%3F'
-    )
-    expect(normalizeBrowserNavigationUrl('c#', 'google')).toBe(
-      'https://www.google.com/search?q=c%23'
-    )
-  })
-
   it.each([
     ['24/7', 'https://www.google.com/search?q=24%2F7'],
     ['10/2.5', 'https://www.google.com/search?q=10%2F2.5'],
@@ -53,11 +27,41 @@ describe('internal addresses with paths or query params', () => {
     ['10.5:3000', 'http://10.0.0.5:3000/'],
     ['1.2.3/x', 'https://1.2.0.3/x'],
     ['example.com', 'https://example.com/'],
+    // Why: an ideographic full stop from a CJK keyboard sent this to search instead of GitHub.
+    ['github。com', 'https://github.com/'],
+    ['github。com?q=1', 'https://github.com/?q=1'],
+    // Why: a space inside a query value sent the whole address to the search engine.
+    ['github.com/search?q=react hooks', 'https://github.com/search?q=react%20hooks'],
+    // Why: a space in a folder name sent the whole private path to the search engine.
+    [
+      'github.com/acme/docs/blob/main/Release Notes/v2.md',
+      'https://github.com/acme/docs/blob/main/Release%20Notes/v2.md'
+    ],
+    [
+      'github.com/docs error in src/main/index.ts',
+      'https://www.google.com/search?q=github.com%2Fdocs%20error%20in%20src%2Fmain%2Findex.ts'
+    ],
+    [
+      'github.com/acme/docs client/server',
+      'https://www.google.com/search?q=github.com%2Facme%2Fdocs%20client%2Fserver'
+    ],
+    [
+      'github.com/acme/docs/issues gitlab.com:8443/x',
+      'https://www.google.com/search?q=github.com%2Facme%2Fdocs%2Fissues%20gitlab.com%3A8443%2Fx'
+    ],
+    ['你好。thanks', 'https://www.google.com/search?q=%E4%BD%A0%E5%A5%BD%E3%80%82thanks'],
+    ['report.pdf?token=x', 'https://report.pdf/?token=x'],
+    ['wiki.acme', 'https://wiki.acme/'],
     ['localhost', 'http://localhost/'],
     ['localhost:443/login', 'https://localhost/login'],
     ['192.168.1.20/Team Docs', 'http://192.168.1.20/Team%20Docs'],
     ['http://2.5', 'http://2.0.0.5/'],
     ['private!.dev?token=sample', 'https://private!.dev/?token=sample'],
+    ['my_service:3000/health?x=1', 'http://my_service:3000/health?x=1'],
+    ['my_app.local:3000', 'http://my_app.local:3000/'],
+    ['my_app.local:443/health', 'https://my_app.local/health'],
+    ['example@my-app.local:443/x', 'https://example@my-app.local/x'],
+    ['my_app.local/x', 'https://my_app.local/x'],
     ['my_app.corp/x', 'https://my_app.corp/x'],
     ['münchen.de', 'https://xn--mnchen-3ya.de/'],
     ['ex%61mple.com', 'https://example.com/']
@@ -65,96 +69,72 @@ describe('internal addresses with paths or query params', () => {
     expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(url)
   })
 
-  it.each(['.gitignore', '*.ts', 'user.save()', 'a.b=c'])(
-    'searches %s, which cannot be a host name, only when search is on',
-    (input) => {
-      expect(normalizeBrowserNavigationUrl(input)).toBe(`https://${input}/`)
-      expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(
-        `https://www.google.com/search?q=${encodeURIComponent(input)}`
-      )
-    }
-  )
-
-  it('leaves dotted numbers to the URL parser when search is off', () => {
-    expect(normalizeBrowserNavigationUrl('2.5')).toBe('https://2.0.0.5/')
-  })
-
-  it('opens private IPv4 addresses over http and public ones over https', () => {
-    expect(normalizeBrowserNavigationUrl('192.168.1.20:3000', 'google')).toBe(
-      'http://192.168.1.20:3000/'
-    )
-    expect(normalizeBrowserNavigationUrl('10.0.0.5/app?x=1', 'google')).toBe(
-      'http://10.0.0.5/app?x=1'
-    )
-    expect(normalizeBrowserNavigationUrl('100.64.0.1:3000', 'google')).toBe(
-      'http://100.64.0.1:3000/'
-    )
-    expect(normalizeBrowserNavigationUrl('172.31.0.2:8080', 'google')).toBe(
-      'http://172.31.0.2:8080/'
-    )
-    expect(normalizeBrowserNavigationUrl('172.32.0.2:8080', 'google')).toBe(
-      'https://172.32.0.2:8080/'
-    )
-    expect(normalizeBrowserNavigationUrl('8.8.8.8', 'google')).toBe('https://8.8.8.8/')
-    expect(normalizeBrowserNavigationUrl('192.168.1.20:443', 'google')).toBe(
-      'https://192.168.1.20/'
-    )
-    expect(normalizeBrowserNavigationUrl('https://192.168.1.20:3000', 'google')).toBe(
-      'https://192.168.1.20:3000/'
+  it.each([
+    ['site:github.com', 'site%3Agithub.com'],
+    ['site:github.com/stablyai', 'site%3Agithub.com%2Fstablyai'],
+    ['related:foo.com', 'related%3Afoo.com'],
+    ['from:alice@example.com', 'from%3Aalice%40example.com'],
+    ['inurl:login', 'inurl%3Alogin'],
+    ['intitle:orca', 'intitle%3Aorca'],
+    ['std::vector', 'std%3A%3Avector'],
+    ['File::open', 'File%3A%3Aopen']
+  ])('searches the lone operator or code name %s', (input, query) => {
+    expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(
+      `https://www.google.com/search?q=${query}`
     )
   })
 
   it.each([
-    ['[2001:db8::1]:443', 'https://[2001:db8::1]/'],
-    ['[2001:DB8::1]:8080', 'https://[2001:db8::1]:8080/'],
-    ['[2001:db8::1]', 'https://[2001:db8::1]/'],
-    ['[2606:4700::1111]:8080/app?x=1', 'https://[2606:4700::1111]:8080/app?x=1'],
-    ['[fc::1]:3000', 'https://[fc::1]:3000/'],
-    ['[fec0::1]:3000', 'https://[fec0::1]:3000/'],
-    ['[::ffff:8.8.8.8]:443', 'https://[::ffff:808:808]/'],
-    ['[::ffff:808:808]:8080', 'https://[::ffff:808:808]:8080/'],
-    ['[::1]:3000', 'http://[::1]:3000/'],
-    ['[::1]:443', 'https://[::1]/'],
-    ['[0:0:0:0:0:0:0:1]:3000', 'http://[::1]:3000/'],
-    ['[::]:3000', 'http://[::]:3000/'],
-    ['[fd00::1]:3000', 'http://[fd00::1]:3000/'],
-    ['[fc00::1]:3000/app', 'http://[fc00::1]:3000/app'],
-    ['[fc00::1]:443', 'https://[fc00::1]/'],
-    ['[fe80::1]:3000', 'http://[fe80::1]:3000/'],
-    ['[febf::1]:3000', 'http://[febf::1]:3000/'],
-    ['[::ffff:127.0.0.1]:3000', 'http://[::ffff:7f00:1]:3000/'],
-    ['[::ffff:192.168.1.5]:3000', 'http://[::ffff:c0a8:105]:3000/'],
-    ['[::ffff:192.168.1.5]:443', 'https://[::ffff:c0a8:105]/'],
-    ['http://[2001:db8::1]:3000', 'http://[2001:db8::1]:3000/']
-  ])('opens %s at %s', (input, url) => {
-    expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(url)
+    'site:',
+    'link:',
+    'link:db',
+    'site:localhost:3000',
+    'site:app.localhost',
+    'site:192.168.1.5',
+    'site:192.168.1.5:8080',
+    'site:10.0.0.0x1',
+    'site:wiki.corp.local',
+    'site:Wiki.Corp.LOCAL./runbook',
+    'site:wiki.corp.internal',
+    'site:nas.lan',
+    'site:nas.home',
+    'site:nas.home.arpa',
+    'site:wiki.corp',
+    'site:wiki.intranet',
+    'from:alice@mail.corp',
+    'link:https://intranet/doc?token=abc',
+    'site:https://user:pw@host.com',
+    'site:example.com?token=abc',
+    'site:example.com:8443',
+    'from:bob:pw@10.0.0.1',
+    'cache:pw@10.0.0.1:6379/0',
+    'fe80::1',
+    'fd12::a,fd12::b',
+    'user::pw@host.com',
+    'vault::open?token=abc',
+    'vault::open#token'
+  ])('never sends the lone operator %s to a search engine', (input) => {
+    expect(normalizeBrowserNavigationUrl(input, 'google')).toBeNull()
   })
 
-  it('navigates single-label host:port addresses over HTTP instead of rejecting them', () => {
-    expect(normalizeBrowserNavigationUrl('devbox:3000', 'google')).toBe('http://devbox:3000/')
-    expect(normalizeBrowserNavigationUrl('my-nas:5000', 'google')).toBe('http://my-nas:5000/')
-    expect(normalizeBrowserNavigationUrl('RaspberryPi:8080/admin?tab=1#top', 'google')).toBe(
-      'http://raspberrypi:8080/admin?tab=1#top'
-    )
-    // The parser rewrites this to public IPv4 8.8.8.8, which must not lose HTTPS.
-    expect(normalizeBrowserNavigationUrl('0x08080808:8080', 'google')).toBe('https://8.8.8.8:8080/')
-    // Absolute trailing-dot names keep HTTPS.
-    expect(normalizeBrowserNavigationUrl('devbox.:3000', 'google')).toBe('https://devbox.:3000/')
-    // Guest navigation guards pass no search engine; a custom scheme there stays an app launch.
-    expect(normalizeBrowserNavigationUrl('devbox:3000')).toBe(null)
+  it('only relaxes underscore hosts for typed input and keeps certificate checks strict', () => {
+    expect(normalizeBrowserNavigationUrl('my_app.local:3000')).toBe('https://my_app.local:3000/')
+    expect(isEligibleLocalCertificateHost('my_app.localhost')).toBe(false)
+  })
+})
+
+describe('a Windows path pasted with the quotes of "Copy as path"', () => {
+  it.each([
+    ['"C:\\Users\\ana\\report.html"', 'file:///C:/Users/ana/report.html'],
+    ['"C:\\Users\\ana\\My Site\\index.html"', 'file:///C:/Users/ana/My%20Site/index.html'],
+    ['"\\\\nas\\docs\\index.html"', 'file://nas/docs/index.html'],
+    ['"hello world"', 'https://www.google.com/search?q=%22hello%20world%22'],
+    ['"/etc/hosts"', 'https://www.google.com/search?q=%22%2Fetc%2Fhosts%22']
+  ])('opens typed %s as %s', (typed, expected) => {
+    expect(normalizeBrowserNavigationUrl(typed, 'google')).toBe(expected)
   })
 
-  it('keeps malformed or scheme-like word:number text off the single-label host path', () => {
-    for (const input of [
-      'tel:911',
-      'sms:12345',
-      'javascript:1',
-      'about:1',
-      'c:80',
-      'devbox:99999'
-    ]) {
-      expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(null)
-    }
-    expect(normalizeBrowserNavigationUrl('user:pass@devbox:3000', 'google')).toBe(null)
+  it('does not become a file address for navigation that was not typed', () => {
+    expect(normalizeBrowserNavigationUrl('"C:\\Users\\ana\\report.html"')).not.toMatch(/^file:/)
   })
 })

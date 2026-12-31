@@ -1,8 +1,8 @@
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 
-export type FileExplorerSelectionState = {
+type FileExplorerSelectionState = {
   activePath: string | null
   anchorPath: string | null
   selectedPaths: Set<string>
@@ -10,7 +10,7 @@ export type FileExplorerSelectionState = {
 
 export type FileExplorerSelectionMode = 'replace' | 'toggle' | 'range' | 'additive-range'
 
-export type FileExplorerSelectionModifiers = {
+type FileExplorerSelectionModifiers = {
   ctrlKey: boolean
   metaKey: boolean
   shiftKey: boolean

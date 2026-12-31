@@ -1,8 +1,7 @@
-import '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionAcquisitionRootExitObservedError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import { ProviderAcquisitionStarts } from '../../../provider-process/provider-acquisition-starts'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { isAcpReadySession, type AcpStructuredChild } from './acp-structured-child'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import {
@@ -161,6 +160,7 @@ export class AcpStructuredChildren {
   async closeAll(tasks: (Promise<boolean | void> | undefined)[]): Promise<void> {
     this.poisonedProviderSessions.clear()
     this.staleModels.clear()
+    await this.starts.abortActive()
     const ids = new Set([
       ...this.sessions.keys(),
       ...this.starts.failedSessionIds(),

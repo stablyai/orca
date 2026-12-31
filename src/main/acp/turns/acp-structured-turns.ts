@@ -33,7 +33,9 @@ export class AcpStructuredTurns {
   private readonly steers: AcpPendingSteers
   private readonly flight: AcpTurnFlight
   /** Mail and a person's Steer join a running prompt via steering extension or concurrent prompt instead of cancelling. */
-  readonly steersMail: boolean
+  get steersMail(): boolean {
+    return this.deps.steering !== undefined || this.deps.dialect?.promptSteers === true
+  }
   private readonly idleWaiters = new AcpTurnIdleWaiters()
   private ended = false
   private stopAt: number | null = null
@@ -45,20 +47,18 @@ export class AcpStructuredTurns {
   private readonly compaction = new AcpSideChannelCompaction()
 
   constructor(private readonly deps: AcpStructuredTurnsDeps) {
-    this.steersMail = deps.steering !== undefined || deps.dialect?.promptSteers === true
     this.steerCancel = new AcpSteerCancel(
       deps,
       () => this.holdsSteers(),
       () => this.compaction.abort()
     )
-    const joinableTurn = () =>
-      this.flight.active && this.acceptsRequests
-        ? deps.lane.promptTurnIdentity(this.flight.active.send.clientMessageId)
-        : null
     this.steers = new AcpPendingSteers(deps, {
       // A preparing steer's model command or recycle close owns the prompt slot.
       busy: () => this.running || this.preparingSteers > 0 || this.steerCancel.is('recycling'),
-      joinableTurn,
+      joinableTurn: () =>
+        this.flight.active && this.acceptsRequests
+          ? deps.lane.promptTurnIdentity(this.flight.active.send.clientMessageId)
+          : null,
       start: (send) => this.flight.start(send),
       cancel: () => this.flight.cancelForSteer(),
       canPromptSteer: () => this.flight.canPromptSteer(),
@@ -97,13 +97,14 @@ export class AcpStructuredTurns {
       deps.lane.translator.beforeUpdate = (update) => this.flight.observe(update, false)
       deps.lane.translator.beforeRequest = (request) => this.flight.observe(request)
     }
-    if (deps.steering !== undefined) {
-      deps.lane.onTurnOpened(() => {
-        if (this.steers.held && joinableTurn()) {
-          this.steers.advance()
-        }
-      })
+    if (deps.steering ?? deps.dialect?.sessionSteering) {
+      deps.lane.onTurnOpened(() => this.steers.turnOpened())
     }
+  }
+
+  /** An agent that must be asked answers after its turns began here; undefined when it cannot steer. */
+  settleSteering(steering: AcpStructuredTurnsDeps['steering']): void {
+    this.steers.settleSteering(steering)
   }
 
   capturePendingSend(clientMessageId: string): () => boolean {
@@ -144,9 +145,17 @@ export class AcpStructuredTurns {
     return null
   }
 
+  get startsPromptNow(): boolean {
+    return !this.running && !this.steers.held && !this.steerCancel.is('recycling')
+  }
+
+  get activePrompt(): Send | undefined {
+    return this.flight.active?.send
+  }
+
   /** The running prompt is this command as the person sent it, whatever follows its name. */
   typed(command: string): boolean {
-    const block = this.flight.active?.send.prompt.find(({ type }) => type === 'text')
+    const block = this.activePrompt?.prompt.find(({ type }) => type === 'text')
     const text = block?.type === 'text' ? block.text.trimStart() : ''
     return text.startsWith(command) && !/^[\w-]/.test(text.slice(command.length))
   }
@@ -264,7 +273,7 @@ export class AcpStructuredTurns {
       return
     }
     this.steers.unsettled.add(send.clientMessageId)
-    if (!this.running && !this.steers.held && !this.steerCancel.is('recycling')) {
+    if (this.startsPromptNow) {
       this.flight.start(send)
       return
     }

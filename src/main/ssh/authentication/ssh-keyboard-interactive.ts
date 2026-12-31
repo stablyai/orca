@@ -1,15 +1,19 @@
 import type { Prompt } from 'ssh2'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { SshConnectionCallbacks } from '../connection/ssh-connection-callbacks'
 
 // Route password challenges through cached-password auth; other MFA prompts require fresh human answers.
 const PASSWORD_PROMPT = /password/i
 // Never auto-answer OTP with cached password: repeated reconnects can exhaust MFA attempts or lock accounts.
-const ONE_TIME_PROMPT = /one.?time|otp/i
+// A notice line such as "Verification code accepted." above the question does not ask for a code.
+const ONE_TIME_PROMPT = /one.?time|otp|verification\s+code(?![^\n]*\n\s*\S)/i
 const NEW_PASSWORD_PROMPT = /\bnew\s+(\S+\s+)?password/i
 // Login prompts use these words too ("Re-enter password:"), so they only count once a new password was typed.
 const CONFIRM_PASSWORD_PROMPT =
   /\b(?:retype|re-?enter|repeat|confirm|verify)\b.*password|password\s*(?:\(\s*)?(?:again|confirm)/i
+// Listed words only: an unknown wording asks the user instead of sending the old password to a change prompt.
+const PLAIN_LOGIN_QUESTION =
+  /^(?:(?:please|enter|type|your|current|login|account|unix|\S+'s)\s+)*password(?:\s+for\s+\S+)?\s*:?$/i
 // Bound host-controlled text before password-change matching or showing credential UI.
 const PROMPT_DETAIL_MAX = 4_096
 
@@ -37,11 +41,15 @@ function classifyKeyboardInteractivePrompt(
   if (!newPasswordMatch) {
     return 'login-password'
   }
-  // "New York password:" reads like "New UNIX password:", but a change follows the login password.
+  // A change follows the login password, so wording seen after it is never a notice or a host label.
+  if (newPasswordTyped || state.passwordAutoAnswered) {
+    return 'password-change'
+  }
+  // "New York password:" reads like "New UNIX password:".
   const labelled = newPasswordMatch[1] !== undefined
-  return !labelled || newPasswordTyped || state.passwordAutoAnswered
-    ? 'password-change'
-    : 'login-password'
+  // "New password policy in effect. Password:" has a notice before the question.
+  const finalSentence = question.split(/[.!?]\s+/).at(-1) ?? question
+  return labelled || PLAIN_LOGIN_QUESTION.test(finalSentence) ? 'login-password' : 'password-change'
 }
 
 export function formatKeyboardInteractivePromptDetail(

@@ -1,9 +1,6 @@
-import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
-import type {
-  GitLabAssignableUser,
-  GitLabProjectRef
-} from '../../../../../../src/shared/gitlab/gitlab-types'
-import { isBrokenCheck } from '../../../../../../src/shared/source-control/checks/pr-checks-fix-prompt'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitLabAssignableUser, GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import { isBrokenCheck } from '#shared/source-control/checks/pr-checks-fix-prompt'
 import { translate } from '../../../../i18n/mobile-i18n'
 import type { UnvalidatedRpcRequestPort } from '../../../../transport/rpc/unvalidated-rpc-request-port'
 import {
@@ -18,7 +15,7 @@ import type { PrActionMutations } from './pr-action-mutation-contract'
 
 const MAX_CONCURRENT_JOB_RETRIES = 4
 
-export type GitLabReviewerMutationQueue = {
+type GitLabReviewerMutationQueue = {
   tail: Promise<void>
 }
 
@@ -132,7 +129,8 @@ export function createGitLabPrActionMutations(
       fetchMergeGitLabMR(client, worktreeId, {
         iid: args.prNumber,
         method: args.method,
-        projectRef
+        projectRef,
+        expectedHeadSha: args.expectedHeadSha
       }),
     setPRAutoMerge: async () => ({
       ok: false,

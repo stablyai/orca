@@ -1,5 +1,7 @@
-import { yieldToEventLoop } from '../../../../../shared/concurrency/event-loop-yield'
-import { getUtf8ChunkEndIndex } from '../../../../../shared/text/utf8-byte-limits'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { getUtf8ChunkEndIndex } from '#shared/text/utf8-byte-limits'
+import { clampToMaxLength, toStoredLineBreaks } from './text-control-max-length'
 import {
   createTextControlCancelledResult,
   createTextControlPastedResult,
@@ -20,6 +22,11 @@ import {
   type TextControlPastePayloadMeasurement,
   type TextControlPasteResult
 } from './text-control-paste-model'
+
+const pendingTextControlPastes = new WeakMap<
+  HTMLInputElement | HTMLTextAreaElement,
+  Promise<void>
+>()
 
 export function measureTextControlPasteByteLength(
   text: string,
@@ -137,14 +144,37 @@ function getSelectionRange(target: HTMLInputElement | HTMLTextAreaElement): {
   }
 }
 
+// Breaks at either end separate no pasted words, so a one-line field gets no space for them.
+function trimEdgeLineBreaks(text: string): string {
+  let start = 0
+  let end = text.length
+  while (start < end && '\r\n'.includes(text[start])) {
+    start += 1
+  }
+  while (end > start && '\r\n'.includes(text[end - 1])) {
+    end -= 1
+  }
+  return text.slice(start, end)
+}
+
 function defaultNow(): number {
   return globalThis.performance?.now?.() ?? Date.now()
 }
 
-export async function pasteTextIntoTextControl(
+export function pasteTextIntoTextControl(
   target: HTMLInputElement | HTMLTextAreaElement,
   text: string,
   options: TextControlPasteOptions = {}
+): Promise<TextControlPasteResult> {
+  return runKeyedSerializedOperation(pendingTextControlPastes, target, () =>
+    executeTextControlPaste(target, text, options)
+  )
+}
+
+async function executeTextControlPaste(
+  target: HTMLInputElement | HTMLTextAreaElement,
+  text: string,
+  options: TextControlPasteOptions
 ): Promise<TextControlPasteResult> {
   const source = getTextControlPasteSource(options.source)
   const now = options.now ?? defaultNow
@@ -195,6 +225,12 @@ export async function pasteTextIntoTextControl(
   try {
     target.focus()
 
+    const { start, end } = getSelectionRange(target)
+    const controlText = target.type === 'textarea' ? text : trimEdgeLineBreaks(text)
+    // Trimmed dictation would still report 'pasted', skipping its clipboard fallback and losing the rest.
+    const insertText =
+      source === 'programmatic' ? controlText : clampToMaxLength(target, controlText, end - start)
+
     if (byteLength <= directMaxBytes) {
       if (isEmailInput) {
         // Email inputs lack setRangeText support, but Chromium can edit their native selection.
@@ -211,9 +247,9 @@ export async function pasteTextIntoTextControl(
           )
         }
       } else {
-        const { start, end } = getSelectionRange(target)
-        target.setRangeText(text, start, end, 'end')
-        dispatchTextControlInputEvent(target, text, inputType)
+        // setRangeText places the caret by the raw length, so convert line breaks first.
+        target.setRangeText(toStoredLineBreaks(target, insertText), start, end, 'end')
+        dispatchTextControlInputEvent(target, insertText, inputType)
       }
       return createTextControlPastedResult({
         byteLength,
@@ -226,7 +262,6 @@ export async function pasteTextIntoTextControl(
       })
     }
 
-    const { start, end } = getSelectionRange(target)
     if (start !== end) {
       target.setRangeText('', start, end, 'end')
     }
@@ -234,7 +269,7 @@ export async function pasteTextIntoTextControl(
     let chunksWritten = 0
     let textIndex = 0
     // Preserve literal text; chunking only yields between DOM mutations for responsiveness.
-    while (textIndex < text.length) {
+    while (textIndex < insertText.length) {
       if (!isTextControlPasteTargetAvailable(target, continuePaste)) {
         if (chunksWritten > 0 && target.isConnected) {
           dispatchTextControlInputEvent(target, null, inputType)
@@ -249,14 +284,19 @@ export async function pasteTextIntoTextControl(
         })
       }
 
-      const nextIndex = getUtf8ChunkEndIndex(text, textIndex, chunkMaxBytes)
-      const chunk = text.slice(textIndex, nextIndex)
+      let nextIndex = getUtf8ChunkEndIndex(insertText, textIndex, chunkMaxBytes)
+      if (insertText[nextIndex - 1] === '\r' && insertText[nextIndex] === '\n') {
+        nextIndex += 1
+      }
+      const stored = toStoredLineBreaks(target, insertText.slice(textIndex, nextIndex))
+      // Typing during a yield uses up room, so re-check before each chunk.
+      const chunk = source === 'programmatic' ? stored : clampToMaxLength(target, stored, 0)
       const caret = target.selectionStart ?? target.value.length
       target.setRangeText(chunk, caret, caret, 'end')
-      textIndex = nextIndex
+      textIndex = chunk.length < stored.length ? insertText.length : nextIndex
       chunksWritten += 1
 
-      if (textIndex < text.length) {
+      if (textIndex < insertText.length) {
         await (options.yieldToEventLoop ?? yieldToEventLoop)()
       }
     }

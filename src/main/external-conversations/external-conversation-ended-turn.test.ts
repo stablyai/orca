@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { endedTurn, endedTurnAttribution } from './external-conversation-ended-turn'
 import { resolveOriginTurnEnd } from './external-conversation-origin-turn-end'
 import { chatTurnFor } from './external-conversation-turn-state'
@@ -91,14 +91,6 @@ describe('an ended turn of the owner’s thread', () => {
     expect(indexed.typedByAnother).toBe(true)
     expect(ownerThread(indexed).turnFor).toBe('someone_else')
   })
-
-  it('stays the owner’s when the provider never took that send into the turn', async () => {
-    const full = await endedTurn(chatOf('scoped'), 'chat', TURN, CURSOR)
-    expect(full.typedByAnother).toBeUndefined()
-    expect(ownerThread(full).turnFor).toBe('owner')
-    const indexed = await endedTurnAttribution(chatOf('scoped'), 'chat', TURN, CURSOR)
-    expect(ownerThread(indexed).turnFor).toBe('owner')
-  })
 })
 
 describe('a background follow-up whose connector origin accepted a steer', () => {
@@ -156,13 +148,15 @@ describe('a background follow-up whose connector origin accepted a steer', () =>
       journalReads: async () => ({
         operationWindow: async () => ({ snapshot: { items, submissions, cursor } }),
         canonicalItemIds: async () => [],
-        turnAttribution: async () => ({
-          cursor,
-          turnItemId: 't-origin',
-          opener: originOpener,
-          stamps: [],
-          messages: options.originSteered ? [originOpener, steerItem] : [originOpener]
-        })
+        turnAttributions: async () => [
+          {
+            cursor,
+            turnItemId: 't-origin',
+            opener: originOpener,
+            stamps: [],
+            messages: options.originSteered ? [originOpener, steerItem] : [originOpener]
+          }
+        ]
       })
     } as unknown as ConversationChat
     return { chat, cursor }

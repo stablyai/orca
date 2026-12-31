@@ -3,7 +3,7 @@ import {
   type DaemonReplaceReason,
   type DaemonRespawnRefusalReason,
   type DaemonRetireReason
-} from '../../../shared/telemetry/daemon-lifecycle-telemetry'
+} from '#shared/telemetry/daemon-lifecycle-telemetry'
 import { track } from '../../telemetry/client'
 
 function trackQuietly(props: Parameters<typeof track<'daemon_lifecycle'>>[1]): void {
