@@ -109,7 +109,6 @@ export class WriteSchedulingOperations {
   /** This store's workspaceMetadata position: a new epoch per process, one seq per published record. */
   private readonly metadataEpoch = randomUUID()
   private metadataSeq = 0
-  private savesUserChangesAtOnce = false
 
   constructor(
     private readonly runtime: WriteSchedulingOperationsRuntime,
@@ -175,7 +174,7 @@ export class WriteSchedulingOperations {
 
   /** For a store whose process can end while its windows stay open: they would show what it lost. */
   saveUserChangesAtOnce(): void {
-    this.savesUserChangesAtOnce = true
+    this.writes.savesUserChangesAtOnce = true
   }
 
   /** Saves the rows of the domains a mutation changed; `written` names the partition's changed workspaces when the writer knows them. */
@@ -246,12 +245,7 @@ export class WriteSchedulingOperations {
     if (admission.writesFrozen) {
       return
     }
-    // A failed save keeps its backoff; otherwise this joins the save waiting behind a running one.
-    if (
-      this.savesUserChangesAtOnce &&
-      !saveTimer.isRetryArmed &&
-      savesUserChange(dirtyDomains, options)
-    ) {
+    if (writes.maySaveAtOnce && savesUserChange(dirtyDomains, options)) {
       saveTimer.settle()
       writes.flushScheduled()
       return

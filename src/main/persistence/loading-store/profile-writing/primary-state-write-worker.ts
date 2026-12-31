@@ -281,12 +281,14 @@ export async function writePrimaryStateToDiskAsync(
   if (!mayCaptureState(runtime)) {
     return false
   }
-  if (runtime.profileStateAuthority?.asynchronous) {
-    return writeProfileStateInWorkerWithSealing(
-      context,
-      runtime.profileStateAuthority,
-      wholeSessions
-    )
+  try {
+    const saved = await (runtime.profileStateAuthority?.asynchronous
+      ? writeProfileStateInWorkerWithSealing(context, runtime.profileStateAuthority, wholeSessions)
+      : writeToDiskSync(context, { expectedGeneration: runtime.changes.generation }))
+    context.queue.lastSaveFailed &&= !saved
+    return saved
+  } catch (error) {
+    context.queue.lastSaveFailed = true
+    throw error
   }
-  return writeToDiskSync(context, { expectedGeneration: runtime.changes.generation })
 }
