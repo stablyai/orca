@@ -32,6 +32,9 @@ function refusalBotFailure(error: unknown): BotFailure | null {
   )
 }
 
+export const botFailureCode = (error: unknown): BotFailure['code'] | undefined =>
+  refusalBotFailure(error)?.code
+
 /** The server a group add refused for running an older Orca; its computer updates it. */
 export function botFailureOutdatedPeer(error: unknown): string | null {
   const failure = refusalBotFailure(error)
