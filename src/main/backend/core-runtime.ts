@@ -1,3 +1,4 @@
+import type * as desktopPairing from './backend-desktop-pairing'
 import type { RelayNetwork } from '../orcad/orcad-relay'
 import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
@@ -50,7 +51,12 @@ export type BackendCoreHost = {
     agentHookServer: AgentHookServer,
     registerCleanup: (cleanup: BackendServiceCleanup) => void
   ): (runtime: OrcaRuntimeService) => void
-  startDesktopSsh?(runtime: OrcaRuntimeService, store: Store): Promise<void>
+  desktopPairing?: typeof desktopPairing
+  startDesktopConnections?(
+    runtime: OrcaRuntimeService,
+    store: Store,
+    connectorLifetime: AbortSignal
+  ): Promise<void>
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
   prepareFirstRunEducation?(
@@ -59,6 +65,11 @@ export type BackendCoreHost = {
   ): Promise<void> | void
   getUsageTelemetry?(): UsageTelemetryHost | undefined
   getAutomationTelemetryTick?(): (() => unknown) | undefined
+  helperRuntime?: {
+    beforeDaemonSpawn(): Promise<void>
+    prepare(store: Store): Promise<void>
+    cancel(): void
+  }
   startSkillTransactionRecovery?(): Promise<unknown>
   onPersistenceSaveDelayChanged?(delayed: boolean): void
   runQuitHandlers(): void

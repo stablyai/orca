@@ -17,19 +17,29 @@ export type SharedBotHomeCleanupDeps = {
 export async function removeOldSharedBotHomes(deps: SharedBotHomeCleanupDeps): Promise<void> {
   const workspaces = new Set(deps.folderWorkspaceIds())
   let kept = false
-  for (const { shareId, homeWorkspaceId } of deps.store.list()) {
-    if (homeWorkspaceId === undefined) {
-      continue
+  const tryDelete = async (workspaceId: string): Promise<boolean> => {
+    if (!workspaces.has(workspaceId)) {
+      return true
     }
-    if (workspaces.has(homeWorkspaceId)) {
-      try {
-        await deps.deleteFolderWorkspace(homeWorkspaceId)
-      } catch (error) {
-        // Kept, so the next start tries again.
-        console.warn('[shared-agents] could not remove an old shared agent home', error)
-        kept = true
-        continue
-      }
+    try {
+      await deps.deleteFolderWorkspace(workspaceId)
+      workspaces.delete(workspaceId)
+      return true
+    } catch (error) {
+      // Kept, so the next start tries again.
+      console.warn('[shared-agents] could not remove an old shared agent home', error)
+      kept = true
+      return false
+    }
+  }
+  for (const workspaceId of deps.store.pendingHomeWorkspaceIds()) {
+    if (await tryDelete(workspaceId)) {
+      deps.store.clearPendingHomeWorkspaceId(workspaceId)
+    }
+  }
+  for (const { shareId, homeWorkspaceId } of deps.store.list()) {
+    if (homeWorkspaceId === undefined || !(await tryDelete(homeWorkspaceId))) {
+      continue
     }
     // Read again: the share may have changed or ended while its home was deleted.
     const current = deps.store.get(shareId)
@@ -37,8 +47,9 @@ export async function removeOldSharedBotHomes(deps: SharedBotHomeCleanupDeps): P
       const { homeWorkspaceId: _removed, ...rest } = current
       deps.store.put(rest)
     }
+    deps.store.clearPendingHomeWorkspaceId(homeWorkspaceId)
   }
-  if (!kept) {
+  if (!kept && deps.store.pendingHomeWorkspaceIds().length === 0) {
     await rm(join(deps.userDataPath, 'shared-agents'), { recursive: true, force: true })
   }
 }

@@ -135,7 +135,9 @@ const SharedBotHostsFile = lazyZodSchema(() =>
     v: z.literal(1),
     shares: z.array(z.unknown()),
     // Shares this account declined, and when: never offered again. Absent in a file from before.
-    declined: z.array(z.unknown()).default([])
+    declined: z.array(z.unknown()).default([]),
+    // Legacy home workspace ids retained for cleanup after their share entry was removed.
+    pendingHomeWorkspaceIds: z.array(z.unknown()).default([])
   })
 )
 const Declined = lazyZodSchema(() =>
@@ -147,6 +149,7 @@ type DeclinedRow = z.infer<typeof Declined>
 type ParsedFile = {
   entries: SharedBotHostEntry[]
   declined: Map<string, DeclinedRow>
+  pendingHomeWorkspaceIds: string[]
   /** What this build couldn't read, written back as it was: another build's shares and keys. */
   kept: { shares: unknown[]; declined: unknown[]; top: Record<string, unknown> }
 }
@@ -158,7 +161,7 @@ function parseFile(text: string): ParsedFile | null {
   if (!file.success) {
     return null
   }
-  const { v: _v, shares, declined, ...top } = file.data
+  const { v: _v, shares, declined, pendingHomeWorkspaceIds, ...top } = file.data
   const kept: ParsedFile['kept'] = { shares: [], declined: [], top }
   const entries = shares.flatMap((raw) => {
     const entry = SharedBotHostEntry.safeParse(raw)
@@ -176,7 +179,14 @@ function parseFile(text: string): ParsedFile | null {
       kept.declined.push(raw)
     }
   }
-  return { entries, declined: declinedAt, kept }
+  return {
+    entries,
+    declined: declinedAt,
+    pendingHomeWorkspaceIds: pendingHomeWorkspaceIds.filter(
+      (id): id is string => typeof id === 'string' && id.length > 0
+    ),
+    kept
+  }
 }
 
 const NOTHING_KEPT: ParsedFile['kept'] = { shares: [], declined: [], top: {} }
@@ -187,12 +197,21 @@ const shareIdOf = (raw: unknown): string | undefined =>
     : undefined
 const accountOf = (raw: unknown): unknown =>
   typeof raw === 'object' && raw !== null && 'account' in raw ? raw.account : undefined
+const homeWorkspaceIdOf = (raw: unknown): string | undefined =>
+  typeof raw === 'object' &&
+  raw !== null &&
+  'homeWorkspaceId' in raw &&
+  typeof raw.homeWorkspaceId === 'string' &&
+  raw.homeWorkspaceId.length > 0
+    ? raw.homeWorkspaceId
+    : undefined
 
 /** Read once at start; every change is kept in memory at once and written behind, in order. */
 export class SharedBotHostStore {
   private readonly path: string
   private entries: SharedBotHostEntry[] = []
   private declinedAt = new Map<string, DeclinedRow>()
+  private pendingHomes = new Set<string>()
   private kept = NOTHING_KEPT
   // False when the last load met a share it could not read, so the kept list is not every share.
   private readWhole = true
@@ -224,6 +243,9 @@ export class SharedBotHostStore {
       // No file is no shares.
       if (isFileMissing(error)) {
         this.entries = []
+        this.declinedAt = new Map()
+        this.pendingHomes = new Set()
+        this.kept = NOTHING_KEPT
         this.unreadable = false
         this.readWhole = true
         return
@@ -243,6 +265,7 @@ export class SharedBotHostStore {
     }
     this.entries = file?.entries ?? []
     this.declinedAt = file?.declined ?? new Map()
+    this.pendingHomes = new Set(file?.pendingHomeWorkspaceIds ?? [])
     this.kept = file?.kept ?? NOTHING_KEPT
     this.unreadable = file === null && !setAside
     this.readWhole = file !== null && file.kept.shares.length === 0
@@ -340,10 +363,25 @@ export class SharedBotHostStore {
       return entry && byId.delete(id) ? [entry] : []
     }
     const removed = [...(changes.remove ?? [])].flatMap(take)
-    removed.forEach((entry) => this.removed.add(entry.environmentId))
+    removed.forEach((entry) => {
+      this.removed.add(entry.environmentId)
+      if (entry.homeWorkspaceId) {
+        this.pendingHomes.add(entry.homeWorkspaceId)
+      }
+    })
     // An ended share's unread entry goes with it: its keys open nothing any more.
     const isRemoved = (id?: string) => id !== undefined && Boolean(changes.remove?.has(id))
-    const unread = this.kept.shares.filter((raw) => !isRemoved(shareIdOf(raw)))
+    const unread: unknown[] = []
+    for (const raw of this.kept.shares) {
+      if (isRemoved(shareIdOf(raw))) {
+        const homeId = homeWorkspaceIdOf(raw)
+        if (homeId) {
+          this.pendingHomes.add(homeId)
+        }
+      } else {
+        unread.push(raw)
+      }
+    }
     const anyRemoved = removed.length > 0 || unread.length !== this.kept.shares.length
     this.kept = anyRemoved ? { ...this.kept, shares: unread } : this.kept
     const puts = (changes.put ?? []).filter((entry) => !this.hasUnread(entry.shareId))
@@ -394,6 +432,18 @@ export class SharedBotHostStore {
     this.entries = this.renewals.record(this.entries, shareId, renewedAt)
   }
 
+  /** Legacy home workspace ids retained for cleanup after their share entry was removed. */
+  pendingHomeWorkspaceIds(): readonly string[] {
+    return [...this.pendingHomes]
+  }
+
+  /** Drops a legacy home workspace id once cleanup removed it (or confirmed it gone). */
+  clearPendingHomeWorkspaceId(workspaceId: string): void {
+    if (this.pendingHomes.delete(workspaceId)) {
+      this.write(this.entries)
+    }
+  }
+
   /** Every write so far is on disk. */
   flushed(): Promise<void> {
     this.renewals.flush()
@@ -408,7 +458,13 @@ export class SharedBotHostStore {
     }
     this.entries = entries
     const declined = [...this.declinedAt.values(), ...this.kept.declined]
-    const payload = { ...this.kept.top, v: 1, shares: [...entries, ...this.kept.shares], declined }
+    const payload = {
+      ...this.kept.top,
+      v: 1,
+      shares: [...entries, ...this.kept.shares],
+      declined,
+      ...(this.pendingHomes.size > 0 ? { pendingHomeWorkspaceIds: [...this.pendingHomes] } : {})
+    }
     const contents = JSON.stringify(payload, null, 2)
     this.renewals.includedInWrite()
     const seq = ++this.writeSeq
