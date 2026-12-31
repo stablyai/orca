@@ -104,16 +104,27 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
       'SELECT last_sequence,submissions_revision FROM journal_chat_state WHERE session_id=? AND epoch=?'
     )
     .get(...prefix)!
-  const at = { head: Number(state.last_sequence), revision: Number(state.submissions_revision) }
-  const outline = (finished: readonly Entry[], rest: readonly Entry[]) =>
-    boundJournalConversationOutline(
-      { sessionId: scope.sessionId, cursor: journalDomainContextHead(db, scope) },
-      [...finished, ...rest],
-      budgetBytes
-    )
+  const at = {
+    head: Number(state.last_sequence),
+    revision: Number(state.submissions_revision),
+    budgetBytes
+  }
+  const source = { sessionId: scope.sessionId, cursor: journalDomainContextHead(db, scope) }
   const saved = readSavedJournalOutline(scope)
-  if (saved?.rest?.head === at.head && saved.rest.revision === at.revision) {
-    return { outline: outline(saved.entries, saved.rest.entries) }
+  const rest = saved?.rest
+  if (
+    rest?.head === at.head &&
+    rest.revision === at.revision &&
+    rest.budgetBytes === at.budgetBytes
+  ) {
+    const { sessionId, cursor } = source
+    const { entries, omittedEntries } = rest.trimmed ?? {
+      entries: [...saved!.entries, ...rest.entries],
+      omittedEntries: 0
+    }
+    return {
+      outline: { sessionId, humanMessagesOnly: true as const, cursor, entries, omittedEntries }
+    }
   }
   let base = saved?.names.length ? saved : undefined
   let read = readOutlineRows(scope, base ?? NOTHING_FINISHED)
@@ -122,8 +133,10 @@ export function readJournalDomainOutline(scope: JournalSqlScope, budgetBytes: nu
     read = readOutlineRows(scope, NOTHING_FINISHED)
   }
   const entries = projectOutlineRows(read)
+  const whole = [...(base?.entries ?? []), ...entries]
+  const outline = boundJournalConversationOutline(source, whole, budgetBytes)
   return {
-    outline: outline(base?.entries ?? [], entries),
-    cache: planJournalOutlineCache(scope, at, read, entries, base, projectOutlineRows)
+    outline,
+    cache: planJournalOutlineCache(scope, at, read, entries, base, outline, projectOutlineRows)
   }
 }

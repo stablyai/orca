@@ -45,7 +45,7 @@ function openChat() {
   }
   const say = (itemId: string, turn: number | null, role: 'user' | 'assistant', at?: number) =>
     write(itemId, turn, { kind: 'message', role, blocks: [{ type: 'text', text: itemId }] }, at)
-  const answer = (turn: number, userItemId: string) => {
+  const answer = (turn: number, userItemId?: string) => {
     write(`t${turn}`, turn, { kind: 'turn', turnId: `t${turn}`, state: 'completed', userItemId })
     say(`a${turn}`, turn, 'assistant')
   }
@@ -116,7 +116,7 @@ it('never serves a saved question that a later row, reply or rewind changed', ()
 })
 
 it('reads an unchanged chat once and refuses a save that changed or fell behind meanwhile', () => {
-  const { db, ask, say, remove, read } = openChat()
+  const { db, answer, ask, say, remove, read } = openChat()
   try {
     expect(saveJournalDomainOutlineCache(db, read().cache!)).toBe(true)
     expect(read()).toEqual({ cache: undefined, replies: ['q1:a1'] })
@@ -141,6 +141,11 @@ it('reads an unchanged chat once and refuses a save that changed or fell behind 
     const beforeMove = read().cache!
     say('q1', null, 'user')
     expect(saveJournalDomainOutlineCache(db, beforeMove)).toBe(false)
+
+    // As older chats were saved: only its place says which message this turn answers.
+    answer(6)
+    ask(7)
+    expect(read().cache).toMatchObject({ sequence: -1 })
   } finally {
     db.close()
   }

@@ -1,4 +1,7 @@
-import type { AgentSessionConversationOutlineEntry } from '#shared/agent-session/view/messages/agent-session-conversation-outline'
+import type {
+  AgentSessionConversationOutline,
+  AgentSessionConversationOutlineEntry
+} from '#shared/agent-session/view/messages/agent-session-conversation-outline'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type Database from '../../../sqlite/sync-database'
@@ -29,9 +32,11 @@ export type SavedJournalOutline = {
   names: string[]
   entries: Entries
   /** What follows them while the chat stays at exactly this position. */
-  rest?: JournalOutlineHead & { entries: Entries }
+  rest?: JournalOutlineHead & { entries: Entries; trimmed?: TrimmedOutline }
 }
-type JournalOutlineHead = { head: number; revision: number }
+type JournalOutlineHead = { head: number; revision: number; budgetBytes: number }
+/** The whole list as cut down to `budgetBytes`, kept only when it did not fit. */
+type TrimmedOutline = Pick<AgentSessionConversationOutline, 'entries' | 'omittedEntries'>
 
 export const NOTHING_FINISHED: SavedJournalOutline = {
   sequence: -1,
@@ -91,8 +96,17 @@ function namesIn({ rows, sends }: JournalOutlineRows): Set<string> {
   return new Set(names.filter((name) => typeof name === 'string'))
 }
 
-const recordsTurns = (rows: readonly JournalOutlineSource[]) =>
-  rows.some(({ item }) => item.turnScope !== undefined)
+/** Older chats leave out who belongs to which turn, and readers then go by place or time. A part
+ *  of such a chat can change without any name showing it, so it is always read in full. */
+const everyTieIsNamed = ({ rows, sends }: JournalOutlineRows): boolean =>
+  rows.every(
+    ({ item: { body, turnScope } }) =>
+      turnScope !== undefined && (body.kind !== 'turn' || body.userItemId !== undefined)
+  ) &&
+  sends.every(
+    ({ submission: { dispatchState, answeredInTurn } }) =>
+      dispatchState !== 'rejected' || answeredInTurn !== undefined
+  )
 
 /** Whether questions holding these names stay finished with these rows and sends after them. */
 export function journalOutlineStaysFinished(
@@ -100,17 +114,7 @@ export function journalOutlineStaysFinished(
   later: JournalOutlineRows
 ): boolean {
   const names = namesIn(later)
-  const firstAsked = later.rows.findIndex(isAsked)
-  // A turn that names no message belongs to the nearest one before it.
-  const leansBack = ({ item: { body } }: JournalOutlineSource, index: number) =>
-    body.kind === 'turn' &&
-    body.userItemId === undefined &&
-    (firstAsked === -1 || index < firstAsked)
-  return (
-    recordsTurns(later.rows) &&
-    !later.rows.some(leansBack) &&
-    !finished.some((name) => names.has(name))
-  )
+  return everyTieIsNamed(later) && !finished.some((name) => names.has(name))
 }
 
 type ProjectRows = (read: JournalOutlineRows) => Entries
@@ -144,7 +148,7 @@ function finishMore(
   if (
     finished.at(-1)!.item.sequence > sequence ||
     finishedSends.some(({ submission }) => submission.dispatchState === 'pending') ||
-    !recordsTurns(finished) ||
+    !everyTieIsNamed({ rows: finished, sends: finishedSends }) ||
     !journalOutlineStaysFinished(names, later) ||
     JSON.stringify(project(later)) !== JSON.stringify(rest)
   ) {
@@ -159,10 +163,11 @@ function finishMore(
 /** What to save after a read: a finished part that grew, and the rest too while nothing is running. */
 export function planJournalOutlineCache(
   { sessionId, epoch }: JournalSqlScope,
-  { head, revision }: JournalOutlineHead,
+  at: JournalOutlineHead,
   read: JournalOutlineRows,
   entries: Entries,
   base: SavedJournalOutline | undefined,
+  bounded: TrimmedOutline,
   project: ProjectRows
 ): JournalOutlineCache | undefined {
   const settled =
@@ -174,12 +179,18 @@ export function planJournalOutlineCache(
     return undefined
   }
   const { part, rest } = more ?? { part: base ?? NOTHING_FINISHED, rest: entries }
+  const whole = [...part.entries, ...rest]
+  const fits =
+    bounded.omittedEntries === 0 && bounded.entries.every((entry, index) => entry === whole[index])
+  const trimmed = fits
+    ? undefined
+    : { entries: bounded.entries, omittedEntries: bounded.omittedEntries }
   const json = JSON.stringify({
     ...part,
-    rest: settled ? { head, revision, entries: rest } : undefined,
+    rest: settled ? { ...at, entries: rest, trimmed } : undefined,
     cacheVersion: OUTLINE_CACHE_VERSION
   })
-  return { sessionId, epoch, readSequence: head, sequence: part.sequence, json }
+  return { sessionId, epoch, readSequence: at.head, sequence: part.sequence, json }
 }
 
 /** Runs in the sole writer: refuses when a change since the read touched what would be saved. */
