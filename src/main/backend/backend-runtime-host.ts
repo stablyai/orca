@@ -123,6 +123,7 @@ export async function startDesktopBackendRuntimeHost(args: {
 }): Promise<DesktopBackendRuntimeHost> {
   const { config, control, abortSignal, progress, registerCleanup, runQuitHandlers } = args
   args.registerWorkerReceiver(installBackendHeavyWorkerHost(control))
+  let desktopDispatcher: RpcDispatcher | undefined
   let activatedRuntime: OrcaRuntimeService | undefined
   let activatedStore: Store | undefined
   let activatedServices: BackendExposedCoreServices | undefined
@@ -268,6 +269,10 @@ export async function startDesktopBackendRuntimeHost(args: {
       statusBarVisibility: statusBarVisibility.source,
       installDesktopAgentStatusPublisher: backendAgentStatusPublisher(hostSend, terminalIpcHost),
       startDesktopConnections: (runtime, store, connectorLifetime) => {
+        // Saved-server cleanup must recognize local teammate views before it inspects held pages.
+        desktopDispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
+        setTeammateViewHost({ runtime, dispatcher: desktopDispatcher })
+        registerCleanup(() => setTeammateViewHost(null))
         registerBackendSharedBotHosts({
           runtime,
           store,
@@ -354,9 +359,10 @@ export async function startDesktopBackendRuntimeHost(args: {
       closeObservability = close
     }
   )
-  if (!activatedRuntime || !activatedStore || !activatedServices) {
+  if (!desktopDispatcher || !activatedRuntime || !activatedStore || !activatedServices) {
     throw new Error('Backend runtime activation did not expose runtime.')
   }
+  const dispatcher = desktopDispatcher
   const runtime = activatedRuntime
   const updateBrowserRows = attachBackendBrowserRows(runtime, liveBrowserPages)
   registerCleanup(() => setBrowserHostClientProfileResolver(null))
@@ -384,9 +390,6 @@ export async function startDesktopBackendRuntimeHost(args: {
     telemetry: backendTelemetry,
     awaitAfterProfileSave
   })
-  const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
-  setTeammateViewHost({ runtime, dispatcher })
-  registerCleanup(() => setTeammateViewHost(null))
   const terminalDirect = previews.withPty(terminalIpcHost.direct)
   registerCleanup(() => documentLifecycle.dispose())
 

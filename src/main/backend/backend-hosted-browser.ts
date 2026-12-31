@@ -24,8 +24,6 @@ import { answersTeammateViewHere } from '../runtime/environments/teammate-view/t
 import { linkTeammateView } from '../runtime/environments/teammate-view/teammate-view-browser-host'
 
 import type { PlacementHost } from '../runtime/environments/browser-hosting/prepare-browser-placement'
-import { reconcileHeldBrowserEnvironments } from '../runtime/environments/saved-runtime-environments'
-
 import {
   pairedTeammateViewHost,
   bindPairedTeammateView
@@ -51,10 +49,7 @@ function applyPage(ids: Set<string> | undefined, { page, held }: HostedPage) {
 }
 
 function hostedServers(servers: { environmentId: string; viewHost?: string }[]) {
-  const pages = new Map<string, Set<string>>()
-  for (const { environmentId } of servers) {
-    pages.set(environmentId, new Set())
-  }
+  const pages = new Map(servers.map(({ environmentId }) => [environmentId, new Set<string>()]))
   return {
     pages,
     restoreHeldServers() {
@@ -62,9 +57,6 @@ function hostedServers(servers: { environmentId: string; viewHost?: string }[]) 
         if (viewHost && !pairedTeammateViewHost(environmentId) && teamSharingOn()) {
           bindPairedTeammateView(teammateViewKeyOf(environmentId), viewHost)
         }
-      }
-      if (servers.length) {
-        reconcileHeldBrowserEnvironments()
       }
     },
     heldBrowserEnvironments: () => pages.keys(),

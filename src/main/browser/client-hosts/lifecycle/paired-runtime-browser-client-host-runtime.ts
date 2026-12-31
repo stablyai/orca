@@ -90,12 +90,7 @@ type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
       viewHost?: string
       viewer: BrowserRouteViewer
       registerHostedServer(environmentId: string, viewHost?: string): () => void
-      hostedBrowserChange(
-        environmentId: string,
-        page: string,
-        held: boolean,
-        refresh: () => void
-      ): void
+      hostedBrowserChange(id: string, page: string, held: boolean, refresh: () => void): void
       hostedLease(
         server: PairedRuntimeBrowserClientHostStart,
         pages: BrowserClientPageCommandExecutor
@@ -115,6 +110,17 @@ type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
     /** Decided once when the host starts: a share ending later can't turn a teammate's pages into the owner's. */
     viewer: BrowserRouteViewer
   }
+
+// An idle lease can end while its route is still available to phones.
+const releaseHostedServer = new Map<string, () => void>()
+
+function forgetRoute(environmentId: string): void {
+  releaseHostedServer.get(environmentId)?.()
+  releaseHostedServer.delete(environmentId)
+  if (clientHostRouteIdentities.delete(environmentId)) {
+    notifyRouteProfilesChanged()
+  }
+}
 
 const browserClientHosts =
   new PairedRuntimeBrowserClientHostRegistry<ProductionBrowserClientHostStart>({
@@ -138,20 +144,22 @@ const browserClientHosts =
       const pageMetadata = new BrowserClientPageMetadataLeaseSource()
       const releaseViewer = recordClientHostViewer(input.environmentId, input.viewer)
       let host: PairedRuntimeBrowserClientHost | undefined
-      const releaseServer = input.sockets?.registerHostedServer(
-        input.environmentId,
-        input.sockets.viewHost
-      )
+      const { sockets, environmentId } = input
+      const release = sockets?.registerHostedServer(environmentId, sockets.viewHost)
+      if (release) {
+        releaseHostedServer.set(environmentId, release)
+      }
       return new PairedRuntimeBrowserClientHostComposition({
         onClosing: () => {
-          releaseServer?.()
+          if (!clientHostRouteIdentities.has(environmentId)) {
+            forgetRoute(environmentId)
+          }
           releaseViewer()
           routes.release()
         },
         initialInput: input,
         createRoutes: (next, authority) => createNetworkRoutes(next, authority, input.viewer),
         createExecutor: (next, { retainNetworkRoute, onPageUnavailable }) => {
-          const { sockets, environmentId } = input
           executor = new BrowserClientPageCommandExecutor({
             onMembershipChange: sockets
               ? (page, held) =>
@@ -303,9 +311,7 @@ export function closePairedRuntimeBrowserClientHostEnvironment(
   environmentId: string,
   error?: Error
 ): Promise<boolean> {
-  if (clientHostRouteIdentities.delete(environmentId)) {
-    notifyRouteProfilesChanged()
-  }
+  forgetRoute(environmentId)
   return browserClientHosts.closeEnvironment(environmentId, error)
 }
 
@@ -314,13 +320,13 @@ export function retirePairedRuntimeBrowserClientHostEnvironment(
   environmentId: string,
   error?: Error
 ): Promise<boolean> {
-  if (clientHostRouteIdentities.delete(environmentId)) {
-    notifyRouteProfilesChanged()
-  }
+  forgetRoute(environmentId)
   return browserClientHosts.retireEnvironment(environmentId, error)
 }
 
 export function shutdownPairedRuntimeBrowserClientHosts(): Promise<void> {
+  releaseHostedServer.forEach((release) => release())
+  releaseHostedServer.clear()
   if (clientHostRouteIdentities.size > 0) {
     clientHostRouteIdentities.clear()
     notifyRouteProfilesChanged()

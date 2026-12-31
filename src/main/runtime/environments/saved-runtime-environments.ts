@@ -167,11 +167,6 @@ export function savedRuntimeEnvironmentsStarted(): boolean {
   return savedEnvironmentsRoot === getUserDataPath()
 }
 
-/** A newly connected desktop can still hold pages for a server removed while the core was down. */
-export function reconcileHeldBrowserEnvironments(): void {
-  removedServers?.request()
-}
-
 /** A share ended or was removed: its host's saved session goes now, not at a later restart. */
 export function retireStateOfEndedSharedHosts(): Promise<void> {
   return retireRemovedHosts?.() ?? Promise.resolve()

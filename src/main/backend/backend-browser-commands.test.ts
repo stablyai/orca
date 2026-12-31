@@ -331,12 +331,8 @@ it('forgets a server released between bootstrap and the first lease attach', asy
     async (method, params, signal) => (method === 'barrier' ? null : sockets.invoke(params, signal))
   )
   const release = control.registerHostedServer('server')
-  const sockets = createHostedBrowserSockets(
-    '',
-    core,
-    async () => false,
-    control.hostedBrowserServers()
-  )
+  const held = control.hostedBrowserServers()
+  const sockets = createHostedBrowserSockets('', core, async () => false, held)
   try {
     expect([...sockets.heldBrowserEnvironments()]).toEqual(['server'])
     release()
