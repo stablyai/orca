@@ -250,11 +250,13 @@ function connectorReplyOutbox(
   const localTurnReplies = new LocalTurnReplyQueue({ journal, onSaved: filled })
   const usageLimitDisposition = async (sessionId: string, turnItemId: string) =>
     getStructuredAgentSessionHost()?.usageLimitContinue.disposition(sessionId, turnItemId)
+  const pendingReplyTurn = async (id: string, turn: string) =>
+    getStructuredAgentSessionHost()?.usageLimitContinue.pendingReplyTurn(id, turn)
   const { retry, settleWith } = liveEmptyTurnRetry(journal, getStructuredAgentSessionHost, signal)
   const fill = conversationReplyFill(
     journal,
     filled,
-    usageLimitReplyPause(journal, usageLimitDisposition, async (sessionId) => {
+    usageLimitReplyPause(journal, pendingReplyTurn, async (sessionId) => {
       const shown = await getStructuredAgentSessionHost()?.readUsageLimitContinue(sessionId)
       return shown?.state === 'scheduled' ? (shown.continueAt ?? shown.resetsAt) : undefined
     }),

@@ -45,7 +45,8 @@ import { installRepoMaintenanceIdleGate } from '../workspaces/catalog/repo-maint
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import {
   createAutomationRunsDailyOutcomeReporter,
-  createOrchestrationDailyOutcomeReporter
+  createOrchestrationDailyOutcomeReporter,
+  startDailyUsageTelemetryScheduler
 } from '../telemetry/daily-outcome-reporters'
 import { setOrchestrationPreRetirementHook } from '../runtime/orchestration/db/maintenance/orchestration-db-maintenance'
 import { StatsCollector } from '../stats/collector'
@@ -269,5 +270,8 @@ export async function composeDesktopCore(
   await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)
   registerAgentCliConsent(runtime, store)
   agentCliAutoUpdate(runtime).activate()
+  if (!native.isServeMode()) {
+    core.stopDailyUsageTelemetry = startDailyUsageTelemetryScheduler(store)
+  }
   logStartupMilestone('services-initialized')
 }
