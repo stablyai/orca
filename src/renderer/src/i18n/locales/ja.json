@@ -25120,7 +25120,9 @@
         "copyOnSelectDescription": "ターミナルやチャットで選択したテキストを自動コピーします。",
         "scrollOnUserInputDescription": "入力や貼り付け時に最新の出力へ移動します。",
         "4ed43d5060": "コピー時にインデントを除去",
-        "4c690cdfc3": "入力時に一番下へスクロール"
+        "4c690cdfc3": "入力時に一番下へスクロール",
+        "selectionCommentsTitle": "Agent ターミナルの選択テキストにコメント",
+        "selectionCommentsDescription": "Agent ターミナルでテキストを選択してコメントを入力または音声入力し、Enter で保留中のコメントをまとめて送信します。"
       },
       "terminal": {
         "clipboard": {
@@ -25170,6 +25172,18 @@
           "description": "Orca の外も含め、このコンピュータ全体で Claude Code の配色を同期します。オフにすると以前のテーマに戻します。Claude Code でテーマを選ぶと同期は停止します。",
           "claude": "claude",
           "9353305ea6": "Claude Code をターミナルのテーマに合わせる"
+        },
+        "selectionComments": {
+          "search": {
+            "comment": "コメント",
+            "comments": "コメント一覧",
+            "quote": "引用",
+            "agent": "Agent",
+            "dictate": "音声入力",
+            "review": "レビュー",
+            "claude": "claude",
+            "codex": "codex"
+          }
         }
       },
       "nativeChat": {
@@ -26418,6 +26432,23 @@
     "paneHeader": {
       "split": "分割",
       "buttons": "ヘッダーのボタン"
+    },
+    "terminalSelectionComments": {
+      "composerLabel": "選択テキストにコメント",
+      "inputAriaLabel": "選択したターミナルテキストへのコメント",
+      "placeholder": "コメントを入力または音声入力...",
+      "addComment": "コメント",
+      "saveEdit": "保存",
+      "deleteComment": "コメントを削除",
+      "discardDraft": "コメントを破棄",
+      "closeField": "コメント欄を閉じる",
+      "editComment": "コメントを編集",
+      "markerAriaLabel": "コメント {{index}} を編集: {{comment}}",
+      "pendingCountOne": "保留中のコメント 1 件",
+      "pendingCountMany": "保留中のコメント {{count}} 件",
+      "pendingHeader": "保留中のコメント",
+      "waitingPermissionHint": "確認中は一時停止",
+      "sendAction": "送信"
     }
   },
   "dashboardPopout": {

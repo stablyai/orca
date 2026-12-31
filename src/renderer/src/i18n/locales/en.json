@@ -26458,7 +26458,9 @@
         "copyOnSelectDescription": "Copy selected text in terminals and chats automatically.",
         "scrollOnUserInputDescription": "Jump to the latest output when you type or paste.",
         "4ed43d5060": "Trim indentation on copy",
-        "4c690cdfc3": "Scroll to bottom on input"
+        "4c690cdfc3": "Scroll to bottom on input",
+        "selectionCommentsTitle": "Comment on selected text in agent terminals",
+        "selectionCommentsDescription": "Select text in an agent terminal to type or dictate a comment and send pending comments together on Enter."
       },
       "terminal": {
         "clipboard": {
@@ -26508,6 +26510,18 @@
           "description": "Sync Claude Code colors across this computer, even outside Orca. Turn off to restore the previous theme. Choosing a theme in Claude Code stops syncing.",
           "claude": "claude",
           "9353305ea6": "Match Claude Code to terminal theme"
+        },
+        "selectionComments": {
+          "search": {
+            "comment": "comment",
+            "comments": "comments",
+            "quote": "quote",
+            "agent": "agent",
+            "dictate": "dictate",
+            "review": "review",
+            "claude": "claude",
+            "codex": "codex"
+          }
         }
       },
       "nativeChat": {
@@ -27747,6 +27761,23 @@
     "paneHeader": {
       "split": "Split",
       "buttons": "Header buttons"
+    },
+    "terminalSelectionComments": {
+      "composerLabel": "Comment on selected text",
+      "inputAriaLabel": "Comment for selected terminal text",
+      "placeholder": "Type or dictate a comment...",
+      "addComment": "Comment",
+      "saveEdit": "Save",
+      "deleteComment": "Delete comment",
+      "discardDraft": "Discard comment",
+      "closeField": "Close comment field",
+      "editComment": "Edit comment",
+      "markerAriaLabel": "Edit comment {{index}}: {{comment}}",
+      "pendingCountOne": "1 pending comment",
+      "pendingCountMany": "{{count}} pending comments",
+      "pendingHeader": "Pending comments",
+      "waitingPermissionHint": "Paused during prompt",
+      "sendAction": "Send"
     }
   },
   "dashboardPopout": {

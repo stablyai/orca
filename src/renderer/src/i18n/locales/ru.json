@@ -27406,7 +27406,9 @@
         "copyOnSelectDescription": "Автоматически копировать выделенный текст в терминалах и чатах.",
         "scrollOnUserInputDescription": "Переходить к последнему выводу при вводе или вставке.",
         "4ed43d5060": "Убирать отступ при копировании",
-        "4c690cdfc3": "Прокручивать вниз при вводе"
+        "4c690cdfc3": "Прокручивать вниз при вводе",
+        "selectionCommentsTitle": "Комментировать выделенный текст в терминалах агента",
+        "selectionCommentsDescription": "Выделяйте текст в терминале агента, чтобы напечатать или надиктовать комментарий и отправить отложенные комментарии вместе по Enter."
       },
       "terminal": {
         "clipboard": {
@@ -27456,6 +27458,18 @@
           "description": "Синхронизировать цвета Claude Code на этом компьютере, даже вне Orca. Выключите, чтобы восстановить прежнюю тему. Выбор темы в Claude Code прекращает синхронизацию.",
           "claude": "claude",
           "9353305ea6": "Согласовать Claude Code с темой терминала"
+        },
+        "selectionComments": {
+          "search": {
+            "comment": "комментарий",
+            "comments": "комментарии",
+            "quote": "цитата",
+            "agent": "агент",
+            "dictate": "диктовка",
+            "review": "проверка",
+            "claude": "claude",
+            "codex": "codex"
+          }
         }
       },
       "nativeChat": {
@@ -28741,6 +28755,23 @@
     "paneHeader": {
       "split": "Разделить",
       "buttons": "Кнопки заголовка"
+    },
+    "terminalSelectionComments": {
+      "composerLabel": "Комментарий к выделенному тексту",
+      "inputAriaLabel": "Комментарий к выделенному тексту терминала",
+      "placeholder": "Введите или надиктуйте комментарий...",
+      "addComment": "Комментировать",
+      "saveEdit": "Сохранить",
+      "deleteComment": "Удалить комментарий",
+      "discardDraft": "Отменить комментарий",
+      "closeField": "Закрыть поле комментария",
+      "editComment": "Редактировать комментарий",
+      "markerAriaLabel": "Редактировать комментарий {{index}}: {{comment}}",
+      "pendingCountOne": "1 отложенный комментарий",
+      "pendingCountMany": "Отложенных комментариев: {{count}}",
+      "pendingHeader": "Отложенные комментарии",
+      "waitingPermissionHint": "Приостановлено на время запроса",
+      "sendAction": "Отправить"
     }
   },
   "dashboardPopout": {

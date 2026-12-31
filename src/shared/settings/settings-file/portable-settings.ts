@@ -128,6 +128,7 @@ const PORTABLE_SETTINGS = {
   terminalFocusFollowsMouse: setting('terminal.focusFollowsMouse', bool),
   terminalClipboardOnSelect: setting('terminal.copyOnSelect', bool),
   terminalCopyTrimsGutter: setting('terminal.trimIndentationOnCopy', bool),
+  terminalSelectionCommentsEnabled: setting('terminal.selectionComments', bool),
   terminalWordSeparator: setting('terminal.wordSeparators', text),
   terminalShortcutPolicy: setting(
     'terminal.shortcutPriority',

@@ -26332,7 +26332,9 @@
         "copyOnSelectDescription": "Copiez automatiquement le texte sélectionné dans les terminaux et les chats.",
         "scrollOnUserInputDescription": "Allez à la sortie la plus récente lorsque vous tapez ou collez.",
         "4ed43d5060": "Supprimer le retrait à la copie",
-        "4c690cdfc3": "Défiler vers le bas lors de la saisie"
+        "4c690cdfc3": "Défiler vers le bas lors de la saisie",
+        "selectionCommentsTitle": "Commenter le texte sélectionné dans les terminaux d’agent",
+        "selectionCommentsDescription": "Sélectionnez du texte dans un terminal d’agent pour saisir ou dicter un commentaire et envoyer les commentaires en attente ensemble avec Entrée."
       },
       "terminal": {
         "clipboard": {
@@ -26382,6 +26384,18 @@
           "description": "Synchronisez les couleurs de Claude Code sur cet ordinateur, même hors d’Orca. Désactivez pour restaurer le thème précédent. Choisir un thème dans Claude Code arrête la synchronisation.",
           "claude": "claude",
           "9353305ea6": "Aligner Claude Code sur le thème du terminal"
+        },
+        "selectionComments": {
+          "search": {
+            "comment": "commentaire",
+            "comments": "commentaires",
+            "quote": "citation",
+            "agent": "agent",
+            "dictate": "dicter",
+            "review": "révision",
+            "claude": "claude",
+            "codex": "codex"
+          }
         }
       },
       "nativeChat": {
@@ -27651,6 +27665,23 @@
     "paneHeader": {
       "split": "Scinder",
       "buttons": "Boutons de l’en-tête"
+    },
+    "terminalSelectionComments": {
+      "composerLabel": "Commenter le texte sélectionné",
+      "inputAriaLabel": "Commentaire pour le texte sélectionné du terminal",
+      "placeholder": "Saisissez ou dictez un commentaire...",
+      "addComment": "Commenter",
+      "saveEdit": "Enregistrer",
+      "deleteComment": "Supprimer le commentaire",
+      "discardDraft": "Ignorer le commentaire",
+      "closeField": "Fermer le champ de commentaire",
+      "editComment": "Modifier le commentaire",
+      "markerAriaLabel": "Modifier le commentaire {{index}} : {{comment}}",
+      "pendingCountOne": "1 commentaire en attente",
+      "pendingCountMany": "{{count}} commentaires en attente",
+      "pendingHeader": "Commentaires en attente",
+      "waitingPermissionHint": "En pause pendant la demande",
+      "sendAction": "Envoyer"
     }
   },
   "dashboardPopout": {

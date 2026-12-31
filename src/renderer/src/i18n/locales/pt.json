@@ -27792,7 +27792,9 @@
         "copyOnSelectDescription": "Copie automaticamente o texto selecionado em terminais e chats.",
         "scrollOnUserInputDescription": "Vai para a saída mais recente quando você digita ou cola.",
         "4ed43d5060": "Remover indentação ao copiar",
-        "4c690cdfc3": "Rolar para o final ao digitar"
+        "4c690cdfc3": "Rolar para o final ao digitar",
+        "selectionCommentsTitle": "Comentar texto selecionado em terminais de agente",
+        "selectionCommentsDescription": "Selecione texto em um terminal de agente para digitar ou ditar um comentário e enviar os comentários pendentes juntos ao pressionar Enter."
       },
       "terminal": {
         "clipboard": {
@@ -27842,6 +27844,18 @@
           "description": "Sincronize as cores do Claude Code neste computador, inclusive fora do Orca. Desative para restaurar o tema anterior. Escolher um tema no Claude Code interrompe a sincronização.",
           "claude": "claude",
           "9353305ea6": "Combinar o Claude Code com o tema do terminal"
+        },
+        "selectionComments": {
+          "search": {
+            "comment": "comentário",
+            "comments": "comentários",
+            "quote": "citação",
+            "agent": "agente",
+            "dictate": "ditar",
+            "review": "revisão",
+            "claude": "claude",
+            "codex": "codex"
+          }
         }
       },
       "nativeChat": {
@@ -29111,6 +29125,23 @@
     "paneHeader": {
       "split": "Dividir",
       "buttons": "Botões do cabeçalho"
+    },
+    "terminalSelectionComments": {
+      "composerLabel": "Comentar texto selecionado",
+      "inputAriaLabel": "Comentário para o texto selecionado do terminal",
+      "placeholder": "Digite ou dite um comentário...",
+      "addComment": "Comentar",
+      "saveEdit": "Salvar",
+      "deleteComment": "Excluir comentário",
+      "discardDraft": "Descartar comentário",
+      "closeField": "Fechar campo de comentário",
+      "editComment": "Editar comentário",
+      "markerAriaLabel": "Editar comentário {{index}}: {{comment}}",
+      "pendingCountOne": "1 comentário pendente",
+      "pendingCountMany": "{{count}} comentários pendentes",
+      "pendingHeader": "Comentários pendentes",
+      "waitingPermissionHint": "Pausado durante o prompt",
+      "sendAction": "Enviar"
     }
   },
   "csv": {

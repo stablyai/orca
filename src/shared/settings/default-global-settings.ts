@@ -143,6 +143,8 @@ export function buildDefaultSettings(args: {
     terminalClipboardOnSelect: false,
     // Trim only the shared leading-space gutter, preserving relative indentation.
     terminalCopyTrimsGutter: true,
+    // Opt-in only so existing terminal selection behavior stays unchanged by default.
+    terminalSelectionCommentsEnabled: false,
     // Default OSC52 supports Zellij/tmux/nvim with queries disabled and capped writes; the stamp migrates persisted false once in both Electron and web localStorage stores.
     terminalAllowOsc52Clipboard: true,
     terminalAllowOsc52ClipboardDefaultedOnForAllUsers: true,

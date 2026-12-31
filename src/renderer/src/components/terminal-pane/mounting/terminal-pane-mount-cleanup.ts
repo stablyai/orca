@@ -15,6 +15,8 @@ import {
 } from '../layout/split/deferred-split-pane-handoff'
 import { isTerminalTabPresent } from '@/store/terminals/retirement/terminal-tab-retirement'
 import { clearTerminalFontSizeOverride } from '../appearance/terminal-font-size-overrides'
+import { terminalSelectionCommentStore } from '../selection-comments/terminal-selection-comment-store'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import { useAppStore } from '@/store/index'
 
@@ -123,6 +125,7 @@ export function cleanupTerminalPaneMount(args: {
     discardDeferredSplitPaneHandoffsForTab(tabId)
     for (const pane of manager.getPanes()) {
       clearTerminalFontSizeOverride(pane.leafId)
+      terminalSelectionCommentStore.disposeTerminal(makePaneKey(tabId, pane.leafId))
     }
   }
   for (const binding of panePtyBindingsRef.current.values()) {

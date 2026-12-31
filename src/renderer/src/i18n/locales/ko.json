@@ -25122,7 +25122,9 @@
         "copyOnSelectDescription": "터미널과 채팅에서 선택한 텍스트를 자동으로 복사합니다.",
         "scrollOnUserInputDescription": "입력하거나 붙여넣으면 최신 출력으로 이동합니다.",
         "4ed43d5060": "복사 시 들여쓰기 제거",
-        "4c690cdfc3": "입력 시 맨 아래로 스크롤"
+        "4c690cdfc3": "입력 시 맨 아래로 스크롤",
+        "selectionCommentsTitle": "에이전트 터미널의 선택한 텍스트에 댓글 달기",
+        "selectionCommentsDescription": "에이전트 터미널에서 텍스트를 선택해 댓글을 입력하거나 받아쓰기하고 Enter 키로 대기 중인 댓글을 한 번에 보냅니다."
       },
       "terminal": {
         "clipboard": {
@@ -25172,6 +25174,18 @@
           "description": "Orca 외부를 포함해 이 컴퓨터의 Claude Code 색상을 동기화합니다. 끄면 이전 테마로 복원합니다. Claude Code에서 테마를 선택하면 동기화가 중지됩니다.",
           "claude": "claude",
           "9353305ea6": "Claude Code를 터미널 테마에 맞추기"
+        },
+        "selectionComments": {
+          "search": {
+            "comment": "댓글",
+            "comments": "댓글 목록",
+            "quote": "인용",
+            "agent": "에이전트",
+            "dictate": "받아쓰기",
+            "review": "검토",
+            "claude": "claude",
+            "codex": "codex"
+          }
         }
       },
       "nativeChat": {
@@ -26420,6 +26434,23 @@
     "paneHeader": {
       "split": "분할",
       "buttons": "헤더 버튼"
+    },
+    "terminalSelectionComments": {
+      "composerLabel": "선택한 텍스트에 댓글 달기",
+      "inputAriaLabel": "선택한 터미널 텍스트 댓글",
+      "placeholder": "댓글을 입력하거나 받아쓰기...",
+      "addComment": "댓글 달기",
+      "saveEdit": "저장",
+      "deleteComment": "댓글 삭제",
+      "discardDraft": "댓글 취소",
+      "closeField": "댓글 입력 닫기",
+      "editComment": "댓글 편집",
+      "markerAriaLabel": "댓글 {{index}} 편집: {{comment}}",
+      "pendingCountOne": "대기 중인 댓글 1개",
+      "pendingCountMany": "대기 중인 댓글 {{count}}개",
+      "pendingHeader": "대기 중인 댓글",
+      "waitingPermissionHint": "프롬프트 응답 중 일시 중지됨",
+      "sendAction": "보내기"
     }
   },
   "dashboardPopout": {

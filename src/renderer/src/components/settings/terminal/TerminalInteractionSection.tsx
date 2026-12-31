@@ -14,7 +14,10 @@ import {
   getTerminalScrollOnUserInputSearchEntry
 } from './appearance/terminal-pane-appearance-search'
 import { getTerminalRightClickToPasteSearchEntry } from './platform/terminal-windows-search'
-import { getTerminalClipboardSearchEntries } from './terminal-clipboard-search'
+import {
+  getTerminalClipboardSearchEntries,
+  getTerminalSelectionCommentsSearchEntry
+} from './terminal-clipboard-search'
 import { OSC52_CLIPBOARD_SETTING_ID } from '../../terminal-pane/clipboard/osc52-clipboard-setting-anchor'
 import { isMacPlatform } from '../../terminal-pane/links/terminal-link-open-hints'
 import { useTranslate } from '@/i18n/use-translate'
@@ -47,6 +50,7 @@ export function TerminalInteractionSection({
   const equalizeSplits = getTerminalEqualizeSplitsEntry(t)
   const rightClickToPasteEntries = getTerminalRightClickToPasteSearchEntry()
   const [copyOnSelectEntry, osc52Entry, trimGutterEntry] = getTerminalClipboardSearchEntries()
+  const selectionCommentsEntry = getTerminalSelectionCommentsSearchEntry(t)
   // Context-menu escape always uses Control; call it Control-click on macOS and Ctrl+right-click elsewhere.
   const isMac = isMacPlatform()
   const rightClickPasteDescription = isMac
@@ -328,6 +332,24 @@ export function TerminalInteractionSection({
           onChange={() =>
             updateSettings({
               terminalCopyTrimsGutter: !settings.terminalCopyTrimsGutter
+            })
+          }
+        />
+      </SearchableSetting>
+
+      <SearchableSetting
+        id="terminal-selection-comments"
+        title={selectionCommentsEntry.title}
+        description={selectionCommentsEntry.description}
+        keywords={selectionCommentsEntry.keywords}
+      >
+        <SettingsSwitchRow
+          label={selectionCommentsEntry.title}
+          description={selectionCommentsEntry.description}
+          checked={settings.terminalSelectionCommentsEnabled === true}
+          onChange={(checked) =>
+            updateSettings({
+              terminalSelectionCommentsEnabled: checked
             })
           }
         />

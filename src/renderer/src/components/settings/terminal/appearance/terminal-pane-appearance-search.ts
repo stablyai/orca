@@ -1,4 +1,7 @@
-import { getTerminalClipboardSearchEntries } from '../terminal-clipboard-search'
+import {
+  getTerminalClipboardSearchEntries,
+  getTerminalSelectionCommentsSearchEntry
+} from '../terminal-clipboard-search'
 import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
@@ -179,5 +182,6 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
       ['auto.components.settings.terminal.search.39ea7c0d28', 'terminal']
     ])
   },
-  ...getTerminalClipboardSearchEntries()
+  ...getTerminalClipboardSearchEntries(),
+  getTerminalSelectionCommentsSearchEntry()
 ])

@@ -26439,7 +26439,9 @@
         "copyOnSelectDescription": "自動複製終端機與聊天中選取的文字。",
         "scrollOnUserInputDescription": "輸入或貼上時跳至最新輸出。",
         "4ed43d5060": "複製時移除縮排",
-        "4c690cdfc3": "輸入時捲動到底部"
+        "4c690cdfc3": "輸入時捲動到底部",
+        "selectionCommentsTitle": "在代理終端機中對選取文字新增評論",
+        "selectionCommentsDescription": "在代理終端機中選取文字即可直接輸入或口述評論，按 Enter 時將待傳送評論一併送出。"
       },
       "terminal": {
         "clipboard": {
@@ -26489,6 +26491,18 @@
           "description": "在這台電腦上同步 Claude Code 配色，包括 Orca 之外。關閉可還原先前主題。在 Claude Code 中選擇主題會停止同步。",
           "claude": "claude",
           "9353305ea6": "讓 Claude Code 與終端機主題一致"
+        },
+        "selectionComments": {
+          "search": {
+            "comment": "評論",
+            "comments": "多則評論",
+            "quote": "引用",
+            "agent": "代理",
+            "dictate": "口述",
+            "review": "檢視",
+            "claude": "claude",
+            "codex": "codex"
+          }
         }
       },
       "nativeChat": {
@@ -27732,6 +27746,23 @@
     "paneHeader": {
       "split": "分割窗格",
       "buttons": "窗格標題列按鈕"
+    },
+    "terminalSelectionComments": {
+      "composerLabel": "為選取文字新增評論",
+      "inputAriaLabel": "針對選取終端機文字的評論",
+      "placeholder": "輸入或口述評論...",
+      "addComment": "評論",
+      "saveEdit": "儲存",
+      "deleteComment": "刪除評論",
+      "discardDraft": "捨棄評論",
+      "closeField": "關閉評論欄位",
+      "editComment": "編輯評論",
+      "markerAriaLabel": "編輯評論 {{index}}：{{comment}}",
+      "pendingCountOne": "1 則待傳送評論",
+      "pendingCountMany": "{{count}} 則待傳送評論",
+      "pendingHeader": "待傳送評論",
+      "waitingPermissionHint": "確認提示期間已暫停",
+      "sendAction": "傳送"
     }
   },
   "dashboardPopout": {

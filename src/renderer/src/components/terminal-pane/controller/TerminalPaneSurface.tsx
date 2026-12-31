@@ -21,6 +21,7 @@ import { TerminalPaneRecoveryPortals } from '../pty-transport/remote-runtime/rec
 import { TerminalUrlHover } from '../links/http/TerminalUrlHover'
 import { TerminalLinkTooltip } from '../links/TerminalLinkTooltip'
 import { TerminalPaneLazyOverlays } from './TerminalPaneLazyOverlays'
+import { TerminalPaneSelectionCommentsPortals } from '../selection-comments/TerminalPaneSelectionCommentsPortals'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
 // oxfmt-ignore
 import { canCloseTerminalPane, terminalPaneCloseLabel } from '../layout/close/terminal-pane-close-affordance'
@@ -385,6 +386,15 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
         chat={groups.chat}
         paneActions={groups.paneActions}
         activeView={groups.activeView}
+      />
+      <TerminalPaneSelectionCommentsPortals
+        tabSurface={groups.tabSurface}
+        paneHost={groups.paneHost}
+        search={groups.search}
+        config={groups.config}
+        paneMenu={groups.paneMenu}
+        activeView={groups.activeView}
+        chatView={groups.chatView}
       />
       <CloseTerminalDialog
         open={pendingCloseConfirmation !== null}

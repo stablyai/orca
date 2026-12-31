@@ -21,6 +21,7 @@ import {
 } from '../layout/split/deferred-split-pane-handoff'
 import type { PaneClosedHandlerContext } from './terminal-pane-mount-context'
 import { clearTerminalFontSizeOverride } from '../appearance/terminal-font-size-overrides'
+import { terminalSelectionCommentStore } from '../selection-comments/terminal-selection-comment-store'
 
 export function createTerminalPaneClosedHandler(
   context: Omit<PaneClosedHandlerContext, 'paneId' | 'closedPane'>
@@ -152,6 +153,7 @@ export function createTerminalPaneClosedHandler(
     clearRuntimePaneTitle(tabId, paneId)
     if (leafId && closedPane?.reason === 'close') {
       clearTerminalFontSizeOverride(leafId)
+      terminalSelectionCommentStore.disposeTerminal(makePaneKey(tabId, leafId))
     }
     replayingPanesRef.current.delete(paneId)
     setPaneTitles((current) => {

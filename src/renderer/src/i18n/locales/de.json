@@ -26440,7 +26440,9 @@
         "copyOnSelectDescription": "Ausgewählten Text in Terminals und Chats automatisch kopieren.",
         "scrollOnUserInputDescription": "Beim Tippen oder Einfügen zur neuesten Ausgabe springen.",
         "4ed43d5060": "Einrückung beim Kopieren entfernen",
-        "4c690cdfc3": "Bei Eingabe nach unten scrollen"
+        "4c690cdfc3": "Bei Eingabe nach unten scrollen",
+        "selectionCommentsTitle": "Ausgewählten Text in Agent-Terminals kommentieren",
+        "selectionCommentsDescription": "Wählen Sie Text in einem Agent-Terminal aus, um einen Kommentar einzugeben oder zu diktieren und ausstehende Kommentare gemeinsam mit der Eingabetaste zu senden."
       },
       "terminal": {
         "clipboard": {
@@ -26490,6 +26492,18 @@
           "description": "Claude-Code-Farben auf diesem Computer synchronisieren, auch außerhalb von Orca. Zum Wiederherstellen des vorherigen Designs deaktivieren. Die Auswahl eines Designs in Claude Code stoppt die Synchronisierung.",
           "claude": "claude",
           "9353305ea6": "Claude Code an das Terminal-Design anpassen"
+        },
+        "selectionComments": {
+          "search": {
+            "comment": "Kommentar",
+            "comments": "Kommentare",
+            "quote": "Zitat",
+            "agent": "Agent",
+            "dictate": "diktieren",
+            "review": "prüfen",
+            "claude": "claude",
+            "codex": "codex"
+          }
         }
       },
       "nativeChat": {
@@ -27733,6 +27747,23 @@
     "paneHeader": {
       "split": "Bereich teilen",
       "buttons": "Kopfzeilen-Schaltflächen"
+    },
+    "terminalSelectionComments": {
+      "composerLabel": "Ausgewählten Text kommentieren",
+      "inputAriaLabel": "Kommentar für ausgewählten Terminaltext",
+      "placeholder": "Kommentar eingeben oder diktieren...",
+      "addComment": "Kommentieren",
+      "saveEdit": "Speichern",
+      "deleteComment": "Kommentar löschen",
+      "discardDraft": "Kommentar verwerfen",
+      "closeField": "Kommentarfeld schließen",
+      "editComment": "Kommentar bearbeiten",
+      "markerAriaLabel": "Kommentar {{index}} bearbeiten: {{comment}}",
+      "pendingCountOne": "1 ausstehender Kommentar",
+      "pendingCountMany": "{{count}} ausstehende Kommentare",
+      "pendingHeader": "Ausstehende Kommentare",
+      "waitingPermissionHint": "Während der Eingabeaufforderung pausiert",
+      "sendAction": "Senden"
     }
   },
   "dashboardPopout": {

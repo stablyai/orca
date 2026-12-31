@@ -26440,7 +26440,9 @@
         "copyOnSelectDescription": "Terminal ve sohbetlerde seçilen metni otomatik kopyalayın.",
         "scrollOnUserInputDescription": "Yazdığınızda veya yapıştırdığınızda en son çıktıya atlayın.",
         "4ed43d5060": "Kopyalarken girintiyi kırp",
-        "4c690cdfc3": "Girişte en alta kaydır"
+        "4c690cdfc3": "Girişte en alta kaydır",
+        "selectionCommentsTitle": "Ajan terminallerinde seçili metne yorum ekle",
+        "selectionCommentsDescription": "Bir ajan terminalinde metin seçerek yorum yazın veya dikte edin ve bekleyen yorumları Enter ile birlikte gönderin."
       },
       "terminal": {
         "clipboard": {
@@ -26490,6 +26492,18 @@
           "description": "Claude Code renklerini bu bilgisayarda, Orca dışında da eşitleyin. Önceki temayı geri yüklemek için kapatın. Claude Code'da tema seçmek eşitlemeyi durdurur.",
           "claude": "claude",
           "9353305ea6": "Claude Code temasını terminal temasıyla eşitle"
+        },
+        "selectionComments": {
+          "search": {
+            "comment": "yorum",
+            "comments": "yorumlar",
+            "quote": "alıntı",
+            "agent": "ajan",
+            "dictate": "dikte",
+            "review": "inceleme",
+            "claude": "claude",
+            "codex": "codex"
+          }
         }
       },
       "nativeChat": {
@@ -27733,6 +27747,23 @@
     "paneHeader": {
       "split": "Böl",
       "buttons": "Başlık düğmeleri"
+    },
+    "terminalSelectionComments": {
+      "composerLabel": "Seçili metne yorum ekle",
+      "inputAriaLabel": "Seçili terminal metni için yorum",
+      "placeholder": "Yorum yazın veya dikte edin...",
+      "addComment": "Yorum ekle",
+      "saveEdit": "Kaydet",
+      "deleteComment": "Yorumu sil",
+      "discardDraft": "Yorumu iptal et",
+      "closeField": "Yorum alanını kapat",
+      "editComment": "Yorumu düzenle",
+      "markerAriaLabel": "Yorum {{index}} düzenle: {{comment}}",
+      "pendingCountOne": "1 bekleyen yorum",
+      "pendingCountMany": "{{count}} bekleyen yorum",
+      "pendingHeader": "Bekleyen yorumlar",
+      "waitingPermissionHint": "İstem sırasında duraklatıldı",
+      "sendAction": "Gönder"
     }
   },
   "dashboardPopout": {

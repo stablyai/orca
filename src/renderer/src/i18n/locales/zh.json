@@ -25127,7 +25127,9 @@
         "copyOnSelectDescription": "自动复制终端和聊天中选中的文本。",
         "scrollOnUserInputDescription": "输入或粘贴时跳转到最新输出。",
         "4ed43d5060": "复制时去除缩进",
-        "4c690cdfc3": "输入时滚动到底部"
+        "4c690cdfc3": "输入时滚动到底部",
+        "selectionCommentsTitle": "在代理终端中对选中文本添加评论",
+        "selectionCommentsDescription": "在代理终端中选中文本即可直接输入或口述评论，按 Enter 时将待发送评论一并发送。"
       },
       "terminal": {
         "clipboard": {
@@ -25177,6 +25179,18 @@
           "description": "在此电脑上同步 Claude Code 颜色，包括 Orca 外部。关闭后恢复之前的主题。在 Claude Code 中选择主题会停止同步。",
           "claude": "claude",
           "9353305ea6": "Claude Code 跟随终端主题"
+        },
+        "selectionComments": {
+          "search": {
+            "comment": "评论",
+            "comments": "多条评论",
+            "quote": "引用",
+            "agent": "代理",
+            "dictate": "口述",
+            "review": "评审",
+            "claude": "claude",
+            "codex": "codex"
+          }
         }
       },
       "nativeChat": {
@@ -26425,6 +26439,23 @@
     "paneHeader": {
       "split": "拆分",
       "buttons": "窗格标题栏按钮"
+    },
+    "terminalSelectionComments": {
+      "composerLabel": "为选中文本添加评论",
+      "inputAriaLabel": "针对选中终端文本的评论",
+      "placeholder": "输入或口述评论...",
+      "addComment": "评论",
+      "saveEdit": "保存",
+      "deleteComment": "删除评论",
+      "discardDraft": "放弃评论",
+      "closeField": "关闭评论框",
+      "editComment": "编辑评论",
+      "markerAriaLabel": "编辑评论 {{index}}：{{comment}}",
+      "pendingCountOne": "1 条待发送评论",
+      "pendingCountMany": "{{count}} 条待发送评论",
+      "pendingHeader": "待发送评论",
+      "waitingPermissionHint": "确认提示期间已暂停",
+      "sendAction": "发送"
     }
   },
   "dashboardPopout": {
