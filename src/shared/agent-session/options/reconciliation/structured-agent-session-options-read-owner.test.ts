@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentSessionOptionsResult } from '../protocol/agent-session-options-result'
+import type { AgentSessionOptionsResult as OptRes } from '../protocol/agent-session-options-result'
 import { structuredAgentSessionSeedCatalog } from '../model-catalog/structured-agent-session-seed-catalog'
 import { createStructuredAgentSessionOptionState } from '../structured-agent-session-options'
 import { createStructuredSessionSelectionController } from '../selection/structured-agent-session-selection-operations'
 import { createStructuredAgentSessionOptionsReadOwner } from './structured-agent-session-options-read-owner'
 
-type OptRes = AgentSessionOptionsResult
 type Ctrl = ReturnType<typeof makeCtrl>
+type Extra = { accepted?: () => void; onProviderObserved?: (agent: string, fence: number) => void }
 const flush = () => new Promise<void>((r) => queueMicrotask(() => queueMicrotask(r)))
 const makeCtrl = () => createStructuredSessionSelectionController(() => {})
 const hang = () => new Promise<OptRes>(() => {})
@@ -27,38 +27,23 @@ const PI_CUR = {
 }
 const piRes = (current = PI_CUR) =>
   optRes('pi-pro', { agent: 'pi', providerSwitchedAtFence: 0, current }, ['medium', 'high'])
-const BASE = {
-  sessionId: 'sess-1',
-  eligible: true,
-  newLaunch: false,
-  coherentCatalog: true,
-  isCurrent: () => true
-}
+const BASE = { sessionId: 'sess-1', eligible: true, newLaunch: false, coherentCatalog: true }
 
-type Extra = { accepted?: () => void; onProviderObserved?: (agent: string, fence: number) => void }
 function createHarness(agent: 'claude' | 'pi', authority = 'local') {
   const optionCatalog = structuredAgentSessionSeedCatalog(agent)!
   const seed = () => createStructuredAgentSessionOptionState(agent, optionCatalog)
   const owner = createStructuredAgentSessionOptionsReadOwner(seed())
+  const opts = { ...BASE, isCurrent: () => true, seed, optionCatalog, authority: () => authority }
   const attach = (
-    key: readonly unknown[],
-    ctrl: Ctrl,
+    ownerKey: readonly unknown[],
+    controller: Ctrl,
     fence: number,
     request: () => Promise<OptRes>,
     extra?: Extra
-  ) =>
-    owner.attach({
-      ...BASE,
-      owner: key,
-      reset: [`ctx:${fence}`, authority, ctrl],
-      fence,
-      seed,
-      controller: ctrl,
-      optionCatalog,
-      authority: () => authority,
-      request,
-      ...extra
-    })
+  ) => {
+    const reset = [`ctx:${fence}`, authority, controller]
+    return owner.attach({ ...opts, owner: ownerKey, reset, fence, controller, request, ...extra })
+  }
   const snap = () => owner.getSnapshot().optionState
   return { owner, attach, snap, model: () => snap().record.values.model?.value }
 }
@@ -70,28 +55,22 @@ describe('createStructuredAgentSessionOptionsReadOwner', () => {
     const retireSpy = vi.spyOn(ctrl, 'retire')
     const accepted = vi.fn()
     const observed: string[] = []
+    const onProviderObserved = (a: string, f: number) => observed.push(`${a}:${f}`)
     const run = async (fence: number, reply: OptRes, acc?: () => void) => {
-      const d = attach(CLAUDE_OWNER, ctrl, fence, async () => reply, {
-        ...(acc ? { accepted: acc } : {}),
-        onProviderObserved: (a, f) => observed.push(`${a}:${f}`)
-      })
+      const extra = { ...(acc ? { accepted: acc } : {}), onProviderObserved }
+      const d = attach(CLAUDE_OWNER, ctrl, fence, async () => reply, extra)
       await flush()
       d()
     }
     const ag = optRes('gemini-4-neon', { agent: 'antigravity', providerSwitchedAtFence: 4 })
     await run(2, ag, accepted)
-    expect(observed).toEqual(['antigravity:4'])
-    expect(model()).toBeUndefined()
-    expect(owner.supportFor(CLAUDE_OWNER)).toBeNull()
-    expect(accepted).not.toHaveBeenCalled()
-    expect(retireSpy).not.toHaveBeenCalled()
-    const cl5 = optRes('claude-opus-5-6', { agent: 'claude', providerSwitchedAtFence: 5 })
-    await run(5, cl5)
-    expect(observed).toEqual(['antigravity:4', 'claude:5'])
-    expect(model()).toBe('claude-opus-5-6')
+    const got0 = [observed, model(), owner.supportFor(CLAUDE_OWNER), accepted.mock.calls.length]
+    const exp0 = [['antigravity:4'], undefined, null, 0, 0]
+    expect([...got0, retireSpy.mock.calls.length]).toEqual(exp0)
+    await run(5, optRes('claude-opus-5-6', { agent: 'claude', providerSwitchedAtFence: 5 }))
+    expect([observed, model()]).toEqual([['antigravity:4', 'claude:5'], 'claude-opus-5-6'])
     await run(6, optRes('claude-sonnet-4-6'))
-    expect(observed).toEqual(['antigravity:4', 'claude:5'])
-    expect(model()).toBe('claude-sonnet-4-6')
+    expect([observed, model()]).toEqual([['antigravity:4', 'claude:5'], 'claude-sonnet-4-6'])
   })
 
   it('preserves answered options across controller rotations at unchanged fence, clears on fence change, and resets on retirement', async () => {
@@ -99,14 +78,10 @@ describe('createStructuredAgentSessionOptionsReadOwner', () => {
     const piKey = () => ['pi', 'sess-1', 'env-1', 'pi:sess-1', new AbortController().signal]
     const [k1, k2, c1, c2, c3] = [piKey(), piKey(), makeCtrl(), makeCtrl(), makeCtrl()]
     const expectPi = () => {
-      expect(snap()).toMatchObject({
-        reportedEffort: 'medium',
-        fallbackModel: 'pi-lite',
-        permissionMode: 'acceptEdits'
-      })
-      expect(model()).toBe('pi-pro')
-      expect(snap().record.values.effort?.value).toBe('high')
-      expect(owner.supportFor(k1)?.fence).toBe(3)
+      const s = snap()
+      const a = [s.reportedEffort, s.fallbackModel, s.permissionMode, model()]
+      const b = [s.record.values.effort?.value, owner.supportFor(k1)?.fence]
+      expect([...a, ...b]).toEqual(['medium', 'pi-lite', 'acceptEdits', 'pi-pro', 'high', 3])
     }
     let resolvePending: ((r: OptRes) => void) | undefined
     let requests = 0
@@ -129,14 +104,11 @@ describe('createStructuredAgentSessionOptionsReadOwner', () => {
     expect(model()).toBe('pi-pro')
     d3()
     const d4 = attach(k1, c3, 4, hang)
-    expect(snap().reportedEffort).toBeUndefined()
-    expect(snap().fallbackModel).toBeUndefined()
-    expect(model()).toBe('pi-pro')
+    const after4 = [snap().reportedEffort, snap().fallbackModel, model()]
+    expect(after4).toEqual([undefined, undefined, 'pi-pro'])
     d4()
     const d5 = attach(k2, makeCtrl(), 4, hang)
-    expect(model()).toBeUndefined()
-    expect(snap().permissionMode).toBeNull()
-    expect(owner.supportFor(k2)).toBeNull()
+    expect([model(), snap().permissionMode, owner.supportFor(k2)]).toEqual([undefined, null, null])
     d5()
   })
 })

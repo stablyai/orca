@@ -4,43 +4,39 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
-  AgentSessionStatusEvent,
-  AgentSessionStatusSummary
+  AgentSessionStatusEvent as Ev,
+  AgentSessionStatusSummary as Sum
 } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionOptionsResult as OptRes } from '#shared/agent-session/options/protocol/agent-session-options-result'
 import { structuredAgentSessionSeedCatalog as seedCatalog } from '#shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
 import { structuredAgentSessionPermissionDescriptor as permDesc } from '#shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import { resetStructuredAgentSessionStatusFeedsForTests } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import { resetStructuredAgentSessionStatusFeedsForTests as resetFeeds } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import type { useNativeChatProvisionalLaunch } from './host-access/use-native-chat-provisional-launch'
-import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import {
-  createMemoryNativeChatComposerDraftStorage,
-  setNativeChatComposerDraftStorageForTests
-} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
-import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
-import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
-import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { readNativeChatComposerDraft as readDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import * as draftMem from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import { nativeChatComposerDraftWriteSettled as writeSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import * as draftStore from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import { hydrateNativeChatComposerDrafts as hydrateDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
+import { clearNativeChatComposerDraftsForTests as clearDrafts } from '@/store/native-chat/drafts/native-chat-draft-reset'
+import { structuredAgentSessionDraftScopeKey as scopeOf } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { useNativeChatHarnessSwitch } from './session/options/structured/use-native-chat-harness-switch'
 import { useStructuredAgentSessionOptionState } from './session/options/structured/use-structured-agent-session-option-state'
-import {
-  resolveStructuredSessionActiveAgent,
-  useNativeChatStructuredSessionController
-} from './use-native-chat-structured-session-controller'
+import * as ctrl from './use-native-chat-structured-session-controller'
 
 type Fence = number | null
-type Over = Partial<AgentSessionStatusSummary>
-type Listener = { onEvent: (e: AgentSessionStatusEvent) => void; onClose: () => void }
+type Listener = { onEvent: (e: Ev) => void; onClose: () => void }
 type SubArgs = [unknown, Listener['onEvent'], unknown, Listener['onClose']]
-type OptArgs = Parameters<typeof useStructuredAgentSessionOptionState>[0]
+type Sa = { agent: string; sessionId: string; target: RuntimeClientTarget }
 type Staged = Parameters<typeof useNativeChatHarnessSwitch>[0]['stagedTargetSelection']
 type SwCtrl = ReturnType<typeof useNativeChatHarnessSwitch>
+type OptState = ReturnType<typeof useStructuredAgentSessionOptionState>
 type Mocks = {
   subs: Set<Listener>
   opts: ReturnType<typeof vi.fn<() => Promise<OptRes>>>
   setTarget: ReturnType<typeof vi.fn<() => Promise<{ ok: boolean }>>>
   fence: Fence
-  opt: ReturnType<typeof useStructuredAgentSessionOptionState> | null
+  opt: OptState | null
 }
 const mocks = vi.hoisted((): Mocks => ({
   subs: new Set(),
@@ -59,8 +55,7 @@ const O0 = { ...O1, ...O2, providerStarting: false, hostOptionStamp: '' }
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-subscriptions', () => ({
   subscribeStructuredAgentSessionStatus: (...[, onEvent, , onClose]: SubArgs) => {
     const e = { onEvent, onClose }
-    mocks.subs.add(e)
-    return Promise.resolve({ unsubscribe: () => mocks.subs.delete(e) })
+    return (mocks.subs.add(e), Promise.resolve({ unsubscribe: () => mocks.subs.delete(e) }))
   }
 }))
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
@@ -78,148 +73,135 @@ vi.mock(
   () => ({ isAgentSessionProviderSwitchReleased: () => true })
 )
 vi.mock('./session/structured/use-structured-agent-session', () => ({
-  useStructuredAgentSession: (
-    a: Partial<OptArgs> & Pick<OptArgs, 'agent' | 'sessionId' | 'target'>
-  ) => {
+  useStructuredAgentSession: (a: Sa) => {
     const optionCatalog = useMemo(() => seedCatalog(a.agent), [a.agent])
-    const st = {
-      ...O0,
-      ...a,
-      optionCatalog,
-      identity: `${a.agent}:${a.sessionId}`,
-      fence: mocks.fence
-    }
-    mocks.opt = useStructuredAgentSessionOptionState(st)
+    const s = { ...O0, ...a, optionCatalog, identity: `${a.agent}:${a.sessionId}` }
+    mocks.opt = useStructuredAgentSessionOptionState({ ...s, fence: mocks.fence })
     return { fence: mocks.fence, prompts: [] }
   }
 }))
 
 const EDIT = { launchPermissionMode: 'accept-edits', runningPermissionMode: 'accept-edits' }
 const CODEX = { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+const CODEX2 = { agent: 'codex', options: { model: 'gpt-6.3-astra' } }
 const AGY = { agent: 'antigravity' }
+const NONE = [undefined, { agent: 'claude' }, undefined]
+const KEPT = [CODEX, CODEX, 'codex']
 const BASE = { tabId: 't', agent: 'claude' as const, target: LOCAL, isVisible: true }
 const S0 = { workspaceId: 'w', agent: 'claude' as const, providerSwitchedAtFence: 0 }
 const S1 = { status: 'idle' as const, latestPrompt: '', updatedAt: 1 }
 const C0 = { ultracode: false, fastMode: false, interactionMode: 'default' as const }
-const A0 = { steering: 'inject' as const, models: [] }
-const SW0 = { target: LOCAL, transportEnabled: true }
-const push = (id: string, over: Over = {}, snap = false) => {
-  const s: AgentSessionStatusSummary = { ...S0, ...S1, sessionId: id, ...over }
-  const ev: AgentSessionStatusEvent = snap
-    ? { type: 'snapshot', sessions: [s] }
-    : { type: 'status', session: s }
+const push = (id: string, over: Partial<Sum> = {}, snap = false) => {
+  const s: Sum = { ...S0, ...S1, sessionId: id, ...over }
+  const ev: Ev = snap ? { type: 'snapshot', sessions: [s] } : { type: 'status', session: s }
   mocks.subs.forEach((l) => l.onEvent(ev))
 }
 const askOpts = (agent: string, pf: number, permissionMode = 'ask'): OptRes => {
   const current = { ...C0, permissionMode }
-  return { ...A0, agent, providerSwitchedAtFence: pf, current }
+  return { steering: 'inject', models: [], agent, providerSwitchedAtFence: pf, current }
 }
 const useSw = (id: string, pf: Fence, st?: Staged, fence: Fence = 6, ag = 'claude') => {
-  const a = { ...SW0, sessionId: id, activeAgent: ag, fence, providerSwitchFence: pf }
-  return useNativeChatHarnessSwitch({ ...a, stagedTargetSelection: st })
+  const a = { target: LOCAL, transportEnabled: true, sessionId: id, activeAgent: ag, fence }
+  return useNativeChatHarnessSwitch({ ...a, providerSwitchFence: pf, stagedTargetSelection: st })
 }
 const mountSw = (id: string, f: Fence, s?: Staged, tf: Fence = 6) => {
   const initialProps: { f: Fence; s?: Staged; tf?: Fence } = { f, s, tf }
   return renderHook((p) => useSw(id, p.f, p.s, p.tf ?? tf), { initialProps })
 }
-const draftOf = (id: string) =>
-  readNativeChatComposerDraft(structuredAgentSessionDraftScopeKey(id)).targetSelection
+const draftOf = (id: string) => readDraft(scopeOf(id)).targetSelection
 const waitAns = () => waitFor(() => expect(mocks.opt?.optionState.optionsAnswerPresent).toBe(true))
-const mountCase = async (id: string, f: number, ov: Over = {}, res?: OptRes, drop = false) => {
+const pickCodex = async (get: () => SwCtrl) => {
+  await act(async () => expect(await get()?.switchTo('codex', CODEX.options)).toBe(true))
+  expect(get()?.pickedTargetSelection).toEqual(CODEX)
+}
+async function mountCase(id: string, f: number, ov: Partial<Sum> = {}, res?: OptRes, drop = false) {
   let resolve!: (v: OptRes) => void
   mocks.fence = f
   const fn = res ? () => Promise.resolve(res) : () => new Promise<OptRes>((r) => void (resolve = r))
   mocks.opts.mockImplementation(fn)
   const cfg = { ...BASE, isFocusedGroup: true, sessionId: id }
   const hook = renderHook(() => {
-    const s = useNativeChatStructuredSessionController(cfg, LAUNCH)
+    const s = ctrl.useNativeChatStructuredSessionController(cfg, LAUNCH)
     const { providerSwitchFence: pf, hostExecution: he, controller: ct, activeAgent: ag } = s
     return { s, h: useSw(id, pf, he.stagedTargetSelection, ct.fence, ag) }
   })
   await waitFor(() => expect(mocks.subs.size).toBeGreaterThan(0))
   act(() => (push(id, ov, true), void (drop && [...mocks.subs].forEach((l) => l.onClose()))))
   const settle = async (v: OptRes) => (await act(async () => resolve(v)), await waitAns())
-  return { cur: () => hook.result.current, unmount: hook.unmount, settle, ready: () => resolve }
+  const cur = () => hook.result.current
+  const pick = () => pickCodex(() => cur().h)
+  return { cur, unmount: hook.unmount, settle, ready: () => resolve, pick }
 }
 const curPerm = () =>
   mocks.opt ? permDesc(mocks.opt.optionView(mocks.opt.optionState, undefined)) : null
-const expectAsk = () => {
+const expectAsk = (a: unknown, b: unknown) => {
   const d = curPerm()
-  expect(d).toMatchObject({ kind: { type: 'select', currentValue: 'ask' }, valueSource: 'applied' })
-  expect(d?.activeValue).toBeUndefined()
-}
-const pickCodex = async (get: () => SwCtrl) => {
-  await act(async () => expect(await get()?.switchTo('codex', CODEX.options)).toBe(true))
-  expect(get()?.pickedTargetSelection).toEqual(CODEX)
+  expect([a, d?.valueSource, d?.activeValue]).toEqual([b, 'applied', undefined])
+  expect(d?.kind).toMatchObject({ type: 'select', currentValue: 'ask' })
 }
 const pOf = (m: ReturnType<typeof mountSw>) => m.result.current?.pickedTargetSelection
 const pAt = (m: ReturnType<typeof mountSw>, f: Fence, s?: Staged) => (m.rerender({ f, s }), pOf(m))
 const sel = (h: SwCtrl) => [h?.pickedTargetSelection, h?.targetSelection]
 const sw = (m: ReturnType<typeof mountSw>, a: string, o?: Record<string, string>) =>
   act(() => m.result.current!.switchTo(a, o))
+const snap = (c: Awaited<ReturnType<typeof mountCase>>, id: string) => {
+  const { s, h } = c.cur()
+  const st = s.hostExecution.stagedTargetSelection
+  return [s.providerSwitchFence, st, ...sel(h), draftOf(id)?.agent]
+}
+const end = (c: { unmount(): void }, a: unknown, b: unknown) => (expect(a).toEqual(b), c.unmount())
+const mountPicked = async (id: string, f = 6) => {
+  const c = await mountCase(id, f)
+  return (await c.pick(), c)
+}
 
 describe('resolveStructuredSessionActiveAgent', () => {
   it('orders status vs observed by switch fence, breaks ties to status, keeps legacy untagged status, and falls back to Home then tab', () => {
     const r = (a: string | null, f: Fence, o?: [string, number], h: string | null = null) => {
       const observed = o ? { agent: o[0], providerSwitchedAtFence: o[1] } : null
       const p = { statusAgent: a, statusSwitchFence: f, observed, homeAgent: h, tabAgent: 'claude' }
-      return resolveStructuredSessionActiveAgent(p)
+      return ctrl.resolveStructuredSessionActiveAgent(p)
     }
-    const got = [
-      r('claude', 0, ['antigravity', 2]),
-      r('antigravity', 2, ['codex', 4]),
-      r('claude', 4, ['codex', 4]),
-      r(null, null, ['codex', 4], 'claude'),
-      r('claude', null, ['antigravity', 2], 'codex'),
-      r(null, null, undefined, 'antigravity'),
-      r(null, null)
-    ]
-    expect(got.join(',')).toBe('antigravity,codex,claude,codex,claude,antigravity,claude')
+    const g1 = [r('claude', 0, ['antigravity', 2]), r('antigravity', 2, ['codex', 4])]
+    const g2 = [r('claude', 4, ['codex', 4]), r(null, null, ['codex', 4], 'claude')]
+    const g3 = [r('claude', null, ['antigravity', 2], 'codex'), r(null, null, undefined, AGY.agent)]
+    const got = [...g1, ...g2, ...g3, r(null, null)].join(',')
+    expect(got).toBe('antigravity,codex,claude,codex,claude,antigravity,claude')
   })
 })
 
 describe('superseded status gating', () => {
   beforeEach(async () => {
-    setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
-    await hydrateNativeChatComposerDrafts()
+    const mem = draftStore.createMemoryNativeChatComposerDraftStorage()
+    return (draftStore.setNativeChatComposerDraftStorageForTests(mem), hydrateDrafts())
   })
   afterEach(() => {
-    cleanup()
-    vi.restoreAllMocks()
-    mocks.subs.clear()
+    const fns = [cleanup, vi.restoreAllMocks, resetFeeds, clearDrafts, () => mocks.subs.clear()]
+    fns.forEach((f) => f())
     mocks.opts.mockReset()
     mocks.setTarget.mockReset().mockResolvedValue({ ok: true })
     Object.assign(mocks, { fence: 4, opt: null })
-    resetStructuredAgentSessionStatusFeedsForTests()
-    clearNativeChatComposerDraftsForTests()
   })
   it('gates retained cross-agent and round-trip permission modes, avoids catch-up re-reads, and suppresses stale stages', async () => {
     const c0 = { ...EDIT, hostExecutionOwned: true as const, hostExecutionPhase: 'ready' as const }
     const c1 = { ...c0, runtimePermission: { fence: 4, mode: 'accept-edits' } }
     const cross = await mountCase('s-cross', 4, c1, askOpts('codex', 4), true)
     await waitAns()
-    expect(cross.cur().s.activeAgent).toBe('codex')
-    expectAsk()
+    expectAsk(cross.cur().s.activeAgent, 'codex')
     cross.unmount()
     const base = { ...EDIT, permissionMode: 'ask' }
-    const rtOver = { ...base, runtimePermission: { fence: 6, mode: 'accept-edits' } }
-    const rt = await mountCase('s-rt', 6, rtOver, askOpts('claude', 6))
+    const rtOv = { ...base, runtimePermission: { fence: 6, mode: 'accept-edits' } }
+    const rt = await mountCase('s-rt', 6, rtOv, askOpts('claude', 6))
     await waitAns()
-    expect(mocks.opt?.optionState.permissionMode).toBe('ask')
-    expectAsk()
+    expectAsk(mocks.opt?.optionState.permissionMode, 'ask')
     const reads = mocks.opts.mock.calls.length
     await act(() => Promise.resolve())
-    expect(mocks.opts.mock.calls.length).toBe(reads)
     await act(async () => push('s-rt', { ...base, providerSwitchedAtFence: 6, updatedAt: 2 }))
     expect(mocks.opts.mock.calls.length).toBe(reads)
     expect(curPerm()).toMatchObject({ valueSource: 'dispatched', activeValue: 'accept-edits' })
     rt.unmount()
-    const st = await mountCase(
-      's-stage',
-      6,
-      { stagedTargetSelection: CODEX },
-      askOpts(AGY.agent, 6)
-    )
+    const stOv = { stagedTargetSelection: CODEX }
+    const st = await mountCase('s-stage', 6, stOv, askOpts(AGY.agent, 6))
     await waitFor(() => expect(st.cur().s.activeAgent).toBe('antigravity'))
     expect(st.cur().s.hostExecution.stagedTargetSelection).toBeUndefined()
   })
@@ -227,57 +209,43 @@ describe('superseded status gating', () => {
     const picked = (id: string, pf: number, st?: Staged, tf = 6) => pOf(mountSw(id, pf, st, tf))
     const pickOut = async (id: string, pf: Fence, st?: Staged, tf: Fence = 6) => {
       const m = mountSw(id, pf, st, tf)
-      await pickCodex(() => m.result.current)
-      m.unmount()
+      return (await pickCodex(() => m.result.current), m.unmount())
     }
-    const old = await mountCase('s-draft', 2)
-    await pickCodex(() => old.cur().h)
+    const old = await mountPicked('s-draft', 2)
     act(() => push('s-draft', { stagedTargetSelection: CODEX, updatedAt: 2 }))
     expect(old.cur().h?.pickedTargetSelection).toEqual(CODEX)
     mocks.fence = 6
     await old.settle(askOpts('claude', 6))
-    const { s: os, h: oh } = old.cur()
-    expect([os.activeAgent, os.hostExecution.stagedTargetSelection]).toEqual(['claude', undefined])
-    expect([...sel(oh), draftOf('s-draft')]).toEqual([undefined, { agent: 'claude' }, undefined])
-    await pickCodex(() => old.cur().h)
+    const os = [old.cur().s.activeAgent, ...snap(old, 's-draft').slice(1)]
+    expect(os).toEqual(['claude', undefined, ...NONE])
+    await old.pick()
     old.unmount()
     expect(picked('s-draft', 6)).toEqual(CODEX)
-    const fresh = await mountCase('s-6-0', 6)
-    await pickCodex(() => fresh.cur().h)
+    const fresh = await mountPicked('s-6-0')
     await fresh.settle(askOpts('claude', 6))
-    const { s: fs, h: fh } = fresh.cur()
-    expect([fs.providerSwitchFence, fs.hostExecution.stagedTargetSelection]).toEqual([6, undefined])
-    expect([...sel(fh), draftOf('s-6-0')?.agent]).toEqual([CODEX, CODEX, 'codex'])
-    fresh.unmount()
+    end(fresh, snap(fresh, 's-6-0'), [6, undefined, ...KEPT])
     const replay = await mountCase('s-6-0', 6)
-    const { s: rs, h: rh } = replay.cur()
-    expect([rs.providerSwitchFence, rs.hostExecution.stagedTargetSelection]).toEqual([0, null])
-    expect([rh?.pickedTargetSelection, draftOf('s-6-0')?.agent]).toEqual([CODEX, 'codex'])
+    expect(snap(replay, 's-6-0')).toEqual([0, null, ...KEPT])
     act(() => push('s-6-0', { providerSwitchedAtFence: 6, updatedAt: 2 }))
-    expect(replay.cur().h?.pickedTargetSelection ?? draftOf('s-6-0')).toBeUndefined()
-    replay.unmount()
+    end(replay, replay.cur().h?.pickedTargetSelection ?? draftOf('s-6-0'), undefined)
     await pickOut('s-lease', 0, null, 6)
     expect(picked('s-lease', 0, null, 6)).toBeUndefined()
     const masked = await mountCase('s-masked', 6, { permissionMode: 'ask' })
     await waitFor(() => expect(masked.ready()).toBeDefined())
     await masked.settle(askOpts('claude', 6, 'auto'))
     await waitFor(() => expect(mocks.opt?.optionState.permissionMode).toBe('auto'))
-    expect(masked.cur().s.hostExecution.optionStamp).toBe('')
     const reads = mocks.opts.mock.calls.length
     mocks.opts.mockResolvedValue(askOpts('claude', 6))
+    const stampBefore = masked.cur().s.hostExecution.optionStamp
     const p3 = { permissionMode: 'ask', providerSwitchedAtFence: 6, updatedAt: 3 }
     await act(async () => push('s-masked', p3))
     const mh = masked.cur().s.hostExecution.providerSwitchedAtFence
     const pm = mocks.opt?.optionState.permissionMode
-    expect([mh, mocks.opts.mock.calls.length - reads, pm]).toEqual([6, 1, 'ask'])
-    masked.unmount()
+    end(masked, [stampBefore, mh, mocks.opts.mock.calls.length - reads, pm], ['', 6, 1, 'ask'])
     await pickOut('s-remount', 6)
     const next = mountSw('s-remount', 0, null)
-    expect([pOf(next), pAt(next, 6, undefined), pAt(next, 6, null)]).toEqual([
-      CODEX,
-      CODEX,
-      undefined
-    ])
+    const got = [pOf(next), pAt(next, 6, undefined), pAt(next, 6, null)]
+    expect(got).toEqual([CODEX, CODEX, undefined])
     const unk = mountSw('s-unk', null, undefined, null)
     await pickCodex(() => unk.result.current)
     expect([pAt(unk, 0), pAt(unk, 6) ?? draftOf('s-unk')]).toEqual([CODEX, undefined])
@@ -290,12 +258,11 @@ describe('superseded status gating', () => {
     const dismiss = vi.spyOn(toast, 'dismiss').mockImplementation(() => 'toast-1')
     mocks.setTarget.mockResolvedValueOnce({ ok: false })
     const tm = mountSw('s-toast', 0, null, 2)
-    expect(await sw(tm, 'codex', CODEX.options)).toBe(false)
-    expect([err.mock.calls.length, dismiss.mock.calls.length]).toEqual([1, 0])
+    expect([await sw(tm, 'codex', CODEX.options), err.mock.calls.length]).toEqual([false, 1])
     tm.rerender({ f: 0, s: null, tf: 3 })
-    expect(dismiss).not.toHaveBeenCalled()
+    const before = dismiss.mock.calls.length
     tm.unmount()
-    expect(dismiss).toHaveBeenCalledTimes(1)
+    expect([before, dismiss.mock.calls.length]).toEqual([0, 1])
   })
   it('releases unknown-fence clears on provider fence advance for early and late replies', async () => {
     const startClear = (id: string) => {
@@ -312,17 +279,40 @@ describe('superseded status gating', () => {
     const late = startClear('s-clr-late')
     expect(sel(late.m.result.current)).toEqual([CODEX, CODEX])
     await late.done()
-    expect([...sel(late.m.result.current), pAt(late.m, 6, AGY)]).toEqual([CODEX, CODEX, AGY])
-    late.m.unmount()
+    end(late.m, [...sel(late.m.result.current), pAt(late.m, 6, AGY)], [CODEX, CODEX, AGY])
     const keep = startClear('s-clr-keep')
     expect(await sw(keep.m, 'antigravity')).toBe(true)
     await keep.done()
-    expect([pOf(keep.m), draftOf('s-clr-keep')?.agent]).toEqual([AGY, 'antigravity'])
-    keep.m.unmount()
+    end(keep.m, [pOf(keep.m), draftOf('s-clr-keep')?.agent], [AGY, 'antigravity'])
     const early = mountSw('s-clr-early', null, CODEX, null)
-    expect(await sw(early, 'claude')).toBe(true)
-    expect([pOf(early), pAt(early, 0, CODEX)]).toEqual([undefined, undefined])
+    const r0 = [await sw(early, 'claude'), pOf(early), pAt(early, 0, CODEX)]
+    expect(r0).toEqual([true, undefined, undefined])
     early.rerender({ f: 6, s: CODEX })
     expect([...sel(early.result.current), pAt(early, 6, AGY)]).toEqual([CODEX, CODEX, AGY])
+  })
+  it('preserves pick fence across identical foreign draft adoption but not distinct target replacement', async () => {
+    const adopt = async (id: string, target?: Record<string, unknown>) => {
+      const c = await mountPicked(id)
+      act(() => push(id, { stagedTargetSelection: CODEX, updatedAt: 2 }))
+      const key = scopeOf(id)
+      expect(await writeSettled(key)).toBe(true)
+      const prev = draftOf(id)
+      const ov = target ? { targetSelection: target } : {}
+      const raw = { ...draftMem.records.get(key), text: 'foreign edit', savedAt: 1000, ...ov }
+      const p = draftStore.parseStoredNativeChatComposerDraft(raw)!
+      const got = target ? p.targetSelection?.options : p.targetSelection
+      expect([p.targetSelection !== prev, got]).toEqual([true, target ? CODEX2.options : prev])
+      act(() => (draftMem.installNativeChatDraftRecord(key, p), draftMem.notifyScope(key)))
+      return c
+    }
+    const same = await adopt('s-adopt-same')
+    expect(same.cur().h?.pickedTargetSelection).toEqual(CODEX)
+    await same.settle(askOpts('claude', 6))
+    end(same, snap(same, 's-adopt-same'), [6, undefined, ...KEPT])
+    const next = { ...CODEX2, pickedOnHost: 'local', pickedFromAgent: 'claude' }
+    const diff = await adopt('s-adopt-diff', next)
+    expect(draftOf('s-adopt-diff')?.options).toEqual(CODEX2.options)
+    await diff.settle(askOpts('claude', 6))
+    expect(snap(diff, 's-adopt-diff').slice(2)).toEqual(NONE)
   })
 })
