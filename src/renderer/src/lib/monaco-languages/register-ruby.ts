@@ -2,6 +2,61 @@ import type * as Monaco from 'monaco-editor'
 
 type MonarchLanguage = Monaco.languages.IMonarchLanguage
 
+// Each of these rules keeps Monaco from staying in a string or regexp after it has ended.
+function withClosedRubyStrings(language: MonarchLanguage): MonarchLanguage {
+  const { root, dodecl, modifier, dstring, sstring, pregexp } = language.tokenizer
+  const next = '@division'
+  return {
+    ...language,
+    keyword: new RegExp(language.keywords.join('|')),
+    tokenizer: {
+      ...language.tokenizer,
+      root: [{ include: '@dividend' }, ...root],
+      dodecl: [{ include: '@dividend' }, ...dodecl],
+      // The brace in `"item#{'s' if many}"` ends the modifier too, or the string never ends.
+      modifier: [[/(?=\})/, '', '@pop'], { include: '@dividend' }, ...modifier],
+      dividend: [
+        // After a value, `/` divides, as in `prefix/"etc/app"`. Monaco starts a regexp there.
+        [
+          /(\s*)((?!@keyword\b)[a-zA-Z_$@]\w*[?!]?)(?=\/| +\/[ =])/,
+          [
+            'white',
+            {
+              cases: {
+                '~[A-Z].*': { token: 'constructor.identifier', next },
+                '~[$].*': { token: 'global.constant', next },
+                '~@.*': { token: 'namespace.instance.identifier', next },
+                '@builtins': { token: 'predefined', next },
+                '@default': { token: 'identifier', next }
+              }
+            }
+          ]
+        ],
+        [/[)\]}](?=\s*\/)/, { token: '@brackets', next }]
+      ],
+      division: [
+        [/\s+/, 'white'],
+        [/\//, 'operator', '@pop']
+      ],
+      dstring: [
+        [
+          /"(?=\s*\/)/,
+          {
+            cases: {
+              '$S3=="': { token: 'string.$S2.delim', switchTo: next },
+              '@default': 'string.$S2'
+            }
+          }
+        ],
+        ...dstring
+      ],
+      sstring: [[/'(?=\s*\/)/, { token: 'string.$S2.delim', switchTo: next }], ...sstring],
+      // In `%r{#{path}/}`, `#` does not start a comment that hides the closing brace.
+      pregexp: [[/#(?=\{)/, 'regexp.escape', '@interpolated'], [/\\?#(?!\s)/, 'regexp'], ...pregexp]
+    }
+  }
+}
+
 // Monaco keeps the quotes of `<<~'SQL'` in the state name, so the plain `SQL` line never ends the heredoc.
 function withQuotedRubyHeredocs(language: MonarchLanguage): MonarchLanguage {
   const text = 'string.heredoc'
@@ -38,7 +93,7 @@ export function registerRubyLanguage(monaco: {
   monaco.languages.registerTokensProviderFactory('ruby', {
     create: async () => {
       const { language } = await import('monaco-editor/esm/vs/basic-languages/ruby/ruby.js')
-      return withQuotedRubyHeredocs(language)
+      return withClosedRubyStrings(withQuotedRubyHeredocs(language))
     }
   })
 }
