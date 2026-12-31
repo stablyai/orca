@@ -13,18 +13,20 @@ import type {
 
 export type TerminalEngineError = string | null | undefined | { message?: unknown }
 
-export type TerminalDocumentViewportRect = {
+type TerminalDocumentViewportRect = {
   left: number
   top: number
   width: number
   height: number
+  // How much an ancestor's transform shrinks the box on screen; absent means not at all.
+  scale?: number
   // Hidden hosts retain their last measured box; fitting waits until shown.
   hidden?: boolean
 }
 
 export type TerminalViewportChange = 'resized' | 'shown'
 
-export type TerminalDocumentErrorReporter = (
+type TerminalDocumentErrorReporter = (
   message: string | (Event & { message?: unknown }),
   source?: string,
   line?: number,
@@ -67,6 +69,8 @@ export type TerminalDocumentHost = Partial<TerminalDocumentHostSeams>
 
 export type TerminalDocument = {
   send: (message: Record<string, unknown>) => void
+  // The terminal on screen; a replacement still loading behind it is not it yet.
+  shownTerminal: () => TerminalDocumentTerminal | null
   stop: () => void
 }
 

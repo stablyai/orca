@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogError } from '@/components/ui/dialog-parts'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
@@ -257,10 +258,12 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
 export function BrowserExtensionInstallDialogSurface({
   activeRequest,
   respondingRequestId,
+  failed,
   respond
 }: {
   activeRequest: BrowserExtensionInstallPromptRequest | null
   respondingRequestId: string | null
+  failed: boolean
   respond: (accepted: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -290,6 +293,15 @@ export function BrowserExtensionInstallDialogSurface({
         }}
       >
         {displayed ? <PromptBody key={displayed.requestId} request={displayed} /> : null}
+
+        {failed ? (
+          <DialogError>
+            {t(
+              'browser.prompts.answerFailed',
+              "Your answer didn't go through. Try again, or cancel and start over."
+            )}
+          </DialogError>
+        ) : null}
 
         <DialogFooter>
           <Button type="button" variant="ghost" disabled={busy} onClick={() => respond(false)}>

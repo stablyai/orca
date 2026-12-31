@@ -62,6 +62,9 @@ export type BrowserSitePermissionEntry = {
   decisions: Partial<Record<BrowserSitePermissionKey, BrowserSitePermissionDecision>>
 }
 
+/** `saved` is false when the change applies now but is only in memory. */
+export type BrowserSitePermissionChange = { entries: BrowserSitePermissionEntry[]; saved: boolean }
+
 function isBrowserSitePermission(value: unknown): value is BrowserSitePermission {
   return BROWSER_SITE_PERMISSIONS.some((permission) => permission === value)
 }

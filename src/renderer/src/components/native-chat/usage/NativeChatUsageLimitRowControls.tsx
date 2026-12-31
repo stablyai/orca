@@ -15,6 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { continuesAfterUsageLimit } from '../../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import {
   openUsageLimitContinueSetting,
@@ -25,7 +26,7 @@ import {
 } from './native-chat-usage-limit-auto-continue-setting'
 
 /** A 24px icon tool whose tooltip and accessible name are the same words. */
-export function UsageLimitToolButton({
+function UsageLimitToolButton({
   label,
   disabled,
   busy,
@@ -199,12 +200,13 @@ function UsageLimitResumeMenuTool({
   auto,
   autoTime,
   ownResetTime,
+  agent,
   disabled = false,
   closing = false,
   portalOwnerId
 }: UsageLimitAutoContinueToolProps): React.JSX.Element {
   const t = useTranslate()
-  const switchingOn = useAppStoreKey('settings', (s) => s?.automaticAccountSwitching === true)
+  const switchingOn = useAppStoreKey('settings', (s) => isAutomaticSwitchingOn(s, agent))
   const autoContinueOn =
     useAppStoreKey('settings', (s) => s?.nativeChatAutoContinueAfterUsageLimit) === true
   const [menuOpen, setMenuOpen] = useState(false)
@@ -285,7 +287,7 @@ function UsageLimitResumeMenuTool({
             value="switch"
             indicator="check"
             disabled={busy}
-            onSelect={() => pick(turnOnAutomaticAccountSwitching, true)}
+            onSelect={() => pick(() => turnOnAutomaticAccountSwitching(agent), true)}
           >
             <span className="inline-flex items-center gap-1.5">
               <span>
@@ -305,7 +307,7 @@ function UsageLimitResumeMenuTool({
             value="reset"
             indicator="check"
             disabled={busy}
-            onSelect={() => pick(selectResumeOnUsageReset)}
+            onSelect={() => pick(() => selectResumeOnUsageReset(agent))}
           >
             {resumeLabel}
           </DropdownMenuRadioItem>
@@ -334,6 +336,8 @@ type UsageLimitAutoContinueToolProps = {
   autoTime: string | null
   ownResetTime?: string | null
   canAutoSwitch?: boolean
+  /** The chat's agent, whose own automatic switching choice this follows. */
+  agent?: string
   disabled?: boolean
   closing?: boolean
   portalOwnerId?: string
@@ -344,18 +348,22 @@ export function UsageLimitAutoContinueTool({
   autoTime,
   ownResetTime = null,
   canAutoSwitch = false,
+  agent,
   disabled = false,
   closing = false,
   portalOwnerId
 }: UsageLimitAutoContinueToolProps): React.JSX.Element {
   const t = useTranslate()
-  const settingOn = useAppStoreKey('settings', (settings) => continuesAfterUsageLimit(settings))
+  const settingOn = useAppStoreKey('settings', (settings) =>
+    continuesAfterUsageLimit(settings, agent)
+  )
   if (canAutoSwitch) {
     return (
       <UsageLimitResumeMenuTool
         auto={auto}
         autoTime={autoTime}
         ownResetTime={ownResetTime}
+        agent={agent}
         disabled={disabled}
         closing={closing}
         portalOwnerId={portalOwnerId}

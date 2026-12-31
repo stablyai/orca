@@ -12,6 +12,7 @@ import {
   type MoveBundle
 } from './move-record'
 import { snapshot } from './move-snapshot'
+import { readTreeBytes } from './move-space'
 
 const limit = 50 * 1024 * 1024
 
@@ -28,7 +29,8 @@ export function packMoveBundle(
     async (git) => {
       requireMove(isAbsolute(output))
       await expireMoveRefs(git, id)
-      return pack(git, output, held, id)
+      const packed = await pack(git, output, held, id)
+      return { ...packed, bytes: await readTreeBytes(git, packed.state.files) }
     },
     signal
   )

@@ -2,9 +2,9 @@ import type * as Monaco from 'monaco-editor'
 
 type MonacoModule = typeof Monaco
 
-export const JSONL_LANGUAGE_ID = 'jsonl'
+const JSONL_LANGUAGE_ID = 'jsonl'
 
-export const jsonlLanguageConfiguration: Monaco.languages.LanguageConfiguration = {
+const jsonlLanguageConfiguration: Monaco.languages.LanguageConfiguration = {
   brackets: [
     ['{', '}'],
     ['[', ']']
@@ -22,7 +22,7 @@ export const jsonlLanguageConfiguration: Monaco.languages.LanguageConfiguration 
 }
 
 // Reuse JSON colors without its whole-document language service, which would reject independent JSONL records after the first; no validation is intended.
-export const jsonlMonarchLanguage: Monaco.languages.IMonarchLanguage = {
+const jsonlMonarchLanguage: Monaco.languages.IMonarchLanguage = {
   defaultToken: '',
   tokenPostfix: '.jsonl',
 

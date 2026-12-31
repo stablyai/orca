@@ -1,5 +1,5 @@
 import { defineMethod } from '../../../core'
-import { BitbucketConnectParams } from '../../../../../../shared/rpc-contract/source-control/bitbucket-params'
+import { BitbucketConnectParams } from '#shared/rpc-contract/source-control/bitbucket-params'
 import {
   connectBitbucket,
   disconnectBitbucket,

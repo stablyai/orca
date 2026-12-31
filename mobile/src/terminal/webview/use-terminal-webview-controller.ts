@@ -1,4 +1,4 @@
-import { parseTerminalKittyKeyboardFlags } from '../../../../src/shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { readTerminalCellBox, type TerminalCellBox } from '../viewport/terminal-cell-box'
 import { fitDimensionsFromCell } from '../viewport/terminal-grid-fit'
@@ -22,7 +22,7 @@ import { useTerminalDocumentSettingsSync } from './use-terminal-document-setting
 
 // Share readiness, queues, coalescing and imperative handles across hosts; only document command/notify transport differs.
 
-export type TerminalWebViewTransport = {
+type TerminalWebViewTransport = {
   post: (command: TerminalWebViewCommand & { id: number }) => void
   // Native recovery must ping the exact retained document because iOS can lose its JS state; embedded pages have no separate process.
   pingsOnForegroundRecovery: () => boolean
@@ -238,7 +238,8 @@ export function useTerminalWebViewController(
         writeCoalescer.write(data)
       },
       ...writeCoalescer.parseAck,
-      init({ cols, rows, initialData, preserveScroll, oscLinks, kittyFlags, frame }: TerminalInit) {
+      init(init: TerminalInit) {
+        const { cols, rows, initialData, preserveScroll, oscLinks, kittyFlags, frame } = init
         // Arm ready before posting init so a synchronous reply cannot be lost.
         promises.armReady()
         // The init snapshot supersedes buffered chunks; replaying them afterward would duplicate old output.
@@ -255,7 +256,8 @@ export function useTerminalWebViewController(
           fontScale: textScale,
           fontStyle,
           preserveScroll,
-          frame
+          frame,
+          onShown: init.onShown
         })
       },
       resize(cols: number, rows: number, frame: TerminalFrame | null) {

@@ -1,10 +1,6 @@
 import { useMemo } from 'react'
-import {
-  groupRows,
-  sortRows,
-  type ProjectGroup
-} from '../../../../src/shared/github/projects/project-group-sort'
-import { githubProjectIdentityKey as githubProjectKey } from '../../../../src/shared/github/projects/project-identity'
+import { groupRows, sortRows, type ProjectGroup } from '#shared/github/projects/project-group-sort'
+import { githubProjectIdentityKey as githubProjectKey } from '#shared/github/projects/project-identity'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import type { ProjectListEntry } from '../task-list/mobile-tasks-options'
 import { filterGitHubProjectRowsForRepos } from './github-project-repo-match'
