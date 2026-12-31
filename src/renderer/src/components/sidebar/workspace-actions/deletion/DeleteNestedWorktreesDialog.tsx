@@ -3,10 +3,7 @@ import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { runtimeEnvironmentPairingId } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { captureRuntimeEnvironmentMachine } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import {
-  localizeWorktreeRemovalWarning,
-  readIpcErrorDetailOrName
-} from '@/runtime/errors/ipc-error'
+import { readIpcErrorDetailOrName } from '@/runtime/errors/ipc-error'
 import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
 import {
@@ -161,7 +158,7 @@ export function DeleteNestedWorktreesDialog({
           leaveActiveWorktreeBeingDeleted([...nestedRows, owner])
           const result = await removal
           if (!result.ok) {
-            failed(localizeWorktreeRemovalWarning(result.error, t))
+            failed(result.error)
             return
           }
           dismissToast()

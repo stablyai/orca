@@ -32,14 +32,6 @@ export function isIpcInvokeRejection(message: string): boolean {
 }
 
 export function localizeWorktreeRemovalWarning(error: string, t: Translate = translate): string {
-  if (error.startsWith(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR)) {
-    const changed = t(
-      'worktree.archiveTrust.changedKept',
-      "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script."
-    )
-    // The host can append branches that nested deletions kept.
-    return changed + error.slice(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR.length)
-  }
   if (!error.startsWith(PARTIAL_WORKTREE_REMOVAL_WARNING)) {
     return error
   }
@@ -131,6 +123,14 @@ export function unwrapIpcErrorMessage(
           'Cannot access folder: {{path}}. Check its permissions and try again.',
           { path: inaccessible[1] }
         )
+      }
+      if (unwrapped.startsWith(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR)) {
+        const changed = t(
+          'worktree.archiveTrust.changedKept',
+          "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script."
+        )
+        // The host can append branches that nested deletions kept.
+        return changed + unwrapped.slice(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR.length)
       }
       // Main's offline-bridge refusal is English text (the IPC contract); show the locale's copy.
       const offline = wslBridgeOfflineRefusal(unwrapped)
