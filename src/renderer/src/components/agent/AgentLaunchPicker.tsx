@@ -63,6 +63,7 @@ export const AgentLaunchPicker = memo(
     triggerLabel,
     triggerDetail,
     triggerIcon,
+    triggerNamesAgent,
     effort,
     chatModel,
     stepEffortRef,
@@ -104,6 +105,8 @@ export const AgentLaunchPicker = memo(
     /** In place of the agent's icon, with triggerLabel, for a choice that names no agent: the
      *  label reads muted, as a placeholder. */
     triggerIcon?: ReactNode
+    /** The triggerIcon is the picked agent's own, so the label is no placeholder. */
+    triggerNamesAgent?: boolean
     /** Model already resolved by the owning settings page, for the trigger summary only. */
     defaultModelLabel?: string
     /** The start page's model pill, for a box that becomes a chat: opens the flat model-and-bot picker
@@ -319,7 +322,7 @@ export const AgentLaunchPicker = memo(
             label={label}
             detail={detail}
             effortOf={{ agent, model: chatModel, effort }}
-            muted={agent === null && Boolean(triggerIcon)}
+            muted={Boolean(triggerIcon) && !triggerNamesAgent}
             surface={surfaceAside}
             terminalBadge={terminalPill}
             isDefault={defaultChoice !== null && defaultAgent === defaultChoice}

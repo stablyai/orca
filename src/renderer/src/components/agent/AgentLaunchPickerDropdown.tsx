@@ -145,7 +145,12 @@ export type AgentLaunchPickerDropdownProps = {
 function AgentPickerChoicesOnly(props: AgentLaunchPickerDropdownProps) {
   const t = useTranslate()
   if (!props.selectAgentOnTab) {
-    return null
+    const { blankTerminal, choices = [] } = props
+    const blankChecked = props.agent === null && blankTerminal?.checked !== false
+    const rows = blankTerminal ? [{ ...blankTerminal, checked: blankChecked }, ...choices] : choices
+    return rows.length ? (
+      <AgentPickerChoiceRows alone choices={rows} disabled={props.disabled} />
+    ) : null
   }
   if (props.inPopover) {
     return (

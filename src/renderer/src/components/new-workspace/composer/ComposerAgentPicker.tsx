@@ -176,6 +176,7 @@ export function ComposerAgentPicker({
       triggerIcon={
         contact?.picture ?? customIcon ?? (chip && quickAgent === null ? terminalIcon : undefined)
       }
+      triggerNamesAgent={!contact && customIcon !== undefined}
       choices={choices}
       onCloseAutoFocus={onPicked ? close : undefined}
       onSelectBlankTerminal={blank}

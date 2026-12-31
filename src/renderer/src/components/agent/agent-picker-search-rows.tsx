@@ -359,12 +359,13 @@ function duplicateResultDetails(
 }
 
 /** The full-width rows under the card (ArrowUp from the first goes back to the search), or over
- *  the agent tabs (`top`: ArrowDown or Tab from the last goes on to them). */
+ *  the agent tabs (`top`: ArrowDown or Tab from the last goes on to them), or the whole menu (`alone`). */
 export function AgentPickerChoiceRows({
   ref,
   choices,
   disabled,
   top,
+  alone,
   onLeaveUp,
   onLeaveDown
 }: {
@@ -372,13 +373,20 @@ export function AgentPickerChoiceRows({
   choices: readonly AgentPickerChoice[]
   disabled?: boolean
   top?: boolean
+  alone?: boolean
   onLeaveUp?: () => void
   onLeaveDown?: () => void
 }) {
   return (
     <div
       ref={ref}
-      className={top ? 'shrink-0 border-b border-border p-1' : 'border-t border-border p-1'}
+      className={
+        alone
+          ? 'scrollbar-sleek overflow-y-auto p-1'
+          : top
+            ? 'shrink-0 border-b border-border p-1'
+            : 'border-t border-border p-1'
+      }
       onKeyDown={(event) => {
         const rows = event.currentTarget.querySelectorAll('[role^="menuitem"]')
         const leave =

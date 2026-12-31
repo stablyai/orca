@@ -24,7 +24,11 @@ export function splitCustomChatChoices(choices: readonly AgentPickerChoice[]): {
   }
 }
 
-/** Model rows for custom ACP chat choices, placed under the agent in use on the home list and at search end. */
+/** Sections that stay below the custom agents. */
+const TRAILING_SECTIONS: ReadonlySet<string> = new Set(['blank', 'found-others', 'blocked-agents'])
+
+/** Model rows for custom ACP chat choices, placed under the agent in use on the home list and after
+ *  the found models in a search. */
 export function customChatSections({
   baseSections,
   openedOn,
@@ -141,11 +145,11 @@ export function customChatSections({
       listed += rows.length
     }
   }
-  if (query) {
-    return [...baseSections, ...sections]
-  }
+  const trailing = baseSections.findIndex(({ key }) => TRAILING_SECTIONS.has(key))
+  const end = trailing === -1 ? baseSections.length : trailing
   const held = baseSections.findIndex((section) =>
     section.jumps?.some((jump) => jump.icon === openedOn)
   )
-  return baseSections.toSpliced(Math.max(0, held) + 1, 0, ...sections)
+  const at = query ? end : Math.min(Math.max(0, held) + 1, end)
+  return baseSections.toSpliced(at, 0, ...sections)
 }
