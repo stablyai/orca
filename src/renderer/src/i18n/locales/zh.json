@@ -1512,8 +1512,9 @@
       "defaultSaveFailed": "无法为你的 bots 保存此设置",
       "trackTasksDescription": "Bots 会将任务和问题列在“需要你”和“进行中”下。关闭后，它们只会出现在聊天中。",
       "onlyForBot": "仅适用于 {{name}}",
+      "moreBots": "另外 {{count}} 个",
       "keepOwnSetting_one": "{{names}} 保留自己的设置。",
-      "keepOwnSetting_other": "{{names}} 保留各自的设置。",
+      "keepOwnSetting_other": "{{names}} 保留自己的设置。",
       "permissionDefaultTooltipTeamDisabled": "你的团队已关闭“{{configured}}”，因此 bot 会以“{{mode}}”模式启动",
       "tidyUp": {
         "readChats_other": "读取了 {{count}} 个聊天",

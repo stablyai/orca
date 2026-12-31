@@ -93,6 +93,11 @@ export function botHostLinkReadSince(hostId: ExecutionHostId, mark: number): boo
   return last !== undefined && last.ok && last.sent > mark
 }
 
+/** Whether the host's last bots.list read since it came back landed; until then its bots are kept ones. */
+export function useBotHostLinkRead(hostId: ExecutionHostId): boolean {
+  return useSyncExternalStore(listeners.subscribe, () => botHostLinkReadSince(hostId, 0))
+}
+
 /**
  * Whether the host's link to Orca Cloud has been read since this view opened, or since `since` last
  * changed (this computer's sign-in, say), and that read and every later one landed. Each start reads

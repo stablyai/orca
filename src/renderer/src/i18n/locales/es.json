@@ -1315,6 +1315,7 @@
       "defaultSaveFailed": "No se pudo guardar esta configuración para tus bots.",
       "trackTasksDescription": "Los bots las muestran en «Te necesita» y «En curso». Cuando está desactivado, solo aparecen en el chat.",
       "onlyForBot": "Solo para {{name}}",
+      "moreBots": "{{count}} más",
       "keepOwnSetting_one": "{{names}} mantiene su propia configuración.",
       "keepOwnSetting_other": "{{names}} mantienen su propia configuración.",
       "keepOwnSetting_many": "{{names}} mantienen su propia configuración.",
