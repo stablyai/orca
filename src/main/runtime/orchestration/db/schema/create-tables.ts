@@ -71,7 +71,8 @@ export function createTables(db: Database.Database): void {
     ['remote_dispatches', 'dispatched_at'],
     ['remote_dispatches', 'completed_at'],
     ['remote_dispatches', 'progress_note'],
-    ['remote_dispatches', 'progress_updated_at']
+    ['remote_dispatches', 'progress_updated_at'],
+    ['remote_owned_questions', 'held_by']
   ] as const) {
     if (!hasColumn(db, table, column)) {
       db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`)

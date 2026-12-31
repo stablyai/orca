@@ -112,6 +112,8 @@ type BotItemWriteAnswer = {
   eventId: string | null
   created?: boolean
   unchanged?: boolean
+  /** Set only when the item isn't the writer's own; absent from older hosts. */
+  otherBotOwner?: BotItem['owner']
   advice?: { codes: string[]; tip: string }
   slackQuestion?: string
   intro?: string

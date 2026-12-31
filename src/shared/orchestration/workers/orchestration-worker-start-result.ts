@@ -1,6 +1,12 @@
 import type { PlacementExplanation } from '../hosts/host-placement-explain'
 
-type LinkedItem = { number: number; title: string; chatTitle: string | null }
+type LinkedItem = {
+  number: number
+  title: string
+  chatTitle: string | null
+  /** Set only when the item isn't the caller's own; absent from older hosts. */
+  otherBotOwner?: { botId: string; name: string | null }
+}
 
 type LaunchChoice = {
   agent?: string | null
