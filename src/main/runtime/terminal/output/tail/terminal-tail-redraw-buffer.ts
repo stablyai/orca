@@ -139,11 +139,19 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
       fittingFrom = cursorRow
     }
   }
+  const completeCursorRow = (): void => {
+    const row = rows[cursorRow]!
+    if (!row.completed) {
+      row.completed = true
+      newCompleteLines += 1
+      retainNewlyCompletedLine(retainedRowSnapshot(row))
+    }
+  }
   const moveDown = (count: number): void => {
     leaveRowDownward()
     const target = Math.min(cursorRow + count, rows.length - 1)
     while (cursorRow < target) {
-      rows[cursorRow]!.completed = true
+      completeCursorRow()
       cursorRow += 1
     }
   }
@@ -155,12 +163,7 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
     const char = normalizedChunk[index]
     if (char === '\n') {
       ensureCursorRow()
-      const row = rows[cursorRow]!
-      if (!row.completed) {
-        row.completed = true
-        newCompleteLines += 1
-        retainNewlyCompletedLine(retainedRowSnapshot(row))
-      }
+      completeCursorRow()
       leaveRowDownward()
       cursorRow += 1
       cursorColumn = 0

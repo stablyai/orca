@@ -4,15 +4,17 @@ import { createTerminalLineRing } from './terminal-line-ring'
 import { appendNormalizedToTailBuffer } from './terminal-tail-buffer'
 import { hasRowsBelowCursor } from './terminal-tail-rows-below'
 
-function tailAfter(chunks: string[]): string[] {
+function tailAfter(chunks: string[]): { rows: string[]; completed: string[] } {
+  const completed: string[] = []
   let pendingAnsi = ''
   let tail: Pick<
     ReturnType<typeof appendNormalizedToTailBuffer>,
-    'lines' | 'partialLine' | 'redrawCursor'
+    'lines' | 'partialLine' | 'redrawCursor' | 'newlyCompletedLines'
   > = {
     lines: createTerminalLineRing({ trackSentinels: true }),
     partialLine: '',
-    redrawCursor: null
+    redrawCursor: null,
+    newlyCompletedLines: []
   }
   for (const chunk of chunks) {
     const hasRowsBelow = hasRowsBelowCursor(tail.redrawCursor)
@@ -25,8 +27,9 @@ function tailAfter(chunks: string[]): string[] {
       tail.redrawCursor,
       normalized.hasVerticalControl
     )
+    completed.push(...tail.newlyCompletedLines)
   }
-  return [...tail.lines.toArray(), tail.partialLine]
+  return { rows: [...tail.lines.toArray(), tail.partialLine], completed }
 }
 
 describe('appendNormalizedToTailBuffer', () => {
@@ -35,9 +38,22 @@ describe('appendNormalizedToTailBuffer', () => {
     const output = `install\r\nbuild\r\nlint\r\ntest\r\n${frame('1/2')}${frame('2/2')}done`
     const expected = ['install', 'build:2/2', 'lint', 'test', 'done']
 
-    expect(tailAfter(Array.from(output))).toEqual(expected)
+    expect(tailAfter(Array.from(output)).rows).toEqual(expected)
     for (let split = 0; split <= output.length; split += 1) {
-      expect(tailAfter([output.slice(0, split), output.slice(split)])).toEqual(expected)
+      expect(tailAfter([output.slice(0, split), output.slice(split)]).rows).toEqual(expected)
+    }
+  })
+
+  it('reports a rewritten row as completed when the cursor moves down off it', () => {
+    const output = 'build\r\nlint\r\n\x1b[2A\r\x1b[2Kbuild failed\x1b[2B\rdone\r\n'
+
+    for (let split = 0; split <= output.length; split += 1) {
+      expect(tailAfter([output.slice(0, split), output.slice(split)]).completed).toEqual([
+        'build',
+        'lint',
+        'build failed',
+        'done'
+      ])
     }
   })
 })
