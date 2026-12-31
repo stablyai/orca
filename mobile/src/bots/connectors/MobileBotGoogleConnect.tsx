@@ -201,7 +201,11 @@ export function MobileBotGoogleConnect(props: {
   const cancelHeader = (
     <SheetHeader
       title={t('bots.google.connect', 'Connect Google')}
-      leading={{ label: t('bots.google.cancel', 'Cancel'), onPress: props.onClose }}
+      leading={{
+        label: t('bots.google.cancel', 'Cancel'),
+        symbol: 'close',
+        onPress: props.onClose
+      }}
     />
   )
   if (host !== 'no-app') {
@@ -235,7 +239,11 @@ export function MobileBotGoogleConnect(props: {
     <>
       <SheetHeader
         title={t('bots.google.connect', 'Connect Google')}
-        leading={{ label: t('bots.google.cancel', 'Cancel'), onPress: props.onClose }}
+        leading={{
+          label: t('bots.google.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onClose
+        }}
         trailing={{
           label: t('bots.google.hostChoice.continue', 'Continue'),
           disabled: busy || !props.online,
