@@ -132,8 +132,13 @@ export function buildAiVaultLocalResumeStartup(
   }
 ): AiVaultResumeStartup {
   const { settings, embedCwd, clearEnvNames } = args
-  const session = aiVaultSessionInNewFolder(args.session, embedCwd ? 'command-line' : 'terminal')
   const { platform, codexHome, liveShell } = args.host
+  // A Windows shell has no `/mnt/d/…`: a chat that named its folder as Windows does keeps doing so.
+  const namesWindowsPath = platform === 'win32' && args.session.cwd?.startsWith('\\\\')
+  const session = aiVaultSessionInNewFolder(
+    args.session,
+    embedCwd && !namesWindowsPath ? 'command-line' : 'terminal'
+  )
   const resumeFilePath = normalizeAiVaultResumeFilePath(session.filePath, platform)
   const kiroHome = session.agent === 'kiro' ? kiroHomeFromSessionFilePath(resumeFilePath) : null
   const dshHome = session.agent === 'dsh' ? dshHomeFromSessionFilePath(resumeFilePath) : null

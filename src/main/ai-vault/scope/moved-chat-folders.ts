@@ -22,7 +22,12 @@ import { movedFoldersOf } from '../../wsl/filesystem/distro-worktree-move/distro
 export type ChatFolderMove = { movedAt: number; folders: MovedFolders }
 
 type ChatRow = Pick<AiVaultSession, 'cwd' | 'updatedAt'> &
-  Partial<Pick<AiVaultSession, 'createdAt' | 'latestCwd' | 'modifiedAt' | 'resumeCommand'>> & {
+  Partial<
+    Pick<
+      AiVaultSession,
+      'agent' | 'sessionId' | 'createdAt' | 'latestCwd' | 'modifiedAt' | 'resumeCommand'
+    >
+  > & {
     movedTo?: AiVaultSessionMovedTo | null
   }
 
@@ -72,9 +77,10 @@ export async function withMovedChatFolders<T extends ChatRow>(
     checks.set(path, check)
     return check
   }
+  const began = moves.length === 0 ? null : codexThreadStarts(rows)
   return Promise.all(
     rows.map(async (row) => {
-      const movedTo = newFolderOf(row, filePathOf(row), moves)
+      const movedTo = newFolderOf(row, filePathOf(row), moves, began)
       return movedTo === undefined
         ? row
         : { ...row, movedTo: movedTo && (await exists(movedTo.cwd)) ? movedTo : null }
@@ -87,19 +93,34 @@ export function withUncheckedChatFolders(
   sessions: AiVaultSession[],
   moves: readonly ChatFolderMove[]
 ): AiVaultSession[] {
-  return moves.length === 0
-    ? sessions
-    : sessions.map((session) =>
-        newFolderOf(session, session.filePath, moves) === undefined
-          ? session
-          : { ...session, movedTo: null }
-      )
+  if (moves.length === 0) {
+    return sessions
+  }
+  const began = codexThreadStarts(sessions)
+  return sessions.map((session) =>
+    newFolderOf(session, session.filePath, moves, began) === undefined
+      ? session
+      : { ...session, movedTo: null }
+  )
+}
+
+/** Codex pages one thread into several rows, and each says only when its page began. */
+function codexThreadStarts(rows: readonly ChatRow[]): Map<string, number> {
+  const starts = new Map<string, number>()
+  for (const { agent, sessionId, createdAt } of rows) {
+    const began = Date.parse(createdAt ?? '')
+    if (agent === 'codex' && sessionId && began < (starts.get(sessionId) ?? Infinity)) {
+      starts.set(sessionId, began)
+    }
+  }
+  return starts
 }
 
 function newFolderOf(
   row: ChatRow,
   filePath: string | undefined,
-  moves: readonly ChatFolderMove[]
+  moves: readonly ChatFolderMove[],
+  threadStarts: ReadonlyMap<string, number> | null
 ): AiVaultSessionMovedTo | null | undefined {
   if (moves.length === 0 || !row.cwd) {
     return undefined
@@ -108,7 +129,9 @@ function newFolderOf(
   // A Linux path names no distro, but the chat's file does.
   const distro = share?.distro ?? (filePath ? parseWslUncPath(filePath)?.distro : undefined)
   const cwd = share?.linuxPath ?? row.cwd
-  const began = Date.parse(row.createdAt ?? '')
+  const began =
+    (row.agent === 'codex' && row.sessionId ? threadStarts?.get(row.sessionId) : undefined) ??
+    Date.parse(row.createdAt ?? '')
   const lastActive = Date.parse(row.updatedAt ?? row.modifiedAt ?? '')
   for (const { movedAt, folders } of moves) {
     // One begun after the move is no chat of the moved workspace; the path may be another's by now.

@@ -183,14 +183,10 @@ function mergeThreadPages(pages: readonly ContestedPage[]): {
   }
 }
 
-/** A page begun in the old folder after its workspace moved carries no mark, but its thread is older. */
 function mergedMovedTo(
   anchor: AiVaultSession,
   location: AiVaultSession
 ): AiVaultSession['movedTo'] {
-  if (location.movedTo === undefined) {
-    return anchor.movedTo !== undefined && anchor.cwd === location.cwd ? null : undefined
-  }
   if (!location.movedTo || location.codexHome === anchor.codexHome) {
     return location.movedTo
   }

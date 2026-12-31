@@ -85,3 +85,19 @@ it('leaves chats of folders that did not move alone', async () => {
     await expect(movedTo(session)).resolves.toBeUndefined()
   }
 })
+
+it('asks about a Codex thread whose newest page began in the old folder after the move', async () => {
+  const page = (cwd: string, at: string): AiVaultSession =>
+    chat(cwd, { agent: 'codex', sessionId: 'thread', createdAt: at, updatedAt: at })
+  const pages = async (newest: AiVaultSession) =>
+    (
+      await withMovedChatFolders(
+        [page('/home/ada/app', BEFORE), newest],
+        [MOVE],
+        ({ filePath }) => filePath,
+        async () => true
+      )
+    )[1].movedTo
+  await expect(pages(page('/home/ada/app/src', AFTER))).resolves.toBeNull()
+  await expect(pages(page('/mnt/d/work/app', AFTER))).resolves.toBeUndefined()
+})
