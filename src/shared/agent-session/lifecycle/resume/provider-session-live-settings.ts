@@ -59,14 +59,21 @@ const isSubagent = (p: Record<string, unknown>) =>
 const isFreshStart = (p: Record<string, unknown>) =>
   p.hook_event_name === 'SessionStart' && (p.source === 'startup' || p.source === 'resume')
 
+// `sdk` is a switch from Remote Control or an IDE; `auto` and `resume` are Claude's own.
+const CLAUDE_CHOICE_SOURCES: readonly unknown[] = ['command', 'picker', 'sdk']
+
 /** The model a person picked, as they named it: `to_model` resolves `opusplan` to one of its models. */
 export function readClaudeChosenModel(p: Record<string, unknown>): string | undefined {
-  return p.hook_event_name === 'PostModelSwitch' &&
-    !isSubagent(p) &&
-    (p.source === 'command' || p.source === 'picker')
-    ? (normalizeProviderSessionModel(p.requested_model) ??
-        normalizeProviderSessionModel(p.to_model))
-    : undefined
+  if (
+    p.hook_event_name !== 'PostModelSwitch' ||
+    isSubagent(p) ||
+    !CLAUDE_CHOICE_SOURCES.includes(p.source)
+  ) {
+    return undefined
+  }
+  // Claude sends null for its Default choice, which another account may resolve differently.
+  const requested = p.requested_model === null ? 'default' : p.requested_model
+  return normalizeProviderSessionModel(requested) ?? normalizeProviderSessionModel(p.to_model)
 }
 
 /** Claude 2.1.133+ reports `effort.level` on tool/Stop hooks only; skip subagents. */

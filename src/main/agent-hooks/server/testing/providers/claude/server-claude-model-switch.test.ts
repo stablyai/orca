@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +11,7 @@ vi.mock('../../../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
 
 const SESSION = '60ccd333-cdcd-452b-b583-ffefd1771b53'
+const TURN = 'b1f6c1de-6a0e-4a57-9d0c-3f1f5f0f7a11'
 let server: AgentHookServer
 let userDataPath: string
 const row = () => server.getStatusSnapshotForPane(PANE)[0]!
@@ -20,7 +22,7 @@ const hook = async (hook_event_name: string, payload: Record<string, unknown>): 
 // Fields as Claude Code 2.1.358 sent them; every switch has a prompt_id no turn uses.
 const modelSwitch = (source: string, requested_model: string | null, to_model: string) =>
   hook('PostModelSwitch', {
-    prompt_id: `switch-to-${to_model}`,
+    prompt_id: randomUUID(),
     from_model: 'claude-opus-5-6',
     to_model,
     requested_model,
@@ -40,7 +42,7 @@ beforeEach(async () => {
   server = new AgentHookServer()
   await server.start({ env: 'production', userDataPath })
   await hook('SessionStart', { source: 'startup', model: 'claude-opus-5-6' })
-  await hook('UserPromptSubmit', { prompt: 'lead work', prompt_id: 'turn-1' })
+  await hook('UserPromptSubmit', { prompt: 'lead work', prompt_id: TURN })
 })
 
 afterEach(() => {
@@ -54,14 +56,21 @@ it('resumes on the model a person chose, not on one Claude fell back to', async 
   expect(resume({ agentArgs: '--model opus --verbose' }).launchCommand).toBe(
     `claude '--verbose' '--model' 'opusplan' '--resume' '${SESSION}'`
   )
+  await modelSwitch('sdk', 'opus', 'claude-opus-5-6')
+  expect(row().providerSession?.model).toBe('opus')
+  expect(resume({ agentArgs: '--model sonnet' }).launchCommand).toBe(
+    `claude '--model' 'opus' '--resume' '${SESSION}'`
+  )
   await modelSwitch('picker', null, 'claude-opus-5-6')
-  expect(row().providerSession?.model).toBe('claude-opus-5-6')
+  expect(row().providerSession?.model).toBe('default')
 })
 
 it('keeps the running turn as it was', async () => {
   const { providerSession, ...turn } = row()
   await modelSwitch('command', 'sonnet', 'claude-sonnet-5-6')
   expect(row()).toEqual({ ...turn, providerSession: { ...providerSession, model: 'sonnet' } })
+  await hook('Stop', { prompt_id: TURN })
+  expect(row().state).toBe('done')
 })
 
 it('replays a second switch to a long-context model after an earlier resume', async () => {
