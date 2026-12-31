@@ -1998,6 +1998,20 @@
       "earlierMessages": "Mensagens anteriores",
       "notCarriedOver": "Não transferidas",
       "carriedOver": "Transferidas"
+    },
+    "install": {
+      "title": "Instale o {{agent}} para começar a conversar",
+      "continueTitle": "Instale o {{agent}} para continuar",
+      "install": "Instalar {{agent}}",
+      "installShort": "Instalar",
+      "tryAgain": "Tentar novamente",
+      "failedTitle": "Não foi possível instalar o {{agent}}",
+      "installing": "Instalando {{agent}}",
+      "checkCommand": "Verifique seu Comando em Configurações › Agentes",
+      "orCheckCommand": "Ou verifique seu Comando em Configurações › Agentes",
+      "website": "Abre o site do {{agent}}.",
+      "pairedTerminal": "É instalado em um terminal no computador que executa este chat.",
+      "terminalShort": "É instalado em um terminal"
     }
   },
   "common": {

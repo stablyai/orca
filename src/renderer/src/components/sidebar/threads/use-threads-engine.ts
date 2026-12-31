@@ -10,6 +10,7 @@ import { isLaunchRow, type DirectHosts } from './thread-record'
 import { useBotWorkspaceCheck } from './use-bot-workspace-check'
 import { useDeleteThread } from './use-delete-thread'
 import { useThreadOpening } from './use-thread-opening'
+import { useWithoutMovedCopies } from './use-without-moved-copies'
 
 const nothing = () => {}
 
@@ -80,13 +81,8 @@ export function useThreadsEngine({
     }
     return all.map((thread) => bindTitlePane(thread, terminals))
   }, [rows, terminals])
-  const history = useThreadHistory(
-    live,
-    storeData,
-    isBotWorkspace,
-    workers,
-    keepOpenThreads,
-    directHosts
+  const history = useWithoutMovedCopies(
+    useThreadHistory(live, storeData, isBotWorkspace, workers, keepOpenThreads, directHosts)
   )
   const { open, cancelReopen } = useThreadOpening({
     visible: true,
