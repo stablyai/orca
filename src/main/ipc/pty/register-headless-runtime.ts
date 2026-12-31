@@ -1,5 +1,6 @@
 import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import type { FirstWindowStartupServicesResult } from '../../startup/pty-startup/first-window-startup-services'
+import type { RuntimeSystemAppearancePort } from '../../host/runtime-desktop-host-ports'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
@@ -26,6 +27,7 @@ export function registerHeadlessPtyRuntime(
   store?: Store,
   prepareCodexSessionResume?: PrepareCodexSessionResume,
   lifecycle?: {
+    systemAppearance?: RuntimeSystemAppearancePort
     onInstalled?: (
       session: ReturnType<typeof installPtyIpc>,
       hooks: {
@@ -54,7 +56,9 @@ export function registerHeadlessPtyRuntime(
       prepareCodexSessionResume,
       ...lifecycle,
       awaitLocalPtyStartup: desktop ? () => desktop.localPtyReady : undefined,
-      awaitLocalPtyProviderStartup: desktop ? () => desktop.localPtyProviderReady : undefined
+      awaitLocalPtyProviderStartup: desktop ? () => desktop.localPtyProviderReady : undefined,
+      systemPrefersDark: lifecycle?.systemAppearance?.prefersDark,
+      onSystemThemeChanged: lifecycle?.systemAppearance?.onUpdated
     }
   })
   lifecycle?.onInstalled?.(session, {

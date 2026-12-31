@@ -37,7 +37,7 @@ export const WebhookView = lazyZodSchema(() =>
 )
 export type WebhookView = z.infer<typeof WebhookView>
 
-const WebhookCallRow = lazyZodSchema(() =>
+export const WebhookCallRow = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({
       kind: z.literal('call'),

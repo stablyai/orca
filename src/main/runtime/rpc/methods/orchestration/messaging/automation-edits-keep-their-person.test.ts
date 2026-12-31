@@ -182,6 +182,10 @@ describe('an automation a turn changes', () => {
       // A check command there is an owner's too, so it stays.
       expect(await edit(danas, { prompt: 'New', precheck: command })).toEqual(owners)
     }
+    // What they had made before stays theirs.
+    turn(byRowan)
+    const rowans = { ...digest, isFor: { ...DANA, userId: 'U_ROWAN', viaAccount: 'acct-rowan' } }
+    expect(await edit(rowans)).toEqual({ bot: rowans })
     // Moving one takes full access to the bot it goes to as well.
     vi.mocked(shareRoles.accessOf).mockImplementation(({ botId }) =>
       botId === 'ranger' ? 'full' : 'none'

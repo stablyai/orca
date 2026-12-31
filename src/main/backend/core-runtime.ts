@@ -1,5 +1,7 @@
 import type * as desktopPairing from './backend-desktop-pairing'
 import type { RelayNetwork } from '../orcad/orcad-relay'
+import type { MobileRelayStatusPublisher } from '#shared/remote-runtime/relay/mobile-relay-status'
+import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
@@ -21,6 +23,7 @@ import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 
 export type BackendExposedCoreServices = {
   awaitStartupLaunch?: () => Promise<void>
+  rpc: OrcaRuntimeRpcServer
   orcaAccount: OrcaAccountService
   fenceCloudForRelaunch: () => void
   stats: StatsCollector
@@ -38,6 +41,8 @@ export type BackendCoreHost = {
   startedByOrcaServe?: boolean
   /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
   desktopProfile?: boolean
+  installMobileListeners?(rpc: OrcaRuntimeRpcServer): void
+  publishRelayStatus?: MobileRelayStatusPublisher
   windowRestoresTerminals?: boolean
   onRuntimeRpcStartFailure?(failure: { message: string; code: string | null }): void
   elevatedTerminalRestart?: { signal: AbortSignal; confirm: () => Promise<boolean> }
