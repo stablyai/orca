@@ -27,6 +27,10 @@ export function createRichMarkdownLinkEdgePlugin(link: MarkType): Plugin {
       if (!edited && !transactions.some(({ selectionSet }) => selectionSet)) {
         return null
       }
+      // Stored marks would end an active IME composition.
+      if (transactions.some((transaction) => transaction.getMeta('composition'))) {
+        return null
+      }
       return edited && isInLink(oldState, link) ? null : leaveLinkAtEdge(state, link)
     },
     props: {
