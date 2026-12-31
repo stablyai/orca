@@ -18,6 +18,7 @@ import {
   fromWindowsWslNameChars,
   toWindowsWslDrivePath,
   toWindowsWslNameChars,
+  windowsDrivePathToLinux,
   wslUncPathToLinux
 } from '#shared/file-access/wsl-paths'
 import {
@@ -27,10 +28,7 @@ import {
 } from './wsl-guest-drive-mountinfo'
 import { resolveWslInteropSpawnCwdAsync } from '../execution/wsl-interop-spawn-directory'
 import { resolveWslExecutablePathAsync } from '../execution/wsl-executable-path'
-import {
-  isWslDistroRunningForBackgroundWork,
-  readWslDistroRunningState
-} from '../discovery/wsl-background-distro-gate'
+import { readWslDistroRunningState } from '../discovery/wsl-background-distro-gate'
 import { wslDrivePathUnderRoots } from './wsl-automount-roots'
 import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 
@@ -48,15 +46,20 @@ export async function readWslDistroDriveMounts(
 async function readInDistro(
   distro: string,
   command: string,
-  deadline?: number
+  drop?: { deadline: number; input?: string }
 ): Promise<string | null> {
   const fence = buildPosixStdoutFence(command, 'WSL')
   const [program, cwd] = await Promise.all([
     resolveWslExecutablePathAsync(),
     resolveWslInteropSpawnCwdAsync()
   ])
-  const timeoutMs =
-    deadline === undefined ? READ_TIMEOUT_MS : Math.ceil(deadline - performance.now())
+  if (
+    drop &&
+    (await readWslDistroRunningState(distro, { startedAfter: performance.now() })) !== 'running'
+  ) {
+    return null
+  }
+  const timeoutMs = drop ? Math.ceil(drop.deadline - performance.now()) : READ_TIMEOUT_MS
   if (timeoutMs <= 0) {
     return null
   }
@@ -64,6 +67,7 @@ async function readInDistro(
     program,
     args: buildWslExecArgs(distro, ['sh', '-c', fence.command]),
     env: { ...process.env, WSL_UTF8: '1' },
+    input: drop?.input,
     cwd,
     timeoutMs,
     maxOutputBytes: 1_048_576
@@ -237,7 +241,31 @@ function mountedDrivePathOf(
   return `${mount.windowsRoot}${tail}`
 }
 
-const pendingMounts = new Map<string, Promise<string | null>>()
+const pendingMounts = new Map<string | symbol, Promise<string | null>>()
+
+// Keep file names out of the command line. One flag per input line, then the mount
+// table from the same process. A readable file alone could be on a Linux overmount.
+const READ_ATTACHMENTS = [
+  'while IFS= read -r file; do',
+  '  if [ -f "$file" ] && [ -r "$file" ]; then printf 1; else printf 0; fi',
+  'done',
+  'echo',
+  READ_MOUNTS
+].join('\n')
+
+function driveAttachmentPath(path: string): string | null {
+  const linux = windowsDrivePathToLinux(path)
+  // Filtering mountinfo and checking the path must see identical ancestors.
+  if (
+    !linux ||
+    /[\r\n]/.test(linux) ||
+    linux.includes('\0') ||
+    normalizeLinuxPath(linux) !== linux
+  ) {
+    return null
+  }
+  return linux
+}
 
 // Keep every ancestor, including overmounts, but skip unrelated container mounts before parsing.
 async function mountsCoveringPaths(info: string, paths: string[]): Promise<WindowsDriveMount[]> {
@@ -278,22 +306,41 @@ export async function resolveWslDriveMountPaths(
   ) {
     return result
   }
-  const key = name.data.toLowerCase()
+  const documents = paths.map(driveAttachmentPath)
+  const input = documents.some(Boolean) ? `${documents.join('\n')}\n` : undefined
+  // The mount table can be shared. Readability flags belong to this exact batch.
+  const key = input ? Symbol() : name.data.toLowerCase()
   let reading = pendingMounts.get(key)
   if (!reading) {
     if (pendingMounts.size >= 2) {
       return result
     }
     const deadline = performance.now() + READ_TIMEOUT_MS
-    reading = isWslDistroRunningForBackgroundWork(name.data)
-      .then((running) => (running ? readInDistro(name.data, READ_MOUNTS, deadline) : null))
-      .finally(() => pendingMounts.delete(key))
+    reading = readInDistro(name.data, input ? READ_ATTACHMENTS : READ_MOUNTS, {
+      deadline,
+      input
+    }).finally(() => pendingMounts.delete(key))
     pendingMounts.set(key, reading)
   }
   const info = await reading
-  if (info) {
-    const mounts = await mountsCoveringPaths(info, paths)
-    for (const path of paths) {
+  if (!info) {
+    return result
+  }
+  const flags = input ? info.slice(0, info.indexOf('\n')).trimEnd() : ''
+  if (input && (flags.length !== paths.length || !/^[01]+$/.test(flags))) {
+    return result
+  }
+  const mounts = await mountsCoveringPaths(
+    info,
+    paths.map((path, i) => documents[i] ?? path)
+  )
+  for (const [index, path] of paths.entries()) {
+    const linux = documents[index]
+    if (linux) {
+      if (flags[index] === '1' && linuxPathIsWindowsDriveFolder(linux, path, mounts)) {
+        result[path] = linux
+      }
+    } else {
       const drive = toWindowsWslDrivePath(path)
       if (drive && linuxPathIsWindowsDriveFolder(path, drive, mounts)) {
         result[path] = drive
