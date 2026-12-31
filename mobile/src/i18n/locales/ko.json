@@ -1954,7 +1954,8 @@
       "waitingFor": "{{host}} 연결 대기 중",
       "waiting": "컴퓨터 연결 대기 중",
       "reconnect": "다시 연결",
-      "nothingChanged": "컴퓨터에 연결할 수 없습니다. 변경된 내용은 없습니다."
+      "nothingChanged": "컴퓨터에 연결할 수 없습니다. 변경된 내용은 없습니다.",
+      "mayHaveGoneThrough": "연결이 끊어졌습니다. 이미 처리되었을 수 있으니 다시 시도하기 전에 확인하세요."
     },
     "noMatch": {
       "title": "일치하는 항목 없음",
