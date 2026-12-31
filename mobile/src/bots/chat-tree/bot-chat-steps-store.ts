@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // How many "Show more workers" steps each chat in the host list took; kept while the app runs, like the desktop's.
 let steps: Readonly<Record<string, number>> = {}

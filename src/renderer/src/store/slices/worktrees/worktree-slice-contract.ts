@@ -13,40 +13,33 @@ import type {
   ActiveWorktreeStateTransition
 } from './session/worktree-selection-contract'
 
-import type { WorkspaceAttachmentMutation } from '../../../../../shared/workspace-attachments/workspace-attachment-mutation'
+import type { WorkspaceAttachmentMutation } from '#shared/workspace-attachments/workspace-attachment-mutation'
 import type { WorkspaceReferenceObservationContext } from '@/lib/workspace/attachments/workspace-attachment-observed-origin'
 import type { CreateWorktreeCall, CreatedWorktreeResult } from './create/worktree-create-payload'
-import type { WorktreeCatalogVersion } from '../../../../../shared/worktree/catalog/catalog-version'
-import type { PersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
-import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { WorktreeCatalogVersion } from '#shared/worktree/catalog/catalog-version'
+import type { PersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import type { WorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type {
   WorktreeBaseStatusEvent,
   WorktreeRemoteBranchConflictEvent
-} from '../../../../../shared/worktree/base-refs/base-ref-drift-types'
-import type { ForceDeleteWorktreeBranchResult } from '../../../../../shared/worktree/create-types'
-import type {
-  WorkspaceLineage,
-  WorktreeLineage
-} from '../../../../../shared/worktree/lineage-types'
-import type { WorktreeMeta } from '../../../../../shared/worktree/meta-types'
-import type {
-  DetectedWorktree,
-  DetectedWorktreeListResult,
-  Worktree
-} from '../../../../../shared/worktree/types'
-import type { WorktreeRemovalTarget } from '../../../../../shared/worktree/removal/removal'
-import type { TerminalGitHubPRLink } from '../../../../../shared/terminal/links/terminal-github-pr-link-detector'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { PreservedBranchCleanup } from '../../../../../shared/git/branches/preserved-branch-cleanup'
-import type { PreservedBranchForceDeleteFailure } from '../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
-import type { TerminalPaneRecoveryOutcome } from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/worktree/base-refs/base-ref-drift-types'
+import type { ForceDeleteWorktreeBranchResult } from '#shared/worktree/create-types'
+import type { WorkspaceLineage, WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { DetectedWorktree, DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
+import type { TerminalGitHubPRLink } from '#shared/terminal/links/terminal-github-pr-link-detector'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PreservedBranchCleanup } from '#shared/git/branches/preserved-branch-cleanup'
+import type { PreservedBranchForceDeleteFailure } from '#shared/git/branches/preserved-branch-force-delete-refusal'
+import type { TerminalPaneRecoveryOutcome } from '#shared/workspace-layout/terminal-tab-types'
 import type {
   TerminalRecoveryRemountRequest,
   TerminalRecoveryRemountResult,
   TerminalRecoverySettlement
 } from '@/store/terminals/pty/terminal-tab-recovery-ledger'
 import type { RemoveWorktreeOptions } from './teardown/worktree-removal-options'
-import type { HostQualifiedDetectedWorktreeResult } from '../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+import type { HostQualifiedDetectedWorktreeResult } from '#shared/worktree/catalog/detected-worktree-provider-contract'
 
 import type {
   PendingWorktreeCreation,

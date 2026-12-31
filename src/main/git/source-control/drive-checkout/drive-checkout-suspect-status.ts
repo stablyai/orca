@@ -63,7 +63,7 @@ function trackerFor(worktreePath: string, options: GetStatusOptions): DriveCheck
 }
 
 /** Replace checked unstaged rows; staged index-to-HEAD rows are independent of checkStat. */
-export function mergeSuspectStatus(
+function mergeSuspectStatus(
   minimal: readonly GitStatusEntry[],
   checked: ReadonlySet<string>,
   targeted: readonly GitStatusEntry[]

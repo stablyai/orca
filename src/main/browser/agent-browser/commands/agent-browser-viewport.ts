@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import type { BrowserViewportOverride } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { BrowserViewportOverride } from '#shared/browser/workspaces/browser-workspace-types'
 import { BrowserError } from '../../browser-error'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { beginViewportSetting, type ViewportAttempt } from '../../cdp/debugger/guest-cdp-metrics'
@@ -9,7 +9,7 @@ import * as cdp from '../../cdp/debugger/guest-cdp-command'
 import { touchEmulationParams } from '../../cdp/input/guest-touch-emulation'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 
-export const AgentBrowserDevice = lazyZodSchema(() =>
+const AgentBrowserDevice = lazyZodSchema(() =>
   z.object({
     width: z.number().positive(),
     height: z.number().positive(),

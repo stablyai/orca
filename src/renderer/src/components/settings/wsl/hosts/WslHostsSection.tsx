@@ -3,13 +3,13 @@ import { Plus } from 'lucide-react'
 import type {
   WslHostConnectIntent,
   WslHostPastLiveTerminals
-} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { toast } from 'sonner'
 import {
   isWslHostRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
-} from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {

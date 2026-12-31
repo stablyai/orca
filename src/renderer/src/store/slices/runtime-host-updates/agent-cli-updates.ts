@@ -45,7 +45,7 @@ const OPEN_CHECK_INTERVAL_MS = 10_000
 
 export type { AgentCliUpdateHost, AgentCliUpdateRun }
 
-export type CheckAgentCliUpdatesOnOpenOptions = {
+type CheckAgentCliUpdatesOnOpenOptions = {
   agents?: readonly AgentCliUpdateAgent[]
   refreshModelList?: boolean
 }

@@ -1,7 +1,7 @@
 // The Gmail message shape Orca reads, and what it takes from one: headers, text and attachments.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { GmailAttachment } from '../../shared/google/google-read-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { GmailAttachment } from '#shared/google/google-read-types'
 import { htmlMessageToText } from './google-html-text'
 
 export type Part = {

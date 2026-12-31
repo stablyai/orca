@@ -19,7 +19,7 @@ function collectLayoutLeafIds(
 }
 
 /** Whether `root` is a layout for exactly `leafIds` — every leaf present, no extras. */
-export function layoutCoversLeaves(
+function layoutCoversLeaves(
   root: TerminalPaneLayoutNode | null | undefined,
   leafIds: readonly string[]
 ): boolean {
@@ -38,7 +38,7 @@ export function layoutCoversLeaves(
  * Drop every leaf outside `keep`; a split that loses one child collapses to the
  * other. Surviving splits keep the direction the user/host actually chose.
  */
-export function pruneLayoutToLeaves(
+function pruneLayoutToLeaves(
   node: TerminalPaneLayoutNode | null | undefined,
   keep: ReadonlySet<string>
 ): TerminalPaneLayoutNode | null {

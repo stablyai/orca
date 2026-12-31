@@ -77,7 +77,7 @@ export function sealStructuredSessionChild(input: {
 }
 
 /** Async counterpart to sealStructuredSessionChild, keeping runtime PATH pairing off the main thread. */
-export async function sealStructuredSessionChildAsync(input: {
+async function sealStructuredSessionChildAsync(input: {
   sessionId: string
   spawnToken: string
   env: Record<string, string>

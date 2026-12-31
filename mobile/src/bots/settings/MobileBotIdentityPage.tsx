@@ -9,18 +9,15 @@ import {
   parseBotAvatar,
   PICKABLE_BOT_MASCOT_IDS,
   type BotMascotId
-} from '../../../../src/shared/bot-avatar'
-import {
-  BOT_AVATAR_COLORS,
-  DEFAULT_BOT_AVATAR_COLOR
-} from '../../../../src/shared/bots/avatars/bot-avatar-color'
-import { BOT_NAME_MAX_LENGTH } from '../../../../src/shared/bot-types'
+} from '#shared/bot-avatar'
+import { BOT_AVATAR_COLORS, DEFAULT_BOT_AVATAR_COLOR } from '#shared/bots/avatars/bot-avatar-color'
+import { BOT_NAME_MAX_LENGTH } from '#shared/bot-types'
 import {
   BOT_AVATAR_OUTFITS,
   wornBotOutfit,
   type BotAvatarOutfit
-} from '../../../../src/shared/bots/avatars/bot-avatar-outfit'
-import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
+} from '#shared/bots/avatars/bot-avatar-outfit'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import {
@@ -41,6 +38,7 @@ import { BotAvatarPhotoError, botAvatarPngFromPhoto } from '../avatars/bot-avata
 import type { SheetBot } from '../core/bot-sheet-operations'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { BOT_HERO_FACE, MobileBotAvatar } from '../avatars/MobileBotAvatar'
+import { failToast } from '../../components/feedback/fail-toast'
 
 type IdentityUpdates = Pick<
   BotUpdateParams['updates'],
@@ -152,7 +150,8 @@ export function MobileBotIdentityPage(props: {
       setPhoto(await botAvatarPngFromPhoto(picked))
       setMascot(null)
     } catch (error) {
-      props.showToast(
+      failToast(
+        props.showToast,
         error instanceof BotAvatarPhotoError
           ? error.message
           : error instanceof ImageLibraryPermissionError
