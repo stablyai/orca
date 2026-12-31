@@ -8,6 +8,7 @@ export function useBrowserAddressBarEditHandoff({
   inputRef,
   addressAtFocusRef,
   prePreviewValueRef,
+  previewedValueRef,
   openedAtRef,
   setSelectedValueOverride,
   setOpen,
@@ -18,10 +19,11 @@ export function useBrowserAddressBarEditHandoff({
   addressAtFocusRef: MutableRefObject<string | null | undefined>
   /** The typed text while the bar shows a previewed or inline-completed suggestion. */
   prePreviewValueRef: MutableRefObject<string | null>
+  previewedValueRef: MutableRefObject<string | null>
   openedAtRef: MutableRefObject<number>
   setSelectedValueOverride: (value: string | null) => void
   setOpen: (open: boolean) => void
-  live: { value: string; selectedValueOverride: string | null; open: boolean; inlineShown: boolean }
+  live: { value: string; open: boolean; inlineShown: boolean }
 }): void {
   const editSessionPageId = editSession?.pageId ?? null
   const resumedChrome = editSession?.resumed ?? null
@@ -38,6 +40,7 @@ export function useBrowserAddressBarEditHandoff({
     addressAtFocusRef.current = resumedChrome.addressAtFocus
     if (resumedChrome.preview) {
       prePreviewValueRef.current = resumedChrome.preview.typedQuery
+      previewedValueRef.current = resumedChrome.preview.previewedUrl
       setSelectedValueOverride(resumedChrome.preview.previewedUrl)
     }
     openedAtRef.current = Date.now()
@@ -46,6 +49,7 @@ export function useBrowserAddressBarEditHandoff({
     addressAtFocusRef,
     openedAtRef,
     prePreviewValueRef,
+    previewedValueRef,
     resumedChrome,
     setOpen,
     setSelectedValueOverride
@@ -62,7 +66,7 @@ export function useBrowserAddressBarEditHandoff({
       if (document.activeElement !== input) {
         return
       }
-      const { value, selectedValueOverride, open, inlineShown } = liveEditRef.current
+      const { value, open, inlineShown } = liveEditRef.current
       const typedQuery = prePreviewValueRef.current
       // Why: an inline completion is not kept across a remount, so hand on what was typed.
       const inlineTyped = inlineShown ? typedQuery : null
@@ -82,8 +86,8 @@ export function useBrowserAddressBarEditHandoff({
         preview:
           typedQuery === null || inlineTyped !== null
             ? null
-            : { typedQuery, previewedUrl: selectedValueOverride ?? value }
+            : { typedQuery, previewedUrl: previewedValueRef.current ?? value }
       })
     }
-  }, [addressAtFocusRef, editSessionPageId, inputRef, prePreviewValueRef])
+  }, [addressAtFocusRef, editSessionPageId, inputRef, prePreviewValueRef, previewedValueRef])
 }

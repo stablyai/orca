@@ -52,7 +52,7 @@ export function browserAddressBarSuggestionValue({
 
 export function findBrowserAddressBarSuggestionIndex(
   suggestions: readonly BrowserAddressBarSuggestion[],
-  value: string
+  value: string | null
 ): number {
   return suggestions.findIndex((row) => browserAddressBarSuggestionValue(row) === value)
 }

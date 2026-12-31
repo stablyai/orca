@@ -7,6 +7,7 @@ import {
 /** Arrowing through the dropdown fills the bar with the row while remembering what was typed. */
 export function useBrowserAddressBarSuggestionPreview({
   prePreviewValueRef,
+  previewedValueRef,
   autocompleteQuery,
   suggestions,
   setSelectedValueOverride,
@@ -15,6 +16,8 @@ export function useBrowserAddressBarSuggestionPreview({
   showInline
 }: {
   prePreviewValueRef: MutableRefObject<string | null>
+  /** Identity of the arrowed-to row that fills the bar. */
+  previewedValueRef: MutableRefObject<string | null>
   autocompleteQuery: string
   suggestions: BrowserAddressBarSuggestion[]
   setSelectedValueOverride: Dispatch<SetStateAction<string | null>>
@@ -28,19 +31,22 @@ export function useBrowserAddressBarSuggestionPreview({
 } {
   const clearSuggestionPreview = useCallback((): void => {
     prePreviewValueRef.current = null
+    previewedValueRef.current = null
     setSelectedValueOverride(null)
     clearInline()
-  }, [clearInline, prePreviewValueRef, setSelectedValueOverride])
+  }, [clearInline, prePreviewValueRef, previewedValueRef, setSelectedValueOverride])
 
   const previewSuggestion = useCallback(
     (suggestion: BrowserAddressBarSuggestion): void => {
       if (prePreviewValueRef.current === null) {
         prePreviewValueRef.current = autocompleteQuery
       }
-      setSelectedValueOverride(browserAddressBarSuggestionValue(suggestion))
+      const previewedValue = browserAddressBarSuggestionValue(suggestion)
+      previewedValueRef.current = previewedValue
+      setSelectedValueOverride(previewedValue)
       onChange(suggestion.url)
     },
-    [autocompleteQuery, onChange, prePreviewValueRef, setSelectedValueOverride]
+    [autocompleteQuery, onChange, prePreviewValueRef, previewedValueRef, setSelectedValueOverride]
   )
 
   const selectSuggestionAtIndex = useCallback(
@@ -49,6 +55,7 @@ export function useBrowserAddressBarSuggestionPreview({
       if (!suggestion) {
         return
       }
+      previewedValueRef.current = null
       if (suggestion.isSearch) {
         // Keep the typed query for search rows; Enter must not substitute the search URL into the bar.
         prePreviewValueRef.current = null
@@ -71,6 +78,7 @@ export function useBrowserAddressBarSuggestionPreview({
       clearInline,
       onChange,
       prePreviewValueRef,
+      previewedValueRef,
       previewSuggestion,
       setSelectedValueOverride,
       showInline,
@@ -84,10 +92,11 @@ export function useBrowserAddressBarSuggestionPreview({
       return
     }
     prePreviewValueRef.current = null
+    previewedValueRef.current = null
     setSelectedValueOverride(null)
     clearInline()
     onChange(typed)
-  }, [clearInline, onChange, prePreviewValueRef, setSelectedValueOverride])
+  }, [clearInline, onChange, prePreviewValueRef, previewedValueRef, setSelectedValueOverride])
 
   return { clearSuggestionPreview, selectSuggestionAtIndex, restoreTypedQuery }
 }

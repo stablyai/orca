@@ -91,6 +91,8 @@ export default function BrowserAddressBar({
   const [open, setOpen] = useState(false)
   const [selectedValueOverride, setSelectedValueOverride] = useState<string | null>(null)
   const prePreviewValueRef = useRef<string | null>(null)
+  // Hovering moves the highlight but not the previewed row, which Enter opens.
+  const previewedValueRef = useRef<string | null>(null)
   // Match suggestions against the typed query while the input previews a full URL.
   const autocompleteQuery = prePreviewValueRef.current ?? value
   const browserUrlHistory = useAppStoreKey('browserUrlHistory')
@@ -146,15 +148,11 @@ export default function BrowserAddressBar({
     inputRef,
     addressAtFocusRef,
     prePreviewValueRef,
+    previewedValueRef,
     openedAtRef,
     setSelectedValueOverride,
     setOpen,
-    live: {
-      value,
-      selectedValueOverride,
-      open,
-      inlineShown: inlineText !== null && value === inlineText
-    }
+    live: { value, open, inlineShown: inlineText !== null && value === inlineText }
   })
   const suggestions = useMemo(
     () => (open ? buildSuggestions(autocompleteQuery, inlineText) : []),
@@ -164,6 +162,7 @@ export default function BrowserAddressBar({
   const { clearSuggestionPreview, selectSuggestionAtIndex, restoreTypedQuery } =
     useBrowserAddressBarSuggestionPreview({
       prePreviewValueRef,
+      previewedValueRef,
       autocompleteQuery,
       suggestions,
       setSelectedValueOverride,
@@ -215,10 +214,7 @@ export default function BrowserAddressBar({
     onLeave
   })
   // Why nothing for an empty bar: row 0 always shows what Enter does, and there Enter does nothing.
-  const overrideIndex =
-    selectedValueOverride === null
-      ? -1
-      : findBrowserAddressBarSuggestionIndex(suggestions, selectedValueOverride)
+  const overrideIndex = findBrowserAddressBarSuggestionIndex(suggestions, selectedValueOverride)
   const selectedIndex = overrideIndex >= 0 || autocompleteQuery.trim() === '' ? overrideIndex : 0
   const selectedRow = suggestions[selectedIndex]
   const selectedValue = selectedRow ? browserAddressBarSuggestionValue(selectedRow) : ''
@@ -327,6 +323,7 @@ export default function BrowserAddressBar({
     selectedIndex,
     switchFocused,
     prePreviewValueRef,
+    previewedValueRef,
     handleEscapeKeyDown,
     removeSuggestion,
     handleTabKey: switchToTab.handleTabKey,
@@ -426,6 +423,7 @@ export default function BrowserAddressBar({
                     addressAtFocusRef.current = null
                     // Typing resets previews and stale row focus so changed queries or Cmd+A/Delete cannot restore an old suggestion.
                     prePreviewValueRef.current = null
+                    previewedValueRef.current = null
                     setSelectedValueOverride(null)
                     switchToTab.clearFocus()
                     // Why: like Chrome, typing after Escape brings the suggestions back.

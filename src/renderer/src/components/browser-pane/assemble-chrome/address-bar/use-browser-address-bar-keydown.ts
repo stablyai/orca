@@ -1,5 +1,8 @@
 import { useCallback, type KeyboardEvent, type MutableRefObject } from 'react'
-import type { BrowserAddressBarSuggestion } from './browser-address-bar-suggestions'
+import {
+  findBrowserAddressBarSuggestionIndex,
+  type BrowserAddressBarSuggestion
+} from './browser-address-bar-suggestions'
 import {
   isRemovableHistoryRow,
   isRemoveRowShortcut
@@ -11,6 +14,7 @@ export function useBrowserAddressBarKeyDown({
   selectedIndex,
   switchFocused,
   prePreviewValueRef,
+  previewedValueRef,
   handleEscapeKeyDown,
   removeSuggestion,
   handleTabKey,
@@ -25,6 +29,7 @@ export function useBrowserAddressBarKeyDown({
   selectedIndex: number
   switchFocused: boolean
   prePreviewValueRef: MutableRefObject<string | null>
+  previewedValueRef: MutableRefObject<string | null>
   handleEscapeKeyDown: (event: KeyboardEvent<HTMLInputElement>) => boolean
   removeSuggestion: (row: BrowserAddressBarSuggestion) => void
   handleTabKey: (
@@ -53,18 +58,18 @@ export function useBrowserAddressBarKeyDown({
         return
       }
 
-      const isPreviewing = prePreviewValueRef.current !== null
       if (event.key === 'Enter' && open) {
         event.preventDefault()
+        const previewedRow =
+          suggestions[findBrowserAddressBarSuggestionIndex(suggestions, previewedValueRef.current)]
         if (switchFocused && selectedRow) {
           switchToTab(selectedRow.url)
         } else if (
-          isPreviewing &&
-          selectedRow?.docLocation &&
-          selectedRow.url === event.currentTarget.value &&
+          previewedRow?.docLocation &&
+          previewedRow.url === event.currentTarget.value &&
           selectDocument
         ) {
-          selectDocument(selectedRow)
+          selectDocument(previewedRow)
         } else {
           submitTypedValue()
         }
@@ -74,6 +79,8 @@ export function useBrowserAddressBarKeyDown({
       if (!open || suggestions.length === 0) {
         return
       }
+
+      const isPreviewing = prePreviewValueRef.current !== null
 
       if (event.key === 'ArrowDown') {
         event.preventDefault()
@@ -103,6 +110,7 @@ export function useBrowserAddressBarKeyDown({
       selectedIndex,
       switchFocused,
       prePreviewValueRef,
+      previewedValueRef,
       handleEscapeKeyDown,
       removeSuggestion,
       handleTabKey,
