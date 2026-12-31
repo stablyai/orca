@@ -8,6 +8,7 @@ import {
   answersNothing,
   clearChat,
   cleared,
+  commandRefused,
   compactOf,
   directCommandOf,
   sayInOrcasWords
@@ -355,6 +356,10 @@ export class ExternalConversationSeam {
     const command = chat.bot ? directCommandOf(key, message) : null
     if (command && !message.reply) {
       return refused('agent_not_reachable')
+    }
+    // The bot's Chat is others' too, and the next message leaves it for a chat of its own.
+    if (command === 'compact' && chat.bot?.kind === 'bot-chat') {
+      return this.say(key, chat.sessionId, message, commandRefused(['notDoneCommand']))
     }
     const compact = command && (await compactOf(host.chat, key, chat.sessionId, message))
     if (compact) {

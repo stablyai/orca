@@ -180,12 +180,15 @@ export async function compactOf(
   if (directCommandOf(key, message) !== 'compact') {
     return null
   }
-  const { agents, store } = (await chats?.ensure())?.deps ?? {}
-  const provider = store?.getConversation(sessionId)?.provider
-  if (!provider || !agents) {
+  const chat = await chats?.ensure()
+  if (!chat) {
+    return commandRefused(['notDoneCommand'])
+  }
+  const provider = chat.deps.store.getConversation(sessionId)?.provider
+  if (!provider) {
     return null
   }
-  const can = agents.capabilities(provider)
+  const can = chat.deps.agents?.capabilities(provider)
   const instructions = message.asker!.text.trim().slice('!compact'.length).trim()
   if (!can?.compact) {
     return compactUnavailable(provider)

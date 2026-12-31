@@ -102,7 +102,7 @@ export class Compactions {
     this.keep(key, (entries) => [...entries, entry])
     let taken = false
     try {
-      // On disk before the chat hears of it, so a quit in between is told too.
+      // On disk before the chat hears of it, so a quit in between is told too; unsaved, it does not run.
       await this.deps.flush()
       const outcome = await sendAgentTurn({
         kind: 'structured-session',
@@ -133,7 +133,7 @@ export class Compactions {
       })
       if (outcome.kind === 'refused') {
         this.drop(key, messageId)
-        await this.deps.flush()
+        await this.save()
         return outcome.refusal.details?.reason === 'journalStorageFull'
           ? refused('disk_full')
           : commandRefused(
@@ -182,6 +182,9 @@ export class Compactions {
       })
     }
   }
+
+  private readonly save = () =>
+    this.deps.flush().catch((error) => console.warn('[connectors] save failed', error))
 
   private drop(key: ConversationKey, messageId: string): void {
     this.keep(key, (entries) => entries.filter((each) => each.messageId !== messageId))
@@ -246,7 +249,7 @@ export class Compactions {
         if (end || gone) {
           this.drop(link, messageId)
           // Before the line can be posted and forgotten: a quit in between would say it twice.
-          await this.deps.flush()
+          await this.save()
           this.deps.repliesFilled()
         }
       } catch (error) {

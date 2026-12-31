@@ -416,6 +416,19 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       ])
     })
 
+    it('neither compacts the Home chat of an old direct message nor moves it off that chat', async () => {
+      const { h, say, linkOf, said } = setup()
+      h.seedLegacyBotChatLink('telegram', DM)
+      const old = linkOf()
+      expect(await say('m1', '!compact')).toEqual({ outcome: 'accepted', answered: true })
+      const key = { source: 'telegram' as const, externalId: DM }
+      const cloud = { text: '!compact', asker: ownerSays('!compact') }
+      await h.seam.send(h.host, key, 'd1', { ...cloud, reply: { account: 'telegram:77' } })
+      expect(await said()).toEqual(["The command didn't run.", "The command didn't run."])
+      expect(h.sent).toEqual([])
+      expect(linkOf()).toEqual(old)
+    })
+
     it('says once how each `!compact` went, and keeps nothing of it', async () => {
       const { h, say, linkOf, said } = setup()
       await say('m1', '!compact')
