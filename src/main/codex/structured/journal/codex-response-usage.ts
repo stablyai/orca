@@ -1,5 +1,8 @@
 import { readRecord } from '../../app-server/codex-item-field-readers'
-import { recordChatResponseUsage } from '../../../usage/agent-window/chat-response-usage-ledger'
+import {
+  noteLost,
+  recordChatResponseUsage
+} from '../../../usage/agent-window/chat-response-usage-ledger'
 
 const count = (value: unknown): number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
@@ -9,9 +12,15 @@ const spentByThread = new Map<string, number>()
 const MAX_THREADS = 256
 
 /** Each request's usage (`tokenUsage.last`) for a bot turn's prompt cache numbers (#50919). Codex's
- *  input counts its cached tokens, as OpenAI reports them. A thread first seen after a restart
- *  counts from its next request: a resume may restate its last one. */
-export function recordCodexResponseUsage(threadId: string, params: unknown, at: number): void {
+ *  input counts its cached tokens, as OpenAI reports them. A resume may restate a thread's last
+ *  request, so a thread's first update counts only when it names the running turn. */
+export function recordCodexResponseUsage(
+  threadId: string,
+  params: unknown,
+  at: number,
+  /** `idle`: no turn runs. `unclear`: one does, and the update does not name it. */
+  turn: 'running' | 'idle' | 'unclear'
+): void {
   const usage = readRecord(readRecord(params).tokenUsage)
   const last = readRecord(usage.last)
   const spent = count(readRecord(usage.total).totalTokens)
@@ -24,9 +33,12 @@ export function recordCodexResponseUsage(threadId: string, params: unknown, at: 
       spentByThread.delete(oldest)
     }
   }
-  const newRequest =
-    seen === undefined ? spent > 0 && spent === count(last.totalTokens) : spent > seen
-  if (!newRequest) {
+  if (seen === undefined ? spent === 0 || turn === 'idle' : spent <= seen) {
+    return
+  }
+  // A thread whose whole spend is this request had none to restate.
+  if (seen === undefined && turn === 'unclear' && spent !== count(last.totalTokens)) {
+    noteLost(threadId, at)
     return
   }
   recordChatResponseUsage(threadId, at, {

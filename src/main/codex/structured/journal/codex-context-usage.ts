@@ -137,7 +137,15 @@ export class CodexContextUsageTracker {
 
   recordPrimary(primaryThreadId: string | null, input: CodexContextUsageRecordInput): void {
     if (input.threadId === primaryThreadId) {
-      recordCodexResponseUsage(input.threadId, input.params, input.capturedAt)
+      const { activeTurns, threadId } = input
+      const turnId = readCodexTurnId(input.params)
+      const turn =
+        activeTurns.current(threadId) === null
+          ? 'idle'
+          : turnId && activeTurns.has(threadId, turnId)
+            ? 'running'
+            : 'unclear'
+      recordCodexResponseUsage(threadId, input.params, input.capturedAt, turn)
       this.record(input)
     }
   }

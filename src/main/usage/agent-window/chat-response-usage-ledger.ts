@@ -22,7 +22,8 @@ const lostThrough = new Map<string, number>()
 // The newest loss whose session's own mark was itself dropped: any window reaching back to it is short.
 let forgottenLossThrough = -Infinity
 
-function noteLost(providerSessionId: string, at: number): void {
+/** Marks a session short through `at`: a window reaching back to it is incomplete. */
+export function noteLost(providerSessionId: string, at: number): void {
   const previous = lostThrough.get(providerSessionId) ?? at
   lostThrough.delete(providerSessionId)
   lostThrough.set(providerSessionId, Math.max(at, previous))
