@@ -82,7 +82,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   'worktree ps': runWorktreePs,
   'worktree list': async ({ flags, client, json }) => {
     const result = await client.call('worktree.list', {
-      repo: getOptionalStringFlag(flags, 'repo'),
+      repo: getPresentStringFlag(flags, 'repo'),
       limit: getOptionalPositiveIntegerFlag(flags, 'limit')
     })
     await annotateOmittedHostScope(result.result, client.environmentSelector)
