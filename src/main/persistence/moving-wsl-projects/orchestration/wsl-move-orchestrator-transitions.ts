@@ -13,9 +13,14 @@ import {
   wslMoveMovingFrom,
   WSL_MOVE_ORCHESTRATOR_DEFERRED_RECHECK_MS,
   WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
-  WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS
+  WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS,
+  WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS
 } from './wsl-move-orchestrator-failures'
-import { withoutWslMoveFailedTries, withWslMoveFailedTry } from './wsl-move-orchestrator-failing'
+import {
+  withoutWslMoveFailedTries,
+  withWslMoveFailedTry,
+  type WslMoveThrough
+} from './wsl-move-orchestrator-failing'
 import { withWslMoveOwnMoveNotice } from './wsl-move-orchestrator-notice'
 import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
 import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
@@ -79,7 +84,8 @@ export function mayStartWslMove(
       return parkedMayStart(
         state,
         record.appVersion !== appVersion,
-        record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS
+        record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
+        record.oneMoreTryUsed !== undefined
       )
     case 'distro-gone':
     case 'distro-replaced':
@@ -89,7 +95,11 @@ export function mayStartWslMove(
 
 /** A move of this distro is due again: its timer checks go on, and may ready an idle host. */
 export function wslMoveIsWaiting({ state }: WslMoveOrchestratorRecord): boolean {
-  return state.kind === 'deferred' || state.kind === 'backoff'
+  return (
+    state.kind === 'deferred' ||
+    state.kind === 'backoff' ||
+    (state.kind === 'done' && state.nextCheckAt !== undefined)
+  )
 }
 
 /** Ms until the timer re-checks this state; null when only a trigger may. */
@@ -129,7 +139,7 @@ export const applyWslMoveOutcome: typeof outcomeRecord = (record, outcome, conte
     record,
     withNewBuildRetrySpent(
       record,
-      withTriesCounted(outcomeRecord(record, outcome, context), outcome, context),
+      withTriesCounted(record, outcomeRecord(record, outcome, context), outcome, context),
       context.appVersion
     ),
     outcome,
@@ -143,12 +153,14 @@ export function wslMoveHostAnswered(outcome: WslMoveOutcome): boolean {
 }
 
 function withTriesCounted(
+  before: WslMoveOrchestratorRecord,
   next: WslMoveOrchestratorRecord,
   outcome: Parameters<typeof outcomeRecord>[1],
-  { now, paused }: Parameters<typeof outcomeRecord>[2]
+  { now, paused, through }: Parameters<typeof outcomeRecord>[2]
 ): WslMoveOrchestratorRecord {
-  if (wslMoveHostAnswered(outcome)) {
-    return withoutWslMoveFailedTries(next, now)
+  // The start may only wait, uncounted; one that fails counts anew, and no check ends that.
+  if (wslMoveHostAnswered(outcome) || (outcome.next === 'start' && through === 'check')) {
+    return withoutWslMoveFailedTries(next, now, through)
   }
   // Failures after a pause and uncounted waits have their own limits, which park.
   const counts =
@@ -156,7 +168,8 @@ function withTriesCounted(
     !paused &&
     next.state.kind === 'backoff' &&
     next.state.waits === undefined
-  return counts ? withWslMoveFailedTry(next, outcome.excused === true, now) : next
+  const isCheck = before.state.kind !== 'moving'
+  return counts ? withWslMoveFailedTry(next, outcome.excused === true, now, isCheck) : next
 }
 
 function outcomeRecord(
@@ -166,6 +179,7 @@ function outcomeRecord(
     now: number
     appVersion: string
     trigger: WslMoveOrchestratorTrigger
+    through: WslMoveThrough
     /** The move's own result, and it paused the user's terminals. */
     paused?: boolean
   }
@@ -239,14 +253,23 @@ function outcomeRecord(
       return withWslMoveOrchestratorState(
         record,
         { kind: 'waiting-for-host', migrationId: outcome.migrationId },
-        now
+        now,
+        {
+          ...(record.oneMoreTryUsed ? { oneMoreTryUsed: 'cut-off' } : {}),
+          ...(record.userAsked ? {} : { lostMove: outcome.migrationId })
+        }
       )
     case 'done':
       return withWslMoveOrchestratorState(
         record,
-        { kind: 'done', migrationId: outcome.migrationId },
+        {
+          kind: 'done',
+          migrationId: outcome.migrationId,
+          // Orca goes on by itself with the projects this move could not carry too.
+          ...(outcome.later ? { nextCheckAt: now + WSL_MOVE_ORCHESTRATOR_UNCOUNTED_RETRY_MS } : {})
+        },
         now,
-        { attempts: 0, appVersion }
+        { attempts: 0, oneMoreTryUsed: undefined, lostMove: undefined, appVersion }
       )
   }
 }

@@ -4,12 +4,12 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useEffect, useRef, useState } from 'react'
-import { isFollowableRelayedWslHost } from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import type { RelayedWslHostView } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+import { isFollowableRelayedWslHost } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { RelayedWslHostView } from '#shared/remote-runtime/relay/relayed-wsl-host-view'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {

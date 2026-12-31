@@ -10,7 +10,7 @@ function readPanelThemeSnapshot(): string {
   return `${currentPanelColorScheme()}|${buildPanelDesignTokenCss()}`
 }
 
-export function usePluginPanelThemeRevision(): number {
+function usePluginPanelThemeRevision(): number {
   const [revision, setRevision] = useState(0)
   // Compare baked shell values: unrelated root-style writes must not remount iframes and destroy panel state.
   const snapshotRef = useRef<string | null>(null)

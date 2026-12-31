@@ -69,7 +69,7 @@ export type CodeHostFailure = {
   errorDetail?: string
 }
 
-export function codeHostFailureText(code: CodeHostFailureCode, detail?: string): string {
+function codeHostFailureText(code: CodeHostFailureCode, detail?: string): string {
   return CODE_HOST_FAILURE_COPY[code].replace('{{detail}}', () => detail ?? '')
 }
 

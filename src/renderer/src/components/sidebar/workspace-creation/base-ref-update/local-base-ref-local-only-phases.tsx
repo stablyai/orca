@@ -32,7 +32,7 @@ import {
   type LocalBaseRefCardAction,
   type LocalBaseRefCardTone
 } from './local-base-ref-not-updated-card'
-import type { LocalBaseBranchSyncFailure } from '../../../../../../shared/worktree/base-refs/local-base-branch-sync'
+import type { LocalBaseBranchSyncFailure } from '#shared/worktree/base-refs/local-base-branch-sync'
 import type { LocalOnlyToastContext } from './local-base-ref-local-only-toast'
 
 export type Phase =
@@ -60,14 +60,14 @@ export type PhaseActions = {
 }
 
 // A proven refusal left Undo usable on the host, so the card offers it again.
-export const UNDO_RETRY_REASONS: ReadonlySet<LocalBaseBranchSyncFailure['reason']> = new Set([
+const UNDO_RETRY_REASONS: ReadonlySet<LocalBaseBranchSyncFailure['reason']> = new Set([
   'checked_out',
   'unverifiable',
   'error',
   'busy'
 ])
 
-export type PhaseCard = {
+type PhaseCard = {
   tone: LocalBaseRefCardTone
   title: React.ReactNode
   titleText: string

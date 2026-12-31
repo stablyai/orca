@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export type SettingOwnership =
+type SettingOwnership =
   | 'client-default'
   | 'host-collection'
   | 'project-host-setup'
@@ -72,7 +72,7 @@ const SUMMARY_KEYS = [
   'providerAccounts'
 ] as const
 
-export type SettingOwnershipKey = (typeof SUMMARY_KEYS)[number]
+type SettingOwnershipKey = (typeof SUMMARY_KEYS)[number]
 
 export function getSettingOwnershipSummary(
   key: SettingOwnershipKey,

@@ -24,7 +24,7 @@ type Receipt = {
   summary: ProviderCheckSummary | undefined
   status: CheckStatus | undefined
 }
-export type PRCheckObservationContext = {
+type PRCheckObservationContext = {
   scope: string
   complete: boolean
   current: boolean
@@ -63,7 +63,7 @@ function receipt(owner: CheckOwner): Receipt | undefined {
 }
 
 // Receipts stay on accepted objects; neither deserialization nor borrowing a summary transfers authority.
-export function markCompletePRCheckOwner<T extends CheckOwner>(owner: T, scope: string): T {
+function markCompletePRCheckOwner<T extends CheckOwner>(owner: T, scope: string): T {
   const target = targetKey(owner)
   if (target) {
     receipts.set(owner, {

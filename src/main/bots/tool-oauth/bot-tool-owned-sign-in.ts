@@ -1,13 +1,13 @@
 // Which of a bot's tools Orca signs in to: a new address is sorted by what it answers, and a tool
 // that has Orca's sign-in is found by name for Connect and its status.
 import { hostname } from 'node:os'
-import type { BotOwnTool, BotToolServer } from '../../../shared/bot-tools'
+import type { BotOwnTool, BotToolServer } from '#shared/bot-tools'
 import {
   BotToolAddressError,
   botToolSignInFailureWords,
   type BotToolSignInFailed,
   type BotToolSignInProgress
-} from '../../../shared/bot-tool-sign-in'
+} from '#shared/bot-tool-sign-in'
 import { newBotToolCredentialId } from '../tools/bot-tool-credentials'
 import { readBotToolCredentialsReader } from '../tools/bot-tool-credentials-async'
 import { botOwnTool, readBotToolServers, type BotToolNewCredential } from '../tools/bot-tools-file'

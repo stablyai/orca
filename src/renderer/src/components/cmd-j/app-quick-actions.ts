@@ -1,5 +1,4 @@
 import { RotateCw, School } from 'lucide-react'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { showOnboardingFromRenderer } from '@/components/onboarding/show-onboarding-event'
 import { translate } from '@/i18n/i18n'
 import { restartOrcaFromUi } from '@/lib/app-restart/restart-orca-from-ui'
@@ -30,14 +29,8 @@ export function getAppQuickActions(): CmdJQuickAction[] {
       description: '',
       icon: School,
       verbKeywords: ['onboarding', 'welcome', 'setup wizard'],
-      isAvailable: () =>
-        isWebClientLocation()
-          ? { available: false, reason: 'client-action-unsupported' }
-          : { available: true },
+      isAvailable: () => ({ available: true }),
       run: async () => {
-        if (isWebClientLocation()) {
-          return { status: 'unavailable', reason: 'client-action-unsupported' }
-        }
         await showOnboardingFromRenderer()
         return { status: 'ok' }
       }

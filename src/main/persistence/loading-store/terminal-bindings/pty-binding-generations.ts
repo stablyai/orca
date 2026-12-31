@@ -1,4 +1,4 @@
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 
 /** In-memory binding generations advance on bind, retirement or rollback, including same-ID respawns; moves/removals do not. */
 export class PtyBindingGenerations {

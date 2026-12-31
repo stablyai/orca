@@ -1,5 +1,5 @@
 import { codeHostReadExecutionScope as githubReadExecutionScope } from '../../source-control/code-host-read-execution-scope'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
@@ -22,10 +22,10 @@ import { resolveSshConfigHostname } from './github-ssh-host-alias-resolution'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { isStableMissingGitRemoteError } from '../../git/remotes/stable-missing-git-remote-error'
 import { WslGitSkippedError } from '../../git/command-runner/host-routing/local-git-runtime-route'
-import { isWslDistroNotRunningRefusal } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { requireReachableGitRoute } from '../../providers/execution-host-provider-dispatch'
-import { getConnectionExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
+import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 import {
   authenticatedHostFromInventory,
   normalizeGitHubHost,

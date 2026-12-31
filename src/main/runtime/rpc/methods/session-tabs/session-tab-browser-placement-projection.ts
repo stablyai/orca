@@ -1,5 +1,4 @@
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY
@@ -15,7 +14,7 @@ import {
   withoutSessionTabs
 } from '../../../../../shared/remote-runtime/session-graph/session-tabs-without'
 
-export function clientCanObserveClientHostedBrowserPages(
+function clientCanObserveClientHostedBrowserPages(
   clientCapabilities: readonly RuntimeCapability[] | undefined
 ): boolean {
   return clientCapabilities?.includes(BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY) === true

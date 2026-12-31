@@ -1,12 +1,11 @@
-import { useMemo, useState } from 'react'
-import { Animated as ScrollAnimated, View } from 'react-native'
+import { useMemo, useState, type RefObject } from 'react'
+import { Animated as ScrollAnimated } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MessagesSquare } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -19,9 +18,15 @@ import {
   botOwnChats,
   type BotChatTreeActions
 } from '../chat-tree/MobileBotChatTree'
-import { MobileBotSettingsOffline } from '../settings/MobileBotSettingsOffline'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import type { PhoneBotChatTree } from '../chat-tree/use-phone-bot-chat-tree'
+import { LoadedContent } from '../../components/motion/LoadedContent'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../components/list/SearchScroll'
+import type { ScrollableList } from '../../components/list/list-place'
+
+/** Between the tab and the room its page keeps for the home indicator. */
+const TAB_GAP = spacing.sm
 
 export function homeChatAction(tree: PhoneBotChatTree, actions: BotChatTreeActions) {
   if (tree.kind !== 'tree') {
@@ -40,7 +45,8 @@ export function MobileBotChatsTab({
   online,
   hostName,
   client,
-  scrollProps
+  scrollProps,
+  list
 }: {
   bot: { id: string; name: string }
   hostKey: string
@@ -49,10 +55,13 @@ export function MobileBotChatsTab({
   online: boolean
   hostName: string
   client: RpcClient | null
-  scrollProps?: NavBarScrollProps
+  scrollProps: NavBarScrollProps
+  /** The list `scrollProps` holds. */
+  list: RefObject<ScrollableList | null>
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const insets = useSafeAreaInsets()
   const [query, setQuery] = useState('')
   const [barHeight, setBarHeight] = useState(0)
   const cannotRefresh = tree.refreshFailed || tree.chatsUnread
@@ -86,20 +95,19 @@ export function MobileBotChatsTab({
   }
   const searchable = online && botChatTreeSearchable(ownChats)
   return (
-    <View style={styles.tab}>
+    <LoadedContent style={styles.tab}>
       <ScrollAnimated.ScrollView
         {...scrollProps}
         contentContainerStyle={{
           flexGrow: 1,
           paddingBottom: (searchable ? barHeight : 0) + spacing.sm
         }}
-        keyboardDismissMode="on-drag"
+        {...dragDismissesKeyboard()}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {!online ? (
-          <MobileBotSettingsOffline hostName={hostName} client={client} online={online} />
-        ) : cannotRefresh ? (
+        <RouteOfflineBanner host={{ name: hostName, client, online }} />
+        {online && cannotRefresh ? (
           <ListGroup style={styles.failed}>
             <ListRow
               title={t('bots.chats.refreshFailed', 'Couldn’t refresh chats')}
@@ -123,6 +131,7 @@ export function MobileBotChatsTab({
           actions={treeActions}
         />
       </ScrollAnimated.ScrollView>
+      <SearchScroll query={searchable ? query : ''} list={list} />
       {searchable ? (
         <BottomSearchBar
           value={query}
@@ -130,14 +139,15 @@ export function MobileBotChatsTab({
           placeholder={t('bots.chats.search', 'Search chats and workers')}
           bottomInset={0}
           inSheet
+          roomBelow={insets.bottom + TAB_GAP}
           onCoveredHeightChange={setBarHeight}
         />
       ) : null}
-    </View>
+    </LoadedContent>
   )
 }
 
 const stylesSheet = themedStyleSheet(() => ({
-  tab: { flex: 1, marginBottom: spacing.sm },
+  tab: { flex: 1, marginBottom: TAB_GAP },
   failed: { marginTop: spacing.lg }
 }))

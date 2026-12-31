@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import * as z from 'zod'
-import { DELEGATED_PHONE_SERVER_OFFER_METHOD } from '../../../../src/shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
+import { DELEGATED_PHONE_SERVER_OFFER_METHOD } from '#shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { defineRpcOperation, runRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
@@ -21,10 +21,10 @@ const serverOwnPairingOffer = defineRpcOperation({
   read: rpcResultVariant('delegated-phone-server-offer', offerResultSchema)
 })
 
-export type ServerOwnPairing = { kind: 'pair'; code: string } | { kind: 'refused'; message: string }
+type ServerOwnPairing = { kind: 'pair'; code: string } | { kind: 'refused'; message: string }
 
 /** Asks a server, through the desktop relaying it, for this phone's own pairing with it. */
-export async function requestServerOwnPairing(args: {
+async function requestServerOwnPairing(args: {
   serverClient: RpcClient
   serverName: string
   desktopName: string

@@ -1,8 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
-import type { WslHostAddResult } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
 import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import {
@@ -19,8 +19,13 @@ type Refusal = Extract<WslHostAddResult, { ok: false }>
 
 /** Coded refusals already read well translated; uncoded ones are main's raw text, so shorten them. */
 export function refusalReason(refusal: Refusal): string | null {
+  // WSL's own short reason, when the failed command printed one, says more than "try again".
+  const printed =
+    refusal.errorCode === 'setUpCommandFailed' && refusal.failureDetail
+      ? shortWslFailureReason(refusal.failureDetail)
+      : null
   return refusal.errorCode
-    ? wslHostAddRefusalMessage(refusal)
+    ? (printed ?? wslHostAddRefusalMessage(refusal))
     : shortWslFailureReason(refusal.message)
 }
 
