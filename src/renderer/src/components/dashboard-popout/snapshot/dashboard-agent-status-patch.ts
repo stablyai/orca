@@ -39,7 +39,7 @@ export function patchDashboardSnapshotFromAgentStatus(
   snapshot: DashboardSnapshot,
   event: AgentStatusIpcPayload
 ): DashboardAgentStatusPatchResult {
-  if (event.providerSessionOnly || event.programStatusOnly) {
+  if (event.providerSessionOnly || event.programStatusOnly || event.waitReasonOnly) {
     return { matched: true, snapshot }
   }
   const index = dashboardCardIndex(snapshot.cards, event.paneKey)

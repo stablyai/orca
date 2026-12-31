@@ -2,6 +2,7 @@ import type { HTMLAttributes, ReactNode } from 'react'
 import { Activity, Moon } from 'lucide-react'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
+import { AgentWaitReasonLabel } from '@/components/agent/status/AgentWaitReasonLabel'
 import { agentRowTimeAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 import { useAgentRowConversationNaming } from '@/components/dashboard/rows/use-agent-row-conversation-name'
 import { useAgentSendTargetRow } from '@/components/dashboard/rows/use-agent-send-target-row'
@@ -14,6 +15,7 @@ import { cn } from '@/lib/class-names'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { useNow } from '@/lib/window-activity/use-now'
 import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
+import { resolveAgentWaitReasonDisplay } from '#shared/agent-status/wait-reason/agent-wait-reason-presentation'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { RowDoneButton } from '../../threads/unified/RowDoneButton'
@@ -325,21 +327,32 @@ export function ThreadAgentRow({
   const menuTrigger = useAgentRowMenuTrigger(agent, open, sendTargetStatus)
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
   const title = name || getAgentRowPrimaryText(agent.entry) || t('threads.untitled', 'New thread')
-  const message = look.full ? getCompactAgentStatus(agent, now, undefined, undefined, t) : null
+  const rowProgram = resolveRowProgramStatus(agent)
+  const waitReason = resolveAgentWaitReasonDisplay({
+    entry: agent.entry,
+    state: agent.state,
+    presentation: rowProgram.presentation
+  })
+  const message =
+    !waitReason && look.full
+      ? getCompactAgentStatus(agent, now, undefined, rowProgram.presentation, t)
+      : null
   const model = showModel ? agent.entry.model?.trim() : undefined
   const { signal } = buildSlotAgentSignals([agent], [isUnvisited]).lines[0]
+  const selected = look.card.isActiveSurface && isFocusedPane
   const status = (
     <AgentRowStatus look={look} agent={agent} signal={signal} now={now} unread={isUnvisited} />
   )
+  const detailText = waitReason ?? message
   return (
     <ThreadRowCard
       look={look}
       rowKey={agent.paneKey}
-      selected={look.card.isActiveSurface && isFocusedPane}
+      selected={selected}
       title={forked && name ? <ForkMarkedName name={name} /> : title}
-      tooltip={sendTargetDisabledReason ?? (message ? `${title} - ${message}` : title)}
+      tooltip={sendTargetDisabledReason ?? (detailText ? `${title} - ${detailText}` : title)}
       unread={isUnvisited}
-      dot={resolveRowProgramStatus(agent).dotStateOverride ?? agentRowDisplayDotState(agent)}
+      dot={rowProgram.dotStateOverride ?? agentRowDisplayDotState(agent)}
       className={cn(
         sendTargetStatus === 'sending' && 'cursor-progress opacity-75',
         sendTargetStatus === 'disabled' && 'cursor-default opacity-60'
@@ -373,7 +386,11 @@ export function ThreadAgentRow({
           >
             <AgentMarkIcon agentType={agent.agentType} active={LIVE_KINDS.has(signal.kind)} />
           </span>
-          {message ? <span className="min-w-0 flex-1 truncate leading-3.5">{message}</span> : null}
+          {waitReason ? (
+            <AgentWaitReasonLabel reason={waitReason} highlighted={selected} />
+          ) : message ? (
+            <span className="min-w-0 flex-1 truncate leading-3.5">{message}</span>
+          ) : null}
           {cacheTimer ? (
             <CacheTimer startedAt={cacheTimer.startedAt} ttlMs={cacheTimer.ttlMs} />
           ) : null}

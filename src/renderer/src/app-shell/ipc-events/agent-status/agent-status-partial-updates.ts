@@ -4,7 +4,8 @@ import type { ProgramStatusFacet } from '../../../../../shared/program-status/fa
 import type { AppState } from '@/store/types'
 import type {
   AgentProgramStatusUpdate,
-  AgentProviderSessionUpdate
+  AgentProviderSessionUpdate,
+  AgentWaitReasonUpdate
 } from '@/store/slices/agent-status/contracts/agent-status-contract'
 import type {
   AgentStatusApplyResult,
@@ -14,26 +15,47 @@ import type {
 
 // Events that patch one aspect of an already-routed row; they never create, re-time or notify one.
 
-/** Carry a facet tick for a not-yet-routable pane on its pending state rows. */
-export function foldProgramStatusIntoPendingRows(
+export function isPartialOverlayEvent(data: AgentStatusIpcPayload): boolean {
+  return data.programStatusOnly === true || data.waitReasonOnly === true
+}
+
+/** Carry a facet or wait-reason tick for a not-yet-routable pane on its pending state rows. */
+export function foldPartialOverlayIntoPendingRows(
   pendingAgentStatusEvents: PendingAgentStatusEvent[],
-  paneKey: string,
-  programStatus: ProgramStatusFacet | null
+  data: AgentStatusIpcPayload,
+  programStatus: ProgramStatusFacet | null,
+  waitReason: string | null
 ): void {
   for (const pending of pendingAgentStatusEvents) {
-    if (pending.data.paneKey === paneKey && pending.data.programStatusOnly !== true) {
+    if (pending.data.paneKey !== data.paneKey || isPartialOverlayEvent(pending.data)) {
+      continue
+    }
+    if (data.programStatusOnly === true) {
       const { programStatus: _stale, ...rest } = pending.data
       pending.data = programStatus ? { ...rest, programStatus } : rest
+    }
+    if (data.waitReasonOnly === true) {
+      const { waitReason: _stale, ...rest } = pending.data
+      pending.data = waitReason ? { ...rest, waitReason } : rest
     }
   }
 }
 
-export function applyProgramStatusOnlyUpdate(
+export function applyPartialOverlayUpdate(
   store: AppState,
   batch: AgentStatusBatchContext | undefined,
   paneKey: string,
-  programStatus: ProgramStatusFacet | null
+  data: AgentStatusIpcPayload,
+  programStatus: ProgramStatusFacet | null,
+  waitReason: string | null
 ): AgentStatusApplyResult {
+  if (data.waitReasonOnly === true) {
+    const update: AgentWaitReasonUpdate = { kind: 'waitReason', paneKey, waitReason }
+    const applied = batch
+      ? batch.transaction.apply(update)
+      : store.setAgentWaitReason(paneKey, waitReason)
+    return applied ? 'applied' : 'dropped'
+  }
   const update: AgentProgramStatusUpdate = { kind: 'programStatus', paneKey, programStatus }
   const applied = batch
     ? batch.transaction.apply(update)

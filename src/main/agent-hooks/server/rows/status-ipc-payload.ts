@@ -34,6 +34,7 @@ export function toAgentStatusIpcPayload(
     ...(entry.structuredHost ? { structuredHost: entry.structuredHost } : {}),
     ...(entry.terminalHandle ? { terminalHandle: entry.terminalHandle } : {}),
     ...(entry.programStatus ? { programStatus: entry.programStatus } : {}),
+    ...(entry.waitReason ? { waitReason: entry.waitReason } : {}),
     ...(publishedOrcaSessionId(entry.agentIdentity) !== undefined
       ? { orcaSessionId: publishedOrcaSessionId(entry.agentIdentity) }
       : {}),

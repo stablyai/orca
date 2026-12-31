@@ -94,6 +94,7 @@ function liveHookStatus(inputs: MobilePaneStatusInputs): AgentStatusEntry | null
     ...inputs.rowFields,
     ...worktreeField(pty?.worktreeId ?? row.worktreeId),
     ...(row.programStatus ? { programStatus: row.programStatus } : {}),
+    ...(row.waitReason ? { waitReason: row.waitReason } : {}),
     ...(row.paneSleep ? { paneSleep: row.paneSleep } : {})
   })
   // A live question outranks only the shell title that currently obscures it.

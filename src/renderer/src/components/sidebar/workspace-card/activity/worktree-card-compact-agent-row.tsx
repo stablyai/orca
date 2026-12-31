@@ -3,6 +3,7 @@ import React, { useCallback, useState } from 'react'
 import { DashboardAgentChildDisclosure } from '@/components/dashboard/rows/DashboardAgentChildDisclosure'
 import { AGENT_ROW_TITLE_BESIDE_MODEL_CHIP } from '@/components/dashboard/rows/agent-row-title-floor'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
+import { AgentWaitReasonLabel } from '@/components/agent/status/AgentWaitReasonLabel'
 import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentChildRowContent } from '@/components/agent/status/AgentChildRowContent'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
@@ -24,6 +25,7 @@ import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { translate } from '@/i18n/i18n'
 import { compactAgentStatusLine } from '#shared/agent-status/presentation/agent-compact-status'
+import { resolveAgentWaitReasonDisplay } from '#shared/agent-status/wait-reason/agent-wait-reason-presentation'
 import { getCompactAgentLineOrder } from './worktree-card-compact-agent-line-order'
 import type { ProgramStatusPresentation } from '#shared/program-status/presentation'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
@@ -191,20 +193,26 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   const needsTime = agent.state === 'unverifiable' || agent.childRow?.detail?.kind === 'no-update'
   const clock = useNow(30_000, fixedNow === undefined && needsTime)
   const now = fixedNow ?? clock
+  const waitReason = agent.childRow
+    ? null
+    : resolveAgentWaitReasonDisplay({ entry: agent.entry, state: agent.state, presentation })
   const order = agent.childRow
     ? null
     : getCompactAgentLineOrder(
         agent,
         primary,
-        getCompactAgentSecondary(agent, now, hideIcon, stableMessage, presentation, t),
+        waitReason
+          ? ''
+          : getCompactAgentSecondary(agent, now, hideIcon, stableMessage, presentation, t),
         t
       )
   const shownText = (text: string): string =>
     forkNamed && text === primary ? forkMarkedNameText(t, text) : text
   const shownNode = (text: string): React.ReactNode =>
     forkNamed && text === primary ? <ForkMarkedName name={text} /> : text
+  const trailingTitle = waitReason ?? order?.trailingText ?? ''
   const rowTitle = order
-    ? `${shownText(order.leadingText)}${order.trailingText ? ` - ${shownText(order.trailingText)}` : ''}`
+    ? `${shownText(order.leadingText)}${trailingTitle ? ` - ${shownText(trailingTitle)}` : ''}`
     : undefined
   const model = agent.entry.model?.trim() ?? ''
   const at = agentRowTimeAt(agent)
@@ -269,6 +277,13 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   // Per-row extras sit left of the model chip so the chip and timestamp stay aligned columns.
   const rowBadges = (
     <>
+      {waitReason && (
+        <AgentWaitReasonLabel
+          reason={waitReason}
+          highlighted={highlighted}
+          className="max-w-[48%] shrink-0"
+        />
+      )}
       {hasChildDisclosure && !childAgentsExpanded && (
         <span
           className={cn(

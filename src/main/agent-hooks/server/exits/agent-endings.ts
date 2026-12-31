@@ -9,6 +9,7 @@ import type { StatusPersistence } from '../persistence/status-persistence'
 import type { HookStatusRows } from '../rows/hook-status-rows'
 import type { StatusRowCommits } from '../rows/status-row-commits'
 import type { StatusSubscribers } from '../rows/status-subscribers'
+import type { PaneWaitReasons } from '../wait-reason/pane-wait-reasons'
 import type { AgentExitEvidence } from './agent-exit-evidence'
 import type { AgentExits } from './agent-exits'
 import {
@@ -36,6 +37,7 @@ export class AgentEndings {
       commits: Pick<StatusRowCommits, 'commit'>
       persistence: Pick<StatusPersistence, 'schedule'>
       subscribers: Pick<StatusSubscribers, 'emitPaneCleared'>
+      waitReasons?: Pick<PaneWaitReasons, 'forget'>
     }
   ) {}
 
@@ -68,6 +70,9 @@ export class AgentEndings {
     ownsConversation = true
   ): AgentProcessPresence {
     const paneKeys = this.parts.aliases.withAliases(paneKey)
+    for (const key of paneKeys) {
+      this.parts.waitReasons?.forget(key)
+    }
     const exitedAt = Date.now()
     // The agent's presence ends either way; only a user's end retires its conversation.
     const prior = this.parts.exits.get(this.parts.aliases.resolve(paneKey))

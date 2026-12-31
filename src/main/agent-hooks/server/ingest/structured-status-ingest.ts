@@ -113,6 +113,7 @@ export class StructuredStatusIngest {
       ...(summary.lastAssistantMessage
         ? { lastAssistantMessage: summary.lastAssistantMessage }
         : {}),
+      ...(summary.waitReason ? { waitReason: summary.waitReason } : {}),
       ...(state === 'done' && summary.attentionTurnAt !== undefined
         ? { attentionTurnAt: summary.attentionTurnAt }
         : {}),

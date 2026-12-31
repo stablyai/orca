@@ -18,6 +18,7 @@ import { LastStatusRestore } from '../persistence/last-status-restore'
 import { RevisionedMap } from '../persistence/revisioned-map'
 import { StatusPersistence } from '../persistence/status-persistence'
 import { PaneProgramStatus } from '../program-status/pane-program-status'
+import { PaneWaitReasons } from '../wait-reason/pane-wait-reasons'
 import { HookServerRun } from '../transport/hook-server-run'
 import { AssistantMessageRetries } from '../turns/assistant-message-retries'
 import { ChildWorkExpiry } from '../turns/child-work-expiry'
@@ -128,7 +129,10 @@ export function createStatusRowParts({
     publisher.republishFacet(paneKey)
   )
   const { facets } = programStatus
-  const publisher = new StatusPublisher(rows, facets, subscribers)
+  const waitReasons = new PaneWaitReasons(aliases, rows, (paneKey) =>
+    publisher.republishWaitReason(paneKey)
+  )
+  const publisher = new StatusPublisher(rows, facets, waitReasons, subscribers)
 
   // Work that waits behind a row, and what may restate it.
   const statusHooksEnabled = (): boolean => run.statusHooksEnabled
@@ -193,7 +197,14 @@ export function createStatusRowParts({
   const { agents: agentIdentities } = identities
 
   // Readers, and whatever follows each row's commit.
-  const reads = new StatusReads(rows, canonicalStatus, facets, agentIdentities, terminalHandles)
+  const reads = new StatusReads(
+    rows,
+    canonicalStatus,
+    facets,
+    waitReasons,
+    agentIdentities,
+    terminalHandles
+  )
   const providerSessionRows = new ProviderSessionStatusRows({
     snapshot: () => reads.snapshot(),
     snapshotForPane: (paneKey) => reads.forPane(paneKey)
@@ -214,7 +225,14 @@ export function createStatusRowParts({
     openDialogs: { followRow: followOpenDialog },
     subscribers
   })
-  const writer = new StatusRowWriter({ rows, observedPanes, commits, persistence, publisher })
+  const writer = new StatusRowWriter({
+    rows,
+    observedPanes,
+    commits,
+    persistence,
+    waitReasons,
+    publisher
+  })
 
   return {
     run,
@@ -237,6 +255,7 @@ export function createStatusRowParts({
     observations,
     rowTiming,
     programStatus,
+    waitReasons,
     publisher,
     continuations,
     helperKills,

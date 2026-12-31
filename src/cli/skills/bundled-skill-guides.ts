@@ -322,7 +322,7 @@ const ORCA_CLI_MARKDOWN = [
   "ORCA worktree set --worktree active --comment '<status>' --json",
   "```",
   "",
-  "`--workspace-status` takes `todo`, `in-progress`, `in-review`, `completed` or a custom id. `--unread` asks for a person's attention and `--read` clears it. If an update fails, carry on, unless the user asked for it.",
+  "`--workspace-status` takes `todo`, `in-progress`, `in-review`, `completed` or a custom id. `--unread` asks for a person's attention and `--read` clears it. For a temporary external wait on your own sidebar row (without entering Needs You), use `ORCA agent wait-reason 'Waiting on CI' --json` and `ORCA agent wait-reason --clear --json`. If an update fails, carry on, unless the user asked for it.",
   "",
   "## Terminals",
   "",

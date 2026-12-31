@@ -85,5 +85,28 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
       'Exits 0 only for done; 2 for timed_out; 1 otherwise. Read the reply with `orca agent read <id>`.'
     ],
     examples: ['orca agent wait 0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e --timeout 300 --json']
+  },
+  {
+    path: ['agent', 'wait-reason'],
+    summary: 'Publish or clear a short temporary wait reason on this agent sidebar row',
+    rootHelp: {
+      section: 'Agents',
+      summary: 'Set or clear a temporary external wait reason on this agent row'
+    },
+    usage: 'orca agent wait-reason [<reason>] [--clear] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'reason', 'clear'],
+    booleanFlags: ['clear'],
+    positionalArgs: ['reason'],
+    preserveMissingValueFlags: ['reason'],
+    notes: [
+      'Sets a short, single-line external wait label (up to 80 characters, e.g. "Waiting on CI" or "Waiting on review") on your own sidebar row without triggering Needs You.',
+      'Works in ordinary Orca terminals and native chat sessions, outside or inside orchestration runs, using this session’s own identity.',
+      'Real questions and permission prompts always take priority over a wait reason. Wait reasons survive routine status checks and clear automatically when work resumes, the agent finishes, or the session exits; pass `--clear` to clear early.'
+    ],
+    examples: [
+      'orca agent wait-reason "Waiting on CI"',
+      'orca agent wait-reason "Waiting on review" --json',
+      'orca agent wait-reason --clear'
+    ]
   }
 ]

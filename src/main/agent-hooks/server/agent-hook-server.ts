@@ -234,6 +234,10 @@ export class AgentHookServer {
     this.parts.programStatus.ingestFacet(...args)
   }
 
+  setPaneWaitReason(...args: Args<'waitReasons', 'set'>) {
+    return this.parts.waitReasons.set(...args)
+  }
+
   recordLaunchResumeIdentity(event: LaunchResumeIdentityEvent): void {
     this.parts.launchIdentity.record(event)
   }

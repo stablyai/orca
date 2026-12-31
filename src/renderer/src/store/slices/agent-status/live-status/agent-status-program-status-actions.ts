@@ -1,3 +1,4 @@
+import { normalizeAgentWaitReason } from '#shared/agent-status/wait-reason/agent-wait-reason'
 import type { AgentStatusSlice } from '../contracts/agent-status-slice-contract'
 import type { AgentStatusRuntime } from '../status-ownership/agent-status-runtime'
 import {
@@ -8,7 +9,7 @@ import { resolveAgentPaneAuthorityKey } from '../pane-authority/agent-pane-autho
 
 export function createAgentStatusProgramStatusActions(
   runtime: AgentStatusRuntime
-): Pick<AgentStatusSlice, 'setAgentProgramStatus'> {
+): Pick<AgentStatusSlice, 'setAgentProgramStatus' | 'setAgentWaitReason'> {
   const { set } = runtime
   return {
     setAgentProgramStatus: (paneKey: string, programStatus: ProgramStatusFacet | null) => {
@@ -30,6 +31,27 @@ export function createAgentStatusProgramStatusActions(
         return {
           agentStatusByPaneKey: s.agentStatusByPaneKey.replace([
             [paneKey, programStatus ? { ...rest, programStatus } : rest]
+          ])
+        }
+      })
+      return changed
+    },
+    setAgentWaitReason: (paneKey: string, waitReason: string | null) => {
+      paneKey = resolveAgentPaneAuthorityKey(paneKey)
+      const normalized = waitReason === null ? undefined : normalizeAgentWaitReason(waitReason)
+      let changed = false
+      set((s, changedPaneKeys) => {
+        const existing = s.agentStatusByPaneKey.get(paneKey)
+        if (!existing || existing.waitReason === normalized) {
+          return s
+        }
+        changed = true
+        changedPaneKeys.add(paneKey)
+        const { waitReason: _previous, ...rest } = existing
+        // Why the entry alone: timing, history, sort and attention must not treat wait reasons as Needs You or news.
+        return {
+          agentStatusByPaneKey: s.agentStatusByPaneKey.replace([
+            [paneKey, normalized ? { ...rest, waitReason: normalized } : rest]
           ])
         }
       })

@@ -24,7 +24,9 @@ import {
 const READ_DELAY_MS = 1_500
 
 const isStateEvent = (data: AgentStatusIpcPayload): boolean =>
-  data.programStatusOnly !== true && data.providerSessionOnly !== true
+  data.programStatusOnly !== true &&
+  data.waitReasonOnly !== true &&
+  data.providerSessionOnly !== true
 
 /** Panes whose last event the bounded queue dropped; each is read once from the hook server when it loads. */
 export function createMissedAgentPanes(

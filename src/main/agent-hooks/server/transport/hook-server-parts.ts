@@ -40,6 +40,7 @@ export function createHookServerParts(
     persistence,
     rowTiming,
     programStatus,
+    waitReasons,
     continuations,
     helperKills,
     childWorkExpiry,
@@ -167,6 +168,7 @@ export function createHookServerParts(
     pendingReads.cancelAllReplies()
     modelWaits.clear()
     programStatus.clear()
+    waitReasons.clear()
     pendingReads.cancelAllTranscriptWork()
     childWorkExpiry.clear()
     openDialogs.stop()
@@ -200,6 +202,7 @@ export function createHookServerParts(
     terminalHandles.clear()
     promptSent.clear()
     watermarks.clear()
+    waitReasons.clear()
   }
 
   return {

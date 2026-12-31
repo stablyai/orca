@@ -10,6 +10,7 @@ export function installAgentTurnWorktreeActivity(
       event.isReplay ||
       event.restoredUnconfirmed ||
       event.programStatusOnly ||
+      event.waitReasonOnly ||
       event.identityOnly ||
       event.providerSessionOnly
     ) {

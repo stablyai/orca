@@ -30,6 +30,7 @@ export function notifyWindowTitleAgentStatusEvent(
     !isAgentStatusState(event.state) ||
     event.restoredUnconfirmed === true ||
     event.programStatusOnly === true ||
+    event.waitReasonOnly === true ||
     event.identityOnly === true
   ) {
     return

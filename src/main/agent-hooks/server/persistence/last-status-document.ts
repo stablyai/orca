@@ -86,6 +86,8 @@ export class LastStatusDocument {
         // Facets are stitched at publication; discard any copy that reached the map.
         programStatus: _programStatus,
         programStatusOnly: _programStatusOnly,
+        waitReason: _waitReason,
+        waitReasonOnly: _waitReasonOnly,
         agentIdentity: _agentIdentity,
         // Hydration restamps restoredUnconfirmed.
         restoredUnconfirmed: _restoredUnconfirmed,

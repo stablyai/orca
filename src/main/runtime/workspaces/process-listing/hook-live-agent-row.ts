@@ -19,6 +19,7 @@ export type HookLiveAgentRow = Pick<
   | 'turnEndDisposition'
   | 'worktreeId'
   | 'programStatus'
+  | 'waitReason'
   | 'paneSleep'
 >
 
@@ -42,6 +43,7 @@ export function toHookLiveAgentRow(row: AgentStatusIpcPayload): HookLiveAgentRow
     ...pickHostTurnEnd(row),
     ...(row.worktreeId ? { worktreeId: row.worktreeId } : {}),
     ...(row.programStatus ? { programStatus: row.programStatus } : {}),
+    ...(row.waitReason ? { waitReason: row.waitReason } : {}),
     ...(row.paneSleep ? { paneSleep: row.paneSleep } : {})
   }
 }

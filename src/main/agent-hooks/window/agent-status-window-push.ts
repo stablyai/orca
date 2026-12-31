@@ -55,6 +55,7 @@ export function buildAgentStatusWindowPush(
             paneKey,
             ...(row.restoredUnconfirmed && { restoredUnconfirmed: true }),
             ...(row.programStatusOnly === true && { programStatusOnly: true }),
+            ...(row.waitReasonOnly === true && { waitReasonOnly: true }),
             ...(row.identityOnly === true && { identityOnly: true })
           }
         }
@@ -96,10 +97,12 @@ export function buildAgentStatusWindowPush(
       ...(terminalHandle && { terminalHandle }),
       ...(orchestration && { orchestration }),
       ...(row.programStatusOnly === true && { programStatusOnly: true }),
+      ...(row.waitReasonOnly === true && { waitReasonOnly: true }),
       ...(paneOwner && { paneOwner }),
       ...(row.isReplay === true && { isReplay: true })
     },
     ...(row.programStatusOnly !== true &&
+      row.waitReasonOnly !== true &&
       row.identityOnly !== true && {
         recordBreadcrumb: { agentType: payload.agentType ?? 'unknown', state: payload.state }
       })

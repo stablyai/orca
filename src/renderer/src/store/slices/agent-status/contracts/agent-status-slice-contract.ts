@@ -106,6 +106,9 @@ export type AgentStatusSlice = {
   /** Patch a live row's OSC 7501 facet only (`null` clears it); false when no row or no change. */
   setAgentProgramStatus: (paneKey: string, programStatus: ProgramStatusFacet | null) => boolean
 
+  /** Patch a live row's temporary wait reason only (`null` clears it); false when no row or no change. */
+  setAgentWaitReason: (paneKey: string, waitReason: string | null) => boolean
+
   recordAgentProviderSession: (
     paneKey: string,
     agent: ResumableTuiAgent,

@@ -1,4 +1,5 @@
 import type { PaneProgramStatus } from '../program-status/pane-program-status'
+import type { PaneWaitReasons } from '../wait-reason/pane-wait-reasons'
 import type { PromptSentTelemetry } from '../rows/prompt-sent-telemetry'
 import type { RuntimeObservedPanes } from '../rows/runtime-observed-panes'
 import type { StatusRowTiming } from '../rows/status-row-timing'
@@ -16,6 +17,7 @@ export class PaneMemory {
       promptSent: Pick<PromptSentTelemetry, 'forget' | 'move'>
       paneGate: Pick<PaneStatusGate, 'liftRestartFence'>
       programStatus: Pick<PaneProgramStatus, 'forget' | 'move'>
+      waitReasons?: Pick<PaneWaitReasons, 'forget' | 'move'>
     }
   ) {}
 
@@ -26,6 +28,7 @@ export class PaneMemory {
     this.parts.promptSent.forget(paneKey)
     this.parts.paneGate.liftRestartFence(paneKey)
     this.parts.programStatus.forget(paneKey)
+    this.parts.waitReasons?.forget(paneKey)
   }
 
   /** The restart fence moved with the pane's launch authority, before its row did. */
@@ -33,6 +36,7 @@ export class PaneMemory {
     this.parts.observedPanes.move(from, toPaneKey)
     this.parts.rowTiming.movePane(from, toPaneKey)
     this.parts.programStatus.move(from, toPaneKey)
+    this.parts.waitReasons?.move(from, toPaneKey)
     this.parts.launchAuthority.moveObservation(from, toPaneKey, tabId)
     this.parts.promptSent.move(from, toPaneKey)
   }

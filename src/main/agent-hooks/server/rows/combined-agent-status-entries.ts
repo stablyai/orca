@@ -6,6 +6,7 @@ import { isTmuxInnerSubject } from '#shared/agent-hook-listener/presence/tmux-se
 import { serializeAgentStatusSubject } from '#shared/agent-status/contracts/agent-status-subject'
 import type { RowAgentIdentity } from '../../identity/pane-agent-identities'
 import type { ProgramStatusFacetStore } from '../program-status/facet-store'
+import type { PaneWaitReasons } from '../wait-reason/pane-wait-reasons'
 import type { CanonicalStatusRows } from './canonical-status-rows'
 import type { EnrichedAgentHookEventPayload } from './status-row-types'
 import { structuredStatusLegacyEvent } from './structured-status-event'
@@ -16,6 +17,7 @@ export function combinedAgentStatusEntries(
   source: {
     state: HookListenerState
     programStatusFacets: Pick<ProgramStatusFacetStore, 'stitch'>
+    waitReasons?: Pick<PaneWaitReasons, 'stitch'>
     /** A canonical terminal status's id, assigned when it was committed; absent for outputs
      *  that carry no id. */
     canonicalIdentity?: (subjectKey: string) => RowAgentIdentity | undefined
@@ -38,9 +40,10 @@ export function combinedAgentStatusEntries(
         ? [[paneKey, source.state.lastStatusByPaneKey.get(paneKey)!] as const]
         : []
   for (const [paneKey, entry] of legacy) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main admits enriched legacy rows; shared listeners expose only the base event type.
+    const faceted = source.programStatusFacets.stitch(entry as EnrichedAgentHookEventPayload)
     rows.push({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main admits enriched legacy rows; shared listeners expose only the base event type.
-      entry: source.programStatusFacets.stitch(entry as EnrichedAgentHookEventPayload),
+      entry: source.waitReasons ? source.waitReasons.stitch(faceted) : faceted,
       order: getLegacyStatusListingOrder(source.state, paneKey) ?? UNORDERED_STATUS_ROW
     })
   }

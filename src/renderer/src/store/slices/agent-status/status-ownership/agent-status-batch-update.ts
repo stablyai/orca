@@ -5,7 +5,7 @@ import type { AgentStatusSlice } from '../contracts/agent-status-slice-contract'
 export function applyAgentStatusBatchUpdate(
   actions: Pick<
     AgentStatusSlice,
-    'setAgentStatus' | 'recordAgentProviderSession' | 'setAgentProgramStatus'
+    'setAgentStatus' | 'recordAgentProviderSession' | 'setAgentProgramStatus' | 'setAgentWaitReason'
   >,
   update: AgentStatusBatchUpdate
 ): void {
@@ -20,6 +20,8 @@ export function applyAgentStatusBatchUpdate(
     )
   } else if (update.kind === 'programStatus') {
     actions.setAgentProgramStatus(update.paneKey, update.programStatus)
+  } else if (update.kind === 'waitReason') {
+    actions.setAgentWaitReason(update.paneKey, update.waitReason)
   } else {
     actions.setAgentStatus(
       update.paneKey,

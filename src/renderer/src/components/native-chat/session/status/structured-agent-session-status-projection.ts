@@ -185,6 +185,7 @@ export function projectStructuredSessionSummaryFields(
     ...(summary.toolName ? { toolName: summary.toolName } : {}),
     ...(summary.toolInput ? { toolInput: summary.toolInput } : {}),
     ...(summary.lastAssistantMessage ? { lastAssistantMessage: summary.lastAssistantMessage } : {}),
+    ...(summary.waitReason ? { waitReason: summary.waitReason } : {}),
     ...(agentStatus.state === 'done' && summary.attentionTurnAt !== undefined
       ? { attentionTurnAt: summary.attentionTurnAt }
       : {}),
@@ -238,6 +239,7 @@ export function projectStatus(
     current.toolName === summary.toolName &&
     current.toolInput === summary.toolInput &&
     current.lastAssistantMessage === summary.lastAssistantMessage &&
+    current.waitReason === (summary.waitReason ?? undefined) &&
     current.attentionTurnAt === desired.attentionTurnAt &&
     agentSubagentsEqual(current.subagents, subagents) &&
     agentChildWorkViewsEqual(current.children, children) &&
@@ -256,7 +258,7 @@ export function projectStatus(
   }
   transaction.apply({
     paneKey,
-    payload: desired,
+    payload: { ...desired, waitReason: desired.waitReason ?? null },
     terminalTitle: tab.label,
     timing: {
       updatedAt: summary.updatedAt,

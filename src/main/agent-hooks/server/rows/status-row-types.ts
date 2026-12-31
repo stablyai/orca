@@ -27,6 +27,10 @@ export type EnrichedAgentHookEventPayload = AgentHookEventPayload & {
   programStatus?: ProgramStatusFacet
   /** Facet-only publication; state readers must not infer a transition. */
   programStatusOnly?: true
+  /** Temporary external wait reason stitched at publication, never persisted. */
+  waitReason?: string
+  /** Wait-reason-only publication; state readers must not infer a transition. */
+  waitReasonOnly?: true
   /** A settled agent id republished to window readers; never a transition or hook event. */
   identityOnly?: true
   /** The conversation's terminal agent id on this host, named when the row's provider key

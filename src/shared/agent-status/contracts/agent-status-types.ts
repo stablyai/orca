@@ -189,6 +189,8 @@ export type AgentStatusEntry = {
   promptInteractionKey?: string
   /** Live OSC 7501 facet never decides state; read through resolveProgramStatusPresentation beside the state owner. */
   programStatus?: ProgramStatusFacet
+  /** Short temporary external wait reason published via `orca agent wait-reason`; live-only, never persisted or treated as Needs You. */
+  waitReason?: string
   /** Hydrated nonterminal rows are immediately stale; accepted live events clear this flag.
    * Hosts also use it for pre-process evidence: preserve identity without claiming current status. */
   restoredUnconfirmed?: boolean
