@@ -66,8 +66,7 @@ export async function runInAgentTab(tabs: AgentOwnTabs, call: AgentTabCall): Pro
   const result = await call.invoke(call.params)
   await own.noteOpenedTab(result)
   if (onOnePage && target.page !== undefined && !NOT_WORK_IN_TAB.has(method)) {
-    const answered = isPlainRecord(result) ? text(result.browserPageId) : undefined
-    const tab = await own.named(answered ?? target.page)
+    const tab = await own.named(answeredPage(result) ?? target.page)
     tabs.use(agent, tab)
     own.noteRefs(result, tab.page)
   }
@@ -143,7 +142,7 @@ class OwnTab {
     const { method } = this.call
     noteOpened(this.tabs, method, result, this.agent)
     if (OPENS_TAB.has(method) || method === 'browser.tabSwitch') {
-      const page = isPlainRecord(result) ? text(result.browserPageId) : undefined
+      const page = answeredPage(result)
       if (page) {
         const order = ++this.tabs.of(this.agent).choices
         const tab = await this.named(page)
@@ -155,7 +154,7 @@ class OwnTab {
 
   noteRefs(result: unknown, page: string): void {
     if (handsOutRefs(result)) {
-      this.tabs.of(this.agent).refsPage = page
+      this.tabs.of(this.agent).refsPage = answeredPage(result) ?? page
     }
   }
 
@@ -228,7 +227,7 @@ function noteOpened(
 ): void {
   // `open-url` shows the user a page, so it never becomes the tab the agent works in.
   const opens = OPENS_TAB.has(method) || method === 'browser.openUrl'
-  const page = opens && isPlainRecord(result) && text(result.browserPageId)
+  const page = opens && answeredPage(result)
   if (page) {
     tabs.noteOpened(page, agent)
   }
@@ -274,6 +273,10 @@ function rowsOf(result: unknown): TabRow[] {
   return isPlainRecord(result) && Array.isArray(result.tabs)
     ? result.tabs.filter(isPlainRecord)
     : []
+}
+
+function answeredPage(result: unknown): string | undefined {
+  return isPlainRecord(result) ? text(result.browserPageId) : undefined
 }
 
 function isTabGone(error: unknown): boolean {
