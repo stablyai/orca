@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 import { makeTab } from '../../../terminals/testing/terminal-tab.test-fixture'
 import {

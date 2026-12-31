@@ -2,7 +2,7 @@ import type {
   AgentPaneChange,
   AgentTransitionDetector
 } from '../../../agent-hooks/observations/agent-transition-detector'
-import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 
 /** The notice for a pane that just finished or started needing input; null for every other change. */
 export function terminalAgentAttentionEvent(change: AgentPaneChange): RuntimeClientEvent | null {

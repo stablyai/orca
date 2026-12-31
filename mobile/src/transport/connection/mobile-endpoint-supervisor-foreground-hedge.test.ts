@@ -102,6 +102,39 @@ describe('foreground relay hedge and direct probe preemption', () => {
     }
   })
 
+  it('does not let a backgrounded direct probe block a fresh LAN upgrade on resume', async () => {
+    vi.useFakeTimers()
+    const logical = new TrackedInboundLogicalClient('connected', 'relay')
+    logical.sendRequest.mockImplementation(async () => {
+      // ast-grep-ignore: test-no-real-time-wait -- fake timers drive this 100 ms Relay round trip.
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      return { id: 'rpc-1', ok: true, result: {}, _meta: { runtimeId: 'runtime-1' } }
+    })
+    let directDials = 0
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({
+        openDirect: () => new FakeSession(directDials++ === 0 ? 'connecting' : 'connected')
+      })
+    )
+    await supervisor.start()
+    try {
+      await vi.advanceTimersByTimeAsync(15_000)
+      supervisor.setForeground(false)
+      // Past the 4 s LAN handshake bound while backgrounded.
+      await vi.advanceTimersByTimeAsync(5_000)
+      supervisor.setForeground(true)
+      logical.emitInbound(Date.now())
+      await vi.advanceTimersByTimeAsync(15_000)
+
+      expect(logical.getActivePath()).toBe('lan')
+    } finally {
+      supervisor.stop()
+    }
+  })
+
   it('aborts an in-flight hedge without cutting over if the retained socket answers mid-dial', async () => {
     vi.useFakeTimers()
     const logical = new TrackedInboundLogicalClient('connected', 'relay')

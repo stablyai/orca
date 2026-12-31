@@ -51,7 +51,7 @@ function extractMessages(raw: unknown): ZcodeMessageEntry[] {
   return result
 }
 
-export type ZcodeConversationCopyDeps = {
+type ZcodeConversationCopyDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   resolveEnvironment: () => Promise<Record<string, string>>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
@@ -92,7 +92,7 @@ async function withDisposableZcodeBackend<T>(
           return
         }
         if (method === 'session/readReplyLanguage') {
-          connection.respond(id, { language: 'en' })
+          connection.respond(id, { language: null })
           return
         }
         if (method === 'interaction/requestProviderRuntimeHeaders') {

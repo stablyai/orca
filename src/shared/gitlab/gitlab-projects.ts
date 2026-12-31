@@ -1,7 +1,7 @@
 // Keep recents independent of IPC/Store so ordering can be tested directly.
 import type { GitLabProjectSettings } from './gitlab-types'
 
-export const GITLAB_RECENTS_MAX = 10
+const GITLAB_RECENTS_MAX = 10
 
 /** Return fresh, host/path-deduped recents capped at max, most recent first; caller persists via Store.updateSettings. */
 export function computeNextGitLabRecents(

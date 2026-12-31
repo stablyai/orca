@@ -1,16 +1,10 @@
 import { useState } from 'react'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  matchesJiraProject,
-  type JiraProjectReference
-} from '../../../../../../shared/jira/jira-project-reference'
-import type { JiraProject } from '../../../../../../shared/jira/jira-types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { resolveJiraSourceHostId } from '../../../../../../shared/jira/jira-source-host'
-import { getRepoHostIdentity } from '../../../../../../shared/repository/repo-host-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import { matchesJiraProject, type JiraProjectReference } from '#shared/jira/jira-project-reference'
+import type { JiraProject } from '#shared/jira/jira-types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { resolveJiraSourceHostId } from '#shared/jira/jira-source-host'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import {
   readJiraProjectOverrides,
   writeJiraProjectOverride,

@@ -84,7 +84,7 @@ export type CursorUsageMapping = {
   buckets: RateLimitBucket[]
   planType: string | null
   isUnlimited: boolean
-  /** `monthly` is a team-limited member's `overall` pool, with no plan pool beside it. */
+  /** `monthly` is a team-limited member's `overall` pool, with no enabled plan pool beside it. */
   isTeamOverall: boolean
 }
 
@@ -162,7 +162,8 @@ export function mapCursorUsageSummary(summary: CursorUsageSummary): CursorUsageM
     resetDescription: description
   })
 
-  const plan = preferEnabledPool(summary.individualUsage?.plan, summary.individualUsage?.overall)
+  const individualPlan = summary.individualUsage?.plan
+  const plan = preferEnabledPool(individualPlan, summary.individualUsage?.overall)
   // Team-owned zero pools must not imply healthy quota or suppress legacy fallback.
   const planEnabled = plan?.enabled !== false
   const buckets: RateLimitBucket[] = []
@@ -194,7 +195,9 @@ export function mapCursorUsageSummary(summary: CursorUsageSummary): CursorUsageM
     planType: typeof membership === 'string' && membership.trim() ? membership.trim() : null,
     isUnlimited: summary.isUnlimited === true,
     isTeamOverall:
-      planPercent !== null && summary.limitType === 'team' && !summary.individualUsage?.plan
+      planPercent !== null &&
+      summary.limitType === 'team' &&
+      (!individualPlan || individualPlan.enabled === false)
   }
 }
 
@@ -246,12 +249,15 @@ export function mapCursorCurrentPeriodUsage(payload: unknown): CursorCurrentPeri
 
 /** usage-summary lags for a team limit or an overall-only pool, not a normal enabled plan. */
 export function isCursorTeamLimitedSummary(summary: CursorUsageSummary): boolean {
+  const usage = summary.individualUsage
+  if (usage?.plan?.enabled === true) {
+    return false
+  }
   const limitType = summary.limitType
   if (typeof limitType === 'string' && limitType.trim() === 'team') {
     return true
   }
-  const usage = summary.individualUsage
-  return usage?.plan?.enabled !== true && usage?.overall?.enabled === true
+  return usage?.overall?.enabled === true
 }
 
 /** The dashboard's current monthly meter, or null unless it is usable at `nowMs`. */

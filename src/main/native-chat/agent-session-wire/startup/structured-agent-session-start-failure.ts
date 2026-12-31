@@ -35,7 +35,7 @@ import {
 } from './structured-agent-session-failure-text'
 
 /** `safe`: the agent gave no answer before its output ended, or declared its answer temporary. */
-export type AgentSessionStartRetry = 'safe' | 'never'
+type AgentSessionStartRetry = 'safe' | 'never'
 
 /** An adapter's reading of one error in the chain: the agent's answer, final or declared
  *  temporary; Orca's own record of its transport ending with no answer once output drained; an
@@ -122,7 +122,7 @@ function explanationRank(cause: unknown, answers: ReadonlySet<string | undefined
 }
 
 /** The adapter's verdict on an error where it read an answer or its own exit; otherwise none. */
-export function agentSessionStartVerdict(
+function agentSessionStartVerdict(
   error: unknown,
   answer: AgentSessionStartAnswer
 ): AgentSessionStartFailure | undefined {
@@ -204,7 +204,7 @@ export class AgentSessionStartEndings {
 }
 
 /** The verdict for an error no adapter converted, such as an acquisition the host wrapped. */
-export function agentSessionStartRetry(error: unknown): AgentSessionStartRetry {
+function agentSessionStartRetry(error: unknown): AgentSessionStartRetry {
   return error instanceof AgentSessionStartFailure ? error.retry : startDisposition(error).retry
 }
 

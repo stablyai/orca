@@ -217,8 +217,7 @@ function makeCompletedOnboardingProfile() {
         'automations',
         'workspace-creation'
       ],
-      contextualToursAutoEligible: false,
-      projectOrderManualDefaultNoticeDismissed: true
+      contextualToursAutoEligible: false
     }
   }
 }

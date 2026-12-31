@@ -15,7 +15,7 @@ type SourceTally = {
   exact: ExactLatencySampleWindow
 }
 
-export type InputSourceLatency = {
+type InputSourceLatency = {
   observedInputs: number
   exactInputs: number
   ambiguousInputs: number

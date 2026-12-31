@@ -9,6 +9,8 @@ import { readBotWriteTurn } from '../bots/access/write-turn'
 import { callerBotChat } from '../bots/chats/chat-list'
 import type { ActingSender } from '../orchestration/messaging/bot-recipient'
 import { keepsThread } from '../../../integrations/automations/runtime-automation-target'
+import { isAnother } from '../../../../bots/turns/bot-read-for'
+import { teammateAsking, whoAsks } from './runs-in-caller-chat'
 import { callerActsIn } from '../orchestration/messaging/peer-mail-sending-askers'
 
 /** Whom the calling turn acts for when it names a channel, or a chat's thread, for results and that isn't
@@ -21,11 +23,18 @@ export async function resultPlaceAskers(
   const resultsTo = target?.resultsTo
   const inChannel = typeof resultsTo === 'object' && 'channel' in resultsTo
   const chatId = target && threadChatOf(target)
-  if (isPersonRpcCaller(context) || !(inChannel || chatId)) {
+  const teammate = teammateAsking(context)
+  if ((!teammate && isPersonRpcCaller(context)) || !(inChannel || chatId)) {
     return {}
   }
+  if (teammate && !chatId) {
+    return { askers: [teammate] }
+  }
   const acting = await actingIn(context, caller)
-  const carried = acting?.turn.carried ?? []
+  const whom = await whoAsks(context, caller, target?.botId)
+  // An automation's run posts as the owner, though it works for whoever had it made.
+  const worksFor = whom && isAnother(whom) ? [whom] : []
+  const carried = [...(acting?.turn.carried ?? []), ...worksFor]
   if (acting && turnActsForOwner(acting.turn) && (carried.length === 0 || actsForOwner(carried))) {
     return {}
   }

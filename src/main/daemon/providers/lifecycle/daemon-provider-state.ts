@@ -135,6 +135,13 @@ export const chatOnlyDaemonProtocols = (): number[] =>
     .filter((client) => client.getDaemonIdentity()?.retainedForChats)
     .map((client) => client.protocolVersion)
 
+/** Protocols whose terminals the provider can list, plus those that no longer run any. */
+export const askedDaemonProtocols = (provider: DaemonProvider): Set<number> =>
+  new Set([
+    ...getAllDaemonAdapters(provider).map((each) => each.protocolVersion),
+    ...chatOnlyDaemonProtocols()
+  ])
+
 /** Degraded providers spawn fresh terminals in-process until their routing recovers to the daemon. */
 export function daemonOwnsFreshPersistentPtys(): boolean {
   return adapter

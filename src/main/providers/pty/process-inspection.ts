@@ -2,13 +2,13 @@ import type { IPtyProvider } from './provider-contract'
 import {
   recognizeAgentProcess,
   recognizeCustomCliAgentProcess
-} from '../../../shared/agent-status/process/agent-process-recognition'
-import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
+} from '#shared/agent-status/process/agent-process-recognition'
+import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
 import {
   classifyTerminalProcessInspectionFailure,
   clientOnlyUnverifiableInspection,
   type TerminalProcessInspection as PtyProcessInspection
-} from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+} from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 
 type CompletionSensitivePtyProvider = IPtyProvider & {
   inspectProcess?: (

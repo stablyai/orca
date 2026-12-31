@@ -4,16 +4,13 @@ import { sampleUnderLoad } from './fleet-gate-orca-process-census.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  installComposerEchoListener,
-  installTerminalEchoListener,
   mergeMainSnapshots,
   mergeRendererSnapshots,
   percentile,
   showCleanChatComposer,
   showCleanTerminal,
   summarizeEchoLatencies,
-  typeIntoFocusedComposer,
-  typeIntoFocusedTerminal
+  typeUnderLoad
 } from './fleet-gate-combined-load-typing.mjs'
 import {
   countLaunches,
@@ -476,13 +473,13 @@ export async function runCombinedLoad({ app, page, windowMs, runDir, stub, measu
       const proof = await page.evaluate((n) => globalThis.__fleetGateRenderer.readLoad(n), parts)
       segments.push({ name, proof })
     }
-    const measureTyping = async (name, type) => {
+    const measureTyping = async (name) => {
       const seg = await measureSegment({ trackFrames: true }, async () => {
         startStorm()
         try {
           await resetLoad()
           await sleep(STREAM_SETTLE_MS)
-          const result = await type()
+          const result = await typeUnderLoad(page, name, halfMs)
           await recordLoad(name, 5)
           return result
         } finally {
@@ -503,16 +500,9 @@ export async function runCombinedLoad({ app, page, windowMs, runDir, stub, measu
     }
     const cleanTerminal = await showCleanTerminal(page, focusedTerminalWorktree.id)
     if (cleanTerminal) {
-      const armed = await installTerminalEchoListener(page, cleanTerminal.ptyId)
-      if (!armed) {
-        terminalResult.error = 'focused terminal lost keyboard focus'
-      } else {
-        terminalResult = await measureTyping('terminal', () =>
-          typeIntoFocusedTerminal({ page, windowMs: halfMs })
-        )
-        await sleep(500)
-        await page.keyboard.press('Control+c').catch(() => {})
-      }
+      terminalResult = await measureTyping('terminal')
+      await sleep(500)
+      await page.keyboard.press('Control+c').catch(() => {})
     }
 
     const activeTitleStreams = await countActiveTitleStreams(page, startedTerminals.terminals)
@@ -538,18 +528,11 @@ export async function runCombinedLoad({ app, page, windowMs, runDir, stub, measu
       excludedComposerIds
     )
     if (cleanComposer) {
-      const initialLen = await installComposerEchoListener(page)
-      if (initialLen === null) {
-        composerResult.error = 'focused chat composer lost keyboard focus'
-      } else {
-        composerResult = await measureTyping('composer', () =>
-          typeIntoFocusedComposer({ page, initialLen, windowMs: halfMs })
-        )
-        await sleep(500)
-        const selectAll = process.platform === 'darwin' ? 'Meta+a' : 'Control+a'
-        await page.keyboard.press(selectAll).catch(() => {})
-        await page.keyboard.press('Backspace').catch(() => {})
-      }
+      composerResult = await measureTyping('composer')
+      await sleep(500)
+      const selectAll = process.platform === 'darwin' ? 'Meta+a' : 'Control+a'
+      await page.keyboard.press(selectAll).catch(() => {})
+      await page.keyboard.press('Backspace').catch(() => {})
     }
 
     let memory

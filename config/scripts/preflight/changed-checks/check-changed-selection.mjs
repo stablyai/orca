@@ -86,7 +86,7 @@ const RATCHET_INPUTS = {
     'src/shared/',
     'src/cli/'
   ],
-  'check-relative-shared-import-ratchet.mjs': ['src/'],
+  'check-relative-shared-import-ratchet.mjs': ['src/', 'tests/', 'mobile/'],
   'check-render-write-ratchet.mjs': ['src/renderer/src/', 'mobile/src/'],
   'check-render-path-translate-ratchet.mjs': ['src/renderer/src/'],
   'check-repo-host-read-ratchet.mjs': ['src/cli/', 'src/main/', 'src/shared/'],
@@ -148,6 +148,7 @@ export const VERIFY_CHECKS = [
       'config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs',
       '--check'
     ],
+    productOnly: true,
     inputs: ['src/main/runtime/rpc/', 'src/shared/']
   },
   {
@@ -496,6 +497,7 @@ const PRODUCT_RATCHETS = new Set([
 ])
 const FILE_COUNT_RATCHETS = [
   'check-layout-writer-ratchets.mjs',
+  'check-recurring-timer-ratchet.mjs',
   'check-render-path-translate-ratchet.mjs'
 ]
 const CLONE_CACHED_RATCHETS = [
@@ -504,6 +506,7 @@ const CLONE_CACHED_RATCHETS = [
   'check-mobile-react-compiler-hazard-ratchet.mjs',
   'check-older-host-reply-ratchet.mjs',
   'check-react-compiler-compat-ratchet.mjs',
+  'check-render-write-ratchet.mjs',
   'check-unused-export-ratchet.mjs',
   'check-whole-hot-map-selector-ratchet.mjs',
   'check-zod-prefer-lazy-ratchet.mjs'

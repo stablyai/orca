@@ -263,6 +263,8 @@ export type TakePendingOutputResult = {
   overflowed: boolean
   /** The newest output of an overflow and the screen it continues from; absent on older daemons and when it does not fit the reply. */
   overflowTail?: { base: TerminalSnapshot; records: PendingOutputRecord[] }
+  /** The last take whose output cleared the scrollback, 0 for none: older saved rows must not come back. Absent on older daemons. */
+  lastClearSeq?: number
   snapshot: TerminalSnapshot | null
 }
 

@@ -1,6 +1,6 @@
 import { closeStartupQueryAuthorityForPty } from '../../../providers/pty/registry'
 import { mainDeliveryBreadcrumbs } from './debug'
-import { extractCompleteRendererQueryData } from '../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { extractCompleteRendererQueryData } from '#shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import { DROPPED_QUERY_SALVAGE_MAX_CHARS } from './constants'
 import { pendingPtyDataText } from './pending-pty-chunks'
 import {

@@ -300,6 +300,7 @@ it('does not call v2 without a cached team id or for a non-team plan', async () 
 it('keeps the summary for an enterprise account with a normal plan pool', async () => {
   const calls = install({
     membershipType: 'enterprise',
+    limitType: 'team',
     individualUsage: { plan: { enabled: true, used: 12, limit: 100 } }
   })
 
