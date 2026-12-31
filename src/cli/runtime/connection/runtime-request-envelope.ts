@@ -14,11 +14,14 @@ export function buildRuntimeRequestEnvelope(
 ): RuntimeOrchestrationEnvelope {
   return {
     orchestrationCapability: options?.orchestrationCapability,
-    orchestrationContractVersion: !method.startsWith('orchestration.')
-      ? undefined
-      : options?.orchestrationReplayOnly
+    orchestrationContractVersion: method.startsWith('orchestration.')
+      ? options?.orchestrationReplayOnly
         ? ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
-        : ORCHESTRATION_CONTRACT_VERSION,
+        : ORCHESTRATION_CONTRACT_VERSION
+      : // An agent send retry may only replay its receipt; a fresh one carries no contract.
+        method === 'agent.send' && options?.orchestrationReplayOnly
+        ? ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
+        : undefined,
     orchestrationRequestId,
     ...compatibilityEnvelope
   }

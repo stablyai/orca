@@ -1,3 +1,4 @@
+import { TELEMETRY_INSTALL_ID_MAX_LENGTH } from './telemetry-settings-types'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
@@ -22,6 +23,7 @@ const COHORT_EXTENDED_EVENTS = [
   'add_repo_nested_scan_result',
   'add_repo_nested_import_action',
   'add_repo_nested_import_result',
+  'multi_repo_project_changed',
   'workspace_created',
   'workspace_create_failed',
   'setup_script_prompt_shown',
@@ -101,6 +103,11 @@ export function isOnboardingEvent(name: EventName): boolean {
   return ONBOARDING_COHORT_SET.has(name)
 }
 
+export type DesktopCoreOwnerTelemetryMark =
+  | 'backend'
+  | 'backend_restarted'
+  | 'main_after_backend_failure'
+
 // Only official CI builds transmit; contributor/dev builds console-mirror, so no env discriminator is needed.
 export const commonPropsSchema = lazyZodSchema(() =>
   z
@@ -110,10 +117,14 @@ export const commonPropsSchema = lazyZodSchema(() =>
       arch: z.string().max(64),
       os_release: z.string().max(64),
       // Empty IDs merge unrelated users/sessions in analytics.
-      install_id: z.string().min(1).max(64),
+      install_id: z.string().min(1).max(TELEMETRY_INSTALL_ID_MAX_LENGTH),
       session_id: z.string().min(1).max(64),
       orca_channel: z.enum(['stable', 'rc']),
+      desktop_core_owner: z
+        .enum(['backend', 'backend_restarted', 'main_after_backend_failure'])
+        .optional(),
       onboarding_language_v1: z.enum(['control', 'treatment']).optional(),
+      onboarding_agent_surface_v1: z.enum(['control', 'treatment']).optional(),
       chat_ui_launch_tip_v1: z
         .enum([
           'control',

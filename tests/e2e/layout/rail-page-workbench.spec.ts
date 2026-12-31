@@ -1,5 +1,5 @@
 import { expect, type Page } from '@stablyai/playwright-test'
-import type { ArtifactListItem } from '../../../src/shared/artifacts/artifacts'
+import type { ArtifactListItem } from '#shared/artifacts/artifacts'
 import { waitForSessionReady } from '../desktop/renderer-probes/store'
 import {
   bands,
@@ -17,6 +17,16 @@ const layouts = [
   { width: 1280, theme: 'dark' },
   { width: 560, theme: 'light' }
 ] as const
+
+// Why: keyboard drill-in; at 560px the pointer path to a submenu leaves the trigger and closes it.
+async function pickPrFilterValue(page: Page, row: RegExp, value: string): Promise<void> {
+  await page.getByRole('menuitem', { name: row }).focus()
+  await page.keyboard.press('ArrowRight')
+  const option = page.getByRole('menuitemradio', { name: value, exact: true })
+  await option.focus()
+  await page.keyboard.press('Enter')
+  await expect(option).toHaveAttribute('aria-checked', 'true')
+}
 
 for (const layout of layouts) {
   const variant = `${layout.width}px ${layout.theme}`
@@ -168,10 +178,17 @@ for (const layout of layouts) {
     await expect(home).toHaveAccessibleName('Home 20')
     const firstSkill = root.getByRole('option', { name: /workbench-example-01/ })
     const rowActions = firstSkill.getByRole('button', { name: 'Actions for workbench-example-01' })
-    await expect(rowActions).toBeHidden()
+    await expect(rowActions.locator('..')).toHaveCSS('opacity', '0')
     await firstSkill.focus()
     await orcaPage.keyboard.press('Tab')
     await expect(rowActions).toBeFocused()
+    await orcaPage.keyboard.press('Enter')
+    await expect(orcaPage.getByRole('menu')).toBeVisible()
+    await orcaPage.keyboard.press('Escape')
+    await expect(rowActions).toBeFocused()
+    await expect(
+      root.getByRole('button', { name: 'Actions for workbench-example-02' })
+    ).toHaveAttribute('tabindex', '-1')
     const search = toolbar.getByRole('textbox', { name: 'Search skills' })
     const searchButton = toolbar.getByRole('button', { name: 'Search', exact: true })
     const closeSearch = toolbar.getByRole('button', { name: 'Close search' })
@@ -272,9 +289,9 @@ for (const layout of layouts) {
       await expect(search).toBeHidden()
     }
     await toolbar.getByRole('button', { name: 'Filters' }).click()
-    await expect(orcaPage.getByRole('button', { name: 'Closed' })).toBeVisible()
-    await orcaPage.getByRole('button', { name: 'Closed' }).click()
+    await pickPrFilterValue(orcaPage, /^Status/, 'Closed')
     await orcaPage.keyboard.press('Escape')
+    await expect(orcaPage.getByRole('menu')).toHaveCount(0)
     if (layout.width === 560) {
       await toolbar.getByRole('button', { name: 'Search', exact: true }).click()
     }
@@ -373,18 +390,18 @@ test('Tasks retains keyboard view selection, draft filtering and rail history', 
   await expect(prs).toHaveAttribute('aria-checked', 'true')
 
   await filters.click()
-  const open = orcaPage.getByRole('button', { name: 'Open', exact: true })
-  const everyone = orcaPage.getByRole('button', { name: 'Everyone', exact: true })
-  await expect(open).toBeVisible()
-  await expect(everyone).toBeVisible()
-  const [stateEdge, whoEdge] = await open
-    .or(everyone)
-    .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().left))
-  expect(whoEdge).toBeCloseTo(stateEdge)
+  await expect(orcaPage.getByRole('menuitem', { name: /^Status\s*Open$/ })).toBeVisible()
+  const show = orcaPage.getByRole('menuitem', { name: /^Show\s*Everyone$/ })
+  await expect(show).toBeVisible()
   await orcaPage.screenshot({ path: info.outputPath('tasks-pr-filters.png') })
-  await orcaPage.getByRole('button', { name: 'Mine', exact: true }).click()
-  await orcaPage.getByRole('button', { name: 'Draft only' }).click()
+  await pickPrFilterValue(orcaPage, /^Show/, 'Mine')
+  await orcaPage.keyboard.press('ArrowLeft')
+  const draftOnly = orcaPage.getByRole('menuitemcheckbox', { name: 'Draft only' })
+  await draftOnly.focus()
+  await orcaPage.keyboard.press('Enter')
+  await expect(draftOnly).toHaveAttribute('aria-checked', 'true')
   await orcaPage.keyboard.press('Escape')
+  await expect(orcaPage.getByRole('menu')).toHaveCount(0)
   await searchButton.click()
   await expect(toolbar.getByRole('textbox')).toHaveValue(/author:@me/)
   await expect(toolbar.getByRole('textbox')).toHaveValue(/(?:is:)?draft/)
@@ -442,7 +459,7 @@ test('Tasks keeps remote repo selection available in its header', async ({ orcaP
     theme: 'light'
   })
   await header.getByRole('combobox').click()
-  const remote = orcaPage.getByRole('button', { name: /Example hosted project/ })
+  const remote = orcaPage.getByRole('option', { name: /Example hosted project/ })
   await expect(remote).toBeVisible()
   await expect(remote.getByText(/Example remote host/)).toBeVisible()
   await remote.click()

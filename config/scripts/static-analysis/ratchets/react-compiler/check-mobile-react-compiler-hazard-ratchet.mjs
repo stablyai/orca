@@ -1,28 +1,41 @@
-import path from 'node:path'
+import { hash } from 'node:crypto'
+import { createRequire } from 'node:module'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript-api'
-import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import { getTypeScript } from '../../../tool-invocation/typescript-api.mjs'
+import { analysisSignature } from '../../clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../../clone-result-cache/clone-result-cache.mjs'
+import {
+  describeCounts,
+  readTrackedSources,
+  runStrictCheck
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 import {
   evaluatesDuringRender,
   isShadowed,
   owningReactFunction,
   parseSource
 } from '../../../localization/reactive-translate/render-path-translate.mjs'
-import { findSourceHazards } from './react-compiler-hazards.mjs'
+import { findMemoizedHookCalls, findSourceHazards } from './react-compiler-hazards.mjs'
+import {
+  liveCalls,
+  moduleFunctions,
+  moduleId,
+  readsSynchronously,
+  stripExtension
+} from './mobile-module-graph.mjs'
+import {
+  componentCallers,
+  componentCallsDuringRender,
+  exportedComponentCallers,
+  mutatedReactParams
+} from './react-compiler-render-ownership-hazards.mjs'
 
 // The mobile app is built with React Compiler, which memoizes a render on props, state and hook
 // results only. Theme and language live in module state, so a render that reads them directly
 // (or through a helper that does) keeps the old scheme or language after a switch.
 
 const SCAN_ROOTS = ['mobile/app', 'mobile/src', 'mobile/web-entry']
-const BASELINE_PATH = 'config/mobile-react-compiler-hazard-baseline.txt'
-const COMMAND = 'pnpm check:mobile-react-compiler-hazard-ratchet'
-const HEADER = [
-  '# Mobile render-path reads of module theme/language state and React Compiler hazards, per file.',
-  '# This is a RATCHET: counts may only go DOWN. Read useMobileColors(), useThemedStyles(),',
-  `# useMobileTranslation(), useMobileUiLocale() during render. Prune after a fix: ${COMMAND} --prune`
-]
 const LIVE_MODULES = new Map([
   ['mobile/src/i18n/mobile-i18n', ['translate', 'getMobileUiLocale']],
   ['mobile/src/theme/mobile-theme', ['getMobileColorScheme', 'getMobilePalette']]
@@ -53,20 +66,6 @@ export function isScannedMobilePath(rel) {
   )
 }
 
-function moduleId(fromRel, specifier) {
-  if (!specifier.startsWith('.')) {
-    return null
-  }
-  return path.posix
-    .normalize(path.posix.join(path.posix.dirname(fromRel), specifier))
-    .replace(/\.(?:web|ios|android|native)$/, '')
-    .replace(/\/index$/, '')
-}
-
-function stripExtension(rel) {
-  return rel.replace(/(?:\.(?:web|ios|android|native))?\.tsx?$/, '').replace(/\/index$/, '')
-}
-
 /** Local names bound to live readers: the readers themselves and wrappers exported elsewhere. */
 function liveImports(sf, rel, wrappersByModule) {
   const locals = new Set()
@@ -87,62 +86,6 @@ function liveImports(sf, rel, wrappersByModule) {
     }
   }
   return locals
-}
-
-function moduleFunctions(sf) {
-  const functions = new Map()
-  for (const statement of sf.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name && statement.body) {
-      functions.set(statement.name.text, statement)
-    } else if (ts.isVariableStatement(statement)) {
-      for (const declaration of statement.declarationList.declarations) {
-        const init = declaration.initializer
-        if (
-          ts.isIdentifier(declaration.name) &&
-          init &&
-          (ts.isArrowFunction(init) || ts.isFunctionExpression(init))
-        ) {
-          functions.set(declaration.name.text, init)
-        }
-      }
-    }
-  }
-  return functions
-}
-
-function liveCalls(node, names) {
-  const calls = []
-  const visit = (child) => {
-    if (
-      ts.isCallExpression(child) &&
-      ts.isIdentifier(child.expression) &&
-      names.has(child.expression.text) &&
-      !isShadowed(child.expression, child.expression.text)
-    ) {
-      calls.push(child)
-    }
-    ts.forEachChild(child, visit)
-  }
-  visit(node)
-  return calls
-}
-
-// A plain module function that calls a live reader synchronously (directly, via a local helper,
-// or via a module-level lookup table of thunks) returns live state too.
-function readsSynchronously(node, fn) {
-  for (let current = node.parent; current && current !== fn; current = current.parent) {
-    if (
-      ts.isFunctionDeclaration(current) ||
-      ts.isFunctionExpression(current) ||
-      ts.isArrowFunction(current)
-    ) {
-      const parent = current.parent
-      if (!(ts.isCallExpression(parent) && parent.arguments.includes(current))) {
-        return false
-      }
-    }
-  }
-  return true
 }
 
 function liveModuleContainers(sf, names) {
@@ -241,6 +184,8 @@ function functionReadsLiveSynchronously(fn, names, containers) {
   )
 }
 
+// A plain module function that calls a live reader synchronously (directly, via a local helper,
+// or via a module-level lookup table of thunks) returns live state too.
 function localWrappers(sf, live) {
   const functions = moduleFunctions(sf)
   const names = new Set(live)
@@ -353,178 +298,184 @@ function discardedMobileHooks(sf) {
   return count
 }
 
-function pascalFunctionNames(sf) {
-  const names = new Set()
-  const visit = (node) => {
-    if (ts.isFunctionDeclaration(node) && node.name && /^[A-Z]/.test(node.name.text)) {
-      names.add(node.name.text)
-    }
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      /^[A-Z]/.test(node.name.text) &&
-      node.initializer &&
-      (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))
-    ) {
-      names.add(node.name.text)
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(sf)
-  return names
+const require = createRequire(import.meta.url)
+let ts
+let transformSync
+function ensureTypeScript() {
+  ts ??= getTypeScript()
 }
 
-// A component whose only output is another component's call has no JSX of its own.
-function pascalOwner(node) {
-  for (let current = node.parent; current; current = current.parent) {
-    if (ts.isFunctionDeclaration(current)) {
-      return current.name && /^[A-Z]/.test(current.name.text) ? current : null
-    }
-    if (ts.isFunctionExpression(current) || ts.isArrowFunction(current)) {
-      return null
-    }
+// A hook call the compiler caches runs on the first render only, so the next render crashes.
+function memoizedHookCalls(rel, text) {
+  if (!/\buse[A-Z]/.test(text)) {
+    return 0
   }
-  return null
+  transformSync ??= require('oxc-transform-react').transformSync
+  const { code } = transformSync(rel, text, { jsx: 'preserve', reactCompiler: { target: '19' } })
+  return findMemoizedHookCalls(rel, code).length
 }
 
-// A component called as a plain function during render runs its hooks in the caller, and the
-// compiler memoizes the call like any value: a cache hit skips those hooks (React error #300).
-function componentCallsDuringRender(sf, components) {
-  let count = 0
-  const visit = (node) => {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      components.has(node.expression.text) &&
-      !isShadowed(node.expression, node.expression.text)
-    ) {
-      const owner = owningReactFunction(node) ?? pascalOwner(node)
-      if (owner !== null && evaluatesDuringRender(node, owner)) {
-        count += 1
-      }
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(sf)
-  return count
-}
-
-function parameterNames(name) {
-  if (ts.isIdentifier(name)) {
-    return [name.text]
-  }
-  // A rest element (...props) is a fresh object, so writing to it mutates nothing passed in.
-  return name.elements.flatMap((element) =>
-    ts.isOmittedExpression(element) || element.dotDotDotToken ? [] : parameterNames(element.name)
-  )
-}
-
-// The nearest function whose own parameter binds `name`, so an inner helper's parameter of the same name is not the hook's.
-function parameterBinder(node, name) {
-  for (let current = node.parent; current; current = current.parent) {
-    if (
-      (ts.isFunctionDeclaration(current) ||
-        ts.isFunctionExpression(current) ||
-        ts.isArrowFunction(current)) &&
-      current.parameters.some((param) => parameterNames(param.name).includes(name))
-    ) {
-      return current
-    }
-  }
-  return null
-}
-
-// The compiler treats props and hook arguments as immutable: writing into one keeps its identity
-// while its contents change, so memos keyed on it serve stale values. Return a new object instead.
-function mutatedReactParams(sf) {
-  let count = 0
-  const visit = (node) => {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      ts.isIdentifier(node.expression.expression) &&
-      node.expression.expression.text === 'Object' &&
-      node.expression.name.text === 'assign' &&
-      node.arguments.length > 1 &&
-      ts.isIdentifier(node.arguments[0])
-    ) {
-      const owner = owningReactFunction(node)
-      if (owner !== null && parameterBinder(node, node.arguments[0].text) === owner) {
-        count += 1
-      }
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(sf)
-  return count
-}
-
+/** The hazards, skipping the analysis when these exact sources already had none. */
 export function collectMobileReactCompilerHazards(root = process.cwd()) {
-  const parsed = [...readTrackedSources(root, SCAN_ROOTS, isScannedMobilePath)].map(
-    ([rel, text]) => ({ rel, sf: parseSource(rel, text) })
-  )
-  // Exported wrappers per module, iterated until no module gains one.
-  const wrappersByModule = new Map()
-  const liveNames = new Map()
-  for (let grew = true; grew;) {
-    grew = false
-    for (const { rel, sf } of parsed) {
-      const names = localWrappers(sf, liveImports(sf, rel, wrappersByModule))
-      liveNames.set(rel, names)
-      const exported = [...names].filter((name) => isExported(sf, name))
-      const id = stripExtension(rel)
-      const known = wrappersByModule.get(id) ?? new Set()
-      if (exported.some((name) => !known.has(name))) {
-        wrappersByModule.set(id, new Set([...known, ...exported]))
-        grew = true
-      }
-    }
+  const sources = readTrackedSources(root, SCAN_ROOTS, isScannedMobilePath)
+  const options = {
+    disableVariable: 'ORCA_MOBILE_COMPILER_PASSES',
+    signature: () =>
+      analysisSignature(import.meta.filename, ['typescript-api', 'oxc-transform-react'])
   }
-  const components = new Set(parsed.flatMap(({ sf }) => [...pascalFunctionNames(sf)]))
-  const counts = new Map()
-  for (const { rel, sf } of parsed) {
-    const calls = liveCalls(sf, liveNames.get(rel))
-    const count =
-      calls.filter((call) => {
-        const owner = owningReactFunction(call)
-        return owner !== null && evaluatesDuringRender(call, owner)
-      }).length +
-      liveGetters(calls).size +
-      unreadMemoDeps(sf) +
-      discardedMobileHooks(sf) +
-      componentCallsDuringRender(sf, components) +
-      // Test harnesses assemble their own fixture models; the app never runs them.
-      (rel.includes('/test-support/') ? 0 : mutatedReactParams(sf)) +
-      findSourceHazards(rel, sf.text).length
-    if (count > 0) {
-      counts.set(rel, count)
-    }
+  const passes = openCloneResultCache(root, {
+    ...options,
+    name: 'mobile-react-compiler-passes',
+    maxEntries: 200
+  })
+  const keys = new Map()
+  for (const [rel, text] of sources) {
+    keys.set(rel, hash('sha256', `${rel}\0${text}`, 'base64url'))
+  }
+  const key = hash('sha256', [...keys.values()].join(''))
+  if (passes.get(key)) {
+    return new Map()
+  }
+  const facts = openCloneResultCache(root, {
+    ...options,
+    name: 'mobile-react-compiler-facts-v1',
+    maxEntries: 40_000
+  })
+  const counts = countHazards(sources, keys, facts)
+  facts.save()
+  if (counts.size === 0) {
+    passes.set(key, true)
+    passes.save()
   }
   return counts
 }
 
-export function main(root = process.cwd(), arg = undefined) {
-  return runCountRatchet(
-    {
-      name: 'mobile-react-compiler-hazard',
-      baselinePath: BASELINE_PATH,
-      header: HEADER,
-      collect: collectMobileReactCompilerHazards,
-      unit: 'React Compiler hazard(s): render-path theme/language reads, unread memo deps, components called as functions in render, or Object.assign onto a prop or hook argument',
-      fix: [
-        'Read the hook in the component and pass it down: useMobileColors() for colors,',
-        'useThemedStyles(sheet) for styles, useMobileTranslation() for t, useMobileUiLocale()',
-        'for the locale, useMobileColorScheme() for the scheme. A memo dep the callback never',
-        'reads: recomputeOn([dep], () => ...) from mobile/src/hooks/recompute-on.',
-        'A component called as a function: render it as JSX (<Component {...props} />).',
-        'A mutated prop or hook argument (Object.assign(model, ...)): return { ...model, ... }.'
-      ]
-    },
-    root,
-    arg
+function localHazards(rel, sf) {
+  return (
+    unreadMemoDeps(sf) +
+    discardedMobileHooks(sf) +
+    // Test harnesses assemble their own fixture models; the app never runs them.
+    (rel.includes('/test-support/') ? 0 : mutatedReactParams(sf)) +
+    findSourceHazards(rel, sf.text).length +
+    memoizedHookCalls(rel, sf.text)
   )
 }
 
+function moduleImports(rel, sf) {
+  const imports = new Set()
+  for (const statement of sf.statements) {
+    if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) {
+      continue
+    }
+    const specifier = statement.moduleSpecifier
+    if (specifier && ts.isStringLiteral(specifier)) {
+      const id = moduleId(rel, specifier.text)
+      if (id !== null) {
+        imports.add(id)
+      }
+    }
+  }
+  return [...imports]
+}
+
+function importedHazards(rel, sf, wrappersByModule, callersByModule) {
+  const live = liveImports(sf, rel, wrappersByModule)
+  const names = live.size ? localWrappers(sf, live) : live
+  const calls = names.size ? liveCalls(sf, names) : []
+  const renderCalls = calls.filter((call) => {
+    const owner = owningReactFunction(call)
+    return owner !== null && evaluatesDuringRender(call, owner)
+  })
+  const callers = componentCallers(sf, rel, callersByModule)
+  return {
+    wrappers: [...names].filter((name) => isExported(sf, name)),
+    callers: [...exportedComponentCallers(sf, rel, callers, callersByModule)],
+    count: renderCalls.length + liveGetters(calls).size + componentCallsDuringRender(sf, callers)
+  }
+}
+
+function addExports(byModule, id, names) {
+  const known = byModule.get(id) ?? new Set()
+  const size = known.size
+  for (const name of names) {
+    known.add(name)
+  }
+  if (size === known.size) {
+    return false
+  }
+  byModule.set(id, known)
+  return true
+}
+
+function countHazards(sources, keys, cache) {
+  const wrappersByModule = new Map()
+  const callersByModule = new Map()
+  const importers = new Map()
+  const counts = new Map()
+  const pending = new Set(sources.keys())
+  for (const rel of pending) {
+    pending.delete(rel)
+    const text = sources.get(rel)
+    let sf
+    const key = keys.get(rel)
+    let local = cache.get(key)
+    if (!local) {
+      ensureTypeScript()
+      sf = parseSource(rel, text)
+      local = { imports: moduleImports(rel, sf), count: localHazards(rel, sf) }
+      cache.set(key, local)
+    }
+    if (!counts.has(rel)) {
+      for (const id of local.imports) {
+        importers.set(id, (importers.get(id) ?? new Set()).add(rel))
+      }
+    }
+
+    // Include the exported names visible through every import and re-export, even in cycles.
+    const inputs = local.imports.map((id) => [
+      [...(wrappersByModule.get(id) ?? [])],
+      [...(callersByModule.get(id) ?? [])]
+    ])
+    const context = hash('sha256', JSON.stringify([key, inputs]), 'base64url')
+    let result = cache.get(context)
+    if (!result) {
+      ensureTypeScript()
+      result = importedHazards(rel, sf ?? parseSource(rel, text), wrappersByModule, callersByModule)
+      cache.set(context, result)
+    }
+    counts.set(rel, local.count + result.count)
+    const id = stripExtension(rel)
+    const addedWrappers = addExports(wrappersByModule, id, result.wrappers)
+    const addedCallers = addExports(callersByModule, id, result.callers)
+    // Set iteration also visits earlier importers added back after an export grows.
+    if (addedWrappers || addedCallers) {
+      for (const importer of importers.get(id) ?? []) {
+        pending.add(importer)
+      }
+    }
+  }
+  return new Map([...counts].filter(([, count]) => count > 0))
+}
+
+export function main(root = process.cwd()) {
+  return runStrictCheck({
+    name: 'mobile-react-compiler-hazard',
+    violations: describeCounts(
+      collectMobileReactCompilerHazards(root),
+      'React Compiler hazard(s): render-path theme/language reads, unread memo deps, components called as functions in render, writes into a prop or hook argument, or hook calls the compiler caches'
+    ),
+    fix: [
+      'Read the hook in the component and pass it down: useMobileColors() for colors,',
+      'useThemedStyles(sheet) for styles, useMobileTranslation() for t, useMobileUiLocale()',
+      'for the locale, useMobileColorScheme() for the scheme. A memo dep the callback never',
+      'reads: recomputeOn([dep], () => ...) from mobile/src/hooks/recompute-on.',
+      'A component called as a function, also through an alias or a helper: render it as JSX.',
+      'A prop or hook argument written during render (Object.assign(model, ...), model.x = ...): return { ...model, ... }.',
+      'A hook called inside an array literal: call it in its own statement.'
+    ]
+  })
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exit(main(process.cwd(), process.argv[2]))
+  process.exit(main())
 }

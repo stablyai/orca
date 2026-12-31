@@ -1,32 +1,20 @@
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
-import {
-  ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS,
-  type AntigravityAccountState,
-  type AntigravityAccountTarget
-} from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type {
-  ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState,
-  ManagedDataAccountProvider,
-  ManagedDataAccountsState
+  ManagedDataAccountProvider
 } from '../../shared/agent-accounts/managed-account-types'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getWslAccountTarget } from './account-wsl-location'
 import { getManagedAccountLookupNames } from '../../shared/agent-accounts/managed-account-display-names'
-import {
-  formatAccountsBlock,
-  formatAntigravityAccounts,
-  formatDataAccounts
-} from './account-list-format'
+import { formatAccountsBlock, formatDataAccounts } from './account-list-format'
+import { antigravityAccounts } from './antigravity-account-commands'
 import { assertDataAccountsSupported, listDataAccounts } from './data-account-commands'
 
-const ACCOUNT_AGENTS = ['claude', 'codex', 'opencode', 'devin', 'antigravity'] as const
+const ACCOUNT_AGENTS = ['claude', 'codex', 'opencode', 'devin', 'muse', 'antigravity'] as const
 type AccountAgent = (typeof ACCOUNT_AGENTS)[number]
 
-const AGENT_FLAG_HINT = 'Use --agent claude|codex|opencode|devin|antigravity.'
+const AGENT_FLAG_HINT = 'Use --agent claude|codex|opencode|devin|muse|antigravity.'
 const ACCOUNT_FLAG_HINT = 'Use --account <id|email|label|system> from `orca account list`.'
 
 /** One saved account and the names `--account` may call it by (email, label, subject). */
@@ -47,18 +35,14 @@ type ProviderAccounts = {
   remove: (accountId: string) => Promise<void>
 }
 
-type ClaudeCodexSnapshot = {
-  claude: ClaudeRateLimitAccountsState
-  codex: CodexRateLimitAccountsState
-}
-
 function claudeAccounts({ client, json }: HandlerContext): ProviderAccounts {
-  const read = () => client.call<ClaudeCodexSnapshot>('accounts.list', { refreshUsage: false })
-  const print = async (method: string, accountId: string | null) =>
-    printResult(
-      await client.call<ClaudeRateLimitAccountsState>(method, { accountId }),
-      json,
-      (state) => formatAccountsBlock('Claude', state)
+  const read = () => client.call('accounts.list', { refreshUsage: false })
+  const print = async (
+    method: 'accounts.selectClaude' | 'accounts.removeClaude',
+    accountId: string | null
+  ) =>
+    printResult(await client.call(method, { accountId }), json, (state) =>
+      formatAccountsBlock('Claude', state)
     )
   return {
     label: 'Claude',
@@ -76,7 +60,7 @@ function claudeAccounts({ client, json }: HandlerContext): ProviderAccounts {
 }
 
 function codexAccounts({ client, cwd, json }: HandlerContext): ProviderAccounts {
-  const read = () => client.call<ClaudeCodexSnapshot>('accounts.list', { refreshUsage: false })
+  const read = () => client.call('accounts.list', { refreshUsage: false })
   const format = (state: CodexRateLimitAccountsState) => formatAccountsBlock('Codex', state)
   const wslTarget = getWslAccountTarget(cwd)
   return {
@@ -91,32 +75,25 @@ function codexAccounts({ client, cwd, json }: HandlerContext): ProviderAccounts 
     select: async (accountId) =>
       printResult(
         wslTarget
-          ? await client.call<CodexRateLimitAccountsState>('accounts.selectCodexForTarget', {
+          ? await client.call('accounts.selectCodexForTarget', {
               accountId,
               target: wslTarget
             })
-          : await client.call<CodexRateLimitAccountsState>('accounts.selectCodex', { accountId }),
+          : await client.call('accounts.selectCodex', { accountId }),
         json,
         format
       ),
     remove: async (accountId) =>
-      printResult(
-        await client.call<CodexRateLimitAccountsState>('accounts.removeCodex', { accountId }),
-        json,
-        format
-      )
+      printResult(await client.call('accounts.removeCodex', { accountId }), json, format)
   }
 }
 
 function dataAccounts(ctx: HandlerContext, provider: ManagedDataAccountProvider): ProviderAccounts {
   const { client, json } = ctx
-  const label = provider === 'opencode' ? 'OpenCode' : 'Devin'
+  const label = provider === 'opencode' ? 'OpenCode' : provider === 'devin' ? 'Devin' : 'Muse'
   const read = async () => {
     await assertDataAccountsSupported(ctx)
-    const response =
-      await client.call<Partial<Record<ManagedDataAccountProvider, ManagedDataAccountsState>>>(
-        'accounts.listData'
-      )
+    const response = await client.call('accounts.listData')
     const state = response.result[provider]
     if (!state) {
       throw new RuntimeClientError(
@@ -126,11 +103,12 @@ function dataAccounts(ctx: HandlerContext, provider: ManagedDataAccountProvider)
     }
     return { ...response, result: state }
   }
-  const print = async (method: string, accountId: string | null) =>
-    printResult(
-      await client.call<ManagedDataAccountsState>(method, { provider, accountId }),
-      json,
-      (state) => formatDataAccounts(label, state)
+  const print = async (
+    method: 'accounts.selectData' | 'accounts.removeData',
+    accountId: string | null
+  ) =>
+    printResult(await client.call(method, { provider, accountId }), json, (state) =>
+      formatDataAccounts(label, state)
     )
   return {
     label,
@@ -143,56 +121,6 @@ function dataAccounts(ctx: HandlerContext, provider: ManagedDataAccountProvider)
   }
 }
 
-async function supportsAntigravityAccounts({ client }: HandlerContext): Promise<boolean> {
-  const status = await client.call<RuntimeStatus>('status.get')
-  return status.result.capabilities?.includes(ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY) ?? false
-}
-
-function antigravityTarget(cwd: string): AntigravityAccountTarget {
-  return getWslAccountTarget(cwd) ?? { runtime: 'host' }
-}
-
-function antigravityAccounts(ctx: HandlerContext): ProviderAccounts {
-  const { client, cwd, json } = ctx
-  const target = antigravityTarget(cwd)
-  const read = async () => {
-    if (!(await supportsAntigravityAccounts(ctx))) {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'Update or restart this Orca host to manage Antigravity accounts.'
-      )
-    }
-    return client.call<AntigravityAccountState>('accounts.antigravityList', target)
-  }
-  // Selecting or removing reads agy's login, which may wait on a macOS keychain dialog.
-  const timeoutMs = ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS
-  const print = async (method: string, accountId: string) =>
-    printResult(
-      await client.call<AntigravityAccountState>(method, { target, accountId }, { timeoutMs }),
-      json,
-      formatAntigravityAccounts
-    )
-  return {
-    label: 'Antigravity',
-    // Why: the native `agy` login is always one of the saved accounts; there is no
-    // separate system sign-in to fall back to.
-    hasSystemDefault: false,
-    choices: async () =>
-      (await read()).result.accounts.map((account) => ({
-        id: account.id,
-        names: [account.email, account.subject]
-      })),
-    list: async () => printResult(await read(), json, formatAntigravityAccounts),
-    select: async (accountId) => {
-      if (accountId === null) {
-        throw new RuntimeClientError('invalid_argument', 'Antigravity has no system default.')
-      }
-      await print('accounts.antigravitySelect', accountId)
-    },
-    remove: (accountId) => print('accounts.antigravityRemove', accountId)
-  }
-}
-
 function providerAccounts(ctx: HandlerContext, agent: AccountAgent): ProviderAccounts {
   switch (agent) {
     case 'claude':
@@ -201,6 +129,7 @@ function providerAccounts(ctx: HandlerContext, agent: AccountAgent): ProviderAcc
       return codexAccounts(ctx)
     case 'opencode':
     case 'devin':
+    case 'muse':
       return dataAccounts(ctx, agent)
     case 'antigravity':
       return antigravityAccounts(ctx)
@@ -295,7 +224,7 @@ export async function selectAgentAccount(ctx: HandlerContext): Promise<void> {
   if (agent === 'claude' && query === 'system' && getWslAccountTarget(ctx.cwd)) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Select the Claude system default for a WSL distro in Orca Settings > AI Provider Accounts.'
+      'Select the Claude CLI login for a WSL distro in Orca Settings > AI Provider Accounts.'
     )
   }
   const provider = providerAccounts(ctx, agent)
@@ -325,25 +254,4 @@ export async function listAgentAccounts(ctx: HandlerContext, agentFlag: unknown)
     throw new RuntimeClientError('invalid_argument', AGENT_FLAG_HINT)
   }
   await providerAccounts(ctx, agentFlag).list()
-}
-
-/** The Antigravity block for the full `orca account list`, or null on a host that cannot read it. */
-export async function readAntigravityAccountsForList(
-  ctx: HandlerContext
-): Promise<AntigravityAccountState | null> {
-  if (!(await supportsAntigravityAccounts(ctx))) {
-    return null
-  }
-  // Why: a host can advertise the capability yet have no native credential adapter
-  // (Linux Secret Service today). The overview must still show every other provider;
-  // `orca account list --agent antigravity` keeps reporting the reason.
-  try {
-    const response = await ctx.client.call<AntigravityAccountState>(
-      'accounts.antigravityList',
-      antigravityTarget(ctx.cwd)
-    )
-    return response.result
-  } catch {
-    return null
-  }
 }

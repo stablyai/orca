@@ -13,14 +13,22 @@ export const Screencast = lazyZodSchema(() =>
     quality: OptionalFiniteNumber,
     maxWidth: OptionalFiniteNumber,
     maxHeight: OptionalFiniteNumber,
+    // Opt into a sharper JPEG after motion stops, up to this many encoded bytes.
+    maxStillFrameBytes: OptionalFiniteNumber,
     viewportWidth: OptionalFiniteNumber,
     viewportHeight: OptionalFiniteNumber,
     deviceScaleFactor: OptionalFiniteNumber,
     mobile: OptionalBoolean,
+    // Lay out HTML without a viewport tag at the pane width in phone reading mode.
+    fitMobileViewport: OptionalBoolean,
     everyNthFrame: OptionalFiniteNumber,
     minFrameIntervalMs: OptionalFiniteNumber,
     // Ask for frame credit; the host echoes `frameAck: true` in `ready`. Old hosts strip it.
     frameAck: z.literal(1).optional(),
+    // Confirm that browser.mouseWheel can target x/y on the first scroll, without a mouseMove round trip.
+    positionedWheel: z.literal(1).optional(),
+    // Opt into binary control frames (Ack, UpdateViewport) on dedicated screencast sockets; host echoes `binaryControl: true`.
+    binaryControl: z.literal(1).optional(),
     // Ask for the page's cursor and hovered link: `ready.pointer`, then `pointer` events. Old hosts strip it.
     pointerEvents: z.literal(1).optional(),
     // Ask the page's permission, sign-in and open-app prompts as `pagePrompt` events. Old hosts strip it.
@@ -39,7 +47,11 @@ export const Screencast = lazyZodSchema(() =>
     // browser.downloadCopyStream. Old hosts strip it.
     downloadCopyStreams: z.literal(1).optional(),
     // Hear the print() calls this viewer's own input makes as `print` events. Old hosts strip it.
-    prints: z.literal(1).optional()
+    prints: z.literal(1).optional(),
+    // Hear async or dialog-interrupted clipboard writes this viewer's own input makes as `clipboardWrite` events. Old hosts strip it.
+    clipboardWrites: z.literal(1).optional(),
+    // Sidecar-only: identifies the orcad viewer that owns this stream; non-sidecar hosts strip it.
+    clipboardViewerId: z.string().min(1).max(128).optional()
   })
 )
 

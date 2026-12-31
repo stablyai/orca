@@ -2,11 +2,12 @@ import type {
   WorkspaceSpaceScanProgress,
   WorkspaceSpaceScanStatus,
   WorkspaceSpaceWorktree
-} from '../../../../../shared/workspace-disk-space/workspace-space-types'
+} from '#shared/workspace-disk-space/workspace-space-types'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
+import { formatCompactThousandsAndUp } from '@/lib/compact-count-format'
 
 const FULL_DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
   dateStyle: 'medium',
@@ -20,10 +21,7 @@ export function formatCompactCount(count: number): string {
   if (count < 1000) {
     return String(count)
   }
-  if (count < 1_000_000) {
-    return `${(count / 1000).toFixed(count >= 10_000 ? 0 : 1)}k`
-  }
-  return `${(count / 1_000_000).toFixed(count >= 10_000_000 ? 0 : 1)}m`
+  return formatCompactThousandsAndUp(count, 'm')
 }
 
 export function getWorkspaceSpaceScanTimeLabel(
@@ -106,12 +104,16 @@ export function getWorkspaceSpaceStatusLabel(
 
 export function getWorkspaceSpaceBranchLabel(
   worktree: WorkspaceSpaceWorktree,
-  t: Translate = translate
+  t: Translate = translate,
+  inspectedBranch?: string
 ): string {
-  const branch = worktree.branch.replace(/^refs\/heads\//, '').trim()
+  if (worktree.isFolder) {
+    return t('workspaceSpace.folder', 'folder')
+  }
+  const branch = (inspectedBranch ?? worktree.branch).replace(/^refs\/heads\//, '').trim()
   return (
     branch ||
-    (worktree.isMainWorktree
+    (worktree.isMainWorktree && inspectedBranch === undefined
       ? t('auto.components.status.bar.workspaceSpaceFormat.mainWorktree', 'main worktree')
       : t('auto.components.status.bar.workspaceSpaceFormat.detached', 'detached'))
   )

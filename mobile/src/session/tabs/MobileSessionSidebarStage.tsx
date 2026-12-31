@@ -1,12 +1,20 @@
-import { useEffect, useRef, type ReactNode } from 'react'
-import { Pressable, StyleSheet, View, type HostInstance } from 'react-native'
+import { useContext, useEffect, useRef, type ReactNode } from 'react'
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  type HostInstance,
+  type ViewStyle
+} from 'react-native'
 import { GestureDetector } from 'react-native-gesture-handler'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { ScreenCoveredContext } from '../../navigation/route-shown'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
   SIDEBAR_DOCKED_WIDTH,
-  SIDEBAR_PEEK,
+  undockedSidebarWidth,
   type MobileSessionSidebar
 } from './use-mobile-session-sidebar'
 
@@ -19,9 +27,15 @@ const VEIL_OPACITY = 0.1
 // Under Reduce Motion the card stays put and this scrim dims the strip of it still showing.
 const REDUCED_SCRIM_OPACITY = 0.3
 
+// RN Web passes CSS willChange through to the DOM; ViewStyle doesn't name it.
+type WebLayerStyle = ViewStyle & { willChange?: string }
+const webLayer = (willChange: string): WebLayerStyle =>
+  Platform.OS === 'web' ? { willChange } : {}
+
 /**
- * The session as a card over the sidebar: opening slides it left and shrinks it until only its
- * left 80 pt shows; the sidebar lies still beneath. Wide screens dock the sidebar as a column.
+ * The session as a card over the sidebar: opening slides it left and shrinks it to uncover the
+ * sidebar while keeping at least 80 pt of the card visible; the sidebar lies still beneath. Wide
+ * screens dock the sidebar as a column.
  */
 export function MobileSessionSidebarStage({
   sidebar,
@@ -37,26 +51,28 @@ export function MobileSessionSidebarStage({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { progress, width, reducedMotion: reduced, docked, shown, open } = sidebar
+  const { progress, width, peekWidth, reducedMotion: reduced, docked, shown, open } = sidebar
   const moves = !docked && !reduced
   const cardStyle = useAnimatedStyle(() => {
+    if (!moves || !shown) {
+      return { transform: [] }
+    }
     const p = progress.value
-    if (!moves || p <= 0) {
-      return { transform: [], borderRadius: 0 }
+    if (p <= 0) {
+      return { transform: [{ translateX: 0 }, { scale: 1 }] }
     }
     const w = width.value
     const scale = 1 - CARD_SHRINK * Math.min(p, 1)
-    const right = w - (w - SIDEBAR_PEEK) * p
+    const right = w - undockedSidebarWidth(w) * p
     return {
-      transform: [{ translateX: right - (w / 2) * (1 + scale) }, { scale }],
-      borderRadius: CARD_RADIUS
+      transform: [{ translateX: right - (w / 2) * (1 + scale) }, { scale }]
     }
-  }, [progress, width, moves])
+  }, [progress, width, moves, shown])
   const shadowStyle = useAnimatedStyle(() => {
     const p = progress.value
     const w = width.value
     const scale = 1 - CARD_SHRINK * Math.min(p, 1)
-    const right = w - (w - SIDEBAR_PEEK) * p
+    const right = w - undockedSidebarWidth(w) * p
     return {
       opacity: Math.min(p, 1),
       transform: [{ translateX: right - (w / 2) * (1 + scale) }, { scale }]
@@ -76,6 +92,7 @@ export function MobileSessionSidebarStage({
   )
 
   const aside = open && !docked
+  const covered = useContext(ScreenCoveredContext)
   const inertRef = useRef<HostInstance>(null)
   useEffect(() => {
     const node: unknown = inertRef.current
@@ -88,7 +105,7 @@ export function MobileSessionSidebarStage({
     <Animated.View
       key="panel"
       style={[
-        docked ? styles.docked : [styles.panel, reduced && styles.panelOver],
+        docked ? styles.docked : [styles.panel, { left: peekWidth }, reduced && styles.panelOver],
         !docked && panelStyle
       ]}
       accessibilityViewIsModal={!docked}
@@ -113,7 +130,7 @@ export function MobileSessionSidebarStage({
       >
         {/* Live but out of reach while aside: no focus, no screen reader, no touches. */}
         <View ref={inertRef} style={styles.cardContent} aria-hidden={aside || undefined}>
-          {children}
+          <ScreenCoveredContext value={covered || aside}>{children}</ScreenCoveredContext>
         </View>
         {shown && moves ? (
           <Animated.View pointerEvents="none" style={[styles.veil, veilStyle]} />
@@ -121,7 +138,11 @@ export function MobileSessionSidebarStage({
       </Animated.View>
       {reduced && shown && !docked ? (
         <>
-          <Animated.View key="scrim" pointerEvents="none" style={[styles.scrim, scrimStyle]} />
+          <Animated.View
+            key="scrim"
+            pointerEvents="none"
+            style={[styles.scrim, { width: peekWidth }, scrimStyle]}
+          />
           {panelLayer}
         </>
       ) : null}
@@ -129,7 +150,7 @@ export function MobileSessionSidebarStage({
         // The strip of card still showing: a tap or a drag brings the session back.
         <GestureDetector gesture={sidebar.cardDrag} touchAction="pan-y">
           <Pressable
-            style={styles.cover}
+            style={[styles.cover, { width: peekWidth }]}
             accessibilityRole="button"
             accessibilityLabel={t('session.sidebar.backTo', 'Back to {{title}}', {
               title: cardLabel
@@ -153,12 +174,22 @@ const stylesSheet = themedStyleSheet((colors, scheme) => {
   return {
     stage: { flex: 1, backgroundColor: ground, overflow: 'hidden' },
     stageDocked: { flexDirection: 'row-reverse' },
-    card: { flex: 1, backgroundColor: colors.bgBase },
+    card: { flex: 1, backgroundColor: colors.chatCanvas },
     cardContent: { flex: 1 },
-    cover: { position: 'absolute', top: 0, bottom: 0, left: 0, width: SIDEBAR_PEEK },
-    cardAside: { overflow: 'hidden' },
-    panel: { position: 'absolute', top: 0, right: 0, bottom: 0, left: SIDEBAR_PEEK },
-    panelOver: { backgroundColor: ground },
+    cover: { position: 'absolute', top: 0, bottom: 0, left: 0 },
+    cardAside: {
+      overflow: 'hidden',
+      borderRadius: CARD_RADIUS,
+      ...webLayer('transform')
+    },
+    panel: {
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      ...webLayer('transform')
+    },
+    panelOver: { backgroundColor: ground, ...webLayer('opacity') },
     docked: {
       width: SIDEBAR_DOCKED_WIDTH,
       backgroundColor: ground,
@@ -180,7 +211,8 @@ const stylesSheet = themedStyleSheet((colors, scheme) => {
       shadowOffset: { width: 0, height: dark ? 18 : 14 },
       // A faint rim so a black card parts from a near-black ground.
       borderWidth: StyleSheet.hairlineWidth,
-      borderColor: dark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(0, 0, 0, 0.06)'
+      borderColor: dark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(0, 0, 0, 0.06)',
+      ...webLayer('transform, opacity')
     },
     veil: {
       position: 'absolute',
@@ -188,14 +220,14 @@ const stylesSheet = themedStyleSheet((colors, scheme) => {
       right: 0,
       bottom: 0,
       left: 0,
-      backgroundColor: '#000000'
+      backgroundColor: '#000000',
+      ...webLayer('opacity')
     },
     scrim: {
       position: 'absolute',
       top: 0,
       bottom: 0,
       left: 0,
-      width: SIDEBAR_PEEK,
       backgroundColor: '#000000'
     }
   }

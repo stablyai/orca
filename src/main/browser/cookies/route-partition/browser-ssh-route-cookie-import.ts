@@ -1,8 +1,8 @@
-import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   browserCookieImportFailure,
   type BrowserCookieImportFailure
-} from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+} from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { preparedLocalSshBrowserPartition } from '../../routing/local-host-partitions/local-ssh-browser-partitions'
 import { bindLocalSshBrowserPartition } from '../../routing/local-host-partitions/local-ssh-browser-partition-bindings'
@@ -10,6 +10,8 @@ import {
   recordClientRouteCookieImportSource,
   sshCookieImportRoute
 } from '../client-route/client-route-cookie-import-source-store'
+import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
+import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import {
   browserCookieImportSource,
   cookieFileImportSource,
@@ -26,7 +28,12 @@ export type SshRouteCookieImportTarget = {
 }
 
 export function importCookiesIntoSshRoutePartition(
-  request: SshRouteCookieImportTarget & { browserFamily: string; browserProfile?: string }
+  request: SshRouteCookieImportTarget & {
+    browserFamily: string
+    browserProfile?: string
+    detectedBrowser?: DetectedBrowser
+    cookieImportOptions?: CookieImportOptions
+  }
 ): Promise<BrowserCookieImportResult> {
   return importIntoSshRoutePartition(request, async () => browserCookieImportSource(request))
 }

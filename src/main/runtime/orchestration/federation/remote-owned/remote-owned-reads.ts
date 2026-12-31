@@ -1,24 +1,31 @@
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
+import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 import {
   countRemoteDispatches,
   listRemoteDispatches,
   type RemoteDispatchRow
 } from '../../db/remote-owned/remote-dispatch-records'
+import { remoteDispatchProgress } from '../../db/remote-owned/remote-dispatch-progress'
 import { getRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import type { PeerServerAnswerStatus } from '../peer-mail/peer-mail-relay'
 
-type ReadsRuntime = Pick<
-  OrcaRuntimeService,
-  'getOrchestrationDb' | 'resolveOrchestrationWorkerServer' | 'getPeerServerAnswerStatus'
->
+type ReadsRuntime = {
+  parts: {
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'getOrchestrationDb' | 'resolveOrchestrationWorkerServer'
+    >
+    mail: Pick<AgentMailPart, 'getPeerServerAnswerStatus'>
+  }
+}
 
 /**
  * A remote worker's server as this Orca names it. `asOf` is when this Orca recorded the server's
  * latest state for the worker; `repaired` means the pairing was re-made since, so the server no
  * longer reports this worker here.
  */
-export type RemoteWorkerServer = {
+type RemoteWorkerServer = {
   environmentId: string
   name: string
   asOf: string
@@ -40,12 +47,14 @@ async function remoteWorkerServer(
 
 /** The paired server's name; one removed from this Orca since keeps the name a link recorded, else its environment ID. */
 export async function remoteServerName(
-  runtime: Pick<ReadsRuntime, 'resolveOrchestrationWorkerServer'>,
+  runtime: {
+    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'resolveOrchestrationWorkerServer'> }
+  },
   environmentId: string,
   recorded?: string | null
 ): Promise<string> {
   try {
-    return (await runtime.resolveOrchestrationWorkerServer(environmentId)).name
+    return (await runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)).name
   } catch {
     return recorded ?? environmentId
   }
@@ -58,7 +67,11 @@ export async function remoteServerName(
  * only: the worker's output stays on its server (worker-read), and a prompt wait arrives as mail.
  */
 export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDispatchRow) {
-  const link = getRemoteRunLink(runtime.getOrchestrationDb(), record.conversation_id)
+  const progress = remoteDispatchProgress(record)
+  const link = getRemoteRunLink(
+    runtime.parts.orchestration.getOrchestrationDb(),
+    record.conversation_id
+  )
   const server = await remoteWorkerServer(
     record,
     link?.state,
@@ -66,7 +79,7 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
   )
   const heard = server.repaired
     ? undefined
-    : runtime.getPeerServerAnswerStatus(record.environment_id)
+    : runtime.parts.mail.getPeerServerAnswerStatus(record.environment_id)
   const reachable = heard?.unreachableSince ? false : heard?.answeredAt ? true : undefined
   const closedBecause = link?.state === 'closed' ? link.last_error : null
   const owedStop = record.stop_owed
@@ -79,7 +92,11 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
       taskId: record.task_id,
       task_id: record.task_id,
       status: record.status,
+      ...(record.dispatched_at && { dispatchedAt: exposeUtcTimestamp(record.dispatched_at) }),
+      ...(record.completed_at && { completedAt: exposeUtcTimestamp(record.completed_at) }),
       lastFailure: record.last_failure,
+      progressNote: progress?.note ?? null,
+      progressUpdatedAt: exposeUtcTimestamp(progress?.updatedAt ?? null),
       followUpOf: null
     },
     worker: {
@@ -129,8 +146,6 @@ function recordNote(
   return ago ? `${state} ${server.name} last answered ${ago}.` : state
 }
 
-export type RemoteWorkerListRow = Awaited<ReturnType<typeof remoteWorkerListRow>>
-
 async function remoteWorkerListRow(
   record: ReturnType<typeof listRemoteDispatches>[number],
   name: (environmentId: string, recorded: string | null) => Promise<string>
@@ -174,7 +189,7 @@ export async function withRemoteWorkerRows<Page extends WorkerListPage>(
   if (params.terminalState) {
     return page
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const total = countRemoteDispatches(db, params.run)
   if (total === 0) {
     return page

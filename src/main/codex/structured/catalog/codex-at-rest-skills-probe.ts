@@ -1,10 +1,10 @@
-import { delayUnlessAborted } from '../../../../shared/concurrency/abort-aware-delay'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import * as Pools from './codex-at-rest-skills-probe-pools'
 import {
   isLegacyAgentSessionAccountHome,
   requireLegacyAgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { codexStructuredLaunchArgs } from '../launch/codex-structured-launch-args'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
@@ -26,9 +26,9 @@ import {
   isCodexSkillsListUnsupported
 } from './codex-skill-list'
 import { createCodexSkillSourcesStamp } from './codex-skill-sources-stamp'
-import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
+import { isNativeLocalLocation as supportsCodexStructuredLocation } from '#shared/execution-host/execution-host'
 import { resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   resolveCodexStructuredInvocation,
   type CodexStructuredInvocationDeps
@@ -43,7 +43,7 @@ export type CodexAtRestSkillsDeps = CodexStructuredInvocationDeps & {
   resolveLaunchArgs: () => Promise<string[]> | string[]
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   /** Apply launch-time home sync so the probe sees the same configuration. */
-  prepareHome?: (home: string) => void | Promise<void>
+  prepareHome?: (home: string) => boolean | void | Promise<boolean | void>
   /** The skill roots a chat's launch would give Codex (`codexSkillRoots`); none for most chats. */
   skillRoots?: (record: AgentSessionRecord) => Promise<string[]>
   now?: () => number
@@ -63,7 +63,7 @@ function definedEnv(env: NodeJS.ProcessEnv | undefined): Record<string, string> 
   return next
 }
 
-/** Reports launch-folder skills before plugin startup grace expires; sync may still be unfinished. */
+/** Reports launch-folder skills during the plugin startup grace; folders rescan when sync reports skills/changed. */
 export function createCodexAtRestSkillCatalog(deps: CodexAtRestSkillsDeps): AtRestCommandCatalog {
   const now = deps.now ?? Date.now
   const { pools, start, expire, dispose } = Pools.createCodexSkillsProbePools(deps, probe)
@@ -79,7 +79,7 @@ export function createCodexAtRestSkillCatalog(deps: CodexAtRestSkillsDeps): AtRe
     dispose,
     stamp: (record, cwd, signal) =>
       stampSources(requireLegacyAgentSessionAccountHome(record.accountHome).path, cwd, signal),
-    scan: async (record, cwd, isCurrent, generation, signal, admitted, demand) => {
+    scan: async (record, cwd, isCurrent, generation, signal, admitted, demand, stale) => {
       const accountHomePath = requireLegacyAgentSessionAccountHome(record.accountHome).path
       // Codex takes skill roots per process, so each root list gets its own probe process.
       const roots = deps.skillRoots
@@ -129,6 +129,7 @@ export function createCodexAtRestSkillCatalog(deps: CodexAtRestSkillsDeps): AtRe
         isCurrent,
         admitted,
         answer: Promise.withResolvers<AtRestCommandScan>(),
+        stale,
         cancel: () => {
           signal.removeEventListener('abort', onAbort)
           stopPromoting()
@@ -172,8 +173,10 @@ export async function probe(
   onStarted: () => void
 ): Promise<void> {
   const now = deps.now ?? Date.now
+  const skillsChanged = Pools.rescanOnSkillsChanged()
   await (deps.runSession ?? runCodexAppServerSession)(
     {
+      onNotification: skillsChanged.onNotification,
       command: pool.command,
       args: [...pool.args, 'app-server'],
       // skills/list takes the folder per request; a settling probe in it blocks Windows worktree removal (#33174).
@@ -235,6 +238,7 @@ export async function probe(
             const live = batch.filter((request) => pool.active.has(request))
             live.forEach((request) => request.admitted())
             if (live.length > 0) {
+              live.forEach((request) => skillsChanged.listed.add(request))
               await answer(rpc, live, signal)
             }
           } catch (error) {

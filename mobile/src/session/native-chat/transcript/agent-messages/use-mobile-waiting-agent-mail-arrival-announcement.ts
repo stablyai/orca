@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   agentMessageHeading,
   agentMessagePrimarySender,
-  agentMessageSavedName
-} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
-import { agentMessagePreviewLine } from '../../../../../../src/shared/agent-session/view/messages/agent-message-preview-line'
+  agentMessageShownName
+} from '#shared/agent-session/view/messages/agent-message-presentation'
+import { agentMessagePreviewLine } from '#shared/agent-session/view/messages/agent-message-preview-line'
 import { useAccessibilityAnnouncer } from '../../../../platform/accessibility/accessibility-announcer'
 import { useMobileScreenReaderOn } from '../../../../platform/accessibility/use-mobile-screen-reader-on'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -13,7 +13,7 @@ import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-
 import {
   mobileAgentMessageLead,
   mobileAgentMessageUnnamed
-} from './MobileNativeChatAgentMessageCard'
+} from './mobile-agent-message-row-labels'
 
 /** Speaks each waiting agent message that arrives while a screen reader runs and this chat is open
  *  and loaded, as its row reads. What already waits when the chat opens, loads or the reader starts
@@ -39,7 +39,7 @@ export function useMobileWaitingAgentMailArrivalAnnouncement(
       }
       const heading = agentMessageHeading(message.from, message)
       const name =
-        agentMessageSavedName(agentMessagePrimarySender(message.from)) ??
+        agentMessageShownName(agentMessagePrimarySender(message.from)) ??
         mobileAgentMessageUnnamed(heading, t)
       const preview = agentMessagePreviewLine(mobileNativeChatDisplayCopyText(message)).line
       const words = mobileAgentMessageLead(heading, t)

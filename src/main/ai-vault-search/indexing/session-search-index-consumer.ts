@@ -1,9 +1,12 @@
-import { isCursorAcpSessionRow } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
+import { isCursorAcpSessionRow } from '#shared/ai-vault/session-display/cursor-acp-session-path'
 import { inSessionParseFileLane } from '../../ai-vault/parse-cache/session-parse-file-lane'
 import { isTextTaskRequestSession } from '../../ai-vault/parsing/text-task-request-sessions'
 import { requestWholeTranscriptRead } from '../../ai-vault/transcripts/session-transcript-reader'
 import { traceSessionSearch } from '../session-search-trace'
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  isBuiltInAiVaultAgent,
+  type BuiltInAiVaultAgent
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   registerTranscriptConsumer,
   type TranscriptConsumer,
@@ -25,6 +28,7 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
   qoder: true,
   codebuddy: true,
   codex: false, // session_index.jsonl can override titles.
+  gemini: true,
   copilot: true,
   cursor: false, // Sibling chat metadata enriches the transcript.
   antigravity: false, // Workspace history enriches the transcript separately.
@@ -44,15 +48,16 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
   kimi: false, // agents/main/wire.jsonl supplies messages.
   muse: true,
   jcode: true,
-  kiro: false // A .jsonl sidecar supplies messages.
-} satisfies Record<AiVaultAgent, boolean>
+  kiro: false, // A .jsonl sidecar supplies messages.
+  dsh: false // Compressed frames cannot resume from a plain byte offset.
+} satisfies Record<BuiltInAiVaultAgent, boolean>
 
 /** Proven index gaps need whole reads; declined transfers leave committed coverage unchanged. */
 export class SessionSearchIndexConsumer implements TranscriptConsumer {
   constructor(private readonly store: SessionSearchIndexStore) {}
 
-  resumableOffset(candidate: SessionFileCandidate): number | null {
-    return this.store.resumableCursor(candidate)?.byteOffset ?? null
+  resumableCursor(candidate: SessionFileCandidate): SessionSearchResumableCursor | null {
+    return this.store.resumableCursor(candidate)
   }
 
   beginRead(start: TranscriptReadStart): TranscriptReadConsumer | null {
@@ -66,6 +71,7 @@ export class SessionSearchIndexConsumer implements TranscriptConsumer {
     }
     // A fully covered self-contained transcript has nothing new to publish, even under another agent’s fold.
     if (
+      isBuiltInAiVaultAgent(candidate.agent) &&
       SELF_CONTAINED_TRANSCRIPT_AGENTS[candidate.agent] &&
       (candidate.file.sidecar === undefined || candidate.file.sidecar === 'none') &&
       this.store.coversTranscript(candidate)
@@ -179,6 +185,7 @@ class SessionSearchReadConsumer implements TranscriptReadConsumer {
       return
     }
     let committed = false
+    let cancelled = false
     try {
       // Incomplete streams cannot advance the index cursor.
       committed =
@@ -186,10 +193,16 @@ class SessionSearchReadConsumer implements TranscriptReadConsumer {
     } catch (error) {
       this.store.reportWriteFailure(error)
     } finally {
+      // Sample cancellation before discard(), since worker stores mark discarded writes cancelled.
+      cancelled = !committed && this.write.cancelled?.() === true
       this.write.discard()
     }
     if (committed) {
       this.store.writeCommitted(candidate)
+      return
+    }
+    // A fenced/removed/closing write must not resurrect a deleted file or mark a healthy row failed.
+    if (cancelled) {
       return
     }
     // Stamp and count repeated read failures so unchanged unreadable files can be held out.

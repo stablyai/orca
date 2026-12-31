@@ -1,4 +1,4 @@
-import { useMobileTasksSelection } from '../item-detail/github-task-identity'
+import { taskItemResultKey } from '../item-detail/github-task-identity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type {
   GitHubIssueSourceError,
@@ -7,13 +7,9 @@ import type {
 import type { GitHubRepoSlugCacheEntry } from '../project-board/github-project-repo-match'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { useHostRepoList } from '../repositories/use-host-repo-list'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { reconcileRepoSelection } from '../repositories/hosted-repo-selection'
-import {
-  useLastConnectedAt,
-  useRelayRecoveryStatus,
-  useReconnectAttempt
-} from '../../transport/connection/client-context-connection-metrics'
+import { useHostConnectionInputs } from '../../transport/connection/client-context-connection-metrics'
 import { useLocalSearchParams } from 'expo-router'
 import { useRouteHandoff as useRouter } from '../../navigation/route-handoff'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -25,17 +21,14 @@ import { newTabRepoListRead } from '../../session/agent-launch/mobile-runtime-re
 import { useHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useTaskHostRepos } from '../repositories/use-task-host-repos'
 import { DEFAULT_LINEAR_DISPLAY_PROPERTIES } from '../task-list/mobile-tasks-options'
+import { useHiddenTaskSources } from '../task-list/hidden-task-sources'
+import { taskBaseQuery, type TasksView, type TaskState } from '../task-list/task-view'
 import type {
-  GitHubPreset,
-  GitHubProjectRow,
   GitHubTaskKind,
-  GitLabFilter,
-  GitLabView,
   LinearDisplayProperty,
   LinearFilter,
   LinearGroupBy,
   LinearOrderBy,
-  LinearViewMode,
   LinearWorkspace,
   TaskResumeState,
   TaskSort
@@ -47,31 +40,27 @@ import type {
   TasksSupportState
 } from '../mobile-tasks-provider-detail-types'
 import type {
+  ActionableTaskItem,
   PendingHostedMerge,
   PendingHostedStateChange,
   PendingProjectGitHubMerge,
+  HostedMergeStart,
+  ProjectMergeStart,
   TaskItem
 } from '../mobile-tasks-project-workspace-types'
-import { getTaskPresetQuery } from '../../../../src/shared/work-items/task-preset-query'
-import { useMobileTasksItemState } from '../item-detail/use-mobile-tasks-item-state'
-import { useTaskCommentDraft, useTaskCreateDraft } from '../item-detail/task-draft-rows'
-import {
-  bindTrackerAccountClient,
-  type TrackerAccountBinding
-} from '../task-list/tracker-account-host'
+import { useTaskItemFailures, type SideAction } from '../item-detail/use-task-item-failures'
+import { useTaskCreateDraft } from '../item-detail/task-draft-rows'
+import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tracker-account-host'
 import { useMobileJiraConnectionState } from '../providers/jira/use-mobile-jira-connection-state'
-import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
 import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '../../../../src/shared/work-items/task-source-runtime-capabilities'
 
 export function useMobileTasksRouteAndItemState() {
-  const { hostId, taskSource } = useLocalSearchParams<{ hostId: string; taskSource?: string }>()
+  const { hostId } = useLocalSearchParams<{ hostId: string }>()
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const { client: desktopClient, state: connState } = useHostClient(hostId)
   const { hostCapabilities } = useHostProtocolGates()
-  const reconnectAttempts = useReconnectAttempt(hostId)
-  const lastConnectedAt = useLastConnectedAt(hostId)
-  const relayRecovery = useRelayRecoveryStatus(hostId)
+  const connectionInputs = useHostConnectionInputs(hostId)
   const clientRef = useRef<RpcClient | null>(null)
   const loadGenerationRef = useRef(0)
   const taskResumeRef = useRef<TaskResumeState>({})
@@ -79,7 +68,7 @@ export function useMobileTasksRouteAndItemState() {
     desktopClient,
     desktopClient && connState === 'connected'
       ? async () => {
-          const reply = await newTabRepoListRead.request(desktopClient)
+          const reply = await newTabRepoListRead.request(desktopClient, { deferInlineIcons: true })
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
           return newTabRepoListRead.interpret(reply) as RepoSummary[]
         }
@@ -94,51 +83,67 @@ export function useMobileTasksRouteAndItemState() {
       hostCapabilities,
       desktopRepoList: repoList
     })
+  const [tasksView, setTasksView] = useState<TasksView>('for-you')
+  const [taskState, setTaskState] = useState<TaskState>('open')
+  const { hiddenSources, setHiddenSources } = useHiddenTaskSources()
+  // GitHub's paged list backs Issues and Pull requests; a board names its own source.
   const [provider, setProvider] = useState<TaskProvider>('github')
+  const [createSource, setCreateSource] = useState<TaskProvider>('github')
+  const [githubMissing, setGithubMissing] = useState(false)
+  const [gitlabMissing, setGitlabMissing] = useState(false)
   const [visibleProviders, setVisibleProviders] = useState<TaskProvider[]>(() =>
     normalizeVisibleTaskProviders(undefined)
   )
   const [linearConnected, setLinearConnected] = useState(false)
   const [jiraConnection, setJiraConnection] = useMobileJiraConnectionState(client, connState)
   const jiraStatusRequestIdRef = useRef(0)
-  const [jiraFilter, setJiraFilter] = useState<JiraIssueFilter>('assigned')
   const [githubMode, setGithubMode] = useState<'items' | 'project'>('items')
   const [githubKind, setGithubKind] = useState<GitHubTaskKind>('issues')
-  const [githubPreset, setGithubPreset] = useState<GitHubPreset>('issues')
-  const [defaultGitHubPreset, setDefaultGitHubPreset] = useState<GitHubPreset>('issues')
-  const [gitlabView, setGitlabView] = useState<GitLabView>('project')
-  const [gitlabFilter, setGitlabFilter] = useState<GitLabFilter>('opened')
+  const [selectedGitLabTodoRepoId, setSelectedGitLabTodoRepoId] = useState<string | null>(null)
+  const [todoSourceHostId, setTodoSourceHostId] = useState(hostId)
+  if (todoSourceHostId !== hostId) {
+    setTodoSourceHostId(hostId)
+    setSelectedGitLabTodoRepoId(null)
+  }
   const [linearFilter, setLinearFilter] = useState<LinearFilter>('all')
-  const [linearViewMode, setLinearViewMode] = useState<LinearViewMode>('list')
-  const [linearGroupBy, setLinearGroupBy] = useState<LinearGroupBy>('none')
+  const [linearGroupBy, setLinearGroupBy] = useState<LinearGroupBy>('status')
   const [linearOrderBy, setLinearOrderBy] = useState<LinearOrderBy>('priority')
   const [linearDisplayProperties, setLinearDisplayProperties] = useState<
     ReadonlySet<LinearDisplayProperty>
   >(() => new Set(DEFAULT_LINEAR_DISPLAY_PROPERTIES))
   const [linearTeamPropertyTouched, setLinearTeamPropertyTouched] = useState(false)
   const [linearWorkspaces, setLinearWorkspaces] = useState<LinearWorkspace[]>([])
-  const [selectedLinearWorkspaceId, setSelectedLinearWorkspaceId] = useState<string | 'all' | null>(
-    null
-  )
+  const [selectedLinearWorkspaceId, setLinearWorkspaceId] = useState<string | null>(null)
+  const [linearTeams, setLinearTeams] = useState<LinearTeam[]>([])
   const [selectedLinearTeamIds, setSelectedLinearTeamIds] = useState<Set<string>>(new Set())
+  const linearWorkspaceIdRef = useRef<string | null>(null)
+  // Teams belong to one workspace: another's would filter this one's tasks to nothing.
+  const setSelectedLinearWorkspaceId = useCallback((workspaceId: string | null) => {
+    if (linearWorkspaceIdRef.current !== workspaceId) {
+      linearWorkspaceIdRef.current = workspaceId
+      setLinearWorkspaceId(workspaceId)
+      setLinearTeams([])
+      setSelectedLinearTeamIds(new Set())
+    }
+  }, [])
   const defaultLinearTeamSelectionRef = useRef<string[] | null>(null)
   const [showLinearConnect, setShowLinearConnect] = useState(false)
   const linearAccountBindingRef = useRef<TrackerAccountBinding | null>(null)
-  // Called as Linear setup opens; its status, connect and workspace switch then share one host.
+  // Called as Linear setup opens; its connect and workspace switch go only to that confirmed host.
   const bindLinearAccountHost = useCallback(() => {
     linearAccountBindingRef.current = client
-      ? { base: client, client: bindTrackerAccountClient(client, hostCapabilities) }
+      ? bindTrackerAccount(client, hostCapabilities, hostId)
       : null
-  }, [client, hostCapabilities])
+  }, [client, hostCapabilities, hostId])
   const jiraConnectSupported = hostCapabilities.includes(JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY)
   const [showJiraConnect, setShowJiraConnect] = useState(false)
   const jiraAccountBindingRef = useRef<TrackerAccountBinding | null>(null)
   // Called as Jira setup opens; its connect and the status read after it share one host.
   const bindJiraAccountHost = useCallback(() => {
     jiraAccountBindingRef.current = client
-      ? { base: client, client: bindTrackerAccountClient(client, hostCapabilities) }
+      ? bindTrackerAccount(client, hostCapabilities, hostId)
       : null
-  }, [client, hostCapabilities])
+  }, [client, hostCapabilities, hostId])
   const [linearApiKeyDraft, setLinearApiKeyDraft] = useState('')
   const [linearConnectState, setLinearConnectState] = useState<'idle' | 'connecting' | 'error'>(
     'idle'
@@ -147,9 +152,10 @@ export function useMobileTasksRouteAndItemState() {
   const [taskSort, setTaskSort] = useState<TaskSort>('updated')
   const [selectedRepoIds, setSelectedRepoIds] = useState<Set<string>>(new Set())
   // Readers narrow saved ids without pruning; only user edits may drop temporarily absent server repos.
-  const effectiveRepoKey = [...reconcileRepoSelection(repos, [...selectedRepoIds])]
-    .sort()
-    .join('\n')
+  const effectiveRepoKey = useMemo(
+    () => [...reconcileRepoSelection(repos, [...selectedRepoIds])].sort().join('\n'),
+    [repos, selectedRepoIds]
+  )
   const effectiveRepoIds = useMemo(
     (): ReadonlySet<string> => new Set(effectiveRepoKey ? effectiveRepoKey.split('\n') : []),
     [effectiveRepoKey]
@@ -171,8 +177,8 @@ export function useMobileTasksRouteAndItemState() {
   const [githubRepoSlugCache, setGithubRepoSlugCache] = useState<
     Record<string, GitHubRepoSlugCacheEntry | undefined>
   >({})
-  const [query, setQuery] = useState(getTaskPresetQuery('issues'))
-  const [appliedQuery, setAppliedQuery] = useState(getTaskPresetQuery('issues'))
+  const [query, setQuery] = useState(taskBaseQuery('issues', 'open'))
+  const [appliedQuery, setAppliedQuery] = useState(taskBaseQuery('issues', 'open'))
   const [showFilterSheet, setShowFilterSheet] = useState(false)
   const [showCreateTask, setShowCreateTask] = useState(false)
   const [showCreateTargetPicker, setShowCreateTargetPicker] = useState(false)
@@ -180,7 +186,6 @@ export function useMobileTasksRouteAndItemState() {
     useTaskCreateDraft(showCreateTask)
   const [createRepoId, setCreateRepoId] = useState<string | null>(null)
   const [createTeamId, setCreateTeamId] = useState<string | null>(null)
-  const [linearTeams, setLinearTeams] = useState<LinearTeam[]>([])
   const [creatingTask, setCreatingTask] = useState(false)
   const [loading, setLoading] = useState(false)
   // False until a list read settles, so an unread list is not shown as an empty one.
@@ -190,18 +195,34 @@ export function useMobileTasksRouteAndItemState() {
     kind: 'unknown',
     client: null
   })
-  const [error, setError] = useState('')
-  const itemState = useMobileTasksItemState()
-  const itemSelection = useMobileTasksSelection(
-    client,
-    itemState.readDetailPayload,
-    itemState.reconcilePrFileConnection
+  const [error, setListError] = useState('')
+  const { itemFailures, failItem, clearItemFailure } = useTaskItemFailures(hostId)
+  // An item's failure is kept under its name; without an item the text is the list's own.
+  const setError = useCallback(
+    (update: SetStateAction<string>, item?: ActionableTaskItem, action?: SideAction) => {
+      if (item) {
+        failItem(item, typeof update === 'function' ? update('') : update, action)
+      } else {
+        setListError(update)
+      }
+    },
+    [failItem]
   )
-  const [itemCommentDraft, setItemCommentDraft] = useTaskCommentDraft(itemSelection.actionItem)
-  const [mergeMethodTaskItem, setMergeMethodTaskItem] = useState<
-    Extract<TaskItem, { provider: 'github' }> | Extract<TaskItem, { provider: 'gitlab' }> | null
-  >(null)
-  const [mergeMethodProjectRow, setMergeMethodProjectRow] = useState<GitHubProjectRow | null>(null)
+  // An action on an item starts with nothing said about it, and the list's error read.
+  const clearErrors = useCallback(
+    (item: ActionableTaskItem) => {
+      setListError('')
+      clearItemFailure(taskItemResultKey(item))
+    },
+    [clearItemFailure]
+  )
+  const [copiedLinkKey, setCopiedLinkKey] = useState<string | null>(null)
+  const copiedLinkResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [expandedResolvedCommentGroups, setExpandedResolvedCommentGroups] = useState<Set<string>>(
+    () => new Set()
+  )
+  const [mergeMethodTaskItem, setMergeMethodTaskItem] = useState<HostedMergeStart | null>(null)
+  const [mergeMethodProjectRow, setMergeMethodProjectRow] = useState<ProjectMergeStart | null>(null)
   const [pendingHostedMerge, setPendingHostedMerge] = useState<PendingHostedMerge | null>(null)
   const [pendingProjectGitHubMerge, setPendingProjectGitHubMerge] =
     useState<PendingProjectGitHubMerge | null>(null)
@@ -209,14 +230,14 @@ export function useMobileTasksRouteAndItemState() {
     useState<PendingHostedStateChange | null>(null)
   return {
     hostId,
-    taskSource,
     router,
     insets,
     client,
+    desktopClient,
+    hostCapabilities,
     connState,
-    reconnectAttempts,
-    lastConnectedAt,
-    relayRecovery,
+    connectionInputs,
+    lastConnectedAt: connectionInputs.lastConnectedAt,
     clientRef,
     loadGenerationRef,
     taskResumeRef,
@@ -226,6 +247,18 @@ export function useMobileTasksRouteAndItemState() {
     repoHostLabels,
     repoListEnsureLoaded,
     repoListReload,
+    tasksView,
+    setTasksView,
+    taskState,
+    setTaskState,
+    hiddenSources,
+    setHiddenSources,
+    createSource,
+    setCreateSource,
+    githubMissing,
+    setGithubMissing,
+    gitlabMissing,
+    setGitlabMissing,
     provider,
     setProvider,
     visibleProviders,
@@ -235,24 +268,14 @@ export function useMobileTasksRouteAndItemState() {
     jiraConnection,
     setJiraConnection,
     jiraStatusRequestIdRef,
-    jiraFilter,
-    setJiraFilter,
     githubMode,
     setGithubMode,
     githubKind,
     setGithubKind,
-    githubPreset,
-    setGithubPreset,
-    defaultGitHubPreset,
-    setDefaultGitHubPreset,
-    gitlabView,
-    setGitlabView,
-    gitlabFilter,
-    setGitlabFilter,
+    selectedGitLabTodoRepoId,
+    setSelectedGitLabTodoRepoId,
     linearFilter,
     setLinearFilter,
-    linearViewMode,
-    setLinearViewMode,
     linearGroupBy,
     setLinearGroupBy,
     linearOrderBy,
@@ -338,7 +361,9 @@ export function useMobileTasksRouteAndItemState() {
     setTasksSupportState,
     error,
     setError,
-    ...itemSelection,
+    clearErrors,
+    itemFailures,
+    clearItemFailure,
     mergeMethodTaskItem,
     setMergeMethodTaskItem,
     mergeMethodProjectRow,
@@ -349,9 +374,11 @@ export function useMobileTasksRouteAndItemState() {
     setPendingProjectGitHubMerge,
     pendingHostedStateChange,
     setPendingHostedStateChange,
-    ...itemState,
-    itemCommentDraft,
-    setItemCommentDraft
+    copiedLinkKey,
+    setCopiedLinkKey,
+    copiedLinkResetTimerRef,
+    expandedResolvedCommentGroups,
+    setExpandedResolvedCommentGroups
   }
 }
 

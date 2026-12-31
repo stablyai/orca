@@ -1,10 +1,14 @@
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 
 export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'list'],
     summary: 'List agents, chats and terminals, with their Orca session IDs',
+    rootHelp: {
+      section: 'Agents',
+      summary: 'List open agents, chats and terminals, with their Orca session IDs'
+    },
     usage: 'orca agent list [--worktree <selector>] [--state <state>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'state'],
     notes: [
@@ -20,6 +24,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'show'],
     summary: 'Show where an agent is, by its Orca session ID',
+    rootHelp: { section: 'Agents', summary: 'Show where an agent is open, by its Orca session ID' },
     usage: 'orca agent show <id> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id'],
     positionalArgs: ['id'],
@@ -32,6 +37,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'read'],
     summary: 'Read what an agent said, by its Orca session ID',
+    rootHelp: { section: 'Agents' },
     usage: 'orca agent read <id> [--limit <n>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'limit'],
     positionalArgs: ['id'],
@@ -45,5 +51,39 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
       'orca agent read orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --limit 10',
       'orca agent read orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --json'
     ]
+  },
+  {
+    path: ['agent', 'send'],
+    summary: 'Send a message to a chat agent, by its Orca session ID',
+    rootHelp: { section: 'Agents' },
+    usage: 'orca agent send <id> <text> [--now] [--retry-request <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'text', 'now', 'retry-request'],
+    booleanFlags: ['now'],
+    positionalArgs: ['id', 'text'],
+    notes: [
+      'Sends <text> to the chat <id> names. Add `--environment <host>` for a chat on a paired host.',
+      'For a connected terminal agent, find `terminalHandle` in `orca agent show <id> --json`. From another Orca terminal, run `orca orchestration send --to <handle> --subject <topic> --body <text>`. For a paired server, add `--environment <server>` to `agent show` and `--on <server>` to `orchestration send`.',
+      'A busy chat queues the message. After a failed turn, the message waits behind any held messages. Older paired hosts can send it ahead of the queue. Update Orca on the host to keep that order. When available, choose Resume in Orca to continue in order. Use `--now` to send a separate recovery message or steer a running turn.',
+      '"Accepted" means the chat took the message, not that the agent read or answered it. Follow it with `orca agent wait <request-id>`.',
+      'If the reply is lost, rerun the exact command with `--retry-request <request-id>`: it only replays the earlier send, never sends twice, and refuses when the host no longer has its receipt. Replay is available while the host still retains the receipt (normally up to about 30 days), only on the same host and from the same caller.'
+    ],
+    examples: [
+      'orca agent send orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 "Run the tests again" --json'
+    ]
+  },
+  {
+    path: ['agent', 'wait'],
+    summary: 'Wait for the turn that took an `agent send` message to end',
+    rootHelp: { section: 'Agents', summary: 'Wait for the turn that took an agent send to end' },
+    usage: 'orca agent wait <request-id> [--timeout <seconds>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'request-id', 'timeout'],
+    positionalArgs: ['request-id'],
+    notes: [
+      '<request-id> is the one `orca agent send` printed. Run it against the same host as the send (the same `--environment`).',
+      "done: the turn that took the message ended, with its outcome; only success means it answered. shared: the message joined a turn another message opened. timed_out: still queued or running when --timeout ran out (default 60, at most 600). unproven: Orca can't tell which turn handled it, or the host no longer keeps the send's receipt. fenced: the chat's conversation was replaced. refused: the agent refused it before any turn.",
+      'Waiting does not restart a paused queue. Open the chat in Orca and choose Resume when available, then wait again with the same request ID.',
+      'Exits 0 only for done; 2 for timed_out; 1 otherwise. Read the reply with `orca agent read <id>`.'
+    ],
+    examples: ['orca agent wait 0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e --timeout 300 --json']
   }
 ]

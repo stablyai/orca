@@ -18,7 +18,7 @@ import {
 // Keep physical row keys when older messages join a folded run; the folded message id alone would remount it.
 export type MobileNativeChatRowKeys = {
   scope: string
-  sourceHead: string | undefined
+  messages: readonly NativeChatMessage[]
   keyOf: (message: NativeChatMessage) => string
   current: (key: string) => string | undefined
   placement: (key: string) => string
@@ -27,7 +27,7 @@ export type MobileNativeChatRowKeys = {
 export type MobileNativeChatRowSources = { identity: string[]; content: string[] }
 type Sources = MobileNativeChatRowSources
 
-export type MobileNativeChatAssignedRows = {
+type MobileNativeChatAssignedRows = {
   rows: readonly NativeChatMessage[]
   messages: readonly NativeChatMessage[]
   keyById: ReadonlyMap<string, string>
@@ -68,7 +68,7 @@ function sourcesOf(row: NativeChatMessage, owners: Map<NativeChatBlock, string>)
   return { identity, content: content.length > 0 ? content : identity }
 }
 
-export function prepareMobileNativeChatRowSources(messages: readonly NativeChatMessage[]) {
+function prepareMobileNativeChatRowSources(messages: readonly NativeChatMessage[]) {
   let owners: Map<NativeChatBlock, string> | undefined
   const cache = new WeakMap<NativeChatMessage, Sources>()
   return (row: NativeChatMessage): Sources => {
@@ -79,6 +79,14 @@ export function prepareMobileNativeChatRowSources(messages: readonly NativeChatM
     }
     return sources
   }
+}
+
+// Keep this saved callback out of the memo's closure, which also captures the previous assignment.
+function deferRowSources(
+  rows: readonly NativeChatMessage[],
+  sourceOf: (row: NativeChatMessage) => Sources
+): () => Sources[] {
+  return () => rows.map(sourceOf)
 }
 
 function sourcesByRow(
@@ -108,7 +116,7 @@ function sameRowIds(
   )
 }
 
-export function assignMobileNativeChatRowKeys(
+function assignMobileNativeChatRowKeys(
   previous: Assigned | null,
   rows: readonly NativeChatMessage[],
   messages: readonly NativeChatMessage[],
@@ -220,7 +228,7 @@ export function useMobileNativeChatRowKeys(
   const assigned = useMemo(() => {
     const previous = committed.current.get(scope) ?? null
     const sourceOf = prepareMobileNativeChatRowSources(messages)
-    const prepareSources = () => rows.map(sourceOf)
+    const prepareSources = deferRowSources(rows, sourceOf)
     const physical = assignMobileNativeChatRowKeys(
       previous,
       rows,
@@ -278,7 +286,7 @@ export function useMobileNativeChatRowKeys(
       runOwners: assigned.displayed.keyById,
       runPlacements: assigned.runPlacements,
       scope: assigned.scope,
-      sourceHead: assigned.messages[0]?.id,
+      messages: assigned.messages,
       keyOf: (message: NativeChatMessage) => assigned.keyById.get(message.id) ?? message.id,
       current: (key: string) => (assigned.moved.has(key) ? assigned.moved.get(key) : key),
       placement: (key: string) =>

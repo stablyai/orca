@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as z from 'zod'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { isOrcaCloudSignInPage } from '../../../../src/shared/orca-account-server-sign-in'
+import { isOrcaCloudSignInPage } from '#shared/orca-account-server-sign-in'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
@@ -17,7 +17,10 @@ const FlowSchema = z.looseObject({
   prompt: z
     .looseObject({ kind: z.string().optional(), verificationUrl: z.string().optional() })
     .optional(),
-  error: z.string().optional()
+  error: z.string().optional(),
+  // An older or newer host may send neither or a shape this phone doesn't know: keep the flow.
+  errorCode: z.string().optional().catch(undefined),
+  errorParams: z.record(z.string(), z.string()).optional().catch(undefined)
 })
 
 type Flow = z.infer<typeof FlowSchema>
@@ -52,10 +55,10 @@ const signInCancel = bindDeferredRpcOperation(
 const WAIT_TIMEOUT_MS = 60_000
 const RETRY_MS = 2_000
 
-export type HostOrcaSignIn =
+type HostOrcaSignIn =
   | { phase: 'idle' }
   | { phase: 'waiting' }
-  | { phase: 'failed'; error: string }
+  | { phase: 'failed'; error: string; errorCode?: string; errorParams?: Record<string, string> }
 
 /** "Sign in to publish": the computer's own Orca sign-in, approved in the phone's browser. */
 export function useHostOrcaSignIn(
@@ -92,7 +95,14 @@ export function useHostOrcaSignIn(
       if (flow.phase === 'failed' || flow.phase === 'cancelled') {
         flowRef.current = null
         setView(
-          flow.phase === 'failed' ? { phase: 'failed', error: flow.error ?? '' } : { phase: 'idle' }
+          flow.phase === 'failed'
+            ? {
+                phase: 'failed',
+                error: flow.error ?? '',
+                errorCode: flow.errorCode,
+                errorParams: flow.errorParams
+              }
+            : { phase: 'idle' }
         )
         return
       }

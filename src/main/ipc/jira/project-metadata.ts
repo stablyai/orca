@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   listCreateFields,
@@ -6,11 +5,11 @@ import {
   listPriorities
 } from '../../jira/jira-issue-create-metadata'
 import { listProjects } from '../../jira/jira-project-queries'
-import type { JiraSiteSelection } from '../../../shared/jira/jira-types'
+import type { JiraSiteSelection } from '#shared/jira/jira-types'
 
 export function registerJiraProjectMetadataHandlers(
   normalizeSiteId: (value: unknown) => string | undefined,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('jira:listProjects', async (_event, args?: { siteId?: JiraSiteSelection }) => {
     return listProjects(normalizeSiteId(args?.siteId))

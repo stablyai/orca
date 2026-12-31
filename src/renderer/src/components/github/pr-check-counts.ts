@@ -1,11 +1,11 @@
-import { isCompletePRCheckOwner } from '../../../../shared/github/checks/complete-pr-check-owner'
-import type { ProviderCheckSummary } from '../../../../shared/github/pull-requests/pull-request-types'
+import { isCompletePRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import type { ProviderCheckSummary } from '#shared/github/pull-requests/pull-request-types'
 import { translate } from '../../i18n/i18n'
 import type { Translate } from '../../i18n/use-translate'
-import { summarizeProviderChecks } from '../../../../shared/source-control/checks/provider-check-summary'
-import type { PRCheckDetail } from '../../../../shared/github/checks/check-types'
+import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 
-export type PRCheckCounts = {
+type PRCheckCounts = {
   passing: number
   failing: number
   cancelled: number
@@ -21,7 +21,7 @@ export function getCheckConclusion(check: PRCheckDetail): NonNullable<PRCheckDet
   return check.status === 'completed' ? 'neutral' : 'pending'
 }
 
-function countsFromSummary(summary: ProviderCheckSummary | undefined): PRCheckCounts {
+export function countsFromSummary(summary: ProviderCheckSummary | undefined): PRCheckCounts {
   const cancelled = summary?.cancelled ?? 0
   const needsAction = summary?.actionRequired ?? 0
   return {
@@ -49,7 +49,7 @@ export function getOverallCheckCounts(
 }
 
 /** `tone` keys the caller's `CHECK_COLOR`/`CHECK_ICON` maps so styling stays with the surface. */
-export type PRCheckCountChip = {
+type PRCheckCountChip = {
   tone: 'success' | 'failure' | 'cancelled' | 'action_required' | 'pending' | 'neutral'
   label: string
 }
@@ -119,10 +119,14 @@ export function getChecksSummaryLabel(
     return t('auto.components.right.sidebar.ChecksPanel.976cefd02f', 'Checks unavailable')
   }
   const total = complete ? owner.checksSummary!.total : checks.length
-  const counts = getOverallCheckCounts(checks, owner)
   if (total === 0) {
     return t('auto.components.prCheckCounts.noChecksFound', 'No checks found')
   }
+  return getCheckCountsHeadline(getOverallCheckCounts(checks, owner), total, t)
+}
+
+/** Headline for a non-empty check breakdown; callers own the empty/unavailable copy. */
+export function getCheckCountsHeadline(counts: PRCheckCounts, total: number, t: Translate): string {
   if (counts.failing > 0) {
     return t('auto.components.prCheckCounts.checksFailing', '{{count}} checks failing', {
       count: counts.failing,

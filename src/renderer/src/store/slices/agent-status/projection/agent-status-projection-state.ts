@@ -10,12 +10,15 @@ import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext
 } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { markCensusBorrowedValues } from '@/diagnostics/memory/census-borrowed-values'
 import { KeyedDeadlines } from '../../../../../../shared/collections/keyed-deadlines'
 import type { TabAgentPane } from '@/lib/agent-session/tab-identity/tab-agent-status-index'
 import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../../shared/collections/structural-value-equality'
+import { resolveAgentPaneAuthorityKey } from '../pane-authority/agent-pane-authority'
+import { getTabIdFromPaneKey } from '../pane-authority/agent-status-pane-key-tab-binding'
 import {
   FLAGS,
   type Contribution,
@@ -26,6 +29,44 @@ import {
   type Bucket,
   bucket
 } from './agent-status-projection-types'
+
+export const FIRST_AGENT_STATUS_SWEEP_SIZE = 1024
+
+export function nextAgentStatusSweepSize(remaining: number): number {
+  return Math.max(FIRST_AGENT_STATUS_SWEEP_SIZE, remaining * 2)
+}
+
+class SweepingKeySet {
+  readonly keys = new Set<string>()
+  sweepSize = FIRST_AGENT_STATUS_SWEEP_SIZE
+
+  add(key: string, keep: (key: string) => boolean): void {
+    this.keys.add(key)
+    if (this.keys.size < this.sweepSize) {
+      return
+    }
+    for (const candidate of this.keys) {
+      if (!keep(candidate)) {
+        this.keys.delete(candidate)
+      }
+    }
+    this.sweepSize = nextAgentStatusSweepSize(this.keys.size)
+  }
+
+  clear(): void {
+    this.keys.clear()
+    this.sweepSize = FIRST_AGENT_STATUS_SWEEP_SIZE
+  }
+
+  capture(): SweepingKeySet {
+    const captured = new SweepingKeySet()
+    for (const key of this.keys) {
+      captured.keys.add(key)
+    }
+    captured.sweepSize = this.sweepSize
+    return captured
+  }
+}
 
 export class AgentStatusProjectionState {
   display = new AgentRowDisplayIndex()
@@ -54,9 +95,10 @@ export class AgentStatusProjectionState {
   }
   /** Remote contexts applied to rows at the last publish, to tell which rows a host's reply moved. */
   remoteRows: Readonly<Record<string, AgentStatusOrchestrationContext>> = {}
-  readonly tabs = new Map<string, TerminalTab>()
+  // Rows of tabsByWorktree and unifiedTabsByWorktree: those slices report them to the memory census.
+  readonly tabs = markCensusBorrowedValues(new Map<string, TerminalTab>())
   readonly tabWorktrees = new Map<string, string>()
-  readonly represented = new Map<string, Tab>()
+  readonly represented = markCensusBorrowedValues(new Map<string, Tab>())
   readonly orphanOwners = new Map<string, string>()
   readonly orphansByOwner = new Map<string, Set<string>>()
   readonly handleByKey = new Map<string, string>()
@@ -95,7 +137,10 @@ export class AgentStatusProjectionState {
   readonly candidates = new Map<string, Candidate>()
   deadCandidates = new KeyedDeadlines()
   freshCandidates = new KeyedDeadlines()
+  liveDoneCandidates = new KeyedDeadlines()
   candidateExpiries = new KeyedDeadlines()
+  forgotten = new SweepingKeySet()
+  forgottenChats = new SweepingKeySet()
   readonly icons = new Map<string, { tabId: string; done: boolean; pane: TabAgentPane }>()
   readonly iconsByTab = new Map<
     string,
@@ -228,6 +273,20 @@ export class AgentStatusProjectionState {
     } else {
       this.contributions.delete(key)
     }
+  }
+  noteForgotten(key: string, chat: boolean): void {
+    if (chat) {
+      this.forgottenChats.add(key, (candidate) => this.represented.has(candidate))
+      return
+    }
+    this.forgotten.add(key, (candidate) => {
+      const tabId = getTabIdFromPaneKey(resolveAgentPaneAuthorityKey(candidate))
+      return tabId !== null && this.tabs.has(tabId)
+    })
+  }
+  clearForgotten(key: string): void {
+    this.forgotten.keys.delete(key)
+    this.forgottenChats.keys.delete(key)
   }
   adjustCounter(b: Bucket, key: string, delta: number): number {
     const count = (b.counts.get(key) ?? 0) + delta

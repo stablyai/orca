@@ -3,7 +3,7 @@ import {
   rotateMobileRelayCredential
 } from '../relay/mobile-relay-credential-rotation'
 import type { MobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
-import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { MobileEndpointSupervisorDependencies } from './mobile-endpoint-supervisor-contract'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 
@@ -46,7 +46,13 @@ export class MobileEndpointCredentialRotator {
       const result = await rotateMobileRelayCredential({
         client: args.logical,
         bundle,
-        writeBundle: args.dependencies.writeBundle,
+        // Adopt the persisted pending at once so a lost reply leaves Relay recovery able to dial it.
+        writeBundle: async (next) => {
+          await args.dependencies.writeBundle(next)
+          if (!args.isStopped()) {
+            args.adoptBundle(next)
+          }
+        },
         randomBytes: args.dependencies.randomBytes
       })
       args.adoptBundle(result.bundle)

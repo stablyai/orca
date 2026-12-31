@@ -10,7 +10,11 @@ import type {
 } from '../../../shared/automations/history/automation-run'
 import type { AutomationBotRunTarget } from '../bot-run-target'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
-import type { AutomationRunFailureCodeFields } from '../../../shared/automations/history/automation-run-failure-copy'
+import type { AutomationLaunchGate } from './automation-launch-gate'
+import type {
+  AutomationRunFailure,
+  AutomationRunFailureCodeFields
+} from '../../../shared/automations/history/automation-run-failure-copy'
 
 const MAX_HEADLESS_OUTPUT_SNAPSHOT_CHARS = 256 * 1024
 
@@ -40,6 +44,8 @@ export type AutomationLaunch = {
       status: 'completed' | 'dispatch_failed'
       outputSnapshot?: AutomationRunOutputSnapshot | null
       error?: string | null
+      notStarted?: true
+      retryableStartFailure?: true
     } & AutomationRunFailureCodeFields
   >
 }
@@ -49,6 +55,9 @@ export type AutomationMainLauncher<Target> = ((request: {
   automation: Automation
   run: AutomationRun
   target: Target
+  /** Ask it right before starting an agent, sending its prompt or delivering results: a run that
+   *  already failed (a launch step timed out) must not act late. */
+  gate: AutomationLaunchGate
 }) => Promise<AutomationLaunch>) & {
   /** Preload lazy launch modules before the final synchronous admission check. */
   prepare?: () => Promise<void>
@@ -66,11 +75,24 @@ export type AutomationTerminalLauncher = {
 }
 
 export class AutomationRunLaunchError extends Error {
+  readonly failure?: AutomationRunFailure
+
   constructor(
-    message: string,
+    message: string | AutomationRunFailure,
     readonly target?: AutomationLaunch
   ) {
+    super(typeof message === 'string' ? message : message.error)
+    if (typeof message !== 'string') {
+      this.failure = message
+    }
+  }
+}
+
+/** Transient pre-start failure (e.g. unreachable kept relay) that the scheduler may retry with backoff. */
+export class AutomationRetryableStartError extends Error {
+  constructor(message: string) {
     super(message)
+    this.name = 'AutomationRetryableStartError'
   }
 }
 

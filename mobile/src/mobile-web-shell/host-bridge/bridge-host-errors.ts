@@ -33,7 +33,7 @@ export class BridgeReplyUndeliverableError extends Error {
 }
 
 // Keep native refusal codes distinct from desktop forbidden; a leaked native request reaching the desktop must not look like an ordinary grant refusal.
-export const BRIDGE_NATIVE_REFUSAL_CODES = [
+const BRIDGE_NATIVE_REFUSAL_CODES = [
   'native_verb_unknown',
   'native_verb_ungranted',
   'native_verb_params',
@@ -54,6 +54,8 @@ export const BRIDGE_NATIVE_REFUSAL_CODES = [
   'native_audio_not_capturing',
   // Android only: no installed app handles application/pdf, so retrying cannot help.
   'native_pdf_no_viewer',
+  // As native_pdf_no_viewer, for an Office file.
+  'native_document_no_viewer',
   // The workspace's host predates mobile file downloads (files.stat/readChunk).
   'native_pdf_host_outdated',
   // As native_pdf_host_outdated, for a file being shared.

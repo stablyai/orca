@@ -1,13 +1,14 @@
 import { z } from 'zod'
 import { safePluginDisplayText } from '../manifest/plugin-display-text'
 import {
-  PLUGIN_CONTRIBUTION_POINTS,
+  PLUGIN_READABLE_CONTRIBUTION_POINTS,
   type PluginContributionPoint
 } from './plugin-contribution-points'
 import type { PluginManifest } from '../manifest/plugin-manifest'
 import type { PluginFileMatch } from './plugin-file-match'
 import { pluginMcpServerListing } from './plugin-mcp-server-contribution'
 import { pluginFieldDoc, PLUGIN_MANIFEST_V2_SINCE } from '../manifest/plugin-schema-field-docs'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 export const PLUGIN_CONTRIBUTION_SUMMARY_LIMIT = 64
 
@@ -24,7 +25,7 @@ export const pluginContributionSummarySchema = z
     z
       .object({
         kind: z
-          .enum(PLUGIN_CONTRIBUTION_POINTS)
+          .enum(PLUGIN_READABLE_CONTRIBUTION_POINTS)
           .meta(pluginFieldDoc('Contribution point.', NEXT, ['themes'])),
         name: safePluginDisplayText(z.string().min(1).max(160)).meta(
           pluginFieldDoc('What the item is called in Orca.', NEXT, ['Dusk'])
@@ -53,7 +54,7 @@ const pluginMcpServerSummaryDetail = (
   server: PluginManifest['contributes']['mcpServers'][number]
 ): string => {
   const { detail } = pluginMcpServerListing(server)
-  return detail.length > 160 ? `${detail.slice(0, 159)}…` : detail
+  return detail.length > 160 ? `${sliceAtCodeUnitLimit(detail, 159)}…` : detail
 }
 
 function fileMatchDetail(match: PluginFileMatch): string | undefined {
@@ -103,7 +104,8 @@ export function pluginContributionSummary(
     ),
     // Each item's text, or its id when it shows only an icon.
     ...named('statusBarItems', c.statusBarItems, (item) => item.text || item.id),
-    ...named('mcpServers', c.mcpServers, (server) => server.name, pluginMcpServerSummaryDetail)
+    ...named('mcpServers', c.mcpServers, (server) => server.name, pluginMcpServerSummaryDetail),
+    ...named('chatApps', c.chatApps ?? [], (chatApp) => chatApp.name)
   ].slice(0, PLUGIN_CONTRIBUTION_SUMMARY_LIMIT)
 }
 

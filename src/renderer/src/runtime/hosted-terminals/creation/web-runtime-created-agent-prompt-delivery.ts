@@ -1,5 +1,5 @@
 import { webTerminalMirroredTabId } from '../placement/web-session-terminal-placement'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   deliverLaunchPromptToAgentTab,
   seedNativeChatLaunchDraftForAgentTab
@@ -13,6 +13,7 @@ export async function deliverCreatedWebRuntimeAgentSessionPrompt(
     agent: TuiAgent
     rendererTabId?: string
     beforePaste?: () => boolean
+    onUnconfirmedDelivery?: () => void
     launchPty?: Promise<string | null>
     promptAfterReady?: string
     submitPrompt?: boolean
@@ -37,6 +38,7 @@ export async function deliverCreatedWebRuntimeAgentSessionPrompt(
       submit: args.submitPrompt === true,
       forcePaste: args.forcePromptPaste === true,
       beforePaste: args.beforePaste,
+      onUnconfirmedDelivery: args.onUnconfirmedDelivery,
       launchPty: args.launchPty
     }).catch(() => false)
   }

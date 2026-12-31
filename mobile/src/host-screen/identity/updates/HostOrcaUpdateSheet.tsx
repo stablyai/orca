@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
-import { CircleAlert, CircleCheck, SquareTerminal, WifiOff } from 'lucide-react-native'
+import { Text, View } from 'react-native'
+import { CircleAlert, CircleCheck, Info, SquareTerminal, WifiOff } from 'lucide-react-native'
 import type { RemoteServerUpdateRestartImpact } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
+import { isRemoteServerCurrentButOlderThanClient } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-version-skew'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { MobileStateView } from '../../../components/feedback/MobileStateView'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
@@ -18,11 +19,12 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { DownloadProgressBar } from '../../../mobile-web-shell/presentation/DownloadProgressBar'
 import { createDownloadProgressFeed } from '../../../mobile-web-shell/presentation/download-progress-feed'
-import { spacing } from '../../../theme/mobile-theme'
+import { spacing, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { HostOrcaRestartImpact, HostOrcaUpdate } from './host-orca-update'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 
 // Many running agents would push Restart off the screen; the rest fold into one "N more" row.
 const RESTART_ROWS_SHOWN = 4
@@ -37,8 +39,11 @@ export function HostOrcaUpdateSheet(props: {
   hostName: string
   update: HostOrcaUpdate
   online: boolean
+  clientVersion?: string | null
+  clientName?: string
   onClose: () => void
   onDownload: () => void
+  onRecheck: () => void
   onRestart: () => void
 }) {
   const t = useMobileTranslation()
@@ -46,6 +51,15 @@ export function HostOrcaUpdateSheet(props: {
   const { entry, snapshot, impact } = props.update
   const phase = entry?.phase ?? 'available'
   const installed = entry?.currentVersion ?? snapshot?.appVersion ?? ''
+  const currentVersion = entry?.currentVersion?.trim() || snapshot?.appVersion?.trim() || null
+  const olderThanClient =
+    entry !== null &&
+    isRemoteServerCurrentButOlderThanClient({
+      phase: entry.phase,
+      currentVersion,
+      clientVersion: entry.clientVersion ?? props.clientVersion
+    })
+  const clientName = props.clientName?.trim() || null
   const target = entry?.targetVersion ?? offeredOrcaVersion(snapshot)
   const [feed] = useState(createDownloadProgressFeed)
   const percent = phase === 'downloading' ? Math.round(entry?.progress ?? 0) : 0
@@ -61,11 +75,14 @@ export function HostOrcaUpdateSheet(props: {
 
   const restarting = phase === 'restarting'
   const ended = phase === 'failed' || phase === 'updated' || phase === 'current'
-  const leading = restarting
+  // Closing the sheet never stops these; the row carries on where it left off.
+  const underway = props.update.busy || restarting
+  const leading = underway
     ? t('host.updates.hide', 'Hide')
     : ended
       ? t('common.close', 'Close')
       : t('common.cancel', 'Cancel')
+  const failureLine = orcaUpdateFailureLine(entry?.error ?? null, t)
   const timedOut = phase === 'failed' && entry?.error === 'remote_update_reconnect_timeout'
   const versions = target
     ? t('host.updates.versions', '{{installed}} → {{latest}}', { installed, latest: target })
@@ -91,14 +108,18 @@ export function HostOrcaUpdateSheet(props: {
           leading={{ label: leading, onPress: props.onClose }}
         />
         {restarting ? (
-          <View style={styles.centred}>
-            <ActivityIndicator size="small" />
-            <Text style={styles.centredText}>
-              {t('host.updates.restarting', 'Restarting Orca on {{host}}…', {
-                host: props.hostName
-              })}
-            </Text>
-          </View>
+          <MobileStateView
+            loading
+            onRetry={null}
+            title={t('host.updates.restarting', 'Restarting Orca on {{host}}…', {
+              host: props.hostName
+            })}
+          />
+        ) : phase === 'checking' ? (
+          <MobileStateView
+            loading
+            title={t('settings.appUpdateSettingsRows.checking', 'Checking…')}
+          />
         ) : phase === 'updated' ? (
           <MobileStateView
             icon={CircleCheck}
@@ -107,11 +128,17 @@ export function HostOrcaUpdateSheet(props: {
             })}
           />
         ) : phase === 'current' ? (
-          // Another client (or the computer itself) installed it first: nothing to restart here.
+          // Another client (or the computer itself) installed it first; never call an older host "up to date".
           <MobileStateView
-            icon={CircleCheck}
-            title={t('host.updates.alreadyCurrent', 'Orca is up to date')}
-            message={entry?.currentVersion ?? null}
+            icon={olderThanClient ? Info : CircleCheck}
+            title={
+              olderThanClient
+                ? clientName
+                  ? t('host.updates.olderThanHost', 'Older than {{host}}', { host: clientName })
+                  : t('host.updates.olderThanClient', 'Older than this app')
+                : t('host.updates.alreadyCurrent', 'Orca is up to date')
+            }
+            message={currentVersion}
           />
         ) : timedOut ? (
           <MobileStateView
@@ -133,11 +160,13 @@ export function HostOrcaUpdateSheet(props: {
           <MobileStateView
             icon={CircleAlert}
             title={t('host.updates.couldntUpdate', 'Couldn’t update')}
-            message={orcaUpdateFailureLine(entry?.error ?? null, t)}
-            details={entry?.error ?? null}
+            message={failureLine}
+            details={failureLine === entry?.error ? null : (entry?.error ?? null)}
             action={
               props.online
-                ? { label: t('host.updates.tryAgain', 'Try again'), onPress: props.onDownload }
+                ? entry?.error === 'remote_update_runtime_changed' || entry?.needsRecheck
+                  ? { label: t('host.updates.checkAgain', 'Check again'), onPress: props.onRecheck }
+                  : { label: t('host.updates.tryAgain', 'Try again'), onPress: props.onDownload }
                 : null
             }
           />
@@ -194,6 +223,23 @@ function orcaUpdateFailureLine(error: string | null, t: Translate): string {
       return t('host.updates.failedGeneric', 'The update stopped before it finished.')
     case 'remote_update_manual_required':
       return t('host.updates.failedManual', 'This computer has to be updated by hand.')
+    case 'remote_update_policy_blocked':
+      return t('host.updates.failedPolicy', 'This update is not allowed by your update policy.')
+    case 'remote_update_server_policy_blocked':
+      return t(
+        'host.updates.failedServerPolicy',
+        'This server’s administrator policy does not allow this update.'
+      )
+    case 'remote_update_version_mismatch':
+      return t(
+        'host.updates.failedVersionMismatch',
+        'The downloaded update changed before installation. Check again before retrying.'
+      )
+    case 'remote_update_runtime_changed':
+      return t(
+        'host.updates.failedRuntimeChanged',
+        'Orca restarted since it was checked. Check again before retrying.'
+      )
     case 'remote_update_not_available':
     case 'remote_update_status_unavailable':
     case 'remote_update_requested_version_unavailable':
@@ -215,11 +261,7 @@ function RestartImpactList(props: { impact: HostOrcaRestartImpact | null }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   if (!props.impact || props.impact.state === 'loading') {
-    return (
-      <View style={styles.impactLoading}>
-        <ActivityIndicator size="small" color={colors.textSecondary} />
-      </View>
-    )
+    return <WaitSpinner style={styles.impactLoading} />
   }
   if (props.impact.state === 'unknown') {
     return (
@@ -276,11 +318,19 @@ function restartRows(
       leading: chat.agent ? <MobileAgentIcon agentId={chat.agent} size={20} /> : <View />
     }
   })
+  // Not restored afterwards, so each is named by its saved host, like the chats above it.
+  const sshTerminals: RestartRow[] = (impact.plainSshTerminals ?? []).map((terminal) => ({
+    key: `ssh:${terminal.targetId}`,
+    title: terminal.label ?? t('host.updates.sshTerminal', 'SSH terminal'),
+    ...(terminal.label ? { subtitle: t('host.updates.sshTerminal', 'SSH terminal') } : {}),
+    leading: <SquareTerminal size={18} color={iconColor} />
+  }))
   const terminals = impact.terminalPtyIds.length
   return terminals === 0
-    ? chats
+    ? [...chats, ...sshTerminals]
     : [
         ...chats,
+        ...sshTerminals,
         {
           key: 'terminals',
           title:
@@ -293,22 +343,14 @@ function restartRows(
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  centred: {
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.xl * 2,
-    paddingHorizontal: spacing.lg
-  },
-  centredText: { fontSize: 13, color: colors.textSecondary, textAlign: 'center' },
   progress: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl },
-  caption: { fontSize: 13, color: colors.textSecondary },
+  caption: { ...type.footnote, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
   footer: { marginTop: spacing.xl },
   impactLoading: { paddingVertical: spacing.lg, alignItems: 'center' },
   note: {
     marginTop: spacing.md,
     paddingHorizontal: spacing.lg,
-    fontSize: 13,
-    lineHeight: 18,
+    ...type.footnote,
     color: colors.textSecondary
   }
 }))

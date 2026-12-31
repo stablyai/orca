@@ -1,17 +1,20 @@
 import { createReadStream } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { requireLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { requireLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   agentSessionProviderHandleChainHead,
   type AgentSessionProviderHandle
-} from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { AgentSessionRewindFork } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionRewindFork } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { splitTranscriptStreamLines } from '../../native-chat/transcript-streaming/transcript-stream-lines'
+import { claudeLastLaunchedHome } from '../structured/launch/claude-structured-launch-home'
 import { claudeSessionIdForRewind } from '../structured/lifecycle/claude-structured-session-id'
 import { materializeClaudeRewindTranscript } from './claude-rewind-transcript'
+import { isLocalCommandCaveatRow, LOCAL_COMMAND_CAVEAT_OPEN } from './claude-local-command-caveat'
+export { isLocalCommandCaveatRow } from './claude-local-command-caveat'
 
 type TranscriptUserRow = {
   type: 'user'
@@ -21,8 +24,6 @@ type TranscriptUserRow = {
   message?: unknown
 }
 
-const LOCAL_COMMAND_CAVEAT_OPEN = '<local-command-caveat>'
-
 function isUserRow(value: unknown): value is TranscriptUserRow {
   return (
     typeof value === 'object' &&
@@ -31,17 +32,6 @@ function isUserRow(value: unknown): value is TranscriptUserRow {
     value.type === 'user' &&
     'uuid' in value &&
     typeof value.uuid === 'string'
-  )
-}
-
-export function isLocalCommandCaveatRow(row: Record<string, unknown>): boolean {
-  return (
-    row.isMeta === true &&
-    typeof row.message === 'object' &&
-    row.message !== null &&
-    'content' in row.message &&
-    typeof row.message.content === 'string' &&
-    row.message.content.startsWith(LOCAL_COMMAND_CAVEAT_OPEN)
   )
 }
 
@@ -138,14 +128,18 @@ export const claudeForkForRewind: NonNullable<
     return { ok: false, reason: 'invalid-target' }
   }
   const router = getClaudeProfileRouter()
+  const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome).path
+  // The fork goes where the chat continues, which the launch check also searches.
+  const chatHome = claudeLastLaunchedHome(record) ?? recordHome
   const fork = await resolveClaudeRewindFork({
     orcaSessionId: record.sessionId,
     rewindOperationId,
     head,
     prompt: beforeMessage,
-    destinationConfigDir: requireLegacyAgentSessionAccountHome(record.accountHome).path,
+    destinationConfigDir: chatHome,
     claudeConfigDirs: [
-      requireLegacyAgentSessionAccountHome(record.accountHome).path,
+      chatHome,
+      recordHome,
       ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : [])
     ]
   })

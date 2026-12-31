@@ -1,12 +1,13 @@
 import type { ClaudeTaskInvocation } from './claude-task-invocations'
-import type { AgentJournalProducerLinkage } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalProducerLinkage } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   canReplaceBackgroundTaskState,
   isSettledBackgroundTaskState
-} from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
-import type { NativeChatBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import type { NativeChatBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
+import { usageLimitedWorkflowAgents } from '../child-work/claude-workflow-progress'
 import type { ClaudeSubagentIds } from '../subagents/claude-subagent-id-aliases'
-import { classifyClaudeBackgroundTaskKind } from '../../../shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-kind'
+import { classifyClaudeBackgroundTaskKind } from '#shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-kind'
 import {
   liveClaudeTaskRunState,
   record,
@@ -38,6 +39,7 @@ export type ClaudeBackgroundTaskChange = {
   error?: string | undefined
   outputFile?: string | undefined
   tokens?: number | undefined
+  usageLimitedAgents?: number | undefined
 }
 
 export function canonicalClaudeBackgroundTaskId(
@@ -89,7 +91,8 @@ export function claudeBackgroundTaskPatchChange(
         : (taskDescription(patch.description) ?? taskName(patch)),
     kind: 'task_type' in patch ? classifyClaudeBackgroundTaskKind(patch.task_type) : undefined,
     error: taskText(patch.error),
-    tokens: taskUsageTotalTokens(message)
+    tokens: taskUsageTotalTokens(message),
+    usageLimitedAgents: usageLimitedWorkflowAgents(message.workflow_progress)
   }
 }
 
@@ -204,6 +207,10 @@ export function reviseClaudeBackgroundTaskRow(
   if (change.tokens !== undefined) {
     next.tokens = change.tokens
   }
+  if (change.usageLimitedAgents !== undefined) {
+    // Zero clears it: a retried agent can still finish.
+    next.usageLimitedAgents = change.usageLimitedAgents || undefined
+  }
   if (change.state && canReplaceBackgroundTaskState(next.state, change.state)) {
     next.state = change.state
     if (isSettledBackgroundTaskState(change.state)) {
@@ -228,4 +235,18 @@ export function attributeClaudeBackgroundTaskRow(id: string, row: ClaudeBackgrou
       ...(toolUseId ? { providerParentRef: toolUseId } : {})
     }
   }
+}
+
+export function claudeMonitorRowOwnedBySelection(
+  row: ClaudeBackgroundTaskRow | undefined,
+  selected: { invocation: ClaudeTaskInvocation; current: boolean } | undefined
+): boolean {
+  if (!selected?.current || !row) {
+    return false
+  }
+  return row.invocation !== undefined
+    ? row.invocation === selected.invocation
+    : row.toolUseId === undefined ||
+        selected.invocation.toolUseId === undefined ||
+        row.toolUseId === selected.invocation.toolUseId
 }

@@ -1,7 +1,13 @@
 import type { SleepingAgentLaunchConfig } from '../../../shared/agent-session/lifecycle/agent-session-resume'
+import { isRecord } from '#shared/validation/record'
 
 /** The Orca launch running in a session, kept by the daemon so it outlives a main restart. */
-export type DaemonLaunchNote = { launchToken: string; launchConfig: SleepingAgentLaunchConfig }
+export type DaemonLaunchNote = {
+  launchToken: string
+  launchConfig: SleepingAgentLaunchConfig
+  /** The launch's foreground group, set only by a handover; main must find it in front again. */
+  handoverPgid?: number
+}
 
 /** Main arms the launch it admits and retires it by token, so a stale retire cannot clear a newer launch. */
 export type DaemonLaunchNoteChange = { arm: DaemonLaunchNote } | { retire: string }
@@ -13,8 +19,6 @@ export type SetLaunchNoteRequest = {
 }
 
 const isString = (value: unknown): value is string => typeof value === 'string'
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 const isStringRecord = (value: unknown): value is Record<string, string> =>
   isRecord(value) && Object.values(value).every(isString)
 
@@ -41,12 +45,13 @@ function parseDaemonLaunchNote(raw: unknown): DaemonLaunchNote | null {
   if (!isRecord(config)) {
     return null
   }
-  const { agentArgs, agentEnv, agentCommand, ompResumeFilePath } = config
+  const { agentArgs, agentEnv, agentCommand, ompResumeFilePath, forkParentSessionId } = config
   if (
     !isString(agentArgs) ||
     !isStringRecord(agentEnv) ||
     (agentCommand !== undefined && !isString(agentCommand)) ||
-    (ompResumeFilePath !== undefined && !isString(ompResumeFilePath))
+    (ompResumeFilePath !== undefined && !isString(ompResumeFilePath)) ||
+    (forkParentSessionId !== undefined && !isString(forkParentSessionId))
   ) {
     return null
   }
@@ -56,7 +61,8 @@ function parseDaemonLaunchNote(raw: unknown): DaemonLaunchNote | null {
       agentArgs,
       agentEnv: { ...agentEnv },
       ...(agentCommand ? { agentCommand } : {}),
-      ...(ompResumeFilePath ? { ompResumeFilePath } : {})
+      ...(ompResumeFilePath ? { ompResumeFilePath } : {}),
+      ...(forkParentSessionId ? { forkParentSessionId } : {})
     }
   }
 }

@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { getManagedOrcadSshTargetId } from '../../../../../shared/execution-host/managed-orcad-execution-host'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { getManagedOrcadSshTargetId } from '#shared/execution-host/managed-orcad-execution-host'
 import type {
   AutomationCatalogRuntimeSource,
   AutomationCatalogSshSource,
@@ -18,7 +18,7 @@ type AutomationHostCatalogSourceStateInput = {
   runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[]
 }
 
-export type AutomationHostCatalogSourceState = Pick<
+type AutomationHostCatalogSourceState = Pick<
   AutomationHostCatalogSource,
   'desktopSsh' | 'runtimes' | 'desktopAliasEnvironmentId' | 'runtimeCatalogSettled'
 >
@@ -27,13 +27,13 @@ export function useAutomationHostCatalogSourceState({
   desktopSshGenerations,
   runtimeEnvironments
 }: AutomationHostCatalogSourceStateInput): AutomationHostCatalogSourceState {
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const removedSshTargetLabels = useAppStore((s) => s.removedSshTargetLabels)
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
-  const sshTargetsHydrated = useAppStore((s) => s.sshTargetsHydrated)
-  const sshStateByEnvironment = useAppStore((s) => s.sshStateByEnvironment)
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const removedSshTargetLabels = useAppStoreKey('removedSshTargetLabels')
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
+  const sshTargetsHydrated = useAppStoreKey('sshTargetsHydrated')
+  const sshStateByEnvironment = useAppStoreKey('sshStateByEnvironment')
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
-  const runtimeCatalogSettled = useAppStore((s) => s.runtimeEnvironmentCatalogSettled)
+  const runtimeCatalogSettled = useAppStoreKey('runtimeEnvironmentCatalogSettled')
 
   const desktopSsh = useMemo(
     (): AutomationCatalogSshSource => ({

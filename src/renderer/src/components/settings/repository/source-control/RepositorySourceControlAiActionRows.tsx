@@ -4,13 +4,13 @@ import { readActionRecipeTextDraft } from './repository-source-control-ai-recipe
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 
 import { useRepositoryActionPickerInputs } from './use-repository-action-picker-inputs'
-import { shallow } from 'zustand/shallow'
-import { sameAgentLaunchPickerModel } from '../../../agent/launch-menu/new-tab-agent-menu-model'
-import { selectSourceControlActionRecipe } from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
+import { shallow } from '@/store/shallow'
+import { sameAgentLaunchPickerModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
+import { selectSourceControlActionRecipe } from '#shared/source-control/ai/recipes/source-control-action-selection'
 import type { RepositorySourceControlAiActionRowsProps } from './repository-source-control-ai-action-rows-props'
-import { sourceControlActionExecutionArgs } from '../../../../../../shared/source-control/ai/recipes/source-control-action-launch-preferences'
+import { sourceControlActionExecutionArgs } from '#shared/source-control/ai/recipes/source-control-action-launch-preferences'
 import type { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
-import type { NativeChatDefaultSettings } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import type { NativeChatDefaultSettings } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   SourceControlActionAgentPickerView,
   sourceControlActionAgentPreview
@@ -18,14 +18,13 @@ import {
 import { memo, useMemo, type JSX } from 'react'
 import { invalidateAgentPickerDrafts } from '../../../agent/agent-launch-picker-drafts'
 
-import { isCustomAgentId } from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import { isCustomAgentId } from '#shared/source-control/ai/generation/commit-message-agent-spec'
 
 import {
   type SourceControlActionId,
   SOURCE_CONTROL_ACTION_IDS,
-  SOURCE_CONTROL_ACTION_LABELS,
   resolveSourceControlActionCommandTemplate
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { RepositorySourceControlAiActionSaveControls } from './RepositorySourceControlAiActionSaveControls'
@@ -36,6 +35,7 @@ import {
   SOURCE_CONTROL_TEXT_ACTION_ID_SET,
   getSourceControlActionAgentSupportText,
   getSourceControlActionAgentWarningText,
+  getSourceControlActionLabel,
   SOURCE_CONTROL_AGENT_ARGS_PLACEHOLDER
 } from '../../source-control/source-control-action-recipe-options'
 import {
@@ -51,9 +51,9 @@ import {
 import { getRepositorySourceControlAiActionRecipeSectionId } from '../repository-settings-targets'
 import { useTranslate } from '@/i18n/use-translate'
 import { SourceControlActionOptionField } from '../../../agent/launch-settings/AgentChoiceOptionField'
-import { pickSourceControlLaunchAgent } from '../../../../../../shared/source-control/ai/source-control-launch-agent-selection'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { captureSourceControlActionSelection } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
+import { pickSourceControlLaunchAgent } from '#shared/source-control/ai/source-control-launch-agent-selection'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { captureSourceControlActionSelection } from '#shared/source-control/ai/source-control-ai-operation-policy'
 
 export function RepositorySourceControlAiActionRows(
   props: RepositorySourceControlAiActionRowsProps
@@ -193,17 +193,17 @@ const SelectedRepositoryActionRows = memo(
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 space-y-0.5">
                   <p className="text-xs font-medium text-foreground">
-                    {SOURCE_CONTROL_ACTION_LABELS[actionId]}
+                    {getSourceControlActionLabel(actionId, t)}
                   </p>
                   <p className="text-[11px] text-muted-foreground">
                     {getActionDescriptions()[actionId]}
                   </p>
                   <div className="flex flex-wrap gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
-                    <span>{actionScopeLabel(hasOverride)}</span>
+                    <span>{actionScopeLabel(hasOverride, t)}</span>
                     <span>
-                      {commandTemplateStateLabel({ hasOverride, inheritedTemplate, actionId })}
+                      {commandTemplateStateLabel({ hasOverride, inheritedTemplate, actionId }, t)}
                     </span>
-                    <span>{agentArgsStateLabel({ recipe, agent: pickerAgent, override })}</span>
+                    <span>{agentArgsStateLabel({ recipe, agent: pickerAgent, override }, t)}</span>
                   </div>
                 </div>
                 <Select
@@ -216,7 +216,11 @@ const SelectedRepositoryActionRows = memo(
                     onActionModeChange(actionId, value)
                   }}
                 >
-                  <SelectTrigger size="sm" className="h-8 w-full shrink-0 text-xs sm:w-[150px]">
+                  <SelectTrigger
+                    aria-label={getSourceControlActionLabel(actionId, t)}
+                    size="sm"
+                    className="h-auto! min-h-8 max-w-full text-left whitespace-normal w-full shrink-0 sm:w-fit sm:min-w-[150px] sm:max-w-[45%]"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

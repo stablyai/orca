@@ -2,6 +2,7 @@
 // that server. Closing the sheet ends the host's attempt with it.
 import { useMemo } from 'react'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
+import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
 import { MobileBotToolSignInPage } from '../bots/tools/MobileBotToolSignInPage'
 import { usePhoneToolSignIn } from '../bots/tools/use-bot-tool-phone-sign-in'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -46,7 +47,7 @@ function SignIn(props: Props & { server: McpSignInTarget }) {
       hostName={props.hostName}
       signIn={signIn}
       disabled={!props.online}
-      banner={null}
+      banner={<RouteOfflineBanner host={{ name: props.hostName, client, online: props.online }} />}
       onClose={() => {
         signIn.cancel()
         props.onClose()

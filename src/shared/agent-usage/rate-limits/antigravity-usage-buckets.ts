@@ -1,0 +1,38 @@
+import type { RateLimitBucket, RateLimitWindow } from './rate-limit-types'
+
+const GEMINI_BUCKET_ID_RE = /^gemini(?:-|$)/i
+const GEMINI_GROUP_NAME_RE = /^gemini\b/i
+
+function isAntigravityPrimaryBucket(bucket: Pick<RateLimitBucket, 'id' | 'group'>): boolean {
+  return bucket.id
+    ? GEMINI_BUCKET_ID_RE.test(bucket.id)
+    : GEMINI_GROUP_NAME_RE.test(bucket.group ?? '')
+}
+
+/** True for third-party Antigravity pools (e.g. Claude/GPT) when a Gemini pool is also present. */
+export function isAntigravitySecondaryBucket(
+  buckets: readonly RateLimitBucket[] | undefined,
+  window: RateLimitWindow
+): boolean {
+  if (!buckets?.length) {
+    return false
+  }
+  let hasPrimary = false
+  let matchesSecondary = false
+  for (const bucket of buckets) {
+    if (isAntigravityPrimaryBucket(bucket)) {
+      hasPrimary = true
+    } else if (bucket === window) {
+      matchesSecondary = true
+    }
+  }
+  return hasPrimary && matchesSecondary
+}
+
+/** Primary (Gemini) buckets for rollups when present; otherwise all buckets (e.g. single-pool accounts). */
+export function selectAntigravitySummaryBuckets<T extends RateLimitBucket>(
+  buckets: readonly T[]
+): readonly T[] {
+  const primary = buckets.filter(isAntigravityPrimaryBucket)
+  return primary.length > 0 ? primary : buckets
+}

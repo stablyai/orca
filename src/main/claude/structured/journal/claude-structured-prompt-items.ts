@@ -12,9 +12,10 @@ import {
 import { isPlanApprovalSubject } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { askOptionPreview } from '../../../../shared/native-chat/input/questions/native-chat-ask-option-preview'
 import { boundJournalPromptBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
+import { claudeEditApprovalDetail } from './claude-edit-approval-detail'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
-import { encodeClaudeQuestionOptionId } from './claude-structured-prompt-replies'
 import type { ClaudePendingPrompt } from '../permissions/claude-prompt-registry'
+import { encodeQuestionOptionId } from '../../../../shared/agent-session/requests/prompts/question-option-id'
 
 const APPROVAL_OPTIONS: readonly AgentJournalPromptOption[] = [
   { id: 'allow', label: 'Allow', intent: 'allow_once' },
@@ -48,7 +49,9 @@ export function claudePromptIdentity(input: {
 
 export function claudeApprovalItem(prompt: ClaudePendingPrompt): AgentJournalApprovalItem {
   const planSubject = isPlanApprovalSubject(prompt.subject) ? prompt.subject : null
-  const detail = truncateToolDetail(planSubject?.text ?? formatToolInput(prompt.input))
+  const detail =
+    (planSubject ? null : claudeEditApprovalDetail(prompt.toolName, prompt.input)) ??
+    truncateToolDetail(planSubject?.text ?? formatToolInput(prompt.input))
   return boundJournalPromptBody({
     kind: 'approval',
     title: prompt.title ?? (planSubject ? 'Review proposed plan' : `Allow ${prompt.toolName}?`),
@@ -60,6 +63,8 @@ export function claudeApprovalItem(prompt: ClaudePendingPrompt): AgentJournalApp
     ...(prompt.matchedAskRule ? { matchedAskRule: prompt.matchedAskRule } : {}),
     ...(prompt.subject ? { subject: prompt.subject } : {}),
     ...(prompt.personOnly ? { personOnly: true } : {}),
+    // Claude's deny carries a message, so the person's words reach the asking agent as its reason.
+    declineFeedback: true,
     detail: detail || null,
     options: (planSubject ? PLAN_APPROVAL_OPTIONS : APPROVAL_OPTIONS).map((option) => ({
       ...option
@@ -90,7 +95,7 @@ function questionOptions(
     return label
       ? [
           {
-            id: encodeClaudeQuestionOptionId(questionAddress, `choice-${index + 1}`),
+            id: encodeQuestionOptionId(questionAddress, `choice-${index + 1}`),
             label,
             ...(description ? { description } : {}),
             ...(preview ? { preview } : {})
@@ -138,9 +143,7 @@ export function claudeQuestionItems(input: {
       }),
       body: boundJournalPromptBody({
         kind: 'question',
-        question: legacyCompatible
-          ? first.question
-          : `${questions.length} grouped question${questions.length === 1 ? '' : 's'} from Claude`,
+        question: first.question,
         options: legacyCompatible ? first.options : [],
         ...(legacyCompatible ? { freeTextQuestionId: first.freeTextQuestionId } : {}),
         questions,

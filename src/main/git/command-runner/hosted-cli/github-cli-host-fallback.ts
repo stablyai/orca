@@ -47,6 +47,9 @@ function canRunGitHubCliWithoutRepoCwd(args: string[]): boolean {
 }
 
 function isMissingCommandInWsl(stderr: string, command: string): boolean {
+  if (/\bHTTP \d{3}\b/i.test(stderr)) {
+    return false
+  }
   const s = stderr.toLowerCase()
   const c = command.toLowerCase()
   return s.includes(`${c}: command not found`) || s.includes(`${c}: not found`)
@@ -76,6 +79,10 @@ export function resolveHostGitHubCli(command: 'gh', args: string[]): ResolvedCom
     wslMode: null
   }
 }
+
+// gh's words for no usable login ("no oauth token found for <host>", "the token for <host> has expired");
+// a timeout or locked keyring is not one.
+export const GH_NOT_LOGGED_IN = /no oauth token|not logged in|has expired/i
 
 export function isHostCommandMissing(err: unknown, command: 'gh' | 'glab'): boolean {
   if (!err || typeof err !== 'object') {

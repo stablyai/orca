@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import { subscribeDaemonSessionInventoryInvalidated } from './daemon-session-inventory-invalidation'
+import { subscribeDaemonSessionInventoryInvalidated } from '../../../shared/daemon-session-inventory-invalidation'
 import { ResourceSessionInventoryCache } from './resource-session-inventory-cache'
-import type { PtyListedSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import type { PtyListedSession } from '#shared/terminal/pty/lifecycle/pty-listed-session'
 
 export function useResourceSessionInventory(ready: boolean, active = false, localOnly = false) {
   const [cache] = useState(
@@ -47,6 +47,8 @@ export function useResourceSessionInventory(ready: boolean, active = false, loca
     refreshSessions: cache.refresh,
     clearSessionsError: cache.clearError,
     invalidate: cache.invalidate,
+    hasSession: cache.hasSession,
+    subscribeRemoval: cache.subscribeRemoval,
     removeSession,
     removeSessions
   }

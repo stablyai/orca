@@ -8,9 +8,10 @@ export const isAntigravityGoogleMethod = (method: string | null | undefined): bo
 
 export type AntigravityChatSignInPrompt = 'signedOut' | 'signingIn' | 'failed'
 
-/** The sign-in step chats still need; null once signed in or while the host hasn't said. */
+/** The sign-in step chats still need; null once signed in, active, or while the host hasn't said. */
 export function antigravityChatSignInPrompt(
-  view: AntigravityChatSignInView
+  view: AntigravityChatSignInView,
+  options?: { sessionActive?: boolean }
 ): AntigravityChatSignInPrompt | null {
   if (view.status !== 'known') {
     return null
@@ -20,7 +21,7 @@ export function antigravityChatSignInPrompt(
   if (antigravityChatSignInRunning(view.flow)) {
     return 'signingIn'
   }
-  if (view.auth === 'signedIn') {
+  if (view.auth === 'signedIn' || options?.sessionActive === true) {
     return null
   }
   if (view.auth === 'unknown') {

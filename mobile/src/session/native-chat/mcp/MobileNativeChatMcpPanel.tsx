@@ -1,21 +1,18 @@
-import { useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import { ChevronRight, X } from 'lucide-react-native'
 import type {
   AgentSessionMcpOperation,
-  AgentSessionMcpServer,
-  AgentSessionMcpSignIn
-} from '../../../../../src/shared/agent-session/options/protocol/agent-session-mcp'
-import type { AgentSessionMcpPanelState } from '../../../../../src/shared/agent-session/view/use-agent-session-mcp-panel'
+  AgentSessionMcpServer
+} from '#shared/agent-session/options/protocol/agent-session-mcp'
+import type { AgentSessionMcpPanelState } from '#shared/agent-session/view/use-agent-session-mcp-panel'
 import {
   agentSessionMcpRowFailure,
   agentSessionMcpShownStatus,
   agentSessionMcpServerDisplayName,
   groupAgentSessionMcpServers,
   ORCA_MCP_SOURCE
-} from '../../../../../src/shared/agent-session/view/agent-session-mcp-server-presentation'
+} from '#shared/agent-session/view/agent-session-mcp-server-presentation'
 import { MobileSwitch } from '../../../components/controls/MobileSwitch'
-import { TextField } from '../../../components/composer-input/TextField'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { spacing } from '../../../theme/mobile-theme'
@@ -30,14 +27,16 @@ import {
 import { mcpPanelStylesSheet as stylesSheet } from './mobile-native-chat-mcp-panel-styles'
 import { McpStatusMark as StatusMark } from './mobile-native-chat-mcp-status-mark'
 import { McpButton } from './mobile-native-chat-mcp-button'
-import { composerInputStylesSheet } from '../../../components/composer-input/composer-input-styles'
+import { hostCopyMessageText } from '../host-copy-text'
+import { MobileNativeChatMcpPasteBox } from './MobileNativeChatMcpPasteBox'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useSignInLinkCopy } from '../../../bots/tools/use-sign-in-link-copy'
 import { useHostUpdateNoticeTarget } from '../../../host-update-notice/HostUpdateNotice'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 
 type McpAction = Exclude<AgentSessionMcpOperation, { action: 'status' }>
 
-export type MobileNativeChatMcpPanelProps = AgentSessionMcpPanelState & {
+type MobileNativeChatMcpPanelProps = AgentSessionMcpPanelState & {
   run: (operation: McpAction) => void
   retry: () => void
   dismissSignIn: () => void
@@ -78,7 +77,7 @@ export function MobileNativeChatMcpPanel(props: MobileNativeChatMcpPanelProps): 
             </Text>
           ))}
         </Text>
-        {props.result === null ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
+        {props.result === null ? <WaitSpinner color={colors.textMuted} /> : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('common.close', 'Close')}
@@ -341,69 +340,22 @@ function McpServerRow({
                 )
             : refusal.kind === 'stillFailing'
               ? t('chat.mcp.stillFailing', 'Still failing after reconnecting.')
-              : (refusal.message ?? t('chat.mcp.actionFailed', "Couldn't do that. Try again."))}
+              : refusal.message === null
+                ? t('chat.mcp.actionFailed', "Couldn't do that. Try again.")
+                : hostCopyMessageText(refusal.message, t)}
         </Text>
       ) : null}
       {signingIn?.finish === 'callback' ? (
-        <McpPasteBox signIn={signingIn} pending={mine} busy={busy} run={run} t={t} />
+        <MobileNativeChatMcpPasteBox
+          key={signingIn.url}
+          signIn={signingIn}
+          copying={copying}
+          pending={mine}
+          busy={busy}
+          run={run}
+          t={t}
+        />
       ) : null}
-    </View>
-  )
-}
-
-// The phone never runs the agent, so a callback sign-in always finishes by pasting the address.
-function McpPasteBox({
-  signIn,
-  pending,
-  busy,
-  run,
-  t
-}: {
-  signIn: AgentSessionMcpSignIn
-  pending: McpAction | null
-  busy: boolean
-  run: (operation: McpAction) => void
-  t: Translate
-}) {
-  const styles = useThemedStyles(stylesSheet)
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
-  const [address, setAddress] = useState('')
-  const callbackUrl = address.trim()
-  const finish = (): void => {
-    if (callbackUrl) {
-      run({ action: 'finishSignIn', server: signIn.server, callbackUrl })
-    }
-  }
-  return (
-    <View style={styles.pasteBox}>
-      <Text style={styles.pasteHint}>
-        {t(
-          'chat.mcp.pasteHint',
-          "When the browser lands on a page that won't load, copy its address and paste it here."
-        )}
-      </Text>
-      <View style={styles.pasteRow}>
-        <TextField
-          style={[composerInputStyles.filledField, styles.pasteField]}
-          value={address}
-          onChangeText={setAddress}
-          placeholder={t('chat.mcp.pastePlaceholder', 'Paste address')}
-          accessibilityLabel={t('chat.mcp.pasteLabel', 'Sign-in page address')}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          returnKeyType="done"
-          onSubmitEditing={finish}
-        />
-        <McpButton
-          label={t('chat.mcp.finish', 'Finish')}
-          tone="primary"
-          tall
-          busy={pending?.action === 'finishSignIn'}
-          disabled={busy || !callbackUrl}
-          onPress={finish}
-        />
-      </View>
     </View>
   )
 }

@@ -1,12 +1,13 @@
-import type { RuntimeFileOpenResult } from '../../shared/file-access/runtime-editor-file-open'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RuntimeFileOpenResult } from '#shared/file-access/runtime-editor-file-open'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 const NO_APP_WINDOW_MESSAGE =
   'This Orca server has no app window, so it cannot open files as tabs. Nothing was opened.'
 
-export function isRendererUnavailable(error: unknown): boolean {
+function isRendererUnavailable(error: unknown): boolean {
   return (
     error instanceof RuntimeClientError &&
     (error.code === 'renderer_unavailable' ||
@@ -21,7 +22,10 @@ export async function callFileOpen(
   params: Record<string, unknown>
 ): Promise<RuntimeRpcSuccess<RuntimeFileOpenResult>> {
   try {
-    return await ctx.client.call<RuntimeFileOpenResult>(method, params)
+    return await ctx.client.call<RpcResultByMethod[typeof method]>(method, {
+      ...params,
+      allowTaskFolderMembers: true
+    })
   } catch (error) {
     if (!isRendererUnavailable(error)) {
       throw error

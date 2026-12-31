@@ -13,6 +13,7 @@ import {
   pluginExecutionProfile,
   type PluginExecutionProfile
 } from '../contributions/plugin-execution-profile'
+import { pluginStatusBarItemDisplayFields } from '../contributions/plugin-status-bar-item-contribution'
 import { isPluginJsonObject } from '../manifest/plugin-json-object'
 
 type GrowthSubject = Pick<PluginManifest, 'capabilities' | 'main' | 'contributes'> & {
@@ -26,6 +27,9 @@ export type PluginUpdateAccessGrowth = {
   execution: PluginExecutionProfile | null
   /** Authority-bearing points that gained entries, e.g. a new global shortcut or panel. */
   contributions: PluginContributionPoint[]
+  /** The installed version connects a chat app, so each update is asked about, also one that wants
+   *  nothing new. */
+  chatApp?: true
 }
 
 // Why data points are excluded: themes, syntaxes and translations act on nothing.
@@ -33,11 +37,23 @@ const AUTHORITY_POINTS = PLUGIN_CONTRIBUTION_POINTS.filter(
   (point) => PLUGIN_CONTRIBUTION_POINT_POLICY[point].execution !== 'data'
 )
 
+/** Fields that only change what a person reads. Why a list of these and not of reaching fields:
+ *  a field added later then counts until someone decides it reaches nothing. */
+const DISPLAY_ONLY_FIELDS: Partial<Record<PluginContributionPoint, readonly string[]>> = {
+  settings: ['title', 'description', 'enumLabels', 'placeholder'],
+  // Why these: a worker may change them at runtime with `statusBar.update`; `alignment` only picks a side.
+  statusBarItems: [...Object.keys(pluginStatusBarItemDisplayFields), 'alignment']
+}
+
 /** What counts as the same entry. Why ids for panels: their code may change like any worker's;
  *  shortcuts, aliases and events count whole, since each part changes what they reach. */
 function entryIdentity(point: PluginContributionPoint, entry: unknown): string {
   if (!isPluginJsonObject(entry)) {
     return JSON.stringify(entry)
+  }
+  const displayOnly = DISPLAY_ONLY_FIELDS[point]
+  if (displayOnly) {
+    return JSON.stringify(Object.entries(entry).filter(([field]) => !displayOnly.includes(field)))
   }
   if (point === 'panels' && 'id' in entry) {
     return `id:${String(entry.id)}`
@@ -136,11 +152,17 @@ export function pluginUpdateAccessGrowth(
     }
     return (next.contributes[point] ?? []).some((entry) => !before.has(entryIdentity(point, entry)))
   })
-  return { capabilities, execution, contributions }
+  const chatApp = (installed.contributes.chatApps?.length ?? 0) > 0
+  return { capabilities, execution, contributions, ...(chatApp ? { chatApp } : {}) }
 }
 
 export function pluginUpdateGrowsAccess(growth: PluginUpdateAccessGrowth): boolean {
   return (
     growth.capabilities.length > 0 || growth.execution !== null || growth.contributions.length > 0
   )
+}
+
+/** Whether the update may only land with the user's yes. */
+export function pluginUpdateNeedsApproval(growth: PluginUpdateAccessGrowth): boolean {
+  return growth.chatApp === true || pluginUpdateGrowsAccess(growth)
 }

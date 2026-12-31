@@ -1,11 +1,23 @@
-import type { PRComment } from '../../../../../../src/shared/github/comments/comment-types'
-import { isMutablePRConversationComment } from '../../../../../../src/shared/github/comments/pr-comment-mutability'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../../src/shared/github/repositories/repository-identity'
-import type { PRState } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import { isMutablePRConversationComment } from '#shared/github/comments/pr-comment-mutability'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { PRState } from '#shared/github/pull-requests/pull-request-types'
 
 // Only inline review threads have resolvable node ids; conversation comments cannot resolve.
 export function isResolvableComment(comment: Pick<PRComment, 'threadId'>): boolean {
   return typeof comment.threadId === 'string' && comment.threadId.length > 0
+}
+
+export function prCommentLocation(comment: PRComment): string | null {
+  if (!comment.path) {
+    return null
+  }
+  const file = comment.path.split('/').pop() ?? comment.path
+  return comment.line ? `${file}:${comment.line}` : file
+}
+
+export function prCommentAuthorName(login: string): string {
+  return login.replace(/\[bot\]$/i, '')
 }
 
 export function canAddRootComment(state: PRState | null | undefined): boolean {
@@ -57,13 +69,6 @@ export function buildAddRootCommentParams(prNumber: number, body: string): AddRo
 
 // Hide mutation controls without a repo slug or mutable comment; these RPCs are slug-addressed.
 export function canEditComment(
-  comment: Pick<PRComment, 'id' | 'threadId' | 'path' | 'url'>,
-  prRepo: GitHubOwnerRepo | null | undefined
-): boolean {
-  return Boolean(prRepo) && isMutablePRConversationComment(comment)
-}
-
-export function canDeleteComment(
   comment: Pick<PRComment, 'id' | 'threadId' | 'path' | 'url'>,
   prRepo: GitHubOwnerRepo | null | undefined
 ): boolean {

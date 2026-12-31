@@ -1,70 +1,38 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { joinPath } from '@/lib/path'
-import { getOpenFilesForExternalFileChange, type EditorPathMutationTarget } from './editor-autosave'
+import { joinGitFilePath } from '@/lib/path'
 import {
-  resolveEditorModelOwner,
-  resolvedEditorModelOwnerKey
-} from '../model-lifetime/identity/editor-model-owner'
-import type { EditorModelOwner } from '../model-lifetime/identity/editor-model-owner'
-import {
-  editorBufferOwnerPathKey,
-  isLocalWindowsEditorOwner
-} from '@/store/slices/editor/buffers/editor-buffer-identity'
-import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
-
-// Use host path rules: Windows model-URI normalization would conflate distinct backslash/slash paths on POSIX hosts.
-function physicalFileKey(owner: EditorModelOwner, filePath: string): string | null {
-  const ownerKey = resolvedEditorModelOwnerKey(owner)
-  if (ownerKey === null) {
-    return null
-  }
-  // Unify WSL UNC aliases using a tuple so a real share named wsl cannot collide.
-  const wsl = isLocalWindowsEditorOwner(owner) ? parseWslUncPath(filePath) : null
-  const pathKey = wsl
-    ? ['wsl', wsl.distro.toLowerCase(), wsl.linuxPath]
-    : editorBufferOwnerPathKey(filePath, owner)
-  return JSON.stringify([ownerKey, pathKey])
-}
+  getOpenFilesForExternalFileChange,
+  type EditorPathMutationTarget
+} from '@/lib/editor/autosave/editor-autosave'
+import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
 
 /** Share physical host/path holds across edit and unstaged-diff views; unresolved or non-writing tabs keep private IDs. */
 export function editorFileHoldKey(state: AppState, file: OpenFile): string {
   if (file.mode !== 'edit' && !(file.mode === 'diff' && file.diffSource === 'unstaged')) {
     return file.id
   }
-  return editorPathHoldKey(state, file, file.filePath) ?? file.id
-}
-
-/** The physical file `filePath` names on `owner`'s host; null while that host is unknown. */
-export function editorPathHoldKey(
-  state: AppState,
-  owner: Parameters<typeof resolveEditorModelOwner>[0],
-  filePath: string
-): string | null {
-  return physicalFileKey(resolveEditorModelOwner(owner, state), filePath)
+  return editorPhysicalFileKey(state, file, file.filePath) ?? file.id
 }
 
 /** Hold matched tabs plus the target physical path, including views opened only in other workspaces. */
 export function pathMutationHoldKeys(
   state: AppState,
-  target: EditorPathMutationTarget
+  target: EditorPathMutationTarget,
+  files: OpenFile[] = state.openFiles
 ): Set<string> {
   const keys = new Set(
-    getOpenFilesForExternalFileChange(state.openFiles, target).map((file) =>
-      editorFileHoldKey(state, file)
-    )
+    getOpenFilesForExternalFileChange(files, target).map((file) => editorFileHoldKey(state, file))
   )
-  const targetKey = physicalFileKey(
-    resolveEditorModelOwner(
-      {
-        worktreeId: target.worktreeId,
-        ...(Object.hasOwn(target, 'runtimeEnvironmentId')
-          ? { runtimeEnvironmentId: target.runtimeEnvironmentId }
-          : {})
-      },
-      state
-    ),
-    joinPath(target.worktreePath, target.relativePath)
+  const targetKey = editorPhysicalFileKey(
+    state,
+    {
+      worktreeId: target.worktreeId,
+      ...(Object.hasOwn(target, 'runtimeEnvironmentId')
+        ? { runtimeEnvironmentId: target.runtimeEnvironmentId }
+        : {})
+    },
+    joinGitFilePath(target.worktreePath, target.relativePath)
   )
   // Unknown owners remain private per-tab keys and cannot supply shared holds.
   if (targetKey !== null) {
@@ -74,7 +42,28 @@ export function pathMutationHoldKeys(
 }
 
 // Explain prolonged autosave holds without releasing a potentially slow SSH discard.
-export const AUTOSAVE_HOLD_BACKSTOP_MS = 120_000
+const AUTOSAVE_HOLD_BACKSTOP_MS = 120_000
+
+// Shared by the window: text typed in a combined diff is in no open file, but pauses for the same holds.
+const counts = new Map<string, number>()
+
+export const isPhysicalFileHeld = (key: string | null): boolean => key !== null && counts.has(key)
+
+// Text typed before a Git discard of its file stays off disk, even if its view was closed meanwhile.
+let gitDiscardCount = 0
+const lastGitDiscardByFile = new Map<string, number>()
+
+export const currentGitDiscardCount = (): number => gitDiscardCount
+
+export function recordGitDiscard(keys: ReadonlySet<string>): void {
+  gitDiscardCount += 1
+  for (const key of keys) {
+    lastGitDiscardByFile.set(key, gitDiscardCount)
+  }
+}
+
+export const wasGitDiscardedSince = (key: string | null, discardCount: number): boolean =>
+  key !== null && (lastGitDiscardByFile.get(key) ?? 0) > discardCount
 
 export type AutoSaveHolds = {
   /** Pauses autosave for these hold keys until the returned release runs. */
@@ -89,7 +78,6 @@ export function createAutoSaveHolds(
   getState: () => AppState,
   onRelease: () => void
 ): AutoSaveHolds {
-  const counts = new Map<string, number>()
   const overdue = new Map<string, number>()
   const backstops = new Set<number>()
   let disposed = false

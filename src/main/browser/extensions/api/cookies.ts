@@ -1,6 +1,6 @@
 /// <reference types="chrome" />
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import {
   BrowserExtensionApiError,
@@ -10,7 +10,11 @@ import {
 } from '../api-runtime/browser-extension-namespace-registry'
 import { hasBrowserExtensionHostPermission } from '../permissions/browser-extension-permission-grants'
 import { listBrowserExtensionTabs } from '../tabs-and-windows/browser-extension-tab-model'
-import { browserExtensionHostPatternsInSession } from '../permissions/browser-extension-session-permissions'
+import { listBrowserExtensionDiscardedTabs } from '../tabs-and-windows/browser-extension-discarded-tab-model'
+import {
+  browserExtensionHostPatternsForRequest,
+  browserExtensionHostPatternsInSession
+} from '../permissions/browser-extension-session-permissions'
 
 /** Each extension session has one cookie store; Chrome names the regular store "0". */
 const STORE_ID = '0'
@@ -51,12 +55,12 @@ const setSchema = lazyZodSchema(() =>
 )
 
 /** A URL that a cookie is sent to, for host-permission checks. */
-export function cookieUrl(cookie: Pick<Electron.Cookie, 'domain' | 'path' | 'secure'>): string {
+function cookieUrl(cookie: Pick<Electron.Cookie, 'domain' | 'path' | 'secure'>): string {
   const host = (cookie.domain ?? '').replace(/^\./, '')
   return `${cookie.secure ? 'https' : 'http'}://${host}${cookie.path ?? '/'}`
 }
 
-export function toChromeCookie(cookie: Electron.Cookie): chrome.cookies.Cookie {
+function toChromeCookie(cookie: Electron.Cookie): chrome.cookies.Cookie {
   return {
     name: cookie.name,
     value: cookie.value,
@@ -117,9 +121,9 @@ export function observeBrowserExtensionCookieChanges(session: Electron.Session):
   observedSessions.add(session)
   session.cookies.on('changed', (_event, cookie, cause, removed) => {
     const url = cookieUrl(cookie)
-    emitBrowserExtensionEvent({ session }, 'cookies', 'onChanged', (extension) =>
+    emitBrowserExtensionEvent({ session, perRequest: true }, 'cookies', 'onChanged', (extension) =>
       hasBrowserExtensionHostPermission(
-        browserExtensionHostPatternsInSession(extension, session),
+        browserExtensionHostPatternsForRequest(extension, session),
         url
       )
         ? [{ removed, cookie: toChromeCookie(cookie), cause: CAUSES[cause] ?? 'explicit' }]
@@ -175,12 +179,15 @@ export function registerCookiesNamespace(): void {
         checkStore(details.storeId)
         requireHostPermission(caller, details.url)
         await caller.session.cookies.remove(details.url, details.name)
-        return { url: details.url, name: details.name, storeId: STORE_ID }
+        return { url: new URL(details.url).href, name: details.name, storeId: STORE_ID }
       }),
       getAllCookieStores: defineBrowserExtensionMethod(z.tuple([]), (caller) => [
         {
           id: STORE_ID,
-          tabIds: listBrowserExtensionTabs(caller.session).map((entry) => entry.contents.id)
+          tabIds: [
+            ...listBrowserExtensionTabs(caller.session).map((entry) => entry.contents.id),
+            ...listBrowserExtensionDiscardedTabs(caller.session).map((entry) => entry.tab.tabId)
+          ]
         }
       ])
     },

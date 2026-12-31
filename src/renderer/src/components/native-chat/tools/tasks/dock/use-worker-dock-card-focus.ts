@@ -5,9 +5,11 @@ import { focusWorkerDockPaneEditor } from './worker-dock-focus-return'
 const NONE: readonly { id: string }[] = []
 
 /** Moves focus between the card's rows, and hands it on when the focused row leaves. `trailing` rows
- *  (Other chats) come after the workers, outside the virtual list, and are always drawn. */
+ *  (the Other chats that take focus) come after the workers in keyboard order; every row is in the
+ *  one windowed list, at its place in `listItems`. */
 export function useWorkerDockCardFocus({
   items,
+  listItems = items,
   trailing = NONE,
   rows,
   loadRow,
@@ -18,6 +20,7 @@ export function useWorkerDockCardFocus({
   hold
 }: {
   items: readonly { id: string }[]
+  listItems?: readonly { id: string }[]
   trailing?: readonly { id: string }[]
   rows: ReadonlyMap<string, unknown>
   loadRow: (id: string) => void
@@ -59,11 +62,14 @@ export function useWorkerDockCardFocus({
       element?.focus()
       return Boolean(element)
     }
-    if (small || !own) {
+    if (small) {
       focusTarget()
       return
     }
-    virtual.scrollToIndex(items.indexOf(target), { align: 'auto' })
+    virtual.scrollToIndex(
+      listItems.findIndex((row) => row.id === target.id),
+      { align: 'auto' }
+    )
     // A far row is drawn only once the scroll lands, a frame or a few later: keep trying until it is.
     const attempt = (left: number) => {
       if (current() && !focusTarget() && left > 0) {

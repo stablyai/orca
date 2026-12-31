@@ -1,28 +1,29 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store/index'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import type {
   GitHubIssueType,
   GitHubProjectFieldMutationValue,
   GitHubProjectRow
 } from '../../../../../shared/github/projects/project-types'
+import { appStoreActions } from '@/store/actions'
 
 export function useProjectRowMutations(currentCacheKey: string | null) {
-  const patchProjectIssueOrPr = useAppStore((state) => state.patchProjectIssueOrPr)
-  const patchProjectRowIssueType = useAppStore((state) => state.patchProjectRowIssueType)
-  const updateProjectFieldValue = useAppStore((state) => state.updateProjectFieldValue)
-  const clearProjectFieldValue = useAppStore((state) => state.clearProjectFieldValue)
+  const patchProjectIssueOrPr = appStoreActions.patchProjectIssueOrPr
+  const patchProjectRowIssueType = appStoreActions.patchProjectRowIssueType
+  const updateProjectFieldValue = appStoreActions.updateProjectFieldValue
+  const clearProjectFieldValue = appStoreActions.clearProjectFieldValue
   const editAssignees = useCallback(
     async (row: GitHubProjectRow, add: string[], remove: string[]) => {
       if (!currentCacheKey) {
         return
       }
+      // On a rejection the store has already restored the row.
       const result = await patchProjectIssueOrPr(currentCacheKey, row.id, {
         ...(add.length ? { addAssignees: add } : {}),
         ...(remove.length ? { removeAssignees: remove } : {})
-      })
-      if (!result.ok) {
+      }).catch(() => null)
+      if (result && !result.ok) {
         toast.error(projectViewErrorMessage(result.error))
       }
     },
@@ -36,8 +37,8 @@ export function useProjectRowMutations(currentCacheKey: string | null) {
       const result = await patchProjectIssueOrPr(currentCacheKey, row.id, {
         ...(add.length ? { addLabels: add } : {}),
         ...(remove.length ? { removeLabels: remove } : {})
-      })
-      if (!result.ok) {
+      }).catch(() => null)
+      if (result && !result.ok) {
         toast.error(projectViewErrorMessage(result.error))
       }
     },
@@ -48,8 +49,10 @@ export function useProjectRowMutations(currentCacheKey: string | null) {
       if (!currentCacheKey) {
         return
       }
-      const result = await patchProjectRowIssueType(currentCacheKey, row.id, issueType)
-      if (!result.ok) {
+      const result = await patchProjectRowIssueType(currentCacheKey, row.id, issueType).catch(
+        () => null
+      )
+      if (result && !result.ok) {
         toast.error(projectViewErrorMessage(result.error))
       }
     },

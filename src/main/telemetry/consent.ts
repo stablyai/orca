@@ -1,9 +1,11 @@
 // Centralize runtime consent precedence. Environment/CI overrides never mutate persisted preference, so removing them restores user intent.
 
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type { TelemetryConsentState } from '../../shared/telemetry/telemetry-consent-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TelemetryConsentState } from '#shared/telemetry/telemetry-consent-types'
 import type { Store } from '../persistence/loading-store/store'
 import { formatLocalDay, shiftDay } from '../usage/reporting/range-query/usage-calendar-range'
+import { getActiveTeamCapabilities } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { getActiveManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
 
 // Retain pending-banner vs explicit-disabled reasons for UI; shared types cross IPC while this re-export preserves main callers.
 export type ConsentState = TelemetryConsentState
@@ -47,12 +49,26 @@ function isEnvVarTruthy(name: string): boolean {
   return false
 }
 
-function resolveEnvOverride(): ConsentState | null {
+export function resolveTelemetryDisableEnv(): ConsentState | null {
   if (isEnvVarTruthy('DO_NOT_TRACK')) {
     return { effective: 'disabled', reason: 'do_not_track' }
   }
   if (isEnvVarTruthy('ORCA_TELEMETRY_DISABLED')) {
     return { effective: 'disabled', reason: 'orca_disabled' }
+  }
+  return null
+}
+
+function resolveEnvOverride(): ConsentState | null {
+  if (
+    getActiveManagedPolicy()?.disableTelemetry === true ||
+    getActiveTeamCapabilities()?.teamPolicy?.disableTelemetry === true
+  ) {
+    return { effective: 'disabled', reason: 'orca_disabled' }
+  }
+  const disabled = resolveTelemetryDisableEnv()
+  if (disabled) {
+    return disabled
   }
   // Any nonempty CI marker disables transmission, including non-boolean build IDs.
   if (CI_ENV_VARS.some((v) => process.env[v] !== undefined && process.env[v] !== '')) {
@@ -66,7 +82,7 @@ export function isConsentEnvOverridden(): boolean {
   return resolveEnvOverride() !== null
 }
 
-export function resolveConsent(settings: GlobalSettings): ConsentState {
+export function resolveConsent(settings: Pick<GlobalSettings, 'telemetry'>): ConsentState {
   const envOverride = resolveEnvOverride()
   if (envOverride) {
     return envOverride
@@ -103,7 +119,7 @@ export function telemetryWithOptIn(
     ...(turnsOn
       ? { sharingResumedDay: formatLocalDay(now), sharingWasOff: isConsentEnvOverridden() }
       : {}),
-    ...(optedIn ? {} : { sharingWasOff: true })
+    ...(optedIn ? {} : { sharingWasOff: true, sidebarChoices: undefined })
   }
 }
 
@@ -117,13 +133,21 @@ export function telemetryAtLaunch(
     return null
   }
   const on = resolveConsent(settings).effective === 'enabled'
-  // Unset after an upgrade: earlier launches may have had sharing off, so stamp once.
-  if (telemetry.sharingWasOff !== undefined && on === !telemetry.sharingWasOff) {
-    return null
+  // A follow-up must not reveal a preference changed while sharing was off.
+  if (!on) {
+    return telemetry.sharingWasOff && !telemetry.sidebarChoices
+      ? null
+      : { ...telemetry, sharingWasOff: true, sidebarChoices: undefined }
   }
-  return on
-    ? { ...telemetry, sharingWasOff: false, sharingResumedDay: formatLocalDay(now) }
-    : { ...telemetry, sharingWasOff: true }
+  // Unset after an upgrade: earlier launches may have had sharing off, so stamp once.
+  return telemetry.sharingWasOff === false
+    ? null
+    : {
+        ...telemetry,
+        sharingWasOff: false,
+        sharingResumedDay: formatLocalDay(now),
+        sidebarChoices: undefined
+      }
 }
 
 export function recordSharingAtLaunch(store: Store): void {

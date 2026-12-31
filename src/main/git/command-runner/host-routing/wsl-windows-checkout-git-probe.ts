@@ -1,14 +1,14 @@
 import { stat } from 'node:fs/promises'
 import { win32 } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { resolveSelectedLocalCommand } from '../../../ipc/command-path/command-path-resolver'
+import { resolveSelectedLocalCommand } from '../../../command-path/command-path-resolver'
 import { runWslProcess, type WslResult, type WslSpec } from '../../../wsl/execution/wsl-runner'
 import { translateUncArgForWsl } from './wsl-path-translation'
 import { wslGuestShellPaths } from '../../../wsl/filesystem/wsl-guest-drive-path'
 import { acquireGitAdmission } from '../admission/git-subprocess-admission'
 import { nonInteractiveGitEnv } from '../git-environment/git-process-env'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
-import { isWslDirectGitReadCommand } from '../../../../shared/git/commands/git-command-classification'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
+import { isWslDirectGitReadCommand } from '#shared/git/commands/git-command-classification'
 import {
   classifyLineEndingSample,
   forgetLineEndingSample,
@@ -63,7 +63,9 @@ export type WslWindowsCheckoutProbeDeps = {
 type ProbeOptions = { cwd: string; wslDistro: string; tier?: GitAdmissionTier }
 type Stage = 'host' | 'sample'
 
-const pending = new Map<string, Promise<void>>()
+type ProbeQueue = { grantedAt: number; queueWaitMs: number }
+type PendingProbe = { work: Promise<void>; queue: ProbeQueue }
+const pending = new Map<string, PendingProbe>()
 const failures = new Map<string, { count: number; retryAfter: number }>()
 
 function isNotARepository(stderr: string): boolean {
@@ -73,7 +75,7 @@ function isNotARepository(stderr: string): boolean {
 async function defaultRunHostGit(cwd: string, args: string[]): Promise<HostGitResult> {
   const env = nonInteractiveGitEnv(process.env)
   const result = await runProcess({
-    program: resolveSelectedLocalCommand('git', { env, cwd }),
+    program: await resolveSelectedLocalCommand('git', { env, cwd }),
     args: ['-C', cwd, ...args],
     env,
     timeoutMs: HOST_PROBE_TIMEOUT_MS,
@@ -108,11 +110,15 @@ function rememberFailure(key: string, now: number): void {
 async function admitted<T>(
   deps: WslWindowsCheckoutProbeDeps,
   request: { args: string[]; cwd: string; wslDistro?: string; tier?: GitAdmissionTier },
+  queue: ProbeQueue,
   work: () => Promise<T>
 ): Promise<T> {
   // Queue cold probes behind Git admission rather than spawning every checkout at once.
   const grant = await (deps.admit ?? acquireGitAdmission)(request)
   try {
+    // Admission reports a duration only. A join during its promise continuation can count that delay.
+    queue.grantedAt = performance.now()
+    queue.queueWaitMs = grant.queueWaitMs
     return await work()
   } finally {
     grant.release()
@@ -122,12 +128,14 @@ async function admitted<T>(
 async function probeHost(
   key: string,
   options: ProbeOptions,
-  deps: WslWindowsCheckoutProbeDeps
+  deps: WslWindowsCheckoutProbeDeps,
+  queue: ProbeQueue
 ): Promise<void> {
   const now = deps.now ?? Date.now
   const result = await admitted(
     deps,
     { args: HOST_CONFIG_ARGS, cwd: options.cwd, tier: options.tier },
+    queue,
     () => (deps.runHostGit ?? defaultRunHostGit)(options.cwd, HOST_CONFIG_ARGS)
   ).catch(() => null)
   let answer: HostAutocrlfAnswer | null = null
@@ -151,7 +159,8 @@ async function probeHost(
 async function probeSample(
   key: string,
   options: ProbeOptions,
-  deps: WslWindowsCheckoutProbeDeps
+  deps: WslWindowsCheckoutProbeDeps,
+  queue: ProbeQueue
 ): Promise<void> {
   const now = deps.now ?? Date.now
   const identity = await (deps.checkoutIdentity ?? defaultCheckoutIdentity)(options.cwd)
@@ -163,6 +172,7 @@ async function probeSample(
       wslDistro: options.wslDistro,
       tier: options.tier
     },
+    queue,
     () =>
       (deps.runWsl ?? runWslProcess)({
         distro: options.wslDistro,
@@ -194,7 +204,7 @@ function runStage(
   key: string,
   options: ProbeOptions,
   deps: WslWindowsCheckoutProbeDeps
-): Promise<void> | null {
+): PendingProbe | null {
   const pendingKey = `${stage}\0${key}`
   const running = pending.get(pendingKey)
   if (running) {
@@ -204,19 +214,18 @@ function runStage(
   if (failure && failure.retryAfter > (deps.now ?? Date.now)()) {
     return null
   }
-  const started = (stage === 'host' ? probeHost : probeSample)(key, options, deps).finally(() =>
+  const queue = { grantedAt: 0, queueWaitMs: 0 }
+  const work = (stage === 'host' ? probeHost : probeSample)(key, options, deps, queue).finally(() =>
     pending.delete(pendingKey)
   )
-  pending.set(pendingKey, started)
-  return started
+  const probe = { work, queue }
+  pending.set(pendingKey, probe)
+  return probe
 }
 
-function waitUnlessAborted(
-  work: Promise<void> | null,
-  signal: AbortSignal | undefined
-): Promise<void> {
-  if (!work || !signal) {
-    return work ?? Promise.resolve()
+function waitUnlessAborted(work: Promise<void>, signal: AbortSignal | undefined): Promise<void> {
+  if (!signal) {
+    return work
   }
   // Aborting a command stops only its wait; shared probes serve later callers.
   return new Promise<void>((resolve) => {
@@ -238,16 +247,30 @@ async function settle(
   key: string,
   options: ProbeOptions,
   signal: AbortSignal | undefined,
-  deps: WslWindowsCheckoutProbeDeps
+  deps: WslWindowsCheckoutProbeDeps,
+  observeQueueWait?: (ms: number) => void
 ): Promise<void> {
   const now = deps.now ?? Date.now
   const isRead = isWslDirectGitReadCommand(args)
   if (!isRead && writesAnotherCheckout(args)) {
     return
   }
+  const waitForStage = async (stage: Stage): Promise<void> => {
+    const joinedAt = performance.now()
+    const probe = runStage(stage, key, options, deps)
+    if (!probe) {
+      return
+    }
+    await waitUnlessAborted(probe.work, signal)
+    // A shared probe can already be queued or running when this caller joins.
+    const { grantedAt, queueWaitMs } = probe.queue
+    if (!signal?.aborted && grantedAt > joinedAt && queueWaitMs > 0) {
+      observeQueueWait?.(Math.min(queueWaitMs, grantedAt - joinedAt))
+    }
+  }
   let state = getWslWindowsCheckoutState(key)
   if (!state?.host || (!isRead && !isFresh(state.host, now()))) {
-    await waitUnlessAborted(runStage('host', key, options, deps), signal)
+    await waitForStage('host')
   } else if (!isFresh(state.host, now())) {
     void runStage('host', key, options, deps)
   }
@@ -268,7 +291,7 @@ async function settle(
     forgetLineEndingSample(key)
   }
   if (!isFresh(getWslWindowsCheckoutState(key)?.sample, now())) {
-    await waitUnlessAborted(runStage('sample', key, options, deps), signal)
+    await waitForStage('sample')
     // Why: a joined sample may have started before the checkout was replaced at this path.
     if (getWslWindowsCheckoutState(key)?.sample?.identity !== (await identityOf(options.cwd))) {
       forgetLineEndingSample(key)
@@ -284,6 +307,7 @@ export function pendingWslWindowsCheckoutGitConfig(
     wslDistro?: string
     signal?: AbortSignal
     admissionTier?: GitAdmissionTier
+    observeQueueWait?: (ms: number) => void
   },
   deps: WslWindowsCheckoutProbeDeps = {}
 ): Promise<void> | null {
@@ -299,6 +323,7 @@ export function pendingWslWindowsCheckoutGitConfig(
     wslWindowsCheckoutKey(cwd, wslDistro),
     { cwd, wslDistro, tier: options.admissionTier },
     options.signal,
-    deps
+    deps,
+    options.observeQueueWait
   )
 }

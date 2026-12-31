@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type Database from '../../../sqlite/sync-database'
-import { readAgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { readAgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
 
 export const commandReceiptScopeSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
@@ -46,7 +46,8 @@ export const commandReceiptResultSchema = lazyZodSchema(() =>
             z.strictObject({
               questionId: z.string(),
               optionIds: z.array(z.string()),
-              other: z.string().optional()
+              other: z.string().optional(),
+              attachments: z.array(z.string()).optional()
             })
           )
           .optional(),

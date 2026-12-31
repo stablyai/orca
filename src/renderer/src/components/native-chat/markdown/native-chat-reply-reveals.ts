@@ -1,10 +1,15 @@
-import { createContext, useState } from 'react'
+import { createContext, useCallback, useState, useSyncExternalStore } from 'react'
 import {
-  createNativeChatReplyRevealTracker,
+  documentHeldDrawnCount,
+  subscribeDocumentHeldDrawn
+} from '@/runtime/native-chat/session-read/document-viewer-visibility'
+import {
+  createScopedNativeChatReplyRevealTracker,
   keepOnlyNativeChatReveal,
+  nativeChatReplyRevealTrackerFor,
   trackNativeChatReplyRows,
   type NativeChatReplyReveals
-} from '../../../../../shared/native-chat/transcript/row-content/native-chat-reply-reveals'
+} from '#shared/native-chat/transcript/row-content/native-chat-reply-reveals'
 
 /** The chat a transcript shows, so its replies draw at once only text their own chat held. */
 export const NativeChatHeldTextSessionContext = createContext<string | undefined>(undefined)
@@ -19,11 +24,29 @@ export const NativeChatReplyRevealsContext = createContext<NativeChatReplyReveal
 
 /** Keep reveal state identity stable across renders of this transcript’s current rows. */
 export function useNativeChatReplyReveals(
+  transcriptKey: string,
   rowKeys: readonly string[],
-  loadedMessageIds: ReadonlySet<string>
+  loadedMessageIds: ReadonlySet<string>,
+  heldTextSession?: string
 ): NativeChatReplyReveals {
-  const [state] = useState(createNativeChatReplyRevealTracker)
-  return trackNativeChatReplyRows(state, rowKeys, loadedMessageIds)
+  const [held] = useState(() => createScopedNativeChatReplyRevealTracker(transcriptKey))
+  const subscribeHeldDrawn = useCallback(
+    (changed: () => void) => subscribeDocumentHeldDrawn(heldTextSession, changed),
+    [heldTextSession]
+  )
+  // A store read, not a render-time call: the compiler would keep the first count it saw.
+  const getHeldDrawnCount = () => documentHeldDrawnCount(heldTextSession)
+  const heldDrawnCount = useSyncExternalStore(
+    subscribeHeldDrawn,
+    getHeldDrawnCount,
+    getHeldDrawnCount
+  )
+  return trackNativeChatReplyRows(
+    nativeChatReplyRevealTrackerFor(held, transcriptKey),
+    rowKeys,
+    loadedMessageIds,
+    heldDrawnCount
+  )
 }
 
 /** Reveal memory for the one block an owner outside the transcript rows draws (the live reasoning

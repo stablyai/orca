@@ -33,11 +33,8 @@ export class ProviderRelayCarriedWork {
     if (!this.work) {
       return
     }
-    for (const change of this.reader.read(line)) {
-      // A start belongs to the session's own view; only what ends the carried work matters here.
-      if (change.effect !== 'start') {
-        this.work.apply(change)
-      }
+    for (const change of this.reader.read(line, 'carried')) {
+      this.work.apply(change)
     }
     if (!this.work.busy) {
       this.work = null
@@ -68,8 +65,11 @@ export class ProviderRelayCarriedWork {
       released: (seq) => floor?.released?.(seq),
       ...(floor?.cutKeys ? { cutKeys: (through?: number) => floor.cutKeys?.(through) ?? [] } : {}),
       ...(floor?.wake ? { wake: (ack: () => void) => floor.wake?.(ack) } : {}),
-      ...(floor?.namesEveryAck ? { namesEveryAck: true } : {}),
-      ...(floor?.keepsHeldReplay ? { keepsHeldReplay: true } : {})
+      ...(floor?.keepsHeldReplay ? { keepsHeldReplay: true } : {}),
+      // Read on each ack: a floor may name only while it holds a cut.
+      get namesEveryAck() {
+        return floor?.namesEveryAck === true
+      }
     }
   }
 }

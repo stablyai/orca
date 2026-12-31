@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
-import { shallow } from 'zustand/shallow'
-import { getStructuredAgentSessionTabs } from '@/components/native-chat/session/status/structured-agent-session-tabs'
-import { normalizeAgentSessionConversationName } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { shallow } from '@/store/shallow'
+import { getStructuredAgentSessionTabs } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
+import { normalizeAgentSessionConversationName } from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
 import { subscribeLocalRuntimeCapabilitiesKnown } from '../../hosts/capabilities/local-runtime-capabilities'
 import { subscribeRuntimeHostContactRegained } from '../../hosts/connections/runtime-host-contact-regained'
 import {
@@ -13,7 +13,7 @@ import {
 import { uploadLegacyStructuredChatRename } from './structured-chat-rename'
 
 /** Remaining saved aliases are the migration debt; only active requests need bookkeeping. */
-export function installLegacyChatRenameMigration(): () => void {
+function installLegacyChatRenameMigration(): () => void {
   const inFlight = new Map<string, Promise<unknown>>()
   const contacts = new Map<string, () => void>()
   let previousCandidates = ''

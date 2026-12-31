@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalString, requiredString } from '../rpc-param-primitives'
 
-export const AUDIO_BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/
+const AUDIO_BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/
 
 export const DICTATION_SAMPLE_RATE = 16_000
 
@@ -11,7 +11,7 @@ export const CLOUD_DICTATION_MAX_SECONDS = 10 * 60
 
 export const PCM_BYTES_PER_SAMPLE = 2
 
-export const MAX_DICTATION_AUDIO_SECONDS = 5
+const MAX_DICTATION_AUDIO_SECONDS = 5
 
 // The host drops a phone dictation it hasn't heard from for this long, so the phone waits no longer for a reconnect.
 export const MOBILE_DICTATION_RECONNECT_GRACE_MS = 30_000
@@ -23,10 +23,9 @@ export const MOBILE_DICTATION_MAX_PENDING_AUDIO_BYTES =
 export const MAX_DICTATION_AUDIO_CHUNK_BYTES =
   DICTATION_SAMPLE_RATE * PCM_BYTES_PER_SAMPLE * MAX_DICTATION_AUDIO_SECONDS
 
-export const MAX_DICTATION_AUDIO_CHUNK_BASE64_LENGTH =
-  Math.ceil(MAX_DICTATION_AUDIO_CHUNK_BYTES / 3) * 4
+const MAX_DICTATION_AUDIO_CHUNK_BASE64_LENGTH = Math.ceil(MAX_DICTATION_AUDIO_CHUNK_BYTES / 3) * 4
 
-export function isValidAudioBase64(value: string): boolean {
+function isValidAudioBase64(value: string): boolean {
   return value.length % 4 !== 1 && AUDIO_BASE64_PATTERN.test(value)
 }
 
@@ -62,13 +61,22 @@ export const DictationHandle = lazyZodSchema(() =>
   })
 )
 
-// Nullable: older phones and every read without a worktree send null.
+// Nullable: older phones send null.
 export const SpeechSetupRead = lazyZodSchema(() =>
   z
     .object({
-      worktreeId: OptionalString
+      worktreeId: OptionalString,
+      // The phone's first language, which Recommended follows; older phones omit it and older hosts strip it.
+      locale: OptionalString
     })
     .nullable()
+)
+
+export const SpeechModelDelete = lazyZodSchema(() =>
+  z.object({
+    modelId: requiredString('Missing model ID'),
+    locale: OptionalString
+  })
 )
 
 export const SpeechModelAction = lazyZodSchema(() =>
@@ -82,7 +90,8 @@ export const DictationSetup = lazyZodSchema(() =>
     enabled: z.boolean().optional(),
     modelId: OptionalString,
     dictationMode: z.enum(['toggle', 'hold']).optional(),
-    dictationHoldToRecord: z.boolean().optional()
+    dictationHoldToRecord: z.boolean().optional(),
+    locale: OptionalString
   })
 )
 

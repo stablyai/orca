@@ -1,13 +1,27 @@
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   BrowserGrabResult,
   BrowserCaptureSelectionScreenshotResult,
   BrowserExtractHoverResult,
+  BrowserNavigateGrabResult,
   BrowserSetGrabModeResult
-} from '../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import type { BrowserGuestToolsTransport } from '../annotate/browser-guest-tools-transport'
 import type { RemoteBrowserInputQueue } from './remote-browser-input-queue'
+
+type GrabMethod = Extract<TypedReplyMethod, `browser.grab.${string}`>
+
+/** Null when the page is not streamed yet. */
+type GrabCall = <Method extends GrabMethod>(
+  method: Method,
+  params: Omit<RpcSendParams<Method>, 'worktree' | 'page'>,
+  options?: { signal?: AbortSignal; page?: string | null }
+) => Promise<RpcResultByMethod[Method] | null>
 
 const GRAB_RPC_TIMEOUT_MS = 15_000
 const MAX_TRACKED_REQUEST_PAGES = 32
@@ -21,27 +35,33 @@ export function createRemoteBrowserGuestToolsTransport({
   target,
   worktree,
   remotePage,
-  inputQueue
+  inputQueue,
+  navigateSupported = true
 }: {
   target: () => RuntimeClientTarget | null
   worktree: string
   remotePage: () => string | null
   inputQueue: RemoteBrowserInputQueue
+  navigateSupported?: boolean
 }): BrowserGuestToolsTransport {
   // Each wait's request, so a request-scoped cancel ends only that request's wait.
   const awaitingSelections = new Map<AbortController, string | undefined>()
-  // Enables still queued behind earlier input: the host has no record of them yet, so a cancel
-  // retires them here and they never send.
-  const unsentEnables = new Set<{ requestId?: string; retired: boolean }>()
+  // Mode changes still queued behind earlier input: the host has no record of them yet, so a
+  // cancel retires them here and they never send.
+  const unsentModeChanges = new Set<{ enabled: boolean; requestId?: string; retired: boolean }>()
+  // At most one DOM navigate may sit on the serial input queue at a time; a cancel retires an unsent one.
+  let activeNavigate: { retired: boolean } | null = null
+  let unsentNavigate: { retired: boolean } | null = null
+  let latestEnabledRequestId: string | undefined
   // The page each request armed on: the streamed page can change before that request's cancel.
   // Kept past a cancel (bounded, oldest first) so a retried cancel still reaches the original page.
   const requestPages = new Map<string, string>()
   const pageForRequest = (requestId: string | undefined): string | null =>
     (requestId === undefined ? undefined : requestPages.get(requestId)) ?? remotePage()
 
-  const call = async <T>(
-    method: string,
-    params: Record<string, unknown>,
+  const call: GrabCall = async <T>(
+    method: RpcMethodName,
+    params: object,
     options: { signal?: AbortSignal; page?: string | null } = {}
   ): Promise<T | null> => {
     const runtime = target()
@@ -69,6 +89,9 @@ export function createRemoteBrowserGuestToolsTransport({
   return {
     setGrabMode: ({ enabled, requestId }) => {
       const page = enabled ? remotePage() : pageForRequest(requestId)
+      if (enabled && requestId !== undefined) {
+        latestEnabledRequestId = requestId
+      }
       if (requestId !== undefined && enabled && page) {
         requestPages.delete(requestId)
         requestPages.set(requestId, page)
@@ -77,24 +100,21 @@ export function createRemoteBrowserGuestToolsTransport({
           requestPages.delete(oldest.value)
         }
       }
-      const unsent = enabled ? { requestId, retired: false } : null
+      const unsent =
+        enabled || requestId !== undefined ? { enabled, requestId, retired: false } : null
       if (unsent) {
-        unsentEnables.add(unsent)
+        unsentModeChanges.add(unsent)
       }
       return inInputOrder(async (): Promise<BrowserSetGrabModeResult> => {
         if (unsent) {
-          unsentEnables.delete(unsent)
+          unsentModeChanges.delete(unsent)
           if (unsent.retired) {
             return { ok: false, reason: 'not-ready' }
           }
         }
         try {
           return (
-            (await call<BrowserSetGrabModeResult>(
-              'browser.grab.setMode',
-              { enabled, requestId },
-              { page }
-            )) ?? {
+            (await call('browser.grab.setMode', { enabled, requestId }, { page })) ?? {
               ok: false,
               reason: 'not-ready'
             }
@@ -110,7 +130,7 @@ export function createRemoteBrowserGuestToolsTransport({
       awaitingSelections.set(controller, requestId)
       try {
         return (
-          (await call<BrowserGrabResult>(
+          (await call(
             'browser.grab.await',
             { opId, requestId },
             { signal: controller.signal, page: pageForRequest(requestId) }
@@ -136,20 +156,28 @@ export function createRemoteBrowserGuestToolsTransport({
         .filter(([, waitRequestId]) => requestId === undefined || waitRequestId === requestId)
         .map(([controller]) => controller)
       let retiredUnsent = false
-      for (const unsent of unsentEnables) {
-        if (requestId === undefined || unsent.requestId === requestId) {
+      for (const unsent of unsentModeChanges) {
+        if (
+          (unsent.enabled && (requestId === undefined || unsent.requestId === requestId)) ||
+          (!unsent.enabled && requestId !== undefined && unsent.requestId === requestId)
+        ) {
           unsent.retired = true
           retiredUnsent = true
         }
       }
+      if (
+        unsentNavigate &&
+        (requestId === undefined ||
+          latestEnabledRequestId === undefined ||
+          requestId === latestEnabledRequestId)
+      ) {
+        unsentNavigate.retired = true
+        unsentNavigate = null
+      }
       // Ask the host to settle the pick first; aborting alone would leave its overlay armed until the call closes.
       // Not queued: an enable ahead of it in the queue waits for its page, and the host must see this
       // cancel meanwhile so the enable never arms.
-      const cancelled = await call<{ cancelled: boolean }>(
-        'browser.grab.cancel',
-        { requestId },
-        { page }
-      )
+      const cancelled = await call('browser.grab.cancel', { requestId }, { page })
         .then((result) => result?.cancelled ?? false)
         .catch(() => false)
       for (const controller of cancelledSelections) {
@@ -162,11 +190,10 @@ export function createRemoteBrowserGuestToolsTransport({
       return inInputOrder(async (): Promise<BrowserCaptureSelectionScreenshotResult> => {
         try {
           return (
-            (await call<BrowserCaptureSelectionScreenshotResult>(
-              'browser.grab.captureSelection',
-              { rect, selectionId },
-              { page }
-            )) ?? { ok: false, reason: 'Guest not ready' }
+            (await call('browser.grab.captureSelection', { rect, selectionId }, { page })) ?? {
+              ok: false,
+              reason: 'Guest not ready'
+            }
           )
         } catch (error) {
           return { ok: false, reason: error instanceof Error ? error.message : 'Capture failed' }
@@ -179,7 +206,7 @@ export function createRemoteBrowserGuestToolsTransport({
       return inInputOrder(async (): Promise<BrowserExtractHoverResult> => {
         try {
           return (
-            (await call<BrowserExtractHoverResult>('browser.grab.extractHover', {}, { page })) ?? {
+            (await call('browser.grab.extractHover', {}, { page })) ?? {
               ok: false,
               reason: 'Guest not ready'
             }
@@ -189,8 +216,46 @@ export function createRemoteBrowserGuestToolsTransport({
         }
       })
     },
+    ...(navigateSupported
+      ? {
+          navigateGrabSelection: ({ direction }) => {
+            if (activeNavigate && !activeNavigate.retired) {
+              return Promise.resolve({ ok: false, reason: 'Navigation in progress' })
+            }
+            const page = remotePage()
+            const pending = { retired: false }
+            activeNavigate = pending
+            unsentNavigate = pending
+            return inInputOrder(async (): Promise<BrowserNavigateGrabResult> => {
+              if (unsentNavigate === pending) {
+                unsentNavigate = null
+              }
+              if (pending.retired) {
+                return { ok: false, reason: 'Cancelled' }
+              }
+              try {
+                return (
+                  (await call('browser.grab.navigate', { direction }, { page })) ?? {
+                    ok: false,
+                    reason: 'Guest not ready'
+                  }
+                )
+              } catch (error) {
+                return {
+                  ok: false,
+                  reason: error instanceof Error ? error.message : 'Navigation failed'
+                }
+              }
+            }).finally(() => {
+              if (activeNavigate === pending) {
+                activeNavigate = null
+              }
+            })
+          }
+        }
+      : {}),
     setAnnotationViewportBridge: async ({ enabled, emitViewport, markers, selectionId, token }) => {
-      const result = await call<{ applied: boolean }>('browser.grab.viewportBridge', {
+      const result = await call('browser.grab.viewportBridge', {
         enabled,
         emitViewport,
         markers,
@@ -201,7 +266,7 @@ export function createRemoteBrowserGuestToolsTransport({
     },
     grabPickedElementPresent: async ({ selectionId, interactive }) => {
       try {
-        return await call<boolean | null>('browser.grab.pickedPresent', {
+        return await call('browser.grab.pickedPresent', {
           selectionId,
           interactive
         })

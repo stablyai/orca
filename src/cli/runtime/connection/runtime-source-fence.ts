@@ -1,20 +1,22 @@
-import type { RuntimeMetadata } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
-import { isSameUserDataPath } from '../../../shared/remote-runtime/serve-supervisor/serve-user-data-path'
+import type { RuntimeMetadata } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { isSameUserDataPath } from '#shared/remote-runtime/serve-supervisor/serve-user-data-path'
 import {
   readRuntimeSourceStamp,
   type RuntimeSourceStamp
-} from '../../../shared/remote-runtime/host-catalog/runtime-source-env'
+} from '#shared/remote-runtime/host-catalog/runtime-source-env'
 import type {
   ExpectedRuntimeSource,
   RuntimeRpcResponse
-} from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { getDefaultUserDataPath, getPlatformUserDataPath } from '../profile/metadata'
-import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import { sendRequest } from './transport'
 import { RuntimeClientError } from './types'
 
-type StatusProbe = (metadata: RuntimeMetadata) => Promise<RuntimeRpcResponse<RuntimeStatus>>
+type StatusProbe = (
+  metadata: RuntimeMetadata
+) => Promise<RuntimeRpcResponse<RpcResultByMethod['status.get']>>
 
 /** A different nondefault profile opts out of the inherited runtime fence. */
 export function resolveFencedRuntimeSource(
@@ -112,10 +114,17 @@ export function isLaunchedByAnotherRuntime(
   userDataPath: string,
   platform: NodeJS.Platform = process.platform
 ): boolean {
-  return (
-    readRuntimeSourceStamp(env) !== null &&
-    resolveEnvRuntimeSource(env, userDataPath, platform) === null
-  )
+  const stamp = readRuntimeSourceStamp(env)
+  if (!stamp) {
+    return false
+  }
+  if (stamp.profilePath) {
+    if (platform !== 'win32' && isWindowsAbsolutePathLike(stamp.profilePath)) {
+      return true
+    }
+    return !isSameUserDataPath(userDataPath, stamp.profilePath)
+  }
+  return resolveEnvRuntimeSource(env, userDataPath, platform) === null
 }
 
 let foreignTerminalHandleDropped = false
@@ -153,6 +162,6 @@ export function createRuntimeSourceFence(
   probeTimeoutMs: number
 ): RuntimeSourceFence {
   return new RuntimeSourceFence(resolveEnvRuntimeSource(env, userDataPath), (metadata) =>
-    sendRequest<RuntimeStatus>(metadata, 'status.get', undefined, probeTimeoutMs)
+    sendRequest<RpcResultByMethod['status.get']>(metadata, 'status.get', undefined, probeTimeoutMs)
   )
 }

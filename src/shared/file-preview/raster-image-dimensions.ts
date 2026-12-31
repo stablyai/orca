@@ -11,11 +11,16 @@ function hasBytes(bytes: Uint8Array, offset: number, length: number): boolean {
   return offset >= 0 && length >= 0 && offset + length <= bytes.byteLength
 }
 
-function matchesBytes(bytes: Uint8Array, offset: number, expected: readonly number[]): boolean {
-  return (
-    hasBytes(bytes, offset, expected.length) &&
-    expected.every((value, index) => bytes[offset + index] === value)
-  )
+export function hasPngDimensionsHeader(bytes: Uint8Array): boolean {
+  if (!hasBytes(bytes, 8, 16)) {
+    return false
+  }
+  for (let i = 0; i < PNG_SIGNATURE.length; i++) {
+    if (bytes[i] !== PNG_SIGNATURE[i]) {
+      return false
+    }
+  }
+  return true
 }
 
 function matchesAscii(bytes: Uint8Array, offset: number, expected: string): boolean {
@@ -74,8 +79,7 @@ function positiveDimensions(width: number, height: number): RasterImageDimension
 
 export function readPngDimensions(bytes: Uint8Array): RasterImageDimensions | null {
   if (
-    !matchesBytes(bytes, 0, PNG_SIGNATURE) ||
-    !hasBytes(bytes, 8, 16) ||
+    !hasPngDimensionsHeader(bytes) ||
     readUint32Be(bytes, 8) !== 13 ||
     !matchesAscii(bytes, 12, 'IHDR')
   ) {
@@ -210,6 +214,12 @@ function readBmpDimensions(bytes: Uint8Array): RasterImageDimensions | null {
   return matchesAscii(bytes, 0, 'BM') ? readDibDimensions(bytes, 14) : null
 }
 
+function readIcoDibDimensions(bytes: Uint8Array): RasterImageDimensions | null {
+  const dib = readDibDimensions(bytes, 0)
+  // ICO DIB headers double height to cover both the XOR color bitmap and AND mask.
+  return dib ? positiveDimensions(dib.width, Math.ceil(dib.height / 2)) : null
+}
+
 function readIcoDimensions(bytes: Uint8Array): RasterImageDimensions | null {
   if (!hasBytes(bytes, 0, 6) || readUint16Le(bytes, 0) !== 0 || readUint16Le(bytes, 2) !== 1) {
     return null
@@ -229,7 +239,7 @@ function readIcoDimensions(bytes: Uint8Array): RasterImageDimensions | null {
       return null
     }
     const payload = bytes.subarray(imageOffset, imageOffset + encodedSize)
-    const embedded = readPngDimensions(payload) ?? readDibDimensions(payload, 0)
+    const embedded = readPngDimensions(payload) ?? readIcoDibDimensions(payload)
     const width = embedded?.width ?? (bytes[entryOffset] === 0 ? 256 : bytes[entryOffset]!)
     const height =
       embedded?.height ?? (bytes[entryOffset + 1] === 0 ? 256 : bytes[entryOffset + 1]!)

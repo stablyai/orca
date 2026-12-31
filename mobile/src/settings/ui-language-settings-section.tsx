@@ -62,7 +62,7 @@ export function UiLanguageSettingsSection() {
           key="language"
           title={title}
           value={options.find((option) => option.value === selected)?.label}
-          navigates
+          picker
           onPress={() => setPickerOpen(true)}
         />
       </SettingsSection>

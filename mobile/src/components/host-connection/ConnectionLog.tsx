@@ -1,5 +1,13 @@
-import { useRef } from 'react'
-import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native'
+import { useRef, useState } from 'react'
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollViewInstance
+} from 'react-native'
 import type { ConnectionLogEntry } from '../../diagnostics/connection/connection-log-types'
 import { radii, spacing, typography, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -26,6 +34,11 @@ const LEVEL_GLYPH: Record<ConnectionLogEntry['level'], string> = {
   error: '✕'
 }
 
+/** A reader this close to the last line still follows new ones. */
+const FOLLOW_WITHIN = 40
+/** Holds the line being read in place when the oldest ones are dropped. */
+const HOLD_READING_PLACE = { minIndexForVisible: 0 } as const
+
 function formatTime(ts: number, baseTs: number): string {
   // Elapsed seconds expose connection stalls better than wall-clock time.
   const elapsed = Math.max(0, ts - baseTs) / 1000
@@ -42,6 +55,11 @@ export function ConnectionLog({ entries, title, fillAvailableHeight = false }: P
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const scrollRef = useRef<ScrollViewInstance | null>(null)
+  const [following, setFollowing] = useState(true)
+  const followFromEnd = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = nativeEvent
+    setFollowing(contentSize.height - contentOffset.y - layoutMeasurement.height <= FOLLOW_WITHIN)
+  }
 
   if (entries.length === 0) {
     return null
@@ -63,7 +81,17 @@ export function ConnectionLog({ entries, title, fillAvailableHeight = false }: P
         style={fillAvailableHeight ? styles.fillScroll : styles.boundedScroll}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
-        onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+        // Not while following: a full log swaps its oldest line for a new one without changing height.
+        maintainVisibleContentPosition={following ? undefined : HOLD_READING_PLACE}
+        onScrollBeginDrag={() => setFollowing(false)}
+        onScrollEndDrag={followFromEnd}
+        onMomentumScrollEnd={followFromEnd}
+        onScrollToTop={followFromEnd}
+        onContentSizeChange={() => {
+          if (following) {
+            scrollRef.current?.scrollToEnd({ animated: false })
+          }
+        }}
       >
         {entries.map((entry) => {
           const occurrence = keyOccurrences.get(entry.id) ?? 0
@@ -78,6 +106,7 @@ export function ConnectionLog({ entries, title, fillAvailableHeight = false }: P
               <View style={styles.rowText}>
                 <Text style={[styles.message, { color: levelColors[entry.level] }]}>
                   {entry.message}
+                  {entry.repeatCount ? ` ×${entry.repeatCount}` : ''}
                 </Text>
                 {entry.detail && (
                   <Text style={styles.detail} numberOfLines={2}>

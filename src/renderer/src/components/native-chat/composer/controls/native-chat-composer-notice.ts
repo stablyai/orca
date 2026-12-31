@@ -2,7 +2,7 @@
 
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { isClipboardTextTooLargeError } from '../../../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextTooLargeError } from '#shared/clipboard/clipboard-text'
 import type { NativeChatSignInNoticeView } from '../../host-access/native-chat-sign-in-notice'
 
 export type NativeChatComposerNoticeContent = {
@@ -17,6 +17,8 @@ export type NativeChatComposerNotice = NativeChatComposerNoticeContent & {
   key: string
   action?: {
     label: string
+    icon?: React.ReactNode
+    title?: string
     onClick: () => void
     disabled?: boolean
     primary?: boolean
@@ -28,7 +30,10 @@ export type NativeChatComposerNotice = NativeChatComposerNoticeContent & {
   signIn?: NativeChatSignInNoticeView
   /** The host's fuller words under a sign-in notice, collapsed so the notice stays one line. */
   signInDetails?: string
-} & ({ kind: 'error' | 'attachment' | 'device' } | { kind: 'host'; tone: 'warning' | 'muted' })
+} & (
+    | { kind: 'error' | 'attachment' | 'device' | 'hidden-characters' }
+    | { kind: 'host'; tone: 'warning' | 'muted' }
+  )
 
 /** Keep external errors apart from headline; localErrorIsOrcaWords identifies already-worded renderer errors. */
 export function nativeChatNoticeFromError(
@@ -47,7 +52,7 @@ export function nativeChatNoticeFromError(
 }
 
 /** Says `headline` through a notice setter, with the error's own text apart when it has any. */
-export function setNativeChatNoticeFromError(
+function setNativeChatNoticeFromError(
   setNotice: (text: string | null, errorText?: string) => void,
   error: unknown,
   headline: string,

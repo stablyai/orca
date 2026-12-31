@@ -3,13 +3,13 @@ import { relayHostLogDigest } from './relay-host-log-digest.js'
 
 // Phone-connection anomalies that repeat per dial (a stuck database, a lost ledger write, a
 // half-open control): per kind, one line opens the window and one closing line carries the rest.
-export const PHONE_CONNECTION_LOG_WINDOW_MS = 60_000
+const PHONE_CONNECTION_LOG_WINDOW_MS = 60_000
 
 export type PhoneDatabaseCause = 'database_transient' | 'error'
 
 // What the cell knew of the desktop's control when a phone's attach deadline passed: a stale
 // pong is a half-open control, a fresh one a slow or failing desktop data dial.
-export type AttachDeadlineEvidence = {
+type AttachDeadlineEvidence = {
   credentialKind: 'invite' | 'resume'
   msSinceLastPong: number
   pingOutstanding: boolean
@@ -23,7 +23,10 @@ type PhoneConnectionAnomaly =
   | { event: 'orca_relay_client_miss_row_names_here'; relayHostIdDigest: string }
   | { event: 'orca_relay_client_miss_read_error'; cause: PhoneDatabaseCause }
   | { event: 'orca_relay_resume_renewal_failed'; cause: PhoneDatabaseCause }
-  | ({ event: 'orca_relay_attach_deadline_offline'; relayHostIdDigest: string } & AttachDeadlineEvidence)
+  | ({
+      event: 'orca_relay_attach_deadline_offline'
+      relayHostIdDigest: string
+    } & AttachDeadlineEvidence)
   | { event: 'orca_relay_resume_confirm_failed'; code: string; phonePath: 'db' | 'memory' }
 
 export class PhoneConnectionLog {
@@ -73,14 +76,22 @@ export class PhoneConnectionLog {
   }
 
   confirmFailed(code: string, phonePath: 'db' | 'memory'): void {
-    this.record(`${code}:${phonePath}`, { event: 'orca_relay_resume_confirm_failed', code, phonePath })
+    this.record(`${code}:${phonePath}`, {
+      event: 'orca_relay_resume_confirm_failed',
+      code,
+      phonePath
+    })
   }
 
   private record(kind: string, anomaly: PhoneConnectionAnomaly): void {
-    if (this.window.admit(`${anomaly.event}:${kind}`, anomaly)) this.write(anomaly, 0)
+    if (this.window.admit(`${anomaly.event}:${kind}`, anomaly)) {
+      this.write(anomaly, 0)
+    }
   }
 
   private write(anomaly: PhoneConnectionAnomaly, suppressed: number): void {
-    this.warn(JSON.stringify({ ...anomaly, cellId: this.cellId, ...(suppressed > 0 ? { suppressed } : {}) }))
+    this.warn(
+      JSON.stringify({ ...anomaly, cellId: this.cellId, ...(suppressed > 0 ? { suppressed } : {}) })
+    )
   }
 }

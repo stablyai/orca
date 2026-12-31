@@ -1,6 +1,7 @@
 // History contains terminal content and runtime files contain auth tokens; pin modes instead of trusting umask.
 
 import { chmodSync, existsSync, mkdirSync } from 'node:fs'
+import { chmod, mkdir } from 'node:fs/promises'
 
 export const PRIVATE_DIR_MODE = 0o700
 export const PRIVATE_FILE_MODE = 0o600
@@ -28,4 +29,19 @@ export function tightenPathMode(path: string, mode: number): void {
 export function ensurePrivateDir(dir: string): void {
   mkdirSync(dir, { recursive: true, mode: PRIVATE_DIR_MODE })
   tightenPathMode(dir, PRIVATE_DIR_MODE)
+}
+
+/** Async counterpart to ensurePrivateDir for event-loop paths. */
+export async function ensurePrivateDirAsync(dir: string): Promise<void> {
+  await mkdir(dir, { recursive: true, mode: PRIVATE_DIR_MODE })
+  if (supportsPosixFileModes()) {
+    await chmod(dir, PRIVATE_DIR_MODE).catch(() => {})
+  }
+}
+
+export async function tightenPathModeAsync(path: string, mode: number): Promise<void> {
+  if (!supportsPosixFileModes()) {
+    return
+  }
+  await chmod(path, mode).catch(() => {})
 }

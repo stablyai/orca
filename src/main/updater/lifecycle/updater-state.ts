@@ -1,18 +1,14 @@
-import type { BrowserWindow } from 'electron'
+import { createRequire } from 'node:module'
+import { AUTO_UPDATE_CHECK_INTERVAL_MS } from '#shared/updater/automatic-update-mode'
+import type { AppUpdateOutcome } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
 import type { ElectronAutoUpdater } from '../electron-updater-loader'
-import type { LocalBuildFeed } from '../../local-builds/local-build-feed-server'
-import type {
-  DelayedUpdate,
-  UpdateCheckOptions,
-  UpdateSource,
-  UpdateStatus
-} from '../../../shared/updater/update-status-types'
-import type { ReleaseChannel } from '../../../shared/updater/release-channel'
-import type { PrimaryEventSuppression, UpdateCheckVariant } from './updater-types'
-import type { TeamUpdateApproval, TeamUpdatePolicy } from '../releases/updater-release-policy'
+import type { UpdateCheckVariant } from './updater-types'
 
-export const AUTO_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
+export { AUTO_UPDATE_CHECK_INTERVAL_MS }
 export const AUTO_UPDATE_RETRY_INTERVAL_MS = 60 * 60 * 1000
+export const MAX_AUTO_DOWNLOAD_ATTEMPTS = 2
+export const AUTO_DOWNLOAD_STALL_TIMEOUT_MS = 5 * 60 * 1000
 export const TEAM_POLICY_CHECK_RETRY_MS = 15_000
 // #7576: back off persistent feed failures up to this cap; completed checks reset the cadence.
 export const MAX_AUTO_UPDATE_RETRY_INTERVAL_MS = 6 * 60 * 60 * 1000
@@ -28,9 +24,7 @@ export const UPDATE_CHECK_STALL_TIMEOUT_MS = 45_000
 export const MAC_DEFERRED_STAGING_TIMEOUT_MS = 120_000
 
 export type CheckFailureSource = 'event' | 'promise' | 'fallback-promise'
-export type MissingManifestPrereleaseFallbackResult = { userInitiated: boolean }
 export type ReleaseFeedPreflightFailure = 'manifest-unavailable' | 'release-not-ready'
-export type ReleaseFeedPreflightResult = 'ready' | 'not-available'
 export type UpdateInstallMode =
   | 'interactive'
   | 'supervised-headless-serve'
@@ -60,114 +54,42 @@ export class ReleaseFeedPreflightError extends Error {
   }
 }
 
-export abstract class UpdaterState {
-  protected getMainWindow: () => BrowserWindow | null = () => null
-  protected currentStatus: UpdateStatus = { state: 'idle' }
-  protected userInitiatedCheck = false
-  protected onBeforeQuitCleanup: (() => void | Promise<void>) | null = null
-  protected onBeforeQuitFailure: PreQuitCleanupFailureMode = 'continue'
-  protected autoUpdaterInitialized = false
-  // Modifier checks include prereleases but still pin a manifest-probed tag, skipping cancelled RCs.
-  protected includePrereleaseActive = false
-  protected availableVersion: string | null = null
-  protected automaticDownloadOfferVersion: string | null = null
-  protected automaticDownloadVersion: string | null = null
-  protected getAutomaticUpdates: (() => boolean) | null = null
-  protected availableReleaseUrl: string | null = null
-  protected pendingCheckFailureKey: string | null = null
-  protected pendingCheckFailurePromise: Promise<void> | null = null
-  protected autoUpdateCheckTimer: ReturnType<typeof setTimeout> | null = null
-  protected nudgeCheckTimer: ReturnType<typeof setTimeout> | null = null
-  protected pendingQuitAndInstallTimer: ReturnType<typeof setTimeout> | null = null
-  protected macInstallerStagingVersion: string | null = null
-  protected macDeferredStagingTimer: ReturnType<typeof setTimeout> | null = null
-  protected quitAndInstallInProgress = false
-  protected cancelRendererInstallPreparation: (() => void) | null = null
-  protected updateInstallMode: UpdateInstallMode = 'interactive'
-  protected lastInstallDeferralVersion = {
-    download: null as string | null,
-    install: null as string | null
+type UpdaterOutcomeSink = (outcome: AppUpdateOutcome) => void
+let updaterOutcomeSink: UpdaterOutcomeSink | null = null
+
+export function setUpdaterOutcomeSink(sink: UpdaterOutcomeSink | null): void {
+  updaterOutcomeSink = sink
+}
+
+export function recordUpdaterOutcome(outcome: AppUpdateOutcome): void {
+  try {
+    updaterOutcomeSink?.(outcome)
+  } catch {
+    // Telemetry failures must never interrupt update download, restart, or quit bookkeeping.
   }
-  // Late errors after commit must not clear quittingForUpdate or dock activate could reopen mid-install.
-  protected updateInstallCommitted = false
-  // Only native-invoked failures can recover; pre-native errors must not clear quittingForUpdate.
-  protected quitAndInstallNativeInvoked = false
-  protected persistLastUpdateCheckAt: ((timestamp: number) => void) | null = null
-  protected _getLastUpdateCheckAt: (() => number | null) | null = null
-  protected backgroundCheckLaunchPending = false
-  // Retain promotion on the launch because its error event can precede the promise catch.
-  protected backgroundCheckPromotedToUserInitiated = false
-  protected updateCheckStallTimer: ReturnType<typeof setTimeout> | null = null
-  protected updateCheckSilentSettleTimer: ReturnType<typeof setTimeout> | null = null
-  protected updateCheckAttemptSequence = 0
-  protected activeUpdateCheckAttemptId: number | null = null
-  protected activeUpdateCheckLaunchAttemptId: number | null = null
-  protected activeUpdateCheckEventAttemptId: number | null = null
-  protected updateAvailableEventPendingAttemptId: number | null = null
-  protected pendingUserInitiatedCheckAfterInFlight: UpdateCheckOptions | null = null
-  protected activeUpdateNudgeId: string | null = null
-  protected awaitingNudgeCheckOutcome = false
-  protected nudgeCheckInFlight = false
-  protected lastNudgeCheckAt = 0
-  protected publishingWindowLastGoodCheck: { lastGoodTag: string } | null = null
-  protected pendingPrereleaseFallback: {
-    primaryTag: string
-    fallbackTag: string
-    // Primary cleanup may run after fallback starts; fallback needs attempt-scoped state, not mutable globals.
-    userInitiated: boolean
-    suppressedPrimaryPromiseFailureKey: string | null
-    suppressedPrimaryEventFailure: PrimaryEventSuppression | null
-    suppressedFallbackPromiseFailureKey: string | null
-    suppressedFallbackEventFailureKey: string | null
-    fallbackResultHandled: boolean
-    fallbackCheckingForUpdateSeen: boolean
-    retryLaunched: boolean
-  } | null = null
+}
 
-  protected _getPendingUpdateNudgeId: (() => string | null) | null = null
-  protected _getDismissedUpdateNudgeId: (() => string | null) | null = null
-  protected _setPendingUpdateNudgeId: ((id: string | null) => void) | null = null
-  protected _setDismissedUpdateNudgeId: ((id: string | null) => void) | null = null
-  // Guard duplicate download calls before status changes to downloading.
-  protected downloadInFlight = false
-  /** Guards the macOS `activate` handler from reopening the old version while ShipIt replaces the .app bundle. */
-  protected quittingForUpdate = false
-  protected autoUpdater: ElectronAutoUpdater | null = null
-  protected activeUpdateSource: 'release' | UpdateSource = 'release'
-  protected activeLocalBuildFeed: LocalBuildFeed | null = null
-  protected localBuildSelectionInProgress = false
-  // Dev-channel/tag jumps permit intentional downgrade from the real release feed.
-  protected pinnedBuildSelectionInProgress = false
-  // Pinned release tags still represent deliberate downgrades; bypass newer-only gates.
-  protected isPinnedBuildActive = false
-  protected getReleaseChannelOverride: (() => ReleaseChannel | null) | null = null
-  protected getTeamUpdatePolicy: (() => TeamUpdatePolicy | undefined) | null = null
-  protected teamUpdateApproval: TeamUpdateApproval | null = null
-  protected teamPolicyCheckPending = false
-  protected teamControlledPrerelease = false
-  protected implicitInstallOnQuit = false
-  protected macTeamDownloadDeferred = false
-  protected getUpdateDelayDays: (() => number) | null = null
-  // Newest release the last release-feed check withheld for the user's delay.
-  protected delayedUpdate: DelayedUpdate | null = null
-  // One-off bypass for the next feed pin; cleared as soon as it is consumed.
-  protected ignoreUpdateDelayOnce = false
+export type DownloadCancellationToken = Parameters<ElectronAutoUpdater['downloadUpdate']>[0]
 
-  protected consecutiveAutomaticRetrySchedules = 0
-  protected readonly installFailureCauseMaxLength = 200
+function isCancellationToken(value: unknown): value is NonNullable<DownloadCancellationToken> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'cancel' in value &&
+    typeof value.cancel === 'function' &&
+    'dispose' in value &&
+    typeof value.dispose === 'function'
+  )
+}
 
-  constructor() {}
-
-  // Resolve the lifecycle owner each time; setup can lag behind a replacement window.
-  protected sendToMainWindow(channel: string, ...args: unknown[]): void {
-    const win = this.getMainWindow()
-    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) {
-      return
-    }
-    try {
-      win.webContents.send(channel, ...args)
-    } catch {
-      // Native teardown can race the guards; delivery must not interrupt updater progress.
-    }
+export function createDownloadCancellationToken(): DownloadCancellationToken {
+  try {
+    const rt: unknown = createRequire(require.resolve('electron-updater'))('builder-util-runtime')
+    const Ctor =
+      rt && typeof rt === 'object' && 'CancellationToken' in rt ? rt.CancellationToken : null
+    const token: unknown = typeof Ctor === 'function' ? Reflect.construct(Ctor, []) : undefined
+    return isCancellationToken(token) ? token : undefined
+  } catch {
+    return undefined
   }
 }

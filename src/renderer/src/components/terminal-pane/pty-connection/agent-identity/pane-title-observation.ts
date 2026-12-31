@@ -1,10 +1,27 @@
 import { resolvePaneTitleDecision } from '../../titles/terminal-title-evidence'
+import { resolvePaneRendererPolicy } from '../../render-health/terminal-renderer-policy'
 import { useAppStore } from '@/store'
-import { shouldSeedCacheTimerOnInitialTitle } from '../../titles/cache-timer-seeding'
-import { resolveExplicitTerminalTitleAgentType } from '../../../../../../shared/agent-status/title/terminal-title-agent-type'
+import { resolveExplicitTerminalTitleAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneAgentTurn, PaneSessionBase } from '../pane-session-field-groups'
 
-export function installPaneTitleObservation(session: ConnectPanePtySession): void {
+export type PaneTitleObservation = {
+  onTitleChange: (
+    title: string,
+    rawTitle: string,
+    meta?: { staleWorkingTitleClear?: boolean }
+  ) => void
+}
+
+type PaneTitleObservationSession = PaneSessionBase &
+  PaneAgentTurn &
+  PaneTitleObservation &
+  Pick<
+    ConnectPanePtySession,
+    'paneForegroundAgentTracker' | 'getPaneScopedRendererOwner' | 'manager'
+  >
+
+export function installPaneTitleObservation(session: PaneTitleObservationSession): void {
   session.onTitleChange = (
     title: string,
     rawTitle: string,
@@ -13,37 +30,31 @@ export function installPaneTitleObservation(session: ConnectPanePtySession): voi
     if (!meta?.staleWorkingTitleClear && resolveExplicitTerminalTitleAgentType(rawTitle)) {
       session.paneForegroundAgentTracker.onAgentStartupObserved()
     }
-    // Share owner-aware display/title/completion decisions so raw title text cannot override stronger pane identity (#7428/#7447).
+    // Share owner-aware display/title/completion/GPU decisions so raw title text cannot override stronger pane identity (#7428/#7447).
     const decision = resolvePaneTitleDecision({
       normalizedTitle: title,
       rawTitle,
       displayOwnerAgentType: session.getAuthoritativePaneAgent()
     })
     const paneTitle = decision.displayTitle
+    const rendererPolicy = resolvePaneRendererPolicy({
+      rawTitle,
+      isGeminiTerminalTitle: session.deps.isGeminiTerminalTitle,
+      ownerAgentType: session.getPaneScopedRendererOwner(),
+      userGpuMode: useAppStore.getState().settings?.terminalGpuAcceleration ?? 'auto'
+    })
+    session.manager.setPaneGpuRendering(session.pane.id, rendererPolicy.gpuEnabled)
     // Only active split titles drive the tab to avoid flicker; focus changes copy the newly active pane’s stored title.
     session.deps.setRuntimePaneTitle(session.deps.tabId, session.pane.id, paneTitle, {
-      alsoTabTitle: session.manager.getActivePane()?.id === session.pane.id
+      alsoTabTitle: session.manager.getActivePane()?.id === session.pane.id,
+      rawTitle: decision.rawTitle
     })
     // Stale expiry updates display without feeding completion; silence mid-task is not observed idle.
-    if (!meta?.staleWorkingTitleClear && session.syncAgentTaskCompleteTrackingEnabled()) {
+    if (!meta?.staleWorkingTitleClear && session.bellCompletionArbitration.syncTrackingEnabled()) {
       const activeHookStatus = useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey)
       if (!session.shouldSuppressTitleCompletionForFreshHook(decision.rawTitle, activeHookStatus)) {
         // Hooks retain active-turn authority while display titles change; stale idle frames cannot precede hook done.
         session.agentCompletionCoordinator.observeTitle(decision.rawTitle)
-      }
-    }
-    if (!session.hasConsideredInitialCacheTimerSeed) {
-      session.hasConsideredInitialCacheTimerSeed = true
-      const state = useAppStore.getState()
-      if (
-        shouldSeedCacheTimerOnInitialTitle({
-          rawTitle,
-          allowInitialIdleSeed: session.allowInitialIdleCacheSeed,
-          existingTimerStartedAt: state.cacheTimerByKey[session.cacheKey],
-          promptCacheTimerEnabled: state.settings?.promptCacheTimerEnabled ?? null
-        })
-      ) {
-        session.deps.setCacheTimerStartedAt(session.cacheKey, Date.now())
       }
     }
   }

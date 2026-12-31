@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { triggerError, triggerSuccess } from '../../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import { fetchSetPRFileViewed } from '../github-operations/github-pr-review-line-mutations'
 import { useHostMutation } from '../../../query/host-mutation'
 import { prCommentTarget, prCommentWrite } from '../pull-request/comments/pr-comment-writes'
 import {
   applyMobileDiffReviewGitHubViewed,
   buildMobileDiffReviewGitHub,
-  canCommentOnGitHub,
+  gitHubCommentRange,
   gitHubViewedFile,
   type MobileDiffReviewGitHub
 } from './mobile-diff-review-github'
@@ -17,12 +16,13 @@ import type {
   MobileDiffReviewQueueFilter,
   MobileDiffReviewQueueItem
 } from '../diff-state/mobile-diff-review-queue'
-import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
+import type { ReviewReadyState } from '../diff-state/mobile-diff-review-screen-model'
 import {
   isPrSidebarDetailsPlaceholder,
   prSidebarDetailsNeedFetch
 } from '../pull-request/mobile-pr-sidebar-state'
 import type { MobilePrSidebarController } from '../pull-request/use-mobile-pr-sidebar-controller'
+import { offlineRefusal } from '../../../query/offline-refusal'
 
 type Input = {
   hostId: string
@@ -30,15 +30,14 @@ type Input = {
   connState: ConnectionState
   worktreeId: string
   filter: MobileDiffReviewQueueFilter
-  screenState: ReviewScreenState
+  review: ReviewReadyState | null
   prSidebar: MobilePrSidebarController
   setActionError: (message: string | null) => void
 }
 
 /** The branch's GitHub pull request as the diff screen uses it: viewed state, threads and line comments. */
 export function useMobileDiffReviewGitHub(input: Input) {
-  const { hostId, client, connState, worktreeId, filter, screenState, prSidebar, setActionError } =
-    input
+  const { hostId, client, connState, worktreeId, filter, review, prSidebar, setActionError } = input
   const {
     prSidebarState,
     prSidebarIsGithubRepo,
@@ -64,10 +63,7 @@ export function useMobileDiffReviewGitHub(input: Input) {
     }
   }, [ensurePrSidebarDetails, needsDetails, refetchPRSidebar, sidebarKind, wantsPullRequest])
 
-  const localHeadOid =
-    screenState.kind === 'ready'
-      ? (screenState.branchCompare?.summary.headOid ?? screenState.status.head ?? null)
-      : null
+  const localHeadOid = review?.branchCompare?.summary.headOid ?? review?.status.head ?? null
   const data = prSidebarState.kind === 'ready' ? prSidebarState.data : null
   const details =
     data?.details && !isPrSidebarDetailsPlaceholder(data.details) ? data.details : null
@@ -114,7 +110,8 @@ export function useMobileDiffReviewGitHub(input: Input) {
         return Promise.resolve(false)
       }
       if (!client || connState !== 'connected') {
-        setActionError(translate('common.waitingForHost', 'Waiting for host…'))
+        triggerError()
+        setActionError(offlineRefusal())
         return Promise.resolve(false)
       }
       const path = item.filePath
@@ -130,6 +127,7 @@ export function useMobileDiffReviewGitHub(input: Input) {
           return next
         })
       setPending(true)
+      triggerSelection()
       patchPrFileViewed(pullRequestId, path, nextViewed ? 'VIEWED' : 'UNVIEWED')
       return fetchSetPRFileViewed(client, worktreeId, {
         pullRequestId,
@@ -171,9 +169,11 @@ export function useMobileDiffReviewGitHub(input: Input) {
       line: number
       body: string
     }): Promise<{ ok: true } | { ok: false; error: string | null }> => {
-      if (!client || !github?.headSha || !canCommentOnGitHub(github, args.item, args)) {
+      const range = gitHubCommentRange(github, args.item, args)
+      if (!client || !github?.headSha || !range) {
         return { ok: false, error: null }
       }
+      triggerSelection()
       try {
         // Re-reads only the comments, so the new thread shows under its line.
         await postComment({
@@ -186,8 +186,8 @@ export function useMobileDiffReviewGitHub(input: Input) {
               prNumber: github.prNumber,
               commitId: github.headSha,
               path: args.item.filePath,
-              line: args.line,
-              startLine: args.startLine,
+              line: range.line,
+              startLine: range.startLine,
               body: args.body
             }
           }
@@ -197,7 +197,6 @@ export function useMobileDiffReviewGitHub(input: Input) {
         triggerError()
         return { ok: false, error: error instanceof Error ? error.message : null }
       }
-      triggerSuccess()
       return { ok: true }
     },
     [client, github, postComment, prQueries, worktreeId]

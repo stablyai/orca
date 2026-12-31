@@ -1,10 +1,11 @@
-import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import type {
   GitLabDiscussionResolveResult,
+  GitLabProjectRef,
   GitLabWorkItemDetails
-} from '../../../../../../shared/gitlab/gitlab-types'
+} from '#shared/gitlab/gitlab-types'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
-import type { HostedReviewInfo as ChecksPanelReview } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewInfo as ChecksPanelReview } from '#shared/source-control/hosted-review/hosted-review-contracts'
 
 export function isGitLabChecksPanelReview(
   review: ChecksPanelReview | null
@@ -28,6 +29,7 @@ export async function fetchGitLabMRDetailsForChecks(args: {
   iid: number
   repoOwnerExecutionHostId?: string
   background?: boolean
+  projectRef?: GitLabProjectRef
 }): Promise<GitLabWorkItemDetails | null> {
   return gitLabApiFor(args).workItemDetails({
     repoPath: args.repoPath,
@@ -36,8 +38,29 @@ export async function fetchGitLabMRDetailsForChecks(args: {
     iid: args.iid,
     type: 'mr',
     includeReviewDetails: false,
+    projectRef: args.projectRef,
     ...(args.background ? { background: true } : {})
   })
+}
+
+const inFlightDiscussionResolutions = new Map<
+  string,
+  { discussionId: string; resolved: boolean; result: Promise<GitLabDiscussionResolveResult> }
+>()
+const inFlightDiscussionListeners = new Set<() => void>()
+const notifyInFlightDiscussions = (): void => {
+  inFlightDiscussionListeners.forEach((listener) => listener())
+}
+
+export function isGitLabDiscussionResolutionInFlight(discussionId: string): boolean {
+  return [...inFlightDiscussionResolutions.values()].some(
+    (request) => request.discussionId === discussionId
+  )
+}
+
+export function subscribeGitLabDiscussionResolutionsInFlight(listener: () => void): () => void {
+  inFlightDiscussionListeners.add(listener)
+  return () => inFlightDiscussionListeners.delete(listener)
 }
 
 export async function resolveGitLabMRDiscussionForChecks(args: {
@@ -47,12 +70,37 @@ export async function resolveGitLabMRDiscussionForChecks(args: {
   discussionId: string
   resolved: boolean
   repoOwnerExecutionHostId?: string
+  projectRef?: GitLabProjectRef
 }): Promise<GitLabDiscussionResolveResult> {
-  return gitLabApiFor(args).resolveMRDiscussion({
+  const projectKey = args.projectRef ? `${args.projectRef.host}/${args.projectRef.path}` : ''
+  const inFlightKey = `${args.repoOwnerExecutionHostId ?? ''}\u0000${args.repoId ?? args.repoPath}\u0000${projectKey}\u0000${args.iid}\u0000${args.discussionId}`
+  const inFlight = inFlightDiscussionResolutions.get(inFlightKey)
+  if (inFlight?.resolved === args.resolved) {
+    return inFlight.result
+  }
+  if (inFlight) {
+    // Why: overlapping opposite requests can settle in either order, so send this one after the first.
+    await inFlight.result.catch(() => undefined)
+    return resolveGitLabMRDiscussionForChecks(args)
+  }
+  const result = gitLabApiFor(args).resolveMRDiscussion({
     repoPath: args.repoPath,
     repoId: args.repoId,
     iid: args.iid,
     discussionId: args.discussionId,
-    resolved: args.resolved
+    resolved: args.resolved,
+    projectRef: args.projectRef
   })
+  inFlightDiscussionResolutions.set(inFlightKey, {
+    discussionId: args.discussionId,
+    resolved: args.resolved,
+    result
+  })
+  notifyInFlightDiscussions()
+  try {
+    return await result
+  } finally {
+    inFlightDiscussionResolutions.delete(inFlightKey)
+    notifyInFlightDiscussions()
+  }
 }

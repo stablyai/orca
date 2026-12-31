@@ -1,3 +1,4 @@
+import { useFieldError } from '@/components/ui/field-error'
 import React from 'react'
 import { Check, LoaderCircle, PackageCheck, RefreshCw, ScrollText, Settings, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -38,7 +39,8 @@ function DismissButton({ onDismiss }: DismissButtonProps): React.JSX.Element {
   )
 }
 
-export type DetectedSetupPreviewProps = {
+type DetectedSetupPreviewProps = {
+  invalid: boolean
   setup: string
   onSetupChange: (value: string) => void
   provenance: string | null
@@ -46,11 +48,16 @@ export type DetectedSetupPreviewProps = {
 
 // Package-manager guesses only: imports are summarized in one line and reviewed in a dialog.
 export function DetectedSetupPreview({
+  invalid,
   setup,
   onSetupChange,
   provenance
 }: DetectedSetupPreviewProps): React.JSX.Element {
   const t = useTranslate()
+  const error = useFieldError(
+    invalid &&
+      t('auto.components.sidebar.SetupScriptPromptCard.70715947fb', 'Setup script cannot be empty')
+  )
   return (
     <div className="mt-3 border-t border-worktree-sidebar-border pt-3">
       <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -58,6 +65,7 @@ export function DetectedSetupPreview({
         {t('auto.components.sidebar.SetupScriptPromptCardViews.7275f674cc', 'Detected setup')}
       </div>
       <textarea
+        {...error.props}
         value={setup}
         aria-label={t(
           'auto.components.sidebar.SetupScriptPromptCardViews.fdbc6cb064',
@@ -66,8 +74,9 @@ export function DetectedSetupPreview({
         onChange={(event) => onSetupChange(event.target.value)}
         spellCheck={false}
         rows={getDetectedSetupScriptTextareaRows(setup)}
-        className="setup-script-prompt-command max-h-28 w-full resize-y overflow-auto scrollbar-sleek rounded-md border border-worktree-sidebar-border px-2 py-1.5 font-mono text-[11px] leading-5 text-foreground shadow-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className="setup-script-prompt-command max-h-28 w-full resize-y overflow-auto scrollbar-sleek rounded-md border border-worktree-sidebar-border px-2 py-1.5 font-mono text-[11px] leading-5 text-foreground shadow-xs outline-none focus-visible:ring-1 focus-visible:ring-ring aria-invalid:border-destructive"
       />
+      {error.hint}
       {provenance ? (
         <p className="mt-1.5 text-[11px] text-muted-foreground">
           <Trans
@@ -85,7 +94,7 @@ export function DetectedSetupPreview({
   )
 }
 
-export type ReviewSetupActionProps = {
+type ReviewSetupActionProps = {
   onReview: () => void
 }
 
@@ -110,7 +119,7 @@ export function ReviewSetupAction({ onReview }: ReviewSetupActionProps): React.J
   )
 }
 
-export type PackageManagerActionsProps = {
+type PackageManagerActionsProps = {
   isSaving: boolean
   onSave: () => void
   onConfigure: () => void
@@ -157,7 +166,7 @@ export function PackageManagerActions({
   )
 }
 
-export type SetupScriptPromptBodyProps = {
+type SetupScriptPromptBodyProps = {
   isInspectionError: boolean
   sharedSetupIgnored: boolean
   isPackageManagerSuggestion: boolean
@@ -227,7 +236,7 @@ export function SetupScriptPromptBody({
   )
 }
 
-export type InspectionErrorActionsProps = {
+type InspectionErrorActionsProps = {
   onRetry: () => void
   onConfigure: () => void
 }
@@ -267,7 +276,7 @@ export function InspectionErrorActions({
   )
 }
 
-export type ConfigureOnlyActionProps = {
+type ConfigureOnlyActionProps = {
   onConfigure: () => void
 }
 

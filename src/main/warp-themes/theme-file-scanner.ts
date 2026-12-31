@@ -1,8 +1,9 @@
 import type { Dirent } from 'node:fs'
 import path from 'node:path'
-import type { WarpThemeImportSkippedFile } from '../../shared/terminal-themes/terminal-custom-themes'
+import type { WarpThemeImportSkippedFile } from '#shared/terminal-themes/terminal-custom-themes'
 import { sortDirectoryEntriesByName } from './directory-entry-order'
-import { openDirectory } from '../../shared/open-directory'
+import { openDirectory } from '#shared/open-directory'
+import { translateMain } from '../i18n/main-i18n'
 
 export const MAX_THEME_FILES = 200
 const MAX_THEME_DIRECTORY_DEPTH = 3
@@ -63,7 +64,10 @@ function reportPreviewBudgetExpired(
   }
   skippedFiles.push({
     label: sourceLabel,
-    reason: 'Preview budget expired before all theme files were scanned.'
+    reason: translateMain(
+      'settings.appearance.warpThemes.previewBudgetScanExpired',
+      'Preview budget expired before all theme files were scanned.'
+    )
   })
   budget.previewBudgetReported = true
 }
@@ -73,17 +77,29 @@ export function sanitizeReadError(fallback: string): string {
   return fallback
 }
 
-async function collectYamlFilesFromDirectory(
-  directoryPath: string,
-  sourceLabel: string,
-  relativeDirectory: string,
-  depth: number,
-  files: ThemeFileCandidate[],
-  skippedFiles: WarpThemeImportSkippedFile[],
-  budget: DirectoryScanBudget,
-  state: DirectoryScanState,
+type YamlDirectoryScan = {
+  directoryPath: string
+  sourceLabel: string
+  relativeDirectory: string
+  depth: number
+  files: ThemeFileCandidate[]
+  skippedFiles: WarpThemeImportSkippedFile[]
+  budget: DirectoryScanBudget
+  state: DirectoryScanState
   scanBudget?: WarpThemeScanBudget
-): Promise<void> {
+}
+
+async function collectYamlFilesFromDirectory({
+  directoryPath,
+  sourceLabel,
+  relativeDirectory,
+  depth,
+  files,
+  skippedFiles,
+  budget,
+  state,
+  scanBudget
+}: YamlDirectoryScan): Promise<void> {
   if (scanBudget?.isExpired()) {
     reportPreviewBudgetExpired(sourceLabel, skippedFiles, budget)
     return
@@ -95,7 +111,11 @@ async function collectYamlFilesFromDirectory(
     if (!budget.directoryLimitReported) {
       skippedFiles.push({
         label: sourceLabel,
-        reason: `Only the first ${MAX_THEME_DIRECTORIES} folders were scanned.`
+        reason: translateMain(
+          'settings.appearance.warpThemes.folderLimitHit',
+          'Only the first {{max}} folders were scanned.',
+          { max: MAX_THEME_DIRECTORIES }
+        )
       })
       budget.directoryLimitReported = true
     }
@@ -126,7 +146,9 @@ async function collectYamlFilesFromDirectory(
   } catch {
     skippedFiles.push({
       label: relativeDirectory || sourceLabel,
-      reason: sanitizeReadError('Could not read folder.')
+      reason: sanitizeReadError(
+        translateMain('settings.appearance.warpThemes.couldNotReadFolder', 'Could not read folder.')
+      )
     })
     return
   }
@@ -138,7 +160,11 @@ async function collectYamlFilesFromDirectory(
   if (entryLimitHit && !budget.entryLimitReported) {
     skippedFiles.push({
       label: relativeDirectory || sourceLabel,
-      reason: `Only the first ${MAX_THEME_ENTRIES_PER_DIRECTORY} folder entries were scanned.`
+      reason: translateMain(
+        'settings.appearance.warpThemes.folderEntryLimitHit',
+        'Only the first {{max}} folder entries were scanned.',
+        { max: MAX_THEME_ENTRIES_PER_DIRECTORY }
+      )
     })
     budget.entryLimitReported = true
   }
@@ -166,21 +192,24 @@ async function collectYamlFilesFromDirectory(
       if (depth >= MAX_THEME_DIRECTORY_DEPTH) {
         skippedFiles.push({
           label: relativeLabel,
-          reason: 'Nested folder depth limit reached.'
+          reason: translateMain(
+            'settings.appearance.warpThemes.depthLimitReached',
+            'Nested folder depth limit reached.'
+          )
         })
         continue
       }
-      await collectYamlFilesFromDirectory(
-        entryPath,
+      await collectYamlFilesFromDirectory({
+        directoryPath: entryPath,
         sourceLabel,
-        relativeLabel,
-        depth + 1,
+        relativeDirectory: relativeLabel,
+        depth: depth + 1,
         files,
         skippedFiles,
         budget,
         state,
         scanBudget
-      )
+      })
       if (
         files.length >= budget.themeFileLimit &&
         sortedEntries.slice(index + 1).some(couldContainThemeFile)
@@ -203,7 +232,9 @@ export async function scanWarpThemeDirectory(
   skippedFiles: WarpThemeImportSkippedFile[]
   themeFileLimitHit: boolean
 }> {
-  const sourceLabel = path.basename(directoryPath) || 'Warp themes'
+  const sourceLabel =
+    path.basename(directoryPath) ||
+    translateMain('settings.appearance.warpThemes.themesLabel', 'Warp themes')
   const themeFileLimit = options.themeFileLimit ?? MAX_THEME_FILES
   const files: ThemeFileCandidate[] = []
   const skippedFiles: WarpThemeImportSkippedFile[] = []
@@ -216,21 +247,25 @@ export async function scanWarpThemeDirectory(
     themeFileLimit
   }
   const state: DirectoryScanState = { rootReadable: false }
-  await collectYamlFilesFromDirectory(
+  await collectYamlFilesFromDirectory({
     directoryPath,
     sourceLabel,
-    '',
-    0,
+    relativeDirectory: '',
+    depth: 0,
     files,
     skippedFiles,
     budget,
     state,
     scanBudget
-  )
+  })
   if (budget.themeFileLimitHit && options.reportThemeFileLimit !== false) {
     skippedFiles.push({
       label: sourceLabel,
-      reason: `Only the first ${themeFileLimit} theme files were scanned.`
+      reason: translateMain(
+        'settings.appearance.warpThemes.fileLimitHit',
+        'Only the first {{max}} theme files were scanned.',
+        { max: themeFileLimit }
+      )
     })
   }
   return {

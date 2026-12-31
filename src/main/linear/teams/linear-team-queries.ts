@@ -1,4 +1,4 @@
-import type { Team } from '@linear/sdk'
+import type { LinearTeamHandle } from '../requests/linear-sdk'
 import type {
   LinearLabel,
   LinearMember,
@@ -6,7 +6,8 @@ import type {
   LinearWorkflowState,
   LinearWorkspaceError,
   LinearWorkspaceSelection
-} from '../../../shared/linear/workspace-types'
+} from '#shared/linear/workspace-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
@@ -25,11 +26,15 @@ export async function listTeams(
     return []
   }
 
+  let completed = false
+  let firstFailure: unknown
   const results = await Promise.all(
     entries.map(async (entry) => {
       await acquire()
       try {
-        return await fetchAllTeamsForWorkspace(entry)
+        const teams = await fetchAllTeamsForWorkspace(entry)
+        completed = true
+        return teams
       } catch (error) {
         if (isAuthError(error)) {
           await clearToken(entry.workspace.id)
@@ -38,6 +43,7 @@ export async function listTeams(
           }
         } else {
           console.warn('[linear] listTeams failed:', error)
+          firstFailure ??= error
         }
         return []
       } finally {
@@ -45,6 +51,9 @@ export async function listTeams(
       }
     })
   )
+  if (!completed && firstFailure) {
+    throw firstFailure
+  }
   return results.flat().sort((a, b) => a.name.localeCompare(b.name))
 }
 
@@ -98,7 +107,7 @@ export async function listTeamsForAgent(
             workspaceId: entry.workspace.id,
             workspaceName: entry.workspace.organizationName,
             type: isAuthError(error) ? 'auth' : 'unknown',
-            message: error instanceof Error ? error.message : String(error)
+            message: errorMessage(error)
           } satisfies LinearWorkspaceError
         }
       } finally {
@@ -115,8 +124,8 @@ export async function listTeamsForAgent(
 async function readTeamResource<T>(
   teamId: string,
   workspaceId: string | null | undefined,
-  fetchAll: (team: Team, signal?: AbortSignal) => Promise<T[]>,
-  fallbackWarning?: string,
+  fetchAll: (team: LinearTeamHandle, signal?: AbortSignal) => Promise<T[]>,
+  failureMessage?: string,
   signal?: AbortSignal
 ): Promise<T[]> {
   const entry = (await getClients(workspaceId, signal))[0]
@@ -135,11 +144,11 @@ async function readTeamResource<T>(
       await clearToken(entry.workspace.id)
       throw error
     }
-    if (!fallbackWarning) {
+    if (!failureMessage) {
       throw error
     }
-    console.warn(`[linear] ${fallbackWarning} failed:`, error)
-    return []
+    console.warn(`[linear] ${failureMessage}:`, error)
+    throw new Error(failureMessage, { cause: error })
   } finally {
     release()
   }
@@ -149,7 +158,7 @@ export async function getTeamStates(
   teamId: string,
   workspaceId?: string | null
 ): Promise<LinearWorkflowState[]> {
-  return readTeamResource(teamId, workspaceId, fetchAllTeamStates, 'getTeamStates')
+  return readTeamResource(teamId, workspaceId, fetchAllTeamStates, 'Failed to load states')
 }
 
 export async function getTeamStatesOrThrow(
@@ -164,7 +173,7 @@ export async function getTeamLabels(
   teamId: string,
   workspaceId?: string | null
 ): Promise<LinearLabel[]> {
-  return readTeamResource(teamId, workspaceId, fetchAllTeamLabels, 'getTeamLabels')
+  return readTeamResource(teamId, workspaceId, fetchAllTeamLabels, 'Failed to load labels')
 }
 
 export async function getTeamLabelsOrThrow(
@@ -179,7 +188,7 @@ export async function getTeamMembers(
   teamId: string,
   workspaceId?: string | null
 ): Promise<LinearMember[]> {
-  return readTeamResource(teamId, workspaceId, fetchAllTeamMembers, 'getTeamMembers')
+  return readTeamResource(teamId, workspaceId, fetchAllTeamMembers, 'Failed to load members')
 }
 
 export async function getTeamMembersOrThrow(

@@ -1,13 +1,18 @@
 /** WSL hosts whose orcad said it stopped idle (#46567): held down until a user's wake. */
-import { clearRuntimeEnvironmentContactLoss } from '../../ipc/runtime-environments/status/runtime-environment-contact-loss'
-import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import { clearRuntimeEnvironmentContactLoss } from '../../runtime/environments/status/runtime-environment-contact-loss'
+import type { WslOrcadConnectionStatus } from '../orcad/connection/wsl-orcad-connection-status'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 import { defaultWslOrcadEnvironmentId } from '../orcad/wsl-orcad-environment-id'
 
-// orcad's shutdown deadline is 15 s; a wake waits this long at most for the old process to go.
+// orcad arms its 15 s shutdown deadline before it sends the idle-stop close, so the old process
+// is gone at most this long after that close; a wake waits out only what is left of it.
 const OLD_ORCAD_EXIT_WAIT_MS = 16_000
 
 type IdleStop = {
+  /** The host proved its terminal daemon ended; without that a program may still run there. */
+  terminalsGone: boolean
+  /** Monotonic: the first close of this stop fixes it, so a late wake waits only the remainder. */
+  exitDeadline: number
   /** Resolves once liveness saw the stopped orcad exit, so a wake cannot reach the dying one. */
   exited: PromiseWithResolvers<void>
   /** The one wake in flight, which every later user call joins. */
@@ -18,9 +23,14 @@ const idleStopped = new Map<string, IdleStop>()
 const clearedListeners = new Set<(environmentId: string) => void>()
 
 /** The host's own close said idle stop; that close was an answer, so it is no lost contact. */
-export function noteWslHostIdleStop(environmentId: string): void {
+export function noteWslHostIdleStop(environmentId: string, terminalsGone = false): void {
   if (!idleStopped.has(environmentId)) {
-    idleStopped.set(environmentId, { exited: Promise.withResolvers<void>(), waking: null })
+    idleStopped.set(environmentId, {
+      terminalsGone,
+      exitDeadline: performance.now() + OLD_ORCAD_EXIT_WAIT_MS,
+      exited: Promise.withResolvers<void>(),
+      waking: null
+    })
   }
   clearRuntimeEnvironmentContactLoss(environmentId)
 }
@@ -28,6 +38,10 @@ export function noteWslHostIdleStop(environmentId: string): void {
 /** True from the idle-stop close until a woken server is ready, waking included. */
 export function isWslHostIdleStopped(environmentId: string): boolean {
   return idleStopped.has(environmentId)
+}
+
+export function idleStopEndedTerminals(environmentId: string): boolean {
+  return idleStopped.get(environmentId)?.terminalsGone ?? false
 }
 
 /** Hears every end of a hold, so held control sockets reopen and replay their streams. */
@@ -51,9 +65,13 @@ export async function waitForIdleStoppedOrcadExit(environmentId: string): Promis
   if (!stop) {
     return
   }
+  const remainingMs = stop.exitDeadline - performance.now()
+  if (remainingMs <= 0) {
+    return
+  }
   let timer: ReturnType<typeof setTimeout> | undefined
   const waited = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, OLD_ORCAD_EXIT_WAIT_MS)
+    timer = setTimeout(resolve, remainingMs)
   })
   await Promise.race([stop.exited.promise, waited])
   clearTimeout(timer)

@@ -1,13 +1,14 @@
-import type { RuntimeBrowserClientPlacement } from '../../../../../shared/browser/client-hosting/runtime-browser-placement'
+import type { RuntimeBrowserClientPlacement } from '#shared/browser/client-hosting/runtime-browser-placement'
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react'
+import type { BrowserDomNavDirection } from '#shared/browser/element-grab/browser-dom-navigation'
 import type {
   BrowserAnnotationIntent,
   BrowserGrabPayload,
   BrowserPageAnnotation,
   GrabIntent
-} from '../../../../../shared/browser/element-grab/browser-grab-types'
-import type { BrowserContextMenuRequestedEvent } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
-import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/element-grab/browser-grab-types'
+import type { BrowserContextMenuRequestedEvent } from '#shared/browser/guest-lifecycle/browser-guest-events'
+import type { BrowserPage as BrowserPageState } from '#shared/browser/workspaces/browser-workspace-types'
 import type { BrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading-ownership'
 import type { GrabModeHook } from '../annotate/grab/useGrabMode'
 import type { BrowserAnnotationsClearRequest } from '../annotate/delivery/use-browser-page-annotation-send'
@@ -89,6 +90,15 @@ export type BrowserPageGrabAnnotations = {
   startGrabIntent: (nextIntent: GrabIntent) => void
   pendingAnnotationPayload: BrowserGrabPayload | null
   setPendingAnnotationPayload: Dispatch<SetStateAction<BrowserGrabPayload | null>>
+  /** Elements accumulated via multi-selection (Shift/Cmd/Ctrl+click or + Add element). */
+  selectedPayloads: BrowserGrabPayload[]
+  handleOpenPendingFromSelection: () => void
+  handlePickMoreElements: () => void
+  handleRemoveSelectedElement: (index: number) => void
+  handleClearSelectedElements: () => void
+  handleCopySelectedElements: () => boolean
+  handleCutSelectedElements: () => boolean
+  handleNavigateGrabSelection?: (direction: BrowserDomNavDirection) => void
   grabToast: BrowserPageGrabToastState | null
   setGrabToast: Dispatch<SetStateAction<BrowserPageGrabToastState | null>>
   grabToastTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | undefined>

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import {
   Pressable,
   View,
@@ -37,6 +37,7 @@ type MobileSearchFieldProps = {
   editable?: boolean
   accessibilityLabel?: string
   style?: StyleProp<ViewStyle>
+  inputRef?: RefObject<TextInputInstance | null>
 }
 
 export function MobileSearchField({
@@ -54,13 +55,15 @@ export function MobileSearchField({
   onFocus,
   editable = true,
   accessibilityLabel,
-  style
+  style,
+  inputRef: inputRefProp
 }: MobileSearchFieldProps) {
   const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const inputRef = useRef<TextInputInstance>(null)
+  const localInputRef = useRef<TextInputInstance>(null)
+  const inputRef = inputRefProp ?? localInputRef
   const clearVisible = showClear ?? value.length > 0
 
   useEffect(() => {

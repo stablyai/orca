@@ -1,10 +1,11 @@
 import { useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { DEFAULT_SOURCE_CONTROL_GROUP_ORDER } from '../../../../src/shared/source-control/listing/source-control-group-order'
+import { DEFAULT_SOURCE_CONTROL_GROUP_ORDER } from '#shared/source-control/listing/source-control-group-order'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
 import { hostQueryKey } from '../../query/host-query-key'
-import { settingsSignal, useHostSettingsChangeSignal } from '../../query/settings-change-signal'
+import { useHostSettingsChangeSignal } from '../../query/settings-change-signal'
+import { settingsSignal } from '../../query/settings-query-signal'
 import {
   SOURCE_CONTROL_SETTINGS_KEYS,
   sourceControlSettingsRead,
@@ -13,12 +14,14 @@ import {
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 
-export const DESKTOP_SOURCE_CONTROL_DEFAULTS: MobileSourceControlSettings = {
+const DESKTOP_SOURCE_CONTROL_DEFAULTS: MobileSourceControlSettings = {
   groupOrder: DEFAULT_SOURCE_CONTROL_GROUP_ORDER,
   compareAgainstUpstream: false,
   diffShowWhitespace: false,
   prAutoRefresh: 'default',
-  sourceControlAiEnabled: true
+  sourceControlAiEnabled: true,
+  prDraftByDefault: false,
+  prUsesTemplate: false
 }
 const DESKTOP_DEFAULTS = DESKTOP_SOURCE_CONTROL_DEFAULTS
 

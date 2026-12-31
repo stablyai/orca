@@ -3,8 +3,12 @@ import { readProposedPaneFitDimensions } from '@/lib/pane-manager/terminal-fit/p
 import {
   ABORT_TRUNCATED_CONTROL_STRING,
   buildSnapshotReplayPrologue
-} from '../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { splitAtAlternateScreenEntry } from '../../../../../shared/terminal/protocol/escape/terminal-alternate-screen-split'
+} from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import {
+  splitAtAlternateScreenEntry,
+  dropLeadingAlternateScreenEntry
+} from '#shared/terminal/protocol/escape/terminal-alternate-screen-split'
+import { CURSOR_SHOW_SEQUENCE } from '#shared/terminal/protocol/escape/terminal-cursor-restore'
 
 /** Shared snapshot paint ordering keeps reattach/hidden restore dimension and buffer-switch rules aligned. */
 
@@ -51,10 +55,15 @@ export function shouldSkipAltFrameForWidthMismatch(
 }
 
 /** First write of a snapshot replay; CAN aborts a control string the gap truncated. */
-export function buildSnapshotReplayPreamble(
+function buildSnapshotReplayPreamble(
   args: Parameters<typeof buildSnapshotReplayPrologue>[0]
 ): string {
   return `${ABORT_TRUNCATED_CONTROL_STRING}${buildSnapshotReplayPrologue(args)}`
+}
+
+// Ground DECTCEM at the head of the final payload so ?25h and any serialized trailing ?25l parse in one write without flashing a cursor on hidden-cursor TUIs.
+function withGroundedCursorVisibility(payload: string): string {
+  return `${CURSOR_SHOW_SEQUENCE}${payload}`
 }
 
 /** Folded images with history replace normal history even across live-alt gaps; screen-only images repaint alt without erasing pre-TUI scrollback. */
@@ -70,12 +79,12 @@ export function buildFoldedImageReplayWrites(
         targetAlternateScreen: true,
         paneOnAlternateScreen: true
       }),
-      payload: split.alternateAnsi
+      payload: withGroundedCursorVisibility(split.alternateAnsi)
     }
   }
   return {
     preamble: buildSnapshotReplayPreamble({ targetAlternateScreen: false, paneOnAlternateScreen }),
-    payload: data
+    payload: withGroundedCursorVisibility(data)
   }
 }
 
@@ -96,7 +105,8 @@ export function buildMainModelSnapshotReplayWrites(
   const altPrologue = (fromAlternateScreen: boolean): string =>
     buildSnapshotReplayPrologue({
       targetAlternateScreen: true,
-      paneOnAlternateScreen: fromAlternateScreen
+      paneOnAlternateScreen: fromAlternateScreen,
+      normalBuffer: snapshot.scrollbackAnsi
     })
   // Missed exit can leave renderer on alt while model is normal; switch before replay so history is not trapped there. Folded normal-buffer images own their later alt entry.
   const normalPreamble = buildSnapshotReplayPreamble({
@@ -104,20 +114,24 @@ export function buildMainModelSnapshotReplayWrites(
     paneOnAlternateScreen
   })
   if (!snapshot.alternateScreen || snapshot.carriesNormalBuffer) {
-    return [normalPreamble, snapshot.data]
+    return [normalPreamble, withGroundedCursorVisibility(snapshot.data)]
   }
   // Older producers lack a mode/frame boundary; retain composed data so skipping frame cannot discard modes.
-  const altFrame =
-    options.skipAltFrame && snapshot.frameRestoreAnsi !== undefined
-      ? [snapshot.frameRestoreAnsi]
-      : [snapshot.data]
+  // The prologue owns the alt entry; a repeated ?1049h copies the app's Kitty flags into the shell's slot (#25852).
+  const altFrame = withGroundedCursorVisibility(
+    dropLeadingAlternateScreenEntry(
+      options.skipAltFrame && snapshot.frameRestoreAnsi !== undefined
+        ? snapshot.frameRestoreAnsi
+        : snapshot.data
+    )
+  )
   if (snapshot.scrollbackAnsi !== undefined) {
     // Reset each separately serialized buffer before its baseline-diffed payload can inherit gap state (STA-4042).
-    return [normalPreamble, snapshot.scrollbackAnsi, altPrologue(false), ...altFrame]
+    return [normalPreamble, snapshot.scrollbackAnsi, altPrologue(false), altFrame]
   }
   // ?1049h does not clear alt; erase stale cells before painting snapshot blanks.
   return [
     buildSnapshotReplayPreamble({ targetAlternateScreen: true, paneOnAlternateScreen }),
-    ...altFrame
+    altFrame
   ]
 }

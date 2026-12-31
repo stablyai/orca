@@ -12,15 +12,16 @@ import {
   BotAppRowButton
 } from '@/components/bots/apps/BotAppRow'
 import { ManageButton } from '@/components/bots/apps/BotAppsRows'
-import { BotToolLogo } from '@/components/bots/apps/BotToolAppRow'
+import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
 import { matchesAppQuery } from '@/components/bots/apps/bot-app-catalog'
 import type { AppsView } from '@/components/bots/apps/BotAppsChips'
-import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
+import { botMcpAppLine } from '#shared/bots/connectors/bot-app-lines'
+import { botMcpAppUrlPlace } from '#shared/bots/connectors/bot-mcp-apps'
 import {
   MCP_SERVER_CATALOG_CATEGORIES,
   type McpServerCatalogCategory,
   type McpServerCatalogEntry
-} from '../../../../../shared/mcp-servers/mcp-server-catalog'
+} from '#shared/mcp-servers/mcp-server-catalog'
 import type { McpServerView } from '@/runtime/mcp-servers/mcp-servers-client'
 import { mcpServerLine, mcpServerTitle } from './mcp-server-words'
 
@@ -53,12 +54,23 @@ export function mcpCategoryName(category: McpServerCatalogCategory, t: Translate
   }
 }
 
-/** The host's server an entry is on as, by its name or its address. */
-export function mcpCatalogServer(
+/** The host's server an entry is on as, by its name, its address, or a filled URL template. */
+function mcpCatalogServer(
   entry: McpServerCatalogEntry,
   servers: readonly McpServerView[]
 ): McpServerView | undefined {
-  return servers.find((server) => server.name === entry.id || server.detail === entry.url)
+  const entryUrl = entry.url.replace(/\/$/, '')
+  return servers.find(
+    (server) =>
+      server.name === entry.id ||
+      server.detail === entry.url ||
+      (!entry.variable &&
+        server.transport === 'http' &&
+        server.detail.replace(/\/$/, '') === entryUrl) ||
+      (entry.variable !== undefined &&
+        server.transport === 'http' &&
+        botMcpAppUrlPlace(entry, server.detail) !== null)
+  )
 }
 
 export function McpServersCatalog({

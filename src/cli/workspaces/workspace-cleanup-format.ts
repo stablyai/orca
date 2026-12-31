@@ -1,15 +1,15 @@
-import { formatBytes } from '../../shared/text/format-bytes'
+import { formatBytes } from '#shared/text/format-bytes'
 import {
   padEndToTerminalWidth,
   terminalDisplayWidth
-} from '../../shared/terminal/display-width/terminal-display-width'
-import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
+} from '#shared/terminal/display-width/terminal-display-width'
+import { terminalSafeLine } from '#shared/terminal/output/terminal-safe-text'
 import type {
   WorkspaceCleanupEvaluation,
   WorkspaceCleanupKeepCause,
   WorkspaceCleanupRuleReason,
   WorkspaceCleanupWaiting
-} from '../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+} from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
 import {
   WORKSPACE_CLEANUP_UNWATCHED_CAUSES,
   type WorkspaceCleanupPreview,
@@ -17,11 +17,11 @@ import {
   type WorkspaceCleanupRun,
   type WorkspaceCleanupRunRow,
   type WorkspaceCleanupWorkspaceRef
-} from '../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import {
   formatWorkspaceCleanupKeepCause,
   formatWorkspaceCleanupRuleReason
-} from '../../shared/workspace-cleanup/workspace-cleanup-verdict-labels'
+} from '#shared/workspace-cleanup/workspace-cleanup-verdict-labels'
 
 // The host reports no next run when no rule is on for any Git project it owns.
 const NO_RULE_APPLIES = 'No cleanup rule is on for any project here'
@@ -112,7 +112,7 @@ function formatRunSummary(run: WorkspaceCleanupRun): string {
   const chats = run.chatHistory
   const chatLine =
     chats && (chats.deleted > 0 || chats.failed > 0)
-      ? ` Deleted ${chats.deleted} chats from deleted workspaces${
+      ? ` Deleted ${chats.deleted === 1 ? '1 chat from a deleted workspace' : `${chats.deleted} chats from deleted workspaces`}${
           chats.freedBytes > 0 ? ` (${formatBytes(chats.freedBytes)})` : ''
         }${chats.failed > 0 ? `, ${chats.failed} failed` : ''}.`
       : ''

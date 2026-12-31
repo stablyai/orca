@@ -1,13 +1,11 @@
-import type { KeyboardEvent } from 'react'
-import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import {
   shortcutProducesText,
   textInputOwnsComposition,
   type TextShortcutInput
-} from '../../../../../../shared/keybindings/text-input-shortcut-policy'
-import type { KeybindingOverrides } from '../../../../../../shared/keybindings/types'
+} from '#shared/keybindings/text-input-shortcut-policy'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import type { NativeChatContextMenuActions } from '../actions/use-native-chat-context-menu'
 
 export type NativeChatSplitDirection = 'right' | 'down'
@@ -17,13 +15,10 @@ type NativeChatTerminalPaneShortcutActions = Pick<
   NativeChatContextMenuActions,
   'onSplitRight' | 'onSplitDown' | 'canEqualizePaneSizes' | 'onEqualizePaneSizes'
 >
-export type NativeChatPaneShortcutInput = TextShortcutInput & {
+type NativeChatPaneShortcutInput = TextShortcutInput & {
   target?: EventTarget | null
   nativeEvent?: TextShortcutInput
 }
-type NativeChatPaneShortcutEvent = NativeChatPaneShortcutInput &
-  Pick<KeyboardEvent, 'repeat' | 'preventDefault' | 'stopPropagation'>
-
 export function matchNativeChatPaneShortcut(
   input: NativeChatPaneShortcutInput,
   platform: NodeJS.Platform,
@@ -62,21 +57,5 @@ export function runNativeChatTerminalPaneShortcut(
     // A lone or expanded pane can't equalize, so leave the key for the composer.
     return false
   }
-  return true
-}
-
-export function handleNativeChatPaneShortcut(
-  event: NativeChatPaneShortcutEvent,
-  keybindings: KeybindingOverrides,
-  actions?: NativeChatTerminalPaneShortcutActions
-): boolean {
-  const shortcut = event.repeat
-    ? null
-    : matchNativeChatPaneShortcut(event, getShortcutPlatform(), keybindings)
-  if (!shortcut || !actions || !runNativeChatTerminalPaneShortcut(shortcut, actions)) {
-    return false
-  }
-  event.preventDefault()
-  event.stopPropagation()
   return true
 }

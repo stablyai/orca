@@ -6,6 +6,7 @@ import {
   ListChecks,
   MessagesSquare,
   Plug,
+  Users,
   Workflow
 } from 'lucide-react'
 import type { Translate } from '@/i18n/use-translate'
@@ -21,7 +22,8 @@ export function getDefaultRightSidebarActivityItems({
   isBot = false,
   showsHomeTab = isBot,
   needsYou = 0,
-  connectorsNeedingOwner = 0
+  connectorsNeedingOwner = 0,
+  showsPeopleTab = false
 }: {
   t: Translate
   explorerShortcut: string
@@ -32,6 +34,8 @@ export function getDefaultRightSidebarActivityItems({
   showsHomeTab?: boolean
   needsYou?: number
   connectorsNeedingOwner?: number
+  /** The owner's window on the host of a shared-capable agent: who has access, and their workspaces. */
+  showsPeopleTab?: boolean
 }): ActivityBarItem[] {
   return [
     {
@@ -40,7 +44,7 @@ export function getDefaultRightSidebarActivityItems({
       title: isBot
         ? t('bots.files.tab', 'Files')
         : t('auto.components.right.sidebar.index.8bc2bbc3a0', 'Explorer'),
-      shortcut: explorerShortcut === 'Unassigned' ? '' : explorerShortcut,
+      shortcut: explorerShortcut,
       onBotPage: true,
       labeledTab: isBot
     },
@@ -86,6 +90,18 @@ export function getDefaultRightSidebarActivityItems({
       botPageOnly: true,
       labeledTab: isBot
     },
+    ...(showsPeopleTab
+      ? [
+          {
+            id: 'bot-people' as const,
+            icon: Users,
+            title: t('bots.people.tab', 'People'),
+            shortcut: '',
+            botPageOnly: true,
+            labeledTab: isBot
+          }
+        ]
+      : []),
     {
       id: 'vault',
       icon: AgentSessionHistoryIcon,
@@ -110,21 +126,21 @@ export function getDefaultRightSidebarActivityItems({
       id: 'source-control',
       icon: GitBranch,
       title: t('auto.components.right.sidebar.index.0314901467', 'Source Control'),
-      shortcut: sourceControlShortcut === 'Unassigned' ? '' : sourceControlShortcut,
+      shortcut: sourceControlShortcut,
       gitOnly: true
     },
     {
       id: 'checks',
       icon: ListChecks,
       title: t('auto.components.right.sidebar.index.83a10e3c44', 'Checks'),
-      shortcut: checksShortcut === 'Unassigned' ? '' : checksShortcut,
+      shortcut: checksShortcut,
       gitOnly: true
     },
     {
       id: 'ports',
       icon: Plug,
       title: t('auto.components.right.sidebar.index.441733b630', 'Ports'),
-      shortcut: portsShortcut === 'Unassigned' ? '' : portsShortcut,
+      shortcut: portsShortcut,
       remoteHostOnly: true
     }
   ]

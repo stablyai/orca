@@ -2,19 +2,20 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import {
   latestNativeChatUsageLimitCut,
   NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
-} from '../../../../../src/shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
   nativeChatUsageLimitAutoContinueKind,
   usageLimitContinueAtForCut,
   usageLimitLimitedAccountForCut,
   usageLimitContinueResetForCut,
   usageLimitContinueStateForCut,
+  usageLimitSwitchResetAtForCut,
   type NativeChatUsageLimitAutoContinueKind
-} from '../../../../../src/shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
-import type { AgentJournalRenderItem } from '../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalCardSubmission } from '../../../../../src/shared/agent-session/requests/agent-session-queued-submission'
-import type { AgentSessionOptionsResult } from '../../../../../src/shared/agent-session/options/protocol/agent-session-options-result'
-import type { AgentJournalCursor } from '../../../../../src/shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalCardSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { mobileStructuredSessionStatusFeed } from '../agent-session/mobile-structured-session-status-feed'
 import {
   antigravityChatAccounts,
@@ -25,6 +26,8 @@ import type {
   MobileStructuredAgentSessionArgs,
   StructuredMobileSession
 } from '../agent-session/mobile-structured-agent-session-contract'
+import { subscribeToAppState } from '../../../hooks/use-now'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** The usage-limit row the person can act on: the latest cut while nothing is running or sending. */
 export type MobileNativeChatUsageLimit = {
@@ -33,22 +36,65 @@ export type MobileNativeChatUsageLimit = {
   autoContinue: Exclude<NativeChatUsageLimitAutoContinueKind, 'off'> | null
   /** The reset the host's automatic continue waits for; later than the cut's while the account is spent. */
   continueAt: number | undefined
+  /** `continueAt`, only while the host publishes a state for this very cut; no guess otherwise. */
+  waitsUntil: number | undefined
+  /** When the host expects to go on sooner, on another account; to show, never to act on. */
+  switchAt: number | undefined
   /** The account the chat moved to, itself out of quota until `continueAt`. */
   limitedAccount: string | undefined
-  /** Null on a host that refuses "Don't continue" from a phone. */
-  cancel: (() => void) | null
-  cancelling: boolean
-  cancelFailed: boolean
+  /** Turns the host's automatic continue for this cut on or off; null when the host takes neither
+   *  from a phone now (an older host after a cancel, or a cut it could not schedule). Resolves false
+   *  when the host refused or did not answer. */
+  setAutoContinue: ((on: boolean) => Promise<boolean>) | null
+  /** Where a change still in flight is taking the automatic continue; null when none is. */
+  autoContinuePending: boolean | null
   /** Undefined until the host first answers for this cut; later re-asks keep the last answer. */
   canSwitchAccount: boolean | undefined
   /** This Antigravity chat's host takes a phone's pick of another saved account; separate from
    *  canSwitchAccount, which older phones offer for any agent. */
   antigravityAccounts: AntigravityChatAccounts | null
-  /** Sends desktop's "Continue where you left off." for this cut. */
+  /** Sends NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE for this cut. */
   continueNow: () => void
 }
 
-const noSubscription = (): (() => void) => () => {}
+const PENDING_PUBLISH_MS = 5_000
+const MAX_TIMEOUT_MS = 2_147_483_647
+
+/** True from `at` on, by one timer that re-arms itself when it fires early. `live` also rechecks as
+ *  the app comes back to the front, where a suspended timer may be late. */
+export function useUsageLimitTimePassed(at: number | undefined, live: boolean): boolean {
+  const subscribe = useCallback(
+    (passed: () => void) => {
+      if (at === undefined || Date.now() >= at) {
+        return () => {}
+      }
+      let timer: ReturnType<typeof setTimeout> | undefined
+      let stopWatching = () => {}
+      const stop = (): void => {
+        clearTimeout(timer)
+        stopWatching()
+      }
+      const check = (): void => {
+        clearTimeout(timer)
+        const wait = at - Date.now()
+        if (wait > 0) {
+          timer = setTimeout(check, Math.min(wait, MAX_TIMEOUT_MS))
+        } else {
+          stop()
+          passed()
+        }
+      }
+      if (live) {
+        stopWatching = subscribeToAppState(check)
+      }
+      check()
+      return stop
+    },
+    [at, live]
+  )
+  const read = () => at !== undefined && Date.now() >= at
+  return useSyncExternalStore(subscribe, read, read)
+}
 
 export function useMobileNativeChatUsageLimit(
   chat: Pick<
@@ -59,17 +105,19 @@ export function useMobileNativeChatUsageLimit(
     items: readonly AgentJournalRenderItem[]
     submissions: readonly AgentJournalCardSubmission[]
     cursor?: AgentJournalCursor | null
+    latestTurn?: AgentSessionLatestTurn | null
   },
   /** Busy: working or sending, when the cut is not the chat's last word. */
   turn: { busy: boolean; send: StructuredMobileSession['sendWithOutcome'] }
 ): MobileNativeChatUsageLimit | null {
   const { client, sessionId, hostSupport } = chat
   const live = chat.enabled && chat.connected
-  const { items, submissions } = journal
+  const { items, submissions, latestTurn } = journal
   // While the chat works or sends no cut is actionable, so skip the transcript scan per chunk.
   const read = useMemo(
-    () => (turn.busy ? null : latestNativeChatUsageLimitCut(items, submissions)),
-    [turn.busy, items, submissions]
+    () =>
+      turn.busy ? null : latestNativeChatUsageLimitCut(items, submissions, undefined, latestTurn),
+    [turn.busy, items, submissions, latestTurn]
   )
   const turnItemId = read?.turnItemId ?? null
   // The host alone continues the chat at its reset, or after an account switch when the reset is
@@ -84,7 +132,7 @@ export function useMobileNativeChatUsageLimit(
       ? mobileStructuredSessionStatusFeed(client)
       : null
   const subscribe = useCallback(
-    (listener: () => void) => (feed ? feed.subscribe(listener) : noSubscription()),
+    (listener: () => void) => (feed ? feed.subscribe(listener) : subscribeToNothing()),
     [feed]
   )
   const readReset = useCallback(
@@ -115,6 +163,14 @@ export function useMobileNativeChatUsageLimit(
     [feed, sessionId, cut]
   )
   const continueAt = useSyncExternalStore(subscribe, readContinueAt, readContinueAt)
+  const readSwitchAt = useCallback(
+    () =>
+      feed && sessionId
+        ? usageLimitSwitchResetAtForCut(feed.getSnapshot().get(sessionId)?.usageLimitContinue, cut)
+        : undefined,
+    [feed, sessionId, cut]
+  )
+  const switchAt = useSyncExternalStore(subscribe, readSwitchAt, readSwitchAt)
   const readLimitedAccount = useCallback(
     () =>
       feed && sessionId
@@ -144,7 +200,7 @@ export function useMobileNativeChatUsageLimit(
         setSwitchAnswer({ turnItemId, canSwitch, canSwitchAntigravity })
       }
     }
-    callAgentSession<AgentSessionOptionsResult>(client, 'agentSession.options', { sessionId }).then(
+    callAgentSession(client, 'agentSession.options', { sessionId }).then(
       (result) =>
         answer(result.canSwitchAccount === true, result.canSwitchAntigravityAccount === true),
       () => answer(false, false)
@@ -153,31 +209,60 @@ export function useMobileNativeChatUsageLimit(
       current = false
     }
   }, [live, client, sessionId, asked, turnItemId])
-  const [cancellingCut, setCancellingCut] = useState<string | null>(null)
-  const [failedCut, setFailedCut] = useState<string | null>(null)
-  const cancelling = cancellingCut !== null && cancellingCut === turnItemId
-  const cancel = useCallback(() => {
-    // Read the feed now: the schedule may have changed since this row last rendered.
-    if (
-      cancelling ||
-      !client ||
-      !sessionId ||
-      cut?.resetsAt === undefined ||
-      readState() !== 'scheduled'
-    ) {
-      return
-    }
-    const cancelled = cut.turnItemId
-    setCancellingCut(cancelled)
-    setFailedCut(null)
-    void callAgentSession(client, 'agentSession.cancelUsageLimitContinue', {
-      sessionId,
-      turnItemId: cut.turnItemId,
-      resetsAt: cut.resetsAt
-    })
-      .catch(() => setFailedCut(cancelled))
-      .finally(() => setCancellingCut((current) => (current === cancelled ? null : current)))
-  }, [cancelling, client, sessionId, cut, readState])
+  // Held past the reply until the feed shows the change, so the switch does not bounce back.
+  const [pending, setPending] = useState<{
+    turnItemId: string
+    on: boolean
+    from: string | undefined
+    token: object
+    replied?: true
+  } | null>(null)
+  // Spent once the host replied and the feed shows the change, so a later change from elsewhere
+  // shows as is (React's adjust-state-while-rendering pattern, not an effect).
+  const landed = pending?.replied === true && state !== pending.from
+  if (landed) {
+    setPending(null)
+  }
+  const autoContinuePending = pending?.turnItemId === turnItemId && !landed ? pending.on : null
+  const canCancel = hostSupport?.usageLimitContinueCancel === true
+  const canResume = hostSupport?.usageLimitContinueResume === true
+  const setAutoContinue = useCallback(
+    async (on: boolean): Promise<boolean> => {
+      // Read the feed now: the schedule may have changed since this row last rendered. Only a cut
+      // the person cancelled re-arms; a failed one stays off.
+      const from = readState()
+      if (
+        autoContinuePending !== null ||
+        !client ||
+        !sessionId ||
+        cut?.resetsAt === undefined ||
+        from !== (on ? 'cancelled' : 'scheduled')
+      ) {
+        return false
+      }
+      const changed = cut.turnItemId
+      // Only this change's own entry clears: a later flip of the same cut keeps its own.
+      const token = {}
+      const mine = { turnItemId: changed, on, from, token }
+      const clear = (): void => setPending((current) => (current?.token === token ? null : current))
+      setPending(mine)
+      try {
+        await callAgentSession(
+          client,
+          on ? 'agentSession.resumeUsageLimitContinue' : 'agentSession.cancelUsageLimitContinue',
+          { sessionId, turnItemId: changed, resetsAt: cut.resetsAt }
+        )
+        setPending((current) => (current?.token === token ? { ...mine, replied: true } : current))
+        // A host that took the change but never republishes it must not hold the switch.
+        setTimeout(clear, PENDING_PUBLISH_MS)
+        return true
+      } catch {
+        clear()
+        return false
+      }
+    },
+    [autoContinuePending, client, sessionId, cut, readState]
+  )
   const { send } = turn
   const continuationCapable = hostSupport?.sendUsageLimitContinuation === true
   const continueNow = useCallback(() => {
@@ -194,7 +279,6 @@ export function useMobileNativeChatUsageLimit(
       continuationCapable ? { usageLimitContinuationOfTurnItemId: turnItemId } : {}
     )
   }, [send, turnItemId, continuationCapable])
-  const canCancel = hostSupport?.usageLimitContinueCancel === true
   const agyAccounts = useMemo(
     () =>
       client && sessionId && hostSupport?.phoneProviderAccountSwitch === true
@@ -210,10 +294,14 @@ export function useMobileNativeChatUsageLimit(
       turnItemId,
       autoContinue: kind === 'off' ? null : kind,
       continueAt,
+      waitsUntil: state === undefined ? undefined : continueAt,
+      switchAt: state === 'scheduled' ? switchAt : undefined,
       limitedAccount,
-      cancel: kind === 'scheduled' && canCancel ? cancel : null,
-      cancelling,
-      cancelFailed: failedCut === turnItemId && kind === 'scheduled',
+      setAutoContinue:
+        (state === 'scheduled' && canCancel) || (state === 'cancelled' && canResume)
+          ? setAutoContinue
+          : null,
+      autoContinuePending,
       // A re-ask at a later cursor keeps this cut's last answer, so the row never blanks out.
       canSwitchAccount:
         switchAnswer?.turnItemId === turnItemId ? switchAnswer.canSwitch : live ? undefined : false,
@@ -226,12 +314,14 @@ export function useMobileNativeChatUsageLimit(
   }, [
     turnItemId,
     kind,
+    state,
     continueAt,
+    switchAt,
     limitedAccount,
     canCancel,
-    cancel,
-    cancelling,
-    failedCut,
+    canResume,
+    setAutoContinue,
+    autoContinuePending,
     switchAnswer,
     live,
     agyAccounts,

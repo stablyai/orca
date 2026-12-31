@@ -2,16 +2,20 @@
 // with its options (detail, Recommended, pick several where the agent asked so), Other… for your own
 // words, one question at a time when there are several. The answers post as one comment naming the ask,
 // so the agent wakes once; lines left unanswered close as skipped. Not now folds it to the chat's strip.
-import { useContext, useEffect, useRef, useState } from 'react'
-import { Keyboard, Pressable, Text } from 'react-native'
+import { useContext, useEffect, useState } from 'react'
+import { Alert, Keyboard, Pressable, Text } from 'react-native'
 import { ChevronUp } from 'lucide-react-native'
 import {
   botItemQuestionLine,
   type BotItemQuestionShape
-} from '../../../../src/shared/bots/bot-item-ask'
-import { botItemAnswersText } from '../../../../src/shared/bots/bot-item-answer-lines'
-import { botItemWaitingAsk } from '../../../../src/shared/bots/bot-item-question-answers'
-import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
+} from '../../../../src/shared/bots/items/bot-item-ask'
+import { botItemAnswersText } from '../../../../src/shared/bots/items/bot-item-answer-lines'
+import { botItemWaitingAsk } from '../../../../src/shared/bots/items/bot-item-question-answers'
+import {
+  BOT_ITEM_LIMITS,
+  type BotItem,
+  type BotItemEvent
+} from '../../../../src/shared/bots/items/bot-items'
 import type { AskAnswerSelection } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -20,12 +24,21 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileNativeChatAsk } from '../../session/native-chat/input/prompts/MobileNativeChatAsk'
 import type { MobileNativeChatCollapsedPrompt } from '../../session/native-chat/input/prompts/MobileNativeChatPromptStrip'
+import {
+  setMobileComposerFocused,
+  useMobileComposerFocused
+} from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
+import { useMobilePromptTypingDeferral } from '../../session/native-chat/input/prompts/use-mobile-prompt-typing-deferral'
+import { MobileDictationHostContext } from '../../dictation/mobile-dictation-host-context'
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import {
+  botItemAnswerEditors,
+  captureBotItemAnswer,
   readBotItemAskCardDraft,
   retireBotItemAskCardDraft,
   saveBotItemAskCardDraft
 } from './bot-item-ask-card-drafts'
+import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
 
 type OpenAsk = { askId: string; shape: BotItemQuestionShape; open: number[] }
 
@@ -36,14 +49,11 @@ const ANSWER_LINES = { min: 2, max: 7 }
 export function MobileBotItemAskStrip({
   prompt
 }: {
-  prompt: MobileNativeChatCollapsedPrompt | null
-}): React.JSX.Element | null {
+  prompt: MobileNativeChatCollapsedPrompt
+}): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stripStylesSheet)
   const t = useMobileTranslation()
-  if (!prompt) {
-    return null
-  }
   return (
     <Pressable
       testID="bot-item-prompt-strip"
@@ -151,10 +161,10 @@ export function useMobileBotItemAskSlot({
   ask,
   online,
   replying,
-  loaded,
   host,
-  onOpenWithCard,
-  send
+  send,
+  commentScope,
+  hasDraft = false
 }: {
   /** The item on its host, whose card keeps its unsent picks and words when the page closes. */
   itemKey: string
@@ -164,14 +174,12 @@ export function useMobileBotItemAskSlot({
   /** A reply is on its way: the card stays mounted under the box, so a reply that fails or answers
    *  nothing gives its picks back. */
   replying: boolean
-  /** The item is read, so the page has opened. */
-  loaded: boolean
   /** The host's read of the item and the events loaded so far, which retire its kept card; null
    *  until read. */
   host: { item: BotItem; events: readonly BotItemEvent[] } | null
-  /** The page opened with the card up: it starts at its title, not at the end of Activity. */
-  onOpenWithCard: () => void
   send: (text: string, answering: { askId: string; skipped: readonly number[] }) => void
+  commentScope?: string | null
+  hasDraft?: boolean
 }): {
   card: React.JSX.Element | null
   /** The card or its strip stands for the question. */
@@ -184,36 +192,47 @@ export function useMobileBotItemAskSlot({
   fold: () => void
 } {
   const t = useMobileTranslation()
+  const [editor] = useState(() => Symbol())
   const [folded, setFolded] = useState<string | null>(null)
-  // As chat's card, it waits while dictation runs or lands in the box.
+  // As chat's card, it waits while dictation runs or lands in the comment box (never when dictating in this card).
   const mic = useContext(BotItemCommentMicContext)
+  const dictationHost = useContext(MobileDictationHostContext)
+  const askScopePrefix = ask ? `bot-item-ask:${itemKey}:${ask.askId}` : null
+  const micBusy = mic?.micActive === true || mic?.micProcessing === true
+  const ownerTarget = dictationHost?.owner?.target
+  const activeQuestionKey =
+    micBusy &&
+    askScopePrefix !== null &&
+    ownerTarget?.field === 'chat' &&
+    ownerTarget.scope.startsWith(`${askScopePrefix}:`)
+      ? ownerTarget.scope.slice(askScopePrefix.length + 1)
+      : null
+  const commentMicBusy = micBusy && activeQuestionKey === null
+  const commentFocused = useMobileComposerFocused(commentScope)
   const key = ask?.askId ?? null
+  const typingDeferral = useMobilePromptTypingDeferral(
+    key,
+    commentFocused || hasDraft || commentMicBusy
+  )
   const askOpen = ask !== null && !replying
-  const askShown = askOpen && folded !== key && online && !mic?.micActive && !mic?.micProcessing
-  const opened = useRef(false)
-  useEffect(() => {
-    if (!opened.current && loaded) {
-      opened.current = true
-      if (askShown) {
-        onOpenWithCard()
-      }
-    }
-  }, [loaded, askShown, onOpenWithCard])
+  const hidden = folded === key || typingDeferral.deferred
+  const askShown = askOpen && !hidden && online && !commentMicBusy
   useEffect(() => {
     // The card takes the comment box's place: a keyboard up for the box would type into it unseen.
     if (askShown) {
       Keyboard.dismiss()
+      setMobileComposerFocused(commentScope, false)
     }
-  }, [askShown])
+  }, [askShown, commentScope])
   const hostItem = host?.item ?? null
   const hostEvents = host?.events ?? null
   useEffect(() => {
     // Each read: a card kept for a replaced, answered or closed ask goes; the open ask's stays
     // across Back, offline, Not now, a failed Send and history still loading.
     if (hostItem && hostEvents) {
-      retireBotItemAskCardDraft(itemKey, hostItem, hostEvents)
+      retireBotItemAskCardDraft(itemKey, hostItem, hostEvents, ask)
     }
-  }, [itemKey, hostItem, hostEvents])
+  }, [itemKey, hostItem, hostEvents, ask])
   const fold = (): void => setFolded(key)
   if (!ask) {
     return { card: null, askOpen, askShown, strip: null, fold }
@@ -225,7 +244,13 @@ export function useMobileBotItemAskSlot({
     fold,
     strip:
       askOpen && !askShown
-        ? { title: botItemQuestionLine(first.question), expand: () => setFolded(null) }
+        ? {
+            title: botItemQuestionLine(first.question),
+            expand: () => {
+              setFolded(null)
+              typingDeferral.expand()
+            }
+          }
         : null,
     // One card per ask: a line answered elsewhere leaves it, and the other lines keep their picks.
     // Offline it folds, so the comment box says why; its picks stay for when the host is back.
@@ -235,8 +260,9 @@ export function useMobileBotItemAskSlot({
         prompt={askPrompt(ask)}
         questionKeys={ask.open.map(String)}
         drafts={{
+          editors: botItemAnswerEditors(itemKey, ask.askId),
           saved: readBotItemAskCardDraft(itemKey, ask.askId),
-          onChange: (questions) => saveBotItemAskCardDraft(itemKey, ask.askId, questions)
+          onChange: (questions) => saveBotItemAskCardDraft(itemKey, ask.askId, questions, editor)
         }}
         answerPending={!online}
         onAnswer={async (selections) => {
@@ -244,16 +270,34 @@ export function useMobileBotItemAskSlot({
           if (!text) {
             return false
           }
+          // The host refuses a longer comment, and every Retry with it: the card keeps its picks.
+          if (text.length > BOT_ITEM_LIMITS.text) {
+            Alert.alert(
+              botItemHeldAnswersLimitNotice(t, { kind: 'text', max: BOT_ITEM_LIMITS.text })
+            )
+            return false
+          }
           send(text, { askId: ask.askId, skipped })
           return true
         }}
-        onCancel={async () => {
-          fold()
-          return true
-        }}
-        cancelLabel={t('bots.items.ask.notNow', 'Not now')}
         onCollapse={fold}
+        autoFocus={askShown}
         answerLines={ANSWER_LINES}
+        progressLabel={(count, total) =>
+          t('bots.items.ask.answeredCount', '{{count}} of {{total}} answered', { count, total })
+        }
+        dictation={
+          mic?.onMicPress && askScopePrefix
+            ? {
+                mic,
+                scopePrefix: askScopePrefix,
+                activeQuestionKey,
+                disabled: !online,
+                captureAway: (question, anchor) =>
+                  captureBotItemAnswer(itemKey, ask.askId, question, anchor, editor)
+              }
+            : null
+        }
       />
     )
   }

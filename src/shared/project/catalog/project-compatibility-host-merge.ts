@@ -16,7 +16,8 @@ import {
   mergeProjectHostSetupCompatibility,
   mergeProjectHostSetupsByOwner,
   projectCompatibilityFromRepos,
-  projectWithCurrentSourceRepoIds
+  projectWithCurrentSourceRepoIds,
+  projectWithLocalHostRepoDisplayName
 } from './project-compatibility-merge'
 import type { ProjectHostSetupProjection } from '../host-setup/project-host-setup-projection'
 
@@ -32,7 +33,7 @@ export function getProjectHostIds(
   return hostIds
 }
 
-export function getExplicitProjectHostIds(
+function getExplicitProjectHostIds(
   project: Project,
   setups: readonly ProjectHostSetup[],
   repos: readonly Repo[]
@@ -67,7 +68,7 @@ export function indexProjectHostSetupsByProjectId(
   return setupsByProjectId
 }
 
-export function getProjectSourceRepos(
+function getProjectSourceRepos(
   project: Project,
   reposById: ReadonlyMap<string, readonly Repo[]>
 ): Repo[] {
@@ -81,7 +82,7 @@ export function getProjectSourceRepos(
 }
 
 // Why: the host-id resolvers rescan every setup and repo per project; feeding them the project's own slices keeps a catalog refresh linear.
-export function createProjectHostIdIndex(
+function createProjectHostIdIndex(
   setups: readonly ProjectHostSetup[],
   reposById: ReadonlyMap<string, readonly Repo[]>,
   resolveHostIds: (
@@ -110,7 +111,7 @@ export function createProjectHostIdIndex(
 }
 
 // Why: mergePreviousProjectMetadata scans the whole catalog's repo key set; a view holding only this pair's repos keeps that scan per-project.
-export function restrictReposToProjectPair(
+function restrictReposToProjectPair(
   previous: Project,
   current: Project,
   reposById: ReadonlyMap<string, readonly Repo[]>
@@ -195,7 +196,10 @@ export function mergeFetchedProjectCompatibilityForHost({
             restrictReposToProjectPair(previousProject, project, reposById),
             hostId
           )
-        : projectWithCurrentSourceRepoIds(project, currentRepoIds)
+        : projectWithLocalHostRepoDisplayName(
+            projectWithCurrentSourceRepoIds(project, currentRepoIds),
+            reposById
+          )
     })
   const fetchedProjectIds = new Set(fetchedProjects.map((project) => project.id))
   const preservedProjects = previous.projects.filter(

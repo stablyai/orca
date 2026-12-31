@@ -1,4 +1,4 @@
-import { resolveSynchronizedOutputSafeSplit } from '../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
+import { resolveSynchronizedOutputSafeSplit } from '#shared/terminal/protocol/escape/terminal-synchronized-output-scan'
 import {
   BINARY_STREAM_FRAMING,
   binaryStreamDataFrameOverheadBytes,
@@ -7,7 +7,7 @@ import {
   type DaemonStreamFraming,
   type StreamDataPayloadMeta
 } from './daemon-stream-binary-framing'
-import { encodeNdjson } from '../../../../shared/json-stream/main-process-ndjson-framer'
+import { encodeNdjson } from '#shared/json-stream/main-process-ndjson-framer'
 
 export type StreamWriteChunk = string | Buffer
 
@@ -24,10 +24,10 @@ export function encodeStreamDataEvent(
     sessionId,
     payload: {
       data,
-      ...(seq === undefined ? {} : { seq }),
-      ...(rawLength === undefined ? {} : { rawLength }),
-      ...(rawLength === undefined ? {} : { sequenceChars: rawLength }),
-      ...(transformed ? { transformed: true } : {})
+      seq,
+      rawLength,
+      sequenceChars: rawLength,
+      transformed: transformed ? true : undefined
     }
   })
 }
@@ -132,9 +132,10 @@ function dataPayloadMeta(
   transformed: boolean
 ): StreamDataPayloadMeta {
   return {
-    ...(seq === undefined ? {} : { seq }),
-    ...(rawLength === undefined ? {} : { rawLength, sequenceChars: rawLength }),
-    ...(transformed ? { transformed: true } : {})
+    seq,
+    rawLength,
+    sequenceChars: rawLength,
+    transformed: transformed ? true : undefined
   }
 }
 
@@ -218,22 +219,23 @@ export function writeStreamDataEvents(
     return
   }
   const carriesMetadata = explicitRawLength !== undefined || seq !== undefined
-  let chunks: string[]
-  if (!carriesMetadata) {
-    const line = encodeStreamDataEvent(sessionId, data)
-    if (Buffer.byteLength(line, 'utf8') <= maxLineBytes) {
-      streamSocket.write(line)
-      return
-    }
-    chunks = splitOversizedStreamDataForNdjson(sessionId, data, maxLineBytes)
-  } else {
-    chunks = splitStreamDataForNdjson(
-      sessionId,
-      data,
-      Math.max(1, maxLineBytes - 96),
-      explicitRawLength
-    )
+  const wholeRawLength = explicitRawLength === 0 ? 0 : carriesMetadata ? data.length : undefined
+  const wholeLine = encodeStreamDataEvent(sessionId, data, wholeRawLength, seq)
+  if (
+    wholeLine.length * 3 <= maxLineBytes ||
+    Buffer.byteLength(wholeLine, 'utf8') <= maxLineBytes
+  ) {
+    streamSocket.write(wholeLine)
+    return
   }
+  const chunks = carriesMetadata
+    ? splitOversizedStreamDataForNdjson(
+        sessionId,
+        data,
+        Math.max(1, maxLineBytes - 96),
+        explicitRawLength
+      )
+    : splitOversizedStreamDataForNdjson(sessionId, data, maxLineBytes)
   let consumed = 0
   for (const chunk of chunks) {
     consumed += chunk.length

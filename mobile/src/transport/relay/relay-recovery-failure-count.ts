@@ -1,15 +1,46 @@
-import {
-  MOBILE_RELAY_CLOSE_CODE,
-  MOBILE_RELAY_PHONE_CLOSE_REASON
-} from '../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
-import { RelayOuterError } from '../encryption/mobile-relay-e2ee-link'
+import { RelayDirectorHttpError } from '#shared/remote-runtime/relay/client/relay-director-resolve'
+import { RelayOuterError } from '#shared/remote-runtime/relay/client/relay-e2ee-link'
+import { isHostAttachTimeout } from '#shared/remote-runtime/relay/client/relay-host-offline-streak'
+import { RelayConnectivityHandoff } from './relay-connectivity-handoff'
+import { isRelayGoingAway } from './relay-credential-eligibility'
+
+function isSpareRefusal(error: Error | null | undefined): boolean {
+  return (
+    error instanceof RelayDirectorHttpError ||
+    (error instanceof RelayOuterError && error.code >= 4000)
+  )
+}
 
 export class RelayRecoveryFailureCount {
   private count = 0
   private attachTimeoutRedialSpent = false
+  private goingAwayRedialSpent = false
+  private spareFailures = 0
+  private spareRefused = false
   private reporter: ((count: number) => void) | null = null
+  /** The connectivity handoffs this streak was counted across (STA-20052). */
+  readonly handoffs = new RelayConnectivityHandoff()
+  /** The last recorded failure was of a dial from before the newest handoff: it was not counted. */
+  staleDial = false
 
   constructor(private readonly stableConnectionMs: number) {}
+
+  noteSpareFailure(error: Error | null, earlier?: Error): number {
+    // A live socket answering does not mean the director or cell will admit a new one.
+    this.spareRefused ||= isSpareRefusal(error) || isSpareRefusal(earlier)
+    return ++this.spareFailures
+  }
+
+  resetTransportFailures(): void {
+    if (!this.spareRefused) {
+      this.resetSpareFailures()
+    }
+  }
+
+  resetSpareFailures(): void {
+    this.spareRefused = false
+    this.spareFailures = 0
+  }
 
   current(): number {
     return this.count
@@ -22,7 +53,7 @@ export class RelayRecoveryFailureCount {
 
   record(resetFirst: boolean): number {
     if (resetFirst) {
-      this.attachTimeoutRedialSpent = false
+      this.attachTimeoutRedialSpent = this.goingAwayRedialSpent = false
     }
     this.update((resetFirst ? 0 : this.count) + 1)
     return this.count
@@ -30,6 +61,18 @@ export class RelayRecoveryFailureCount {
 
   // Why: one quick redial per streak; a desktop whose data link keeps missing
   // the attach deadline falls back to the known-offline wait.
+  /** Books what a failure was; true for the one quick redial an attach timeout or a 1001 close gets. */
+  noteFailure(hostOffline: boolean, error: Error | null, retryScheduled = true): boolean {
+    this.handoffs.noteFailure(hostOffline)
+    // HOST_OFFLINE is the relay's authoritative answer, whichever network the dial left on.
+    this.staleDial &&= !hostOffline
+    if (hostOffline) {
+      return this.claimAttachTimeoutRedial(error)
+    }
+    // A stale-handoff dial already redials at once, and an unscheduled failure redials nothing.
+    return retryScheduled && !this.staleDial && this.claimGoingAwayRedial(error)
+  }
+
   claimAttachTimeoutRedial(error: Error | null): boolean {
     if (!isHostAttachTimeout(error) || this.attachTimeoutRedialSpent) {
       return false
@@ -38,13 +81,34 @@ export class RelayRecoveryFailureCount {
     return true
   }
 
-  recordAfterConnection(connectedAt: number | null, now: number): number {
-    return this.record(connectedAt != null && now - connectedAt >= this.stableConnectionMs)
+  // One quick redial per streak for a 1001 close; a relay that keeps closing falls back to backoff.
+  claimGoingAwayRedial(error: Error | null): boolean {
+    if (!isRelayGoingAway(error) || this.goingAwayRedialSpent) {
+      return false
+    }
+    this.goingAwayRedialSpent = true
+    return true
   }
 
+  recordAfterConnection(connectedAt: number | null, now: number): number {
+    const stable = connectedAt != null && now - connectedAt >= this.stableConnectionMs
+    this.staleDial = this.handoffs.takeStaleDial()
+    if (!this.staleDial) {
+      return this.record(stable)
+    }
+    // A stale dial counts nothing, but a stable session it ended still outlived the old streak.
+    if (stable) {
+      this.attachTimeoutRedialSpent = this.goingAwayRedialSpent = false
+      this.update(0)
+    }
+    return this.count
+  }
+
+  // A restarted streak redials now, which covers every handoff reported before it.
   reset(): void {
-    this.attachTimeoutRedialSpent = false
+    this.attachTimeoutRedialSpent = this.goingAwayRedialSpent = false
     this.update(0)
+    this.handoffs.cover()
   }
 
   private update(count: number): void {
@@ -54,13 +118,4 @@ export class RelayRecoveryFailureCount {
     this.count = count
     this.reporter?.(count)
   }
-}
-
-// Attach timeout means desktop control was seated; retry the same cell rather than re-resolving its assignment.
-export function isHostAttachTimeout(error: Error | null): boolean {
-  return (
-    error instanceof RelayOuterError &&
-    error.code === MOBILE_RELAY_CLOSE_CODE.HOST_OFFLINE &&
-    error.closeReason === MOBILE_RELAY_PHONE_CLOSE_REASON.HOST_ATTACH_TIMEOUT
-  )
 }

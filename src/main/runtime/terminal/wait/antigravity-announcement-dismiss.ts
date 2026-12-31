@@ -1,0 +1,157 @@
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
+import type { TerminalInputPart } from '../input/terminal-input-part'
+import type { TerminalOutputPart } from '../output/terminal-output-part'
+import type { TerminalQueriesPart } from '../query/terminal-queries-part'
+import type { TerminalRecordsPart } from '../records/terminal-records-part'
+import { hasAntigravityAnnouncementBanner } from './antigravity-readiness-screen'
+
+export const MAX_ANNOUNCEMENT_DISMISS_ATTEMPTS = 5
+export const ANNOUNCEMENT_DISMISS_KEY = '\x1b'
+const POST_ESC_OUTPUT_WAIT_MS = 750
+const POST_ESC_REPAINT_SETTLE_MS = 150
+
+export type LaunchTuiIdleRuntime = {
+  parts: {
+    agents: Pick<PaneAgentsPart, 'readLaunchedAgentForeground'>
+    input: Pick<TerminalInputPart, 'waitForTerminal' | 'sendTerminal'>
+    output: Pick<TerminalOutputPart, 'subscribeToTerminalData'>
+    queries: Pick<TerminalQueriesPart, 'readTerminal'>
+    records: Pick<TerminalRecordsPart, 'getTerminalPtyIdForHandle'>
+  }
+}
+
+/** Wait for fresh worker TUI readiness; if Antigravity stops on a dismissible startup announcement card, dismiss it with Esc and re-verify readiness. */
+export async function waitForLaunchTuiIdle(
+  runtime: LaunchTuiIdleRuntime,
+  handle: string,
+  agent: TuiAgent,
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<RuntimeTerminalWait> {
+  const wait = (ms: number): Promise<RuntimeTerminalWait> =>
+    runtime.parts.input.waitForTerminal(handle, {
+      condition: 'tui-idle',
+      timeoutMs: ms,
+      launchReadiness: true,
+      ...(signal ? { signal } : {})
+    })
+  const deadline = Date.now() + timeoutMs
+  const result = await wait(timeoutMs)
+  if (
+    agent !== 'antigravity' ||
+    result.satisfied ||
+    result.blockedReason !== 'agent-startup-menu-prompt'
+  ) {
+    return result
+  }
+  return dismissAntigravityAnnouncementBanners({
+    runtime,
+    handle,
+    ptyId: runtime.parts.records.getTerminalPtyIdForHandle(handle),
+    initialResult: result,
+    deadline,
+    signal,
+    waitAgain: wait
+  })
+}
+
+/** Dismiss stacked Antigravity startup announcement cards (`esc to dismiss`) on a fresh worker launch before typing its brief. */
+export async function dismissAntigravityAnnouncementBanners(args: {
+  runtime: LaunchTuiIdleRuntime
+  handle: string
+  ptyId: string | null
+  initialResult: RuntimeTerminalWait
+  deadline: number
+  signal?: AbortSignal
+  waitAgain: (remainingMs: number) => Promise<RuntimeTerminalWait>
+}): Promise<RuntimeTerminalWait> {
+  const { runtime, handle, ptyId, deadline, signal } = args
+  let result = args.initialResult
+  for (let attempt = 0; attempt < MAX_ANNOUNCEMENT_DISMISS_ATTEMPTS; attempt += 1) {
+    if (signal?.aborted || deadline - Date.now() <= 0) {
+      return result
+    }
+    const screen = await Promise.resolve()
+      .then(() => runtime.parts.queries.readTerminal(handle, { screen: true }))
+      .catch(() => null)
+    if (!screen || screen.draft || !hasAntigravityAnnouncementBanner(screen.tail)) {
+      return result
+    }
+    if (
+      ptyId &&
+      (await runtime.parts.agents
+        .readLaunchedAgentForeground(ptyId, 'antigravity')
+        .catch(() => null)) === 'shell'
+    ) {
+      return result
+    }
+    const waitBudget = Math.min(POST_ESC_OUTPUT_WAIT_MS, Math.max(1, deadline - Date.now()))
+    const repaint = waitForOutputOrDelay(runtime.parts.output, ptyId, waitBudget, signal)
+    const sent = await runtime.parts.input
+      .sendTerminal(
+        handle,
+        { text: ANNOUNCEMENT_DISMISS_KEY },
+        { inputKind: 'launch', ...(signal ? { signal } : {}) }
+      )
+      .catch(() => null)
+    if (!sent?.accepted) {
+      repaint.cancel()
+      return result
+    }
+    await repaint.done
+    const remainingMs = deadline - Date.now()
+    if (signal?.aborted || remainingMs <= 0) {
+      return result
+    }
+    result = await args.waitAgain(remainingMs)
+    if (result.satisfied || result.blockedReason !== 'agent-startup-menu-prompt') {
+      return result
+    }
+  }
+  return result
+}
+
+function waitForOutputOrDelay(
+  output: Pick<TerminalOutputPart, 'subscribeToTerminalData'>,
+  ptyId: string | null,
+  maxWaitMs: number,
+  signal?: AbortSignal
+): { done: Promise<void>; cancel: () => void } {
+  let cancel = (): void => {}
+  const done = new Promise<void>((resolve) => {
+    if (signal?.aborted) {
+      resolve()
+      return
+    }
+    let settled = false
+    let settleTimer: ReturnType<typeof setTimeout> | null = null
+    let unsubscribe: (() => void) | null = null
+    const finish = (): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(hardTimer)
+      if (settleTimer) {
+        clearTimeout(settleTimer)
+      }
+      unsubscribe?.()
+      signal?.removeEventListener('abort', finish)
+      resolve()
+    }
+    cancel = finish
+    const hardTimer = setTimeout(finish, maxWaitMs)
+    signal?.addEventListener('abort', finish, { once: true })
+    if (ptyId) {
+      unsubscribe = output.subscribeToTerminalData(ptyId, () => {
+        if (settleTimer) {
+          clearTimeout(settleTimer)
+        }
+        settleTimer = setTimeout(finish, Math.min(POST_ESC_REPAINT_SETTLE_MS, maxWaitMs))
+      })
+    }
+  })
+  return { done, cancel }
+}

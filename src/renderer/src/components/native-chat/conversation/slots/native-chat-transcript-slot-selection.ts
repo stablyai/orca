@@ -1,29 +1,37 @@
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { nativeChatMessagesWaitingBehindLiveTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-messages-waiting-behind-live-turn'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { nativeChatMessagesWaitingBehindLiveTurn } from '#shared/native-chat/transcript/turns/native-chat-messages-waiting-behind-live-turn'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
-import { positionsRevisedFrom } from '../../../../../../shared/agent-session/view/revised-in-place-lists'
+import { botUpdateMemberIds } from './native-chat-bot-chat-folds'
+import { positionsRevisedFrom } from '#shared/agent-session/view/revised-in-place-lists'
 import {
   noteStreamedTextStage,
   rowsBesideStreamedText,
   stageBesideStreamedText
-} from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+} from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
 export function nativeChatSlotKey(slot: NativeChatTranscriptSlot): string {
   switch (slot.kind) {
     case 'message':
-      return slot.message.id
+      return slot.botUpdateKey ?? slot.imageViewIds?.[0] ?? slot.message.id
     case 'subagent':
       return `subagent-head:${slot.agentId}`
   }
 }
 
+export function nativeChatSlotKeys(
+  slots: readonly NativeChatTranscriptSlot[],
+  newKeys?: readonly string[] | null
+): readonly string[] {
+  return newKeys ?? slots.map(nativeChatSlotKey)
+}
+
 // Per slot list (a streamed text revision shares its base's), each looked-up row's slot index.
 const slotIndexes = new WeakMap<readonly NativeChatTranscriptSlot[], Map<string, number>>()
 
-/** Find rows by id even when unmounted; work-run and item-note members resolve to their slot. */
+/** Find rows by id even when unmounted; work-run, item-note and fold members resolve to their slot. */
 export function nativeChatSlotIndexOf(
   slots: readonly NativeChatTranscriptSlot[],
   messageId: string | undefined
@@ -44,7 +52,15 @@ export function nativeChatSlotIndexOf(
       (slot) =>
         nativeChatSlotKey(slot) === messageId ||
         (slot.kind === 'message' &&
-          (slot.workRun ?? slot.itemNotes)?.some((member) => member.id === messageId) === true)
+          (slot.message.id === messageId ||
+            slot.imageViewIds?.includes(messageId) ||
+            (slot.workRun ?? slot.itemNotes ?? slot.updates)?.some(
+              (member) => member.id === messageId
+            ) === true ||
+            (slot.botUpdateKey !== undefined &&
+              (slot.updates ?? [slot.message]).some((member) =>
+                botUpdateMemberIds(member).includes(messageId)
+              ))))
     )
     indexes.set(messageId, index)
   }
@@ -58,6 +74,18 @@ export function nativeChatSlotKeyAt(
 ): string | null {
   const slot = slots[index]
   return slot ? nativeChatSlotKey(slot) : null
+}
+
+/** Whether the live turn's bar can hold the waiting line: no message of the person's is drawn below it. */
+export function nativeChatLiveBarHoldsLine(slots: readonly NativeChatTranscriptSlot[]): boolean {
+  const drawsPrompt = (slot: NativeChatTranscriptSlot): boolean =>
+    slot.kind === 'message' && slot.drawsMessage && slot.message.role === 'user'
+  const isLiveBar = (slot: NativeChatTranscriptSlot): boolean =>
+    slot.kind === 'message' &&
+    slot.status?.workedSeconds === null &&
+    !(slot.statusAbove && drawsPrompt(slot))
+  const last = slots.findLast((slot) => isLiveBar(slot) || drawsPrompt(slot))
+  return last !== undefined && isLiveBar(last)
 }
 
 type WaitingInputs = readonly unknown[]

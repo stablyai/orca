@@ -1,4 +1,4 @@
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   advancesSessionTabsFreshness,
   shouldApplyRecoveredWebSessionTabsSnapshot
@@ -28,9 +28,9 @@ import type {
   VisibilityResumeBatch,
   VisibilityResumeMissing
 } from './visibility-resume-types'
-import { buildVisibilityResumeBatch } from './visibility-resume-batch'
+import { beginOrJoinVisibilityResumeBatch } from './visibility-resume-batch'
 
-export type VisibilityResumeCoordinatorOptions = {
+type VisibilityResumeCoordinatorOptions = {
   environments: readonly MirroredRuntimeEnvironment[]
   environmentIdBySubscriptionSpec: readonly string[]
   omissions: Map<string, VisibilityResumeOmission>
@@ -304,7 +304,7 @@ export class VisibilityResumeCoordinator {
     visibilityGeneration: number,
     restartingSpecIndexes: readonly number[]
   ): void {
-    this.batch = buildVisibilityResumeBatch({
+    this.batch = beginOrJoinVisibilityResumeBatch(this.batch, {
       visibilityGeneration,
       restartingSpecIndexes,
       environmentIdBySubscriptionSpec: this.options.environmentIdBySubscriptionSpec,

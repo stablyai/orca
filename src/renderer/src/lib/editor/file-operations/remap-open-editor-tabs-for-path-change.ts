@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { basename } from '@/lib/path'
 import {
   isOpenFileOnMoveOwner,
@@ -11,6 +11,7 @@ import {
   resolveEditorFileIdForOwner
 } from '@/store/slices/editor/file-ids/editor-file-ids'
 import type {
+  EditorFilePlacement,
   OpenFilePathRekey,
   RekeyOpenFilesResult
 } from '@/store/slices/editor/types/open-file-path-rekey'
@@ -19,8 +20,10 @@ import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathSeparators,
   relativePathInsideRoot
-} from '../../../../../shared/file-access/cross-platform-path'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+} from '#shared/file-access/cross-platform-path'
+import { markdownPreviewFileId } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 
 // Share flavor-aware containment so Windows/UNC/WSL case/separator variants retarget instead of stranding tabs on renamed paths.
 
@@ -177,13 +180,23 @@ function getUpdatedRelativePath({
   return getRelativePathFromRoot(relativeRoot, updatedPath)
 }
 
+/** A filesystem move retargets only tabs showing the working file; staged (index), branch and commit diffs stay on their recorded paths, and Changes is worktree-rooted. */
+export function followsWorkingFileMove(file: Pick<OpenFile, 'mode' | 'diffSource'>): boolean {
+  return (
+    file.mode === 'edit' ||
+    file.mode === 'markdown-preview' ||
+    (file.mode === 'diff' && file.diffSource === 'unstaged')
+  )
+}
+
 export function remapOpenEditorTabsForPathChange({
   fromPath,
   toPath,
   worktreePath,
   worktreeId,
   owner,
-  moveOperationId
+  moveOperationId,
+  renamedInOtherWindows
 }: {
   fromPath: string
   toPath: string
@@ -194,12 +207,15 @@ export function remapOpenEditorTabsForPathChange({
   /** Passed by the move coordinator so dirty destinations get a content-verify
    * gate + provenance installed atomically with the re-home. */
   moveOperationId?: string
+  renamedInOtherWindows?: readonly EditorFilePlacement[]
 }): RekeyOpenFilesResult {
   const state = useAppStore.getState()
   // Rename affects its own host only; same-path tabs on SSH/runtime/local twins are distinct files.
   const filesToMove = state.openFiles.filter(
     (file) =>
-      isPathInsideOrEqual(fromPath, file.filePath) && isOpenFileOnMoveOwner(state, file, owner)
+      followsWorkingFileMove(file) &&
+      isPathInsideOrEqual(fromPath, file.filePath) &&
+      isOpenFileOnMoveOwner(state, file, owner)
   )
   if (filesToMove.length === 0) {
     return { ok: true }
@@ -283,16 +299,19 @@ export function remapOpenEditorTabsForPathChange({
         : undefined) ?? reservedSourceId(file)
     rekeys.push({
       oldFileId: file.id,
-      newFileId: `markdown-preview::${newSourceFileId}`,
+      newFileId: markdownPreviewFileId({
+        ...file,
+        filePath: updatedPathOf(file),
+        relativePath: relativeOf(file)
+      }),
       oldFilePath: file.filePath,
       newFilePath: updatedPathOf(file),
       newRelativePath: relativeOf(file),
       newMarkdownPreviewSourceFileId: newSourceFileId
     })
   }
-  // Only single-file staged/unstaged diffs have path-only IDs; branch/commit metadata and worktree-rooted Changes cannot be reconstructed from path.
   for (const file of filesToMove) {
-    if (file.mode !== 'diff' || (file.diffSource !== 'staged' && file.diffSource !== 'unstaged')) {
+    if (file.mode !== 'diff') {
       continue
     }
     const newRelativePath = relativeOf(file)
@@ -300,7 +319,7 @@ export function remapOpenEditorTabsForPathChange({
       oldFileId: file.id,
       newFileId: buildDiffEditorFileId(
         file.worktreeId,
-        file.diffSource,
+        'unstaged',
         newRelativePath,
         file.runtimeEnvironmentId
       ),
@@ -312,5 +331,9 @@ export function remapOpenEditorTabsForPathChange({
   if (rekeys.length === 0) {
     return { ok: true }
   }
-  return useAppStore.getState().rekeyOpenFilesForPathChange({ rekeys, moveOperationId })
+  return useAppStore.getState().rekeyOpenFilesForPathChange({
+    rekeys,
+    moveOperationId,
+    renamedInOtherWindows
+  })
 }

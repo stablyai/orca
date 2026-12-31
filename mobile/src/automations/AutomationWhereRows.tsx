@@ -115,9 +115,13 @@ export function AutomationWhereRows(props: {
         title={t('automations.mobile.project', 'Project')}
         value={
           setup?.label ??
-          (props.current ? t('automations.mobile.savedTarget', 'Saved target') : loading)
+          (props.current
+            ? t('automations.mobile.savedTarget', 'Saved target')
+            : targets
+              ? t('automations.mobile.notSet', 'Not set')
+              : loading)
         }
-        navigates
+        picker
         disabled={disabled}
         onPress={() =>
           pick(
@@ -148,7 +152,7 @@ export function AutomationWhereRows(props: {
                 : t('automations.mobile.savedWorkspace', 'Saved workspace')
               : t('automations.mobile.notSet', 'Not set')
         }
-        navigates
+        picker
         disabled={disabled}
         onPress={() =>
           pick(
@@ -166,7 +170,7 @@ export function AutomationWhereRows(props: {
                 if (draft.workspaceMode !== 'existing') {
                   changeTarget({ workspaceMode: 'existing', reuseSession: false })
                 }
-                changeTarget({ workspaceId: value, agentId: props.current?.agentId ?? null })
+                changeTarget({ workspaceId: value, agentId: draft.agentId })
               }
             }
           )
@@ -186,7 +190,7 @@ export function AutomationWhereRows(props: {
             <MobileAgentIcon agentId={draft.agentId} size={13} />
           ) : undefined
         }
-        navigates
+        picker
         disabled={disabled || agentsLoading || agentOptions.length === 0}
         onPress={() =>
           pick(

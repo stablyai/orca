@@ -1,11 +1,20 @@
 /** Share pty:terminalViewAttributes and xterm XParseColor grammar so main’s hidden-PTY replies match renderer replies. */
 import type { TerminalOscColorQueryReplyColors } from './terminal-osc-color-reply'
+import type { TerminalOscSpecialColorSlot } from './terminal-osc-appearance-query'
 
 export type TerminalViewRgb = [number, number, number]
 
+/** OSC 4/10/11/12 state since the last theme push: an rgb is a set, null a reset; absent slots are unknown. */
+export type TerminalColorState = {
+  /** An OSC 104 without indexes ran before every `ansi` entry. */
+  ansiReset: boolean
+  ansi: [number, TerminalViewRgb | null][]
+  special: [TerminalOscSpecialColorSlot, TerminalViewRgb | null][]
+}
+
 export const TERMINAL_VIEW_ANSI_COLOR_COUNT = 256
 
-export type TerminalViewCursorStyle = 'bar' | 'block' | 'underline'
+type TerminalViewCursorStyle = 'bar' | 'block' | 'underline'
 
 /** One app-global appearance snapshot covers all PTYs; per-pane font zoom does not affect these attributes. */
 export type TerminalViewAttributes = {

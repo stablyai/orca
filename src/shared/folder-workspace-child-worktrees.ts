@@ -14,7 +14,7 @@ export type FolderWorkspaceChildWorktrees = {
   lineageChildrenByParentIdentity: Map<string, Worktree[]>
 }
 
-export function getWorktreeActivityTime(worktree: Worktree): number {
+function getWorktreeActivityTime(worktree: Worktree): number {
   return Math.max(worktree.lastActivityAt ?? 0, worktree.createdAt ?? 0, worktree.sortOrder ?? 0)
 }
 
@@ -29,6 +29,14 @@ export function getFolderWorkspaceChildWorktrees(
   const roots = (childrenByParentIdentity.get(folderIdentity) ?? []).filter(
     (child) => !child.isArchived
   )
+  return buildWorktreeLineageTree(roots, childrenOf)
+}
+
+/** Builds a root list and descendant map from pre-selected roots and a child lookup. */
+export function buildWorktreeLineageTree(
+  roots: readonly Worktree[],
+  childrenOf: (parent: Worktree) => readonly Worktree[]
+): FolderWorkspaceChildWorktrees {
   const { listedChildrenOf, descendantsByParentIdentity } = walkDescendants(roots, childrenOf)
   return {
     childWorktrees: listedChildrenOf(roots),
@@ -129,7 +137,7 @@ export function getLineageChildWorktree(
 }
 
 /** A link recorded for an earlier worktree at the same path names a different workspace. */
-export function lineageNamesWorktreeInstance(
+function lineageNamesWorktreeInstance(
   lineage: Pick<WorkspaceLineage, 'childInstanceId'>,
   worktree: Pick<Worktree, 'instanceId'>
 ): boolean {

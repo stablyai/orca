@@ -12,12 +12,13 @@ export function failFederatedAttachmentWithReceipt(args: {
   error: unknown
   setup: WorkerSetupReceipt
   launch: OrchestrationWorkerLaunchReceipt
+  warning?: string
 }): unknown {
   const reason =
     formatTerminalStartFailure(args.error) ??
     (args.error instanceof Error ? args.error.message : String(args.error))
   const unknown = isFederationEffectUnknown(args.error, args.failedStage)
-  const attachment = args.db.failRemoteAttachment(
+  const attachment = args.db.remoteAuthority.failRemoteAttachment(
     args.dispatchId,
     args.failedStage,
     reason,
@@ -32,6 +33,7 @@ export function failFederatedAttachmentWithReceipt(args: {
     lastError: reason,
     setup: args.setup,
     launch: args.launch,
+    ...(args.warning ? { warning: args.warning } : {}),
     effects: JSON.parse(attachment.effects) as unknown[],
     residualResources: JSON.parse(attachment.residual_resources) as unknown[]
   }

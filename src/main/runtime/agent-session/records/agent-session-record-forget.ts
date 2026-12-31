@@ -2,8 +2,8 @@ import {
   agentSessionExecutionLocationsEqual,
   type AgentSessionExecutionLocation,
   type AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionLeaseIsReleased } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionLeaseIsReleased } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { setAgentSessionTabVisibility } from './agent-session-tab-table'
 import { clearSuccessor } from './agent-session-sender-identity-revision'
 import type { AgentSessionStoreState } from './agent-session-store-state'
@@ -27,7 +27,7 @@ export function agentSessionRecordLastUsedAt(record: AgentSessionRecord): number
 /** Deletes the record and its tab when no owner holds it; false keeps it. The writer checks the journal first. */
 export function forgetIdleAgentSessionRecord(
   state: AgentSessionStoreState,
-  forget: AgentSessionIdleForget,
+  forget: AgentSessionIdleForget & { tabless?: boolean },
   legacyTabIds: readonly string[]
 ): boolean {
   const record = state.records.get(forget.sessionId)
@@ -43,7 +43,10 @@ export function forgetIdleAgentSessionRecord(
   ) {
     return false
   }
-  setAgentSessionTabVisibility(state, forget.sessionId, false, undefined, legacyTabIds)
+  // A tabless chat's writer never loaded the tab index, which then stays exactly as saved.
+  if (!(forget.tabless === true && state.sessionTabs === null)) {
+    setAgentSessionTabVisibility(state, forget.sessionId, false, undefined, legacyTabIds)
+  }
   state.records.delete(forget.sessionId)
   return true
 }

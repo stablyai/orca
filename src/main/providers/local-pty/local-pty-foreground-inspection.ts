@@ -1,10 +1,10 @@
-import type { PtyChildProcessVerdict } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
-import { getCheapProcessTableSnapshot } from '../../../shared/process-observation/tables/cheap-process-table-snapshot-reader'
+import type { PtyChildProcessVerdict } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/process/agent-process-recognition'
+import { getCheapProcessTableSnapshot } from '#shared/process-observation/tables/cheap-process-table-snapshot-reader'
 import {
   getProcessTableSnapshot,
   getStrictProcessTableSnapshotWithAge
-} from '../../../shared/process-observation/tables/process-table-snapshot-reader'
+} from '#shared/process-observation/tables/process-table-snapshot-reader'
 import { confirmShellForegroundProcess } from '../foreground/agent-process'
 import { confirmFreshPtyForeground } from '../foreground/pty-confirmation'
 import {
@@ -33,7 +33,7 @@ import {
 } from '../foreground/windows/cached-agent-revalidation'
 import {
   isWindowsPtyJobReadable,
-  readWindowsPtyJobProcessIds
+  readWindowsPtyJobProcessIdsAsync
 } from '../foreground/windows/pty-job-membership'
 
 /** Retired masters still report the spawn name; inspect the descriptor first so unreadability cannot prove idle. */
@@ -131,7 +131,7 @@ export async function getLocalPtyForegroundProcess(id: string): Promise<string |
     canRevalidateCachedAgentWithoutScan(cachedAgent, fallbackProcess)
   ) {
     try {
-      const paneProcessIds = readWindowsPtyJobProcessIds(proc)
+      const paneProcessIds = await readWindowsPtyJobProcessIdsAsync(proc)
       if (ptyProcesses.get(id) !== proc) {
         return null
       }
@@ -302,7 +302,7 @@ export async function confirmLocalPtyShellForeground(id: string): Promise<boolea
     ptyShellProcessId(proc),
     ptyShellPath.get(id),
     process.platform === 'win32'
-      ? { readWindowsPtyJobProcessIds: () => readWindowsPtyJobProcessIds(proc) }
+      ? { readWindowsPtyJobProcessIds: () => readWindowsPtyJobProcessIdsAsync(proc) }
       : {}
   )
   return ptyProcesses.get(id) === proc && confirmed

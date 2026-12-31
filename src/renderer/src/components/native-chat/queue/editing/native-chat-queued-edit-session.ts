@@ -2,21 +2,21 @@ import { useNativeChatPaneLifetimeEffect } from '../../pane/ownership/native-cha
 import type {
   QueuedEditLease,
   QueuedEditLeaseLoss
-} from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit-lease'
+} from '#shared/native-chat/input/queued-messages/queued-message-edit-lease'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
-import { queuedMessageWithEdit } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { queuedMessageWithEdit } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   nativeChatQueuedEditInput,
   nativeChatQueuedEditHeld,
   handBackNativeChatQueuedEdit,
   type NativeChatQueuedEditDraft
 } from './native-chat-queued-edit-draft'
-import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
-import { promptMarkersToImageReferences } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import { promptMarkersToImageReferences } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { nativeChatImageRowIds } from '../../composer/editor/native-chat-composer-image-references'
 import { useCallback, useContext, useEffect } from 'react'
 import {
@@ -26,15 +26,20 @@ import {
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
 import { toast } from 'sonner'
-import { queuedEditReturnedNotice } from './queued-message-edit-notices'
-import { subscribeToNativeChatPendingAttachments } from '../../attachments/chips/native-chat-pending-attachment-cache'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AgentSessionQueuedMessage } from '../../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { queuedEditReturnedNotice, queuedEditTooLongReason } from './queued-message-edit-notices'
+import { subscribeToNativeChatPendingAttachments } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
+import {
+  readNativeChatReplyTarget,
+  subscribeToNativeChatReplyTarget
+} from '@/store/native-chat/replies/native-chat-reply-target'
+import { MAX_SKILL_REFS } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { QueuedMessageCard } from '../../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { QueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import type { StructuredAgentSessionWrite } from '../../session/structured/writes/use-structured-agent-session-mutate'
 
 export type QueuedEditTransport = {
@@ -46,6 +51,7 @@ export type QueuedEditTransport = {
   imagesCapable?: boolean
   skillsCapable?: boolean
   reorderCapable?: boolean
+  sendFingerprintCapable?: boolean
   write: StructuredAgentSessionWrite
 }
 
@@ -57,6 +63,8 @@ export type QueuedMessageInlineEditor = {
   acquiring: boolean
   saving: boolean
   canSave: boolean
+  /** Why Save is disabled, when shortening the edit or removing its quote would enable it. */
+  saveBlockedReason?: string
   imagesCapable: boolean
   save: () => void
   cancel: () => void
@@ -201,9 +209,12 @@ export function useNativeChatQueuedEditLifetime({
     }
     const unsubscribe = subscribeToNativeChatComposerDraft(shownScope, update)
     const unpending = subscribeToNativeChatPendingAttachments(shownScope, update)
+    // Cancelling the card's reply changes what Save would store, and whether it fits.
+    const unreply = subscribeToNativeChatReplyTarget(shownScope, update)
     return () => {
       unsubscribe()
       unpending()
+      unreply()
     }
   }, [shownScope, render, activeRef])
 }
@@ -234,6 +245,8 @@ export type StructuredQueuedEditArgs = {
   composerScopeKey: string | undefined
   /** A question or approval holds the chat box's place. */
   promptOpen: boolean
+  /** The card's own Delete, which saving an emptied message runs. */
+  remove: (messageId: string) => Promise<void>
 }
 
 export function nativeChatQueuedEditEditor(
@@ -244,12 +257,14 @@ export function nativeChatQueuedEditEditor(
   save: () => void,
   cancel: () => void
 ): QueuedMessageInlineEditor | undefined {
-  const typed =
-    shown &&
-    queuedMessageWithEdit(
-      shown.body,
-      nativeChatQueuedEditInput(shown, imagesCapable, skillsCapable)
-    )
+  const input = shown && nativeChatQueuedEditInput(shown, imagesCapable, skillsCapable)
+  const typed = shown && input && queuedMessageWithEdit(shown.body, input)
+  // Too many skills is reported as too large too; only length is fixed by shortening.
+  const tooLong =
+    typed &&
+    !typed.ok &&
+    typed.reason === 'too-large' &&
+    (input?.skills?.length ?? 0) <= MAX_SKILL_REFS
   const editor: QueuedMessageInlineEditor | undefined =
     shown && typed && shown.scope === scope
       ? {
@@ -260,7 +275,16 @@ export function nativeChatQueuedEditEditor(
           imagesCapable,
           acquiring: shown.acquiring,
           saving: nativeChatQueuedEditSaving(shown),
-          canSave: typed.ok && !nativeChatQueuedEditHeld(shown, imagesCapable),
+          canSave:
+            (typed.ok || typed.reason === 'empty') &&
+            !nativeChatQueuedEditHeld(shown, imagesCapable),
+          ...(tooLong
+            ? {
+                saveBlockedReason: queuedEditTooLongReason(
+                  readNativeChatReplyTarget(shown.scopeKey) !== null
+                )
+              }
+            : {}),
           save,
           cancel
         }

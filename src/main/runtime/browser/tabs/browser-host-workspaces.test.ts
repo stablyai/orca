@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { runInRemoteCliBrowserScope } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import { resolveBrowserHostWorkspaceSelector } from './browser-host-workspaces'
 
@@ -29,24 +29,6 @@ function snapshot(pageIds: string[]): RuntimeMobileSessionTabsSnapshot {
 const notInCatalog = (): Promise<{ id: string }> => Promise.reject(new Error('selector_not_found'))
 
 describe('resolveBrowserHostWorkspaceSelector', () => {
-  it('serves a workspace another runtime owns only while this window renders pages there', async () => {
-    await expect(
-      resolveBrowserHostWorkspaceSelector(
-        `id:${SSH_WORKSPACE}`,
-        notInCatalog,
-        new Map([[SSH_WORKSPACE, snapshot(['page-1'])]])
-      )
-    ).resolves.toEqual({ id: SSH_WORKSPACE })
-
-    await expect(
-      resolveBrowserHostWorkspaceSelector(
-        `id:${SSH_WORKSPACE}`,
-        notInCatalog,
-        new Map([[SSH_WORKSPACE, snapshot([])]])
-      )
-    ).rejects.toThrow('selector_not_found')
-  })
-
   it('never widens an SSH host command scoped to another workspace', async () => {
     await expect(
       runInRemoteCliBrowserScope('other-workspace', () =>

@@ -1,0 +1,40 @@
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
+import type { WorktreeStatQuery, WorktreeStatResult } from './worktree-stat-protocol'
+
+export const WORKTREE_STAT_RETRY_MS = 2_000
+
+let nextOwner = 0
+let revision = 0
+const loadQueries = memoizeSuccessfulLoad(() =>
+  import('./worktree-stat-queries').then((m) => new m.WorktreeStatQueries())
+)
+
+export function createWorktreeStatOwner(): { owner: number; forget: () => void } {
+  const owner = ++nextOwner
+  const forget = (): void => {
+    void loadQueries.peek()?.then((q) => q.forget(owner))
+  }
+  return { owner, forget }
+}
+
+export async function readWorktreeStats(
+  query: WorktreeStatQuery,
+  signal?: AbortSignal,
+  bootstrap = false
+): Promise<WorktreeStatResult> {
+  if (bootstrap) {
+    const deadline = new AbortController()
+    const expired = Promise.withResolvers<never>()
+    const timeout = setTimeout(() => {
+      deadline.abort()
+      expired.reject(deadline.signal.reason)
+    }, 5_000)
+    timeout.unref?.()
+    const bounded = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal
+    return Promise.race([readWorktreeStats(query, bounded), expired.promise]).finally(() =>
+      clearTimeout(timeout)
+    )
+  }
+  const queries = await loadQueries()
+  return queries.run(query, ++revision, signal)
+}

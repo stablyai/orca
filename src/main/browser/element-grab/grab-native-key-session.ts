@@ -4,11 +4,11 @@ import type { WebContents } from 'electron'
 import {
   GRAB_NATIVE_KEY_POLICY,
   GRAB_NATIVE_KEY_REPORT
-} from '../../../shared/browser/element-grab/browser-grab-native-keys'
+} from '#shared/browser/element-grab/browser-grab-native-keys'
 import {
   isBrowserGuestToolKey,
   isBrowserGrabActionKey
-} from '../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import { registerAgentInputSuspension } from '../cdp/input/agent-input-injection'
 
 /** One document and destination; preload acknowledgements never authorize a later session. */
@@ -118,9 +118,10 @@ export class GrabNativeKeySession {
       this.enabled &&
       'key' in payload &&
       typeof payload.key === 'string' &&
-      isBrowserGuestToolKey(payload.key) &&
-      (this.paletteKeys || isBrowserGrabActionKey(payload.key)) &&
-      !this.host.isDestroyed()
+      !this.host.isDestroyed() &&
+      (payload.key === 'cut' ||
+        (isBrowserGuestToolKey(payload.key) &&
+          (this.paletteKeys || isBrowserGrabActionKey(payload.key))))
     ) {
       this.host.send('browser:grabActionShortcut', { browserPageId: this.pageId, key: payload.key })
     }

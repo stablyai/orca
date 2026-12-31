@@ -1,7 +1,8 @@
 // Why GitHub: a release carries the build, its checksum list and sizes in one lookup.
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { fetchGitHubPublicApiJson } from '../github/api/github-release-fetch'
 import { getMainHttpClient } from '../network/http-client'
 
 const SHA256 = /^[a-f0-9]{64}$/
@@ -34,15 +35,12 @@ export async function githubLatestReleaseAsset(input: {
 }): Promise<GithubReleaseAsset | null> {
   const { label, signal } = input
   const { fetch } = getMainHttpClient()
-  const response = await fetch(`https://api.github.com/repos/${input.repo}/releases/latest`, {
-    headers: { Accept: 'application/vnd.github+json' },
-    signal
-  })
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined)
-    throw new Error(`${label} release lookup failed (${response.status})`)
-  }
-  const release = releaseSchema.parse(await response.json())
+  const release = releaseSchema.parse(
+    await fetchGitHubPublicApiJson(`https://api.github.com/repos/${input.repo}/releases/latest`, {
+      signal,
+      errorLabel: label
+    })
+  )
   const version = input.version(release.tag_name)
   if (!version) {
     throw new Error(`${label} release ${release.tag_name} has an unexpected tag`)

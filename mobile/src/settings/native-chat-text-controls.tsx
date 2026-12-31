@@ -1,17 +1,20 @@
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { MobileSlider } from '../components/controls/MobileSlider'
+import { MobileMarkdown } from '../components/markdown/MobileMarkdown'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
   defaultNativeChatTextSettings,
   NATIVE_CHAT_TEXT_SIZE_MAX,
   NATIVE_CHAT_TEXT_SIZE_MIN,
+  nativeChatFontScale,
+  useNativeChatProseText,
   type NativeChatLineSpacing
 } from '../session/native-chat/preferences/native-chat-text-settings'
-import { spacing } from '../theme/mobile-theme'
+import { radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-// Shared by Chat UI settings and the session's Text size sheet, so both edit the same way.
+import { useSystemTextScale } from '../theme/use-system-text-scale'
 
 export function nativeChatLineSpacingSegments(
   t: Translate
@@ -47,6 +50,29 @@ export function StackedRow({
         {value !== undefined ? <Text style={styles.stackedValue}>{value}</Text> : null}
       </View>
       {children}
+    </View>
+  )
+}
+
+/** A real reply at the size, font and spacing being chosen; its height is fixed so the slider stays under the finger. */
+export function NativeChatTextPreview({ size }: { size: number }) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const prose = useNativeChatProseText(nativeChatFontScale(size))
+  const textScale = Math.max(1, useSystemTextScale())
+  return (
+    <View
+      style={[styles.preview, { height: PREVIEW_HEIGHT * textScale }]}
+      pointerEvents="none"
+      testID="chat-text-preview"
+    >
+      <MobileMarkdown
+        content={t(
+          'settings.nativeChatText.sample',
+          'The test failed because it read the reply **too early**. It waits now.\n\n- All 42 tests pass\n- Check it with `pnpm test resume`'
+        )}
+        {...prose}
+      />
     </View>
   )
 }
@@ -89,7 +115,15 @@ export function NativeChatTextSizeSlider({
   )
 }
 
+const PREVIEW_HEIGHT = 184
+
 const stylesSheet = themedStyleSheet((colors) => ({
+  preview: {
+    overflow: 'hidden',
+    borderRadius: radii.surface,
+    backgroundColor: colors.sheetGroup,
+    padding: spacing.lg
+  },
   stacked: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
