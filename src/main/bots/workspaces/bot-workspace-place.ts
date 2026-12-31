@@ -73,7 +73,8 @@ export function indexWorkspaceBots(store: BotWorkspacePlaceStore) {
 /** Reads a workspace's parent: its worktree edge, else its workspace edge, else another store's bot. */
 function parentKeyReader(
   store: BotWorkspacePlaceStore,
-  start: BotOwnerWorkspaceInput,
+  workspace: BotOwnerWorkspaceInput,
+  startWorktreeId: string,
   rowOf: (worktreeId: string) => BotOwnerRow | undefined,
   instanceIdOf: (worktreeId: string) => string | undefined
 ): (key: string) => string | undefined {
@@ -88,7 +89,7 @@ function parentKeyReader(
       return holds ? worktreeWorkspaceKey(edge.parentWorktreeId) : undefined
     }
     const row = rowOf(worktreeId)
-    const given = worktreeId === start.workspaceId ? start : undefined
+    const given = worktreeId === startWorktreeId ? workspace : undefined
     const parentId = given?.parentWorktreeId ?? row?.parentWorktreeId
     const origin = given?.lineageOrigin ?? row?.lineage?.origin
     return parentId && origin !== 'manual' ? worktreeWorkspaceKey(parentId) : undefined
@@ -227,12 +228,7 @@ export function botOwnerOf(
     worktreeId === startWorktreeId && workspace.instanceId !== undefined
       ? workspace.instanceId
       : (readMeta(worktreeId)?.instanceId ?? rowOf(worktreeId)?.instanceId)
-  const parentOf = parentKeyReader(
-    store,
-    { ...workspace, workspaceId: startWorktreeId },
-    rowOf,
-    instanceIdOf
-  )
+  const parentOf = parentKeyReader(store, workspace, startWorktreeId, rowOf, instanceIdOf)
 
   const seen = new Set<string>([startKey])
   for (
