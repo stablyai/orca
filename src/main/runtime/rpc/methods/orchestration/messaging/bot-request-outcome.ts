@@ -4,7 +4,6 @@
 
 import { structuredAgentSessionSendTurn } from '#shared/structured-agent-session-send-turn'
 import { structuredAgentSessionTurnFailureLine } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
-import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -392,8 +391,7 @@ export async function recheckBotHandoffs(
   if (!host || db.isClosed) {
     return
   }
-  const rows = await orchestrationReader().read(db, 'heldBotHandoffs', { only })
-  for (const { chat, turn } of rows) {
+  for (const { chat, turn } of db.botRequestOutcomes.listHeldBotHandoffs(only)) {
     await new BotRequestChat(runtime, chat, db, host)
       .follow(turn)
       .catch((error: unknown) => console.warn('[bots] could not check a held handoff', error))

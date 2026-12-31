@@ -28,7 +28,6 @@ import {
 import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
-import { HELD_BOT_HANDOFFS_SQL } from '../bot-requests/bot-request-open-index'
 import { readWorkerHandoffs } from '../bot-requests/worker-handoff-reports'
 import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import {
@@ -104,8 +103,6 @@ function runRead(
   request: OrchestrationReaderRequest
 ): unknown {
   switch (request.read) {
-    case 'heldBotHandoffs':
-      return connection.db.prepare(HELD_BOT_HANDOFFS_SQL).all(request.args.only ?? null)
     case 'peerWorkerReportPage':
       return readPeerWorkerReportPage(connection, request.args)
     case 'consumedWorkerReports':

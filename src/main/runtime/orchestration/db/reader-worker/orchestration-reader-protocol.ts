@@ -35,7 +35,6 @@ import type {
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
-  heldBotHandoffs: { args: { only?: string }; value: { chat: string; turn: string }[] }
   peerWorkerReportPage: {
     args: Parameters<typeof readPeerWorkerReportPage>[1]
     value: ReturnType<typeof readPeerWorkerReportPage>

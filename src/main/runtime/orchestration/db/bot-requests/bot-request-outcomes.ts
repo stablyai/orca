@@ -4,9 +4,8 @@
 import type Database from '../../../../sqlite/sync-database'
 import { ORCHESTRATION_UNBOUND_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { MessageRow } from '../orchestration-records'
-import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
+import type { OrchestrationDb } from '../orchestration-db'
 import { noteQuestionEdge } from '../messages/question-edges'
-import { HELD_BOT_HANDOFFS_SQL } from './bot-request-open-index'
 import { BOT_REQUEST_QUALIFIED_COLUMNS, type BotRequestRow } from './bot-request-store'
 
 export const BOT_REQUEST_OUTCOMES = ['answered', 'posted', 'unanswered', 'dropped'] as const
@@ -23,11 +22,6 @@ CREATE TABLE IF NOT EXISTS bot_request_outcomes (
 `
 
 export class BotRequestOutcomeStore {
-  static readHeldBotHandoffs(connection: OrchestrationDbConnection, { only }: { only?: string }) {
-    const rows = connection.db.prepare(HELD_BOT_HANDOFFS_SQL).all(only ?? null)
-    return rows.map((row) => ({ chat: String(row.chat), turn: String(row.turn) }))
-  }
-
   constructor(
     private readonly db: Database.Database,
     private readonly orchestration: OrchestrationDb
@@ -90,6 +84,16 @@ export class BotRequestOutcomeStore {
 
   getBotRequestOutcome(messageId: string): BotRequestOutcome | null {
     return this.getBotRequestOutcomeEnd(messageId)?.outcome ?? null
+  }
+
+  listHeldBotHandoffs(only?: string) {
+    const rows = this.db
+      .prepare(`SELECT DISTINCT json_extract(r.record,'$.limitSession') AS chat,
+    json_extract(r.record,'$.limitTurn') AS turn FROM open_bot_requests o
+    CROSS JOIN bot_requests r ON r.message_id=o.message_id
+    WHERE r.purpose='handoff' AND turn IS NOT NULL AND (?1 IS NULL OR chat=?1)`)
+      .all(only ?? null)
+    return rows.map((row) => ({ chat: String(row.chat), turn: String(row.turn) }))
   }
 
   saveHandoffLimit(ids: readonly string[], sessionId: string, turnId: string) {
