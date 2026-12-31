@@ -32,12 +32,12 @@ type EditorTabOpen = {
   worktreeId: string
   contentType: EditorTabContentType
   isPreview: boolean
-  /** The group the window resolved; a dead or missing one falls back to the workspace's active group. */
+  /** The group the window resolved; a dead or missing one falls back as today's create does. */
   groupId: string | undefined
   selection: EditorTabSelection
   isCurrentRequest?: () => boolean
   index?: number
-  /** The window's own draw, for a twin main may route to a paired server. */
+  /** Today's draw, for a twin main may route to a paired server. */
   drawHere: (tabId: string) => Pick<Tab, 'id'> | undefined
 }
 
@@ -104,7 +104,7 @@ export function openEditorTabThroughLayoutOwner(
 ): string | null {
   const { fileId, worktreeId } = open
   const file = openFileOf(state, fileId)
-  // A store without the tab slice draws no tab.
+  // A store without the tab slice draws no tab, as today's optional create does.
   if (!file || !state.createUnifiedTab) {
     return null
   }
@@ -166,7 +166,7 @@ export function openEditorTabThroughLayoutOwner(
   return tabId
 }
 
-/** Selects the tab main's frame just drew; a new preview stays one. */
+/** Selects the tab main's frame just drew, as today's create selects it; a new preview stays one. */
 function selectDrawnEditorTab(
   state: AppState,
   worktreeId: string,

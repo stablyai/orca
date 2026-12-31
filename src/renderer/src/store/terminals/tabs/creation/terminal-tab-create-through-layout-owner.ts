@@ -142,7 +142,7 @@ export function recordCreatedTerminalTabInLayoutOwner(
       shows: () => layoutFrameTerminalTab(command.workspace, command.tabId) !== undefined,
       act: () => {}
     },
-    // A paired server may hold it: the pane starts its own terminal.
+    // A paired server may hold it: the pane starts its own terminal, as today.
     asToday: windowStarts,
     // Main refused the tab: it closes, so nobody starts it; its close drops the pane's latch.
     refused: () => state.closeTab(command.tabId, { reason: 'cleanup' }),
@@ -167,7 +167,7 @@ export function createInitialTerminalThroughLayoutOwner(
   }
   const tabId = createBrowserUuid()
   const leafId = createBrowserUuid()
-  // The window's own create, only if the workspace is still shown and still empty after the wait for main.
+  // Today's create, only while the workspace is still shown and still empty, as before the await.
   const createAsToday = (): void => {
     const state = getState()
     if (
@@ -229,7 +229,7 @@ export function createInitialTerminalThroughLayoutOwner(
       (error: unknown) => {
         settlePaneStartOwner(paneKey, 'window')
         release()
-        // The window creates it: a thrown write is rolled back, so main holds no such tab.
+        // Why as today: a thrown write is rolled back, so main holds no such tab.
         console.warn('[layout-owner] initial createTerminalTab failed:', errText(error))
         createAsToday()
       }

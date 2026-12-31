@@ -21,7 +21,7 @@ export const NATIVE_CHAT_SUBMIT = SUBMIT
 /** Build sanitized body bytes, bracket-framed for tabbed, multiline or long input, without submit.
  * Claude Code reads an unframed tab as a Tab key press and drops it.
  * Agent TUIs treat CR in the same PTY write as pasted body, leaving text unsent. Write NATIVE_CHAT_SUBMIT separately after a short delay,
- * as main's runtime-terminal-writer.ts does. */
+ * matching orca-runtime writeTerminalAction Enter handling. */
 export function buildNativeChatPasteBytes(text: string): string {
   // Sanitize unframed text too so pasted scrollback cannot inject terminal escapes.
   const sanitized = sanitizeBracketedPasteText(text)

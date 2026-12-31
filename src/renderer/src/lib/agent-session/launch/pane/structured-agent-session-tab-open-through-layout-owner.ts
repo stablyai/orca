@@ -27,7 +27,7 @@ type AgentSessionTabOpen = {
 /** What a caller may rely on before main's frame draws the tab: its id and the chat it shows. */
 export type OpenedAgentSessionTab = Pick<Tab, 'id' | 'entityId'>
 
-/** Null when main is not asked (a paired server owns the workspace's layout): the window draws the tab itself. */
+/** Null when main is not asked (a paired server owns the workspace's layout): draw as today. */
 export function openAgentSessionTabThroughLayoutOwner(
   open: AgentSessionTabOpen
 ): OpenedAgentSessionTab | null {
