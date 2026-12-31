@@ -16,6 +16,13 @@ import {
   publishStructuredAgentSessionSends,
   type StructuredAgentSessionPendingSend
 } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import { AGENT_SESSION_RETRY_REJECTED_SEND_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import {
+  latestRejectedSendRetry,
+  rejectedSendRetryFailure
+} from '#shared/native-chat/transcript/continuation/native-chat-rejected-send-retry'
+import { agentSessionWriteNoticeParts } from '#shared/agent-session/failures/agent-session-refusal-notice'
+import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -54,6 +61,68 @@ export type NativeChatInterruptedContinuation = {
   continueError: (NativeChatComposerNoticeContent & { onDismiss: () => void }) | null
 }
 
+/** Retry on the newest message's failed start. A host that already moved on sends nothing. */
+function useRejectedSendRetry(
+  input: Pick<
+    Parameters<typeof useNativeChatInterruptedContinuation>[0],
+    'target' | 'sessionId' | 'submissions' | 'isWorking' | 'reportComposerError' | 'focusComposer'
+  >,
+  rows: readonly AgentJournalRenderItem[]
+): NonNullable<NativeChatOrcaStopView['rejectedSendRetry']> | null {
+  const { target, sessionId, submissions, isWorking, reportComposerError, focusComposer } = input
+  const supported =
+    useStructuredAgentSessionHostCapabilityState(
+      target,
+      AGENT_SESSION_RETRY_REJECTED_SEND_RUNTIME_CAPABILITY
+    ) === 'supported'
+  const offered = useMemo(
+    () => (supported && !isWorking ? latestRejectedSendRetry(rows, submissions) : null),
+    [supported, isWorking, rows, submissions]
+  )
+  // Kept with the chat tab, as Continue's is: a returning view must not offer a press still out.
+  const [asked, setAsked, readAsked] = useNativeChatViewGuard<{
+    clientMessageId: string
+    superseded?: true
+  } | null>('rejected-send-retry', null)
+  const clientMessageId = offered?.clientMessageId
+  const own = asked?.clientMessageId === clientMessageId ? asked : null
+  const cardId = own?.superseded ? undefined : offered?.cardId
+  const retryNow = useCallback(
+    (hadFocus: boolean): void => {
+      if (clientMessageId === undefined || readAsked()?.clientMessageId === clientMessageId) {
+        return
+      }
+      setAsked({ clientMessageId })
+      reportComposerError(null)
+      void rejectedSendRetryFailure(
+        callStructuredAgentSession(target, 'agentSession.retryRejectedSend', {
+          sessionId,
+          clientMessageId
+        })
+      ).then((failure) => {
+        if (failure === 'superseded') {
+          setAsked({ clientMessageId, superseded: true })
+        } else if (failure) {
+          setAsked((current) => (current?.clientMessageId === clientMessageId ? null : current))
+          reportComposerError(
+            agentSessionWriteNoticeText(
+              agentSessionWriteNoticeParts(failure, 'send', { retryControl: true })
+            )
+          )
+        } else if (hadFocus) {
+          focusComposer()
+        }
+      })
+    },
+    [clientMessageId, readAsked, setAsked, reportComposerError, target, sessionId, focusComposer]
+  )
+  const asking = own !== null
+  return useMemo(
+    () => (cardId === undefined ? null : { cardId, asking, retryNow }),
+    [cardId, asking, retryNow]
+  )
+}
+
 /** Offer continuation on the latest uncontinued stop cut; older hosts without this operation use ordinary sends. */
 export function useNativeChatInterruptedContinuation(input: {
   target: RuntimeClientTarget
@@ -65,7 +134,7 @@ export function useNativeChatInterruptedContinuation(input: {
   /** Also true while the host may take no turn: Continue starts one. */
   isWorking: boolean
   /** Stable; a Continue click is the user's newer action, so it clears the composer's error. */
-  reportComposerError: (text: null) => void
+  reportComposerError: (text: string | null) => void
   /** Returns keyboard focus when the admitted control leaves the transcript. */
   focusComposer: () => void
   /** The composer's send; false when the chat took nothing. */
@@ -96,6 +165,7 @@ export function useNativeChatInterruptedContinuation(input: {
   // Both cuts read turn, status and request rows, so a streamed reply's text revision keeps them.
   const structureRows = rowsBesideStreamedText(input.journalItems)
   const { submissions, latestTurn } = input
+  const rejectedSendRetry = useRejectedSendRetry(input, structureRows)
   const cut = useMemo(
     () => latestNativeChatOrcaStopCut(structureRows, submissions, undefined, latestTurn),
     [structureRows, submissions, latestTurn]
@@ -247,7 +317,8 @@ export function useNativeChatInterruptedContinuation(input: {
       queueUsageLimitContinueAt,
       usageLimitLimitedAccount,
       usageLimitContinueDisabled: usageCapability === 'unknown',
-      continueUsageLimit
+      continueUsageLimit,
+      rejectedSendRetry
     }),
     [
       hostLabel,
@@ -267,7 +338,8 @@ export function useNativeChatInterruptedContinuation(input: {
       queueUsageLimitContinueAt,
       usageLimitLimitedAccount,
       usageCapability,
-      continueUsageLimit
+      continueUsageLimit,
+      rejectedSendRetry
     ]
   )
   const failedText = t(

@@ -1,6 +1,8 @@
 import type { BotChatIdentity } from '../../../bots/chats/use-bot-chat-identity'
 import { memo, useCallback, useContext } from 'react'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { unsentCardOf } from '#shared/native-chat/transcript/continuation/native-chat-rejected-send-retry'
+import { startNoticeSaysNotSent } from '#shared/agent-session/failures/agent-session-start-notice-words'
 import { cn } from '@/lib/class-names'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { MessageRow, type NativeChatDeliveryNotice } from './NativeChatMessageRow'
@@ -33,6 +35,10 @@ import { NativeChatNewRowsMarker } from '../../viewport/new-rows/NativeChatNewRo
 import type { NativeChatNewRowsMarkerState } from '../../viewport/new-rows/native-chat-new-rows-marker'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYouCard'
+
+/** Still a not-sent message, so it offers no reply or rewind, but with no line of its own. */
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every reader checks `text` and `sending` before drawing either.
+const UNSENT_SAID_BELOW = {} as NativeChatDeliveryNotice
 
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
 export type NativeChatTranscriptRowContext = {
@@ -146,11 +152,18 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   } = slot
   // Rows drawn from the slot's own list: a note cluster's or a fold's members.
   const members = itemNotes ?? updates ?? [message]
-  const deliveryNotice = context.deliveryNotices?.get(message.id)
+  const unsentCard = unsentCardOf(message)
+  const cardSaysNotSent =
+    unsentCard !== undefined &&
+    startNoticeSaysNotSent(unsentCard, [context.agentName, context.hostAgentName])
+  const hostNotice = context.deliveryNotices?.get(message.id)
+  // The message's own failed-start card says it, so the line above would only repeat it.
+  const deliveryNotice =
+    cardSaysNotSent && message.unsent && hostNotice ? UNSENT_SAID_BELOW : hostNotice
   const unsentMessage =
     message.answersUnsent === undefined
       ? undefined
-      : context.deliveryNotices?.get(message.answersUnsent)?.text === undefined
+      : cardSaysNotSent || context.deliveryNotices?.get(message.answersUnsent)?.text === undefined
         ? 'unsaid'
         : 'said'
   const predecessors = context.taskListPredecessors.get(message.id)

@@ -47,6 +47,8 @@ type MobileNativeChatNoticeCardProps = {
   /** A quiet line under the words: an outcome ("Signed in. Send again.") or why a fix failed. */
   note?: { text: string; icon?: LucideIcon; done?: boolean } | null
   action?: MobileNativeChatCardAction | null
+  /** The line's own action, where the notice stays a line rather than a card. */
+  lineAction?: { label: string; onPress: () => void; disabled?: boolean } | null
   /** Beside the action, e.g. the site it opens. */
   actionNote?: string | null
   /** The host's own words, as code in the card's sheet. */
@@ -64,6 +66,7 @@ export function MobileNativeChatNoticeCard({
   text,
   note,
   action,
+  lineAction,
   actionNote,
   details,
   detailsOnly = false,
@@ -101,6 +104,7 @@ export function MobileNativeChatNoticeCard({
           leading={line}
           title={text}
           preview={note?.text}
+          action={lineAction}
           dimmed={muted}
           wraps={detailsOnly ? 'full' : true}
           onPress={show}

@@ -43,6 +43,8 @@ import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { ownCliTooOld } from '../../../../../../src/shared/agent-session/failures/agent-session-model-failure-words'
 import { MobileNativeChatModelCliTooOldCard } from './MobileNativeChatModelCliTooOldCard'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
+import { agentSessionWriteNoticeParts } from '../../../../../../src/shared/agent-session/failures/agent-session-refusal-notice'
+import { mobileAgentSessionWriteNoticeText } from '../../agent-session/agent-session-write-notice-copy'
 import { noticeWords, quietNoticeText } from './native-chat-notice-line-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
@@ -141,11 +143,13 @@ export function MobileNativeChatNoticeRow({
     return <MobileNativeChatBotNotice notice={notice} fontScale={fontScale} />
   }
   const look = nativeChatNoticeLook(notice, cardId)
+  const offered = names.continuation?.rejectedSendRetry
+  const retry = offered && offered.cardId === cardId ? offered : null
   const {
     text: lineText,
     details: failureDetail,
     startCard
-  } = noticeWords(notice, names, unsentMessage, t)
+  } = noticeWords(notice, names, unsentMessage, t, retry !== null)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   const tooOld = ownCliTooOld(failure)
   if (tooOld) {
@@ -404,6 +408,17 @@ export function MobileNativeChatNoticeRow({
           : (verify?.action ?? null)
       const lineTone = notice.orcaStop && startCard ? 'error' : look.tone
       const details = detail || payload ? diagnosticString : null
+      const lineAction = retry && {
+        label: t('common.retry', 'Retry'),
+        disabled: retry.asking,
+        onPress: () =>
+          void retry.retryNow().then((failure) => {
+            if (failure) {
+              const parts = agentSessionWriteNoticeParts(failure, 'send', { retryControl: true })
+              names.toast?.(mobileAgentSessionWriteNoticeText(parts, t))
+            }
+          })
+      }
       if (!lineTone && !action && !details && !signedIn) {
         return <MobileNativeChatQuietNotice {...quiet}>{shownText}</MobileNativeChatQuietNotice>
       }
@@ -422,6 +437,7 @@ export function MobileNativeChatNoticeRow({
           muted={muted}
           text={shownText}
           action={action}
+          lineAction={lineAction}
           actionNote={verify && action === verify.action ? verify.site : null}
           details={details}
           detailsOnly={startCard}

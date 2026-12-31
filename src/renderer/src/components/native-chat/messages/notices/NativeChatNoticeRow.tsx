@@ -32,6 +32,7 @@ import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatChecklist } from '../../tools/tasks/NativeChatTaskList'
 import * as PlanChecklist from '../../../../../../shared/native-chat/input/task-lists/native-chat-plan-checklist'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -335,6 +336,10 @@ export function NativeChatNoticeRow({
         t
       )
     : undefined
+  const retry =
+    messageId !== undefined && orcaStopView.rejectedSendRetry?.cardId === messageId
+      ? orcaStopView.rejectedSendRetry
+      : null
   const failureNotice = nativeChatFailureNotice({
     text: block.text,
     failure,
@@ -345,6 +350,7 @@ export function NativeChatNoticeRow({
     remoteHost,
     wslDistro,
     unsentMessage,
+    retry: retry !== null,
     t
   })
   const text = stopWords ? stopWords.title : (hostCopyStatusRowText(block, t) ?? failureNotice.text)
@@ -401,6 +407,18 @@ export function NativeChatNoticeRow({
   const continueButton = continueOffered ? (
     <NativeChatInterruptedContinueButton size="toolbar" onContinue={orcaStopView.continueNow} />
   ) : null
+  const retryButton = retry ? (
+    <Button
+      type="button"
+      size="toolbar"
+      disabled={retry.asking}
+      onClick={(event) =>
+        retry.retryNow(event.currentTarget === event.currentTarget.ownerDocument.activeElement)
+      }
+    >
+      {t('components.native-chat.queuedMessages.retry', 'Retry')}
+    </Button>
+  ) : null
   const setupButton = (
     <NativeChatSetupButton failureKind={block.failure?.kind} rowId={messageId} compact />
   )
@@ -428,10 +446,11 @@ export function NativeChatNoticeRow({
         words={stopWords ?? text}
         detail={shownDetail}
         action={
-          isNativeChatSetupFailureKind(block.failure?.kind) || continueButton ? (
+          isNativeChatSetupFailureKind(block.failure?.kind) || continueButton || retryButton ? (
             <>
               {setupButton}
               {continueButton}
+              {retryButton}
             </>
           ) : undefined
         }

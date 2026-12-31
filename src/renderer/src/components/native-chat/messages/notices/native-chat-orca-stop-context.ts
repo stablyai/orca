@@ -28,6 +28,12 @@ export type NativeChatOrcaStopView = {
   /** The account the chat moved to, itself out of quota until `usageLimitContinueAt`. */
   usageLimitLimitedAccount?: string
   usageLimitContinueDisabled?: boolean
+  /** Retry of the newest message, whose agent never started: the card that offers it. */
+  rejectedSendRetry?: {
+    cardId: string
+    asking: boolean
+    retryNow: (hadFocus: boolean) => void
+  } | null
   continueUsageLimit: (hadFocus?: boolean) => void
 }
 

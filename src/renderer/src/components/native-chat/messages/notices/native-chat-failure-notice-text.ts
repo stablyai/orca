@@ -68,6 +68,8 @@ type FailureNoticeArgs = {
   wslDistro?: string | null
   /** The person's message this row answers wasn't sent; `said` when the line under it says so. */
   unsentMessage?: 'said' | 'unsaid'
+  /** The row has a Retry button. */
+  retry?: boolean
   t: Translate
 }
 
@@ -86,14 +88,14 @@ export function nativeChatFailureNotice(args: FailureNoticeArgs): {
 
 /** The short card, only over a sentence a host wrote whole from this fact; any other text stays. */
 function startFailureNotice(args: FailureNoticeArgs) {
-  const { text, failure, agentName, unsentMessage } = args
+  const { text, failure, agentName, unsentMessage, retry } = args
   const recorded = failure && recordedStartFailure(text, failure, [agentName, args.hostAgentName])
   const hostName = structuredAgentSessionHostPlace(args.remoteHost, args.hostLabel, args.t)
   return (
     recorded &&
     agentSessionStartNotice(
       failure,
-      { agentName, hostName, unsentMessage, command: recorded.command },
+      { agentName, hostName, unsentMessage, command: recorded.command, retry },
       sayAgentSessionFailureTranslated,
       sayAgentSessionStartNoticeTranslated
     )

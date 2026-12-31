@@ -2,6 +2,8 @@ import type {
   NativeChatMessage,
   NativeChatToolCallBlock
 } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { unsentCardOf } from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-rejected-send-retry'
+import { startNoticeSaysNotSent } from '../../../../../../src/shared/agent-session/failures/agent-session-start-notice-words'
 import type { NativeChatTaskListPredecessors } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import { isActionableStructuredAgentSessionPrompt } from '../../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
@@ -80,6 +82,8 @@ export type MobileNativeChatRowLookups = {
   taskListPredecessors: ReadonlyMap<string, NativeChatTaskListPredecessors>
   unsentNotices: ReadonlyMap<string, string>
   unsentHostUpdates: ReadonlySet<string>
+  /** The agent's name as its host writes it in a failed start's row. */
+  agentName?: string
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   actionablePromptIds: readonly string[] | undefined
 }
@@ -92,7 +96,12 @@ export function resolveMobileNativeChatRowProps(
 ): MobileNativeChatRowProps {
   const predecessors = lookups.taskListPredecessors.get(message.id)
   const { opensTurn, hasReceipt: _hasReceipt, ...turn } = lookups.resolveTurnRow(index, message)
-  const unsentNotice = message.unsent ? lookups.unsentNotices.get(message.id) : undefined
+  const unsentCard = unsentCardOf(message)
+  const cardSaysNotSent =
+    unsentCard !== undefined && startNoticeSaysNotSent(unsentCard, [lookups.agentName])
+  const hostNotice = message.unsent ? lookups.unsentNotices.get(message.id) : undefined
+  // Empty draws no line: the message's own failed-start card says it, and the message still counts as unsent.
+  const unsentNotice = cardSaysNotSent && hostNotice !== undefined ? '' : hostNotice
   // The phone nests no subagent sections; the chat's eligible ids still exclude other chats' rows.
   const rewindable = nativeChatRowOffersRewind(
     message,
@@ -110,7 +119,7 @@ export function resolveMobileNativeChatRowProps(
     unsentMessage:
       message.answersUnsent === undefined
         ? undefined
-        : lookups.unsentNotices.get(message.answersUnsent)
+        : !cardSaysNotSent && lookups.unsentNotices.get(message.answersUnsent)
           ? 'said'
           : 'unsaid',
     receipt: lookups.receipts?.get(message.id),

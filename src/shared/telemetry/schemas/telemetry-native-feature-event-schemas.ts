@@ -83,6 +83,29 @@ const nativeChatSwitchOutcomeSchema = lazyZodSchema(() =>
     })
     .strict()
 )
+const START_FAILURE_RETRY_REASONS = [
+  'attachment_missing',
+  'refused',
+  'provider_start_failed',
+  'start_failed',
+  'host_stopped',
+  'provider_exited',
+  'provider_rejected',
+  'not_signed_in',
+  'other'
+] as const
+/** One host outcome per Retry on a message whose agent never started; 1% of presses. */
+const nativeChatStartFailureRetrySchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent_kind: agentKindSchema,
+      outcome: z.enum(['accepted', 'superseded', 'unknown', 'failed']),
+      reason: z.enum(START_FAILURE_RETRY_REASONS).optional(),
+      sample_rate: z.literal(0.01)
+    })
+    .strict()
+    .refine(({ outcome, reason }) => (outcome === 'failed') === (reason !== undefined))
+)
 /** A Claude older than the first to list a model on Orca's list refused it; at most once a day on a fixed 5% of installs. */
 const claudeAddedModelRefusedSchema = lazyZodSchema(() =>
   z.object({ sample_rate: z.literal(0.05) }).strict()
@@ -106,6 +129,7 @@ export const nativeChatEventSchemas = {
   native_chat_picker_item_accepted: nativeChatPickerItemAcceptedSchema,
   native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
   native_chat_switch_outcome: nativeChatSwitchOutcomeSchema,
+  native_chat_start_failure_retry: nativeChatStartFailureRetrySchema,
   claude_added_model_refused: claudeAddedModelRefusedSchema,
   managed_agent_update: managedAgentUpdateSchema
 } as const

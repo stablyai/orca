@@ -47,6 +47,7 @@ import type { AgentSessionItemResult } from '../../agent-session/view/agent-sess
 import type { AgentSessionConversationOutline } from '../../agent-session/view/messages/agent-session-conversation-outline'
 import type { AttachmentTextChunk } from '../../attachment-text/attachment-text-source'
 import type { RuntimeFilePreviewResult } from '../../file-content/runtime-file-read'
+import type { RetryRejectedSendResult } from '../../native-chat/transcript/continuation/native-chat-rejected-send-retry'
 import type { NativeChatFindResult } from '../../native-chat/find/native-chat-session-find'
 import type {
   AgentSessionReadVisualImageResult,
@@ -154,6 +155,7 @@ export type AgentSessionRpcResults = {
   'agentSession.reveal': AgentSessionRevealReply
   'agentSession.rewind': AgentSessionMutationResult<AgentSessionRewindResult>
   'agentSession.rewindCheckpoint': AgentSessionRewindCheckpointAvailability
+  'agentSession.retryRejectedSend': RetryRejectedSendResult
   'agentSession.send': AgentSessionMutationResult<AgentSessionSendResult>
   'agentSession.sendRecorded': SendRecordedResult
   'agentSession.setOption': AgentSessionMutationResult<AgentSessionOptionResult>

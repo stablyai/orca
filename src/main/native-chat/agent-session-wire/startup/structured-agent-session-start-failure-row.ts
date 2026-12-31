@@ -174,6 +174,11 @@ export async function failedStructuredAgentSessionInputContinuation(
   startKey: string
 ) {
   const words = structuredAgentSessionStartFailure(cause, context)
+  // The replacement never started, so nothing was written; saved with a person's message, whose
+  // handover time would otherwise leave that in doubt.
+  if ((await session.journal.reads.submission(clientMessageId))?.origin === 'client') {
+    words.rejection = { ...words.rejection, neverReachedAgent: true }
+  }
   if (!('failure' in cause && cause.failure.kind === 'cancelled')) {
     await session.journal.appendLifecycleBatch({
       settlementId: `start-failure:${startKey}`,

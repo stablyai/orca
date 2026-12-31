@@ -2,7 +2,10 @@
 // apps match and show; a reader that knows the host's name and the message's fate says this instead.
 import { joinSentences } from '../../text/sentence-joining'
 import { agent } from './agent-session-attachment-failure-words'
-import type { AgentSessionFailureFact } from './agent-session-failure'
+import {
+  readWholeAgentSessionFailureFact,
+  type AgentSessionFailureFact
+} from './agent-session-failure'
 import {
   agentCliInstallationFailureWords,
   sayAgentSessionFailureEnglish,
@@ -22,7 +25,6 @@ export const AGENT_SESSION_START_NOTICE_COPY = {
   sendItAgain: 'Send it again.',
   tookTooLong: 'It took too long.',
   tookTooLongNotSent: "It took too long, so your message wasn't sent.",
-  // Unused until the card has a Retry button.
   mayStillBeClosing: '{{agent}} may still be closing. Wait a moment, then retry.',
   closeOtherCodexChats: 'Close your other Codex chats, wait two minutes, then retry.',
   programMissing: 'A program it needs is missing on {{host}}.',
@@ -51,6 +53,8 @@ type AgentSessionStartNoticeContext = {
   unsentMessage?: 'said' | 'unsaid'
   /** The command this start was for. */
   command?: AgentSessionFailureWordsContext['command']
+  /** The card has a Retry button, so its words don't ask for the message again. */
+  retry?: boolean
 }
 
 const CARD_OF_PROBLEM = {
@@ -98,6 +102,26 @@ function startCardOf(fact: AgentSessionFailureFact, say: AgentSessionFailureSay)
     return undefined
   }
   return CARD_OF_PROBLEM[startProblem?.reason ?? 'other']
+}
+
+const earlierRunStillOpen = ({ kind, refusal }: AgentSessionFailureFact): boolean =>
+  (kind === 'startFailed' || kind === 'restartFailed') &&
+  refusal?.details?.reason === 'previousExitUnverifiable'
+
+/** Failures sending again can get past; the rest name another step, such as updating the agent. */
+export function startFailureOffersRetry(fact: AgentSessionFailureFact): boolean {
+  return startCardOf(fact, sayAgentSessionFailureEnglish) !== undefined || earlierRunStillOpen(fact)
+}
+
+/** Whether this failed start's card can say "wasn't sent" itself, so no line above it has to. */
+export function startNoticeSaysNotSent(
+  { text, failure }: { text: string; failure?: unknown },
+  agentNames: readonly (string | undefined)[]
+): boolean {
+  const fact = readWholeAgentSessionFailureFact(failure)
+  const recorded = fact && recordedStartFailure(text, fact, agentNames)
+  const card = recorded && !recorded.command && startCardOf(fact, sayAgentSessionFailureEnglish)
+  return card === 'plain' || card === 'tookTooLong'
 }
 
 /** Every way a host ends a failed start's sentence, for a message, a new chat or a command. */
@@ -197,15 +221,27 @@ export function agentSessionStartNotice(
   say: AgentSessionFailureSay,
   sayNotice: AgentSessionStartNoticeSay
 ): { text: string; details?: string } | undefined {
+  const { agentName, hostName, unsentMessage, command, retry } = context
+  if (retry && earlierRunStillOpen(fact)) {
+    const named = agent(say, { agentName })
+    return {
+      text: joinSentences([
+        say('previousExitUnverifiable', named),
+        sayNotice('mayStillBeClosing', named)
+      ])
+    }
+  }
   const card = startCardOf(fact, say)
   if (!card) {
     return undefined
   }
-  const { agentName, hostName, unsentMessage, command } = context
   const plain = card === 'plain'
   const words = [say('couldNotStart', agent(say, { agentName }))]
   if (unsentMessage === 'unsaid' && !command && (plain || card === 'tookTooLong')) {
-    words.push(sayNotice(plain ? 'notSent' : 'tookTooLongNotSent'), sayNotice('sendItAgain'))
+    words.push(sayNotice(plain ? 'notSent' : 'tookTooLongNotSent'))
+    if (!retry) {
+      words.push(sayNotice('sendItAgain'))
+    }
   } else {
     if (!plain) {
       words.push(sayNotice(card, { host: hostName }))
@@ -214,8 +250,8 @@ export function agentSessionStartNotice(
       words.push(say('runCommandAgain', { command }))
       // A host stop's sentence is the same for a message and a command, so alone it can't name either.
     } else if (
-      plain ||
-      (card === 'tookTooLong' && (unsentMessage || fact.kind !== 'hostStopped'))
+      !retry &&
+      (plain || (card === 'tookTooLong' && (unsentMessage || fact.kind !== 'hostStopped')))
     ) {
       words.push(say('sendToTryAgain'))
     }
