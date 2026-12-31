@@ -4,11 +4,14 @@ import { X } from 'lucide-react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
-import { NavBarButton, NavBarButtonOnSheetContext } from '../../components/nav-bar/NavBarButton'
+import {
+  NavBarButton,
+  NavBarButtonGroup,
+  NavBarButtonOnSheetContext
+} from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { launcherStylesSheet } from './launcher-styles'
-import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
 import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
 import { SearchScroll } from '../../components/list/SearchScroll'
 
@@ -89,14 +92,16 @@ function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
           style={styles.searchField}
         />
         <NavBarButtonOnSheetContext value>
-          <NavBarButton
-            icon={X}
-            accessibilityLabel={t('common.close', 'Close')}
-            onPress={onClose}
-          />
+          <NavBarButtonGroup>
+            <NavBarButton
+              icon={X}
+              accessibilityLabel={t('common.close', 'Close')}
+              onPress={onClose}
+            />
+          </NavBarButtonGroup>
         </NavBarButtonOnSheetContext>
       </View>
-      <RisenSheetRows style={styles.results}>
+      <View style={styles.results}>
         <FlatList
           ref={list}
           data={items}
@@ -129,7 +134,7 @@ function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
           }
         />
         <SearchScroll query={query} list={list} />
-      </RisenSheetRows>
+      </View>
     </View>
   )
 }

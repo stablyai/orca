@@ -40,7 +40,8 @@ const AUTH_COOKIE_NAMES = new Set(['auth', '__Host-auth', '__Host-console_sessio
 
 // Accept pasted token values without requiring the cookie name.
 export function normalizeCookieInput(raw: string): string {
-  const trimmed = raw.trim()
+  // A header line copied from DevTools starts with its name.
+  const trimmed = raw.trim().replace(/^Cookie:\s*/i, '')
   if (!trimmed) {
     return trimmed
   }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, type ReactElement, type ReactNode } from 'react'
 import { View, type LayoutChangeEvent } from 'react-native'
 import { KeptFold, MovingRows, useDockRoom } from '../../components/list/moving-rows'
+import { MotionView } from '../../components/motion/css-transition'
 import type { MobileNativeChatCollapsedPrompt } from '../../session/native-chat/input/prompts/MobileNativeChatPromptStrip'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotItemAskStrip } from './MobileBotItemAskCard'
@@ -13,6 +14,8 @@ const SETTLED_MS = 60
 
 export function MobileBotItemDock({
   asking,
+  typing,
+  pad,
   card,
   strip,
   stepRow,
@@ -22,6 +25,10 @@ export function MobileBotItemDock({
 }: {
   /** The card is up; the comment box waits folded, its draft kept. */
   asking: boolean
+  /** The keyboard is up for it: as in the chat, a typed answer may take all the room above it. */
+  typing: boolean
+  /** What the page keeps clear under the dock. */
+  pad: number
   card: ReactNode
   strip: MobileNativeChatCollapsedPrompt | null
   stepRow: ReactElement | null
@@ -37,12 +44,11 @@ export function MobileBotItemDock({
     settles.current = setTimeout(() => onHeight(nativeEvent.layout.height), SETTLED_MS)
   }
   const below = stepRow ? stepRowHeight : 0
-  // As the dock's own cap leaves the card.
-  const { room, probe } = useDockRoom(0.6, below)
+  const { room, cap, probe } = useDockRoom({ typing, pad, below })
   return (
     <>
       {probe}
-      <View style={asking ? styles.askDock : undefined} onLayout={onLayout}>
+      <MotionView style={asking && [styles.askDock, cap]} onLayout={onLayout}>
         <View style={styles.askSlot}>
           <KeptFold
             open={asking}
@@ -58,7 +64,7 @@ export function MobileBotItemDock({
         </MovingRows>
         <KeptFold open={!asking}>{children}</KeptFold>
         {stepRow}
-      </View>
+      </MotionView>
     </>
   )
 }
