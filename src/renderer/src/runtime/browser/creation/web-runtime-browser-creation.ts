@@ -7,7 +7,6 @@ import { waitForWebRuntimeBrowserPageMaterialization } from './web-runtime-brows
 import {
   isStagedWebRuntimeBrowserTabLive,
   resolveStagedWebRuntimeBrowserTabGroupId,
-  showPageInStagedWebRuntimeBrowserTab,
   StagedWebRuntimeBrowserTabCancelledError
 } from './web-runtime-browser-tab-staging'
 import {
@@ -16,9 +15,9 @@ import {
   finishMaterialized,
   rehomeWebRuntimeBrowserCreation,
   resolveWebRuntimeBrowserClientTargetGroupId,
-  resolveWebRuntimeBrowserTarget,
   restageWebRuntimeBrowserCreation,
-  stageWebRuntimeBrowserCreation
+  stageWebRuntimeBrowserCreation,
+  takeShownPage
 } from './web-runtime-browser-creation-context'
 import type { CreateWebRuntimeSessionBrowserTabArgs } from './web-runtime-browser-creation-context'
 import { browserCreateErrorForLog } from './web-runtime-browser-create-failure-code'
@@ -109,15 +108,11 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (placementPreference === 'client' && placement.kind !== 'client') {
       throw new Error('browser_client_host_unavailable')
     }
-    const shown = (await args.shownPage) ?? null
-    const target = resolveWebRuntimeBrowserTarget(context, placement, shown)
+    const target = takeShownPage(context, placement, await args.shownPage)
+    placement = target.placement
     // Its own check covers a tab closed during this wait too.
     await awaitFrameDrawnTargetGroup(context, targetGroup)
-    placement = target.placement
-    restageWebRuntimeBrowserCreation(context, target)
-    if (shown && context.staged) {
-      showPageInStagedWebRuntimeBrowserTab(context.staged, args.worktreeId, shown)
-    }
+    restageWebRuntimeBrowserCreation(context, placement.kind === 'client')
     context.createAttempted = true
     const navigateAfterCreate =
       args.waitForRegistration === true && args.url && args.url !== 'about:blank'

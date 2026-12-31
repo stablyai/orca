@@ -26,6 +26,7 @@ import {
 import {
   rehomeStagedWebRuntimeBrowserTab,
   restageWebRuntimeBrowserTabHostingIntent,
+  showPageInStagedWebRuntimeBrowserTab,
   stageWebRuntimeBrowserTab
 } from './web-runtime-browser-tab-staging'
 import type { StagedWebRuntimeBrowserTab } from './web-runtime-browser-tab-staging'
@@ -259,31 +260,37 @@ export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreatio
   }
 }
 
-/** What the create asks for: a shown page keeps its profile, so it stays on a host that can't open that profile here. */
-export function resolveWebRuntimeBrowserTarget(
-  context: WebRuntimeBrowserCreationContext,
-  placement: BrowserPageCreationPlacement,
-  shown: BrowserPageAddress | null
-): WebRuntimeBrowserTarget {
-  const { url, profileId } = shown ?? context.args
-  const staysOnHost =
-    shown !== null && shown.profileId !== 'default' && !context.clientPagesTakeAnyProfile
-  return { url, profileId, placement: staysOnHost ? { kind: 'server' } : placement }
-}
-
 export function restageWebRuntimeBrowserCreation(
   context: WebRuntimeBrowserCreationContext,
-  target: WebRuntimeBrowserTarget
+  clientHosted: boolean
 ): void {
   if (context.staged) {
     context.staged = restageWebRuntimeBrowserTabHostingIntent(context.staged, {
       environmentId: context.environmentId,
       worktreeId: context.args.worktreeId,
       remotePageId: context.provisionalPageId,
-      clientHosted: target.placement.kind === 'client',
-      url: target.url
+      clientHosted,
+      url: context.args.url
     })
   }
+}
+
+/** What the create asks for, which the staged row shows too. A shown page keeps its profile, so it stays on a host that can't open that profile here. */
+export function takeShownPage(
+  context: WebRuntimeBrowserCreationContext,
+  placement: BrowserPageCreationPlacement,
+  shown: BrowserPageAddress | undefined
+): WebRuntimeBrowserTarget {
+  if (!shown) {
+    return { url: context.args.url, profileId: context.args.profileId, placement }
+  }
+  const opensHere = shown.profileId === 'default' || context.clientPagesTakeAnyProfile
+  const target = { ...shown, placement: opensHere ? placement : { kind: 'server' as const } }
+  restageWebRuntimeBrowserCreation(context, target.placement.kind === 'client')
+  if (context.staged) {
+    showPageInStagedWebRuntimeBrowserTab(context.staged, context.args.worktreeId, shown)
+  }
+  return target
 }
 
 export function rehomeWebRuntimeBrowserCreation(
