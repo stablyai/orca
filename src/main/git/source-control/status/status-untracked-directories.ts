@@ -11,7 +11,7 @@ import { bulkPathspecCommands } from '../git-pathspec'
  * How to get every untracked file: `expand` lists configured-mode `? dir/` rows, `configured-all` needs nothing,
  * `uall` passes `-uall` (mode `no`, cache not opted in, network checkout, unreadable config).
  */
-export type UntrackedScan = 'expand' | 'configured-all' | 'uall'
+type UntrackedScan = 'expand' | 'configured-all' | 'uall'
 
 const LIST_OTHER_FILES_ARGS = ['ls-files', '--others', '--exclude-standard', '-z', '--']
 

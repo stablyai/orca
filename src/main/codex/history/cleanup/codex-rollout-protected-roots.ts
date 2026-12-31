@@ -139,7 +139,7 @@ export async function isPathSafeOutsideProtectedRoots(
   return { safe: ok, exists: true, realPath: resolved.realPath }
 }
 
-export type ReconcileEntryState = {
+type ReconcileEntryState = {
   name: RolloutName
   path: string
   isHardLink: boolean

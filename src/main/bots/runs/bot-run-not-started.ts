@@ -9,7 +9,7 @@ import { botChatTakingMail } from '../../runtime/rpc/methods/bots/chats/chat-rea
 import { requireStructuredHost, type botChatSessions } from '../chats/bot-chat-session'
 import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
 
-export type BotRunNotStartedDependencies = {
+type BotRunNotStartedDependencies = {
   chats: Pick<ReturnType<typeof botChatSessions>, 'ensure'>
   /** The session of one of the bot's chats, or null when it is gone. */
   chatSession: (bot: Bot, chatId: string) => Promise<string | null>

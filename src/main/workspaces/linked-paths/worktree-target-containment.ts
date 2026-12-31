@@ -22,7 +22,7 @@ async function isCanonicalDirectoryContained(
   }
 }
 
-export type ResolveContainedTargetParentOptions = {
+type ResolveContainedTargetParentOptions = {
   createMissing?: boolean
   requireExisting?: boolean
 }
