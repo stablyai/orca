@@ -83,8 +83,15 @@ export async function startFindsAccountCommand(
     return false
   }
   const path = process.env.PATH ?? process.env.Path
+  let cwd: string
+  try {
+    cwd = process.cwd()
+  } catch {
+    // The folder Orca started in is gone, so nothing in it can be found either.
+    return false
+  }
   for (const name of process.platform === 'win32' ? [agent, `${agent}.ps1`] : [agent]) {
-    if (!(await bareCommandAbsentFromSpawnPath(name, path, process.cwd(), signal))) {
+    if (!(await bareCommandAbsentFromSpawnPath(name, path, cwd, signal))) {
       return true
     }
   }
