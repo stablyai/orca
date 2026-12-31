@@ -14,7 +14,10 @@ const ENDS_WITH_SPACE = /[ \u00a0]$/
 type IndicWord = { span: HTMLSpanElement; style: string; text: string }
 
 function emptyCopy(span: HTMLSpanElement) {
-  return span.cloneNode(false) as HTMLSpanElement
+  const copy = document.createElement('span')
+  copy.className = span.className
+  copy.style.cssText = span.style.cssText
+  return copy
 }
 
 // Rejoin spans that differ only in letter spacing, so each word with its punctuation and one space is one span.
