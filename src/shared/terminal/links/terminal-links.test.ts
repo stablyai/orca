@@ -57,6 +57,23 @@ describe('terminal path helpers', () => {
     ).toMatchObject([{ pathText: 'src/foo.ts', line: 9, column: null }])
   })
 
+  it('links a relative folder with a trailing separator, but no root, dots or folder with a line', () => {
+    const paths = (text: string) => extractTerminalFileLinks(text).map(({ pathText }) => pathText)
+    expect(paths('saved to temp/run/Screenshots/ and ./build/.')).toEqual([
+      'temp/run/Screenshots/',
+      './build/'
+    ])
+    expect(paths('out\\shots\\ ')).toEqual(['out\\shots\\'])
+    expect(paths('a / b ~/ C:\\ ./ ../ a/../ ./:0 dir/:10 dir/#L10 make \\')).toEqual([])
+    expect(paths('a/b/../../ missing\\..\\')).toEqual([])
+    expect(extractTerminalFileLinks('dir/ line 12')).toMatchObject([
+      { pathText: 'dir/', line: null }
+    ])
+    expect(extractTerminalFileLinks('File \\"C:\\\\x\\\\a.py\\", line 12')).toMatchObject([
+      { line: 12 }
+    ])
+  })
+
   it('fills a missing column only in Simplified Chinese PowerShell diagnostics', () => {
     const pathText = 'D:\\demo\\check.ps1'
     const links = (text: string) => extractTerminalFileLinks(text, true)

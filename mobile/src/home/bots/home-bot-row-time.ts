@@ -1,10 +1,10 @@
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   agentStatusEvidenceObservedAt
-} from '../../../../src/shared/agent-status/contracts/agent-status-freshness'
-import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group'
-import type { BotListWait } from '../../../../src/shared/bots/automations/bot-list-waits'
-import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
+} from '#shared/agent-status/contracts/agent-status-freshness'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import type { BotListWait } from '#shared/bots/automations/bot-list-waits'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
 import type { BotComputerAnswer } from '../../bots/links/bot-link-host-reads'
 import type { PhoneBot } from '../../bots/core/host-bots-operations'
 import { botHomeWorktreeId } from '../../bots/core/host-bots-read'
