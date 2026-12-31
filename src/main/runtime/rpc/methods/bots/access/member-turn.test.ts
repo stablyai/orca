@@ -305,6 +305,13 @@ it('saves a Member’s automation as theirs in anyone’s chat, and leaves them 
   expect(await moved('other')).toBe(true)
   saved = { bot: { ...bot, botId: 'other', home: 'lea' } }
   expect(await moved('ranger')).toBe(true)
+  const pause = { id: 'a1', updates: { enabled: false } }
+  for (const theirs of [{ home: 'lea' }, { isFor }]) {
+    saved = { bot: { ...bot, ...theirs } }
+    expect(await refusedAutomation('automation.update', RANGER_THREAD, pause)).toBe(false)
+    saved = { bot: { ...bot, ...theirs, botId: 'other' } }
+    expect(await refusedAutomation('automation.update', RANGER_THREAD, pause)).toBe(true)
+  }
   saved = { bot: { ...bot, home: 'lea' } }
   const wait = { once: { by: 1 }, bot: { ...bot, chat: { sessionId: RANGER_THREAD } } }
   expect(await removes(wait)).toBe(true)

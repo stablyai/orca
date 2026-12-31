@@ -120,8 +120,9 @@ export function memberTurnRefuses(
       const movedTo = write.updates?.bot?.botId ?? bot?.botId
       return (
         movedTo !== bot?.botId ||
+        // Another bot's isn't changed from here, theirs or not: they may have lost that one.
+        bot?.botId !== wrote.botId ||
         // One saved for nobody is the owner's, whoever's chat it runs in.
-        !bot ||
         wrote.members.some((accountId) => !isOfAccount(bot, accountId))
       )
     })
