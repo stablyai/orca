@@ -22,15 +22,20 @@ import {
   MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES,
   WIRE_SIZE_CLIPPED_WARNING,
   boundWorkerTranscriptMessages,
-  boundWorkerTranscriptNewest,
   boundToolInput,
   clampWorkerTranscriptLimit
 } from './worker-transcript-payload'
+import { boundWorkerTranscriptNewest } from './worker-transcript-newest-bound'
 import {
-  readForwardLocalWorkerTranscriptPage,
-  readInitialLocalWorkerTranscriptPage
-} from './worker-transcript-local-read'
+  boundNewestTranscriptRows,
+  type NewestTranscriptRows
+} from './worker-transcript-newest-rows'
+import { readForwardLocalWorkerTranscriptPage } from './worker-transcript-local-read'
+import type { TranscriptOlderBoundary } from './worker-transcript-local-read-types'
+import { readTailLocalWorkerTranscriptPage } from './worker-transcript-local-tail-read'
 import { readInitialWorkerTranscriptReusing } from './worker-transcript-initial-read-cache'
+import { ZstdTranscriptSizeLimitError } from '../../../../native-chat/transcript-streaming/transcript-zstd-decompression'
+import { AGENT_READ_MAX_LIMIT } from '#shared/agent-conversations/agent-conversation-contracts'
 import {
   nativeChatTurnEvidenceObserverForAgent,
   type NativeChatTurnEvidence
@@ -55,13 +60,22 @@ export type WorkerTranscriptReadSuccess = {
   /** A first page's newest turn marker, decoded from the same bytes as its messages; cursor
    *  pages carry none. */
   turn?: NativeChatTurnEvidence
+  /** Newest-first pages only: where the next older page ends; null once the file start is read. */
+  older?: TranscriptOlderBoundary | null
+  /** Newest-first pages only: indexes of `messages` whose shown blocks or text were cut. */
+  shortened?: number[]
 }
 
 export type WorkerTranscriptReadResult = WorkerTranscriptReadFailure | WorkerTranscriptReadSuccess
 
 export { canReadWorkerTranscript } from './worker-transcript-capability'
 
-export async function readWorkerTranscript(args: {
+/** A backward read alone tells a compressed transcript that unpacks past the cap from a broken one. */
+export type BackwardTranscriptReadResult =
+  | WorkerTranscriptReadResult
+  | { ok: false; reason: 'compressed_transcript_too_large'; warnings: string[] }
+
+type WorkerTranscriptReadArgs = {
   agent: AgentType
   sessionId: string
   transcriptPath?: string
@@ -73,7 +87,20 @@ export async function readWorkerTranscript(args: {
   expectedSourceFingerprint?: string
   /** Hash of the bounded content immediately before a cursor offset. */
   expectedBoundaryCheckpoint?: string
-}): Promise<WorkerTranscriptReadResult> {
+  /** Page backward (`orca agent read`): scan one bounded window, report the `older` boundary,
+   *  and with `endingAt` read the newest messages before a prior page's boundary. */
+  backward?: { endingAt?: TranscriptOlderBoundary }
+}
+
+export function readWorkerTranscript(
+  args: WorkerTranscriptReadArgs & Required<Pick<WorkerTranscriptReadArgs, 'backward'>>
+): Promise<BackwardTranscriptReadResult>
+export function readWorkerTranscript(
+  args: WorkerTranscriptReadArgs & { backward?: undefined }
+): Promise<WorkerTranscriptReadResult>
+export async function readWorkerTranscript(
+  args: WorkerTranscriptReadArgs
+): Promise<BackwardTranscriptReadResult> {
   const transcriptAgent = resolveNativeChatTranscriptAgent(args.agent)
   if (!transcriptAgent) {
     return { ok: false, reason: 'provider_unsupported', warnings: [] }
@@ -105,12 +132,22 @@ export async function readWorkerTranscript(args: {
   if (!filePath) {
     return { ok: false, reason: 'transcript_missing', warnings: [] }
   }
-  const limit = clampWorkerTranscriptLimit(args.limit)
-  const readFrom = (path: string): Promise<WorkerTranscriptReadResult> => {
+  // `agent read` pages up to its own advertised limit; the byte bound still caps the response.
+  const limit = clampWorkerTranscriptLimit(
+    args.limit,
+    args.backward ? AGENT_READ_MAX_LIMIT : undefined
+  )
+  const readFrom = (path: string): Promise<BackwardTranscriptReadResult> => {
     const read = () => readResolvedWorkerTranscript(path, decode, limit, args)
     // A first read of an unchanged file serves its settled page; any other read scans.
-    return args.offset === undefined && args.expectedSourceFingerprint === undefined
-      ? readInitialWorkerTranscriptReusing(path, [limit, decode], read)
+    return args.offset === undefined &&
+      args.backward?.endingAt === undefined &&
+      args.expectedSourceFingerprint === undefined
+      ? readInitialWorkerTranscriptReusing(
+          path,
+          [limit, decode, ...(args.backward ? ['backward'] : [])],
+          read
+        )
       : read()
   }
   const result = await readFrom(filePath)
@@ -213,26 +250,52 @@ function expandOversizedLeadingGroup(
   return { messages: newest.messages, limited: true, warnings: [...warnings] }
 }
 
+function boundForwardPage(
+  messages: readonly NativeChatMessage[],
+  measured: ReturnType<typeof boundWorkerTranscriptMessages> | undefined,
+  filePath: string
+): ReturnType<typeof boundWorkerTranscriptMessages> {
+  const bounded =
+    measured && measured.messages.length === messages.length
+      ? measured
+      : boundWorkerTranscriptMessages(messages, filePath)
+  return bounded.messages.length >= messages.length
+    ? bounded
+    : expandOversizedLeadingGroup(messages, bounded, filePath)
+}
+
 async function readResolvedWorkerTranscript(
   filePath: string,
   decode: NativeChatLineDecoder,
   limit: number,
   args: Pick<
-    Parameters<typeof readWorkerTranscript>[0],
-    'agent' | 'offset' | 'expectedSourceFingerprint' | 'expectedBoundaryCheckpoint'
+    WorkerTranscriptReadArgs,
+    'agent' | 'offset' | 'expectedSourceFingerprint' | 'expectedBoundaryCheckpoint' | 'backward'
   >
-): Promise<WorkerTranscriptReadResult> {
+): Promise<BackwardTranscriptReadResult> {
   try {
-    // The bound that decided where a forward page stops is the page's own: computed once.
+    // `agent read` shows text whole, as a chat's entries; worker reads keep it compact.
+    const textForm = args.backward ? 'whole' : 'clipped'
+    // The bound that decided where a page stops is the page's own: computed once.
     let forwardBound: ReturnType<typeof boundWorkerTranscriptMessages> | undefined
+    let newest: NewestTranscriptRows | undefined
     const page =
       args.offset === undefined
-        ? await readInitialLocalWorkerTranscriptPage(
-            filePath,
+        ? await readTailLocalWorkerTranscriptPage(filePath, {
             limit,
             decode,
-            nativeChatTurnEvidenceObserverForAgent(args.agent)
-          )
+            turnObserver: args.backward?.endingAt
+              ? null
+              : nativeChatTurnEvidenceObserverForAgent(args.agent),
+            keep: (messages, lineOffsets) =>
+              (newest = boundNewestTranscriptRows(messages, {
+                agent: args.agent,
+                filePath,
+                textForm,
+                ...(args.backward ? { lineOffsets } : {})
+              })).covered,
+            ...(args.backward ? { backward: args.backward } : {})
+          })
         : await readForwardLocalWorkerTranscriptPage(
             filePath,
             args.offset,
@@ -252,21 +315,9 @@ async function readResolvedWorkerTranscript(
       return { ok: false, reason: 'source_changed', warnings: [] }
     }
     // Before the bounds, which could clip the output that keeps a script row.
-    const rows = withoutRecordedCodexScripts(page.messages, args.agent)
-    const forwardBoundCandidate =
-      args.offset === undefined
-        ? undefined
-        : forwardBound &&
-            rows === page.messages &&
-            forwardBound.messages.length === page.messages.length
-          ? forwardBound
-          : boundWorkerTranscriptMessages(rows, filePath)
+    const rows = newest?.rows ?? withoutRecordedCodexScripts(page.messages, args.agent)
     const bounded =
-      forwardBoundCandidate === undefined
-        ? boundWorkerTranscriptNewest(rows, filePath)
-        : forwardBoundCandidate.messages.length >= rows.length
-          ? forwardBoundCandidate
-          : expandOversizedLeadingGroup(rows, forwardBoundCandidate, filePath)
+      newest ?? boundForwardPage(rows, rows === page.messages ? forwardBound : undefined, filePath)
     // A newest-first bound drops the page's oldest messages, which shifts the reply's index.
     const reply = page.messages[page.turn?.replyIndex ?? -1]
     const replyIndex = reply ? rows.indexOf(reply) - (rows.length - bounded.messages.length) : -1
@@ -289,9 +340,15 @@ async function readResolvedWorkerTranscript(
         ...(bounded.limited ? ['transcript_payload'] : [])
       ],
       warnings: [...page.warnings, ...bounded.warnings],
-      ...(turn ? { turn } : {})
+      ...(turn ? { turn } : {}),
+      ...(page.older !== undefined ? { older: page.older } : {}),
+      ...(newest ? { shortened: newest.shortened } : {})
     }
   } catch (error) {
+    // Worker reads keep reporting it as a parse failure.
+    if (args.backward && error instanceof ZstdTranscriptSizeLimitError) {
+      return { ok: false, reason: 'compressed_transcript_too_large', warnings: [] }
+    }
     const code = (error as NodeJS.ErrnoException | null)?.code
     return {
       ok: false,
