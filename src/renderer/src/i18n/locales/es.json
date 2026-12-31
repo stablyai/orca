@@ -26618,6 +26618,7 @@
       "undoCreateKeptContent": "Se conservó el elemento '{{name}}' al deshacer porque se añadió contenido después de crearlo.",
       "fileMoveFailed": "No se pudo mover '{{name}}'.",
       "fileRenameFailed": "No se pudo cambiar el nombre de '{{name}}'.",
+      "orcaRestartedMayBeDone": "Orca se reinició antes de poder confirmarlo. Es posible que se haya realizado.",
       "worktreeCreateFailed": "No se pudo crear el worktree.",
       "missingBaseBranchHelp": "Crea un commit inicial (por ejemplo, en main) o selecciona una rama existente en Crear desde y vuelve a intentarlo.",
       "baseBranchLookupFailedTitle": "No se pudo buscar la rama base",

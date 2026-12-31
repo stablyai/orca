@@ -27589,6 +27589,7 @@
       "redoDeleteKeptChanges": "'{{name}}' changed after Undo restored it, so Redo kept it.",
       "fileMoveFailed": "Failed to move '{{name}}'.",
       "fileRenameFailed": "Failed to rename '{{name}}'.",
+      "orcaRestartedMayBeDone": "Orca restarted before it could confirm this. It may have been done.",
       "worktreeCreateFailed": "Failed to create worktree.",
       "missingBaseBranchHelp": "Create an initial commit (for example on main), or select an existing branch in Create From, then try again.",
       "baseBranchLookupFailedTitle": "Could not look up the base branch",

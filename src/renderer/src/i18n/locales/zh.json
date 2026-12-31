@@ -26242,6 +26242,7 @@
       "undoCreateKeptContent": "“{{name}}”创建后添加了内容，因此撤销时已将其保留",
       "fileMoveFailed": "移动“{{name}}”失败",
       "fileRenameFailed": "重命名“{{name}}”失败",
+      "orcaRestartedMayBeDone": "Orca 在确认此操作之前重新启动了。操作可能已完成。",
       "worktreeCreateFailed": "创建工作树失败",
       "missingBaseBranchHelp": "请先创建初始提交（例如在 main 分支上），或在“创建来源”中选择现有分支，然后重试",
       "baseBranchLookupFailedTitle": "无法查询基准分支",

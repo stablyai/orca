@@ -28947,6 +28947,7 @@
       }
     },
     "toastFallbacks": {
+      "orcaRestartedMayBeDone": "O Orca reiniciou antes de confirmar isto. A ação pode ter sido concluída.",
       "worktreeCreateFailed": "Não foi possível criar a worktree.",
       "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou selecione uma branch existente em Criar a partir de e tente novamente.",
       "baseBranchLookupFailedTitle": "Não foi possível consultar a branch base",

@@ -19,11 +19,15 @@ export const BACKEND_RUNTIME_UNAVAILABLE_CODE = 'backend_unavailable'
 export const BACKEND_RUNTIME_CALL_METHOD = 'runtime-call.dispatch'
 export const BACKEND_RUNTIME_SUBSCRIBE_METHOD = 'runtime-subscribe.start'
 
-export function backendRuntimeUnavailableResponse(id: string, message: string): RuntimeRpcFailure {
+export function backendRuntimeUnavailableResponse(
+  id: string,
+  message: string,
+  code: string = BACKEND_RUNTIME_UNAVAILABLE_CODE
+): RuntimeRpcFailure {
   return {
     id,
     ok: false,
-    error: { code: BACKEND_RUNTIME_UNAVAILABLE_CODE, message },
+    error: { code, message },
     _meta: { runtimeId: null }
   }
 }
@@ -143,6 +147,20 @@ const unavailableMessages = new Set([
 
 // Electron keeps only the text of an error, so the whole sentence is what identifies it.
 const IPC_INVOKE_WRAPPER = /^Error invoking remote method '[^']*': Error: /
+
+export const BACKEND_OUTCOME_UNKNOWN_CODE = 'backend_outcome_unknown'
+export const BACKEND_OUTCOME_UNKNOWN_MESSAGE =
+  'Orca restarted before it could confirm this. It may have been done.'
+
+/** A change whose answer was lost: a finished answer, so offer no retry or repair. Ask before translating. */
+export function isBackendOutcomeUnknown(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (('code' in error && error.code === BACKEND_OUTCOME_UNKNOWN_CODE) ||
+      // Electron drops the code and keeps the untranslated sentence.
+      error.message.endsWith(BACKEND_OUTCOME_UNKNOWN_MESSAGE))
+  )
+}
 
 export function isForwardedCoreDisconnect(message: string): boolean {
   return unavailableMessages.has(message.replace(IPC_INVOKE_WRAPPER, ''))
