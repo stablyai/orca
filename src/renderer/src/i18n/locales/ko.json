@@ -33436,7 +33436,7 @@
       },
       "composioLine": {
         "outlook": "메일, 캘린더, 연락처",
-        "microsoft_teams": "채팅, 채널, 회의",
+        "microsoft_teams": "내 계정으로 Teams에서 읽고 씁니다",
         "notion": "페이지, 데이터베이스, 댓글",
         "jira": "이슈, 프로젝트, 스프린트",
         "hubspot": "연락처, 회사, 거래, 티켓",

@@ -33477,7 +33477,7 @@
       },
       "composioLine": {
         "outlook": "メール、カレンダー、連絡先",
-        "microsoft_teams": "チャット、チャネル、会議",
+        "microsoft_teams": "あなたとして Teams で読み書きします",
         "notion": "ページ、データベース、コメント",
         "jira": "Issue、プロジェクト、スプリント",
         "hubspot": "連絡先、会社、取引、チケット",

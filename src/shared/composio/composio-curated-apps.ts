@@ -6,7 +6,7 @@ export type ComposioCuratedApp = { slug: string; name: string; line: string }
 
 export const COMPOSIO_CURATED_APPS: readonly ComposioCuratedApp[] = [
   { slug: 'outlook', name: 'Outlook', line: 'Mail, calendar and contacts' },
-  { slug: 'microsoft_teams', name: 'Teams', line: 'Chats, channels and meetings' },
+  { slug: 'microsoft_teams', name: 'Teams', line: 'Reads and writes in Teams as you' },
   { slug: 'notion', name: 'Notion', line: 'Pages, databases and comments' },
   { slug: 'jira', name: 'Jira', line: 'Issues, projects and sprints' },
   { slug: 'hubspot', name: 'HubSpot', line: 'Contacts, companies, deals and tickets' },
