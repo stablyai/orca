@@ -85,7 +85,7 @@ export async function deliverLarkTurnReply(params: {
   const replyOpts = { replyInThreadDisabled, uuid: answerDeliveryId }
   const updater = (folded = false) =>
     buildLarkStatusCardUpdater(client, stateStore, appId, patchId, claimed, folded)
-  if (outcome === 'cancelled' || outcome === 'withdrawn') {
+  if (!isSystemNote(fill) && (outcome === 'cancelled' || outcome === 'withdrawn')) {
     const settled = resolveLarkSettledTurnFields(fill, claimed)
     const update = updater()
     if (update && (await update(buildSettledStatusCard({ kind: 'stopped', ...settled })))) {
