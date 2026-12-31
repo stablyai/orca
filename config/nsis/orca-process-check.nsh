@@ -149,7 +149,9 @@
 
 ; Ends a blocked silent install, while the old version still has all its files.
 !macro ORCA_QUIT_BLOCKED_SILENT_INSTALL PID_REG IMAGE_REG FILE
-  !insertmacro ORCA_WRITE_UPDATE_BLOCKED_MARKER ${PID_REG} ${IMAGE_REG} "${FILE}"
+  ${If} "${IMAGE_REG}${FILE}" != ""
+    !insertmacro ORCA_WRITE_UPDATE_BLOCKED_MARKER ${PID_REG} ${IMAGE_REG} "${FILE}"
+  ${EndIf}
   !insertmacro ORCA_RELEASE_OWNED_INSTALL_LOCK
   ; Relaunch only when a successful install would, unelevated even from a per-machine installer.
   ${If} ${isForceRun}

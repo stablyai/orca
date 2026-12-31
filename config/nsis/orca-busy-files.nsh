@@ -14,7 +14,7 @@
 
 ; Inserted by customHeader: the functions need names that electron-builder defines after our hooks.
 !macro ORCA_BUSY_FILE_FUNCTIONS
-  ; Replaces the folder in $R6 with the first file in it that cannot be moved, or "".
+  ; Replaces the folder in $R6 with the first file in it that refuses the access in $R9, or "".
   Function orcaFindBusyFile
     Push $0
     Push $1
@@ -32,8 +32,7 @@
         ${if} ${FileExists} "$R6\*.*"
           Call orcaFindBusyFile
         ${else}
-          ; DELETE, as a move asks for.
-          !insertmacro ORCA_TRY_FILE 0x10000
+          !insertmacro ORCA_TRY_FILE R9
           ${if} $R7 = 0
             StrCpy $R6 ""
           ${endIf}
@@ -94,18 +93,23 @@
     System::Call "kernel32::GetTickCount() i .R5"
     ${Do}
       StrCpy $R6 ""
-      ; A loaded program file can be moved, but not to a TEMP on another drive. Windows then copies it, reports
-      ; success and leaves it there, and the new version started with an old Orca.exe (#13924). When Orca moves
-      ; to another folder, the old one may still be running: its uninstaller ends it, and nothing can mix.
+      ; DELETE, which a move asks for.
+      StrCpy $R9 0x10000
       StrCpy $0 $R2 2
       StrCpy $1 $PLUGINSDIR 2
       ${if} $0 != $1
-      ${andIf} $R2 == $INSTDIR
-        StrCpy $R6 "$R2\${APP_EXECUTABLE_FILENAME}"
-        ; DELETE | FILE_WRITE_DATA: refused with ERROR_SHARING_VIOLATION (32) while it is loaded.
-        !insertmacro ORCA_TRY_FILE 0x10002
-        ${if} $R7 <> 32
-          StrCpy $R6 ""
+        ; To a TEMP on another drive, a move is a copy, which needs FILE_READ_DATA too.
+        StrCpy $R9 0x10001
+        ; It also leaves a loaded program file behind and still reports success, so the new version started with
+        ; an old Orca.exe (#13924). When Orca moves to another folder, the old one may still be running: its
+        ; uninstaller ends it, and nothing can mix.
+        ${if} $R2 == $INSTDIR
+          StrCpy $R6 "$R2\${APP_EXECUTABLE_FILENAME}"
+          ; DELETE | FILE_WRITE_DATA: refused with ERROR_SHARING_VIOLATION (32) while it is loaded.
+          !insertmacro ORCA_TRY_FILE 0x10002
+          ${if} $R7 <> 32
+            StrCpy $R6 ""
+          ${endIf}
         ${endIf}
       ${endIf}
       ${if} $R6 == ""
