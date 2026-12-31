@@ -26098,6 +26098,17 @@
         "text": "Dieses Projekt wurde auf den {{distro}}-Host verschoben, daher starten neue Chats dort.",
         "open": "Neuer Chat dort"
       },
+      "move": {
+        "continuesOn": "Wird auf {{computer}} fortgesetzt",
+        "connect": "Verbinden",
+        "tryAgain": "Erneut versuchen",
+        "keepHere": "Hier behalten",
+        "notThere": "Der Chat ist nicht auf {{computer}}.",
+        "cannotReach": "{{computer}} ist nicht erreichbar. Der Chat ist möglicherweise schon dort.",
+        "movingTo": "Wird nach {{computer}} verschoben…",
+        "unpaired": "Dieser Chat ist auf {{computer}}, das nicht mehr gekoppelt ist.",
+        "deleted": "Dieser Chat wurde auf {{computer}} gelöscht."
+      },
       "terminalInstall": {
         "installing": "{{agent}} wird installiert",
         "terminal": "Wird in einem Terminal installiert.",
