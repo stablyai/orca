@@ -5,7 +5,7 @@
 export type BotWishEdit = { old: string; next: string }
 
 /** The whole text now, and as a yes makes it. */
-export type BotWishText = { before: string; after: string }
+type BotWishText = { before: string; after: string }
 
 /** How the wish stands to today's text:
  *  - `there`: the text already has it;
