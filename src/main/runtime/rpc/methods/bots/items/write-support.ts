@@ -1,5 +1,7 @@
 // What every `bots.items.*` write shares: the item a number names, its links as typed refs, and the
 // item it answers with.
+import { realpath } from 'node:fs/promises'
+import { join } from 'node:path'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
@@ -196,13 +198,20 @@ export function parseItemLink(ref: string): BotItemLinkInput {
 }
 
 /** A file in the folder of the item's bot, by its path there: one form, from whichever folder it was linked. */
-export function itemLinkInBotFolder(
+export async function itemLinkInBotFolder(
   link: BotItemLinkInput,
   bot: Pick<Bot, 'folder'> | undefined
-): BotItemLinkInput {
-  const path =
-    link.kind === 'file' && bot?.folder && relativePathInsideRoot(botHomeFolder(bot), link.ref)
-  return path ? { ...link, ref: path } : link
+): Promise<BotItemLinkInput> {
+  if (link.kind !== 'file' || !bot?.folder) {
+    return link
+  }
+  const home = botHomeFolder(bot)
+  // A shell reports its folder with symlinks resolved.
+  const homes = [home, await realpath(home).catch(() => home)]
+  const path = homes.map((root) => relativePathInsideRoot(root, link.ref)).find(Boolean)
+  return path
+    ? { ...link, ref: path, legacyPaths: [link.ref, ...homes.map((root) => join(root, path))] }
+    : link
 }
 
 /** Like `parseItemLink`, but refuses terminal handles and agent session IDs. Explicit `file:` refs

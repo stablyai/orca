@@ -264,8 +264,10 @@ const LINK = defineMethod({
     const db = context.runtime.parts.orchestration.getOrchestrationDb()
     const bots = context.runtime.parts.bots.records.list()
     const itemBot = bots.find((bot) => bot.id === item.ownerBotId)
-    const requested = params.refs.map((ref) =>
-      itemLinkInBotFolder(parseWritableItemLink(ref, item.number), itemBot)
+    const requested = await Promise.all(
+      params.refs.map((ref) =>
+        itemLinkInBotFolder(parseWritableItemLink(ref, item.number), itemBot)
+      )
     )
     const startedBy: Record<string, string | null> =
       item.ownerBotId === writer.bot.id ? {} : startersOf(db, requested, bots)

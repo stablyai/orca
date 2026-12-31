@@ -47,8 +47,10 @@ export async function addItem(
   const target = params.forBot
     ? botNamed(params.forBot, writer.bot, runtime.parts.bots.records.list())
     : writer.bot
-  const typed = (params.links ?? []).map((ref) =>
-    itemLinkInBotFolder(parseWritableItemLink(ref, '<n>'), target)
+  const typed = await Promise.all(
+    (params.links ?? []).map((ref) =>
+      itemLinkInBotFolder(parseWritableItemLink(ref, '<n>'), target)
+    )
   )
   const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
   const workIsFor = await startedWorkIsFor(runtime, writer.sessionId)
