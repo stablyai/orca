@@ -22,7 +22,7 @@ import { agentModelCatalogInputStamp } from '../../../native-chat/agent-model-ca
 
 const configDigestCache = new BoundedMap<string, string>({ maxEntries: 8 })
 
-export function isolatedCatalogConfigDigest(bytes: Buffer): string {
+function isolatedCatalogConfigDigest(bytes: Buffer): string {
   const raw = createHash('sha256').update(bytes).digest('hex')
   const cached = configDigestCache.get(raw)
   if (cached !== undefined) {

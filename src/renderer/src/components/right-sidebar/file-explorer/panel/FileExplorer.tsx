@@ -19,6 +19,7 @@ import { FileExplorerScopeNotice } from './FileExplorerScopeNotice'
 import { useFileExplorerRootNavigation } from '../navigation/use-file-explorer-root-navigation'
 import { useFileExplorerScopeTransition } from '../navigation/use-file-explorer-scope-transition'
 import { basename } from '@/lib/path'
+import { isThreadWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import {
   getListeningFileExplorerWorktreePath,
@@ -50,6 +51,7 @@ import { useFileExplorerTreePaneState } from '../tree/use-file-explorer-tree-pan
 import { useWslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl-host-availability'
 import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 import { EmptyFileExplorer } from './EmptyFileExplorer'
+import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { appStoreActions } from '@/store/actions'
 import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
@@ -57,6 +59,7 @@ import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 /** Coordinates scoped navigation while retaining the actual worktree root for file operations and runtime routing. */
 function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): React.JSX.Element {
   useUiLanguageRevision()
+  const t = useTranslate()
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   // An agent's folder shared with this account: browsed and opened here, never changed.
   const readOnly = fileExplorerOwnerReadOnly(owner)
@@ -144,7 +147,11 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
     searchActive,
     isLocalHost: owner.kind === 'local'
   })
-  const repoName = activeRepo?.displayName ?? (worktreePath ? basename(worktreePath) : '')
+  const folderName = worktreePath ? basename(worktreePath) : ''
+  const threadFolder = activeWorktree && isThreadWorktree(activeWorktree) ? worktreePath : null
+  const repoName = threadFolder
+    ? t('startPage.noProject', 'No project')
+    : (activeRepo?.displayName ?? folderName)
   const activeRepoSupportsGit = activeRepo ? isGitRepoKind(activeRepo) : false
 
   const expanded = useMemo(() => activeExpandedDirs ?? new Set<string>(), [activeExpandedDirs])
@@ -311,6 +318,7 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
       >
         <FileExplorerToolbar
           repoName={repoName}
+          repoTitle={threadFolder ?? repoName}
           worktreePath={worktreePath}
           {...getRouteForLocalPathOpenOwner(openInOwner)}
           workspaceId={activeWorktreeId}

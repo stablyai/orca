@@ -64,6 +64,7 @@ export function useBotComputerLabel(hostId: ExecutionHostId): string | null {
 }
 
 const NO_LABELS: ReadonlyMap<ExecutionHostId, string> = new Map()
+const EMPTY_LABEL_LIST: readonly string[] = []
 
 /**
  * useBotHostLabel for a list: one store selector for the distinct paired servers, so a picker's
@@ -101,9 +102,11 @@ export function useBotHostLabels(
   )
   const labels = useAppStore(
     useShallow((state) =>
-      recomputeOn([relayed], () =>
-        remote.map((hostId) => selectExecutionHostDisplayLabel(state, hostId))
-      )
+      remote.length === 0
+        ? EMPTY_LABEL_LIST
+        : recomputeOn([relayed], () =>
+            remote.map((hostId) => selectExecutionHostDisplayLabel(state, hostId))
+          )
     )
   )
   return useMemo(

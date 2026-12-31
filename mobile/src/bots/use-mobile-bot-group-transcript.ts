@@ -98,6 +98,8 @@ export function useMobileBotGroupTranscript(
   const [failure, setFailure] = useState<{ threadId: string | undefined; error: unknown } | null>(
     null
   )
+  // The room this look has read; a kept copy or a failed read is not one.
+  const [loaded, setLoaded] = useState<{ threadId: string | undefined } | null>(null)
   const [attempt, setAttempt] = useState(0)
   const { earlierPhase, loadEarlier, startEarlier } = useEarlierBotGroupPosts(data)
   // Undefined until the computer has answered: no bots is an answer too.
@@ -163,6 +165,7 @@ export function useMobileBotGroupTranscript(
             apply({ kind: 'recent', page })
           }
           setFailure(null)
+          setLoaded({ threadId })
           lastPageJson = pageJson
           if (botsRead?.kind === 'bots') {
             rosterLoaded = true
@@ -243,6 +246,7 @@ export function useMobileBotGroupTranscript(
     })
     return () => {
       closed = true
+      setLoaded(null)
       relay?.cancel()
       stopEarlier()
       refreshRef.current = () => {}
@@ -312,6 +316,7 @@ export function useMobileBotGroupTranscript(
   )
   return {
     data,
+    loaded: loaded !== null && loaded.threadId === threadId,
     /** Why this room has nothing to show; null while it is read. */
     failure: !data && failure?.threadId === threadId ? failure : null,
     group: data?.group ?? lastGroup,

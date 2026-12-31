@@ -17,10 +17,10 @@ import {
   type HostedRepoIndex,
   type RecordedHostedRepoClassifier
 } from '../repositories/hosted-repo-selection'
-import { buildPartialRepositoryNotice } from '../repositories/mobile-tasks-repository-presentation'
 import { readTaskList, taskStreamQuery, type TaskListSnapshot } from '../screen-state/task-queries'
 import { taskStreamKey } from '../screen-state/task-query-storage'
 import type { GitHubItemsPageResult, TasksWslWake } from './github-work-item-list-fetch'
+import { githubPageSnapshot } from './task-list-read'
 import {
   beginStreamInFlightSource,
   readStreamSnapshotSource,
@@ -28,33 +28,7 @@ import {
   type InFlightStreamSourceHandle
 } from './stream-snapshot-sources'
 import { streamFailure, type StreamFailureScope } from './task-stream-failures'
-import { initialGitHubStreamPagination } from './task-stream-pagination'
 import type { TaskStream } from './task-streams'
-
-function githubPageToTaskListSnapshot(
-  page: GitHubItemsPageResult,
-  repoCount: number
-): TaskListSnapshot {
-  const failedCount = page.failedRepoIds.length
-  if (failedCount === repoCount) {
-    throw new Error(
-      page.firstError ??
-        translate('tasks.listErrors.loadGitHubTasksFailed', 'Failed to load GitHub tasks')
-    )
-  }
-  return {
-    items: page.items,
-    github: {
-      sources: page.sourcesByRepoId,
-      sourceErrors: page.sourceErrors,
-      sourceFallbacks: page.sourceFallbacks,
-      countedTotalPages: null
-    },
-    incompleteRepoIds: page.incompleteRepoIds,
-    pagination: initialGitHubStreamPagination(page.items, repoCount),
-    notice: failedCount > 0 ? buildPartialRepositoryNotice(failedCount, repoCount) : ''
-  }
-}
 
 export function taskListSnapshotFailure(snapshot: TaskListSnapshot): string {
   // A repo's issues can fail while the read succeeds; the section must not look merely empty.
@@ -251,7 +225,7 @@ export function planStreamReads(input: StreamReadPlanInput): PlannedStreamRead[]
             if (stale()) {
               throw new Error('Aborted')
             }
-            const nextSnapshot = githubPageToTaskListSnapshot(page, repos.length)
+            const nextSnapshot = githubPageSnapshot(page, repos.length)
             recordStreamSnapshotSource(input.queryClient, streamKey, resolvedSignature)
             return nextSnapshot
           }
@@ -266,9 +240,7 @@ export function planStreamReads(input: StreamReadPlanInput): PlannedStreamRead[]
               throw new Error('Aborted')
             }
             const nextSnapshot =
-              repoCount === 0
-                ? { items: [] }
-                : githubPageToTaskListSnapshot(pages[batchIndex]!, repoCount)
+              repoCount === 0 ? { items: [] } : githubPageSnapshot(pages[batchIndex]!, repoCount)
             // Record before returning so QueryCache commit and snapshot source cannot skew across notifyManager.schedule.
             recordStreamSnapshotSource(input.queryClient, streamKey, resolvedSignature)
             return nextSnapshot

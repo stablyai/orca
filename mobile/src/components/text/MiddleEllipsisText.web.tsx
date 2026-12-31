@@ -20,23 +20,30 @@ type Box = { width: number; font: string }
 
 // Rows remount (a list re-keyed, a row going busy and back); the same line in the same box reuses its cut.
 const CUT_CACHE_LIMIT = 1_024
-const cuts = new Map<string, string>()
+const cuts = new Map<string, string | null>()
+// DOM box width and canvas measureText can differ by a fraction of a pixel on exact-fit text.
+const EXACT_FIT_TOLERANCE_PX = 0.5
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes textOverflow to CSS; RN's type omits it.
+const MEASURED_TEXT_STYLE = { textOverflow: 'clip' } as TextStyle
 
-function cutToFit(text: string, email: boolean, box: Box, locale: string): string {
+function cutToFit(text: string, email: boolean, box: Box, locale: string): string | null {
   const key = `${email ? 'e' : 'm'}\u0000${box.font}\u0000${box.width}\u0000${locale}\u0000${text}`
   const cached = cuts.get(key)
   if (cached !== undefined) {
     return cached
   }
-  // No canvas: keep the text, which plain end truncation clips.
+  const fullWidth = textWidth(text, box.font)
+  // No canvas: leave text whole so plain CSS end truncation stays active.
   const cut =
-    textWidth('', box.font) === null
-      ? text
-      : (email ? emailEllipsis : middleEllipsis)(
-          text,
-          (candidate) => (textWidth(candidate, box.font) ?? 0) <= box.width,
-          locale
-        )
+    fullWidth === null
+      ? null
+      : fullWidth <= box.width + EXACT_FIT_TOLERANCE_PX
+        ? text
+        : (email ? emailEllipsis : middleEllipsis)(
+            text,
+            (candidate) => (textWidth(candidate, box.font) ?? 0) <= box.width,
+            locale
+          )
   if (cuts.size >= CUT_CACHE_LIMIT) {
     cuts.delete(cuts.keys().next().value ?? '')
   }
@@ -68,25 +75,27 @@ export function MiddleEllipsisText({
       element.getBoundingClientRect().width -
       Number.parseFloat(computed.paddingLeft) -
       Number.parseFloat(computed.paddingRight)
+    const font =
+      computed.font ||
+      `${computed.fontStyle} ${computed.fontWeight} ${computed.fontSize} ${computed.fontFamily}`
     setBox((previous) =>
-      previous?.width === width && previous.font === computed.font
-        ? previous
-        : { width, font: computed.font }
+      previous?.width === width && previous.font === font ? previous : { width, font }
     )
   }, [])
   // A weight or size change (a row gaining its subtitle) keeps the box, so layout alone won't remeasure.
   const flat = StyleSheet.flatten(style)
   const fontKey = `${flat?.fontWeight ?? ''}|${flat?.fontSize ?? ''}|${flat?.fontFamily ?? ''}`
   useLayoutEffect(measure, [measure, fontKey])
-  const shown = useMemo(
-    () => (box === null ? text : cutToFit(text, email, box, locale)),
+  const measured = useMemo(
+    () => (box === null ? null : cutToFit(text, email, box, locale)),
     [box, email, locale, text]
   )
-  // End truncation until measured; a screen reader still hears the whole line.
+  const shown = measured ?? text
+  // End truncation until measured; once measured, clip so subpixel rounding never paints a browser ellipsis.
   return (
     <Text
       ref={node}
-      style={style}
+      style={measured === null ? style : [style, MEASURED_TEXT_STYLE]}
       numberOfLines={1}
       onLayout={measure}
       accessibilityLabel={shown === text ? undefined : text}

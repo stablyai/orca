@@ -129,7 +129,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   group: {
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     overflow: 'hidden',
     maxHeight: 460,
     flexGrow: 0
@@ -146,8 +146,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   separator: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle,
-    marginLeft: LIST_ROW_PADDING
+    backgroundColor: colors.separator,
+    marginLeft: LIST_ROW_PADDING,
+    marginRight: spacing.lg
   },
   separatorIcon: {
     marginLeft: LIST_LEADING_INSET
