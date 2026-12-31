@@ -3,8 +3,12 @@ import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { codexRunningOrOpeningTurn } from './codex-structured-turn-open-wait'
 import { pickedSkillsInText } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  OutgoingAgentMessage
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
+import { codexTurnContext } from './codex-turn-context-input'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -65,7 +69,8 @@ export function readCodexMessageSteeringInputs(
       active: { ...session.appliedTurnOptions },
       activeInput: { ...session.appliedTurnInputOptions }
     },
-    ...(session.writingAnswer ? { writingAnswer: true as const } : {})
+    ...(session.writingAnswer ? { writingAnswer: true as const } : {}),
+    sleepingUntil: session.sleepingUntil
   }
 }
 
@@ -161,7 +166,20 @@ export async function prepareCodexMessageDispatch(
   }
 }
 
-export function turnInputFor(
+export function codexTurnParams(
+  host: CodexTurnHost,
+  body: OutgoingAgentMessage,
+  mcpAppContext?: string
+) {
+  const additionalContext = codexTurnContext(host, body)
+  const blocks = (additionalContext && body.beside?.blocks) ?? body.blocks
+  return {
+    input: turnInputFor(host, { ...body, blocks }, mcpAppContext),
+    ...(additionalContext ? { additionalContext } : {})
+  }
+}
+
+function turnInputFor(
   host: CodexTurnHost,
   body: AgentJournalMessageItem,
   /** Leads the person's words, as the first text Codex reads. */

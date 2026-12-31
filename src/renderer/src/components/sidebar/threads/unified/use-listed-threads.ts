@@ -36,12 +36,13 @@ import { filterReposForVisibleHosts } from '#shared/sidebar-list/hosts/host-filt
 import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Worktree } from '#shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   resolveActivityScopeRepoIds,
   threadMatchesActivityScope,
   type ActivityScopeFilter
 } from '../../../activity/thread-list/activity-scope-filter'
-import { useEmptyProjectPlaceholderRepoIds } from '../../worktree-list/listing/use-empty-project-placeholders'
+import { useEmptyProjectPlaceholderRepos } from '../../worktree-list/listing/use-empty-project-placeholders'
 import { isSharedThreadHome } from '../../worktree-list/listing/no-project-rows'
 import { useListedThreadHomes } from '../../worktree-list/listing/use-no-project-rows'
 import type { SidebarThread } from '../thread-record'
@@ -472,14 +473,18 @@ export function useListedThreads(
     () => filterReposForVisibleHosts(repos, hostIds && new Set(hostIds), LOCAL_EXECUTION_HOST_ID),
     [repos, hostIds]
   )
-  const emptyRepoIds = useShallow((ids: Set<string>) => ids)(
-    useEmptyProjectPlaceholderRepoIds({
+  const emptyRepoIds = useShallow(
+    (emptyRepos: ReadonlyMap<string, Repo>) => new Set(emptyRepos.keys())
+  )(
+    useEmptyProjectPlaceholderRepos({
       groupBy: groupBy === 'repo' ? 'repo' : 'none',
       repos,
       visibleRepos,
       visibleWorktrees,
       filterRepoIds,
       sweepsSleepingMainWorktrees: false,
+      hideDefaultBranchWorkspace: false,
+      repoOf,
       defaultHostId: LOCAL_EXECUTION_HOST_ID
     })
   )
