@@ -75,7 +75,7 @@ export async function initializeMultiplexStream(
     recoveryImage: null,
     unreadOutput: null,
     droppedThroughSeq: 0,
-    recoveryRepeats: 0,
+    repeatsImage: false,
     pendingOutput: [],
     pendingOutputBytes: 0,
     pendingOutputOverflowed: false,

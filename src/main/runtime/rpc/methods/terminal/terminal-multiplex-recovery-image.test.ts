@@ -221,6 +221,7 @@ it.each([
     expect(stream.outputPaused).toBe(true)
     events.length = 0
     serialize.mockResolvedValue({ ...image, data: 'old new', seq: 7 })
+    receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
     pause(false)
     await vi.waitFor(() => expect(events.at(-1)).toEqual([1, 'old new']))
 

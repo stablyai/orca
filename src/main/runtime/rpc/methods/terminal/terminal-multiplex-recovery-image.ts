@@ -5,10 +5,7 @@ import {
   standInOutputFrame,
   type TerminalOutputFrameChunk
 } from '../../terminal/terminal-output-frame-chunks'
-import {
-  isMultiplexStreamAttached,
-  type TerminalMultiplexConnection
-} from './terminal-multiplex-connection'
+import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
 import {
@@ -17,7 +14,6 @@ import {
 } from './terminal-multiplex-yielded-queries'
 
 export const MAX_IMAGE_RETRIES = 2
-const RECOVERY_REPEAT_MAX_DELAY_MS = 1_600
 // A frame larger than the viewer's window would never go out, and a control character takes six bytes as JSON.
 const SIGNAL_FRAME_CHARS = 16 * 1024
 // Images can follow each other faster than a full window takes what they replaced.
@@ -315,22 +311,12 @@ export function holdOutputLostAfterSnapshot(
 ): boolean {
   if (stream.droppedThroughSeq <= snapshotSeq) {
     stream.droppedThroughSeq = 0
-    stream.recoveryRepeats = 0
+    stream.repeatsImage = false
     return false
   }
-  stream.recoveryRepeats += 1
-  if (stream.recoveryRepeats > 1) {
-    // Nothing is in flight whose ACK could pace these images, so a slow link would queue them without bound.
-    stream.recoveryRepeatTimer = setTimeout(
-      () => {
-        stream.recoveryRepeatTimer = undefined
-        if (isMultiplexStreamAttached(connection, stream)) {
-          connection.flushAckPendingOutput(stream)
-        }
-      },
-      Math.min(RECOVERY_REPEAT_MAX_DELAY_MS, 25 * 2 ** stream.recoveryRepeats)
-    )
-    stream.recoveryRepeatTimer.unref?.()
-  }
+  stream.repeatsImage = true
+  // An image gets no ACK. The one for an empty frame behind it paces them, so a slow link does not queue them.
+  connection.sendAckGatedOutput(stream, standInOutputFrame(''))
+  stream.ackRecoveryAwaitedBytes = stream.ackInFlightBytes
   return true
 }
