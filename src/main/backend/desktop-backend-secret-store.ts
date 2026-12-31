@@ -1,4 +1,7 @@
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { MAX_MEMORY_CLOUD_SESSIONS } from '#shared/orca-profiles/orca-profiles'
 import {
+  DESKTOP_SECRETS_MEMORY_METHOD,
   DESKTOP_SECRETS_SEAL_METHOD,
   DESKTOP_SECRETS_STATUS_METHOD,
   DESKTOP_SECRETS_UNSEAL_METHOD,
@@ -25,6 +28,7 @@ export type DesktopSecretsControlCaller = (
  * Synchronous encrypt/decrypt fail closed; callers hydrate and seal asynchronously.
  */
 export class DesktopBackendSecretStore implements SecretStore {
+  readonly sessionMemory: NonNullable<SecretStore['sessionMemory']>
   private status: DesktopSecretsStatus
   private statusGeneration = 0
   private appliedStatusGeneration = 0
@@ -35,6 +39,35 @@ export class DesktopBackendSecretStore implements SecretStore {
     private readonly signal?: AbortSignal
   ) {
     this.status = initialStatus
+    const keys = new BoundedMap<string, true>({ maxEntries: MAX_MEMORY_CLOUD_SESSIONS })
+    for (const key of initialStatus.sessionKeys ?? []) {
+      keys.set(key, true)
+    }
+    const memory = (params: unknown) => callControl(DESKTOP_SECRETS_MEMORY_METHOD, params, signal)
+    this.sessionMemory = {
+      read: (key) => {
+        if (!keys.get(key)) {
+          return
+        }
+        return memory({ op: 'read', key }).then((value) => {
+          if (value === null || typeof value === 'string') {
+            return value
+          }
+          throw new Error('Invalid desktop session response')
+        })
+      },
+      write: async (key, value) => {
+        keys.set(key, true)
+        await memory({ op: 'write', key, value })
+      },
+      delete: (key) => {
+        if (keys.delete(key)) {
+          void memory({ op: 'delete', key }).catch(() => {
+            console.warn('[orca-account] Could not clear the desktop session')
+          })
+        }
+      }
+    }
   }
 
   isEncryptionAvailable(format?: SecretStoreFormat): boolean {

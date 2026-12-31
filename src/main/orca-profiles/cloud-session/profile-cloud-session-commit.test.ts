@@ -217,6 +217,26 @@ describe('commitExchangedCloudSession', () => {
     expect(await revokedTokens()).toEqual(['a-token'])
   })
 
+  it('keeps the previous account if a memory-only replacement loses the desktop', async () => {
+    setSecretStore({
+      ...getSecretStore(),
+      isEncryptionAvailable: () => false,
+      encryptStringAsync: async () => {
+        throw new Error('no keyring')
+      },
+      sessionMemory: {
+        read: () => undefined,
+        write: async () => {
+          throw new Error('disconnected')
+        },
+        delete: () => {}
+      }
+    })
+    expect((await commit(exchangeFor('user-b', 'b-token'))).status).toBe('refused')
+    expect(linkedUserId()).toBe('user-a')
+    expect(storedRefreshToken()).toBe('a-token')
+  })
+
   it('retains the rotation across a lost sealing reply without writing plaintext', async () => {
     const path = getOrcaCloudSessionPath(profileId, userDataPath)
     const original = readFileSync(path, 'utf8')
