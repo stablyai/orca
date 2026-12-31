@@ -126,7 +126,7 @@ export function SidebarBotsSectionContent({
   const canDragFolders =
     canReorder && ((grouped?.rootIds.length ?? 0) > 1 || Boolean(window.api?.ownership?.dropTarget))
   const review = useReviewFolder(onOpenBot)
-  const hiddenNotice = list.hidden.length ? (
+  const hiddenNotice = list.hiddenBots.size ? (
     <HiddenBotsNotice
       list={list}
       collapsed={collapsed}
@@ -303,7 +303,7 @@ export function SidebarBotsSectionContent({
               {/* A room kept after its last bot went still lists, so it can be opened or deleted. */}
               {collapsed ? null : (
                 <>
-                  {hasEntries && !arranged.length && !list.hidden.length && (
+                  {!arranged.length && savedEntries.length > list.hiddenBots.size && (
                     <BotSidebarFilterHint focusRef={search.buttonRef} />
                   )}
                   {hiddenNotice}
@@ -334,7 +334,10 @@ export function SidebarBotsSectionContent({
                               filtered={entry.folder.keys.some((key) => list.savedIds.has(key))}
                               showFilterHint={
                                 arranged.length > 0 &&
-                                !entry.folder.keys.some((key) => list.hiddenBots.has(key))
+                                (!list.hiddenBots.size ||
+                                  entry.folder.keys.some(
+                                    (key) => list.savedIds.has(key) && !list.hiddenBots.has(key)
+                                  ))
                               }
                               dragging={draggingId === entry.id}
                               onPointerDown={canDragFolders ? onPointerDown : undefined}
