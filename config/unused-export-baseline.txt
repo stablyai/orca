@@ -49,9 +49,6 @@ bun-aot-runtime-lifecycle.ts FALLBACK_CIRCUIT_BREAKER_THRESHOLD
 bun-aot-runtime-lifecycle.ts findLiveDaemonPinnedBunAotVersions
 bun-aot-runtime-manager.ts BunAotBootInitResult
 chat-worker-usage-limit-stall.ts USAGE_LIMIT_UNKNOWN_RESET_STALL_MS
-claude-account-switch-unheld-sessions.ts moveUnheldClaudeSessions
-claude-session-account-move.ts findClaudeSwitchSessions
-claude-session-account-move.ts findQueuedClaudeRestartsOnAccount
 claude-sideload-policy.ts parseClaudeSideloadPolicyObject
 cohort-classifier.ts _resetSessionWarnFlagForTests
 cohort-classifier.ts _setStoreForTests
