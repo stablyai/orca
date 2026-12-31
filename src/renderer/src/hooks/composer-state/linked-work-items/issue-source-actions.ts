@@ -54,8 +54,13 @@ export function useIssueSourceActions(
     setReuseSelectedBranch,
     setStartFromResetHint
   } = groups.workspaceIdentityState
-  const { branchAutoNameRef, clearAutoFilledText, lastAutoNameRef, smartSourceSelectionRef } =
-    groups.asyncComposerState
+  const {
+    branchAutoNameRef,
+    clearAutoFilledText,
+    lastAutoNameRef,
+    lastAutoNoteRef,
+    smartSourceSelectionRef
+  } = groups.asyncComposerState
 
   const handleSmartLinearIssueSelect = useCallback(
     (issue: LinearIssue): void => {
@@ -226,10 +231,14 @@ export function useIssueSourceActions(
     branchAutoNameRef.current = ''
     setStartFromResetHint(null)
     clearAutoFilledText()
+    lastAutoNameRef.current = ''
+    lastAutoNoteRef.current = ''
   }, [
     baseBranchNamesWorkspace,
     branchAutoNameRef,
     clearAutoFilledText,
+    lastAutoNameRef,
+    lastAutoNoteRef,
     setBaseBranch,
     setBranchNameOverride,
     setBranchNameOverridePreservesNameEdits,
