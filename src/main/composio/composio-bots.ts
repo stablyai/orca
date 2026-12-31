@@ -258,10 +258,13 @@ export class ComposioBots extends ComposioKeyAccess {
     const cli = await this.deps.cliOf(botId)
     const server = composioServerOf(await readBotToolServers(cli.folder))
     this.waits.cancelAll(botId)
-    if (server) {
-      await removeBotTool(cli, server.name)
+    try {
+      if (server) {
+        await removeBotTool(cli, server.name)
+      }
+    } finally {
+      this.deps.onChange()
     }
-    this.deps.onChange()
   }
 
   /** Before a delete: lists the bot for cleanup in the saved key's project, so a crash

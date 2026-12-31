@@ -13,10 +13,8 @@ import {
   normalizeRuntimePathForComparison
 } from '#shared/file-access/cross-platform-path'
 import { rawOrcaBridgeEntry } from '#shared/mcp/agent-mcp-bridge-entry'
-import {
-  toClaudeTrustKey,
-  updateClaudeGlobalConfig
-} from '../../claude/configuration/claude-folder-trust-file'
+import { editClaudeConfigAsClaude } from '../../claude/configuration/claude-config-command-edit'
+import { toClaudeTrustKey } from '../../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { cmdShimmedCommand } from '../../windows/windows-cmd-shim-command'
 import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
@@ -219,7 +217,7 @@ export async function dropClaudeMirrorServers(
   // Claude names the folder by its real path.
   const real = await realpath(cli.signInFolder).catch(() => cli.signInFolder)
   const folders = new Set([comparePathKey(cli.signInFolder), comparePathKey(real)])
-  const edit = (config: Record<string, unknown>) => {
+  await editClaudeConfigAsClaude(configFile, (config) => {
     const projects = record(config.projects)
     let changed = false
     for (const [key, value] of Object.entries(projects)) {
@@ -234,9 +232,6 @@ export async function dropClaudeMirrorServers(
         changed = true
       }
     }
-    return changed
-      ? { kind: 'changed' as const, config: { ...config, projects } }
-      : { kind: 'unchanged' as const }
-  }
-  await updateClaudeGlobalConfig(configFile, edit, { asClaude: true })
+    return changed ? { ...config, projects } : null
+  })
 }

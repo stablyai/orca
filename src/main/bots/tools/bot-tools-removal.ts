@@ -10,15 +10,22 @@ export async function removeBotTool(cli: BotToolsHome, name: string): Promise<vo
     current.filter((server) => server.name !== name)
   )
   if (hasBotToolsCli(cli) && cli.agent === 'claude') {
-    // One left behind goes at the bot's next sign-in.
-    await dropClaudeMirrorServers(cli, (mirrored) => mirrored === name).catch(() => false)
+    await dropClaudeMirrorServers(cli, (mirrored) => mirrored === name).catch((cause: unknown) => {
+      throw new Error(
+        `${name} was removed, but Orca couldn't take its copy out of Claude Code's config file. Make sure that file can be changed, then add ${name} again and remove it.`,
+        { cause }
+      )
+    })
   }
 }
 
 /** A deleted bot's Claude sign-in folder; its tool file goes with its home folder. */
 export async function forgetBotTools(cli: BotToolsHome): Promise<void> {
-  if (hasBotToolsCli(cli) && cli.agent === 'claude') {
-    await dropClaudeMirrorServers(cli, () => true).catch(() => false)
+  try {
+    if (hasBotToolsCli(cli) && cli.agent === 'claude') {
+      await dropClaudeMirrorServers(cli, () => true)
+    }
+  } finally {
+    await rm(cli.signInFolder, { recursive: true, force: true })
   }
-  await rm(cli.signInFolder, { recursive: true, force: true })
 }

@@ -3,7 +3,6 @@ import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialize
 
 // Defer held locks to Claude; keep the long stale window's refresh timer within setTimeout range.
 const NEVER_STALE_MS = 2 ** 30
-const CLAUDE_STALE_MS = 10_000
 const LOCK_RETRIES = { retries: 4, factor: 2, minTimeout: 50, maxTimeout: 250 }
 // Serialize local updates to avoid exhausting file-lock retries during launch bursts.
 const updateQueueByConfigFile = new Map<string, Promise<void>>()
@@ -17,7 +16,10 @@ export function runSerializedForClaudeConfig<T>(
 }
 
 /** The lock Claude Code itself takes on its config. */
-function lockClaudeConfig(configFile: string, stale: number): Promise<() => Promise<void>> {
+export function lockClaudeConfig(
+  configFile: string,
+  stale = NEVER_STALE_MS
+): Promise<() => Promise<void>> {
   return lock(configFile, {
     // Claude locks the literal path, even for symlinked configs.
     lockfilePath: `${configFile}.lock`,
@@ -28,20 +30,16 @@ function lockClaudeConfig(configFile: string, stale: number): Promise<() => Prom
   })
 }
 
-/**
- * Runs `edit` under Claude's lock only; call within runSerializedForClaudeConfig.
- * `asClaude` follows Claude's own commands: an old lock is dead, and one it can't take doesn't stop the edit.
- */
+/** Runs `edit` under Claude's lock only; call within runSerializedForClaudeConfig. */
 export async function underClaudeConfigLock<T>(
   configFile: string,
-  edit: () => Promise<T>,
-  asClaude = false
+  edit: () => Promise<T>
 ): Promise<T | 'locked'> {
   let release: () => Promise<void>
   try {
-    release = await lockClaudeConfig(configFile, asClaude ? CLAUDE_STALE_MS : NEVER_STALE_MS)
+    release = await lockClaudeConfig(configFile)
   } catch {
-    return asClaude ? edit() : 'locked'
+    return 'locked'
   }
   try {
     return await edit()

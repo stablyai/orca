@@ -282,8 +282,9 @@ export const BOT_TOOLS_METHODS = [
       refuseFromLook(params, context)
       const bot = targetBot(params, context)
       const cli = await botToolsHome(context.runtime, bot)
-      await notifyAfterToolWrite(context, bot, () => removeBotTool(cli, params.name))
-      forgetBotToolSignIns(bot.id, params.name)
+      await notifyAfterToolWrite(context, bot, () => removeBotTool(cli, params.name)).finally(() =>
+        forgetBotToolSignIns(bot.id, params.name)
+      )
       return { removed: params.name }
     }
   }),
