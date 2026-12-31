@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type {
   GitHubPRRefreshCandidate,
   PRRefreshOutcome
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { PreparedPRBranchRead } from '../../client/lookup/pr-branch-read-resources'
 
 const preparePRBranchRead = vi.hoisted(() => vi.fn())
@@ -64,8 +64,7 @@ async function manualRefreshOnce(
   options: { selected?: boolean; cadence?: Cadence } = {}
 ) {
   vi.resetModules()
-  const policy =
-    await import('../../../../shared/source-control/hosted-review/review-refresh-policy')
+  const policy = await import('#shared/source-control/hosted-review/review-refresh-policy')
   policy.setPRAutoRefreshCadence(options.cadence ?? 'default')
   const { setPRRefreshRendererPort } = await import('./pr-refresh-renderer-port')
   setPRRefreshRendererPort({ isRendererOpen: () => true, sendToTrustedUI: () => {} })
@@ -145,8 +144,7 @@ it.each([10, 100])(
 
 it('keeps foreground re-exposure freshness at 60s for a pending PR under Reduced and Off', async () => {
   vi.resetModules()
-  const policy =
-    await import('../../../../shared/source-control/hosted-review/review-refresh-policy')
+  const policy = await import('#shared/source-control/hosted-review/review-refresh-policy')
   const candidatePolicy = await import('./pr-refresh-candidate-policy')
   const candidate: GitHubPRRefreshCandidate = {
     cacheKey: 'local::/repo::pending',

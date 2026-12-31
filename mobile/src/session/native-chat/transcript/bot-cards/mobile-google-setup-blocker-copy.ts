@@ -3,7 +3,7 @@ import {
   GOOGLE_SETUP_ALLOW_NAMES_UP_TO,
   type GoogleSetupAction,
   type GoogleSetupBlocker
-} from '../../../../../../src/shared/google/google-setup-blocker'
+} from '#shared/google/google-setup-blocker'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { googleServicesList, googleSetupStepTitle } from './mobile-google-setup-copy'
 
@@ -63,10 +63,10 @@ export function googleSetupBlockerText(
           })
         : t('chat.botCards.google.blocker.stopped', 'Setup stopped.')
     case 'paused':
+      // The card names the step right above.
       return t(
-        'chat.botCards.google.blocker.paused',
-        'The setup paused at {{step}}. Everything so far is saved.',
-        { step: googleSetupStepTitle(t, locale, blocker.step, []) }
+        'chat.botCards.google.blocker.pausedHere',
+        'Paused here. Everything so far is saved.'
       )
     case 'needs-user':
       return (

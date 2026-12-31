@@ -6,7 +6,7 @@ import {
   parseWorktreePreparationOwnerMachine,
   parseWorktreePreparationOwnerPid,
   parseWorktreePreparationPathOwnerPid
-} from '../../../../shared/worktree/creation/create-preparation'
+} from '#shared/worktree/creation/create-preparation'
 import { orcadDataRootIsOnLocalDisk } from '../../../orcad/instance-lock/orcad-data-root-locality'
 import { profileStateAccessMachineIdentity } from '../../../persistence/profile-state/access/profile-state-access-identity'
 import type { AddWorktreeOptions } from '../../../git/worktrees/worktree-operation-options'
@@ -22,7 +22,7 @@ import {
   removeMissingWorktreeRegistration,
   resolveLinkedWorktreeAdminDir
 } from '../../../git/worktrees/removal/missing-worktree-registration-removal'
-import { isAlreadyRemovedWorktreePath } from '../../../ipc/worktrees/removal/worktree-removal-filesystem'
+import { isAlreadyRemovedWorktreePath } from '../../removal/worktree-removal-filesystem'
 import { retryPendingPreparationDiscards } from './worktree-preparation-discard-retry'
 import { reclaimOrphanedPreparationDirectories } from './worktree-create-preparation-orphan-cleanup'
 

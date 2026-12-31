@@ -5,7 +5,7 @@ import { omitRecordKeys } from './record-key-omission'
  * Worktree-keyed records purged directly via `omitRecordKeys(state[key], worktreeIdSet)`
  * inside `buildFullWorktreePurgeState`.
  */
-export const DIRECT_PER_WORKTREE_RECORD_KEYS = [
+const DIRECT_PER_WORKTREE_RECORD_KEYS = [
   'worktreeLineageById',
   'baseStatusByWorktreeId',
   'remoteBranchConflictByWorktreeId',
@@ -14,8 +14,10 @@ export const DIRECT_PER_WORKTREE_RECORD_KEYS = [
   'pendingReconnectTabByWorktree',
   'rightSidebarExplorerViewByWorktree',
   'gitStatusByWorktree',
+  'gitStatusHostByWorktree',
   'remoteStatusesByWorktree',
   'gitStatusHeadByWorktree',
+  'gitStatusIgnoreCaseByWorktree',
   'gitRebaseIndexObservationByWorktree',
   'gitOperationRunIdentityByWorktree',
   'gitBranchLineTotalByWorktree',
@@ -36,10 +38,11 @@ export const DIRECT_PER_WORKTREE_RECORD_KEYS = [
   'recentlyClosedEditorTabsByWorktree',
   'recentlyClosedTerminalTabsByWorktree',
   'recentlyClosedTabKindsByWorktree',
+  'recentlyClosedChatTabsByWorktree',
   'defaultTerminalTabsAppliedByWorktreeId'
 ] as const satisfies readonly (keyof AppState)[]
 
-export type DirectPerWorktreeRecordKey = (typeof DIRECT_PER_WORKTREE_RECORD_KEYS)[number]
+type DirectPerWorktreeRecordKey = (typeof DIRECT_PER_WORKTREE_RECORD_KEYS)[number]
 
 /** Per-worktree records that may store host-qualified keys (`${hostId}|${worktreeId}`) alongside bare ids. */
 export const HOST_QUALIFIED_PER_WORKTREE_RECORD_KEYS = [

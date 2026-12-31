@@ -5,22 +5,20 @@ import {
   canParkTerminalWorktreeRenderers,
   selectIdsBeyondHotRetain,
   type TerminalWorktreeColdParkCandidate
-} from '../../terminal-pane/parking/retention/terminal-hidden-view-parking'
+} from '@/store/terminals/parking/terminal-hidden-view-parking'
 import {
   hasPendingRetentionSpawnWork,
   TERMINAL_HIDDEN_WORKTREE_RETENTION_TTL_MS,
   type TerminalWorktreeRetentionCandidate
 } from '../../terminal-pane/parking/retention/terminal-hidden-worktree-retention'
 import { getTerminalParkingPolicyOverrides } from '../../terminal-pane/parking/instrumentation/terminal-parking-e2e-overrides'
-import { invalidateTerminalParkingInputs } from '../../terminal-pane/parking/terminal-parking-input-events'
-import '../../terminal-pane/parking/output-watchers/terminal-parked-tab-watchers'
+import { invalidateTerminalParkingInputs } from '@/store/terminals/parking/terminal-parking-input-events'
 import { canWatcherCoverParkedTerminalTab } from '../../terminal-pane/parking/output-watchers/parked-terminal-tab-coverage'
 import { getHeldTerminalPrewarmWorktrees } from '../worktree-prewarm/terminal-worktree-prewarm'
 import { isTerminalActivationSpawnSettled } from '../../terminal-pane/parking/retention/settled-activation-spawn'
 import { useAppStore } from '../../../store/index'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
 
-export type TerminalParkingPassCandidates = ReturnType<typeof collectTerminalParkingPassCandidates>
 type CandidateOwner = {
   candidates: Map<string, TerminalWorktreeColdParkCandidate>
   ordinarilyEligible: Map<
@@ -169,7 +167,7 @@ export function collectTerminalParkingPassCandidates(
       parkCooldownUntilMs: candidate.parkCooldownUntilMs,
       ordinaryParkingCovers: covered && canPark(null),
       hasPendingSpawnWork: terminalTabs.some((tab) =>
-        hasPendingRetentionSpawnWork(tab, pendingStartupByTabId)
+        hasPendingRetentionSpawnWork(tab, pendingStartupByTabId, storeState)
       )
     }
     const previousBudget = owner.budget.get(worktreeId)

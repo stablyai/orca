@@ -20,7 +20,7 @@ import {
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
-  getProviderDisplayName,
+  isSpendWithoutLimit,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderIcon } from './provider-usage-labels'
@@ -34,7 +34,9 @@ import {
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import { getTightestUsageSection, getUsageHeadlineSection } from './usage-headline-sections'
 import { formatBareUsagePercentage } from './usage-percentage-label'
-import { formatUsageChipTitle } from './usage-chip-title'
+import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
+import { formatUsageChipReading } from './usage-chip-title'
+import { UsageReadingTooltip } from './UsageReadingTooltip'
 import { ApiSpendChip } from './ApiSpendChip'
 import { formatBalanceOnlyLabel, formatCompactExtraUsage } from './format-compact-extra-usage'
 import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
@@ -52,17 +54,6 @@ import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCo
 import { useNow } from '@/lib/window-activity/use-now'
 
 const CALM_STALE_USAGE_MAX_AGE_MS = 30 * 60_000
-
-function MiniBar({
-  usedPct,
-  display
-}: {
-  usedPct: number
-  display: UsagePercentageDisplay
-}): React.JSX.Element {
-  // Why plain: usage is colored only inside a provider's details card, never in the status bar.
-  return <UsageBar usedPercent={usedPct} display={display} className="h-[6px] w-[48px] shrink-0" />
-}
 
 function WindowLabel({
   w,
@@ -168,6 +159,8 @@ function getProviderLetter(provider: ProviderRateLimits['provider']): string {
       return 'S'
     case 'deepseek':
       return 'D'
+    case 'mistral-vibe':
+      return 'V'
     case 'codex':
       return 'X'
   }
@@ -221,21 +214,34 @@ type ProviderSegmentProps = {
   mode?: StatusBarUsageMode
   /** The user's usage setting; the compact look follows it, not the width-driven `mode`. */
   barMode?: StatusBarUsageMode
-  /** Remote host the readings come from; the chip tooltip would otherwise hide the row's. */
-  hostLabel?: string
   countdownActive?: boolean
-  /** Off-layout copy read only for its width: tooltips can't change width, so it builds none. */
+  /** Off-layout copy read only for its width. */
   measuring?: boolean
 }
 
-/** A chip in the clipping status bar row: clipped chips stop their countdown wakes. */
-export function ClippedRowProviderSegment(props: ProviderSegmentProps): React.JSX.Element {
+/** A chip in the clipping status bar row, with its hover text: clipped chips stop their countdown wakes. */
+export function ClippedRowProviderSegment({
+  hostLabel,
+  ...props
+}: ProviderSegmentProps & {
+  p: ProviderRateLimits
+  /** Remote host the readings come from. */
+  hostLabel?: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const [ref, onScreen] = useSectionOnScreen('viewport')
-  return (
+  const { p, display, mode } = props
+  const read = (): string =>
+    [formatUsageChipReading(p, display, t, intlLocale, { groups: mode === 'verbose' }), hostLabel]
+      .filter(Boolean)
+      .join('\n')
+  const line = (
     <span ref={ref} className="inline-flex items-center">
       <ProviderSegment {...props} countdownActive={onScreen} />
     </span>
   )
+  return <UsageReadingTooltip read={read}>{line}</UsageReadingTooltip>
 }
 
 export function ProviderSegment({
@@ -244,11 +250,11 @@ export function ProviderSegment({
   display,
   mode = 'verbose',
   barMode = mode,
-  hostLabel,
   countdownActive = true,
   measuring = false
 }: ProviderSegmentProps): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const provider = p?.provider ?? 'claude'
   const usageFormat = useAppStoreKey('statusBarUsageFormat')
   const template = resolveStatusBarUsageTemplate(usageFormat, provider)
@@ -293,8 +299,6 @@ export function ProviderSegment({
   }
 
   const description = getUsageChipDescription(p, t)
-  const chipTitle =
-    description && !measuring ? [description, hostLabel].filter(Boolean).join('\n') : undefined
 
   // Why before "--": an API-key login has no plan windows, so today's spend from local logs stands in.
   if (p.apiSpend) {
@@ -305,17 +309,14 @@ export function ProviderSegment({
         className={chipClass}
         compact={compact}
         compactBar={compactBar}
-        hostLabel={hostLabel}
-        measuring={measuring}
       />
     )
   }
 
   const chatBilling = antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)
   if (chatBilling) {
-    const title = [`${getProviderDisplayName(provider)} · ${chatBilling.label}`, hostLabel]
     return (
-      <span className={chipClass} title={measuring ? undefined : title.filter(Boolean).join('\n')}>
+      <span className={chipClass}>
         <ProviderIcon provider={provider} size={12} />
         <span>{compact ? chatBilling.short : chatBilling.name}</span>
       </span>
@@ -324,7 +325,7 @@ export function ProviderSegment({
 
   if (p.status === 'unavailable') {
     return (
-      <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
+      <span className={`${chipClass} text-muted-foreground`}>
         <ProviderIcon provider={provider} size={12} />
         <span>--</span>
       </span>
@@ -335,14 +336,14 @@ export function ProviderSegment({
     // Why "--", not the alert: not set up, unavailable and similar states are not failures to fix.
     if (isUsageStatusNotice(p)) {
       return (
-        <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
+        <span className={`${chipClass} text-muted-foreground`}>
           <ProviderIcon provider={provider} size={12} />
           <span>--</span>
         </span>
       )
     }
     return (
-      <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
+      <span className={`${chipClass} text-muted-foreground`}>
         <ProviderIcon provider={provider} size={12} />
         <UsageErrorAlert label={description} />
       </span>
@@ -361,11 +362,14 @@ export function ProviderSegment({
 
   // Why: calm is honest only while the kept bars are recent; old ones still deserve the warning.
   // A notice (e.g. no subscription) is not a failure, so its kept bars never carry the alert.
+  const earlierReading = getEarlierReadingLabel(p, t, intlLocale)
   const isStale =
-    p.status === 'error' &&
-    !isUsageStatusNotice(p) &&
-    (!calm || calmClock - p.updatedAt > CALM_STALE_USAGE_MAX_AGE_MS)
-  const showBalance = isExtraUsageActive(p)
+    earlierReading !== null ||
+    (p.status === 'error' &&
+      !isUsageStatusNotice(p) &&
+      (!calm || calmClock - p.updatedAt > CALM_STALE_USAGE_MAX_AGE_MS))
+  const showBalance =
+    isExtraUsageActive(p) || (sections.length > 0 && isSpendWithoutLimit(p.extraUsage))
   const showGroupedPools =
     mode === 'verbose' && groupedBuckets.length > 0 && groupedBuckets.length === sections.length
   const sectionPoolLabels =
@@ -375,17 +379,17 @@ export function ProviderSegment({
 
   const balanceLabel = sections.length === 0 ? formatBalanceOnlyLabel(p, t) : ''
 
-  // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
-  const compactTitle =
-    mode === 'compact' && (tightest || balanceLabel) && !measuring
-      ? [formatUsageChipTitle(p, sections[0], display, t), hostLabel].filter(Boolean).join('\n')
-      : undefined
-
   return (
-    <span className={chipClass} title={compactTitle}>
+    <span className={chipClass}>
       <ProviderIcon provider={provider} size={12} />
       {!template && mode === 'verbose' && tightest && !compact ? (
-        <MiniBar usedPct={clampUsedPercent(tightest.window.usedPercent)} display={display} />
+        // Why plain: usage is colored only inside a provider's details card, never in the status bar.
+        <UsageBar
+          usedPercent={tightest.window.usedPercent}
+          display={display}
+          trackClassName="bg-foreground/20"
+          className="h-[6px] w-[48px] shrink-0 *:bg-muted-foreground"
+        />
       ) : null}
       {template ? (
         <CustomUsageText template={template} limits={p} display={display} now={activeNow} />
@@ -408,7 +412,7 @@ export function ProviderSegment({
               w={section.window}
               label={
                 mode === 'compact'
-                  ? section.label
+                  ? (section.windowLabel ?? section.label)
                   : formatStatusBarSectionLabel(p, section, activeNow, t, sectionPoolLabels)
               }
               display={display}

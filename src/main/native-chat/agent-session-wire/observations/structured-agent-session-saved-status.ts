@@ -1,20 +1,20 @@
-import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import { isAgentSessionInteractionMode } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type {
   StructuredAgentSessionStatusPublisher,
   StructuredAgentSessionStatusSink
 } from './structured-agent-session-status-ownership'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   AGENT_SESSION_TURN_PREVIEW_CHARS,
   type AgentSessionLastTurn
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
+} from '#shared/agent-session/lifecycle/records/agent-session-last-turn'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { StatusPublication } from './structured-agent-session-status-feed-deps'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import {
   structuredSummaryConversationNaming,
@@ -24,12 +24,12 @@ import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-sessio
 import {
   normalizeOptionalField,
   AGENT_MODEL_MAX_LENGTH
-} from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
+} from '#shared/agent-status/contracts/agent-status-field-normalization'
 
-import { isAgentChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
-import { quietBotResultText } from '../../../../shared/bot-quiet-result'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { isAgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { quietBotResultText } from '#shared/bot-quiet-result'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 export function savedStructuredAgentSessionStatus(
   record: AgentSessionConversationView,
@@ -53,7 +53,11 @@ export function savedStructuredAgentSessionStatus(
     runtimePermission: null,
     ...(reply ? { lastAssistantMessage: reply } : {}),
     ...(outcome ? { turnOutcome: outcome } : {}),
+    ...(outcome === 'interruption' && turn?.interruptedTurnKey
+      ? { interruptedTurnKey: turn.interruptedTurnKey }
+      : {}),
     ...(at !== undefined ? { statusStartedAt: at } : {}),
+    ...(turn?.attentionTurnAt !== undefined ? { attentionTurnAt: turn.attentionTurnAt } : {}),
     ...(model ? { model } : {}),
     ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
     ...(record.stagedTargetSelection
@@ -71,10 +75,19 @@ export function savedStructuredAgentSessionStatus(
 }
 
 function savedTurnEdge(turn: AgentSessionLastTurn | undefined): string | null {
-  return turn ? JSON.stringify([turn.state, turn.outcome, turn.at]) : null
+  return turn
+    ? JSON.stringify([
+        turn.state,
+        turn.outcome,
+        turn.at,
+        turn.interruptedTurnKey,
+        turn.attentionTurnAt,
+        turn.personSentAt
+      ])
+    : null
 }
 
-/** Only turn edges write; streamed prose and synthetic startup rows never reach this observer.
+/** Only turn edges and a person's messages write; streamed prose and synthetic startup rows never reach this observer.
  *  The saved record is the dedupe baseline, so nothing outlives a write in flight. */
 export class StructuredAgentSessionSavedStatus {
   private readonly queued = new Map<string, { edge: string | null }>()
@@ -100,7 +113,16 @@ export class StructuredAgentSessionSavedStatus {
         : {
             state,
             at,
+            ...(summary.attentionTurnAt !== undefined
+              ? { attentionTurnAt: summary.attentionTurnAt }
+              : {}),
+            ...(summary.personSentAt && Number.isSafeInteger(summary.personSentAt)
+              ? { personSentAt: summary.personSentAt }
+              : {}),
             ...(outcome ? { outcome } : {}),
+            ...(outcome === 'interruption' && summary.interruptedTurnKey
+              ? { interruptedTurnKey: summary.interruptedTurnKey }
+              : {}),
             prompt: sliceAtCodeUnitLimit(summary.latestPrompt, AGENT_SESSION_TURN_PREVIEW_CHARS),
             ...(summary.lastAssistantMessage
               ? {
@@ -150,13 +172,11 @@ export class StructuredAgentSessionSavedStatus {
   }
 }
 
-export type SavedStructuredStatusPublisher = (
+type SavedStructuredStatusPublisher = (
   record: AgentSessionConversationView,
   markerAt?: number
 ) => void
-export type SavedStructuredStatusGroup = (
-  visit: (publish: SavedStructuredStatusPublisher) => void
-) => void
+type SavedStructuredStatusGroup = (visit: (publish: SavedStructuredStatusPublisher) => void) => void
 
 export function createSavedStructuredStatusGroup(
   readDeps: () => {

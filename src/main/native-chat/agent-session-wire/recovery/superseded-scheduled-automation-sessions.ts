@@ -1,4 +1,4 @@
-import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 
 export type ScheduledAutomationRunSummary = Pick<
   AutomationRun,

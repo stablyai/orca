@@ -4,22 +4,26 @@ import {
   hostBotsKey,
   readHostBots,
   type HostBotsRead
-} from '../../bots/host-bots-read'
+} from '../../bots/core/host-bots-read'
 import {
   HOME_WORKTREE_COUNTS_FAMILY,
   type NO_HOST_LIST_INPUT
 } from '../../host-screen/catalog/host-list-queries'
 import { defineHostQuery } from '../../query/host-query'
+import { ReadCrossedReconnectError } from '../../query/host-query-errors'
+import { hostConnectionEpoch } from '../../query/host-status-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { acceptedRowWrites } from './accepted-row-writes'
 import {
-  homeAgentEntries,
+  appendHomeAgentEntries,
   type HomeAgentBot,
   type HomeAgentEntry,
   type HomeWorktreeSummary
 } from './home-worktree-info'
+import { noteRowSnoozes } from '../../agents/threads/thread-snooze-deadlines'
 import { isWorktreeActive } from '../workspace-list/workspace-row-filtering'
-import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
-import { workspaceLineageRead } from '../../bots/host-bots-operations'
+import type { WorkspaceLineage } from '#shared/worktree/lineage-types'
+import { workspaceLineageRead } from '../../bots/core/host-bots-operations'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import {
   readWorktreeCatalogSnapshot,
@@ -34,6 +38,7 @@ export type HomeWorktreeCounts = {
   totalWorktrees: number
   activeCount: number
   agents: readonly HomeAgentEntry[]
+  writesSeen?: number
   /** Unread rows' ids, for the rows Home draws over a hidden home (a group room). */
   unreadWorktreeIds?: readonly string[]
   /** Bot homes, which Bots lists instead of the workspace list. Never stored. */
@@ -56,23 +61,52 @@ export const homeWorktreeCountsQuery = defineHostQuery<
   family: HOME_WORKTREE_COUNTS_FAMILY,
   fetch: async (client, _target, _input, previous, { hostId }) => {
     // Bot homes are listed as bots, not worktrees; a host too old to name them keeps today's count.
+    const writesSeen = acceptedRowWrites()
+    const epoch = hostConnectionEpoch(client)
     const bots = readHostBots(client, hostBotsKey(hostId))
     const catalog = await readWorktreeCatalogSnapshot(client, previous?.catalog)
+    noteRowSnoozes(hostId, undefined, catalog.worktrees)
     const botByHomeId = botsByHomeWorktreeId(await bots)
     const folderRecords =
       botByHomeId.size > 0 ? await readFolderRecords(client, catalog, previous) : undefined
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rows stay opaque because three screens project a row differently. Home reads `status`, `sidebarStatus` and its counts through their own guards, plus the host-typed `agents` the Agents list shows, and the `worktree-home-catalog` golden records the row it is given as `{worktreeId, displayName, repo, status}`.
+    if (epoch !== hostConnectionEpoch(client)) {
+      throw new ReadCrossedReconnectError()
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rows stay opaque because three screens project a row differently. Home reads `status`, `sidebarStatus` and its counts through their own guards, plus the host-typed `agents` the Agents list shows.
     const worktrees = catalog.worktrees as HomeWorktreeSummary[]
-    // Count what the list shows: archived rows are hidden, and active is the sleeping filter's rule.
-    const unarchived = worktrees.filter((w) => w.isArchived !== true)
-    const listed = unarchived.filter((w) => !botByHomeId.has(w.worktreeId))
+    const agents: HomeAgentEntry[] = []
+    const unreadWorktreeIds: string[] = []
+    let totalWorktrees = 0
+    let activeCount = 0
+    for (let i = 0; i < worktrees.length; i++) {
+      if (!(i in worktrees)) {
+        continue
+      }
+      const row = worktrees[i]
+      if (row.isArchived === true) {
+        continue
+      }
+      // Bot homes still contribute agent attention and unread badges.
+      const bot = botByHomeId.get(row.worktreeId)
+      appendHomeAgentEntries(agents, row, bot)
+      if (row.unread === true) {
+        unreadWorktreeIds.push(row.worktreeId)
+      }
+      if (!bot && !row.idleCompanion) {
+        totalWorktrees++
+        if (isWorktreeActive(row)) {
+          activeCount++
+        }
+      }
+    }
+    const botHomeWorktreeIds = [...botByHomeId.keys()]
     return {
-      totalWorktrees: listed.length,
-      activeCount: listed.filter(isWorktreeActive).length,
-      // A bot's chats stay agents: one waiting on the user reaches Active and the badge.
-      agents: homeAgentEntries(unarchived, botByHomeId),
-      unreadWorktreeIds: unarchived.flatMap((w) => (w.unread === true ? [w.worktreeId] : [])),
-      botHomeWorktreeIds: [...botByHomeId.keys()],
+      totalWorktrees,
+      activeCount,
+      agents,
+      writesSeen,
+      unreadWorktreeIds,
+      botHomeWorktreeIds,
       catalog,
       ...(folderRecords ? { folderRecords } : {})
     }
@@ -96,7 +130,7 @@ export const homeWorktreeCountsQuery = defineHostQuery<
   },
   persist: {
     version: 1,
-    // Agent attention is only ever shown from a live read (K1), so the stored copy keeps none.
+    // Agent attention is only ever shown from a live read, so the stored copy keeps none.
     dataSchema: z.object({
       totalWorktrees: z.number().int().nonnegative(),
       activeCount: z.number().int().nonnegative(),
@@ -140,7 +174,7 @@ function botsByHomeWorktreeId(answer: HostBotsRead): ReadonlyMap<string, HomeAge
     answer.kind === 'bots'
       ? answer.bots.map((bot) => [
           botHomeWorktreeId(bot),
-          { id: bot.id, name: bot.name, avatar: bot.avatar }
+          { id: bot.id, name: bot.name, avatar: bot.avatar, chatSessionId: bot.chatSessionId }
         ])
       : []
   )

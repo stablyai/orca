@@ -1,13 +1,13 @@
 /** Stop terminals by handle, then managed-decommission orcad/daemon. Claim stopped only with zero-session census, exact serving-orcad identity and retired daemon evidence. */
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { errorMessage } from '../../../shared/errors/error-message'
-import type { OrcadDecommissionResult } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-decommission'
-import { ORCAD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
-import type { RuntimeTerminalListResult } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { wslHostServerStopReason } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
-import type { WslHostServerStop } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { errorMessage } from '#shared/errors/error-message'
+import type { OrcadDecommissionResult } from '#shared/remote-runtime/orcad-lifecycle/orcad-decommission'
+import { ORCAD_MANAGED_REMOTE_PORT } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { OrcadTerminalCensus } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import type { RuntimeTerminalListResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { wslHostServerStopReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import type { WslHostServerStop } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { readRemoteOrcadManagedStopTarget } from '../../managed-server/lifecycle/orcad-managed-remote-stop'
 import { managedOrcadSlot } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
@@ -22,7 +22,7 @@ const CENSUS_INTERVAL_MS = 250
 /** A terminal Orca asked to close but that may still run, named so the user can find it. */
 export type WslHostTerminalLeftover = { handle: string; worktreeId: string; reason: string }
 
-export type WslHostServerStopSteps = {
+type WslHostServerStopSteps = {
   /** Which other desktops share this server; throws when it can't say. */
   peerDesktops: () => Promise<WslHostPeerDesktops>
   /** Closes every terminal orcad runs; returns the ones that refused instead of stopping. */
@@ -52,7 +52,7 @@ export async function stopWslHostServer(steps: WslHostServerStopSteps): Promise<
   const problems: string[] = []
   // Anything proven still running makes the stop `live`; only doubt leaves it `unverifiable`.
   let provenLive = false
-  // Another Orca using this server keeps it: only this desktop lets go (R39).
+  // Another Orca using this server keeps it: only this desktop lets go.
   let peers: WslHostPeerDesktops
   try {
     peers = await steps.peerDesktops()

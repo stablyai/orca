@@ -1,14 +1,12 @@
 import type { StateCreator } from 'zustand'
 import type {
-  ClaudeRateLimitResetOutcome,
   CodexRateLimitResetOutcome,
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RateLimitState,
-  RuntimeTargetUsageProvider,
-  UseClaudeResetGrantRequest
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+  RuntimeTargetUsageProvider
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type { AppState } from '../../types'
 
 export type RateLimitSlice = {
@@ -26,9 +24,6 @@ export type RateLimitSlice = {
   refreshClaudeRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   refreshCodexRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   consumeCodexRateLimitResetCredit: () => Promise<CodexRateLimitResetOutcome>
-  redeemClaudeResetGrant: (
-    request: UseClaudeResetGrantRequest
-  ) => Promise<ClaudeRateLimitResetOutcome>
   fetchInactiveClaudeAccountUsage: (nativeChatPreview?: boolean, force?: boolean) => Promise<void>
   fetchInactiveCodexAccountUsage: (force?: boolean) => Promise<void>
   fetchInactiveAntigravityAccountUsage: (force?: boolean) => Promise<void>
@@ -60,10 +55,10 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
     const state = get()
     const actions: Partial<Record<ProviderRateLimits['provider'], () => Promise<void>>> = {
       claude: async () => {
-        await Promise.all([
-          state.refreshClaudeRateLimitsForTarget(state.rateLimits.claudeTarget),
-          state.fetchInactiveClaudeAccountUsage(false, true)
-        ])
+        await state.refreshClaudeRateLimitsForTarget(state.rateLimits.claudeTarget)
+        if (!window.api.rateLimits.claudeTargetRefreshIncludesInactive) {
+          await state.fetchInactiveClaudeAccountUsage(false, true)
+        }
       },
       codex: async () => {
         await Promise.all([
@@ -220,19 +215,6 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       return result.outcome
     } catch (error) {
       console.error('Failed to consume Codex rate-limit reset:', error)
-      throw error
-    }
-  },
-
-  redeemClaudeResetGrant: async (request) => {
-    try {
-      const result = await window.api.rateLimits.useClaudeResetGrant(request)
-      if (result.state) {
-        set({ rateLimits: result.state })
-      }
-      return result.outcome
-    } catch (error) {
-      console.error('Failed to use Claude rate-limit reset:', error)
       throw error
     }
   },

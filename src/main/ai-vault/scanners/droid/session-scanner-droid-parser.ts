@@ -1,7 +1,7 @@
+import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import { createInterface } from 'node:readline'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   FileWithMtime,
   ResumableSessionParseState,
@@ -20,7 +20,7 @@ import {
   extractMessageText,
   normalizeTitleText
 } from '../../parsing/session-scanner-text-normalization'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { isDroidHiddenVisibility } from './droid-message-visibility'
 
@@ -35,12 +35,11 @@ export async function parseDroidSessionFile(
   messages?: TranscriptMessageSink
 ): Promise<AiVaultSession | null> {
   const input = openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan')
-  const lines = createInterface({ input, crlfDelay: Infinity })
+  const lines = readTranscriptLines(input)
   try {
     return await parseDroidSessionLines({ file, lines, platform, messages })
   } finally {
-    // readline.close() leaves its input open; destroy the gated stream after parse failures too.
-    lines.close()
+    // Destroy the gated stream after parse failures too.
     input.destroy()
   }
 }

@@ -1,6 +1,6 @@
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { toolExecutionMetadata } from '../../../../shared/native-chat/tools/native-chat-tool-identity'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { toolExecutionMetadata } from '#shared/native-chat/tools/native-chat-tool-identity'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type {
   CodexItemStreamState,
   CodexPendingItemPatch
@@ -8,8 +8,8 @@ import type {
 import type { CodexThreadItem } from './codex-thread-item-identity'
 
 export const MAX_CODEX_ITEM_STREAM_STATES = 256
-export const MAX_CODEX_ITEM_STREAM_PENDING_PATCHES = 128
-export const MAX_CODEX_ITEM_STREAM_RETAINED_BYTES = 32 * 1024 * 1024
+const MAX_CODEX_ITEM_STREAM_PENDING_PATCHES = 128
+const MAX_CODEX_ITEM_STREAM_RETAINED_BYTES = 32 * 1024 * 1024
 export const MAX_CODEX_ITEM_STREAM_PENDING_PATCH_BYTES = 8 * 1024 * 1024
 export const MAX_CODEX_ITEM_STREAM_ITEM_BYTES = 64 * 1024
 
@@ -26,12 +26,12 @@ export function codexStructuredItemKey(threadId: string, itemId: string): string
   return `${key.slice(0, 960)}:${(hash >>> 0).toString(16)}`
 }
 
-export function pendingPatchBytes(pending: { body: unknown }): number {
+function pendingPatchBytes(pending: { body: unknown }): number {
   return Buffer.byteLength(JSON.stringify(pending.body), 'utf8')
 }
 
 /** Drops the oldest pending patches past the cap; returns the bytes they held. */
-export function trimCodexPendingPatches(pending: Map<string, { body: unknown }>): number {
+function trimCodexPendingPatches(pending: Map<string, { body: unknown }>): number {
   let freed = 0
   while (pending.size > MAX_CODEX_ITEM_STREAM_PENDING_PATCHES) {
     const oldest = pending.keys().next().value
@@ -70,7 +70,8 @@ export function codexItemStreamState(
   return {
     item: { ...boundStreamItem(item), type: item.type, id: item.id },
     identity,
-    ...(startedAt === undefined ? {} : { startedAt })
+    // A thought starts with its first words, not with its item.
+    ...(startedAt === undefined || item.type === 'reasoning' ? {} : { startedAt })
   }
 }
 

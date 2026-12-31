@@ -3,9 +3,9 @@ import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { countIo, expectIoAtScale } from '../../../../shared/testing/operation-count.test-support'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
 import { ClaudeStructuredSessionAdapter } from '../../../claude/structured/claude-structured-session-adapter'
 import { JournalSqlReaderPool } from '../../agent-session-journal/journal-sql-reader-pool'
@@ -64,6 +64,7 @@ async function seedWarmIdleClaudeChat(size: number, io: ReturnType<typeof countI
   ])
   const host = new StructuredAgentSessionHost({
     agents,
+    checkpointFolder: (_location, folder) => folder,
     logger: createStructuredAgentSessionLogger(),
     store,
     adapter: {
@@ -163,8 +164,14 @@ async function seedWarmIdleClaudeChat(size: number, io: ReturnType<typeof countI
     }
   })
   await snapshotSeen.promise
-  await host.serialize(SESSION, async () => {})
-  await host.drainStatusWrites()
+  // Setup's commits start status and send-settlement reads the host exposes no promise for.
+  await io.settled(async () => {
+    await host.serialize(SESSION, async () => {})
+    await host.drainStatusWrites()
+  })
+  const { subscribers } = host.collaboratorsForTests()
+  expect(subscribers.retention(new Set())).toHaveLength(0)
+  expect(subscribers.subscriberCount(SESSION)).toBe(1)
   expect(host.hasSession(SESSION)).toBe(true)
 
   return {

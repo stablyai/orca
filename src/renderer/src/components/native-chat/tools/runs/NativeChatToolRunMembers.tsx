@@ -1,6 +1,6 @@
 import { Fragment, memo, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { VIRTUALIZED_LIST_MIN_ROWS } from '@/components/ui/virtualized-list'
-import { setWithLRU } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import { NativeChatDisclosureContext } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { NativeChatToolRunWindowContext } from './native-chat-tool-run-window-context'

@@ -1,8 +1,8 @@
 // Provider failures affect only their owner/provider cache entry, never Orca storage health.
 
-import type { ExternalAutomationManager } from '../../../shared/automations/external/external-automation'
+import type { ExternalAutomationManager } from '#shared/automations/external/external-automation'
 import { isExternalAutomationProbeCancelled } from './external-automation-probe-scheduler'
-import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 
 export type ExternalAutomationManagerCacheKey = {
   ownerKey: string

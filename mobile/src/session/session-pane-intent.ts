@@ -4,6 +4,9 @@ import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-
  *  intent, and treats any later delivery of the same intent as an echo. */
 export const SESSION_PANE_INTENT_PARAM = 'paneIntent'
 
+// A session opened in its host list's place, so Back returns to what it was opened from, not a list nobody visited.
+export const STANDALONE_SESSION_PARAM = 'standalone'
+
 let paneIntents = 0
 
 export function nextPaneIntent(): string {
@@ -16,6 +19,8 @@ export const SESSION_REQUEST_PARAMS = [
   'paneKey',
   'botItem',
   'homeDraft',
+  'expectedBotRuntimeId',
+  'expectedBotSourceId',
   BRIDGE_OPEN_INTENT_ROUTE_PARAM,
   SESSION_PANE_INTENT_PARAM
 ] as const
@@ -26,4 +31,22 @@ export function sessionScreenIdentity(
 ): Record<string, string> {
   const requests: readonly string[] = SESSION_REQUEST_PARAMS
   return Object.fromEntries(Object.entries(params).filter(([key]) => !requests.includes(key)))
+}
+
+/** Same-screen taps merge params. A new target must never inherit a refused bot request or its pane. */
+export function replaceBotRequest(previous: unknown, params: Readonly<Record<string, string>>) {
+  if (!previous && !params.expectedBotRuntimeId) {
+    return params
+  }
+  // The page ignores an echo of its initial open, often '1'.
+  const openIntent =
+    params.expectedBotRuntimeId && params.openIntent ? params.openIntent : nextPaneIntent()
+  return {
+    expectedBotRuntimeId: '',
+    expectedBotSourceId: '',
+    paneKey: '',
+    paneIntent: params.paneKey || params.expectedBotRuntimeId ? openIntent : '',
+    ...params,
+    openIntent
+  }
 }

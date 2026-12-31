@@ -1,19 +1,20 @@
 import {
   MAX_SUBAGENT_FIELD_CHARS,
   normalizeSubagentState
-} from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
-import { fitInteractivePrompt } from '../../../../../shared/agent-status/contracts/agent-status-field-normalization'
-import { parseAskFromToolInput } from '../../../../../shared/native-chat/input/native-chat-ask'
+} from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import { fitInteractivePrompt } from '#shared/agent-status/contracts/agent-status-field-normalization'
+import { parseAskFromToolInput } from '#shared/native-chat/input/native-chat-ask'
 import {
   isOmpAskFormInput,
   OMP_ASK_TOOL
-} from '../../../../../shared/native-chat/input/questions/omp-ask-form-input'
+} from '#shared/native-chat/input/questions/omp-ask-form-input'
 import type {
   NativeChatBlock,
   NativeChatSubagentState
-} from '../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { boundSubagentEntryId } from '../../../../native-chat/subagent-entry-id-bounds'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { claudePhoneEditPatch } from '../../../../native-chat/transcript-decoding/claude-edit-patch'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { RpcContext } from '../../core'
 import { sanitizeNativeChatRpcImageBlock } from './native-chat-rpc-image-block'
 
@@ -47,8 +48,13 @@ export function sanitizeNativeChatRpcBlock(
       : block
   }
   if (block.type === 'tool-result') {
-    return block.output.length > MOBILE_BLOCK_CHAR_CAP
-      ? { ...block, output: clip(block.output, MOBILE_BLOCK_CHAR_CAP) }
+    const editPatch = block.editPatch && claudePhoneEditPatch(block.editPatch)
+    return block.output.length > MOBILE_BLOCK_CHAR_CAP || editPatch !== block.editPatch
+      ? {
+          ...block,
+          output: clip(block.output, MOBILE_BLOCK_CHAR_CAP),
+          ...(editPatch ? { editPatch } : {})
+        }
       : block
   }
   if (block.type === 'tool-call') {

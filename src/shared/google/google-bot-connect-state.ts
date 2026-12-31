@@ -5,7 +5,7 @@ import { quotePosixDoubleQuotedUnlessPlain } from '../shell/launch/shell-argumen
 import type { GoogleAccountView } from './google-connect-types'
 import { botGoogleAccess, botMayUseGoogleAccount } from './google-bot-accounts'
 import { googleSetupRunActive, type GoogleSetupRun } from './google-setup-run'
-import { CONNECTOR_OFFER_NO_DIRECTIONS } from '../bots/connector-offer-directions'
+import { CONNECTOR_OFFER_NO_DIRECTIONS } from '../bots/connectors/connector-offer-directions'
 
 export type GoogleHostConnect = 'no-app' | 'signed-out' | 'reconnect' | 'connected'
 
@@ -55,7 +55,7 @@ export function botGoogleSettingUp(
 
 /** What a bot's ask for Google comes to: nothing to do, a Connect card, or (where no owner window can
  *  answer a card) a line saying what to do. A bot's setup start with no app here runs the setup instead. */
-export type GoogleBotAsk = {
+type GoogleBotAsk = {
   kind: 'on' | 'card' | 'server'
   message: string
 }

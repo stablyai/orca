@@ -1,8 +1,8 @@
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   isAgentStatusFresh as isExplicitAgentStatusFresh
-} from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-status/contracts/agent-status-freshness'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   isAskUserQuestionTool,
   isClaudePermissionApprovalInput,
@@ -10,11 +10,11 @@ import {
   isPotentialQuestionAnsweredSubmitInput,
   isQuestionAnsweredSubmitInput,
   type AgentQuestionAnsweredInferenceRequest
-} from '../../../../../../shared/agent-status/lifecycle/agent-question-answered-intent'
+} from '#shared/agent-status/lifecycle/agent-question-answered-intent'
 import {
   CODEX_ASYNC_QUESTION_TOOL,
   isCodexSkipQuestionInput
-} from '../../../../../../shared/native-chat/input/questions/codex-async-question-input'
+} from '#shared/native-chat/input/questions/codex-async-question-input'
 
 export type AgentQuestionAnsweredInference = {
   observeSentTerminalInput(data: string): void

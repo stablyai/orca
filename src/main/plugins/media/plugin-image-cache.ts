@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import {
   PLUGIN_IMAGE_MIME,
   readPluginImageHeader
-} from '../../../shared/plugins/images/plugin-image-format'
+} from '#shared/plugins/images/plugin-image-format'
 
 const MAX_CACHED_IMAGE_BYTES = 2 * 1024 * 1024
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/
@@ -13,7 +13,7 @@ const DEFAULT_MAX_CACHE_BYTES = 256 * 1024 * 1024
 const DEFAULT_PRUNE_MIN_AGE_MS = 30 * 60 * 1000
 const SWEEP_WRITE_THRESHOLD_BYTES = 32 * 1024 * 1024
 
-export type PluginImageCacheOptions = {
+type PluginImageCacheOptions = {
   maxBytes?: number
   minAgeMs?: number
 }
@@ -213,20 +213,11 @@ export class PluginImageCache {
   }
 
   /** The bytes and MIME type for a hash, re-verified on every read. */
-  async get(
-    sha256: string,
-    missing?: Set<string>
-  ): Promise<{ bytes: Buffer; mimeType: string } | null> {
+  async get(sha256: string): Promise<{ bytes: Buffer; mimeType: string } | null> {
     if (!SHA256_HEX_PATTERN.test(sha256)) {
       return null
     }
-    const bytes = await readFile(join(this.directory, sha256)).catch((error: unknown) => {
-      // Only remember confirmed misses so a later batch can retry transient read errors.
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-        missing?.add(sha256)
-      }
-      return null
-    })
+    const bytes = await readFile(join(this.directory, sha256)).catch(() => null)
     if (!bytes || sha256Hex(bytes) !== sha256) {
       return null
     }

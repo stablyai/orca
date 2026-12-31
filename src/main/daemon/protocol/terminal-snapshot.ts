@@ -1,7 +1,7 @@
-import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
+import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
 import type { TerminalModes } from './terminal-modes'
-import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
-import type { RuntimeTerminalProjection } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { TerminalOwner } from '#shared/terminal/pty/lifecycle/terminal-owner'
+import type { RuntimeTerminalProjection } from '#shared/terminal/runtime/runtime-terminal-contracts'
 
 export type TerminalSnapshotReadOptions = {
   scrollbackRows?: number

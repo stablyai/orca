@@ -1,21 +1,28 @@
-import type { ReactNode } from 'react'
-import { View, Text, Pressable } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { View, Text } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { spacing, radii, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { RisenSheetRows, useHoldTaps } from '../bottom-drawer/second-tap-guard'
+import { glassFillEdge } from '../glass/glass-surface'
+import { MobilePendingButton } from '../controls/MobilePendingButton'
+import { AlertCard } from './AlertCard'
 
 type ContentProps = {
   /** Above a centred title, e.g. a security confirm's shield tile. */
   media?: ReactNode
   title: string
-  message?: string
+  message?: string | readonly string[]
   /** Under the message, e.g. what a security confirm grants, one row each. */
   details?: ReactNode
   confirmLabel?: string
   /** `null` drops the Cancel button, for a notice that only needs acknowledging. */
   cancelLabel?: string | null
   destructive?: boolean
+  /** The confirm waits for `details`, then runs with the sheet open: the caller closes it, or shows what went wrong. */
+  confirmInSheet?: { ready: boolean; busy: boolean }
   /** Optional for a notice, whose one button only dismisses. */
   onConfirm?: () => void
   /** The Cancel button's own answer, e.g. Decline; closing any other way calls only `onCancel`. */
@@ -31,9 +38,9 @@ type Props = ContentProps & {
 
 export function ConfirmModal({ visible, dismissible, ...content }: Props) {
   return (
-    <BottomDrawer visible={visible} onClose={content.onCancel} dismissible={dismissible}>
+    <AlertCard visible={visible} onClose={content.onCancel} dismissible={dismissible}>
       <ConfirmContent {...content} />
-    </BottomDrawer>
+    </AlertCard>
   )
 }
 
@@ -45,57 +52,135 @@ export function ConfirmContent({
   confirmLabel,
   cancelLabel,
   destructive = false,
+  confirmInSheet,
   onConfirm,
   onCancelPress,
   onCancel
 }: ContentProps) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const holdTaps = useHoldTaps()
+  const messageStyle = [styles.message, styles.text, media ? styles.centred : null]
+  const messageLines = typeof message === 'string' || !message ? null : keyedMessageLines(message)
   return (
     <>
       <View style={styles.content}>
         {media ? <View style={styles.media}>{media}</View> : null}
-        <Text style={[styles.title, styles.text, media ? styles.centred : null]}>{title}</Text>
-        {message ? (
-          <Text style={[styles.message, styles.text, media ? styles.centred : null]}>
-            {message}
-          </Text>
-        ) : null}
+        <Text
+          style={[styles.title, styles.text, media ? styles.centred : null]}
+          accessibilityRole="header"
+        >
+          {title}
+        </Text>
+        {typeof message === 'string' ? (
+          message ? (
+            <Text style={messageStyle}>{message}</Text>
+          ) : null
+        ) : (
+          messageLines?.map((entry) => (
+            <Text key={entry.key} style={messageStyle}>
+              {entry.text}
+            </Text>
+          ))
+        )}
         {details}
       </View>
-      <View style={styles.buttons}>
+      <RisenSheetRows style={styles.buttons}>
         {cancelLabel === null ? null : (
-          <Pressable
-            style={({ pressed }) => [styles.button, styles.cancelButton, pressed && styles.pressed]}
+          <MobilePendingButton
+            label={cancelLabel ?? t('common.cancel', 'Cancel')}
+            numberOfLines={0}
+            disabled={confirmInSheet?.busy}
             onPress={() => {
+              holdTaps()
               onCancelPress?.()
               onCancel()
             }}
-          >
-            <Text style={styles.cancelText}>{cancelLabel ?? t('common.cancel', 'Cancel')}</Text>
-          </Pressable>
+            spinnerColor={colors.textPrimary}
+            style={[styles.button, styles.quietButton]}
+            labelStyle={styles.quietText}
+          />
         )}
-        <Pressable
-          style={({ pressed }) => [
-            styles.button,
-            destructive ? styles.destructiveButton : styles.confirmButton,
-            pressed && styles.pressed
-          ]}
+        <MobilePendingButton
+          label={confirmLabel ?? t('common.confirm', 'Confirm')}
+          numberOfLines={0}
+          pending={confirmInSheet?.busy}
+          disabled={confirmInSheet?.ready === false}
           onPress={() => {
+            holdTaps()
+            if (destructive) {
+              triggerMediumImpact()
+            }
             onConfirm?.()
-            onCancel()
+            if (!confirmInSheet) {
+              onCancel()
+            }
           }}
-        >
-          <Text style={destructive ? styles.destructiveText : styles.confirmText}>
-            {confirmLabel ?? t('common.confirm', 'Confirm')}
-          </Text>
-        </Pressable>
-      </View>
+          spinnerColor={destructive ? colors.statusRed : colors.onAccent}
+          style={[styles.button, destructive ? styles.quietButton : styles.confirmButton]}
+          labelStyle={destructive ? styles.destructiveText : styles.confirmText}
+        />
+      </RisenSheetRows>
     </>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+/** For a sheet that holds unsaved text: `leave` and every other way out ask first, in the sheet's own place.
+ *  Leaving the question any way but Discard goes back to the text. */
+export function useDiscardQuestion({
+  unsaved,
+  subject,
+  onClose
+}: {
+  unsaved: boolean
+  subject: string
+  onClose: () => void
+}) {
+  const t = useMobileTranslation()
+  const [discard, setDiscard] = useState<{ run: () => void } | null>(null)
+  if (discard && !unsaved) {
+    setDiscard(null)
+  }
+  const keep = () => setDiscard(null)
+  const question = discard ? (
+    <ConfirmContent
+      title={t('automations.mobile.discardChangesTitle', 'Discard changes?')}
+      message={subject}
+      confirmLabel={t('automations.mobile.discard', 'Discard')}
+      cancelLabel={t('automations.mobile.keepEditing', 'Keep editing')}
+      destructive
+      confirmInSheet={{ ready: true, busy: false }}
+      // It stays up as the sheet leaves, and goes with the text.
+      onConfirm={discard.run}
+      onCancel={keep}
+    />
+  ) : null
+  return {
+    leave: (run: () => void) => (unsaved ? setDiscard({ run }) : run()),
+    question,
+    dismissProps: {
+      dismissible: !unsaved,
+      onDismissBlocked: discard ? keep : () => setDiscard({ run: onClose })
+    }
+  }
+}
+
+function keyedMessageLines(lines: readonly string[]): { key: string; text: string }[] {
+  const seen = new Map<string, number>()
+  const entries: { key: string; text: string }[] = []
+  for (const line of lines) {
+    if (!line) {
+      continue
+    }
+    const occurrence = seen.get(line) ?? 0
+    seen.set(line, occurrence + 1)
+    entries.push({ key: `${line}:${occurrence}`, text: line })
+  }
+  return entries
+}
+
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   content: {
     paddingBottom: spacing.lg
   },
@@ -118,33 +203,17 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   button: {
     flex: 1,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radii.control,
-    alignItems: 'center'
+    minHeight: 48,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.button,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
-  cancelButton: {
-    backgroundColor: colors.sheetGroup
-  },
-  confirmButton: {
-    backgroundColor: colors.textPrimary
-  },
-  destructiveButton: {
-    backgroundColor: colors.statusRed
-  },
-  pressed: {
-    opacity: 0.7
-  },
-  cancelText: {
-    ...type.button,
-    color: colors.textSecondary
-  },
-  confirmText: {
-    ...type.button,
-    color: colors.bgBase
-  },
-  // The desktop's destructive-foreground: dark ink on dark's light red, white on light's.
-  destructiveText: {
-    ...type.button,
-    color: colors.onStatusRed
-  }
+  quietButton: { backgroundColor: colors.translucentFill },
+  confirmButton: { backgroundColor: colors.accentBlue, ...glassFillEdge(scheme) },
+  quietText: { ...type.button, fontWeight: '500', color: colors.textPrimary, textAlign: 'center' },
+  confirmText: { ...type.button, color: colors.onAccent, textAlign: 'center' },
+  // As iOS draws a destructive answer: red words on the quiet fill.
+  destructiveText: { ...type.button, color: colors.statusRed, textAlign: 'center' }
 }))

@@ -1,4 +1,4 @@
-import type { GitHistoryResult } from '../../../../../shared/git/history/git-history-types'
+import type { GitHistoryResult } from '#shared/git/history/git-history-types'
 
 export type GitGraphHistoryView = {
   result?: GitHistoryResult

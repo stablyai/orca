@@ -11,6 +11,7 @@ import { CodexSharedLeaseQueue } from './codex-shared-lease-queue'
 import { sendCodexLeaseRequest } from './codex-shared-server-lease-requests'
 import {
   dispatchCodexLeaseFrame,
+  drainCodexSharedHost,
   endCodexLeaseQuietly,
   codexSharedLeaseRelayView,
   registerCodexSharedLeaseChat,
@@ -24,6 +25,7 @@ export const CODEX_SHARED_LEASE_MAX_QUEUED_FRAMES = 20_000
 
 /** One chat's view of a shared app-server: its threads' frames, its own backpressure and close. */
 export class CodexSharedServerLease implements CodexAppServerConnection {
+  skillGeneration = 0
   readonly threads = new Set<string>()
   /** Threads this server has loaded (opened, or sent a frame for); a helper named only in history
    *  never ran here, so a close sends it nothing. */
@@ -166,10 +168,9 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   }
 
   notify(method: string, params?: Record<string, unknown>): void {
-    if (this.state !== 'open' || method === 'initialized') {
-      return
+    if (this.open && method !== 'initialized') {
+      this.host.connection.notify(method, params)
     }
-    this.host.connection.notify(method, params)
   }
 
   respond(id: number | string, result: unknown): boolean {
@@ -246,7 +247,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
       this.host.refuse(frame)
       return
     }
-    dispatchCodexLeaseFrame(this.handlers, frame, (error) => this.fail(error, true))
+    dispatchCodexLeaseFrame(this, this.handlers, frame, (error) => this.fail(error, true))
   }
 
   /** The server is up and this chat may use it; a rejection from onSpawned ends the lease. */
@@ -257,8 +258,12 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     }
   }
 
-  markOutdated = (): void => {
-    this.host.draining = true
+  get authRetired(): boolean {
+    return this.host.authRetired === true
+  }
+  markOutdated = (stuckThreadId?: string): void => drainCodexSharedHost(this.host, stuckThreadId)
+  markAuthRetired = (): void => {
+    this.host.draining = this.host.authRetired = true
   }
 
   close(): Promise<boolean> {

@@ -138,13 +138,18 @@ function defaultReviewRefreshIntervalMs(input: {
   hasReview?: boolean | null
   selected?: boolean
   mergeabilityPending?: boolean
+  mergedLongAgo?: boolean
 }): number | null {
   if (input.hasReview === false) {
     return input.selected ? 60_000 : 15 * 60_000
   }
   if (input.state === 'merged') {
     // Neutral means completed checks or no checks in the hosted-review contract.
-    return input.checksStatus == null || input.checksStatus === 'pending' ? 60_000 : null
+    if (input.checksStatus != null && input.checksStatus !== 'pending') {
+      return null
+    }
+    // A check still unfinished long after the merge may never report.
+    return input.mergedLongAgo ? CLOSED_REVIEW_REFRESH_INTERVAL_MS : 60_000
   }
   if (input.state === 'closed') {
     return CLOSED_REVIEW_REFRESH_INTERVAL_MS
@@ -162,6 +167,7 @@ export function reviewRefreshIntervalMs(
     hasReview?: boolean | null
     selected?: boolean
     mergeabilityPending?: boolean
+    mergedLongAgo?: boolean
   },
   cadence: PRAutoRefreshCadence = processCadence
 ): number | null {

@@ -1,4 +1,4 @@
-import { REVIEW_REFRESH_COOLDOWN_MS } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
+import { REVIEW_REFRESH_COOLDOWN_MS } from '#shared/source-control/hosted-review/review-refresh-policy'
 import type { OwningHostCadence } from './owning-host-cadence-replan'
 
 export type VisibleHostedReviewRefreshTarget = {
@@ -24,7 +24,7 @@ export type VisibleHostedReviewRefreshTarget = {
   ) => Promise<VisibleHostedReviewRefreshResult>
 } & OwningHostCadence
 
-export type VisibleHostedReviewRefreshResult =
+type VisibleHostedReviewRefreshResult =
   | boolean
   // retryDisabledUntil: the host's own hold on this request after a failed read (a Retry-After).
   | { succeeded: boolean; retryAfterMs?: number; retryDisabledUntil?: number }

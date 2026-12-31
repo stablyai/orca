@@ -233,7 +233,9 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
       kind: z.literal('answer'),
       promptId: OpaqueIdSchema,
       optionId: OpaqueIdSchema.optional(),
-      text: z.string().min(1).max(CONNECTOR_LIMITS.maxAnswerTextChars).optional()
+      text: z.string().min(1).max(CONNECTOR_LIMITS.maxAnswerTextChars).optional(),
+      asker: ConnectorAskerSchema.optional(),
+      askedAt: AskedAt
     })
     .refine((answer) => (answer.optionId === undefined) !== (answer.text === undefined)),
   z.object({
@@ -318,6 +320,8 @@ export const ConnectorPollResponseSchema = z.object({
     .array(z.object({ deliveryId: OpaqueIdSchema, conversation: ConnectorInboxConversationSchema }))
     .optional(),
   deliveries: z.array(ConnectorDeliverySchema).max(CONNECTOR_LIMITS.maxDeliveriesPerPoll),
+  // Cloud asked the host to re-send open Slack question cards.
+  refillItemAsks: z.literal(true).optional(),
   control: PollControlSchema.optional()
 })
 

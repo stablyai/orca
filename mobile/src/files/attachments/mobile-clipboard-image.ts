@@ -1,12 +1,11 @@
-import { isWindowsAbsolutePathLike } from '../../../../src/shared/file-access/cross-platform-path'
-import { formatImageDropPasteText } from '../../../../src/shared/terminal/input/image-path-paste'
-import { formatAgentImagePath } from '../../../../src/shared/native-chat/input/composer/agent-image-paste'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { formatImageDropPasteText } from '#shared/terminal/input/image-path-paste'
+import { formatAgentImagePath } from '#shared/native-chat/input/composer/agent-image-paste'
 import { MOBILE_CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS } from './mobile-clipboard-image-upload-chunk'
 import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
-import { isLogicalClientSuspendedError } from '../../transport/connection/logical-client-suspended-error'
+import { isHostNotConnectedError } from '../../transport/connection/logical-client-suspended-error'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import {
-  clipboardImageSaveAsTempFile,
   clipboardImageUploadAbort,
   clipboardImageUploadAppend,
   clipboardImageUploadCommit,
@@ -16,7 +15,6 @@ import {
 
 export const MOBILE_CLIPBOARD_IMAGE_MAX_BASE64_CHARS = 24 * 1024 * 1024
 
-export const MOBILE_CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS = 256 * 1024
 const MOBILE_CLIPBOARD_IMAGE_UPLOAD_RECONNECT_MAX_RETRIES = 2
 
 const DATA_URL_PREFIX_RE = /^data:image\/[a-z0-9.+-]+;base64,/i
@@ -45,22 +43,28 @@ export async function saveMobileClipboardImageAsTempFile(
 ): Promise<string> {
   const contentBase64 = normalizeMobileClipboardImageBase64(imageData)
   const connectionId = args?.connectionId ?? null
+  return withMobileImageUploadRetry(
+    () =>
+      uploadMobileClipboardImageTransaction(client, contentBase64, connectionId, args?.fileName),
+    args?.waitForReconnect
+  )
+}
+
+export async function withMobileImageUploadRetry(
+  upload: () => Promise<string>,
+  waitForReconnect?: () => Promise<boolean>
+): Promise<string> {
   for (let retry = 0; ; retry += 1) {
     try {
-      return await uploadMobileClipboardImageTransaction(
-        client,
-        contentBase64,
-        connectionId,
-        args?.fileName
-      )
+      return await upload()
     } catch (error) {
       if (
         retry >= MOBILE_CLIPBOARD_IMAGE_UPLOAD_RECONNECT_MAX_RETRIES ||
-        !(await canRetryUploadAfter(error, args?.waitForReconnect))
+        !(await canRetryUploadAfter(error, waitForReconnect))
       ) {
         throw error
       }
-      // Why: upload replay can create only temp state; terminal input is sent after this returns.
+      // Replay only the upload. No message or terminal input has been sent yet.
     }
   }
 }
@@ -75,7 +79,7 @@ async function canRetryUploadAfter(
   }
   return (
     (isLogicalClientCutoverError(error) ||
-      isLogicalClientSuspendedError(error) ||
+      isHostNotConnectedError(error) ||
       isRpcDeliveryUnknown(error)) &&
     (await waitForReconnect())
   )
@@ -90,23 +94,9 @@ async function uploadMobileClipboardImageTransaction(
   const startResponse = await clipboardImageUploadStart.request(client, {
     expectedBase64Length: contentBase64.length,
     connectionId,
-    // Image uploads keep the exact request shape older hosts and recordings expect.
+    // Image uploads keep the exact request shape older hosts expect.
     ...(fileName ? { fileName } : {})
   })
-
-  // Read method_not_found before interpretation to allow a small image’s legacy single-frame fallback.
-  if (!startResponse.ok) {
-    if (
-      startResponse.error.code === 'method_not_found' &&
-      contentBase64.length <= MOBILE_CLIPBOARD_IMAGE_SINGLE_FRAME_FALLBACK_BASE64_CHARS
-    ) {
-      return clipboardImageSaveAsTempFile.interpret(
-        await clipboardImageSaveAsTempFile.request(client, { contentBase64, connectionId })
-      )
-    }
-    throw new Error(startResponse.error.message)
-  }
-
   const { uploadId } = clipboardImageUploadStart.interpret(startResponse)
   try {
     for (

@@ -1,8 +1,5 @@
-import type { AgentStatusPayload } from '../../shared/agent-status/contracts/agent-status-types'
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../shared/window-ownership/window-claims'
+import type { AgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import {
   savedWorkspaceCatalog,
   WORKTREE_METADATA_DOMAINS
@@ -29,18 +26,15 @@ export function classifyAgentPayloadTitleStatus(payload: {
   return payload.state === 'working' ? 'working' : null
 }
 
-export const formatWindowTitleWithStatus = (
-  baseTitle: string,
-  level: WindowTitleStatusLevel
-): string =>
+const formatWindowTitleWithStatus = (baseTitle: string, level: WindowTitleStatusLevel): string =>
   level === 'attention'
     ? `${ATTENTION_GLYPH} ${baseTitle}`
     : level === 'working'
       ? `${WORKING_GLYPH} ${baseTitle}`
       : baseTitle
 
-export type WindowTitleStatusPorts = {
-  /** The window drawing a pane: its tab's, which in a split workspace may be a tab window (R4). */
+type WindowTitleStatusPorts = {
+  /** The window drawing a pane: its tab's, which in a split workspace may be a tab window. */
   readonly ownerOf: (ws: WorkspaceIdentity, paneKey?: string) => string
   readonly listFullWindowKeys: () => readonly string[]
   readonly getBaseTitle: (windowKey: string) => string
@@ -70,7 +64,7 @@ export function shouldInvalidateWindowBaseTitles(
   if (options?.onlyExternalConversationLinks === true) {
     return false
   }
-  if (savedWorkspaceCatalog(domains)) {
+  if (savedWorkspaceCatalog(domains) || domains?.includes('hostRepoCatalogSnapshots')) {
     return true
   }
   if (hasTabWindows && domains?.some(isWorkspaceSessionDomain)) {
@@ -87,7 +81,7 @@ export function shouldInvalidateWindowBaseTitles(
 
 /**
  * Tracks active non-idle agent panes and prefixes each full window's OS title with a status glyph
- * ("● acme-api — Orca" for needs-attention, "◌ acme-api — Orca" for working) routed by ownerOf (W25).
+ * ("● acme-api — Orca" for needs-attention, "◌ acme-api — Orca" for working) routed by ownerOf.
  * Base titles are cached per window so agent status transitions are O(1) with zero row scans.
  */
 export class WindowTitleStatusCoordinator {

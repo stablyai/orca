@@ -1,10 +1,10 @@
 import { Editor } from '@tiptap/core'
-import { TextSelection } from '@tiptap/pm/state'
+import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
-import { useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { createPortal, flushSync } from 'react-dom'
+import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { TextInput, useWindowDimensions, type TextInputInstance } from 'react-native'
-import { promptDocument } from '../../../../../../src/shared/native-chat/input/composer/dom/bot-mention'
+import { groupMentionSeparators } from '../../../../../../src/shared/native-chat/input/composer/dom/group-mention-separators'
 import { nativeChatPromptPillKey } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-pill-keys'
 import {
   MESSAGE_MAX_HEIGHT,
@@ -12,10 +12,13 @@ import {
 } from '../../../../components/composer-input/composer-input-styles'
 import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
 import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifier-key'
+import { isAndroidUserAgent } from '../../../../platform/text-input/live-input-composing-range'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { mobileNativeChatPasteText } from '../attachments/mobile-native-chat-composer-paste'
 import { useMobileNativeChatComposerAllocation } from './MobileNativeChatComposerAllocation'
-import { MobileBotMentionPill } from './MobileBotMentionPill.web'
+import { MobilePromptPillPortals } from './MobileBotMentionPill.web'
 import { DictationCopy, FIELD_TEXT_STYLE } from './MobileNativeChatComposerDictationCopy.web'
+import { createPromptComposition, flushDomObserver } from './mobile-prompt-composition.web'
 import * as promptDoc from './mobile-bot-prompt-document.web'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 import { mobileNativeChatComposerFieldKeyAction } from './mobile-native-chat-composer-field-key'
@@ -33,14 +36,6 @@ const DELETE_KEYS: Record<string, 'Backspace' | 'Delete'> = {
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RN Web's TextInput instance is its DOM node; callers focus, blur, measure or register it.
 const asTextInput = (node: HTMLElement) => node as unknown as TextInputInstance
 
-function flushDomObserver(view: EditorView): void {
-  const obs: unknown = Reflect.get(view, 'domObserver')
-  const fn: unknown = obs && typeof obs === 'object' ? Reflect.get(obs, 'forceFlush') : null
-  if (typeof fn === 'function') {
-    Reflect.apply(fn, obs, [true])
-  }
-}
-
 function revealCaret(view: EditorView): void {
   const box = view.dom.getBoundingClientRect()
   if (box.bottom > box.top) {
@@ -50,47 +45,35 @@ function revealCaret(view: EditorView): void {
   }
 }
 
+function clearUnfocusedCaret(field: HTMLElement): void {
+  const selection = document.getSelection()
+  if (document.activeElement !== field && field.contains(selection?.anchorNode ?? null)) {
+    selection?.removeAllRanges()
+  }
+}
+
 export function MobileNativeChatComposerField(props: MobileNativeChatComposerFieldProps) {
   const { value, skillToken, dictationPreview, placeholder, ref, mentionBots, draftScopeKey } =
     props
-  const { selection, editable, minHeight, maxHeight, placeholderTextColor } = props
+  const { selection, editable, minHeight, maxHeight, placeholderTextColor, imageCount = 0 } = props
   const colors = useMobileColors()
   const allocation = useMobileNativeChatComposerAllocation()
   const mountRef = useRef<HTMLDivElement>(null)
   const [pills] = useState(promptDoc.createBotPillViews)
-  const pillViews = useSyncExternalStore(pills.subscribe, pills.read, pills.read)
   const [editor, setEditor] = useState<Editor | null>(null)
-  const composingText = useRef('')
-  const resettingComposition = useRef(false)
+  const liveEditor = useRef<Editor | null>(null)
+  const [composition] = useState(createPromptComposition)
   const draftScope = useRef(draftScopeKey)
-  const initialValue = useRef(value)
-
-  const endActiveComposition = (view: EditorView): void => {
-    const wasFocused = document.activeElement === view.dom
-    resettingComposition.current = true
-    composingText.current = ''
-    view.dom.setAttribute('data-native-chat-composition-reset', 'true')
-    try {
-      if (wasFocused) {
-        view.dom.blur()
-      }
-      if (view.composing) {
-        view.dom.dispatchEvent(new CompositionEvent('compositionend'))
-      }
-      flushDomObserver(view)
-      if (wasFocused) {
-        view.focus()
-      }
-    } finally {
-      view.dom.removeAttribute('data-native-chat-composition-reset')
-      resettingComposition.current = false
-    }
-  }
+  const initial = useRef({ value, imageCount })
+  const reported = useRef(false)
+  const groupRoom = !!props.roomMentions
+  const members = useEffectEvent(() => props.roomMentions)
 
   const reportSelection = useEffectEvent((view: EditorView) => {
+    reported.current = true
     const { doc, selection: sel } = view.state
     const start = promptDoc.promptTextOffset(doc, sel.from)
-    const end = promptDoc.promptTextOffset(doc, sel.to)
+    const end = sel.empty ? start : promptDoc.promptTextOffset(doc, sel.to)
     props.onSelectionChange?.({
       nativeEvent: { selection: { start, end }, text: promptDoc.promptText(doc) }
     })
@@ -99,7 +82,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     if (
       (!tr.docChanged && !tr.selectionSet) ||
       tr.getMeta(promptDoc.DRAFT_SYNC) === true ||
-      resettingComposition.current
+      !composition.accept(tr)
     ) {
       return
     }
@@ -111,8 +94,9 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   // Separate useEffectEvent so submit reads the fresh props committed by flushSync(flushDomObserver).
   const submit = useEffectEvent(() => props.onKeyboardSubmit?.())
   const keyDown = useEffectEvent((view: EditorView, event: KeyboardEvent): void => {
+    composition.keyDown(event)
     const action = mobileNativeChatComposerFieldKeyAction(event, {
-      composingText: composingText.current,
+      composingText: composition.text,
       primaryModifier: primaryModifierKey(),
       canSubmit: props.onKeyboardSubmit !== undefined,
       canAcceptSuggestion: props.onAcceptSuggestion !== undefined && value === ''
@@ -124,6 +108,10 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     if (action === 'submit') {
       flushSync(() => flushDomObserver(view))
       submit()
+    } else if (action === 'newline') {
+      flushDomObserver(view)
+      const newline = promptDoc.promptSlice(view.state.schema, '\n')
+      view.dispatch(view.state.tr.replaceSelection(newline).scrollIntoView())
     } else if (action === 'accept-suggestion') {
       props.onAcceptSuggestion?.()
     }
@@ -132,15 +120,13 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     props.onWebPaste?.(event)
     if (!event.defaultPrevented) {
       event.preventDefault()
-      const text = event.clipboardData?.getData('text/plain')
+      const text = mobileNativeChatPasteText(event)
       if (text && editable !== false) {
-        if (view.composing) {
-          endActiveComposition(view)
-        }
+        composition.reset(view, 'paste')
         view.dispatch(
           view.state.tr
             .replaceSelection(
-              promptDoc.promptSlice(view.state.schema, text.replace(/\r\n?/g, '\n'))
+              promptDoc.promptSlice(view.state.schema, text.replace(/\r\n?/g, '\n'), imageCount)
             )
             .scrollIntoView()
             .setMeta('uiEvent', 'paste')
@@ -150,24 +136,53 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     return true
   })
   const beforeInput = useEffectEvent((view: EditorView, event: InputEvent): boolean => {
+    composition.beforeInput(view, event)
+    if (event.defaultPrevented) {
+      return true
+    }
     const key = DELETE_KEYS[event.inputType]
+    if (
+      key === 'Backspace' &&
+      event.cancelable &&
+      !view.composing &&
+      view.state.selection instanceof NodeSelection &&
+      isAndroidUserAgent()
+    ) {
+      // Gboard can collapse a selected pill to its trailing caret before selectionchange arrives.
+      flushDomObserver(view)
+    }
     const block =
       event.cancelable &&
       ((editable === false && !view.composing) ||
         (key !== undefined && nativeChatPromptPillKey(view, key)))
     if (block) {
       event.preventDefault()
+      return true
     }
-    return block
+    if (
+      key === 'Backspace' &&
+      isAndroidUserAgent() &&
+      document.getSelection()?.isCollapsed === false
+    ) {
+      // Gboard can retype a selected word unchanged, fooling ProseMirror's delayed Backspace retry.
+      flushDomObserver(view, 'flushSoon')
+      return true
+    }
+    return false
   })
   const handleFocus = useEffectEvent((view: EditorView, focused: boolean): boolean => {
-    if (!resettingComposition.current) {
+    // An open sheet takes the focus back before this runs; asking for it again would never end.
+    const taken = focused && document.activeElement !== view.dom
+    if (!composition.resetting && !taken) {
       if (focused) {
         // Register with RN Web so Keyboard.dismiss() blurs this contenteditable field too.
         TextInput.State?.focusTextInput?.(asTextInput(view.dom))
         props.onFocus?.()
       } else {
         TextInput.State?.currentlyFocusedField?.()
+        if (props.onAcceptSuggestion) {
+          clearUnfocusedCaret(view.dom)
+        }
         props.onBlur?.()
       }
     }
@@ -179,14 +194,13 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     if (!element) {
       return
     }
-    const setComp = (text: string) => {
-      composingText.current = text
-      return false
-    }
     const instance = new Editor({
       element,
-      extensions: promptDoc.mobileBotPromptExtensions(pills.nodeView),
-      content: promptDocument(initialValue.current),
+      extensions: [
+        ...promptDoc.mobileBotPromptExtensions(pills.nodeView, pills.flush),
+        ...(groupRoom ? [groupMentionSeparators(promptDoc, promptDoc.DRAFT_SYNC, members)] : [])
+      ],
+      content: promptDoc.mobilePromptDocument(initial.current.value, initial.current.imageCount),
       editorProps: {
         attributes: {
           'data-native-chat-prompt-editor': 'true',
@@ -202,19 +216,31 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
         handleDOMEvents: {
           paste: (view, event) => paste(view, event),
           beforeinput: (view, event) => beforeInput(view, event),
-          compositionstart: () => setComp(''),
-          compositionupdate: (_view, event) => setComp(event.data),
-          compositionend: () => setComp(''),
+          compositionstart: composition.start,
+          compositionupdate: composition.update,
+          compositionend: composition.end,
           focus: (view) => handleFocus(view, true),
           blur: (view) => handleFocus(view, false)
         }
       }
     })
     const { dom } = instance.view
+    // Android WebView puts the caret of a bare focus() at the start; ProseMirror's focus restores its own.
+    const focus = dom.focus.bind(dom)
+    dom.focus = (options) => {
+      const wasFocused = document.activeElement === dom
+      focus(options)
+      if (!wasFocused && document.activeElement === dom && !composition.resetting) {
+        instance.view.focus()
+      }
+    }
     // Capture-phase keydown runs ahead of ProseMirror, which skips Android Chrome Enter and composing keys.
     const onKeyDown = (event: KeyboardEvent) =>
       void (!event.defaultPrevented && keyDown(instance.view, event))
     dom.addEventListener('keydown', onKeyDown, true)
+    // Added after ProseMirror's own listener, so its composition is closed before the restore.
+    const undoLateCommit = () => composition.restore(instance.view)
+    dom.addEventListener('compositionend', undoLateCommit)
     let size = ''
     const resize =
       typeof ResizeObserver === 'function'
@@ -231,23 +257,30 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       TextInput.State?.focusTextInput?.(asTextInput(dom))
     }
     instance.on('transaction', ({ transaction }) => transacted(instance.view, transaction))
+    liveEditor.current = instance
     setEditor(instance)
     return () => {
       resize?.disconnect()
       dom.removeEventListener('keydown', onKeyDown, true)
+      dom.removeEventListener('compositionend', undoLateCommit)
       if (document.activeElement === dom) {
         TextInput.State?.blurTextInput?.(asTextInput(dom))
       }
+      liveEditor.current = null
       setEditor(null)
+      composition.destroy()
       instance.destroy()
+      pills.flush()
     }
-  }, [pills])
+  }, [pills, groupRoom])
 
+  // Read off the ref, not state, so parents' mount effects already find the field.
   useLayoutEffect(() => {
-    if (!editor || !ref) {
+    const instance = liveEditor.current
+    if (!instance || !ref) {
       return
     }
-    ref.current = asTextInput(editor.view.dom)
+    ref.current = asTextInput(instance.view.dom)
     return () => {
       ref.current = null
     }
@@ -259,11 +292,13 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       return
     }
     const switched = draftScope.current !== draftScopeKey
+    // Nobody has put a caret in this draft yet, so an edit from outside must not claim one at its start.
+    const untouched = !switched && !reported.current && promptDoc.promptText(view.state.doc) !== ''
     draftScope.current = draftScopeKey
-    let sync = promptDoc.draftSyncTransaction(view.state, value)
-    if (view.composing && (sync || switched)) {
-      endActiveComposition(view)
-      sync = promptDoc.draftSyncTransaction(view.state, value)
+    let sync = promptDoc.draftSyncTransaction(view.state, value, imageCount)
+    if ((view.composing || composition.text || composition.pending) && (sync || switched)) {
+      composition.reset(view, 'draft')
+      sync = promptDoc.draftSyncTransaction(view.state, value, imageCount)
     }
     if (sync) {
       view.dispatch(sync)
@@ -272,7 +307,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     if (switched || (sync && value === '')) {
       promptDoc.resetHistory(view)
     }
-    let applied = Boolean(sync)
+    let applied = Boolean(sync) && !untouched
     if (selection) {
       const { doc, selection: sel } = view.state
       const from = promptDoc.promptTextPosition(doc, selection.start, 'after')
@@ -290,7 +325,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     if (applied) {
       reportSelection(view)
     }
-  }, [editor, value, selection?.start, selection?.end, draftScopeKey])
+  }, [editor, value, imageCount, selection?.start, selection?.end, draftScopeKey])
 
   const visibleHeight = Math.min(
     useWindowDimensions().height,
@@ -340,6 +375,11 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   })
 
   const offersSuggestion = props.onAcceptSuggestion !== undefined
+  useLayoutEffect(() => {
+    if (editor && offersSuggestion) {
+      clearUnfocusedCaret(editor.view.dom)
+    }
+  }, [editor, offersSuggestion])
   const hintColor =
     typeof placeholderTextColor === 'string' ? placeholderTextColor : colors.textMuted
   return (
@@ -361,7 +401,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
             pointerEvents: 'none',
             maxHeight: resolvedMaxHeight,
             overflow: 'hidden',
-            visibility: value === '' ? 'visible' : 'hidden'
+            visibility: value === '' ? 'inherit' : 'hidden'
           }}
         >
           {placeholder}
@@ -372,16 +412,11 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
           preview={dictationPreview}
           skillToken={skillToken}
           bots={mentionBots}
+          imageCount={imageCount}
           maxHeight={resolvedMaxHeight}
         />
       )}
-      {pillViews.map((p) =>
-        createPortal(
-          <MobileBotMentionPill attrs={p.attrs} selected={p.selected} bots={mentionBots} />,
-          p.dom,
-          p.key
-        )
-      )}
+      <MobilePromptPillPortals pills={pills} bots={mentionBots} colors={colors} />
       {offersSuggestion && <PromptSuggestionSwipeOverflow />}
     </div>
   )

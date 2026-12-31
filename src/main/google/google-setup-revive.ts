@@ -1,7 +1,7 @@
 // The owner's answers that bring a setup run back: Start over makes a new run keeping their choices,
 // Continue picks a stopped (failed) run up where it was.
 import { randomUUID } from 'node:crypto'
-import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
+import type { GoogleSetupRun } from '#shared/google/google-setup-run'
 import type { GoogleSetupActor } from './google-setup-rules'
 import type { GoogleSetupChange } from './google-setup-runs'
 
@@ -24,6 +24,8 @@ export function revivedGoogleSetupRun(
     return {
       id: randomUUID(),
       botId: current.botId,
+      home: current.home,
+      restarted: true,
       state: 'running',
       mode: current.mode,
       steps: {},
