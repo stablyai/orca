@@ -36,9 +36,10 @@ export async function stopLeaseWork(
     server,
     lease,
     RELEASE_REQUEST_TIMEOUT_MS,
-    quietOnly
+    quietOnly,
+    current
   )
-  if (!writerStopped && !server.exited && !quietOnly && !moving) {
+  if (!writerStopped && !server.exited && !quietOnly && !moving && current?.() !== false) {
     await stopIfAlone()
   }
   if (server.exited) {
@@ -110,7 +111,7 @@ export async function stopLeaseWork(
         !quietOnly
       )
     }
-    if (!quietOnly && !moving) {
+    if (!quietOnly && !moving && current?.() !== false) {
       await stopIfAlone()
     }
   }

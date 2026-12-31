@@ -291,6 +291,30 @@ describe('Codex chat delete subtree stop and unsubscribe', () => {
     expect(fake.loaded.size).toBe(0)
   })
 
+  it('leaves the turn running when the chat reopens while its threads are read', async () => {
+    const fake = scriptedCodexServer({
+      'kept-root': { parentThreadId: null, runningTurnId: 'turn-root' }
+    })
+    const server = new CodexSharedServer(
+      { key: 'k-reopened', launch: launch(), chatEnv: {} },
+      () => {},
+      fake.connect,
+      async () => true
+    )
+    await server.ready
+
+    const stopped = await stopUnopenedKeptCodexChat(server, {
+      sessionId: 'reopened',
+      workload: 'w-reopened',
+      rootThreadIds: ['kept-root'],
+      current: () => !fake.requests.some((r) => r.method === 'thread/turns/list')
+    })
+
+    expect(stopped).toBe(false)
+    expect(fake.requests.filter((r) => r.method === 'turn/interrupt')).toEqual([])
+    expect(server.draining).toBe(false)
+  })
+
   it('fails closed when ancestor traversal exhausts its hop cap before resolving a running leaf', async () => {
     const chain: Record<string, FakeThread> = {
       root: { parentThreadId: null, runningTurnId: null, loaded: true }

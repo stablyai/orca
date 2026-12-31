@@ -256,15 +256,14 @@ export type StructuredWorkerObservation = {
 
 /** Exited or released-but-unverifiable settles close; bookkeeping about a released process cannot refuse the user's tab close. */
 export function structuredSessionCloseSettled(sessionId: string): boolean {
-  const host = getStructuredAgentSessionHost()
-  if (host && keptAgentMayStillRun(host.deps.store.getRecord(sessionId))) {
-    return false
-  }
   const status = observeStructuredSession(sessionId).status
   return (
     status === 'exited' ||
     (status === 'unverifiable' &&
-      readStructuredAgentSessionRecord(sessionId)?.ownerObservation.claimStatus === 'released')
+      readStructuredAgentSessionRecord(sessionId)?.ownerObservation.claimStatus === 'released' &&
+      !keptAgentMayStillRun(
+        getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) ?? null
+      ))
   )
 }
 

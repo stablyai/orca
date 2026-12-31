@@ -22,8 +22,15 @@ export async function stopClosedChat(
   context: StructuredAgentSessionLifetimeContext,
   serialize: (sessionId: string, task: () => Promise<void>) => Promise<void>,
   sessionId: string,
-  cause: StructuredAgentSessionCloseCause,
-  evictedBy?: StructuredAgentSessionEvictedBy
+  {
+    cause,
+    evictedBy,
+    closedWhenAsked
+  }: {
+    cause: StructuredAgentSessionCloseCause
+    evictedBy?: StructuredAgentSessionEvictedBy
+    closedWhenAsked: boolean
+  }
 ): Promise<void> {
   const session = context.sessions.get(sessionId)
   const running = session?.child
@@ -35,7 +42,7 @@ export async function stopClosedChat(
     const shouldStop =
       cause === 'user-close' &&
       runId !== undefined &&
-      context.deps.store.isSessionExplicitlyClosed(sessionId)
+      (closedWhenAsked || context.deps.store.isSessionExplicitlyClosed(sessionId))
         ? () =>
             keptRelayedRun(context.deps.store.getRecord(sessionId))?.id === runId &&
             context.deps.store.isSessionExplicitlyClosed(sessionId)

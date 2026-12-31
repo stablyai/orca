@@ -315,6 +315,8 @@ export function createStructuredAgentSessionConversationLifetime(
       if (!admit) {
         cutClosingStructuredAgentSession(host, sessionId)
       }
+      // Read before queueing, so a chat reopened while this waits keeps its agent.
+      const closedWhenAsked = deps().store.isSessionExplicitlyClosed(sessionId)
       return serialize(sessionId, async () => {
         if (admit) {
           await admitClosingStructuredAgentSession(host, sessionId, admit, {
@@ -327,7 +329,11 @@ export function createStructuredAgentSessionConversationLifetime(
           host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
         }
         await holdStopClose(sessionId, () =>
-          stopClosedChat(host.context(), serialize, sessionId, cause, evictedBy)
+          stopClosedChat(host.context(), serialize, sessionId, {
+            cause,
+            evictedBy,
+            closedWhenAsked
+          })
         )
       })
     }
