@@ -1,5 +1,5 @@
 import type { MobileSessionGroups } from '../mobile-session-groups'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   createBulkCloseSheetActions,
   createCloseWithBulkActions
@@ -10,6 +10,7 @@ import { mobileNativeChatHoldsUnsent } from '../native-chat/composer/drafts/mobi
 import { activateMobileSessionTab } from './mobile-session-tab-activation'
 import { countMobileSessionDesktopTabs, mobileSessionTabStatus } from './mobile-session-tab-rows'
 import { mobileSessionTabKeepsRunning, mobileSessionTabStopKind } from './mobile-session-tab-stop'
+import { keepsClaudeAccounts } from '../native-chat/agent-session/mobile-structured-agent-session-host-support'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 import { agentDotState } from '../../worktree/agent-lineage/agent-row-display'
 
@@ -26,6 +27,7 @@ export function useMobileSessionBulkClose(
     | 'tabReconciliation'
     | 'tabSwitching'
     | 'closeActions'
+    | 'hostFeatures'
   >
 ) {
   const t = useMobileTranslation()
@@ -130,6 +132,8 @@ export function useMobileSessionBulkClose(
     pendingTerminalRecoveryContextKey !== null &&
     pendingTerminalRecoveryContextKey === parkedPendingTerminalContext
 
+  const activationRef = useRef({ attempt: 0, answer: Promise.resolve() })
+  const activationKey = `${worktreeId}:${activePendingTerminalTab?.id}:${activePendingTerminalTab?.leafId ?? ''}`
   useEffect(() => {
     if (!client || connState !== 'connected' || !activePendingTerminalTab) {
       if (connState !== 'connected' || !activePendingTerminalTab) {
@@ -137,13 +141,12 @@ export function useMobileSessionBulkClose(
       }
       return
     }
-    const activationKey = `${worktreeId}:${activePendingTerminalTab.id}:${activePendingTerminalTab.leafId ?? ''}`
     if (pendingTerminalActivationAttemptRef.current === activationKey) {
       return
     }
     // Pending server-owned tabs need activation to materialize their PTY handles.
     pendingTerminalActivationAttemptRef.current = activationKey
-    void activateMobileSessionTab(client, {
+    const answer = activateMobileSessionTab(client, {
       worktree: `id:${worktreeId}`,
       tabId: activePendingTerminalTab.id,
       leafId: activePendingTerminalTab.leafId,
@@ -169,7 +172,9 @@ export function useMobileSessionBulkClose(
           pendingTerminalActivationAttemptRef.current = null
         }
       })
+    activationRef.current = { attempt: activationRef.current.attempt + 1, answer }
   }, [
+    activationKey,
     activePendingTerminalTab,
     applySessionTabs,
     client,
@@ -178,6 +183,27 @@ export function useMobileSessionBulkClose(
     scheduleDelayedAction,
     worktreeId
   ])
+  // The attempt on this tab the host answered, 0 before: only then can it say what it made of it.
+  const [answeredAttempt, setAnsweredAttempt] = useState(0)
+  const connected = connState === 'connected'
+  const { agentSessionHostSupport } = scope.hostFeatures
+  const asksAccount = keepsClaudeAccounts(agentSessionHostSupport, activePendingTerminalTab)
+  useEffect(() => {
+    if (!asksAccount || !connected) {
+      return
+    }
+    let current = true
+    const { attempt, answer } = activationRef.current
+    void answer.then(() => {
+      if (current) {
+        setAnsweredAttempt(attempt)
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [activePendingTerminalTab, asksAccount, client, connected])
+  useEffect(() => () => setAnsweredAttempt(0), [activationKey, asksAccount, client, connected])
   return {
     bulkCloseActions,
     bulkCloseConfirm,
@@ -187,6 +213,7 @@ export function useMobileSessionBulkClose(
     activeFileTab,
     activeBrowserTab,
     activePendingTerminalTab,
+    pendingTerminalAnswer: answeredAttempt,
     isPendingTerminalRecoveryParked,
     retryPendingTerminalRecovery
   }
