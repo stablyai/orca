@@ -28,6 +28,8 @@ type Props = {
   controller: ReturnType<typeof useMobileDiffReviewController>
 }
 
+type NoteEditing = { busy: boolean; setBusy: (busy: boolean) => void; onCancel: () => void }
+
 export function MobileDiffReviewDrawers({ controller }: Props) {
   const t = useMobileTranslation()
   // Jump to file stays full height through its close, after the request has cleared.
@@ -40,6 +42,8 @@ export function MobileDiffReviewDrawers({ controller }: Props) {
     controller.sheet?.kind === 'composer' &&
     controller.sheet.composer.mode === 'edit' &&
     controller.composerBody !== controller.sheet.composer.comment.body
+  // Kept here: the question takes the editor's place, and a save can still be on its way.
+  const [noteBusy, setNoteBusy] = useState(false)
   const guard = useDiscardQuestion({
     unsaved: hasUnsavedEdit,
     subject: t('components.diffReviewDrawers.editNote', 'Edit note'),
@@ -61,7 +65,11 @@ export function MobileDiffReviewDrawers({ controller }: Props) {
           <ReviewSheetContent
             controller={controller}
             sheet={presented}
-            onCancelNote={() => guard.leave(controller.closeComposer)}
+            note={{
+              busy: noteBusy,
+              setBusy: setNoteBusy,
+              onCancel: () => guard.leave(controller.closeComposer)
+            }}
           />
         )
       }
@@ -72,8 +80,8 @@ export function MobileDiffReviewDrawers({ controller }: Props) {
 function ReviewSheetContent({
   controller,
   sheet,
-  onCancelNote
-}: Props & { sheet: ReviewSheet; onCancelNote: () => void }) {
+  note
+}: Props & { sheet: ReviewSheet; note: NoteEditing }) {
   const t = useMobileTranslation()
   switch (sheet.kind) {
     case 'send':
@@ -97,13 +105,7 @@ function ReviewSheetContent({
         />
       )
     case 'composer':
-      return (
-        <NoteComposerContent
-          controller={controller}
-          composer={sheet.composer}
-          onCancel={onCancelNote}
-        />
-      )
+      return <NoteComposerContent controller={controller} composer={sheet.composer} {...note} />
     case 'completion':
       return <CompletionContent controller={controller} />
     case 'range':
@@ -212,12 +214,13 @@ function useSendActions(
 function NoteComposerContent({
   controller,
   composer,
+  busy,
+  setBusy,
   onCancel
-}: Props & { composer: ComposerState; onCancel: () => void }) {
+}: Props & NoteEditing & { composer: ComposerState }) {
   const styles = useThemedStyles(mobileDiffReviewStylesSheet)
   const prSheetStyles = useThemedStyles(prSheetStylesSheet)
   const t = useMobileTranslation()
-  const [busy, setBusy] = useState(false)
   const run = (action: () => Promise<void>) => {
     setBusy(true)
     // A failed save shows in the screen's error line; the sheet stays open with the text.
