@@ -59,6 +59,11 @@ export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
+export const getSwitchingOrderSearchEntry = createLocalizedCatalog(() => ({
+  title: translate('accounts.switchingOrder.title', 'Switching order'),
+  description: translate('accounts.switchingOrder.resetsFirst', 'Soonest weekly reset')
+}))
+
 const getAutomaticSwitchingSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('accounts.automaticSwitch.title', 'Switch accounts automatically'),
@@ -66,7 +71,8 @@ const getAutomaticSwitchingSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.accounts.search.06662af91e', 'account'],
       ['auto.components.settings.accounts.search.5b3f18ef4a', 'switch']
     ])
-  }
+  },
+  getSwitchingOrderSearchEntry()
 ])
 
 export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [

@@ -8,7 +8,13 @@ import {
   noReservedDeep
 } from '../validation/settings-object-guards'
 
+/** Which saved account a switch tries first: the next one in the list, or the one whose week resets soonest. */
+export const AUTOMATIC_ACCOUNT_SWITCH_STRATEGIES = ['rotation', 'resets-first'] as const
+export type AutomaticAccountSwitchStrategy = (typeof AUTOMATIC_ACCOUNT_SWITCH_STRATEGIES)[number]
+
 export type AutomaticSwitchPreferences = {
+  /** Absent means 'rotation'. */
+  automaticAccountSwitchStrategy?: AutomaticAccountSwitchStrategy
   automaticAccountSwitching?: boolean
   automaticAccountSwitchingByProvider?: Partial<Record<AutomaticAccountSwitchProvider, boolean>>
 }

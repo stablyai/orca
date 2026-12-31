@@ -5,7 +5,7 @@ import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-li
 import { formatWindowLabel } from '../../status-bar/usage/rate-limit-window-localized-label'
 
 export const ACCOUNT_USAGE_GRID_CLASS =
-  'inline-grid w-max max-w-full min-w-48 grid-cols-[minmax(min-content,auto)_minmax(1rem,1fr)_minmax(4rem,auto)] gap-x-1.5 gap-y-1 text-xs tabular-nums @max-[340px]/providers:w-full @max-[340px]/providers:min-w-0'
+  'inline-grid w-max max-w-full min-w-64 grid-cols-[minmax(min-content,auto)_minmax(1rem,1fr)_auto_minmax(4rem,auto)] gap-x-1.5 gap-y-1 text-xs tabular-nums @max-[340px]/providers:w-full @max-[340px]/providers:min-w-0'
 
 const PROVIDERS_WITH_KNOWN_LIMITS = ['claude', 'codex', 'antigravity'] as const
 export type KnownLimitsProvider = (typeof PROVIDERS_WITH_KNOWN_LIMITS)[number]
@@ -25,9 +25,12 @@ export function EmptyAccountLimit({
   reading?: boolean
 }): React.JSX.Element {
   return (
-    <span className="col-span-3 grid min-w-0 grid-cols-subgrid items-center text-left text-muted-foreground">
+    <span className="col-span-4 grid min-w-0 grid-cols-subgrid items-center text-left text-muted-foreground">
       <span className="min-w-11 wrap-break-word">{label}</span>
-      <span aria-hidden="true" className="block h-1 w-full rounded-full bg-foreground/10" />
+      <span
+        aria-hidden="true"
+        className="col-span-2 block h-1 w-full rounded-full bg-foreground/10"
+      />
       <span className="text-right">{reading ? '…' : '—'}</span>
     </span>
   )

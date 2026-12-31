@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import * as order from '#shared/agent-accounts/next-account-in-order'
 import * as codec from '#shared/agent-accounts/account-cooldown-codec'
+import { accountsByWeeklyReset } from '#shared/agent-accounts/weekly-reset-account-order'
 import {
   defaultProviderAccountOrder,
   normalizeProviderAccountOrder,
@@ -53,6 +54,7 @@ export type AccountCandidateSettings = Partial<
     | 'claudeManagedAccounts'
     | 'codexManagedAccounts'
     | 'providerAccountOrder'
+    | 'automaticAccountSwitchStrategy'
     | 'pausedAccounts'
     | 'managedAccountDisplayNames'
     | 'accountFallbackCooldowns'
@@ -136,7 +138,8 @@ export type NextHostAccountResolution =
       cooldownRoom?: CooldownRoom
     }
 
-/** First later saved signed-in account in order that can open history and is not cooling down.
+/** First later saved signed-in account in order that can open history and is not cooling down;
+ *  with 'resets-first', the eligible account whose week resets soonest instead of the next in order.
  *  Accounts whose fresh reading shows room go first; unknown ones only when none has room. A spent
  *  window vetoes while fresh, or at any age until its known reset. A signed-out one vetoes until
  *  the account signs in again. */
@@ -201,12 +204,16 @@ export async function resolveNextHostAccount(input: {
   }
 
   type Login = { home: string; covered: boolean; checkLogin?: () => Promise<boolean> }
-  // Unknown usage waits until every account known to have room has been tried.
-  const unknown: {
+  type Waiting = {
     account: (typeof candidates)[number]
     login: Login
     latest: AccountReading
-  }[] = []
+  }
+  const resetsFirst = settings.automaticAccountSwitchStrategy === 'resets-first'
+  // Ranking needs every account known to have room; saved order takes the first one.
+  const withRoom: Waiting[] = []
+  // Unknown usage waits until every account known to have room has been tried.
+  const unknown: Waiting[] = []
   const admit = async (
     account: (typeof candidates)[number],
     login: Login,
@@ -325,12 +332,19 @@ export async function resolveNextHostAccount(input: {
       unknown.push({ account, login, latest })
       continue
     }
+    if (resetsFirst) {
+      withRoom.push({ account, login, latest })
+      continue
+    }
     const picked = await admit(account, login, latest)
     if (picked) {
       return picked
     }
   }
-  for (const { account, login, latest } of unknown) {
+  // An older reading still tells when its week resets, so it ranks unknown accounts too.
+  const inTurn = (waiting: Waiting[]) =>
+    resetsFirst ? accountsByWeeklyReset(waiting, (entry) => entry.latest, demand, now) : waiting
+  for (const { account, login, latest } of [...inTurn(withRoom), ...inTurn(unknown)]) {
     input.assertCurrent?.()
     const picked = await admit(account, login, latest)
     if (picked) {

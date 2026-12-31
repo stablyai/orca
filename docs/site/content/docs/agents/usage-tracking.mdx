@@ -53,6 +53,13 @@ The status bar always reflects the _active_ account. Other configured accounts a
 
 When **Switch accounts automatically** is on, a confirmed limit can move an eligible Codex chat, terminal or worker to the next saved account on that host. A Codex chat limit card offers **Auto-switch** when an eligible alternative is saved; turning it on resumes the chat and enables automatic switching. Orca waits for the current turn to finish before restarting the session on the selected account; the chat shows **Switching accounts automatically** while it works. A terminal moves only when that terminal reaches its own limit; other terminals can continue on their accounts. Manual account changes still follow the provider's normal restart rules.
 
+**Switching order**, below that setting, decides which account a switch tries first:
+
+- **Follow my list** (default) — the next account after the current one, in the order you saved.
+- **Soonest weekly reset** — for Claude and Codex, the account whose week resets first, because usage left at a reset is lost. Orca compares the latest reading of each account. Weeks that reset within a day of each other count as equal, and the larger Claude plan goes first. An account with under 20% left on any limit goes after the others, and an account whose week resets within the hour is not rushed. Accounts that still tie follow your list. Other providers always follow your list.
+
+Each account in **Settings → AI Provider Accounts** shows how much of its 5-hour and weekly limits is used and how long until each resets.
+
 ## Usage roster
 
 Click the usage segment in the status bar to open the **Usage** popover. It lists every tracked provider (icon · name · plan · soonest reset · per-window bars), sorted so the tightest limit is first. Use the header refresh control to fetch usage again, or refresh an individual row.

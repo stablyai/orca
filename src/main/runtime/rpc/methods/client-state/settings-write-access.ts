@@ -29,6 +29,7 @@ export async function assertSettingsWriteAllowed(
   if (
     (params.automaticAccountSwitching !== undefined ||
       params.automaticAccountSwitchingByProvider !== undefined ||
+      params.automaticAccountSwitchStrategy !== undefined ||
       params.experimentalAccountSwitching !== undefined ||
       params.pausedAccounts !== undefined) &&
     (clientKind === 'mobile' || plugin || isAgentRpcCaller(caller))
