@@ -3797,6 +3797,7 @@
       "workspaceKept": "Se conservó \"{{name}}\""
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "Checks: cancelados",
       "checksFailing": "Checks: fallidos",
       "checksPassing": "Checks: superados",
       "checksPending": "Checks: pendientes",
@@ -4274,6 +4275,10 @@
       "reopenMr": "Reabrir merge request"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "Un solo commit",
+      "rebaseDetailNoBase": "Reaplica cada commit",
+      "subtitleNoBase": "En la rama de destino del pull request",
+      "subtitleMrNoBase": "En la rama de destino de la merge request",
       "squashDetail": "Un solo commit en {{base}}",
       "mergeDetail": "Conserva todos los commits",
       "rebaseDetail": "Reaplica cada commit sobre {{base}}",
@@ -5559,6 +5564,7 @@
       "selectAll": "Seleccionar todo"
     },
     "terminalInput": {
+      "notSentAsking": "No se envió, el agente tiene una pregunta",
       "notSentReconnecting": "No se envió, reconectando"
     }
   },
@@ -10689,6 +10695,19 @@
         "notYet": "Termina primero la configuración para elegir quién puede preguntar a {{name}} en Teams.",
         "noMatchDetail": "Solo se puede añadir a personas de un equipo que compartes con {{name}}. Los demás reciben una nota privada para que te pregunten."
       }
+    },
+    "delete": {
+      "chats": "Esto elimina para siempre a {{name}} y todos sus chats.",
+      "chatsShared": "Esto elimina para siempre a {{name}} y los chats de todos con él.",
+      "trash": "Sus archivos se mueven a la Papelera.",
+      "recycleBin": "Sus archivos se mueven a la Papelera de reciclaje.",
+      "noTrash": "Sus archivos se quedan en ese ordenador.",
+      "inUse": "Su carpeta se queda, porque contiene un proyecto o espacio de trabajo.",
+      "notItsOwn": "Su carpeta se queda, porque puede que algo más la use.",
+      "changed": "Algo ha cambiado, así que {{name}} aún no se ha eliminado.",
+      "agentCopies_one": "{{agents}} guarda su propia copia de los chats.",
+      "agentCopies_other": "{{agents}} guardan sus propias copias de los chats.",
+      "agentCopies_many": "{{agents}} guardan sus propias copias de los chats."
     }
   },
   "hostMutation": {
