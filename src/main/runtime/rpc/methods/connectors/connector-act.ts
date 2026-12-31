@@ -26,6 +26,10 @@ import {
   slackActionArgs
 } from '../../../../connector-cloud/connector-slack-text'
 import { chatPaneKey } from '../../../../external-conversations/external-conversation-chat'
+import { queueLocalReply } from '../../../../external-conversations/local-connector-replies'
+import { localReplyJournal } from '../../../../local-connectors/disconnect-replies'
+import { wakeReplyDrainers } from '../../../../external-conversations/connector-replies-filled'
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import type { ReplyTarget } from '../../../../external-conversations/external-conversation-types'
 import { defineMethod, type RpcContext } from '../../core'
 import type { z } from 'zod'
@@ -153,14 +157,55 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       "This isn't a bot's chat. Connector actions act as a bot: run them from a bot's chat or one of its automation runs."
     )
   }
-  const textOnly = verb === 'reply' && localConnectorTextOnly(runtime, chatPaneKey(sessionId))
-  if (textOnly) {
-    throw textOnly
-  }
   const verifiedSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
   // The verified caller too: a look-around run may name another chat's session.
   const callerSessions = [sessionId, verifiedSessionId].filter((id) => id !== undefined)
   refuseLookAroundRun(runtime.parts.bots, callerSessions, request)
+  const paneKey = chatPaneKey(sessionId)
+  const textOnly = verb === 'reply' && localConnectorTextOnly(runtime, paneKey)
+  if (textOnly) {
+    const target = runtime.parts.bots.getExternalConversationSeam()?.replyTarget(paneKey)
+    if (
+      target?.key.source !== 'telegram' ||
+      !args.choices ||
+      !args.text?.trim() ||
+      !args.postId ||
+      source ||
+      ref ||
+      request.localPath ||
+      Object.keys(args).length !== 3
+    ) {
+      throw textOnly
+    }
+    if (
+      target.bot?.kind !== 'bot' ||
+      target.bot.botId !== bot.id ||
+      target.turnId === null ||
+      context.signal?.aborted
+    ) {
+      throw new ConnectorActError(
+        'connector_invalid_request',
+        'This bot has no active turn in that Telegram chat.'
+      )
+    }
+    const choices = args.choices.map(redactPostText)
+    if (new Set(choices).size !== choices.length || choices.some((label) => label.length > 75)) {
+      throw new ConnectorActError(
+        'connector_invalid_request',
+        'Use distinct, short labels that need no redaction.'
+      )
+    }
+    await queueLocalReply(localReplyJournal(), {
+      paneKey,
+      replyId: args.postId,
+      key: target.key,
+      text: args.text,
+      turnId: target.turnId,
+      choices
+    })
+    wakeReplyDrainers(runtime)
+    return { ok: true as const, result: { queued: true, local: true, place: target.place } }
+  }
   const proactiveCard = verb === 'post' && args.card !== undefined
   if (proactiveCard && args.postAt !== undefined) {
     throw new ConnectorActError('connector_invalid_request', 'Cards cannot be scheduled with --at.')

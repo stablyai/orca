@@ -1,3 +1,6 @@
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { chatPaneKey } from './external-conversation-chat'
 import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,6 +26,14 @@ import {
 } from './local-dm-own-chats.test-fixture'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import '../telegram/telegram-host-service'
+
+import { FakeTelegramServer } from '../telegram/__tests__/fake-telegram-server'
+import { TelegramStateStore } from '../telegram/telegram-state-store'
+import { TelegramBotApiClient } from '../telegram/telegram-bot-api'
+import { TelegramBridge } from '../telegram/telegram-bridge'
+import { TelegramRouter } from '../telegram/telegram-router'
+import { TelegramRecentContext } from '../telegram/telegram-recent-context'
+import { queueLocalReply } from './local-connector-replies'
 
 vi.mock('../imessage/imessage-switch', () => ({ requireIMessageHost: () => {} }))
 
@@ -55,6 +66,98 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       SECRET_STORE_SLOT,
       previousSecretStore ?? { value: undefined, writable: true, configurable: true }
     )
+  })
+
+  it('admits only the first authorized Telegram choice in the original chat after restart', async () => {
+    const bot = scoutBot([{ id: '600', name: 'Sam', source: 'telegram', workspaceId: '10' }])
+    const h = createRealSeamHarness(bot, () => {})
+    cleanups.push(() => h.close())
+    const server = new FakeTelegramServer()
+    await server.start()
+    cleanups.push(() => server.close())
+    const token = '10:TEST_ONLY_telegram_choice'
+    server.registerBot(token, { id: 10, is_bot: true, first_name: 'Scout' })
+    const client = new TelegramBotApiClient({ token, apiBaseUrl: server.baseUrl })
+    const key = { source: 'telegram' as const, externalId: 'telegram:10:-100:topic:23' }
+    const sessionId = testOrcaSessionId('00000002')
+    h.runOrcaTypedTurn(sessionId, 'Start', 'Ready')
+    h.seam.linkChat(key, {
+      sessionId,
+      agent: bot.agent,
+      worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
+      bot: { kind: 'bot', botId: bot.id }
+    })
+    const path = join(h.dir, 'telegram.json')
+    const connect = () => {
+      const stateStore = new TelegramStateStore(path)
+      const bridge = new TelegramBridge({
+        stateStore,
+        host: () => h.host,
+        seam: () => h.seam,
+        getClient: () => client,
+        listConnectedBotIds: () => ['10'],
+        getBotForTelegramId: () => bot,
+        replyJournal: () => h.replyJournal
+      })
+      cleanups.push(() => bridge.stopWatching())
+      return { bridge, stateStore }
+    }
+    const first = connect()
+    await queueLocalReply(h.replyJournal, {
+      paneKey: chatPaneKey(sessionId),
+      replyId: 'choice',
+      key,
+      text: 'Ship it?',
+      turnId: 1,
+      choices: ['Yes', '!compact']
+    })
+    h.reopenJournal()
+    await first.bridge.drainReplies()
+    await first.stateStore.flush()
+    first.bridge.stopWatching()
+    const post = server.recordedCalls.find((call) => call.method === 'editMessageReplyMarkup')!
+    const [yes, no] = JSON.stringify(post.body.reply_markup).match(/p:c~[\w-]+:\d/g)!
+    const { bridge, stateStore } = connect()
+    const router = new TelegramRouter({
+      stateStore,
+      recentContext: new TelegramRecentContext(),
+      getBot: () => bot
+    })
+    const cred = {
+      telegramBotId: '10',
+      botId: bot.id,
+      botToken: token,
+      botUsername: 'scout_bot',
+      botName: 'Scout',
+      ownerUserId: '500',
+      updatedAt: '2026-01-01'
+    }
+    let update = 0
+    const tap = async (id: number, data: string, messageId = Number(post.body.message_id)) => {
+      const routed = await router.routeUpdate(cred, {
+        update_id: ++update,
+        callback_query: {
+          id: String(update),
+          data,
+          from: { id, first_name: 'Sam', is_bot: false },
+          message: {
+            chat: { id: -100, type: 'supergroup' },
+            message_id: messageId,
+            date: 1,
+            message_thread_id: 23
+          }
+        }
+      })
+      if (routed.kind === 'callback') {
+        await bridge.handleCallback(routed)
+      }
+    }
+    await tap(700, yes!)
+    await tap(500, yes!, 999)
+    await Promise.all([tap(600, no!), tap(500, yes!)])
+    await tap(500, yes!)
+    expect(h.textsIn(sessionId).slice(1)).toEqual([expect.stringContaining('!compact')])
+    expect((await h.replyJournal.read(sessionId)).filter((row) => !row.fill)).toHaveLength(1)
   })
 
   const larkApp = {

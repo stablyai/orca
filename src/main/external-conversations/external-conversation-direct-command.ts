@@ -57,7 +57,13 @@ export function directCommandOf(
         : source === 'plugin'
           ? externalId.endsWith(':direct')
           : source !== 'lark' || externalId.endsWith(`:${asker?.place.id}`)
-  const ordinary = !asker || images?.length || notAnAnswer || asker.app || asker.via
+  const ordinary =
+    !asker ||
+    images?.length ||
+    notAnAnswer ||
+    asker.app ||
+    asker.via ||
+    (source === 'telegram' && message.choice)
   if (ordinary) {
     return null
   }

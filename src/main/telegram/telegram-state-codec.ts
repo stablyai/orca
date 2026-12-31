@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { SentPostSchema } from '../external-conversations/external-conversation-types'
 import { noteMovedGroup, readMovedGroups, type MovedGroups } from '../local-connectors/moved-groups'
 
@@ -18,7 +18,23 @@ export type TelegramPendingStatusMessage = {
   createdAt: number
 }
 
+const ChoiceSchema = lazyZodSchema(() =>
+  z.object({
+    token: z.string(),
+    externalId: z.string(),
+    sessionId: z.string(),
+    botId: z.string(),
+    bindingId: z.string().optional(),
+    chatId: z.number(),
+    messageId: z.number(),
+    labels: z.array(z.string().min(1).max(75)).min(1).max(10),
+    selected: z.number().int().nonnegative().optional()
+  })
+)
+export type TelegramReplyChoice = z.infer<typeof ChoiceSchema>
+
 export type TelegramSentAnswerProgress = {
+  choice?: TelegramReplyChoice
   chunksSent: number
   posted: boolean
   updatedAt: number
@@ -164,7 +180,7 @@ export function pruneSentAnswers(
 export function recordSentAnswerProgress(
   map: Record<string, TelegramSentAnswerProgress>,
   answerKey: string,
-  progress: { chunksSent: number; posted: boolean },
+  progress: Pick<TelegramSentAnswerProgress, 'chunksSent' | 'posted' | 'choice'>,
   now: number
 ): void {
   pruneSentAnswers(map, now)
@@ -172,6 +188,11 @@ export function recordSentAnswerProgress(
   map[answerKey] = {
     chunksSent: Math.max(prev?.chunksSent ?? 0, progress.chunksSent),
     posted: Boolean(prev?.posted || progress.posted),
+    ...(progress.choice
+      ? { choice: progress.choice }
+      : prev?.choice
+        ? { choice: prev.choice }
+        : {}),
     updatedAt: now
   }
 }
@@ -323,7 +344,13 @@ function parseSentAnswers(raw: unknown): Record<string, TelegramSentAnswerProgre
       typeof v.posted === 'boolean' &&
       typeof v.updatedAt === 'number'
     ) {
-      out[k] = { chunksSent: v.chunksSent, posted: v.posted, updatedAt: v.updatedAt }
+      const choice = ChoiceSchema.safeParse(v.choice).data
+      out[k] = {
+        chunksSent: v.chunksSent,
+        posted: v.posted,
+        updatedAt: v.updatedAt,
+        ...(choice ? { choice } : {})
+      }
     }
   }
   return out

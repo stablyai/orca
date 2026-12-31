@@ -59,6 +59,7 @@ export type JournalConnectorReplyFill = JournalConnectorReplyKey & {
   answerDeliveryId: string
   turnItemId?: string
   prose?: string
+  choices?: string[]
   failure?: ConnectorFailure
   links?: ConnectorWorkLink[]
   /** How long the answered turn ran, on the machine's own clock. */
@@ -86,6 +87,7 @@ export type JournalConnectorFilledReply = {
   prose: string
   /** How a command Orca ran for a chat app ended, where not well; its line is still the prose. */
   outcome?: 'failed' | 'cancelled'
+  choices?: string[]
   filledAt: number
   turnStartedAt?: number
   bindingId?: string

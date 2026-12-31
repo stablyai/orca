@@ -122,6 +122,7 @@ describe('Telegram reply drain', () => {
     journal: ConnectorReplyJournal,
     extra: {
       progress?: TelegramAnswerProgress
+      getInstallationId?: (id: string) => string | undefined
       finishSlot?: (id: string, ids: readonly string[]) => Promise<TelegramFinishedSlot | undefined>
       onRetryAfter?: (delayMs: number) => void
       getBot?: () => Bot
@@ -130,6 +131,7 @@ describe('Telegram reply drain', () => {
     drainTelegramOutboxForBot({
       journal,
       telegramBotId: BOT_ID,
+      getInstallationId: extra.getInstallationId,
       client: h.client,
       stateStore: h.stateStore,
       getBot: extra.getBot ?? (() => bot),
@@ -295,6 +297,49 @@ describe('Telegram reply drain', () => {
       memoryJournal([{ ...note, fill: { ...note.fill!, turnStartedAt: 0 } }, said]).journal
     )
     expect(h.posts().map((p) => p.text)).toEqual(['<i>Context cleared</i>', 'Context cleared'])
+  })
+
+  it('recovers a moved choice from disk without posting either chunk twice in the new group', async () => {
+    const h = await harness()
+    const externalId = `telegram:${BOT_ID}:-1001:chain:70`
+    const reply = row('d-1', 'a-1', `${'word '.repeat(700)}\n\n${'last '.repeat(700)}`, externalId)
+    reply.fill!.choices = ['Yes', 'No']
+    const { journal, sentIds } = memoryJournal([reply])
+    const extra = { getInstallationId: () => 'active-installation' }
+    h.fake.injectNextError(TOKEN, 'editMessageReplyMarkup', {
+      status: 400,
+      errorCode: 400,
+      description: 'group chat was upgraded to a supergroup chat',
+      migrateToChatId: -100999
+    })
+    h.fake.injectNextError(TOKEN, 'editMessageReplyMarkup', {
+      status: 503,
+      errorCode: 503,
+      description: 'Unavailable'
+    })
+    await drain(h, journal, extra)
+    expect(sentIds).toEqual([])
+    const stateStore = new TelegramStateStore(h.stateStore.path)
+    await drain({ ...h, stateStore }, journal, extra)
+    expect(sentIds).toEqual(['d-1'])
+    expect(h.posts()).toMatchObject([
+      { chatId: -1001, replyTo: 70, text: expect.stringMatching(/^word /) },
+      { chatId: -1001, text: expect.stringMatching(/^last /) },
+      { chatId: -100999, replyTo: undefined, text: expect.stringMatching(/^last /) }
+    ])
+    expect(stateStore.getAnswerProgress(BOT_ID, `${externalId}\0a-1`)?.choice).toMatchObject({
+      externalId,
+      bindingId: 'active-installation',
+      chatId: -100999,
+      messageId: 1002
+    })
+    expect(
+      h.calls('editMessageReplyMarkup').map(({ body }) => [body.chat_id, body.message_id])
+    ).toEqual([
+      [-1001, 1001],
+      [-100999, 1002],
+      [-100999, 1002]
+    ])
   })
 
   it('posts an answer whose rows span pages once, and every page’s answers', async () => {

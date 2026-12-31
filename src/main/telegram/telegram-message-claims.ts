@@ -12,7 +12,11 @@ export const claimTelegramUpdate = (
   telegramBotId: string,
   update: TelegramUpdate,
   now?: number
-): Promise<boolean> => store.claimMessage(telegramBotId, updateKey(update.update_id), now)
+): Promise<boolean> =>
+  // A premature claim could hide a tap after a crash. Its delivery receipt handles replays.
+  update.callback_query?.data?.startsWith('p:c~')
+    ? Promise.resolve(true)
+    : store.claimMessage(telegramBotId, updateKey(update.update_id), now)
 
 /** False when the message was taken before. */
 export const claimTelegramMessage = (

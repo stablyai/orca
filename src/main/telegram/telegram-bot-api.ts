@@ -178,6 +178,18 @@ export class TelegramBotApiClient {
     }
   }
 
+  editMessageReplyMarkup(
+    chatId: number,
+    messageId: number,
+    replyMarkup: TelegramInlineKeyboardMarkup
+  ) {
+    return this.transport.callJson('editMessageReplyMarkup', {
+      chat_id: chatId,
+      message_id: messageId,
+      reply_markup: replyMarkup
+    })
+  }
+
   editMessageText(params: {
     chatId: number | string
     messageId: number

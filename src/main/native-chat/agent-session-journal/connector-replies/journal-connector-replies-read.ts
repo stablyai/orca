@@ -6,14 +6,16 @@ import {
   type JournalConnectorReplyKey,
   type JournalConnectorReplyReadOptions,
   type JournalConnectorReplyRow
-} from '../../../../shared/agent-session/journal/journal-connector-reply'
+} from '#shared/agent-session/journal/journal-connector-reply'
+import { ConnectorActionArgs } from '#shared/connector-action-contract'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
 // The reply outbox's reads, on the journal's reader workers.
 
 // Every column a row reads but prose, which a page reads bounded.
 const OWED_COLUMNS = `account,delivery_id,source,external_id,session_id,epoch,message_id,queued,
   outcome,answer_delivery_id,turn_item_id,failure_json,links_json,took_ms,turn_started_at,filled_at,cut_turn_id,
-  cut_kind,claim_message_id,tools_ran,empty_retried,binding_id`
+  cut_kind,claim_message_id,tools_ran,empty_retried,binding_id,choices_json`
 const ALL_REPLY_COLUMNS = `${OWED_COLUMNS},prose,quiet_rule,directed_slack_ref,acknowledgements`
 
 /** Rows not yet accepted: unfilled, or filled and unsent; one session's, specific keys, unfilled only, or every one. */
@@ -176,8 +178,16 @@ export function readOwedJournalConnectorReplies(
     .map(replyRowOf)
 }
 
+function readChoices(value: unknown) {
+  if (typeof value !== 'string') {
+    return undefined
+  }
+  return ConnectorActionArgs.safeParse({ choices: parseJsonOrNull(value) }).data?.choices
+}
+
 function replyRowOf(row: Record<string, unknown>): JournalConnectorReplyRow {
   const outcome = JOURNAL_CONNECTOR_REPLY_OUTCOMES.find((known) => known === row.outcome)
+  const choices = readChoices(row.choices_json)
   return {
     account: String(row.account),
     deliveryId: String(row.delivery_id),
@@ -217,6 +227,7 @@ function replyRowOf(row: Record<string, unknown>): JournalConnectorReplyRow {
             answerDeliveryId: String(row.answer_delivery_id),
             ...(row.turn_item_id === null ? {} : { turnItemId: String(row.turn_item_id) }),
             ...(row.prose === null ? {} : { prose: String(row.prose) }),
+            ...(choices ? { choices } : {}),
             ...(row.failure_json === null ? {} : { failure: JSON.parse(String(row.failure_json)) }),
             ...(row.links_json === null ? {} : { links: JSON.parse(String(row.links_json)) }),
             ...(row.took_ms === null || row.took_ms === undefined

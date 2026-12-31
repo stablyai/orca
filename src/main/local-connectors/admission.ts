@@ -53,6 +53,8 @@ export type LocalThreadMute = {
   readonly unmute: (externalId: string) => Promise<void>
 }
 const installedThreadMutes = new Map<LocalConnectorSource, LocalThreadMute>()
+export const localThreadMuted = (key: { source: LocalConnectorSource; externalId: string }) =>
+  installedThreadMutes.get(key.source)?.isMuted(key.externalId) ?? false
 export const installLocalThreadMute = (s: LocalConnectorSource, m: LocalThreadMute | null): void =>
   void (m ? installedThreadMutes.set(s, m) : installedThreadMutes.delete(s))
 

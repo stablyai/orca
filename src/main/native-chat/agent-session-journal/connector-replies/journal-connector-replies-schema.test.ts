@@ -3,9 +3,48 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import Database from '../../../sqlite/sync-database'
-import { recordJournalConnectorReplies } from './journal-connector-replies'
-import { readJournalConnectorReplies } from './journal-connector-replies-read'
+import {
+  enqueueFilledJournalConnectorReply,
+  recordJournalConnectorReplies
+} from './journal-connector-replies'
+import {
+  readJournalConnectorReplies,
+  readOwedJournalConnectorReplies
+} from './journal-connector-replies-read'
 import { ensureJournalConnectorRepliesSchema } from './journal-connector-replies-schema'
+
+it('keeps the question and its choices across reopen, with the prose still readable by an older sender', () => {
+  dir = mkdtempSync(join(tmpdir(), 'orca-reply-choices-'))
+  const path = join(dir, 'journal.db')
+  const account = 'telegram:10'
+  const db = new Database(path)
+  try {
+    ensureJournalConnectorRepliesSchema(db)
+    enqueueFilledJournalConnectorReply(db, {
+      account,
+      deliveryId: 'report:1',
+      sessionId: 'chat-1',
+      filledAt: 1,
+      conversation: { source: 'telegram', externalId: 'telegram:10:55:dm' },
+      prose: 'Ship it?',
+      choices: ['Yes', 'Not yet']
+    })
+  } finally {
+    db.close()
+  }
+  const reopened = new Database(path)
+  try {
+    expect(
+      reopened.prepare('SELECT prose FROM journal_connector_replies WHERE account=?').get(account)
+    ).toEqual({ prose: 'Ship it?' })
+    expect(readOwedJournalConnectorReplies(reopened, account, null, 1)[0]?.fill).toMatchObject({
+      prose: 'Ship it?',
+      choices: ['Yes', 'Not yet']
+    })
+  } finally {
+    reopened.close()
+  }
+})
 
 let dir = ''
 afterEach(() => rmSync(dir, { recursive: true, force: true }))

@@ -37,6 +37,7 @@ import {
 } from './telegram-format'
 import { sendReplyDocument } from './telegram-media'
 import type { TelegramStateStore } from './telegram-state-store'
+import { answerReplyChoice, callbackAsker } from './telegram-reply-choices'
 
 export { telegramReplyAccount } from './telegram-addressing'
 export {
@@ -133,6 +134,9 @@ export async function resolveTelegramCallback(params: {
     await answer(refusedText('answer'), true)
     return
   }
+  if (cb.token.startsWith('c~')) {
+    return answerReplyChoice(params, answer)
+  }
   if (parseBotItemCardKey(cb.token)) {
     await answer((await answerItemCard(cb)) ? undefined : 'This prompt is no longer pending.')
     return
@@ -185,19 +189,7 @@ export async function resolveTelegramCallback(params: {
   const key = { source: 'telegram' as const, externalId: pending.externalId }
   const answerMeta = {
     deliveryId: `tg-answer:${cb.query.id}`,
-    asker: {
-      userId: cb.senderId,
-      name: cb.senderName,
-      role: cb.role === 'owner' ? ('owner' as const) : ('member' as const),
-      place: {
-        kind: isPrivateTelegramChatId(pending.chatId)
-          ? ('direct_message' as const)
-          : ('group_message' as const),
-        id: cb.query.message?.chat.title ?? `@${cb.botRef.botUsername}`
-      },
-      text: opt.label,
-      context: []
-    },
+    asker: callbackAsker(cb, pending.chatId, opt.label),
     reply: {
       account: telegramReplyAccount(cb.botRef.telegramBotId),
       ...(cb.botRef.installationId ? { bindingId: cb.botRef.installationId } : {})
@@ -247,7 +239,8 @@ export async function deliverTelegramAnswer(p: {
   durationSec?: number
   /** Chunks a failed earlier try already posted; they are not sent again. */
   fromChunk?: number
-  onChunkSent?: () => void | Promise<void>
+  onChunkSent?: (message: TelegramMessage, last: boolean) => void | Promise<void>
+  withChoices?: boolean
 }): Promise<TelegramMessage[]> {
   const dur = p.durationSec !== undefined ? ` · ${formatNativeChatDuration(p.durationSec)}` : ''
   const footer = isPrivateTelegramChatId(p.target.chatId)
@@ -284,7 +277,7 @@ export async function deliverTelegramAnswer(p: {
       await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, id)
     }
   }
-  if ((p.fromChunk ?? 0) === 0 && shouldAttachReplyDocument(p.markdown, chunks)) {
+  if (!p.withChoices && (p.fromChunk ?? 0) === 0 && shouldAttachReplyDocument(p.markdown, chunks)) {
     let docMsg: TelegramMessage | null = null
     try {
       docMsg = await send((id, reply) =>
@@ -314,7 +307,7 @@ export async function deliverTelegramAnswer(p: {
         replyToMessageId: i === 0 ? reply : undefined
       })
     )
-    await p.onChunkSent?.()
+    await p.onChunkSent?.(msg, i === chunks.length - 1)
     sent.push(msg)
     await noteInThread(msg)
   }

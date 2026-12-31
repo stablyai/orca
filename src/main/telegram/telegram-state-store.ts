@@ -11,6 +11,7 @@ import {
   parsePersistedTelegramState,
   pruneSeenMessages,
   recordSentAnswerProgress,
+  TELEGRAM_SEEN_MESSAGE_TTL_MS,
   removePendingStatusMessage,
   upsertPendingStatusMessage,
   type PersistedTelegramState,
@@ -18,6 +19,7 @@ import {
   type TelegramBotRuntimeState,
   type TelegramPendingStatusMessage,
   type TelegramSeenPerson,
+  type TelegramSentAnswerProgress,
   type TelegramTrackedThread
 } from './telegram-state-codec'
 
@@ -289,10 +291,18 @@ export class TelegramStateStore {
   getAnswerProgress = (telegramBotId: string, answerKey: string) =>
     this.state.bots[telegramBotId]?.sentAnswers[answerKey]
 
+  findReplyChoice(botId: string, token: string) {
+    return Object.entries(this.state.bots[botId]?.sentAnswers ?? {}).find(
+      ([, entry]) =>
+        entry.choice?.token === token &&
+        entry.updatedAt >= Date.now() - TELEGRAM_SEEN_MESSAGE_TTL_MS
+    )
+  }
+
   async saveAnswerProgress(
     telegramBotId: string,
     answerKey: string,
-    progress: { chunksSent: number; posted: boolean },
+    progress: Pick<TelegramSentAnswerProgress, 'chunksSent' | 'posted' | 'choice'>,
     now = Date.now()
   ): Promise<void> {
     await this.load()

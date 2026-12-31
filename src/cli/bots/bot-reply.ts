@@ -59,7 +59,7 @@ function refusalOf(error: unknown): never {
 }
 
 type ActResponse =
-  | { ok: true; result: ActionResult & { place?: string } }
+  | { ok: true; result: ActionResult & { place?: string; local?: true } }
   | { ok: false; refusal: string; message: string }
 
 /** One `reply` act: a file's upload slot, or the files staged for it with its words. */
@@ -68,7 +68,7 @@ async function replyAct(
   sessionId: string,
   args: ConnectorActionArgs,
   localPath?: string
-): Promise<RuntimeRpcSuccess<ActionResult & { place?: string }>> {
+): Promise<RuntimeRpcSuccess<ActionResult & { place?: string; local?: true }>> {
   const answer = await client
     .call<ActResponse>(
       'connector.act',
@@ -156,7 +156,11 @@ async function settledReply(
   args: ConnectorActionArgs
 ): Promise<RuntimeRpcSuccess<ActionResult & { place?: string; unconfirmed?: true }>> {
   let posted = await replyAct(client, sessionId, args)
-  for (let check = 0; posted.result.queued && check < SETTLE_CHECKS; check++) {
+  for (
+    let check = 0;
+    posted.result.queued && !posted.result.local && check < SETTLE_CHECKS;
+    check++
+  ) {
     await new Promise((resolve) => setTimeout(resolve, SETTLE_CHECK_MS))
     try {
       posted = await replyAct(client, sessionId, args)
@@ -227,7 +231,7 @@ export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {
       files.length > 0 && sessionId
         ? await replyWithFiles(client, caller, sessionId, files, text)
         : undefined
-    // Buttons need the post's own id for a press to find, so they go as an act, not the reply outbox.
+    // The host queues Telegram buttons locally; Slack settles them through Orca Cloud.
     const offered =
       choices && text && sessionId
         ? await settledReply(client, sessionId, { text, choices, postId: newPostId() })

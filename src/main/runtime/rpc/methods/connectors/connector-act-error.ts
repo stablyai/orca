@@ -37,9 +37,11 @@ export function localConnectorTextOnly(
 }
 
 export function localTextOnlyRefusal(source: ConnectorSource): ConnectorActError {
+  const flags =
+    source === 'telegram' ? '--text, --file and --choice with --text' : '--text and --file'
   return new ConnectorActError(
     'local_connector_text_only',
-    `Nothing was posted: in ${CONNECTOR_SOURCE_NAMES[source]}, \`orca bot reply\` takes --text and --file. Cards, buttons, reactions and line notes work in Slack, GitHub and Linear.`
+    `Nothing was posted: in ${CONNECTOR_SOURCE_NAMES[source]}, \`orca bot reply\` takes ${flags}. Only Slack and Telegram take --choice.`
   )
 }
 

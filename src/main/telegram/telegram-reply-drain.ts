@@ -1,10 +1,12 @@
 // Drains a Telegram bot's owed replies: every page, one post per answer, resumable after a failure.
+import { randomUUID } from 'node:crypto'
 import {
   isSystemNote,
   type JournalConnectorReplyRow
-} from '../../shared/agent-session/journal/journal-connector-reply'
+} from '#shared/agent-session/journal/journal-connector-reply'
+import { showReplyChoices } from './telegram-reply-choices'
 import { localItemCards } from '../bots/items/bot-item-local-cards'
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
@@ -23,6 +25,7 @@ import { mapTelegramActionError } from './telegram-action-refs'
 import { noteTelegramPost } from './telegram-own-posts'
 import {
   parseTelegramConversationExternalId,
+  telegramConversationExternalId,
   type TelegramConversationTarget
 } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
@@ -192,7 +195,7 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
       }
     }
     for (const [key, group] of groups) {
-      const outcome = await drainAnswer(p, key, p.progress.get(key), group, botId)
+      const outcome = await drainAnswer(p, key, p.progress.get(key), group, botId, installationId)
       if (outcome === 'stop') {
         return false
       }
@@ -208,7 +211,8 @@ async function drainAnswer(
   answerKey: string,
   progress: AnswerProgress,
   group: JournalConnectorReplyRow[],
-  botId: string | undefined
+  botId: string | undefined,
+  installationId: string | undefined
 ): Promise<'done' | 'next' | 'stop'> {
   const saved = p.stateStore.getAnswerProgress(p.telegramBotId, answerKey)
   if (saved) {
@@ -260,7 +264,9 @@ async function drainAnswer(
         parseTelegramDeliveryMessageId(fill.answerDeliveryId, target) ??
         parseTelegramDeliveryMessageId(first.deliveryId, target) ??
         progress.slot?.meta.replyToMessageId
-      const sent = await deliverTelegramAnswer({
+      const labels = fill.choices
+      const delivery: Parameters<typeof deliverTelegramAnswer>[0] = {
+        withChoices: Boolean(labels),
         client: p.client,
         stateStore: p.stateStore,
         externalId,
@@ -273,21 +279,65 @@ async function drainAnswer(
         replyToMessageId,
         durationSec,
         fromChunk: progress.chunksSent,
-        onChunkSent: async () => {
+        onChunkSent: async (message, last) => {
           progress.chunksSent += 1
-          await p.stateStore
-            .saveAnswerProgress(
-              p.telegramBotId,
-              answerKey,
-              { chunksSent: progress.chunksSent, posted: false },
-              p.now()
-            )
-            .catch(() => undefined)
+          const choice =
+            last && labels
+              ? {
+                  token: `c~${randomUUID()}`,
+                  externalId,
+                  sessionId: first.sessionId,
+                  botId: p.getBot()?.id ?? '',
+                  bindingId: installationId,
+                  chatId: message.chat.id,
+                  messageId: message.message_id,
+                  labels
+                }
+              : undefined
+          await p.stateStore.saveAnswerProgress(
+            p.telegramBotId,
+            answerKey,
+            {
+              chunksSent: progress.chunksSent,
+              posted: false,
+              ...(choice ? { choice } : {})
+            },
+            p.now()
+          )
         }
-      })
+      }
+      const sent = await deliverTelegramAnswer(delivery)
       const post = botId && p.getBot()?.id === botId && sentOutboxPost(first, botId, sentence)
       if (post) {
         await noteTelegramPost(p.stateStore, externalId, sent.at(-1)?.message_id, post)
+      }
+      const choice = p.stateStore.getAnswerProgress(p.telegramBotId, answerKey)?.choice
+      if (labels && choice && choice.selected === undefined) {
+        await p.stateStore.flush()
+        try {
+          await showReplyChoices(p.client, choice)
+        } catch (error) {
+          const chatId = error instanceof TelegramApiError ? error.migrateToChatId : undefined
+          if (chatId === undefined || chatId === choice.chatId) {
+            throw error
+          }
+          // A moved group numbers its messages anew. Only the last chunk needs a new post.
+          const destination = { ...target, chatId, rootMessageId: undefined, threadId: undefined }
+          progress.chunksSent -= 1
+          await deliverTelegramAnswer({
+            ...delivery,
+            externalId: telegramConversationExternalId(destination),
+            target: destination,
+            replyToMessageId: undefined,
+            fromChunk: progress.chunksSent
+          })
+          const moved = p.stateStore.getAnswerProgress(p.telegramBotId, answerKey)?.choice
+          if (!moved || moved === choice) {
+            throw error
+          }
+          await p.stateStore.flush()
+          await showReplyChoices(p.client, moved)
+        }
       }
     }
     progress.posted = true
