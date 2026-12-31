@@ -213,6 +213,13 @@ ipcRenderer.on(BACKEND_CONNECTION_CHANGED, (_event, state: BackendConnectionStat
   }
 })
 
+export async function ensureDocumentPort(): Promise<void> {
+  const client = await connect('demand')
+  if (client !== connection) {
+    throw new Error('Terminal delivery is disconnected.')
+  }
+}
+
 export function invokeDirect(method: string, params?: unknown): Promise<unknown> {
   if (!ORCA_DESKTOP_CORE_OWNER_IS_BACKEND || !isDirectMethod(method)) {
     return Promise.reject(new Error('This operation is not available to Orca windows.'))

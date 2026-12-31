@@ -148,6 +148,12 @@ export function grokHelpListsSubcommand(
   return false
 }
 
+export function grokRefusedPlanUsage(output: string): boolean {
+  return /can['\u2019]?t show your plan['\u2019]?s usage here/i.test(
+    stripAnsiEscapeSequences(output)
+  )
+}
+
 /** Whether the CLI's argument parser refused `usage --json`, so this binary cannot report usage. */
 export function grokRejectedUsageCommand(output: string): boolean {
   return /unknown (?:command|subcommand|flag)|unrecognized (?:command|subcommand|option|flag|argument)|unexpected argument/i.test(

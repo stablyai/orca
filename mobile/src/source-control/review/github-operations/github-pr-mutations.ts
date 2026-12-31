@@ -1,3 +1,4 @@
+import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-write-rpc-timeout'
 import type { GitHubPRMergeMethod } from '../../../../../src/shared/github/pull-requests/pull-request-types'
 import type { GitHubDescriptionEdit } from '#shared/work-items/issue-mutation-types'
 import {
@@ -50,7 +51,8 @@ export function fetchMergePR(
       client,
       githubPrRequestParams(githubPrMergeRun.operation.method, worktreeId, params, {
         prRepo: args.prRepo
-      })
+      }),
+      { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
     )
   )
 }

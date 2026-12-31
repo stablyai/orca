@@ -12,6 +12,12 @@ import { BoundedMap } from '#shared/collections/bounded-map'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
+  agentInstallerProgress,
+  type AgentInstallerProgress
+} from '#shared/terminal/pty/lifecycle/agent-installer-progress'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import {
   inspectionShowsSameRunningCommand,
   parseExpectedCommandInvocation
 } from './host-command-invocation-match'
@@ -23,7 +29,8 @@ const UNBOUND_TAB_GRACE_MS = 3_000
 // Tracks open setup/login terminals per host, workspace, command, and account env so repeat presses
 // while that command is still running focus it instead of spawning a duplicate listener
 // (e.g., two `codex login` processes colliding on 127.0.0.1:1455).
-const openCommandTabs = new BoundedMap<string, { tabId: string; createdAt: number }>({
+export type HostCommandTab = { tabId: string; createdAt: number; leafId?: string }
+const openCommandTabs = new BoundedMap<string, HostCommandTab>({
   maxEntries: 32
 })
 const inFlightCommandKeys = new Set<string>()
@@ -73,6 +80,57 @@ async function isCommandTabStillRunning(
     null
   )
   return inspectionShowsSameRunningCommand(inspection, expected)
+}
+
+/** The terminal `open` last used for `command`; undefined when a paired computer didn't name it. */
+export function readHostCommandTab(
+  target: RuntimeClientTarget,
+  worktreeId: string,
+  command: string
+): HostCommandTab | undefined {
+  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  return openCommandTabs.get(hostCommandKey(environmentId, worktreeId, command, undefined))
+}
+
+/** Captures the command's pane at creation, before any split can occur. */
+function hostCommandTab(tabId: string, leafId?: string): HostCommandTab {
+  const root = leafId ? undefined : useAppStore.getState().terminalLayoutsByTabId[tabId]?.root
+  const paneLeafId = leafId || (root?.type === 'leaf' ? root.leafId : undefined)
+  return { tabId, createdAt: Date.now(), leafId: paneLeafId }
+}
+
+export function isHostCommandPane(command: HostCommandTab, paneKey: string): boolean {
+  const pane = parsePaneKey(paneKey)
+  return pane?.tabId === command.tabId && pane.leafId === command.leafId
+}
+
+export async function readAgentInstallerProgress(
+  worktreeId: string,
+  command: HostCommandTab,
+  agent: string
+): Promise<AgentInstallerProgress> {
+  const { tabId, createdAt, leafId } = command
+  if (Date.now() - createdAt < UNBOUND_TAB_GRACE_MS) {
+    return 'running'
+  }
+  const store = useAppStore.getState()
+  const tab = store.tabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
+  const layout = store.terminalLayoutsByTabId[tabId]
+  if (!tab || (leafId && layout?.root && !collectLeafIds(layout.root).includes(leafId))) {
+    return 'ended'
+  }
+  const ptyId = leafId
+    ? (layout?.ptyIdsByLeafId?.[leafId] ?? (layout?.root?.type === 'leaf' ? tab.ptyId : undefined))
+    : tab.ptyId
+  if (!ptyId || store.pendingStartupByTabId[tabId] !== undefined) {
+    return 'running'
+  }
+  const inspection = await withTimeout(
+    inspectRuntimeTerminalProcess(ptyId, { scanChildProcesses: true }).catch(() => null),
+    COMMAND_RUNNING_PROBE_TIMEOUT_MS,
+    null
+  )
+  return agentInstallerProgress(inspection, agent)
 }
 
 export type NativeChatHostCommandTerminal = {
@@ -143,7 +201,7 @@ export function useNativeChatHostCommandTerminal(input: {
             return false
           }
           if (outcome.mirroredTabId) {
-            openCommandTabs.set(key, { tabId: outcome.mirroredTabId, createdAt: Date.now() })
+            openCommandTabs.set(key, hostCommandTab(outcome.mirroredTabId, outcome.leafId))
           }
         } else {
           const store = useAppStore.getState()
@@ -151,7 +209,7 @@ export function useNativeChatHostCommandTerminal(input: {
             pendingStartup: { command, ...(env && { env }) },
             viewMode: 'terminal'
           })
-          openCommandTabs.set(key, { tabId: tab.id, createdAt: Date.now() })
+          openCommandTabs.set(key, hostCommandTab(tab.id))
           store.setActiveTabType('terminal', worktreeId)
           persistAgentLaunchTabOrder(worktreeId, tab.id)
         }
