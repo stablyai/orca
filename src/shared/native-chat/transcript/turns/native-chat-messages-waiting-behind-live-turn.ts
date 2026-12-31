@@ -91,10 +91,17 @@ export function nativeChatOpeningTurnKey(
   const sent = journal.submissions.at(-1)
   const own =
     opening ??
-    (sent?.dispatchState === 'pending' ? agentJournalSubmissionKey(sent.clientMessageId) : null)
-  const body =
-    own === null ? undefined : journal.items.findLast((item) => item.itemId === own)?.body
-  return own !== null && body?.kind === 'message' && body.origin === 'restart-continuation'
+    (sent && sent.dispatchState !== 'rejected'
+      ? agentJournalSubmissionKey(sent.clientMessageId)
+      : null)
+  const at = own === null ? -1 : journal.items.findLastIndex((item) => item.itemId === own)
+  const body = journal.items[at]?.body
+  return own !== null &&
+    body?.kind === 'message' &&
+    body.origin === 'restart-continuation' &&
+    // Taken, but its turn not recorded yet.
+    (sent?.dispatchState === 'pending' ||
+      !journal.items.slice(at).some((item) => readAgentJournalTurn(item.body)))
     ? own
     : undefined
 }

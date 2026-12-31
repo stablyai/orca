@@ -42,6 +42,8 @@ export type NativeChatRefusedModels = {
     sessionId: string
     goesOn: 'turn' | 'unsent'
     shows: 'offer' | 'landing' | 'updated'
+    /** Orca's request to go on is on its way, so the agent isn't waited on yet. */
+    goingOn: boolean
     /** Null where a message continues the chat instead. */
     sendAgain: { run: () => void; busy: boolean } | null
   } | null
@@ -87,15 +89,17 @@ export function useNativeChatRefusedModels({
   } else if (sawOlder && updated && backgroundWork) {
     setSawOlder(null)
   }
-  const landing = updated && sawOlder === rowId
+  const goingOn = waiting?.goingOn === true
+  const settling = updated && sawOlder === rowId
+  const landing = goingOn || settling
   const resendingThis = resending !== null && resending === rowId
   useEffect(() => {
-    if (landing) {
+    if (settling) {
       const timer = setTimeout(() => setSawOlder(null), GOES_ON_WITHIN_MS)
       return () => clearTimeout(timer)
     }
     return undefined
-  }, [landing])
+  }, [settling])
 
   const retryMessageId = waiting?.clientMessageId
   return useMemo(() => {
@@ -127,6 +131,7 @@ export function useNativeChatRefusedModels({
         tooOld: waiting.tooOld,
         sessionId,
         goesOn: retryMessageId ? 'unsent' : 'turn',
+        goingOn,
         shows: landing ? 'landing' : updated ? 'updated' : 'offer',
         sendAgain:
           retryMessageId && !backgroundWork
@@ -143,6 +148,7 @@ export function useNativeChatRefusedModels({
     retryMessageId,
     updated,
     landing,
+    goingOn,
     backgroundWork,
     resendingThis,
     target,

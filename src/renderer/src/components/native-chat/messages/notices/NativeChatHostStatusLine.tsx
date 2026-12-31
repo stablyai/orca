@@ -225,43 +225,40 @@ function CliUpdateCard({
   }
   const running = update?.run?.phase === 'running' || update?.run?.phase === 'queued'
   const failed = update?.run?.phase === 'failed'
+  const button =
+    update && !explained ? (
+      <Button type="button" size="toolbar" disabled={running} onClick={() => void update.start()}>
+        {running ? <LoadingSpinner className="size-3.5" /> : null}
+        {running
+          ? t('agentCliUpdate.updating', 'Updating…')
+          : failed
+            ? t('agentCliUpdate.tryAgain', 'Try again')
+            : t('agentCliUpdate.update', 'Update')}
+      </Button>
+    ) : null
   return (
     <NativeChatNoticeCard
       tone={updated ? 'success' : 'warning'}
       words={text}
       recovery={
-        explained ? <p className="select-text text-chat-foreground-faint">{explained}</p> : null
-      }
-      action={
-        update && !explained ? (
-          <div className="flex min-w-0 flex-row-reverse flex-wrap items-center gap-1.5 @max-sm:flex-row @max-sm:gap-x-4">
+        explained ? (
+          <p className="select-text text-chat-foreground-faint">{explained}</p>
+        ) : button && failed ? (
+          // Beside the words, the failure would push them onto a second line.
+          <>
+            {button}
             <Button
               type="button"
+              variant="ghost-destructive"
               size="toolbar"
-              disabled={running}
-              onClick={() => void update.start()}
+              onClick={() => update?.openFailure()}
             >
-              {running ? <LoadingSpinner className="size-3.5" /> : null}
-              {running
-                ? t('agentCliUpdate.updating', 'Updating…')
-                : failed
-                  ? t('agentCliUpdate.tryAgain', 'Try again')
-                  : t('agentCliUpdate.update', 'Update')}
+              {t('agentCliUpdate.failedChipLabel', 'Update failed: view error')}
             </Button>
-            {failed ? (
-              <Button
-                type="button"
-                variant="ghost-destructive"
-                size="toolbar"
-                className="@max-sm:-ml-2.5"
-                onClick={() => update.openFailure()}
-              >
-                {t('agentCliUpdate.failedChipLabel', 'Update failed: view error')}
-              </Button>
-            ) : null}
-          </div>
+          </>
         ) : null
       }
+      action={failed ? null : button}
     />
   )
 }

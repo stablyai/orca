@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowLeftRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { NativeChatDividerRow } from '../../NativeChatDividerRow'
@@ -16,7 +16,7 @@ import type {
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
 import type { NativeChatSettledTurns } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
-import { structuredAgentTurnAnchors } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
+import { createNativeChatQuietSettledTurnsReader } from '#shared/native-chat/transcript/turns/native-chat-quiet-settled-turns'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { useNativeChatHostSetupView } from '../../host-access/native-chat-host-setup'
 import { useNativeChatOrcaStopView } from '../notices/native-chat-orca-stop-context'
@@ -83,32 +83,30 @@ export function NativeChatSwitchingAccountsLine({
   )
 }
 
+const NO_SUBMISSIONS: readonly AgentJournalSubmission[] = []
+
 /** No Failed bar for a turn another account may still take over, or a refused one the chat got past. */
 export function useNativeChatHeldSettledTurns(
   settledTurns: NativeChatSettledTurns | undefined,
   items: readonly AgentJournalRenderItem[] | undefined,
-  submissions: readonly AgentJournalSubmission[] | undefined,
+  submissions: readonly AgentJournalSubmission[] = NO_SUBMISSIONS,
   latestTurn: AgentSessionLatestTurn | null | undefined
 ): NativeChatSettledTurns | undefined {
   const held = useNativeChatOrcaStopView().usageLimitSwitchHold?.turnItemId
   const refused = useNativeChatHostSetupView()?.refusedModels?.quietTurns
   // Anchors never read reply text, so a streaming reply keeps the memo.
   const rows = items ? rowsBesideStreamedText(items) : undefined
-  return useMemo(() => {
-    const quiet = [...(held ? [held] : []), ...(refused ?? [])]
-    if (quiet.length === 0 || !rows || !settledTurns) {
-      return settledTurns
-    }
-    const anchors = structuredAgentTurnAnchors(rows, submissions, latestTurn)
-    const shown = new Map(settledTurns)
-    for (const turn of quiet) {
-      const anchor = anchors.get(turn)
-      if (anchor && shown.get(anchor)) {
-        shown.set(anchor, null)
-      }
-    }
-    return shown
-  }, [held, refused, rows, submissions, latestTurn, settledTurns])
+  const [readTurns] = useState(createNativeChatQuietSettledTurnsReader)
+  return useMemo(
+    () =>
+      rows && settledTurns
+        ? readTurns(settledTurns, { items: rows, submissions, latestTurn }, [
+            ...(held ? [held] : []),
+            ...(refused ?? [])
+          ])
+        : settledTurns,
+    [readTurns, held, refused, rows, submissions, latestTurn, settledTurns]
+  )
 }
 
 /** An automatic account switch across the transcript: shimmering while Orca switches, then where

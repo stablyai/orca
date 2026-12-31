@@ -203,8 +203,15 @@ it.each([
   ]
 ] as const)('after an update, saves only the %s line, above the reply', async (state, note) => {
   const { current, before } = await chatWithRefusedModel()
+  const waiting = async () => {
+    const { items, submissions } = await readTestJournalSnapshot(current.journal())
+    return agentSessionRefusedModels(items, submissions).waiting
+  }
+  expect(await waiting()).not.toHaveProperty('goingOn')
   current.dispatch.mockImplementationOnce(async () => {
     expect(await rowTexts(current)).toEqual(before)
+    // Clients hold "Waiting for Claude…" on this, so it can't stand above a line still to come.
+    expect(await waiting()).toMatchObject({ goingOn: true })
     await current.journal().appendItem(
       { provider: 'claude', sessionId: threadId, uuid: 'reply' },
       { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'first output' }] },
@@ -221,6 +228,7 @@ it.each([
   })
   await current.host.restartResume.continueAfterClaudeUpdate(SESSION, updated)
   expect(await rowTexts(current)).toEqual([...before, note, 'first output'])
+  expect(await waiting()).toBeNull()
 })
 
 it('claims nothing after an update when Orca died before handing the request over', async () => {
@@ -235,6 +243,8 @@ it('claims nothing after an update when Orca died before handing the request ove
   await current.crashRestartHostFromDisk()
   await current.host.conversation(SESSION)
   expect(await rowTexts(current)).toEqual(before)
+  const { items, submissions } = await readTestJournalSnapshot(current.journal())
+  expect(agentSessionRefusedModels(items, submissions).waiting).toBeNull()
 })
 
 it('leaves only the reason when the updated Claude cannot start', async () => {
@@ -243,11 +253,12 @@ it('leaves only the reason when the updated Claude cannot start', async () => {
   await current.host.conversation(SESSION)
   current.failNextStart(new Error('the agent could not start'))
   await current.host.restartResume.continueAfterClaudeUpdate(SESSION, updated)
-  const { items } = await readTestJournalSnapshot(current.journal())
+  const { items, submissions } = await readTestJournalSnapshot(current.journal())
   expect(
     items.filter(({ itemId }) => isStructuredAgentSessionStartFailureRow(itemId))
   ).toHaveLength(1)
   expect(await rowTexts(current)).toHaveLength(before.length + 1)
+  expect(agentSessionRefusedModels(items, submissions).waiting).toBeNull()
 })
 
 it.each(['a Codex chat', 'a Claude chat whose command still runs'])(
