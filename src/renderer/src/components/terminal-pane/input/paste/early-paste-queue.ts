@@ -4,6 +4,7 @@ import { iterateTerminalInputChunks } from '#shared/terminal/input/terminal-inpu
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { getRemoteRuntimeTerminalHandle } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
+import { runTerminalPtyInputTransaction } from '@/lib/terminal/input/terminal-pty-input-transaction'
 import { writePtyOrHoldDuringRelease } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import type {
   AcceptedInputOptions,
@@ -173,6 +174,8 @@ function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
   let held: HeldInput[] = []
   const owner = createInputOwner(inner, deps.followsWake)
   let sending = false
+  /** True while a paste waits for another writer to be done, with nothing sent yet. */
+  let awaitsTurn = false
   let heldBeforeBind = false
   const chunks = createChunkSender(inner)
   let attachCount = 0
@@ -194,7 +197,7 @@ function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
   const takeHeld = (): HeldInput[] => {
     const taken = held
     held = []
-    sending = false
+    sending = awaitsTurn = false
     heldBeforeBind = false
     shell.stopWaiting()
     shell.stopWatchingRelease()
@@ -216,13 +219,12 @@ function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
     dropIf(owner.isReplaced() || (justBound && !deps.releasePreconnectInput()))
   }
   /** Stops at a refused write: the rest stays in order for the next attach, key or detach. */
-  const flush = async (): Promise<void> => {
-    if (shell.waiting || sending) {
+  const sendBatch = async (batch: HeldInput[]): Promise<void> => {
+    dropIfLost()
+    if (batch !== held) {
       return
     }
-    dropIfLost()
-    const batch = held
-    sending = batch.length > 0
+    awaitsTurn = false
     let accepted = true
     while (accepted && batch === held && batch.length > 0) {
       const input = takeWrite(batch)
@@ -259,6 +261,19 @@ function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
       }
     }
   }
+  const flush = async (): Promise<void> => {
+    if (shell.waiting || sending) {
+      return
+    }
+    dropIfLost()
+    const batch = held
+    sending = batch.length > 0
+    awaitsTurn = batch.some(({ isPaste }) => isPaste)
+    // An agent's prompt goes past this queue, so only the lock keeps it and a paste apart.
+    await (awaitsTurn
+      ? runTerminalPtyInputTransaction(inner.getPtyId(), () => sendBatch(batch))
+      : sendBatch(batch))
+  }
   const push = (input: HeldInput): void => {
     heldBeforeBind ||= inner.getPtyId() === null
     held.push(shell.waiting ? input : toWritable(input, shell.pasteMode()))
@@ -280,6 +295,11 @@ function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
       shell.stopWaiting()
       cutHeld(held)
       chunks.cut()
+      if (awaitsTurn) {
+        // A new array makes the waiting flush stop, so the key does not wait for its turn.
+        held = [...held]
+        sending = awaitsTurn = false
+      }
     }
     if (!isOpen()) {
       shell.noteTyped(data)

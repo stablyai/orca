@@ -24,6 +24,8 @@ export type AcknowledgedWrite = {
 export type HeldInput = {
   data: string
   paste?: PtyPreconnectInputEntry['paste']
+  /** Paste text that is ready to send, as `paste` is gone by then. */
+  isPaste?: boolean
   /** A large paste, cut only as it is sent: 16 MiB at once would block the window. */
   chunks?: Generator<string>
   /** Its start marker was sent and its end marker was not. */
@@ -42,8 +44,8 @@ export function toWritable(input: HeldInput, markers: boolean): HeldInput {
   const plan = { payload, bracketed, newlinePolicy: 'terminal-cr' } as const
   const chunks = iterateTerminalPasteChunks(plan, TERMINAL_PASTE_CHUNK_MAX_BYTES)
   return isTerminalInputTooLarge(input.data, TERMINAL_PASTE_DIRECT_MAX_BYTES)
-    ? { data: '', chunks }
-    : { data: Array.from(chunks).join('') }
+    ? { data: '', chunks, isPaste: true }
+    : { data: Array.from(chunks).join(''), isPaste: true }
 }
 
 /** Takes the next write off the queue. A large paste stays in it until its last chunk is taken. */
@@ -60,7 +62,7 @@ export function takeWrite(held: HeldInput[]): HeldInput | undefined {
   if (value === BRACKETED_PASTE_END) {
     first.isUnclosed = false
     // A refused end marker must stay queued, so it is no chunk.
-    return { data: value }
+    return { data: value, isPaste: true }
   }
   first.isUnclosed ||= value === BRACKETED_PASTE_START
   return { data: value, isChunk: true }

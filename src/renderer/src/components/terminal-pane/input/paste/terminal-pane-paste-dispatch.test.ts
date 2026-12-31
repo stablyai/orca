@@ -21,6 +21,7 @@ import {
   type PtyPreconnectInputEntry
 } from '../../pty-transport/input/pty-preconnect-input-buffer'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { runTerminalPtyInputTransaction } from '@/lib/terminal/input/terminal-pty-input-transaction'
 import { withEarlyPasteQueue } from './early-paste-queue'
 import {
   TERMINAL_PASTE_DIRECT_MAX_BYTES,
@@ -353,6 +354,40 @@ describe('a paste made before the shell is ready', () => {
     await vi.advanceTimersByTimeAsync(100)
     expect(pane.sent.join('')).toBe(before)
     expect(before + moved.join('')).toBe(`\x1b[200~${'a'.repeat(100_000)}\r\x1b[201~x`)
+  })
+
+  it('keeps an agent prompt out of a large paste that is being sent', async () => {
+    const pane = createStartingPane()
+    await pane.paste(`${'a'.repeat(100_000)}\n`)
+    pane.print(PASTE_MODE_ON)
+    const prompt = runTerminalPtyInputTransaction(PTY_ID, async () => pane.sent.push('prompt\r'))
+    await vi.advanceTimersByTimeAsync(100)
+    await prompt
+    expect(pane.sent.join('')).toBe(`\x1b[200~${'a'.repeat(100_000)}\r\x1b[201~prompt\r`)
+  })
+
+  it.each([
+    [
+      'goes out after the Enter of an agent prompt',
+      'x',
+      ['prompt', '\r', '\x1b[200~echo demo\r\x1b[201~', 'x']
+    ],
+    ['is dropped by Ctrl+C during an agent prompt', '\x03', ['prompt', '\x03', '\r']]
+  ])('%s', async (_name, key, expected) => {
+    const pane = createStartingPane()
+    await pane.paste('echo demo\n')
+    let pressEnter = () => {}
+    const prompt = runTerminalPtyInputTransaction(PTY_ID, async () => {
+      pane.sent.push('prompt')
+      await new Promise<void>((resolve) => (pressEnter = resolve))
+      pane.sent.push('\r')
+    })
+    pane.print(PASTE_MODE_ON)
+    pane.type(key)
+    pressEnter()
+    await prompt
+    await vi.advanceTimersByTimeAsync(1)
+    expect(pane.sent).toEqual(expected)
   })
 
   it('is dropped by Ctrl+C, which goes out at once', async () => {
