@@ -111,7 +111,8 @@ export async function resolveDirectImportDefinitions(
     if (
       family === 'python' &&
       !params.passive &&
-      resolvedImport?.relativePath.endsWith('/__init__.pyi')
+      resolvedImport &&
+      /(?:^|\/)__init__\.pyi$/.test(resolvedImport.relativePath)
     ) {
       const { importedName } = localImport
       const pythonSubmoduleCandidates = buildRelativeImportCandidates(
