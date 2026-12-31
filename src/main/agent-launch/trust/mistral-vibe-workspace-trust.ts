@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join, sep } from 'node:path'
 import { parse, stringify } from 'smol-toml'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import { isStringArray } from '#shared/validation/string-array'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
 import { writePluginFileAtomically } from '../../plugins/installation/plugin-atomic-file-write'
 
@@ -19,9 +20,6 @@ async function readTrustFile(path: string): Promise<Buffer | null> {
   }
 }
 
-const isStringList = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((entry) => typeof entry === 'string')
-
 // Vibe refuses a file it cannot read or whose lists are not string lists, and never overwrites it.
 function parseTrustLists(bytes: Buffer | null): TrustLists | null {
   let store: Record<string, unknown>
@@ -37,7 +35,7 @@ function parseTrustLists(bytes: Buffer | null): TrustLists | null {
     return null
   }
   const { trusted = [], untrusted = [] } = store
-  return isStringList(trusted) && isStringList(untrusted) ? { store, trusted, untrusted } : null
+  return isStringArray(trusted) && isStringArray(untrusted) ? { store, trusted, untrusted } : null
 }
 
 /** Vibe resolves `Path(VIBE_HOME).expanduser()`; a store it would not resolve the same way gets no write. */
