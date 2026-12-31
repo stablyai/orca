@@ -9,7 +9,8 @@ import { app } from 'electron'
 import {
   WSL_MOVE_PROGRESS_CHANNEL,
   type WslMoveProgressEvent
-} from '../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { getDaemonHistoryDir } from '../../daemon/launch/daemon-launch-paths'
 import { HistoryReader } from '../../daemon/history/restoration/history-reader'
@@ -18,7 +19,7 @@ import { exportWslMoveManifest } from '../../persistence/moving-wsl-projects/man
 import { runGatedWslMoveDesktopRewritePass } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
 import { wslMovedChatSource } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { setWslMoveSavedTextKeeper } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-rewrite-step'
-import type { WslMoveCutover } from '../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import { keepWslMoveUnsavedEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits'
 import { ensureWslMoveStartupRegisteredInMain } from '../../persistence/moving-wsl-projects/startup/wsl-move-main-registration'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
@@ -39,7 +40,7 @@ import {
 import { holdsUnsavedText } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
 import { wslMoveOpenableTabs } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-openable-tabs'
 import { wslMoveSessionFocus } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-session-rewrite'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { scheduleWslMoveRewriteRetry } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-rewrite-retry'
 import { captureWslMoveRestoreHints } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-restore-hints'
 import {
@@ -64,7 +65,11 @@ import { checkWslMoveDistroNow } from './wsl-move-distro-identity'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
 import { registerWslMoveKeptEditsHandler } from './wsl-move-kept-edits-handler'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
-import { readWslFoldersAbsent, readWslFoldersPresent } from './wsl-move-new-host-folders'
+import {
+  readWslFoldersAbsent,
+  readWslFoldersPresent,
+  readWslRealFolders
+} from './wsl-move-new-host-folders'
 import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair-handler'
 import { registerWslMoveStayingHandOver } from './wsl-move-staying-hand-over-wiring'
 import { registerWslMoveOrchestrator } from './wsl-move-orchestrator-wiring'
@@ -238,6 +243,7 @@ export function createWslMoveDriverDeps(
     }),
     ...wslMoveMappedDrivePorts(store),
     foldersPresent: readWslFoldersPresent,
+    realFolders: readWslRealFolders,
     foldersAbsent: readWslFoldersAbsent,
     gateInputs: (scope) => collectWslMoveGateInputs(facts, scope),
     refreshTerminals: () => wslMoveTerminals.refresh(),
@@ -303,6 +309,7 @@ export function createWslMoveDriverDeps(
             }
           : slept
       },
+      lateSleepEnds: (workspaceId) => wslMoveTerminals.lateSleepEnds(workspaceId),
       livePtyIds: (workspaceIds) =>
         wslMoveTerminals.list(workspaceIds).map((terminal) => terminal.ptyId),
       terminalName,
@@ -352,6 +359,8 @@ export function createWslMoveDriverDeps(
     progress: (event: WslMoveProgressEvent) => {
       sendToMainWindow(WSL_MOVE_PROGRESS_CHANNEL, event)
     },
+    noteUnlistedWorkspaces: (distro, names) =>
+      currentWslMoveOrchestrator()?.noteUnlistedWorkspaces(distro, names),
     resumePausedWorkspaces: (when) => resumeProjectMovePausedWorkspaces(pausedByThisRun, when),
     newMigrationId: () => randomUUID(),
     now: () => new Date()

@@ -2,14 +2,14 @@
 
 import { useAppStore } from '@/store/index'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
-import type { PaneStartStatus } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PaneStartStatus } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import { resolveTerminalTabId } from '../terminal-tab-id'
 import {
   findWslDistroHoldInText,
   wslDistroHoldUserMessage
-} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { holdPaneForStoppedWslDistro } from '../../session-restore/wsl-distro/wsl-distro-stopped-hold-state'
@@ -210,6 +210,8 @@ export function showPaneHostIdleStopped(session: PaneSessionBase, waiting: boole
   }
   const { onPtyErrorRef, onPtyErrorClearedRef } = session.deps
   if (waiting) {
+    // The wait owns this pane's start now; a reattach refused before it must not be replayed too.
+    session.transport.notifyErrorSurfaceDismissed?.(RUNTIME_IDLE_STOPPED_MESSAGE)
     onPtyErrorRef?.current?.(session.pane.id, RUNTIME_IDLE_STOPPED_MESSAGE)
   } else {
     onPtyErrorClearedRef?.current?.(session.pane.id, RUNTIME_IDLE_STOPPED_MESSAGE)

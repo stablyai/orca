@@ -10,7 +10,7 @@ import type { PhoneViewers } from '../layout/phone-viewers'
  *  pane's terminal. */
 export type RemoteTerminalViewer = { deviceId: string | undefined; followsHostRespawn: boolean }
 
-export type RemoteTerminalViewersHost = {
+type RemoteTerminalViewersHost = {
   hasPty(ptyId: string): boolean
   getController(): RuntimePtyController | null
   getPhones(): PhoneViewers

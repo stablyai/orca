@@ -88,7 +88,7 @@ export const AGENT_SENDER_PANE_READS = {
     FROM remote_dispatch_attachments WHERE pane_key = ? AND ${potentiallyLiveRemoteAttachmentSql()}`
 } as const
 
-export const AGENT_SENDER_PANE_BATCH_READS = {
+const AGENT_SENDER_PANE_BATCH_READS = {
   resources: `SELECT ${PANE_RESOURCE_COLUMNS} FROM worker_terminal_resources
     WHERE pane_key IS NOT NULL AND pane_key IN (SELECT value FROM json_each(?))`,
   assigned: `SELECT assignee_pane_key AS paneKey, id, assignee_handle AS handle FROM dispatch_contexts
@@ -101,7 +101,7 @@ export const AGENT_SENDER_PANE_BATCH_READS = {
       AND ${potentiallyLiveRemoteAttachmentSql()}`
 } as const
 
-export const AGENT_SENDER_LINEAGE_READS = {
+const AGENT_SENDER_LINEAGE_READS = {
   dispatchById: `SELECT ${LINEAGE_DISPATCH_COLUMNS} FROM dispatch_contexts WHERE id = ?`,
   dispatchesByIds: `SELECT ${LINEAGE_DISPATCH_COLUMNS} FROM dispatch_contexts
     WHERE id IN (SELECT value FROM json_each(?))`,

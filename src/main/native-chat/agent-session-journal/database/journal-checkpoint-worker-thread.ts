@@ -5,7 +5,7 @@ import { journalCheckpointWorkerSource } from './journal-checkpoint-worker-sourc
 import { JOURNAL_SIZE_LIMIT_BYTES } from './journal-database'
 
 export const JOURNAL_CHECKPOINT_FRAMES = 1000
-export const JOURNAL_CHECKPOINT_IDLE_TEARDOWN_MS = 10_000
+const JOURNAL_CHECKPOINT_IDLE_TEARDOWN_MS = 10_000
 const CHECKPOINT_RETRY_MS = 100
 const CHECKPOINT_PINNED_RETRY_MS = 1000
 const STOP_TIMEOUT_MS = 5000
@@ -16,7 +16,7 @@ const WRITER_FALLBACK_STALL_MS = 30_000
 const RESTART_DELAY_MS = 10_000
 const RESTART_MAX_DELAY_MS = 5 * 60_000
 
-export function spawnJournalCheckpointWorker(filename: string): WorkerRequestTransport {
+function spawnJournalCheckpointWorker(filename: string): WorkerRequestTransport {
   return spawnWorkerThread(journalCheckpointWorkerSource, {
     name: 'orca-journal-checkpoint',
     eval: true,
@@ -50,7 +50,7 @@ export function journalCheckpointWarning(): (error: unknown) => void {
 }
 
 /** Asks the thread to close its connection, terminates it after a bounded wait, and resolves only once it exited. */
-export async function stopJournalCheckpointWorker(
+async function stopJournalCheckpointWorker(
   worker: WorkerRequestTransport,
   exited: Promise<void>
 ): Promise<void> {

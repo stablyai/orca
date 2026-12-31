@@ -167,15 +167,15 @@ it('counts early continue sent and refused when the usage reading changes during
 })
 
 it('counts a date-only stop continued early after an Orca reset once as unnamed', async () => {
-  const resetsAt = NOW + 2 * 60 * 60_000
+  const resetsAt = NOW + 24 * 60 * 60_000
   let clock = NOW
   let redeemedAt: number | undefined
   let currentReading: ProviderRateLimits = {
     provider: 'codex',
     status: 'ok',
     updatedAt: NOW + 10_000,
-    session: window(0, resetsAt, 300),
-    weekly: window(70, resetsAt + 86_400_000, 10_080),
+    session: window(0, NOW + 2 * 60 * 60_000, 300),
+    weekly: window(70, resetsAt, 10_080),
     error: null
   }
   const accountHome = (): AgentSessionAccountHome => ({

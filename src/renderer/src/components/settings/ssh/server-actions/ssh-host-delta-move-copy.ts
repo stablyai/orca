@@ -1,7 +1,7 @@
 import type {
   OrcadDeltaMoveResult,
   OrcadDeltaMoveRow
-} from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {

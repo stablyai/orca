@@ -1,4 +1,3 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { AiVaultChatForkSourceSchema } from '../../../../../../shared/ai-vault/contracts/ai-vault-chat-fork-contract'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
@@ -25,7 +24,6 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { FilesystemPathFlavor } from '../../../../../../shared/file-access/filesystem-path-flavor'
 import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/cross-platform-path'
-import { readIpcErrorMessage } from '../../../../runtime/errors/ipc-error'
 import type { AiVaultResumeCommandSession } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import { agentForksThroughChat } from '../../../../../../shared/agent-launch/startup/agent-resume-argv'
 import { translate } from '@/i18n/i18n'
@@ -57,7 +55,7 @@ export async function prepareAiVaultSessionForCopy(
   const result = await withTimeout(
     window.api.aiVault
       .prepareSessionResume({
-        agent: session.agent,
+        agent: 'opencode2',
         filePath: session.filePath,
         executionHostId: session.executionHostId,
         hostPairingRevision: session.hostPairingRevision,
@@ -85,36 +83,9 @@ export function prepareAiVaultSessionResumeRequest(
 export async function prepareAiVaultTerminalResumeRequest(
   args: AiVaultPrepareSessionResumeArgs
 ): Promise<AiVaultPrepareSessionResumeResult> {
-  try {
-    return aiVaultTerminalResumeResult(
-      args,
-      await prepareAiVaultSessionResumeRequest(aiVaultTerminalResumeRequest(args))
-    )
-  } catch (error) {
-    if (
-      !args.fork &&
-      parseExecutionHostId(args.executionHostId)?.kind === 'runtime' &&
-      !aiVaultSessionNeedsResumePreparation(args) &&
-      isMissingPairedResumePreparation(error)
-    ) {
-      return { useRealCodexHome: false }
-    }
-    throw error
-  }
-}
-
-function isMissingPairedResumePreparation(error: unknown): boolean {
-  if (!(error instanceof Error)) {
-    return false
-  }
-  const desktopPrepareError =
-    error.message.startsWith("Error invoking remote method 'aiVault:prepareSessionResume':") ||
-    error.message.startsWith("Error occurred in handler for 'aiVault:prepareSessionResume':")
-  return (
-    (desktopPrepareError &&
-      readIpcErrorMessage(error) === 'aiVault.prepareSessionResume: method_not_found') ||
-    (isMethodMissing(error, HOSTS_BEFORE.v1_4_149) &&
-      error.message === 'Unknown method: aiVault.prepareSessionResume')
+  return aiVaultTerminalResumeResult(
+    args,
+    await prepareAiVaultSessionResumeRequest(aiVaultTerminalResumeRequest(args))
   )
 }
 

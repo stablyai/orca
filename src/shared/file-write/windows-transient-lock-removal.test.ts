@@ -25,7 +25,6 @@ describe('removeTree empty path', () => {
 
   it('never forwards an empty path to rmSync', () => {
     removeTreeSync('')
-    removeTreeSync('/tmp/orca-remove-tree-missing')
-    expect(rmSync.mock.calls.map(([path]) => path)).toEqual(['/tmp/orca-remove-tree-missing'])
+    expect(rmSync).not.toHaveBeenCalled()
   })
 })

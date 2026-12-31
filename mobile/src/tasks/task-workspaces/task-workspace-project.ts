@@ -1,16 +1,13 @@
-import { isUnresolvedSshHostAlias } from '../../../../src/shared/git/remotes/git-remote-host-alias'
-import {
-  checkoutScope,
-  matchesGitLabProject
-} from '../../../../src/shared/work-items/task-repository-scope'
+import { isUnresolvedSshHostAlias } from '#shared/git/remotes/git-remote-host-alias'
+import { checkoutScope, matchesGitLabProject } from '#shared/work-items/task-repository-scope'
 import { hostRepoId } from '../repositories/twin-repo-ids'
-import { getRepoRoutingConnectionId } from '../../../../src/shared/execution-host/execution-host'
-import { githubRepoIdentityKey } from '../../../../src/shared/github/repositories/repository-identity-key'
-import { isGitHubOwnerSlug } from '../../../../src/shared/github/repositories/owner-slug'
+import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { isGitHubOwnerSlug } from '#shared/github/repositories/owner-slug'
 import { gitHubOriginSource } from '../repositories/hosted-repo-selection'
-import type { TaskProviderIdentity } from '../../../../src/shared/work-items/task-provider-identity'
-import { matchesGitHubWorkItemTarget } from '../../../../src/shared/github/work-items/work-item-target'
-import { buildGitHubRepoUrl, type RepoSlug } from '../../../../src/shared/github/repositories/links'
+import type { TaskProviderIdentity } from '#shared/work-items/task-provider-identity'
+import { matchesGitHubWorkItemTarget } from '#shared/github/work-items/work-item-target'
+import { buildGitHubRepoUrl, type RepoSlug } from '#shared/github/repositories/links'
 import type {
   GitHubRepoSources,
   IssueSourcePreference
@@ -18,13 +15,10 @@ import type {
 import {
   getGitRemoteProviderIdentity,
   isRepoKeyedProjectId
-} from '../../../../src/shared/project/host-setup/project-host-setup-projection'
-import {
-  getTaskRepoProjectKey,
-  type TaskRepo
-} from '../../../../src/shared/work-items/task-repo-selection'
+} from '#shared/project/host-setup/project-host-setup-projection'
+import { getTaskRepoProjectKey, type TaskRepo } from '#shared/work-items/task-repo-selection'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
-import { getWorkspaceAttachmentUrlScope } from '../../../../src/shared/workspace-attachments/workspace-attachment-normalization'
+import { getWorkspaceAttachmentUrlScope } from '#shared/workspace-attachments/workspace-attachment-normalization'
 
 export const urlScope = (url: string): string =>
   getWorkspaceAttachmentUrlScope({ provider: 'github', type: 'issue', number: 0, url })

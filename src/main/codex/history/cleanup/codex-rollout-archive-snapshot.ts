@@ -6,7 +6,7 @@ import { hasErrorCode } from '#shared/errors/errno-code'
 
 export type ResolvedRoot = { kind: 'path'; path: string } | { kind: 'failed' }
 
-export type ArchivedRootSnapshot = {
+type ArchivedRootSnapshot = {
   path: string
   rolloutNames: ReadonlySet<string>
 }
@@ -16,7 +16,7 @@ export type PreScanArchiveSnapshots = {
   snapshotsByPath: Map<string, ArchivedRootSnapshot>
 }
 
-export async function resolveCodexSubdirRoot(args: {
+async function resolveCodexSubdirRoot(args: {
   home: string
   subdir: 'sessions' | 'archived_sessions'
   resolvedRoots: Map<string, ResolvedRoot>

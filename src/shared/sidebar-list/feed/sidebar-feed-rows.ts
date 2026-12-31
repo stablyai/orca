@@ -75,6 +75,7 @@ export function renderSidebarFeedRows(
     forceCollapseHosts,
     preferProjectGrouping: true,
     getProjectGroupHostIds: planned.plan.getProjectGroupHostIds,
+    hostIdOf: planned.plan.occurrencePlan.hostIdOf,
     getProjectIconRepo: planned.plan.getProjectIconRepo
   })
   const sectionRows = planned.hostScoped

@@ -55,6 +55,7 @@ export type HostListSectionsInputs = {
   /** Each host's bots, which lead the list in place of their folder rows. */
   bots: readonly HostBotListing[]
   /** First bot reads or relay discovery are still in flight for this screen. */
+  botsLive: boolean
   botsLoading?: boolean
   /** Relay discovery completed with no fresh snapshot for this connection. */
   botsDiscoveryFailed?: boolean
@@ -74,7 +75,7 @@ type BaseListInputs = HostListSectionsInputs & {
   lastVisited: LastVisitedWorktreeOnHost | null
 }
 
-export type HostListSections = {
+type HostListSections = {
   sections: Section[]
   rawSections: Section[]
   uniqueRepos: WorkspaceSectionRepo[]
@@ -165,6 +166,7 @@ function useFeedHostListSections({
   refreshGeneration,
   hidden = false
 }: BaseListInputs): HostListSections {
+  const t = useMobileTranslation()
   const collapsedGroups = useCollapsedGroups(state)
   const domains = feed?.kind === 'ready' ? feed.domains : null
   // The catalog installed with the rows; a desktop that predates it answers mobileRelay.projectSections.
@@ -216,7 +218,8 @@ function useFeedHostListSections({
             search: state.search,
             filterHiddenIdentities: built.filterHiddenIdentities,
             projectGroups: catalog.projectGroups,
-            repos: catalog.repos
+            repos: catalog.repos,
+            t
           })
         : preFeed
           ? buildPreFeedSections({
@@ -240,7 +243,8 @@ function useFeedHostListSections({
       state.view,
       state.repoHostIdByRepoId,
       state.search,
-      lastVisited
+      lastVisited,
+      t
     ]
   )
 
@@ -284,6 +288,7 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
     hostId: inputs.hostId,
     hostCapabilities: inputs.hostCapabilities,
     listings: bots,
+    listingsLive: inputs.botsLive,
     loading: inputs.botsLoading,
     discoveryFailed: inputs.botsDiscoveryFailed,
     rows: displayWorktrees,

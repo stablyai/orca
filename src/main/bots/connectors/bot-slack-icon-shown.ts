@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 export type BotSlackIconShown = { account: string | null; mascot: string }
 
 // A final save waits at most this long at quit or relaunch, so a stuck disk never holds either up.
-export const BOT_SLACK_ICON_SHOWN_SETTLE_MS = 2_000
+const BOT_SLACK_ICON_SHOWN_SETTLE_MS = 2_000
 
 type ShownDisk = {
   read: (botId: string) => Promise<BotSlackIconShown | null>

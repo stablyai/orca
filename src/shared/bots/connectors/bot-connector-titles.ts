@@ -32,8 +32,8 @@ export function botConnectorTitleLine(
 
 /**
  * Every row's title, by key. A row bound to one place (a Slack or Linear workspace, a GitHub org)
- * always names it. When 2+ rows share a service, each also names what tells it apart: its place,
- * else its first hint (via Composio, an app's address) that leaves no two titles the same.
+ * always names it. When 2+ rows share a service, rows without a place or with a repeated place
+ * also use hints (via Composio, an app's address) to tell their titles apart.
  */
 export function botConnectorTitles(
   rows: readonly BotConnectorTitleParts[],
@@ -57,32 +57,55 @@ function groupTitles(
   group: readonly BotConnectorTitleParts[],
   separator: string
 ): [string, BotConnectorTitle][] {
-  const at = (level: number): [string, BotConnectorTitle][] =>
-    group.map((row) => [
-      row.key,
-      {
-        service: row.service,
-        name: row.place || (group.length > 1 ? hint(row, level) : null)
-      }
-    ])
   if (group.length === 1) {
-    return at(0)
+    const [row] = group
+    return [[row.key, { service: row.service, name: row.place || null }]]
   }
-  const levels = Math.max(1, ...group.map((row) => row.hints?.length ?? 0))
-  for (let level = 0; level < levels; level++) {
-    const titles = at(level)
-    const texts = titles.map(([, title]) =>
-      botConnectorTitleLine(title, separator).toLocaleLowerCase()
-    )
-    if (new Set(texts).size === texts.length) {
+  const placeKeys = group.map((row) => row.place?.toLocaleLowerCase() ?? '')
+  const placeCounts = new Map<string, number>()
+  for (const placeKey of placeKeys) {
+    placeCounts.set(placeKey, (placeCounts.get(placeKey) ?? 0) + 1)
+  }
+  const rows = group.map((row, index) => {
+    const place = row.place || null
+    const useHints = !place || (placeCounts.get(placeKeys[index]) ?? 0) > 1
+    const hints = useHints
+      ? (row.hints ?? []).filter((entry): entry is string => Boolean(entry))
+      : []
+    const titleAt = (level: number): [string, BotConnectorTitle] => {
+      const extra = hints[level] ?? null
+      const name = place && extra ? `${place}${separator}${extra}` : place || extra
+      return [row.key, { service: row.service, name }]
+    }
+    return { titleAt, hintCount: hints.length, level: 0 }
+  })
+  const titles = rows.map((row) => row.titleAt(0))
+  if (rows.every((row) => row.hintCount < 2)) {
+    return titles
+  }
+  const titleKey = (title: BotConnectorTitle): string =>
+    botConnectorTitleLine(title, separator).toLocaleLowerCase()
+  const texts = titles.map(([, title]) => titleKey(title))
+  while (true) {
+    const counts = new Map<string, number>()
+    for (const text of texts) {
+      counts.set(text, (counts.get(text) ?? 0) + 1)
+    }
+    if (counts.size === titles.length) {
       return titles
     }
+    let advanced = false
+    for (const [index, row] of rows.entries()) {
+      if (row.level + 1 < row.hintCount && (counts.get(texts[index]) ?? 0) > 1) {
+        row.level++
+        const title = row.titleAt(row.level)
+        titles[index] = title
+        texts[index] = titleKey(title[1])
+        advanced = true
+      }
+    }
+    if (!advanced) {
+      return rows.map((row) => row.titleAt(0))
+    }
   }
-  return at(0)
-}
-
-/** The row's hint at `level`, else its last one, so a row with fewer hints keeps its best. */
-function hint(row: BotConnectorTitleParts, level: number): string | null {
-  const hints = (row.hints ?? []).filter((entry): entry is string => Boolean(entry))
-  return hints[Math.min(level, hints.length - 1)] ?? null
 }

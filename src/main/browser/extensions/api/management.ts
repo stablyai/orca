@@ -48,7 +48,7 @@ function manifestIcons(
  * Chrome's ExtensionInfo. `loaded` is the extension as this profile's session runs it (present
  * only while enabled there); description and icons come from it.
  */
-export function describeManagedBrowserExtension(
+function describeManagedBrowserExtension(
   installed: InstalledBrowserExtension,
   enabled: boolean,
   loaded: Pick<Electron.Extension, 'manifest'> | null

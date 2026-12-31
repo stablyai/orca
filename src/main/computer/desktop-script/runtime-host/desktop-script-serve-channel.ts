@@ -7,7 +7,7 @@ import { ownRetainedString } from '#shared/text/own-retained-string'
 const MAX_RESPONSE_CHARS = 20 * 1024 * 1024
 const MAX_STDERR_CHARS = 4096
 
-export type ServeChannelHandlers = {
+type ServeChannelHandlers = {
   onLine: (line: string) => void
   /** The helper is gone; detail carries the exit reason and its stderr tail. */
   onGone: (detail: string) => void

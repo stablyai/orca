@@ -3,7 +3,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '../../../store/index'
 import { activateCyclableTab } from '../../../lib/workspace/tabs/ipc-tab-switch'
 import { getShortcutPlatform } from '../../../lib/keyboard/shortcut-platform'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   activateFloatingWorkspaceCyclableTab,
   isFloatingWorkspacePanelFocused
@@ -11,9 +11,9 @@ import {
 import {
   isRecentTabSwitcherCommitRelease,
   matchesRecentTabSwitcherChord
-} from '../../../../../shared/keybindings/window-shortcut-policy'
-import type { WindowWorkspaceRef } from '../../../../../shared/window-ownership/window-claims'
-import type { OtherWindowTabOverview } from '../../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/keybindings/window-shortcut-policy'
+import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
+import type { OtherWindowTabOverview } from '#shared/window-ownership/window-ownership-contracts'
 import {
   focusWindowByKey,
   isCurrentTabWindowWorkspace,
@@ -360,14 +360,21 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
       consumeKeyboardEvent(event)
       commit()
     }
+    const onPointerDown = (): void => {
+      if (pendingRef.current?.released) {
+        settleReleasedLookup()
+      } else if (switcherRef.current || pendingRef.current) {
+        cancel()
+      }
+    }
     addAppKeyListener('keydown', onKeyDown)
     addAppKeyListener('keyup', onKeyUp)
-    window.addEventListener('pointerdown', settleReleasedLookup, { capture: true })
+    window.addEventListener('pointerdown', onPointerDown, { capture: true })
     window.addEventListener('blur', cancel)
     return () => {
       removeAppKeyListener('keydown', onKeyDown)
       removeAppKeyListener('keyup', onKeyUp)
-      window.removeEventListener('pointerdown', settleReleasedLookup, { capture: true })
+      window.removeEventListener('pointerdown', onPointerDown, { capture: true })
       window.removeEventListener('blur', cancel)
     }
   }, [cancel, commit, openOrAdvance, settleReleasedLookup])

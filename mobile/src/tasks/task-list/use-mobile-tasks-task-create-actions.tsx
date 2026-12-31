@@ -124,9 +124,11 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
           }
         }
       } else {
-        const team = linearTeams.find((entry) => entry.id === createTeamId) ?? linearTeams[0]
+        const team = linearTeams.find((entry) => entry.id === createTeamId)
         if (!team) {
-          throw new Error('Select a Linear team first.')
+          throw new Error(
+            translate('tasks.listErrors.selectLinearTeam', 'Select a Linear team first.')
+          )
         }
         const { reply } = await sendRememberedWrite(
           client,

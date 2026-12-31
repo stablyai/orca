@@ -18,7 +18,7 @@ import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { migrateJournalDomainSchema } from '../agent-session-journal/database/journal-domain-schema'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import type * as CheckpointEnv from './git-checkpoint-env'
+import type * as CheckpointEnv from './git/git-checkpoint-env'
 import type * as FolderTarget from './rewind-checkpoint-folder-target'
 import type { RewindCheckpointRow } from './rewind-checkpoint-schema'
 import { RewindCheckpointService, turnCheckpointRef } from './rewind-checkpoint-service'
@@ -35,7 +35,7 @@ vi.mock('./rewind-checkpoint-folder-target', async (importOriginal) => ({
 }))
 
 const folderLookup = vi.hoisted((): { exitCode: number } => ({ exitCode: 0 }))
-vi.mock('./git-checkpoint-env', async (importOriginal) => {
+vi.mock('./git/git-checkpoint-env', async (importOriginal) => {
   const actual = await importOriginal<typeof CheckpointEnv>()
   return {
     ...actual,

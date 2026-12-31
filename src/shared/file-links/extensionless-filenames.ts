@@ -10,6 +10,10 @@ const EXTENSIONLESS_FILENAMES = new Set([
   'Justfile',
   'Rakefile',
   'Gemfile',
+  'Podfile',
+  'Brewfile',
+  'Vagrantfile',
+  'Dangerfile',
   'Fastfile',
   'Appfile',
   'Pipfile',
@@ -21,7 +25,8 @@ const EXTENSIONLESS_FILENAMES = new Set([
   'CHANGELOG',
   'AUTHORS',
   'NOTICE',
-  'CONTRIBUTING'
+  'CONTRIBUTING',
+  'CODEOWNERS'
 ])
 
 export function isKnownExtensionlessFilename(name: string): boolean {
