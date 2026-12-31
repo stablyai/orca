@@ -25,7 +25,7 @@ import {
   cleanupLocalTransferPath,
   createSiblingTransferPath,
   promoteDownloadedFileWithoutOverwrite
-} from '../../ipc/filesystem/downloads/filesystem-download-promotion'
+} from '../../filesystem/downloads/filesystem-download-promotion'
 import { BROWSER_DOWNLOAD_COPY_MAX_BYTES } from '../guest-lifecycle/manager/downloads/browser-download-copy-offers'
 import { browserDownloadDestinationReservations } from './browser-download-destination'
 import { withBrowserPaneUiRuntimeRpcSource } from '#shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'

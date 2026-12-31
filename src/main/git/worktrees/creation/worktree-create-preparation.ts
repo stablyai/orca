@@ -5,7 +5,7 @@ import { readPreparedCheckoutConfig } from './worktree-cow-config-fingerprint'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { seedPreparedCheckoutFromCowTemplate } from './worktree-cow-add'
 import { getReadyCowTemplate } from './worktree-cow-template'
-import { resolveWorktreeAddBaseRef } from '../../../../shared/worktree/base-refs/base-ref'
+import { resolveWorktreeAddBaseRef } from '#shared/worktree/base-refs/base-ref'
 import type {
   AddWorktreeOptions,
   AddWorktreeResult,

@@ -4,7 +4,7 @@ import {
   stripHiddenCharactersFromEdit,
   stripHiddenPromptCharacters,
   type HiddenCharacterRemoval
-} from '../../../../../../src/shared/text/prompt-hidden-characters'
+} from '#shared/text/prompt-hidden-characters'
 
 export type MobileNativeChatHiddenCharacters = ReturnType<
   typeof useMobileNativeChatHiddenCharacters

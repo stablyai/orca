@@ -48,4 +48,18 @@ describe('resolveRemoteOperationErrorMessage', () => {
   it('keeps the divergent-pull sentence untranslated', () => {
     expect(resolveRemoteOperationErrorMessage(ipcWrapped(DIVERGENT_PULL))).toBe(DIVERGENT_PULL)
   })
+
+  // Why: a deleted remote branch is not a connection problem; Git's sentence says what to fix.
+  it("keeps Git's missing-ref reason when Sync fails before pushing", () => {
+    i18n.keyed = false
+    const missing =
+      "Your configuration specifies to merge with the ref 'refs/heads/feature/receipt' from the remote, but no such ref was fetched."
+
+    expect(
+      resolveRemoteOperationErrorMessage(ipcWrapped(missing), {
+        isSync: true,
+        isSyncPushStage: false
+      })
+    ).toBe(`Sync failed. ${missing}`)
+  })
 })

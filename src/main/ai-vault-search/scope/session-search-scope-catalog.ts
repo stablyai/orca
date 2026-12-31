@@ -1,13 +1,13 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { CatalogGroups } from '../../../shared/folder-workspaces/folder-host-group-index'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { CatalogGroups } from '#shared/folder-workspaces/folder-host-group-index'
 import type {
   FolderHostCatalog,
   FolderHostRepo
-} from '../../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+} from '#shared/folder-workspaces/folder-workspace-execution-host'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 
 // Use the answering host’s persisted registrations to avoid Git scans.
 export type SessionSearchScopeCatalog = {

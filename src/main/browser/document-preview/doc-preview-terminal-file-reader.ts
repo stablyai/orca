@@ -32,7 +32,7 @@ function isFilePreview(value: unknown): value is RuntimeFilePreviewResult {
   )
 }
 
-export type DocPreviewTerminalRead =
+type DocPreviewTerminalRead =
   | { grantedFile: GrantedRemoteFilePreviewAddress }
   | { workspaceParams: RuntimeDocPreviewReadParams }
 

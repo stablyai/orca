@@ -22,7 +22,7 @@ import {
 const MIN_LIST_SIZE_FOR_BATCH_MERGE = 64
 const EMPTY_ARCHIVED_SET: ReadonlySet<string> = new Set()
 
-export type IncrementalStampSortState = {
+type IncrementalStampSortState = {
   readonly rowsByRepo: WorktreesByRepo
   readonly sortBy: SortBy
   readonly repoMap: RepoDisplayNameMap
@@ -178,7 +178,7 @@ export function createIncrementalStampSortTracker() {
     }
   }
 }
-export function advanceIncrementalStampSort(
+function advanceIncrementalStampSort(
   prev: IncrementalStampSortState | null,
   worktreesByRepo: WorktreesByRepo,
   sortBy: SortBy,

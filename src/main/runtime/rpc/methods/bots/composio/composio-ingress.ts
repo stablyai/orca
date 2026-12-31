@@ -9,7 +9,7 @@ import { InvalidArgumentError } from '../../../core'
 
 type AutomationsRuntime = { parts: { commands: Pick<RuntimeCommandsPart, 'automations'> } }
 
-export const COMPOSIO_INGRESS_NAME = 'Composio events'
+const COMPOSIO_INGRESS_NAME = 'Composio events'
 
 export function webhooksOf(runtime: AutomationsRuntime) {
   const service = runtime.parts.commands.automations.getWebhooks()

@@ -1,6 +1,6 @@
 // What the Google read commands return over RPC; the CLI prints them, fencing every third-party text.
 
-export type GmailThreadSummary = {
+type GmailThreadSummary = {
   ref: string
   subject: string
   /** The latest message's sender. */

@@ -160,7 +160,7 @@ async function attemptTest(args: {
     if (result?.reason === 'not_registered') {
       unavailable = t(
         'settings.notificationDisplayTest.registrationPending',
-        'Push registration is not ready on this desktop. Try again shortly.'
+        'Push is not ready on this computer yet. Try again shortly.'
       )
       continue
     }
@@ -187,7 +187,7 @@ function desktopUnreachable(t: Translate): Error {
   return new Error(
     t(
       'settings.notificationDisplayTest.desktopUnreachable',
-      'Could not reach the desktop. Try again.'
+      'Could not reach the computer. Try again.'
     )
   )
 }
@@ -210,10 +210,10 @@ async function phoneRefusal(
     )
   }
   if (paired === 0) {
-    return t('settings.notificationDisplayTest.pairDesktop', 'Pair a desktop and try again.')
+    return t('settings.notificationDisplayTest.pairDesktop', 'Pair a computer and try again.')
   }
   return connected === 0
-    ? t('settings.notificationDisplayTest.connectDesktop', 'Connect a desktop and try again.')
+    ? t('settings.notificationDisplayTest.connectDesktop', 'Connect a computer and try again.')
     : null
 }
 
