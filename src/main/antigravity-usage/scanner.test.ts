@@ -21,18 +21,22 @@ async function createTempRoot(): Promise<string> {
 
 function writeSummariesDb(
   dbPath: string,
-  rows: { conversation_id: string; workspace_uris: string }[]
+  rows: {
+    conversation_id: string
+    workspace_uris: string
+    parent_conversation_id?: string | null
+  }[]
 ): void {
   const db = new Database(dbPath)
   try {
     db.exec(
-      'CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, workspace_uris TEXT)'
+      'CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, workspace_uris TEXT, parent_conversation_id TEXT)'
     )
     const stmt = db.prepare(
-      'INSERT INTO conversation_summaries (conversation_id, workspace_uris) VALUES (?, ?)'
+      'INSERT INTO conversation_summaries (conversation_id, workspace_uris, parent_conversation_id) VALUES (?, ?, ?)'
     )
     for (const row of rows) {
-      stmt.run(row.conversation_id, row.workspace_uris)
+      stmt.run(row.conversation_id, row.workspace_uris, row.parent_conversation_id ?? null)
     }
   } finally {
     db.close()
@@ -138,6 +142,93 @@ describe('scanAntigravityUsageFiles', () => {
     expect(second.sessions[0]).toMatchObject({
       eventCount: 2,
       totalTokens: 280
+    })
+  })
+
+  it('deduplicates repeated step_index within the same transcript file', async () => {
+    const root = await createTempRoot()
+    const cliBrainDir = join(root, 'cli', 'brain')
+    const logsDir = join(cliBrainDir, 'conv-same-file', '.system_generated', 'logs')
+    await mkdir(logsDir, { recursive: true })
+
+    await writeFile(
+      join(logsDir, 'transcript.jsonl'),
+      `${plannerLine(0, 100, 200, 50)}\n${plannerLine(0, 100, 200, 50)}\n${plannerLine(1, 50, 0, 10)}\n`
+    )
+
+    const result = await scanAntigravityUsageFiles([], [], undefined, { cliBrainDir })
+
+    expect(result.sessions).toHaveLength(1)
+    expect(result.sessions[0]).toMatchObject({
+      sessionId: 'conv-same-file',
+      eventCount: 2,
+      totalTokens: 410
+    })
+  })
+
+  it('reclaims deferred events when an owning transcript is truncated and releases keys', async () => {
+    const root = await createTempRoot()
+    const cliBrainDir = join(root, 'cli', 'brain')
+    const logsDir = join(cliBrainDir, 'conv-reclaim', '.system_generated', 'logs')
+    await mkdir(logsDir, { recursive: true })
+
+    const compactPath = join(logsDir, 'transcript.jsonl')
+    const fullPath = join(logsDir, 'transcript_full.jsonl')
+    await writeFile(compactPath, `${plannerLine(0, 100, 50, 20)}\n${plannerLine(1, 80, 0, 10)}\n`)
+    await writeFile(fullPath, `${plannerLine(0, 100, 50, 20)}\n${plannerLine(1, 80, 0, 10)}\n`)
+
+    const first = await scanAntigravityUsageFiles([], [], undefined, { cliBrainDir })
+    expect(first.sessions[0]).toMatchObject({ eventCount: 2, totalTokens: 260 })
+
+    // Truncate transcript.jsonl so it only keeps step 1, releasing step 0 back to unchanged transcript_full.jsonl.
+    await writeFile(compactPath, `${plannerLine(1, 80, 0, 10)}\n`)
+
+    const second = await scanAntigravityUsageFiles([], first.processedFiles, undefined, {
+      cliBrainDir
+    })
+    expect(second.sessions).toHaveLength(1)
+    expect(second.sessions[0]).toMatchObject({
+      eventCount: 2,
+      totalTokens: 260
+    })
+  })
+
+  it('inherits workspace_uris from parent_conversation_id when child has empty workspace_uris', async () => {
+    const root = await createTempRoot()
+    const cliRoot = join(root, 'cli')
+    const cliBrainDir = join(cliRoot, 'brain')
+    const childLogsDir = join(cliBrainDir, 'conv-child', '.system_generated', 'logs')
+    const worktreePath = join(root, 'repos', 'parent-wt')
+    await mkdir(childLogsDir, { recursive: true })
+    await mkdir(worktreePath, { recursive: true })
+
+    writeSummariesDb(join(cliRoot, 'conversation_summaries.db'), [
+      {
+        conversation_id: 'conv-parent',
+        workspace_uris: JSON.stringify([pathToFileURL(worktreePath).href])
+      },
+      {
+        conversation_id: 'conv-child',
+        workspace_uris: '[]',
+        parent_conversation_id: 'conv-parent'
+      }
+    ])
+
+    await writeFile(join(childLogsDir, 'transcript.jsonl'), `${plannerLine(0, 100, 25, 15)}\n`)
+
+    const result = await scanAntigravityUsageFiles(
+      [{ worktreeId: 'wt-parent', repoId: 'repo-1', path: worktreePath, displayName: 'parent-wt' }],
+      [],
+      undefined,
+      { cliBrainDir }
+    )
+
+    expect(result.sessions).toHaveLength(1)
+    expect(result.sessions[0]).toMatchObject({
+      sessionId: 'conv-child',
+      primaryWorktreeId: 'wt-parent',
+      primaryProjectLabel: 'parent-wt',
+      totalTokens: 140
     })
   })
 })
