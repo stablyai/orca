@@ -374,6 +374,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     ...createBackendRuntimeControl({
       incarnation: args.incarnation,
       control,
+      store,
       runtime,
       coreIpcHost,
       terminalIpcHost,

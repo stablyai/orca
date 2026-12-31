@@ -33,6 +33,8 @@ import {
   mainWindowWebContents,
   windowOfSender
 } from '../../window/app-window-registry'
+import { noteWindowSessionSaveUnchangedIfLoaded } from '../../browser/extensions/browser-extension-runtime-hooks'
+import { unloadedPageIds } from '../../browser/extensions/tabs-and-windows/browser-extension-unloaded-pages'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { isFullTrustRendererSender } from '../renderer-requests/main-renderer-sender-trust'
 import { isTrustedBrowserRenderer } from '../browser/browser-renderer-trust'
@@ -79,6 +81,24 @@ function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInv
     windowKey: entry.windowKey,
     ...(windowId !== undefined ? { windowId } : {})
   }
+}
+
+function sessionSaveResult(
+  channel: BackendCoreIpcInvokeChannel,
+  args: unknown[],
+  result: unknown
+): unknown {
+  if (result && typeof result === 'object' && 'pendingSavedTabs' in result) {
+    return channel === 'session:patch' ? undefined : result.pendingSavedTabs
+  }
+  const status = result && typeof result === 'object' && 'status' in result ? result.status : result
+  if (unloadedPageIds.size && (status === 'unchanged' || status === 'applied')) {
+    noteWindowSessionSaveUnchangedIfLoaded(typeof args[1] === 'string' ? args[1] : null)
+  }
+  if (channel === 'session:patch' && typeof result === 'string') {
+    return
+  }
+  return result
 }
 
 /** Forwards core desktop IPC channels from Electron main to the backend utility process. */
@@ -246,6 +266,13 @@ export function createBackendCoreIpcForwarder(
         },
         controller.signal
       )
+      if (
+        channel === 'session:set' ||
+        channel === 'session:patch' ||
+        channel === 'session:patch-entries'
+      ) {
+        return sessionSaveResult(channel, args, result)
+      }
       if (channel === 'aiVault:getScanProgress' && typeof args[0] === 'string') {
         options.noteAiVaultScanProgress?.(args[0], result !== null && result !== undefined)
       }
