@@ -195,7 +195,7 @@ export function botAutomationSessions(
       }
       if (!chat) {
         throw new AutomationRunLaunchError(
-          automationRunCodedError('botChatMissing', botChatGone(bot.name, chatId))
+          automationRunCodedError('botChatUnavailable', botChatGone(bot.name, chatId))
         )
       }
       return chatThatTookIt(await deps.chats.sendToSession(bot.id, chat.sessionId, text, run))
@@ -232,7 +232,7 @@ export function runtimeBotAutomationSessions(
     homeOf: (bot, target) => {
       const refusal = automationPersonRefusal(runtime, bot, target)
       if (refusal) {
-        throw new Error(refusal)
+        throw new AutomationRunLaunchError(automationRunCodedError('botAccessLost', refusal))
       }
       return automationHome(runtime, bot, target)
     }

@@ -14,6 +14,7 @@ import {
   AutomationRunLaunchError
 } from '../launch/automation-launch'
 import { keptProviderRelayUnreachableWithin } from '../../provider-relay/provider-relay-kept-rebind'
+import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
 import { BotSessionRefusedError } from '../../bots/chats/bot-session-refused-error'
 import { wireRefusalFailureCode } from '../../bots/turns/bot-turn-failure-fields'
 import { wireRefusalIsTransientStartFailure } from '../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
@@ -263,7 +264,9 @@ function launchFailureOf(error: unknown): AutomationRunFailure {
         ? wireRefusalFailureCode(error.data.refusal)
         : keptProviderRelayUnreachableWithin(error)
           ? 'providerRelayUnreachable'
-          : undefined
+          : error instanceof OrchestrationError && error.code === 'agent_unconfigured'
+            ? 'agentInstallOrConfig'
+            : undefined
   return { error: errorMessage(error), ...(errorCode ? { errorCode } : {}) }
 }
 

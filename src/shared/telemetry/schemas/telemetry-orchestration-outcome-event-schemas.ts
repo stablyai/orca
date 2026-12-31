@@ -33,7 +33,7 @@ const failureCodeShape = () => {
   const opt = count.optional()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keys come from AUTOMATION_RUN_DAILY_FAILURE_CODES.
   return Object.fromEntries(
-    AUTOMATION_RUN_DAILY_FAILURE_CODES.map((k) => [`failed_code_${k}`, opt])
+    [...AUTOMATION_RUN_DAILY_FAILURE_CODES].map((k) => [`failed_code_${k}`, opt])
   ) as Record<AutomationFailureCodeField, z.ZodOptional<z.ZodNumber>>
 }
 const automationRunsDailySchema = lazyZodSchema(() =>

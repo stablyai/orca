@@ -201,6 +201,11 @@ export async function deliverBotRunResult(
     }
     return { status: 'dispatch_failed', outputSnapshot, error, errorCode }
   }
+  /** `posted` is null when Orca Cloud is not connected. */
+  const failNotPosted = (posted: unknown, errorCode: AutomationRunExtraFailureCode) =>
+    posted
+      ? failNotDelivered(COPY.postFailed, errorCode)
+      : failNotDelivered(COPY.cloudOff, 'botCloudDisconnected')
   if (ended.backgroundTimedOut) {
     return failNotDelivered(COPY.backgroundTimedOut, 'botBackgroundTimedOut')
   }
@@ -228,10 +233,7 @@ export async function deliverBotRunResult(
         await deps.turnForOf(result.sessionId)
       )
       if (!posted?.ok) {
-        return failNotDelivered(
-          posted ? COPY.postFailed : COPY.cloudOff,
-          posted ? 'botThreadPostFailed' : 'botCloudDisconnected'
-        )
+        return failNotPosted(posted, 'botThreadPostFailed')
       }
       await resultNote.noteNotices(deps.noteToRun, result, posted.value.notices)
     }
@@ -311,10 +313,7 @@ export async function deliverBotRunResult(
         : { postId, issue: place, text }
   )
   if (!posted?.ok) {
-    return failNotDelivered(
-      posted ? COPY.postFailed : COPY.cloudOff,
-      posted ? 'botCloudPostFailed' : 'botCloudDisconnected'
-    )
+    return failNotPosted(posted, 'botCloudPostFailed')
   }
   await resultNote.noteNotices(deps.noteToRun, result, posted.value?.notices)
   return completed

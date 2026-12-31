@@ -114,7 +114,8 @@ export const AUTOMATION_RUN_EXTRA_FAILURE_CODES = [
   'sendStartFailed',
   'sendRejectedContent',
   'sendUndelivered',
-  'botChatMissing',
+  'botChatUnavailable',
+  'botAccessLost',
   'providerRelayUnreachable',
   'transientStartFailure',
   'botBackgroundTimedOut',
@@ -162,21 +163,15 @@ export type AutomationRunDailyFailureCode = Exclude<
   'runCancelled'
 >
 
-export const AUTOMATION_RUN_DAILY_FAILURE_CODES: readonly AutomationRunDailyFailureCode[] = [
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keys come from AUTOMATION_RUN_FAILURE_COPY minus runCancelled.
-  ...(Object.keys(AUTOMATION_RUN_FAILURE_COPY).filter((key) => key !== 'runCancelled') as Exclude<
-    AutomationRunFailureCode,
-    'runCancelled'
-  >[]),
+export const AUTOMATION_RUN_DAILY_FAILURE_CODES: ReadonlySet<unknown> = new Set([
+  ...Object.keys(AUTOMATION_RUN_FAILURE_COPY).filter((key) => key !== 'runCancelled'),
   ...AUTOMATION_RUN_EXTRA_FAILURE_CODES
-]
-
-const DAILY_FAILURE_CODES: ReadonlySet<unknown> = new Set(AUTOMATION_RUN_DAILY_FAILURE_CODES)
+])
 
 export function isAutomationRunDailyFailureCode(
   code: unknown
 ): code is AutomationRunDailyFailureCode {
-  return DAILY_FAILURE_CODES.has(code)
+  return AUTOMATION_RUN_DAILY_FAILURE_CODES.has(code)
 }
 
 /** Pairs an existing stored error string with a closed-list reason code without changing copy. */

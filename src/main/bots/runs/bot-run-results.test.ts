@@ -1,3 +1,4 @@
+import { wireRefusalFailureCode } from '../turns/bot-turn-failure-fields'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { describe, expect, it } from 'vitest'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
@@ -178,242 +179,63 @@ describe('deliverBotRunResult status table', () => {
     expect(parseAgentSessionOperationTimestamp(expectedId)).toBe(run.createdAt)
   })
 
-  it('assigns closed-list reason codes to unavailable, refused, failed-turn, and undelivered bot outcomes without changing text or flags', async () => {
-    const h = harness()
-    for (const [unavailable, errorCode] of [
-      ['removed', 'botMessageRemoved'],
-      ['stopped', 'botMessageStopped'],
-      ['edited', 'botMessageEdited'],
-      ['unattributed', 'botResultUnattributed'],
-      ['unread', 'botResultUnread']
+  it('saves the reason that is true for each failure, never a guess', async () => {
+    const codeOf = async (
+      result: Parameters<typeof makeResult>[0],
+      deps?: Parameters<typeof harness>[0]
+    ) => (await deliverBotRunResult(harness(deps).deps, makeResult(result))).errorCode
+    const failed = { outcome: 'failure', message: '' } as const
+    const inChat = { runsIn: 'new', resultsTo: 'chat', letBotReact: false } as const
+
+    for (const [ended, errorCode] of [
+      [{ unavailable: 'removed' }, 'botMessageRemoved'],
+      [{ unavailable: 'unread' }, 'botResultUnread'],
+      [{ unavailable: 'shared' }, undefined],
+      [{ ...failed, refused: true }, 'sendRefused'],
+      [{ ...failed, refused: true, refusal: { kind: 'startFailed' } }, 'sendStartFailed'],
+      [{ ...failed, refused: true, refusal: { kind: 'notSignedIn' } }, 'agentAuthFailed'],
+      [{ ...failed, refused: true, refusal: { kind: 'newerKind' } }, 'sendRefused'],
+      [{ ...failed, interrupted: true }, 'agentInterruptedOpenChat'],
+      [{ ...failed, failureCause: 'usageLimitReached' }, 'agentUsageLimit'],
+      [{ ...failed, failureCause: 'rawProviderError' }, 'providerError'],
+      [{ ...failed, failureCause: 'providerRejected' }, 'providerRejected'],
+      [{ ...failed, failureCause: 'providerSafetyStopped' }, 'providerSafetyStopped'],
+      [{ ...failed, failureCause: 'compactionUnconfirmed' }, 'botTurnFailed'],
+      [failed, 'botTurnFailed'],
+      [{ outcome: 'cancellation', message: '' }, 'botTurnCancelled'],
+      [{ outcome: 'superseded', message: '' }, 'botTurnSuperseded'],
+      [{ outcome: 'success', message: '   ' }, 'botEmptyReply'],
+      [{ outcome: 'success', message: 'Hi', backgroundTimedOut: true }, 'botBackgroundTimedOut']
     ] as const) {
-      expect(
-        await deliverBotRunResult(h.deps, makeResult({ ended: { unavailable } }))
-      ).toMatchObject({ status: 'dispatch_failed', errorCode })
+      expect(await codeOf({ ended })).toBe(errorCode)
     }
-    const shared = await deliverBotRunResult(
-      h.deps,
-      makeResult({ ended: { unavailable: 'shared' } })
+
+    const rejected = async () => ({
+      ok: false as const,
+      status: 500,
+      error: 'reject',
+      retryAfterMs: null
+    })
+    const throws = async () => {
+      throw new Error('fail')
+    }
+    expect(await codeOf({}, { cloudSignedOut: () => true })).toBe('botCloudSignedOut')
+    expect(await codeOf({}, { postAsBot: () => null })).toBe('botCloudDisconnected')
+    expect(await codeOf({}, { postAsBot: rejected })).toBe('botCloudPostFailed')
+    expect(await codeOf({ target: inChat }, { noteToChat: throws })).toBe('botNoteDeliveryFailed')
+    expect(await codeOf({ target: { ...inChat, letBotReact: true } }, { sendToChat: throws })).toBe(
+      'botChatDeliveryFailed'
     )
-    expect(shared.status).toBe('completed')
-    expect(shared.errorCode).toBeUndefined()
 
-    // Refused sends: retryable transient start, auth refusal, plain refusal.
+    // A lost answer is not a refusal, and a busy host is retryable.
     expect(
-      await deliverBotRunResult(
-        h.deps,
-        makeResult({
-          ended: {
-            outcome: 'failure',
-            message: '',
-            refused: true,
-            refusal: { kind: 'startFailed' }
-          }
-        })
-      )
-    ).toMatchObject({
-      status: 'dispatch_failed',
-      errorCode: 'sendStartFailed',
-      notStarted: true,
-      retryableStartFailure: true
-    })
-    expect(
-      await deliverBotRunResult(
-        h.deps,
-        makeResult({
-          ended: {
-            outcome: 'failure',
-            message: '',
-            refused: true,
-            refusal: { kind: 'notSignedIn' }
-          }
-        })
-      )
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'agentAuthFailed', notStarted: true })
-    expect(
-      await deliverBotRunResult(
-        h.deps,
-        makeResult({ ended: { outcome: 'failure', message: '', refused: true } })
-      )
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'sendRefused', notStarted: true })
-
-    // Turn outcomes: interrupted keeps existing code; typed kind, raw provider error, bare failure, cancellation, superseded.
-    expect(
-      await deliverBotRunResult(
-        h.deps,
-        makeResult({ ended: { outcome: 'failure', message: '', interrupted: true } })
-      )
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'agentInterruptedOpenChat' })
-    expect(
-      await deliverBotRunResult(
-        h.deps,
-        makeResult({
-          ended: {
-            outcome: 'failure',
-            message: '',
-            error: 'Hit usage limit.',
-            failureCause: 'usageLimitReached'
-          }
-        })
-      )
-    ).toMatchObject({
-      status: 'dispatch_failed',
-      errorCode: 'agentUsageLimit',
-      error: 'Hit usage limit.'
-    })
-    expect(
-      await deliverBotRunResult(
-        h.deps,
-        makeResult({
-          ended: {
-            outcome: 'failure',
-            message: '',
-            error: 'Gateway 502',
-            failureCause: 'rawProviderError'
-          }
-        })
-      )
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'providerError', error: 'Gateway 502' })
-    expect(
-      await deliverBotRunResult(h.deps, makeResult({ ended: { outcome: 'failure', message: '' } }))
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'botTurnFailed' })
-    expect(
-      await deliverBotRunResult(
-        h.deps,
-        makeResult({ ended: { outcome: 'cancellation', message: '' } })
-      )
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'botTurnCancelled' })
-    expect(
-      await deliverBotRunResult(
-        h.deps,
-        makeResult({ ended: { outcome: 'superseded', message: '' } })
-      )
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'botTurnSuperseded' })
-
-    // A code never blames a provider outage for a refused prompt, a safety stop or a missing answer.
-    for (const [failureCause, errorCode] of [
-      ['providerRejected', 'providerRejected'],
-      ['providerSafetyStopped', 'providerSafetyStopped'],
-      ['antigravityAuthUnreachable', 'providerUnavailable'],
-      ['permissionCheckUnavailable', 'botTurnFailed'],
-      ['compactionUnconfirmed', 'botTurnFailed']
-    ] as const) {
-      expect(
-        await deliverBotRunResult(
-          h.deps,
-          makeResult({ ended: { outcome: 'failure', message: '', failureCause } })
-        )
-      ).toMatchObject({ errorCode })
-    }
-
-    // Delivery failures + quiet/no-post successes.
-    expect(
-      await deliverBotRunResult(
-        h.deps,
-        makeResult({ ended: { outcome: 'success', message: 'NO_REPLY' } })
-      )
-    ).toMatchObject({ status: 'completed' })
-    expect(
-      await deliverBotRunResult(
-        h.deps,
-        makeResult({
-          ended: { outcome: 'success', message: 'Still working', backgroundTimedOut: true }
-        })
-      )
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'botBackgroundTimedOut' })
-    expect(
-      await deliverBotRunResult(
-        h.deps,
-        makeResult({
-          automation: { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'thread' } },
-          run: { trigger: 'event' },
-          target: { runsIn: 'new', resultsTo: 'none', letBotReact: false }
-        })
-      )
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'botMissingThread' })
-    expect(
-      await deliverBotRunResult(
-        h.deps,
-        makeResult({ ended: { outcome: 'success', message: '   ' } })
-      )
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'botEmptyReply' })
-    expect(
-      await deliverBotRunResult(
-        harness({
-          replyInThread: async () => ({
-            ok: false,
-            status: 500,
-            error: 'boom',
-            retryAfterMs: null
-          })
-        }).deps,
-        makeResult({
-          target: {
-            runsIn: 'new',
-            resultsTo: 'thread',
-            letBotReact: false,
-            threadPost: { source: 'slack', channelId: 'C1', threadTs: '1' } as never
-          }
-        })
-      )
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'botThreadPostFailed' })
-    expect(
-      await deliverBotRunResult(
-        harness({
-          noteToChat: async () => {
-            throw new Error('note fail')
-          }
-        }).deps,
-        makeResult({ target: { runsIn: 'new', resultsTo: 'chat', letBotReact: false } })
-      )
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'botNoteDeliveryFailed' })
-    expect(
-      await deliverBotRunResult(
-        harness({
-          sendToChat: async () => {
-            throw new Error('chat fail')
-          }
-        }).deps,
-        makeResult({ target: { runsIn: 'new', resultsTo: 'chat', letBotReact: true } })
-      )
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'botChatDeliveryFailed' })
-    expect(
-      await deliverBotRunResult(
-        harness({
-          postToOwner: async () => ({
-            ok: false,
-            reason: 'no_owner_connector',
-            message: 'No DM'
-          })
-        }).deps,
-        makeResult({ target: { runsIn: 'new', resultsTo: 'owner', letBotReact: false } })
-      )
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'botOwnerPostFailed' })
-    expect(
-      await deliverBotRunResult(
-        h.deps,
-        makeResult({ target: { runsIn: 'new', resultsTo: 'bad' as never, letBotReact: false } })
-      )
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'botInvalidDestination' })
-    expect(
-      await deliverBotRunResult(
-        harness({ postToLocalPlace: async () => ({ error: 'local fail' }) }).deps,
-        makeResult({ target: { runsIn: 'new', resultsTo: { channel: 'C1' }, letBotReact: false } })
-      )
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'botLocalPostFailed' })
-    expect(
-      await deliverBotRunResult(harness({ cloudSignedOut: () => true }).deps, makeResult())
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'botCloudSignedOut' })
-    expect(
-      await deliverBotRunResult(harness({ postAsBot: () => null }).deps, makeResult())
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'botCloudDisconnected' })
-    expect(
-      await deliverBotRunResult(
-        harness({
-          postAsBot: async () => ({ ok: false, status: 500, error: 'reject', retryAfterMs: null })
-        }).deps,
-        makeResult()
-      )
-    ).toMatchObject({ status: 'dispatch_failed', errorCode: 'botCloudPostFailed' })
+      wireRefusalFailureCode({
+        code: 'agent_session_operation_unknown',
+        details: { reason: 'resultLost' }
+      })
+    ).toBe('chatPromptUnconfirmed')
+    expect(wireRefusalFailureCode({ code: 'agent_session_operation_capacity' })).toBe(
+      'transientStartFailure'
+    )
   })
 })

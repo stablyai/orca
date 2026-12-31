@@ -77,7 +77,9 @@ const WIRE_REFUSAL_CODES: ReadonlyMap<string, AutomationRunExtraFailureCode> = n
   ['journalStorageFull', 'hostDiskFull'],
   ['agent_session_journal_unreadable', 'hostFault'],
   ['agent_session_owner_restart_failed', 'sendStartFailed'],
-  ['agent_session_operation_expired', 'chatStartExpired']
+  ['agent_session_operation_expired', 'chatStartExpired'],
+  // The first send may have landed; only its answer is lost.
+  ['agent_session_operation_unknown', 'chatPromptUnconfirmed']
 ])
 
 export function wireRefusalFailureCode(

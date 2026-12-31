@@ -185,9 +185,12 @@ export async function openAgentLaunch(
         intent.surface === 'chat' &&
         error.refusal.createAttemptRefusedBeforeCommit
       ) {
-        throw new AgentLaunchSurfaceUnavailableError(
-          structuredAgentSessionRefusalMessage(error.refusal, null)?.message ?? error.message,
-          error.code
+        throw Object.assign(
+          new AgentLaunchSurfaceUnavailableError(
+            structuredAgentSessionRefusalMessage(error.refusal, null)?.message ?? error.message,
+            error.code
+          ),
+          { cause: error }
         )
       }
       if (!isDefinitiveAgentSessionCreateRefusal(error.code)) {

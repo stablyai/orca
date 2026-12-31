@@ -9,6 +9,7 @@ import { automationRunCodedError } from '#shared/automations/history/automation-
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { launchAgentOnHost } from '../../runtime/rpc/methods/agent-launch/agent-launch'
 import { AgentLaunchStructuredSessionRefusedError } from '../../agent-launch/agent-launch-surface-factories'
+import { AgentLaunchSurfaceUnavailableError } from '../../agent-launch/agent-launch-surface-refusal'
 import { wireRefusalFailureCode } from '../../bots/turns/bot-turn-failure-fields'
 import { reuseAutomationChat } from './automation-chat-session-reuse'
 import { resolveLocalExistingWorkspace } from './automation-existing-workspace'
@@ -77,11 +78,12 @@ export async function launchAutomationChatAgent(
       throw error
     }
     console.error('[automations] chat launch failed:', error)
-    const cause = error instanceof Error ? error.cause : undefined
+    // A refusal before commit reaches here as the cause of its surface error.
+    const refused = error instanceof AgentLaunchSurfaceUnavailableError ? error.cause : error
     throw new AutomationRunLaunchError({
       error: `${tuiAgentDisplayName(request.automation.agentId) ?? 'The agent'} could not confirm this run's prompt. Open its workspace before running again.`,
-      ...(cause instanceof AgentLaunchStructuredSessionRefusedError
-        ? { errorCode: wireRefusalFailureCode(cause.refusal) }
+      ...(refused instanceof AgentLaunchStructuredSessionRefusedError
+        ? { errorCode: wireRefusalFailureCode(refused.refusal) }
         : {})
     })
   }
@@ -204,12 +206,13 @@ async function launchChat(
         ? error.code === 'agent_session_operation_expired'
         : error.message.includes('agent_session_operation_expired'))
     ) {
-      throw new AutomationRunLaunchError(
-        automationRunCodedError(
-          'chatStartExpired',
-          `${tuiAgentDisplayName(automation.agentId)} could not start because this run waited too long. Run the automation again.`
-        )
-      )
+      throw new AutomationRunLaunchError({
+        error: `${tuiAgentDisplayName(automation.agentId)} could not start because this run waited too long. Run the automation again.`,
+        // The words can match any text that holds the marker; the code needs the marker itself.
+        ...('code' in error || error.message === 'agent_session_operation_expired'
+          ? { errorCode: 'chatStartExpired' }
+          : {})
+      })
     }
     return automationRunAcceptedTarget(runtime, run, published, error, automation.agentId)
   }

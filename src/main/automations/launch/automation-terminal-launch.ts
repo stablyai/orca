@@ -9,6 +9,7 @@ import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-disp
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { errorMessage } from '#shared/errors/error-message'
 import { automationRunCodedError } from '#shared/automations/history/automation-run-failure-copy'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { isOperatorClosedTerminalError } from '../../runtime/terminal/wait/terminal-wait-results'
@@ -204,7 +205,7 @@ export async function launchAutomationTerminalAgent(
           isOperatorClosedTerminalError(settled.reason)
             ? 'terminalClosedByUser'
             : 'terminalDeliveryFailed',
-          settled.reason instanceof Error ? settled.reason.message : String(settled.reason)
+          errorMessage(settled.reason)
         )
       }
       if (settled.value.prompt?.outcome === 'not-delivered') {
