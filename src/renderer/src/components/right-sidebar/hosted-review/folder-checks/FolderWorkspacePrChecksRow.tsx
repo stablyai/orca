@@ -140,7 +140,7 @@ export function FolderWorkspacePrChecksRow({
             checks={row.checks}
             checksLoading={row.isRefreshing}
             checksRead={row.checksRead}
-            checkDetailsContextKey={row.refreshIdentity}
+            checkDetailsContextKey={row.checkDetailsContextKey}
             onLoadCheckDetails={onLoadCheckDetails}
             githubRepository={row.githubRepository ?? null}
             worktreeId={row.worktree.id}
