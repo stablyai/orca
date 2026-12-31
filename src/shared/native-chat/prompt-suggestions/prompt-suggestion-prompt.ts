@@ -1,6 +1,9 @@
 const PROMPT_SUGGESTION_NO_PREDICTION = 'NO_PREDICTION'
 // Models punctuate, decorate or explain the sentinel, so match how the reply starts.
-const NO_PREDICTION_REPLY_RE = new RegExp(`^[*\`"']*${PROMPT_SUGGESTION_NO_PREDICTION}\\b`, 'i')
+const NO_PREDICTION_REPLY_RE = new RegExp(
+  `^[^\\p{L}\\p{N}]*${PROMPT_SUGGESTION_NO_PREDICTION}(?![\\p{L}\\p{N}_])`,
+  'iu'
+)
 
 export function isNoPredictionReply(reply: string): boolean {
   return NO_PREDICTION_REPLY_RE.test(reply)
