@@ -41,6 +41,7 @@ import { useThemedStyles } from '../theme/themed-styles'
 import { AppColorScheme } from '../theme/AppColorScheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useSessionHeaderActions } from './use-session-header-actions'
+import { useIsStepping, useOpensBeside } from '../navigation/open-beside'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import { RouteBesideHostListContext } from '../navigation/route-shown'
 import { useNavRail, useNavRailRoomOverKeyboard } from '../layout/nav-rail'
@@ -83,7 +84,11 @@ const AgentViewButton = asNavBarButton(function AgentViewButton({
   const { nativeChatController, nativeChatTranscriptIsLocalReadable } = controller.nativeChat
   const { sessionViewReady, showNativeChat, setTabView } = nativeChatController
   const overKeyboard = useNavRailRoomOverKeyboard() !== null
+  // With Feed's steps or the work beside a chat in the strip there is no room, and ⋯ has it too.
+  const stepping = useIsStepping()
+  const crowded = useOpensBeside() && (stepping || controller.screenLayout.canDockPanel)
   if (
+    crowded ||
     // The strip then holds Back and what the message needs, one button each.
     (overKeyboard && showNativeChat) ||
     !sessionViewReady ||

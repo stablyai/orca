@@ -33,6 +33,7 @@ import {
 } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR,
+  ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR,
   worktreeRemovalReplyTimeoutMs,
   isArchiveHookRemovalError
 } from '#shared/worktree/removal/archive-hook-removal-gate'
@@ -167,7 +168,11 @@ export function createFolderWorkspaceDeleteAction(
     } catch (err) {
       console.error('Failed to delete folder workspace:', err)
       const error = readIpcErrorDetail(err) ?? errorMessage(err)
-      if (error === readIpcErrorDetail(new Error(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR))) {
+      if (
+        [ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR, ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR].some(
+          (refusal) => error === readIpcErrorDetail(new Error(refusal))
+        )
+      ) {
         toast.error(
           translate(
             'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
