@@ -399,6 +399,7 @@ it('keeps typing in order after a phone refuses a key, Escape or paste and hands
 it('delivers typing once and in order through two lost connections, or none of what follows a gap', async () => {
   const { pair, replacement, ipc, replace } = mockPtyPorts()
   const last = createMockPortPair()
+  vi.stubGlobal('addEventListener', ipc.on.bind(ipc))
   try {
     const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
     const { writeNumberedSessionInput } = await import('../daemon/sessions/session-input-path')
@@ -421,6 +422,10 @@ it('delivers typing once and in order through two lost connections, or none of w
     const apply = ({ p }: Frame, reply: (ack: InputAck) => void): void =>
       void writeNumberedSessionInput(session, p.data, p, reply)
     const flush = () => vi.advanceTimersByTimeAsync(0)
+    const type = async (data: string): Promise<void> => {
+      ptyApi.write('t', data, 'driving')
+      await flush()
+    }
     const reopen = async (port: typeof pair): Promise<void> => {
       replace(port)
       ipc.emit('backend:connectionChanged', {}, { connected: true })
@@ -439,8 +444,7 @@ it('delivers typing once and in order through two lost connections, or none of w
     await attach()
     await attach('ended')
     ptyApi.write('t', 'b', 'driving')
-    ptyApi.write('t', 'c', 'driving')
-    await flush()
+    await type('c')
     // The shell gets "b"; its confirmation and "c" are lost with the connection.
     apply(first[0], () => {})
     ipc.emit('backend:connectionChanged', {}, { connected: false })
@@ -468,8 +472,7 @@ it('delivers typing once and in order through two lost connections, or none of w
       settle(last, { stream, shell: 'shell-1', applied: 0, reason: 'not-ready' })
     })
     await flush()
-    ptyApi.write('t', 'e', 'driving')
-    await flush()
+    await type('e')
     expect(third).toEqual([])
     await vi.advanceTimersByTimeAsync(100)
     third.splice(0).forEach((frame) => apply(frame, (ack) => settle(last, ack)))
@@ -477,21 +480,18 @@ it('delivers typing once and in order through two lost connections, or none of w
     expect(shell).toBe('bc\rde')
     // A confirmation overtakes the resend of a late refusal; the next key must not wait for either.
     ptyApi.write('t', 'f', 'driving')
-    ptyApi.write('t', 'g', 'driving')
-    await flush()
+    await type('g')
     settle(last, { stream, shell: 'shell-1', applied: 5, reason: 'gap' })
     await flush()
     settle(last, { stream, shell: 'shell-1', applied: 6 })
     await flush()
     expect(third.at(-1)?.p).toMatchObject({ data: 'g', resumed: true })
     expect(await verified()).toBe(false)
-    ptyApi.write('t', 'h', 'driving')
-    await flush()
+    await type('h')
     third.splice(0).forEach((frame) => apply(frame, () => {}))
     expect(shell).toBe('bc\rdefgh')
     ptyApi.write('t', 'i', 'driving')
-    ptyApi.write('t', 'j', 'driving')
-    await flush()
+    await type('j')
     third.splice(0)
     settle(last, { stream, shell: 'shell-1', applied: 0, reason: 'unknown' })
     await flush()
@@ -500,10 +500,8 @@ it('delivers typing once and in order through two lost connections, or none of w
     await vi.advanceTimersByTimeAsync(10_000)
     expect(third).toEqual([])
     // Another shell answers for the terminal while "k" waits for the old one.
-    ptyApi.write('t', 'k', 'driving')
-    await flush()
-    const waiting = third.splice(0)[0].p
-    settle(last, { ...waiting, applied: 0, reason: 'not-ready' })
+    await type('k')
+    settle(last, { ...third.splice(0)[0].p, applied: 0, reason: 'not-ready' })
     await flush()
     inputShell = 'shell-2'
     await attach()
@@ -512,15 +510,13 @@ it('delivers typing once and in order through two lost connections, or none of w
     // Moved to another window: the record goes, but a key still on its way keeps its notice.
     const moveAway = () =>
       last.backendSide.postMessage({ t: 'pty', c: 'pty:detached', p: { id: 't' } })
-    ptyApi.write('t', 'l', 'driving')
-    await flush()
+    await type('l')
     settle(last, { ...third.splice(0)[0].p, applied: 1 })
     moveAway()
     await flush()
     expect(ptyApi.keepsInput?.('t')).toBe(false)
     await attach()
-    ptyApi.write('t', 'm', 'driving')
-    await flush()
+    await type('m')
     const moved = third.splice(0)[0].p
     lost.length = 0
     moveAway()
@@ -531,17 +527,21 @@ it('delivers typing once and in order through two lost connections, or none of w
     expect(lost).toEqual(['t'])
     // Closed while a refused key is on its way again: a late refusal must not send it once more.
     await attach()
-    ptyApi.write('t', 'n', 'driving')
-    await flush()
+    await type('n')
     const refusal = { ...third[0].p, applied: 0, reason: 'not-ready' }
     settle(last, refusal)
     await vi.advanceTimersByTimeAsync(100)
+    // A reload in that moment names the terminal, as the text can still be refused.
+    vi.stubGlobal('sessionStorage', { setItem: (_key: string, ids: string) => lost.push(ids) })
+    ipc.emit('pagehide')
+    expect(lost).toEqual(['t', '["t"]'])
     ptyApi.kill('t').catch(() => {})
     settle(last, refusal)
     await vi.advanceTimersByTimeAsync(10_000)
     expect(third.filter(({ p }) => p)).toHaveLength(2)
   } finally {
     ;[pair, replacement, last].forEach((port) => port.backendSide.close())
+    vi.unstubAllGlobals()
     vi.useRealTimers()
   }
 })

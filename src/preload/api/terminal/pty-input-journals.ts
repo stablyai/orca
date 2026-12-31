@@ -272,7 +272,7 @@ export class PtyInputJournals {
 
   /** A reload loses the text. The next page learns only which terminals were waiting. */
   rememberAtReload(): void {
-    const waiting = [...this.lines.keys()].filter((id) => this.isWaiting(id))
+    const waiting = [...this.lines.keys()].filter((id) => this.mustGoFirst(id))
     if (waiting.length) {
       sessionStorage.setItem(RELOADED_WITH_WAITING_INPUT, JSON.stringify(waiting))
     }
