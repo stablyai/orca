@@ -36,15 +36,19 @@ import {
   buildMobileDiffReviewRows,
   type MobileDiffReviewRow
 } from '../diff-state/mobile-diff-review-rows'
+import {
+  carryOpenedLines,
+  type LineRange,
+  type OpenedLines
+} from '../diff-state/mobile-diff-line-moves'
 import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 import type { MobileDiffReviewThread } from '../diff-actions/mobile-diff-review-github'
 import { MobileDiffReviewThreadRow } from './MobileDiffReviewThreadRow'
+import { DiffReadingPlace } from './DiffReadingPlace'
 import type { PrThreadActions } from '../pull-request/comments/PrThreadRow'
 import { useNow } from '../../../hooks/use-now'
 import { triggerSelection } from '../../../platform/haptics/haptics'
 import { useThemedStyles } from '../../../theme/themed-styles'
-
-const NO_OPENED_LINES: ReadonlySet<number> = new Set()
 
 const RANGE_PICK_LONG_PRESS_MS = 350
 const MAX_SCROLL_ATTEMPTS = 10
@@ -52,8 +56,6 @@ const NO_LINE_NOTES: readonly DiffComment[] = []
 const SCROLL_RETRY_MS = 100
 const NOTES_WIDTH = 40
 const keyExtractor = (row: MobileDiffReviewRow<ReviewDiffLine>) => row.key
-
-export type LineRange = { startLine: number; line: number }
 
 // Keyed by file, so folds the reader opened close again on the next file.
 export function MobileDiffReviewLines({
@@ -92,40 +94,41 @@ export function MobileDiffReviewLines({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const now = useNow(60_000, threadsByLine.size > 0)
-  // Opened folds are line indexes into this load; a reload with new lines starts folded again.
-  const [opened, setOpened] = useState<{ lines: ReviewDiffLine[]; indexes: ReadonlySet<number> }>(
-    () => ({ lines, indexes: new Set() })
+  // What the reader opened stays open when an agent's edit brings new lines.
+  const [opened, setOpened] = useState<OpenedLines>(() => ({
+    lines,
+    unfolded: new Set(),
+    limits: new Map()
+  }))
+  const { unfolded, limits: expandedLimits } = useMemo(
+    () => carryOpenedLines(opened, lines),
+    [lines, opened]
   )
-  const openedLines = opened.lines === lines ? opened.indexes : NO_OPENED_LINES
   const rows = useMemo(
-    () =>
-      buildMobileDiffReviewRows(lines, openedLines, new Set(commentsByLine.keys()), threadsByLine),
-    [commentsByLine, lines, openedLines, threadsByLine]
+    () => buildMobileDiffReviewRows(lines, unfolded, new Set(commentsByLine.keys()), threadsByLine),
+    [commentsByLine, lines, unfolded, threadsByLine]
   )
-  const openFold = (startIndex: number, endIndex: number) => {
-    const next = new Set(openedLines)
-    for (let index = startIndex; index < endIndex; index += 1) {
-      next.add(index)
-    }
-    setOpened({ lines, indexes: next })
-  }
+  const openFold = (startIndex: number, endIndex: number) =>
+    setOpened((current) => {
+      const carried = carryOpenedLines(current, lines)
+      const next = new Set(carried.unfolded)
+      for (let index = startIndex; index < endIndex; index += 1) {
+        next.add(index)
+      }
+      return { ...carried, unfolded: next }
+    })
 
   // Long lines run on one line and the whole file scrolls sideways, so every row is as wide as the longest (capped for layout safety).
   const { charWidth, lineHeight, viewportWidth, measure } = useCodeLineMetrics()
   const language = useMemo(() => resolveMobileSyntaxLanguage(filePath), [filePath])
   const { colourOf, onViewableItemsChanged } = useDiffLineColours(language, lines, rows)
-  // Parent-owned per-line display limits keep row truncation and frame width in sync across virtualization; resets on reload.
-  const [expanded, setExpanded] = useState<{
-    lines: ReviewDiffLine[]
-    limits: ReadonlyMap<number, number>
-  }>(() => ({ lines, limits: new Map() }))
-  const expandedLimits = expanded.lines === lines ? expanded.limits : null
+  // Parent-owned per-line display limits keep row truncation and frame width in sync across virtualization.
   const expandLine = useCallback(
     (lineIndex: number) =>
-      setExpanded((cur) => ({
-        lines,
-        limits: nextExpandedLineLimits(cur.lines === lines ? cur.limits : undefined, lineIndex)
-      })),
+      setOpened((current) => {
+        const carried = carryOpenedLines(current, lines)
+        return { ...carried, limits: nextExpandedLineLimits(carried.limits, lineIndex) }
+      }),
     [lines]
   )
   // Keep line scan independent of charWidth so measuring the font probe doesn't rescan all diff lines.
@@ -414,7 +417,7 @@ export function MobileDiffReviewLines({
                   {...(onSelectLines ? { onSelectLine: pickOneLine } : {})}
                   onEditNote={onEditNote}
                   lineIndex={row.lineIndex}
-                  displayLimit={expandedLimits?.get(row.lineIndex)}
+                  displayLimit={expandedLimits.get(row.lineIndex)}
                   onExpandLine={expandLine}
                 />
               )}
@@ -430,6 +433,7 @@ export function MobileDiffReviewLines({
             ) : undefined
           }
         />
+        <DiffReadingPlace list={listRef} lines={lines} rows={rows} lineHeight={lineHeight} />
       </View>
     </GestureDetector>
   )
