@@ -94,6 +94,12 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'claude "don\'t; # Tests; skip"; ls'
   ],
   [
+    'case pattern on the same line as in',
+    'linux',
+    ['case "$file" in *.js|*.ts)', 'out=$(build)', 'echo "$out"', ';;', 'esac'],
+    'case "$file" in *.js|*.ts) out=$(build); echo "$out"; ;; esac'
+  ],
+  [
     'case block',
     'linux',
     ['case $x in', 'a|b)', 'y=$(c)', '(d)', ';;', "')')", 'h', ';;', '*) e ;;', 'esac', '(f)', 'g'],
