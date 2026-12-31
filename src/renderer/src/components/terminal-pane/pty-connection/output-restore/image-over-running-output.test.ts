@@ -204,6 +204,19 @@ it.each([
   }
 })
 
+it.each([
+  ['at the end of the output behind a loss', 'lose 2, print 3, image 3, wait, print 4'],
+  [
+    'where output that comes later ends',
+    'lose 2, gap, answer 3, wait, print 3, wait, print 4, print 5'
+  ],
+  ['before another loss', 'lose 2, gap, print 3, answer 3, lose 4, gap, print 5, image 5, wait']
+])('prints no rest of a string that an image ends in %s', async (_what, steps) => {
+  const output = `o|ne${COPY.slice(0, 9)}|aGk=|aGk=|aGk=|${COPY.slice(9)}two`
+
+  expect((await play(output, `print 1, ${steps}, print 6`))[0]).toBe('onetwo')
+})
+
 const OLD_FOLDER = FOLDER.replace('new', 'old')
 const FULL = '\x1b[m'.repeat(200_000)
 it.each([

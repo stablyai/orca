@@ -101,7 +101,9 @@ export class UnreadTerminalOutput {
     this.openEscape = openEscape
     this.isAfterLoss = false
     for (const block of blocks.slice(index)) {
-      block.isAfterLoss = false
+      // What a later loss left stays unknown.
+      this.isAfterLoss ||= block.isAfterLoss && block.followsGap && block.startSeq > seq
+      block.isAfterLoss &&= this.isAfterLoss
       block.read = undefined
       block.startsInEscape = this.openEscape !== ''
       this.openEscape = advanceWholeEscapeTail(this.openEscape, block.data)

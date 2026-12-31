@@ -150,7 +150,7 @@ export class PaneUnwrittenOutput {
     const { queries, state } = scanTerminalReplyQuerySequences(raw, startSeq, this.queryScan)
     this.queries.push(...queries)
     this.queryScan = state
-    if (image?.escape && startSeq < image.seq && image.seq < seq) {
+    if (image?.escape && startSeq < image.seq && image.seq <= seq) {
       this.output.noteEscapeAt(image.seq, image.escape)
     }
   }
@@ -237,7 +237,7 @@ export class PaneUnwrittenOutput {
       return
     }
     this.nextImageEnd = { seq, escape }
-    if (escape && this.arrivedSeq > seq) {
+    if (escape && this.arrivedSeq >= seq) {
       this.output.noteEscapeAt(seq, escape)
     }
   }
