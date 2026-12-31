@@ -168,7 +168,7 @@ function KnownBotRequestCard({
   // Bot chats fold reply mail into this card; project chats already show the reply separately.
   const showAnswer = view.answer !== null && (reading.mailIds?.length ?? 0) > 0
   const preview = view.sent && view.answer ? answerPreview(view.answer) : null
-  // A preview may end mid-block, so it draws as text still arriving.
+  // A preview may end mid-block, so it draws as text still arriving, with no button to copy cut code.
   const answerMarkdown = (content: string, streaming = false) => (
     <NativeChatMarkdown
       rowKey={cardId}
@@ -176,7 +176,7 @@ function KnownBotRequestCard({
       streaming={streaming}
       variant="document"
       className="text-sm"
-      renderCodeBlock={NativeChatCodeBlock}
+      renderCodeBlock={streaming ? undefined : NativeChatCodeBlock}
     />
   )
   return (
