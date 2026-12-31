@@ -224,6 +224,22 @@ describe('PluginService refresh approval continuity', () => {
     }
   })
 
+  // The files would change while the app goes, with nobody left to finish it.
+  it('replaces no version when Orca quits while a chat post is under way', async () => {
+    const { service, alpha } = await createApprovedService()
+    const post = Promise.withResolvers<() => void>()
+    const chat = { apps: [], connect: vi.fn(), holdPosts: () => post.promise }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replacing reads only `chat`.
+    vi.spyOn(service, 'runningWorker').mockReturnValue({ chat } as never)
+    const replace = vi.fn(async () => undefined)
+    const replaced = service.replaceVersion(alpha.pluginKey, replace)
+    const quit = service.dispose()
+    post.resolve(() => undefined)
+    await expect(replaced).rejects.toThrow('quitting')
+    await quit
+    expect(replace).not.toHaveBeenCalled()
+  })
+
   it('fails closed and clears cached revisions if contentPacks.reconcile() throws', async () => {
     const { service, alpha } = await createApprovedService()
     expect(await storageGet(service, alpha.pluginKey)).toMatchObject({ ok: true })

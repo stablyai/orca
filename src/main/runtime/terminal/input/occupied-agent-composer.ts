@@ -1,4 +1,4 @@
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 import { agentComposerHoldsTextAtCursor, composerDraftCursor } from './agent-composer-unsent-text'

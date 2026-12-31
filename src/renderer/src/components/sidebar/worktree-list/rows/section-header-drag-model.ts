@@ -1,15 +1,12 @@
 import type React from 'react'
-import {
-  getHeaderDragRepo,
-  type GroupHeaderRow
-} from '../../../../../../shared/sidebar-list/row-types'
+import { getHeaderDragRepo, type GroupHeaderRow } from '#shared/sidebar-list/row-types'
 import {
   getRootProjectHeaderKey,
   getRootProjectHeaderOccurrenceKey
 } from '../drag/root-project-header-drop'
 import type { WorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
 
-type SectionHeaderDragModel = {
+export type SectionHeaderDragModel = {
   isDraggable: boolean
   isDragging: boolean
   /** The drag code finds and measures headers by these. */

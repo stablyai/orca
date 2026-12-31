@@ -4,8 +4,8 @@ import type { BrowserWindow, IpcMainInvokeEvent, WebContents } from 'electron'
 import type {
   AccountDeletionPreviewResult,
   DesktopAccountDeletionStartResult
-} from '../../../shared/orca-profiles/account-deletion'
-import type { OrcaProfileAuthStatus } from '../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/account-deletion'
+import type { OrcaProfileAuthStatus } from '#shared/orca-profiles/orca-profiles'
 
 const TRUSTED_WEB_CONTENTS_ID = 7
 
@@ -18,6 +18,7 @@ vi.mock('electron', () => ({
 }))
 
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
+import { isFullTrustUIRendererMainFrame } from '../ui'
 import { registerOrcaProfileAccountDeletionHandlers } from './orca-profile-account-deletion-handlers'
 
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
@@ -93,7 +94,8 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
         handle: (channel, handler) => {
           handlers.set(channel, handler)
         }
-      }
+      },
+      isFullTrustUIRendererMainFrame
     )
   })
 

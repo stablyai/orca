@@ -5,13 +5,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+} from '#shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import {
   orchestrationMailNotice,
   readAgentMessageSource
-} from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   JournalMailAttempt,
   JournalMailObservation

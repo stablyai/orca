@@ -4,8 +4,8 @@ import {
   aiVaultSessionRecoverableSignalCount,
   isAiVaultSessionRecoverableEmpty,
   type AiVaultSession
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { joinSentences } from '../../../../../../shared/text/sentence-joining'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import { joinSentences } from '#shared/text/sentence-joining'
 import { useTranslate } from '@/i18n/use-translate'
 
 // Zero-turn transcripts may still have recoverable queued prompts or subagent history.

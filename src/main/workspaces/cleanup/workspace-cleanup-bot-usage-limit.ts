@@ -1,8 +1,8 @@
 // Bounded, cancellable, non-promoting cold usage-limit wait hold for workspace cleanup.
 // Runs ONLY for workspaces that have already passed all cheaper checks and would otherwise be removed.
 import { lstat } from 'node:fs/promises'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import {
@@ -23,9 +23,9 @@ import {
 } from './workspace-cleanup-open-chat-index'
 
 /** Caps cold SQLite journal reads per cleanup pass; remaining candidates stay held until the next pass. */
-export const MAX_CLEANUP_COLD_USAGE_LIMIT_READS = 16
+const MAX_CLEANUP_COLD_USAGE_LIMIT_READS = 16
 
-export type BotUsageLimitHoldOutcome = 'none' | 'waiting' | 'unverified'
+type BotUsageLimitHoldOutcome = 'none' | 'waiting' | 'unverified'
 
 export type BotUsageLimitHoldHost = {
   deps: {
@@ -51,7 +51,7 @@ export type BotUsageLimitHoldChecker = {
 }
 
 /** Derives every WSL distro a chat in this checkout could have launched under (checkout path + project runtime). */
-export function resolveCandidateChatWslDistros(
+function resolveCandidateChatWslDistros(
   store: RuntimeStore,
   repo: Repo,
   worktreePath: string

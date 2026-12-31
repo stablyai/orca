@@ -6,8 +6,8 @@ import {
   EXEC_STDIN_WRITE_DONE
 } from '../../ssh/file-transfer/ssh-exec-stdin-file-transfer'
 import { probeRemoteInstallCompleteCommand } from './remote-install-completeness-command'
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   execCommand,
   isSshCommandExitError,
@@ -180,7 +180,7 @@ async function finalizeStagedPayload(options: PublishOptions, payload: string): 
   await verifyLocalInstallArtifacts(conn, host, payload, installModel, signal)
 }
 
-export async function publishStagedRemotePosixInstall(options: PublishOptions): Promise<void> {
+async function publishStagedRemotePosixInstall(options: PublishOptions): Promise<void> {
   const { conn, host, remoteDir, installModel, owner, signal } = options
   const stageName = `${REMOTE_STAGE_PREFIX}${owner.token}`
   const stageDir = joinRemotePath(host, remoteDir, stageName)

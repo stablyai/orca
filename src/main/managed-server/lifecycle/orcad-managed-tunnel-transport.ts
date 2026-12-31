@@ -1,5 +1,5 @@
 // Fall back to the exec bridge when sshd refuses forwarding or standalone forward login fails.
-import { OrcadStdioBridgePortForwardProvider } from './orcad-stdio-bridge-provider'
+import { OrcadStdioBridgePortForwardProvider } from './stdio-bridge/orcad-stdio-bridge-provider'
 import { rememberOrcadTunnelTransport } from './orcad-tunnel-transport-memo'
 import { OrcadStdioBridgeUnavailableError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
@@ -26,7 +26,7 @@ import { buildSystemSshPortForwardArgs } from '../../ssh/system-transport/forwar
 import { reserveLocalForwardPort } from '../../ssh/system-transport/forwarding/system-ssh-forward-port-reservation'
 import { cancelMuxedLocalForward } from '../../ssh/system-transport/forwarding/system-ssh-muxed-forward-cancel'
 import type { SystemSshBuildArgsOptions } from '../../ssh/system-transport/system-ssh-args'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type OrcadManagedTunnelTransportDependencies = {
   forwards: SshPortForwardProvider[]

@@ -1,5 +1,5 @@
 // One exec asks both "is the pinned runtime cached?" and "is this slot complete?".
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import {
   REMOTE_NODE_RUNTIME_MISSING,
@@ -24,13 +24,13 @@ import {
   remoteNodeRuntimeDir
 } from './orcad-remote-node-runtime'
 import { recordedRemoteNodeRuntimeProbeCommand } from './orcad-remote-node-runtime-recorded-probe'
-import { relayGcClaimPath } from './remote-install-gc-claim'
+import { relayGcClaimPath } from './cleanup/remote-install-gc-claim'
 import { ORCAD_INSTALL_MODEL } from './remote-install-model'
 
 const SECTION_END = '__ORCA_CACHED_SLOT_PROBE_END__'
 
 /** `recordedRuntime` is the WSL opt-in that trusts a recorded stat signature; otherwise it hashes. */
-export function cachedOrcadSlotProbeCommand(
+function cachedOrcadSlotProbeCommand(
   host: RemoteHostPlatform,
   remoteDir: string,
   target: NodeRuntimeTarget,

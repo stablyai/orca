@@ -4,8 +4,8 @@ import {
   type WslSkillDiscoveryObservation
 } from './skill-discovery-wsl-observation'
 import { posix as pathPosix } from 'node:path'
-import type { SkillDiscoveryResult, SkillSourceKind } from '../../../shared/skills/discovery/skills'
-import { quotePosixShell as quoteShellString } from '../../../shared/shell/launch/shell-argument-quoting'
+import type { SkillDiscoveryResult, SkillSourceKind } from '#shared/skills/discovery/skills'
+import { quotePosixShell as quoteShellString } from '#shared/shell/launch/shell-argument-quoting'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { buildSkillDiscoverySources, type SkillScanRoot } from './skill-discovery-sources'
 import { rootMayContainSourceKind } from './skill-discovery-source-filter'
@@ -13,15 +13,16 @@ import {
   applyWslClaudePluginManifestNames,
   discoverClaudePluginSkillSourcesInWsl
 } from './claude-plugin-skill-sources-wsl'
+import { MAX_MARKDOWN_BYTES } from './skill-discovery-summary'
+import { WSL_FOLDER_HASHES_SCRIPT } from '../filesystem/skill-folder-digest'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import {
   CLAUDE_SYNC_SCRATCH_DIRECTORY_NAMES,
   SKILL_STAGING_GLOB
 } from '../filesystem/skill-transaction-staging-names'
-import { skillFileMaxDepth } from '../../../shared/skills/discovery/skill-discovery-depth'
-import { bundledSkillNames } from '../../../shared/skills/bundled/bundled-skill-names'
+import { skillFileMaxDepth } from '#shared/skills/discovery/skill-discovery-depth'
+import { bundledSkillNames } from '#shared/skills/bundled/bundled-skill-names'
 
-const MAX_MARKDOWN_BYTES = 256 * 1024
 const WSL_SCAN_TIMEOUT_MS = 10_000
 const WSL_SCAN_MAX_OUTPUT_BYTES = 128 * 1024 * 1024
 
@@ -153,6 +154,26 @@ function buildSkillRecordEmitter(names: readonly string[] | undefined): string {
   ].join('\n')
 }
 
+/** Emits one H record, the files of every claude.ai account's skills and their hashes, once two accounts exist. */
+function buildSyncedHashLines(roots: readonly SkillScanRoot[]): string[] {
+  const syncedPaths = roots
+    .filter((root) => root.providers.includes('claude'))
+    .map((root) => quoteShellString(pathPosix.join(root.path, 'synced')))
+  if (syncedPaths.length === 0) {
+    return []
+  }
+  return [
+    'set --',
+    `for account in ${syncedPaths.map((path) => `${path}/*/`).join(' ')}; do`,
+    '  [ ! -d "$account" ] || set -- "$@" "${account%/}"',
+    'done',
+    'if [ "$#" -gt 1 ]; then',
+    WSL_FOLDER_HASHES_SCRIPT,
+    'fi',
+    'exit 0'
+  ]
+}
+
 /** POSIX sh: minimal distros (e.g. Alpine) ship no Bash. */
 export function buildWslSkillDiscoveryCommand(
   roots: readonly SkillScanRoot[],
@@ -186,6 +207,7 @@ export function buildWslSkillDiscoveryCommand(
     const maxDepth = skillFileMaxDepth(root.sourceKind)
     lines.push(`scan_root ${index} ${quoteShellString(root.path)} ${maxDepth}`)
   })
+  lines.push(...buildSyncedHashLines(roots))
   return lines.join('\n')
 }
 

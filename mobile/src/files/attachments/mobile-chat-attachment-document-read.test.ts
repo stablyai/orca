@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { AttachmentTextRequest } from '../../../../src/shared/attachment-text/attachment-text-source'
-import { readMobileChatAttachmentDocument } from './mobile-chat-attachment-document-read'
+import type { AttachmentTextRequest } from '#shared/attachment-text/attachment-text-source'
+import {
+  readMobileChatAttachmentDocument,
+  type AttachmentDocumentLoad
+} from './mobile-chat-attachment-document-read'
 
 const SNAPSHOT = 'a'.repeat(64)
 const DOCUMENT_PREVIEW_CAP = 512 * 1024
@@ -57,20 +60,28 @@ describe('readMobileChatAttachmentDocument', () => {
     ).rejects.toThrow('This file cannot be previewed as text. Save it to open it in another app.')
   })
 
-  it('rejects mid-read snapshot changes', async () => {
-    const full = Buffer.alloc(DOCUMENT_PREVIEW_CAP, 0x61)
-    const changingRead = async (request: AttachmentTextRequest) => {
-      const slice = full.subarray(request.offset, request.offset + request.length)
-      return {
-        snapshot: request.offset === 0 ? SNAPSHOT : 'b'.repeat(64),
-        size: full.byteLength,
-        contentBase64: slice.toString('base64'),
-        bytesRead: slice.byteLength,
-        eof: request.offset + slice.byteLength === full.byteLength
-      }
-    }
+  it('refuses to combine a partial page with a changed file after reconnect', async () => {
+    const page = Buffer.alloc(DOCUMENT_PREVIEW_CAP + 1, 0x61)
+    const load: AttachmentDocumentLoad = {}
+    const first = chunkReader(page)
+    const abort = new AbortController()
+    const interrupted = readMobileChatAttachmentDocument(
+      async (request) => {
+        if (request.offset > 0) {
+          abort.abort()
+        }
+        return first.read(request)
+      },
+      '/store/u1/page.htm',
+      abort.signal,
+      load
+    )
+    await expect(interrupted).rejects.toMatchObject({ name: 'AbortError' })
+
+    const replacement = chunkReader(page, 'b'.repeat(64))
     await expect(
-      readMobileChatAttachmentDocument(changingRead, '/store/u1/mut.md')
+      readMobileChatAttachmentDocument(replacement.read, '/store/u1/page.htm', undefined, load)
     ).rejects.toThrow('Attachment changed or its reply was incomplete. Close it and try again.')
+    expect(replacement.requests[0]).toMatchObject({ offset: 262144, expectedSnapshot: SNAPSHOT })
   })
 })

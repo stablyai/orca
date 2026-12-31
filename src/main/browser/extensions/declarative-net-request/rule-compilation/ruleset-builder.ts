@@ -9,7 +9,7 @@ import { DnrRulesetIndex } from '../indexing/ruleset-index'
 
 export type DnrInvalidRulePolicy = 'warn' | 'error'
 
-export type DnrRulesetBuildResult =
+type DnrRulesetBuildResult =
   | {
       ok: true
       index: DnrRulesetIndex
@@ -19,7 +19,7 @@ export type DnrRulesetBuildResult =
     }
   | { ok: false; error: DnrRuleProblem }
 
-export type DnrRulesetBuildOptions = {
+type DnrRulesetBuildOptions = {
   extensionId: string
   source: DnrRulesetSource
   invalidRules: DnrInvalidRulePolicy

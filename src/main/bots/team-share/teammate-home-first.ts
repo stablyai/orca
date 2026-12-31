@@ -33,7 +33,7 @@ export function teammateHomeFirst(
   runtime: OrcaRuntimeService,
   teammate: TabTeammate
 ): Promise<void> {
-  const agent = runtime.bots.list().find((entry) => entry.id === teammate.botId)
+  const agent = runtime.parts.bots.records.list().find((entry) => entry.id === teammate.botId)
   const of = { accountId: teammate.accountId }
   if (!agent || !botHomeOpenable(agent, of)) {
     return Promise.resolve()
@@ -42,7 +42,7 @@ export function teammateHomeFirst(
     worktreeId: folderWorkspaceKey(agent.folderWorkspaceId),
     holder: teammateTabListKey(teammate)
   })
-  if (runtime.teammateWorkspaceFrames.hasHeldTabs(list)) {
+  if (runtime.parts.tabs.teammateWorkspaceFrames.hasHeldTabs(list)) {
     return Promise.resolve()
   }
   const share = agent.shares?.find(
@@ -54,12 +54,12 @@ export function teammateHomeFirst(
   let open = byList.get(key)
   if (!open) {
     const started: Promise<void> = Promise.resolve()
-      .then(() => runtime.bots.assertEnabled())
+      .then(() => runtime.parts.bots.records.assertEnabled())
       .then(() =>
         runtimeBotChats(runtime).withChat(teammate.botId, of, async (sessionId) => {
           // A reveal of theirs may have filed a tab meanwhile; theirs then stands.
-          if (!runtime.teammateWorkspaceFrames.hasHeldTabs(list)) {
-            await showBotSessionTab(runtime, agent, sessionId)
+          if (!runtime.parts.tabs.teammateWorkspaceFrames.hasHeldTabs(list)) {
+            await showBotSessionTab(runtime.parts.chats, agent, sessionId)
           }
         })
       )

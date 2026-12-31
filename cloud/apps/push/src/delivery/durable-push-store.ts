@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { withoutText, type AlertTextMemory } from './alert-text-memory.js'
 import { acceptNotification } from './push-queue-accept.js'
 import { lockRegistration, reapExpiredHeads, seatHead } from './push-queue-heads.js'
 import { DELIVERY_LEASE_MS, PushQueueClaims, type QueuedPushDelivery } from './push-queue-claim.js'
@@ -12,22 +14,25 @@ import { limitPushDatabaseConcurrency } from '../database/push-background-databa
 export { DELIVERY_LEASE_MS, type QueuedPushDelivery }
 
 const RETENTION_MS = 24 * 60 * 60_000
-export const PRUNE_BATCH_ROWS = 2_000
-export const PRUNE_MAX_BATCHES = 50
+const PRUNE_BATCH_ROWS = 2_000
+const PRUNE_MAX_BATCHES = 50
 // `saturated` means the batch budget ran out with rows still matching, so a backlog remains.
 export type PushPruneSweep = { deleted: number; saturated: boolean }
 
 export class DurablePushStore {
   private readonly claims: PushDatabase
-  private readonly queue = new PushQueueClaims()
+  private readonly queue: PushQueueClaims
   private readonly repair: PushQueueRepair
 
   constructor(
     private readonly database: PushDatabase,
     private readonly now = Date.now,
     // Claim, finish and prune traffic; accept() and renew() stay on the request-path database.
-    private readonly background = database
+    private readonly background = database,
+    // Without one, every alert goes out with the general text.
+    private readonly texts?: AlertTextMemory
   ) {
+    this.queue = new PushQueueClaims(texts)
     this.repair = new PushQueueRepair(background)
     // Wait outside the background pool so competing claims leave room for lease completion.
     this.claims = limitPushDatabaseConcurrency(background, 3)
@@ -40,9 +45,14 @@ export class DurablePushStore {
     hint?: string
   ): Promise<PushSendResult> {
     const now = this.now()
-    return this.database.transaction((tx) =>
-      acceptNotification(tx, { host, registrationId, notification, hint, now })
-    )
+    const batchId = randomUUID()
+    const input = { batchId, host, registrationId, notification, hint, now, texts: this.texts }
+    try {
+      return await this.database.transaction((tx) => acceptNotification(tx, input))
+    } catch (error) {
+      this.texts?.forget(batchId)
+      throw error
+    }
   }
 
   async claim(canClaim?: () => boolean): Promise<QueuedPushDelivery | null> {
@@ -52,6 +62,21 @@ export class DurablePushStore {
       }
       return await this.queue.claim(tx, this.now())
     })
+  }
+
+  holdsDueText(): boolean {
+    return this.texts?.hasDue(this.now()) ?? false
+  }
+
+  // For shutdown: from here on every instance may send what this one leaves.
+  async releaseTexts(): Promise<void> {
+    if (this.texts) {
+      this.texts.close()
+      await this.background.query(
+        "UPDATE push_delivery_batches SET lease_token = NULL WHERE lease_token = ? AND state = 'pending'",
+        [this.texts.holder]
+      )
+    }
   }
 
   // Ungated: a keyed one-row write must not queue behind claims, or a lease can lapse mid-send.
@@ -79,6 +104,8 @@ export class DurablePushStore {
   ): Promise<void> {
     const now = this.now()
     const retryAt = retryAfterMs === undefined ? Infinity : now + Math.max(1000, retryAfterMs)
+    const over = Boolean(recipient) || retryAt >= delivery.expiresAt
+    const holder = (!over && this.texts?.waitUntil(delivery.id, retryAt)) || null
     await this.background.transaction(async (tx) => {
       await lockRegistration(tx, delivery.registrationId)
       const owned = "WHERE batch_id = ? AND lease_token = ? AND state = 'pending'"
@@ -98,8 +125,8 @@ export class DurablePushStore {
         ;[result] = await tx.query(`DELETE FROM push_delivery_batches ${owned}`, lease)
       } else {
         ;[result] = await tx.query(
-          `UPDATE push_delivery_batches SET payload_json = ?, due_at = ?, lease_until = 0, lease_token = NULL ${owned}`,
-          [JSON.stringify(delivery.notification), retryAt, ...lease]
+          `UPDATE push_delivery_batches SET payload_json = ?, due_at = ?, lease_until = 0, lease_token = ? ${owned}`,
+          [JSON.stringify(withoutText(delivery.notification)), retryAt, holder, ...lease]
         )
       }
       // A lost lease changed nothing, and the row's new owner looks after the mark.
@@ -107,6 +134,9 @@ export class DurablePushStore {
         await seatHead(tx, delivery.registrationId, now)
       }
     })
+    if (over) {
+      this.texts?.forget(delivery.id)
+    }
   }
 
   async pendingCount(registrationId: string): Promise<number> {

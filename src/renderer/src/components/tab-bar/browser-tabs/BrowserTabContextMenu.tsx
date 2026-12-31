@@ -4,7 +4,7 @@ import {
   ContextMenuItem,
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'

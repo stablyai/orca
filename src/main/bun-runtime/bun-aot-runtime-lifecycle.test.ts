@@ -1,4 +1,6 @@
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -28,7 +30,14 @@ import {
   bunAotDisabledAfterFailureMarkerPath,
   bunAotRuntimeInstallPath
 } from './bun-aot-runtime-download'
-import { setInstalledBunAotRuntimePath } from '#shared/runtime/desktop-bun-aot-runtime'
+import {
+  DAEMON_JIT_HELPERS,
+  setInstalledBunAotRuntimePath
+} from '#shared/runtime/desktop-bun-aot-runtime'
+import { daemonJitSelection, prepareStagedBunAotHelpers } from './bun-aot-staged-rollout'
+import { watchBunDaemonCrashes } from '../daemon/launch/bun-daemon-crash'
+import { readBunDaemonRuns, startBunDaemonRun } from '../daemon/launch/bun-daemon-run-record'
+import { readSystemBootId } from '../system/system-boot'
 
 async function exists(path: string): Promise<boolean> {
   try {
@@ -281,13 +290,13 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     // True rolling window expires only old timestamps and supports arbitrary thresholds.
     let now = 0
     const windowed = new BunAotCircuitBreaker({ threshold: 3, now: () => now })
-    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    expect(windowed.recordFailure('backend', 'ready_timeout').tripped).toBe(false)
     now = 6 * 60_000
-    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    expect(windowed.recordFailure('backend', 'ready_timeout').tripped).toBe(false)
     now = 11 * 60_000
-    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    expect(windowed.recordFailure('backend', 'ready_timeout').tripped).toBe(false)
     now = 12 * 60_000
-    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(true)
+    expect(windowed.recordFailure('backend', 'ready_timeout').tripped).toBe(true)
 
     // Daemon failure classification ignores stderr text so "timed out" in stderr never masks exit codes.
     expect(
@@ -301,11 +310,109 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     // Default 2-strike window still expires failures separated by more than the rolling window.
     now = 1_000
     const twoStrike = new BunAotCircuitBreaker({ now: () => now })
-    expect(twoStrike.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    expect(twoStrike.recordFailure('backend', 'ready_timeout').tripped).toBe(false)
     now += FALLBACK_CIRCUIT_BREAKER_WINDOW_MS + 1
-    expect(twoStrike.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    expect(twoStrike.recordFailure('backend', 'ready_timeout').tripped).toBe(false)
 
     lifecycle.dispose()
     activeLifecycle.dispose()
+  })
+
+  it('uses Node after one crash of the terminal daemon, but not after a stop or a reboot', async () => {
+    const userDataPath = await mkdtemp(join(tmpdir(), 'bun-daemon-crash-'))
+    dirs.push(userDataPath)
+    const runtimeDir = join(userDataPath, 'daemon')
+    await mkdir(runtimeDir)
+    const helper = DAEMON_JIT_HELPERS[process.platform]!
+    await writeFile(
+      join(userDataPath, 'bun-aot-staged-helpers-policy-stable.json'),
+      JSON.stringify({ revision: 1, helpers: { [helper]: { rolloutPercent: 0 } } })
+    )
+    const startApp = (appVersion = '1.4.325') =>
+      prepareStagedBunAotHelpers({
+        userDataPath,
+        appVersion,
+        resourcesPath: undefined,
+        isPackaged: true,
+        enrollment: 'opt_in',
+        bucket: null,
+        isOptedOut: () => false
+      })
+    const launchAfter = async (): Promise<string> => {
+      await (await watchBunDaemonCrashes(runtimeDir, false)).beforeSpawn(null)
+      return daemonJitSelection()
+    }
+    const startDaemon = async (
+      launchNonce: string,
+      bootId: string | null,
+      appVersion = '1.4.325'
+    ) => {
+      const [socketPath, tokenPath] = [`/s-${launchNonce}`, `/t-${launchNonce}`]
+      const child = spawn(
+        process.execPath,
+        ['-e', 'setInterval(() => {}, 1000)', 'daemon-entry', socketPath, tokenPath],
+        { stdio: 'ignore' }
+      )
+      await once(child, 'spawn')
+      if (process.platform === 'linux') {
+        // Linux can report spawn before the helper's command line is populated.
+        try {
+          await expect
+            .poll(() => readFile(`/proc/${child.pid}/cmdline`, 'utf8'))
+            .toContain('daemon-entry')
+        } catch (error) {
+          child.kill('SIGKILL')
+          throw error
+        }
+      }
+      const run = startBunDaemonRun(runtimeDir, {
+        launchNonce,
+        pid: child.pid!,
+        startedAtMs: 1,
+        bootId,
+        socketPath,
+        tokenPath,
+        appVersion
+      })
+      await run?.saved
+      if (process.platform === 'win32') {
+        await expect
+          .poll(async () => (await readBunDaemonRuns(runtimeDir))[0]?.windowsLogonId)
+          .toBeTruthy()
+      }
+      const kill = async () => {
+        child.kill('SIGKILL')
+        await once(child, 'exit')
+      }
+      return { run, kill }
+    }
+    const bootId = await readSystemBootId()
+    await startApp()
+
+    const stopped = await startDaemon('stopped', bootId)
+    expect(await launchAfter()).toBe('on')
+    stopped.run?.end()
+    await stopped.kill()
+    expect(await launchAfter()).toBe('on')
+
+    const rebooted = await startDaemon('rebooted', 'another-boot')
+    await rebooted.kill()
+    expect(await launchAfter()).toBe('on')
+    expect(await readBunDaemonRuns(runtimeDir)).toEqual([])
+
+    const crashed = await startDaemon('crashed', bootId)
+    await crashed.kill()
+    // Found only after an update, whose version may hold the fix.
+    await startApp('1.4.326')
+    expect(await launchAfter()).toBe('on')
+    await startApp()
+    expect(daemonJitSelection()).toBe('failed')
+
+    await startApp('1.4.326')
+    const crashedAgain = await startDaemon('crashed-again', bootId, '1.4.326')
+    await crashedAgain.kill()
+    expect(await launchAfter()).toBe('failed')
+    await startApp('1.4.326')
+    expect(daemonJitSelection()).toBe('failed')
   })
 })

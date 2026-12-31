@@ -6,6 +6,7 @@ import {
   type ChatAttachmentPart
 } from './chat-attachment-tokens'
 import { getMarkdownFenceRanges } from '../../markdown/markdown-fence-scanner'
+import { isModuleAliasReference } from '../input/composer/module-alias-reference'
 import { indexBacktickRuns } from '../transcript/images/native-chat-sent-image-prompt-markers'
 
 export function isCommittedChatAttachmentCandidate(path: string): boolean {
@@ -91,7 +92,11 @@ function scanAttachmentParts(
       prose = chunks.join('')
     }
   }
-  return nativeChatTextAttachmentParts(prose, true, acceptPath)
+  return chatAttachmentParts(prose, acceptPath).map((part) =>
+    part.path && isModuleAliasReference(part.text) && !isChatAttachmentStorePath(part.path)
+      ? { text: part.text }
+      : part
+  )
 }
 
 export type ChatAttachmentSpan = { start: number; end: number; token: string; path: string }

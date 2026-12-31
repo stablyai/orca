@@ -1,5 +1,4 @@
-import type { OrchestrationMutationRequestShowResult } from '../../../shared/orchestration/orchestration-mutation-request'
-import type { RuntimeRpcSuccess } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeClient } from '../../runtime/client'
 import {
   isReplyLost,
@@ -16,7 +15,7 @@ import {
   forwardedWorkerStartServer,
   resolveOrchestrationCliExecutable
 } from '../recovery/orchestration-recovery-command'
-import type { WorkerStartAgentReceipt } from './worker-start-agent-view'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 
 const RECEIPT_READ_TIMEOUT_MS = 5_000
 
@@ -24,7 +23,7 @@ export async function reconcileWorkerStartTimeout(
   client: Pick<RuntimeClient, 'call' | 'environmentSelector' | 'isRemote'>,
   flags: ReadonlyMap<string, string | boolean>,
   error: unknown
-): Promise<RuntimeRpcSuccess<WorkerStartAgentReceipt> | undefined> {
+): Promise<RuntimeRpcSuccess<WorkerStartReceipt> | undefined> {
   // Forwarded with --on: this Orca answered that it lost the server, which may still be starting the worker.
   const serverLost =
     error instanceof RuntimeRpcFailureError && error.code === 'remote_runtime_unavailable'
@@ -45,7 +44,7 @@ export async function reconcileWorkerStartTimeout(
   const request = data.orchestrationRequestId
   const showRequest = (server: string | undefined) =>
     client
-      .call<OrchestrationMutationRequestShowResult>(
+      .call(
         'orchestration.requestShow',
         { request, ...(server ? { on: server } : {}) },
         { timeoutMs: RECEIPT_READ_TIMEOUT_MS }
@@ -122,7 +121,7 @@ function acceptedDispatchId(receipt: unknown): string | undefined {
     : undefined
 }
 
-function isWorkerStartReceipt(value: unknown): value is WorkerStartAgentReceipt {
+function isWorkerStartReceipt(value: unknown): value is WorkerStartReceipt {
   return (
     value !== null &&
     typeof value === 'object' &&

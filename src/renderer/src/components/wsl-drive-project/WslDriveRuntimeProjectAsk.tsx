@@ -7,8 +7,8 @@ import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { WslDriveProjectPreview } from '../../../../shared/wsl-move/wsl-drive-project-types'
-import type { WslDriveRuntimeAskProject } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
+import type { WslDriveProjectPreview } from '#shared/wsl-move/wsl-drive-project-types'
+import type { WslDriveRuntimeAskProject } from '#shared/wsl-move/wsl-drive-runtime-ask'
 import { getRuntimeSessionWarning } from '../settings/repository/runtime/runtime-session-warning'
 import { allocateEntryRequestId } from '../sidebar/project-admission/menu/launch-add-project-menu-action'
 import {
@@ -178,7 +178,7 @@ export function WslDriveRuntimeProjectAsk({
         runsWindowsGit={runsWindowsGit}
         cloneOffer={preview === null ? (hostId ? 'now' : 'later') : null}
       />
-      {needsRepair ? (
+      {needsRepair && !runsWindowsGit ? (
         <p className="text-muted-foreground">
           {t(
             'wslDriveRuntimeAsk.project.repairOneWay',
@@ -187,7 +187,11 @@ export function WslDriveRuntimeProjectAsk({
         </p>
       ) : null}
       {blockers.length > 0 ? (
-        <WslDriveProjectBlockers blockers={blockers} onRepair={repairWorktrees} />
+        <WslDriveProjectBlockers
+          blockers={blockers}
+          onRepair={repairWorktrees}
+          afterConversion={runsWindowsGit}
+        />
       ) : null}
       {toMove && !needsRepair ? <WslDriveMoveWorktreesFirst distro={distro} {...toMove} /> : null}
       {preview && preview.blockers.length === 0 ? (

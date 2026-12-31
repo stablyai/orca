@@ -627,6 +627,9 @@ test('@golden the notes list is never in a frame read from a chat video', async 
   await clips.last().click({ modifiers: ['ControlOrMeta'] })
 
   await watchImageSaves(electronApp)
+  // A never-shown Linux window can paint once a second, too slow to read a frame; subscribed, it keeps painting.
+  const appWindow = await electronApp.browserWindow(page)
+  await appWindow.evaluate((win) => win.webContents.beginFrameSubscription(() => {}))
   const { viewer, picture, newNote, button, pin } = notesViewer(page)
   const list = viewer.getByRole('region', { name: 'Notes', exact: true })
   const openedBy = viewer.locator('[aria-expanded]')

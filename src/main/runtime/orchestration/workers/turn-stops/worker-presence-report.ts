@@ -25,7 +25,7 @@ import {
 } from './worker-turn-stop-report'
 import { awaitsAPerson, isWorkerGone, isWorkerStartRest } from './worker-turn-stop-wording'
 import { startOutcomeReportIdFor } from './start-outcome-report'
-import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 const LIVE_ATTACHMENT_STATES: readonly string[] = POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES
 
@@ -87,12 +87,17 @@ export function observeWorker(
   target: WorkerTurnStopDispatch,
   observation: WorkerObservation,
   deps: WorkerTurnStopReportDeps,
-  onlyIfWorking = false
+  /** Working, or still at a prompt with one of these fences. */
+  onlyIfWorkingOr?: ReadonlySet<string>
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
   const current = readWorkerPresence(db, dispatchId)
   // A delayed restart observation must not replace a rest or exit already seen live.
-  if (onlyIfWorking && current?.presence !== 'working') {
+  if (
+    onlyIfWorkingOr &&
+    current?.presence !== 'working' &&
+    !(current?.presence === 'prompt' && onlyIfWorkingOr.has(current.fence ?? ''))
+  ) {
     return false
   }
   if (observation.presence === 'working') {

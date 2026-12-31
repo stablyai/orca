@@ -6,15 +6,15 @@ import type { Dirent } from 'node:fs'
 import { lstat, readdir, rmdir, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
-import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   SHARED_TOOL_PROCESS_SESSION_FILES,
   SHARED_TOOL_PROCESS_SESSION_ID_PATTERN
-} from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { ANTIGRAVITY_ACP_HOME } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { antigravityOrcaHomeFolder } from '../../antigravity/orca-home/antigravity-agy-orca-home'
 import { inSessionFileTurn } from '../../hermes/hermes-session-file-queue'
 import { isRemovableOrcaSessionFile, normalizeHomePath } from './agent-home-session-file-ownership'
@@ -32,7 +32,7 @@ const MAX_CANDIDATES_PER_SWEEP = 200
 const MAX_FILES_INSPECTED_PER_SWEEP = 1000
 const YIELD_EVERY = 32
 
-export type AgentHomeSessionFileCleanupDeps = {
+type AgentHomeSessionFileCleanupDeps = {
   stateDirectory: string
   listRecords: () => readonly ChatFileCleanupRecord[] | null
   isTokenLive: (token: string) => boolean

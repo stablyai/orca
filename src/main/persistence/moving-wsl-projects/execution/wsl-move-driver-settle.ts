@@ -1,9 +1,6 @@
 /** Settling a move an interruption left unfinished, without planning or starting another. */
-import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import {
-  WSL_MOVE_CUTOVER_PHASES,
-  wslMoveJournalKey
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
+import { WSL_MOVE_CUTOVER_PHASES, wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import { runAsWslBridgeMove } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { readWslMoveChainSummary } from '../cutover-recovery/wsl-move-cutover-journal'
 import type { WslMoveUnsettledMove } from '../orchestration/wsl-move-orchestrator-ports'

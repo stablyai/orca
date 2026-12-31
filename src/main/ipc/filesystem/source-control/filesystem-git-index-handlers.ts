@@ -12,7 +12,10 @@ import {
   bulkDiscardChanges
 } from '../../../git/source-control/mutations/discard-changes'
 import { discardStagedChanges } from '../../../git/source-control/mutations/discard-staged-changes'
-import type { BulkDiscardReply } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import {
+  keepDiscardDirectoryMarker,
+  type BulkDiscardReply
+} from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import {
   getLocalGitOptionsForRegisteredWorktree,
@@ -21,13 +24,13 @@ import {
 import { getInteractiveSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { validateGitRelativeFilePath } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
-import { parseGitStageWorktreeScope } from '../../../../shared/git/paths/git-stage-worktree-scope'
+import { parseGitStageWorktreeScope } from '#shared/git/paths/git-stage-worktree-scope'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   CONFLICT_RESOLUTIONS,
   type ConflictResolution
-} from '../../../../shared/source-control/listing/source-control-entry-actions'
+} from '#shared/source-control/listing/source-control-entry-actions'
 
 export function registerFilesystemGitIndexHandlers(
   context: FilesystemHandlerContext,
@@ -107,7 +110,10 @@ export function registerFilesystemGitIndexHandlers(
     ): Promise<void> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const filePath = validateGitRelativeFilePath(worktreePath, args.filePath)
+      const filePath = keepDiscardDirectoryMarker(
+        args.filePath,
+        validateGitRelativeFilePath(worktreePath, args.filePath)
+      )
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
         store,
         args.worktreePath,
@@ -137,7 +143,9 @@ export function registerFilesystemGitIndexHandlers(
       )
       const { stagedPaths } = args
       const requestedPaths = stagedPaths ?? args.filePaths
-      const validatedPaths = requestedPaths.map((p) => validateGitRelativeFilePath(worktreePath, p))
+      const validatedPaths = requestedPaths.map((p) =>
+        keepDiscardDirectoryMarker(p, validateGitRelativeFilePath(worktreePath, p))
+      )
       if (stagedPaths) {
         const { keptWorktreePaths } = await discardStagedChanges(worktreePath, validatedPaths, {
           ...gitOptions,

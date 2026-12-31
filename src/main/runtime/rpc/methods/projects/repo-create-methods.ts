@@ -1,9 +1,6 @@
 import { notShared, defineMethod } from '../../core'
 import { projectRepoResultVisibilityForClient } from '../../workspace-client-views/repo-visibility-projection'
-import {
-  RepoCreate,
-  RepoEnclosingGitRepo
-} from '../../../../../shared/rpc-contract/projects/repo-params'
+import { RepoCreate, RepoEnclosingGitRepo } from '#shared/rpc-contract/projects/repo-params'
 
 export const REPO_CREATE_METHODS = [
   defineMethod({

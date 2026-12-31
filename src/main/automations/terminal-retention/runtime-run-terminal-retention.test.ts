@@ -34,7 +34,10 @@ async function finishedRunBesideAnotherTerminal({
   const { ptyId, paneKey } = runTerminal
   runtime.parts.graph.attachWindow(1)
   await runtime.parts.graph.syncWindowGraph(1, { tabs: [], leaves: [] })
-  runtime.terminalRunFacts.recordSpawnCommit({ id: ptyId, incarnationId: 'run-incarnation' })
+  runtime.parts.records.terminalRunFacts.recordSpawnCommit({
+    id: ptyId,
+    incarnationId: 'run-incarnation'
+  })
   rows.push({
     paneKey,
     worktreeId: WORKTREE_ID,
@@ -47,7 +50,7 @@ async function finishedRunBesideAnotherTerminal({
     connectionId: null
   })
   const live = new Set([ptyId, other.ptyId])
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -161,7 +164,7 @@ it('leaves a run running when its user opens it while the sleep is prepared', as
         return null
       }
     })
-  openByUser = (id) => runtime.terminalRunFacts.recordUserOpen(id)
+  openByUser = (id) => runtime.parts.records.terminalRunFacts.recordUserOpen(id)
 
   expect(await retention.drain()).toBe(0)
 

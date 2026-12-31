@@ -1,9 +1,9 @@
 import { join } from 'node:path'
-import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
-} from '../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import { samePiDirectory } from '../../../pi/rpc/launch/rpc-launch-resolution'
 import { adoptedDirectoryProbes } from './adopted-directory-probe'
 

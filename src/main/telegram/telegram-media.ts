@@ -4,7 +4,7 @@ import {
   isConnectorFileId
 } from '../../shared/connectors/connector-file-line'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
-import { deliveryNote } from '../connector-cloud/connector-delivery-notes'
+import { deliveryNote, FORWARDED_NOTE } from '../connector-cloud/connector-delivery-notes'
 import type { ConnectorStartInput } from '../external-conversations/external-conversation-types'
 import {
   formatInboundPromptWithAttachments,
@@ -16,7 +16,9 @@ import { isRetryableDownloadError } from '../network/transient-download-error'
 import { abortableDelay } from './telegram-abortable-delay'
 import { formatTelegramMessageRef } from './telegram-action-refs'
 import {
+  hasWordsOfItsOwn,
   telegramReplyAccount,
+  type TelegramBotRef,
   type TelegramConversationTarget,
   type TelegramRoutedMessage
 } from './telegram-addressing'
@@ -275,9 +277,9 @@ export function sendReplyDocument(
 /** Whether the sender's own words @mention the assistant. Narrower than isBotAddressed, which admits
  *  messages: only what Telegram marked as a mention or a command to it, outside quotes, forwards and
  *  inline results. */
-function senderMentionsTelegramBot(
+export function senderMentionsTelegramBot(
   msg: TelegramMessage,
-  { telegramBotId, botUsername }: TelegramRoutedMessage['botRef']
+  { telegramBotId, botUsername }: Pick<TelegramBotRef, 'telegramBotId' | 'botUsername'>
 ): boolean {
   const target = `@${botUsername.toLowerCase()}`
   return (msg.album ?? [msg]).some((item) => {
@@ -285,7 +287,6 @@ function senderMentionsTelegramBot(
     const entities = item.entities ?? item.caption_entities ?? []
     const quotes = entities.filter((e) => e.type.endsWith('blockquote'))
     return (
-      !item.from?.is_bot &&
       !item.forward_origin &&
       !item.via_bot &&
       entities.some((e) => {
@@ -310,6 +311,7 @@ export function buildTelegramStartInput(
     userId: routed.senderId,
     name: routed.senderName,
     role: routed.role,
+    ...(routed.message.from?.is_bot ? { app: true as const } : {}),
     place: {
       kind: routed.isDm ? 'direct_message' : 'group_message',
       id: routed.message.chat.title ?? `@${routed.botRef.botUsername}`
@@ -318,15 +320,23 @@ export function buildTelegramStartInput(
     context: routed.context
   }
   const mentioned = !routed.isDm && senderMentionsTelegramBot(routed.message, routed.botRef)
+  const wordless =
+    !hasTelegramAttachments(routed.message) && !hasWordsOfItsOwn(routed.message, routed.botRef)
   return {
     agent: routed.bot.agent,
     target: { kind: 'bot', botId: routed.bot.id },
     prompt: text,
-    asker: { ...asker, ...deliveryNote({ mentioned, asker }, [], null) },
+    asker: {
+      ...asker,
+      ...(routed.message.forward_origin
+        ? { note: FORWARDED_NOTE }
+        : deliveryNote({ mentioned, asker }, [], null))
+    },
     reply: {
       account: telegramReplyAccount(routed.target.telegramBotId),
       ...(routed.botRef.installationId ? { bindingId: routed.botRef.installationId } : {})
     },
-    ...(images.length > 0 ? { images } : {})
+    ...(images.length > 0 ? { images } : {}),
+    ...(routed.message.forward_origin || wordless ? { notAnAnswer: true as const } : {})
   }
 }

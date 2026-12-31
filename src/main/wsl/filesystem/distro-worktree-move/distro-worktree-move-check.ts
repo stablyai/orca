@@ -5,11 +5,11 @@
  */
 import { lstat } from 'node:fs/promises'
 import { join, win32 } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type {
   DistroWorktreeMoveBlocker,
   DistroWorktreeMoveCheck
-} from '../../../../shared/wsl-move/distro-worktree-move-types'
+} from '#shared/wsl-move/distro-worktree-move-types'
 import { readOperationInGitDir } from '../../../git/source-control/mutations/git-conflict-operation'
 import type { WorktreeFolderCheck } from '../../../git/worktrees/removal/worktree-git-file-link'
 import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
@@ -28,7 +28,7 @@ export type DistroWorktreeCheckDeps = {
   canCreateSymlinks: () => Promise<boolean>
 }
 
-export type DistroWorktree = {
+type DistroWorktree = {
   repoPath: string
   /** The record under the repo's `.git/worktrees`, on the Windows drive. */
   entry: string

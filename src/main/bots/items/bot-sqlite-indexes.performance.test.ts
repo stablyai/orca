@@ -162,25 +162,29 @@ describe('bot SQLite partial/covering index query plans', () => {
     const makeRuntime = (itemsStale: 5 | 'never') =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
       ({
-        bots: { list: () => [{ id: BOT.botId, itemsStale }] },
-        botItems: {
-          store: () => ({
-            list: async (query: Parameters<BotItemsStore['list']>[0]) => {
-              queries.push(query)
-              return store.list(query)
-            }
-          }),
-          views: async (records: BotItemRecord[]) => {
-            viewed.push(...records.map((record) => record.number))
-            return records.map((record) => ({
-              ...record,
-              links: [],
-              wait: null,
-              chat: { id: record.chatId, kind: 'home' as const, title: 'Home Chat' }
-            }))
+        parts: {
+          bots: {
+            botItems: {
+              store: () => ({
+                list: async (query: Parameters<BotItemsStore['list']>[0]) => {
+                  queries.push(query)
+                  return store.list(query)
+                }
+              }),
+              views: async (records: BotItemRecord[]) => {
+                viewed.push(...records.map((record) => record.number))
+                return records.map((record) => ({
+                  ...record,
+                  links: [],
+                  wait: null,
+                  chat: { id: record.chatId, kind: 'home' as const, title: 'Home Chat' }
+                }))
+              }
+            },
+            botWork: { listActive: async () => [] },
+            records: { list: () => [{ id: BOT.botId, itemsStale }] }
           }
-        },
-        botWork: { listActive: async () => [] }
+        }
       }) as never
 
     const scope = { items: { kind: 'everyone' as const }, workers: false }

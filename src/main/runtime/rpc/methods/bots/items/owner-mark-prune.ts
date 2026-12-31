@@ -1,10 +1,10 @@
 // The host's side of Activity's mark prunes (`bots.items.owner.mark` `prune`): a device names items whose marks it
 // thinks no longer decide anything, and the host drops only what its own items say no longer does.
-import { isBotItemSnoozed } from '../../../../../../shared/bots/items/bot-items'
+import { isBotItemSnoozed } from '#shared/bots/items/bot-items'
 import {
   prunedBotItemActivityMark,
   type BotItemActivityMark
-} from '../../../../../../shared/bots/items/bot-item-activity-marks'
+} from '#shared/bots/items/bot-item-activity-marks'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
 import { getProfileUserDataPath } from '../../../../../orca-profiles/profile-storage-paths'
 import type {
@@ -13,16 +13,16 @@ import type {
 } from '../../../../../bots/items/bot-item-write-revisions'
 
 type Marks = Readonly<Record<string, BotItemActivityMark>>
-export type BotItemMarkFactRow = Awaited<ReturnType<BotItemsRemote['markFacts']>>[number]
+type BotItemMarkFactRow = Awaited<ReturnType<BotItemsRemote['markFacts']>>[number]
 /** The items host as a prune reads it: its store, and the item writes sent to it, per item. */
-export type BotItemMarkFactsHost = {
+type BotItemMarkFactsHost = {
   store: () => BotItemsRemote
   itemWrites: BotItemWriteRevisions
 }
 /** A prune's items read, with what it was read against: a write sent since to any item it read (or one naming no
  *  item), a profile switch, or another items host leaves the rows unproven. Other items' writes, such as another
  *  bot's on a busy host, leave it standing. */
-export type BotItemMarkFactsRead = {
+type BotItemMarkFactsRead = {
   facts: ReadonlyMap<string, BotItemMarkFactRow>
   host: BotItemMarkFactsHost
   itemWrites: BotItemsRevision
@@ -31,7 +31,7 @@ export type BotItemMarkFactsRead = {
 
 /** How long a prune waits on the items read: a cold store fails it (retried later) rather than holding the bot's
  *  other mark writes behind it. */
-export const BOT_ITEM_MARK_FACTS_TIMEOUT_MS = 1_000
+const BOT_ITEM_MARK_FACTS_TIMEOUT_MS = 1_000
 
 const markWrites = new Map<string, Promise<void>>()
 

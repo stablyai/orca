@@ -10,11 +10,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { cn } from '@/lib/class-names'
-import { getRuntimePathBasename } from '../../../../../shared/file-access/cross-platform-path'
-import {
-  BOT_IMPORT_EXPORT_PROMPT,
-  BOT_IMPORT_REPLY_MAX
-} from '../../../../../shared/bots/create/bot-import'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import { BOT_IMPORT_EXPORT_PROMPT, BOT_IMPORT_REPLY_MAX } from '#shared/bots/create/bot-import'
 
 export type ImportBotExport = { folder: string | null; files: string[]; reply: string }
 

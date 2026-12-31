@@ -1,12 +1,15 @@
 // Antigravity models can write a whole incoming turn into their reply: a `user` line, the
 // `<USER_REQUEST>` prompt and agy's `<ADDITIONAL_METADATA>`, then maybe a `model` line and more reply.
 import {
+  matchesMarkerLine,
   METADATA_CLOSE,
   METADATA_OPEN,
   MODEL_ROLE_LINE,
   nextFenceState,
   REQUEST_CLOSE,
   REQUEST_OPEN,
+  SYSTEM_MESSAGE_OPEN,
+  SYSTEM_MESSAGE_PREAMBLE,
   USER_ROLE_LINE
 } from './antigravity-task-notice-parser'
 
@@ -28,11 +31,25 @@ function skipWhitespace(text: string, from: number): number {
 
 const trimBlankLines = (text: string): string => text.replace(/^(?:[ \t]*\n)+/, '').trimEnd()
 
+/** Whether the line with its first text at `from` opens a system message turn, past a `user` line. */
+function opensSystemMessage(text: string, from: number): boolean {
+  const lineAround = (at: number): string => lineAt(text, text.lastIndexOf('\n', at) + 1)
+  const first = lineAround(from)
+  const opener = USER_ROLE_LINE.test(first)
+    ? lineAround(skipWhitespace(text, lineEnd(text, from)))
+    : first
+  return (
+    matchesMarkerLine(opener, SYSTEM_MESSAGE_OPEN, false) ||
+    matchesMarkerLine(opener, SYSTEM_MESSAGE_PREAMBLE, false)
+  )
+}
+
 /** Searches only move forward, so one cut reads each close once; -1 means none is left or valid. */
 type CloseScan = { requestFrom: number; metadataClose: number; metadataEnd: number }
 
 /** Where the turn closed by the `</USER_REQUEST>` at `close` ends: past agy's metadata, or at the
- *  close when the reply ends or a `model` line follows; -1 for a close inside the request. */
+ *  close when the reply ends or a `model` line or system message follows; -1 for a close inside
+ *  the request. */
 function turnEnd(text: string, close: number, scan: CloseScan): number {
   const end = close + REQUEST_CLOSE.length
   const next = skipWhitespace(text, end)
@@ -48,7 +65,10 @@ function turnEnd(text: string, close: number, scan: CloseScan): number {
     }
     return scan.metadataClose === -1 ? -1 : scan.metadataEnd
   }
-  return text.slice(end, next).includes('\n') && MODEL_ROLE_LINE.test(lineAt(text, next)) ? end : -1
+  return text.slice(end, next).includes('\n') &&
+    (MODEL_ROLE_LINE.test(lineAt(text, next)) || opensSystemMessage(text, next))
+    ? end
+    : -1
 }
 
 /** Where an echo whose `user` line ends at `userLineEnd` stops, past a `model` line after it; -1 if none. */

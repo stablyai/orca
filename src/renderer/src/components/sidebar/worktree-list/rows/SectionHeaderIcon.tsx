@@ -2,7 +2,7 @@ import type React from 'react'
 import { cn } from '@/lib/class-names'
 import { RepoIconGlyph } from '@/components/repo/repo-icon'
 import { RepoMark } from '@/components/repo/RepoMark'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { SidebarHeaderVisual } from './header-visuals'
 
 /** A project's mark, or the glyph of the status, group or list the header names. */

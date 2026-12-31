@@ -1,25 +1,29 @@
 /** Admit, refuse duplicate orcad ownership, connect (possibly booting), then persist the environment and WSL record. */
-import { errorMessage } from '../../../shared/errors/error-message'
-import { addWslHostEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { errorMessage } from '#shared/errors/error-message'
+import { addWslHostEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import {
   pinnableWslLinuxUser,
   type WslHostDeploymentRecord
-} from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+} from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import {
   wslHostEnvironmentLabel,
   type WslHostAddResult
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   admitWslHostDistro,
   wslHostAddRefusal,
   wslHostNewWorkRefusal
 } from './wsl-host-add-admission'
-import { wslHostFailureReason } from './wsl-host-failure-reason'
-import { abandonWslHostAdd, connectForWslHostAdd } from './wsl-host-first-connect'
+import { askAgainAfterSleep, wslHostFailureReason } from './wsl-host-failure-reason'
+import {
+  abandonWslHostAdd,
+  connectForWslHostAdd,
+  wslHostAddCommandRefusal
+} from './wsl-host-first-connect'
 import { noteWslHostSetupError } from './wsl-host-setup-failures'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { wslHostSshManagedRefusal } from './wsl-host-ssh-orcad-conflict'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 import { defaultWslOrcadEnvironmentId } from '../orcad/wsl-orcad-deploy'
 import { readdPendingWslHost } from './wsl-host-removal'
 import type { WslHostDistroCandidate } from './wsl-host-distro-list'
@@ -76,13 +80,23 @@ export async function registerWslHost(
   }
   const { distro } = admission
   const userDataPath = context.deps.userDataPath()
-  const started = await startColdDistroForAdd(context, distro)
+  const lateRefusal = () =>
+    generation === context.disableGeneration()
+      ? wslHostNewWorkRefusal(context.deps)
+      : wslHostAddRefusal('disabled', 'turnedOff')
+  const started = await startColdDistroForAdd(context, distro, () => lateRefusal() === null)
   if (started) {
     return started
   }
   const noBoot = args.noBoot === true
-  const sharing = await wslHostSshManagedRefusal(distro.name, userDataPath, (name) =>
-    context.wsl().readOrcadPublicKey(name, noBoot)
+  const sharing = await wslHostSshManagedRefusal(
+    distro.name,
+    userDataPath,
+    (name) =>
+      noBoot
+        ? context.wsl().readOrcadPublicKey(name, true)
+        : askAgainAfterSleep((attempt) => context.wsl().readOrcadPublicKey(name, attempt.noBoot)),
+    noBoot ? undefined : wslHostAddCommandRefusal
   )
   if (sharing) {
     await abandonWslHostAdd(context.wsl(), distro.name)
@@ -92,10 +106,7 @@ export async function registerWslHost(
   const connected = await connectForWslHostAdd(
     context.wsl(),
     distro.name,
-    () =>
-      generation === context.disableGeneration()
-        ? wslHostNewWorkRefusal(context.deps)
-        : wslHostAddRefusal('disabled', 'turnedOff'),
+    lateRefusal,
     // Strict: the request crossed from the renderer.
     { ...(args.setAsideLeftovers === true ? { setAsideLeftovers: true } : {}), noBoot }
   )
@@ -136,7 +147,8 @@ export async function registerWslHost(
  */
 async function startColdDistroForAdd(
   context: Pick<WslHostRegistrationContext, 'deps' | 'wsl'>,
-  distro: { name: string; state: WslHostDistroCandidate['state'] }
+  distro: { name: string; state: WslHostDistroCandidate['state'] },
+  stillWanted: () => boolean
 ): Promise<Extract<WslHostAddResult, { ok: false }> | null> {
   if (distro.state === 'running') {
     return null
@@ -150,7 +162,7 @@ async function startColdDistroForAdd(
     await connector.startForAdd(distro.name)
     return null
   } catch (error) {
-    void noteWslHostSetupError(distro.name, error, { adding: true })
+    void noteWslHostSetupError(distro.name, error, { adding: true, stillWanted })
     await abandonWslHostAdd(connector, distro.name)
     const reason = wslHostFailureReason(error)
     return {

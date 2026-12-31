@@ -2,11 +2,10 @@ import React from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   currentWindowBotClaims,
-  currentWindowWorkspaceClaims,
-  isBotWindow,
+  windowSupportsWorkspaceHeader,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
+import { PROJECTS_SECTION_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 import { SidebarBotsSection } from '../sidebar-lazy-sections'
 import { SidebarLoadingBoundary, SidebarLoadingStatus } from '../SidebarLoadingStatus'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from '../SidebarBotsSplit'
@@ -30,16 +29,12 @@ export function SecondarySidebarContent({
 }: SecondarySidebarContentProps): React.JSX.Element {
   const snapshot = useWindowOwnershipSnapshot()
   const botClaims = currentWindowBotClaims(snapshot)
-  const workspaceClaims = currentWindowWorkspaceClaims(snapshot)
   const sidebarProjectsFirst = useAppStoreKey('sidebarProjectsFirst')
   const projectsCollapsed = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
     collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
   )
 
-  const hasBots = botClaims.length > 0
-  const hasWorkspaces = workspaceClaims.length > 0
-
-  if ((hasBots && !hasWorkspaces) || (!hasBots && !hasWorkspaces && isBotWindow())) {
+  if (!windowSupportsWorkspaceHeader(snapshot)) {
     return (
       <SidebarBotsSection.WithFallback
         fallback={<SidebarLoadingStatus section="bots" />}
@@ -49,7 +44,7 @@ export function SecondarySidebarContent({
     )
   }
 
-  if (!hasBots) {
+  if (botClaims.length === 0) {
     return (
       <ScopedWindowSidebarList
         {...listProps}

@@ -6,25 +6,28 @@
  * Every attempt is a plain no-boot connect with no intent, so it never forces an update, never
  * passes a refused build and never withdraws a Remove.
  */
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { isWslHostRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslOrcadConnectionStatus } from '../orcad/connection/wsl-orcad-connection-status'
 import { readConfirmedRunningWslDistros } from '../discovery/wsl-background-distro-gate'
 import { readWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { launchDeferrals, type LaunchDeferral } from './wsl-host-launch-retry'
 import { sameWslDistro } from './wsl-host-add-admission'
 import { isWslHostIdleStopped } from './wsl-host-idle-stop'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 import {
   orcadLaunchBlockClearsItself,
   orcadLaunchBlockedCause
 } from '../../managed-server/activation/orcad-launch-blocked'
-import { isWaitingOrcadUpdateDeferral } from '../../managed-server/lifecycle/orcad-managed-auto-update'
-import { isNoBootRefusal, WslOrcadNotInstalledError } from '../orcad/wsl-orcad-connection-errors'
-import { isFinalWslOrcadFailure } from '../orcad/wsl-orcad-liveness-recovery'
+import { isWaitingOrcadUpdateDeferral } from '../../managed-server/lifecycle/updates/orcad-managed-auto-update'
+import {
+  isNoBootRefusal,
+  WslOrcadNotInstalledError
+} from '../orcad/connection/wsl-orcad-connection-errors'
+import { isFinalWslOrcadFailure } from '../orcad/liveness/wsl-orcad-liveness-recovery'
 
 export type WslHostLaunchPort = {
   deps: WslHostServiceDependencies
@@ -43,7 +46,7 @@ export type WslHostLaunchPort = {
   connectFailed: (record: WslHostDeploymentRecord, error: unknown) => void
 }
 
-export type WslHostLaunchSkip =
+type WslHostLaunchSkip =
   | 'opted-out'
   | 'gated'
   | 'idle-stopped'
@@ -89,7 +92,7 @@ export function wslHostLeftOff(
 }
 
 /** Why the launch leaves this host alone; null when it may try. Spawns nothing. */
-export function wslHostLaunchSkip(
+function wslHostLaunchSkip(
   port: Pick<WslHostLaunchPort, 'deps' | 'connector' | 'mayWake' | 'status'>,
   record: WslHostDeploymentRecord,
   /** The launch's own connect failed, so a Failed status is its own. */

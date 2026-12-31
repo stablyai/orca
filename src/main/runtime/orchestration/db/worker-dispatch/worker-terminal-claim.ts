@@ -1,9 +1,10 @@
-import { MAIL_EXAMPLE_NOTE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { MAIL_EXAMPLE_NOTE } from '#shared/orchestration/mailbox/agent-status-rule'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { DispatchContextRow } from '../orchestration-records'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import { DISPATCH_CONTEXT_COLUMNS } from '../row-column-lists'
 
 // A starting Dispatch names its terminal only in its start options until its authority attaches.
@@ -22,7 +23,12 @@ const STARTING_ON_TERMINAL_SQL = `SELECT ${DISPATCH_CONTEXT_COLUMNS.map((column)
     AND (${START_TERMINAL_SQL}) = ?
   ORDER BY d.rowid LIMIT 1`
 
-type ClaimRuntime = Pick<OrcaRuntimeService, 'getTerminalPaneKey' | 'getRuntimeId'>
+type ClaimRuntime = {
+  parts: {
+    records: Pick<TerminalRecordsPart, 'getTerminalPaneKey'>
+    host: Pick<RuntimeHostPart, 'getRuntimeId'>
+  }
+}
 
 type TerminalClaim = {
   dispatchId: string
@@ -88,11 +94,11 @@ function findWorkerTerminalClaim(
   runtime: ClaimRuntime,
   knownPaneKey: string | undefined
 ): TerminalClaim | undefined {
-  const paneKey = knownPaneKey ?? runtime.getTerminalPaneKey(handle) ?? undefined
+  const paneKey = knownPaneKey ?? runtime.parts.records.getTerminalPaneKey(handle) ?? undefined
   const local =
     db.dispatchLookup.findActiveDispatchForAssignee(handle, paneKey) ??
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the projection matches the Dispatch row.
-    (db.db.prepare(STARTING_ON_TERMINAL_SQL).get(runtime.getRuntimeId(), handle) as
+    (db.db.prepare(STARTING_ON_TERMINAL_SQL).get(runtime.parts.host.getRuntimeId(), handle) as
       | DispatchContextRow
       | undefined)
   if (local) {

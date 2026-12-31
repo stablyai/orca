@@ -1,16 +1,10 @@
-import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { paneSessionPartition } from '#shared/workspace-session/teammate-homes-session-partition'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { Store } from '../../../persistence/loading-store/store'
 import { ptyBindingIsRefused } from '../../../persistence/loading-store/terminal-bindings/pty-binding-refusals'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import type { PaneSpawnReservation } from './spawn-reservation'
 import type { ReplacedPaneOwner } from './replaced-pane-owner'
-
-export class PaneOwnerContentionError extends Error {
-  constructor() {
-    super('terminal_pane_owner_changed')
-  }
-}
 
 /** A binding the operation's host answer proved dead, with every incarnation it was known by. */
 export type AbsentPaneBinding = { ptyId: string; incarnationIds: readonly string[] }

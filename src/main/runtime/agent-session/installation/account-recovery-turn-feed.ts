@@ -61,9 +61,9 @@ export function createHostAccountRecovery(
     activeCooldownKeys: (p: AutomaticAccountSwitchProvider, now: number) =>
       activeCooldownKeys(settings(), p, rateLimitsSource?.usageRateLimits(), now),
     readCooldowns: (p: string, now: number) =>
-      p === 'claude' || p === 'codex'
+      p === 'claude' || p === 'codex' || p === 'antigravity'
         ? effectiveProviderCooldowns(settings(), p, rateLimitsSource?.usageRateLimits(), now)
-        : p === 'antigravity' || p === 'devin' || p === 'opencode'
+        : p === 'devin' || p === 'opencode'
           ? settings().accountCooldowns?.[p]
           : undefined,
     options: {

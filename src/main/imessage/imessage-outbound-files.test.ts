@@ -151,7 +151,13 @@ describe('iMessage outbound workspace files', () => {
       },
       send: (replyId: string, files: { path: string; name: string }[], text?: string) =>
         sendLocalFiles({
-          runtime: { imessageHost: { bridge, repliesFilled: () => void bridge.drain() } },
+          runtime: {
+            parts: {
+              bots: {
+                imessageHost: { bridge, repliesFilled: () => void bridge.drain() }
+              }
+            }
+          },
           journal: seamCtrl.journal,
           paneKey: 'pane:im_test',
           replyId,
@@ -165,6 +171,37 @@ describe('iMessage outbound workspace files', () => {
         })
     }
   }
+
+  it('confirms an outgoing file even when newer attachments fill the delivery query', async () => {
+    const { reader, add, addAttachment } = fixture()
+    const afterRowId = add('Before sending')
+    const pdfPath = join(workDir, 'report.pdf')
+    writeFileSync(pdfPath, '%PDF-1.4 body')
+
+    vi.useFakeTimers()
+    const enteredSend = Promise.withResolvers<void>()
+    runProcessMock.mockImplementationOnce(async () => {
+      addAttachment('report.pdf', { isSent: 1 })
+      for (let index = 0; index < 6; index++) {
+        addAttachment(`IMG_${index}.jpeg`)
+      }
+      addAttachment('Report.pdf', { error: 34 })
+      addAttachment('report.pdf', { fromMe: 0, error: 34 })
+      enteredSend.resolve()
+      return {
+        code: 0,
+        stdout: '',
+        stderr: 'ORCA_SEND_STARTED',
+        timedOut: false,
+        stderrTruncated: false
+      }
+    })
+
+    const delivery = sendSelfChatFile(reader, afterRowId, pdfPath, 'report.pdf')
+    await enteredSend.promise
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(await delivery).toBeUndefined()
+  })
 
   it('keeps staged copy until chat.db settles, cleans it up, preserves echo safety, and rechecks canSend mid-batch', async () => {
     const stack = await setupStack()
