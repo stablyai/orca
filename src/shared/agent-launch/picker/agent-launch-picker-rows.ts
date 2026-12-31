@@ -1,5 +1,4 @@
 import type { AgentPickerSurface } from './agent-launch-picker'
-import type { CustomAcpAgentIcon } from '../../acp/custom-acp-agent-icon'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import {
   nativeChatPreferenceFor,
@@ -58,10 +57,12 @@ export type CustomChatAgentRowInput = {
   displayName?: string
 }
 
+type AgentMenuRowIcon = { url: string; monochrome: boolean }
+
 export type CustomCliAgentRowInput = {
   agent: string
   displayName?: string
-  icon?: CustomAcpAgentIcon | null
+  icon?: AgentMenuRowIcon | null
 }
 
 export type NewTabAgentMenuRow =
@@ -80,7 +81,7 @@ export type NewTabAgentMenuRow =
   ) & {
     executionHostId?: ExecutionHostId
     /** Set for custom terminal agents: this app has no settings entry for one saved on another host. */
-    icon?: CustomAcpAgentIcon
+    icon?: AgentMenuRowIcon
   }
 
 export function agentMenuRowSupportsChat(row: NewTabAgentMenuRow): boolean {
