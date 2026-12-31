@@ -105,6 +105,8 @@ const MR_HEAD_MOVED_MERGE_ERROR =
   'This merge request changed since you loaded it. Refresh and review the latest commits before merging.'
 const MR_HEAD_UNCHECKED_MERGE_ERROR =
   "Nothing was merged, because Orca couldn't check this merge request for newer commits. Try again."
+const MR_MERGE_UNANSWERED_ERROR =
+  "GitLab didn't answer in time. The merge may still have gone through, so check before you try again."
 
 /** `expectedHeadSha`: the head the caller reviewed. GitLab refuses a merge or squash past it; a rebase checks it just before. */
 export async function mergeMR(
@@ -161,7 +163,12 @@ export async function mergeMR(
             ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
             ...glabHostEnvOptions(projectRef)
           }
-        )
+        ).catch((err: unknown) => {
+          // Only a command that had started ends this way.
+          throw errorMessage(err).endsWith(' timed out.')
+            ? new Error(MR_MERGE_UNANSWERED_ERROR)
+            : err
+        })
         return GLAB_MR_AUTO_MERGE_SET.test(stdout) ? { ok: true, autoMerge: true } : { ok: true }
       } catch (err) {
         return { ok: false, error: errorMessage(err) }
