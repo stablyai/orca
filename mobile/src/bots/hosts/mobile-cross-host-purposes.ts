@@ -163,14 +163,16 @@ export const reprojectScope = (st: ReturnType<typeof emptyScope>, t: Translate) 
     return n !== p ? (st.staged.set(k, n), true) : ch
   }, false)
 function persistLiveOutboundBots(s: Target, inst: string, bots: readonly KeptMentionBot[]): void {
+  const relayInst = s.installationId?.trim() || ''
   if (
     !s.offline &&
     s.server &&
     s.exec !== L &&
-    inst &&
+    relayInst &&
+    relayInst === inst &&
     !store.listedHostBotsMeta(s.hostKey)?.incomplete
   ) {
-    keepMentionBotListing(s.pairedHostId, s.exec, inst, bots)
+    keepMentionBotListing(s.pairedHostId, s.exec, relayInst, bots)
   }
 }
 export function stageRestoredHost(
