@@ -23,29 +23,40 @@ it('opens the visible one of several same-named local definitions', async () => 
     'namespace A {\n  export const ^out = 1\n}\nnamespace A {\n  use(|out)\n}\nclass B {\n  out() {}\n}',
     'class A {\n  out = 1\n}\nfunction run() {\n  const ^out = 2\n  use(|out)\n}\nconst out = 3',
     'namespace ^out {\n  export type B = 1\n}\nfunction run() {\n  const ^out = 2\n  const b: |out.B = 1\n}',
-    'namespace A {\n  export const ^out = 1\n}\nconst ^out = 2\nnamespace A {\n  use(|out)\n}'
+    'namespace A {\n  export const ^out = 1\n}\nconst ^out = 2\nnamespace A {\n  use(|out)\n}',
+    'const ^out = 1\nfunction run() {\n  const ^out = 2\n  use(|out)\n}\nconst = ('
+  ]
+  const javascript = [
+    'const ^out = 1\nfunction run() {\n  if (a) {\n    function ^out() {}\n  }\n  |out()\n}',
+    'function run() {\n  if (a) {\n    function ^out() {}\n    |out()\n  } else {\n    function out() {}\n  }\n}'
   ]
   const python = [
     'class A:\n    def ^|out(self): ...\n\nclass B:\n    def out(self): ...\n',
     'def run():\n    def ^out(): ...\n    |out()\n\ndef out(): ...\n',
     'def ^out(f): ...\n\nclass A:\n    @|out\n    def ^out(self): ...\n',
     'def ^out(): ...\n\nclass A:\n    if a:\n        def ^out(self): ...\n    |out\n',
-    'if a:\n    def ^out(): ...\nelse:\n    def ^out(): ...\n|out()\n'
+    'if a:\n    def ^out(): ...\nelse:\n    def ^out(): ...\n|out()\n',
+    'def ^out(): ...\n\nclass A:\n    def ^out(): ...\n    del out\n    |out()\n',
+    'def run():\n    def ^out(): ...\n    def inner():\n        nonlocal out\n        def ^out(): ...\n        |out()\n'
   ]
   const actual: string[] = []
   const expected: string[] = []
-  for (const marked of [...typescript, ...python]) {
-    const isPython = python.includes(marked)
+  for (const marked of [...typescript, ...javascript, ...python]) {
+    const [languageId, extension] = python.includes(marked)
+      ? ['python', 'py']
+      : javascript.includes(marked)
+        ? ['javascript', 'js']
+        : ['typescript', 'ts']
     const before = marked.slice(0, marked.indexOf('|')).replaceAll('^', '').split('\n')
     const sourceText = marked.replace(/[|^]/g, '')
-    const filePath = isPython ? '/repo/a.py' : '/repo/a.ts'
+    const filePath = `/repo/a.${extension}`
     clearDefinitionResolutionCache()
     const targets = await resolveSymbolDefinitions(
       {
         worktreePath: '/repo',
         filePath,
         relativePath: filePath.slice('/repo/'.length),
-        languageId: isPython ? 'python' : 'typescript',
+        languageId,
         sourceText,
         lineText: sourceText.split('\n')[before.length - 1],
         lineNumber: before.length,

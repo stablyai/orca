@@ -13,6 +13,7 @@ import {
   isInScope,
   isScopedName,
   mayMeanOther,
+  mayOutliveBlock,
   pickInnermostBindings
 } from './lexical-name-scope'
 import type {
@@ -203,7 +204,12 @@ export async function scanSameFileDefinitions(
       const reachableNodes = keepReachablePrivateNames(captures.definitionNodes, lineNumber, column)
       const definitionNodes = (
         scopeTypes && !moduleScopeOnly
-          ? dropHiddenDefinitions(tree, sourceText, symbolName, reachableNodes, lineNumber, column)
+          ? dropHiddenDefinitions(
+              findNameNodeAtCursor(tree, symbolName, lineNumber, column),
+              grammarId,
+              sourceText,
+              reachableNodes
+            )
           : reachableNodes
       ).filter(
         (node) =>
@@ -368,28 +374,36 @@ function findLocalBinding(
 /** Leaves out the same-named definitions that the variable at the cursor cannot mean: in another block, behind a nearer
  * one, or a member. Keeps them all when the one it means is not listed or not certain. */
 function dropHiddenDefinitions(
-  tree: Tree,
+  user: Node | null,
+  grammarId: TreeSitterGrammarId,
   sourceText: string,
-  symbolName: string,
-  definitionNodes: Node[],
-  lineNumber: number,
-  column: number
+  definitionNodes: Node[]
 ): Node[] {
-  const user =
-    definitionNodes.length > 1 ? findNameNodeAtCursor(tree, symbolName, lineNumber, column) : null
-  // `const { name } = this` declares a variable and reads the member, so only that click keeps members.
-  const readsMember = user?.type === 'shorthand_property_identifier_pattern'
-  if (!user || !(readsMember || isPlainName(user)) || isTagOrTypeQualifier(user)) {
+  // After a syntax error the blocks may be read wrong.
+  if (!user || definitionNodes.length < 2 || user.tree.rootNode.hasError) {
     return definitionNodes
   }
-  const bindings = pickInnermostBindings(findNameBindings(sourceText, symbolName, user), user)
+  // `const { name } = this` declares a variable and reads the member, so only that click keeps members.
+  const readsMember = user.type === 'shorthand_property_identifier_pattern'
+  if (!(readsMember || isPlainName(user)) || isTagOrTypeQualifier(user)) {
+    return definitionNodes
+  }
+  const bindings = pickInnermostBindings(findNameBindings(sourceText, user.text, user), user)
   const visible = new Set(bindings.map(({ node }) => node.id))
+  const isUncertain =
+    !definitionNodes.some((node) => visible.has(node.id)) ||
+    mayMeanOther(sourceText, bindings, user) ||
+    (grammarId === 'javascript' &&
+      definitionNodes.some(
+        (node) => !visible.has(node.id) && mayOutliveBlock(node, bindings[0].scope, user)
+      ))
+  if (isUncertain) {
+    return definitionNodes
+  }
   const isMember = isMemberHiddenFrom(user)
-  return definitionNodes.some((node) => visible.has(node.id)) && !mayMeanOther(bindings, user)
-    ? definitionNodes.filter(
-        (node) => visible.has(node.id) || !(isScopedName(node) || (!readsMember && isMember(node)))
-      )
-    : definitionNodes
+  return definitionNodes.filter(
+    (node) => visible.has(node.id) || !(isScopedName(node) || (!readsMember && isMember(node)))
+  )
 }
 
 /** `<label>` is an HTML tag and the `ts` in the types `ts.Node` and `ts.server.Project` a namespace, whatever variable has
