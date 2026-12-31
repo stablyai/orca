@@ -10,7 +10,9 @@ export const BotDeletePlanSchema = lazyZodSchema(() =>
      *  Trash, a project or workspace is inside, or it can't be shown to be this bot's. */
     folder: z.enum(['trash', 'recycle-bin', 'gone', 'no-trash', 'in-use', 'not-its-own']),
     /** Agents that keep their own copy of these chats. */
-    agentsKeepingCopies: z.array(z.string())
+    agentsKeepingCopies: z.array(z.string()),
+    /** The chats that go, so one more is asked about again. */
+    chats: z.array(z.string())
   })
 )
 export type BotDeletePlan = z.infer<typeof BotDeletePlanSchema>
