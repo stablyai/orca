@@ -31,6 +31,8 @@ export type BotItemPendingComment = {
   uploadState?: 'uploading' | 'failed'
   uploadFailureReason?: 'stalled'
   mayHaveArrived?: true
+  /** From an earlier run of the app: failed only if the item's next read doesn't show it. */
+  returned?: true
 }
 
 type BotItemPendingPreparedUpload = {

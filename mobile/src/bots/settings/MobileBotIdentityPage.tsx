@@ -239,7 +239,7 @@ export function MobileBotIdentityPage(props: {
         onChangeText={setName}
         placeholder={t('bots.new.namePlaceholder', 'Name your bot')}
         maxLength={BOT_NAME_MAX_LENGTH}
-        editable={!locked}
+        editable={!busy}
         label={t('bots.picture.nameLabel', 'Bot name')}
         returnKeyType="done"
         onSubmitEditing={() => void done()}
