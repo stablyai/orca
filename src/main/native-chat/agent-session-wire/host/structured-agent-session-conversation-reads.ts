@@ -46,6 +46,7 @@ type ReadContext = {
     StructuredAgentSessionClientDelivery,
     'readCommandsSettled' | 'subscribers' | 'readChildWork' | 'backgroundWork' | 'childWorkOpen'
   >
+  conversationDelivery: { keptOpens: { shown: (id: string) => void } }
   conversation: (id: string) => Promise<StructuredAgentSessionHostSession>
   publishStatus: (id: string) => void
   retireIdleChild?: StructuredAgentSessionIdleSweep['retireIdleChild']
@@ -85,13 +86,27 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     }
   }))
   // Opening returns the saved journal; external history catches up afterward.
-  const atRestHistory = scheduleOpenStructuredAgentSessionAtRestHistory(context)
+  const atRestHistory = scheduleOpenStructuredAgentSessionAtRestHistory(context, (id) =>
+    context().conversationDelivery.keptOpens.shown(id)
+  )
   const openForReveal = async (sessionId: string): Promise<StructuredAgentSessionHostSession> => {
     const opened = await context().conversation(sessionId)
     atRestHistory.request(sessionId)
     return opened
   }
   const journalOf = async (id: string) => (await context().conversation(id)).journal
+  const liveCodex = (id: string) => {
+    const { deps, sessions } = context()
+    const child = sessions.get(id)?.child
+    const live =
+      child &&
+      deps.adapter.captureMessageSteeringInputs?.({
+        sessionId: id,
+        fence: child.fence,
+        acquisitionGeneration: child.generation
+      })
+    return live?.kind === 'codex' ? live : undefined
+  }
   return {
     currentWorkAtRest: async (sessionId: string) => {
       await context().conversation(sessionId)
@@ -238,18 +253,9 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       return runtimeState.startFlights.has(id) || sessions.get(id)?.child != null
     },
     /** Its Codex is writing an answer, which a steer would cut off. */
-    writingAnswer: (id: string): boolean => {
-      const { deps, sessions } = context()
-      const child = sessions.get(id)?.child
-      const live =
-        child &&
-        deps.adapter.captureMessageSteeringInputs?.({
-          sessionId: id,
-          fence: child.fence,
-          acquisitionGeneration: child.generation
-        })
-      return live?.kind === 'codex' && live.writingAnswer === true
-    },
+    writingAnswer: (id: string): boolean => liveCodex(id)?.writingAnswer === true,
+    /** When its Codex's latest sleep ends, or ended. */
+    sleepingUntil: (id: string): number | undefined => liveCodex(id)?.sleepingUntil,
     /** Chats whose running agent an app quit would stop rather than hand to the terminal daemon. */
     agentsStoppedByQuit: (): RemoteServerUpdateStoppedChat[] => {
       const { sessions, deps, runtimeState } = context()

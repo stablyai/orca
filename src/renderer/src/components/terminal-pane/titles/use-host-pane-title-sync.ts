@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 /** Sync owner-published pane titles while retaining pending local renames until host echo. */

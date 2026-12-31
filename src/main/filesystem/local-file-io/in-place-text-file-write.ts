@@ -4,7 +4,7 @@ import {
   FILE_WRITE_OK,
   type FileWriteResult
 } from '#shared/file-write/file-write-disk-precondition'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { lstat, rm } from '../asar-transparent-fs'
 import { fileStatSignature } from '../file-stat-signature'
 import { isSameIdentity } from './filesystem-path-containment'

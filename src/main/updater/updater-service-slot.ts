@@ -1,6 +1,6 @@
 import { createListenerSet } from '#shared/collections/listener-set'
-import type { UpdateStatus } from '../../shared/updater/update-status-types'
-import { memoizeSuccessfulLoad } from '../../shared/concurrency/memoize-successful-load'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 export type RegisteredUpdaterService = {
   getUpdateStatus: () => UpdateStatus
@@ -12,6 +12,7 @@ export type RegisteredUpdaterService = {
 }
 
 export const deferredMacQuitCancelled = createListenerSet()
+export const updateInstallAborted = createListenerSet()
 
 let registered: RegisteredUpdaterService | null = null
 let startupUpdateInstallInProgress = false
@@ -22,6 +23,9 @@ export function registerUpdaterService(service: RegisteredUpdaterService): void 
 
 export function setStartupUpdateInstallInProgress(active: boolean): void {
   startupUpdateInstallInProgress = active
+  if (!active) {
+    updateInstallAborted.notify()
+  }
 }
 
 export const loadUpdaterService = memoizeSuccessfulLoad(() => import('./updater-service'))

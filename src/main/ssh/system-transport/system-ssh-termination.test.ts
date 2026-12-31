@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isProcessAlive } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { isProcessAlive } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { findSystemSsh } from './system-ssh-binary'
 import { spawnSystemSshCommand } from './system-ssh-command'
 

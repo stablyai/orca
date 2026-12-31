@@ -1,7 +1,10 @@
 // What a Telegram group message is to automations: its refs, who and where, and the owner's membership.
 import { botTelegramBots, type Bot } from '#shared/bot-types'
 import { normalizeTelegramUsername } from '#shared/connector-bot-telegram-contract'
-import type { LocalChatActionRuntime } from '../local-connectors/chat-actions'
+import {
+  NoSuchLocalPlaceError,
+  type LocalChatActionRuntime
+} from '../local-connectors/chat-actions'
 import type { LocalTriggerRef, LocalTriggerRole } from '../local-connectors/message-trigger-refs'
 import {
   startHeardMessageRuns,
@@ -12,8 +15,9 @@ import {
   formatTelegramChatRef,
   formatTelegramMessageRef,
   formatTelegramWorkspaceRef,
-  parseTelegramRef,
+  readTelegramRef,
   resolveTelegramHost,
+  telegramLinkProblem,
   type TelegramActionHost
 } from './telegram-action-refs'
 import {
@@ -23,7 +27,12 @@ import {
   telegramGroupBinding,
   type TelegramBotRef
 } from './telegram-addressing'
-import { TelegramApiError, type TelegramChat, type TelegramMessage } from './telegram-api-types'
+import {
+  TelegramApiError,
+  type TelegramChat,
+  type TelegramChatMember,
+  type TelegramMessage
+} from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { listTelegramAttachments, telegramFileLines } from './telegram-media'
 import type { TelegramStateStore } from './telegram-state-store'
@@ -42,16 +51,17 @@ export type TelegramUnaskedMessage = {
 const topicRef = (botId: string, chatId: number, topicId: number): string =>
   formatTelegramMessageRef(botId, chatId, topicId, topicId)
 
-async function isGroupMember(
+export const isInGroup = ({ status, is_member }: TelegramChatMember): boolean =>
+  ['creator', 'administrator', 'member'].includes(status) ||
+  (status === 'restricted' && is_member === true)
+
+export async function isGroupMember(
   client: TelegramBotApiClient,
   chatId: number,
   userId: string
 ): Promise<boolean> {
   try {
-    const member = await client.getChatMember(chatId, Number(userId), AbortSignal.timeout(5_000))
-    return member.status === 'restricted'
-      ? member.is_member === true
-      : member.status !== 'left' && member.status !== 'kicked'
+    return isInGroup(await client.getChatMember(chatId, Number(userId), AbortSignal.timeout(5_000)))
   } catch (error) {
     const status = error instanceof TelegramApiError ? error.httpStatus : 0
     // Without an answer the message is tried again, holding up the ones after it; a refusal stays.
@@ -116,7 +126,10 @@ export async function startTelegramMessageRuns(
     bot,
     {
       source: 'telegram',
-      placeRefs: [formatTelegramChatRef(botId, chat.id), formatTelegramWorkspaceRef(botId)],
+      placeRefs: [
+        ...deps.stateStore.chatIds(botId, chat.id).map((id) => formatTelegramChatRef(botId, id)),
+        formatTelegramWorkspaceRef(botId)
+      ],
       ...(topicId === undefined ? {} : { topicRef: topicRef(botId, chat.id, topicId) }),
       authorId: String(from.id),
       authorRef: String(from.id),
@@ -168,7 +181,7 @@ function onlyMatch(found: readonly LocalTriggerRef[], written: string, none: str
     throw new Error(`"${written}" matches more than one in Telegram. Choose one:\n${list}`)
   }
   if (!unique[0]) {
-    throw new Error(none)
+    throw none === NO_ANSWER ? new Error(none) : new NoSuchLocalPlaceError(none)
   }
   return unique[0]
 }
@@ -176,7 +189,8 @@ function onlyMatch(found: readonly LocalTriggerRef[], written: string, none: str
 function personRef(host: TelegramActionHost, links: readonly Link[], written: string) {
   const handle = normalizeTelegramUsername(written).toLowerCase()
   const name = written.toLowerCase()
-  const people = links.flatMap(({ id }) => host.stateStore.listPeople(id))
+  // No rule starts on another bot's message.
+  const people = links.flatMap(({ id }) => host.stateStore.listPeople(id).filter((p) => !p.app))
   return onlyMatch(
     people
       .filter(
@@ -191,22 +205,33 @@ function personRef(host: TelegramActionHost, links: readonly Link[], written: st
   )
 }
 
-async function groupRef(host: TelegramActionHost, links: readonly Link[], written: string) {
+async function groupRef(
+  host: TelegramActionHost,
+  bot: Bot,
+  links: readonly Link[],
+  written: string
+) {
   const groups = await Promise.all(
     links.flatMap(({ id, client }) =>
       host.stateStore.listGroupChats(id).map(async (chatId) => {
         const chat = await chatOf(client, chatId)
-        return { value: formatTelegramChatRef(id, chatId), name: chat?.title, chat }
+        return { id, value: formatTelegramChatRef(id, chatId), name: chat?.title, chat }
       })
     )
   )
-  return onlyMatch(
+  const unanswered = groups.filter(({ chat }) => chat === undefined)
+  const found = onlyMatch(
     groups.filter(({ name }) => name?.toLowerCase() === written.toLowerCase()),
     written,
-    groups.some(({ chat }) => chat === undefined)
+    unanswered.length > 0
       ? NO_ANSWER
       : `No Telegram group the bot has seen is called "${written}". Add the bot to it, send a message there, then try again.`
   )
+  // One of them may have the same name. A dead connection never answers, and hears nothing.
+  if (unanswered.some(({ id }) => !telegramLinkProblem(host, bot, id)?.dead)) {
+    throw new Error(NO_ANSWER)
+  }
+  return found
 }
 
 const linksOf = (host: TelegramActionHost, bot: Bot): Link[] =>
@@ -219,9 +244,13 @@ const linksOf = (host: TelegramActionHost, bot: Bot): Link[] =>
 const TOPIC_LINK =
   /^(?:https:\/\/)?t\.me\/c\/(\d+)\/(?:(\d+)\/\d+(?:\?single)?|\d+\?(?:single&)?thread=(\d+)(?:&single)?)$/
 
-async function topicOf(links: readonly Link[], written: string): Promise<LocalTriggerRef> {
+async function topicOf(
+  host: TelegramActionHost,
+  links: readonly Link[],
+  written: string
+): Promise<LocalTriggerRef> {
   const [, linkGroup, topic, threadParam] = TOPIC_LINK.exec(written) ?? []
-  const ref = parseTelegramRef(written)
+  const ref = readTelegramRef(host, written)
   const chatId = linkGroup ? Number(`-100${linkGroup}`) : ref?.kind === 'message' ? ref.chatId : 0
   const topicId = Number(topic ?? threadParam ?? (ref?.kind === 'message' && ref.threadId))
   if (!(topicId > 1)) {
@@ -262,15 +291,15 @@ export async function telegramTriggerRef(
     return personRef(host, links, written)
   }
   if (role === 'subject') {
-    return await topicOf(links, written)
+    return await topicOf(host, links, written)
   }
   if (!written.startsWith('telegram:')) {
-    return await groupRef(host, links, written)
+    return await groupRef(host, bot, links, written)
   }
-  const ref = parseTelegramRef(written)
+  const ref = readTelegramRef(host, written)
   const link = links.find(({ id }) => id === ref?.telegramBotId)
-  const noGroup = `in= takes a group of one of this bot's Telegram connections, by its name or ref (telegram:<bot>:<chat>), not "${written}".`
-  if (!link || !ref || ref.kind === 'message') {
+  const noGroup = `"${written}" is in none of this bot's Telegram connections. Name a group by its name or ref (telegram:<bot>:<chat>).`
+  if (!link || !ref || ref.kind === 'message' || ref.kind === 'left') {
     throw new Error(noGroup)
   }
   if (ref.kind === 'workspace') {
@@ -309,8 +338,8 @@ export async function telegramHearingNote(
   }
   const statuses = await Promise.all(
     places.map(async (place) => {
-      const ref = parseTelegramRef(place)
-      return ref && ref.kind !== 'workspace'
+      const ref = host && readTelegramRef(host, place)
+      return ref?.kind === 'chat' || ref?.kind === 'message'
         ? await link.client.getChatMember(ref.chatId, Number(link.id), signal).then(
             ({ status }) => status,
             () => undefined

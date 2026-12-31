@@ -1,7 +1,7 @@
-import { redactString } from '../../../../../shared/observability/redactor'
-import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { redactString } from '#shared/observability/redactor'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { modelUnavailableCliWarningLines, stopWarningLines } from './chat-worker-error-words'
 import { describeApprovalNextStep } from './worker-approval-text'
 import type { WorkerTurnStop, WorkerTurnStopReason } from './worker-turn-stop-report'
@@ -108,6 +108,9 @@ function describeUsageLimitNextStep(
       `It stopped on its usage limit at ${at(limit.stalledSince)}. ${expected}, but it is still stopped. ${now}`,
       `Stop and retry it on another agent, or wait. To retry, ${move}.`
     ]
+  }
+  if (limit?.switchHeld) {
+    return ['Orca could not move this worker to another account yet. It is still trying.']
   }
   if (limit?.continues) {
     const when =

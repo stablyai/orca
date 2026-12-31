@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import type { DeepSeekCredentialsStatus } from '../../../../../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { DeepSeekCredentialsStatus } from '#shared/agent-accounts/usage-credentials/deepseek-credentials-status'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   callDeepSeekCredentials,
   UsageCredentialsHostOutdatedError

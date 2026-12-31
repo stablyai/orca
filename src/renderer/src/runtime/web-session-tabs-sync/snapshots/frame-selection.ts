@@ -1,7 +1,8 @@
+import { createDraftOverlay } from '../../../store/status-transaction/draft-overlay'
 import { deriveActiveSurfaceForWorktree } from '../../../store/slices/tabs/tabs-surface'
 import type { applyWorktreeRecordUpdates } from './apply-worktree-records'
 import { toVisibleTabType } from './state-equality-files'
-import { toVisibleTabType as toContentVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { toVisibleTabType as toContentVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 
 type ActiveStateContext = ReturnType<typeof applyWorktreeRecordUpdates>
 
@@ -126,14 +127,13 @@ export function selectionOfShownTab(context: ActiveStateContext, activeGroupId: 
     nextUnifiedTabsByWorktree: unifiedTabsByWorktree
   } = context
   const surface = deriveActiveSurfaceForWorktree(
-    {
-      ...state,
+    createDraftOverlay(state, {
       openFiles,
       tabsByWorktree,
       browserTabsByWorktree,
       groupsByWorktree,
       unifiedTabsByWorktree
-    },
+    }),
     worktreeId,
     activeGroupId
   )

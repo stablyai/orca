@@ -5,7 +5,7 @@ import {
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { currentUnsavedText } from '@/components/editor/save/flush/removal-unsaved-editor-files'
+import { currentUnsavedText } from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
 import { windowAcknowledgedSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppState } from '@/store/types'
@@ -53,8 +53,11 @@ export function isInSavedSession(state: AppState, file: OpenFile): boolean {
     LOCAL_EXECUTION_HOST_ID,
     'openFilesByWorktree'
   )
+  if (saved === undefined) {
+    return savedTextByFileId.get(file.id) === text
+  }
   const files = isPlainRecord(saved) ? saved[file.worktreeId] : undefined
-  if (
+  const isSaved =
     Array.isArray(files) &&
     !windowAcknowledgedSessionEntries.isUnkept(
       'openFilesByWorktree',
@@ -68,8 +71,10 @@ export function isInSavedSession(state: AppState, file: OpenFile): boolean {
         !entry.runtimeEnvironmentId &&
         entry.dirtyDraftContent === text
     )
-  ) {
+  if (isSaved) {
     savedTextByFileId.set(file.id, text)
+  } else {
+    savedTextByFileId.delete(file.id)
   }
-  return savedTextByFileId.get(file.id) === text
+  return isSaved
 }

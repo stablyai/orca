@@ -9,7 +9,10 @@ const MARKER = 'orca: window density'
 
 // Android also counts a keyboard with arrow keys as a D-pad, so connecting or switching one changes
 // `navigation`, which recreates MainActivity and closes the session the same way (#55527).
-const CONFIG_CHANGES = ['density', 'navigation']
+//
+// The phone's text size recreates it too. React Native lays its own text out again, and
+// OrcaMobileWebShellView gives each page a WebView made at the new size.
+const CONFIG_CHANGES = ['density', 'navigation', 'fontScale']
 
 const CLASS_HEADER = 'class MainActivity : ReactActivity() {'
 const IMPORTS = [

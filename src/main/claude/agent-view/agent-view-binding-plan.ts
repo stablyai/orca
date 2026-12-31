@@ -4,8 +4,8 @@ import {
   CLAUDE_AGENT_VIEW_COMMAND,
   CLAUDE_AGENT_VIEW_SHORTCUTS,
   normalizeClaudeAgentViewChord
-} from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 function withClaudeAgentViewShortcut(config: HooksConfig): HooksConfig | null {
   const bindings = config.bindings ?? []

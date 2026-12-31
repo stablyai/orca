@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentJournalTurnBody } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalTurnBody } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   HISTORICAL_FOLLOWUP_TURN_PREFIX,
   isHistoricalFollowupTurnItemId

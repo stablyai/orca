@@ -10,6 +10,7 @@ export type OnDeviceSpeech = {
   readonly status: () => Promise<BridgeSpeechStatusResult>
   readonly start: () => Promise<BridgeSpeechStartResult>
   readonly read: () => Promise<BridgeSpeechRead>
-  readonly finish: () => Promise<BridgeSpeechFinish>
+  // heardNothing: the recognizer itself returned blank text, not filler cleanup.
+  readonly finish: () => Promise<BridgeSpeechFinish & { readonly heardNothing: boolean }>
   readonly cancel: () => void
 }

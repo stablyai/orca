@@ -17,6 +17,12 @@ vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
   Appearance: { getColorScheme: () => 'dark', addChangeListener: () => ({ remove: () => {} }) }
 }))
+vi.mock('../../../../components/motion/ControlSwap', () => ({
+  ControlSwap: ({ children }: { children?: unknown }) => children ?? null
+}))
+vi.mock('../../../../components/list/DisclosureChevron', () => ({
+  DisclosureChevron: ({ children }: { children?: unknown }) => children ?? null
+}))
 vi.mock('./MobileNativeChatBreathing', () => ({
   MobileNativeChatBreathing: 'MobileNativeChatBreathing'
 }))
@@ -45,8 +51,9 @@ const base: LiveLine = {
   waitingFor: null,
   reasoning: null,
   awaitsAgent: true,
+  waitingOnYou: false,
+  repeatsRun: false,
   reasoningExpanded: false,
-  hidden: false,
   waitingOnTasks: null
 }
 

@@ -1,6 +1,6 @@
 import type { AppState } from '../../../store/types'
-import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { isLayoutCacheOracleError } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import type { WorkspaceSessionPatch } from '#shared/workspace-session/workspace-session-state-types'
+import { isLayoutCacheOracleError } from '#shared/workspace-layout/layout-cache-oracle-diff'
 import { shouldPersistWorkspaceSession, type SessionRelevantField } from './workspace-session'
 import { buildWorkspaceSessionPatch } from './workspace-session-patch'
 import {
@@ -217,6 +217,15 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
     resumeAfterHold: () => {
       if (!disposed && !deps.isWriteHeld?.() && pendingChangedFields.size > 0) {
         armFlushTimer()
+      }
+    },
+    /** Once per call: a text main never keeps must not be sent over and over. */
+    resendUnkept: async () => {
+      if (writing) {
+        await inFlightWrite
+      }
+      if (deps.unkeptFields?.().length) {
+        await flush()
       }
     },
     flushNow: async () => {

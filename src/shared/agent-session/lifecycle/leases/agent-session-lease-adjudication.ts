@@ -24,7 +24,7 @@ export type AgentSessionProcessIdentityField = 'process-start-time' | 'spawn-tok
 
 /** `held-child`: this runtime still holds the child at the record's fence and has not seen it exit.
  *  Only lease renewal in that runtime asserts it; restart and recovery probes never can. */
-export type AgentSessionIdentityMatchField = AgentSessionProcessIdentityField | 'held-child'
+type AgentSessionIdentityMatchField = AgentSessionProcessIdentityField | 'held-child'
 
 export type AgentSessionOwnerProbe =
   /** The recorded process has exited, though the kernel may still list its pid. */
@@ -40,14 +40,14 @@ export type AgentSessionOwnerProbe =
   /** The host could not answer — restricted container, no start time, no token echo. */
   | { outcome: 'indeterminate'; reason: string }
 
-export type AgentSessionLeaseRefusalCode =
+type AgentSessionLeaseRefusalCode =
   | 'agent_session_checkpoint_stale'
   | 'agent_session_conflict'
   | 'agent_session_ownership_unknown'
   | 'agent_session_operation_conflict'
   | 'execution_owner_reconciling'
 
-export type AgentSessionAcquisitionDecision =
+type AgentSessionAcquisitionDecision =
   | { decision: 'granted'; nextFence: number }
   /** The same acquisition operation re-entering its own reservation; no new fence, no new spawn. */
   | { decision: 'retry-reservation'; fence: number }
@@ -59,7 +59,7 @@ export type AgentSessionAcquisitionDecision =
       }
     }[AgentSessionLeaseRefusalCode]
 
-export type AgentSessionRestartAdjudication =
+type AgentSessionRestartAdjudication =
   /** Nothing is outstanding — no owner, no reservation. Clear any latched stage; the fence stays. */
   | { disposition: 'free'; reason: string }
   /** `evidence` is null when nothing proved the owner gone: it was never recorded. */
@@ -153,6 +153,14 @@ export function agentSessionLeasePossiblyWriting(
 /** Nothing holds this lease: released, no handoff in flight, and reconciled since the last restart. */
 export function agentSessionLeaseIsReleased(lease: AgentSessionLease): boolean {
   return !lease.unreconciled && lease.claimStatus === 'released' && lease.handoffStage === null
+}
+
+export function agentSessionLeaseReleasedFrom(lease: AgentSessionLease, fence: number): boolean {
+  return (
+    agentSessionLeaseIsReleased(lease) &&
+    lease.ownerProcess === null &&
+    lease.runtimeFence === nextAgentSessionFence({ ...lease, runtimeFence: fence })
+  )
 }
 
 /** False only for a lease restart adjudication would free unchanged: no owner, reservation or handoff. */

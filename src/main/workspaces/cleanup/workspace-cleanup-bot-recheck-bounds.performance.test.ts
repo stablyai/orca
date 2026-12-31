@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
+import { getDefaultWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   createHostPRCache,
   HOST_PR_BACKFILL_TTL_MS
@@ -200,9 +200,16 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies runtime methods invoked by collectWorkspaceCleanupWorkspaces.
     const runtime = {
-      parts: { commands: { hostPRCache }, overview: { getWorktreePs } },
-      getExistingOrchestrationDb,
-      readStoreInstallationId: async () => 'i1',
+      parts: {
+        events: { clientEvents: { on: () => () => {} } },
+        bots: {},
+        host: {
+          readStoreInstallationId: async () => 'i1'
+        },
+        orchestration: { getExistingOrchestrationDb },
+        commands: { hostPRCache },
+        overview: { getWorktreePs }
+      },
       listConnectedClientSessions: () => [],
       getConnectedPairedServers: () => []
     } as unknown as OrcaRuntimeService

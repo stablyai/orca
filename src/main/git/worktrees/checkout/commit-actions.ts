@@ -7,15 +7,12 @@ import {
   readOperationInProgress
 } from '../../source-control/mutations/git-conflict-operation'
 import { assertOperationRunIdentity } from '../../source-control/mutations/operation-run-identity'
-import type { GitAbortOperationRequest } from '../../../../shared/git/status/git-status-types'
-import type {
-  GitCommitAction,
-  GitCommitActionResult
-} from '../../../../shared/git/commands/git-commit-action'
+import type { GitAbortOperationRequest } from '#shared/git/status/git-status-types'
+import type { GitCommitAction, GitCommitActionResult } from '#shared/git/commands/git-commit-action'
 import {
   readGitCommandFailureStderr,
   readGitCommandFailureText
-} from '../../../../shared/git/commands/git-command-failure-text'
+} from '#shared/git/commands/git-command-failure-text'
 import { gitFailureLine, withCheckoutLock } from './branch-switch'
 import { runSequencerCommand } from './sequencer-command'
 import { isShallowCloneBoundary } from './shallow-clone-boundary'
@@ -28,6 +25,11 @@ import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { bulkPathspecCommands } from '../../source-control/git-pathspec'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
+import {
+  findLocalFileInTheWay,
+  INCOMING_DIFF_ARGS,
+  INCOMING_DIFF_MAX_BUFFER
+} from '../../source-control/mutations/local-file-in-the-way'
 
 function throwSequencerFailure(error: unknown): never {
   throw new Error(
@@ -171,6 +173,29 @@ async function finishEmptyCommitAction(
   }
 }
 
+/** Unlike checkout, Git's sequencer has no --no-overwrite-ignore option. */
+async function mayOverwriteIgnoredFile(
+  commitId: string,
+  operation: GitCommitAction,
+  execution: ReturnType<typeof gitOptionsForWorktree>
+): Promise<boolean> {
+  const { stdout } = await gitExecFileAsync(
+    [
+      'diff-tree',
+      '--no-commit-id',
+      '--root',
+      ...INCOMING_DIFF_ARGS,
+      '--diff-filter=AMT',
+      ...(operation === 'revert' ? ['-R'] : []),
+      commitId,
+      '--'
+    ],
+    { ...execution, maxBuffer: INCOMING_DIFF_MAX_BUFFER }
+  )
+  const inTheWay = await findLocalFileInTheWay(stdout, execution, { ignoredOnly: true })
+  return inTheWay !== null
+}
+
 export async function applyCommit(
   worktreePath: string,
   operation: GitCommitAction,
@@ -205,6 +230,10 @@ export async function applyCommit(
             ? "Can't revert a shallow-clone boundary commit because its parent isn't in local history. Fetch more history first."
             : NO_COMMIT_CREATED
       }
+    }
+    // An unfinished check must refuse, never skip the guard.
+    if (await mayOverwriteIgnoredFile(commitId, operation, execution).catch(() => true)) {
+      return { outcome: 'refused', message: NO_COMMIT_CREATED }
     }
     const readHead = async () =>
       gitExecFileAsync(['rev-parse', '--verify', '--quiet', 'HEAD'], execution)
@@ -256,7 +285,7 @@ export async function applyCommit(
         stderr
       )
         ? 'Commit or stash your changes, then try again.'
-        : NO_COMMIT_CREATED
+        : (gitFailureLine(stderr) ?? NO_COMMIT_CREATED)
     }
   })
 }

@@ -4,10 +4,8 @@ import type {
   AgentSessionTurnBackgroundWaitActivity,
   AgentSessionTurnRetryActivity
 } from '../../../agent-session/agent-session-wire'
-import {
-  selectNativeChatLiveReasoning,
-  type NativeChatLiveReasoning
-} from './native-chat-reasoning-row'
+import type { NativeChatLiveReasoning } from './native-chat-reasoning-row'
+import { hasNativeChatBackgroundWait } from '../turns/native-chat-background-wait-status'
 import type { NativeChatMessage } from '../../native-chat-types'
 
 export type NativeChatLiveLine = {
@@ -26,6 +24,21 @@ export type NativeChatLiveLine = {
   delivering?: boolean
   /** The open block the line discloses; its row draws nothing meanwhile. */
   reasoning: NativeChatLiveReasoning | null
+  /** When its step began, where the line shows a clock. */
+  startedAt?: number | null
+  /** When its turn ended, on a line that only fades out: its clock stands. */
+  endedAt?: number
+  /** No line, only the room a working turn keeps for one. */
+  space?: true
+}
+
+export const NATIVE_CHAT_LIVE_LINE_SPACE: NativeChatLiveLine = {
+  thinking: true,
+  stopping: false,
+  activityText: null,
+  waitingFor: null,
+  reasoning: null,
+  space: true
 }
 
 export function nativeChatLiveLine(input: {
@@ -38,8 +51,9 @@ export function nativeChatLiveLine(input: {
   backgroundWait?: AgentSessionTurnBackgroundWaitActivity | null
   waitingFor?: string | null
   delivering?: boolean
-  messages: readonly NativeChatMessage[]
-  inLiveWorkingTurn: (index: number) => boolean
+  startedAt?: number | null
+  /** The thoughts the line stands for; read only where it discloses them. */
+  reasoning: () => NativeChatLiveReasoning | null
 }): NativeChatLiveLine | null {
   if (!input.draws) {
     return null
@@ -55,10 +69,14 @@ export function nativeChatLiveLine(input: {
     backgroundWait,
     waitingFor: input.waitingFor ?? null,
     ...(input.delivering ? { delivering: true } : {}),
-    // Rows never say "Thinking", so the line discloses only while it is the one that does.
+    ...(input.startedAt === undefined ? {} : { startedAt: input.startedAt }),
+    // What stops or holds up the turn stands alone, except as the headline of a thought still open.
     reasoning:
-      input.thinking && !stopping && retry === null
-        ? selectNativeChatLiveReasoning(input.messages, input.inLiveWorkingTurn)
+      !stopping &&
+      retry === null &&
+      !hasNativeChatBackgroundWait(backgroundWait) &&
+      (input.thinking || !input.activityText)
+        ? input.reasoning()
         : null
   }
 }

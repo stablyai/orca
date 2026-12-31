@@ -90,6 +90,7 @@ export function finishAcpRootNotification(input: {
   params: unknown
   at: number
   turn: string | undefined
+  activeTurn: string | undefined
   compacting: ReturnType<AcpPromptTurns['compacting']>
   settledCommand: boolean
   standard: SessionNotification | undefined
@@ -109,6 +110,7 @@ export function finishAcpRootNotification(input: {
     params,
     at,
     turn,
+    activeTurn,
     compacting,
     settledCommand,
     standard,
@@ -129,7 +131,9 @@ export function finishAcpRootNotification(input: {
   }
   const end = extension?.end
   if (end && turn) {
-    if (!prompts.awaitsReply(turn, end)) {
+    if (activeTurn !== turn) {
+      events.push(...failures.ended(turn, { ...end, at }))
+    } else if (!prompts.awaitsReply(turn, end)) {
       events.push(...endTurn(turn, { ...end, at }))
     }
     return events

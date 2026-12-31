@@ -8,18 +8,20 @@ positive evidence exists). Deleted files never enter discovery. Unit weights
 include measured environment startup, preparation, setup, imports and test execution;
 no uniform overhead is added.
 
-Unit assignment runs inside Vitest's sequencer after discovery and CLI exclusions;
-Vitest's default sort, workers and isolation remain intact. It is enabled only by
-`ORCA_BALANCE_UNIT_SHARDS=1`; ordinary local runs and explicit file filters retain
-their existing behavior. E2E uses Playwright's native `--list` and `--test-list`,
+Unit assignment runs inside Vitest's sequencer after discovery and CLI exclusions
+when `ORCA_BALANCE_UNIT_SHARDS=1`. The runtime sequencer also uses these weights to
+start longer files earlier within each group and isolation level in multi-project
+runs (including local runs) and packaged server checks. Changing the weights keeps
+file selection, worker counts and isolation intact.
+
+E2E uses Playwright's native `--list` and `--test-list`,
 retaining project filters, skipped tests and complete serial groups within files.
 The workflow verifies selected test IDs against full discovery before executing.
 Dedicated SSH, native IME, WSL and first-paint lanes are unchanged.
 
 ## Evidence and limits
 
-`ci-shard-timings.json` records source runs. Unit report provenance and contributing
-job IDs for the current refresh appear below; E2E job IDs remain in the JSON.
+`ci-shard-timings.json` records the unit source runs and commits alongside the E2E job IDs.
 
 - Original unit run **34675583768**, Node 24, all eight successful shards: 8,484 completed
   file durations. The summed transform/setup/import/environment durations divided
@@ -46,7 +48,47 @@ age as specs change. Full CI runs on the existing runner classes are required to
 measure elapsed-time and occupancy improvements, including discovery overhead.
 No retries, assertions, coverage exclusions, runner classes or shard counts changed.
 
-## Current unit refresh, December 25, 2026, after the test prune
+## Current unit refresh, December 28, 2026
+
+The December 27 baseline used a 374 ms estimate for 90 new files. The Linux
+repository publishing test alone averaged 56,339 ms. Three complete first
+attempts with 3,961 files each provided the new weights. All three used
+Node 24.24.0, Bun 1.5.0 and the shared transform cache on hosted Linux ARM.
+The publishing test measurements precede the change to defer imports in its
+command-line fixtures.
+
+Both held-out runs reproduced their original assignments. Reassigning their
+3,961 files with the new weights placed each file exactly once. These are
+projected worker-seconds on the busiest shard, using the held-out file timings.
+Four workers run in parallel, so these totals measure load rather than elapsed time.
+
+| Held-out run | Shards | Previous | Refreshed |
+| ------------ | -----: | -------: | --------: |
+| 52380332331  |     40 |      332 |       273 |
+| 52367724391  |     32 |      375 |       319 |
+
+## Historical unit refresh, December 27, 2026
+
+The previous baseline assigned its 327 ms fallback to 705 of 3,871 files.
+Those files averaged a combined 1,732 worker-seconds per run, well above
+the estimated 231. The importer averaged five measurements per file from
+three 40-shard runs and two 32-shard runs on hosted Linux ARM runners.
+All five used Node 24.24.0, Bun 1.5.0 and the same shared transform cache.
+
+Four separate runs reproduced their recorded assignments with the previous
+weights. The table shows the projected load of the busiest shard in
+worker-seconds after assigning the same files with each set of weights.
+Each file appears exactly once. Parallel workers and shared imports affect
+elapsed time.
+
+| Held-out run | Shards | Files | Previous | Refreshed |
+| ------------ | -----: | ----: | -------: | --------: |
+| 52187094283  |     32 | 3,870 |      375 |       320 |
+| 52189301305  |     32 | 3,874 |      446 |       332 |
+| 52187595873  |     40 | 3,871 |      352 |       278 |
+| 52187688825  |     40 | 3,871 |      371 |       292 |
+
+## Historical unit refresh, December 25, 2026, after the test prune
 
 The prune left about 450 current test files unmeasured. The importer averaged five complete first
 attempts on 40 shards, all from after the prune; the JSON records the runs. Entries for files no

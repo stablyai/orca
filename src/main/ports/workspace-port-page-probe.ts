@@ -6,11 +6,11 @@ import {
   LOOPBACK_LOCALHOST_HOSTS,
   connectableLoopbackHost,
   normalizeLocalhostHostname
-} from '../../shared/workspace/ports/localhost-worktree-labels'
+} from '#shared/workspace/ports/localhost-worktree-labels'
 import type {
   WorkspacePortPageProbeRequest,
   WorkspacePortPageProbeResult
-} from '../../shared/workspace/ports/workspace-ports'
+} from '#shared/workspace/ports/workspace-ports'
 import { verifyPortListenerIdentity } from './workspace-port-listener-verify'
 import {
   deleteVerifiedListenerDigest,

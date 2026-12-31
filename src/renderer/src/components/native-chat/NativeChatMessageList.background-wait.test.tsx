@@ -114,7 +114,56 @@ describe('NativeChatMessageList passive background-wait activity line', () => {
     const line = document.querySelector('[data-native-chat-turn-activity]')
     expect(line?.textContent).toBe('Waiting on 2 subagents and 1 command')
     expect(line?.querySelector('.lucide-clock')).not.toBeNull()
-    expect(line?.querySelector('.loading-spinner')).toBeNull()
+    expect(line?.querySelector('.lucide-brain')).toBeNull()
+    expect(line?.querySelector('[aria-hidden="true"]')?.textContent).not.toBe(
+      'Waiting on 2 subagents and 1 command'
+    )
+
+    // Stays visible beneath an open reply row (`state: 'running'`) instead of yielding.
+    view.rerender(
+      <TooltipProvider delayDuration={0}>
+        <NativeChatMessageList
+          session={{
+            messages: [
+              {
+                id: 'ask-1',
+                role: 'user',
+                source: 'transcript',
+                timestamp: BASE_TIME,
+                blocks: [{ type: 'text', text: 'Run teamwork on this refactor.' }]
+              },
+              {
+                id: 'reply-1',
+                role: 'assistant',
+                source: 'transcript',
+                journalRevision: 1,
+                state: 'running',
+                timestamp: BASE_TIME + 1_000,
+                blocks: [{ type: 'text', text: 'Dispatched background workers.' }]
+              }
+            ],
+            agent: 'antigravity',
+            sessionId: 's1',
+            status: 'ready',
+            readPhase: 'ready',
+            hasMore: false,
+            loadingEarlier: false,
+            olderHistoryGeneration: 0,
+            loadEarlier: async () => 'applied'
+          }}
+          isWorking
+          expandSignal={false}
+          turnActivity={wireActivity({
+            turnId: TURN_ID,
+            text: 'Waiting on 2 subagents and 1 command',
+            backgroundWait: { backgroundTasks: 1, subagents: 2, commandsOnly: true }
+          })}
+        />
+      </TooltipProvider>
+    )
+    expect(document.querySelector('[data-native-chat-turn-activity]')?.textContent).toBe(
+      'Waiting on 2 subagents and 1 command'
+    )
 
     view.rerender(
       <TooltipProvider delayDuration={0}>
@@ -156,8 +205,8 @@ describe('NativeChatMessageList passive background-wait activity line', () => {
         />
       </TooltipProvider>
     )
-    expect(document.querySelector('[data-native-chat-turn-activity]')?.textContent).toBe(
-      'Stopping…'
-    )
+    const stoppingLine = document.querySelector('[data-native-chat-turn-activity]')
+    expect(stoppingLine?.textContent).toContain('Stopping…')
+    expect(stoppingLine?.querySelector('.lucide-clock')).toBeNull()
   })
 })

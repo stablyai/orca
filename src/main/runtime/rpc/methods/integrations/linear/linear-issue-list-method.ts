@@ -1,9 +1,7 @@
 import type { z } from 'zod'
 import { defineMethod } from '../../../core'
-import {
-  ListIssues,
-  McpListIssues
-} from '../../../../../../shared/rpc-contract/linear/linear-issue-list-params'
+import { withoutHiddenRefusals } from './linear-refused-workspaces'
+import { ListIssues, McpListIssues } from '#shared/rpc-contract/linear/linear-issue-list-params'
 
 export const LINEAR_ISSUE_LIST_METHOD = defineMethod({
   name: 'linear.listIssues',
@@ -11,14 +9,18 @@ export const LINEAR_ISSUE_LIST_METHOD = defineMethod({
   share: 'not-shared',
   callers: { phone: 'default-scope-host', teammate: 'refused' },
   params: ListIssues,
-  handler: async (params, { runtime }) => {
+  handler: async (params, context) => {
     if (isMcpIssueListRequest(params)) {
-      return runtime.linearMcpIssueList(params)
+      return context.runtime.linearMcpIssueList(params)
     }
-    return runtime.linearListIssues(params?.filter, params?.limit, params?.workspaceId, {
-      attributeFilter: params?.attributeFilter,
-      teamIds: params?.teamIds
-    })
+    return withoutHiddenRefusals(
+      context.runtime.linearListIssues(params?.filter, params?.limit, params?.workspaceId, {
+        attributeFilter: params?.attributeFilter,
+        teamIds: params?.teamIds
+      }),
+      params?.workspaceId,
+      context
+    )
   }
 })
 

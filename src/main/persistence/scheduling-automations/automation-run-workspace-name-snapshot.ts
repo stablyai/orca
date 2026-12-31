@@ -1,6 +1,6 @@
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { getAutomationLegacyRepoId } from '../../../shared/automations/history/automation-run-identity'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { getAutomationLegacyRepoId } from '#shared/automations/history/automation-run-identity'
 import {
   canonicalExecutionHostId,
   getRepoExecutionHostId,
@@ -8,10 +8,10 @@ import {
   parseExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
-import { splitWorktreeId } from '../../../shared/worktree/id'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { splitWorktreeId } from '#shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import * as runTracker from '../loading-store/automation-state/automation-runs-change-tracker'
 import * as cm from './automation-context-migration'
 import type { AutomationRunOperations } from './automation-run-operations'

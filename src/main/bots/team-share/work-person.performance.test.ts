@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { readBotConversationActsForMany } from '../access/bot-conversation-acts-for'
 import { readWorkPeople } from './work-person'
 
 let directory: string
@@ -51,13 +52,46 @@ it('classes any number of chats, Dispatches and workspaces in three statements',
     )
   }
   const sources = {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
-    listAutomationRuns: () => [],
-    showAutomation: () => {
-      throw new Error('gone')
+    parts: {
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db
+      },
+      commands: {
+        automations: {
+          listRuns: () => [],
+          show: () => {
+            throw new Error('gone')
+          }
+        }
+      }
     }
   }
+  // #87808: dropping a mixed stamp would put a teammate's chat in the owner's list.
+  const stamps = db.botConversationActsFor
+  stamps.recordBotConversationActsFor('chat-0', {
+    actsFor: [{ kind: 'owner' }],
+    automationId: 'daily'
+  })
+  stamps.recordBotConversationActsFor('chat-1', {
+    actsFor: [
+      { kind: 'owner' },
+      { kind: 'person', source: 'orca', userId: 'alice', workspaceId: null, role: 'member' }
+    ],
+    listHolder: 'teammate:bot:alice'
+  })
+  const roots = ['chat-0', 'chat-1']
+  const filtered = readBotConversationActsForMany(sources, roots, db, 'work-person')
+  expect([...filtered.keys()]).toEqual(['chat-1'])
+  expect(readBotConversationActsForMany(sources, roots).get('chat-0')).toEqual({
+    actsFor: [{ kind: 'owner' }],
+    automationId: 'daily'
+  })
   const chats = Array.from({ length: count }, (_, i) => ({ chatId: `chat-${i}` }))
-  expect(statementsRun(() => readWorkPeople(sources, { chats, dispatchIds, taskIds }))).toBe(3)
+  const read = () => {
+    const people = readWorkPeople(sources, { chats, dispatchIds, taskIds })
+    expect(people.chats.get('chat-0')).toBe('owner')
+    expect(people.chats.get('chat-1')).toEqual({ accountId: 'alice' })
+  }
+  expect(statementsRun(read)).toBe(3)
 })

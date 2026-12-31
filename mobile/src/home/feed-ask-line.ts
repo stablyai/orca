@@ -1,11 +1,11 @@
 import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
-import { agentToolPreviewInput } from '../../../src/shared/agent-status/presentation/agent-tool-preview'
-import { parseAskFromToolInput } from '../../../src/shared/native-chat/input/native-chat-ask'
-import { withoutHeredocBodyLines } from '../../../src/shared/native-chat/tools/native-chat-shell-heredocs'
-import { nativeChatToolCategory } from '../../../src/shared/native-chat/tools/native-chat-tool-icon'
-import { mcpToolIdentity } from '../../../src/shared/native-chat/tools/native-chat-tool-identity'
-import { ellipsizeCodeUnits } from '../../../src/shared/text/surrogate-safe-text-slice'
-import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import { agentToolPreviewInput } from '#shared/agent-status/presentation/agent-tool-preview'
+import { parseAskFromToolInput } from '#shared/native-chat/input/native-chat-ask'
+import { withoutHeredocBodyLines } from '#shared/native-chat/tools/native-chat-shell-heredocs'
+import { nativeChatToolCategory } from '#shared/native-chat/tools/native-chat-tool-icon'
+import { mcpToolIdentity } from '#shared/native-chat/tools/native-chat-tool-identity'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { Translate } from '../i18n/mobile-i18n'
 import { isQuestionTool } from '../session/tabs/mobile-session-tab-rows'
 
@@ -20,8 +20,8 @@ const oneLine = (text: string | null | undefined) => text?.replace(/\s+/g, ' ').
 const SETUP_WORDS: ReadonlySet<string> = new Set(['cd', 'export', 'set', 'source', '.', 'unset'])
 // A compact condition can include separators before its body, as in if(true && test -f file).
 const SHELL_CONTROL_WORD =
-  /^(?:for|while|until|select|do|done|if|then|elif|else|fi|case|esac|function)(?:\(|$)/
-const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
+  /^(?:for|foreach|try|while|until|select|do|done|if|then|elif|else|fi|case|esac|switch|catch|finally|param|function)(?:[({]|$)/i
+const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/
 
 // Only top-level separators count. Inside "$(...)" an inner command has its own quotes.
 function commandHeader(source: string): string {
@@ -87,7 +87,8 @@ function commandHeader(source: string): string {
     if (!close) {
       header += command.slice(start, at)
       if (char !== '#' && !(char === '\\' && command[i] === '\n')) {
-        header += char === '(' ? '(())' : '""'
+        // "\." is the "." builtin with aliases bypassed, as in nvm's setup snippet.
+        header += char === '(' ? '(())' : boundary && command.startsWith('\\.', at) ? '.' : '""'
       }
     }
     if (!closers.length) {
@@ -125,6 +126,12 @@ export function commandProgram(command: string): string | null {
     const program = head.split('/').pop() ?? ''
     if (/^[\w.+-]+$/.test(program)) {
       return program
+    }
+    // A variable, call operator or quoted path hid the program; a later part would name the wrong one.
+    // PowerShell's "$env:NAME=" only sets the stage, and after "NAME=$(cat" head is just an argument.
+    const leads = wrapped || part.trimStart().startsWith(head)
+    if (leads && /^(?!\$env:)(?:[&$]|.*"")/i.test(head)) {
+      return null
     }
   }
   return null

@@ -41,6 +41,7 @@ jobs:
       contents: read
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
+      on_main: ${{ steps.resolve.outputs.on_main }}
     steps:
       - name: Resolve the requested ref to one commit
         id: resolve
@@ -98,6 +99,14 @@ jobs:
           fi
           echo "Vetted $REQUESTED_REF -> $sha"
           echo "sha=$sha" >>"$GITHUB_OUTPUT"
+          # Every phone trusts the page key, so only merged code may be signed with it.
+          if [[ -n "$(git -C "$scratch" for-each-ref --format='%(refname)' --contains "$sha" refs/heads/main)" ]]; then
+            echo "on_main=true" >>"$GITHUB_OUTPUT"
+            echo "On main: its phone page is signed, so phones let it draw Home and Settings."
+          else
+            echo "on_main=false" >>"$GITHUB_OUTPUT"
+            echo "Not on main: its phone page stays unsigned, so phones keep their own Home and Settings."
+          fi
 
   # Resolve shared build identity while detecting whether this ref ships a template.
   orcad-template-support:
@@ -154,7 +163,6 @@ jobs:
         env:
           REF: ${{ inputs.ref || github.ref_name }}
           LABEL: ${{ inputs.label }}
-          MAIN_REPO_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # Old branch refs may predate adhoc version scripts; report that explicitly.
@@ -165,10 +173,13 @@ jobs:
             fi
           done
           # Unpublishing deletes releases but leaves version-owning tags; use tags to prevent updater regression.
-          # On lookup failure the script falls back to package.json.
-          published="$(GH_TOKEN="$MAIN_REPO_TOKEN" gh api \
-            "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" \
-            --jq '.[].ref | sub("^refs/tags/"; "")' || true)"
+          # Plain git, because the API allowance all workflows share can be used up. package.json alone is far too low.
+          published="$(git ls-remote --tags --refs "https://github.com/$GITHUB_REPOSITORY" 'refs/tags/v*' |
+            sed 's#.*refs/tags/##')" || published=''
+          if [[ -z "$published" ]]; then
+            echo "::error::Could not read the published version tags, so this build would get too low a version. Rerun the job."
+            exit 1
+          fi
           ORCA_PUBLISHED_VERSIONS="$published" ORCA_ADHOC_LABEL="${LABEL:-$REF}" \
             node "$(if [ -f config/scripts/release/versioning/adhoc-build-version.mjs ]; then printf %s config/scripts/release/versioning/adhoc-build-version.mjs; else printf %s config/scripts/adhoc-build-version.mjs; fi)" \
             >"$RUNNER_TEMP/adhoc-identity.txt"
@@ -197,6 +208,9 @@ jobs:
     with:
       ref: ${{ needs.resolve-ref.outputs.sha }}
       dev_build: true
+      page_version: ${{ needs.orcad-template-support.outputs.version }}
+    secrets:
+      ORCA_MOBILE_PAGE_SIGNING_KEYS: ${{ needs.resolve-ref.outputs.on_main == 'true' && secrets.ORCA_MOBILE_PAGE_SIGNING_KEYS || '' }}
 
   prepare-adhoc-mac-release:
     needs: [resolve-ref, orcad-template-support, orcad-template, release-javascript]
@@ -270,6 +284,9 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      # Only GitHub's refusals stopped a chip: its draft is kept for "Re-run failed jobs".
+      refused: ${{ contains(steps.*.outputs.refused, 'true') && 'true' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -464,24 +481,29 @@ jobs:
         with:
           out-dir: ${{ runner.temp }}/bun-aot-runtime
 
+      - name: Checkout workflow packaging scripts
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          # .build is never packaged.
+          path: .build/workflow-tools
+          sparse-checkout: |
+            config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs
+            config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs
+            config/scripts/release/publication/github-refusals.mjs
+            src/shared/updater/requirements/macos-darwin-floor.ts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Wait for the qualified adhoc draft before signing
+        id: draft_wait
         uses: actions/github-script@v8
         with:
-          retries: 3
           script: |
-            const deadline = Date.now() + 30 * 60_000
-            while (Date.now() < deadline) {
-              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
-              })
-              const draft = jobs.find(job => job.name === 'prepare-adhoc-mac-release')
-              if (draft?.status === 'completed') {
-                if (draft.conclusion !== 'success') throw new Error(`Adhoc draft did not succeed: ${draft.conclusion}`)
-                return
-              }
-              await new Promise(resolve => setTimeout(resolve, 30_000))
-            }
-            throw new Error('Timed out waiting for the qualified adhoc draft')
+            const { waitForAdhocDraft } = await import(
+              `${process.env.GITHUB_WORKSPACE}/.build/workflow-tools/config/scripts/release/publication/github-refusals.mjs`
+            )
+            await waitForAdhocDraft({ github, context, core })
 
       - name: Verify macOS signing environment
         run: node config/scripts/desktop-distribution/macos/verify-macos-release-env.mjs
@@ -499,18 +521,6 @@ jobs:
         with:
           name: orcad-template
           path: out/orcad-template
-
-      - name: Checkout workflow packaging scripts
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: .workflow-tools
-          sparse-checkout: |
-            config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs
-            config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs
-            src/shared/updater/requirements/macos-darwin-floor.ts
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
 
       - wait: mac-rust
 
@@ -569,8 +579,8 @@ jobs:
         run: |
           set -euo pipefail
           # Builder cannot write this field, so older macOS updaters would install a build that won't launch.
-          node .workflow-tools/config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
-          node .workflow-tools/config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs stage "$MAC_ARCH" "$MAC_VERSION" dist .build/mac-manifests
+          node .build/workflow-tools/config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
+          node .build/workflow-tools/config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs stage "$MAC_ARCH" "$MAC_VERSION" dist .build/mac-manifests
 
       - name: Mint adhoc repo token
         id: app_token
@@ -582,8 +592,10 @@ jobs:
           repositories: orca-adhoc
 
       - name: Upload verified architecture assets to the draft
+        id: upload_assets
         shell: bash
         env:
+          GH_TOTAL_MINUTES: '30'
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           TAG: v${{ needs.orcad-template-support.outputs.version }}
           MAC_ARCH: ${{ matrix.arch }}
@@ -591,7 +603,7 @@ jobs:
           set -euo pipefail
           files=()
           while IFS= read -r file; do files+=("dist/$file"); done < ".build/mac-manifests/$MAC_ARCH-assets.txt"
-          gh release upload "$TAG" "${files[@]}" --repo "$ADHOC_REPO" --clobber
+          node .build/workflow-tools/config/scripts/release/publication/github-refusals.mjs release upload "$TAG" "${files[@]}" --repo "$ADHOC_REPO" --clobber
 
       - name: Upload optional Bun AOT runtime asset
         continue-on-error: true
@@ -620,7 +632,8 @@ jobs:
     if: always() && needs.prepare-adhoc-mac-release.result == 'success'
     environment: adhoc-mac-build
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    # Waiting out GitHub's hourly API limit must end before this, or the draft is lost.
+    timeout-minutes: 110
     permissions:
       contents: read
       actions: read
@@ -645,15 +658,19 @@ jobs:
           ARCH_RESULT: ${{ needs.build-adhoc-mac-arch.result }}
         run: test "$ARCH_RESULT" = success
 
-      - name: Checkout manifest merger
+      - name: Checkout publication scripts
+        id: scripts
         uses: actions/checkout@v6
         with:
           ref: ${{ github.workflow_sha }}
-          sparse-checkout: config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs
+          sparse-checkout: |
+            config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs
+            config/scripts/release/publication/github-refusals.mjs
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Download architecture manifests
+        id: manifests
         uses: actions/download-artifact@v8
         with:
           pattern: adhoc-mac-manifest-*
@@ -661,64 +678,69 @@ jobs:
           path: .build/mac-manifests
 
       - name: Merge and verify the updater manifest
+        id: merge
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           TAG: ${{ needs.prepare-adhoc-mac-release.outputs.tag }}
           MAC_VERSION: ${{ needs.orcad-template-support.outputs.version }}
         run: |
           set -euo pipefail
-          gh release view "$TAG" --repo "$ADHOC_REPO" --json assets > .build/mac-manifests/assets.json
+          node config/scripts/release/publication/github-refusals.mjs release view "$TAG" --repo "$ADHOC_REPO" --json assets > .build/mac-manifests/assets.json
           node "$(if [ -f config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs ]; then printf %s config/scripts/desktop-distribution/macos/adhoc-mac-manifests.mjs; else printf %s config/scripts/adhoc-mac-manifests.mjs; fi)" merge "$MAC_VERSION" .build/mac-manifests
-          gh release upload "$TAG" .build/mac-manifests/latest-mac.yml --repo "$ADHOC_REPO" --clobber
+          node config/scripts/release/publication/github-refusals.mjs release upload "$TAG" .build/mac-manifests/latest-mac.yml --repo "$ADHOC_REPO" --clobber
 
       - name: Confirm final template qualification before publication
+        id: qualification
         if: needs.orcad-template-support.outputs.ships == 'true'
         uses: actions/github-script@v8
-        env:
-          WAIT_FOR_TEMPLATE_COMPLETION: '1'
         with:
           script: |
-            const deadline = Date.now() + 30 * 60_000
-            while (Date.now() < deadline) {
-              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
-              })
-              const lanes = jobs.filter(job => job.name.startsWith('orcad-template / '))
-              const failed = lanes.find(job => job.status === 'completed' &&
-                ['failure', 'cancelled', 'timed_out', 'action_required', 'startup_failure'].includes(job.conclusion))
-              if (failed) throw new Error(`Template qualification failed: ${failed.name}`)
-              const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
-                ...context.repo, run_id: context.runId, per_page: 100
-              })
-              const ready = artifacts.some(artifact => artifact.name === 'orcad-template' && !artifact.expired)
-              const completed = lanes.length > 0 && lanes.every(job => job.status === 'completed')
-              if (ready && (process.env.WAIT_FOR_TEMPLATE_COMPLETION !== '1' || completed)) return
-              await new Promise(resolve => setTimeout(resolve, 15_000))
-            }
-            throw new Error('Timed out waiting for the qualified orcad template')
+            const { confirmTemplateQualification } = await import(
+              `${process.env.GITHUB_WORKSPACE}/config/scripts/release/publication/github-refusals.mjs`
+            )
+            await confirmTemplateQualification({ github, context, core })
+
+      # The first token lasts an hour, and the wait above can be longer.
+      - name: Mint a fresh adhoc repo token
+        id: fresh_token
+        if: always()
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.HOURLY_RELEASE_APP_ID }}
+          private-key: ${{ secrets.HOURLY_RELEASE_APP_PRIVATE_KEY }}
+          owner: stablyai
+          repositories: orca-adhoc
 
       # Publish only after manifest validation so the picker never offers incomplete assets.
       - name: Publish the verified release
         id: publish_live
         shell: bash
         env:
-          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          GH_TOKEN: ${{ steps.fresh_token.outputs.token }}
           TAG: ${{ needs.prepare-adhoc-mac-release.outputs.tag }}
           NAME: ${{ needs.orcad-template-support.outputs.name }}
         run: |
           set -euo pipefail
           # Reassert the picker title after electron-builder may rewrite the tag’s draft on upload.
-          gh release edit "$TAG" --repo "$ADHOC_REPO" --draft=false --prerelease --title "$NAME"
+          node config/scripts/release/publication/github-refusals.mjs release edit "$TAG" --repo "$ADHOC_REPO" --draft=false --prerelease --title "$NAME"
           echo "Published $TAG as \"$NAME\""
 
       # Delete stranded drafts on failure/cancel, but never after publish_live: later prune failure must not remove an installable release.
+      # A signed draft that only GitHub's refusals or a failed setup step stopped is kept: rerun the failed jobs within a day.
       - name: Discard the draft release on failure
         if: >-
           (failure() || cancelled()) && needs.prepare-adhoc-mac-release.outputs.tag != '' &&
-          steps.publish_live.outcome != 'success'
+          steps.publish_live.outcome != 'success' &&
+          (cancelled() ||
+          (needs.build-adhoc-mac-arch.result != 'success' && needs.build-adhoc-mac-arch.outputs.refused != 'true') ||
+          (needs.build-adhoc-mac-arch.result == 'success' &&
+          !(contains(steps.*.outputs.refused, 'true') || steps.app_token.outcome == 'failure' ||
+          steps.scripts.outcome == 'failure' || steps.manifests.outcome == 'failure' ||
+          (steps.fresh_token.outcome == 'failure' && steps.merge.outcome != 'failure' &&
+          steps.qualification.outcome != 'failure'))))
         shell: bash
         env:
-          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          GH_TOKEN: ${{ steps.fresh_token.outputs.token || steps.app_token.outputs.token }}
           TAG: ${{ needs.prepare-adhoc-mac-release.outputs.tag }}
         run: |
           set -uo pipefail
@@ -732,7 +754,7 @@ jobs:
         if: steps.publish_live.outcome == 'success'
         shell: bash
         env:
-          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          GH_TOKEN: ${{ steps.fresh_token.outputs.token }}
           # Exclude the just-published tag from pruning even if ordering/filter logic regresses.
           TAG: ${{ needs.prepare-adhoc-mac-release.outputs.tag }}
         run: |
@@ -749,6 +771,9 @@ jobs:
           fi
           jq_filter+=" | map(select((.publishedAt // \"\") != \"\"))"
           jq_filter+=" | map(select((.publishedAt | fromdateiso8601) < $cutoff)) | .[].tagName"
+          # A draft kept for a rerun is useless once the run's one-day artifacts are gone. Its tag carries its age.
+          draft_cutoff="$(date -u -d '2 days ago' +%Y%m%d%H%M%S)"
+          jq_filter="($jq_filter), (.[] | select(.isDraft) | .tagName | select(test(\"-adhoc\\\\.[0-9]{14}$\")) | select((split(\".\") | last) < \"$draft_cutoff\"))"
           stale="$(gh release list --repo "$ADHOC_REPO" --limit 200 --json tagName,publishedAt,isDraft \
             --jq "$jq_filter")"
           if [[ -z "$stale" ]]; then

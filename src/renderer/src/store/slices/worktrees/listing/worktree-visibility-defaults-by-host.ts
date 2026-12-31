@@ -1,13 +1,7 @@
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type {
-  Repo,
-  WorktreeVisibilityDefaults
-} from '../../../../../../shared/repository/repo-types'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Repo, WorktreeVisibilityDefaults } from '#shared/repository/repo-types'
 
 export function getRepoOwnerWorktreeVisibilityDefaults(
   repo: Pick<Repo, 'connectionId' | 'executionHostId'>,

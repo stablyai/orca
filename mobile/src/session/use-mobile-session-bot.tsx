@@ -4,32 +4,31 @@ import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import {
   BOTS_ITEMS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY
-} from '../../../src/shared/bot-runtime-capabilities'
-import {
-  botItemPaneKey,
-  botItemUidOfPaneKey
-} from '../../../src/shared/bots/chats/bot-notification-pane-keys'
+} from '#shared/bot-runtime-capabilities'
+import { botItemPaneKey, botItemUidOfPaneKey } from '#shared/bots/chats/bot-notification-pane-keys'
 import type { BotPanelOpen } from '../bots/panel/MobileBotPanel'
 import {
   BOT_ITEMS_OPEN_PANE_KEY,
   BOT_ITEMS_RESTORED_PARAM,
+  BOT_SETTINGS_OPEN_PANE_KEY,
   botItemsPageKey,
   botItemsPageOpenParam,
   isBotItemsPageInFront,
+  useBotItemsPageInFront,
   useCoverUntilBotItemsPage,
   useBotItemsPagePublished
 } from '../bots/items/bot-items-page-host'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { botHomeChatReset, botSessionStart } from '../bots/core/bot-sheet-operations'
 import { mobileAgentSessionRefusalText } from './native-chat/agent-session/mobile-agent-session-refusal-text'
-import { readAgentSessionErrorRefusal } from '../../../src/shared/agent-session/failures/agent-session-write-failure'
+import { readAgentSessionErrorRefusal } from '#shared/agent-session/failures/agent-session-write-failure'
 import { readHostNewChatAgents } from '../bots/create/new-bot-host-reads'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
+import { isBotAgent, type BotAgent } from '#shared/bot-types'
 import {
   hostBotSideChatAgents,
   type BotNewChatAgent
-} from '../../../src/shared/bots/settings/bot-agent-choices'
+} from '#shared/bots/settings/bot-agent-choices'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { botStatusLine } from '../bots/host-bot-row-facts'
 import { botHomeWorktreeId, hostBotsKey } from '../bots/core/host-bots-read'
@@ -40,6 +39,7 @@ import { useRouteBot } from '../bots/panel/use-route-bot'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerError } from '../platform/haptics/haptics'
+import { useRouteShown } from '../navigation/route-shown'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useRouteCapability } from '../worktree/execution-hosts/use-workspace-client'
 import { agentDotState, type AgentDotState } from '../worktree/agent-lineage/agent-row-display'
@@ -54,6 +54,7 @@ import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { useOpenMobileSession } from './use-open-mobile-session'
 import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
+import { failToast } from '../components/feedback/fail-toast'
 
 const ITEMS_LIST: BotPanelOpen = { tab: 'items' }
 
@@ -71,16 +72,21 @@ export function useMobileSessionBot(
   const { showToast } = scope.feedback
   const { getSendCompletionGeneration } = scope.nativeChat
   const { showCreateTabDrawer, botItemsPageSlot } = scope.sheets
-  const { canDockItems, activePanel, setActivePanel } = scope.screenLayout
+  const { canDockItems, dockedPanel, setActivePanel } = scope.screenLayout
   const { handlePanelTap } = scope.panelRoutes
   const executionHost = useWorkspaceExecutionHost()
   const botsOnPhone = useRouteCapability(BOTS_MOBILE_RUNTIME_CAPABILITY)
+  const pageKey = botItemsPageKey(hostId ?? '', worktreeId, executionHost, botItemsPageSlot)
+  const itemsInFront = useBotItemsPageInFront(pageKey)
+  const shown = useRouteShown()
   // Only a folder can be a bot's home, and only on a host that serves bots to phones.
   const routeBot = useRouteBot({
     client,
     connState,
     worktreeId,
     enabled: isFolderWorkspaceRoute && botsOnPhone && hostId !== undefined,
+    // Its pushed Items page draws from this read; a chat opened over that page has its own.
+    active: shown || itemsInFront,
     hostKey: hostBotsKey(hostId ?? '', executionHost)
   })
   // The Items page, on a host that serves items to phones.
@@ -90,7 +96,7 @@ export function useMobileSessionBot(
   const hostUpdateLine = useHostUpdateToast().message
   // Where the docked Items page shows; a pushed one carries its own. Closed, the next opens on the list.
   const [botPanel, setBotPanel] = useState<BotPanelOpen>(ITEMS_LIST)
-  if (activePanel !== 'items' && botPanel !== ITEMS_LIST) {
+  if (dockedPanel !== 'items' && botPanel !== ITEMS_LIST) {
     setBotPanel(ITEMS_LIST)
   }
   const refreshRouteBot = routeBot?.refresh
@@ -98,7 +104,6 @@ export function useMobileSessionBot(
   // or docks it beside the session where the screen is wide enough, as Files and Source control do.
   // A push waits for the session to publish the page: a notification can open a session whose surface
   // is still loading.
-  const pageKey = botItemsPageKey(hostId ?? '', worktreeId, executionHost, botItemsPageSlot)
   const published = useBotItemsPagePublished(pageKey)
   const waiting = useRef<{ key: string; open: BotPanelOpen; restored?: boolean } | null>(null)
   const opener = useRef({
@@ -187,7 +192,7 @@ export function useMobileSessionBot(
         return
       }
       if (target.kind === 'failed') {
-        showToast(target.line, 2400)
+        failToast(showToast, target.line, 2400)
         return
       }
       target.seed()
@@ -200,7 +205,8 @@ export function useMobileSessionBot(
         executionHost,
         worktreeId: botHomeWorktreeId(target.opensFirst),
         name: target.opensFirst.name,
-        paneKey: botItemPaneKey(target.uid)
+        paneKey: botItemPaneKey(target.uid),
+        itemOnly: !opener.current.canDockItems
       })
     },
     [
@@ -253,11 +259,18 @@ export function useMobileSessionBot(
     } else if (paneRequest?.value === BOT_ITEMS_OPEN_PANE_KEY) {
       openedPaneRequest.current = paneRequest
       openBotPanelWithOptions(ITEMS_LIST, { restored: true })
+    } else if (paneRequest?.value === BOT_SETTINGS_OPEN_PANE_KEY) {
+      openedPaneRequest.current = paneRequest
+      openBotPanel({
+        settings: undefined,
+        ...(initial?.paneRequest === paneRequest ? { only: true } : {})
+      })
     }
   }, [paneRequest, itemsOnPhone, initial, openBotPanel, openBotPanelWithOptions])
+  const opensSettings = initial?.paneRequest?.value === BOT_SETTINGS_OPEN_PANE_KEY
   const coverBot = useCoverUntilBotItemsPage(
     pageKey,
-    Boolean(initial?.accessId || botItemUidOfPaneKey(initial?.paneRequest?.value))
+    Boolean(initial?.accessId || opensSettings || botItemUidOfPaneKey(initial?.paneRequest?.value))
   )
   const now = useNow(60_000, routeBot !== null)
 
@@ -303,15 +316,16 @@ export function useMobileSessionBot(
     if (!showCreateTabDrawer || !client || !sideChatsKey || !routeBotAgent) {
       return
     }
-    let live = true
-    void readHostNewChatAgents(client, routeBotAgent).then((agents) => {
-      if (live) {
-        setAgentChoices({ client, key: sideChatsKey, agents })
-      }
-    })
-    return () => {
-      live = false
-    }
+    const reading = new AbortController()
+    void readHostNewChatAgents(client, routeBotAgent, reading.signal).then(
+      (agents) => {
+        if (!reading.signal.aborted) {
+          setAgentChoices({ client, key: sideChatsKey, agents })
+        }
+      },
+      () => undefined
+    )
+    return () => reading.abort()
   }, [showCreateTabDrawer, client, sideChatsKey, routeBotAgent])
   const hostAgents =
     agentChoices?.client === client && agentChoices.key === sideChatsKey
@@ -337,7 +351,7 @@ export function useMobileSessionBot(
       if (refusal) {
         showToast(mobileAgentSessionRefusalText(refusal, t, hostUpdateLine), 2400)
       } else {
-        showToast(t('bots.chatStartFailed', 'Couldn’t start the chat'), 1800)
+        failToast(showToast, t('bots.chatStartFailed', 'Couldn’t start the chat'), 1800)
       }
     }
   }
@@ -419,6 +433,9 @@ export function useMobileSessionBot(
   return {
     routeBot,
     coverBot,
+    coverTitle: opensSettings
+      ? t('common.loading', 'Loading…')
+      : t('session.routeScreen.openingItem', 'Opening item'),
     botStatus,
     itemsOnPhone,
     botPanel,

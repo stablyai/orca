@@ -16,7 +16,7 @@ import type { ProviderRelayStop } from './provider-relay-detached-cap'
 export { readProviderRelayDetachPolicy } from './provider-relay-detach-policy'
 
 /** The marker group of an agent's turns: one blocked on an approval is waiting, not busy. */
-export const PROVIDER_RELAY_TURN_GROUP = 'turn'
+const PROVIDER_RELAY_TURN_GROUP = 'turn'
 
 /** Each read starts a process, and after a sleep every relay can fall due at once. */
 const jobReadSlots = new PrioritySemaphore(8)
@@ -276,10 +276,8 @@ export class ProviderRelayIdleStop {
       }
     } else if (this.handed && this.reader) {
       // Only ends matter: the app's own view (replayed from its cursor) holds what started since.
-      for (const change of this.reader.read(line)) {
-        if (change.effect !== 'start') {
-          this.handed.apply(change)
-        }
+      for (const change of this.reader.read(line, 'carried')) {
+        this.handed.apply(change)
       }
       if (!this.handed.busy) {
         this.handed = null

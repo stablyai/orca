@@ -5,7 +5,7 @@ import {
   type BrowserAnnotationIntent,
   type BrowserGrabPayload,
   type GrabIntent
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import { copyGrabPayloadsText, copyGrabPayloadText } from './grab-text-copy'
 import { addSelectedPayload } from './browser-multi-selection'
 import { useBrowserPageGrabMultiSelection } from './use-browser-page-grab-multi-selection'

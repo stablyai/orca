@@ -44,7 +44,8 @@ describe('bot share list', () => {
         accountId: 'acct-alice',
         name: 'Alice',
         email: 'alice@example.com',
-        addedAt: 1
+        addedAt: 1,
+        unemailed: true
       }
     ])
     expect(withBotShareResolved(once!, resolved)).toBe(once)

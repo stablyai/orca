@@ -215,7 +215,13 @@ const COPY: Record<
     ),
   earlierRunQueued: () =>
     translate('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
+  mailSenderNotConfirmed: () =>
+    translate('automations.runFailures.mailSenderNotConfirmed', EN.mailSenderNotConfirmed),
+  chatMoveInProgress: () =>
+    translate('automations.runFailures.chatMoveInProgress', EN.chatMoveInProgress),
   sessionBusy: () => translate('automations.runFailures.sessionBusy', EN.sessionBusy),
+  gitIndexLocked: () =>
+    translate('components.native-chat.rewind.gitIndexLocked', EN.gitIndexLocked),
   precheckDidNotExit: (params) =>
     withSeconds(params, (seconds) =>
       translate('automations.runFailures.precheckDidNotExit', EN.precheckDidNotExit, { seconds })

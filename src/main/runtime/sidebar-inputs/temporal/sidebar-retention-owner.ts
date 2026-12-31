@@ -2,15 +2,15 @@ import { ProducerRevision } from '../producer-revision'
 import {
   getWorktreeIdFromHostIdentity,
   type HostScopedWorktreeKey
-} from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import {
   createSleepingSweepRetentionState,
   updateSleepingSweepRetention
-} from '../../../../shared/sidebar-list/selection/sleeping-sweep-retention'
+} from '#shared/sidebar-list/selection/sleeping-sweep-retention'
 import type {
   SidebarRetention,
   SidebarTemporalSnapshot
-} from '../../../../shared/sidebar-list/feed/sidebar-temporal-snapshot'
+} from '#shared/sidebar-list/feed/sidebar-temporal-snapshot'
 import type { SidebarClock } from '../sidebar-clock'
 
 /** This host's activity by bare id, read for each listed row: its session names no host. */
@@ -20,7 +20,7 @@ export type SidebarRetentionCandidates = {
   isUnverifiableGap: (worktreeId: string) => boolean
 }
 
-export type SidebarRetentionInputs = {
+type SidebarRetentionInputs = {
   showSleepingWorkspaces: () => boolean
   /** The keys the workspaces domain lists this host's rows under; null before its first scan. */
   rowKeys: () => readonly HostScopedWorktreeKey[] | null

@@ -4,6 +4,7 @@ import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/team
 import {
   type PaneLaunchConfigOf,
   type TrackedHookStatus,
+  type HookResumeStatus,
   resumeStatusFromHookRow,
   matchesHookStatusClear,
   hookStatusResumeCommand
@@ -16,7 +17,6 @@ import type {
 } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { sleepingRecordsEquivalentIgnoringCaptureTime } from '#shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import type { ResumeRecordStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { applyWindowLayoutCommand } from '../layout/runtime-layout-apply'
@@ -170,7 +170,7 @@ export class AgentResumeRecords {
     }
   }
 
-  private async writeStatus(status: ResumeRecordStatus): Promise<void> {
+  private async writeStatus(status: HookResumeStatus): Promise<void> {
     const tabId = parsePaneKey(status.paneKey)?.tabId
     const worktreeId =
       status.worktreeId ?? this.host.getTerminalWorktreeIdForPaneKey(status.paneKey)

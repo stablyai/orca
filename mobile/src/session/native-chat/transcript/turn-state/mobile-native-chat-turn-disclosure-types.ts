@@ -28,10 +28,13 @@ export type MobileNativeChatTurnDisclosureInput = {
   retry?: AgentSessionTurnRetryActivity | null
   backgroundWait?: AgentSessionTurnBackgroundWaitActivity | null
   stopping?: boolean
-  lineYields?: boolean
+  /** A question, ask or permission is waiting on the person. */
+  waitingOnYou?: boolean
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   scopeKey: string
-  /** Off in a bot's chat, whose own edits are scratch files: its workers do the code work. */
+  /** The reader scrolled up or opened a row, so a turn that ends under them stays open. */
+  readerAway?: boolean
+  /** Off when the desktop hides them, and in a bot's chat, whose own edits are scratch files: its workers do the code work. */
   showsTurnDiffs?: boolean
 }
 
@@ -47,4 +50,9 @@ export type MobileNativeChatTurnDisclosureResult = {
   /** The gap above the live line or an unshown ask, under the last drawn row. */
   footerGap: number
   onToggleReasoning: (key: string) => void
+  /** The turn whose record is not loaded, while its loaded rows are folded. */
+  foldedPartialTurnKey: string | undefined
+  turnEnds: number
+  /** Folds the turns kept open for the reader; undefined while there are none. */
+  onStepsLeft: (() => void) | undefined
 }

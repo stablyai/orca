@@ -11,7 +11,7 @@ import {
   applyDeferredTrackingBaseFallbackIfAbsent,
   type RuntimeLocalWorktreeCreateBase
 } from './runtime-local-worktree-create-base'
-import { isGeneratedWorktreeCreateName } from '../../../../shared/new-workspace/worktree-create-retry-policy'
+import { isGeneratedWorktreeCreateName } from '#shared/new-workspace/worktree-create-retry-policy'
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import {
   addLocalWorktreeCheckout,
@@ -21,7 +21,7 @@ import {
 import type { StaleWorktreeBase } from '#shared/worktree/base-refs/stale-worktree-base'
 import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
 
-export type RuntimeLocalBaseRefRefresh = {
+type RuntimeLocalBaseRefRefresh = {
   /** Awaits the deferred refresh started before naming, if any; returns why when it failed. */
   finish: (
     checkoutExistingBranch: boolean,
@@ -80,7 +80,7 @@ export function startRuntimeLocalBaseRefRefresh(args: {
           repoPath: args.repoPath,
           base: args.base,
           remoteTrackingBase,
-          refreshOk: result.ok,
+          refresh: result,
           allowLocalBaseFallback: args.allowLocalBaseFallback,
           localWorktreeGitOptions: args.localWorktreeGitOptions
         })

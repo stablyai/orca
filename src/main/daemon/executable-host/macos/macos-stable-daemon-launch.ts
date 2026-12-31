@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
+import { dirname } from 'node:path'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { NODE_RUNTIME_DARWIN_MINIMUM_OS } from '../../../../shared/node-runtime/node-runtime-pin'
 import { compareDottedVersions } from '../../../orcad/native-runtime/native-host-abi'
 import { recordBunAotFallback } from '../../../bun-runtime/bun-aot-runtime-health'
 import { resolveDaemonJitRuntimePath } from '../../../../shared/runtime/desktop-bun-aot-runtime'
 import { getMacDaemonBundleRoot } from './macos-daemon-bundle'
+import { loadDaemonSocketBindRefusal } from '../../endpoint/publication/daemon-unix-socket-path'
 import { startNodeDaemonStandby } from './macos-daemon-bundle-preparation'
 import { claimReadyMacDaemonJitCopy } from './macos-daemon-jit-copy'
 import { markMacDaemonJitUsable } from './macos-daemon-jit-usability'
@@ -47,7 +49,11 @@ export async function launchMacDaemonFromStableBundle(
           getAppEnvironment().getVersion()
         )
       : null
+  const { trace } = options
   if (bunBundle) {
+    if (trace) {
+      trace.runtime = 'bun'
+    }
     const startedAt = performance.now()
     const standby = startNodeDaemonStandby(
       getMacDaemonBundleRoot(options.userDataPath),
@@ -66,7 +72,12 @@ export async function launchMacDaemonFromStableBundle(
     if (result.kind === 'launched' || result.reason === 'endpoint-taken') {
       return result
     }
-    await standby.settled()
+    // A refused socket path fails every runtime alike, so it says nothing about Bun.
+    if (await loadDaemonSocketBindRefusal(dirname(options.socketPath))) {
+      void standby.discard()
+      return result
+    }
+    const standbyCopy = await standby.settled()
     signal?.throwIfAborted()
     // The other reasons fail before Bun runs, so they say nothing about it.
     if (result.reason === 'exited-before-ready' || result.reason === 'deadline') {
@@ -74,13 +85,20 @@ export async function launchMacDaemonFromStableBundle(
         elapsedMs: performance.now() - startedAt
       })
     }
-    return launchMacDaemonJob(
+    if (trace) {
+      trace.runtime = 'node_after_bun'
+    }
+    const nodeResult = await launchMacDaemonJob(
       { ...options, launchNonce: randomUUID() },
       deadlineMs,
       signal,
       undefined,
       nodePrepareAfterBunByMs(deadlineMs)
     )
+    if (trace?.nodeCopy === 'ready' && standbyCopy && !standbyCopy.reused) {
+      trace.nodeCopy = 'made'
+    }
+    return nodeResult
   }
   return launchMacDaemonJob(options, deadlineMs, signal)
 }

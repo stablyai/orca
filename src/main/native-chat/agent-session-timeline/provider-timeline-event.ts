@@ -21,7 +21,7 @@ import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifec
 import type { StructuredAgentSessionTurnVerdict } from '../agent-session-wire/termination/structured-agent-session-stale-turn-verdict'
 
 /** The assembler owns turn rows; prompts travel as requests. */
-export type ProviderTimelineItemBody = Exclude<
+type ProviderTimelineItemBody = Exclude<
   AgentJournalItemBody,
   { kind: 'turn' | 'approval' | 'question' }
 >
@@ -67,7 +67,7 @@ export type ProviderTimelineEvent =
       join?: ProviderTimelineJoin
     }
   /** Mint a turn ID only when the provider supplies none. */
-  | { type: 'turn.open'; turn?: string; at: number }
+  | { type: 'turn.open'; turn?: string; at: number; originCallIds?: string[] }
   /** Settle residual work even for ended turns; preserve their verdict and newer turns’ text/activity. */
   | {
       type: 'turn.end'

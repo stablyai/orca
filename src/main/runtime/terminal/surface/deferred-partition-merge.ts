@@ -1,18 +1,18 @@
 // Coalesce partial partition reloads and defer large partition map copies until `loaded` is read.
 
-import type { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
+import type { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
 import type {
   DesktopLayoutView,
   LayoutContentFacts
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import {
   sharedLeafOf,
   sharedRowOf
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   collectSubsumed,
   mergePartitionSlice,
@@ -46,7 +46,7 @@ export type PartitionRefs = {
   hasUnrankedWorkspaces: boolean
 }
 
-export type PendingPartitionMerge = {
+type PendingPartitionMerge = {
   baseLoaded: LoadedWorkspaceLayoutRead
   session: WorkspaceSessionState
   byKey: Map<string, WorkspacePartialSlice | null>
@@ -138,16 +138,16 @@ export function makeDeferredPartitionLoad(
         currentRefs.subsumedByKey.size === 0
           ? null
           : collectSubsumed(EMPTY_SUBSUMED, currentRefs.subsumedByKey)
-      const merged = mergePartitionSlice(
-        merge.baseLoaded,
-        slice,
-        merge.session,
+      const merged = mergePartitionSlice({
+        previous: merge.baseLoaded,
+        part: slice,
+        session: merge.session,
         keys,
-        [...merge.removedRows],
-        [...merge.removedLeaves],
-        merge.moved ? currentRefs.rank : null,
+        removedRows: [...merge.removedRows],
+        removedLeaves: [...merge.removedLeaves],
+        rank: merge.moved ? currentRefs.rank : null,
         allSubsumed
-      )
+      })
       const deltaKeys =
         merge.viewDeltaKeys && merge.viewDeltaKeys.size > 0
           ? [...new Set([...keys, ...merge.viewDeltaKeys])]

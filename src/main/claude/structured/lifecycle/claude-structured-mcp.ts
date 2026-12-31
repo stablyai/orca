@@ -6,7 +6,7 @@ import {
   type AgentSessionMcpResult,
   type AgentSessionMcpServer,
   type AgentSessionMcpSignIn
-} from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
+} from '#shared/agent-session/options/protocol/agent-session-mcp'
 import {
   isClaudeQueryClosed,
   type ClaudeMcpControls
@@ -17,7 +17,7 @@ import { claudeMcpToolIndex } from '../mcp-apps/claude-mcp-tool-index'
 // The CLI refuses OAuth for stdio and sdk servers.
 const SIGN_IN_TRANSPORTS = new Set(['http', 'sse', 'claudeai-proxy'])
 
-export function claudeMcpServer(row: McpServerStatus): AgentSessionMcpServer {
+function claudeMcpServer(row: McpServerStatus): AgentSessionMcpServer {
   return {
     name: row.name,
     status: row.status,

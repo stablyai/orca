@@ -1,4 +1,4 @@
-import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
+import { addWslEnvKeys, WSLENV_EXCLUDED_KEYS } from '../../../shared/shell/wsl/wsl-env'
 import {
   commandLineLength,
   MAX_COMMAND_LINE_CHARS
@@ -13,7 +13,21 @@ import {
   type WslGuestEnvironment
 } from './wsl-guest-environment'
 import { resolveWslExecutablePathAsync } from './wsl-executable-path'
+import { isWslHostFailureExitCode } from './wsl-process-failure'
+import { mayStartWslExec } from '../discovery/wsl-background-exec-gate'
 import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
+import {
+  doubtWslDistroRunning,
+  recordWslDistroMayHaveStopped,
+  wslDistroMayHaveStoppedAt
+} from '../discovery/wsl-distro-stop-window'
+import {
+  activeWslDefaultUserActDistro,
+  isWslUserActRevokedFor,
+  noteActiveWslUserActLaunched,
+  revokeActiveWslUserAct,
+  UNRESOLVED_WSL_DEFAULT_ACT_DISTRO
+} from '../discovery/wsl-user-act-scope'
 
 /** Shared WSL argv/environment/payload rules; argv goes through buildWslExecArgs. */
 
@@ -56,8 +70,6 @@ export type WslSpec = WslCommand & {
   signal?: AbortSignal
   /** Asked right before each wsl.exe start (PATH probe, command); false skips it, so a stopped distro stays stopped. */
   canStart?: () => Promise<boolean>
-  /** Every raw stdout chunk as it arrives. */
-  onStdout?: (chunk: Buffer | string) => void
   /** Guest stdin, so secrets stay off the command line; the command must fit argv delivery. */
   input?: string
 }
@@ -125,7 +137,7 @@ function buildHostEnv(env: WslSpec['env']): NodeJS.ProcessEnv {
   }
   // Exclude path-shaped and interop control variables from WSLENV translation.
   const crossable = Object.keys(env ?? {}).filter(
-    (key) => !['PATH', 'HOME', 'TMP', 'TEMP', 'WSLENV', 'WSL_UTF8'].includes(key.toUpperCase())
+    (key) => !WSLENV_EXCLUDED_KEYS.has(key.toUpperCase())
   )
   if (crossable.length > 0 || hasWslEnvOverride) {
     addWslEnvKeys(merged, crossable)
@@ -205,6 +217,41 @@ function notStartedResult(environmentResolved: boolean, timedOut = false): WslRe
   }
 }
 
+function noteWslRunOutcome(
+  distro: string | undefined,
+  result: { code: number | null; timedOut: boolean; stdout: string; stderr: string },
+  aborted: boolean,
+  runStartedAt: number
+): void {
+  const effective = distro?.trim() || activeWslDefaultUserActDistro()
+  const hostFailure = isWslHostFailureExitCode(result.code)
+  if (hostFailure || (result.code === null && !result.timedOut && !aborted)) {
+    if (effective === UNRESOLVED_WSL_DEFAULT_ACT_DISTRO) {
+      revokeActiveWslUserAct(effective)
+    } else if (effective) {
+      recordWslDistroMayHaveStopped(effective, { notify: true })
+    }
+    return
+  }
+  if (result.code === null) {
+    return
+  }
+  if (effective === UNRESOLVED_WSL_DEFAULT_ACT_DISTRO) {
+    if (!isWslUserActRevokedFor(undefined)) {
+      noteActiveWslUserActLaunched(effective)
+    }
+    return
+  }
+  if (effective && result.code !== 0 && !result.stdout && !result.stderr) {
+    doubtWslDistroRunning(effective)
+  }
+  if (!effective || wslDistroMayHaveStoppedAt(effective) < runStartedAt) {
+    // Any run starts its distro; a background gate must stop holding "stopped" for it.
+    noteActiveWslUserActLaunched(effective, { signaled: true })
+    signalWslDistroLaunched(effective)
+  }
+}
+
 /** Missing preferred login PATH is nonfatal: use distro defaults and return environmentResolved=false. */
 export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   if (spec.program !== undefined) {
@@ -218,6 +265,8 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
     return notStartedResult(!wantsEnvironment)
   }
   const deadline = Date.now() + (spec.timeoutMs ?? DEFAULT_WSL_TIMEOUT_MS)
+  // canStart may take longer than the whole run has; a command started then is only killed.
+  const isTooLate = (): boolean => Date.now() >= deadline
   // Neither lookup has a limit of its own.
   const lookups = await raceWithAbort(
     awaitWithinDeadline(
@@ -233,13 +282,20 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   // Use stable Windows cwd: inherited worktrees can disappear and break all later spawns (#16463). Guest cd stays inside.
   const [program, hostCwd] = lookups.value
 
+  // Enforce the exec gate automatically if an enclosing user act was revoked mid-act.
+  const checkCanStart = (): Promise<boolean> | boolean => {
+    if (spec.canStart) {
+      return spec.canStart()
+    }
+    return isWslUserActRevokedFor(spec.distro) ? mayStartWslExec(spec.distro) : true
+  }
+
   const mayProbe =
     !wantsEnvironment ||
-    !spec.canStart ||
     peekWslGuestEnvironment(spec.distro) !== undefined ||
-    (await spec.canStart())
-  if (spec.signal?.aborted || !mayProbe) {
-    return notStartedResult(!wantsEnvironment)
+    (await checkCanStart())
+  if (spec.signal?.aborted || !mayProbe || isTooLate()) {
+    return notStartedResult(!wantsEnvironment, !spec.signal?.aborted && isTooLate())
   }
 
   // Reserve at least half the remaining budget for the actual command; cap probing at 4s.
@@ -251,9 +307,12 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
         spec.signal
       )
     : null
-  const mayStart = spec.signal?.aborted || !spec.canStart || (await spec.canStart())
-  if (spec.signal?.aborted || !mayStart) {
-    return notStartedResult(!wantsEnvironment || environment !== null)
+  const mayStart = spec.signal?.aborted || (await checkCanStart())
+  if (spec.signal?.aborted || !mayStart || isTooLate()) {
+    return notStartedResult(
+      !wantsEnvironment || environment !== null,
+      !spec.signal?.aborted && isTooLate()
+    )
   }
 
   // Never fall back to a blocking login shell after probe failure (#14288); use default PATH. Measure the complete argv including env before choosing transport.
@@ -272,6 +331,7 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
 
   // Probe and command share one deadline; never add an independent probe timeout.
   const remainingMs = Math.max(1, deadline - Date.now())
+  const runStartedAt = performance.now()
   const result = await runProcess({
     program,
     args: buildWslExecArgs(spec.distro, argv, { user: spec.user }),
@@ -281,12 +341,10 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
     timeoutMs: remainingMs,
     maxOutputBytes: spec.maxOutputBytes,
     signal: spec.signal,
-    onStdout: spec.onStdout,
     // Root-only kill leaves wsl.exe's Windows-side children (conhost) behind on a wedged distro.
     terminationBarrier: true
   })
-  // Any run starts its distro; a background gate must stop holding "stopped" for it.
-  signalWslDistroLaunched(spec.distro)
+  noteWslRunOutcome(spec.distro, result, spec.signal?.aborted === true, runStartedAt)
 
   return {
     environmentResolved: !wantsEnvironment || environment !== null,

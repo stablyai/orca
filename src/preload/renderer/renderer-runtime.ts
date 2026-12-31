@@ -5,21 +5,26 @@ import {
   prepareAndInvokeAppRestart,
   registerRendererRestartIpcRelays
 } from './restart/renderer-restart-wiring'
-import { createUpdaterQuitAbortRelay } from '../../shared/app-lifecycle/shutdown/renderer-restart-preparation'
+import { createUpdaterQuitAbortRelay } from '#shared/app-lifecycle/shutdown/renderer-restart-preparation'
 import {
   formatShutdownCheckpointFailureReason,
   ORCA_NATIVE_UNLOAD_FAILED_EVENT,
   ORCA_RENDERER_UNLOAD_PREVENTED_EVENT,
   publishShutdownCheckpointFailureReason
-} from '../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
+} from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import {
   ORCA_APP_RESTART_ABORTED_EVENT,
   ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT,
   ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT
-} from '../../shared/updater/updater-renderer-events'
+} from '#shared/updater/updater-renderer-events'
 export async function awaitBeforeUnloadCheckpoint(): Promise<void> {
-  const result = (await ipcRenderer.invoke('app:await-before-unload-checkpoint')) as {
+  const result: {
     ok?: unknown
+    closingAfterBackendLoss?: boolean
+  } = await ipcRenderer.invoke('app:await-before-unload-checkpoint')
+  if (result?.closingAfterBackendLoss) {
+    console.error('[app] Session snapshot could not be saved after backend exit; closing anyway')
+    return
   }
   if (result?.ok !== true) {
     throw new Error('Failed to persist renderer state before unload.')
@@ -69,6 +74,23 @@ registerRendererRestartIpcRelays(ipcRenderer, window, updaterQuitAbortRelay)
 /** Main runs the checkpoint through app:prepare-native-unload, which reports its own failure. */
 export async function invokeRendererRequestedReload(): Promise<void> {
   await ipcRenderer.invoke('app:reload')
+}
+
+/** `save` resolves false to keep the document. */
+const automaticUnloadSaves = new Set<() => Promise<boolean>>()
+
+export function onAutomaticUnload(save: () => Promise<boolean>): () => void {
+  automaticUnloadSaves.add(save)
+  return () => {
+    automaticUnloadSaves.delete(save)
+  }
+}
+
+async function saveBeforeAutomaticUnload(): Promise<void> {
+  const saved = await Promise.all(Array.from(automaticUnloadSaves, (save) => save()))
+  if (saved.includes(false)) {
+    throw new Error('An unsaved draft needs an answer before this window can unload.')
+  }
 }
 
 const nativeUnloadRequests = new Set<string>()
@@ -122,18 +144,28 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
     holdUpdateInput(requestId)
   }
   nativeUnloadRequests.add(requestId)
-  void prepareAndInvokeAppRestart(
-    window,
-    async () => {
-      if (nativeUnloadRequests.delete(requestId)) {
-        preparedNativeUnload = requestId
-        ipcRenderer.send('app:native-unload-prepared', { requestId, ok: true })
+  const prepare = async (): Promise<void> => {
+    if (automatic) {
+      // Before the restart-started event, after which these saves are skipped.
+      await saveBeforeAutomaticUnload()
+      if (!nativeUnloadRequests.has(requestId)) {
+        return
       }
-    },
-    awaitBeforeUnloadCheckpoint,
-    undefined,
-    () => !nativeUnloadRequests.has(requestId)
-  ).catch((error: unknown) => {
+    }
+    await prepareAndInvokeAppRestart(
+      window,
+      async () => {
+        if (nativeUnloadRequests.delete(requestId)) {
+          preparedNativeUnload = requestId
+          ipcRenderer.send('app:native-unload-prepared', { requestId, ok: true })
+        }
+      },
+      awaitBeforeUnloadCheckpoint,
+      undefined,
+      () => !nativeUnloadRequests.has(requestId)
+    )
+  }
+  void prepare().catch((error: unknown) => {
     releaseUpdateInput(requestId)
     if (!nativeUnloadRequests.delete(requestId)) {
       return

@@ -1,23 +1,23 @@
 // Track evidence for this provider child; the host owns durable subagent records.
 
 import { createHash, randomUUID } from 'node:crypto'
-import type { AgentChildWorkOutcome } from '../../../shared/agent-status/child-work/agent-status-child-work'
+import type { AgentChildWorkOutcome } from '#shared/agent-status/child-work/agent-status-child-work'
 import type {
   AgentChildWorkEvidence,
   AgentChildWorkEvidenceHandle
-} from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+} from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   deriveFallbackToolInputPreview,
   deriveToolInputPreview
-} from '../../../shared/agent-hook-listener/tool-input-preview'
+} from '#shared/agent-hook-listener/tool-input-preview'
 import { AGENT_STATUS_TOOL_INPUT_MAX_LENGTH } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import {
   AGENT_CHILD_WORK_ID_MAX_LENGTH,
   normalizeChildWorkText
 } from '#shared/agent-status/child-work/agent-status-child-work-value-guards'
-import { MAX_SUBAGENT_FIELD_CHARS } from '../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
-import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import { MAX_SUBAGENT_FIELD_CHARS } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import { boundSubagentLabel } from '../../native-chat/agent-session-journal/item-lifecycle/journal-subagent-item'
 import type {
   ProviderTimelineJoin,
@@ -31,12 +31,14 @@ type KnownSubagent = {
   /** ACP names no run, and the host keys a run's saved reply by its handle, so each started run gets its own. */
   run?: string
   replyDigest?: string
-  /** Latest non-terminal state while open; only 'working' holds a turn in background wait. */
-  liveState: 'working' | 'idle'
   /** Each call's last published input, so an update that says nothing new is not published again. */
   calls?: BoundedMap<string, string>
   /** Preserve the first terminal state; only completed runs can publish replies. */
   ended?: NativeChatSubagentState
+  /** Last known non-terminal state so label/token-only patches do not flip idle back to working; only non-idle holds background wait. */
+  liveState?: 'working' | 'idle'
+  /** Preserved across detach/reattach so tool-call subagents never become stoppable child sessions. */
+  stoppable?: false
 }
 
 type SubagentCall = { call: string; toolName: string; input: string | undefined }
@@ -100,11 +102,17 @@ export class AcpSubagents {
   get workingCount(): number {
     let count = 0
     for (const subagent of this.known.values()) {
-      if (subagent.ended === undefined && subagent.liveState === 'working') {
+      if (subagent.ended === undefined && subagent.liveState !== 'idle') {
         count += 1
       }
     }
     return count
+  }
+
+  get openNonStoppableIds(): string[] {
+    return [...this.known].flatMap(([id, subagent]) =>
+      !subagent.ended && subagent.stoppable === false ? [id] : []
+    )
   }
 
   dispose(): void {
@@ -179,8 +187,7 @@ export class AcpSubagents {
         placement: {
           ...(join.thread === undefined ? {} : { thread: join.thread }),
           ...(turn === undefined ? {} : { turn })
-        },
-        liveState: update.state === 'idle' ? 'idle' : 'working'
+        }
       }
       if (!known) {
         this.openCount += 1
@@ -193,17 +200,24 @@ export class AcpSubagents {
         }
         subagent.run = `acp-child-run:${randomUUID()}`
         subagent.ended = undefined
+        subagent.liveState = undefined
         subagent.replyDigest = undefined
-        subagent.liveState = update.state === 'idle' ? 'idle' : 'working'
         subagent.calls = undefined
       }
       const ending = update.state !== undefined && acpSubagentOutcome(update.state) !== undefined
-      if (!ending && subagent.ended === undefined && update.state !== undefined) {
-        subagent.liveState = update.state === 'idle' ? 'idle' : 'working'
+      if (!ending && (update.state === 'working' || update.state === 'idle')) {
+        subagent.liveState = update.state
+      }
+      if (update.stoppable === false) {
+        subagent.stoppable = false
       }
       // Late live reports must not resurrect an ended run after the host retires its record.
       if (ending || subagent.ended === undefined) {
-        this.pending.push(subagentEvidence(update, subagent.run, at))
+        const effectiveUpdate =
+          update.state === undefined && subagent.liveState !== undefined
+            ? { ...update, state: subagent.liveState }
+            : update
+        this.pending.push(subagentEvidence(effectiveUpdate, subagent.run, at))
       }
       const early = this.earlyCalls.get(update.id)
       if (early) {
@@ -216,6 +230,8 @@ export class AcpSubagents {
         subagent.ended = update.state
         subagent.calls = undefined
         this.openCount -= 1
+      } else if (ending && subagent.ended === 'unverifiable' && update.state !== 'unverifiable') {
+        subagent.ended = update.state
       }
       if (update.result && subagent.ended === 'completed') {
         replies.push(...this.reply(update.id, subagent, update.result))
@@ -262,8 +278,8 @@ function subagentEvidence(
         ...(update.label !== undefined ? { description: boundSubagentLabel(update.label) } : {}),
         ...(update.tokens !== undefined ? { totalTokens: update.tokens } : {}),
         ...(update.ownerId !== undefined ? { ownerId: subagentHandle(update.ownerId).id } : {}),
-        // Hashed handles cannot address provider cancellation.
-        stoppable: handle.id === update.id
+        // Hashed handles and tool-call subagents cannot address provider cancellation.
+        stoppable: update.stoppable !== false && handle.id === update.id
       },
       ...(update.restart ? { restart: true } : {})
     }

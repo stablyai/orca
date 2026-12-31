@@ -4,7 +4,7 @@ import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-
 import type {
   GitHubRepositoryIdentity as OwnerRepo,
   GitHubRepositoryIdentity as GitHubApiRepository
-} from '../../../../shared/github/repositories/repository-identity'
+} from '#shared/github/repositories/repository-identity'
 import type { ghRepoExecOptions } from '../../repositories/github-repository-identity'
 import {
   githubHostExecOptions,

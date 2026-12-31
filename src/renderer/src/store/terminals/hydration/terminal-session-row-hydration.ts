@@ -1,15 +1,16 @@
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import type { AiVaultSessionTitle } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
-import { isValidTerminalTabId } from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+} from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { AiVaultSessionTitle } from '#shared/ai-vault/contracts/ai-vault-session-title'
+import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import {
   readCanonicalPtyOwners,
   resolveCanonicalPtyClaim,
   type CanonicalPtyOwners
-} from '../../../../../shared/workspace-layout/terminal-topology/legacy-terminal-row-claims'
+} from '#shared/workspace-layout/terminal-topology/legacy-terminal-row-claims'
+import { getTerminalActivationSpawnSuppression } from '../pty/terminal-activation-spawn-suppression'
 import { clearTransientTerminalState } from './terminal-transient-state'
 
 /** Canonical/unified and legacy rows may share PTYs: retain uniquely owned panes, drop fully subsumed rows and strip shared PTYs from partial overlaps. */
@@ -19,7 +20,7 @@ type CanonicalTerminals = CanonicalPtyOwners & {
   aiVaultTitleByTabId: Map<string, AiVaultSessionTitle>
 }
 
-export type WorkspaceTerminalRowHydration = {
+type WorkspaceTerminalRowHydration = {
   rows: TerminalTab[]
   /** PTYs a retained row must give up because a canonical row already owns them. */
   releasedPtyIdsByTabId: Map<string, Set<string>>
@@ -69,9 +70,21 @@ export function hydrateWorkspaceTerminalRows(
   return {
     rows: retained
       .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt)
-      .map((row, index) =>
-        restoreCanonicalMetadata(row, index, canonical, liveTitleTabIds?.has(row.id) ?? false)
-      ),
+      .map((row, index) => {
+        const savedLayout = session.terminalLayoutsByTabId[row.id]
+        const releasedPtyIds = releasedPtyIdsByTabId.get(row.id)
+        const layout =
+          savedLayout && releasedPtyIds
+            ? releaseTerminalLayoutPtyIds(savedLayout, releasedPtyIds)
+            : savedLayout
+        return restoreCanonicalMetadata(
+          row,
+          index,
+          canonical,
+          liveTitleTabIds?.has(row.id) ?? false,
+          getTerminalActivationSpawnSuppression(layout)
+        )
+      }),
     releasedPtyIdsByTabId,
     reconnectPtyIdByRetainedTabId,
     subsumedTabIds,
@@ -131,7 +144,8 @@ function restoreCanonicalMetadata(
   row: TerminalTab,
   index: number,
   canonical: CanonicalTerminals,
-  titleIsLive: boolean
+  titleIsLive: boolean,
+  pendingActivationSpawn: true | number
 ): TerminalTab {
   const quickCommandLabel =
     row.quickCommandLabel?.trim() || canonical.quickCommandLabelByTabId.get(row.id)
@@ -143,7 +157,7 @@ function restoreCanonicalMetadata(
     ...(aiVaultTitle ? { aiVaultTitle } : {}),
     sortOrder: index,
     // Why: suppress restored mounts so only real activity updates Recent.
-    pendingActivationSpawn: true,
+    pendingActivationSpawn,
     restoredFromSession: true
   }
 }

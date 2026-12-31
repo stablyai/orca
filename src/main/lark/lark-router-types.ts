@@ -20,6 +20,8 @@ export type LarkRoutedMessage = {
   via?: { userId: string; name: string }
   isGroup: boolean
   mentionedBot?: boolean
+  /** Follows up in the group's stream by quoting the assistant, which addresses it as a mention does. */
+  quotedBot?: boolean
   existingThreadId?: string
   existingRootMessageId?: string
   teammateContext: LarkBufferedLine[]
@@ -33,7 +35,11 @@ export type LarkPendingPrompt = {
   promptId: string
   kind: 'approval' | 'question'
   title: string | LarkCardText
+  /** Kept on the card once words typed here answer it: "1, 3" means nothing without the list. */
+  asked?: string
   openMessageId: string
+  /** Lark's own time for the card, in ms. */
+  sentAt?: string
   chatId?: string
   isGroup?: boolean
   /** Its answer reaches the chat as a message. */
@@ -47,8 +53,14 @@ export type LarkRouterDeps = {
   getBot: (botId: string) => Bot | null
   /** A bot's message as the person our own assistant wrote it for, if it did. */
   asAsker?: (event: LarkInboundMessageEvent) => Promise<LarkInboundMessageEvent>
+  quotesAssistant?: (
+    app: LarkAppCredential,
+    event: LarkInboundMessageEvent
+  ) => Promise<boolean | undefined>
   /** Whether an event that came late is for a message recalled since. */
   isMessageGone?: (event: LarkInboundMessageEvent) => Promise<boolean>
+  /** Asked before a message takes anything along: whether it answered a question. */
+  answeredByTyping?: (routed: LarkRoutedMessage) => Promise<boolean>
   onAuthorizedMessage: (routed: LarkRoutedMessage) => Promise<void>
   /** A person's group message that asked the bot nothing; automations may start on it. */
   onUnaskedMessage?: (heard: LarkUnaskedMessage) => Promise<void>
@@ -76,7 +88,9 @@ export type LarkRouterDeps = {
     appId: string,
     externalId: string,
     openMessageId?: string,
-    turnId?: number
+    turnId?: number,
+    /** Stops only while this request is open. */
+    request?: string
   ) => Promise<boolean>
   now?: () => number
 }

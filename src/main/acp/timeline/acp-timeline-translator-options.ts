@@ -12,4 +12,5 @@ export type AcpTimelineTranslatorOptions = {
   numbersMessages?: boolean
   /** Present only when the provider child shares this OS PID namespace. */
   probeLocalPid?: AcpLocalPidProbe
+  workingContextWindow?: (reported: number) => number
 }

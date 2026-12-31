@@ -3,7 +3,7 @@ import { View } from 'react-native'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import { getProviderDisplayName } from '../../../src/shared/agent-usage/display/usage-provider-windows'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { hostRpcErrorText } from '../transport/rpc/rpc-refusal-message'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -27,6 +27,7 @@ import {
   antigravitySwitchFailedTitle,
   requestAntigravitySelect
 } from './antigravity-account-switch'
+import { sendAccountPick } from './provider-account-select'
 import { triggerError } from '../platform/haptics/haptics'
 
 /** The sections after Claude and Codex: OpenCode and Devin profiles, saved Antigravity accounts, and every other provider's usage. */
@@ -84,7 +85,7 @@ export function ProviderAccountSections({
       lastMissingReloadId.current = null
       return
     }
-    if (lastMissingReloadId.current !== missingActiveAccountId) {
+    if (reloadAntigravity && lastMissingReloadId.current !== missingActiveAccountId) {
       lastMissingReloadId.current = missingActiveAccountId
       reloadAntigravity()
     }
@@ -115,13 +116,16 @@ export function ProviderAccountSections({
   }
   const selectManagedData = (provider: ManagedDataProvider, accountId: string | null) =>
     void runSwitch(managedDataBusyId(provider, accountId), async (rpc) => {
-      selectDataAccount.interpret(await selectDataAccount.request(rpc, { provider, accountId }))
+      const pick = () => selectDataAccount.request(rpc, { provider, accountId })
+      selectDataAccount.interpret(await sendAccountPick(rpc, provider, pick))
     })
   const selectAntigravity = (accountId: string) =>
     void runSwitch(
       antigravityBusyId(accountId),
       async (rpc) => {
-        const next = await requestAntigravitySelect(rpc, accountId)
+        const next = await sendAccountPick(rpc, 'antigravity', () =>
+          requestAntigravitySelect(rpc, accountId)
+        )
         accountSwitch.replaceAntigravity(next, streamActiveId)
         onToast(antigravitySwitchedMessage(t, next, accountId))
       },
@@ -135,7 +139,7 @@ export function ProviderAccountSections({
   return (
     <>
       {accountSwitch.supported
-        ? (['opencode', 'devin'] as const).map((provider) => (
+        ? (['opencode', 'devin', 'muse'] as const).map((provider) => (
             <ManagedDataAccountSection
               key={provider}
               provider={provider}

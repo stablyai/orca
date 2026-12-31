@@ -1,26 +1,28 @@
+import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import {
-  BrowserWindow,
-  ipcMain,
-  type IpcMainEvent,
-  type IpcMainInvokeEvent,
-  type WebContents
-} from 'electron'
-import {
+  BACKEND_RUNTIME_UNAVAILABLE_CODE,
   BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD,
   BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD,
   BACKEND_TERMINAL_INVOKE_CHANNELS,
   BACKEND_TERMINAL_NOTIFY_CHANNELS,
   type BackendTerminalInvokeChannel,
   type BackendTerminalNotifyChannel
-} from '../../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
+import {
+  validateTerminalViewAttributes,
+  type TerminalViewAttributes
+} from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import { isFullTrustWindowSender } from '../../window/app-window-registry'
-import { isResourceWindowVisible } from '../../window/visibility/resource-view-admission'
+import { admitResourceView } from './backend-resource-view'
 import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
+import { isBackendUnavailable } from '../../backend-desktop/backend-supervisor-state'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
-export type BackendTerminalForwarder = {
+type BackendTerminalForwarder = {
   register(): void
+  readTerminalViewAttributes(): TerminalViewAttributes | undefined
+  onConnectionChanged(connected: boolean): void
   dispose(): void
 }
 
@@ -58,6 +60,9 @@ export function createBackendTerminalForwarder(
   options: BackendTerminalForwarderOptions
 ): BackendTerminalForwarder {
   const activeControllers = new Set<AbortController>()
+  let connected = false
+  let viewAttributes: TerminalViewAttributes | undefined
+  let pendingViewAttributes = false
 
   const forwardInvoke = async (
     channel: BackendTerminalInvokeChannel,
@@ -69,24 +74,8 @@ export function createBackendTerminalForwarder(
     }
     options.trackSender(event.sender)
 
-    let resourceViewVisible: boolean | undefined
-    let watchedResourceWindow: BrowserWindow | null = null
-    if (channel === 'pty:listSessions') {
-      const admission = args[1]
-      if (
-        typeof admission === 'object' &&
-        admission !== null &&
-        'resourceManagerView' in admission &&
-        admission.resourceManagerView === true
-      ) {
-        const window = BrowserWindow.fromWebContents(event.sender)
-        if (!isResourceWindowVisible(window)) {
-          throw new Error('view_not_visible')
-        }
-        resourceViewVisible = true
-        watchedResourceWindow = window
-      }
-    }
+    const watchedResourceWindow =
+      channel === 'pty:listSessions' ? admitResourceView(event.sender, args[1]) : null
 
     let isMainWindow: boolean | undefined
     if (channel === 'pty:getTerminalAttention') {
@@ -119,7 +108,7 @@ export function createBackendTerminalForwarder(
           channel,
           args,
           senderId: event.sender.id,
-          ...(resourceViewVisible !== undefined ? { resourceViewVisible } : {}),
+          ...(watchedResourceWindow ? { resourceViewVisible: true } : {}),
           ...(isMainWindow !== undefined ? { isMainWindow } : {})
         },
         controller.signal
@@ -132,6 +121,11 @@ export function createBackendTerminalForwarder(
         controller.signal.reason.message === 'view_not_visible'
       ) {
         throw controller.signal.reason
+      }
+      if (isBackendUnavailable(error)) {
+        throw Object.assign(new Error(`${BACKEND_RUNTIME_UNAVAILABLE_CODE}: ${error.message}`), {
+          code: BACKEND_RUNTIME_UNAVAILABLE_CODE
+        })
       }
       throw error
     } finally {
@@ -146,6 +140,16 @@ export function createBackendTerminalForwarder(
     }
   }
 
+  const notify = (
+    channel: BackendTerminalNotifyChannel,
+    args: unknown[],
+    senderId: number
+  ): void => {
+    void backend
+      .callRuntimeControl(BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD, { channel, args, senderId })
+      .catch(() => {})
+  }
+
   const forwardNotify = (
     channel: BackendTerminalNotifyChannel,
     event: IpcMainEvent,
@@ -155,13 +159,18 @@ export function createBackendTerminalForwarder(
       return
     }
     options.trackSender(event.sender)
-    void backend
-      .callRuntimeControl(BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD, {
-        channel,
-        args,
-        senderId: event.sender.id
-      })
-      .catch(() => {})
+    if (channel === 'pty:terminalViewAttributes') {
+      const attributes = validateTerminalViewAttributes(args[0])
+      if (!attributes) {
+        return
+      }
+      viewAttributes = attributes
+      if (!connected) {
+        pendingViewAttributes = true
+        return
+      }
+    }
+    notify(channel, args, event.sender.id)
   }
 
   const removeHandlers = (): void => {
@@ -184,7 +193,22 @@ export function createBackendTerminalForwarder(
       }
     },
 
+    readTerminalViewAttributes() {
+      pendingViewAttributes = false
+      return viewAttributes
+    },
+
+    onConnectionChanged(next): void {
+      connected = next
+      // Only a change since bootstrap needs a separate notification.
+      if (connected && pendingViewAttributes && viewAttributes) {
+        pendingViewAttributes = false
+        notify('pty:terminalViewAttributes', [viewAttributes], 0)
+      }
+    },
+
     dispose(): void {
+      viewAttributes = undefined
       for (const controller of activeControllers) {
         controller.abort()
       }
