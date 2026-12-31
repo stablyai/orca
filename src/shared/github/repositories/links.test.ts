@@ -14,6 +14,8 @@ it.each([
   '|Task|https://github.com/acme/app/issues/42| https://github.com/acme/app/issues/43 |',
   '**https://github.com/acme/app/issues/42**',
   'Fix **https://github.com/acme/app/issues/42** (see https://github.com/acme/app/issues/43)',
+  'Fix github.com/acme/app/issues/42 (see https://github.com/acme/app/issues/43)',
+  'Fix **github.com/acme/app/issues/42** (see https://github.com/acme/app/issues/43)',
   'Fix *https://github.com/acme/app/issues/42*.',
   'Fix __https://github.com/acme/app/issues/42__',
   '***https://github.com/acme/app/issues/42***',
@@ -42,6 +44,12 @@ it('keeps a number from the next spreadsheet cell out of a GitHub pull request',
 it('keeps the number of a pull request tab link followed by another cell', () => {
   const row = 'https://github.com/acme/app/pull/42/files\tFix login'
   expect(parseGitHubIssueOrPRLink(row)?.number).toBe(42)
+})
+
+it('keeps a link whose repository name contains github.com', () => {
+  const text =
+    'Fix https://github.com/acme/my_github.com/issues/42, not https://github.com/acme/app/issues/43'
+  expect(findGitHubIssueOrPRLinkInText(text)?.slug.repo).toBe('my_github.com')
 })
 
 it('keeps a scheme-less issue link separate from a number on the next line', () => {

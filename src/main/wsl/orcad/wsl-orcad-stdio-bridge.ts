@@ -4,6 +4,11 @@ import {
   observeWslOrcadBridgeChannel,
   type WslOrcadBridgeChannelEvents
 } from './wsl-orcad-bridge-activity'
+import {
+  noteWslOrcadBridgeDrop,
+  timeWslOrcadRunningCheck,
+  type WslOrcadBridgeDrop
+} from './wsl-orcad-bridge-drops'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import {
@@ -20,6 +25,7 @@ import { settleQueuedWslExits } from '../execution/wsl-running-witness'
 import { WSL_UNC_RUNNING_LEASE_MS } from '../filesystem/wsl-path-blocked-distro'
 import {
   assertWslUncPathRunning,
+  WslDistroStoppedError,
   WslDistroUnverifiableError
 } from '../filesystem/wsl-unc-access-gate'
 
@@ -42,14 +48,20 @@ export type WslOrcadStdioBridgeOptions = {
   onRefused?: (openedAt: number) => void
 }
 
-export function listenWslOrcadStdioBridge(
+export async function listenWslOrcadStdioBridge(
   transport: OrcadHostTransport,
   options: WslOrcadStdioBridgeOptions,
   dependencies: OrcadStdioBridgeDependencies = ORCAD_STDIO_BRIDGE_DEPENDENCIES
 ): Promise<StartedPortForward> {
   const { distro, events, onRefused } = options
   const openedAt = new WeakMap<RemoteCommandChannel, number>()
-  return startOrcadStdioBridge(
+  // A connect's own short-lived bridges have no events; their refusals say nothing about the host's.
+  const noteDrop = (drop: WslOrcadBridgeDrop): void => {
+    if (events) {
+      noteWslOrcadBridgeDrop(distro, drop)
+    }
+  }
+  const forward = await startOrcadStdioBridge(
     transport,
     {
       id: `wsl-orcad:${options.environmentId}`,
@@ -62,7 +74,10 @@ export function listenWslOrcadStdioBridge(
     },
     {
       ...dependencies,
-      onRefused: (channel) => onRefused?.(openedAt.get(channel) ?? performance.now()),
+      onRefused: (channel) => {
+        noteDrop('server_not_listening')
+        onRefused?.(openedAt.get(channel) ?? performance.now())
+      },
       openChannel: async (conn, bridge) => {
         // Without a live bridge, an external stop can go unnoticed and the next spawn would boot WSL.
         const bridgeProvesRunning = (): boolean =>
@@ -77,10 +92,20 @@ export function listenWslOrcadStdioBridge(
           trusted = bridgeProvesRunning()
         }
         if (!trusted) {
-          await assertRunningSinceLastDrop(distro, events)
+          await timeWslOrcadRunningCheck(distro, () =>
+            assertRunningSinceLastDrop(distro, events)
+          ).catch((error: unknown) => {
+            noteDrop(
+              error instanceof WslDistroStoppedError ? 'distro_stopped' : 'distro_unverified'
+            )
+            throw error
+          })
         }
         const channel = noteWslOrcadBridgeKilledUnasked(
-          await dependencies.openChannel(conn, bridge),
+          await dependencies.openChannel(conn, bridge).catch((error: unknown) => {
+            noteDrop('bridge_start_failed')
+            throw error
+          }),
           distro
         )
         openedAt.set(channel, performance.now())
@@ -89,6 +114,13 @@ export function listenWslOrcadStdioBridge(
     },
     WSL_ORCAD_STDIO_BRIDGE_MAX_CHANNELS
   )
+  const close = (): Promise<void> => {
+    if (events?.proving()) {
+      noteDrop('closed_by_orca')
+    }
+    return forward.close()
+  }
+  return { ...forward, close, dispose: () => void close() }
 }
 
 /** Reads the running list until one that began after the last sign of a stop names the distro. */

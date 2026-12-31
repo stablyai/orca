@@ -1,5 +1,5 @@
 import type { AppState } from '../../types'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { workspaceHasLiveMarker } from '../../slices/workspace-attention/workspace-live-markers'
 
 type FloatingWorkspaceUnreadState = Pick<

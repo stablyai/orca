@@ -75,14 +75,14 @@ async function activateControlOnce(
           : activityId
       // Accumulated, not applied: every cell-row write on this path is folded
       // into one conditional statement issued last, below.
-      let reservationDelta = -(await removeSupersededSameCellControls(
-        transaction,
+      let reservationDelta = -(await removeSupersededSameCellControls({
+        database: transaction,
         identity,
-        activityLeases,
-        input.cellId,
+        leases: activityLeases,
+        cellId: input.cellId,
         retainedActivityId,
         now
-      ))
+      }))
       if (existing) {
         await transaction.query(
           `UPDATE relay_assignment_activity_leases SET expires_at = ?, updated_at = ?

@@ -1,7 +1,7 @@
 import type { JournalDomainItemWrite, JournalDomainItemCommit } from './journal-domain-item-write'
 import { capturePRPendingAction } from '../../../github/pr-watch/pr-pending-actions'
 import { withUncappedToolOutput } from '../output/journal-tool-output-cap'
-import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import { PULL_REQUEST_EVENT_PRESENTATION } from '#shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import {
   journalDomainNewestTurn,
@@ -12,12 +12,12 @@ import type Database from '../../../sqlite/sync-database'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalLinkageFields } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalLinkageFields } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { JournalStopSettleFact } from '../writing/journal-writer-host-facts'
 import { journalItemRevisionValue } from '../projection/journal-item-fold'
 import { isProviderUserMessageEcho } from '../projection/journal-item-echo'
@@ -35,6 +35,7 @@ import type { JournalItemRow } from '../durable-rows/journal-row-schema'
 import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
 import { writeJournalDomainTextSnapshot } from '../text-tail/journal-domain-text-snapshot'
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
+import { readJournalDomainSubmissionAttempt } from '../submissions/journal-domain-submission-records'
 import { readJournalSqlAcceptedInputs } from '../submissions/journal-sql-accepted-inputs'
 import { readJournalStoredItem, readJournalStoredRow } from './journal-stored-output-rows'
 
@@ -197,7 +198,15 @@ export function applyJournalDomainItem(
     ...agentJournalLinkageFields(input.options)
   }
   const rendered = journalRenderItem(itemId, revision, row.body, row, scope)
-  const next = previous ? journalItemRevisionValue(previous, rendered) : rendered
+  const handover =
+    input.options.atHandoverOf === undefined
+      ? null
+      : readJournalDomainSubmissionAttempt(db, target, input.options.atHandoverOf, false)?.handover
+  const next = previous
+    ? journalItemRevisionValue(previous, rendered)
+    : handover
+      ? { ...rendered, sequence: handover.sequence, sequenceIndex: 1 }
+      : rendered
   const executionOwner =
     row.executionOwner ?? (stored?.execution_owner == null ? null : Number(stored.execution_owner))
   const final = input.kind === 'text-snapshot' && input.final === true

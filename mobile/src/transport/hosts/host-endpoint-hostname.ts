@@ -1,4 +1,4 @@
-import { isValidNavigationHostname } from '../../../../src/shared/browser/navigation/scheme-less-host-port'
+import { isValidNavigationHostname } from '#shared/browser/navigation/scheme-less-host-port'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { hostEndpointCopy } from './host-endpoint-copy'
 

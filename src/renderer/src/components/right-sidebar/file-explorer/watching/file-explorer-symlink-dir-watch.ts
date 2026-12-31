@@ -7,7 +7,7 @@ import { isCoveredByRecursiveWatch } from '@/lib/editor/external-changes/watchin
 import { setExplorerLinkedFolders } from '@/lib/editor/external-changes/watching/explorer-linked-folders'
 
 /** Expanded symlinked folders shown below `shownRoot`. */
-export function selectExpandedSymlinkDirPaths(
+function selectExpandedSymlinkDirPaths(
   dirCache: Readonly<Record<string, DirCache>>,
   expanded: ReadonlySet<string>,
   shownRoot: string

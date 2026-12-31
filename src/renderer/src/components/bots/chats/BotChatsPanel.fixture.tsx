@@ -6,9 +6,9 @@ import {
   fixtureCos,
   stubBotPanel
 } from '../../../component-fixtures/fixture-bot-panel'
-import type { BotActivity } from '../../../../../shared/bots/work/bot-activity-model'
-import type { BotChatTreeWorker } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { BotActivity } from '#shared/bots/work/bot-activity-model'
+import type { BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { stubUsageLimitFeed } from '../../../component-fixtures/fixture-usage-limit-feed'
 
 const now = Date.now()

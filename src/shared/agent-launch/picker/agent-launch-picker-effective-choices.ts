@@ -70,7 +70,7 @@ export function agentPickerArgumentsMaySet(draft: AgentPickerDraft, key: string)
   return named === undefined || draft.literalKeys?.includes(key) === true
 }
 
-export function agentPickerLaunchChoices(draft: AgentPickerDraft) {
+function agentPickerLaunchChoices(draft: AgentPickerDraft) {
   if (draft.surface !== 'terminal' || draft.arguments === undefined) {
     return { choices: draft.choices, userArgs: draft.arguments }
   }

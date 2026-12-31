@@ -7,7 +7,10 @@ import {
   FORK_SYNC_MODES,
   ISSUE_SOURCE_PREFERENCES
 } from '../../repository/repo-types'
-import { hookSettingsChangeFields } from '../../workspace-setup/hooks/workspace-hook-settings-schema'
+import {
+  hookSettingsChangeFields,
+  ImportedSetupSchema
+} from '../../workspace-setup/hooks/workspace-hook-settings-schema'
 import { AGENT_WORKSPACE_TRUST_DECISIONS } from '../../agent-launch/permissions/agent-workspace-trust-decision'
 import { sanitizeRepoIcon } from '../../repository/appearance/repo-icon'
 import { normalizeGhAccountBinding } from '../../github/accounts/account-binding'
@@ -70,6 +73,7 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
       hookSettings: z.unknown().optional(),
       // Change only these hook settings on the row as saved now; older hosts strip them and change nothing.
       ...hookSettingsChangeFields(),
+      importedSetup: ImportedSetupSchema.optional(),
       editorFormatter: editorFormatterSchema.optional(),
       worktreeBaseRef: OptionalString,
       worktreeBasePath: OptionalString,

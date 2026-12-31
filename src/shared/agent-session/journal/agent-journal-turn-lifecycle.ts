@@ -1,7 +1,7 @@
 import type { AgentJournalTurnOutcome } from '../../agent-status/lifecycle/agent-turn-outcome'
 import type { AgentSessionContextUsage } from '../conversation-context/agent-session-context-usage'
 
-export const AGENT_JOURNAL_TURN_LIFECYCLE_STATES = [
+const AGENT_JOURNAL_TURN_LIFECYCLE_STATES = [
   'running',
   'completed',
   'interrupted',

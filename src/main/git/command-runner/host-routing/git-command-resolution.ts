@@ -2,15 +2,15 @@ import {
   resolveWindowsPathExecutable,
   resolveWindowsPathExecutableAsync
 } from '@orca/process-host/windows-path-executable'
-import { withWindowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import { withWindowsLongPathGitArgs } from '#shared/git/compatibility/windows-long-path-git-args'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { isWslDirectGitReadCommand } from '../../../../shared/git/commands/git-command-classification'
-import { withFetchSkipAutoMaintenanceArgs } from '../../../../shared/git/fetch/git-fetch-auto-maintenance'
-import { withBackgroundNoFsmonitorArgs } from '../../../../shared/git/compatibility/git-background-fsmonitor-args'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { isWslDirectGitReadCommand } from '#shared/git/commands/git-command-classification'
+import { withFetchSkipAutoMaintenanceArgs } from '#shared/git/fetch/git-fetch-auto-maintenance'
+import { withBackgroundNoFsmonitorArgs } from '#shared/git/compatibility/git-background-fsmonitor-args'
 import {
   disableWslGitReadEnvironment,
   getWslGitReadEnvironment,

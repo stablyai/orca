@@ -15,7 +15,7 @@ let inFlightProbe: Promise<RunningDistroObservation> | null = null
 // Monotonic start of the in-flight probe, and one probe chained after it for callers it predates.
 let inFlightStartedAt = 0
 let chainedProbe: Promise<RunningDistroObservation> | null = null
-type RunningDistroStopListener = (stopped: string[], running: string[]) => void
+type RunningDistroStopListener = (stopped: string[], running: string[], observedAt?: number) => void
 const stopListeners = new Set<RunningDistroStopListener>()
 
 /** Notified when a confirmed probe no longer lists a distro the previous one did. */
@@ -24,7 +24,7 @@ export function onRunningWslDistrosStopped(listener: RunningDistroStopListener):
   return () => stopListeners.delete(listener)
 }
 
-function notifyStopped(previous: string[] | null, running: string[]): void {
+function notifyStopped(previous: string[] | null, running: string[], observedAt: number): void {
   if (!previous || stopListeners.size === 0) {
     return
   }
@@ -35,7 +35,7 @@ function notifyStopped(previous: string[] | null, running: string[]): void {
   }
   for (const listener of stopListeners) {
     try {
-      listener(stopped, running)
+      listener(stopped, running, observedAt)
     } catch (error) {
       console.warn('[wsl] running-distro stop listener failed', error)
     }
@@ -85,7 +85,7 @@ export type RunningWslDistroReadOptions = {
 
 /** Share probes; only failures use stale cache/backoff. A confirmed empty result means no running distros. */
 export async function resolveRunningWslDistros(
-  probe: () => Promise<string[]>,
+  probe: (noteStart: (at: number) => void) => Promise<string[]>,
   options: RunningWslDistroReadOptions = {}
 ): Promise<string[]> {
   const observation = await observeRunningWslDistros(
@@ -100,7 +100,7 @@ export async function resolveRunningWslDistros(
 }
 
 function observeRunningWslDistros(
-  probe: () => Promise<string[]>,
+  probe: (noteStart: (at: number) => void) => Promise<string[]>,
   startedAfter?: number,
   bypassFailureBackoff = false
 ): Promise<RunningDistroObservation> {
@@ -124,13 +124,19 @@ function observeRunningWslDistros(
     }
     backoffBypassed = true
   }
-  const startedAt = performance.now()
+  let startedAt = performance.now()
   inFlightStartedAt = startedAt
-  const result = probe()
+  const runAttempt = () => {
+    startedAt = performance.now()
+    return probe((at) => {
+      startedAt = Number.isFinite(at) ? at : startedAt
+    })
+  }
+  const result = runAttempt()
     .catch((error: unknown) => {
       // wsl.exe answered and exited but its output was lost: ask once more before backing off.
       if (isIncompleteChildOutput(error)) {
-        return probe()
+        return runAttempt()
       }
       throw error
     })
@@ -142,7 +148,7 @@ function observeRunningWslDistros(
       retryAfterMs = 0
       failureStreak = 0
       backoffBypassed = false
-      notifyStopped(previous, distros)
+      notifyStopped(previous, distros, startedAt)
       notifyConfirmedObservation(distros, startedAt)
       return { distros, confirmed: true }
     })

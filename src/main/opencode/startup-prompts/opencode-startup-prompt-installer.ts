@@ -16,7 +16,7 @@ import {
   OPENCODE_STARTUP_PROMPT_ENDPOINT_ENV
 } from '#shared/agent-launch/startup/opencode-startup-prompt'
 
-export function createOpenCodeStartupPromptInstaller(source: () => string): OpenCodeHookService {
+function createOpenCodeStartupPromptInstaller(source: () => string): OpenCodeHookService {
   return new OpenCodeHookService({
     pluginFileName: `${OPENCODE_STARTUP_PROMPT_PLUGIN_DIRECTORY}.js`,
     legacyHooksDir: 'opencode-startup-prompt-hooks',

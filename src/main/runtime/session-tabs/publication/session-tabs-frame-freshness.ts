@@ -4,21 +4,21 @@ import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSyncedTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   diffJsonValues,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-} from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
 } from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import {
   hasValidMobileTerminalTabIdentity,
   mobileTerminalTabPaneKey
 } from '../../session-lifecycle/projection/mobile-terminal-tab-pane-key'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { endedByUser } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import type {
   RuntimeLeafRecord,
@@ -80,7 +80,7 @@ export type SessionTabsFrameFreshnessDeps = {
   readonly getAcceptedRendererSnapshot: (worktreeId: string) => unknown
 }
 
-export type SessionTabsFreshnessHost = {
+type SessionTabsFreshnessHost = {
   readonly tabs: ReadonlyMap<string, RuntimeSyncedTab>
   readonly leaves: ReadonlyMap<string, RuntimeLeafRecord>
   readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>

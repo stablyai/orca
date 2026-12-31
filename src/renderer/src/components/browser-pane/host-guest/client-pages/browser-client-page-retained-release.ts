@@ -1,4 +1,4 @@
-import type { BrowserClientPageRetiredGuest } from '../../../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+import type { BrowserClientPageRetiredGuest } from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import { retireBrowserGuestMetadata } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { forgetBrowserClientPageGuestActivity } from './browser-client-page-paint-retention'
 import {
@@ -7,9 +7,7 @@ import {
 } from './browser-client-page-retained-elements'
 import type { BrowserClientRetainedRendererPage as RetainedPage } from './browser-client-page-retained-state'
 
-export function observeRetiredBrowserClientPageGuest(
-  page: RetainedPage
-): BrowserClientPageRetiredGuest {
+function observeRetiredBrowserClientPageGuest(page: RetainedPage): BrowserClientPageRetiredGuest {
   return page.webContentsId !== null
     ? { status: 'retiring', webContentsId: page.webContentsId }
     : { status: 'unknown' }

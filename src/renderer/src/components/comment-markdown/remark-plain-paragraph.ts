@@ -1,7 +1,7 @@
 import type { Root } from 'mdast'
 import type { Processor } from 'unified'
 import type { Position } from 'unist'
-import { plainMarkdownParagraphText } from '../../../../shared/markdown/plain-markdown-paragraph'
+import { plainMarkdownParagraphText } from '#shared/markdown/plain-markdown-paragraph'
 
 function position(offset: number, line: number, lineStart: number): Position {
   return {

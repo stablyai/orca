@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { AntigravityChatAuthConfig } from '../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { DropdownMenuItem, DropdownMenuSeparator } from '../ui/dropdown-menu'
 
 export function antigravityChatAuthMethodLabel(

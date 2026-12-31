@@ -87,7 +87,7 @@ it('updater telemetry stamps mode, validates schema, respects consent, wires mar
   const events = evs()
   const props = events[0]?.properties ?? {}
   expect([events.length, 'imageName' in props, 'pid' in props]).toEqual([1, false, false])
-  expect(props).toMatchObject(ins('quit', 'deferred', 'blocked_by_process'))
+  expect(props).toMatchObject(ins('unknown', 'deferred', 'blocked_by_process'))
   setUpdaterOutcomeSink(boom)
   expect(() => recordUpdaterOutcome(dl('succeeded', 'none'))).not.toThrow()
   bindUpdaterTelemetrySession(boom)

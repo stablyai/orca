@@ -9,10 +9,10 @@ import type {
   StructuredAgentSessionReadOwner,
   StructuredAgentSessionReadSnapshot
 } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
-import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { EMPTY_STRUCTURED_AGENT_SESSION } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
-export type FixturePrompt =
+type FixturePrompt =
   | { kind: 'question'; question: string }
   | { kind: 'approval'; title: string; detail: string }
 
