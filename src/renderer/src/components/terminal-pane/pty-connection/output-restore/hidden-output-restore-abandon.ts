@@ -1,5 +1,6 @@
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 
+import { answerQueriesOf, withoutAnsweredQueries } from './answered-queries'
 import { settleShownPart } from './hidden-output-restore-drain'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type {
@@ -34,6 +35,9 @@ type HiddenOutputRestoreAbandonSession = PaneSessionBase &
     | 'hiddenStartupRendererQueryPending'
     | 'hiddenRendererStateDirty'
     | 'repaintHiddenOutputOnceQuiet'
+    | 'respondToDiscardedPixelSizeQueries'
+    | 'sendDesktopQueryReplyImmediate'
+    | 'terminalCapabilityRepliesDisposable'
   >
 
 export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAbandonSession): void {
@@ -132,10 +136,14 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
       settleShownPart(session, chunk, replayedSeq ?? undefined)
       // Without a place to cut at, doubled lines beat lost ones.
       const uncovered = session.getChunkAfterSnapshot(chunk, replayedSeq ?? undefined)
-      pendingWrites.push({
-        data: uncovered?.data ?? chunk.data,
-        chunk: uncovered?.delivered ?? chunk
-      })
+      if (uncovered) {
+        pendingWrites.push({ data: uncovered.data, chunk: uncovered.delivered })
+      } else {
+        // The part that the image shows had its answers.
+        answerQueriesOf(session, chunk, 'sizes-and-attributes')
+        const data = withoutAnsweredQueries(chunk.data, 'sizes-and-attributes')
+        pendingWrites.push({ data, chunk })
+      }
     }
     if (replayingSnapshot) {
       session.restoredSnapshot.set(

@@ -37,6 +37,7 @@ export type HiddenOutputTailReplaySession = PaneSessionBase &
     ConnectPanePtySession,
     | 'hasReceivedPtyOutput'
     | 'transportStreamGeneration'
+    | 'unwrittenOutput'
     | 'ackHiddenOutputRestoreApplied'
     | 'isHiddenDeliveryGateManagedPty'
     | 'hiddenRestoreQueue'
@@ -123,7 +124,16 @@ export function replayHiddenOutputTail(
     observeTerminalBracketedPasteModeOutput(terminal, tail.data)
     // Why the replay guard: main already answered the tail's queries at ingestion. xterm holds the write's parse
     // callback until async APC handlers settle, so Kitty image replies are suppressed too.
-    session.writeReplayData(data)
+    const { startSeq, endSeq } = tail
+    const delivered = { data: tail.data, seq: endSeq, rawLength: endSeq - startSeq }
+    session.unwrittenOutput.noteArrival(
+      ptyId,
+      session.transportStreamGeneration,
+      tail.data,
+      delivered
+    )
+    // An image that ended inside an escape left it to the output behind it.
+    session.writeReplayData(session.unwrittenOutput.continueWith(tail.data, delivered) + data)
     recordTerminalOutput(terminal)
     session.rendererSequence.record({ seq: tail.endSeq })
     // Advance the continuity point so the next live chunk is not misread as following a gap.

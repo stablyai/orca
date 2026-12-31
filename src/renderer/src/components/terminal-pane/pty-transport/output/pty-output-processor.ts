@@ -296,6 +296,11 @@ export function createPtyOutputProcessor({
       }
     }
     outputSeq = meta?.seq ?? (shownBefore ? outputSeq : undefined)
+    const isBehindGap =
+      meta?.droppedOutput === true || (startSeq !== undefined && startSeq > (lastSeq ?? Infinity))
+    if (!shown && isBehindGap) {
+      partialEscapeTail = ''
+    }
     partialEscapeTail = advanceWholeEscapeTail(partialEscapeTail, data)
     if (options.pendingEscapeTailAnsi) {
       partialEscapeTail = options.pendingEscapeTailAnsi
@@ -314,8 +319,6 @@ export function createPtyOutputProcessor({
     if (options.snapshotSeq !== undefined) {
       imageStatusRecord.noteImage(options.pendingEscapeTailAnsi, options.snapshotSeq)
     }
-    const isBehindGap =
-      meta?.droppedOutput === true || (startSeq !== undefined && startSeq > (lastSeq ?? Infinity))
     if (!shown && isBehindGap) {
       leaveStatusRecord(processAgentStatusChunk.heldBack(), data)
     }
@@ -423,6 +426,7 @@ export function createPtyOutputProcessor({
     noteSkippedOutput: () => {
       shownBefore = null
       outputSeq = undefined
+      partialEscapeTail = ''
     },
     pausePendingSideEffects: () => {
       sideEffects.pause()

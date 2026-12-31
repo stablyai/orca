@@ -107,6 +107,11 @@ export class PaneUnwrittenOutput {
     }
   }
 
+  /** An image that the host sends later starts after it, and output in between can be missing. */
+  forgetStandIn(): void {
+    this.standInEscape = ''
+  }
+
   private restart(): void {
     this.numbering += 1
     this.arrivedSeq = -1
@@ -146,6 +151,8 @@ export class PaneUnwrittenOutput {
       this.output.noteEscapeAt(startSeq, openEscape)
       this.queryScan = { pending: openEscape, pendingStartSeq: startSeq - openEscape.length }
     }
+    // Only the block behind the stand-in continues it. Later ones can carry the same shortened escape.
+    this.standInEscape = ''
     this.arrivedSeq = seq
     this.output.append(raw, { seq, rawLength })
     const { queries, state } = scanTerminalReplyQuerySequences(raw, startSeq, this.queryScan)
@@ -294,7 +301,11 @@ export class PaneUnwrittenOutput {
     const { terminalEscape } = this
     let escape = ''
     if (terminalEscape !== null) {
-      escape = this.escapeAt(startSeq)
+      // A block that an image shows in part goes out whole.
+      escape =
+        startSeq < this.reader.settledSeq
+          ? this.output.openEscapeAt(startSeq)
+          : this.escapeAt(startSeq)
       if (!isCut && heldBefore.startsWith(STATUS_REPORT_START)) {
         escape = ''
       } else if (!isCut && escape.endsWith(heldBefore)) {

@@ -201,6 +201,7 @@ export function bindDeferredColdRestoreAndSnapshot(session: DeferredColdRestoreS
     meta: PtyReplayDataMeta = {},
     streamGeneration = session.transportStreamGeneration
   ): void => {
+    session.unwrittenOutput.forgetStandIn()
     session.pendingReplayData = {
       data,
       ptyId: session.transport.getPtyId(),
