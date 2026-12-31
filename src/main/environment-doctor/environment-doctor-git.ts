@@ -107,6 +107,7 @@ export async function checkGit(
   const fetch = await git(['ls-remote', '--end-of-options', remote, 'HEAD'], NETWORK_TIMEOUT_MS)
   if (fetch.code !== 0) {
     pushAbort.abort()
+    await overlappedPush
     // A fetch failure already explains why a push would fail.
     return [
       check('git', 'git.fetch', 'fail', `Cannot reach remote "${remote}".`, {

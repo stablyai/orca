@@ -214,22 +214,30 @@ it('restores the other spelling after a successful create and denied verificatio
     await rollback()
     expect(items.has(primary)).toBe(false)
     expect(items.get(alias)).toBe(login)
-    state.refused = alias
+    const staged = claudeKeychainService(staging.configDir)
     const unanswered = Object.assign(new Error('unanswered'), { code: 'ETIMEDOUT' })
-    for (const [refusal, reason] of [
-      [denied, 'keychain_refused'],
-      [unanswered, 'keychain_timeout']
+    for (const [refused, message] of [
+      [staged, null],
+      [alias, 'Could not read the existing macOS Keychain login before updating it.']
     ] as const) {
-      state.refusal = refusal
-      const failure = await transferStagedClaudeCredentials(staging, target, null, true).catch(
-        (error: unknown) => error
-      )
-      expect(failure).toMatchObject({
-        message: 'Could not read the existing macOS Keychain login before updating it.'
-      })
-      expect(signInReason(failure)).toBe(reason)
-      expect(items.has(primary)).toBe(false)
-      expect(items.get(alias)).toBe(login)
+      state.refused = refused
+      for (const [refusal, reason] of [
+        [denied, 'keychain_refused'],
+        [unanswered, 'keychain_timeout']
+      ] as const) {
+        state.refusal = refusal
+        const failure = await transferStagedClaudeCredentials(staging, target, null, true).catch(
+          (error: unknown) => error
+        )
+        if (message) {
+          expect(failure).toMatchObject({ message })
+        } else {
+          expect(failure).toBe(refusal)
+        }
+        expect(signInReason(failure)).toBe(reason)
+        expect(items.has(primary)).toBe(false)
+        expect(items.get(alias)).toBe(login)
+      }
     }
   } finally {
     rmSync(root, { recursive: true, force: true })

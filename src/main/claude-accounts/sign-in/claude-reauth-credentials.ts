@@ -117,6 +117,12 @@ export const writeGuestSecretFile = (distro: string, linuxPath: string, contents
     contents
   )
 
+const tagKeychainApproval = (error: unknown, message?: string): never => {
+  const outcome = approvalFailure(error)
+  const failure = message ? new Error(message) : error
+  throw outcome ? withSignInReason(failure, `keychain_${outcome}`) : failure
+}
+
 async function transferDarwinCredentials(
   stagingDir: string,
   realDir: string,
@@ -125,18 +131,20 @@ async function transferDarwinCredentials(
   prevCreds: Buffer | null,
   preserveExisting: boolean
 ): Promise<(() => Promise<void>) | null> {
-  const stagingKc = await readClaudeKeychainCredentialsAllSpellings(stagingDir)
+  const stagingKc = await readClaudeKeychainCredentialsAllSpellings(stagingDir).catch(
+    (error: unknown) => tagKeychainApproval(error)
+  )
   if (!stagingKc && !stagingFileRaw) {
     return null
   }
   const { entries: previous, active: prevKc } = await snapshotClaudeKeychainCredentials(
     realDir
-  ).catch((error: unknown) => {
-    const message = 'Could not read the existing macOS Keychain login before updating it.'
-    const outcome = approvalFailure(error)
-    const failure = new Error(message)
-    throw outcome ? withSignInReason(failure, `keychain_${outcome}`) : failure
-  })
+  ).catch((error: unknown) =>
+    tagKeychainApproval(
+      error,
+      'Could not read the existing macOS Keychain login before updating it.'
+    )
+  )
   const aliases = [...previous]
     .filter(([dir]) => dir !== realDir)
     .map(([, value]) => value)
