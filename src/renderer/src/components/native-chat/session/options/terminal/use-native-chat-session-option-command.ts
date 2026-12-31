@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
-import { emitNativeChatMessageSent } from '@/components/native-chat/telemetry/native-chat-telemetry'
+import { emitNativeChatMessageSent } from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import {
   captureRemotePtyOwner,
   type RemotePtyOwner
@@ -13,6 +13,7 @@ import {
   sendNativeChatMessage,
   typeNativeChatCommand
 } from '../../terminal/send/native-chat-runtime-send'
+import { readNativeChatInputLine } from '../../terminal/send/native-chat-paste-landed'
 import { resolveNativeChatInputLineSend } from '../../../drafts/native-chat-launch-draft-send'
 import {
   cancelNativeChatPtySends,
@@ -23,9 +24,14 @@ import {
   type ClaudeModelSwitchConfirmationObserver
 } from './claude-model-switch-confirmation'
 import type { NativeChatSessionOptionDispatchCommand } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-dispatch'
+import { SessionOptionApplyError } from '#shared/native-chat/input/session-options/native-chat-session-option-apply-failure'
+import type { ReadTerminalDraft } from '@/components/terminal-pane/chat/terminal-composer-draft-read'
 import { translate } from '@/i18n/i18n'
 
 const OUTPUT_LOST = Symbol('terminal output lost')
+/** Long enough for a remote terminal to redraw after the previous command. */
+const INPUT_LINE_EMPTY_WAIT_MS = 1500
+const INPUT_LINE_POLL_MS = 100
 
 export function useNativeChatSessionOptionCommand(args: {
   agent: AgentType
@@ -34,7 +40,7 @@ export function useNativeChatSessionOptionCommand(args: {
   onSubmitted?: () => void
   resolveTarget: () => NativeChatResolvedTarget | null
   /** The user's text on the agent's input line: '' when empty, null when unreadable. */
-  readTerminalDraft?: () => string | null
+  readTerminalDraft?: ReadTerminalDraft
 }): { dispatch: NativeChatSessionOptionDispatchCommand; isDispatching: boolean } {
   const { agent, disabled, onSlashCommand, onSubmitted, readTerminalDraft, resolveTarget } = args
   const mountedRef = useRef(true)
@@ -60,7 +66,7 @@ export function useNativeChatSessionOptionCommand(args: {
     }
   }, [])
 
-  const dispatch = useCallback(
+  const dispatch = useCallback<NativeChatSessionOptionDispatchCommand>(
     async (command, options) => {
       const target = resolveTarget()
       if (!target || disabled) {
@@ -92,6 +98,13 @@ export function useNativeChatSessionOptionCommand(args: {
               'components.native-chat.sessionOption.commandCanceled',
               'Chat UI command was canceled because the composer closed.'
             )
+          )
+        }
+        if (options?.keepUnsentText) {
+          await assertNoUnsentTerminalText(
+            readTerminalDraft,
+            sendController.signal,
+            options.optionId
           )
         }
         const detectClaudeConfirmation =
@@ -154,6 +167,33 @@ export function useNativeChatSessionOptionCommand(args: {
   )
 
   return { dispatch, isDispatching }
+}
+
+/** The command starts by clearing the agent's input line, so an unreadable line is refused too. */
+async function assertNoUnsentTerminalText(
+  readTerminalDraft: ReadTerminalDraft | undefined,
+  signal: AbortSignal,
+  optionId: string | undefined
+): Promise<void> {
+  const deadline = Date.now() + INPUT_LINE_EMPTY_WAIT_MS
+  for (;;) {
+    if (signal.aborted) {
+      throw commandRejected()
+    }
+    const text = readNativeChatInputLine(() => readTerminalDraft?.({ detectEmptyFrame: true }))
+    if (text === '') {
+      return
+    }
+    if (Date.now() >= deadline) {
+      if (optionId !== 'effort') {
+        throw commandRejected()
+      }
+      throw new SessionOptionApplyError(
+        text === null ? 'unreadableTerminalInput' : 'unsentTerminalText'
+      )
+    }
+    await new Promise((resolve) => setTimeout(resolve, INPUT_LINE_POLL_MS))
+  }
 }
 
 function commandRejected(): Error {

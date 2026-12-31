@@ -1,22 +1,25 @@
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   resolveLocalProjectRuntimeForRepo,
   resolveLocalProjectRuntimesForRepos,
   type ProjectRuntimeResolutionStore
 } from './local-project-runtime-resolution'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
+import {
+  wslGitDistroOfRuntime,
+  type ProjectExecutionRuntimeResolution
+} from '#shared/execution-host/project-execution-runtime'
 import { wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
-import { isWslDriveLegacyGitRepo } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { isWslDriveLegacyGitRepo } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import {
   assertWslBridgePathOnline,
   wslBridgeOffline
 } from '../../wsl/host-lifecycle/wsl-bridge-offline'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 
 export type LocalProjectGitExecOptions = {
   cwd: string
@@ -25,6 +28,8 @@ export type LocalProjectGitExecOptions = {
 
 export type LocalProjectWorktreeGitOptions = {
   wslDistro?: string
+  /** See `GitWorktreeExecOptions`. */
+  keepDistrosStopped?: boolean
 }
 
 export type LocalProjectGhExecOptions = LocalProjectWorktreeGitOptions & {
@@ -198,11 +203,5 @@ export function getWorktreeCreationMirrorDistro(
 export function getWorktreeMirrorDistroForRuntime(
   projectRuntime: ProjectExecutionRuntimeResolution | undefined
 ): string | undefined {
-  if (!projectRuntime || projectRuntime.status !== 'resolved') {
-    return undefined
-  }
-  // Windows Git can't use a worktree WSL Git would create inside the distro.
-  return projectRuntime.runtime.kind === 'wsl' && projectRuntime.runtime.git !== 'windows-host'
-    ? projectRuntime.runtime.distro
-    : undefined
+  return wslGitDistroOfRuntime(projectRuntime)
 }

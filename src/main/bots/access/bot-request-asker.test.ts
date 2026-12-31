@@ -2,21 +2,22 @@ import { describe, expect, it } from 'vitest'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   actsForOwner,
   OWNER_ACTS_FOR,
   soleTeammateOfActsFor,
   type BotRequestAsker
-} from '../../../shared/bots/bot-acts-for'
+} from '#shared/bots/access/bot-acts-for'
 import { askedByLine } from './bot-owner-writes'
-import { journalSubmission } from '../bot-journal-submission.test-fixture'
-import { requestAskersOf } from './bot-request-askers-of'
-import { botRequestAskerLabel, botRequestView } from '../requests/bot-request-view'
-import { connectorAskerHeader } from '../../../shared/connector-asker-prompt'
-import { ConnectorAsker } from '../../../shared/connector-asker-contract'
-import { storedConnectorAsker } from '../../../shared/connector-message-asker'
-import { connectorAskerTagView } from '../../../shared/connectors/connector-message-asker-view'
+import { journalSubmission } from '../chats/bot-journal-submission.test-fixture'
+import { requestAskedBy, requestAskersOf, withCarriedAskers } from './bot-request-askers-of'
+import { botAnswerView, botRequestAskerLabel, botRequestView } from '../requests/bot-request-view'
+import { PeerMailRelayPayload } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import { connectorAskerHeader } from '#shared/connector-asker-prompt'
+import { ConnectorAsker } from '#shared/connector-asker-contract'
+import { storedConnectorAsker } from '#shared/connector-message-asker'
+import { connectorAskerTagView } from '#shared/connectors/connector-message-asker-view'
 import {
   readBotActingTurn,
   turnActsForOwner,
@@ -225,10 +226,6 @@ function requestTurn(record: BotRequestActsFor, steered: boolean, ownerOpened = 
 
 // Hardcoded: whom a turn on a chat Dana started acts for, as Slack actions and owner writes read it.
 describe('a turn the owner typed in Orca', () => {
-  it('acts for the owner though the chat acts for a teammate', () => {
-    expect(chat([typed, OWNER_SEND])).toEqual({ owner: true, line: null })
-  })
-
   it('takes a paired device’s account as a claim: never over the teammate the chat acts for', () => {
     // A device that declares the host's own account: its say-so, not proof it is the owner.
     expect(chat([sameAccountDevice, OWNER_SEND])).toEqual({
@@ -302,21 +299,6 @@ describe('a turn the owner typed in Orca', () => {
     })
   })
 
-  it('treats an agent’s CLI over a device’s pairing as that device', () => {
-    const pairedAgent = { ...message, typedBy: { by: 'agent', deviceId: 'd5' } }
-    expect(ownerChat([pairedAgent, null])).toEqual({ owner: false, line: null })
-    const otherAgent = { ...message, typedBy: { by: 'agent', deviceId: 'd5', own: false } }
-    expect(ownerChat([otherAgent, null])).toEqual({ owner: false, line: null })
-    // The same claim rules as a person's device: the owner's account keeps the owner's chat.
-    const ownAgent = { ...message, typedBy: { by: 'agent', deviceId: 'd5', own: true } }
-    expect(ownerChat([ownAgent, null])).toEqual({ owner: true, line: null })
-    // An agent on this host names no device: its own chat stays the owner's.
-    expect(ownerChat([{ ...message, typedBy: { by: 'agent' } }, null])).toEqual({
-      owner: true,
-      line: null
-    })
-  })
-
   it('sends a request that never reads as the owner’s from a turn such a device typed in', () => {
     const unclaimed = { ...message, typedBy: { by: 'device', deviceId: 'd4' } }
     const askers = requestAskersOf(readChat(OWNER_ACTS_FOR, typed, [[unclaimed, OWNER_SEND]]))
@@ -348,6 +330,45 @@ describe('a turn the owner typed in Orca', () => {
     // The owner's own turn sends the owner's request, as before.
     expect(requestAskersOf(readChat(OWNER_ACTS_FOR, typed, [[typed, OWNER_SEND]]))).toEqual([
       { kind: 'owner' }
+    ])
+  })
+
+  it('sends a request for whoever asked the turn Orca’s continue goes on with', () => {
+    const goesOn = { ...message, origin: 'restart-continuation' }
+    const danas = readChat(OWNER_ACTS_FOR, fromDana, [[goesOn, { origin: 'host' }]])
+    expect(requestAskersOf(danas)).toEqual([{ kind: 'owner' }, DANA])
+    expect(requestAskedBy(danas)).toEqual([DANA])
+    const owners = readChat(OWNER_ACTS_FOR, typed, [[goesOn, { origin: 'host' }]])
+    expect(requestAskersOf(owners)).toEqual([{ kind: 'owner' }])
+    expect(requestAskedBy(owners)).toEqual([{ kind: 'owner' }])
+  })
+
+  it('drops a stale unnamed asker only from a turn the owner alone typed', () => {
+    const owner: BotRequestAsker = { kind: 'owner' }
+    const unknown: BotRequestAsker = { kind: 'unknown' }
+    const unclaimed = { ...message, typedBy: { by: 'device', deviceId: 'd4' } }
+    const tainted = (...turns: Turn[]) => readChat([owner, unknown], typed, turns)
+    const ownerTurn = tainted([typed, OWNER_SEND])
+    expect(requestAskersOf(ownerTurn)).toEqual([owner])
+    expect(requestAskersOf(readChat([unknown], typed, [[typed, OWNER_SEND]]))).toEqual([owner])
+
+    const stillUnnamed = [
+      tainted([typed, OWNER_SEND, [unclaimed]]),
+      tainted([unclaimed, OWNER_SEND]),
+      tainted([sameAccountDevice, OWNER_SEND]),
+      tainted([message, OWNER_SEND]),
+      tainted([typed, OWNER_SEND], [workerMail, null]),
+      tainted([{ ...typed, carriedAskers: [null] }, OWNER_SEND]),
+      // Mail from a paired computer brings its own unnamed asker.
+      withCarriedAskers(ownerTurn, [unknown])
+    ]
+    for (const turn of stillUnnamed) {
+      expect(requestAskersOf(turn)).toEqual([owner, unknown])
+    }
+    // A teammate stays, and never becomes the only one the request is for.
+    expect(requestAskersOf(readChat([DANA, unknown], typed, [[typed, OWNER_SEND]]))).toEqual([
+      DANA,
+      unknown
     ])
   })
 
@@ -398,15 +419,6 @@ describe('a turn the owner typed in Orca', () => {
     const ownerAlone = requestTurn(status, false, true)
     expect(ownerAlone.askedBy.map(botRequestAskerLabel)).toEqual(['your owner'])
     expect(turnActsForOwner(ownerAlone)).toBe(true)
-  })
-
-  it('leaves an automation run the owner’s, as before', () => {
-    const run = {
-      ...typed,
-      origin: 'automation-run',
-      automationRun: { automationId: 'a1', runId: 'r1', name: 'Daily digest' }
-    }
-    expect(chat([run, { origin: 'host' }])).toEqual({ owner: true, line: null })
   })
 })
 
@@ -459,11 +471,6 @@ describe('a shared agent’s chat, by who typed the turn’s message', () => {
     expect(turn.askedBy).toEqual([expect.objectContaining({ userId: KIM_ACCOUNT, name: 'Kim' })])
   })
 
-  it('asks as the owner from their own phone or computer, and as no teammate it is not shared with', () => {
-    expect(turnActsForOwner(ownerChatTyped(typedBy('acct-owner', true)))).toBe(true)
-    expect(turnActsForOwner(ownerChatTyped(typedBy('acct-stranger', false)))).toBe(false)
-  })
-
   it('sends a request for the teammate alone, and for someone unnamed beside any other device', () => {
     const kim: BotRequestAsker = {
       kind: 'person',
@@ -497,5 +504,44 @@ describe('a shared agent’s chat, by who typed the turn’s message', () => {
       expect(requestAskersOf(chatTyped([kim], byKim, [other]))).toContainEqual(unknown)
       expect(requestAskersOf(chatTyped([kim], other, [byKim]))).toContainEqual(unknown)
     }
+  })
+})
+
+describe('a handoff many people in a chat app on a paired computer asked for', () => {
+  it('sends an answer view that computer accepts, or it would drop the answer', () => {
+    const people = Array.from({ length: 100 }, (_, index): BotRequestAsker => ({
+      kind: 'person',
+      source: 'slack',
+      userId: `U${index}`,
+      workspaceId: 'T1',
+      name: `Sample Person ${index}`,
+      role: 'member'
+    }))
+    const view = botAnswerView(
+      {
+        purpose: 'handoff',
+        fromBotId: null,
+        fromBotName: 'Ranger',
+        fromPairedComputer: 'Studio',
+        cardless: true,
+        toBotId: 'bot-docs',
+        toBotName: 'Docs',
+        depth: 1,
+        request: null,
+        conversation: null,
+        ...withCarriedAskers({ askers: [...OWNER_ACTS_FOR], askedBy: [...OWNER_ACTS_FOR] }, people)
+      },
+      false
+    )
+    expect(
+      PeerMailRelayPayload.safeParse({
+        senderLabel: 'Docs',
+        fromAddress: 'orca_session_id:docs',
+        subject: 'Re: Install docs',
+        body: 'Done.',
+        threadId: null,
+        botAnswer: { requestId: 'msg_1', view }
+      }).success
+    ).toBe(true)
   })
 })

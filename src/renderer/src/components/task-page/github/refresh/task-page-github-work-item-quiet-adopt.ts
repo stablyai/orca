@@ -13,16 +13,16 @@ import {
   getConfirmedListSnapshot,
   listPendingTaskPageGitHubOpsForItem,
   deleteConfirmedListSnapshot
-} from '../mutations/task-page-github-work-item-mutation-registry'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import {
   getLastConfirmedClientValue,
   deleteLastConfirmedClientValue
-} from '../mutations/task-page-github-confirmed-client-values'
-import { getOrCreateQuietRevalidateState } from './task-page-github-work-item-quiet-state'
+} from '@/store/github/task-records/task-page-github-confirmed-client-values'
+import { getOrCreateQuietRevalidateState } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
 import {
   taskPageGitHubFamilyDirtyKey,
   taskPageGitHubItemKey
-} from '../mutations/task-page-github-work-item-mutation-keys'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type { TaskPageGitHubPatchWorkItem } from '../mutations/task-page-github-work-item-mutation-types'
 
 export const MAX_LAG_TRAILS = 5

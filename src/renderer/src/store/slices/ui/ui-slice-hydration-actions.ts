@@ -6,7 +6,7 @@ import {
   applyManualRepoOrder,
   normalizeManualRepoOrder
 } from '../../../../../shared/repository/manual-repo-order'
-import { hydrateFeatureInteractions } from './ui-slice-feature-interactions-hydration'
+import { normalizeFeatureInteractions } from '#shared/feature-education/interactions/feature-interactions'
 import { normalizeContextualTourIds } from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
 import { normalizeFeatureTipIds } from '../../../../../shared/feature-education/feature-tips'
 import { normalizeAgentActivityDisplayMode } from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
@@ -90,6 +90,13 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
         const sortBy = ui.sortBy
         const web = isWebClientLocation()
         const statusBarItemsWithGrok = hydrateStatusBarItems(ui, { applyDefaults: !web })
+        const preserveAgentsReadFilter =
+          source === 'startup-fallback' ||
+          (source === 'startup' && s.agentsReadFilterStartupState === 'overridden')
+        const nextAgentsReadFilterStartupState =
+          source === 'startup' || source === 'startup-fallback'
+            ? ('settled' as const)
+            : s.agentsReadFilterStartupState
         const hydrated = {
           // Why: persisted widths may be stale/corrupt/hand-edited; clamp during hydration so invalid values can't break layout.
           sidebarWidth: sanitizePersistedSidebarWidth(
@@ -131,6 +138,8 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
             manualRepoOrder,
             orderedRepos
           ),
+          ...(preserveAgentsReadFilter ? { agentsReadFilter: s.agentsReadFilter } : {}),
+          agentsReadFilterStartupState: nextAgentsReadFilterStartupState,
           collapsedGroups: new Set(ui.collapsedGroups ?? []),
           uiZoomLevel: ui.uiZoomLevel ?? 0,
           editorFontZoomLevel: ui.editorFontZoomLevel ?? 0,
@@ -171,7 +180,7 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           ...hydrateBrowserPaneLayout(ui),
           taskResumeState: sanitizeTaskResumeState(ui.taskResumeState),
           featureTipsSeenIds: normalizeFeatureTipIds(ui.featureTipsSeenIds),
-          ...hydrateFeatureInteractions(s.workspaceBoardUsedBeforeLaunch, ui),
+          featureInteractions: normalizeFeatureInteractions(ui.featureInteractions),
           contextualToursSeenIds: normalizeContextualTourIds(ui.contextualToursSeenIds),
           contextualToursAutoEligible:
             typeof ui.contextualToursAutoEligible === 'boolean'
@@ -196,12 +205,6 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           browserImportHintHidden: ui.browserImportHintHidden === true,
           mobileEmulatorTabIntroDismissed: ui.mobileEmulatorTabIntroDismissed === true,
           mobileEmulatorAgentSetupDismissed: ui.mobileEmulatorAgentSetupDismissed === true,
-          projectOrderManualDefaultNoticeDismissed:
-            ui.projectOrderManualDefaultNoticeDismissed === true,
-          // Why: treat only explicit true as dismissed so a false from migration still surfaces.
-          usagePercentageDisplayChangeNoticeDismissed:
-            ui.usagePercentageDisplayChangeNoticeDismissed === true,
-          statusBarCompactChangeNoticeDismissed: ui.statusBarCompactChangeNoticeDismissed !== false,
           // Absent means a profile saved before the settle rule; only new profiles start false.
           onboardingSettled: ui.onboardingSettled !== false,
           localBaseRefSuggestionFirstSkipped: ui.localBaseRefSuggestionFirstSkipped !== false,

@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { DesktopBrowserBridgeEvent } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import type { DesktopBrowserBridgeEvent } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { DesktopBrowserBridgeRegistry } from './desktop-browser-bridge-registry'
 
 const desktop = { connectionId: 'connection-1', pairedDeviceId: 'device-1' }

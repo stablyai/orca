@@ -28,9 +28,9 @@ import {
 } from './use-resource-pty-actions'
 import { useResourcePtyEndableGroups } from './use-resource-pty-endable-groups'
 import { countEndAllRunningWork, useResourcePtyEndCheck } from './resource-pty-running-work'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const EMPTY_PTY_ROWS: ReturnType<typeof buildResourcePtyRows> = []
-const subscribeInactive = (): (() => void) => () => {}
 const ptyRowKey = (row: ResourcePtyRow): string => row.identity
 
 export type ResourcePtyEndAllConfirmation = {
@@ -148,7 +148,7 @@ export function ResourcePtyPanel({
     return selectable
   }, [items, unverifiable])
   const canSelectKey = useSyncExternalStore(
-    active ? status.subscribeSelection : subscribeInactive,
+    active ? status.subscribeSelection : subscribeToNothing,
     status.getSelectionCheck
   )
   const findRow = useCallback((key: string) => findPtyRow(rows, key), [rows])
@@ -360,11 +360,7 @@ export function ResourcePtyPanel({
               count: selection.selectedItems.length
             })}
           </span>
-          {/* Stays mounted so screen readers hear the text when the check starts. */}
-          <span role="status" className="flex-1 text-2xs text-muted-foreground">
-            {checkingKey === RESOURCE_PTY_SELECTION_SCOPE.key &&
-              t('resourceManager.pty.checkingProcesses', 'Checking processes…')}
-          </span>
+          <span className="flex-1" />
           <Button
             variant="ghost"
             size="xs"

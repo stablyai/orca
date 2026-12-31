@@ -1,3 +1,7 @@
+import {
+  antigravityTranscriptReferencePrompt,
+  isAntigravityReferenceSession
+} from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { getAiVaultResumeWorkspaceWslDistro } from '@/lib/agent-session/resume/history/ai-vault-resume-shell'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -279,6 +283,12 @@ export default function AiVaultSessionDropLayer({
             ...(startup.envToDelete ? { envToDelete: startup.envToDelete } : {}),
             ...(startup.launchConfig ? { launchConfig: startup.launchConfig } : {}),
             ...(providerSession ? { providerSession } : {}),
+            ...(isAntigravityReferenceSession({
+              agent: payload.agent,
+              filePath: payload.sessionFilePath
+            }) && payload.sessionFilePath
+              ? { prompt: antigravityTranscriptReferencePrompt(payload.sessionFilePath) }
+              : {}),
             ...(payload.sessionTitle
               ? { aiVaultTitle: { title: payload.sessionTitle, kind: payload.sessionTitleKind } }
               : {}),

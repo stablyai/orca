@@ -1,19 +1,19 @@
 // The card a send to an agent on a paired computer leaves in the asking chat: the same bot-request
 // card bot-to-bot requests leave, naming that computer, its outcome read from this Orca's own record.
-import { writeInChat } from '../../../../../bots/bot-chat-status-line'
+import { writeInChat } from '../../../../../bots/chats/bot-chat-status-line'
 import { isBotRequestPurpose } from '../../../../../bots/requests/bot-request-policy'
-import { isBotAnswer } from '../../../../../bots/bot-group-remote-answers'
-import { parseBotAddress } from '../../../../../../shared/bot-roster'
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { isBotAnswer } from '#shared/bots/groups/bot-group-room-mail'
+import { parseBotAddress } from '#shared/bot-roster'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import {
   botRequestCardBody,
   type BotRequestCard,
   type BotRequestCardReading
-} from '../../../../../../shared/bots/bot-request-card'
+} from '#shared/bots/requests/bot-request-card'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { clientAskReplies } from '../../../../orchestration/federation/client-asks/client-ask-replies'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 /** Writes the card once the send settles: a chat's question or handoff only, never a terminal's. */
 export function clientAskCard(args: {

@@ -4,12 +4,12 @@ React Native companion app for Orca. Monitor worktrees, view terminal output, an
 
 Local development uses two processes:
 
-- Orca desktop/Electron from the repo root. This hosts the mobile WebSocket RPC server on port `6768`.
+- Orca desktop/Electron from the repo root. This hosts the mobile WebSocket RPC server on port `6769`.
 - Expo Metro from `mobile/`. This serves the React Native app on port `8081`.
 
 Unless a command says otherwise, run mobile app commands from the `mobile/` directory.
 
-The Node commands `pnpm rpc:diff` and `pnpm rpc:record` use a development dependency linked to `../src/packages/process-host`. Mobile's install supplies the link, and `tsx` runs its source with the `orca-source` condition, so these command wrappers do not require a desktop install or package build. Keep that source directory in sparse checkouts. The recording suites still need root dependencies when they exercise desktop modules. The React Native app does not import this host package.
+The Node command `pnpm android:check` uses a development dependency linked to `../src/packages/process-host`. Mobile's install supplies the link, and `tsx` runs its source with the `orca-source` condition, so this command does not require a desktop install or package build. Keep that source directory in sparse checkouts. The React Native app does not import this host package.
 
 ## Prerequisites
 
@@ -25,13 +25,15 @@ From the repository root:
 
 ```bash
 pnpm install
+pnpm -C mobile install --frozen-lockfile
+pnpm build:mobile-web
 pnpm dev
 ```
 
 Confirm the mobile RPC server is listening:
 
 ```bash
-lsof -nP -iTCP:6768 -sTCP:LISTEN
+lsof -nP -iTCP:6769 -sTCP:LISTEN
 ```
 
 Restart `pnpm dev` after changing Electron main-process code. Metro hot reload only applies to the mobile JavaScript bundle.
@@ -69,14 +71,45 @@ generated from older inputs. Expo caches iOS Simulator builds only, not physical
 `pnpm native fingerprint` prints the current hashes. On pull requests, the `Mobile native fingerprint`
 job reports in its summary whether the PR changes them, which means dev clients need a native rebuild.
 
+## Run checks on a temporary Android emulator
+
+Choose an existing Android virtual device (AVD) from `emulator -list-avds`. Set `ANDROID_HOME` to
+the SDK directory or put `emulator` and `adb` on your path. Replace `Pixel_API_36` with the AVD name.
+
+```bash
+pnpm android:check Pixel_API_36 -- adb shell getprop ro.build.version.sdk
+```
+
+The command boots a headless, read-only instance, waits for Android, and runs the program after
+`--` with `ANDROID_SERIAL` set to that device. It returns the program's exit code and closes the
+instance on completion, cancellation or timeout. Changes to the guest are discarded. The timeout
+includes boot and defaults to 600 seconds. Set `--seconds` before `--` to change it.
+
+Use a current emulator with `-id` support. The wrapper checks the instance ID before running your
+program, so another copy of the same AVD can run at the same time. Choose a foreground command
+that honors `ANDROID_SERIAL`. On macOS and Linux the command inherits standard input but has no
+controlling terminal, so prompts that open `/dev/tty` will fail. A command that starts a background
+service must manage that service itself. On cancellation, the wrapper allows up to 30 seconds for
+cleanup and reports an error if it cannot confirm shutdown.
+
+To share one boot across several checks on macOS or Linux, put `adb` on your path and pass a script.
+Use `adb shell -n` so each command leaves the rest of the script on standard input.
+
+```bash
+pnpm android:check Pixel_API_36 --seconds 300 -- sh -eu <<'CHECKS'
+adb shell -n getprop ro.build.version.sdk
+adb shell -n wm size
+CHECKS
+```
+
 ## Pair With Desktop Orca
 
 1. Open Orca desktop.
 2. Go to Settings > Mobile.
 3. Scan the pairing QR code from the mobile app.
-4. Confirm the mobile host endpoint is `ws://<desktop-ip>:6768`.
+4. Confirm the mobile host endpoint is `ws://<desktop-ip>:6769`.
 
-For the Android emulator, use `ws://10.0.2.2:6768`. For a physical phone, use the desktop LAN IP, for example `ws://192.168.0.179:6768`.
+For the Android emulator, use `ws://10.0.2.2:6769`. For a physical phone, use the desktop LAN IP, for example `ws://192.168.0.179:6769`.
 
 If the phone has a stale host entry, remove it from the app and pair again.
 
@@ -160,10 +193,8 @@ pnpm typecheck:node
 
 `pnpm typecheck` reads `tsconfig.json`, which excludes test files so Metro never bundles them.
 `tsconfig.test.json` puts them back, and `pnpm run typecheck:tests` shows their errors in full.
-`check:tests-typecheck` is the gate over it: a ratchet against `tests-typecheck-baseline.txt`, the
-127 test files that do not typecheck yet. It fails when a file that checks today stops checking,
-and when a baseline entry starts checking (prune it with
-`node scripts/check-tests-typecheck-ratchet.mjs --prune`). The list may only shrink.
+`check:tests-typecheck` is the gate over it: it fails when any test file stops typechecking. Its
+baseline, `tests-typecheck-baseline.txt`, lists files allowed to fail; it is empty and may not grow.
 
 The same gate censuses the program first: every `*.test.ts(x)` on disk must be in it, or named in
 the script's `TESTS_OUTSIDE_PROGRAM` with a reason. Without that, a test excluded from
@@ -242,18 +273,22 @@ pnpm mobile:symbolicate report.txt --maps <dir>    # or use maps already on disk
 
 Maps are release assets: `orca-mobile-page-sourcemaps-v<desktop>.zip` on the desktop release for page crashes (the report's `Desktop version` and `Page build`), and `orca-mobile-<platform>-sourcemaps-<version>-<build>.zip` on the `android-v*` or `mobile-ios-symbols-v*` release for the app's own JS. The Android zip also holds R8's `mapping.txt` for Kotlin frames (`retrace mapping.txt`), the iOS zip the dSYMs for native frames (`atos`).
 
+On Android 12 and newer, a native signal report can include the crashing thread's relative code offsets in libraries shipped with the app. The report omits memory, registers, absolute addresses and paths. If Android has discarded the trace or no frames match, only the signal remains.
+
+To look up a function, download the matching Android release run's `orca-mobile-aab` artifact. Open `app-release.aab` as a zip and look under `BUNDLE-METADATA/com.android.tools.build.debugsymbols/<ABI>/` (e.g. `arm64-v8a` for `arm64`). Run the NDK's `llvm-addr2line -Cfe <library.so.sym> <offset>`. Some libraries lack symbols and a function name may be available without a line number.
+
 To force a crash on any build, tap the version line in **Settings → About** seven times.
 
 ## Protocol Version Compatibility
 
 Mobile and desktop talk over a versioned protocol. Because mobile updates lag desktop by 24-48h via the App Store, both sides exchange version numbers on `status.get` so a genuinely incompatible combo can hard-block instead of silently misbehaving.
 
-Constants live in two files (Metro can't resolve outside `mobile/`):
+Constants live in two files, which must be kept aligned by hand:
 
 - `src/shared/remote-runtime/protocol/protocol-version.ts` — `RUNTIME_PROTOCOL_VERSION`, `MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION`
 - `mobile/src/transport/connection/protocol-version.ts` — `MOBILE_PROTOCOL_VERSION`, `MIN_COMPATIBLE_DESKTOP_VERSION`
 
-Today all four are set so `evaluateCompat` always returns `{ kind: 'ok' }` — nothing blocks. The wire format is in place to flip a switch when needed.
+`evaluateCompat` blocks a pairing when either side is older than the other's minimum.
 
 ### When to bump
 
@@ -302,9 +337,9 @@ Read on every request, so behaviour can be flipped mid-session without a restart
 
 ## Connecting to Real Orca
 
-1. Start Orca desktop with WebSocket transport enabled
+1. Start Orca desktop
 2. In Orca, go to Settings > Mobile and scan the QR code with this app
-3. The QR encodes the connection endpoint, device token, and TLS fingerprint
+3. The QR encodes the connection endpoint, device token, and the desktop's public key for encryption
 
 ## Map Of The Code
 
@@ -329,7 +364,7 @@ After changing code that runs in a page, run `pnpm build:mobile-web` from the re
 2. It wraps the read with [`defineHostQuery`](src/query/host-query.ts): a cache family, plus the desktop events that make it stale.
 3. The screen calls `useHostQuery` with the client from [`useHostClient`](src/transport/connection/host-client-hooks.ts). A write uses [`useHostMutation`](src/query/host-mutation.ts).
 4. In a page, that client is the [bridge](src/mobile-web-shell/bridge/bridge-rpc-client.ts). It hands the call to the [shell](src/mobile-web-shell/host-bridge/bridge-host.ts), which uses the app's own connection. Native screens use that connection directly.
-5. `src/transport/` sends it, encrypted, on the LAN or through the relay. The desktop refuses a method that has no [phone route](../src/main/runtime/rpc/server/runtime-rpc-mobile-method-routing.ts).
+5. `src/transport/` sends it, encrypted, on the LAN or through the relay. The desktop refuses a method that has no [phone route](../docs/ARCHITECTURE.md#phone-and-teammate-access-to-an-rpc-method).
 
 An older desktop may not have the method or field, so decide what the screen shows then.
 
@@ -344,6 +379,8 @@ An older desktop may not have the method or field, so decide what the screen sho
 | Wrappers over the keyboard, clipboard, haptics and so on | `src/platform/`                                                                                                                                                    |
 | Our own native modules                                   | `modules/`                                                                                                                                                         |
 | The page's entry point                                   | `web-entry/`                                                                                                                                                       |
+
+Import `src/shared/` as `#shared/<path>` instead of a long `../../` path. The mapping is in `tsconfig.json`, which Metro and the page build read, and again in `vitest.config.ts`. Restart Metro after changing it. The few files that code outside `mobile/` reads keep relative imports; [`relative-shared-imports.mjs`](../config/scripts/workspace/source-imports/relative-shared-imports.mjs) lists them.
 
 What the phone saves:
 
@@ -365,4 +402,4 @@ For a page about one computer:
 4. Declare the route and what it may ask the phone to do in [`mobile-web-page-routes.mjs`](../config/scripts/build/mobile-web-app/mobile-web-page-routes.mjs). Without this the phone does not open it. A required grant that an older app lacks blocks the whole page, so make new ones optional.
 5. Add a scenario that opens the route to [`mobile-web-session-scenarios.mjs`](../config/scripts/mobile-web-app/session/mobile-web-session-scenarios.mjs), or a waiver if the mock server cannot answer it yet. CI fails on a declared route with neither.
 6. If `pnpm build:mobile-web` (from the repo root) reports too many chunks, run [`measure-mobile-web-app-chunk-sweep.mjs`](../config/scripts/build/mobile-web-app/measure-mobile-web-app-chunk-sweep.mjs) and update `MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP` in [`verify-mobile-web-app-bundle.mjs`](../config/scripts/build/mobile-web-app/verify-mobile-web-app-bundle.mjs).
-7. Give any new RPC method a phone route.
+7. Give any new RPC method a [phone route](../docs/ARCHITECTURE.md#phone-and-teammate-access-to-an-rpc-method).

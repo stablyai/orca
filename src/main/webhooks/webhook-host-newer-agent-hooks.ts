@@ -4,8 +4,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { writeSecureFile } from '../../shared/secure-storage/secure-file'
-import { isFileMissing } from '../../shared/errors/errno-code'
+import { writeSecureFile } from '#shared/secure-storage/secure-file'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const NEWER_AGENT_HOOKS_FILE = 'webhook-host-newer-agents.json'
 

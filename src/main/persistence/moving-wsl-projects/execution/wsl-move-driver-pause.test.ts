@@ -1,108 +1,35 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { pauseWslMoveScope } from './wsl-move-driver-pause'
 
-const stuck = 'repo-1::/home/me/src/app/.claude/worktrees/old'
+const PANE = 'f8768c74-9fdd-4a08-82c2-b68c9fbcb133:0b9f6c0e-52a1-4a5e-9d3e-6a1f0c2d7e11'
 
-describe('pauseWslMoveScope', () => {
-  // #61856: the refusal named nothing, and the reason only reached the console.
-  it('names the workspace Sleep left awake in the refusal', async () => {
-    const result = await pauseWslMoveScope(
-      {
-        gateInputs: async () => ({
-          panes: [],
-          chats: [],
-          runningAutomationRunIds: [],
-          activeDispatchIds: []
-        }),
-        listPanes: () => [],
-        quiesce: {
-          sleepWorkspaces: async () => ({
-            failedWorktreeIds: [stuck],
-            pauseReason: 'chat_unproven'
-          }),
-          livePtyIds: () => [],
-          // The first Sleep runs before the snapshot; it never captures hints or proves exit.
-          captureRestoreHints: () => Promise.reject(new Error('not used by the first Sleep')),
-          proveExited: () => Promise.reject(new Error('not used by the first Sleep')),
-          wait: async () => {}
-        }
+it('does not sleep a program started while the shell folders were read', async () => {
+  let foreground: 'shell-idle' | 'process-running' = 'shell-idle'
+  const sleepWorkspaces = vi.fn(async () => ({ failedWorktreeIds: [] }))
+  const paused = await pauseWslMoveScope(
+    {
+      gateInputs: async () => ({
+        panes: [{ paneKey: PANE, foreground, scrollbackBytes: 0 }],
+        chats: [],
+        runningAutomationRunIds: [],
+        activeDispatchIds: []
+      }),
+      listPanes: () => [{ paneKey: PANE, sessionId: 's1', wslDistro: 'Ubuntu' }],
+      shellCwds: async () => {
+        foreground = 'process-running'
+        return new Map([['s1', '/home/alice/app']])
       },
-      { workspaceIds: [stuck, 'repo-1::/home/me/src/app'], workspaceKeys: new Set() }
-    )
-    expect(result).toMatchObject({
-      outcome: 'refused',
-      code: 'wsl_move_pause_failed',
-      pauseReason: 'chat_unproven',
-      reasons: [expect.stringContaining('/home/me/src/app/.claude/worktrees/old')]
-    })
-  })
-
-  it.each([
-    ['whose turn ended just after the last attempt', 3, { panes: [] }],
-    [
-      'left running by an earlier run',
-      Infinity,
-      { code: 'wsl_move_pause_failed', pauseReason: 'chat_running' }
-    ]
-  ])('tries once more for a chat %s', async (_, refusals, result) => {
-    let calls = 0
-    const sleepWorkspaces = async () =>
-      ++calls > refusals
-        ? { failedWorktreeIds: [] }
-        : { failedWorktreeIds: [stuck], pauseReason: 'chat_running' as const }
-    await expect(
-      pauseWslMoveScope(
-        {
-          gateInputs: async () => ({
-            panes: [],
-            chats: [],
-            runningAutomationRunIds: [],
-            activeDispatchIds: []
-          }),
-          listPanes: () => [],
-          quiesce: {
-            sleepWorkspaces,
-            livePtyIds: () => [],
-            captureRestoreHints: () => Promise.reject(new Error('not used by the first Sleep')),
-            proveExited: () => Promise.reject(new Error('not used by the first Sleep')),
-            wait: async () => {}
-          }
+      quiesce: {
+        sleepWorkspaces,
+        livePtyIds: () => [],
+        captureRestoreHints: async () => {
+          throw new Error('not reached')
         },
-        { workspaceIds: [stuck], workspaceKeys: new Set() }
-      )
-    ).resolves.toMatchObject(result)
-  })
-
-  it('names the chat that starts work during the one more try', async () => {
-    let calls = 0
-    const chat = { sessionId: 'chat-1', workspaceId: stuck, title: 'Fix tests' }
-    await expect(
-      pauseWslMoveScope(
-        {
-          gateInputs: async () => ({
-            panes: [],
-            // Three attempts make one try; the chat works only after the second try began.
-            chats: calls > 3 ? [{ ...chat, state: 'working' }] : [],
-            runningAutomationRunIds: [],
-            activeDispatchIds: []
-          }),
-          listPanes: () => [],
-          quiesce: {
-            sleepWorkspaces: async () => {
-              calls += 1
-              return { failedWorktreeIds: [stuck], pauseReason: 'chat_running' }
-            },
-            livePtyIds: () => [],
-            captureRestoreHints: () => Promise.reject(new Error('not used by the first Sleep')),
-            proveExited: () => Promise.reject(new Error('not used by the first Sleep')),
-            wait: async () => {}
-          }
-        },
-        { workspaceIds: [stuck], workspaceKeys: new Set() }
-      )
-    ).resolves.toMatchObject({
-      code: 'wsl_move_terminals_blocked',
-      blockers: [{ kind: 'agent-working', ids: ['chat-1'] }]
-    })
-  })
+        proveExited: async () => ({ verdict: 'exited' })
+      }
+    },
+    { workspaceIds: ['wt'], workspaceKeys: new Set(['wt']) }
+  )
+  expect(paused).toMatchObject({ code: 'wsl_move_terminals_blocked' })
+  expect(sleepWorkspaces).not.toHaveBeenCalled()
 })

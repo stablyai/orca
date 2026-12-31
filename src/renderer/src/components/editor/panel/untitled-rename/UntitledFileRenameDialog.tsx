@@ -11,6 +11,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { getRelativePathInsideRoot } from '@/lib/path'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -82,7 +83,10 @@ export function UntitledFileRenameDialog({
     // Why: the parent clears currentName on close; keep the saved suffix through the fade-out.
     setSeededOpenState({ ...seededOpenState, open: false })
   }
-  const { extension } = splitUntitledFileName(seededOpenState.currentName)
+  const { extension, stem: initialStem } = splitUntitledFileName(seededOpenState.currentName)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(
+    () => open && (name !== initialStem || dir !== seededOpenState.worktreePath)
+  )
 
   const handleBrowse = useCallback(async () => {
     const picked = await window.api.shell.pickDirectory({ defaultPath: dir || worktreePath })
@@ -98,8 +102,11 @@ export function UntitledFileRenameDialog({
 
   const handleSubmit = useCallback(() => {
     const typedName = name.trim()
+    // A retyped extension in any case (`Notes.MD`) is the same extension, not part of the name.
     const stem =
-      extension && typedName.endsWith(extension) ? typedName.slice(0, -extension.length) : typedName
+      extension && typedName.slice(-extension.length).toLowerCase() === extension.toLowerCase()
+        ? typedName.slice(0, -extension.length)
+        : typedName
     if (!stem) {
       setError(
         translate(
@@ -151,6 +158,8 @@ export function UntitledFileRenameDialog({
       <DialogContent
         showCloseButton={false}
         className="max-w-[340px]"
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           cancelFocusFrame()

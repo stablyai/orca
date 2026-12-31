@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, type KeyboardEvent, type RefObject } from '
 import { ChevronUp } from 'lucide-react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { cn } from '@/lib/class-names'
-import { WorkerDockGlyph } from './WorkerDockGlyph'
+import { WorkerDockGlyph, type WorkerDockChipMark as ChipMark } from './WorkerDockGlyph'
 import { workerChipAnchor } from './worker-chip-slot'
 import type { WorkerDockGlyph as Glyph } from './worker-dock-card-order'
 
@@ -45,7 +45,7 @@ export function WorkerDockPill({
   label,
   spokenLabel = label,
   ariaLabel,
-  commandsOnly = false,
+  mark,
   latest,
   total,
   expanded,
@@ -61,8 +61,8 @@ export function WorkerDockPill({
   spokenLabel?: string
   /** The chip's whole accessible name, when it lists no worker of this chat (Other chats only). */
   ariaLabel?: string
-  /** Only background commands are listed: the running chip draws a terminal, not the worker grid. */
-  commandsOnly?: boolean
+  /** Only commands, or only workflows, are listed: the running chip draws that mark, not the grid. */
+  mark?: ChipMark
   /** The most relevant worker's title, for assistive technology. */
   latest: string
   total: number
@@ -104,7 +104,8 @@ export function WorkerDockPill({
         }
       }}
     >
-      <WorkerDockGlyph glyph={glyph || 'queued'} chip terminal={commandsOnly} />
+      {/* The worst state among the workers, marked as its row is; unread draws the hollow ring. */}
+      <WorkerDockGlyph glyph={glyph || 'queued'} chip mark={mark} />
       <WorkerDockChipLabel label={label} />
       <ChevronUp
         aria-hidden="true"
@@ -119,7 +120,7 @@ export function WorkerDockPill({
 
 // A dialog, menu or toast a row opened is portalled out of the card but still belongs to it.
 const KEEPS_CARD_OPEN =
-  '[role="dialog"],[role="alertdialog"],[data-radix-popper-content-wrapper],[data-sonner-toaster],[data-native-chat-subagent-scrim]'
+  '[role="dialog"],[role="alertdialog"],[data-radix-popper-content-wrapper],[data-sonner-toaster]'
 
 /** While the card is open, a press anywhere outside the pill and the card folds it, as Escape does. */
 export function useWorkerDockOutsidePress(

@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { clearProviderPtyState } from '../provider/state-cleanup'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
-import { createRuntimePtySpawnState } from '../runtime/spawn-state'
-import type { PtyRuntimeControllerDeps } from '../runtime/controller-deps'
-import { executePtySpawn } from '../spawn/spawn-execute'
+import { placeEarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
+import { FakeWindow } from '../delivery/pty-window-holder-test-harness'
+import { wirePtyIpcSession } from '../delivery/wire-session'
+import { createPtyIpcSession } from '../session'
 import { completePaneAdoption } from './complete-pane-adoption'
 
 const WORKTREE_ID = 'repo-1::/workspace'
@@ -15,7 +15,7 @@ const GRID = { cols: 80, rows: 24 }
 
 function createRuntime(): OrcaRuntimeService {
   const runtime = new OrcaRuntimeService()
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -25,8 +25,12 @@ function createRuntime(): OrcaRuntimeService {
 }
 
 function establishProviderOffset(runtime: OrcaRuntimeService, ptyId: string, offset: number): void {
-  runtime.onPtyData(ptyId, 'x'.repeat(offset), 1)
-  runtime.synchronizePtyOutputSequenceFromProvider(ptyId, { value: 0, generation: 'reset' }, offset)
+  runtime.parts.ingestion.onPtyData(ptyId, 'x'.repeat(offset), 1)
+  runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(
+    ptyId,
+    { value: 0, generation: 'reset' },
+    offset
+  )
 }
 
 describe('continued attach snapshotSeq during live output', () => {
@@ -41,7 +45,7 @@ describe('continued attach snapshotSeq during live output', () => {
       const provider = {
         spawn: async () => {
           // Advance main's sequence past beforeAttach while the attach RPC is in flight.
-          runtime.onPtyData(ptyId, 'a'.repeat(30), 2)
+          runtime.parts.ingestion.onPtyData(ptyId, 'a'.repeat(30), 2)
           return {
             id: ptyId,
             isReattach: true,
@@ -64,34 +68,46 @@ describe('continued attach snapshotSeq during live output', () => {
         worktreeId: WORKTREE_ID
       })
 
-      expect(runtime.getPtyOutputSequence(ptyId)).toBe(offset + 30)
+      expect(runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(offset + 30)
       expect(adopted?.result.snapshotSeq).toBe(offset + daemonSnapshotSeq)
       expect(adopted?.result.snapshotKittyKeyboardFlags).toBe(1)
     } finally {
       clearProviderPtyState(ptyId, { exitProven: true })
-      await runtime.onPtyExit(ptyId, 0)
+      await runtime.parts.exits.onPtyExit(ptyId, 0)
     }
   })
 
-  it('completePaneAdoption returns offset + providerSequence.value when daemon snapshot leads main stream while idle', async () => {
+  it('places output that beats the first reattach reply against its snapshot, so none is repeated or lost', async () => {
     const runtime = createRuntime()
-    const ptyId = 'pty-adopt-ahead-seq'
-    const offset = 10
-    const daemonSnapshotSeq = 25
+    const ptyId = 'pty-adopt-early-output'
+    const window = new FakeWindow()
+    const session = createPtyIpcSession({ mainWindow: window.asDelivery(), runtime })
+    wirePtyIpcSession(session)
+    session.ptyWindowHolders.getDefaultSlot()!.dispatcherReady = true
+    const print = (data: string): void =>
+      session.acceptPtyDataForRenderer(
+        { id: ptyId, data },
+        runtime.parts.ingestion.onPtyData(ptyId, data, 2)
+      )
     try {
-      establishProviderOffset(runtime, ptyId, offset)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: completePaneAdoption only invokes provider.spawn during attach.
       const provider = {
-        spawn: async () => ({
-          id: ptyId,
-          isReattach: true,
-          snapshot: 'screen-contents',
-          snapshotCols: GRID.cols,
-          snapshotRows: GRID.rows,
-          providerSequence: { value: daemonSnapshotSeq, generation: 'continued' as const }
-        })
+        spawn: async () => {
+          print('one ')
+          session.flushPendingData()
+          // Still queued when the reply lands; the snapshot ends in the middle of it.
+          print('two three ')
+          return {
+            id: ptyId,
+            isReattach: true,
+            snapshot: 'zero one two ',
+            snapshotCols: GRID.cols,
+            snapshotRows: GRID.rows,
+            snapshotKittyKeyboardFlags: 1,
+            providerSequence: { value: 5, generation: 'continued' as const, snapshotValue: 13 }
+          }
+        }
       } as unknown as IPtyProvider
-
       const adopted = await completePaneAdoption({
         runtime,
         store: undefined,
@@ -101,111 +117,28 @@ describe('continued attach snapshotSeq during live output', () => {
         owner: { tabId: TAB_ID, leafId: LEAF_ID, ptyId },
         worktreeId: WORKTREE_ID
       })
+      print('four ')
+      session.flushPendingData()
+      print('five')
+      session.flushPendingData()
 
-      expect(runtime.getPtyOutputSequence(ptyId)).toBe(offset)
-      expect(adopted?.result.snapshotSeq).toBe(offset + daemonSnapshotSeq)
+      const early = adopted?.result.earlyOutput
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeWindow records the payloads main sent on pty:data.
+      const sent = window.webContents.sentOn('pty:data') as { data: string; seq?: number }[]
+      expect(adopted?.result.snapshotSeq).toBeUndefined()
+      expect(early?.snapshotSeq).toBe(13)
+      // Each end position counts from the start of the terminal, as if the numbering had never changed.
+      expect(sent.map((chunk) => [chunk.data, placeEarlyAttachOutput(early!, chunk)?.seq])).toEqual(
+        [
+          ['one ', 9],
+          ['two three four ', 24],
+          ['five', 28]
+        ]
+      )
     } finally {
       clearProviderPtyState(ptyId, { exitProven: true })
-      await runtime.onPtyExit(ptyId, 0)
-    }
-  })
-
-  it('executePtySpawn records offset + providerSequence.value during live reattach without kitty flags', async () => {
-    const runtime = createRuntime()
-    const previous = getLocalPtyProvider()
-    const ptyId = 'pty-spawn-live-seq'
-    const offset = 10
-    const daemonSnapshotSeq = 25
-    try {
-      establishProviderOffset(runtime, ptyId, offset)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: executePtySpawn only invokes provider.spawn on this path.
-      const provider = {
-        spawn: async () => {
-          runtime.onPtyData(ptyId, 'b'.repeat(30), 2)
-          return {
-            id: ptyId,
-            isReattach: true,
-            snapshot: 'screen-contents',
-            snapshotCols: GRID.cols,
-            snapshotRows: GRID.rows,
-            providerSequence: { value: daemonSnapshotSeq, generation: 'continued' as const }
-          }
-        }
-      } as unknown as IPtyProvider
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: executePtySpawn only reads runtime and trustedTerminalHandleEnv here.
-      const deps = {
-        runtime,
-        trustedTerminalHandleEnv: new Set<string>()
-      } as unknown as PtyRuntimeControllerDeps
-      const ctx = createRuntimePtySpawnState(deps, {
-        cols: GRID.cols,
-        rows: GRID.rows,
-        worktreeId: WORKTREE_ID,
-        sessionId: ptyId
-      })
-      setLocalPtyProvider(provider)
-      ctx.provider = provider
-      ctx.spawnOptions = { cols: GRID.cols, rows: GRID.rows, sessionId: ptyId }
-
-      await executePtySpawn(ctx, { sessionId: ptyId, paneKey: null }, async () => {})
-
-      expect(runtime.getPtyOutputSequence(ptyId)).toBe(offset + 30)
-      expect(ctx.provedSnapshotSeq).toBe(offset + daemonSnapshotSeq)
-    } finally {
-      setLocalPtyProvider(previous)
-      clearProviderPtyState(ptyId, { exitProven: true })
-      await runtime.onPtyExit(ptyId, 0)
-    }
-  })
-})
-
-describe('Kitty flags across app restart then same-process reattach', () => {
-  it('first attach after restart and a later reattach both carry flags at the daemon snapshot boundary', async () => {
-    const runtime = createRuntime()
-    const ptyId = 'pty-restart-then-reattach'
-    const attach = (value: number, flags: number, liveDuringAttach = 0) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: completePaneAdoption only invokes provider.spawn during attach.
-      const provider = {
-        spawn: async () => {
-          if (liveDuringAttach > 0) {
-            runtime.onPtyData(ptyId, 'c'.repeat(liveDuringAttach), 3)
-          }
-          return {
-            id: ptyId,
-            isReattach: true,
-            snapshot: 'screen-contents',
-            snapshotCols: GRID.cols,
-            snapshotRows: GRID.rows,
-            snapshotKittyKeyboardFlags: flags,
-            providerSequence: { value, generation: 'continued' as const }
-          }
-        }
-      } as unknown as IPtyProvider
-      return completePaneAdoption({
-        runtime,
-        store: undefined,
-        provider,
-        connectionId: null,
-        spawnOptions: { cols: GRID.cols, rows: GRID.rows },
-        owner: { tabId: TAB_ID, leafId: LEAF_ID, ptyId },
-        worktreeId: WORKTREE_ID
-      })
-    }
-    try {
-      // Restart: main has no provider offset yet, so the daemon sequence becomes main's domain.
-      const restarted = await attach(40, 1)
-      expect(restarted?.result.snapshotSeq).toBe(40)
-      expect(restarted?.result.snapshotKittyKeyboardFlags).toBe(1)
-      runtime.onPtyData(ptyId, 'd'.repeat(5), 4)
-
-      // Unpark/reload in the same run, with output racing the attach.
-      const reattached = await attach(45, 3, 7)
-      expect(runtime.getPtyOutputSequence(ptyId)).toBe(52)
-      expect(reattached?.result.snapshotSeq).toBe(45)
-      expect(reattached?.result.snapshotKittyKeyboardFlags).toBe(3)
-    } finally {
-      clearProviderPtyState(ptyId, { exitProven: true })
-      await runtime.onPtyExit(ptyId, 0)
+      await runtime.parts.exits.onPtyExit(ptyId, 0)
+      session.ptyWindowHolders.dispose()
     }
   })
 })

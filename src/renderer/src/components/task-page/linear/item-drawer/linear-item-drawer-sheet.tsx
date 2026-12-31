@@ -27,9 +27,9 @@ import { LinearIssueCommentFooter } from '@/components/task-page/linear/item-dra
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
-import type { LinearComment, LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { LinearComment, LinearIssue } from '#shared/linear/issue-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { Worktree } from '#shared/worktree/types'
 import type {
   LinearEditState,
   LinearLocalComment
@@ -166,6 +166,7 @@ export function renderLinearItemDrawerSheet(
 
             {editState && (
               <LinearIssueEditSection
+                key={displayed.id}
                 issue={displayed}
                 editState={editState}
                 sourceContext={sourceContext}
@@ -236,6 +237,7 @@ export function renderLinearItemDrawerSheet(
             </div>
 
             <LinearIssueCommentFooter
+              key={displayed.id}
               issueId={displayed.id}
               workspaceId={displayed.workspaceId}
               onCommentAdded={handleCommentAdded}

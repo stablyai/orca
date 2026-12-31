@@ -1,8 +1,8 @@
 import { getFileOpenPosition } from './file-open-position'
-import type { GitStatusEntry } from '../../shared/git/status/git-status-types'
-import { stagedRenameSource } from '../../shared/git/status/git-status-staged-rename-source'
-import type { RuntimeFileOpenResult } from '../../shared/file-access/runtime-editor-file-open'
-import type { RuntimeNavigationTarget } from '../../shared/remote-runtime/session-graph/runtime-navigation'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import { stagedRenameSource } from '#shared/git/status/git-status-staged-rename-source'
+import type { RuntimeFileOpenResult } from '#shared/file-access/runtime-editor-file-open'
+import type { RuntimeNavigationTarget } from '#shared/remote-runtime/session-graph/runtime-navigation'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -175,7 +175,8 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
       relativePath,
       staged,
       navigation: getFileOpenNavigation(ctx.flags),
-      oldPath
+      oldPath,
+      matchTrackedLetterCase: true
     })
     requireOpened(result.result, `diff for ${relativePath}`)
     printResult(result, ctx.json, formatFileDiff)
@@ -183,7 +184,10 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
   'file open-changed': async (ctx) => {
     const mode = getOpenChangedMode(ctx.flags)
     const selector = await getFileWorktreeSelector(ctx)
-    const { worktree, status } = await readFileChanges(ctx.client, selector)
+    const { worktree, status, readError } = await readFileChanges(ctx.client, selector)
+    if (readError) {
+      throw new RuntimeClientError('runtime_error', readError)
+    }
     const opened: FileOpenRecord[] = []
     const skipped: FileOpenRecord[] = []
     const openedEditPaths = new Set<string>()

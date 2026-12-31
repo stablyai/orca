@@ -1,10 +1,10 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 import { getRepoSlug, getRepoUpstream } from '../../../github/client/fetch/repo-slug-upstream'
 import { getStoredRepoExecutionHostId } from '../../../workspaces/execution-host/repo-execution-host'
 import { hostedReviewSshConnectionId } from '../../../source-control/hosted-review-execution-host'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
-import { readGitHubRepoPathUnlessWslStopped } from '../../../ipc/source-control/github-repo-routing'
+import { readGitHubRepoPathUnlessWslStopped } from '../../../github/repositories/github-repo-routing'
 
 export type RepoIdentityReadOptions = { wakeWslDistro?: boolean }
 

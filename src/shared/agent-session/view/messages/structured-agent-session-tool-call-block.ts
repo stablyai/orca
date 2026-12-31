@@ -1,5 +1,6 @@
 // Share tool-action projection between chat and sidebar so status names exactly the tool block the transcript draws.
 
+import { journalTaskCall } from '../../journal/agent-session-journal-task-list'
 import type {
   AgentJournalDiffItem,
   AgentJournalItemBody,
@@ -41,10 +42,12 @@ export function structuredAgentSessionToolCallBlock(
       callId: itemId
     }
   }
+  const call = journalTaskCall(itemId, action)
   return {
     type: 'tool-call',
-    name: action.name,
-    input: action.input,
+    name: call.name,
+    input: call.input,
+    ...(action.taskInputShortened ? { taskInputShortened: true } : {}),
     state: action.state,
     ...(action.endedAs !== undefined ? { endedAs: action.endedAs } : {}),
     callId: action.callId ?? itemId,

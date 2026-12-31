@@ -1,5 +1,5 @@
-import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
-import type { StructuredAgentSessionChildWorkProducer } from '../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
+import type { ClaudeStatusLineRateLimits } from '#shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import type { PublishChildWorkEvidence } from '../../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
 import type { ClaudeStartupOutcome } from './startup/claude-structured-startup-outcome'
 import type {
   ClaudeCliFlagCheck,
@@ -18,8 +18,7 @@ import type { ClaudeJournalTranslator } from './journal/claude-journal-translato
 import type { ClaudePromptRegistry } from './permissions/claude-prompt-registry'
 import { ClaudeJournalBoundDelivery } from './journal/claude-journal-bound-delivery'
 import { cancelProcessAcquisition } from '@orca/process-host/cancel-process-acquisition'
-import type { AgentSessionFastModeState } from '../../../shared/agent-session/agent-session-wire'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentSessionFastModeState } from '#shared/agent-session/agent-session-wire'
 import type { ClaudeBackgroundTaskTracker } from '../background-tasks/claude-background-task-tracker'
 import type { ClaudeChildWorkDecoder } from '../child-work/claude-child-work-decoder'
 import type { ClaudeLiveSchedules } from '../child-work/claude-live-schedules'
@@ -27,8 +26,8 @@ import type { ClaudeSlashCommandCatalog } from '../command-catalog/claude-slash-
 import type { ClaudeAtRestCommandCatalog } from '../command-catalog/claude-at-rest-commands'
 import type { ClaudeInitProof } from './startup/claude-structured-init-proof'
 import type { ClaudeLaunchExternalAuth } from './startup/claude-external-auth'
-import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { ClaudeNamingInputs } from '../conversation-naming/claude-naming-invocation'
 import type { ClaudeAccountOverrideNotice } from './startup/claude-account-override-notice'
 import type { ClaudeInitializeFacts } from './startup/claude-structured-session-startup'
@@ -71,11 +70,7 @@ export type ClaudeStructuredSessionAdapterDeps = {
   /** The sends the child holds changed; told after the frame that changed them. */
   onHeldSendsChanged?: (input: { sessionId: string }) => void
   /** Delivered after journaling; producer writes corrections to the reporting child's rows. */
-  onChildWorkEvidence?: (
-    sessionId: string,
-    evidence: AgentChildWorkEvidence[],
-    producer?: StructuredAgentSessionChildWorkProducer
-  ) => void
+  onChildWorkEvidence?: PublishChildWorkEvidence
   openConnection?: typeof openClaudeStreamJsonConnection
   readProcessStartTime?: (pid: number) => Promise<number | null>
   mintLinkId?: () => string
@@ -173,6 +168,8 @@ export type ClaudeSession = ClaudeHeldSendState & {
   fastModeAtStart: boolean
   /** Read-only look-around sessions never toggle background compaction. */
   readOnly?: boolean
+  /** Set on a run that saves no transcript, so its tokens still count. */
+  recordUsage?: (message: Record<string, unknown> | null) => void
   /** Last `precomputeCompactionEnabled` value applied to this process, when known. */
   backgroundCompactionApplied?: boolean
   /** True when user/project/policy Claude settings explicitly disabled precompute compaction. */
@@ -181,6 +178,9 @@ export type ClaudeSession = ClaudeHeldSendState & {
   backgroundCompactionSync?: Promise<void>
   /** Value for which `applyFlagSettings` last failed, preventing per-turn retry stalls until toggled. */
   backgroundCompactionFailedFor?: boolean
+  /** The uploads whose folders this process was last given, once its writes so far settle; null
+   *  until one has read the chat's claims. */
+  attachmentGrant?: Promise<ReadonlySet<string> | null>
   /** Claude is compacting the conversation: set by a root `compacting` status, cleared by the
    *  next root status, a result or idle. */
   compacting?: boolean
@@ -272,7 +272,7 @@ export type ClaudeAcquisitionAttempt = {
   /** The resolved launch: its account words a sign-in failure, its Command a start that exited. */
   launch?: Pick<
     ClaudeStructuredLaunch,
-    'account' | 'pathToClaudeCodeExecutable' | 'configuredProgram' | 'prefixArgs'
+    'account' | 'pathToClaudeCodeExecutable' | 'configuredProgram' | 'prefixArgs' | 'env' | 'cwd'
   >
 }
 

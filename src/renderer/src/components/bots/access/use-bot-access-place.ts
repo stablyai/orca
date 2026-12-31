@@ -4,12 +4,12 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { botHostMachineName } from '@/lib/bot-host-status'
 import type { AppState } from '@/store/types'
-import { BOT_ACCESS_COPY, botAccessPlace } from '../../../../../shared/bots/bot-access-copy'
+import { BOT_ACCESS_COPY, botAccessPlace } from '#shared/bots/access/bot-access-copy'
 import {
   toRuntimeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 type BotAccessPlaceWords = { computer: string; there: string; local: boolean }
 

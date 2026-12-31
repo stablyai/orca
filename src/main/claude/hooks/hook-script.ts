@@ -2,9 +2,9 @@ import { buildHookProcessCapture } from '../../agent-hooks/installation/scripts/
 import {
   buildPosixClaudeVSCodeHookGuardLines,
   buildWindowsClaudeVSCodeHookGuardLines
-} from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { buildWindowsAgentHookCurlPostCommand } from '../../agent-hooks/installation/commands/windows-agent-hook-post-command'
+} from '#shared/agent-launch/startup/claude-chat-entrypoint'
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import { buildWindowsAgentHookPostCommand } from '../../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import {
   buildPosixAgentHookPostCommand,
   buildPosixHookMetadataCacheLines
@@ -12,7 +12,7 @@ import {
 import {
   buildPosixScrubSafeEnvRestoreLines,
   buildWindowsScrubSafeEnvRestoreLines
-} from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+} from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
   buildPosixCursorReplayGuardLines,
   buildWindowsCursorReplayGuardLines
@@ -22,10 +22,9 @@ import {
   buildWindowsGrokReplayGuardLines
 } from '../../agent-hooks/installation/scripts/grok-replay-guard'
 import {
-  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines,
+  buildWindowsCmdPaneEarlyExitLine,
   POSIX_HOOK_STDIN_EXEC
 } from '../../agent-hooks/installation/scripts/hook-stdin-contract'
 import {
@@ -33,6 +32,10 @@ import {
   buildPosixClaudeDecisionPreludeLines,
   wrapPosixClaudeDecisionPost
 } from './claude-hook-decision-script'
+import {
+  buildPosixClaudeHookPluginGuardLines,
+  buildWindowsClaudeHookPluginGuardLines
+} from './claude-hook-plugin-guard'
 import {
   WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
   buildPosixClaudeBackgroundJobGuardLines
@@ -60,21 +63,19 @@ export function getManagedScript(
       ...(skipExternal ? buildWindowsClaudeVSCodeHookGuardLines() : []),
       // CLAUDE_CODE_SUBPROCESS_ENV_SCRUB drops ORCA_PANE_KEY; restore it before any guard reads it.
       ...buildWindowsScrubSafeEnvRestoreLines(),
-      // Refresh endpoint coordinates for PTYs surviving an Orca restart.
-      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      // Outside an Orca pane the caller may abandon stdin; exit before owning it (#11549).
-      ...buildWindowsHookEnvironmentGuardLines(),
+      // Exit before endpoint load or stdin reads outside Orca (#11549).
+      buildWindowsCmdPaneEarlyExitLine(),
       WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
       ...(skipExternal
         ? [
             ...buildWindowsGrokReplayGuardLines(),
             ...buildWindowsCursorReplayGuardLines(),
             // Devin imports Claude hooks; skip duplicate posts to preserve Devin attribution.
-            'if not "%DEVIN_PROJECT_DIR%"=="" exit /b 0'
+            'if not "%DEVIN_PROJECT_DIR%"=="" exit /b 0',
+            ...buildWindowsClaudeHookPluginGuardLines()
           ]
         : []),
-      // Avoid a PowerShell startup per hook.
-      buildWindowsAgentHookCurlPostCommand(source),
+      buildWindowsAgentHookPostCommand(source),
       'exit /b 0',
       ''
     ].join('\r\n')
@@ -89,7 +90,9 @@ export function getManagedScript(
     ...buildPosixScrubSafeEnvRestoreLines(),
     ...buildPosixHookPayloadCapture('exit', POSIX_HOOK_STDIN_EXEC),
     // A VS Code extension session can inherit the launching Orca pane's hook credentials.
-    ...(skipExternal ? buildPosixClaudeVSCodeHookGuardLines() : []),
+    ...(skipExternal
+      ? [...buildPosixClaudeVSCodeHookGuardLines(), ...buildPosixClaudeHookPluginGuardLines()]
+      : []),
     ...(decides ? buildPosixClaudeDecisionModeLines() : []),
     ...(skipExternal
       ? [...buildPosixGrokReplayGuardLines(), ...buildPosixCursorReplayGuardLines()]
@@ -107,7 +110,14 @@ export function getManagedScript(
       : []),
     ...buildPosixClaudeBackgroundJobGuardLines(),
     ...buildPosixHookMetadataCacheLines(),
-    ...(source === 'claude' ? buildHookProcessCapture({ reuseOnToolEvents: decides }) : []),
+    ...(source === 'claude'
+      ? buildHookProcessCapture({
+          reuseOnToolEvents: decides,
+          // npm and pnpm installs name the macOS binary claude.exe.
+          agentExecutableGlob:
+            'claude|*/claude|claude.exe|*/claude.exe|claude-darwin-*|*/claude-darwin-*|*/claude/versions/[0-9]*'
+        })
+      : []),
     // Surviving PTYs need fresh endpoint coordinates; suppress errors and survive outer set -e.
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  unset ORCA_AGENT_HOOK_TRANSPORT',

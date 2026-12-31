@@ -20,7 +20,7 @@ export { MIN_REFETCH_MS, type FullFetchOptions }
 
 export type InactiveCodexHome =
   | { kind: 'ready'; managedHomePath: string; backendUsageOnly?: boolean }
-  | { kind: 'skip' }
+  | { kind: 'skip'; stoppedReason?: string }
 
 export type InactiveCodexAccountInfo = {
   id: string
@@ -85,6 +85,15 @@ export type DeepSeekResolvedConfig = {
   error: string | null
 }
 
+export type OpenCodeGoConfigResolver = () => OpenCodeGoRateLimitConfig
+export type OpenCodeGoApiKeyResolver = () => string | null | Promise<string | null>
+export type MiniMaxConfigResolver = () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>
+export type ZcodePlanConfigResolver = () =>
+  | ZcodePlanRateLimitConfig
+  | Promise<ZcodePlanRateLimitConfig>
+export type DeepSeekConfigResolver = () =>
+  | DeepSeekRateLimitConfig
+  | Promise<DeepSeekRateLimitConfig>
 export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean

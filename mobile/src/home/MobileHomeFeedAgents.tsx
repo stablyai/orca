@@ -1,16 +1,18 @@
 import { ChevronRight } from 'lucide-react-native'
-import { memo, type ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { memo, useMemo, type ReactNode } from 'react'
+import { Alert, Pressable, Text, View } from 'react-native'
 import { agentRowWorkspaceKey } from '../agents/agent-list-model'
 import { rowWorks, type AgentListRow } from '../agents/agent-list-rows'
 import { MobileAgentListRow, type AgentListRowHandlers } from '../agents/MobileAgentListRows'
 import { LIST_LEADING_SLOT } from '../components/list/ListRow'
+import { formatOfflineAsOfTime } from '../components/host-connection/offline-as-of-time'
 import type { HostProfile } from '../host-catalog/host-profile'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
+import { ListMoves } from '../components/motion/ListMoves'
 import { MobileHomeFeedAskRow } from './MobileHomeFeedAskRow'
 import { feedAskRows, feedAskText, type FeedAskRow } from './feed-ask-rows'
 import type { HomeBotRow } from './bots/home-bot-row-views'
@@ -19,20 +21,29 @@ import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
 import { FEED_ASKS_SHOWN, type FeedAsk } from './use-feed-asks'
+import type { HomeAnswers } from './use-home-answers'
+import { type ListOrderHold, useStillWhileHeld } from './tabs/use-list-order-hold'
 import { useOpenFeedAsk } from './use-open-feed-ask'
 
 // Enough to see what's running without pushing Computers off the first screen; Sessions has the rest.
 export const FEED_WORKING_SHOWN = 3
 const noToggle = () => {}
+const askHost = (line: FeedAskRow) =>
+  line.kind === 'agent' ? line.ask.row.hostId : line.bot.pairedHostId
+// A plain chat is known by its workspace.
+const askTitle = (line: FeedAskRow) =>
+  line.kind === 'agent' ? line.ask.row.entry.workspaceName : line.bot.title
 
 /**
  * Feed's agents: one row per thing waiting on you, each saying what (a chat's ask, an item's question,
  * someone asking to use a bot), then what's working and where. With nothing waiting, Working leads;
- * with nothing at all, one muted line says so, once a computer has answered.
+ * with nothing at all, one muted line says so while a computer answers, and as of when once none does.
  */
-export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
+export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
   rows: readonly AgentListRow[]
   asks: readonly FeedAsk[]
+  /** What waited on computers Home gave up reaching: listed after the rest, not counted. */
+  awayAsks: readonly FeedAsk[]
   /** Waiting items on bots beyond Feed's item-list fetch cap; Activity reads them on demand. */
   unfetchedAsks?: number
   /** Waiting bots beyond the fetch cap without another line in `asks`. */
@@ -45,8 +56,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   handlers: AgentListRowHandlers
   /** Chats are still being read: only the placeholder shows until they land. */
   pending: boolean
-  /** A computer in reach has listed its agents. Without one, an empty Feed can't say nothing waits. */
-  known: boolean
+  answers: HomeAnswers
   placeholder: ReactNode
   /** No section sits above it. */
   first: boolean
@@ -56,11 +66,19 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   onSeeAllAsks: () => void
   /** Home's bots, to group each bot's asks on one line. */
   bots: readonly HomeBotRow[]
+  holdOrder: ListOrderHold
 }) {
+  const props = useStillWhileHeld(live, live.holdOrder)
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const { asks } = props
-  const working = props.rows.filter((row) => rowWorks(row, props.now))
+  const locale = useMobileUiLocale()
+  const { asks, awayAsks } = props
+  const { answering, silentSince } = props.answers
+  const readTime = (at: number) => formatOfflineAsOfTime(at, t, locale)
+  const working = useMemo(
+    () => props.rows.filter((row) => rowWorks(row, props.now)),
+    [props.rows, props.now]
+  )
   const hostById = new Map(props.hosts.map((host) => [host.id, host]))
   // Named only when what's working really spans computers.
   const nameDesktop = new Set(working.map((agent) => agent.hostId)).size > 1
@@ -83,21 +101,41 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
       feedLead={sharesWorkspace(agentRowWorkspaceKey(agent)) ? 'chat' : 'workspace'}
     />
   )
-  const { openAsk, openBotLine } = useOpenFeedAsk(props.handlers.onOpen)
+  const { openAsk, openBotLine } = useOpenFeedAsk((chat) => {
+    if (chat.offline) {
+      const desktop = hostById.get(chat.hostId)?.name ?? ''
+      Alert.alert(
+        t('agents.list.offlineTitle', '{{desktop}} is offline', { desktop }),
+        t('agents.list.offlineMessage', 'Reconnect it to open this agent.')
+      )
+    } else {
+      props.handlers.onOpen(chat)
+    }
+  })
   const askRow = (line: FeedAskRow) => {
-    const age = formatTimeAgo(line.at, props.now, t)
+    const hostId = askHost(line)
+    const silentAt = silentSince[hostId]
+    const sharesTitle = shownLines.some(
+      (other) => askTitle(other) === askTitle(line) && askHost(other) !== hostId
+    )
+    const computer = sharesTitle ? (hostById.get(hostId) ?? null) : null
+    const silent = silentAt !== undefined
+    const age = silent
+      ? t('components.hostOfflineBanner.asOf', 'As of {{time}}', { time: readTime(silentAt) })
+      : formatTimeAgo(line.at, props.now, t)
     if (line.kind === 'agent') {
-      // A plain chat is known by its workspace.
       const { row: agent } = line.ask
       const { agentType } = agent.entry.agent
       return (
         <MobileHomeFeedAskRow
           key={line.key}
           leading={agentType ? <MobileAgentIcon agentId={agentType} size={16} /> : null}
-          title={agent.entry.workspaceName}
+          title={askTitle(line)}
+          computer={computer}
           ask={feedAskText(line.ask, t)}
           more={0}
           age={age}
+          dimmed={silent}
           agent={agent}
           handlers={props.handlers}
           onPress={() => openAsk(line.ask)}
@@ -116,22 +154,35 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
             circular
           />
         }
-        title={bot.title}
+        title={askTitle(line)}
+        computer={computer}
         ask={feedAskText(line.first, t)}
         more={line.more}
         age={age}
+        dimmed={silent}
         agent={botChat}
         handlers={props.handlers}
         onPress={() => (line.first.kind === 'item' ? openAsk(line.first) : openBotLine(line))}
       />
     )
   }
-  const lines = feedAskRows(asks, props.bots, props.unfetchedItemsByBot)
+  const lines = useMemo(
+    () => feedAskRows([...asks, ...awayAsks], props.bots, props.unfetchedItemsByBot),
+    [asks, awayAsks, props.bots, props.unfetchedItemsByBot]
+  )
   const shownLines = lines.slice(0, FEED_ASKS_SHOWN)
   const totalAsks = asks.length + (props.unfetchedAsks ?? 0)
-  const moreAsks = lines.length - shownLines.length + (props.unfetchedBots ?? 0)
+  const hiddenAsks = lines
+    .slice(FEED_ASKS_SHOWN)
+    .map((line) => (line.kind === 'agent' ? line.ask : line.first))
+  // Activity lists no computer that is away; Threads still lists its chats.
+  const moreAway = hiddenAsks.filter((ask) => awayAsks.includes(ask))
+  const moreAwayChats = moreAway.filter((ask) => ask.kind === 'agent').length
+  const moreAsks = hiddenAsks.length - moreAway.length + (props.unfetchedBots ?? 0)
   const showNeedsYou = shownLines.length > 0 || (totalAsks > 0 && !props.asksLoading)
+  const lastAnsweredAt = Math.max(0, ...Object.values(silentSince))
   const moreWorking = working.length - FEED_WORKING_SHOWN
+  const shown = useMemo(() => [lines, working], [lines, working])
   if (props.pending) {
     return <>{props.placeholder}</>
   }
@@ -160,9 +211,25 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
               onPress={props.onSeeAllAsks}
             />
           ) : null}
+          {moreAwayChats > 0 ? (
+            <MoreRow
+              label={t('home.feed.moreInSessions', '{{count}} more in Threads', {
+                count: moreAwayChats
+              })}
+              onPress={props.onSeeAll}
+            />
+          ) : null}
         </>
-      ) : props.known && working.length === 0 && !props.asksLoading ? (
-        <Text style={styles.calm}>{t('home.feed.nothingNeedsYou', 'Nothing needs you')}</Text>
+      ) : working.length > 0 ? null : answering.size > 0 ? (
+        props.asksLoading ? null : (
+          <Text style={styles.calm}>{t('home.feed.nothingNeedsYou', 'Nothing needs you')}</Text>
+        )
+      ) : lastAnsweredAt > 0 ? (
+        <Text style={styles.calm}>
+          {t('home.feed.nothingWasWaiting', 'As of {{time}}, nothing was waiting', {
+            time: readTime(lastAnsweredAt)
+          })}
+        </Text>
       ) : null}
       {working.length > 0 ? (
         <>
@@ -174,7 +241,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
           {shownWorking.map((agent) => row(agent))}
           {moreWorking > 0 ? (
             <MoreRow
-              label={t('home.feed.moreInSessions', '{{count}} more in Sessions', {
+              label={t('home.feed.moreInSessions', '{{count}} more in Threads', {
                 count: moreWorking
               })}
               onPress={props.onSeeAll}
@@ -182,6 +249,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
           ) : null}
         </>
       ) : null}
+      <ListMoves inline data={shown} />
     </>
   )
 })

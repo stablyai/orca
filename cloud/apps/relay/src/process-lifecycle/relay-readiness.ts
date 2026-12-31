@@ -1,6 +1,6 @@
 import type { RelayDatabase } from '../database/database.js'
 
-export type RelayReadinessFailure =
+type RelayReadinessFailure =
   | 'jwks_fetch_failed'
   | 'jwks_http_failed'
   | 'jwks_timed_out'
@@ -28,7 +28,7 @@ export type RelayReadinessGraceEvent = {
   graceMs: number
 }
 
-export type RelayReadinessProbe = {
+type RelayReadinessProbe = {
   check: () => Promise<boolean>
   degradedDependencies: () => RelayReadinessDependency[]
   // Failing on the last probe, in grace or past it.
@@ -69,7 +69,9 @@ function graceTransition(
   degraded: boolean,
   failure: RelayReadinessFailure | undefined
 ): RelayReadinessGraceEvent['grace'] {
-  if (degraded) return 'entered'
+  if (degraded) {
+    return 'entered'
+  }
   return failure === undefined ? 'recovered' : 'expired'
 }
 
@@ -79,7 +81,9 @@ function createDependencyGrace(dependency: RelayReadinessDependency, graceMs: nu
   let inGrace = false
 
   return (at: number, failure: RelayReadinessFailure | undefined): DependencySettlement => {
-    if (failure === undefined) lastSuccessAt = at
+    if (failure === undefined) {
+      lastSuccessAt = at
+    }
     const lastSuccessAgeMs =
       lastSuccessAt === undefined ? undefined : Math.max(0, at - lastSuccessAt)
     const degraded =
@@ -163,10 +167,18 @@ export function createRelayReadiness(
     const failure = failures[0]
     degraded = []
     failing = []
-    if (jwks.value !== undefined) failing.push('jwks')
-    if (sql.value !== undefined) failing.push('sql')
-    if (jwksSettlement.degraded) degraded.push('jwks')
-    if (sqlSettlement.degraded) degraded.push('sql')
+    if (jwks.value !== undefined) {
+      failing.push('jwks')
+    }
+    if (sql.value !== undefined) {
+      failing.push('sql')
+    }
+    if (jwksSettlement.degraded) {
+      degraded.push('jwks')
+    }
+    if (sqlSettlement.degraded) {
+      degraded.push('sql')
+    }
     cached = jwksSettlement.satisfied && sqlSettlement.satisfied
     cachedAt = completedAt
     if (failure !== undefined || cached !== lastObservedReady) {
@@ -181,14 +193,18 @@ export function createRelayReadiness(
       })
     }
     for (const event of [jwksSettlement.event, sqlSettlement.event]) {
-      if (event) options.observeGrace?.(event)
+      if (event) {
+        options.observeGrace?.(event)
+      }
     }
     lastObservedReady = cached
     return cached
   }
 
   const check = async (): Promise<boolean> => {
-    if (now() - cachedAt < cacheMs) return cached
+    if (now() - cachedAt < cacheMs) {
+      return cached
+    }
     pending ??= probe().finally(() => {
       pending = null
     })

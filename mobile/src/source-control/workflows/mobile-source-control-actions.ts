@@ -2,15 +2,15 @@ import type { Translate } from '../../i18n/mobile-i18n'
 
 import { mobileCommitDropdownCopy } from './mobile-commit-dropdown-copy'
 import { mobileRemoteDropdownCopy } from './mobile-remote-dropdown-copy'
-import type { GitConflictOperation } from '../../../../src/shared/git/status/git-status-types'
-import { deriveDropdownActionContext } from '../../../../src/shared/source-control/dropdown/source-control-dropdown-action-context'
-import { buildCommitDropdownItems } from '../../../../src/shared/source-control/dropdown/source-control-dropdown-commit-items'
-import type { DropdownItem } from '../../../../src/shared/source-control/dropdown/source-control-dropdown-item-types'
-import { buildRemoteDropdownItems } from '../../../../src/shared/source-control/dropdown/source-control-dropdown-remote-items'
+import type { GitConflictOperation } from '#shared/git/status/git-status-types'
+import { deriveDropdownActionContext } from '#shared/source-control/dropdown/source-control-dropdown-action-context'
+import { buildCommitDropdownItems } from '#shared/source-control/dropdown/source-control-dropdown-commit-items'
+import type { DropdownItem } from '#shared/source-control/dropdown/source-control-dropdown-item-types'
+import { buildRemoteDropdownItems } from '#shared/source-control/dropdown/source-control-dropdown-remote-items'
 import type {
   SourceControlCommitAreaPrimaryActionDecision,
   SourceControlPrimaryActionDecisionInputs
-} from '../../../../src/shared/source-control/decisions/source-control-primary-action-decision-types'
+} from '#shared/source-control/decisions/source-control-primary-action-decision-types'
 
 // String identifiers keep native lucide imports out of this module.
 export type MobileSourceControlActionIcon =
@@ -25,7 +25,7 @@ export type MobileSourceControlActionIcon =
   | 'branch'
   | 'history'
 
-export type MobileSourceControlAction = {
+type MobileSourceControlAction = {
   id: string
   label: string
   iconKey: MobileSourceControlActionIcon
@@ -39,9 +39,10 @@ export type MobileSourceControlAction = {
   onPress: () => void
 }
 
-export type MobileSourceControlActionArgs = {
+type MobileSourceControlActionArgs = {
   // The commit area's facts in desktop's shape, so rows enable and read exactly as desktop's menu.
   decision: SourceControlPrimaryActionDecisionInputs
+  folderProject: boolean
   conflictOperation?: GitConflictOperation
   rebaseBaseRef: string | null
   busyAction: string | null
@@ -71,6 +72,9 @@ export function buildMobileSourceControlActions(
   args: MobileSourceControlActionArgs,
   t: Translate
 ): MobileSourceControlAction[] {
+  if (args.folderProject) {
+    return []
+  }
   const { handlers } = args
   const ctx = deriveDropdownActionContext({
     ...args.decision,
@@ -100,7 +104,9 @@ export function buildMobileSourceControlActions(
     disabled: busy || item.disabled,
     // Force push stays, last and red; when it is blocked, one line says why. The rest show only when they apply.
     // Rows disabled only because something is running stay, greyed, so the menu keeps its shape.
-    inapplicable: !busy && item.disabled && item.kind !== 'force_push',
+    // Before the first commit there is nothing to explain, so force push goes too.
+    inapplicable:
+      item.kind === 'force_push' ? ctx.publishBlockedByNoCommits : !busy && item.disabled,
     hint: item.disabled && item.kind === 'force_push' ? item.title : undefined,
     loading: args.busyAction === actionId,
     skipAutoClose: true,

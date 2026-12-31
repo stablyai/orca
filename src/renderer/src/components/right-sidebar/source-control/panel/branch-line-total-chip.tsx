@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react'
-import type { GitBranchLineTotal } from '../../../../../../shared/git/status/git-status-types'
+import type { GitBranchLineTotal } from '#shared/git/status/git-status-types'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'

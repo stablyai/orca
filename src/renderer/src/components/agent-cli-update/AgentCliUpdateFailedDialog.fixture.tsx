@@ -1,6 +1,6 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import type { AgentCliUpdateHost } from '@/store/slices/runtime-host-updates/agent-cli-updates'
-import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import AgentCliUpdateFailedDialog from './AgentCliUpdateFailedDialog'
 
 const OUTPUT = [

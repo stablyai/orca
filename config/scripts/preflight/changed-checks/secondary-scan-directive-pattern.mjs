@@ -17,17 +17,18 @@ function readConfigRules(configPath) {
   )
 }
 
-// The root scan loads neither tsgolint, the import plugin nor the function-length rule, so these rules' suppressions belong to their own scans.
+// The root scan loads neither tsgolint, the import plugin nor the function-growth rules, so these rules' suppressions belong to their own scans.
 const rootRuleNames = new Set(readConfigRules('.oxlintrc.json'))
 const secondaryOnlyRuleNames = [
   ...new Set([
     ...readConfigRules('config/oxlint-code-quality-type-aware.json'),
     ...readConfigRules('config/oxlint-code-quality-native-plugins.json'),
-    ...readConfigRules('config/oxlint-function-length.json'),
+    ...readConfigRules('config/oxlint-function-growth.json'),
     ...readConfigRules('config/oxlint-side-effect-imports.json')
   ])
 ].filter((rule) => !rootRuleNames.has(rule))
 
+// Stops at `--`: a rule name such as `complexity` can also be a word in the reason.
 export const SECONDARY_SCAN_DISABLE_PATTERN = new RegExp(
-  String.raw`\/[/*]\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\s[^\n]*(?:${secondaryOnlyRuleNames.map((rule) => rule.replaceAll('/', '\\/')).join('|')})(?![\w-])`
+  String.raw`\/[/*]\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\s(?:(?!--)[^\n])*(?:${secondaryOnlyRuleNames.map((rule) => rule.replaceAll('/', '\\/')).join('|')})(?![\w-])`
 )

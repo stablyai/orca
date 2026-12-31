@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { View } from 'react-native'
+import { Keyboard, View } from 'react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../../components/bottom-drawer/bottom-drawer-modal-host'
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListGroup } from '../../components/list/ListGroup'
+import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { MobileBotFormHeader } from '../core/MobileBotFormHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
@@ -17,9 +18,9 @@ import {
   BOT_PURPOSE_MAX_LENGTH,
   proposalCreateParams,
   type BotProposal
-} from '../../../../src/shared/bots/bot-proposal'
-import { botTemplate } from '../../../../src/shared/bots/bot-templates'
-import { botTemplateWord } from '../../../../src/shared/bots/bot-template-text'
+} from '../../../../src/shared/bots/create/bot-proposal'
+import { botTemplate } from '../../../../src/shared/bots/create/bot-templates'
+import { botTemplateWord } from '../../../../src/shared/bots/create/bot-template-text'
 import { MobileBotTemplatesSheet } from './MobileBotTemplatesSheet'
 import { MobileNewBotSources } from './MobileNewBotSources'
 import { MobileBotImportSheet, type BotImportFrom } from './MobileBotImportSheet'
@@ -27,6 +28,7 @@ import { MobileBotShareReceiveSheet } from '../sharing/MobileBotShareReceiveShee
 import { useBotImportSources } from './bot-import-host-reads'
 import { BOT_NAME_MAX_LENGTH, type BotAgent } from '../../../../src/shared/bot-types'
 import { botCreate } from '../core/bot-sheet-operations'
+import { sendBotCreate } from '../core/send-bot-create'
 import type { ListedBot, PhoneBot } from '../core/host-bots-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import type { NewBotComputer } from './new-bot-computers'
@@ -120,6 +122,17 @@ function NewBotForm(props: NewBotSheetProps) {
   const [importing, setImporting] = useState(false)
   // From a link stays under the computer and agent pickers it opens.
   const [receiving, setReceiving] = useState(false)
+  const typed = Boolean(typedName?.trim() || purpose.trim())
+  const [askingToDiscard, setAskingToDiscard] = useState(false)
+  const leave = () => {
+    if (!typed) {
+      props.onClose()
+      return
+    }
+    // The app's own sheets open at the bottom edge, under a keyboard that is already up.
+    Keyboard.dismiss()
+    setAskingToDiscard(true)
+  }
   const listed = props.computers.find((entry) => entry.id === computerId)
   // A chosen computer that drops out keeps its name, unreachable, so Runs on can move the draft.
   const [lastChosen, setLastChosen] = useState(listed)
@@ -141,7 +154,7 @@ function NewBotForm(props: NewBotSheetProps) {
   )
   // Runs on shows when there is another computer to pick, and, locked, for a seed's pinned one.
   const choosesComputer = props.computers.length > 1 || seed !== undefined || !listed
-  const locked = seed !== undefined || Boolean(proposal?.worktrees?.length)
+  const locked = seed !== undefined
   const canSwitch =
     !locked &&
     props.computers.some((entry) => entry.id !== computerId && entry.refusal === undefined)
@@ -163,24 +176,26 @@ function NewBotForm(props: NewBotSheetProps) {
     const made = proposal ?? { name: trimmed, purpose: purpose.trim() }
     try {
       const { bot } = botCreate.interpret(
-        await botCreate.request(
-          client,
-          imported
-            ? { name: imported.name, agent, avatar, importFrom: imported.importFrom }
-            : {
-                // A workspace with no note or branch words seeds no purpose: a plain bot, as on the desktop.
-                ...(made.purpose.trim()
-                  ? proposalCreateParams({ ...made, name: trimmed }, agent, {
-                      templatePackages: computer?.templatePackages === true,
-                      templateNameShown: template
-                        ? botTemplateWord(template, 'name', t)
-                        : undefined,
-                      ...(seed?.fromOffer ? { fromOffer: seed.fromOffer } : {})
-                    })
-                  : { name: trimmed, agent }),
-                avatar,
-                ...(seed?.takingOver ? { takingOver: true as const } : {})
-              }
+        await sendBotCreate(client, botCreate.operation.method, (host, clientWriteId) =>
+          botCreate.request(host, {
+            clientWriteId,
+            ...(imported
+              ? { name: imported.name, agent, avatar, importFrom: imported.importFrom }
+              : {
+                  // A workspace with no note or branch words seeds no purpose: a plain bot, as on the desktop.
+                  ...(made.purpose.trim()
+                    ? proposalCreateParams({ ...made, name: trimmed }, agent, {
+                        templatePackages: computer?.templatePackages === true,
+                        templateNameShown: template
+                          ? botTemplateWord(template, 'name', t)
+                          : undefined,
+                        ...(seed?.fromOffer ? { fromOffer: seed.fromOffer } : {})
+                      })
+                    : { name: trimmed, agent }),
+                  avatar,
+                  ...(seed?.takingOver ? { takingOver: true as const } : {})
+                })
+          })
         )
       )
       setTypedName(null)
@@ -335,8 +350,11 @@ function NewBotForm(props: NewBotSheetProps) {
           pickerRows={pickerRows}
           pickerNote={pickerNote}
           ready={agentsReady}
+          creating={creating}
+          setCreating={setCreating}
           onBack={() => setReceiving(false)}
-          onClose={props.onClose}
+          // Text typed before it stays: closing goes back to that form.
+          onClose={typed ? () => setReceiving(false) : props.onClose}
           onAfterClose={props.onAfterClose}
           onCreated={(bot) => computer && props.onCreated(bot, computer)}
           onOpenBot={(bot) => computer && props.onOpenBot?.(bot, computer)}
@@ -344,7 +362,9 @@ function NewBotForm(props: NewBotSheetProps) {
       ) : null}
       <BottomDrawer
         visible={props.visible && !importing && !receiving && picking === null}
-        dismissible={!creating}
+        interactive={!askingToDiscard}
+        dismissible={!creating && !typed}
+        onDismissBlocked={creating ? undefined : leave}
         onClose={props.onClose}
         onAfterClose={props.onAfterClose}
       >
@@ -358,7 +378,7 @@ function NewBotForm(props: NewBotSheetProps) {
           }
           leading={{
             label: t('common.cancel', 'Cancel'),
-            onPress: props.onClose,
+            onPress: leave,
             disabled: creating
           }}
           trailing={{
@@ -428,6 +448,16 @@ function NewBotForm(props: NewBotSheetProps) {
           />
         )}
       </BottomDrawer>
+      <ConfirmModal
+        visible={props.visible && askingToDiscard}
+        title={t('automations.mobile.discardChangesTitle', 'Discard changes?')}
+        message={t('bots.new.title', 'New bot')}
+        confirmLabel={t('automations.mobile.discard', 'Discard')}
+        cancelLabel={t('automations.mobile.keepEditing', 'Keep editing')}
+        destructive
+        onConfirm={props.onClose}
+        onCancel={() => setAskingToDiscard(false)}
+      />
     </BottomDrawerModalHost>
   )
 }

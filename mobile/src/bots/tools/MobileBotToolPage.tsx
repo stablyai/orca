@@ -2,13 +2,14 @@
 // sign-in from the phone, Edit, and Remove (asked first: on a phone it is one stray tap away).
 import { useState, type ReactNode } from 'react'
 import { Text } from 'react-native'
-import { BOT_MCP_APPS } from '../../../../src/shared/bots/bot-mcp-apps'
+import { BOT_MCP_APPS } from '../../../../src/shared/bots/connectors/bot-mcp-apps'
 import {
   botToolProblemOwnWords,
   botToolProblemText,
+  maySetUpBotTools,
   type BotToolProblem
 } from '../../../../src/shared/bot-tools'
-import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
+import { botToolSignInFace } from '../../../../src/shared/bots/tools/bot-tool-sign-in-face'
 import { LIST_ROW_PADDING, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
@@ -19,6 +20,7 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { toolChangeErrorText } from '../core/bot-failure-message'
 import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
 import { botToolRemove, type PhoneOwnTool } from './bot-tool-operations'
 import { MobileBotToolSignInPage } from './MobileBotToolSignInPage'
@@ -29,8 +31,7 @@ import {
   type ToolsBot
 } from './bot-tool-words'
 import { useBotToolPhoneSignIn } from './use-bot-tool-phone-sign-in'
-import { botMcpAppLine } from '../../../../src/shared/bots/bot-app-lines'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+import { botMcpAppLine } from '../../../../src/shared/bots/connectors/bot-app-lines'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 
 export function MobileBotToolPage(props: {
@@ -137,7 +138,7 @@ export function MobileBotToolPage(props: {
               })
               .catch((caught: unknown) => {
                 setBusy(false)
-                setError(errorMessage(caught))
+                setError(toolChangeErrorText(caught))
               })
           }}
         />
@@ -277,13 +278,15 @@ export function MobileBotToolPage(props: {
               onPress={() => setSigningIn(true)}
             />
           ) : null}
-          <ListRow
-            key="edit"
-            title={t('bots.tools.edit', 'Edit')}
-            navigates
-            disabled={locked}
-            onPress={props.onEdit}
-          />
+          {maySetUpBotTools(bot) ? (
+            <ListRow
+              key="edit"
+              title={t('bots.tools.edit', 'Edit')}
+              navigates
+              disabled={locked}
+              onPress={props.onEdit}
+            />
+          ) : null}
           <ListRow
             key="remove"
             title={t('bots.tools.removeNamed', 'Remove {{app}}', { app: name })}

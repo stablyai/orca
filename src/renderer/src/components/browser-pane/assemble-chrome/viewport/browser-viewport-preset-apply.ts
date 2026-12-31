@@ -1,13 +1,13 @@
 import { useAppStore } from '@/store/index'
 import { findPage } from '@/store/slices/browser/pages/browser-page-records'
-import type { BrowserViewportPresetId } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserViewportPresetId } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   browserViewportPresetToOverride,
   getBrowserViewportPreset
-} from '../../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
-import { setBrowserPageAgentViewport } from '../../host-guest/viewport/browser-page-agent-viewport'
+} from '#shared/browser/guest-lifecycle/browser-viewport-presets'
+import { setBrowserPageAgentViewport } from '@/lib/browser/guest/browser-page-agent-viewport'
 import { reportBrowserPageViewportScrollState } from '../../host-guest/viewport/browser-page-viewport-load-reapply'
-import type { BrowserAgentViewportEvent } from '../../../../../../shared/browser/automation/browser-agent-activity-contract'
+import type { BrowserAgentViewportEvent } from '#shared/browser/automation/browser-agent-activity-contract'
 
 /** The user's pick replaces an agent's viewport (main drops it and tells the mirror); null is Default. */
 export function applyBrowserViewportPreset(

@@ -1,4 +1,4 @@
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { gitExecOptions } from '../../git/worktrees/worktree-operation-options'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'

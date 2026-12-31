@@ -1,4 +1,4 @@
-import React, { useDeferredValue, useMemo, useRef, useState } from 'react'
+import React, { useDeferredValue, useMemo, useRef } from 'react'
 import { AlertCircle, Search } from 'lucide-react'
 import {
   DropdownMenu,
@@ -20,7 +20,7 @@ import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   countAutomationRunOutcomes,
   filterAutomationRunsDashboardEntries,
@@ -28,6 +28,7 @@ import {
   getAutomationRunsScope,
   type AutomationRunsDashboardEntry,
   type AutomationRunsDashboardFailure,
+  type AutomationRunsFilter,
   type AutomationRunsStatusFilter
 } from './automation-runs-dashboard-model'
 import { AutomationRunsTable } from './AutomationRunsTable'
@@ -39,6 +40,10 @@ const STATUS_LABELS: Record<AutomationRunsStatusFilter, { key: string; fallback:
   failed: { key: 'failed', fallback: 'Failed' },
   active: { key: 'active', fallback: 'In progress' },
   skipped: { key: 'skipped', fallback: 'Skipped' }
+}
+
+function isStatusFilter(value: string): value is AutomationRunsStatusFilter {
+  return Object.hasOwn(STATUS_LABELS, value)
 }
 
 function SummaryCard({ label, value }: { label: string; value: number }): React.JSX.Element {
@@ -53,6 +58,8 @@ function SummaryCard({ label, value }: { label: string; value: number }): React.
 export function AutomationRunsDashboard({
   tabs,
   notice,
+  filter,
+  onFilterChange,
   rows,
   entries,
   failures,
@@ -65,6 +72,8 @@ export function AutomationRunsDashboard({
 }: {
   tabs: React.ReactNode
   notice: React.ReactNode
+  filter: AutomationRunsFilter
+  onFilterChange: React.Dispatch<React.SetStateAction<AutomationRunsFilter>>
   rows: readonly AutomationListRow[]
   entries: readonly AutomationRunsDashboardEntry[]
   failures: readonly AutomationRunsDashboardFailure[]
@@ -73,15 +82,13 @@ export function AutomationRunsDashboard({
   onLoadMore: () => void
   now: number
   onOpenRun: (entry: AutomationRunsDashboardEntry) => void
-  worktreeForRun: (entry: AutomationRunsDashboardEntry) => Worktree | null
+  worktreeForRun: (entry: AutomationRunsDashboardEntry) => Pick<Worktree, 'displayName'> | null
 }): React.JSX.Element {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
   const inputRef = useRef<HTMLInputElement>(null)
-  const [query, setQuery] = useState('')
+  const { query, status, hostKeys } = filter
   const deferredQuery = useDeferredValue(query)
-  const [status, setStatus] = useState<AutomationRunsStatusFilter>('all')
-  const [hostKeys, setHostKeys] = useState<string[]>([])
   const hostOptions = useMemo(() => {
     const options = new Map<string, string>()
     for (const row of rows) {
@@ -113,11 +120,12 @@ export function AutomationRunsDashboard({
   const activeFilterCount = (status === 'all' ? 0 : 1) + (hostKeys.length > 0 ? 1 : 0)
 
   const toggleHost = (hostKey: string): void => {
-    setHostKeys((current) =>
-      current.includes(hostKey)
-        ? current.filter((candidate) => candidate !== hostKey)
-        : [...current, hostKey]
-    )
+    onFilterChange((current) => ({
+      ...current,
+      hostKeys: current.hostKeys.includes(hostKey)
+        ? current.hostKeys.filter((candidate) => candidate !== hostKey)
+        : [...current.hostKeys, hostKey]
+    }))
   }
 
   return (
@@ -139,7 +147,9 @@ export function AutomationRunsDashboard({
                   <DropdownMenuSubContent className="scrollbar-sleek max-h-80 overflow-y-auto">
                     <DropdownMenuCheckboxItem
                       checked={hostKeys.length === 0}
-                      onCheckedChange={() => setHostKeys([])}
+                      onCheckedChange={() =>
+                        onFilterChange((current) => ({ ...current, hostKeys: [] }))
+                      }
                     >
                       {t('auto.components.automations.hostPicker.allHosts', 'All hosts')}
                     </DropdownMenuCheckboxItem>
@@ -163,7 +173,11 @@ export function AutomationRunsDashboard({
                   <DropdownMenuSubContent>
                     <DropdownMenuRadioGroup
                       value={status}
-                      onValueChange={(value) => setStatus(value as AutomationRunsStatusFilter)}
+                      onValueChange={(value) => {
+                        if (isStatusFilter(value)) {
+                          onFilterChange((current) => ({ ...current, status: value }))
+                        }
+                      }}
                     >
                       {Object.entries(STATUS_LABELS).map(([value, label]) => (
                         <DropdownMenuRadioItem key={value} value={value}>
@@ -184,7 +198,10 @@ export function AutomationRunsDashboard({
                 <Input
                   ref={inputRef}
                   value={query}
-                  onChange={(event) => setQuery(event.target.value)}
+                  onChange={(event) => {
+                    const query = event.target.value
+                    onFilterChange((current) => ({ ...current, query }))
+                  }}
                   placeholder={t(
                     'auto.components.automations.AutomationRunsDashboard.search',
                     'Search runs…'

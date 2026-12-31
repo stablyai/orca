@@ -7,8 +7,8 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue
 } from 'react-native-reanimated'
-import { sortBotsBySidebarOrder, type BotHomeOwner } from '../../../src/shared/bots/bot-homes'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { sortBotsBySidebarOrder, type BotHomeOwner } from '#shared/bots/workspaces/bot-homes'
+import { errorMessage } from '#shared/errors/error-message'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import {
@@ -44,7 +44,7 @@ type Entry = Pick<BotHomeOwner, 'sidebarOrder' | 'createdAt'> & {
 }
 
 /** The listing's bots and groups in their saved order, as the Bots section lists them in Manual. */
-export function botsReorderEntries(listing: ListedHostBots): Entry[] {
+function botsReorderEntries(listing: ListedHostBots): Entry[] {
   return sortBotsBySidebarOrder<Entry>([
     ...listing.bots.map((bot) => ({
       ...bot,

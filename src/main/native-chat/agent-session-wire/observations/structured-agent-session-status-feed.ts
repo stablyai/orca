@@ -1,13 +1,16 @@
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { ChildWorkFilter } from './structured-agent-session-open-child-work'
+import { StructuredAgentSessionAcceptedSends } from './structured-agent-session-accepted-sends'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import { createSavedStructuredStatusGroup } from './structured-agent-session-saved-status'
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import { createStructuredAgentSessionStatusReader } from './structured-agent-session-status-reader'
 import { StructuredAgentSessionStatusSubscriptions } from './structured-agent-session-status-subscriptions'
 import {
   structuredAgentSessionNamingSnapshot,
+  structuredAgentSessionNamingSnapshots,
   notifyStructuredStatusObservers,
   notifyStructuredStatusPublication,
   type StatusFeedSession,
@@ -45,7 +48,7 @@ export class StructuredAgentSessionStatusFeed {
   private readonly broadcast = this.subscriptions.broadcast
   // Live chats and shown tabs (all closed chats on stores that can't list tabs); names come from records.
   private readonly published = new Map<string, StatusPublication>()
-  private readonly acceptedSends = new Map<string, string>()
+  private readonly acceptedSends = new StructuredAgentSessionAcceptedSends()
   private readonly publishQueue: StructuredAgentSessionStatusPublishQueue
   readonly journalProjection
 
@@ -66,8 +69,10 @@ export class StructuredAgentSessionStatusFeed {
 
   subscribe(subscriber: StructuredAgentSessionStatusSubscriber): () => void {
     // Naming completion must be observable even if a held journal cannot be read.
-    if (this.deps.namingActiveSessionIds || this.deps.listConversations) {
-      this.subscriptions.emit(subscriber, structuredAgentSessionNamingSnapshot(this.deps))
+    if (!subscriber.rowsOnly && (this.deps.namingActiveSessionIds || this.deps.listConversations)) {
+      for (const snapshot of structuredAgentSessionNamingSnapshots(this.deps)) {
+        this.subscriptions.emit(subscriber, snapshot)
+      }
     }
     // Reproject before registering: existing readers get changes; the new reader gets one snapshot.
     for (const [sessionId] of this.deps.sessions) {
@@ -97,7 +102,7 @@ export class StructuredAgentSessionStatusFeed {
 
   /** Drop sink roster membership; a live chat keeps its row with refreshed child projections. */
   forget(sessionId: string): void {
-    this.acceptedSends.delete(sessionId)
+    this.acceptedSends.forget(sessionId)
     try {
       this.ownership.forget(sessionId)
     } catch (error) {
@@ -188,7 +193,7 @@ export class StructuredAgentSessionStatusFeed {
     options?: { replay?: boolean }
   ): void {
     const record = this.deps.getConversation(sessionId)
-    this.retireSettledChildrenOnNewTurn(sessionId, session, projection.acceptedSendKey)
+    this.retireSettledChildrenOnNewTurn(sessionId, session, projection)
     const switchCut = projection.signedOutContinue ?? projection.usageLimitCut
     const switchHold = this.deps.switchHoldsEnd?.(sessionId, switchCut) ?? false
     const pendingSwitch = switchHold !== false && switchHold !== 'moved'
@@ -261,16 +266,15 @@ export class StructuredAgentSessionStatusFeed {
   private retireSettledChildrenOnNewTurn(
     sessionId: string,
     session: StatusFeedSession,
-    acceptedSendKey: string
+    projection: StructuredAgentSessionJournalProjection
   ): void {
-    const previous = this.acceptedSends.get(sessionId)
-    this.acceptedSends.set(sessionId, acceptedSendKey)
-    if (previous !== undefined && acceptedSendKey !== previous) {
-      this.ownership.admitChildWork(this.deps, sessionId, session, [
-        { type: 'turn-started', observedAt: this.deps.now() }
-      ])
+    const started = this.acceptedSends.observe(sessionId, projection, this.deps.now)
+    if (started) {
+      this.ownership.admitChildWork(this.deps, sessionId, session, [started])
     }
   }
+
+  lastSendAt = (sessionId: string) => this.acceptedSends.lastAt(sessionId)
 
   /** Exclude per-tick usage from global broadcasts; chat background channels retain it. */
   private childWorkFields = (
@@ -313,7 +317,7 @@ export class StructuredAgentSessionStatusFeed {
   }
   readChildWork = (sessionId: string): AgentChildWorkView[] | undefined =>
     this.readChildSafe(sessionId, () => this.ownership.readChildWork(sessionId), undefined)
-  childWorkOpen = (sessionId: string, filter?: 'non-agent'): boolean =>
+  childWorkOpen = (sessionId: string, filter?: ChildWorkFilter): boolean =>
     this.ownership.childWorkOpen(sessionId, filter)
   captureChildWorkStops = (sessionId: string, handleIds: readonly string[]) =>
     this.ownership.captureChildWorkStops(sessionId, handleIds)

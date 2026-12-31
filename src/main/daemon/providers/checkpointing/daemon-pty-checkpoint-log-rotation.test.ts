@@ -17,26 +17,20 @@ it.each([
 ])('keeps scrollback deeper than the live window %s', async (_name, failFirstRebuild) => {
   const { adapter } = harness
   const { id } = await adapter.spawn({ cols: 80, rows: 24, sessionId: 'busy', cwd: '/tmp' })
-  const write: (
-    sessionId: string,
-    opts: { final: boolean; teardown: boolean }
-  ) => Promise<'done' | 'deferred'> = Reflect.get(adapter, 'writeSessionCheckpoint').bind(adapter)
-  const lastFullCheckpointAt: Map<string, number> = Reflect.get(adapter, 'lastFullCheckpointAt')
+  const { checkpoints, historyReader, needs } = adapter['parts']
   const emitAndCheckpoint = async (data: string, marker: string): Promise<void> => {
     harness.subprocess.emitData(`${data}${marker}`)
     await vi.waitFor(async () => {
       expect((await adapter.getBufferSnapshot(id, { scrollbackRows: 24 }))?.data).toContain(marker)
     })
     // Stands in for batches spread past the 45 s cooldown.
-    lastFullCheckpointAt.clear()
-    expect(await write(id, { final: false, teardown: false })).toBe('done')
+    needs.lastFullAt.clear()
+    expect(await checkpoints.writeSessionCheckpoint(id, { final: false, teardown: false })).toBe(
+      'done'
+    )
   }
 
-  const reader: { detectColdRestore: (...args: unknown[]) => Promise<unknown> } = Reflect.get(
-    adapter,
-    'historyReader'
-  )
-  const rebuild = vi.spyOn(reader, 'detectColdRestore')
+  const rebuild = vi.spyOn(historyReader!, 'detectColdRestore')
 
   await emitAndCheckpoint(`${SEEDED_ROWS.join('\r\n')}\r\n`, 'SEEDED')
   if (failFirstRebuild) {

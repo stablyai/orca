@@ -29,7 +29,7 @@ import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outsid
 import { useTranslate } from '@/i18n/use-translate'
 import { JiraConnectCredentialGuide } from './jira-connect-credential-guide'
 import type { JiraConnectArgs } from '../../../../../shared/jira/jira-types'
-import type { JiraConnectResult } from '@/runtime/jira/runtime-jira-client'
+import type { JiraConnectResult } from '../../../../../shared/rpc-contract/jira/jira-rpc-results'
 import { appStoreActions } from '@/store/actions'
 
 /** An explicitly picked host that takes the credentials, in place of the default host. */
@@ -195,6 +195,7 @@ export function JiraConnectDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
+        scrollable
         overlayClassName={overlayClassName}
         className={cn('sm:max-w-md', contentClassName)}
         onPointerDownOutside={guardOutsideDismiss}

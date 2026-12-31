@@ -1,11 +1,8 @@
 // Composes static CLI CommandSpec entries for a chat app from its typed verb opt-ins.
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
-import type { ChatAppSource } from '../../shared/connectors/chat-app-registry'
-import {
-  CORE_CHAT_VERBS,
-  type CoreChatVerb
-} from '../../shared/connectors/connector-action-metadata'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
+import type { ChatAppSource } from '#shared/connectors/chat-app-registry'
+import { CORE_CHAT_VERBS, type CoreChatVerb } from '#shared/connectors/connector-action-metadata'
 
 export const CHAT_TEXT_FILE_NOTE =
   'Pass multiline text as a file with --text-file <path> (- reads stdin), not a heredoc: heredocs can hang the shell when macOS pipe memory is low.'
@@ -13,14 +10,14 @@ export const CHAT_TEXT_FILE_NOTE =
 export const CHAT_WOKEN_NOTE =
   'To answer the thread that woke you, use `orca bot reply`; a post there is refused.'
 
-export type ChatAppVerbSpec = {
+type ChatAppVerbSpec = {
   readonly summary: string
   readonly usage: string
   readonly extraFlags?: readonly string[]
   readonly notes: readonly string[]
 }
 
-export type ChatAppSpecRegistration = {
+type ChatAppSpecRegistration = {
   readonly source: ChatAppSource
   readonly command: string
   readonly verbs: Partial<Record<CoreChatVerb, ChatAppVerbSpec>>

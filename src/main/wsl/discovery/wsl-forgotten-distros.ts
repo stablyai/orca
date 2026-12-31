@@ -8,12 +8,43 @@ const RECHECK_INTERVAL_MS = 60_000
 const forgotten = new Set<string>()
 let lastCheckedAt = 0
 
+const MAX_UNREGISTERED_NAMES = 64
+/** The list probe sequence at which each name was confirmed unregistered. */
+const unregisteredAt = new Map<string, number>()
+
 const keyOf = (distro: string): string => distro.trim().toLowerCase()
 
 /** The registry just confirmed it gone, so the next recheck waits a full interval. */
 export function noteWslDistroForgotten(distro: string, now = Date.now()): void {
   forgotten.add(keyOf(distro))
   lastCheckedAt = now
+}
+
+export function noteWslDistroUnregistered(distro: string, probeSequence: number): void {
+  const key = keyOf(distro)
+  unregisteredAt.delete(key)
+  unregisteredAt.set(key, probeSequence)
+  for (const oldest of unregisteredAt.keys()) {
+    if (unregisteredAt.size <= MAX_UNREGISTERED_NAMES) {
+      break
+    }
+    unregisteredAt.delete(oldest)
+  }
+}
+
+/** `listed` without the distros confirmed unregistered after that list probe started. */
+export function withoutLaterUnregisteredWslDistros(
+  listed: readonly string[],
+  probeSequence: number
+): string[] {
+  return listed.filter((distro) => {
+    if (probeSequence >= (unregisteredAt.get(keyOf(distro)) ?? 0)) {
+      return true
+    }
+    // It may have been re-imported since, so a recheck has to look.
+    noteWslDistroForgotten(distro)
+    return false
+  })
 }
 
 /** True at most once per interval while a forgotten distro may have been re-imported. */

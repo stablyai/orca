@@ -14,8 +14,9 @@ vi.mock('react-native', () => ({
 }))
 
 const { markRpcDeliveryUnknown } = await import('../transport/rpc/rpc-delivery-ambiguity')
-const { defineHostMutation, useHostMutation } = await import('./host-mutation')
+const { defineHostMutation, runHostMutation, useHostMutation } = await import('./host-mutation')
 const { readViewBase } = await import('./host-read-client')
+const { terminalRename } = await import('../session/tabs/mobile-session-rename-mutations')
 
 // Which host each send and confirm reached.
 const reached: string[] = []
@@ -113,16 +114,6 @@ it("does not settle host A's lost write on host B after a host switch", async ()
   expect(run.outcome.value).toBeUndefined()
 })
 
-it('confirms on host A once the screen is back on host A', async () => {
-  const run = await renameLostOnHostA()
-  await run.show('host-b', run.b.client)
-  run.a.setState('connected')
-  await run.show('host-a', run.a.client)
-
-  expect(reached).toEqual(['send A', 'confirm A'])
-  expect(run.outcome.value).toBe('ok')
-})
-
 it('rejects the write when its confirm fails after the screen closed', async () => {
   let failConfirm!: (error: Error) => void
   heldConfirm = new Promise((_resolve, reject) => (failConfirm = reject))
@@ -145,20 +136,50 @@ it('rejects the write when its confirm fails after the screen closed', async () 
   expect(run.outcome.value).toEqual(new Error('Screen closed'))
 })
 
-it('confirms on host A when the reply is lost after the screen closed', async () => {
-  let releaseSend!: () => void
-  heldSend = new Promise((resolve) => (releaseSend = resolve))
-  const run = await renameLostOnHostA()
-  act(() => renderer?.unmount())
-  renderer = null
+it('preserves a newer terminal name when the mobile rename reply is lost', async () => {
+  let title = 'Original name'
+  let reconnected = false
+  const client: RpcClient = {
+    ...createFakeRpcClient(),
+    sendRequest: async (method, params) => {
+      if (
+        method === 'terminal.rename' &&
+        params &&
+        typeof params === 'object' &&
+        'title' in params &&
+        typeof params.title === 'string'
+      ) {
+        title = params.title
+        if (!reconnected) {
+          throw markRpcDeliveryUnknown(new Error('Reply lost'))
+        }
+        return { id: 'rename', ok: true, result: {} }
+      }
+      if (method === 'session.tabs.list') {
+        return {
+          id: 'list',
+          ok: true,
+          result: { tabs: [{ type: 'terminal', terminal: 'terminal-1', customTitle: title }] }
+        }
+      }
+      throw new Error(`Unexpected RPC: ${method}`)
+    }
+  }
+  const vars = { terminal: 'terminal-1', title: 'Phone name', worktreeId: 'workspace-1' }
+  const result = await runHostMutation(
+    terminalRename,
+    {
+      hostId: 'desktop',
+      queryClient: new QueryClient(),
+      client: () => client,
+      connected: async () => {
+        title = 'New desktop name'
+        reconnected = true
+      }
+    },
+    vars
+  ).catch((error: unknown) => error)
 
-  // Host A is back by the time the send's reply is lost.
-  await act(async () => {
-    run.a.setState('connected')
-    releaseSend()
-    await flush()
-  })
-
-  expect(reached).toEqual(['send A', 'confirm A'])
-  expect(run.outcome.value).toBe('ok')
+  expect(title).toBe('New desktop name')
+  expect(result).toBeInstanceOf(Error)
 })

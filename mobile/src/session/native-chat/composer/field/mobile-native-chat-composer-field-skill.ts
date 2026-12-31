@@ -1,6 +1,7 @@
 import type { RefObject } from 'react'
 import type { TextInputProps, TextInputInstance } from 'react-native'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
+import type { ComposerRoomMention } from '../menus/MobileNativeChatComposerMenu'
 import type { MentionBots } from '../menus/use-mobile-native-chat-mention-bots'
 import type { MobileSelectionEvent } from '../../../../dictation/mobile-dictation-text-insertion'
 
@@ -29,6 +30,7 @@ export type MobileNativeChatComposerFieldProps = Omit<
   mentionBots?: MentionBots
   /** Attached photos; the page shows each `[Image #N]` naming one as a pill. */
   imageCount?: number
+  roomMentions?: readonly ComposerRoomMention[]
   draftScopeKey?: string | null
 }
 

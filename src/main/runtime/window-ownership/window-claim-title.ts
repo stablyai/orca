@@ -1,36 +1,35 @@
 import path from 'node:path'
+import { hostRepoCatalogSnapshotFromRepoList } from '#shared/execution-host/host-repo-catalog-snapshot'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
   normalizeExecutionHostId,
   parseExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   formatQualifiedWindowClaimLabel,
   formatWorkspaceWindowClaimLabel
-} from '../../../shared/window-ownership/window-claim-title-format'
+} from '#shared/window-ownership/window-claim-title-format'
 import {
   workspaceIdentityOf,
+  type BotWindowClaim,
+  type GroupWindowClaim,
   type WindowClaim,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
-import {
-  getWorktreePathBasenameFromId,
-  splitWorktreeIdForFilesystem
-} from '../../../shared/worktree/id'
-import type { Worktree } from '../../../shared/worktree/types'
+  type WorkspaceIdentity,
+  type WorkspaceWindowClaim
+} from '#shared/window-ownership/window-claims'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getWorktreePathBasenameFromId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import type { Worktree } from '#shared/worktree/types'
 import type { CachedPairedBotRoster } from '../../bots/hosts/paired-bot-rosters'
 import type { CatalogBotGroupRef } from './runtime-window-ownership-bot-catalog'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
 
-export type DescribeWindowClaimTitleOptions = {
+type DescribeWindowClaimTitleOptions = {
   readonly floatingTerminalLabel?: string
 }
 
@@ -64,6 +63,15 @@ export function describeWindowClaimTitles(params: {
     repoNameByHostAndId.set(`${getRepoExecutionHostId(repo)}|${repo.id}`, name)
     if (!repoNameById.has(repo.id)) {
       repoNameById.set(repo.id, name)
+    }
+  }
+  const pairedCatalogs =
+    store?.parts.hostRepoCatalogSnapshots?.getHostRepoCatalogSnapshots?.() ?? {}
+  for (const [environmentId, saved] of Object.entries(pairedCatalogs)) {
+    const hostId = toRuntimeExecutionHostId(environmentId)
+    for (const repo of hostRepoCatalogSnapshotFromRepoList(saved)?.repos ?? []) {
+      const name = repo.displayName.trim() || path.basename(repo.path) || repo.id
+      repoNameByHostAndId.set(`${hostId}|${repo.id}`, name)
     }
   }
 
@@ -123,96 +131,98 @@ export function describeWindowClaimTitles(params: {
     return cachedLocalBotGroups
   }
 
+  const localBotName = (claim: BotWindowClaim): string | null => {
+    const namedBot =
+      findClaimedBot(store?.getBots() ?? [], claim)?.name?.trim() ||
+      findClaimedBot(readLocalBotGroups(), claim)?.name?.trim()
+    if (namedBot) {
+      return namedBot
+    }
+    const home = parseWorkspaceKey(claim.homeWorkspaceKey)
+    return home?.type === 'folder'
+      ? store?.getFolderWorkspace(home.folderWorkspaceId)?.name?.trim() || null
+      : null
+  }
+
+  const pairedBotName = (claim: BotWindowClaim): string | null => {
+    const host = parseExecutionHostId(claim.hostId)
+    if (host?.kind !== 'runtime') {
+      return null
+    }
+    const roster = pairedBotRosters?.find((entry) => entry.environmentId === host.environmentId)
+    return roster?.bots.find((entry) => entry.id === claim.botId)?.name?.trim() || null
+  }
+
+  const botTitle = (claim: BotWindowClaim): string => {
+    const botName =
+      (claim.hostId === LOCAL_EXECUTION_HOST_ID ? localBotName(claim) : pairedBotName(claim)) ||
+      getRowByIdentity(
+        workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey)
+      )?.displayName?.trim()
+    return withHostLabel(botName || claim.botId, claim.hostId)
+  }
+
+  const workspaceTitle = ({
+    hostId,
+    workspaceKey
+  }: WorkspaceWindowClaim | GroupWindowClaim): string => {
+    if (workspaceKey === FLOATING_TERMINAL_WORKTREE_ID) {
+      return floatingLabel
+    }
+    const scope = parseWorkspaceKey(workspaceKey)
+    const folder =
+      scope?.type === 'folder' ? store?.getFolderWorkspace(scope.folderWorkspaceId) : undefined
+    if (folder) {
+      return withHostLabel(
+        folder.name?.trim() || path.basename(folder.folderPath) || workspaceKey,
+        hostId
+      )
+    }
+    const row = getRowByIdentity(workspaceIdentityOf(hostId, workspaceKey))
+    const workspaceLabel = row
+      ? listedWorkspaceLabel(row)
+      : store?.getWorktreeMetaForHost(workspaceKey, hostId)?.displayName?.trim() ||
+        getWorktreePathBasenameFromId(workspaceKey)
+    const repoId = row ? row.repoId : splitWorktreeIdForFilesystem(workspaceKey)?.repoId
+    return formatWorkspaceWindowClaimLabel({
+      workspaceLabel: workspaceLabel || workspaceKey,
+      repoName: repoId ? resolveRepoName(hostId, repoId) : null,
+      hostLabel: resolveHostLabel(hostId)
+    })
+  }
+
   return claims.map((claim) => {
     if (claim.kind === 'project') {
-      const repoName = resolveRepoName(claim.hostId, claim.repoId) ?? claim.repoId
-      return withHostLabel(repoName, claim.hostId)
+      return withHostLabel(
+        resolveRepoName(claim.hostId, claim.repoId) ?? claim.repoId,
+        claim.hostId
+      )
     }
-
     if (claim.kind === 'bot') {
-      let botName: string | null = null
-      if (claim.hostId === LOCAL_EXECUTION_HOST_ID) {
-        const bots = store?.getBots?.() ?? []
-        const matched =
-          bots.find((entry) => entry.id === claim.botId) ??
-          bots.find(
-            (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === claim.homeWorkspaceKey
-          )
-        botName = matched?.name?.trim() || null
-        if (!botName && getLocalBotGroups) {
-          const localBotGroups = readLocalBotGroups()
-          const matchedGroup =
-            localBotGroups.find((entry) => entry.id === claim.botId) ??
-            localBotGroups.find(
-              (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === claim.homeWorkspaceKey
-            )
-          botName = matchedGroup?.name?.trim() || null
-        }
-      } else {
-        const parsedHost = parseExecutionHostId(claim.hostId)
-        if (parsedHost?.kind === 'runtime') {
-          const roster = pairedBotRosters?.find(
-            (entry) => entry.environmentId === parsedHost.environmentId
-          )
-          const matched = roster?.bots.find((entry) => entry.id === claim.botId)
-          botName = matched?.name?.trim() || null
-        }
-      }
-      if (!botName) {
-        const parsedScope = parseWorkspaceKey(claim.homeWorkspaceKey)
-        if (claim.hostId === LOCAL_EXECUTION_HOST_ID && parsedScope?.type === 'folder') {
-          const folder = store?.getFolderWorkspace?.(parsedScope.folderWorkspaceId)
-          botName = folder?.name?.trim() || null
-        }
-      }
-      if (!botName) {
-        const row = getRowByIdentity(workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey))
-        botName = row?.displayName?.trim() || null
-      }
-      return withHostLabel(botName || claim.botId, claim.hostId)
+      return botTitle(claim)
     }
-
     // A tab window is named after its workspace until it reports an active tab.
     if (claim.kind === 'workspace' || claim.kind === 'group') {
-      if (claim.workspaceKey === FLOATING_TERMINAL_WORKTREE_ID) {
-        return floatingLabel
-      }
-      const parsedScope = parseWorkspaceKey(claim.workspaceKey)
-      if (parsedScope?.type === 'folder') {
-        const folder = store?.getFolderWorkspace?.(parsedScope.folderWorkspaceId)
-        if (folder) {
-          return withHostLabel(
-            folder.name?.trim() || path.basename(folder.folderPath) || claim.workspaceKey,
-            claim.hostId
-          )
-        }
-      }
-      const row = getRowByIdentity(workspaceIdentityOf(claim.hostId, claim.workspaceKey))
-      let workspaceLabel: string
-      let repoId: string | undefined
-      if (row) {
-        const branchLabel = row.branch ? row.branch.replace(/^refs\/heads\//, '') : ''
-        workspaceLabel =
-          row.displayName?.trim() || branchLabel || path.basename(row.path) || claim.workspaceKey
-        repoId = row.repoId
-      } else {
-        const meta = store?.getWorktreeMetaForHost?.(claim.workspaceKey, claim.hostId)
-        workspaceLabel =
-          meta?.displayName?.trim() ||
-          getWorktreePathBasenameFromId(claim.workspaceKey) ||
-          claim.workspaceKey
-        repoId = splitWorktreeIdForFilesystem(claim.workspaceKey)?.repoId
-      }
-      const repoName = repoId ? resolveRepoName(claim.hostId, repoId) : null
-      return formatWorkspaceWindowClaimLabel({
-        workspaceLabel,
-        repoName,
-        hostLabel: resolveHostLabel(claim.hostId)
-      })
+      return workspaceTitle(claim)
     }
-
     return null
   })
+}
+
+/** A bot is matched by its id first, then by its home workspace. */
+function findClaimedBot<T extends { readonly id: string; readonly folderWorkspaceId: string }>(
+  bots: readonly T[],
+  claim: BotWindowClaim
+): T | undefined {
+  return (
+    bots.find((bot) => bot.id === claim.botId) ??
+    bots.find((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === claim.homeWorkspaceKey)
+  )
+}
+
+function listedWorkspaceLabel(row: Worktree): string {
+  const branchLabel = row.branch ? row.branch.replace(/^refs\/heads\//, '') : ''
+  return row.displayName?.trim() || branchLabel || path.basename(row.path)
 }
 
 export function describeWindowClaimTitle(params: {

@@ -8,17 +8,14 @@ import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { BotAgent } from '../../../../../shared/bot-types'
-import type { BotOwnTool, BotToolProblem } from '../../../../../shared/bot-tools'
-import { botToolSignInFailureWords } from '../../../../../shared/bot-tool-sign-in'
+import type { BotAgent } from '#shared/bot-types'
+import type { BotOwnTool, BotToolProblem } from '#shared/bot-tools'
+import { botToolSignInFailureWords } from '#shared/bot-tool-sign-in'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import {
-  botToolSignInFace,
-  type BotToolSignInFace
-} from '../../../../../shared/bots/bot-tool-sign-in-face'
+} from '#shared/execution-host/execution-host'
+import { botToolSignInFace, type BotToolSignInFace } from '#shared/bots/tools/bot-tool-sign-in-face'
 import {
   botToolErrorMessage,
   botToolSignInFailure,
@@ -70,7 +67,7 @@ export function botToolSignInWords(
   }
 }
 
-export type BotToolSignInAction = {
+type BotToolSignInAction = {
   face: BotToolSignInFace | null
   /** The status line; null with no face. */
   line: string | null

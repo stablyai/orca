@@ -1,15 +1,18 @@
+import type {
+  RuntimeMobileSessionTabGroup,
+  RuntimeMobileSessionTabsSnapshot
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { cloneTerminalLayoutSnapshot } from '../../terminal/surface/mobile-session-layout-projection'
 import { savedTabGroupsFromLive } from './headless-chat-tab-group-ids'
 import { paneLayoutEditIsNoOp, type HeadlessPaneLayoutEdit } from './headless-pane-layout-edit'
 
-export type SavedHeadlessTabsHost = {
+type SavedHeadlessTabsHost = {
   getSession(worktreeId: string): WorkspaceSessionState | null | undefined
   setWorkspaceSessionForWorktree(worktreeId: string, session: WorkspaceSessionState): void
-  canSave(): boolean
 }
 
 /** Tab edits written to the saved workspace session, so a host with no window rebuilds them. */
@@ -50,8 +53,7 @@ export class SavedHeadlessTabs {
     args: HeadlessPaneLayoutEdit
   ): TerminalLayoutSnapshot | undefined {
     const session = this.host.getSession(worktreeId)
-    const existing =
-      session && this.host.canSave() ? session.terminalLayoutsByTabId?.[args.tabId] : undefined
+    const existing = session?.terminalLayoutsByTabId?.[args.tabId]
     if (!session || !existing || paneLayoutEditIsNoOp(existing, args)) {
       return existing
     }
@@ -83,7 +85,7 @@ export class SavedHeadlessTabs {
     layout: TabGroupLayoutNode | null | undefined
   ): void {
     const session = this.host.getSession(worktreeId)
-    if (!session || !this.host.canSave()) {
+    if (!session) {
       return
     }
     const entries = session.unifiedTabs?.[worktreeId]
@@ -117,12 +119,60 @@ export class SavedHeadlessTabs {
     })
   }
 
+  setActiveTerminal(
+    worktreeId: string,
+    tab: RuntimeMobileSessionTerminalTab,
+    snapshot: RuntimeMobileSessionTabsSnapshot
+  ): void {
+    this.updateSession(worktreeId, (session) => {
+      const existingLayout = session.terminalLayoutsByTabId?.[tab.parentTabId]
+      const nextLayouts = existingLayout
+        ? {
+            ...session.terminalLayoutsByTabId,
+            [tab.parentTabId]: {
+              ...cloneTerminalLayoutSnapshot(existingLayout),
+              activeLeafId: tab.leafId
+            }
+          }
+        : session.terminalLayoutsByTabId
+      return {
+        ...session,
+        activeTabId: tab.parentTabId,
+        activeTabIdByWorktree: {
+          ...session.activeTabIdByWorktree,
+          [worktreeId]: tab.parentTabId
+        },
+        ...(session.tabGroups?.[worktreeId]
+          ? {
+              tabGroups: {
+                ...session.tabGroups,
+                [worktreeId]: session.tabGroups[worktreeId].map((group) =>
+                  group.id === snapshot.activeGroupId
+                    ? { ...group, activeTabId: tab.parentTabId }
+                    : group
+                )
+              }
+            }
+          : {}),
+        ...(snapshot.activeGroupId
+          ? {
+              activeGroupIdByWorktree: {
+                ...session.activeGroupIdByWorktree,
+                [worktreeId]: snapshot.activeGroupId
+              }
+            }
+          : {}),
+        terminalLayoutsByTabId: nextLayouts
+      }
+    })
+  }
+
   private updateSession(
     worktreeId: string,
     update: (session: WorkspaceSessionState) => WorkspaceSessionState | null
   ): void {
     const session = this.host.getSession(worktreeId)
-    if (!session || !this.host.canSave()) {
+    if (!session) {
       return
     }
     const next = update(session)

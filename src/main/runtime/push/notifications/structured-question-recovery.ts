@@ -1,9 +1,9 @@
-import { unrefTimer } from '../../../../shared/timers/unref-timer'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { unrefTimer } from '#shared/timers/unref-timer'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { setImmediate } from 'node:timers/promises'
 import type { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import { nextRetryDelayMs } from '../../../sqlite/row-cache/row-cache-failure'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   DISMISSAL_LIMIT,
   type DeliveredNotificationRecord
@@ -15,7 +15,7 @@ export type StructuredQuestionReader = (
   signal: AbortSignal
 ) => Promise<QuestionState | null | undefined>
 type QuestionRead = { promise: ReturnType<StructuredQuestionReader>; abort: AbortController }
-export type QuestionPublication = { retry: (scope: AgentSessionExecutionLocation) => void }
+type QuestionPublication = { retry: (scope: AgentSessionExecutionLocation) => void }
 export class StructuredQuestionRecovery {
   private reader?: StructuredQuestionReader
   private flight?: Promise<void>

@@ -33,6 +33,9 @@ export function ResourceUsageDialogs({
   if (endAllConfirmation && endAllConfirmation !== shownConfirmation) {
     setShownConfirmation(endAllConfirmation)
   }
+  const selectionLabel = shownConfirmation?.selection
+    ? t('resourceManager.pty.endCount', 'End {{count}}', { count: shownConfirmation.rows.length })
+    : null
   const { killConfirm, setKillConfirm, killing, runKillConfirmed, daemonActions } = controller
   return (
     <>
@@ -68,12 +71,7 @@ export function ResourceUsageDialogs({
         >
           <DialogHeader>
             <DialogTitle>
-              {shownConfirmation?.selection
-                ? t('resourceManager.pty.endSelectedConfirmTitle', 'End {{count}} terminals?', {
-                    count: shownConfirmation.rows.length,
-                    defaultValue_one: 'End {{count}} terminal?'
-                  })
-                : t('resourceManager.pty.endAllConfirmTitle', 'End all terminals?')}
+              {selectionLabel ?? t('resourceManager.pty.endAllConfirmTitle', 'End all terminals?')}
             </DialogTitle>
             <DialogDescription>
               {!!shownConfirmation?.runningCount && (
@@ -121,11 +119,7 @@ export function ResourceUsageDialogs({
                 }
               }}
             >
-              {shownConfirmation?.selection
-                ? t('resourceManager.pty.endCount', 'End {{count}}', {
-                    count: shownConfirmation.rows.length
-                  })
-                : t('resourceManager.pty.endAll', 'End all')}
+              {selectionLabel ?? t('resourceManager.pty.endAll', 'End all')}
             </Button>
           </DialogFooter>
         </DialogContent>

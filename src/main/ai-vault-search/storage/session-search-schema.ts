@@ -1,18 +1,17 @@
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { openVersionedCacheDatabase } from '../../sqlite/versioned-cache-database'
-import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { MAX_TEXT_TASK_REQUEST_MESSAGES } from '../../ai-vault/parsing/text-task-request-sessions'
 import { PARTIAL_FILE_CURSOR } from './session-search-file-cursor'
 import { quoteFtsTerm } from '../query/session-search-query-planner'
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { TEXT_TASK_PROMPT_OPENINGS } from '../../../shared/text-generation/text-task-prompt-openings'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import { TEXT_TASK_PROMPT_OPENINGS } from '#shared/text-generation/text-task-prompt-openings'
 
 // Cache transcript content verbatim; outbound snippet policy belongs at the transport boundary.
 
 // Bump to discard and rebuild this transcript-derived cache.
-export const SESSION_SEARCH_SCHEMA_VERSION = 8
+export const SESSION_SEARCH_SCHEMA_VERSION = 9
 
 // Keep paths and C++ intact; omit # so #123 also matches 123.
 const TOKENIZER = `tokenize="unicode61 tokenchars '_.-/+'"`
@@ -34,6 +33,7 @@ CREATE TABLE IF NOT EXISTS sessions(
   created_at TEXT,
   updated_at TEXT,
   message_count INTEGER NOT NULL DEFAULT 0,
+  subagent_source TEXT,
   resume_command TEXT NOT NULL,
   -- Chained digest of the first N messages; only uncapped digests identify a whole transcript.
   content_hash TEXT,
@@ -157,6 +157,30 @@ const FILES_REPAIR_SQL =
     'claude_harness_title_files_version',
     `sessions.agent = 'claude' AND sessions.title LIKE '<%'`
   ) +
+  // Handed-off sessions titled with the opening of Orca's hand-off prompt.
+  sessionFilesRepairSql(
+    'handed_off_title_files_version',
+    `sessions.title LIKE 'Continue work from the prior Orca session%'`
+  ) +
+  sessionFilesRepairSql(
+    'next_message_title_files_version',
+    `sessions.title LIKE 'The saved chat history below provides context%'`
+  ) +
+  // Bot chats titled with the recent-chats list or worker warning Orca puts before the request.
+  sessionFilesRepairSql(
+    'recent_chats_title_files_version',
+    `sessions.title LIKE '[Orca: your other chats active%' OR sessions.title LIKE '[Orca: Worker status%'`
+  ) +
+  // Bot chats titled with the live-work list Orca sends alone when no other chat is recent.
+  sessionFilesRepairSql(
+    'live_work_title_files_version',
+    `sessions.title LIKE '[Orca: your live work now%'`
+  ) +
+  // Claude titles opening with editor context, and Codex titles holding a `!` command's record.
+  sessionFilesRepairSql(
+    'injected_block_title_files_version',
+    `(sessions.agent = 'claude' AND (sessions.title LIKE '<ide_%' OR sessions.title LIKE '<terminal name=%' OR sessions.title LIKE '<browser%')) OR (sessions.agent = 'codex' AND sessions.title LIKE '<user_shell_command>%')`
+  ) +
   // Untitled Kiro CLI transcripts indexed with the generated title before the first-Prompt fallback.
   sessionFilesRepairSql(
     'kiro_cli_prompt_title_files_version',
@@ -197,7 +221,19 @@ const FILES_REPAIR_SQL =
       WHERE first.session_row_id = messages.session_row_id AND first.role = 'user'
     )
   )`
-  )
+  ) +
+  // Isolated Antigravity slots and journal rows indexed before task-folder roots resolved their cwd.
+  sessionFilesRepairSql(
+    'antigravity_slot_task_folder_cwd_files_version',
+    `sessions.agent = 'antigravity'`,
+    '*agy-sessions*'
+  ) +
+  sessionFilesRepairSql(
+    'antigravity_fallback_slot_task_folder_cwd_files_version',
+    `sessions.agent = 'antigravity'`,
+    '*[/\\].gemini[/\\]sessions[/\\]*'
+  ) +
+  sessionFilesRepairSql('orca_journal_task_folder_cwd_files_version', '1 = 1', '*#orca-journal:*')
 
 export function openSessionSearchDatabase(path: string): SyncDatabase {
   return openVersionedCacheDatabase(path, {
@@ -226,31 +262,8 @@ export function openSessionSearchDatabase(path: string): SyncDatabase {
         PRAGMA analysis_limit = 400;
         PRAGMA optimize = 0x10002;
       `)
-      addSessionSearchPrefixHashColumn(db)
     }
   })
-}
-
-/** Version 8 indexes predate the column; check under the write lock only when missing. */
-export function addSessionSearchPrefixHashColumn(db: SyncDatabase): void {
-  const tableInfo = db.prepare('PRAGMA table_info(files)')
-  const hasColumn = (): boolean =>
-    tableInfo.all().some((column) => asRecord(column)?.name === 'prefix_hash')
-  if (hasColumn()) {
-    return
-  }
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    if (!hasColumn()) {
-      db.exec('ALTER TABLE files ADD COLUMN prefix_hash TEXT')
-    }
-    db.exec('COMMIT')
-  } catch (error) {
-    if (db.isTransaction) {
-      db.exec('ROLLBACK')
-    }
-    throw error
-  }
 }
 
 /** Async lock retries keep scanner/server deadlines responsive after all workers have retired. */

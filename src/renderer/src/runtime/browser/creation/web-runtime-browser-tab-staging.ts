@@ -1,13 +1,13 @@
 import { useAppStore } from '../../../store/index'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 import { holdDrawnTabs } from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
 import {
   clearRemoteBrowserPendingInitialOpen,
   isRemoteBrowserInitialOpenUrl,
   markRemoteBrowserPendingInitialOpen,
   transferRemoteBrowserPendingInitialOpen
-} from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
+} from '@/lib/browser/navigation/remote-browser-initial-open'
 
 /** Local rows minted for a browser tab whose host create RPC has not answered yet. */
 export type StagedWebRuntimeBrowserTab = {

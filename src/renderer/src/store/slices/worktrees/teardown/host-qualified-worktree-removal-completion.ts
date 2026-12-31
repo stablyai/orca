@@ -7,18 +7,16 @@ import {
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { runtimeEnvironmentPairingId } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import { WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
-import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import type { RendererRemoveWorktreeResult } from './renderer-remove-worktree-result'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { isEphemeralVmRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { isRuntimeOwnedSshTargetId } from '../../../../../../shared/execution-host/execution-host'
-import { getManagedOrcadSshTargetId } from '../../../../../../shared/execution-host/managed-orcad-execution-host'
+import type { Worktree } from '#shared/worktree/types'
+import { isEphemeralVmRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
 import { translate } from '@/i18n/i18n'
 import {
@@ -26,7 +24,7 @@ import {
   cleanupEphemeralVmRuntimesForDeleted,
   type PairedWorkspaceVmCleanup
 } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
-import { purgeOrphanedRuntimeSshProjects } from './orphaned-runtime-ssh-project-purge'
+import { purgeOrphanedRuntimeSshProjects } from './purge/orphaned-runtime-ssh-project-purge'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
 import {
   forgetPreservedBranchCleanup,
@@ -36,7 +34,7 @@ import {
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
 import { removalMatch } from './host-qualified-worktree-row-removal'
-import { PairedServerUpdateRequiredRemovalError } from '../../../../../../shared/worktree/removal/removal'
+import { PairedServerUpdateRequiredRemovalError } from '#shared/worktree/removal/removal'
 
 type PreservedBranchWorktree = Pick<Worktree, 'displayName' | 'isMainWorktree'> | undefined
 
@@ -49,7 +47,7 @@ export function remoteHostCollisionError(): Error {
   )
 }
 
-export function pairedServerUpdateRequiredForHostCollisionError(serverName?: string): Error {
+function pairedServerUpdateRequiredForHostCollisionError(serverName?: string): Error {
   const trimmedName = serverName?.trim()
   return new PairedServerUpdateRequiredRemovalError(
     trimmedName
@@ -124,7 +122,6 @@ export async function capturePairedRemoval(
     if (
       host &&
       !isEphemeralVmRuntimeEnvironment(host) &&
-      !isRuntimeOwnedSshTargetId(getManagedOrcadSshTargetId(host)) &&
       !state.ephemeralVmRuntimesByWorkspaceId[worktreeId]
     ) {
       return []
@@ -189,7 +186,7 @@ export function captureRemovalCheckout(
   return { worktreeId, worktreeBeforeRemoval: original, instanceChanged, allowsBranchDelete }
 }
 
-// The old VM still needs cleanup when a new pairing owns the same workspace ID.
+// A new pairing can own the same workspace ID, so only the deleted host row and its VM record are settled.
 export async function completeSameIdHostScopedRemoval(args: {
   set: AppStoreSet
   get: AppStoreGet
@@ -214,6 +211,7 @@ export async function completeSameIdHostScopedRemoval(args: {
   }
   const runtimeCleanup = await cleanupEphemeralVmRuntimesForDeleted({
     paired: args.paired,
+    deletedWorkspace: { workspaceId: worktreeId, desktopWorktrees: get().allWorktrees },
     hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: requiredExecutionHostId }]
   })
   await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
@@ -253,7 +251,7 @@ export async function completeRemovalBranch(args: {
     runtimeEnvironmentId: cleanup.runtimeEnvironmentId,
     confirmation: cleanup
   }
-  const autoDeletedBranch = await completePreservedBranchCleanup({
+  const cleanupSettled = await completePreservedBranchCleanup({
     get,
     worktreeId,
     removalResult: { ...args.removalResult, preservedBranch },
@@ -262,7 +260,7 @@ export async function completeRemovalBranch(args: {
     suppressToast: args.suppressPreservedBranchToast,
     canDelete: args.canDelete
   })
-  if (autoDeletedBranch) {
+  if (cleanupSettled) {
     return undefined
   }
   if (!preservedBranch.head || !args.canDelete()) {

@@ -1,5 +1,5 @@
 import { BrowserError } from '../../browser-error'
-import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
+import { commitGuestMouseEvent, sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import {
   cdpMouseModifierMask,
   type BrowserMouseModifier,
@@ -68,7 +68,11 @@ export class AgentBrowserMouseClickCommands {
         try {
           armViewerClipboardCapture(wc, clip)
           await waitForPagePaint(this.executor.browserManager, wc, target.webContentsId)
-          await this.executor.browserManager.showAgentPointer(wc, { type: 'mouseMoved', x, y })
+          await this.executor.browserManager.control.showAgentPointer(wc, {
+            type: 'mouseMoved',
+            x,
+            y
+          })
           // Only a phone's tap (it sends a radius) can focus its target while hit testing.
           if (radius !== undefined) {
             releaseFocusGuard = await focusPageForPress(
@@ -94,7 +98,7 @@ export class AgentBrowserMouseClickCommands {
           }
           // A DOM-activated tap fires no guest input event, so credit it before it can open a link.
           const creditClick = (): void => {
-            this.executor.browserManager.creditPageInput(target.webContentsId)
+            this.executor.browserManager.control.creditPageInput(target.webContentsId)
             forgetBrowserGuestInputGestures(wc)
           }
           if (radius !== undefined) {
@@ -109,7 +113,7 @@ export class AgentBrowserMouseClickCommands {
           const pressPointer = { type: 'mousePressed', x: point.x, y: point.y }
           if (point.handled) {
             // Mobile-emulated guests can ignore CDP clicks, so hit testing already activated the control.
-            await this.executor.browserManager.showAgentPointer(wc, pressPointer)
+            await this.executor.browserManager.control.showAgentPointer(wc, pressPointer)
           } else {
             // Keep preparatory mouseMoved outside clipboard capture so hover handlers cannot hijack clicks.
             clipboard = (clipboard?.close({ grantAsyncCredit: false }), undefined)
@@ -126,27 +130,7 @@ export class AgentBrowserMouseClickCommands {
             // The page's pointer is here now, even if the guard refuses the press.
             state.x = point.x
             state.y = point.y
-            if (radius === undefined) {
-              // Guard at the press: a hidden page answers the move slowly, and a guard taken before
-              // it misses an IME composition the user starts meanwhile (#60396).
-              releaseFocusGuard = await focusPageForPress(
-                this.executor.browserManager,
-                wc,
-                target.webContentsId
-              )
-              assertRemoteCliBrowserAccess(target.webContentsId)
-              // A refused click must leave the person's earlier input in the page as it was.
-              creditClick()
-            }
-            // Not awaited: its viewport read would reopen the gap between the guard and the press.
-            void this.executor.browserManager.showAgentPointer(wc, pressPointer).catch(() => {})
-            assertExpectedPageUrlForStep()
-            if (cdpButton === 'right') {
-              noteInjectedRightPress(wc, 'mousePressed')
-            } else {
-              clipboard = beginActiveViewerClipboardCapture(wc, clip)
-            }
-            await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
+            const press = {
               type: 'mousePressed',
               x: point.x,
               y: point.y,
@@ -154,20 +138,51 @@ export class AgentBrowserMouseClickCommands {
               buttons: heldButtons | buttons,
               modifiers: cdpModifiers,
               clickCount: 1
+            }
+            clipboard = await commitGuestMouseEvent(wc, press, async (deliver) => {
+              // Guard at the press, a tap's too: a slow page answers the move and the routing late, and
+              // a guard taken before them misses a composition the user starts meanwhile (#60396).
+              const releaseEarlierGuard = releaseFocusGuard
+              const releasePressGuard = await focusPageForPress(
+                this.executor.browserManager,
+                wc,
+                target.webContentsId
+              )
+              releaseFocusGuard = () => {
+                releasePressGuard()
+                releaseEarlierGuard()
+              }
+              let pressClipboard: typeof clipboard
+              try {
+                assertRemoteCliBrowserAccess(target.webContentsId)
+                assertExpectedPageUrlForStep()
+                // A refused click must leave the person's earlier input in the page as it was.
+                creditClick()
+                // Not awaited: its viewport read would reopen the gap between the guard and the press.
+                void this.executor.browserManager.control
+                  .showAgentPointer(wc, pressPointer)
+                  .catch(() => {})
+                if (cdpButton === 'right') {
+                  noteInjectedRightPress(wc, 'mousePressed')
+                } else {
+                  pressClipboard = beginActiveViewerClipboardCapture(wc, clip)
+                }
+                await deliver()
+                return pressClipboard
+              } catch (error) {
+                pressClipboard?.close({ grantAsyncCredit: false })
+                releaseFocusGuard()
+                throw error
+              }
             })
             try {
-              assertExpectedPageUrlForStep()
-              if (cdpButton === 'right') {
-                noteInjectedRightPress(wc, 'mouseReleased')
-              }
-              await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
-                type: 'mouseReleased',
-                x: point.x,
-                y: point.y,
-                button: cdpButton,
-                buttons: heldButtons,
-                modifiers: cdpModifiers,
-                clickCount: 1
+              const release = { ...press, type: 'mouseReleased', buttons: heldButtons }
+              await commitGuestMouseEvent(wc, release, async (deliver) => {
+                assertExpectedPageUrlForStep()
+                if (cdpButton === 'right') {
+                  noteInjectedRightPress(wc, 'mouseReleased')
+                }
+                await deliver()
               })
             } catch (error) {
               clipboard = (clipboard?.close({ grantAsyncCredit: false }), undefined)

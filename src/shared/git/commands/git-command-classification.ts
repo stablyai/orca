@@ -78,6 +78,7 @@ function hasBranchMutationFlag(args: readonly string[]): boolean {
 
 // Match actions only at the first non-flag argument; worktree remove list may delete a worktree named list.
 const READ_ACTION_SUBCOMMANDS: Record<string, ReadonlySet<string>> = {
+  'fsmonitor--daemon': new Set(['status']),
   reflog: new Set(['show']),
   remote: new Set(['get-url']),
   submodule: new Set(['status']),
@@ -142,6 +143,26 @@ export function isWslDirectGitReadCommand(args: readonly string[]): boolean {
   }
   const rest = args.slice(subcommandIndex + 1)
 
+  if (subcommand === 'hash-object') {
+    for (let index = 0; index < rest.length; index += 1) {
+      const arg = rest[index]
+      if (arg === '--') {
+        break
+      }
+      if (arg === '-t' || arg === '--path') {
+        index += 1
+        continue
+      }
+      if (
+        arg === '-w' ||
+        (arg.startsWith('-') && !arg.startsWith('--') && !arg.startsWith('-t') && arg.includes('w'))
+      ) {
+        return false
+      }
+    }
+    return true
+  }
+
   if (subcommand === 'symbolic-ref') {
     if (rest.some((arg) => arg === '-d' || arg === '--delete' || arg === '-m')) {
       return false
@@ -171,7 +192,7 @@ export function isWslDirectGitReadCommand(args: readonly string[]): boolean {
   return Boolean(readFlags && rest.some((arg) => readFlags.has(arg.split('=')[0])))
 }
 
-export type GitCommandClass = 'network' | 'read' | 'other'
+type GitCommandClass = 'network' | 'read' | 'other'
 
 const NETWORK_SUBCOMMANDS = new Set(['fetch', 'pull', 'push', 'clone', 'ls-remote'])
 
