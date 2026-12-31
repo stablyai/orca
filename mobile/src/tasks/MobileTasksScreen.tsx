@@ -35,10 +35,14 @@ import { MobileTasksLegacySurface } from './MobileTasksLegacySurface'
 
 export function MobileTasksScreen() {
   const stage1 = useMobileTasksRouteAndItemState()
-  const openItem = useOpenTaskItem(stage1.hostId, stage1.client)
+  const projectBoardState = useProjectBoardState(stage1.hostId)
+  const openItem = useOpenTaskItem(
+    stage1.hostId,
+    stage1.client,
+    projectBoardState.setProjectItemState
+  )
   const stage2 = useMobileTasksWorkspaceAndProjectState(stage1)
   const openProjectRow = useOpenProjectRow(stage1.setError)
-  const projectBoardState = useProjectBoardState(stage1.hostId)
   const projectRowEditorState = useProjectRowEditorState(openProjectRow.projectRowItem)
   const workspaceCreationState = useWorkspaceCreationState()
   const stage3 = useMobileTasksProjectProjection(stage2)
