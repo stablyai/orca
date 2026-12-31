@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   REMOTE_SERVER_UPDATE_CAPABILITY,
   REMOTE_SERVER_UPDATE_PINNED_CAPABILITY
-} from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/host-catalog/remote-server-update'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RemoteServerPolicyContext,
   RemoteServerReleaseDeps

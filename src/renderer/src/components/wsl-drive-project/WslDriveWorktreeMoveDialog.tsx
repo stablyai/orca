@@ -25,12 +25,14 @@ import { chatName } from './wsl-drive-worktree-move-copy'
 export function WslDriveWorktreeMoveDialog({
   projectId,
   plan,
+  runsWindowsGit,
   offersLineEndings,
   onCancel,
   onNotMoved
 }: {
   projectId: string
   plan: Extract<DistroWorktreeMovePlan, { outcome: 'checked' }>
+  runsWindowsGit: boolean
   offersLineEndings: boolean
   onCancel: () => void
   onNotMoved: (result: DistroWorktreeMoveResult) => void
@@ -91,10 +93,15 @@ export function WslDriveWorktreeMoveDialog({
             })}
           </DialogTitle>
           <DialogDescription>
-            {t(
-              'wslDriveWorktreeMove.confirm.what',
-              'Orca recreates these workspaces in the new folders, switches this project to Git for Windows and then restarts.'
-            )}
+            {runsWindowsGit
+              ? t(
+                  'wslDriveWorktreeMove.confirm.whatOnWindowsGit',
+                  'Orca recreates these workspaces in the new folders and then restarts.'
+                )
+              : t(
+                  'wslDriveWorktreeMove.confirm.what',
+                  'Orca recreates these workspaces in the new folders, switches this project to Git for Windows and then restarts.'
+                )}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-[13px] wrap-anywhere">
@@ -127,10 +134,15 @@ export function WslDriveWorktreeMoveDialog({
           </ul>
           {worktrees.length > 1 ? (
             <p>
-              {t(
-                'wslDriveWorktreeMove.confirm.together',
-                'They move together: if one can’t be recreated, all go back to their old folders and the project stays on WSL Git.'
-              )}
+              {runsWindowsGit
+                ? t(
+                    'wslDriveWorktreeMove.confirm.togetherOnWindowsGit',
+                    'They move together: if one can’t be recreated, all go back to their old folders.'
+                  )
+                : t(
+                    'wslDriveWorktreeMove.confirm.together',
+                    'They move together: if one can’t be recreated, all go back to their old folders and the project stays on WSL Git.'
+                  )}
             </p>
           ) : null}
           <p>
@@ -152,6 +164,15 @@ export function WslDriveWorktreeMoveDialog({
               'Git in WSL terminals can’t use the new folders.'
             )}
           </p>
+          {plan.onDrive?.paths.length ? (
+            <p>
+              {t(
+                'wslDriveWorktreeMove.confirm.onDrive',
+                'These workspaces stay where they are and switch to Git for Windows: {{paths}}. Git in WSL terminals keeps working only in those on the same drive as the project.',
+                { paths: plan.onDrive.paths.join(', ') }
+              )}
+            </p>
+          ) : null}
           {nestedCheckouts.length > 0 ? (
             <p>
               {t(

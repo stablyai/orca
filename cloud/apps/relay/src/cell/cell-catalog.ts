@@ -11,7 +11,7 @@ import {
   text
 } from '../assignment/assignment-rows.js'
 import type { AssignmentStoreContext } from '../assignment/assignment-store-context.js'
-import type { SeatFeedCell } from './seats/shadow-seat-directory.js'
+import type { SeatFeedCell } from './seats/shadow-seat-poller.js'
 import { EDGE_CELL_ID } from '../edge-relay.js'
 
 export type RelayRegionCatalogEntry = {

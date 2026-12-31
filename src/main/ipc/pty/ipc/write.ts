@@ -15,6 +15,7 @@ export function installPtyWriteIpcHandlers(deps: {
   const { runtime, pendingHeldInputWriteByPty } = deps
   const {
     writePtyInput,
+    writePtyInputSettled,
     writePtyInputAccepted,
     isPtyWritePayload,
     isPtyViewportClaimPayload,
@@ -52,19 +53,44 @@ export function installPtyWriteIpcHandlers(deps: {
   })
 
   ipcMain.on('pty:write', (event, args: unknown) => {
-    if (
-      isActiveManagedAuthBlocked() ||
-      !isPtyWritePayload(args) ||
-      !isHoldingWindowForPty(event, args.id)
-    ) {
+    if (!isPtyWritePayload(args)) {
       return
     }
-    void runAfterHeldInput(args.id, () => {
-      const claimTail = hostViewportClaimTails.get(args.id)
-      return claimTail
-        ? claimTail.then((claimed) => (claimed ? writePtyInput(args) : false))
-        : writePtyInput(args)
-    })
+    const { id, seq } = args
+    const numbered = typeof seq === 'number' && Number.isSafeInteger(seq) && seq > 0
+    const write = numbered ? writePtyInputSettled : writePtyInput
+    const run = (): boolean | Promise<boolean> => {
+      if (isActiveManagedAuthBlocked() || !isHoldingWindowForPty(event, id)) {
+        return false
+      }
+      return runAfterHeldInput(id, () => {
+        const claimTail = hostViewportClaimTails.get(id)
+        return claimTail ? claimTail.then((claimed) => claimed && write(args)) : write(args)
+      })
+    }
+    if (!numbered) {
+      void run()
+      return
+    }
+    const reply = (ok: boolean): void => {
+      try {
+        if (!event.sender.isDestroyed()) {
+          event.sender.send('pty:inputSettled', { id, seq, ok })
+        }
+      } catch {
+        // A retired document accounts for its unanswered writes on port loss.
+      }
+    }
+    try {
+      const result = run()
+      if (typeof result === 'boolean') {
+        reply(result)
+      } else {
+        void result.then(reply, () => reply(false))
+      }
+    } catch {
+      reply(false)
+    }
   })
   ipcMain.handle('pty:writeAccepted', (event, args: unknown): boolean | Promise<boolean> => {
     if (
@@ -100,7 +126,12 @@ export function installPtyWriteIpcHandlers(deps: {
       if (!runtime) {
         return { allowed: true, text: args.data, enter }
       }
-      return runtime.evaluateLaunchDraftPluginHook(args.id, args.data, args.inputKind, enter)
+      return runtime.parts.input.evaluateLaunchDraftPluginHook(
+        args.id,
+        args.data,
+        args.inputKind,
+        enter
+      )
     }
   )
 
@@ -114,10 +145,10 @@ export function installPtyWriteIpcHandlers(deps: {
     const claim = (
       prior
         ? prior.then(
-            () => runtime.claimRemoteDesktopHost(args.id, args.cols, args.rows),
-            () => runtime.claimRemoteDesktopHost(args.id, args.cols, args.rows)
+            () => runtime.parts.views.claimRemoteDesktopHost(args.id, args.cols, args.rows),
+            () => runtime.parts.views.claimRemoteDesktopHost(args.id, args.cols, args.rows)
           )
-        : runtime.claimRemoteDesktopHost(args.id, args.cols, args.rows)
+        : runtime.parts.views.claimRemoteDesktopHost(args.id, args.cols, args.rows)
     ).catch((error) => {
       // Claim failure drops gated input; surface it instead of failing silently.
       console.error('[pty] remote desktop host claim failed; gated input will be discarded', error)

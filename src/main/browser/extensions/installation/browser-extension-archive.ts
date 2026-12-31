@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
 import {
   isParentDirectorySegment,
   resolveInsideExtensionDirectory
@@ -11,11 +11,11 @@ import {
 const MAX_ENTRIES = 20_000
 const MAX_UNPACKED_BYTES = 512 * 1024 * 1024
 
-export type BrowserExtensionArchiveEntry = { path: string; data: Uint8Array }
+type BrowserExtensionArchiveEntry = { path: string; data: Uint8Array }
 
 /** Relative, forward-slash names only: no absolute paths, drive letters, backslashes, empty or `.`
  *  segments, or parent references. */
-export function isSafeArchiveEntryName(name: string): boolean {
+function isSafeArchiveEntryName(name: string): boolean {
   if (!name || name.length > 1024 || name.includes('\0') || name.includes('\\')) {
     return false
   }

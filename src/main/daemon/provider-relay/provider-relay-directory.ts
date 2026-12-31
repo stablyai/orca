@@ -1,5 +1,5 @@
 import { lstat, mkdir, readdir, unlink } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { supportsPosixFileModes } from '../endpoint/publication/daemon-private-file-modes'
 import type { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import type { createClaudeChildTreeReaper } from '../../claude/child-process/claude-agent-sdk-exit-proof'
@@ -23,12 +23,14 @@ export async function prepareProviderRelayDirectory(
   const modes = supportsPosixFileModes()
   for (const path of [directory, journal]) {
     const info = await lstat(path)
-    if (
-      !info.isDirectory() ||
-      (modes && (info.mode & 0o077) !== 0) ||
-      (process.getuid && info.uid !== process.getuid())
-    ) {
-      throw new Error('Relay directory is not private')
+    if (!info.isDirectory()) {
+      throw new Error('Relay directory is not a folder')
+    }
+    if ((modes && (info.mode & 0o077) !== 0) || (process.getuid && info.uid !== process.getuid())) {
+      // The app words this for a person, so it names the folder from Orca's data folder on.
+      const slot = basename(runtimeDir) === 'relay' ? 'daemon/relay' : 'daemon'
+      const name = path === journal ? 'chat-relay/provider-processes' : 'chat-relay'
+      throw new Error(`Relay directory is not private: ${slot}/${name}`)
     }
   }
   const [

@@ -1,5 +1,5 @@
-import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { botGroupWokenOperation, type BotGroupMessage } from '../../../shared/bots/groups/bot-group'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { botGroupWokenOperation, type BotGroupMessage } from '#shared/bots/groups/bot-group'
 import {
   botGroupLatestOperation,
   botGroupOrcaContinue,
@@ -7,12 +7,9 @@ import {
   botGroupTurnOperation,
   isCommandTurn,
   turnSubmission
-} from '../../../shared/bots/groups/bot-group-turn-operations'
-import type {
-  BotGroupTakesOver,
-  GroupJournal
-} from '../../../shared/bots/groups/bot-group-turn-takeovers'
-import { structuredAgentTurnAnchors } from '../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
+} from '#shared/bots/groups/bot-group-turn-operations'
+import type { BotGroupTakesOver, GroupJournal } from '#shared/bots/groups/bot-group-turn-takeovers'
+import { structuredAgentTurnAnchors } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import type { JournalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -88,7 +85,7 @@ export async function sendingGroupOperation(
 /** For a turn no send opened (a background task's end woke the member), the operation of the
  *  newest earlier turn any send opened, room or not (the caller's ownership check rejects the
  *  rest), widening the read over the newest turns until one did. */
-export async function wokenTurnOperation(
+async function wokenTurnOperation(
   reads: Pick<JournalSqlReads, 'operationWindow'>,
   turnItemId: string,
   takesOver?: BotGroupTakesOver

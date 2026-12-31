@@ -1,11 +1,12 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   isOrcaAccountApprovalPrompt,
   isOrcaCloudSignInPage,
   type OrcaAccountApprovalPrompt,
   type OrcaAccountSignInStatus
-} from '../../../shared/orca-account-server-sign-in'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/orca-account-server-sign-in'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -18,7 +19,6 @@ const TERMINAL_WAIT_ERROR_CODES = new Set([
   'runtime_idle_stopped',
   'remote_runtime_unavailable',
   'runtime_environment_not_found',
-  'method_not_found',
   'forbidden',
   'invalid_params',
   'unauthorized'
@@ -30,7 +30,7 @@ const MAX_WAIT_FAILURES = 3
 // Local elapsed ceiling for following a sign-in flow; avoids comparing against remote host clocks.
 export const MAX_SIGN_IN_FOLLOW_MS = 15 * 60_000
 
-export type OpenApprovalPageResult = { ok: true } | { ok: false; error: string | null }
+type OpenApprovalPageResult = { ok: true } | { ok: false; error: string | null }
 
 /** Only Orca Cloud's own page may open in this computer's default browser for a remote host. */
 export function validateBotHostApprovalUrl(
@@ -64,7 +64,7 @@ async function loadConfiguredSignInOrigin(): Promise<string | undefined> {
 }
 
 /** Opens a host's approve-in-browser URL in this computer's default browser after validating its origin. */
-export async function openBotHostApprovalPage(url: string): Promise<OpenApprovalPageResult> {
+async function openBotHostApprovalPage(url: string): Promise<OpenApprovalPageResult> {
   const check = validateBotHostApprovalUrl(url, await loadConfiguredSignInOrigin())
   if (!check.ok) {
     return check
@@ -82,7 +82,7 @@ export async function openBotHostApprovalPage(url: string): Promise<OpenApproval
 }
 
 /** Validates a waiting approval URL on every revision, and opens the browser on the first. */
-export async function ensureBotHostApprovalPrompt(
+async function ensureBotHostApprovalPrompt(
   url: string,
   opened: boolean
 ): Promise<OpenApprovalPageResult> {
@@ -91,7 +91,7 @@ export async function ensureBotHostApprovalPrompt(
 }
 
 /** Message shown when a host returns a sign-in prompt older than approve-in-browser. */
-export function botHostUpdateRequiredError(hostId: ExecutionHostId): string {
+function botHostUpdateRequiredError(hostId: ExecutionHostId): string {
   const host = selectExecutionHostDisplayLabel(useAppStore.getState(), hostId)
   return translate(
     'bots.host.signIn.updateFirst',
@@ -100,7 +100,7 @@ export function botHostUpdateRequiredError(hostId: ExecutionHostId): string {
   )
 }
 
-export type WaitingPromptAction =
+type WaitingPromptAction =
   | { kind: 'ignore' }
   | { kind: 'fail'; error: string | null }
   | { kind: 'show'; prompt: OrcaAccountApprovalPrompt }
@@ -129,8 +129,11 @@ export async function resolveWaitingSignInPrompt(
 }
 
 /** Whether a sign-in wait failure is permanent (host stopped, disconnected, or flow gone). */
-export function isTerminalSignInWaitError(error: unknown): boolean {
-  if (error instanceof RuntimeRpcCallError && TERMINAL_WAIT_ERROR_CODES.has(error.code)) {
+function isTerminalSignInWaitError(error: unknown): boolean {
+  if (
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_265) ||
+    (error instanceof RuntimeRpcCallError && TERMINAL_WAIT_ERROR_CODES.has(error.code))
+  ) {
     return true
   }
   const message = errorMessage(error)
@@ -138,13 +141,13 @@ export function isTerminalSignInWaitError(error: unknown): boolean {
 }
 
 /** Bounded exponential backoff for transient `orcaAccount.signIn.wait` errors; null stops retrying. */
-export function signInWaitRetryDelayMs(consecutiveFailures: number): number | null {
+function signInWaitRetryDelayMs(consecutiveFailures: number): number | null {
   return consecutiveFailures > MAX_WAIT_FAILURES
     ? null
     : BASE_WAIT_RETRY_MS * 2 ** (consecutiveFailures - 1)
 }
 
-export type WaitSignInStepResult =
+type WaitSignInStepResult =
   | { ok: true; flow: OrcaAccountSignInStatus }
   | { ok: false; error: string }
   | { ok: 'expired' }
@@ -163,7 +166,7 @@ export async function waitBotHostSignInStep(
     }
     try {
       // Never wake an idle-stopped WSL host just to poll an abandoned sign-in flow.
-      const next = await callRuntimeRpc<OrcaAccountSignInStatus>(
+      const next = await callRuntimeRpc(
         botHostTarget(hostId),
         'orcaAccount.signIn.wait',
         { flowId: flow.flowId, afterRevision: flow.revision },

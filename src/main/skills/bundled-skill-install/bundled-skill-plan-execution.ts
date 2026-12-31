@@ -4,12 +4,12 @@ import type {
   BundledSkillOpOutcome,
   BundledSkillOutcome,
   BundledSkillPlanEntry
-} from '../../../shared/skills/bundled/bundled-skill-plan'
+} from '#shared/skills/bundled/bundled-skill-plan'
 import {
   holdsCurrentBundledSkillCopy,
   isBundledSkillAutoUpdateOp
-} from '../../../shared/skills/bundled/bundled-skill-summary'
-import { bundledSkillOpBackupPaths } from '../../../shared/skills/bundled/bundled-skill-backup-refusal'
+} from '#shared/skills/bundled/bundled-skill-summary'
+import { bundledSkillOpBackupPaths } from '#shared/skills/bundled/bundled-skill-backup-refusal'
 import { applyOp, type AppliedOp, type SkillRun } from './bundled-skill-op-application'
 import { buildBundledSkillPlan, type BundledSkillPlanInput } from './bundled-skill-plan'
 import { findBundledSkillSource } from './bundled-skill-source-selection'

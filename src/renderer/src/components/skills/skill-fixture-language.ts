@@ -1,6 +1,6 @@
 import { i18n } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import type { BuiltInUiLanguage } from '../../../../shared/i18n/ui-language'
+import type { BuiltInUiLanguage } from '#shared/i18n/ui-language'
 
 // Why only the saved setting: the frame's I18nProvider is then the one owner of the language and
 // drops a request from an earlier story, so a ready shot can't switch language afterwards.

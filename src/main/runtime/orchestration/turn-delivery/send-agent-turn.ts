@@ -41,6 +41,7 @@ export type StructuredSessionTurn = {
   steerIntoTurnItemId?: string
   /** No settings were chosen: a steer joins the running turn on that turn's own. */
   steerWithRunningTurnOptions?: true
+  queueBehindFailure?: true
   delivery: AgentTurnDelivery
   targetSelection?: StructuredAgentSessionTargetSelection
   /** Host-local admission for an automated send. */
@@ -94,8 +95,8 @@ type TerminalTurnWriteOptions = Pick<
   | 'onHeldPromptRetry'
 >
 
-/** Method syntax on purpose: the runtime's own signature takes the wider write options. */
-type TerminalAgentTurnRuntime<TReceipt> = {
+/** Method syntax on purpose: the input part's own signature takes the wider write options. */
+type TerminalTurnInput<TReceipt> = {
   sendTerminalAgentPrompt(
     handle: string,
     prompt: string,
@@ -105,7 +106,7 @@ type TerminalAgentTurnRuntime<TReceipt> = {
 
 export type TerminalTurnSend<TReceipt> = {
   kind: 'terminal'
-  runtime: TerminalAgentTurnRuntime<TReceipt>
+  input: TerminalTurnInput<TReceipt>
   handle: string
   turn: TerminalTurn
   /** Runs before each PTY write; throwing refuses it (`createWorkerBriefWriteGuard`). */
@@ -131,8 +132,8 @@ export function sendAgentTurn<TReceipt>(
     case 'structured-session':
       return sendStructuredSessionTurn(send)
     case 'terminal':
-      // Not async: the caller awaits the runtime's own promise.
-      return send.runtime.sendTerminalAgentPrompt(send.handle, send.turn.body, {
+      // Not async: the caller awaits the input part's own promise.
+      return send.input.sendTerminalAgentPrompt(send.handle, send.turn.body, {
         ...terminalTurnOptions(send.turn),
         ...(send.beforeWrite ? { beforeWrite: send.beforeWrite } : {}),
         ...(send.signal ? { signal: send.signal } : {}),
@@ -181,6 +182,7 @@ async function sendStructuredSessionTurn(
       ...message,
       ...(turn.steerIntoTurnItemId ? { steerIntoTurnItemId: turn.steerIntoTurnItemId } : {}),
       ...(turn.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
+      ...(turn.queueBehindFailure ? { queueBehindFailure: true } : {}),
       ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
       ...(turn.admitting ? { admitting: turn.admitting } : {}),
       ...(turn.admitted ? { admitted: turn.admitted } : {}),

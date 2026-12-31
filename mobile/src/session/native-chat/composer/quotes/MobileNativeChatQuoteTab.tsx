@@ -13,7 +13,7 @@ import {
 } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
 
 // A mouse press would clear the selection, and with it the tab, before the click lands; desktop's offer does the same.
-const KEEP_SELECTION_PROPS = {
+export const KEEP_SELECTION_PROPS = {
   onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault()
 }
 

@@ -4,7 +4,7 @@ import type {
   PanZoomViewport
 } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { keybindingMatchesInput } from '../../../../../../shared/keybindings/matching-input'
+import { keybindingMatchesInput } from '#shared/keybindings/matching-input'
 import type { NativeChatNoteMark } from './native-chat-media-notes'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
@@ -72,8 +72,15 @@ export function handleNativeChatMediaViewportKey(
     onPlace: (mark: NativeChatNoteMark) => void
   }
 ): boolean {
-  // Keys on a mark (move it) or inside the panel are theirs.
-  if (event.target !== event.currentTarget || event.altKey || event.metaKey || event.ctrlKey) {
+  // A number passes on what it doesn't use itself: its arrows move it, Enter opens it.
+  const onNumber =
+    event.target instanceof HTMLElement && event.target.dataset.nativeChatNote !== undefined
+  if (
+    (event.target !== event.currentTarget && !onNumber) ||
+    event.altKey ||
+    event.metaKey ||
+    event.ctrlKey
+  ) {
     return false
   }
   const arrow = ARROWS[event.key]
@@ -101,7 +108,7 @@ export function handleNativeChatMediaViewportKey(
     panZoom.fit()
     return true
   }
-  if (event.key === 'Enter' && annotating) {
+  if (event.key === 'Enter' && annotating && !onNumber) {
     onPlace({ kind: 'pin', ...nativeChatVisibleMediaCenter(event.currentTarget) })
     return true
   }
@@ -110,14 +117,15 @@ export function handleNativeChatMediaViewportKey(
 
 /** Whether Escape would finish now: nothing below closes first. */
 export function nativeChatEscapeFinishes(
-  { confirmClear, status, pending, editing }: NativeChatNotesEditor,
+  { status, pending, editing, locked }: NativeChatNotesEditor,
   listOpen: boolean
 ): boolean {
-  const asking = confirmClear || (status?.kind === 'error' && status.asking)
-  return !asking && !pending && !editing && !listOpen
+  const asking = status?.kind === 'error' && status.asking
+  // While notes are being added, Escape waits.
+  return !asking && !pending && !editing && !listOpen && !locked
 }
 
-/** Dialog-level Escape unwind: a question (Clear's, Discard's) → open note (its words are kept) →
+/** Dialog-level Escape unwind: Discard's question → open note (its words are kept) →
  *  notes list → annotate mode → close viewer. */
 export function handleNativeChatMediaEscape(
   event: KeyboardEvent,
@@ -131,13 +139,7 @@ export function handleNativeChatMediaEscape(
   }: {
     editor: Pick<
       NativeChatNotesEditor,
-      | 'confirmClear'
-      | 'setConfirmClear'
-      | 'status'
-      | 'setStatus'
-      | 'pending'
-      | 'editing'
-      | 'keepDraft'
+      'status' | 'setStatus' | 'pending' | 'editing' | 'keepDraft'
     >
     annotating: boolean
     /** Null while the notes list isn't open. */
@@ -148,16 +150,17 @@ export function handleNativeChatMediaEscape(
   }
 ): void {
   event.preventDefault()
-  if (editor.confirmClear) {
-    editor.setConfirmClear(false)
-  } else if (editor.status?.kind === 'error' && editor.status.asking) {
+  // Holding Escape to dismiss a note or the list must not also close the viewer.
+  if (event.repeat) {
+    return
+  }
+  if (editor.status?.kind === 'error' && editor.status.asking) {
     editor.setStatus({ ...editor.status, asking: false })
   } else if (editor.pending || editor.editing) {
     editor.keepDraft()
     focusMedia()
   } else if (hideList) {
     hideList()
-    focusMedia()
   } else if (annotating) {
     finishAnnotating()
   } else {

@@ -6,13 +6,13 @@ import type {
   ProjectOnePasswordConnector,
   ProjectSecretConnectorsConfig,
   ProjectUpdateArgs
-} from '../../../../../../shared/project/project-types'
-import { extractAwsRoleName } from '../../../../../../shared/project/cloud/aws-secrets-permissions-policy'
+} from '#shared/project/project-types'
+import { extractAwsRoleName } from '#shared/project/cloud/aws-secrets-permissions-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { searchKeywords } from '../../search/settings-search-keywords'
+import { getProjectSecretProvidersSearchEntry } from './project-configuration-search-entries'
 import { ProjectAwsProviderDialog } from './ProjectAwsProviderDialog'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
 import { ProjectOnePasswordProviderDialog } from './ProjectOnePasswordProviderDialog'
@@ -100,32 +100,12 @@ export function ProjectSecretConnectorsSection({
     return persistConnectors(nextConnectors, disconnectFailed)
   }
 
-  const sectionTitle = t('settings.project.connectors.providersTitle', 'Secret providers')
-  const sectionDescription = t(
-    'settings.project.connectors.providersDesc',
-    'Fetch secrets from a manager instead of saving values in Orca.'
-  )
+  const searchEntry = getProjectSecretProvidersSearchEntry(t)
+  const { title: sectionTitle, description: sectionDescription } = searchEntry
   const awsRoleName = extractAwsRoleName(aws?.roleArn)
 
   return (
-    <SearchableSetting
-      title={sectionTitle}
-      description={sectionDescription}
-      keywords={searchKeywords(
-        [
-          [
-            'settings.project.search.connector',
-            'connector',
-            { aliases: ['oidc', 'aws', '1password', 'iam'] }
-          ],
-          ['auto.components.settings.accounts.search.9f70aa706c', 'provider'],
-          ['settings.project.search.secretsManager', 'secrets manager'],
-          ['settings.browser.passwords.searchKeywords.vault', 'vault']
-        ],
-        t
-      )}
-      forceVisible={forceVisible}
-    >
+    <SearchableSetting {...searchEntry} forceVisible={forceVisible}>
       <SettingsGroup
         title={
           <span className="inline-flex items-center gap-2">

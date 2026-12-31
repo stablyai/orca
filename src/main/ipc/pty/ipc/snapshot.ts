@@ -1,6 +1,6 @@
 import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { PtyMainBufferSnapshot } from '../../../../shared/terminal/replay/pty-main-buffer-snapshot'
+import type { PtyMainBufferSnapshot } from '#shared/terminal/replay/pty-main-buffer-snapshot'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { providerSnapshotRequiredPtys } from '../delivery/visibility-state'
 import type { PtyPendingDataDrainQueue } from '../delivery/pty-pending-data-drain-queue'
@@ -36,7 +36,8 @@ export function installPtySnapshotIpcHandlers(deps: {
       }
       const scrollbackRows = normalizeSnapshotScrollbackRows(args.opts?.scrollbackRows)
       try {
-        const runtimeSeqBeforeSnapshot = runtime.getPtyOutputSequence(args.id)
+        const runtimeSeqBeforeSnapshot = runtime.parts.output.getPtyOutputSequence(args.id)
+        const sentBeforeSnapshot = pendingData.get(args.id)?.startSeq ?? runtimeSeqBeforeSnapshot
         const providerSnapshotRequired = providerSnapshotRequiredPtys.has(args.id)
         const providerSnapshot = providerSnapshotRequired
           ? await tryGetProviderForPty(args.id)?.getBufferSnapshot?.(args.id, {
@@ -47,11 +48,14 @@ export function installPtySnapshotIpcHandlers(deps: {
         if (providerSnapshotRequired && !providerSnapshot) {
           return null
         }
-        const image =
+        const { screens } = runtime.parts
+        let image =
           providerSnapshot ??
-          (await runtime.parts.screens.serializeHiddenOutputRecoveryBuffer(args.id, {
-            scrollbackRows
-          }))
+          (await screens.serializeHiddenOutputRecoveryBuffer(args.id, { scrollbackRows }))
+        // A capture still running for an earlier reader misses output the pane already shows.
+        if (!providerSnapshot && image?.seq !== undefined && image.seq < sentBeforeSnapshot) {
+          image = await screens.serializeHiddenOutputRecoveryBuffer(args.id, { scrollbackRows })
+        }
         if (!image) {
           return null
         }
@@ -103,7 +107,7 @@ export function installPtySnapshotIpcHandlers(deps: {
     if (!runtime || typeof args?.id !== 'string' || args.id.length === 0) {
       return null
     }
-    return runtime.getTerminalSideEffectSnapshot(args.id)
+    return runtime.parts.output.getTerminalSideEffectSnapshot(args.id)
   })
 
   installPowerSignalBreadcrumbs()

@@ -7,6 +7,7 @@
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import type { WslOrcadWatch } from './wsl-orcad-watch'
 import { noteWslDistroMayHaveStopped } from '../discovery/wsl-background-distro-gate'
+import { noteWslOrcadBridgeDrop } from './wsl-orcad-bridge-drops'
 import { trackWslChannelAskedEnd } from '../execution/wsl-channel-asked-end'
 
 export type WslOrcadBridgeChannelEvents = {
@@ -81,6 +82,7 @@ export function noteWslOrcadBridgeKilledUnasked(
   const askedEnd = trackWslChannelAskedEnd(channel)
   channel.once('exit', (code: number | null) => {
     if (!askedEnd() && !WSL_ORCAD_BRIDGE_SCRIPT_EXITS.includes(code)) {
+      noteWslOrcadBridgeDrop(distro, 'bridge_killed')
       noteWslDistroMayHaveStopped(distro)
     }
   })
@@ -88,7 +90,7 @@ export function noteWslOrcadBridgeKilledUnasked(
 }
 
 /** Exit signals this close together are one orcad exit, or one-shot sockets coming and going. */
-export const WSL_ORCAD_BRIDGE_EXIT_COOLDOWN_MS = 2_000
+const WSL_ORCAD_BRIDGE_EXIT_COOLDOWN_MS = 2_000
 
 type ActivityListener = (kind: 'exit' | 'idle') => void
 

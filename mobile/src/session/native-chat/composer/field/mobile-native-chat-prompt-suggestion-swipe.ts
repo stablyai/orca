@@ -4,9 +4,9 @@ export const SUGGESTION_SWIPE_FAIL_Y = 10
 // Leave the left edge free for iOS/Android back-navigation gestures.
 export const SUGGESTION_SWIPE_EDGE_GUARD_X = 20
 export const SUGGESTION_SWIPE_COMMIT_DISTANCE = 40
-export const SUGGESTION_SWIPE_FLICK_VELOCITY = 450
-export const SUGGESTION_SWIPE_FLICK_MIN_DISTANCE = 16
-export const SUGGESTION_SWIPE_MAX_SHIFT = 22
+const SUGGESTION_SWIPE_FLICK_VELOCITY = 450
+const SUGGESTION_SWIPE_FLICK_MIN_DISTANCE = 16
+const SUGGESTION_SWIPE_MAX_SHIFT = 22
 
 export function promptSuggestionSwipeProgress(translationX: number): number {
   'worklet'

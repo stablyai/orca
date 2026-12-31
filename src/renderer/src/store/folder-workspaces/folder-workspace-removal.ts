@@ -11,25 +11,28 @@ import {
   holdConfirmedDiscards,
   noticeRemovedUnsavedFiles
 } from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
-import { worktreePurgeClosedFileIds } from '../slices/worktrees/teardown/worktree-purge-closed-files'
+import { worktreePurgeClosedFileIds } from '../slices/worktrees/teardown/purge/worktree-purge-closed-files'
 import { launchDraftSource } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import * as chatDrafts from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { projectGroupHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
-import { PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+} from '#shared/execution-host/execution-host'
+import type { FolderWorkspaceDeleteResult } from '#shared/rpc-contract/projects/project-rpc-results'
+import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
+import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import {
+  FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
+  PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   worktreeRemovalReplyTimeoutMs,
-  isArchiveHookRemovalError,
-  type ArchiveHookOverride,
-  type ArchiveHookSkipped
-} from '../../../../shared/worktree/removal/archive-hook-removal-gate'
+  isArchiveHookRemovalError
+} from '#shared/worktree/removal/archive-hook-removal-gate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { ensureHooksApproved } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
@@ -45,9 +48,9 @@ import {
   getExecutionHostIdForFolderWorkspace
 } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { folderWorkspaceOwnerTarget } from './folder-workspace-routing'
-import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import { wslMovedFolderChatSession } from '../repos/wsl-moved-folder-chats'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { forgetNativeChatCliForkOriginsForWorktree } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-origins'
 
 export function createFolderWorkspaceDeleteAction(
@@ -136,7 +139,9 @@ export function createFolderWorkspaceDeleteAction(
           })
         }
         forgetNativeChatCliForkOriginsForWorktree(workspaceKey)
-        chatDrafts.deleteWorkspaceChatDrafts(chatDraftKeys)
+        chatDrafts.deleteWorkspaceChatDrafts(chatDraftKeys, {
+          preserveUnsentChatDrafts: options?.threadDelete?.preserveUnsentChatDrafts
+        })
       }
       if (removalOutcome.archiveWarning) {
         const warning = removalOutcome.archiveWarning
@@ -215,12 +220,6 @@ function checkUnsupportedHostSharedArchiveScript(
   return probe
 }
 
-type FolderDeleteReply = {
-  deleted: boolean
-  archiveHookOverride?: ArchiveHookOverride
-  archiveHookSkipped?: ArchiveHookSkipped
-}
-
 type FolderWorkspaceOwnerRemovalOutcome = {
   deleted: boolean
   archiveWarning?: ArchiveHookWarningInput
@@ -252,8 +251,25 @@ async function deleteFolderWorkspaceOnOwner(
     ? await ensureHooksApproved(get, owner!.id, 'archive', ownerHostId)
     : { decision: 'skip' }
   const runHooks = supported && archiveApproval.decision === 'run'
+  const thread = options?.threadDelete
+  const proof =
+    thread && target.kind === 'environment'
+      ? await runtimeEnvironmentCapabilityProof(
+          target.environmentId,
+          FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
+          undefined,
+          { wake: true }
+        )
+      : null
+  if (
+    thread &&
+    ((proof && (!proof.supported || (await thread.blocked()))) || !thread.stillValid())
+  ) {
+    return { deleted: false }
+  }
   const request = {
     folderWorkspaceId,
+    ...(thread ? { requireUniqueId: true as const } : {}),
     ...(supported
       ? {
           runHooks,
@@ -262,13 +278,33 @@ async function deleteFolderWorkspaceOnOwner(
       : {})
   }
   const hasLocalArchiveScript = hasEffectiveLocalArchiveScript(owner?.hookSettings)
+  const markDeleting = () =>
+    get().markWorktreesDeleting([
+      { id: folderWorkspaceKey(folderWorkspaceId), hostId: ownerHostId }
+    ])
+  if (thread && target.kind === 'local') {
+    markDeleting()
+  }
   const rawReply =
     target.kind === 'local'
       ? await window.api.folderWorkspaces.delete(request)
-      : await callRuntimeRpc<FolderDeleteReply>(target, 'folderWorkspace.delete', request, {
+      : await callRuntimeRpc(target, 'folderWorkspace.delete', request, {
+          ...(proof && thread
+            ? {
+                expectedEnvironmentRuntimeId: proof.runtimeId,
+                expectedEnvironmentPairingRevision: proof.pairingRevision,
+                beforeSend: () => {
+                  if (!thread.stillValid()) {
+                    throw new Error('Thread deletion target changed')
+                  }
+                  markDeleting()
+                }
+              }
+            : {}),
           timeoutMs: supported ? worktreeRemovalReplyTimeoutMs(runHooks) : 15_000
         })
-  const reply: FolderDeleteReply = typeof rawReply === 'boolean' ? { deleted: rawReply } : rawReply
+  const reply: FolderWorkspaceDeleteResult =
+    typeof rawReply === 'boolean' ? { deleted: rawReply } : rawReply
   const needsDeferredUnsupportedSharedCheck =
     reply.deleted &&
     !supported &&

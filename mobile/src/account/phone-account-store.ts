@@ -6,6 +6,7 @@ import {
   readPairingKeychainItem,
   writePairingKeychainItem
 } from '../host-credentials/pairing-keychain'
+import { ComputerKeys } from './computers/computer-keys'
 
 const KEYCHAIN_KEY = 'orca.phone-account'
 // Without it the keychain is not read. iOS keeps the keychain after the app is deleted; a new install starts signed out.
@@ -33,7 +34,8 @@ const PhoneSession = lazyZodSchema(() =>
     accessTokenLifeMs: z.number(),
     /** This sign-in's own key pair: what a computer seals its pairing code to. */
     phoneKey: z.object({ publicKeyB64: z.string(), secretKeyB64: z.string() }),
-    phonePass: z.object({ token: z.string(), expiresAt: z.number() }).optional()
+    phonePass: z.object({ token: z.string(), expiresAt: z.number() }).optional(),
+    computerKeys: ComputerKeys.optional().catch(undefined)
   })
 )
 export type PhoneSession = z.infer<typeof PhoneSession>

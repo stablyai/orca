@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { acceptedAgentStatuses } from '../status-ownership/accepted-agent-statuses'
 

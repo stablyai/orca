@@ -4,11 +4,15 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { wslMoveDriveLettersInUse } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-mapped-drives'
 import { readGuestWorktrees } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-guest-worktrees'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { workspaceIdsNamedByPartition } from '../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { workspaceIdsNamedByPartition } from '#shared/workspace-session/workspace-session-stranded-partition-adoption'
+import {
+  workspacesThatMustTravel,
+  type WorkspacesMustTravelStore
+} from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-workspace-must-travel'
 import { windowsGitWorktreeVerdict } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-windows-git-worktrees'
-import type { WslMappedDrive } from '../../../shared/wsl-move/wsl-mapped-drive-paths'
+import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import {
   classifyWslMappedDrive,
   readWslMappedDriveShareNow,
@@ -34,10 +38,14 @@ async function windowsFolderExists(path: string): Promise<boolean> {
 }
 
 export function wslMoveMappedDrivePorts(
-  store: Pick<Store, 'getAllWorktreeMeta' | 'getWorkspaceSession'>
+  store: Pick<Store, 'getAllWorktreeMeta' | 'getWorkspaceSession'> & WorkspacesMustTravelStore
 ): Pick<
   WslMoveDriverDeps,
-  'driveShares' | 'windowsGitVerdict' | 'isDistroRunning' | 'driveWorkspaces'
+  | 'driveShares'
+  | 'windowsGitVerdict'
+  | 'isDistroRunning'
+  | 'driveWorkspaces'
+  | 'workspacesThatMustTravel'
 > {
   return process.platform === 'win32'
     ? {
@@ -46,19 +54,18 @@ export function wslMoveMappedDrivePorts(
           readNow: (letter) => readWslMappedDriveShareNow(letter)
         },
         windowsGitVerdict: windowsGitWorktreeVerdict,
-        isDistroRunning: (distro) => isWslDistroRunning(distro),
+        // Asked now: a "stopped" list cached earlier misses a start outside Orca.
+        isDistroRunning: (distro) =>
+          isWslDistroRunning(distro, { startedAfter: performance.now() }),
         driveWorkspaces: {
           savedWorktreeIds: () => [
             ...Object.keys(store.getAllWorktreeMeta()),
             ...workspaceIdsNamedByPartition(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID))
           ],
-          // Asked right before: the read would start a stopped distro.
-          guestWorktrees: async (distro, linuxRepoPath, letters) =>
-            (await isWslDistroRunning(distro))
-              ? readGuestWorktrees(distro, linuxRepoPath, letters)
-              : null,
+          guestWorktrees: readGuestWorktrees,
           windowsFolderExists
-        }
+        },
+        workspacesThatMustTravel: () => workspacesThatMustTravel(store)
       }
     : {}
 }
@@ -86,14 +93,25 @@ export function wslMoveDistroMappedDrivesLastKnown(
   distro: string,
   check: WslMoveInUseCheck = {}
 ): readonly WslMappedDrive[] | 'unverifiable' {
+  const { mapped, allKnown } = wslMoveDistroKnownMappedDrives(store, distro, check)
+  return allKnown ? mapped : 'unverifiable'
+}
+
+/** The drives known to map into the distro; `allKnown` is false when another one has no answer. */
+export function wslMoveDistroKnownMappedDrives(
+  store: Pick<Store, 'getRepos' | 'getFolderWorkspaces'>,
+  distro: string,
+  check: WslMoveInUseCheck = {}
+): { mapped: readonly WslMappedDrive[]; allKnown: boolean } {
   if (process.platform !== 'win32') {
-    return []
+    return { mapped: [], allKnown: true }
   }
   const letters = wslMoveDriveLettersInUse({
     repos: store.getRepos(),
     folderWorkspaces: store.getFolderWorkspaces()
   })
   const mapped: WslMappedDrive[] = []
+  let allKnown = true
   for (const letter of letters) {
     if (letter === windowsSystemDriveLetter()) {
       continue
@@ -106,8 +124,8 @@ export function wslMoveDistroMappedDrivesLastKnown(
       continue
     }
     if (!known || known.lookup === 'failed' || (!known.lookup && check.droppingLostHold)) {
-      return 'unverifiable'
+      allKnown = false
     }
   }
-  return mapped
+  return { mapped, allKnown }
 }

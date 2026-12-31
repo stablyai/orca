@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
-import type { FrameMainWindowState } from '../../shared/diagnostics/frame-window-state'
+import type { FrameMainWindowState } from '#shared/diagnostics/frame-window-state'
 import { readGpuProcessActivity } from '../diagnostics/gpu-process-activity'
 
 export function registerFrameWindowStateHandler(ipc: IpcHandleRegistrar = ipcMain): void {

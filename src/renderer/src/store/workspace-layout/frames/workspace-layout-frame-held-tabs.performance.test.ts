@@ -2,8 +2,8 @@
 // must do O(1) held-selection work and zero localStorage reads/writes per frame at N=10 and 10N=100
 // gated paired workspaces.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import {
   DESKTOP_CREATED_SERVER_TAB_HOLDS,
@@ -146,6 +146,8 @@ function buildScenario(workspaceCount: number) {
     localOnlyScrollbackByTabId: {},
     openFiles: [],
     browserPagesByWorkspace: {},
+    browserAnnotationsByPageId: {},
+    browserAnnotationMarkerIdsByPageId: {},
     remoteBrowserPageHandlesByPageId: {}
   }
 

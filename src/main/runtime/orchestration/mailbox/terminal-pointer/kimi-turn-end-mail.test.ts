@@ -1,9 +1,9 @@
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createHookListenerState } from '../../../../../shared/agent-hook-listener/listener-state'
-import { normalizeHookPayload } from '../../../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { createHookListenerState } from '#shared/agent-hook-listener/listener-state'
+import { normalizeHookPayload } from '#shared/agent-hook-listener/normalization/normalize-hook-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusStoreView } from '../../../sidebar-inputs/workspace-facts/workspace-activity-facts-producer'
 import {
   createBoundRun,
@@ -104,7 +104,7 @@ async function kimiWorker(statusReport = '\x1b]7501;state=working:app=kimi\x1b\\
     row = kimiHookRow(eventName)
     listeners.forEach((listener) => listener({ before, after: row }))
   }
-  await runtime.listTerminals()
+  await runtime.parts.queries.listTerminals()
   await print(statusReport)
   hook('UserPromptSubmit')
   await print(`\x1b]133;A\x07Asked the coordinator.\r\n\x1b]133;B\x07${composer()}`)
@@ -117,7 +117,7 @@ async function kimiWorker(statusReport = '\x1b]7501;state=working:app=kimi\x1b\\
     foreground,
     send: () => {
       const { id } = insertDirectRunMessage(db, run.id, 'Reply to your ask')
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
       return id
     },
     type: () =>

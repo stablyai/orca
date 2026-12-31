@@ -1,11 +1,11 @@
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { withoutHiddenVmWorktrees } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
-import type { PendingVmCheckoutIndex } from '../../../../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
-import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { WorktreeWithInlineLineage } from '../../../../../../shared/worktree/lineage/workspace-lineage-graph'
-import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { PendingVmCheckoutIndex } from '#shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
+import type { SidebarLineageParentIdentities } from '#shared/sidebar-list/lineage/worktree-lineage-projection'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { WorktreeWithInlineLineage } from '#shared/worktree/lineage/workspace-lineage-graph'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   computeVisibleWorktrees,
   type VisibleWorktreeOptions
@@ -36,6 +36,7 @@ function haveSameVisibilityFields(a: Worktree, b: Worktree, checkBranchAndHead: 
     a.removing === b.removing &&
     a.removalRecorded === b.removalRecorded &&
     a.isMainWorktree === b.isMainWorktree &&
+    a.isBare === b.isBare &&
     a.ephemeralVmCheckoutMode === b.ephemeralVmCheckoutMode &&
     a.automationProvenance === b.automationProvenance &&
     a.cliProvenance === b.cliProvenance &&

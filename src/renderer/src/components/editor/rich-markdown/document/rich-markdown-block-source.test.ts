@@ -8,10 +8,10 @@ import { mergeRichMarkdownSource } from './rich-markdown-block-source'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { commitRichMarkdownSerialization } from './rich-markdown-serialization-commit'
 
-function createEditor(source: string): Editor {
+function createEditor(source: string, element: HTMLElement | null = null): Editor {
   const codec = createRichMarkdownEditorCodec()
   const editor = new Editor({
-    element: null,
+    element,
     extensions: createRichMarkdownExtensions({ codec }),
     content: encodeRawMarkdownHtmlForRichEditor(source, codec),
     contentType: 'markdown'
@@ -68,6 +68,55 @@ it.each([
   }
 )
 
+it.each([
+  [
+    'a blank line',
+    ['* Open **File** > **Settings** and check:', '', '  * The _region_', '', '* Save', ''],
+    ' and check:'
+  ],
+  [
+    'a cell the table has no column for',
+    [
+      '| Prop | Type |',
+      '| --- | --- |',
+      '| on | () => void |',
+      '| size | small | How large it is |',
+      ''
+    ],
+    'small'
+  ],
+  [
+    'such a cell in a file too long for one merge',
+    [
+      '| Prop | Type |',
+      '| --- | --- |',
+      '| size | small | How large it is |',
+      '',
+      'word '.repeat(10_000).trim(),
+      ''
+    ],
+    'small'
+  ]
+])('adds only the word that is typed in front of %s', (_, lines, text) => {
+  const source = lines.join('\n')
+  const editor = createEditor(source)
+  try {
+    const refs = {
+      originalSourceRef: { current: source },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: source }
+    }
+
+    appendToText(editor, text, ' new')
+
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+      source.replace(text, `${text} new`)
+    )
+  } finally {
+    editor.destroy()
+  }
+})
+
 it('preserves list boundaries after a nested fence containing literal Markdown', () => {
   const firstList = ['- ```md', '  > ```', '  - literal code ', '  ```', '- Milk', '']
   const source = [...firstList, '* Call Sam', ''].join('\n')
@@ -87,6 +136,27 @@ it('preserves list boundaries after a nested fence containing literal Markdown',
     expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
       [...firstList, '* Call Sam today', ''].join('\n')
     )
+  } finally {
+    editor.destroy()
+  }
+})
+
+it('gives back the bytes of the file, also after a reload, when deleting everything is undone', () => {
+  const loaded = 'Title\r\n=====\r\n\r\n* one\r\n    * nested\r\n\r\nEnd.\r\n'
+  const editor = createEditor(loaded, document.createElement('div'))
+  try {
+    const refs = {
+      originalSourceRef: { current: loaded },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: loaded }
+    }
+    for (const source of [loaded, loaded.replaceAll('*', '+')]) {
+      refs.originalSourceRef.current = source
+      editor.chain().selectAll().deleteSelection().run()
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe('\r\n')
+      editor.commands.undo()
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(source)
+    }
   } finally {
     editor.destroy()
   }
@@ -254,7 +324,13 @@ it('parses and round-trips list-nested tilde code fences like backtick fences', 
 it.each([
   ['at the end of the file', 'last words', 'last words', { type: 'hardBreak' }, 'last words'],
   ['before a word', 'last ', 'last words', { type: 'hardBreak' }, 'last   \nwords'],
-  ['before a word of a list', 'first ', '* first item', { type: 'hardBreak' }, '* first   \nitem'],
+  [
+    'before a word of a list',
+    'first ',
+    '* first item',
+    { type: 'hardBreak' },
+    '* first   \n  item'
+  ],
   ['at the end of a heading', 'Setext', 'Setext', { type: 'text', text: ' ' }, 'Setext ']
 ])(
   'keeps every other line when whitespace that Markdown cannot hold is typed %s',
@@ -344,6 +420,12 @@ it.each<[string, string, (editor: Editor) => void, string]>([
     '1) a\n2) b\n3) c',
     (editor) => addItemAfter(editor, 'a', 'listItem'),
     '1) a\n2) NEW\n3) b\n4) c'
+  ],
+  [
+    'the deeper indent of another nested list when an item is added',
+    '- alpha\n    - one\n- beta\n  - two\n',
+    (editor) => addItemAfter(editor, 'two', 'listItem'),
+    '- alpha\n    - one\n- beta\n  - two\n  - NEW\n'
   ],
   [
     'text that becomes a paragraph out of the task above it, where GitHub would join them,',

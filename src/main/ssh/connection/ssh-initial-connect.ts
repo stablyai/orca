@@ -1,5 +1,6 @@
-import type { SshConnectionStatus } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshConnectAttempts } from './ssh-connect-attempts'
+import { describeSshConnectFailure } from './ssh-connect-failure-next-step'
 import { INITIAL_RETRY_ATTEMPTS, INITIAL_RETRY_DELAY_MS } from './ssh-connection-timing'
 import { isCancelledConnectAttemptError } from './reconnect/ssh-connect-attempt-cancellation'
 import {
@@ -49,12 +50,12 @@ export async function connectSshWithRetries({
       }
 
       if (isAuthError(lastError) || isPassphraseError(lastError)) {
-        setState('auth-failed', lastError.message)
+        setState('auth-failed', describeSshConnectFailure(lastError))
         throw lastError
       }
 
       if (!isTransientError(lastError)) {
-        setState('error', lastError.message)
+        setState('error', describeSshConnectFailure(lastError))
         throw lastError
       }
 
@@ -66,6 +67,6 @@ export async function connectSshWithRetries({
   }
 
   const finalError = lastError ?? new Error('Connection failed')
-  setState('error', finalError.message)
+  setState('error', describeSshConnectFailure(finalError))
   throw finalError
 }

@@ -103,7 +103,8 @@ export async function activateAiVaultStructuredSession(
       options?.deps?.current?.() !== false &&
       focusOpenSessionInTwinRow(
         session.structuredSession.workspaceId,
-        session.structuredSession.sessionId
+        session.structuredSession.sessionId,
+        { host: session.executionHostId ?? host }
       )
     ) {
       return true
@@ -234,6 +235,9 @@ function presentDesktopStructuredSession(
   opening: { owner: RuntimeClientTarget; retry?: () => Promise<unknown> }
 ): void {
   if (result.kind === 'opened') {
+    if (result.tab.inOwnerWindow) {
+      return
+    }
     const workspace = result.target.worktreeId
     const state = useAppStore.getState()
     // A same-id twin on another host can be selected while the chat lives on this one.

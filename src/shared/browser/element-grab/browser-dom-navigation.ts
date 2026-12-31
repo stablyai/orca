@@ -23,7 +23,7 @@ export function isBrowserDomNavDirection(value: unknown): value is BrowserDomNav
   return value === 'up' || value === 'down' || value === 'left' || value === 'right'
 }
 
-export function isSelectableDomElement(element: Element | null | undefined): element is Element {
+function isSelectableDomElement(element: Element | null | undefined): element is Element {
   if (!element || !BrowserPickerFrameDom.isConnected(element)) {
     return false
   }
@@ -40,7 +40,7 @@ export function isSelectableDomElement(element: Element | null | undefined): ele
 }
 
 // Why: framed nodes belong to another realm where instanceof fails, and named form controls shadow DOM getters.
-export function getComposedParentElement(element: Element): Element | null {
+function getComposedParentElement(element: Element): Element | null {
   return BrowserPickerFrameDom.parent(element)
 }
 
@@ -100,7 +100,7 @@ function findSelectableSibling(element: Element, direction: 'left' | 'right'): E
   return fallback
 }
 
-export type DomNavigationTracker = {
+type DomNavigationTracker = {
   isActive: () => boolean
   current: () => Element | null
   anchorPointer: (point: { x: number; y: number } | null) => void

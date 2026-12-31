@@ -36,6 +36,7 @@ import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 import { useBotPinRule } from '@/lib/bot-host-status'
 import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { BotAvatar } from '../../bots/avatars/BotAvatar'
+import { useViewedTeammateName, useViewerHome } from '../../bots/people/use-viewed-teammate-name'
 import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/groups/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
@@ -116,10 +117,17 @@ function TabBarItemRow({
   const ownHome = chatTabItem !== undefined && isOwnBotHome(bot, chatTabItem.entityId)
   const teammateOf =
     chatTabItem && bot && !ownHome ? botHomeOfSession(bot, chatTabItem.entityId) : null
-  const teammateName =
-    bot && teammateOf && teammateOf !== 'owner'
-      ? botSharePersonName(bot, teammateOf.accountId)
-      : null
+  // In another person's workspace the Home slot is theirs; only a Home tab reads whose.
+  const viewedPerson = useViewedTeammateName(isBotChat ? worktreeId : '')
+  const viewerHome = useViewerHome(bot, worktreeId)
+  const isViewerHome = chatTabItem?.entityId === viewerHome
+  const teammateName = isViewerHome
+    ? null
+    : isBotChat
+      ? viewedPerson
+      : bot && teammateOf && teammateOf !== 'owner'
+        ? botSharePersonName(bot, teammateOf.accountId)
+        : null
   const sharedBot = useIsSharedBotHost(bot?.hostId)
   // Only the viewer's own Home is retitled here; a teammate's comes titled from the host's records.
   const { chatNaming, conversationName, namingFailure, preWork } = useStructuredChatTabPresentation(
@@ -265,7 +273,10 @@ function TabBarItemRow({
         }}
         titleIsUserNamed={showsUserName}
         // Why: a chat records its provider, so its title or turn state must never re-identify it.
-        agent={agentTypeToIconAgent(nativeChat.agent)}
+        agent={
+          agentTypeToIconAgent(nativeChat.agent) ??
+          (nativeChat.agent && nativeChat.agent !== 'unknown' ? nativeChat.agent : null)
+        }
         isExpanded={false}
         onActivate={actions.activateAgentSession}
         onToggleExpand={() => {}}
@@ -282,24 +293,20 @@ function TabBarItemRow({
           bot ? <BotAvatar bot={bot} className="size-3 rounded-[3px] text-3xs" /> : undefined
         }
         identityDetail={
-          isBotChat
-            ? sharedBot || bot?.shareViewer
-              ? t(
-                  'bots.tabs.teammateHomeDetail',
-                  'Home: your main chat with this agent. Your requests and its replies to you land here.'
-                )
-              : t(
-                  'bots.tabs.homeDetail',
-                  "Home: the bot's main chat. Its memory, automations and requests from others land here."
-                )
-            : teammateName !== null
-              ? t(
-                  'bots.tabs.personHomeDetail',
-                  '{{name}}’s Home: their main chat with this agent.',
-                  {
-                    name: teammateName
-                  }
-                )
+          teammateName !== null
+            ? t('bots.tabs.personHomeDetail', '{{name}}’s Home: their main chat with this agent.', {
+                name: teammateName
+              })
+            : isBotChat || isViewerHome
+              ? sharedBot || bot?.shareViewer
+                ? t(
+                    'bots.tabs.teammateHomeDetail',
+                    'Home: your main chat with this agent. Your requests and its replies to you land here.'
+                  )
+                : t(
+                    'bots.tabs.homeDetail',
+                    "Home: the bot's main chat. Its memory, automations and requests from others land here."
+                  )
               : bot
                 ? t('bots.tabs.sideDetail', 'Side chat: a separate topic with this bot.')
                 : undefined

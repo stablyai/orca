@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import {
   WORKTREE_CREATE_PREPARATION_DIRECTORY,
   createWorktreePreparationLockReason
-} from '../../../../shared/worktree/creation/create-preparation'
+} from '#shared/worktree/creation/create-preparation'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { bumpPreparationWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
@@ -60,7 +60,7 @@ const TEMPLATE_CLEAN_INDEX_GIT_ARGS = [
 ] as const
 
 /** True when CoW worktree seeding is possible on this host, filesystem, and repo configuration. */
-export async function isCowWorktreeEligible(
+async function isCowWorktreeEligible(
   repoPath: string,
   workspaceRoot: string,
   options: GitWorktreeExecOptions = {}

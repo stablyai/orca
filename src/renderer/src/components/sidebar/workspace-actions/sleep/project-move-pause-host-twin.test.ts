@@ -2,9 +2,9 @@
 // the pause as an ambiguous owner nor be slept itself.
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { ProjectMovePauseResponse } from '../../../../../../shared/project/move/project-move-pause'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { ProjectMovePauseResponse } from '#shared/project/move/project-move-pause'
 import { createProjectMovePauseFollower } from './project-move-pause-follower'
 
 const local: Repo = {

@@ -1,7 +1,13 @@
 import {
+  NodeFileReadTooLargeError,
   readNodeFileSyncWithinLimit,
   readNodeFileWithinLimit
-} from '../../../../shared/file-content/node-bounded-file-reader'
+} from '#shared/file-content/node-bounded-file-reader'
+
+/** The bytes themselves are bad; any other error (lock, no access) says nothing about the file. */
+export function isTerminalHistoryContentError(error: unknown): boolean {
+  return error instanceof SyntaxError || error instanceof NodeFileReadTooLargeError
+}
 
 export function readTerminalHistoryBuffer(filePath: string, maxBytes: number): Buffer {
   return readNodeFileSyncWithinLimit(filePath, maxBytes).buffer

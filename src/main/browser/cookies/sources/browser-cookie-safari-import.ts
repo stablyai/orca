@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import { decodeSafariBinaryCookies } from './browser-cookie-safari-parser'
 import { importValidatedCookies } from '../imports/import-validated-cookies'
 import { cookieImportSiteFilter } from '../policy/cookie-import-site-filter'

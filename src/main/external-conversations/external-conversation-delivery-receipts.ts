@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   CONNECTOR_SOURCES,
   type ConnectorSource
-} from '../../shared/connectors/external-conversation-link'
+} from '#shared/connectors/external-conversation-link'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
 import { hashCanonical } from '../runtime/rpc/orchestration/mutations/orchestration-mutation-receipt'
@@ -16,7 +16,9 @@ const RecordedDelivery = lazyZodSchema(() =>
     z.object({
       outcome: z.literal('accepted'),
       inTurn: z.literal(true).optional(),
-      muted: z.literal(true).optional()
+      muted: z.literal(true).optional(),
+      answered: z.literal(true).optional(),
+      cleared: z.literal(true).optional()
     }),
     z.object({
       outcome: z.literal('unknown'),

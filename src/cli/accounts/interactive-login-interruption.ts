@@ -5,7 +5,7 @@ import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-comp
 
 export const LOGIN_PROCESS_POSIX_GRACE_MS = 5_000
 export const LOGIN_PROCESS_CLOSE_FALLBACK_MS = 1_000
-export const WINDOWS_LOGIN_TREE_KILL_TIMEOUT_MS = 5_000
+const WINDOWS_LOGIN_TREE_KILL_TIMEOUT_MS = 5_000
 
 type WindowsTreeKiller = (rootPid: number) => Promise<void>
 
@@ -48,7 +48,7 @@ function killDirectChild(child: ChildProcess, signal?: NodeJS.Signals): void {
   }
 }
 
-export function terminateWindowsLoginProcessTree(
+function terminateWindowsLoginProcessTree(
   rootPid: number,
   execFileImpl: typeof execFile = execFile
 ): Promise<void> {
@@ -66,7 +66,7 @@ export function terminateWindowsLoginProcessTree(
 }
 
 /** Wait for close before credential cleanup, bounded so a broken child cannot hang Ctrl-C. */
-export async function terminateInteractiveLoginProcess(
+async function terminateInteractiveLoginProcess(
   child: ChildProcess,
   signal: NodeJS.Signals,
   deps: TerminationDependencies = {}

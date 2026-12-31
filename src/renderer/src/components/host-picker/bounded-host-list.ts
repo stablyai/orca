@@ -1,9 +1,10 @@
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   matchComposedSearchText,
   toComposedSearchQuery,
   type ComposedSearchQuery
-} from '../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 // Why: a generated ~/.ssh/config can import >10k hosts; a row each made one list cost GBs of DOM.
 export const HOST_LIST_ROW_LIMIT = 50
@@ -32,11 +33,11 @@ function matchRank(
   host: { label: string; searchText?: string },
   query: ComposedSearchQuery
 ): number | null {
-  const rank = matchComposedSearchText(host.label.toLowerCase(), query, rankText)
+  const rank = matchComposedSearchText(foldSearchText(host.label), query, rankText)
   if (rank !== null || !host.searchText) {
     return rank
   }
-  return includesComposedSearchText(host.searchText.toLowerCase(), query) ? 2 : null
+  return includesComposedSearchText(foldSearchText(host.searchText), query) ? 2 : null
 }
 
 /** Rank exact/prefix/substring matches with stable ties; cap pinned and other hosts separately so neither crowds out the other. */
@@ -45,7 +46,7 @@ export function boundHostList<T extends { id: string; label: string; searchText?
   options: { query?: string; pinnedIds?: ReadonlySet<string>; limit?: number } = {}
 ): BoundedHostList<T> {
   const { pinnedIds, limit = HOST_LIST_ROW_LIMIT } = options
-  const query = toComposedSearchQuery((options.query ?? '').trim())
+  const query = toComposedSearchQuery(foldSearchText((options.query ?? '').trim()))
   const ranked: { host: T; rank: number; index: number }[] = []
   hosts.forEach((host, index) => {
     const rank = matchRank(host, query)

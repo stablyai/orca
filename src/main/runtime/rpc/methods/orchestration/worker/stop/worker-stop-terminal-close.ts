@@ -1,8 +1,8 @@
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { isUserKeptWorkerTerminalOwner } from '../../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
-import type { WorkerStopReceipt } from '../../../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
-import { describeUnconfirmedAgentStop } from '../../../../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import type { RuntimeTerminalClose } from '../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { WorkerStopReceipt } from '#shared/orchestration/workers/orchestration-worker-stop-receipt'
+import { describeUnconfirmedAgentStop } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import type { RuntimeTerminalClose } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { RemoteStopReceipt } from './worker-stop-remote-receipt'
 import { unknownReceipt } from './structured-worker-dispatch-stop'
 

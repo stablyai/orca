@@ -13,7 +13,7 @@ let openSshDefaultShell: string | undefined
 let retryProbeAt = -Infinity
 let cachedOemCodePage: string | undefined
 
-export type ReadOpenSshDefaultShellOptions = {
+type ReadOpenSshDefaultShellOptions = {
   /** UTF-16 native registry read: returns the shell path, '' when unset, or undefined to fall back to reg.exe. */
   readNativeDefaultShell?: () => string | undefined
 }
