@@ -103,6 +103,7 @@ export function AcpRegistryCustomStep({
       {activeMode === 'cli' && onSaveCliAgent ? (
         <CustomCliAgentForm
           existingIds={allCustomIds}
+          target={target}
           onSave={onSaveCliAgent}
           onClose={onClose}
           onCancel={onBack}

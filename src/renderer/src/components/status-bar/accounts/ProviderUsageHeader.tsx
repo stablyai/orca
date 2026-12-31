@@ -27,11 +27,13 @@ function hidesUsageMeterControls(p: ProviderRateLimits): boolean {
 export function ProviderUsageHeader({
   p,
   onRefresh,
-  isRefreshing
+  isRefreshing,
+  hasSavedLimits = false
 }: {
   p: ProviderRateLimits
   onRefresh?: () => void
   isRefreshing: boolean
+  hasSavedLimits?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -81,7 +83,7 @@ export function ProviderUsageHeader({
           />
         ) : null}
         <span className="ml-auto shrink-0">
-          {hideControls ? null : <UsageDisplayToggle asMenuItem />}
+          {hideControls && !hasSavedLimits ? null : <UsageDisplayToggle asMenuItem />}
         </span>
       </div>
     </div>

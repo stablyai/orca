@@ -1,6 +1,7 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
-import type { GitPushTarget } from '../../../../src/shared/worktree/types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { translate } from '../../i18n/mobile-i18n'
+import { isOfflineRefusal, lostWriteText } from '../../query/offline-refusal'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
 import { UnconfirmedCommitError } from './unconfirmed-commit'
@@ -9,6 +10,7 @@ import type {
   RecordMobileCommitFailure
 } from './mobile-commit-failure-recovery'
 import type { SendMobileGitRequest } from '../git/mobile-git-request'
+import { runMobileGitSteps } from '../git/use-mobile-git-requests'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
 type RunGitWorkflow = (
@@ -29,8 +31,10 @@ type Params = {
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   mountedRef: MutableRefObject<boolean>
   busyActionRef: MutableRefObject<string | null>
+  /** Waits for files just staged; false when Git refused one. */
+  stagingSettled: () => Promise<boolean>
   setBusyAction: (next: string | null) => void
-  setActionError: (next: string | null) => void
+  setActionError: (next: string | null, lostAction?: string) => void
   setCommitMessage: Dispatch<SetStateAction<string>>
   recordCommitFailure: RecordMobileCommitFailure
 }
@@ -47,6 +51,7 @@ export function useMobileSourceControlCommitRunners(params: Params) {
     loadStatus,
     mountedRef,
     busyActionRef,
+    stagingSettled,
     setBusyAction,
     setActionError,
     setCommitMessage,
@@ -72,7 +77,8 @@ export function useMobileSourceControlCommitRunners(params: Params) {
         try {
           await sendCommitRequest(message)
         } catch (err) {
-          if (!(err instanceof UnconfirmedCommitError)) {
+          // A refusal never reached Git, so there is no failed commit to fix.
+          if (!(err instanceof UnconfirmedCommitError) && !isOfflineRefusal(err)) {
             recordCommitFailure({
               error:
                 err instanceof Error
@@ -105,6 +111,9 @@ export function useMobileSourceControlCommitRunners(params: Params) {
       triggerSelection()
       let didCommit = false
       try {
+        if (!(await stagingSettled())) {
+          return false
+        }
         const { recovered } = await sendCommitRequest(message)
         didCommit = true
         // The commit landed: a kill during the push must not bring its message back, and text typed since stays.
@@ -123,12 +132,14 @@ export function useMobileSourceControlCommitRunners(params: Params) {
           return false
         }
         triggerError()
+        const lost = lostWriteText(err)
         const errorMessage =
-          err instanceof Error
+          lost ??
+          (err instanceof Error
             ? err.message
-            : translate('sourceControl.commitRunners.actionFailed', 'Source control action failed')
+            : translate('sourceControl.commitRunners.actionFailed', 'Source control action failed'))
         const mayHaveCommitted = didCommit || err instanceof UnconfirmedCommitError
-        if (!mayHaveCommitted) {
+        if (!mayHaveCommitted && !isOfflineRefusal(err)) {
           recordCommitFailure({ error: errorMessage, commitMessage: message, stagedEntries })
         }
         if (mayHaveCommitted) {
@@ -137,7 +148,7 @@ export function useMobileSourceControlCommitRunners(params: Params) {
             force: true
           })
         }
-        setActionError(errorMessage)
+        setActionError(errorMessage, lost === null ? undefined : actionId)
         return false
       } finally {
         if (busyActionRef.current === actionId) {
@@ -158,17 +169,16 @@ export function useMobileSourceControlCommitRunners(params: Params) {
       setActionError,
       setBusyAction,
       setCommitMessage,
-      stagedEntries
+      stagedEntries,
+      stagingSettled
     ]
   )
 
   const runCommitSequence = useCallback(
     async (actionId: string, afterCommit: GitStep[]) => {
-      return await runCommitFollowUps(actionId, async () => {
-        for (const step of afterCommit) {
-          await sendGitRequest(step.method, step.params)
-        }
-      })
+      return await runCommitFollowUps(actionId, () =>
+        runMobileGitSteps(sendGitRequest, afterCommit)
+      )
     },
     [runCommitFollowUps, sendGitRequest]
   )

@@ -1,4 +1,4 @@
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { FIXTURE_REPO, makeWorktree } from '../../sidebar/worktree-card-slot-fixture-seeds'
 import { GitGraphTab } from './git-graph-tab'

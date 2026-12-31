@@ -1,6 +1,6 @@
 export type MobilePageStage = 'intro' | 'paired' | 'flow'
 
-export type MobilePageDeviceRefreshState = {
+type MobilePageDeviceRefreshState = {
   stage: MobilePageStage | null
   deviceCountAtPairStart: number | null
   nextDeviceCount: number

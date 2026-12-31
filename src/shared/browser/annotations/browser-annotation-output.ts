@@ -32,7 +32,7 @@ function annotationElementLabel(payload: BrowserGrabPayload): string {
   return react ? `${inlineText(react)} ${base}` : base
 }
 
-export const BROWSER_ANNOTATION_INLINE_TEXT_MAX_LENGTH = 2048
+const BROWSER_ANNOTATION_INLINE_TEXT_MAX_LENGTH = 2048
 
 function inlineText(
   content: string,

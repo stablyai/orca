@@ -1,11 +1,11 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { useBackClaim } from '../navigation/use-back-claim'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunScope } from './use-automation-runs'
 
 // A run page sits over the list (from the Runs tab) or over the automation it belongs to.
-export type OpenedAutomationRun = { run: MobileAutomationRun; scope: AutomationRunScope }
+type OpenedAutomationRun = { run: MobileAutomationRun; scope: AutomationRunScope }
 type StackView = 'list' | 'detail' | 'run-over-list' | 'run-over-detail'
 
 /** Automations' pages pushed like MCP's: list → automation → run, each keeping its own scroll.
@@ -21,6 +21,8 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
   const [detailCovered, setDetailCovered] = useState(false)
   // Opened straight on a run, the run is the screen's own page and Back from it leaves.
   const [runRooted, setRunRooted] = useState(false)
+  // The automation last open, once the list lost it.
+  const [dropped, setDropped] = useState<string | null>(null)
   // Live view and version, updated on navigation start so late replies cannot mutate a left page.
   const view = useRef<StackView>('list')
   const version = useRef(0)
@@ -29,6 +31,7 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
     const outerIsDetail = view.current === 'detail' || view.current === 'run-over-detail'
     version.current++
     view.current = 'detail'
+    setDropped(null)
     setOpened(selected)
     setOpenedRun(null)
     runPager.forget()
@@ -60,6 +63,21 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
       setOpenedRun(null)
       runPager.forget()
     })
+  }
+  function leaveDetail() {
+    if (!onLeave) {
+      closeDetail()
+      return
+    }
+    setListCovered(false)
+    onLeave()
+  }
+  /** The open automation was deleted: its page goes, or with the run over it once that is left. */
+  function dropDetail() {
+    setDropped(opened?.automation.id ?? null)
+    if (view.current !== 'run-over-detail') {
+      closeDetail()
+    }
   }
   // The open actions stay stable across renders, so the compiler can reuse run selection handlers.
   const openFromList = pager.open
@@ -100,6 +118,10 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
   }
   function closeRun() {
     if (view.current !== 'run-over-list' && view.current !== 'run-over-detail') {
+      return
+    }
+    if (view.current === 'run-over-detail' && dropped) {
+      closeDetail()
       return
     }
     const overList = view.current === 'run-over-list'
@@ -144,10 +166,36 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
     detailCovered,
     detailVisit,
     openDetail,
-    closeDetail,
-    leaveDetail: onLeave ?? closeDetail,
+    leaveDetail,
+    dropDetail,
+    dropped,
     openRun,
     openDetailRun,
     leaveRun: runRooted && onLeave ? onLeave : closeRun
   }
+}
+
+/** The open automation as the list has it now. One deleted here or elsewhere takes its page with it. */
+export function useOpenAutomation(
+  {
+    opened,
+    listCovered,
+    dropped,
+    dropDetail,
+    openDetail
+  }: ReturnType<typeof useAutomationPageStack>,
+  { rows, loaded }: { rows: MobileAutomationRow[]; loaded: boolean },
+  rooted: boolean
+): MobileAutomationRow | null {
+  const id = opened?.automation.id ?? dropped
+  const listed = rows.find((row) => row.automation.id === id)
+  useEffect(() => {
+    if (opened && listCovered && loaded && !listed) {
+      dropDetail()
+    } else if (rooted && !opened && listed) {
+      // A project on the move hides its automations for a while, and here no row opens one that is back.
+      openDetail(listed, false)
+    }
+  })
+  return opened && (listed ?? opened)
 }

@@ -7,8 +7,8 @@ import { admitPreAuth } from './preauth'
 import { hostObjectName } from './host-id'
 
 // 'health' is shorter than any mid (16-64 chars), so the canary is never a host.
-export const HEALTH_CANARY_OBJECT = 'canary:health'
-export const OBJECT_HEALTH_TIMEOUT_MS = 3_000
+const HEALTH_CANARY_OBJECT = 'canary:health'
+const OBJECT_HEALTH_TIMEOUT_MS = 3_000
 
 async function canaryAnswers(env: Env): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined

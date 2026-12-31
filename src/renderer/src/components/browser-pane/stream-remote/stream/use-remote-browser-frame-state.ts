@@ -1,12 +1,12 @@
 import { useCallback, useRef, useState } from 'react'
 import type { BrowserScreencastFrameMetadata } from '#shared/browser/screencast/browser-screencast-protocol'
 
-export type RemoteBrowserFrameLayoutMetadata = Pick<
+type RemoteBrowserFrameLayoutMetadata = Pick<
   BrowserScreencastFrameMetadata,
   'deviceWidth' | 'deviceHeight'
 >
 
-export type RemoteBrowserFrameUpdate = {
+type RemoteBrowserFrameUpdate = {
   url: string | null
   cleanMark: number | undefined
 }

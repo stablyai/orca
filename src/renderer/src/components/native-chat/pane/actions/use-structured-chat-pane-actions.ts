@@ -3,19 +3,15 @@ import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useTabGroupTabCloseCommands } from '../../../tab-group/workspace-model/useTabGroupTabCloseCommands'
 import { runNativeChatSplitTarget } from '../routing/native-chat-layout-actions'
 import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
-import { isBotHomeTab } from '../../../../../../shared/bots/chats/bot-home-tab'
-import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { isBotHomeTab } from '#shared/bots/chats/bot-home-tab'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 const EMPTY_TABS: Tab[] = []
 const EMPTY_GROUPS: TabGroup[] = []
 
 /** A bot's Home stays open, as its tab's close is locked; a pinned tab closes only as one of several groups. */
-export function canCloseChatPane(
-  groupCount: number,
-  tab: Tab | undefined,
-  lockedHome: boolean
-): boolean {
+function canCloseChatPane(groupCount: number, tab: Tab | undefined, lockedHome: boolean): boolean {
   if (lockedHome) {
     return false
   }

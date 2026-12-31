@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional } from '../../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional } from '#shared/validation/zod-salvage'
 import { NODE_PLATFORM_NAMES } from '../../../transport/connection/mobile-runtime-host-platform'
 import { BRIDGE_MAX_HOST_FIELD_CHARS } from './bridge-caps'
 

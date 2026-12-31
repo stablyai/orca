@@ -10,7 +10,7 @@ import type { AgentSessionTurnContext } from './structured-agent-session-turns'
 import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 
 /** close joins shutdown; starting ends startup; interrupt reaches live work; withdraw only settles queued sends; kept ends an agent not reattached yet. */
-export type ChatStopReach = 'close' | 'starting' | 'interrupt' | 'withdraw' | 'kept'
+type ChatStopReach = 'close' | 'starting' | 'interrupt' | 'withdraw' | 'kept'
 
 export type ChatStopTarget = {
   reach: ChatStopReach

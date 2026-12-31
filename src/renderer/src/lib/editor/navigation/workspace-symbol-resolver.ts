@@ -2,15 +2,16 @@ import type {
   SearchFileResult,
   SearchOptions,
   SearchResult
-} from '../../../../../shared/file-search/code-search-types'
-import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
-import { escapeRegex } from '../../../../../shared/text/regex-escaping'
+} from '#shared/file-search/code-search-types'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import { isTestCodePath } from '#shared/git/status/test-code-path'
 import { isRuntimeFileSearchTextWithinLimit } from '@/runtime/files/search/runtime-file-search-bounds'
 import { createParsedLineReader } from './parsed-source-lines'
 import {
   buildDeclarationPattern,
   buildGoGroupEntryPattern,
+  buildRustConstPattern,
   DECLARATION_KEYWORDS,
   mapWithBoundedConcurrency,
   MAX_DECLARATION_RESULTS
@@ -35,12 +36,12 @@ export type WorkspaceSymbolHit = {
   lineContent: string
 }
 
-export type WorkspaceSymbolSearchHost = {
+type WorkspaceSymbolSearchHost = {
   searchFiles: (options: SearchOptions, signal?: AbortSignal) => Promise<SearchResult>
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
 }
 
-export type SearchWorkspaceSymbolsRequest = {
+type SearchWorkspaceSymbolsRequest = {
   worktreePath: string
   query: string
   /** Applies to each search, separately to object functions, so the final hits always include the first ones. */
@@ -79,7 +80,7 @@ function isTestFile(relativePath: string, family: LanguageFamilyId): boolean {
 }
 
 /** Scores how closely a symbol name matches `query` (0 = no match, higher = better). */
-export function scoreWorkspaceSymbolMatch(symbolName: string, rawQuery: string): number {
+function scoreWorkspaceSymbolMatch(symbolName: string, rawQuery: string): number {
   const query = rawQuery.trim()
   if (!query || !symbolName) {
     return 0
@@ -191,8 +192,8 @@ export async function searchWorkspaceSymbols(
         request.signal
       )
       .catch(() => null)
-  const canBePythonName = /^[_\p{XID_Start}]\p{XID_Continue}*$/u.test(query)
-  const assignments = canBePythonName ? `|${buildPythonAssignmentPattern(anyCaseName)}` : ''
+  const isIdentifier = /^[_\p{XID_Start}]\p{XID_Continue}*$/u.test(query)
+  const assignments = isIdentifier ? `|${buildPythonAssignmentPattern(anyCaseName)}` : ''
   // Unicode \b can slow ripgrep down tenfold. Use explicit delimiters when they fit.
   const fastPattern = buildDeclarationPattern(anyCaseName, undefined, 'delimiter')
   const declarationPattern = isRuntimeFileSearchTextWithinLimit(fastPattern + assignments)
@@ -226,14 +227,19 @@ export async function searchWorkspaceSymbols(
     host
   )
   const hits = [...firstHits, ...laterHits]
-  if (
-    !request.signal?.aborted &&
-    /^[_\p{L}][_\p{L}\p{Nd}]*$/u.test(query) &&
-    goFiles.length > 0 &&
-    !hits.some(isExactDeclaration)
-  ) {
-    const groups = await searchDeclarations(buildGoGroupEntryPattern(anyCaseName), '*.go')
-    hits.push(...(await findSymbolsInFiles(groups?.files ?? [], query, parsedFiles, request, host)))
+  const searchFallback = async (pattern: string, include: string): Promise<void> => {
+    if (request.signal?.aborted || hits.some(isExactDeclaration)) {
+      return
+    }
+    const extra = await searchDeclarations(pattern, include)
+    hits.push(...(await findSymbolsInFiles(extra?.files ?? [], query, parsedFiles, request, host)))
+  }
+  if (goFiles.length > 0 && /^[_\p{L}][_\p{L}\p{Nd}]*$/u.test(query)) {
+    await searchFallback(buildGoGroupEntryPattern(anyCaseName), '*.go')
+  }
+  // Keep TypeScript locals with the same syntax out of the declaration search.
+  if (isIdentifier && mentions.files.some((file) => file.relativePath.endsWith('.rs'))) {
+    await searchFallback(buildRustConstPattern(anyCaseName), '*.rs')
   }
   return request.signal?.aborted ? [] : hits.sort(compareHits)
 }

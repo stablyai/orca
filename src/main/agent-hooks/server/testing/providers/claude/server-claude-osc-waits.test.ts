@@ -113,6 +113,25 @@ const QUESTION = { tool_name: 'AskUserQuestion', tool_use_id: 'toolu_ask' }
 const ASK = { ...QUESTION, tool_input: { questions: [{ question: 'Which?' }] } }
 const ANSWER = { ...QUESTION, tool_response: { answers: { 'Which?': 'A' } } }
 
+// Code Mode sends Poll and the question it waits for in the same millisecond (#95499).
+it.each([
+  ['main agent', {}],
+  ['subagent', { agent_id: 'sub-1', agent_type: 'Explore' }]
+])('keeps a %s question open when Poll starts after it', async (_owner, owner) => {
+  await hook('PreToolUse', { ...ASK, ...owner })
+  await hook('PreToolUse', {
+    tool_name: 'Poll',
+    tool_input: {},
+    tool_use_id: 'toolu_poll',
+    ...owner
+  })
+  expect(row()).toMatchObject({ state: 'waiting', toolName: 'AskUserQuestion' })
+  expect(row().interactivePrompt).toContain('Which?')
+  await hook('PostToolUse', { ...ANSWER, ...owner })
+  expect(row().state).toBe('working')
+  expect(row().interactivePrompt).toBeUndefined()
+})
+
 it('never replays an old dialog on the next prompt, but shows the next one like it', async () => {
   osc(`blocked:${APPROVE_RM}`)
   vi.advanceTimersByTime(300)

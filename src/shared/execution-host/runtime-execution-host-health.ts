@@ -19,6 +19,12 @@ export function runtimeCompatibility(
   return evaluateRuntimeStatusCompat(status)
 }
 
+/** An old server that takes updates from a paired app, through the server update window. */
+export function isOldServerUpdatableFromHere(entry: RuntimeEnvironmentStatus | undefined): boolean {
+  const verdict = runtimeCompatibility(lastVerifiedRuntimeStatus(entry))
+  return verdict?.kind === 'blocked' && verdict.updatableFromHere === true
+}
+
 /** True until it answers as a newer one; a server that was disconnected or refuses us has another problem. */
 export function isRuntimeServerTooOld(entry: RuntimeEnvironmentStatus | undefined): boolean {
   const verdict = runtimeCompatibility(lastVerifiedRuntimeStatus(entry))

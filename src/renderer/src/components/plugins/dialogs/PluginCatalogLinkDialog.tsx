@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import { gitRepositoryOwnerLabel } from '../../../../../shared/plugins/catalog/plugin-marketplace'
+import { gitRepositoryOwnerLabel } from '#shared/plugins/catalog/plugin-marketplace'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import {

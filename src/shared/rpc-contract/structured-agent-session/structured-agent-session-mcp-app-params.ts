@@ -18,7 +18,9 @@ export const AgentSessionMcpAppCallToolParams = lazyZodSchema(() =>
       ...AppRow,
       name: z.string().min(1).max(512),
       arguments: z.record(z.string(), z.unknown()),
-      confirmed: z.literal(true).optional()
+      confirmed: z
+        .union([z.literal(true), z.object({ target: z.string().length(64) }).strict()])
+        .optional()
     })
     .strict()
 )
@@ -53,6 +55,6 @@ export type AgentSessionMcpAppRequestResult<T> =
 /** `confirm`: the agent would run this tool unasked, so the person confirms it, then the client asks again. */
 export type AgentSessionMcpAppCallToolResult =
   | AgentSessionMcpAppRequestResult<McpAppToolResult>
-  | { ok: false; message: string; confirm: { tool: string } }
+  | { ok: false; message: string; confirm: { tool: string; target?: string } }
 export type AgentSessionMcpAppReadResourceResult = AgentSessionMcpAppRequestResult<unknown>
 export type AgentSessionMcpAppModelContextResult = AgentSessionMcpAppRequestResult<null>

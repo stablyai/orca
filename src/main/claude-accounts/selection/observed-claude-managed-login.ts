@@ -1,12 +1,12 @@
 import type {
   ClaudeManagedAccount,
   ClaudeManagedAccountSummary
-} from '../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import {
   getManagedAccountDisplayName,
   type ManagedAccountDisplayNames
-} from '../../../shared/agent-accounts/managed-account-display-names'
-import { claudeAccountIdentityKey } from '../../../shared/claude-account-identity'
+} from '#shared/agent-accounts/managed-account-display-names'
+import { claudeAccountIdentityKey } from '#shared/claude-account-identity'
 import { isSameClaudeLogin, type ClaudeFolderLogin } from '../sign-in/claude-account-folder'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 

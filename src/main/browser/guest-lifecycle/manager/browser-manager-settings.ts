@@ -1,4 +1,4 @@
-import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 
 export type BrowserManagerSettings = {
   keybindings?: KeybindingOverrides

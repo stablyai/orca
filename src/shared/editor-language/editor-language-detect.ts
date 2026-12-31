@@ -62,6 +62,12 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.shproj': 'xml',
   '.wixproj': 'xml',
   '.proj': 'xml',
+  '.dbproj': 'xml',
+  '.sqlproj': 'xml',
+  '.projitems': 'xml',
+  '.resw': 'xml',
+  '.csdef': 'xml',
+  '.cscfg': 'xml',
   '.slnx': 'xml',
   '.nuspec': 'xml',
   '.pubxml': 'xml',
@@ -149,6 +155,9 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.erl': 'erlang',
   '.hrl': 'erlang',
   '.hs': 'haskell',
+  // Monaco lists .ml and .mli under F#, whose // comments are not valid OCaml.
+  '.ml': 'ocaml',
+  '.mli': 'ocaml',
   '.clj': 'clojure',
   // Why: Monaco registers Solidity under the id 'sol'; 'solidity' is only an alias.
   '.sol': 'sol',
@@ -169,9 +178,19 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.tf': 'hcl',
   '.hcl': 'hcl',
   '.abap': 'abap',
-  '.prisma': 'graphql',
+  '.prisma': 'prisma',
   '.csv': 'csv',
-  '.tsv': 'tsv'
+  '.tsv': 'tsv',
+  // Ignore files with # comments, shown like .gitignore; also web.dockerignore and the like.
+  '.dockerignore': 'ini',
+  '.containerignore': 'ini',
+  '.npmignore': 'ini',
+  '.prettierignore': 'ini',
+  '.eslintignore': 'ini',
+  '.stylelintignore': 'ini',
+  '.helmignore': 'ini',
+  '.gcloudignore': 'ini',
+  '.vscodeignore': 'ini'
 }
 
 const FILENAME_TO_LANGUAGE: Record<string, string> = {
@@ -287,12 +306,8 @@ export function detectLanguage(filePath: string, content?: string): string {
     detectMonacoFilenameLanguage(filename) ??
     // Pipeline variants like Jenkinsfile.release; a known extension (Jenkinsfile.md) still wins.
     (lowerFilename.startsWith('jenkinsfile.') ? 'groovy' : undefined) ??
-    // Build variants like Dockerfile.dev; *.dockerignore/*.containerignore are ignore files.
-    (/^(docker|container)file\./.test(lowerFilename) &&
-    ext !== '.dockerignore' &&
-    ext !== '.containerignore'
-      ? 'dockerfile'
-      : undefined) ??
+    // Build variants like Dockerfile.dev.
+    (/^(docker|container)file\./.test(lowerFilename) ? 'dockerfile' : undefined) ??
     (lowerFilename === '.env' || lowerFilename.startsWith('.env.') ? 'dotenv' : 'plaintext')
   // Why: only extensionless names and dotfiles like .pre-commit use the shebang; unmapped extensions like .txt stay plaintext.
   if (language === 'plaintext' && (ext === '' || ext === lowerFilename) && content !== undefined) {

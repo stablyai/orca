@@ -1,10 +1,10 @@
 // Persist headless browser tabs/pages like window-owned tabs; restart lists saved tabs but restores pages only on first use.
 
-import type { BrowserPage } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { BLANK_BROWSER_TAB_STATE } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { BLANK_BROWSER_TAB_STATE } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
 import { applySingleWorkspaceBrowserLayout } from './serve-browser-single-workspace-layout'
 
 export type ServeBrowserPageState = {

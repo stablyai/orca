@@ -210,7 +210,8 @@
 @supports (top: anchor(--native-chat-rows bottom)) {
   .native-chat-latest-loading {
     position-anchor: --native-chat-rows;
-    top: calc(anchor(bottom) - 2px);
+    /* An anchor trails its scroller by a frame, so never below the end room. */
+    top: min(anchor(bottom) + 4px, 100% - var(--native-chat-end-room) + 4px);
     bottom: auto;
   }
 }
@@ -529,38 +530,5 @@
     animation-duration: 255ms;
     animation-timing-function: ease-in-out;
     animation-fill-mode: both;
-  }
-}
-
-/* Stop's two-second Escape countdown: the right half runs out first, then the left. */
-.native-chat-escape-ring-right {
-  animation: native-chat-escape-ring-right linear forwards;
-}
-
-.native-chat-escape-ring-left {
-  animation: native-chat-escape-ring-left linear forwards;
-}
-
-@keyframes native-chat-escape-ring-right {
-  50%,
-  to {
-    transform: rotate(180deg);
-  }
-}
-
-@keyframes native-chat-escape-ring-left {
-  0%,
-  50% {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(180deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .native-chat-escape-ring-right,
-  .native-chat-escape-ring-left {
-    animation: none;
   }
 }

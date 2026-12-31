@@ -1,13 +1,10 @@
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../../../src/shared/app-lifecycle/identity/app-version'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import type {
   AgentCliChannelLag,
   AgentCliUpdate,
   AgentCliUpdateAgent,
   AgentCliUpdateCheckResult
-} from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-launch/installation/agent-cli-update'
 import {
   AGENT_CLI_UPDATES_AT_ONCE,
   AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
@@ -15,8 +12,8 @@ import {
   sameAgentCliUpdates,
   type AgentCliUpdateHost,
   type AgentCliUpdateRun
-} from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
-import { PrioritySemaphore } from '../../../../../src/shared/concurrency/priority-semaphore'
+} from '#shared/agent-launch/installation/agent-cli-update-runs'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   createHostUpdateEventState,
@@ -80,7 +77,7 @@ export function createHostEntry(): HostEntry {
   }
 }
 
-export type LostRunSnapshot = {
+type LostRunSnapshot = {
   agent: AgentCliUpdateAgent
   row: AgentCliUpdateRun
   markedAt: number

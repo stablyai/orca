@@ -1,6 +1,7 @@
+import { redactProviderTokens } from '#shared/observability/redactor'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
-import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../shared/agent-accounts/codex/codex-auth-errors'
-import type { WslUncPathInfo } from '../../../shared/file-access/wsl-paths'
+import { CODEX_LOGIN_CANCELLED_MESSAGE } from '#shared/agent-accounts/codex/codex-auth-errors'
+import type { WslUncPathInfo } from '#shared/file-access/wsl-paths'
 import { runCodexAppServerSession } from '../../codex/app-server/codex-app-server-session'
 import { readRecord, readString } from '../../codex/app-server/codex-item-field-readers'
 import {
@@ -17,7 +18,12 @@ import {
 import { isCodexLoginAuthUrl } from './codex-login-auth-url'
 import { codexLoginSpawnError } from './codex-login-spawn-error'
 import type { LoginCancellation } from './codex-login-types'
-import { isCodexMethodRefusal } from '../../codex/app-server/codex-app-server-request-error'
+import { watchWindowsLoginAuth } from './codex-login-auth-snapshot'
+import {
+  CodexAppServerTimeoutError,
+  isCodexAppServerRequestError,
+  isCodexMethodRefusal
+} from '../../codex/app-server/codex-app-server-request-error'
 import { loginFailureReason, withSignInReason } from '../../telemetry/sign-in-failure'
 import { hasOAuthDenialText } from '../../telemetry/account-sign-in-telemetry'
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
@@ -26,12 +32,14 @@ import { HostCopyError } from '#shared/host-copy/host-copy-error'
 export async function copyCodexLoginLink(options: {
   command: string
   hostEnv: Record<string, string>
+  envToDelete?: string[]
   wsl: WslUncPathInfo | null
   timeoutMs: number
   cancellation: LoginCancellation
   authenticated: () => boolean
   onAuthUrl: (url: string) => void
-}): Promise<void> {
+  openAuthUrl?: ((url: string) => void) | null
+}): Promise<void | 'console'> {
   const { command, hostEnv, wsl, cancellation } = options
   const serverArgs = [...CODEX_FILE_AUTH_STORE_ARGS, ...CODEX_DISABLE_PLUGINS_ARGS, 'app-server']
   const args = wsl ? buildWslCodexAppServerArgs(wsl.distro, wsl.linuxPath, serverArgs) : serverArgs
@@ -40,6 +48,7 @@ export async function copyCodexLoginLink(options: {
   const completion = Promise.withResolvers<'ok' | Error | null>()
   let loginId: string | null = null
   let finished = false
+  let stopWatching: (() => void) | undefined
   cancellation.setSpawnedCancel(() => {
     if (finished || options.authenticated()) {
       return false
@@ -54,6 +63,7 @@ export async function copyCodexLoginLink(options: {
         args,
         cliPath: wsl ? null : command,
         env: wsl ? undefined : hostEnv,
+        envToDelete: wsl ? undefined : options.envToDelete,
         timeoutMs: options.timeoutMs,
         signal: controller.signal,
         onNotification(method, params) {
@@ -62,7 +72,12 @@ export async function copyCodexLoginLink(options: {
             if (result.loginId === loginId) {
               finished = true
               const detail = readString(result, 'error') ?? ''
-              completion.resolve(result.success === true ? 'ok' : completionError(detail))
+              completion.resolve(
+                result.success === true ||
+                  (options.openAuthUrl && !isLoginRefusal(detail) && options.authenticated())
+                  ? 'ok'
+                  : completionError(detail, Boolean(options.openAuthUrl))
+              )
             }
           }
         }
@@ -77,6 +92,12 @@ export async function copyCodexLoginLink(options: {
         rpc.signal?.throwIfAborted()
         rpc.signal?.addEventListener('abort', () => completion.resolve(null), { once: true })
         options.onAuthUrl(url)
+        if (options.openAuthUrl) {
+          stopWatching = watchWindowsLoginAuth(options.authenticated, () =>
+            completion.resolve('ok')
+          )
+          options.openAuthUrl(url)
+        }
         const done = await completion.promise
         if (done !== 'ok') {
           throw done ?? new HostCopyError('codexSignInFailed')
@@ -87,6 +108,12 @@ export async function copyCodexLoginLink(options: {
     if (controller.signal.aborted) {
       throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
     }
+    if (options.openAuthUrl && loginId && !finished && options.authenticated()) {
+      return
+    }
+    if (error instanceof CodexAppServerTimeoutError) {
+      throw Object.assign(new HostCopyError('codexSignInTimedOut'), { signInOutcome: 'timeout' })
+    }
     if (providerExecutableMissing(error)) {
       const missing = isWindowsOnlyAgentCommand(command) ? command : 'codex'
       throw codexLoginSpawnError(missing)
@@ -95,12 +122,25 @@ export async function copyCodexLoginLink(options: {
       throw codexLoginSpawnError(command)
     }
     if (error instanceof Error && !(error instanceof HostCopyError)) {
+      const { message } = error
+      const redacted = wsl ? message : redactProviderTokens(message)
+      if (redacted !== message) {
+        error.message = redacted
+      }
       if (
         providerLaunchFailed(error) ||
         ('syscall' in error && String(error.syscall).startsWith('spawn'))
       ) {
         const cli = 'path' in error && error.path === command && !providerLaunchFolderMissing(error)
         throw withSignInReason(error, cli ? 'cli_unrunnable' : 'unknown')
+      }
+      // Older CLIs can exit without a diagnostic before returning the sign-in link.
+      if (
+        options.openAuthUrl &&
+        !loginId &&
+        (!isCodexAppServerRequestError(error) || isCodexMethodRefusal(error))
+      ) {
+        return 'console'
       }
       if (isCodexMethodRefusal(error)) {
         throw withSignInReason(error, 'unsupported_cli')
@@ -109,18 +149,31 @@ export async function copyCodexLoginLink(options: {
         throw withSignInReason(error, 'process_exit')
       }
       if (error.message.startsWith('codex app-server exited before completing the session')) {
-        throw withSignInReason(error, loginFailureReason(error.message))
+        throw withSignInReason(error, loginFailureReason(message))
       }
       if (!loginId && !('syscall' in error)) {
-        throw withSignInReason(error, loginFailureReason(error.message, 'link_failed'))
+        throw withSignInReason(error, loginFailureReason(message, 'link_failed'))
       }
     }
     throw error
+  } finally {
+    stopWatching?.()
   }
 }
 
-function completionError(detail: string): Error {
-  const error = new HostCopyError('codexSignInFailed')
+function isLoginRefusal(detail: string): boolean {
+  return (
+    hasOAuthDenialText(detail) ||
+    detail === 'required ChatGPT backend conflicts with workspace routing' ||
+    detail === 'Sign in to a government workspace to use the configured government backend.'
+  )
+}
+
+function completionError(detail: string, showDetail: boolean): Error {
+  const error =
+    showDetail && detail
+      ? new Error(`Codex login failed: ${redactProviderTokens(detail)}`)
+      : new HostCopyError('codexSignInFailed')
   if (hasOAuthDenialText(detail)) {
     return Object.assign(error, { signInOutcome: 'refused' })
   }
