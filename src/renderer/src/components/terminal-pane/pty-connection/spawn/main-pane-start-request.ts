@@ -174,7 +174,13 @@ export function armHeldPaneStartRetry(
     new Promise((resolve) => {
       const sent = startPaneThroughMain(session, {
         // Retries waiting on the same start share one attach; a refused one is already answered.
-        attach: () => resolve((attaching ??= attach())),
+        attach: () => {
+          if (session.runtimeEnvironmentId) {
+            // The wait attached the pane once; an attach the server refused since then is still idle.
+            session.transport.reopenAfterHostReturned?.()
+          }
+          resolve((attaching ??= attach()))
+        },
         refused: (next) => {
           if (next && next !== shownReason) {
             clearPaneStartFailure(session, shownReason)

@@ -477,6 +477,77 @@ it.each(['its retry', 'another window', 'a reconnect'])(
   }
 )
 
+it('starts and attaches a paired pane again when its account refuses only the attach', async () => {
+  showTab('tab-paired', 'pty-old')
+  const { session, started, shown } = paneWithErrors('tab-paired')
+  session.runtimeEnvironmentId = 'env-1'
+  session.transport.getRuntimeEnvironmentId = () => 'env-1'
+  let starts = 0
+  Object.assign(window.api, {
+    runtime: {
+      call: async () => {
+        starts += 1
+        useAppStore.setState({ terminalPaneStartsByPaneKey: {} })
+        return { ok: true, result: { ok: true, frameSeq: 0, result: {} } }
+      }
+    }
+  })
+  const attachFails = (message: string) => (): void =>
+    session
+      .captureTransportOutputCallbacks(
+        (error) => session.deps.onPtyErrorRef?.current?.(1, error),
+        null
+      )
+      .callbacks.onError(message)
+  let reopened = 0
+  session.transport.reopenAfterHostReturned = () => {
+    // Connecting: the wait already attached it.
+    if (starts === 1) {
+      return false
+    }
+    reopened += 1
+    if (starts === 3) {
+      started()
+    } else {
+      attachFails(UNREADABLE)()
+    }
+    return true
+  }
+  useAppStore.setState({
+    terminalPaneStartsByPaneKey: { [session.cacheKey]: { status: 'failed', reason: UNREADABLE } }
+  })
+  defersToMainPaneStart(session, attachFails(UNREADABLE))
+
+  for (let click = 1; click <= 2; click++) {
+    await session.transport.retryPaneOwner?.()
+    expect(starts).toBe(click)
+    expect(reopened).toBe(click - 1)
+    expect(shown()?.refusal).toBe('unreadable')
+    expect(offersPaneOwnerRetry(session.transport)).toBe(true)
+  }
+  await session.transport.retryPaneOwner?.()
+  expect([starts, reopened]).toEqual([3, 2])
+  expect(shown()).toBeNull()
+  expect(session.transport.retryPaneOwner).toBeUndefined()
+})
+
+it('leaves an owner error met while attaching to the paired transport', async () => {
+  showTab('tab-paired', 'pty-old')
+  const { session } = paneWithErrors('tab-paired')
+  session.runtimeEnvironmentId = 'env-1'
+  useAppStore.setState({
+    terminalPaneStartsByPaneKey: { [session.cacheKey]: { status: 'failed', reason: UNREADABLE } }
+  })
+  defersToMainPaneStart(session, () =>
+    session
+      .captureTransportOutputCallbacks(() => {}, null)
+      .callbacks.onError('terminal_pane_owner_changed')
+  )
+  expect(session.transport.retryPaneOwner).toBeDefined()
+  useAppStore.setState({ terminalPaneStartsByPaneKey: {} })
+  expect(session.transport.retryPaneOwner).toBeUndefined()
+})
+
 const freshSpawnStubs = {
   clearPaneMode2031State: () => {},
   clearHiddenOutputRestoreState: () => {},
