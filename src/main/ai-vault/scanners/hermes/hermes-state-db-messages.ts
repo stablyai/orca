@@ -265,26 +265,36 @@ export function* readMessageBodies(
 function displayedParts(row: MessageRow, parts: unknown[]): unknown[] {
   if (row.compressed_summary) {
     const first = asRecord(parts[0])?.text
-    const last = asRecord(parts.at(-1))?.text
     if (
       typeof first === 'string' &&
       first.startsWith('[CONTEXT ') &&
       first.endsWith(`${SUMMARY_END}\n\n`)
     ) {
       parts = parts.slice(1)
-    } else if (
-      first === PRIOR_START &&
-      typeof last === 'string' &&
-      last.startsWith(PRIOR_END) &&
-      last.endsWith(SUMMARY_END)
-    ) {
-      parts = parts.slice(1, -1)
+    } else if (first === PRIOR_START) {
+      // Hermes can restate the request in a part of its own after the summary.
+      const summary = parts.findLastIndex((part) => {
+        const text = asRecord(part)?.text
+        return typeof text === 'string' && text.startsWith(PRIOR_END) && text.endsWith(SUMMARY_END)
+      })
+      parts = summary > 0 ? parts.slice(1, summary) : parts
     }
   }
-  if (row.role === 'user' && asRecord(parts[0])?.text === REPLAY) {
-    return parts.slice(1)
+  return row.role === 'user' ? withoutReplayHeader(parts) : parts
+}
+
+function withoutReplayHeader(parts: unknown[]): unknown[] {
+  const index = parts.findIndex((part) => {
+    const text = asRecord(part)?.text
+    return typeof text === 'string' && text.trim() !== ''
+  })
+  const part = asRecord(parts[index])
+  const text = typeof part?.text === 'string' ? part.text.trimStart() : ''
+  if (!text.startsWith(REPLAY)) {
+    return parts
   }
-  return parts
+  const request = text.slice(REPLAY.length)
+  return parts.toSpliced(index, 1, ...(request ? [{ ...part, text: request }] : []))
 }
 
 export function decodedContent(row: MessageRow): unknown {

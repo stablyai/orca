@@ -341,10 +341,13 @@ describe('Hermes at-rest history refresh', () => {
       { type: 'text', text: '[PRIOR CONTEXT — for reference only; not a new message]\n' },
       { type: 'image_url', image_url: { url: 'data:image/png;base64,YQ==' } },
       { type: 'text', text: 'Read this too' },
-      { type: 'text', text: `\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n${summary}` }
+      { type: 'text', text: `\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n${summary}` },
+      { type: 'text', text: `\n\n${frame}\nRead this too` }
     ]
+    const replayed = [parts[1], { type: 'text', text: `${frame}\nAnd this` }]
     insert.run(providerSessionId, 'user', `\u0000json:${JSON.stringify(parts)}`, BASE_TS + 5, 1)
-    insert.run(providerSessionId, 'user', `Quoting a marker\n\n${end}`, BASE_TS + 6, 0)
+    insert.run(providerSessionId, 'user', `\u0000json:${JSON.stringify(replayed)}`, BASE_TS + 6, 0)
+    insert.run(providerSessionId, 'user', `Quoting a marker\n\n${end}`, BASE_TS + 7, 0)
 
     await chat.refresh()
     expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
@@ -352,6 +355,7 @@ describe('Hermes at-rest history refresh', () => {
       'Check the inbox',
       'Done',
       '[image]\nRead this too',
+      '[image]\nAnd this',
       `Quoting a marker\n\n${end}`
     ])
   })
