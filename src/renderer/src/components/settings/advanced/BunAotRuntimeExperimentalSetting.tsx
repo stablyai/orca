@@ -98,7 +98,8 @@ export function BunAotRuntimeExperimentalSetting({
     if (latest && next.state === 'not-installed' && !next.killSwitched) {
       setDialogOpen(false)
     }
-    if (persistOptIn && next.state === 'ready' && !next.killSwitched) {
+    // Turned off meanwhile: that choice is newer.
+    if (latest && persistOptIn && next.state === 'ready' && !next.killSwitched) {
       await updateSettings({
         experimentalBunAotRuntime: true,
         experimentalBunAotRuntimeOptOut: false
@@ -141,6 +142,7 @@ export function BunAotRuntimeExperimentalSetting({
       }
       return
     }
+    installing.current = null
     if (isBusy) {
       const cancelled = await runtimeApi.cancel()
       setStatus(cancelled)
@@ -156,6 +158,7 @@ export function BunAotRuntimeExperimentalSetting({
   }
 
   const handleEscapeHatchCancel = async (): Promise<void> => {
+    installing.current = null
     const next = await runtimeApi.cancel()
     setStatus(next)
     await updateSettings({

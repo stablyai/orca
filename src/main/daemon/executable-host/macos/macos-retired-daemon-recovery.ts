@@ -192,10 +192,14 @@ export type MacRecoveryApproval = {
 
 /** It gave its address to a successor but still hosts chats, so it may lose its slot and never its life. */
 async function hostsChatsAside(runtimeDir: string, job: RetiredMacDaemonJob): Promise<boolean> {
-  const aside = await readFile(getDaemonPidPath(runtimeDir, job.protocolVersion - 1), 'utf8').catch(
-    () => ''
-  )
-  return parseDaemonPidFile(aside)?.launchNonce === job.launchNonce
+  try {
+    const path = getDaemonPidPath(runtimeDir, job.protocolVersion - 1)
+    const aside = parseDaemonPidFile(await readFile(path, 'utf8'))
+    // A record that cannot be read may name this very daemon.
+    return !aside || aside.launchNonce === job.launchNonce
+  } catch (error) {
+    return !isFileMissing(error)
+  }
 }
 
 async function recoverJob(

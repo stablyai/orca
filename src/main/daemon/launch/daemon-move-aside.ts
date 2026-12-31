@@ -3,7 +3,7 @@ import { CHATS_ASIDE_PROTOCOL_VERSION, PROTOCOL_VERSION } from '../protocol/daem
 import type { RebindEndpointResult } from '../protocol/daemon-handover-protocol'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { probeDaemonSocket } from './daemon-launch-paths'
-import { legacyDaemonMayStillRun } from './daemon-legacy-process-liveness'
+import { classifyDaemonGeneration } from './daemon-generation-liveness'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { errorMessage } from '#shared/errors/error-message'
 
@@ -31,7 +31,7 @@ export async function moveChatDaemonAside(
     // An earlier one still finishing its chats keeps the address.
     if (
       (await probeDaemonSocket(aside.socketPath)) ||
-      (await legacyDaemonMayStillRun(runtimeDir, CHATS_ASIDE_PROTOCOL_VERSION))
+      (await classifyDaemonGeneration(runtimeDir, CHATS_ASIDE_PROTOCOL_VERSION)) !== 'exited'
     ) {
       return false
     }

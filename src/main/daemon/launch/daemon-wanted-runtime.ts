@@ -1,6 +1,8 @@
+import { readFile } from 'node:fs/promises'
 import { isBunCompiledExecutable } from '#shared/runtime/bun-compiled-executable'
 import { macLaunchdDaemonRuntime } from '../executable-host/macos/macos-stable-daemon-launch'
-import { readDetachedTerminalHostPids } from '../../pty/rust-pty-host/rust-pty-host-pid-files'
+import { resolveDetachedRustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
+import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import { readProcessCommandLine } from '../endpoint/identity/daemon-process-inspection'
 import type { ListSessionsResult } from '../protocol/daemon-rpc-contract'
 import { DaemonClient } from '../transport/client/daemon-client'
@@ -62,14 +64,11 @@ async function runtimeChangeKeepsLocalNetwork(
   if (process.platform !== 'darwin' || (await hasNoTerminals(endpoint))) {
     return true
   }
-  const hosts = await readDetachedTerminalHostPids(runtimeDir)
-  if (!hosts || hosts.length === 0) {
-    return false
-  }
-  const commands = await Promise.all(
-    hosts.map((pid) => readProcessCommandLine(pid, 'darwin').catch(() => undefined))
-  )
-  return commands.every((command) => command?.includes(HOST_IS_RESPONSIBLE_ARG) === true)
+  // Only the host version this daemon uses: an older daemon's own host is not affected.
+  const { pidPath } = resolveDetachedRustPtyHostEndpoint(runtimeDir)
+  const host = parseDaemonPidFile(await readFile(pidPath, 'utf8').catch(() => ''))
+  const command = host && (await readProcessCommandLine(host.pid, 'darwin').catch(() => undefined))
+  return command?.includes(HOST_IS_RESPONSIBLE_ARG) === true
 }
 
 /** Chats do not count: they stay with their own daemon. Unanswered means terminals may be open. */

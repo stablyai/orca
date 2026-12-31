@@ -46,6 +46,10 @@ let deliverNow: (() => Promise<void>) | null = null
 
 /** Fetches this version's file without the quiet delay, for a restart the user is about to make. */
 export async function deliverDaemonJitNow(): Promise<void> {
+  // A start with the setting off begins delivery only later.
+  if (!deliverNow && getAppEnvironment().isPackaged()) {
+    startDaemonJitDelivery()
+  }
   await deliverNow?.()
 }
 
@@ -71,7 +75,7 @@ async function wasLastCheck(
 /** Fetches the JIT daemon only for installs its switch selects, away from startup. */
 export function startDaemonJitDelivery(): void {
   // A temporary override must not delete downloads that the next launch can use.
-  if (process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
+  if (deliverNow || process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
     return
   }
   const environment = getAppEnvironment()
