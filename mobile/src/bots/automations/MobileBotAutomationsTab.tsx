@@ -12,6 +12,7 @@ import {
   Zap
 } from 'lucide-react-native'
 import { automationPausedBot } from '#shared/automations/automation-paused-bot'
+import { stripLeadingWaitPrefix } from '#shared/automations/automation-wait-label'
 import { hasAutomationSchedule } from '#shared/automation-event-triggers'
 import { useNow } from '../../hooks/use-now'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -213,7 +214,7 @@ function WaitRow(props: {
           inRow
           label={t('bots.waits.cancel', 'Cancel')}
           accessibilityLabel={t('bots.waits.cancelNamed', 'Cancel waiting for {{name}}', {
-            name: automation.name
+            name: stripLeadingWaitPrefix(automation.name)
           })}
           onPress={props.onCancel}
           disabled={props.disabled}

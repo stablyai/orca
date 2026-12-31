@@ -30,6 +30,8 @@ import {
 } from '#shared/backend/desktop-secrets-contract'
 import {
   BACKEND_BROWSER_COMMAND,
+  BACKEND_BROWSER_GRAB,
+  BACKEND_BROWSER_STREAM,
   BACKEND_BROWSER_ANSWER,
   BACKEND_HEAVY_WORKER_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
@@ -124,7 +126,10 @@ export function createBackendDesktopCapabilities(
     }
     if (
       onRuntimeControl &&
-      (method === BACKEND_BROWSER_COMMAND || method === BACKEND_BROWSER_ANSWER)
+      (method === BACKEND_BROWSER_STREAM ||
+        method === BACKEND_BROWSER_GRAB ||
+        method === BACKEND_BROWSER_COMMAND ||
+        method === BACKEND_BROWSER_ANSWER)
     ) {
       const { handleBrowserCommand } = await import('./backend-browser-command-handler')
       return handleBrowserCommand(

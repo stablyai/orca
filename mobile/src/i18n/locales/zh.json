@@ -1902,7 +1902,16 @@
       "orCheckCommand": "或检查设置 › 智能体中的命令",
       "website": "打开 {{agent}} 的网站。",
       "pairedTerminal": "在运行此聊天的电脑的终端中安装。",
-      "terminalShort": "在终端中安装"
+      "terminalShort": "在终端中安装",
+      "downloading": "正在下载 {{agent}}",
+      "unpacking": "正在解压 {{agent}}",
+      "checking": "正在检查下载内容",
+      "progressOf": "{{done}} / {{total}} MB",
+      "failed": "安装失败，请重试",
+      "unavailable": "{{agent}} 在此主机上不可用",
+      "download": "一次性下载 {{size}} MB，由运行此聊天的电脑上的 {{agent}} 聊天共用",
+      "downloadNoSize": "一次性下载，由运行此聊天的电脑上的 {{agent}} 聊天共用",
+      "downloadShort": "下载 {{size}} MB"
     }
   },
   "common": {
@@ -2013,7 +2022,7 @@
       "resetting": "正在重置…",
       "resettingLabel": "正在重置 Codex 速率限制",
       "scopedHint": "为 {{scopeLabel}} 使用一次已获得的重置额度",
-      "useReset": "使用重置额度",
+      "useReset": "使用",
       "useResetLabel": "使用 Codex 速率限制重置额度"
     },
     "customKeyModal": {
@@ -2106,7 +2115,6 @@
       "sendUnsentNotes": "发送未发送的备注",
       "statusUnreadable": "无法读取此主机的状态。正在重试…",
       "terminal": "终端",
-      "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "{{count}} 条未发送的备注",
       "unsentNotes_other": "{{count}} 条未发送的备注",
       "mergeRequest": "合并请求"
@@ -3159,10 +3167,10 @@
     "filePreviewResponse": {
       "binaryUnavailable": "无法预览二进制文件",
       "bytes": "{{size}} B",
-      "fileChanged": "文件已在桌面上更改。请重新加载预览后再保存",
+      "fileChanged": "文件已在电脑上更改。请重新加载预览后再保存",
       "fileNotFound": "未找到文件",
       "fileTooLarge": "文件过大，无法在移动端预览",
-      "filesystemUnreachable": "无法访问桌面的文件系统",
+      "filesystemUnreachable": "无法访问电脑上的文件",
       "kilobytes": "{{size}} KB",
       "loadFailed": "无法加载预览",
       "megabytes": "{{size}} MB",
@@ -3227,7 +3235,7 @@
       "attachmentNeedsUpdate": "更新 Orca Mobile 以在其他应用中打开聊天附件。"
     },
     "unsavedEditsOffer": {
-      "changedSince": "自你 {{time}} 的编辑后，桌面上的文件已更改",
+      "changedSince": "自你 {{time}} 的编辑后，电脑上的文件已更改",
       "closedSince": "已不在电脑上打开。你 {{time}} 的编辑只在这里",
       "copyMyEdits": "复制我的编辑",
       "discard": "放弃",
@@ -3372,7 +3380,9 @@
       "searchNeedsYou": "搜索需要你"
     },
     "computers": {
-      "pairComputer": "配对电脑"
+      "pairComputer": "配对电脑",
+      "updateLabel": "{{state}}，{{computer}} 上的 Orca",
+      "updateAllNote": "每台电脑在重启时会暂时无法连接。如果重启会停止聊天或终端，会先询问你。"
     },
     "hostCard": {
       "activeCount": "{{count}} 个活跃",
@@ -3491,9 +3501,7 @@
       "orca": "Orca",
       "updatingTo": "正在更新到 {{version}}…",
       "hide": "隐藏",
-      "version": "版本",
       "updateOrca": "更新 Orca",
-      "restarting": "正在重启 {{host}} 上的 Orca…",
       "notBack": "{{host}} 尚未恢复连接",
       "mayStillInstall": "可能仍在安装中",
       "checkAgain": "再次检查",
@@ -3501,7 +3509,6 @@
       "restartOrca": "重启 Orca",
       "downloading": "正在下载",
       "percent": "{{percent}}%",
-      "download": "下载",
       "failedGeneric": "更新在完成前停止了",
       "failedManual": "这台电脑需要手动更新",
       "failedServerPolicy": "此服务器的管理员策略不允许此次更新。",
@@ -3510,7 +3517,6 @@
       "failedTimeout": "电脑不再响应有关此更新的请求",
       "failedOffline": "与电脑的连接已断开",
       "impactUnknown": "无法检查那里正在运行什么。Orca 自己运行的智能体和终端会停止",
-      "willRestart": "将会重启",
       "moreRestart": "另外 {{number}} 个",
       "sshTerminal": "SSH 终端",
       "chat": "聊天",
@@ -3549,7 +3555,19 @@
         "serveUpdateIncomplete": "服务器更新未完成：{{reason}}",
         "updateServerUnreachable": "无法连接更新服务器。请几分钟后重试",
         "releaseNotReady": "此设备暂时还无法获取更新的版本。请稍后再检查"
-      }
+      },
+      "waitingNote": "没有任务运行时，Orca 会立即重启。请保持应用打开。",
+      "restartingNote": "{{host}} 会暂时无法连接。",
+      "hideNote": "你可以隐藏此窗口并继续工作。打开的终端会继续运行。",
+      "restartWhenQuiet": "没有任务运行时重启",
+      "restartNow": "立即重启",
+      "downloaded": "已下载",
+      "downloadingVersion": "正在下载 {{version}}",
+      "waitingStep": "正在等待任务全部结束",
+      "restartingStep": "正在重启 Orca",
+      "restartStops": "立即重启会停止",
+      "waitingToRestart": "等待重启",
+      "readyToRestart": "重启"
     },
     "updateNotice": {
       "toast": "需要 {{host}} 上较新版本的 Orca",
@@ -4643,7 +4661,6 @@
       "checks": "检查项"
     },
     "markdownReader": {
-      "changedOnDesktop": "已在桌面上更改",
       "copyLoaded": "复制已加载内容",
       "loading": "正在加载文档…",
       "discard": "放弃",
@@ -4807,7 +4824,7 @@
       "copyPath": "复制路径",
       "discard": "放弃",
       "discardChanges": "放弃更改",
-      "discardMessage": "是否用桌面上的最新文件替换手机草稿？",
+      "discardMessage": "是否用电脑上的最新文件替换手机草稿？",
       "markdownNote": "Markdown 笔记",
       "newTab": "新标签页",
       "notesCopied": "注释已复制",
@@ -5186,7 +5203,7 @@
       "markdownFailed": "无法加载 Markdown",
       "diffFailed": "无法加载差异预览",
       "fileFailed": "无法加载文件预览",
-      "outsideWorkspace": "此文件位于工作区之外，请在桌面上打开查看"
+      "outsideWorkspace": "此文件位于工作区之外，请在电脑上打开查看"
     },
     "linkActionSheet": {
       "openInOrca": "在 Orca 浏览器中打开",
@@ -7069,7 +7086,8 @@
       "scheduledElsewhere": "它存储在此处，但计划在远程运行时执行",
       "targetMissing": "其 SSH 主机已不再注册",
       "targetReplaced": "其 SSH 主机已被移除并重新添加，因此需要重新接管此自动化",
-      "workspaceHostAmbiguous": "其工作区跨越多个主机，因此没有唯一的所有者"
+      "workspaceHostAmbiguous": "其工作区跨越多个主机，因此没有唯一的所有者",
+      "workspaceOnPairedServer": "其工作区属于已配对的服务器，因此无法在此处运行"
     },
     "runFailures": {
       "precheckExitLine": "退出码 {{exitCode}} · {{line}}",
@@ -8610,6 +8628,7 @@
       "nothingToReport": "没有需要汇报的内容",
       "mentionOwnChats": "你的其他聊天",
       "mentionPaused": "已暂停",
+      "mentionNameOnHost": "{{host}} 上的 {{name}}",
       "mentionChatsLoadFailed": "无法加载聊天"
     },
     "access": {
@@ -9206,9 +9225,10 @@
         "slackRefusedReason": "Slack 拒绝设置该应用：{{reason}}",
         "unknownBot": "Orca Cloud 尚未识别此 bot。请过一分钟后重试",
         "wrongWorkspace": "此 bot 的 Slack 应用位于另一个工作区。请先将其从 Slack 中移除",
-        "workspaceLimit": "此 bot 已在 {{count}} 个 Slack 工作区中，达到上限。请先将其从其中一个工作区移除，然后重试",
+        "workspaceLimit": "此 bot 已达到 {{count}} 个 Slack 工作区的上限，包括尚未安装的工作区。请每次将它从一个工作区中移除，然后重试",
         "notInstalled": "请先将此 bot 添加到 Slack",
         "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",
+        "appLimit": "此 Slack 工作区已达到应用数量上限。请在 Slack 中移除应用以腾出空间，或升级 Slack 套餐，然后重试。",
         "orcaLimit": "Orca 目前无法在此 Slack 工作区添加更多机器人。你仍可以仅连接这一个。"
       },
       "setup": {
@@ -10261,7 +10281,6 @@
       "unread": "未读",
       "hideWorkers": "隐藏 {{workers}}",
       "showWorkers": "显示 {{workers}}",
-      "noComputerTitle": "未连接电脑",
       "showMore": "再显示 {{shown}} 条",
       "remaining": "剩余 {{left}} 条",
       "showMoreWorkspaces_one": "再显示 {{count}} 个工作区",
@@ -10376,8 +10395,8 @@
       "failed": "无法更新对话。",
       "undo": "撤销",
       "back": "已回到列表",
-      "deleteClosed": "此操作会从列表中移除该对话。已保存的会话和工作区文件会保留。",
-      "deleteOpen": "此操作会关闭其标签页，停止正在运行的智能体，并从列表中移除该对话。已保存的会话和工作区文件会保留。",
+      "deleteClosed": "此操作会从你所有设备的列表中移除该对话。已保存的会话和工作区文件会保留。",
+      "deleteOpen": "此操作会关闭其标签页，停止正在运行的智能体，并从你所有设备的列表中移除该对话。已保存的会话和工作区文件会保留。",
       "pickTime": "选择时间",
       "snoozeTime": "时间",
       "pickLater": "请选择更晚的时间",
@@ -10715,7 +10734,6 @@
       "caughtUp": "暂无新动态",
       "pairComputer": "配对电脑后，即可在这里查看该电脑上的活动。",
       "loading": "正在加载活动…",
-      "noComputerBody": "电脑连接后，活动就会显示在这里。",
       "noUnread": "没有未读活动",
       "body": "需要你的智能体、已完成的轮次和 bot 发来的请求会显示在这里。"
     },
@@ -10762,7 +10780,6 @@
     "emptyTitle": "暂无对话",
     "pairComputer": "配对电脑后可在此查看其对话。",
     "loading": "正在加载对话…",
-    "noComputerBody": "电脑连接后，对话会显示在这里。",
     "emptyBody": "启动智能体后，其对话会显示在这里。",
     "segments": {
       "workspaces": "工作区"
@@ -10775,7 +10792,6 @@
     "emptyTitle": "暂无工作区",
     "pairComputer": "配对电脑后可在此查看其工作区。",
     "loading": "正在加载工作区…",
-    "noComputerBody": "电脑连接后，工作区会显示在这里。",
     "filteredTitle": "没有符合这些筛选条件的工作区",
     "clearFilters": "清除筛选",
     "emptyBody": "创建工作区后会显示在这里。",

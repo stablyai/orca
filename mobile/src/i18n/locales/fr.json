@@ -2034,7 +2034,16 @@
       "orCheckCommand": "Ou vérifiez sa Commande dans Paramètres › Agents",
       "website": "Ouvre le site web de {{agent}}.",
       "pairedTerminal": "S’installe dans un terminal sur l’ordinateur qui exécute cette conversation.",
-      "terminalShort": "S’installe dans un terminal"
+      "terminalShort": "S’installe dans un terminal",
+      "downloading": "Téléchargement de {{agent}}",
+      "unpacking": "Décompression de {{agent}}",
+      "checking": "Vérification du téléchargement",
+      "progressOf": "{{done}} sur {{total}} Mo",
+      "failed": "L'installation a échoué. Réessayez.",
+      "unavailable": "{{agent}} n'est pas disponible sur cet hôte.",
+      "download": "Téléchargement unique de {{size}} Mo, partagé par les conversations {{agent}} sur l’ordinateur qui exécute cette conversation.",
+      "downloadNoSize": "Téléchargement unique, partagé par les conversations {{agent}} sur l’ordinateur qui exécute cette conversation.",
+      "downloadShort": "Téléchargement de {{size}} Mo"
     }
   },
   "common": {
@@ -2242,7 +2251,6 @@
       "sendUnsentNotes": "Envoyer les notes non envoyées",
       "statusUnreadable": "Impossible de lire l'état de cet hôte. Nouvelle tentative…",
       "terminal": "Terminal",
-      "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_many": "{{count}} notes non envoyées",
       "unsentNotes_one": "{{count}} note non envoyée",
       "unsentNotes_other": "{{count}} notes non envoyées",
@@ -3383,7 +3391,7 @@
       "attachmentNeedsUpdate": "Mettez Orca Mobile à jour pour ouvrir les pièces jointes du chat dans une autre application."
     },
     "unsavedEditsOffer": {
-      "changedSince": "Modifié sur l'ordinateur depuis vos modifications ({{time}})",
+      "changedSince": "Modifié sur votre ordinateur depuis vos modifications ({{time}})",
       "closedSince": "N'est plus ouvert sur votre ordinateur. Vos modifications ({{time}}) ne sont qu'ici.",
       "copyMyEdits": "Copier mes modifications",
       "discard": "Abandonner",
@@ -3532,7 +3540,9 @@
       "viewAllNeedsYou": "Tout voir dans {{title}}, {{asks}}, {{bots}}"
     },
     "computers": {
-      "pairComputer": "Appairer un ordinateur"
+      "pairComputer": "Appairer un ordinateur",
+      "updateLabel": "{{state}}, Orca sur {{computer}}",
+      "updateAllNote": "Chaque ordinateur est indisponible un instant pendant son redémarrage. Une confirmation est demandée si cela doit arrêter un chat ou un terminal."
     },
     "hostCard": {
       "activeCount": "{{count}} actif(s)",
@@ -3652,9 +3662,7 @@
       "orca": "Orca",
       "updatingTo": "Mise à jour vers {{version}}…",
       "hide": "Masquer",
-      "version": "Version",
       "updateOrca": "Mettre Orca à jour",
-      "restarting": "Redémarrage d'Orca sur {{host}}…",
       "notBack": "{{host}} n'est pas revenu en ligne",
       "mayStillInstall": "L'installation est peut-être encore en cours.",
       "checkAgain": "Revérifier",
@@ -3662,7 +3670,6 @@
       "restartOrca": "Redémarrer Orca",
       "downloading": "Téléchargement",
       "percent": "{{percent}} %",
-      "download": "Télécharger",
       "failedGeneric": "La mise à jour s'est arrêtée avant la fin.",
       "failedManual": "Cet ordinateur doit être mis à jour manuellement.",
       "failedPolicy": "Cette mise à jour n’est pas autorisée par votre politique de mise à jour.",
@@ -3674,7 +3681,6 @@
       "failedTimeout": "L'ordinateur ne donne plus de nouvelles de la mise à jour.",
       "failedOffline": "Connexion à l'ordinateur perdue.",
       "impactUnknown": "Impossible de vérifier ce qui s'y exécute. Les agents et les terminaux exécutés par Orca lui-même s'arrêteront.",
-      "willRestart": "Vont redémarrer",
       "moreRestart": "{{number}} de plus",
       "sshTerminal": "Terminal SSH",
       "chat": "Chat",
@@ -3711,7 +3717,19 @@
         "serveUpdateIncomplete": "La mise à jour du serveur ne s’est pas terminée : {{reason}}",
         "updateServerUnreachable": "Impossible de joindre le serveur de mise à jour. Réessayez dans quelques minutes.",
         "releaseNotReady": "Aucune version plus récente n'est encore disponible pour cet appareil. Vérifiez à nouveau plus tard."
-      }
+      },
+      "waitingNote": "Orca redémarre dès que rien n’y est en cours. Gardez l’app ouverte.",
+      "restartingNote": "{{host}} est indisponible un instant.",
+      "hideNote": "Vous pouvez masquer ceci et continuer à travailler. Les terminaux ouverts restent actifs.",
+      "restartWhenQuiet": "Redémarrer quand rien n’est en cours",
+      "restartNow": "Redémarrer maintenant",
+      "downloaded": "Téléchargé",
+      "downloadingVersion": "Téléchargement de {{version}}",
+      "waitingStep": "En attente que rien ne soit en cours",
+      "restartingStep": "Redémarrage d’Orca",
+      "restartStops": "Redémarrer maintenant arrête",
+      "waitingToRestart": "En attente de redémarrage",
+      "readyToRestart": "Redémarrer"
     },
     "updateNotice": {
       "toast": "Nécessite une version plus récente d'Orca sur {{host}}",
@@ -4845,7 +4863,6 @@
       "checks": "Vérifications"
     },
     "markdownReader": {
-      "changedOnDesktop": "Modifié sur l'ordinateur",
       "copyLoaded": "Copier le contenu chargé",
       "loading": "Chargement du document…",
       "discard": "Abandonner",
@@ -7206,8 +7223,8 @@
       "allOutcomes": "Tous les résultats",
       "couldNotStart": "Démarrage impossible",
       "deleteRetained": "Supprimer « {{name}} » et ses exécutions conservées ?",
-      "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "Impossible de vérifier le panneau d’origine de l’agent. Reconnectez-vous et réessayez.",
-      "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Le panneau d’origine de l’agent ne peut plus être ouvert. La sortie enregistrée reste ici.",
+      "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "Impossible de vérifier le volet d’origine de l’agent. Reconnectez-vous et réessayez.",
+      "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Le volet d’origine de l’agent ne peut plus être ouvert. La sortie enregistrée reste ici.",
       "allRuns": "Toutes les exécutions",
       "scheduledFor": "Planifiée pour",
       "openAgent": "Ouvrir l’agent",
@@ -7315,7 +7332,8 @@
       "scheduledElsewhere": "Elle est stockée ici, mais son exécution est planifiée sur un environnement d’exécution distant.",
       "targetMissing": "Son hôte SSH n’est plus enregistré.",
       "targetReplaced": "Son hôte SSH a été supprimé puis ajouté à nouveau ; l’automatisation doit donc être adoptée à nouveau.",
-      "workspaceHostAmbiguous": "Son espace de travail s’étend sur plusieurs hôtes, il n’a donc pas de propriétaire unique."
+      "workspaceHostAmbiguous": "Son espace de travail s’étend sur plusieurs hôtes, il n’a donc pas de propriétaire unique.",
+      "workspaceOnPairedServer": "Son espace de travail appartient à un serveur associé, elle ne peut donc pas s’exécuter ici."
     },
     "runFailures": {
       "precheckExitLine": "Code de sortie {{exitCode}} · {{line}}",
@@ -7746,7 +7764,6 @@
       "unread": "Non lu",
       "hideWorkers": "Masquer {{workers}}",
       "showWorkers": "Afficher {{workers}}",
-      "noComputerTitle": "Aucun ordinateur connecté",
       "showMore": "Afficher {{shown}} de plus",
       "remaining": "{{left}} restants",
       "showMoreWorkspaces_one": "Afficher {{count}} espace de travail de plus",
@@ -7866,8 +7883,8 @@
       "failed": "Impossible de mettre à jour la discussion.",
       "undo": "Annuler",
       "back": "De retour dans votre liste",
-      "deleteClosed": "La discussion sera retirée de votre liste. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
-      "deleteOpen": "Son onglet sera fermé, tout agent en cours sera arrêté et la discussion sera retirée de votre liste. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
+      "deleteClosed": "La discussion sera retirée de votre liste sur tous vos appareils. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
+      "deleteOpen": "Son onglet sera fermé, tout agent en cours sera arrêté et la discussion sera retirée de votre liste sur tous vos appareils. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
       "pickTime": "Choisir l’heure",
       "snoozeTime": "Heure",
       "pickLater": "Choisissez une heure ultérieure",
@@ -10060,6 +10077,7 @@
       "nothingToReport": "Rien à signaler",
       "mentionOwnChats": "Vos autres chats",
       "mentionPaused": "En pause",
+      "mentionNameOnHost": "{{name}} sur {{host}}",
       "mentionChatsLoadFailed": "Impossible de charger les chats"
     },
     "tabs": {
@@ -10120,9 +10138,10 @@
         "slackRefusedReason": "Slack a refusé de configurer l’app : {{reason}}",
         "unknownBot": "Orca Cloud n’a pas encore vu ce bot. Réessayez dans une minute.",
         "wrongWorkspace": "L’app Slack de ce bot se trouve dans un autre espace de travail. Retirez-la d’abord de Slack.",
-        "workspaceLimit": "Ce bot est déjà dans {{count}} espaces de travail Slack, le maximum possible. Retirez-le de l’un d’eux, puis réessayez.",
+        "workspaceLimit": "Ce bot a atteint la limite de {{count}} espaces de travail Slack, y compris ceux où il n’est pas encore installé. Retirez-le d’un espace de travail à la fois, en réessayant après chacun.",
         "notInstalled": "Ajoutez d’abord ce bot à Slack.",
         "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
+        "appLimit": "Cet espace de travail Slack a atteint sa limite d’applications. Faites de la place en retirant des applications dans Slack ou passez à un forfait Slack supérieur, puis réessayez.",
         "orcaLimit": "Orca ne peut pas ajouter d’autres bots à cet espace de travail Slack pour le moment. Vous pouvez quand même connecter uniquement celui-ci."
       },
       "setup": {
@@ -11005,7 +11024,6 @@
       "caughtUp": "Vous êtes à jour",
       "pairComputer": "Appairez un ordinateur pour voir son activité ici.",
       "loading": "Chargement de l’activité…",
-      "noComputerBody": "L’activité s’affichera ici dès qu’un ordinateur se connectera.",
       "noUnread": "Aucune activité non lue",
       "body": "Vous trouverez ici les agents qui ont besoin de vous, les tours terminés et les demandes des bots."
     },
@@ -11052,7 +11070,6 @@
     "emptyTitle": "Aucune discussion pour l'instant",
     "pairComputer": "Appairez un ordinateur pour voir ses discussions ici.",
     "loading": "Chargement des discussions…",
-    "noComputerBody": "Les discussions apparaissent ici dès qu'un ordinateur se connecte.",
     "emptyBody": "Lancez un agent et sa discussion apparaîtra ici.",
     "segments": {
       "workspaces": "Espaces de travail"
@@ -11065,7 +11082,6 @@
     "emptyTitle": "Aucun espace de travail",
     "pairComputer": "Appairez un ordinateur pour voir ses espaces de travail ici.",
     "loading": "Chargement des espaces de travail…",
-    "noComputerBody": "Les espaces de travail apparaissent ici dès qu'un ordinateur se connecte.",
     "filteredTitle": "Aucun espace de travail ne correspond à ces filtres",
     "clearFilters": "Réinitialiser les filtres",
     "emptyBody": "Créez un espace de travail et il apparaîtra ici.",

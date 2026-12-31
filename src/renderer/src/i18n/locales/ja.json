@@ -5996,8 +5996,8 @@
             "copyTerminalId": "ターミナル ID をコピー",
             "2cf85a6a55": "ペイン ID をコピー",
             "06c2b0f043": "ペインのサイズを均等にする",
-            "98bccf4fa2": "ターミナルを下に分割",
-            "20e565d865": "ターミナルを右に分割",
+            "98bccf4fa2": "ペインを下に分割",
+            "20e565d865": "ペインを右に分割",
             "8a7ddb8b8a": "Agent セッションをフォーク…",
             "0a82b0608c": "クイックコマンドを追加…",
             "9528a65ef8": "クイックコマンドはありません",
@@ -6407,8 +6407,8 @@
             "20baa43c05": "なし",
             "60f958ec75": "タブを固定する",
             "417722e9c2": "タブの固定を解除する",
-            "splitTerminalRight": "ターミナルを右に分割",
-            "splitTerminalDown": "ターミナルを下に分割"
+            "splitTerminalRight": "ペインを右に分割",
+            "splitTerminalDown": "ペインを下に分割"
           },
           "TabBar": {
             "b1a132357f": "新規タブ",
@@ -18233,6 +18233,14 @@
           "pairedDescription": "もう一度ペアリングするまで接続できません。",
           "removed": "スマートフォンを削除しました",
           "notRemoved": "スマートフォンを削除できませんでした"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca は Relay サービスに接続できませんでした。ネットワーク接続または DNS を確認するか、LAN を使用してください。",
+          "timeout": "Relay サービスから時間内に応答がありませんでした。ネットワーク接続を確認するか、LAN を使用してください。",
+          "proxy": "Orca はプロキシ設定を適用できなかったため、Relay に接続しませんでした。プロキシ設定を確認するか、LAN を使用してください。",
+          "serverError": "Relay サービスがエラーを返しました (HTTP {{status}})。後でもう一度試すか、LAN を使用してください。",
+          "connectionClosed": "Orca と Relay サービスの接続が閉じられました。後でもう一度試すか、LAN を使用してください。",
+          "unknown": "Orca Relay は現在接続されていません。後でもう一度試すか、LAN を使用してください。"
         }
       },
       "gitlab": {
@@ -18471,8 +18479,8 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "思考中…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "ターミナルを下に分割",
-            "e370fa8c2b": "ターミナルを右に分割",
+            "ca2cfbf188": "ペインを下に分割",
+            "e370fa8c2b": "ペインを右に分割",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "編集",
             "0d93c298a7": "throw src/auth",
@@ -22697,7 +22705,6 @@
         "codeLanguagePick": "コードブロックの言語",
         "retryUpload": "アップロードを再試行",
         "uploadFailed": "アップロードに失敗しました",
-        "uploadingLabel": "アップロード中",
         "waitingForUpload": "アップロードの完了を待機中…",
         "pasteSaving": "貼り付けたテキストを保存中…",
         "preparingDrop": "ドロップされたファイルを準備しています…",
@@ -24780,6 +24787,7 @@
         "continuesOn": "{{computer}} で続いています",
         "connect": "接続",
         "tryAgain": "再試行",
+        "continueInCopy": "コピーで続ける",
         "keepHere": "ここに残す",
         "notThere": "チャットは {{computer}} にありません。",
         "cannotReach": "{{computer}} に接続できません。チャットはすでにそちらにある可能性があります。",
@@ -27731,6 +27739,16 @@
         "insert": "挿入",
         "codeBlock": "コードブロック",
         "math": "数式"
+      },
+      "page": {
+        "titlePlaceholder": "無題のページ",
+        "starterTodo": "ToDo リスト",
+        "starterTracker": "プロジェクト管理表",
+        "starterWeekly": "週次報告",
+        "starterFeedback": "フィードバック管理表",
+        "moreTemplates": "その他のテンプレート",
+        "templateReadError": "テンプレートを読み取れませんでした。",
+        "templatesDescription": "挿入する Markdown テンプレートを選択してください。"
       }
     },
     "fileLoad": {
@@ -30280,8 +30298,8 @@
       "terminalToggleNativeChat": "チャット UI とターミナルを切り替え",
       "terminalClosePane": "アクティブなペインを閉じる",
       "terminalCopySessionId": "セッション ID をコピー",
-      "terminalSplitRight": "ターミナルを右に分割",
-      "terminalSplitDown": "ターミナルを下に分割",
+      "terminalSplitRight": "ペインを右に分割",
+      "terminalSplitDown": "ペインを下に分割",
       "terminalSwitchInputSource": "入力ソース / 言語を切り替え（ネイティブ）",
       "newAgentTab": "新規 {{agent}} タブ",
       "tabNewBrowserSplitRight": "右の分割ペインに新規ブラウザタブ",
@@ -32291,6 +32309,7 @@
       "emptySubtitle": "{{name}} に何でも聞いてください。大切なことはチャットをまたいで覚えています。",
       "nothingToReport": "報告することはありません",
       "mentionPaused": "一時停止中",
+      "mentionNameOnHost": "{{host}} の {{name}}",
       "mentionUnreachable": "送信不可",
       "mentionPlaceholder": "何でも聞いてください（@ または /）",
       "mentionLabel": "メンションされたボット: {{name}}",
@@ -34159,13 +34178,14 @@
         "slackRefusedReason": "Slack がアプリのセットアップを拒否しました: {{reason}}",
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
-        "workspaceLimit": "このボットはすでに上限の {{count}} 件の Slack ワークスペースに追加されています。いずれかのワークスペースから削除してから、もう一度お試しください。",
+        "workspaceLimit": "このボットは、まだインストールされていないものも含めて、Slack ワークスペースの上限 {{count}} 件に達しています。ワークスペースから 1 つずつ削除し、そのたびにもう一度お試しください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
         "signedOut": "Slack に接続するには Orca Cloud にサインインしてください。",
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
         "handOffExpired": "その引き継ぎは期限切れか、すでに使用されています。もう一度お試しください。",
         "tripExpired": "このサインインの有効期限が切れました。後から開始したサインインに置き換わった可能性があります。もう一度お試しください。",
         "wrongAccount": "このサインインは別の Orca アカウントから開始されました。現在のアカウントから Slack で再度サインインしてください。",
+        "appLimit": "この Slack ワークスペースはアプリ数の上限に達しています。Slack でアプリを削除して空きを作るか、Slack のプランをアップグレードしてから、もう一度お試しください。",
         "orcaLimit": "現在、Orca はこの Slack ワークスペースにこれ以上ボットを追加できません。このボットだけを接続することはできます。"
       },
       "howToAsk": "チャンネルで <code>@{{name}}</code> にメンションするか、ダイレクトメッセージを送ってください。",
@@ -37458,8 +37478,10 @@
     "finishedUnread": "Agent 完了 · 未読",
     "delete": "スレッドを削除",
     "deleteTitle": "スレッド「{{title}}」を削除しますか？",
-    "deleteClosed": "サイドバーから削除します。保存済みのセッションとファイルは残ります。",
-    "deleteOpen": "ペインを閉じて実行中の Agent を停止します。保存済みのセッションとファイルは残ります。",
+    "deleteClosed": "すべてのデバイスの一覧から削除します。保存済みのセッションとファイルは残ります。",
+    "deleteClosedHere": "サイドバーから削除します。保存済みのセッションとファイルは残ります。",
+    "deleteOpen": "ペインを閉じて実行中の Agent を停止し、すべてのデバイスからスレッドを削除します。保存済みのセッションとファイルは残ります。",
+    "deleteOpenHere": "ペインを閉じて実行中の Agent を停止します。保存済みのセッションとファイルは残ります。",
     "changed": "スレッドが変更されました。もう一度お試しください。",
     "stopUnconfirmed": "Agent の停止を確認できませんでした。スレッドの削除をもう一度お試しください。",
     "closeError": "スレッドを閉じられませんでした。",

@@ -36,7 +36,10 @@ export const GRAB_GUEST_ELEMENT_CONTEXT_SCRIPT = `  function getComputedStyleSub
   }
 
   function buildSelectorPart(el) {
-    var tag = el.tagName.toLowerCase();
+    var tag = el.tagName;
+    if ((pickerFrameDom.ownerDocument(el) || document).contentType !== 'image/svg+xml') {
+      tag = tag.toLowerCase();
+    }
     var id = el.id;
     if (id && !containsSecret(id)) {
       return tag + '#' + cssEscape(id);
