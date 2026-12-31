@@ -26,6 +26,23 @@ import { resolveEditorOpenTargetGroupId } from '../tabs/editor-open-target-group
 import { editorFileAliasCandidates, findEditorFileAlias } from './local-editor-file-alias'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
+/** The open made its file the active one; Save must mean the file in front again. */
+function returnToFrontGroup(
+  get: AppStoreGet,
+  worktreeId: string,
+  frontGroupId: string | undefined,
+  openedGroupId: string | undefined
+): void {
+  const { activeWorktreeId, activeGroupIdByWorktree, groupsByWorktree } = get()
+  const groupId = activeGroupIdByWorktree[worktreeId]
+  const movedOn =
+    activeWorktreeId !== worktreeId || (groupId !== frontGroupId && groupId !== openedGroupId)
+  const front = groupsByWorktree[worktreeId]?.find(({ id }) => id === frontGroupId)
+  if (front && !movedOn) {
+    get().focusGroup(worktreeId, front.id)
+  }
+}
+
 export function createOpenFileAction(
   set: AppStoreSet,
   get: AppStoreGet
@@ -183,16 +200,7 @@ export function createOpenFileAction(
       const frontGroupId = get().activeGroupIdByWorktree?.[editorItemWorktreeId]
       onShown?.(settled.result, isElsewhere ? scratch.editorItemFileId : undefined)
       if (staysBehind) {
-        const { activeWorktreeId, activeGroupIdByWorktree, groupsByWorktree } = get()
-        const groupId = activeGroupIdByWorktree[editorItemWorktreeId]
-        const movedOn =
-          activeWorktreeId !== editorItemWorktreeId ||
-          (groupId !== frontGroupId && groupId !== view?.groupId)
-        const front = groupsByWorktree[editorItemWorktreeId]?.find(({ id }) => id === frontGroupId)
-        if (front && !movedOn) {
-          // The open made its file the active one; Save must mean the file in front again.
-          get().focusGroup(editorItemWorktreeId, front.id)
-        }
+        returnToFrontGroup(get, editorItemWorktreeId, frontGroupId, view?.groupId)
       }
     })
     // A tab main has yet to draw: the view the window proposed, shown once its frame is in.
