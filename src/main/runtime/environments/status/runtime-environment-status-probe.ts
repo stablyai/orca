@@ -1,3 +1,4 @@
+import { captureRpcDispatchScope } from '#shared/remote-runtime/requests/remote-runtime-dispatch-observation'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   getOrcadSshDeployment,
@@ -76,9 +77,11 @@ export async function getRuntimeEnvironmentStatus(
   // A retired request must not publish old status or borrow its replacement's diagnostics.
   if (getRuntimeEnvironmentCapabilityIncarnation(environment.id) !== incarnation) {
     // Follow one repair started by this probe; the successor owner verifies the new pairing.
-    return followRepair && (await repairedSameServer(userDataPath, environment))
-      ? getRuntimeEnvironmentStatus(userDataPath, environment.id, timeoutMs, options, false)
-      : runtimeEnvironmentChangedFailure(environment, 'status.get')
+    if (followRepair && (await repairedSameServer(userDataPath, environment))) {
+      captureRpcDispatchScope()?.reset()
+      return getRuntimeEnvironmentStatus(userDataPath, environment.id, timeoutMs, options, false)
+    }
+    return runtimeEnvironmentChangedFailure(environment, 'status.get')
   }
   return attachRemoteControlDiagnostics(
     withTailscaleHintForResponse(

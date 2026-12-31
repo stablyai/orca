@@ -1,5 +1,4 @@
 import { LazyWorkerThreadHost } from './lazy-worker-thread-host'
-import { activeWorkerWaitReader } from './worker-thread-transport'
 import type {
   WorkerQueueOwnerFailures as OwnerFailures,
   WorkerQueuePendingCall as PendingCall,
@@ -77,7 +76,6 @@ export class WorkerThreadRequestQueue<
       if (!owner && !this.active && this.queue.size === 0) {
         this.consecutiveDeaths = 0
       }
-      const onWorkerWait = this.isBusy ? activeWorkerWaitReader.current?.() : undefined
       const call: PendingCall<TRequest, TResponse> = {
         request,
         timeoutMs,
@@ -89,8 +87,7 @@ export class WorkerThreadRequestQueue<
         owner,
         abortWhileQueuedOnly,
         targetWorker: targetWorker ?? undefined,
-        cleanupAbort: () => signal?.removeEventListener('abort', abort),
-        ...(onWorkerWait ? { queuedAt: performance.now(), onWorkerWait } : {})
+        cleanupAbort: () => signal?.removeEventListener('abort', abort)
       }
       const abort = (): void => {
         if (this.active === call && abortWhileQueuedOnly) {
@@ -208,7 +205,6 @@ export class WorkerThreadRequestQueue<
     if (!this.queue.delete(nextId)) {
       return
     }
-    this.noteQueuedWait(nextCall)
     this.active = nextCall
     this.host.clearIdleTimer()
     this.armDeadline(nextCall)
@@ -333,15 +329,7 @@ export class WorkerThreadRequestQueue<
     }
   }
 
-  private noteQueuedWait(call: PendingCall<TRequest, TResponse>): void {
-    if (call.queuedAt !== undefined) {
-      call.onWorkerWait?.(Math.max(0, performance.now() - call.queuedAt))
-      call.queuedAt = undefined
-    }
-  }
-
   private settle(call: PendingCall<TRequest, TResponse>, run: () => void): void {
-    this.noteQueuedWait(call)
     call.cleanupAbort()
     if (call.timer) {
       clearTimeout(call.timer)

@@ -1,6 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
-import { activeWorkerWaitReader } from '../../../worker-threads/worker-thread-transport'
 import type { RpcCallerIdentity } from './rpc-caller-identity'
 
 export type ActiveRpcDesktopBridgeRequester = {
@@ -16,7 +15,6 @@ export type RpcCallRecord = {
   /** The desktop installation a paired device's socket declared, when it declared one. */
   clientInstanceId?: string
   desktopBridgeRequester?: ActiveRpcDesktopBridgeRequester
-  addWorkerWaitMs?: (ms: number) => void
 }
 
 // Lets code far below a handler tell an agent's CLI call from a person's relayed input.
@@ -62,8 +60,7 @@ export function runWithActiveRpcCaller<T>(
   claimedAgentSessionId?: string,
   clientInstanceId?: string,
   mobileFiles = false,
-  desktopBridgeRequester?: ActiveRpcDesktopBridgeRequester,
-  addWorkerWaitMs?: (ms: number) => void
+  desktopBridgeRequester?: ActiveRpcDesktopBridgeRequester
 ): T {
   // Only this host's CLI can name a chat here; as in the handoff card, other callers act for a person.
   const agentSessionId =
@@ -76,15 +73,11 @@ export function runWithActiveRpcCaller<T>(
       agentSessionId,
       mobileFiles,
       ...(clientInstanceId ? { clientInstanceId } : {}),
-      ...(desktopBridgeRequester ? { desktopBridgeRequester } : {}),
-      ...(addWorkerWaitMs ? { addWorkerWaitMs } : {})
+      ...(desktopBridgeRequester ? { desktopBridgeRequester } : {})
     },
     run
   )
 }
-
-export const getActiveRpcWorkerWaitRecorder = () => activeCall.getStore()?.addWorkerWaitMs
-activeWorkerWaitReader.current = getActiveRpcWorkerWaitRecorder
 
 /** The caller of the RPC handler this code runs under; undefined outside any handler. */
 export function getActiveRpcCaller(): RpcCallerIdentity | undefined {

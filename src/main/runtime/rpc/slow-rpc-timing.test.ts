@@ -1,11 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   captureRpcDispatchObserver,
   captureRpcDispatchScope,
-  observeRpcDispatch,
-  type RpcDispatchObservation
+  RpcDispatchObservation
 } from '#shared/remote-runtime/requests/remote-runtime-dispatch-observation'
 import { sendSharedControlRequestInParts } from '#shared/remote-runtime/requests/runtime-rpc-staged-reply-adapter'
 import type { SharedControlRawRequest } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
@@ -13,13 +11,10 @@ import { RuntimeRpcCallQueuePool } from '#shared/remote-runtime/rpc/runtime-rpc-
 import * as staged from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import {
   beginTrackedRpcCall,
-  isOpaqueRpcRequestId,
   resetSlowRpcTraceStateForTests,
   SLOW_RPC_THRESHOLD_MS
 } from '../../observability/slow-rpc-trace'
 import { setActiveSink } from '../../observability/tracer'
-import { WorkerThreadRequestQueue } from '../../worker-threads/worker-thread-request-queue'
-import type { WorkerRequestTransport } from '../../worker-threads/worker-thread-transport'
 import { defineMethod, type RpcResponse } from './core'
 import { RpcDispatcher } from './dispatcher'
 import { errorResponse, successResponse } from './responses/rpc-response'
@@ -64,25 +59,6 @@ function captureSpans(): SpanRecord[] {
 const VALID_ID_A = '7f3c9d1a-4b2e-4f8a-9c11-2e6a8d0b5142'
 const VALID_ID_B = '9a12b4c0-1122-4334-8556-778899aabbcc'
 
-function makeFakeWorker(
-  onPost: (req: { id: number }, emit: (res: { id: number }) => void) => void
-) {
-  const emitter = new EventEmitter()
-  const transport: WorkerRequestTransport = {
-    unref: () => {},
-    postMessage: (msg: unknown) => {
-      if (typeof msg === 'object' && msg !== null && 'id' in msg && typeof msg.id === 'number') {
-        onPost({ id: msg.id }, (res) => emitter.emit('message', res))
-      }
-    },
-    terminate: () => Promise.resolve(0),
-    on: (event, listener) => emitter.on(event, listener),
-    off: (event, listener) => emitter.off(event, listener),
-    removeAllListeners: () => emitter.removeAllListeners()
-  }
-  return transport
-}
-
 const noClientBrowserPages = {
   browserRpcRouting: {
     routeToClientPages: async () => ({ handled: false as const }),
@@ -114,14 +90,14 @@ describe('slow-rpc timing and dispatch observation', () => {
     let now = 1_000
     vi.spyOn(performance, 'now').mockImplementation(() => now)
     const pool = new RuntimeRpcCallQueuePool(1)
-    const obsA: RpcDispatchObservation = { method: 'bots.chat.open', settled: false }
-    const obsB: RpcDispatchObservation = { method: 'bots.chat.open', settled: false }
+    const obsA = new RpcDispatchObservation('bots.chat.open')
+    const obsB = new RpcDispatchObservation('bots.chat.open')
     let releaseA!: () => void
     let lateMarkA!: (method: string, id: string) => void
     let capturedMarkB!: (method: string, id: string) => void
     const outsideAls = new AsyncLocalStorage<string>()
 
-    const callA = observeRpcDispatch(obsA, async () => {
+    const callA = obsA.observe(async () => {
       const scope = captureRpcDispatchScope()!
       return pool.enqueue(
         'env-1',
@@ -139,7 +115,7 @@ describe('slow-rpc timing and dispatch observation', () => {
 
     // Queue B behind A while A holds the single slot.
     now = 1_100
-    const callB = observeRpcDispatch(obsB, async () => {
+    const callB = obsB.observe(async () => {
       const scope = captureRpcDispatchScope()!
       return pool.enqueue(
         'env-1',
@@ -179,7 +155,7 @@ describe('slow-rpc timing and dispatch observation', () => {
     vi.spyOn(performance, 'now').mockImplementation(() => now)
 
     // 1. Older peer rejects rpc.callInParts (attempt 1) and accepts plain method (attempt 2).
-    const obsFallback: RpcDispatchObservation = { method: 'bots.items.owner.show', settled: false }
+    const obsFallback = new RpcDispatchObservation('bots.items.owner.show')
     const callerDispatched = vi.fn()
     const rawOld: SharedControlRawRequest = async (method, _p, _t, _e, _s, send) => {
       const mark = captureRpcDispatchObserver()
@@ -204,7 +180,7 @@ describe('slow-rpc timing and dispatch observation', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub returns dynamically typed RPC success.
       return successResponse(VALID_ID_B, { runtimeId: 'rt-1' }, { ok: 1 }) as never
     }
-    const resFallback = await observeRpcDispatch(obsFallback, () =>
+    const resFallback = await obsFallback.observe(() =>
       sendSharedControlRequestInParts(
         {},
         rawOld,
@@ -226,7 +202,7 @@ describe('slow-rpc timing and dispatch observation', () => {
     // 2. Staged reply keeps attempt 1's ID and send time across part reads.
     const replies = new RuntimeRpcStagedReplies(() => 'rt-1')
     const big = { text: 'x'.repeat(5 * 1024 * 1024) }
-    const obsStaged: RpcDispatchObservation = { method: 'bots.items.owner.show', settled: false }
+    const obsStaged = new RpcDispatchObservation('bots.items.owner.show')
     let partSeq = 0
     const rawStaged: SharedControlRawRequest = async (method, params, _t, _e, _s, send) => {
       const mark = captureRpcDispatchObserver()
@@ -252,7 +228,7 @@ describe('slow-rpc timing and dispatch observation', () => {
       return JSON.parse(out)
     }
     now = 5_000
-    const resStaged = await observeRpcDispatch(obsStaged, () =>
+    const resStaged = await obsStaged.observe(() =>
       sendSharedControlRequestInParts(
         {},
         rawStaged,
@@ -274,13 +250,13 @@ describe('slow-rpc timing and dispatch observation', () => {
     const spans = captureSpans()
     let now = 1_000
     for (const bad of [
+      '0123456789abcdef'.repeat(3),
       'req-1',
       'desktop-ipc',
       '../../etc/passwd',
       'Bearer secret',
       'a'.repeat(65)
     ]) {
-      expect(isOpaqueRpcRequestId(bad)).toBe(false)
       const finish = beginTrackedRpcCall(
         { scope: 'remote-server', method: 'test.badId', requestId: bad },
         () => now
@@ -289,7 +265,6 @@ describe('slow-rpc timing and dispatch observation', () => {
       finish('ok')
       expect(spans.at(-1)?.attributes['rpc.request_id']).toBeUndefined()
     }
-    expect(isOpaqueRpcRequestId(VALID_ID_A)).toBe(true)
     const finish = beginTrackedRpcCall(
       { scope: 'remote-server', method: 'test.goodId', requestId: VALID_ID_A },
       () => now
@@ -299,35 +274,57 @@ describe('slow-rpc timing and dispatch observation', () => {
     expect(spans.at(-1)?.attributes['rpc.request_id']).toBe(VALID_ID_A)
   })
 
-  it('attributes admission, handler, worker-pool, and reply-write waits to the right server fields and matches by ID', async () => {
+  it('maps unserializable unary replies and preserves thrown aborts without a signal', async () => {
+    const spans = captureSpans()
+    let now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const dispatcher = makeDispatcher([
+      defineMethod({
+        name: 'test.reply',
+        permission: 'workspace',
+        share: 'not-shared',
+        callers: { phone: 'refused', teammate: 'refused' },
+        params: z.object({ abort: z.boolean() }),
+        handler: async ({ abort }) => {
+          now += 2400
+          if (abort) {
+            throw Object.assign(new Error('cancelled'), { name: 'AbortError' })
+          }
+          return 1n
+        }
+      })
+    ])
+    const replies: string[] = []
+    for (const abort of [false, true]) {
+      await dispatcher.dispatchStreaming(
+        { id: VALID_ID_A, authToken: 't', method: 'test.reply', params: { abort } },
+        (reply) => {
+          replies.push(reply)
+          queueMicrotask(() => {
+            now += 2500
+          })
+        }
+      )
+      expect(spans.at(-1)?.attributes).toMatchObject({
+        'rpc.outcome': abort ? 'aborted' : 'error',
+        'rpc.reply_write_ms': 0,
+        'rpc.duration_ms': 2400
+      })
+    }
+    expect(replies.map((r) => JSON.parse(r))).toMatchObject([
+      {
+        id: VALID_ID_A,
+        ok: false,
+        error: { code: 'runtime_error', message: expect.stringContaining('BigInt') }
+      },
+      { id: VALID_ID_A, ok: false, error: { message: 'cancelled' } }
+    ])
+  })
+
+  it('attributes admission, handler, and reply-write waits to the right server fields and matches by ID', async () => {
     const spans = captureSpans()
     let now = 10_000
     vi.spyOn(performance, 'now').mockImplementation(() => now)
-
-    let releaseFirstWorker!: () => void
-    let workerQueued!: () => void
-    const workerQueuedReady = new Promise<void>((r) => {
-      workerQueued = r
-    })
-    const queue = new WorkerThreadRequestQueue<{ id: number }, { id: number }>({
-      name: 'test-pool',
-      factory: () =>
-        makeFakeWorker((req, emit) => {
-          if (req.id === 1) {
-            releaseFirstWorker = () => emit({ id: req.id })
-          } else {
-            now += 20
-            emit({ id: req.id })
-          }
-        }),
-      idleTeardownMs: 60_000,
-      maxConsecutiveDeaths: 3,
-      createUnavailableError: (m) => new Error(m),
-      describeTimeout: (ms) => `timeout ${ms}`,
-      describeExit: (c) => `exit ${c}`,
-      describeCrashLoop: (m) => m,
-      onUnavailable: () => {}
-    })
 
     const methods = [
       defineMethod({
@@ -349,19 +346,6 @@ describe('slow-rpc timing and dispatch observation', () => {
         params: z.object({}),
         handler: async () => {
           now += 2_200
-          return { ok: true }
-        }
-      }),
-      defineMethod({
-        name: 'test.workerRead',
-        permission: 'workspace',
-        share: 'not-shared',
-        callers: { phone: 'refused', teammate: 'refused' },
-        params: z.object({}),
-        handler: async () => {
-          const pending = queue.dispatch((id) => ({ id }), 10_000)
-          workerQueued()
-          await pending
           return { ok: true }
         }
       })
@@ -387,7 +371,6 @@ describe('slow-rpc timing and dispatch observation', () => {
       'rpc.handler_ms': 15,
       'rpc.reply_write_ms': 5
     })
-    expect(spans.at(-1)?.attributes['rpc.worker_wait_ms']).toBeUndefined()
 
     // 2. Slow handler (no worker wait).
     now = 20_000
@@ -402,29 +385,8 @@ describe('slow-rpc timing and dispatch observation', () => {
       'rpc.admit_ms': 0,
       'rpc.handler_ms': 2_200
     })
-    expect(spans.at(-1)?.attributes['rpc.worker_wait_ms']).toBeUndefined()
 
-    // 3. Busy worker pool: hold worker with job 1, queue RPC job 2 for 2,400 ms, then release job 1.
-    now = 30_000
-    const blocker = queue.dispatch((id) => ({ id }), 10_000)
-    const queuedRpc = dispatcher.dispatchStreamingObjects(
-      { id: VALID_ID_A, authToken: 't', method: 'test.workerRead', params: {} },
-      (r) => replies.push(r),
-      { receivedAt: 30_000 }
-    )
-    await workerQueuedReady
-    now = 32_400
-    releaseFirstWorker()
-    await Promise.all([blocker, queuedRpc])
-    expect(spans.at(-1)?.attributes).toMatchObject({
-      'rpc.method': 'test.workerRead',
-      'rpc.request_id': VALID_ID_A,
-      'rpc.admit_ms': 0,
-      'rpc.worker_wait_ms': 2_400,
-      'rpc.handler_ms': 2_420
-    })
-
-    // 4. Slow reply write (reply serialization/socket write takes 2,100 ms).
+    // 3. Slow reply write (reply serialization/socket write takes 2,100 ms).
     now = 40_000
     await dispatcher.dispatchStreamingObjects(
       { id: VALID_ID_B, authToken: 't', method: 'test.fast', params: {} },
@@ -440,6 +402,5 @@ describe('slow-rpc timing and dispatch observation', () => {
       'rpc.handler_ms': 15,
       'rpc.reply_write_ms': 2_100
     })
-    queue.dispose()
   })
 })

@@ -52,8 +52,4 @@ export type WorkerQueuePendingCall<TRequest, TResponse> = {
   /** Send only if this exact worker instance is still live; never spawn a replacement. */
   targetWorker?: WorkerRequestTransport
   cleanupAbort: () => void
-  queuedAt?: number
-  onWorkerWait?: (ms: number) => void
 }
-
-export const activeWorkerWaitReader: { current?: () => ((ms: number) => void) | undefined } = {}

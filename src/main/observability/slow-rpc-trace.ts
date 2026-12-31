@@ -6,7 +6,8 @@ export const MAX_SLOW_RPC_RATE_LIMIT_ENTRIES = 64
 export const MAX_SLOW_RPC_PER_METHOD_PER_WINDOW = 8
 export const MAX_SLOW_RPC_GLOBAL_PER_WINDOW = 64
 
-const OPAQUE_REQUEST_ID_PATTERN = /^[0-9a-f][0-9a-f-]{6,62}[0-9a-f]$/i
+const OPAQUE_REQUEST_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 type GapReader = (start: number, end: number) => Record<string, number>
 
 export type SlowRpcScope = 'remote' | 'remote-server' | 'local'
@@ -21,7 +22,7 @@ type TrackedRpcCall = {
   startedAt?: number
   readDetails?: (endAt: number) => SlowRpcDetails | undefined
 }
-export const isOpaqueRpcRequestId = (id: string | undefined): id is string =>
+const isOpaqueRpcRequestId = (id: string | undefined): id is string =>
   typeof id === 'string' && OPAQUE_REQUEST_ID_PATTERN.test(id)
 
 type RateLimitEntry = {

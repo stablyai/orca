@@ -28,7 +28,7 @@ import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
 import { trackOrchestrationRequest } from '../orchestration/pending-orchestration-requests'
-import { traceTrackedRpcCall } from '../../observability/slow-rpc-trace'
+import { beginTrackedRpcCall, traceTrackedRpcCall } from '../../observability/slow-rpc-trace'
 
 export type DispatcherOptions = {
   runtime: OrcaRuntimeService
@@ -151,46 +151,46 @@ export class RpcDispatcher {
     )
     if (!isStreamingMethod(method)) {
       let startAt: number | undefined
-      let endAt: number | undefined
-      let workerWaitMs = 0
-      const ms = (a: number, b: number) => Math.max(0, Math.round(b - a))
-      const addWait = (w: number) => void (workerWaitMs += w)
-      await traceTrackedRpcCall(
-        {
-          scope: 'remote-server',
-          method: request.method,
-          requestId: request.id,
-          params,
-          startedAt: receivedAt,
-          signals,
-          readDetails: (doneAt) => ({
-            attributes: {
-              'rpc.admit_ms': ms(receivedAt, startAt ?? doneAt),
-              ...(startAt !== undefined && { 'rpc.handler_ms': ms(startAt, endAt ?? doneAt) }),
-              ...(workerWaitMs >= 1 && { 'rpc.worker_wait_ms': Math.round(workerWaitMs) }),
-              ...(endAt !== undefined &&
-                ms(endAt, doneAt) > 0 && { 'rpc.reply_write_ms': ms(endAt, doneAt) })
-            }
-          })
-        },
-        async () => {
-          let response: RpcResponse
-          try {
-            if (featureWait) {
-              await featureWait
-            }
-            startAt = performance.now()
-            const inv = this.invokeUnary({ method, request, params, caller }, options, addWait)
-            const result = await trackOrchestrationRequest(request.method, inv)
-            response = successResponse(request.id, meta, result)
-          } catch (error) {
-            response = mapDispatcherError(request, meta, error)
+      let replyAt: number | undefined
+      const finish = beginTrackedRpcCall({
+        scope: 'remote-server',
+        method: request.method,
+        requestId: request.id,
+        params,
+        startedAt: receivedAt,
+        readDetails: (doneAt) => ({
+          attributes: {
+            'rpc.admit_ms': Math.round((startAt ?? replyAt ?? doneAt) - receivedAt),
+            ...(startAt !== undefined && {
+              'rpc.handler_ms': Math.round((replyAt ?? doneAt) - startAt)
+            }),
+            'rpc.reply_write_ms': Math.round(doneAt - (replyAt ?? doneAt))
           }
-          endAt = performance.now()
-          reply(response)
-          return response
+        })
+      })
+      try {
+        if (featureWait) {
+          await featureWait
         }
-      )
+        startAt = performance.now()
+        const invocation = this.invokeUnary({ method, request, params, caller }, options)
+        const result = await trackOrchestrationRequest(request.method, invocation)
+        const response = successResponse(request.id, meta, result)
+        replyAt = performance.now()
+        reply(response)
+      } catch (error) {
+        replyAt ??= performance.now()
+        try {
+          reply(mapDispatcherError(request, meta, error))
+        } finally {
+          const aborted =
+            signals.some((signal) => signal?.aborted) ||
+            (error instanceof Error && error.name === 'AbortError')
+          finish(aborted ? 'aborted' : 'error')
+        }
+        return
+      }
+      finish('ok')
       return
     }
     try {
@@ -250,21 +250,19 @@ export class RpcDispatcher {
 
   private async invokeUnary(
     call: AdmittedUnaryCall,
-    options: RpcDispatchStreamingOptions | undefined,
-    addWorkerWaitMs?: (ms: number) => void
+    options: RpcDispatchStreamingOptions | undefined
   ): Promise<unknown> {
     const { runtime, pinnedCallerScope: scope } = this
     const { request, params, caller } = call
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
     return dispatchInAgentTab(runtime, request, params, context, (routedParams) =>
-      this.invokeRouted({ ...call, params: routedParams }, context, addWorkerWaitMs)
+      this.invokeRouted({ ...call, params: routedParams }, context)
     )
   }
 
   private async invokeRouted(
     { request, method, params, caller }: AdmittedUnaryCall,
-    context: RpcContext,
-    addWorkerWaitMs?: (ms: number) => void
+    context: RpcContext
   ): Promise<unknown> {
     const { runtime } = this
     const { browserRpcRouting } = runtime.parts.browser
@@ -353,8 +351,7 @@ export class RpcDispatcher {
           context.clientKind === 'mobile' &&
             context.clientCapabilities?.includes('mobile.task-folders.v1') === true &&
             MOBILE_TASK_FILE_METHODS.has(request.method),
-          activeRpcDesktopBridgeRequester(context, request.orchestrationCompatibilityEvidence),
-          addWorkerWaitMs
+          activeRpcDesktopBridgeRequester(context, request.orchestrationCompatibilityEvidence)
         )
       }
     )

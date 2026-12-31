@@ -37,12 +37,8 @@ import {
   isRuntimeEnvironmentManuallyDisconnected,
   runtimeEnvironmentManualDisconnectReason
 } from '../connectivity/runtime-environment-manual-disconnect'
-import {
-  captureRpcDispatchScope,
-  observeRpcDispatch,
-  type RpcDispatchObservation
-} from '#shared/remote-runtime/requests/remote-runtime-dispatch-observation'
-import { isOpaqueRpcRequestId, traceTrackedRpcCall } from '../../../observability/slow-rpc-trace'
+import { RpcDispatchObservation } from '#shared/remote-runtime/requests/remote-runtime-dispatch-observation'
+import { traceTrackedRpcCall } from '../../../observability/slow-rpc-trace'
 import { sendDesktopOneShotRequest } from './desktop-staged-reply-policy'
 import { refuseTooOldServer } from './too-old-server-refusal'
 
@@ -90,7 +86,7 @@ export async function callRuntimeEnvironment(
 }
 
 /** callRuntimeEnvironment past the share's own answers; for a caller that asked them already. */
-export async function callPairedRuntimeEnvironment(
+export function callPairedRuntimeEnvironment(
   userDataPath: string,
   selector: string,
   method: string,
@@ -101,8 +97,7 @@ export async function callPairedRuntimeEnvironment(
   options?: CallOptions
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
   const startedAt = performance.now()
-  const obs: RpcDispatchObservation = { method, settled: false }
-  let responseId: string | undefined
+  const obs = new RpcDispatchObservation(method)
   return traceTrackedRpcCall(
     {
       scope: 'remote',
@@ -112,11 +107,12 @@ export async function callPairedRuntimeEnvironment(
       params,
       startedAt,
       signals: [options?.signal],
-      readDetails: (endAt) => readClientCallDetails(obs, responseId, startedAt, endAt)
+      readDetails: (endAt) => readClientCallDetails(obs, startedAt, endAt)
     },
     () =>
-      observeRpcDispatch(obs, async () => {
-        const res = await callPairedRuntimeEnvironmentInner({
+      obs.observe(() =>
+        callPairedRuntimeEnvironmentInner({
+          obs,
           userDataPath,
           selector,
           method,
@@ -126,34 +122,25 @@ export async function callPairedRuntimeEnvironment(
           envelope,
           options
         })
-        responseId = res.id
-        return res
-      })
+      )
   )
 }
 
-function readClientCallDetails(
-  obs: RpcDispatchObservation,
-  responseId: string | undefined,
-  startedAt: number,
-  endAt: number
-) {
-  const ms = (a: number, b: number) => Math.max(0, Math.round(b - a))
+function readClientCallDetails(obs: RpcDispatchObservation, startedAt: number, endAt: number) {
   const { queuedAt, dequeuedAt, sentAt, requestId } = obs
-  const replyId = isOpaqueRpcRequestId(responseId) ? responseId : undefined
-  const same = sentAt !== undefined && (!replyId || !requestId || replyId === requestId)
-  const prepMs = same ? ms(dequeuedAt ?? startedAt, sentAt) : 0
+  const queue = queuedAt === undefined ? 0 : (dequeuedAt ?? endAt) - queuedAt
   return {
-    requestId: replyId ?? requestId,
+    requestId,
     attributes: {
-      ...(queuedAt !== undefined && { 'rpc.queue_ms': ms(queuedAt, dequeuedAt ?? endAt) }),
-      ...(prepMs > 0 && { 'rpc.prep_ms': prepMs }),
-      ...(same && { 'rpc.wire_ms': ms(sentAt, endAt) })
+      ...(queuedAt !== undefined && { 'rpc.queue_ms': Math.round(queue) }),
+      'rpc.prep_ms': Math.round((sentAt ?? endAt) - startedAt - queue),
+      ...(sentAt !== undefined && { 'rpc.wire_ms': Math.round(endAt - sentAt) })
     }
   }
 }
 
 type PairedRuntimeCall = {
+  obs: RpcDispatchObservation
   userDataPath: string
   selector: string
   method: string
@@ -165,6 +152,7 @@ type PairedRuntimeCall = {
 }
 
 async function callPairedRuntimeEnvironmentInner({
+  obs,
   userDataPath,
   selector,
   method,
@@ -229,14 +217,12 @@ async function callPairedRuntimeEnvironmentInner({
   // Connect failures reject; retain the dispatched endpoint for hints because queued re-pairing can change it.
   let endpoint = getPreferredPairedRuntimeConnection(environment).endpoint
   try {
-    const scope = captureRpcDispatchScope()
-    const queued = <T>(fn: () => Promise<T>) => (scope ? scope.wrapQueued(fn) : fn)
     return await enqueueRuntimeCall(
       environment.id,
       method,
-      queued(() =>
+      obs.wrapQueued(() =>
         resumeAfterIdleStop(async () => {
-          scope?.reset()
+          obs.reset()
           if (options?.observeOnly) {
             const current = await resolveEnvironment(userDataPath, environment.id)
             const replacement = runtimeEnvironmentRevisionFailure(

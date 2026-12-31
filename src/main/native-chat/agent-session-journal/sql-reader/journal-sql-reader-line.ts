@@ -1,5 +1,4 @@
 import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
-import { getActiveRpcWorkerWaitRecorder } from '../../../runtime/rpc/callers/active-call'
 import { JOURNAL_READER_START_TIMEOUT_MS } from '../journal-sql-failure'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import type {
@@ -17,8 +16,6 @@ type WaitingRead = {
   options: ReaderSlotRequestOptions
   cleanup: boolean
   enqueuedAt: number
-  queuedPerfAt?: number
-  onWorkerWait?: (ms: number) => void
   detachAbort: () => void
   resolve: (result: JournalSqlReaderResult) => void
   reject: (error: unknown) => void
@@ -95,10 +92,6 @@ export class JournalSqlReaderLine {
     return slot!
   }
 
-  private findIdleSlot(): ReaderSlot | undefined {
-    return this.slots.find((s) => this.canServe(s) && !s.opening && s.pendingCount === 0)
-  }
-
   request(
     operation: JournalSqlReaderOperation,
     options: ReaderSlotRequestOptions = {}
@@ -118,13 +111,11 @@ export class JournalSqlReaderLine {
         }
       }
       const cleanup = isCleanup(operation)
-      const onWorkerWait = this.findIdleSlot() ? undefined : getActiveRpcWorkerWaitRecorder()
       const entry: WaitingRead = {
         operation,
         options,
         cleanup,
         enqueuedAt: Date.now(),
-        ...(onWorkerWait ? { queuedPerfAt: performance.now(), onWorkerWait } : {}),
         detachAbort: () => signal?.removeEventListener('abort', onAbort),
         resolve,
         reject
@@ -138,7 +129,7 @@ export class JournalSqlReaderLine {
 
   serve(): void {
     while (this.waitingCount > 0) {
-      const idle = this.findIdleSlot()
+      const idle = this.slots.find((s) => this.canServe(s) && !s.opening && s.pendingCount === 0)
       if (!idle) {
         break
       }
@@ -201,10 +192,6 @@ export class JournalSqlReaderLine {
   private drop(queue: Set<WaitingRead>, entry: WaitingRead): boolean {
     if (!queue.delete(entry)) {
       return false
-    }
-    if (entry.queuedPerfAt !== undefined) {
-      entry.onWorkerWait?.(Math.max(0, performance.now() - entry.queuedPerfAt))
-      entry.queuedPerfAt = undefined
     }
     this.cleanupWaiting -= Number(entry.cleanup)
     entry.detachAbort()
