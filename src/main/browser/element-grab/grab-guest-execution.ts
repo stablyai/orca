@@ -264,6 +264,7 @@ class GrabGuestExecution {
   private readonly retire = (): void => {
     retireGrabOverlay(this.scope)
     this.scope.current = false
+    this.scope.onRetired?.()
     this.scope = freshGrabDocumentScope()
     const tasks = [this.script, this.selection, this.waiting, this.waitingSelection]
     this.script = this.selection = this.waiting = this.waitingSelection = null

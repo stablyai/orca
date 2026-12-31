@@ -148,8 +148,9 @@ export function backendBootstrapRequirements(role: BackendSupervisorRole): {
 export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
   channels: {
     'runtime-browser': 128,
-    // A viewer can hold a capture, a document watch and a pick at once.
-    'runtime-browser-stream': 48,
+    'runtime-browser-stream': 16,
+    // A viewer can hold a document watch, an armed picker and its wait at once.
+    'runtime-browser-grab': 48,
     'runtime-browser-viewer': 128,
     [BACKEND_BROWSER_ROWS]: 1,
     'runtime-browser-answer': 16,
@@ -166,7 +167,12 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
     secrets: 64
   },
   maxWaiting: 4_096,
-  neverWait: ['runtime-subscribe', 'runtime-browser-stream', 'runtime-browser-viewer']
+  neverWait: [
+    'runtime-subscribe',
+    'runtime-browser-stream',
+    'runtime-browser-grab',
+    'runtime-browser-viewer'
+  ]
 }
 
 export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {

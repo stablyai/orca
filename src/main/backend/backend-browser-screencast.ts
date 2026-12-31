@@ -5,6 +5,7 @@ import {
   BACKEND_BROWSER_ANSWER
 } from '#shared/backend/backend-runtime-contract'
 import type { BrowserGuestDocumentEvent } from '#shared/browser/annotations/browser-guest-document-event'
+import type { BrowserSetGrabModeResult } from '#shared/browser/element-grab/browser-grab-types'
 import type { BrowserScreencastResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../browser/browser-error'
 import type { RuntimeBrowserCommands } from '../runtime/browser/commands/browser-commands'
@@ -18,16 +19,19 @@ import type {
 
 type Stream = Parameters<RuntimeBrowserCommands['browserScreencast']>[1]
 export type ViewerMessage = { id: string; data: BrowserScreencastResult | Uint8Array }
-export type GuestDocumentMessage = { id: string; event: BrowserGuestDocumentEvent }
-export const guestDocumentViewers = new Map<string, (event: BrowserGuestDocumentEvent) => void>()
+export type GrabViewerMessage = { id: string } & (
+  | { event: BrowserGuestDocumentEvent }
+  | { armed: BrowserSetGrabModeResult }
+)
+export const grabViewers = new Map<string, (message: GrabViewerMessage) => void>()
 const viewers = new Map<string, (data: ViewerMessage['data']) => Promise<void>>()
 
 export function receiveBrowserViewerMessage(params: unknown) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the desktop browser provider sends viewer messages on this private port.
-  const message = params as ViewerMessage | GuestDocumentMessage
-  return 'event' in message
-    ? guestDocumentViewers.get(message.id)?.(message.event)
-    : viewers.get(message.id)?.(message.data)
+  const message = params as ViewerMessage | GrabViewerMessage
+  return 'data' in message
+    ? viewers.get(message.id)?.(message.data)
+    : grabViewers.get(message.id)?.(message)
 }
 
 export async function startBackendBrowserScreencast(

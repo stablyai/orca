@@ -19,11 +19,18 @@ import type {
   BrowserSetGrabModeResult
 } from '#shared/browser/element-grab/browser-grab-types'
 import type { BrowserAnnotationViewportBridgeMarker } from '#shared/browser/annotations/browser-annotation-viewport-bridge'
+import type { RuntimeSubscriptionRegistry } from '../../client/runtime-subscription-registry'
 import type { BrowserCommandTargetParams } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import type { RuntimeBrowserTabCatalog } from '../tabs/browser-tab-catalog'
 import { PendingGrabEnables } from './browser-grab-pending-enables'
 
+/** The caller's connection, and in the desktop process of backend mode the end of its hold. */
+type GrabViewer = {
+  connectionId?: string
+  subscriptions?: Pick<RuntimeSubscriptionRegistry, 'register' | 'cleanup'>
+  released?: () => void
+}
 type ResolvedGrabGuest = { browserPageId: string; resolveGuest: () => Electron.WebContents | null }
 
 /** The element picker for viewers of a page this host renders; the same guest code local panes drive over IPC. */
@@ -93,7 +100,8 @@ export class RuntimeBrowserGrab {
 
   async browserGrabSetMode(
     params: BrowserCommandTargetParams & { enabled: boolean; requestId?: string },
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    viewer?: GrabViewer
   ): Promise<BrowserSetGrabModeResult> {
     const { browserPageId, resolveGuest } = await this.resolveGrabGuest(params)
     if (this.pendingEnables.takeIfCancelled(params)) {
@@ -111,6 +119,7 @@ export class RuntimeBrowserGrab {
       undefined,
       {
         requestId: params.requestId,
+        hold: signal && viewer?.released ? { signal, released: viewer.released } : undefined,
         afterClean:
           disableDeadlineAt !== undefined
             ? async (_guest, admitSignal) => {

@@ -5,7 +5,7 @@ import {
   type BrowserCommandReply
 } from '../backend/backend-browser-commands'
 import { runDesktopBrowserScreencast } from './backend-browser-screencast'
-import { cancelGrabOnDisconnect, runDesktopBrowserGrabWatch } from './backend-browser-grab'
+import { runDesktopBrowserGrabHold, runDesktopBrowserGrabWatch } from './backend-browser-grab'
 import { acknowledgeBrowserScreencastFrame } from '../runtime/browser/screencast/browser-screencast-frame-credit'
 import { respondToStreamedBrowserPagePrompt } from '../browser/guest-lifecycle/prompts/browser-page-prompts'
 import { BrowserError } from '../browser/browser-error'
@@ -62,6 +62,12 @@ async function runBrowserService(request: BrowserServiceRequest, signal: AbortSi
   throw new Error('Invalid browser service')
 }
 
+const viewerCalls = new Map([
+  ['browserScreencast', runDesktopBrowserScreencast],
+  ['browserGrabSetMode', runDesktopBrowserGrabHold],
+  ['browserGrabWatch', runDesktopBrowserGrabWatch]
+])
+
 export const desktopBrowserCall = new AsyncLocalStorage<{
   snapshot: BrowserHostSnapshot
   control: BackendPortRpc
@@ -104,23 +110,15 @@ export async function handleBrowserCommand(
     const commands = await load()
     signal.throwIfAborted()
     assertTeamAllowsBrowserRpc(method, caller?.caller)
-    const invoke = (): unknown =>
+    const viewerCall = request.viewer && viewerCalls.get(command)
+    const run = () =>
       runWithBrowserRpcCall(caller, connection, () =>
         runWithRequestedPageUrl(args[0], () =>
-          kind === 'stream' || kind === 'watch'
-            ? (kind === 'stream' ? runDesktopBrowserScreencast : runDesktopBrowserGrabWatch)(
-                commands,
-                request,
-                control ?? browserHostUnavailable(),
-                signal
-              )
+          viewerCall
+            ? viewerCall(commands, request, control ?? browserHostUnavailable(), signal)
             : Reflect.apply(commands[command], commands, args)
         )
       )
-    const run = () =>
-      command === 'browserGrabSetMode' || command === 'browserGrabCancel'
-        ? cancelGrabOnDisconnect(commands, request, connection, invoke)
-        : invoke()
     const value: unknown = await (control && snapshot
       ? desktopBrowserCall.run({ control, snapshot }, run)
       : run())

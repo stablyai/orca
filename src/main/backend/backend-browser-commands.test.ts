@@ -16,7 +16,9 @@ import {
   currentRpcCallRecord,
   runWithActiveRpcCaller
 } from '../runtime/rpc/callers/active-call'
+import { RuntimeSubscriptionRegistry } from '../runtime/client/runtime-subscription-registry'
 import { backendBrowserCommands } from './backend-browser-commands'
+import { receiveBrowserViewerMessage } from './backend-browser-screencast'
 
 function wrap(port: MessagePort): BackendPort {
   return {
@@ -42,7 +44,9 @@ function connect(commands: RuntimeBrowserCommands, onClose?: () => void) {
       handleBrowserCommand(params, signal, connection, async () => commands, main),
     onClose
   )
-  const backend = new BackendPortRpc(wrap(port2), 'backend', async () => null)
+  const backend = new BackendPortRpc(wrap(port2), 'backend', async (_, params) =>
+    receiveBrowserViewerMessage(params)
+  )
   const proxy = backendBrowserCommands(backend, new AbortController().signal)
   return { main, backend, proxy }
 }
@@ -289,29 +293,47 @@ it('stops a capture that finishes starting after its viewer cancelled', async ()
   }
 })
 
-it('cancels only the newest armed picker of a page when the backend dies', async () => {
-  const cancelled: unknown[] = []
-  const done = Promise.withResolvers<void>()
+it('ends an armed picker with its viewer, and never arms one cancelled during its lookup', async () => {
+  const arms: { requestId?: string; ended: Promise<void> }[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The channel invokes only these two commands.
   const commands = {
-    browserGrabSetMode: async () => ({ ok: true }),
-    browserGrabCancel: async (params: unknown) => {
-      cancelled.push(params)
-      done.resolve()
-      return { cancelled: true }
-    }
+    browserGrabSetMode: async (
+      { requestId }: { requestId?: string },
+      signal: AbortSignal,
+      { released }: { released: () => void }
+    ) => {
+      const ended = new Promise<void>((resolve) =>
+        signal.addEventListener('abort', () => resolve(), { once: true })
+      )
+      void ended.then(released)
+      arms.push({ requestId, ended })
+      return { ok: true }
+    },
+    browserGrabCancel: async () => ({ cancelled: false })
   } as unknown as RuntimeBrowserCommands
-  const { main, backend, proxy } = connect(commands)
+  const lookup = Promise.withResolvers<{ id: string }>()
+  const { main, backend } = connect(commands)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the workspace lookup is used.
+  const host = {
+    getRuntimeId: () => 'core',
+    resolveWorkspaceSelector: () => lookup.promise,
+    readBrowserTabBar: () => []
+  } as never
+  const proxy = backendBrowserCommands(backend, new AbortController().signal, host)
+  const subscriptions = new RuntimeSubscriptionRegistry()
+  const viewer = { connectionId: 'a', subscriptions }
   try {
-    await proxy.browserGrabSetMode({ page: 'dismissed', enabled: true, requestId: 'a' })
-    await proxy.browserGrabSetMode({ page: 'dismissed', enabled: false, requestId: 'a' })
-    await proxy.browserGrabSetMode({ page: 'armed', enabled: true, requestId: 'b' })
-    await proxy.browserGrabSetMode({ page: 'armed', enabled: true, requestId: 'c' })
-    // A late dismissal from the first computer must not keep the second one's picker armed.
-    await proxy.browserGrabSetMode({ page: 'armed', enabled: false, requestId: 'b' })
-    backend.close()
-    await done.promise
-    expect(cancelled).toEqual([{ page: 'armed', worktree: undefined, requestId: 'c' }])
+    const enable = { page: 'p', worktree: 'id:w', enabled: true }
+    const early = proxy.browserGrabSetMode({ ...enable, requestId: 'early' }, undefined, viewer)
+    const cancel = proxy.browserGrabCancel({ page: 'p', worktree: 'id:w', requestId: 'early' })
+    lookup.resolve({ id: 'w' })
+    expect(await cancel).toEqual({ cancelled: true })
+    expect(await early).toMatchObject({ ok: false })
+    const armed = await proxy.browserGrabSetMode({ ...enable, requestId: 'a' }, undefined, viewer)
+    expect(armed).toEqual({ ok: true })
+    expect(arms.map(({ requestId }) => requestId)).toEqual(['a'])
+    subscriptions.cleanupForConnection('a')
+    await arms[0].ended
   } finally {
     backend.close()
     main.close()

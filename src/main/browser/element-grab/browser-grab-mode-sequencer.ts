@@ -6,6 +6,7 @@ import {
   grabModeIntents as intents,
   grabModeOperationByPageId,
   grabModeOwners as owners,
+  dropGrabModeOwner,
   retireGrabModeAdmission,
   queueGrabModeOperation,
   supersededGrabMode,
@@ -18,6 +19,8 @@ type ModeOptions = {
   owner?: string
   destination?: Electron.WebContents
   onPolicyRetired?: () => void
+  /** Ends the picker when `signal` aborts, and reports whichever end comes first. */
+  hold?: { signal: AbortSignal; released: () => void }
   afterClean?: (guest: Electron.WebContents, signal: AbortSignal) => Promise<boolean>
 }
 
@@ -38,6 +41,7 @@ export async function setBrowserGrabMode(
   const intent = { enabled }
   const isCurrent = (): boolean => intents.get(browserPageId) === intent
   const admit = (): void => {
+    dropGrabModeOwner(browserPageId)
     owners.set(browserPageId, owner)
     intents.set(browserPageId, intent)
   }
@@ -51,7 +55,7 @@ export async function setBrowserGrabMode(
       }
       if (!guest && owners.get(browserPageId) === owner) {
         // No page to arm (it closed, or the wait gave up): nothing will ever retire this owner.
-        owners.delete(browserPageId)
+        dropGrabModeOwner(browserPageId)
       }
       if (!isCurrent() || signal.aborted) {
         return supersededGrabMode()
@@ -78,6 +82,19 @@ export async function setBrowserGrabMode(
         return supersededGrabMode()
       }
       owner.armed = success && enabled
+      if (owner.armed && options.hold) {
+        const { scope } = owner
+        const { signal: viewer, released } = options.hold
+        const leave = (): void => {
+          cancelBrowserGrabMode(browserPageId, resolveGuest, options.requestId, identity)
+        }
+        owner.release = scope.onRetired = (): void => {
+          owner.release = scope.onRetired = undefined
+          viewer.removeEventListener('abort', leave)
+          released()
+        }
+        viewer.addEventListener('abort', leave, { once: true })
+      }
       // Still inside this admission: a later arm waits for the capture and supersedes its result.
       if (success && !enabled && options.afterClean) {
         const captured = await options.afterClean(guest, signal)
@@ -161,7 +178,7 @@ export function cancelBrowserGrabMode(
   if (owner?.scope) {
     retireGrabOverlay(owner.scope)
   }
-  owners.delete(browserPageId)
+  dropGrabModeOwner(browserPageId)
   // A request-bound cancel reaches page work only on the registration that request bound.
   if (
     requestId === undefined ||

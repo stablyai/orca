@@ -47,6 +47,7 @@ export const BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD = 'runtime-cleanup.connec
 export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
 export const BACKEND_BROWSER_STREAM = 'runtime-browser-stream.start'
+export const BACKEND_BROWSER_GRAB = 'runtime-browser-grab.call'
 export const BACKEND_BROWSER_VIEWER = 'runtime-browser-viewer.message'
 export const BACKEND_BROWSER_HOST = 'runtime-browser.host'
 export const BACKEND_BROWSER_COMMAND = 'runtime-browser.command'

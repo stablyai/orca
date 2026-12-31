@@ -9,6 +9,7 @@ export type GrabDocumentScope = {
   overlayId: string | null
   /** An arm the page is still running; a failed one leaves `overlayId`'s picker live. */
   pendingOverlayId: string | null
+  onRetired?: () => void
 }
 
 export function sendPrivate(frame: WebFrameMain | null, message: unknown): void {
