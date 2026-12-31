@@ -1,4 +1,4 @@
-/** Why written out: the sandboxed preload can't load shared chunks. Change it with the shared constant. */
+/** Why written out: the sandboxed preload can't load shared chunks; the test pins it to the shared constant. */
 export const PRELOAD_BROWSER_GUEST_WINDOW_CLOSE_CHANNEL = 'orca:guest-window-close'
 
 /**
