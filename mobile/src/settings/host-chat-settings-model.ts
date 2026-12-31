@@ -2,7 +2,7 @@ import {
   hostAcceptsSettingWrite,
   readHostOwnedSetting,
   type HostOwnedSettings
-} from '../../../src/shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 import { settingsField } from './mobile-settings-projection'
 
 export type HostChatSwitchKey =
