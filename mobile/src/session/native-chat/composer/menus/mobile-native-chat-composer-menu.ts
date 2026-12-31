@@ -31,7 +31,10 @@ import {
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { rankNativeChatRoomMembers } from '../../../../../../src/shared/native-chat/input/native-chat-room-mentions'
 import type { ComposerMenuRow, ComposerRoomMention } from './MobileNativeChatComposerMenu'
-import { localizeMobileStructuredSlashCommands } from './mobile-structured-slash-command-descriptions'
+import {
+  localizeMobileStructuredSessionSkills,
+  localizeMobileStructuredSlashCommands
+} from './mobile-structured-slash-command-descriptions'
 
 // Why: the menu is a plain ScrollView right above a streaming transcript, so it mounts a bounded
 // number of rows; typing narrows the rest.
@@ -102,11 +105,15 @@ export function mobileComposerCatalog({
         t
       )
     : classified
+  const sessionSkills = nativeChatSessionSkills(agent, reported)
   return {
     profile: getNativeChatAgentProfile(agent),
     commands,
     discovery,
-    sessionSkills: nativeChatSessionSkills(agent, reported)
+    sessionSkills:
+      structured && sessionSkills
+        ? localizeMobileStructuredSessionSkills(sessionSkills, t, agent)
+        : sessionSkills
   }
 }
 

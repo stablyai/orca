@@ -4,7 +4,11 @@ import {
 } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
 import { STRUCTURED_AGENT_SESSION_SLASH_COMMANDS } from '../../../../../../src/shared/agent-session/view/structured-agent-session-slash-menu'
 import { localizeAntigravitySlashCommandDescription } from '../../../../../../src/shared/native-chat/input/commands/antigravity-slash-command-descriptions'
-import type { SlashCommandSuggestion } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
+import { localizeClaudeSlashCommandDescription } from '../../../../../../src/shared/native-chat/input/commands/claude-slash-command-descriptions'
+import type {
+  NativeChatSessionSkill,
+  SlashCommandSuggestion
+} from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 type DescriptionCopy = Record<string, Record<string, (t: Translate) => string>>
@@ -48,7 +52,7 @@ const STRUCTURED_SLASH_COMMAND_DESCRIPTIONS: DescriptionCopy = {
   }
 }
 
-/** Localize host-owned rows and known Antigravity built-in descriptions by name and exact English; other agent-reported text passes through. */
+/** Localize host-owned rows and known Antigravity/Claude built-in descriptions by name and exact English; other agent-reported text passes through. */
 export function localizeMobileStructuredSlashCommands(
   commands: readonly SlashCommandSuggestion[],
   t: Translate,
@@ -77,6 +81,11 @@ export function localizeMobileStructuredSlashCommands(
       }
     } else if (agent === 'antigravity' && !command.kindUnspecified) {
       nextDescription = localizeAntigravitySlashCommandDescription(command.name, description, t)
+    } else if (
+      (agent === 'claude' || agent === 'openclaude') &&
+      (command.builtin === true || !command.kindUnspecified)
+    ) {
+      nextDescription = localizeClaudeSlashCommandDescription(command.name, description, t)
     }
     if (nextDescription === undefined) {
       continue
@@ -85,4 +94,25 @@ export function localizeMobileStructuredSlashCommands(
     localized[index] = { ...command, description: nextDescription }
   }
   return localized ?? commands
+}
+
+/** Localize known Claude built-in skill descriptions by name and exact English; other skills pass through. */
+export function localizeMobileStructuredSessionSkills(
+  skills: readonly NativeChatSessionSkill[],
+  t: Translate,
+  agent: string
+): readonly NativeChatSessionSkill[] {
+  if (agent !== 'claude' && agent !== 'openclaude') {
+    return skills
+  }
+  let localized: NativeChatSessionSkill[] | null = null
+  for (const [index, skill] of skills.entries()) {
+    const nextDescription = localizeClaudeSlashCommandDescription(skill.name, skill.description, t)
+    if (nextDescription === undefined) {
+      continue
+    }
+    localized ??= [...skills]
+    localized[index] = { ...skill, description: nextDescription }
+  }
+  return localized ?? skills
 }
