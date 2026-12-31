@@ -161,7 +161,9 @@ export async function prepareReviewedCommit(
       '--name-status',
       '-z'
     ])
-    const indexPaths = staged.split('\0').filter((_, i) => i % 2 === 1)
+    const stagedFields = staged.split('\0')
+    const indexPaths = stagedFields.filter((_, i) => i % 2 === 1)
+    const deletions = new Set(indexPaths.filter((_, i) => stagedFields[i * 2] === 'D'))
     const indexed = new Set(indexPaths)
     const unstageable = await unchangedGitlinks(
       member.checkoutPath,
@@ -169,7 +171,9 @@ export async function prepareReviewedCommit(
     )
     if (
       indexPaths.length !== selected.size - unstageable.size ||
-      indexPaths.some((file) => !selected.has(file))
+      indexPaths.some((file) => !selected.has(file)) ||
+      // --update stages a file replaced by a directory as a deletion, without the directory's files.
+      status.changes.some((change) => change.worktreeStatus !== 'D' && deletions.has(change.path))
     ) {
       throw new Error('The index changed. Review the staged files before committing.')
     }
