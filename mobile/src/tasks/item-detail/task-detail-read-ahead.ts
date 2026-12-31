@@ -11,8 +11,9 @@ type GitHubTask = Extract<TaskItem, { provider: 'github' }>
 // A tap ends within a second of its press; anything older was not opened.
 const PRESS_LASTS_MS = 5_000
 
-let ahead: { client: RpcClient; item: GitHubTask; at: number; reply: Promise<RpcResponse> } | null =
-  null
+type TaskDetailRead = { reply: Promise<RpcResponse>; startedAt: number }
+
+let ahead: (TaskDetailRead & { client: RpcClient; item: GitHubTask }) | null = null
 
 /** A GitHub item's details, exactly as listed; `canonical` for the person's own Refresh. */
 export function readGitHubTaskDetail(
@@ -41,19 +42,16 @@ export function readTaskDetailAhead(client: RpcClient, item: TaskItem): void {
   const reply = readAhead(client, async () => readGitHubTaskDetail(client, item, false))
   // The opened page says what failed.
   reply?.catch(() => {})
-  ahead = reply && { client, item, at: Date.now(), reply }
+  ahead = reply && { client, item, startedAt: Date.now(), reply }
 }
 
 /** The read the press that opened this item sent, once. */
-export function takeTaskDetailAhead(
-  client: RpcClient,
-  item: GitHubTask
-): Promise<RpcResponse> | null {
+export function takeTaskDetailAhead(client: RpcClient, item: GitHubTask): TaskDetailRead | null {
   const taken = ahead
   ahead = null
   return taken?.client === client &&
     sameGitHubTask(taken.item, item) &&
-    Date.now() - taken.at < PRESS_LASTS_MS
-    ? taken.reply
+    Date.now() - taken.startedAt < PRESS_LASTS_MS
+    ? taken
     : null
 }

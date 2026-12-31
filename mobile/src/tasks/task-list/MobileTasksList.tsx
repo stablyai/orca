@@ -266,7 +266,7 @@ function TaskRows({
           item={entry.item}
           section={entry.section}
           workspace={workspaceFor(entry.item)}
-          onPressIn={readItemAhead}
+          readAhead={readItemAhead}
           onPress={openItem}
         />
       ),

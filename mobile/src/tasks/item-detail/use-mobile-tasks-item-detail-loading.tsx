@@ -112,7 +112,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     const wakeWslDistro = canonical || previous !== actionItem
     const afterEdit = !canonical && previous?.key === actionItem.key && previous !== actionItem
     lastLoadedItem.current = actionItem
-    const startedAt = Date.now()
+    let startedAt = Date.now()
     const showDetail = (read: DetailPayload) =>
       setItemDetail(
         actionItem,
@@ -128,7 +128,12 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
         const target = requireGitHubTaskTarget(actionItem.source)
         const ask = () => readGitHubTaskDetail(client, actionItem, canonical)
         const pressed = previous ? null : takeTaskDetailAhead(client, actionItem)
-        const reply = await (pressed?.catch(ask) ?? ask())
+        const early = await pressed?.reply.catch(() => null)
+        if (pressed && early?.ok) {
+          startedAt = pressed.startedAt
+        }
+        // A refused press is asked again, so only that second refusal is shown.
+        const reply = early?.ok ? early : await ask()
         const details = githubItemDetailRead.interpret(reply)
         if (!details?.item || !matchesGitHubWorkItemTarget(details.item, target)) {
           throw new GitHubWorkItemTargetError(target)

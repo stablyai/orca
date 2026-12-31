@@ -30,7 +30,7 @@ export type ActionSheetAction = {
   skipAutoClose?: boolean
   closeBeforePress?: boolean
   /** A menu's row, once the finger has stayed on it: reads what its screen opens on. */
-  onPressIn?: () => void
+  readAhead?: () => void
   onPress: () => void
 }
 

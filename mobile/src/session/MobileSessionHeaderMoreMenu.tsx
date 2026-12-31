@@ -167,7 +167,7 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
             renderIcon: () => (
               <MobileAgentSessionHistoryIcon size={17} color={colors.textPrimary} strokeWidth={2} />
             ),
-            onPressIn: readHistoryAhead,
+            readAhead: readHistoryAhead,
             onPress: openAgentSessionHistory
           }
         ]

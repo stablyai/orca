@@ -31,7 +31,9 @@ import {
 setScreenReadAhead('accounts', async (queryClient, { hostId, client }) => {
   const key = accountsSnapshotKey(hostId)
   const isUnread = () =>
-    !queryClient.getQueryData(key) || holdsRestoredHostQueryData(queryClient, hashKey(key))
+    // Null is an answer too: a snapshot this phone can't read.
+    queryClient.getQueryData(key) === undefined ||
+    holdsRestoredHostQueryData(queryClient, hashKey(key))
   const reply = isUnread()
     ? await readAhead(client, () =>
         hostReadClient(client).sendRequest('accounts.list', { refreshUsage: false })
