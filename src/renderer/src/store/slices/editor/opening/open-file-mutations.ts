@@ -45,15 +45,17 @@ function keepEditedTabsHere(
   edited: boolean
 ): AppState['unifiedTabsByWorktree'] {
   // A save ends no preview, and only a paired server's file can carry its mark.
-  const workspaces = edited
-    ? editorPlacementIndex(s.unifiedTabsByWorktree).workspacesByEntityId.get(fileId)
-    : runtimeEnvironmentId && [home]
+  let workspaces: Iterable<string> = runtimeEnvironmentId ? [home] : []
+  if (edited) {
+    const placed = editorPlacementIndex(s.unifiedTabsByWorktree)
+    const flagged = [...(placed.tabIdsByEntityId.get(fileId) ?? [])].some(
+      (id) => placed.tabById.get(id)?.isPreview || placed.tabById.get(id)?.serverEntityId
+    )
+    workspaces = (flagged && placed.workspacesByEntityId.get(fileId)) || []
+  }
   const replacements: [string, Tab[]][] = []
-  for (const worktreeId of workspaces || []) {
+  for (const worktreeId of workspaces) {
     const tabs = s.unifiedTabsByWorktree[worktreeId] ?? []
-    if (!tabs.some((tab) => tab.entityId === fileId && (tab.isPreview || tab.serverEntityId))) {
-      continue
-    }
     let bucketChanged = false
     const nextTabs = tabs.map((tab) => {
       if (
