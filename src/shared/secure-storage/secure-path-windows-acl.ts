@@ -86,7 +86,11 @@ export function writeRestrictedWindowsFile(
       throw new Error('Private Windows credential-file protection is unavailable.')
     }
     if (!options.ownerOnly) {
-      writeFileSync(targetPath, contents, { encoding: 'utf-8', mode: 0o600 })
+      writeFileSync(
+        targetPath,
+        contents,
+        typeof contents === 'string' ? { encoding: 'utf-8', mode: 0o600 } : { mode: 0o600 }
+      )
     }
     return false
   }

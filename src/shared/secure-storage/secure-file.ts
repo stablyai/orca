@@ -137,7 +137,7 @@ export function writeDurableSecureJsonFile(
  * shouldPublish may discard the hardened stage. Windows parent hardening may finish later; true says nothing about its ACL. */
 export function writeSecureFile(
   targetPath: string,
-  contents: string,
+  contents: string | Buffer,
   // ownerOnly: publish only a file owner-only permissions hold for, else nothing and false.
   options: {
     durable?: SecureFileDurability
@@ -196,8 +196,12 @@ export function recordPublishedSecureFile(targetPath: string, restricted: boolea
   }
 }
 
-function writeModeRestrictedFile(tmpFile: string, contents: string): boolean {
-  writeFileSync(tmpFile, contents, { encoding: 'utf-8', mode: 0o600 })
+function writeModeRestrictedFile(tmpFile: string, contents: string | Buffer): boolean {
+  writeFileSync(
+    tmpFile,
+    contents,
+    typeof contents === 'string' ? { encoding: 'utf-8', mode: 0o600 } : { mode: 0o600 }
+  )
   // The umask can strip bits from `mode` but never add them; chmod sets exactly 0o600.
   chmodSync(tmpFile, 0o600)
   return true

@@ -354,56 +354,60 @@ export class OutboundWebhookAuthGate {
       authPromise: Promise<WebhookAuthSnapshotCheck>
     ) => Promise<WebhookAuthSnapshotCheck | null>
   }): Promise<OutboundWebhookView[]> {
-    const initialRecords = args.getRecords()
-    // Carry the exact candidate identities and generations checked by this pairing read so later additions/re-enables never inherit stale verdicts.
-    const checkedCandidates = new Map(
-      initialRecords.map((record) => [
-        record.id,
-        { generation: record.generation, enabled: record.enabled }
-      ])
-    )
-    const pairedIds = initialRecords
-      .filter((record) => record.createdByDeviceId !== null)
-      .map((record) => record.id)
+    const MAX_LIST_PAIRING_ATTEMPTS = 3
+    // Snapshot tracked IDs at pairing time so later additions never inherit an older pairing verdict.
+    const trackedIds = new Set(args.getRecords().map((record) => record.id))
     let authSnapshot: WebhookAuthSnapshotCheck | null = null
-    if (pairedIds.length > 0) {
+    let checkedGenerations = new Map<string, number>()
+
+    for (let attempt = 0; attempt < MAX_LIST_PAIRING_ATTEMPTS; attempt += 1) {
+      const candidates = args.getRecords().filter((record) => trackedIds.has(record.id))
+      checkedGenerations = new Map(
+        candidates
+          .filter((record) => record.createdByDeviceId !== null)
+          .map((record) => [record.id, record.generation])
+      )
+      const pairedIds = [...checkedGenerations.keys()]
+      if (pairedIds.length === 0) {
+        authSnapshot = null
+        break
+      }
       const authPromise = this.provider.readFreshSnapshot()
       authSnapshot = args.waitForAuth
         ? await args.waitForAuth(pairedIds, authPromise)
         : await authPromise
+      if (authSnapshot === null) {
+        break
+      }
+      // Single unified validation rule for both listing modes: re-read if any tracked paired record changed generation during the await.
+      const hasChangedPaired = args
+        .getRecords()
+        .some(
+          (record) =>
+            trackedIds.has(record.id) &&
+            record.createdByDeviceId !== null &&
+            checkedGenerations.get(record.id) !== record.generation
+        )
+      if (!hasChangedPaired) {
+        break
+      }
     }
-    let finalRecords = args.getRecords().filter((record) => {
-      const checked = checkedCandidates.get(record.id)
-      if (!checked) {
+
+    const finalRecords = args.getRecords().filter((record) => {
+      if (!trackedIds.has(record.id)) {
         return false
       }
-      if (!args.includeDisabled) {
-        if (checked.generation !== record.generation) {
-          return false
-        }
-        return authSnapshot !== null || record.createdByDeviceId === null
-      }
-      return true
+      // Early wake with no pairing snapshot may only include local records (never unverified paired records).
+      return args.includeDisabled || authSnapshot !== null || record.createdByDeviceId === null
     })
-    // Full listings re-read pairing if any tracked paired record transitioned from disabled to enabled during the await.
-    if (
-      args.includeDisabled &&
-      finalRecords.some(
-        (record) =>
-          record.createdByDeviceId !== null &&
-          record.enabled &&
-          checkedCandidates.get(record.id)?.enabled === false
-      )
-    ) {
-      authSnapshot = await this.provider.readFreshSnapshot()
-      finalRecords = args.getRecords().filter((record) => checkedCandidates.has(record.id))
-    }
+
     let needsReconcile = false
     const views = finalRecords.map((record) => {
-      const authStatus =
+      // If a paired record's generation still changed after exhausting retries, stay conservative rather than reusing stale authorization.
+      const authStatus: DeliveryDeviceAuthOutcome =
         record.createdByDeviceId === null
           ? 'authorized'
-          : authSnapshot
+          : authSnapshot && checkedGenerations.get(record.id) === record.generation
             ? authSnapshot.statusFor(record.createdByDeviceId)
             : 'indeterminate'
       // Trigger at most one background reconcile per batch, and only for records not yet persisted revoked.

@@ -2,13 +2,14 @@ import { statSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   writeDurableSecureJsonFile,
+  writeSecureFile,
   writeSecureJsonFile
 } from '../../../../../shared/secure-storage/secure-file'
 import { writeSecureFileAsync } from '../../../../../shared/secure-storage/secure-file-async-write'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import type { DeviceEntry } from './device-entry'
 import { stripPlaintextTokensForDisk } from './device-token-hash'
-import { quarantineCorruptRegistry } from './device-registry-corruption'
+import { corruptRegistryBackupPath } from './device-registry-corruption'
 import {
   readDeviceRegistryFile,
   sameRawBytes,
@@ -40,9 +41,10 @@ type PreparedWriteAttempt = {
 export class DeviceRegistryDiskRefusalError extends Error {
   constructor(
     readonly reason: 'unreadable' | 'corrupt',
-    message: string
+    message: string,
+    options?: ErrorOptions
   ) {
-    super(message)
+    super(message, options)
     this.name = 'DeviceRegistryDiskRefusalError'
   }
 }
@@ -415,12 +417,20 @@ export class DeviceRegistryWriter {
     }
     let doubtful = disk.doubtful
     if (isStartupRecovery) {
-      // Write the exact approved bytes directly and only mark backup complete after confirming success.
-      if (!quarantineCorruptRegistry(this.registryPath, snapshotBytes)) {
+      // Atomically persist the exact approved bytes with platform-aware owner-only permissions before marking backup complete.
+      try {
+        if (!snapshotBytes) {
+          throw new Error('Missing startup corrupt bytes')
+        }
+        writeSecureFile(corruptRegistryBackupPath(this.registryPath), snapshotBytes, {
+          durable: 'compatible'
+        })
+      } catch (error) {
         policy?.onDiskRefused()
         throw new DeviceRegistryDiskRefusalError(
           'corrupt',
-          `Cannot save device registry at ${this.registryPath}: failed to back up startup corrupt file; refusing to overwrite.`
+          `Cannot save device registry at ${this.registryPath}: failed to back up startup corrupt file; refusing to overwrite.`,
+          { cause: error }
         )
       }
       doubtful = true

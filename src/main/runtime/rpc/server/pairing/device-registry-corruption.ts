@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { readdirSync, writeFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { isFileMissing } from '#shared/errors/errno-code'
@@ -29,19 +29,10 @@ export async function corruptRegistryCopyExistsAsync(registryPath: string): Prom
   }
 }
 
-/** Saves the exact approved corrupt bytes without removing or re-reading the canonical file,
- *  so a concurrent rename or swap can never produce a missing or mismatched backup. */
-export function quarantineCorruptRegistry(
-  registryPath: string,
-  approvedBytes: Buffer | null
-): boolean {
-  if (!approvedBytes) {
-    return false
-  }
-  const target = join(
+/** Unique sibling backup path for setting aside approved corrupt bytes before recovery. */
+export function corruptRegistryBackupPath(registryPath: string): string {
+  return join(
     dirname(registryPath),
     `${corruptCopyPrefix(registryPath)}${Date.now()}-${randomBytes(4).toString('hex')}`
   )
-  writeFileSync(target, approvedBytes, { mode: 0o600 })
-  return true
 }
