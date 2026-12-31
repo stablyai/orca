@@ -146,7 +146,7 @@ export async function activateBackendRuntime(
 
   const runtimeUserDataPath = getAppEnvironment().getPath('userData')
   const { startEventLoopDelayProbe } = await import('../diagnostics/event-loop-delay-probe')
-  startEventLoopDelayProbe('orcad', runtimeUserDataPath)
+  registerCleanup(startEventLoopDelayProbe('orcad', runtimeUserDataPath))
   await timed('cli-launcher', () => host.prepareCliLauncher()).catch((error: unknown) => {
     console.warn('[orcad] Could not prepare the profile CLI launcher', error)
   })
