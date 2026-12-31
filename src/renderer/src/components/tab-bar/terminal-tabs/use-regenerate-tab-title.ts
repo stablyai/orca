@@ -4,7 +4,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { regenerateStructuredAgentSessionName } from '@/runtime/native-chat/naming/structured-agent-session-name-regeneration'
-import { clearLegacyStructuredChatCustomLabel } from '@/runtime/native-chat/naming/structured-chat-rename'
+import {
+  clearLegacyStructuredChatCustomLabel,
+  restoreLegacyStructuredChatCustomLabel
+} from '@/runtime/native-chat/naming/structured-chat-rename'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
@@ -74,6 +77,7 @@ export function useRegenerateTabTitle(args: {
     const storedCustomLabel =
       useAppStore.getState().unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
         ?.customLabel ?? null
+    const wasUserNamed = feed?.getNamingSnapshot().get(sessionId)?.conversationNameSource === 'user'
     const failedMessage = t(
       'components.tab.bar.SortableTabContextMenu.regenerateTitleFailed',
       "Couldn't regenerate tab title"
@@ -95,10 +99,23 @@ export function useRegenerateTabTitle(args: {
       }
       const accepted = await regenerateStructuredAgentSessionName(target, sessionId)
       if (!accepted) {
+        if (
+          storedCustomLabel &&
+          !wasUserNamed &&
+          feed?.getNamingSnapshot().get(sessionId)?.conversationNameSource !== 'user'
+        ) {
+          void restoreLegacyStructuredChatCustomLabel(
+            useAppStore.getState,
+            worktreeId,
+            tabId,
+            storedCustomLabel,
+            target
+          )
+        }
         toast.error(failedMessage)
       }
     })()
-  }, [empty, regenerating, sessionId, support, t, tabId, target, worktreeId])
+  }, [empty, feed, regenerating, sessionId, support, t, tabId, target, worktreeId])
 
   if (!active || !target || support !== 'supported') {
     return null
