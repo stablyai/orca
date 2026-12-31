@@ -379,6 +379,27 @@ describe('BrowserHostLeaseRegistry detached close during reconnect grace', () =>
     return page
   }
 
+  function activePageInventory(
+    registry: BrowserHostLeaseRegistry,
+    lease: ReturnType<BrowserHostLeaseRegistry['attach']>['lease'],
+    pageHostGeneration: number,
+    browserPageId = 'page-a'
+  ) {
+    return {
+      authorityRuntimeId: registry.authorityRuntimeId,
+      authorityEpoch: registry.authorityEpoch,
+      browserHostClientId: lease.browserHostClientId,
+      browserHostGeneration: lease.browserHostGeneration,
+      pageHostGeneration,
+      browserPageId,
+      browserProfileId: 'default',
+      executionHostKey: 'native:runtime-owner:1',
+      workspaceId: 'ws-1',
+      state: 'active' as const,
+      currentUrl: `https://example.test/${browserPageId}`
+    }
+  }
+
   it('closes during reconnect grace, removes the saved row across rehydrate, and leaves a second device untouched', async () => {
     vi.useFakeTimers()
     const registry = makeRegistry(15_000)
@@ -481,19 +502,7 @@ describe('BrowserHostLeaseRegistry detached close during reconnect grace', () =>
         pairedDeviceId: 'device-a',
         connectionId: 'conn-a-2',
         pageInventory: [
-          {
-            authorityRuntimeId: registry.authorityRuntimeId,
-            authorityEpoch: registry.authorityEpoch,
-            browserHostClientId: grantA.lease.browserHostClientId,
-            browserHostGeneration: grantA.lease.browserHostGeneration,
-            pageHostGeneration: pageA.placement.pageHostGeneration,
-            browserPageId: 'page-a',
-            browserProfileId: 'default',
-            executionHostKey: 'native:runtime-owner:1',
-            workspaceId: 'ws-1',
-            state: 'active',
-            currentUrl: 'https://example.test/page-a'
-          }
+          activePageInventory(registry, grantA.lease, pageA.placement.pageHostGeneration)
         ]
       })
     )
@@ -629,19 +638,7 @@ describe('BrowserHostLeaseRegistry detached close during reconnect grace', () =>
         pairedDeviceId: 'device-a',
         connectionId: 'conn-a-2',
         pageInventory: [
-          {
-            authorityRuntimeId: registry.authorityRuntimeId,
-            authorityEpoch: registry.authorityEpoch,
-            browserHostClientId: grantA.lease.browserHostClientId,
-            browserHostGeneration: grantA.lease.browserHostGeneration,
-            pageHostGeneration: pageA.placement.pageHostGeneration,
-            browserPageId: 'page-a',
-            browserProfileId: 'default',
-            executionHostKey: 'native:runtime-owner:1',
-            workspaceId: 'ws-1',
-            state: 'active',
-            currentUrl: 'https://example.test/page-a'
-          }
+          activePageInventory(registry, grantA.lease, pageA.placement.pageHostGeneration)
         ]
       })
     )
@@ -701,19 +698,7 @@ describe('BrowserHostLeaseRegistry detached close during reconnect grace', () =>
         pairedDeviceId: 'device-a',
         connectionId: 'conn-a-2',
         pageInventory: [
-          {
-            authorityRuntimeId: registry.authorityRuntimeId,
-            authorityEpoch: registry.authorityEpoch,
-            browserHostClientId: grantA.lease.browserHostClientId,
-            browserHostGeneration: grantA.lease.browserHostGeneration,
-            pageHostGeneration: oldPage.placement.pageHostGeneration,
-            browserPageId: 'page-a',
-            browserProfileId: 'default',
-            executionHostKey: 'native:runtime-owner:1',
-            workspaceId: 'ws-1',
-            state: 'active',
-            currentUrl: 'https://example.test/page-a'
-          }
+          activePageInventory(registry, grantA.lease, oldPage.placement.pageHostGeneration)
         ]
       })
     )
@@ -729,40 +714,64 @@ describe('BrowserHostLeaseRegistry detached close during reconnect grace', () =>
     expect(replayedClose).toBeDefined()
 
     const unhandledRejections: unknown[] = []
-    const onUnhandledRejection = (reason: unknown) => {
-      unhandledRejections.push(reason)
-    }
+    const onUnhandledRejection = (reason: unknown) => unhandledRejections.push(reason)
     process.on('unhandledRejection', onUnhandledRejection)
     try {
-      // Settle the old close synchronously, then retire the old placement and place a newer page
-      // for the same id before the detached close's microtask continuation runs.
-      settleCommand(registry, restored.lease, replayedClose!)
-      const oldRetirement = registry.beginPageRetirement('page-a', registry.getPlacement('page-a')!)
-      expect(registry.completePageRetirement(oldRetirement)).toBe(true)
-
-      const newerPlacement = registry.placeClientPage('page-a', restored.lease.browserHostClientId)
-      if (newerPlacement.kind !== 'client') {
-        throw new Error('expected client placement')
-      }
-      expect(newerPlacement.pageHostGeneration).toBeGreaterThan(
-        oldPage.placement.pageHostGeneration
+      // Consume this reattach's inventory once so the adopt call below rejects immediately and
+      // attaches the newer page's network grant ahead of the detached close's settlement callback.
+      const nextGeneration = oldPage.placement.pageHostGeneration + 1
+      const {
+        state: _s,
+        currentUrl: _u,
+        ...base
+      } = activePageInventory(registry, restored.lease, nextGeneration)
+      const newerIntent = { ...base, url: 'https://example.test/page-a-new' }
+      await registry.adoptClientPages(
+        restored.lease,
+        [{ ...newerIntent, pageHostGeneration: oldPage.placement.pageHostGeneration }],
+        { maxConcurrency: 0 }
       )
-      const newerPage = pages.publishClientPage({
-        browserPageId: 'page-a',
-        workspaceId: 'ws-1',
-        browserProfileId: 'default',
-        executionHostKey: 'native:runtime-owner:1',
-        placement: newerPlacement,
-        pairedDeviceId: restored.lease.pairedDeviceId,
-        url: 'https://example.test/page-a-new',
-        loading: false,
-        active: true
+      let grantHeldOnAdopt = false
+      const grantAdoption = registry.adoptClientPages(restored.lease, [newerIntent], {
+        onAdopted: () => {
+          grantHeldOnAdopt =
+            registry.getClientPageExecutionHostKey('page-a') === 'native:runtime-owner:1'
+        }
       })
 
-      // Flush microtasks and a timer tick so the old close's .then handler runs and any unhandled rejection fires.
+      let newerPlacement: ReturnType<BrowserHostLeaseRegistry['placeClientPage']> | undefined
+      let newerPage: ReturnType<RuntimeBrowserPageRegistry['publishClientPage']> | undefined
+      queueMicrotask(() => {
+        settleCommand(registry, restored.lease, replayedClose!)
+        const oldRetirement = registry.beginPageRetirement(
+          'page-a',
+          registry.getPlacement('page-a')!
+        )
+        expect(registry.completePageRetirement(oldRetirement)).toBe(true)
+        newerPlacement = registry.placeClientPage('page-a', restored.lease.browserHostClientId)
+        if (newerPlacement.kind !== 'client') {
+          throw new Error('expected client placement')
+        }
+        expect(newerPlacement.pageHostGeneration).toBe(nextGeneration)
+        newerPage = pages.publishClientPage({
+          browserPageId: 'page-a',
+          workspaceId: 'ws-1',
+          browserProfileId: 'default',
+          executionHostKey: 'native:runtime-owner:1',
+          placement: newerPlacement,
+          pairedDeviceId: restored.lease.pairedDeviceId,
+          url: newerIntent.url,
+          loading: false,
+          active: true
+        })
+      })
+
+      expect(await grantAdoption).toEqual(['page-a'])
       await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(grantHeldOnAdopt).toBe(true)
       expect(unhandledRejections).toEqual([])
       expect(registry.getPlacement('page-a')).toEqual(newerPlacement)
+      expect(registry.getClientPageExecutionHostKey('page-a')).toBe('native:runtime-owner:1')
       expect(pages.getPage('page-a')).toEqual(newerPage)
     } finally {
       process.off('unhandledRejection', onUnhandledRejection)
@@ -843,9 +852,7 @@ describe('BrowserHostLeaseRegistry detached close during reconnect grace', () =>
 
       // Every page row is released synchronously before returning.
       expect(pages.everyPage('ws-1')).toEqual([])
-      expect(pages.getPage('page-1')).toBeUndefined()
-      expect(pages.getPage('page-2')).toBeUndefined()
-      expect(pages.getPage('page-3')).toBeUndefined()
+      expect(['page-1', 'page-2', 'page-3'].every((id) => !pages.getPage(id))).toBe(true)
       expect(getSession().clientHostedBrowserPagesByWorktree?.['ws-1']).toBeUndefined()
 
       await Promise.resolve()
@@ -866,19 +873,14 @@ describe('BrowserHostLeaseRegistry detached close during reconnect grace', () =>
           pairedDeviceId: 'device-a',
           connectionId: 'conn-a-2',
           hostCapabilities: [...FULL_CAPABILITIES, BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY],
-          pageInventory: [page1, page2, page3].map((page) => ({
-            authorityRuntimeId: registry.authorityRuntimeId,
-            authorityEpoch: registry.authorityEpoch,
-            browserHostClientId: grantA.lease.browserHostClientId,
-            browserHostGeneration: grantA.lease.browserHostGeneration,
-            pageHostGeneration: page.placement.pageHostGeneration,
-            browserPageId: page.browserPageId,
-            browserProfileId: 'default',
-            executionHostKey: 'native:runtime-owner:1',
-            workspaceId: 'ws-1',
-            state: 'active' as const,
-            currentUrl: page.url
-          }))
+          pageInventory: [page1, page2, page3].map((page) =>
+            activePageInventory(
+              registry,
+              grantA.lease,
+              page.placement.pageHostGeneration,
+              page.browserPageId
+            )
+          )
         })
       )
       const replayed: BrowserClientHostCommandEvent[] = []
