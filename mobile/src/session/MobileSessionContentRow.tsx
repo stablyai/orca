@@ -22,6 +22,7 @@ import {
   MobileSessionConnectionBanner,
   type MobileSessionConnectionBannerController
 } from './MobileSessionConnectionBanner'
+import { MobileSessionPausedBotBanner } from './MobileSessionPausedBotBanner'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -139,6 +140,10 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
             />
           </View>
         ) : null}
+        <MobileSessionPausedBotBanner
+          controller={controller}
+          hidden={connectionIssue || !controller.nativeChat.showNativeChat}
+        />
         <MobileSessionColumnContext.Provider value={columnRef}>
           <MobileDictationLiveContext.Provider value={dictationLive}>
             <SessionPageStage

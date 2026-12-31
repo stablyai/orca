@@ -9554,6 +9554,7 @@
       "needsNewerOrca": "Bot içe aktarmak daha yeni bir sürüm gerektirir."
     },
     "saveFailed": "Kaydedilemedi",
+    "pausedBanner": "Duraklatıldı. Yeniden açana kadar sizin için hiçbir iş çalıştırılmaz.",
     "chats": {
       "readFailedTitle": "Sohbetler yüklenemedi",
       "replying": "Yanıtlanıyor…",

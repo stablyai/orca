@@ -9210,6 +9210,7 @@
       "needsNewerOrca": "ボットをインポートするには新しいバージョンが必要です。"
     },
     "saveFailed": "保存できませんでした",
+    "pausedBanner": "一時停止中です。再開するまで、何も実行されません。",
     "sheet": {
       "automations": "オートメーション",
       "settings": "設定"

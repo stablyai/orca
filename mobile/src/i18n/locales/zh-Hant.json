@@ -9358,6 +9358,7 @@
       "needsSignIn": "需要登入"
     },
     "saveFailed": "無法儲存",
+    "pausedBanner": "已暫停。在你重新開啟之前，不會替你執行任何事。",
     "sheet": {
       "automations": "自動化",
       "settings": "設定"

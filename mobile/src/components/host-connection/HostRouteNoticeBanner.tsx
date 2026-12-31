@@ -19,7 +19,8 @@ export function HostRouteNoticeBanner({
   action,
   onDismiss,
   leading,
-  floats = false
+  floats = false,
+  actionBeside = false
 }: {
   message: string
   /** A mark before the message, e.g. a status dot. */
@@ -29,6 +30,8 @@ export function HostRouteNoticeBanner({
   onDismiss?: () => void
   /** Drawn over a terminal or a chat, so it hides the text behind its own. */
   floats?: boolean
+  /** A long message wraps beside its action, not above it. */
+  actionBeside?: boolean
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -39,7 +42,7 @@ export function HostRouteNoticeBanner({
       accessibilityRole={tone === 'failure' ? 'alert' : undefined}
       accessibilityLiveRegion={tone === 'failure' ? 'assertive' : 'polite'}
     >
-      <View style={styles.body}>
+      <View style={[styles.body, actionBeside && styles.beside]}>
         <View style={styles.content}>
           {leading}
           <Text style={[styles.text, tone === 'failure' && styles.failure]}>{message}</Text>
@@ -92,6 +95,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     alignItems: 'center',
     columnGap: spacing.md
   },
+  beside: { flexWrap: 'nowrap' },
   content: {
     flexDirection: 'row',
     alignItems: 'center',

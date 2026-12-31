@@ -9761,6 +9761,7 @@
       "needsNewerOrca": "봇을 가져오려면 더 최신 버전이 필요합니다."
     },
     "saveFailed": "저장하지 못함",
+    "pausedBanner": "일시 중지되었습니다. 다시 켤 때까지 아무 작업도 실행하지 않습니다.",
     "sheet": {
       "automations": "자동화",
       "settings": "설정"

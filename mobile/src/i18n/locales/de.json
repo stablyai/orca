@@ -9220,6 +9220,7 @@
       "needsNewerOrca": "Das Importieren von Bots erfordert eine neuere Version."
     },
     "saveFailed": "Speichern fehlgeschlagen",
+    "pausedBanner": "Pausiert. Für dich läuft nichts, bis du den Bot wieder aktivierst.",
     "sheet": {
       "automations": "Automatisierungen",
       "settings": "Einstellungen"

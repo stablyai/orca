@@ -9419,6 +9419,7 @@
       "needsNewerOrca": "L’import de bots nécessite une version plus récente."
     },
     "saveFailed": "Impossible d’enregistrer",
+    "pausedBanner": "En pause. Rien ne s’exécute pour vous tant que vous ne le réactivez pas.",
     "sheet": {
       "automations": "Automatisations",
       "settings": "Paramètres"

@@ -6980,6 +6980,7 @@
       "backToChat": "Back to chat"
     },
     "saveFailed": "Couldn’t save",
+    "pausedBanner": "Paused. Nothing runs for you until you turn it back on.",
     "sheet": {
       "automations": "Automations",
       "settings": "Settings"
