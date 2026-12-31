@@ -13,11 +13,15 @@ import { readPhoneBotItemHeldAnswers } from './use-phone-bot-item-question-steps
 export function phoneBotItemReturnText(key: string, draftKey: string) {
   return (text: string, { intent }: BotItemPendingComment): void => {
     const held = intent ? readPhoneBotItemHeldAnswers(key, intent.askId) : ''
-    const words = botItemRefusedReplyText(intent, text, held)
-    // Into an empty box, the words answer no question; after a draft, they take the draft's.
-    if (words.trim() && !readMobileNativeChatDraftText(draftKey).trim()) {
-      putBackBotItemReplyTarget(sessionBotItemReplyTargets, key)
-    }
-    returnBotItemCommentDraft(draftKey, words)
+    returnPhoneBotItemWords(key, draftKey, botItemRefusedReplyText(intent, text, held))
   }
+}
+
+/** Puts an answer's words in the item's comment box once their question is gone. */
+export function returnPhoneBotItemWords(key: string, draftKey: string, words: string): void {
+  // Into an empty box, the words answer no question; after a draft, they take the draft's.
+  if (words.trim() && !readMobileNativeChatDraftText(draftKey).trim()) {
+    putBackBotItemReplyTarget(sessionBotItemReplyTargets, key)
+  }
+  returnBotItemCommentDraft(draftKey, words)
 }

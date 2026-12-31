@@ -418,7 +418,7 @@ export function MobileBotGroupItems({
         bot={itemBot}
         showToast={showToast}
         reads={memberItemReads(read.reads, itemBot.id)}
-        online={online}
+        online={steady}
         hostName={hostName}
         onBack={pager.close}
         setSheet={setSheet}
@@ -458,7 +458,7 @@ export function MobileBotGroupItems({
         <MobileBotItemSheets
           sheet={sheet}
           setSheet={setSheet}
-          online={online}
+          online={steady}
           hostName={hostName}
           onSelect={null}
           onOpenChat={openChat}
