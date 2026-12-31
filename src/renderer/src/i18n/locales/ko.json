@@ -14110,7 +14110,7 @@
           "regenerate": "다시 생성",
           "generate": "QR 코드 생성",
           "refresh": "네트워크 인터페이스 새로고침",
-          "overview": "QR 코드를 생성한 후 Orca Mobile의 ‘컴퓨터 페어링’에서 스캔하세요.",
+          "overview": "QR 코드를 생성한 후 Orca Mobile에서 스캔하세요.",
           "step1Title": "연결 방식",
           "step2Title": "이 컴퓨터의 주소",
           "step2LocalDescription": "휴대폰이 Tailscale 또는 Wi‑Fi를 통해 이 주소에 접근할 수 있어야 합니다.",
@@ -18066,7 +18066,7 @@
           "androidHelp": {
             "guide": "설치 가이드"
           },
-          "openAppAndScan": "Orca Mobile을 열고 <strong>데스크톱 페어링</strong>을 탭한 다음 코드를 스캔하세요."
+          "openAppAndScan": "Orca Mobile을 열고 이 코드를 스캔하세요."
         },
         "MobilePage": {
           "e17393c6a3": "휴대폰 미리보기",
@@ -18113,7 +18113,7 @@
             "005afbad3d": "지금",
             "04a94cadee": "워크트리 40개 · 활성 5개",
             "b5308d5e2c": "M1 Mini",
-            "aefd110ea5": "데스크톱 페어링",
+            "aefd110ea5": "컴퓨터 페어링",
             "d08ee9c466": "새 워크스페이스",
             "aa44b4a6b2": "내 이슈와 리뷰 둘러보기",
             "eda5c8d01b": "자동화",

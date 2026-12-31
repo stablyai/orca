@@ -15959,7 +15959,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "Сопрячь телефон",
-          "overview": "Создайте QR-код и отсканируйте его в разделе «Сопрячь компьютер» приложения Orca Mobile.",
+          "overview": "Создайте QR-код и отсканируйте его в приложении Orca Mobile.",
           "step1Title": "Подключение",
           "step2Title": "Адрес этого компьютера",
           "step2LocalDescription": "Телефон должен иметь доступ к этому адресу через Tailscale или Wi‑Fi.",
@@ -20065,7 +20065,7 @@
           "androidHelp": {
             "guide": "Инструкция по установке"
           },
-          "openAppAndScan": "Откройте Orca Mobile, нажмите <strong>Сопрячь компьютер</strong> и отсканируйте код."
+          "openAppAndScan": "Откройте Orca Mobile и отсканируйте этот код."
         },
         "MobilePage": {
           "e17393c6a3": "Предпросмотр телефона",

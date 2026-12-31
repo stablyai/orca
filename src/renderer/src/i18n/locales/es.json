@@ -14330,7 +14330,7 @@
           "regenerate": "Regenerar",
           "generate": "Generar código QR",
           "refresh": "Actualizar interfaces de red",
-          "overview": "Genera un código QR y luego escanéalo en Orca Mobile, en «Emparejar un equipo».",
+          "overview": "Genera un código QR y luego escanéalo en Orca Mobile.",
           "step1Title": "Método de conexión",
           "step2Title": "Dirección de este equipo",
           "step2LocalDescription": "El teléfono debe poder conectarse a esta dirección por Tailscale o Wi‑Fi.",
@@ -18351,7 +18351,7 @@
           "androidHelp": {
             "guide": "Guía de instalación"
           },
-          "openAppAndScan": "Abre Orca Mobile, toca <strong>Emparejar un equipo</strong> y escanea el código."
+          "openAppAndScan": "Abre Orca Mobile y escanea este código."
         },
         "MobilePage": {
           "e17393c6a3": "Vista previa del teléfono",
