@@ -31,7 +31,10 @@ import type { BrowserTabUserAgents } from './browser-tab-user-agents'
 
 type BrowserGuestNavigationPolicyDeps = {
   guests: Pick<BrowserGuestLookup, 'guestIdByPageId' | 'pageIdByGuestId' | 'popupOwnerByGuestId'>
-  navigations: Pick<BrowserPendingNavigations, 'start' | 'redirect' | 'fail' | 'forget'>
+  navigations: Pick<
+    BrowserPendingNavigations,
+    'start' | 'noteChosenByPage' | 'redirect' | 'fail' | 'forget'
+  >
   userAgents: Pick<BrowserTabUserAgents, 'presentAtNavigationStart' | 'retarget' | 'settleDemand'>
   loadErrors: Pick<BrowserGuestLoadErrors, 'report' | 'hide' | 'restoreHidden' | 'dropHidden'>
   rowState: Pick<
@@ -68,6 +71,7 @@ export class BrowserGuestNavigationPolicy {
     const willNavigateHandler = (event: Electron.Event, url: string): void => {
       // Electron emits this for renderer navigations even if the initiating frame is gone.
       browserStartedLoad = false
+      this.deps.navigations.noteChosenByPage(guest.id)
       if (isLocalFileLinkFromLocalPage(guest, url)) {
         return
       }
@@ -166,7 +170,12 @@ export class BrowserGuestNavigationPolicy {
         this.deps.rowState.clearFavicon(guest.id)
       }
       // getURL() still names the committed document; UA writers need the in-flight target.
-      this.deps.navigations.start(guest.id, url, isStartedByOwnPage(guest, event.initiator))
+      this.deps.navigations.start(
+        guest.id,
+        url,
+        isStartedByOwnPage(guest, event.initiator),
+        isInPlace ? 'same-document' : event.initiator ? 'with-initiator' : 'without-initiator'
+      )
       void this.deps.userAgents.presentAtNavigationStart(guest, url, isInPlace)
       this.deps.certificateTrust()?.onMainFrameNavigationStarted(guest.id)
       // Replacement navigation must not replay a previous pre-registration failure.
