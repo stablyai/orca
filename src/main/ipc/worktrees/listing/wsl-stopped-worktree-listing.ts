@@ -1,4 +1,4 @@
-import type { DetectedWorktreeListResult } from '../../../../shared/worktree/types'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import {
   deferUntilWslDistroRunning,
   onWslDistroGateNote

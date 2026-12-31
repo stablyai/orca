@@ -16,7 +16,7 @@ const GUARD_CONCURRENCY = 16
 
 type ItemInTheWay = { gitPath: string; isDirectory: boolean }
 
-export type RestoreDiscardRequest = {
+type RestoreDiscardRequest = {
   /** Every path the user asked to discard; naming a file exactly discards that file. */
   requestedPaths: readonly string[]
   /** Requested paths Git cleans recursively, which discards everything beneath them. */

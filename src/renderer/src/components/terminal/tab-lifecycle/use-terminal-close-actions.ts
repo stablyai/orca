@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { useAppStore } from '../../../store/index'
-import { isProvenProcessExit } from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { isProvenProcessExit } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { closeTerminalTab } from './terminal-tab-actions'
 import type { TerminalTabCloseIntent } from './terminal-tab-close-intent'
 import { shouldDeferParkedPtyExitTabClose } from '../../terminal-pane/parking/output-watchers/terminal-parked-tab-watchers'

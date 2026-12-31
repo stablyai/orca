@@ -5,13 +5,13 @@ import {
   openAgentMcpRemoteLoopback,
   type AgentMcpRemoteLoopbackHandle
 } from '@/runtime/mcp-servers/remote-oauth-loopback'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AgentSessionMcpOperation,
   AgentSessionMcpResult,
   AgentSessionMcpSignIn
-} from '../../../../../shared/agent-session/options/protocol/agent-session-mcp'
-import { createAgentSessionMcpPanelHook } from '../../../../../shared/agent-session/view/use-agent-session-mcp-panel'
+} from '#shared/agent-session/options/protocol/agent-session-mcp'
+import { createAgentSessionMcpPanelHook } from '#shared/agent-session/view/use-agent-session-mcp-panel'
 
 const useAgentSessionMcpPanel = createAgentSessionMcpPanelHook({
   useCallback,

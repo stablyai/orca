@@ -1,3 +1,4 @@
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { describeRemoteServerSelection, followUpServerFlag } from '../hosts/remote-server-selection'
 import type { CliErrorContext } from '../output/cli-error-context'
@@ -6,7 +7,7 @@ import { attachCliErrorData } from './worktree-setup-decision-recovery'
 
 // The runtime omits the typed selector from not-found errors; add it and its grammar at the CLI boundary.
 
-export const WORKTREE_SELECTOR_FORMS = [
+const WORKTREE_SELECTOR_FORMS = [
   'id:<repo-id>::<absolute-path>',
   'folder:<folder-id>',
   'path:<absolute-path>',
@@ -18,7 +19,7 @@ export const WORKTREE_SELECTOR_FORMS = [
   'active'
 ] as const
 
-export type WorktreeSelectorRecovery = {
+type WorktreeSelectorRecovery = {
   selector: string
   validSelectorForms: readonly string[]
   suggestions: readonly string[]
@@ -41,7 +42,7 @@ function suggestForms(selector: string): string[] {
   if (PREFIXES.some((prefix) => selector.startsWith(prefix))) {
     return []
   }
-  return selector.startsWith('/') || /^[A-Za-z]:[\\/]/.test(selector)
+  return selector.startsWith('/') || isWindowsAbsolutePathLike(selector)
     ? [`path:${selector}`]
     : [`id:${selector}::<absolute-path>`, `name:${selector}`, `branch:${selector}`]
 }

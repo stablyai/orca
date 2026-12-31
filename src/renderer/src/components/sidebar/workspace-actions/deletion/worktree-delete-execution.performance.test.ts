@@ -4,8 +4,8 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
 import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))

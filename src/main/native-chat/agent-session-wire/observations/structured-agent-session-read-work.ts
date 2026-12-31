@@ -1,5 +1,5 @@
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import { AgentSessionJournalError } from '../../agent-session-journal/writing/journal-write-guards'
 import type {

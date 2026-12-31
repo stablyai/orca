@@ -6,17 +6,17 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
 import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { openExistingStructuredSession } from '@/lib/agent-session/open/open-existing-structured-session'
 import {
   WSL_MOVE_UNREAD_CHATS_ID,
   type WslMoveBlockingChat
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import { wslMoveBlockerHint, wslMoveBlockerTitle } from './wsl-move-blocker-copy'
 import { wslMoveBlockingPane } from './wsl-move-blocking-pane'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import {
   wslMoveOrchestratorLine,
   type WslMoveLineHost,
@@ -149,7 +149,7 @@ export function WslMoveOrchestratorStatusLine({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="text-muted-foreground">{line.text}</div>
           {line.kind === 'waiting' && line.detail ? (
-            <div title={line.detail} className="line-clamp-3 wrap-anywhere text-muted-foreground">
+            <div title={line.detail} className="line-clamp-10 wrap-anywhere text-muted-foreground">
               {line.detail}
             </div>
           ) : null}

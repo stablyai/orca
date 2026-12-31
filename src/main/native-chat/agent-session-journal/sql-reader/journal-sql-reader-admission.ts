@@ -6,7 +6,7 @@ import type { JournalSqlReaderOperation } from '../journal-sql-reader-protocol'
  * reader, while pinned readers still admit up to this many reads in FIFO. Reply bytes are bounded
  * separately by the reply credit.
  */
-export const JOURNAL_READER_ADMITTED_READS = 2
+const JOURNAL_READER_ADMITTED_READS = 2
 
 export type JournalReaderTicket = {
   /** The reply reached main, carrying `bytes` when its reader charged it. */

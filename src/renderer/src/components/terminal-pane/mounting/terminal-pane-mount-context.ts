@@ -14,7 +14,7 @@ import type { TerminalLinkActionContext } from '../links/terminal-link-action-re
 import type { resolveTerminalHttpLinkSourceOwner } from '../links/http/terminal-http-link-source-owner'
 import type { SessionRestoredBannerReason } from '../session-restore/session-restored-banner-pane-state'
 
-export type TerminalPaneMountContext = {
+type TerminalPaneMountContext = {
   deps: UseTerminalPaneLifecycleDeps
   refs: TerminalPaneLifecycleRefs
   ptyDeps: PtyConnectionDeps

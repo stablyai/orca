@@ -1,9 +1,9 @@
 import type { StateCreator } from 'zustand'
 import type { AppState, AppStoreSet } from '../../types'
-import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
-import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-entry'
-import { checkingRemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-checking-entry'
+import { isListedRemoteServer } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { UpdateCheckOptions } from '#shared/updater/update-status-types'
+import type { RemoteServerUpdateEntry } from '#shared/remote-runtime/host-updates/remote-server-update-entry'
+import { checkingRemoteServerUpdateEntry } from '#shared/remote-runtime/host-updates/remote-server-update-checking-entry'
 import { createLazyActionGroup } from '../worktrees/lazy-core-slice-actions'
 
 export type RemoteServerUpdateCheck = {

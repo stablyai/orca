@@ -1,4 +1,4 @@
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import type { LinearReadScope } from './linear-slice-scope'
 
 export type LinearIssueView<T> =
@@ -24,7 +24,7 @@ export type LinearIssueRequest<T> = LinearIssueRead<T> & {
   contextKey: string
 }
 
-export type IssueReadLifecycle = {
+type IssueReadLifecycle = {
   scope: LinearReadScope
   edge: (id: string, confirmed?: boolean) => void
   patch: (id: string, patch: Partial<LinearIssue>) => void

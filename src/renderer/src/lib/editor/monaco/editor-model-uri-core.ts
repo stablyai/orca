@@ -4,7 +4,7 @@ const OWNED_SCHEME = 'vscode-remote'
 const OWNED_SCHEME_PREFIX = /^vscode-remote:/i
 const UNC_AUTHORITY_SUFFIX = '-unc'
 
-export type EditorModelUriLike = {
+type EditorModelUriLike = {
   readonly authority: string
   readonly path: string
   readonly fsPath: string

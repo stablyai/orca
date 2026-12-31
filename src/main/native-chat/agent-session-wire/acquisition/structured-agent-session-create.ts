@@ -1,10 +1,10 @@
 import { importChatFile } from '../../agent-session-journal/forks/chat-move-file'
 import { foundConversation } from './structured-agent-session-create-founding'
-import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { isAgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type {
   AgentSessionAttachResult,
   AgentSessionMutationResult
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import type { AgentSessionAttachParams } from './structured-agent-session-attach'

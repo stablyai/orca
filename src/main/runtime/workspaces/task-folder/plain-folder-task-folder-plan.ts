@@ -1,13 +1,13 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { WorktreeCreateCollisionError } from '#shared/new-workspace/worktree-create-collision'
 import {
   getBranchConflictKind,
   resolveBranchConflictOrFlatten
@@ -30,7 +30,7 @@ import {
   getWorktreeNameGitPlatform,
   sanitizeWorktreeBranchSegments
 } from '../../../workspaces/paths/worktree-name-sanitization'
-import { foldLatinAccents } from '../../../../shared/text/latin-accent-folding'
+import { foldLatinAccents } from '#shared/text/latin-accent-folding'
 import {
   resolveProjectPrimaryMembersForWorktree,
   type ProjectMultiMemberWorktreePlan,

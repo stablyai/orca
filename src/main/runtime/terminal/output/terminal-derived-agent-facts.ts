@@ -20,7 +20,7 @@ const PROGRAM_STATUS_LEASE_RENEWAL_MS = 10 * 60 * 1000
 const PROGRAM_STATUS_CHILD_HOLD_LAPSE_MS =
   AGENT_STATUS_STALE_AFTER_MS - PROGRAM_STATUS_LEASE_RENEWAL_MS
 
-export type TerminalAgentStatusPublisherHost = {
+type TerminalAgentStatusPublisherHost = {
   hasPty(ptyId: string): boolean
   targetsOf(ptyId: string): TerminalAgentStatusTarget[]
   isStoppedReversibly(ptyId: string): boolean

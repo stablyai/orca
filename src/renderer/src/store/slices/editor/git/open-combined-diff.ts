@@ -8,7 +8,7 @@ import type { OpenFile } from '../types/open-file'
 import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
 import { toBranchCompareSnapshot, toCommitCompareSnapshot } from './git-status-reconciliation'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
-import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitBranchCompareSummary } from '#shared/git/diff/git-diff-compare-types'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 function hasCombinableBranchCompare(

@@ -8,7 +8,7 @@ import type { NativeChatDefaultSettings } from '../../agent-launch/choices/struc
 
 export type NativeChatProviderChoices = Partial<Record<string, boolean>>
 
-export type NativeChatProviderSettings = Pick<
+type NativeChatProviderSettings = Pick<
   GlobalSettings,
   'nativeChatProviders' | 'agentDefaultSurface'
 >

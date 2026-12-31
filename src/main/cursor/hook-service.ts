@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
-import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   buildManagedCommandDefinition,
   type HookDefinition
@@ -44,8 +44,8 @@ import {
   isCursorManagedCommand,
   stripManagedCursorHookEntries
 } from './hook-script'
-import { isPlainRecord } from '../../shared/validation/plain-record'
-import { errorMessage } from '../../shared/errors/error-message'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { errorMessage } from '#shared/errors/error-message'
 
 function getConfigPath(): string {
   return join(homedir(), '.cursor', 'hooks.json')

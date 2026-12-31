@@ -1,12 +1,12 @@
 import {
   isOrchestrationMessage,
   orchestrationMailNotice
-} from '../../../../shared/agent-session/journal/agent-session-message-source'
-import type * as journalTypes from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-message-source'
+import type * as journalTypes from '#shared/agent-session/journal/agent-session-journal-types'
 // Derive pauses from journal state: failed turns, personal Stop, clear and reopen.
 // Later accepted turns/Resume lift pauses; per-card holds still require their own action.
 
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
 import {
   journalQueueLostConversationBoundary,
@@ -16,6 +16,9 @@ import {
   type JournalReopenFloor
 } from './queued-message-pause-marks'
 import { queuedByPersonInOrca } from './queued-message-table'
+
+/** Marks the Stop that pausing a bot makes. */
+export const BOT_PAUSE_CALLER = 'bot-pause'
 
 export type QueuePauseReason = 'stopped' | 'failed' | 'cleared' | 'restarted'
 
@@ -48,7 +51,7 @@ export type QueueCard = {
 }
 
 /** Restate clear-lift first, then active Stop/reopen marks so the lift cannot erase them. */
-export type JournalQueuePauseRestatement = {
+type JournalQueuePauseRestatement = {
   lifted: boolean
   failureHeld?: boolean
   liveStop: JournalStopEvent | null
@@ -129,7 +132,8 @@ export function createQueuePauseContext(
     marks,
     input.latestPersonAcceptedTurnSequence ?? latestAcceptedTurnSequence
   )
-  if (stop) {
+  // A paused bot's seat waits while the bot is paused, and no room shows a Resume for its queue.
+  if (stop && !(input.roomSeat && stop.event.caller === BOT_PAUSE_CALLER)) {
     pauses.push({ reason: 'stopped', since: { epoch, sequence: stop.sequence } })
   }
   const failed = failedQueueTurnSequence(input.failedAt ?? 0, marks.resumedSequence)

@@ -4,7 +4,7 @@ import { botHostTarget } from '@/lib/bot-hosts'
 import { readModelMenuCatalog } from '@/runtime/native-chat/model-catalogs/model-menu-catalog-read'
 import { modelMenuRequestContext } from '@/runtime/native-chat/model-catalogs/model-menu-invalidation'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { botSettingsModelLabel } from './bot-settings-model-label'
 
 export function useBotSettingsModel(

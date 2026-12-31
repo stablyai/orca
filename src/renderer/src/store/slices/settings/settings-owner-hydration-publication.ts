@@ -1,7 +1,7 @@
 import type { AppStoreGet, AppStoreSet } from '../../types'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { WorktreeVisibilityDefaults } from '#shared/repository/repo-types'
 import {
   hydrateOwnerWorktreeVisibilityDefaults,
   type WorktreeVisibilityDefaultsByHost
@@ -12,6 +12,8 @@ const completedOwnerVisibilityDefaultsHydration = Promise.resolve()
 const ownerVisibilityDefaultsHydrationByStore = new WeakMap<AppStoreGet, Promise<void>>()
 let settingsPublicationGeneration = 0
 let ownerSettingsHydrationGeneration = 0
+let defaultHostChangeGeneration = 0
+let defaultHostWrite: Promise<void> = Promise.resolve()
 
 function mergeOwnerDefaultsIntoCurrentSettings(
   current: GlobalSettings | null,
@@ -28,7 +30,7 @@ function mergeOwnerDefaultsIntoCurrentSettings(
 }
 
 // Why: hydration snapshots the whole cache; a save or load that landed meanwhile owns its entry.
-export function mergeHydratedOwnerDefaults(
+function mergeHydratedOwnerDefaults(
   current: WorktreeVisibilityDefaultsByHost,
   atStart: WorktreeVisibilityDefaultsByHost,
   hydrated: WorktreeVisibilityDefaultsByHost
@@ -48,16 +50,38 @@ export type FetchSettingsOptions = {
 }
 
 export function observeSettingsPublication(): () => boolean {
-  const generation = settingsPublicationGeneration
-  return () => generation === settingsPublicationGeneration
+  const settingsGeneration = settingsPublicationGeneration
+  const hostGeneration = defaultHostChangeGeneration
+  return () =>
+    settingsGeneration === settingsPublicationGeneration &&
+    hostGeneration === defaultHostChangeGeneration
+}
+
+// Why: saves and reads never change the default host, so only a newer host choice supersedes one.
+export function createDefaultHostChangeFence(): () => boolean {
+  const generation = ++defaultHostChangeGeneration
+  return () => generation === defaultHostChangeGeneration
+}
+
+// Why: main can finish two host writes out of order, so a newer choice waits for the one in flight.
+export function awaitDefaultHostWrite(): Promise<void> {
+  return defaultHostWrite
+}
+
+export function trackDefaultHostWrite<T>(write: Promise<T>): Promise<T> {
+  defaultHostWrite = write.then(
+    () => undefined,
+    () => undefined
+  )
+  return write
 }
 
 export function createSettingsPublicationFence(invalidateOwnerHydration = false): () => boolean {
-  settingsPublicationGeneration += 1
+  const generation = ++settingsPublicationGeneration
   if (invalidateOwnerHydration) {
     ownerSettingsHydrationGeneration += 1
   }
-  return observeSettingsPublication()
+  return () => generation === settingsPublicationGeneration
 }
 
 export function createOwnerSettingsHydrationFence(): () => boolean {

@@ -6,7 +6,7 @@ import {
   CLONE_HOST_NOTE,
   CLONE_HTTPS_SIGN_IN_HINT,
   CLONE_SSH_PASSPHRASE_HINT
-} from '../../../../../../shared/git/remotes/git-clone-failure-message'
+} from '#shared/git/remotes/git-clone-failure-message'
 
 type Translate = (key: string, fallback: string, options?: { path: string }) => string
 

@@ -12,7 +12,7 @@ const MAX_BYTES = 8 * 1024 * 1024
 const IDLE_MS = 15 * 60 * 1000
 
 // Host-owned: reconnects and single-request sockets must keep the same pinned revision set.
-export class GitHistoryTokenStore {
+class GitHistoryTokenStore {
   private readonly entries = new Map<string, PinnedHistory>()
   private bytes = 0
   // One slot, not one per token: only the graph being paged reads ahead.

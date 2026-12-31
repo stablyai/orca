@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { useAppStore } from '../../../store'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { connectPanePty } from '../pty-connection/connect-pane-pty'
 import { releasePaneTransportForRestart } from './pane-restart-transport-handoff'
 import { holdPaneResumeInPlace } from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
@@ -48,7 +48,8 @@ export function usePaneProcessRestart({
   const { onAgentExitedRef } = chatOwner
   const { setTerminalError, setTerminalErrorsByPaneId } = errors
   const { clearPaneProcessExit, handlePaneProcessDied } = paneProcess
-  const { onPtyErrorClearedRef, onPtyErrorRef, onPtyRecoveryStateRef } = ptyCallbacks
+  const { onPaneStartedRef, onPtyErrorClearedRef, onPtyErrorRef, onPtyRecoveryStateRef } =
+    ptyCallbacks
   const {
     clearCodexRestartNotice,
     clearRuntimePaneTitle,
@@ -119,6 +120,7 @@ export function usePaneProcessRestart({
           onAgentExitedRef,
           onPtyErrorRef,
           onPtyErrorClearedRef,
+          onPaneStartedRef,
           onPaneProcessDied: handlePaneProcessDied,
           clearPaneProcessExit,
           onPtyRecoveryStateRef,
@@ -161,6 +163,7 @@ export function usePaneProcessRestart({
       managerRef,
       onAgentExitedRef,
       onPtyErrorClearedRef,
+      onPaneStartedRef,
       onPtyErrorRef,
       onPtyExitRef,
       onPtyRecoveryStateRef,

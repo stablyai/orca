@@ -2,15 +2,15 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { access, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute } from 'node:path'
-import { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { resolveCliCommand } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   resolveCliCommandAsync,
   type AsyncResolveCommandOptions
-} from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+} from '#shared/shell/command-resolution/node-cli-command-async-resolution'
 
 const WINDOWS_DRIVE_MOUNT_TYPES = new Set(['drvfs', '9p', 'virtiofs'])
 
-import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { ORCAD_WSL_HOST_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 
 let cachedGuestMounts: readonly string[] | null = null
 

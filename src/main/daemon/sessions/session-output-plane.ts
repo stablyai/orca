@@ -2,18 +2,18 @@ import type { ReplySnapshotOptions } from '../emulation/reply-sized-snapshot'
 import {
   resolveProcessExitCause,
   type TerminalExitCause
-} from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import type { XtermConptyOptions } from '../../../shared/terminal/pty/native-process/xterm-conpty-options'
+} from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { XtermConptyOptions } from '#shared/terminal/pty/native-process/xterm-conpty-options'
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
 import { StartupDeviceAttributesQueryFilter } from '../emulation/startup-device-attributes-responder'
 import { normalizePtySize } from '../protocol/daemon-pty-size'
-import type { PtyIngressEmission } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
+import type { PtyIngressEmission } from '#shared/terminal/pty/ingress/pty-startup-ingress-contract'
 import type { PendingOutputRecord, TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type {
   TerminalSnapshot,
   TerminalVisibleProjectionSnapshot
 } from '../protocol/terminal-snapshot'
-import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
+import type { TerminalOwner } from '#shared/terminal/pty/lifecycle/terminal-owner'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { nudgePowerShellPromptRepaint } from './session-powershell-prompt-repaint'
 import { SessionEmulatorSlot } from './session-emulator-slot'
@@ -32,7 +32,7 @@ export type AttachedClient = {
   onExit: (code: number, incarnationId: string, cause?: TerminalExitCause) => void
 }
 
-export type SessionOutputPlaneOptions = {
+type SessionOutputPlaneOptions = {
   cols: number
   rows: number
   scrollback?: number | undefined

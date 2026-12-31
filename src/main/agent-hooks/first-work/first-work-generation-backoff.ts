@@ -6,8 +6,8 @@ type GenerationFailures = { incarnation: string; count: number; retryAt: number 
 const failuresByWorkspace = new Map<string, GenerationFailures>()
 
 // Without a checked-out branch every `working` event would re-probe Git; pause automatic attempts.
-export const FIRST_WORK_NO_BRANCH_PAUSE_MS = 30_000
-export const FIRST_WORK_NO_BRANCH_PAUSE_LIMIT = 512
+const FIRST_WORK_NO_BRANCH_PAUSE_MS = 30_000
+const FIRST_WORK_NO_BRANCH_PAUSE_LIMIT = 512
 
 type NoBranchPause = { incarnation: string; retryAt: number }
 

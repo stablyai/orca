@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { AcpRpcError } from '../transport/acp-errors'
 
 // A choice field listing this value takes its text from `<key>_other` (Droid's AskUser).

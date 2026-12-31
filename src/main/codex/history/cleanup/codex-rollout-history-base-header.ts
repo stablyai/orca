@@ -11,7 +11,7 @@ const HEAD_BYTES = 64 * 1024
 
 export type RolloutHistoryMode = 'legacy' | 'paginated' | null
 
-export type RolloutHeader =
+type RolloutHeader =
   | {
       kind: 'settled'
       base: string | null

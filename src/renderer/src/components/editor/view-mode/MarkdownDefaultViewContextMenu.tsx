@@ -12,7 +12,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   normalizeMarkdownDefaultViewMode,
   type MarkdownDefaultViewMode
-} from '../../../../../shared/editor/markdown/markdown-default-view-mode'
+} from '#shared/editor/markdown/markdown-default-view-mode'
 import { appStoreActions } from '@/store/actions'
 
 type MarkdownDefaultViewContextMenuProps = {

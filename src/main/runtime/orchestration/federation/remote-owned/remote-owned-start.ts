@@ -60,7 +60,7 @@ type StartContext = Pick<
   'runtime' | 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'
 >
 
-/** Whether the server runs the workers placed on it as its own; an older one keeps today's remote attachments. */
+/** Whether the server runs the workers placed on it as its own; with an older one, this Orca keeps them as remote attachments. */
 export async function serverOwnsPlacedWorkers(
   runtime: OrcaRuntimeService,
   server: OrchestrationWorkerServer

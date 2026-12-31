@@ -6,11 +6,11 @@ import {
   parseServeSupervisorMessage,
   parseServeUpdateHandoffState,
   type ServeUpdateHandoffState
-} from '../../../../shared/remote-runtime/serve-supervisor/serve-update-handoff'
+} from '#shared/remote-runtime/serve-supervisor/serve-update-handoff'
 import {
   QUIT_RENDERER_ACK_TIMEOUT_MS,
   WILL_QUIT_TEARDOWN_DEADLINE_MS
-} from '../../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
+} from '#shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { serveSignalExitError } from '../startup/serve-signal-exit-diagnostic'
 import { waitForMacBundleVersion } from './mac-app-update-bundle'
 import {
@@ -25,9 +25,9 @@ import {
   type ServeReadiness
 } from '../supervision/serve-supervisor-policy'
 
-export const SERVE_REPLACEMENT_READY_TIMEOUT_MS = 60_000
-export const SERVE_CHILD_FORCE_KILL_SCHEDULING_MARGIN_MS = 5_000
-export const SERVE_CHILD_FORCE_KILL_GRACE_MS =
+const SERVE_REPLACEMENT_READY_TIMEOUT_MS = 60_000
+const SERVE_CHILD_FORCE_KILL_SCHEDULING_MARGIN_MS = 5_000
+const SERVE_CHILD_FORCE_KILL_GRACE_MS =
   QUIT_RENDERER_ACK_TIMEOUT_MS +
   WILL_QUIT_TEARDOWN_DEADLINE_MS +
   SERVE_CHILD_FORCE_KILL_SCHEDULING_MARGIN_MS
@@ -263,7 +263,7 @@ function waitForForegroundChild(
   })
 }
 
-export async function readServeUpdateHandoff(
+async function readServeUpdateHandoff(
   handoffPath: string
 ): Promise<ServeUpdateHandoffState | null> {
   try {
@@ -281,7 +281,7 @@ export function readServeUpdateHandoffSync(handoffPath: string): ServeUpdateHand
   }
 }
 
-export async function completeServeUpdateHandoff(
+async function completeServeUpdateHandoff(
   handoffPath: string,
   state: InstallRequestedHandoff,
   runtimeId: string
@@ -294,7 +294,7 @@ export async function completeServeUpdateHandoff(
   await unlink(handoffPath).catch(() => undefined)
 }
 
-export async function recordServeUpdateHandoffFailure(
+async function recordServeUpdateHandoffFailure(
   handoffPath: string,
   state: Extract<ServeUpdateHandoffState, { phase: 'install-requested' }>,
   reason: string

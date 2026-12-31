@@ -173,7 +173,7 @@ export function getGrammarSpec(id: TreeSitterGrammarId): GrammarSpec {
   return SPEC_BY_ID.get(id)!
 }
 
-export function getFileExtension(filePath: string): string {
+function getFileExtension(filePath: string): string {
   const slash = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
   const fileName = slash >= 0 ? filePath.slice(slash + 1) : filePath
   const dot = fileName.lastIndexOf('.')

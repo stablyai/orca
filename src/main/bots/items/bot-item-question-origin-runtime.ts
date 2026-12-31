@@ -1,8 +1,8 @@
 // Runtime wiring for Slack item-ask durable draining, answer admission, and legacy press handling.
-import { orcaCloudNeedsSignIn } from '../../../shared/bots/hosts/host-orca-sign-in'
-import type { ConnectorActionResponse } from '../../../shared/connector-action-contract'
-import { ConnectorItemAskSyncResponse } from '../../../shared/connector-item-ask-contract'
-import { CONNECTOR_PATHS } from '../../../shared/connectors/connector-cloud-paths'
+import { orcaCloudNeedsSignIn } from '#shared/bots/hosts/host-orca-sign-in'
+import type { ConnectorActionResponse } from '#shared/connector-action-contract'
+import { ConnectorItemAskSyncResponse } from '#shared/connector-item-ask-contract'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-paths'
 import {
   postConnectorAction,
   type ConnectorActionRequest
@@ -86,7 +86,7 @@ export function runtimeBotItemQuestionOrigin(
 }
 
 /** Host-side pending-reply gate for `BotItemSlackDrain`: live work, settling turns, outbox, and journal. */
-export function runtimeSlackDrainReplyPending(runtime: {
+function runtimeSlackDrainReplyPending(runtime: {
   parts: { bots: Pick<RuntimeBotsPart, 'getExternalConversationSeam' | 'getConnectorCloud'> }
 }): (
   link: Pick<OriginThread, 'source' | 'externalId'> & { sessionId?: string; paneKey?: string }

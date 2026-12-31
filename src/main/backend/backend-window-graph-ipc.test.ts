@@ -126,47 +126,33 @@ function makeFakeWindow(
   kind: 'main' | 'workspace' | 'bot' | 'dashboard',
   windowKey: string
 ) {
-  const wcEmitter = new EventEmitter()
   const winEmitter = new EventEmitter()
   const mainFrame = { id: `frame-${id}` }
-  let loading = false
   let focused = true
   let destroyed = false
-  const webContents = {
+  const webContents = Object.assign(new EventEmitter(), {
     id: id * 10,
     mainFrame,
     isDestroyed: () => destroyed,
     getURL: () => 'http://localhost:5173/index.html',
-    isLoadingMainFrame: () => loading,
-    setLoading: (next: boolean) => {
-      loading = next
-    },
-    send: vi.fn(),
-    on: wcEmitter.on.bind(wcEmitter),
-    once: wcEmitter.once.bind(wcEmitter),
-    off: wcEmitter.off.bind(wcEmitter),
-    removeListener: wcEmitter.removeListener.bind(wcEmitter),
-    emit: wcEmitter.emit.bind(wcEmitter),
-    listenerCount: wcEmitter.listenerCount.bind(wcEmitter)
-  }
-  const win = {
+    isLoadingMainFrame: () => false,
+    send: vi.fn()
+  })
+  const win = Object.assign(winEmitter, {
     id,
     webContents,
     isDestroyed: () => destroyed,
     isVisible: () => !destroyed,
+    isMinimized: vi.fn(() => false),
     isFocused: () => !destroyed && focused,
     setFocused: (next: boolean) => {
       focused = next
     },
-    on: winEmitter.on.bind(winEmitter),
-    once: winEmitter.once.bind(winEmitter),
-    off: winEmitter.off.bind(winEmitter),
-    emit: winEmitter.emit.bind(winEmitter),
     closeNow: () => {
       destroyed = true
       winEmitter.emit('closed')
     }
-  }
+  })
   mocks.browserWindows.push(win)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Registry only reads webContents and window lifecycle hooks.
   registerAppWindow(win as unknown as Parameters<typeof registerAppWindow>[0], {
@@ -411,6 +397,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     })
     const core = createBackendCoreIpcHost()
     const host = installBackendWindowHost({
+      userDataPath: '/profile',
       runtime,
       registrar: core.registrar,
       callHost: async () => null,
@@ -493,6 +480,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       onWindowLifecycle: relays.onWindowLifecycle
     })
     const windowHost = installBackendWindowHost({
+      userDataPath: '/profile',
       runtime,
       registrar: coreHost.registrar,
       callHost,
@@ -684,16 +672,22 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       undefined,
       { limits: BACKEND_RUNTIME_RPC_LIMITS }
     )
-    const control = {
-      readRuntimeControl: mainRpc.call.bind(mainRpc),
-      callRuntimeControl: mainRpc.call.bind(mainRpc)
-    }
+    const callRuntimeControl = mainRpc.call.bind(mainRpc)
+    const control = { readRuntimeControl: callRuntimeControl, callRuntimeControl }
     const callHost = (params: unknown) =>
       backendRpc.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params)
     const windowSurface: { current: Parameters<typeof terminalHost.setWindowSurface>[0] } = {
       current: null
     }
+    let focusReturns = 0
+    const onFocus = () => {
+      focusReturns += 1
+    }
     const relays = installBackendWindowRelays({
+      syncLimitsWindows(main) {
+        main?.removeListener?.('focus', onFocus)
+        main?.on?.('focus', onFocus)
+      },
       runtime,
       coreIpcHost: coreHost,
       callHost,
@@ -719,6 +713,7 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     const mainWin = makeFakeWindow(41, 'main', MAIN_WINDOW_KEY)
     const lifecycle = installBackendWindowGraphLifecycle(control, () => visibility.invalidate())
     const visibility = installBackendWorktreeVisibility(control, lifecycle.isLoading)
+    mainWin.win.emit('show')
     visibility.connectionChanged(true)
     lifecycle.connectionChanged(true)
 
@@ -772,12 +767,12 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       }
       const drainMainFinish = await fillQueue()
 
-      // Finish reload while the queue is full: both loadFinished and window:visibility are refused.
+      // Finish reload while the queue is full: the final window table must survive.
       mainWin.webContents.emit('did-finish-load')
       await Promise.resolve()
       await Promise.resolve()
 
-      // Drain every queued call; reloaded renderer syncs its graph, but delivery is still suspended.
+      // Delivery resumes without another window event.
       await drainMainFinish()
       await syncMainGraph('gen-2')
       const handleA = (await runtime.parts.queries.listTerminals()).terminals.find(
@@ -785,12 +780,6 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       )!.handle
       await vi.waitFor(() => expect(backendRpc.pendingCount).toBe(0))
       mainWin.webContents.send.mockClear()
-      expect((await runtime.parts.queries.terminalFocus.focus(handleA)).navigated).toBe(false)
-      expect(mainWin.webContents.send).not.toHaveBeenCalled()
-
-      // Any later window event sends the row with loading=false; next command arrives once.
-      mainWin.win.emit('focus')
-      await vi.waitFor(() => expect(mainRpc.pendingCount).toBe(0))
       const res = await runtime.parts.queries.terminalFocus.focus(handleA)
       await vi.waitFor(() => expect(backendRpc.pendingCount).toBe(0))
       expect(res.navigated).toBe(true)
@@ -803,10 +792,16 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
 
       // First row with loading=false after a reloadStarted recorded in pendingReload must not stay blocked.
       const drainForOpen = await fillQueue()
+      focusReturns = 0
+      mainWin.win.setFocused(false)
+      mainWin.win.emit('blur')
+      mainWin.win.setFocused(true)
+      mainWin.win.emit('focus')
       const secondWin = makeFakeWindow(42, 'workspace', 'win-second')
       await Promise.resolve()
       await Promise.resolve()
       await drainForOpen()
+      expect(focusReturns).toBe(1)
 
       secondWin.webContents.emit(
         'did-start-navigation',
@@ -823,22 +818,28 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       await Promise.resolve()
       await drainForSecondFinish()
 
+      const visible = (key: string) => windowSurface.current?.isWindowVisible?.(key)
       secondWin.win.emit('focus')
-      await vi.waitFor(() => expect(mainRpc.pendingCount).toBe(0))
+      await vi.waitFor(() => expect(visible('win-second')).toBe(true))
+      secondWin.win.isMinimized.mockReturnValue(true)
+      secondWin.win.emit('minimize')
+      await vi.waitFor(() => expect(visible('win-second')).toBe(false))
+      expect(visible(MAIN_WINDOW_KEY)).toBe(true)
+      secondWin.win.isMinimized.mockReturnValue(false)
+      secondWin.win.emit('restore')
+      await vi.waitFor(() => expect(visible('win-second')).toBe(true))
       secondWin.webContents.send.mockClear()
-      expect(
-        windowSurface.current?.sendToWindow?.(42, 'ui:focusTerminal', {
-          tabId: TAB_B,
-          worktreeId: WORKTREE_B,
-          leafId: LEAF_B
-        })
-      ).toBe(true)
+      const target = { tabId: TAB_B, worktreeId: WORKTREE_B, leafId: LEAF_B }
+      expect(windowSurface.current?.sendToWindow?.(42, 'ui:focusTerminal', target)).toBe(true)
       await vi.waitFor(() => expect(backendRpc.pendingCount).toBe(0))
-      expect(secondWin.webContents.send).toHaveBeenCalledWith('ui:focusTerminal', {
-        tabId: TAB_B,
-        worktreeId: WORKTREE_B,
-        leafId: LEAF_B
-      })
+      expect(secondWin.webContents.send).toHaveBeenCalledWith('ui:focusTerminal', target)
+
+      const drainClose = await fillQueue()
+      secondWin.win.closeNow()
+      mainWin.win.closeNow()
+      await drainClose()
+      expect(windowSurface.current?.hasWindow?.(41)).toBe(false)
+      expect(windowSurface.current?.hasWindow?.(42)).toBe(false)
     } finally {
       visibility.dispose()
       lifecycle.dispose()

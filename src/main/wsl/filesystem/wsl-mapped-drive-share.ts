@@ -8,8 +8,8 @@ import {
   isAbortSignalReason,
   waitForPromiseWithSignal
 } from '#shared/concurrency/abort-signal-reason'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   isWslMappedDriveLastKnownInWsl,
   wslMappedDriveLastKnownWslShare,

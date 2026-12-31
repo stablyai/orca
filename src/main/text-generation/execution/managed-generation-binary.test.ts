@@ -9,7 +9,7 @@ const lookup = vi.hoisted(() =>
     (name: string, options?: { pathEnv?: string | null; signal?: AbortSignal }) => Promise<string>
   >()
 )
-vi.mock('../../../shared/shell/command-resolution/node-cli-command-async-resolution', () => ({
+vi.mock('#shared/shell/command-resolution/node-cli-command-async-resolution', () => ({
   resolveCliCommandAsync: lookup
 }))
 

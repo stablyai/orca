@@ -1,5 +1,5 @@
 import type { Session, WebContents } from 'electron'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import {
   isBlankBrowserPopupUrl,
   normalizeBrowserPopupUrl,
@@ -30,7 +30,7 @@ import {
   resolveGuestNoOpenerPopup
 } from '../../guest-lifecycle/popups/browser-guest-noopener-popup'
 
-export const MAX_BROWSER_ROUTE_GUEST_POPUPS = 4
+const MAX_BROWSER_ROUTE_GUEST_POPUPS = 4
 
 export type BrowserRouteGuestPopupDependencies = {
   getPartitionForSession: (session: Session) => string | null

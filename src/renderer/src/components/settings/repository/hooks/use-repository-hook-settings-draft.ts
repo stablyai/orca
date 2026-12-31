@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   HookSettingsChange,
   RepoHookSettings
-} from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+} from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import {
   areHookSettingsDraftsEqual,
@@ -48,7 +48,7 @@ export function useRepositoryHookSettingsDraft({
   repoHostIdentity: string
   /** Resolves false when the save failed. */
   onUpdateHookSettings: UpdateHookSettings
-  onSaveFailed?: () => void
+  onSaveFailed?: (unsaved: HookSettingsChange) => void
 }): {
   hookSettingsDraft: RepoHookSettings
   scriptSaveStatus: ScriptSaveStatuses
@@ -94,6 +94,8 @@ export function useRepositoryHookSettingsDraft({
         if (lastPersistRef.current !== saving) {
           return
         }
+        // An answered save, already reported, must not hold a later window close.
+        lastPersistRef.current = undefined
         if (saved !== false) {
           forgetSaved(unsaved, change)
         }
@@ -102,7 +104,7 @@ export function useRepositoryHookSettingsDraft({
         }
         if (saved === false) {
           setScriptSaveStatus({})
-          onSaveFailedRef.current?.()
+          onSaveFailedRef.current?.(change)
           return
         }
         setScriptSaveStatus((shown) => ({
@@ -175,9 +177,11 @@ export function useRepositoryHookSettingsDraft({
   )
 
   const commitScriptDraft = useCallback(() => flushScriptDraft(), [flushScriptDraft])
-  useSaveBeforeWindowClose(hookSettingsDraft, async () => {
+  useSaveBeforeWindowClose(hookSettingsDraft, async (automatic) => {
     flushScriptDraft()
-    await lastPersistRef.current
+    const saved = await Promise.resolve(lastPersistRef.current).catch(() => false)
+    // Nobody may be there to read why an update restart waits, so only a person's close stops.
+    return automatic || saved !== false
   })
   const flushScriptDraftOnUnmount = useCallback(
     (node: HTMLElement | null): void => {

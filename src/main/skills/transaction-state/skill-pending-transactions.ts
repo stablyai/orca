@@ -2,7 +2,7 @@
 
 import { wslStopWindowKey } from '../../wsl/discovery/wsl-distro-stop-window'
 
-export type PendingTransaction = {
+type PendingTransaction = {
   canonicalPath: string
   journalKey: string
   install: boolean

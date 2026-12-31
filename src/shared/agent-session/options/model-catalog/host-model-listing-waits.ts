@@ -4,7 +4,7 @@ import type { AgentSessionModelCatalogResult } from '../../agent-session-wire'
 // Continue bounded reads while interested joiners remain.
 
 /** Null when the read failed or timed out. */
-export type HostModelListingJoiner = (catalog: AgentSessionModelCatalogResult | null) => void
+type HostModelListingJoiner = (catalog: AgentSessionModelCatalogResult | null) => void
 
 type ListingWait = {
   joiners: Set<HostModelListingJoiner>

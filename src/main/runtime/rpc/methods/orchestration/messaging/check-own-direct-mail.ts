@@ -9,7 +9,7 @@ import { formatMessageBanner } from '../../../../orchestration/mailbox/formattin
 import { fitMailBatch } from '../../../../orchestration/db/messages/mail-batch-size'
 import { MORE_MAIL } from '../receipt-next'
 import type { CheckMailReconciliation } from './check-mail-reconciliation'
-import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
+import { ORCHESTRATION_LEGACY_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
 import {
   exposeMessages,
   withReplyFollowUps,
@@ -26,7 +26,7 @@ type Answer = {
 }
 
 /** The caller's unread direct mail that no Run owns, outside `runId`. */
-export function ownDirectMail(
+function ownDirectMail(
   db: OrchestrationDb,
   handle: string,
   runId: string,

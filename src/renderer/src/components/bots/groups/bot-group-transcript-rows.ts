@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { nativeChatRowCopyText } from '../../native-chat/messages/actions/native-chat-message-copy-text'
 import type { NativeChatReplyBot } from '../../native-chat/composer/reply/native-chat-reply-context'
 

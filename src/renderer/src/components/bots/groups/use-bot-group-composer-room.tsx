@@ -8,6 +8,7 @@ import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-c
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
+import { backendRoleMessages } from '#shared/backend/backend-service-constants'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -19,6 +20,7 @@ import {
 import { useNativeChatReplyTarget } from '@/store/native-chat/replies/native-chat-reply-target'
 import type { NativeChatComposerRoom } from '../../native-chat/composer/native-chat-composer-types'
 import type { NativeChatComposerNotice } from '../../native-chat/composer/controls/native-chat-composer-notice'
+import { useOrcaAway } from '@/runtime/orca-away/orca-away-status'
 import { useNativeChatHostOutage } from '../../native-chat/host-access/use-native-chat-host-outage'
 import { useNativeChatHostOutageNotice } from '../../native-chat/host-access/use-native-chat-host-outage-notice'
 import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
@@ -139,6 +141,10 @@ export function useBotGroupComposerRoom(
   return { room, composerGroup: group, mentionNames, recipientId, localBots }
 }
 
+/** A read that failed only because Orca stopped; a message's refusal has its own words. */
+const isOrcaLossText = (text: string | null): boolean =>
+  text !== null && Object.values(backendRoleMessages('runtime')).some((loss) => text.includes(loss))
+
 const NO_NOTICES: readonly NativeChatComposerNotice[] = []
 
 /** The room composer's one line per cause: the host's outage, else the room's last error, which a regained host clears. */
@@ -155,14 +161,19 @@ export function useBotGroupRoomNotices(group: BotGroup | undefined) {
         : subscribeRuntimeHostContactRegained(environmentId, () => setError(null)),
     [environmentId]
   )
+  const orcaAway = useOrcaAway()
+  useEffect(
+    () => (orcaAway ? () => setError((text) => (isOrcaLossText(text) ? null : text)) : undefined),
+    [orcaAway]
+  )
   const notices = useMemo(
     (): readonly NativeChatComposerNotice[] =>
       outageNotice
         ? [outageNotice]
-        : error
+        : error && !(orcaAway && isOrcaLossText(error))
           ? [{ key: 'bot-group-error', kind: 'error', text: error }]
           : NO_NOTICES,
-    [error, outageNotice]
+    [error, orcaAway, outageNotice]
   )
   return { notices, setError }
 }

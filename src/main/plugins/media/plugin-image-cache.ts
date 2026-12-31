@@ -13,7 +13,7 @@ const DEFAULT_MAX_CACHE_BYTES = 256 * 1024 * 1024
 const DEFAULT_PRUNE_MIN_AGE_MS = 30 * 60 * 1000
 const SWEEP_WRITE_THRESHOLD_BYTES = 32 * 1024 * 1024
 
-export type PluginImageCacheOptions = {
+type PluginImageCacheOptions = {
   maxBytes?: number
   minAgeMs?: number
 }

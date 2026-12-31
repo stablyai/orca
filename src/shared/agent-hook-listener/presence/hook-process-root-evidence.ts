@@ -48,7 +48,7 @@ export type HookRootAttempt = {
 }
 
 /** The root process of the PTY a pane runs in, named by that PTY's owning provider. */
-export type HookPaneRoot = { pid: number; incarnation: string }
+type HookPaneRoot = { pid: number; incarnation: string }
 
 export type HookRootEvidenceRequest = {
   paneKey: string
@@ -192,7 +192,7 @@ function walkToRoot(
 
 /** Classify the sender against the named pane root, walking across Claude's detached tool
  *  sessions. `rows` holds the sender's ancestry and every process on the root's terminal. */
-export function classifyPaneHookProcess(input: {
+function classifyPaneHookProcess(input: {
   rows: readonly ProcessTableRow[]
   rootPid: number
   senderPid: number

@@ -21,25 +21,22 @@ import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { takeOverWorkspace, useBots } from '@/lib/bot-catalog'
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import {
   worktreeOwnerHostIds,
   worktreeOwnerMatchesHost
 } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
-import { sortBotsBySidebarOrder } from '../../../../../shared/bots/workspaces/bot-homes'
-import {
-  BOT_TAKE_OVER_GOAL_MAX,
-  type BotTakeOver
-} from '../../../../../shared/bots/work/bot-take-over'
-import type { Bot } from '../../../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import { sortBotsBySidebarOrder } from '#shared/bots/workspaces/bot-homes'
+import { BOT_TAKE_OVER_GOAL_MAX, type BotTakeOver } from '#shared/bots/work/bot-take-over'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { Worktree } from '#shared/worktree/types'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { BotCreateButton } from '../create/BotCreateButton'
 import {
@@ -66,7 +63,7 @@ import {
   suggestedBotAgent,
   suggestedBotName,
   suggestedBotPurpose
-} from '../../../../../shared/bots/work/hand-over-workspace'
+} from '#shared/bots/work/hand-over-workspace'
 
 const NEW_BOT_TILE =
   'flex size-7 items-center justify-center rounded-lg border border-dashed border-input text-muted-foreground'

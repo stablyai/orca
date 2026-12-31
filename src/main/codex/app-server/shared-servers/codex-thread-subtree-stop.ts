@@ -20,7 +20,7 @@ type Reads = Pick<CodexAppServerConnection, 'request'>
 /** Caps unloaded-ancestor hops so cyclic or malformed metadata cannot loop forever. */
 const MAX_ANCESTOR_HOPS = 16
 
-export type CodexLoadedSubtreeResult = {
+type CodexLoadedSubtreeResult = {
   /** False when the loaded list or a still-loaded thread's spawn-source read failed. */
   ok: boolean
   loaded: Set<string>

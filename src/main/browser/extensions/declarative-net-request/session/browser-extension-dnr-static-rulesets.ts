@@ -55,7 +55,7 @@ export function readDnrManifestRulesets(manifest: unknown): DnrManifestRuleset[]
 }
 
 /** Response-header conditions, or response-header modifications applied at onHeadersReceived. */
-export function dnrRulesUseResponseStage(rules: readonly unknown[]): boolean {
+function dnrRulesUseResponseStage(rules: readonly unknown[]): boolean {
   return rules.some((rule) => {
     const condition = record(record(rule)?.condition)
     const action = record(record(rule)?.action)
@@ -84,7 +84,7 @@ function yieldWhenOverBudget(): Promise<void> {
   )
 }
 
-export type DnrRulesBuild = { ok: true; built: DnrBuiltRuleset } | { ok: false; error: string }
+type DnrRulesBuild = { ok: true; built: DnrBuiltRuleset } | { ok: false; error: string }
 
 const BUILD_CANCELLED_MESSAGE = 'Rules build cancelled'
 

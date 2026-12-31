@@ -11,7 +11,7 @@ export type NativeChatRailVirtualItem = {
   end: number
 }
 
-export type NativeChatRailSlot = {
+type NativeChatRailSlot = {
   turnKey: string | undefined
 }
 

@@ -62,7 +62,8 @@ export function useTargetChangeActions(
     setReuseSelectedBranch,
     setStartFromResetHint
   } = groups.workspaceIdentityState
-  const { branchAutoNameRef, setCreateError, smartSourceSelectionRef } = groups.asyncComposerState
+  const { branchAutoNameRef, clearAutoFilledText, setCreateError, smartSourceSelectionRef } =
+    groups.asyncComposerState
   const { reset: resetSparseCheckout } = groups.sparseCheckout
 
   const handleRepoChange = useCallback(
@@ -134,9 +135,10 @@ export function useTargetChangeActions(
         setLinkedGitLabIssue(null)
         setLinkedGitLabMR(null)
         // Keep workspace-scoped Jira/Linear sources while changing their implementation repo; repo-scoped sources reset.
-        if (linkedWorkItem && !shouldPreserveWorkspaceSourceOnRepoChange(linkedWorkItem)) {
+        if (!shouldPreserveWorkspaceSourceOnRepoChange(linkedWorkItem)) {
           setLinkedWorkItem(null)
           setLinkedTaskSourceContext(null)
+          clearAutoFilledText()
         }
       }
       resetSparseCheckout()
@@ -162,6 +164,7 @@ export function useTargetChangeActions(
       repoId,
       setRepoId,
       branchAutoNameRef,
+      clearAutoFilledText,
       setBaseBranch,
       setBranchNameOverride,
       setBranchNameOverridePreservesNameEdits,
@@ -197,8 +200,9 @@ export function useTargetChangeActions(
       setLinkedWorkItem((current) =>
         current && !shouldPreserveWorkspaceSourceOnRepoChange(current) ? null : current
       )
-      if (linkedWorkItem && !shouldPreserveWorkspaceSourceOnRepoChange(linkedWorkItem)) {
+      if (!shouldPreserveWorkspaceSourceOnRepoChange(linkedWorkItem)) {
         setLinkedTaskSourceContext(null)
+        clearAutoFilledText()
       }
       setLinkedIssue('')
       setLinkedPR(null)
@@ -206,6 +210,7 @@ export function useTargetChangeActions(
       setLinkedGitLabMR(null)
     },
     [
+      clearAutoFilledText,
       folderSourceRepos,
       linkedWorkItem,
       setCreateError,

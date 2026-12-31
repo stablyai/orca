@@ -8,7 +8,7 @@ import {
 import {
   workerActivityBadgeLabel,
   type WorkerActivityBadge
-} from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
+} from '#shared/orchestration/workers/worker-activity-badge'
 import { radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -30,7 +30,7 @@ export const EVENT_GLYPH_SIZE = 16
 const ICON = EVENT_GLYPH_SIZE
 const IDLE_BADGE_SIZE = 7
 
-export type MobileNativeChatEventBadge = WorkerActivityBadge | 'running' | 'failed' | 'passed'
+type MobileNativeChatEventBadge = WorkerActivityBadge | 'running' | 'failed' | 'passed'
 
 /** The row's mark with its state in a badge at the bottom right: a spinner while it runs, a red ✕ when it failed, a green ✓ when it passed. */
 export function MobileNativeChatEventIcon({

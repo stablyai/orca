@@ -2,7 +2,7 @@ import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outsid
 import { missingText } from './bot-group-pick-copy'
 import { botErrorText } from '../core/bot-presentation'
 import { translate } from '@/i18n/i18n'
-import { botRefKey } from '@/lib/bot-hosts'
+import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { callBotGroupRpc, createBotGroup } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -24,12 +24,12 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useBots } from '@/lib/bot-catalog'
 import { publishCreatedBotGroup } from '@/lib/bot-group-catalog-snapshot'
-import { refreshBotGroups } from '@/lib/bot-group-list'
+import { refreshBotHostGroups } from '@/lib/bot-group-list'
 import { openCreatedBotGroup } from '../create/bot-create-open'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
-import type { Bot } from '../../../../../shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { Bot } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { BotGroupMemberHostGroup, BotGroupMemberRow } from './BotGroupMemberRow'
 import { useBotPurposes } from '../create/use-bot-purposes'
 import { BotNameSuggestion, takeSuggestionOnTab } from '../create/BotNameSuggestion'
@@ -53,8 +53,9 @@ import {
   botGroupMissing,
   botGroupNameSuggestion,
   botGroupPickOrder,
-  botGroupUnchanged
-} from '../../../../../shared/bots/groups/bot-group-pick'
+  botGroupUnchanged,
+  mergeBotGroupPicks
+} from '#shared/bots/groups/bot-group-pick'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 
@@ -91,6 +92,15 @@ export function BotGroupMembersDialog({
   const [name, setName] = useState(group?.name ?? '')
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
   const [selected, setSelected] = useState<string[]>(savedKeys)
+  // The Activity panel refreshes the group while this dialog is open. Save against the
+  // new revision only after carrying our edits over to its name and members.
+  const [base, setBase] = useState(group)
+  if (group && base && group.revision !== base.revision) {
+    const before = groupMemberKeys(base)
+    setBase(group)
+    setName((current) => (current === base.name ? group.name : current))
+    setSelected((current) => mergeBotGroupPicks(before, savedKeys, current))
+  }
   const filterRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [filterUsed, setFilterUsed] = useState(false)
@@ -104,10 +114,12 @@ export function BotGroupMembersDialog({
       ? botRefKey({ hostId: group.hostId, id: group.replyMode.botId })
       : null
   const removedDefault = defaultKey !== null && !selected.includes(defaultKey)
-  const defaultName = allBots.find((bot) => botRefKey(bot) === defaultKey)?.name
-  const order = botGroupPickOrder(savedKeys, selected)
-  const picked = order.flatMap((key) => allBots.find((bot) => botRefKey(bot) === key) ?? [])
-  const pickHosts = new Set(picked.map((bot) => bot.hostId))
+  const listed = useMemo(() => new Map(allBots.map((bot) => [botRefKey(bot), bot])), [allBots])
+  const defaultName = defaultKey && listed.get(defaultKey)?.name
+  const order = botGroupPickOrder(savedKeys, selected, (key) => listed.has(key))
+  const picked = order.flatMap((key) => listed.get(key) ?? [])
+  const refs = pickedMemberRefs(group, order, picked)
+  const pickHosts = new Set(refs.map((bot) => bot.hostId))
   // Bots on several computers make a room here, which needs one of this computer's own.
   const hostedHere = group ? group.hostId === LOCAL_EXECUTION_HOST_ID : pickHosts.size > 1
   const needsLocal =
@@ -184,7 +196,7 @@ export function BotGroupMembersDialog({
       // A group whose bots share a computer lives there; one spanning computers lives here.
       const spans = pickHosts.size > 1 || (group?.remoteMembers?.length ?? 0) > 0
       const host = group ?? (spans ? { hostId: LOCAL_EXECUTION_HOST_ID } : picked[0])
-      const local = picked.filter((bot) => bot.hostId === host.hostId)
+      const local = refs.filter((bot) => bot.hostId === host.hostId)
       const remoteBots =
         canMix && host.hostId === LOCAL_EXECUTION_HOST_ID
           ? remoteRoster(order, allBots, group)
@@ -204,7 +216,7 @@ export function BotGroupMembersDialog({
             })
           ).group
         : await createBotGroup(host, roster)
-      await refreshBotGroups()
+      await refreshBotHostGroups(host.hostId).catch(console.error)
       onClose()
       if (!group) {
         publishCreatedBotGroup(saved)
@@ -301,8 +313,8 @@ export function BotGroupMembersDialog({
           >
             <Label id="bot-group-members">{t('bots.groups.members', 'Members')}</Label>
             <span className="text-xs text-muted-foreground tabular-nums">
-              {selected.length > 0
-                ? t('bots.groups.picked', '{{count}} picked', { count: selected.length })
+              {order.length > 0
+                ? t('bots.groups.picked', '{{count}} picked', { count: order.length })
                 : null}
             </span>
           </div>
@@ -406,6 +418,23 @@ export function BotGroupMembersDialog({
       </DialogContent>
     </Dialog>
   )
+}
+
+/** A group update may precede its catalog rows. Count the same members we will save. */
+function pickedMemberRefs(
+  group: BotGroup | undefined,
+  order: readonly string[],
+  picked: Bot[]
+): BotRef[] {
+  if (!group || picked.length === order.length) {
+    return picked
+  }
+  const known = new Map<string, BotRef>(picked.map((bot) => [botRefKey(bot), bot]))
+  for (const { botId } of group.members) {
+    const member = { hostId: group.hostId, id: botId }
+    known.set(botRefKey(member), member)
+  }
+  return order.flatMap((key) => known.get(key) ?? [])
 }
 
 /** The shared suggestion, in this client's words. */

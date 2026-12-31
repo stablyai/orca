@@ -1,12 +1,12 @@
-import { addWslEnvKeys } from '../../shared/shell/wsl/wsl-env'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { randomUUID, createHash } from 'node:crypto'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import {
   tokenizeStartupCommand,
   type AgentStartupShell
-} from '../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { isOpenCodeRunCommand } from '../../shared/agent-status/process/opencode-headless-command'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { isOpenCodeRunCommand } from '#shared/agent-status/process/opencode-headless-command'
 import {
   OPENCODE_STARTUP_PROMPT_SHA256_ENV,
   OPENCODE_STARTUP_PROMPT_NONCE_ENV,
@@ -14,7 +14,7 @@ import {
   OPENCODE_STARTUP_PROMPT_BODY_ENV,
   OPENCODE_STARTUP_PROMPT_SHELL_ENV,
   OPENCODE_STARTUP_EFFORT_ENV
-} from '../../shared/agent-launch/startup/opencode-startup-prompt'
+} from '#shared/agent-launch/startup/opencode-startup-prompt'
 
 const intentKeys = [
   OPENCODE_STARTUP_PROMPT_SHA256_ENV,

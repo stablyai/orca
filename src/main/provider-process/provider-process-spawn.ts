@@ -14,8 +14,8 @@ import { DirectProviderChild } from './direct-provider-child'
 import { LegacyProviderChild } from './legacy-provider-child'
 import { providerOwnershipBootId } from './provider-ownership-journal'
 import { DeferredProviderOwner } from './deferred-provider-owner'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   HOST_COLD_START_BUDGET_MS,
   launchProviderOwner,

@@ -5,15 +5,17 @@ import { handleRichMarkdownImagePaste } from '../images/rich-markdown-paste-imag
 import { scheduleRichMarkdownBlobImageImport } from '../images/rich-markdown-blob-image-paste'
 import { handleRichMarkdownLargeTextPaste } from './rich-markdown-large-text-paste'
 import { handleRichMarkdownTerminalPathPaste } from './rich-markdown-terminal-path-paste'
+import type { RichMarkdownSourcePaste } from './rich-markdown-source-paste'
 import { inspectRichMarkdownSourceOwningSlice } from './rich-markdown-source-owning-slice'
 import { getRichMarkdownVisibleText } from '../review/rich-markdown-visible-text-map'
 
-export type RichMarkdownPasteHandlerArgs = {
+type RichMarkdownPasteHandlerArgs = {
   editor: Editor | null
   event: ClipboardEvent
   filePath: string
   worktreeId: string
   runtimeEnvironmentId?: string | null
+  sourcePaste: RichMarkdownSourcePaste
   slice?: Slice
   view?: EditorView
 }
@@ -24,6 +26,7 @@ export function handleRichMarkdownPaste({
   filePath,
   worktreeId,
   runtimeEnvironmentId,
+  sourcePaste,
   slice,
   view
 }: RichMarkdownPasteHandlerArgs): boolean {
@@ -82,6 +85,9 @@ export function handleRichMarkdownPaste({
   }
 
   if (handleRichMarkdownTerminalPathPaste(editor, event)) {
+    return true
+  }
+  if (view && sourcePaste.handlePaste(editor, view, event, true)) {
     return true
   }
 

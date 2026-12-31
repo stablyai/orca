@@ -21,7 +21,7 @@ export function holdsPaneTree(commandType: string): boolean {
   return PANE_COMMANDS.has(commandType)
 }
 
-export type LayoutApplyHoldRelease = {
+type LayoutApplyHoldRelease = {
   /** Main replied: from now on only its frame is awaited, for at most 15s. */
   replied: () => void
   release: () => void
