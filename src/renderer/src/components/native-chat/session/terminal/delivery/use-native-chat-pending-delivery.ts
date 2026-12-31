@@ -106,6 +106,66 @@ function useUnconfirmedSendHold(args: {
   }, [nextHoldDeadline, messages, save, sessionId])
 }
 
+/** What the terminal's answer, or its absence, writes on a pending send. */
+function usePendingSendMarks(
+  save: (update: (entries: NativeChatPendingSend[]) => NativeChatPendingSend[]) => void
+) {
+  const reject = useCallback(
+    (id: string) =>
+      save((entries) => {
+        const rejected = rejectNativeChatPendingSend(entries, id)
+        return rejected.some((entry) => entry.id === id && entry.mayHaveArrived)
+          ? rejected.map((entry) =>
+              entry.id === id ? { ...entry, mayHaveArrived: undefined } : entry
+            )
+          : rejected
+      }),
+    [save]
+  )
+  const rejectUncertain = useCallback(
+    (id: string) =>
+      save((entries) =>
+        rejectNativeChatPendingSend(entries, id).map((entry) =>
+          entry.id === id ? { ...entry, mayHaveArrived: { since: Date.now() } } : entry
+        )
+      ),
+    [save]
+  )
+  const holdUnconfirmed = useCallback(
+    (id: string, showNotice: boolean) => {
+      const since = Date.now()
+      save((entries) =>
+        entries.map((entry) =>
+          entry.id === id &&
+          (!entry.delivery || entry.recovery) &&
+          !entry.mayHaveArrived &&
+          entry.writeUnconfirmedAt === undefined
+            ? {
+                ...entry,
+                delivery: undefined,
+                writeUnconfirmedAt: since,
+                ...(showNotice ? { unanswered: { since } } : {})
+              }
+            : entry
+        )
+      )
+    },
+    [save]
+  )
+  const holdUnanswered = useCallback(
+    (id: string) =>
+      save((entries) =>
+        entries.some((entry) => entry.id === id)
+          ? entries.map((entry) =>
+              entry.id === id ? { ...entry, unanswered: { since: Date.now() } } : entry
+            )
+          : entries
+      ),
+    [save]
+  )
+  return { reject, rejectUncertain, holdUnconfirmed, holdUnanswered }
+}
+
 /** Keep optimistic PTY echoes and definite transport outcomes until reconciliation. */
 export function useNativeChatPendingDelivery(args: {
   paneKey: string
@@ -203,59 +263,7 @@ export function useNativeChatPendingDelivery(args: {
     },
     [cancel, returnToDraft, scope, terminalTabId]
   )
-  const reject = useCallback(
-    (id: string) =>
-      save((entries) => {
-        const rejected = rejectNativeChatPendingSend(entries, id)
-        return rejected.some((entry) => entry.id === id && entry.mayHaveArrived)
-          ? rejected.map((entry) =>
-              entry.id === id ? { ...entry, mayHaveArrived: undefined } : entry
-            )
-          : rejected
-      }),
-    [save]
-  )
-  const rejectUncertain = useCallback(
-    (id: string) =>
-      save((entries) =>
-        rejectNativeChatPendingSend(entries, id).map((entry) =>
-          entry.id === id ? { ...entry, mayHaveArrived: { since: Date.now() } } : entry
-        )
-      ),
-    [save]
-  )
-  const holdUnconfirmed = useCallback(
-    (id: string, showNotice: boolean) => {
-      const since = Date.now()
-      save((entries) =>
-        entries.map((entry) =>
-          entry.id === id &&
-          (!entry.delivery || entry.recovery) &&
-          !entry.mayHaveArrived &&
-          entry.writeUnconfirmedAt === undefined
-            ? {
-                ...entry,
-                delivery: undefined,
-                writeUnconfirmedAt: since,
-                ...(showNotice ? { unanswered: { since } } : {})
-              }
-            : entry
-        )
-      )
-    },
-    [save]
-  )
-  const holdUnanswered = useCallback(
-    (id: string) =>
-      save((entries) =>
-        entries.some((entry) => entry.id === id)
-          ? entries.map((entry) =>
-              entry.id === id ? { ...entry, unanswered: { since: Date.now() } } : entry
-            )
-          : entries
-      ),
-    [save]
-  )
+  const { reject, rejectUncertain, holdUnconfirmed, holdUnanswered } = usePendingSendMarks(save)
   // Stop keeps failed writes and those Claude reported as uncertain: their bubbles may hold the only message copy.
   const clear = useCallback(
     () =>
