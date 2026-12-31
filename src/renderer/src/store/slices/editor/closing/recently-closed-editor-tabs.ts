@@ -31,7 +31,7 @@ import {
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 
 export function createRecentlyClosedEditorTabs(
   set: AppStoreSet,

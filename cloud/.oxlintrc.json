@@ -14,8 +14,7 @@
         "apps/relay/src/assignment/public-admission/public-assignment-admission.ts",
         "apps/relay/src/assignment/reserve-placement/reserve-assignment.ts",
         "apps/relay/src/config.ts",
-        "apps/relay/src/credentials/credential-store.ts",
-        "apps/relay/src/observability/relay-observability.ts"
+        "apps/relay/src/credentials/credential-store.ts"
       ],
       "rules": { "curly": "off" }
     }

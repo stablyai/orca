@@ -1,19 +1,23 @@
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 import { useNativeChatClippedLine } from '../../native-chat/queue/use-native-chat-clipped-line'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
+import { joinAccountDetails } from './scope/accounts-pane-runtime'
 
-/** One line that ends in "…" when it doesn't fit, with the whole text on hover. */
+/** One line that ends in "…" when it doesn't fit, with the whole text on hover, and its hint. */
 export function AccountCutText({
   text,
-  className
+  hint,
+  className,
+  ...tooltip
 }: {
   text: string
+  hint?: string
   className?: string
-}): React.JSX.Element {
+} & Pick<ComponentProps<typeof Tooltip>, 'open' | 'onOpenChange'>): React.JSX.Element {
   const [cut, measure] = useNativeChatClippedLine(false)
   return (
-    <AccountTextTooltip text={cut ? text : null}>
+    <AccountTextTooltip text={joinAccountDetails([cut ? text : null, hint])} {...tooltip}>
       <span ref={measure} className={cn('block min-w-0 max-w-full truncate', className)}>
         {text}
       </span>
@@ -23,13 +27,14 @@ export function AccountCutText({
 
 export function AccountTextTooltip({
   text,
-  children
+  children,
+  ...tooltip
 }: {
   text: ReactNode
   children: React.ReactElement
-}): React.JSX.Element {
+} & Pick<ComponentProps<typeof Tooltip>, 'open' | 'onOpenChange'>): React.JSX.Element {
   return (
-    <Tooltip>
+    <Tooltip {...tooltip}>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
       {text ? (
         <TooltipContent side="top" sideOffset={4} className="max-w-xs [overflow-wrap:anywhere]">

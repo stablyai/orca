@@ -41,7 +41,7 @@ export function parseBuiltSessionOptionCommand(
   return value || null
 }
 
-export function isSessionOptionAgentPickerCommand(
+function isSessionOptionAgentPickerCommand(
   midSession: CatalogMidSessionApply | undefined,
   command: string
 ): boolean {

@@ -4,12 +4,12 @@ import { resolveConfiguredRemoteBranchName } from '../../refs/snapshot/branch-re
 import {
   isNoUpstreamError,
   stripCredentialsFromMessage
-} from '../../../../shared/git/remotes/git-remote-error'
+} from '#shared/git/remotes/git-remote-error'
 import {
   resolveEffectiveGitUpstream,
   type GitCommandRunner
-} from '../../../../shared/git/remotes/git-effective-upstream'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/git/remotes/git-effective-upstream'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type GitExec = GitCommandRunner
 

@@ -4,7 +4,7 @@ import type {
   UnresolvedRecoverySurface
 } from '../surfaces/web-session-terminal-orphan-recovery-surface'
 
-export type SurfaceRecoveryFingerprintInput = {
+type SurfaceRecoveryFingerprintInput = {
   handle: string
   incomingId?: string
   incomingStatus?: string

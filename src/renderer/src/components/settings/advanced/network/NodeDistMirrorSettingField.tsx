@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useState } from 'react'
-import { normalizeNodeDistMirrorUrl } from '../../../../../../shared/node-runtime/node-dist-mirror'
+import { normalizeNodeDistMirrorUrl } from '#shared/node-runtime/node-dist-mirror'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { Input } from '../../../ui/input'

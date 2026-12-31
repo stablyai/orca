@@ -13,7 +13,7 @@ import { workspaceSessionPatchNeedsFullNormalization } from '../../../persistenc
 import { sessionPatchWrittenScope } from '../../../persistence/session-patch-written-scope'
 import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../../../persistence/restoring-sessions/workspace-session-write-rollback'
 
-export type SessionEditPorts = {
+type SessionEditPorts = {
   read: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState
   writeFull: (next: WorkspaceSessionState, hostId: WorkspaceSessionPartitionId) => void
   writePatch?: (
