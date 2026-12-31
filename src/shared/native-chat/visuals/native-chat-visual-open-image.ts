@@ -52,6 +52,7 @@ window.addEventListener('pointerdown', function (event) { pressedAt = event.time
 window.addEventListener('click', function (event) {
   var image = event.target, longPress = event.timeStamp - pressedAt >= 400
   tapped = null
+  pressedAt = Infinity
   changes.disconnect()
   if (!event.isTrusted || longPress || image.tagName !== 'IMG' || hasOwnTap(image)) return
   // Read it now, because the visual may swap the source as it handles the tap.
