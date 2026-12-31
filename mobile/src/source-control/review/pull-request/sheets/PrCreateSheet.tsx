@@ -52,6 +52,7 @@ import {
   useDurableDraftField
 } from '../../../../drafts/durable-draft-fields'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
+import { offlineRefusal } from '../../../../query/offline-refusal'
 import { WaitSpinner } from '../../../../components/feedback/WaitSpinner'
 
 // The provider rides along so a kept draft reopens without asking the host again.
@@ -212,6 +213,12 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
   const createInFlightRef = useRef(false)
   const create = async (confirmedStatus?: MobileGitStatusResult) => {
     if (!client || !gitBranch || !fields || !hasBase || creating || createInFlightRef.current) {
+      return
+    }
+    // Its reads wait for the connection, and a confirmed force push must not run later on its own.
+    if (confirmedStatus && tab.connState !== 'connected') {
+      triggerError()
+      setMessage({ text: offlineRefusal(), error: true })
       return
     }
     createInFlightRef.current = true
