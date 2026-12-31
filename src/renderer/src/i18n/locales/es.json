@@ -2388,6 +2388,10 @@
     },
     "projects": {
       "showCheckouts": "Mostrar checkouts de {{name}}",
+      "thisComputer": "Este equipo",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "+{{count}} más",
+      "checkoutsOnMachines": "{{count}} checkouts: {{machines}}",
       "scripts": "Scripts",
       "overviewDescription": "Elige un proyecto para editar repositorios, secretos, hooks y valores predeterminados de los espacios de trabajo."
     },
@@ -5477,7 +5481,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub todavía está calculando el estado de merge de este pull request",
+              "a80132573b": "GitHub está comprobando si este pull request se puede fusionar. Actualiza para volver a comprobarlo.",
               "f958920f3a": "Verificando",
               "9bd983ce8f": "GitHub dice que este PR se puede fusionar, pero los checks siguen en ejecución",
               "4e2507176b": "Checks pendientes",

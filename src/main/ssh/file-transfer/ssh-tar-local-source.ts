@@ -1,9 +1,10 @@
 /** Stream a validated local directory tree as a POSIX ustar/PAX tar (optionally gzipped) with O_NOFOLLOW + containment checks. */
 import { constants as fsConstants } from 'node:fs'
 import { lstat, open, readdir, realpath } from 'node:fs/promises'
-import { extname, isAbsolute, join as pathJoin, relative, sep } from 'node:path'
+import { extname, join as pathJoin } from 'node:path'
 import { PassThrough, type Readable } from 'node:stream'
 import { createGzip } from 'node:zlib'
+import { assertInsideLocalUploadRoot } from './local-upload-root'
 import {
   encodeTarEntryHeaders,
   TAR_BLOCK_BYTES,
@@ -46,7 +47,7 @@ export async function shouldCompressLocalTarTree(
       signal?.throwIfAborted()
       const fullPath = pathJoin(dir, entry.name)
       // Match sftp-upload.ts: reject escaping/dangling symlinks via realpath before skipping interior symlinks.
-      await assertInsideRoot(rootRealPath, fullPath)
+      await assertInsideLocalUploadRoot(rootRealPath, fullPath)
       const stat = await lstat(fullPath)
       if (stat.isSymbolicLink()) {
         continue
@@ -153,14 +154,14 @@ async function writeTarArchive(
   const rootRealPath = await realpath(localDir)
   const writeDir = async (dirPath: string, relPrefix: string): Promise<void> => {
     signal.throwIfAborted()
-    await assertInsideRoot(rootRealPath, dirPath)
+    await assertInsideLocalUploadRoot(rootRealPath, dirPath)
     const entries = await readdir(dirPath, { withFileTypes: true })
     for (const entry of entries) {
       signal.throwIfAborted()
       const fullPath = pathJoin(dirPath, entry.name)
       const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name
       // Match sftp-upload.ts: reject escaping/dangling symlinks via realpath before skipping interior symlinks.
-      await assertInsideRoot(rootRealPath, fullPath)
+      await assertInsideLocalUploadRoot(rootRealPath, fullPath)
       const stat = await lstat(fullPath)
       if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory())) {
         continue
@@ -192,7 +193,7 @@ async function writeValidatedFile(
   try {
     const opened = await handle.stat()
     // Revalidate containment and inode identity after open() so a swapped parent symlink cannot escape root.
-    await assertInsideRoot(rootRealPath, fullPath)
+    await assertInsideLocalUploadRoot(rootRealPath, fullPath)
     const verified = await lstat(fullPath)
     if (
       !opened.isFile() ||
@@ -239,14 +240,6 @@ async function writeValidatedFile(
     }
   } finally {
     await handle.close()
-  }
-}
-
-async function assertInsideRoot(rootRealPath: string, candidatePath: string): Promise<void> {
-  const candidateRealPath = await realpath(candidatePath)
-  const rel = relative(rootRealPath, candidateRealPath)
-  if (rel !== '' && (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel))) {
-    throw new Error(`Path escaped upload root: ${candidatePath}`)
   }
 }
 
