@@ -2,7 +2,7 @@ import { useCallback, useContext, useSyncExternalStore } from 'react'
 import {
   isAbsoluteChatPath,
   isChatAttachmentStorePath
-} from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+} from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
 import {
   handleChatAttachmentClick,
@@ -31,13 +31,9 @@ import { NativeChatUploadProgressRing } from '../../files/NativeChatUploadProgre
 import { NativeChatPromptPill } from './NativeChatPromptPill'
 import { useComposerUploadState } from '../../attachments/uploads/native-chat-upload-refusal-copy'
 import {
-  explainNativeChatVideoNotesUnavailable,
-  isNativeChatVideoPath
-} from '../../media/notes/video/native-chat-video-link'
-import {
   isNativeChatPastedImagePath,
   isNativeChatPastedTextPath
-} from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
+} from '#shared/native-chat/attachments/native-chat-image-label'
 import {
   readNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
@@ -96,7 +92,7 @@ function PastedImageIcon({ path, staged }: { path: string; staged: boolean }): R
       src={thumbnail.src}
       alt=""
       draggable={false}
-      className="size-full rounded-sm object-cover"
+      className={`size-full rounded-sm ${thumbnail.contain ? 'object-contain' : 'object-cover'}`}
     />
   ) : (
     <ImageIcon className="size-full" />
@@ -149,9 +145,6 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
     progress: uploadProgress,
     failed: uploadFailed
   } = useComposerUploadState(path || undefined)
-  // A video in the message box opens as any file does; notes on its frames are made from a link in
-  // a reply, and a click says so (with nothing else to open, the click says only that).
-  const video = !pasted && isNativeChatVideoPath(path)
   const pill = (
     <NativeChatPromptPill
       icon={
@@ -207,26 +200,21 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
   )
   return (
     <NodeViewWrapper as="span" className="inline" contentEditable={false}>
-      {canOpen || video ? (
+      {canOpen ? (
         <button
           type="button"
           className="inline max-w-full cursor-pointer text-left"
           onMouseDownCapture={(event) => event.stopPropagation()}
-          onClick={(event) => {
-            if (video) {
-              explainNativeChatVideoNotesUnavailable('attached', !canOpen)
-            }
-            if (canOpen) {
-              handleChatAttachmentClick(event, {
-                path,
-                text: liveText,
-                previewOnly: staged,
-                onLinkClick,
-                openPreview,
-                openFile
-              })
-            }
-          }}
+          onClick={(event) =>
+            handleChatAttachmentClick(event, {
+              path,
+              text: liveText,
+              previewOnly: staged,
+              onLinkClick,
+              openPreview,
+              openFile
+            })
+          }
         >
           {content}
         </button>

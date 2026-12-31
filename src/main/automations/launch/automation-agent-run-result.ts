@@ -1,26 +1,32 @@
 import type { AgentLaunchResult } from '#shared/agent-launch/contracts/agent-launch-intent'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { TerminalRecordsPart } from '../../runtime/terminal/records/terminal-records-part'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { AutomationChatAgentLaunch } from './automation-chat-agent-launch'
 import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { readAutomationRunReceipt } from './automation-run-receipt'
 import { AutomationRunLaunchError } from './automation-launch'
 
 export function publishedLaunchTarget(
-  runtime: Pick<OrcaRuntimeService, 'getTerminalPaneKey' | 'getTerminalPtyIdForHandle'>,
+  runtime: {
+    parts: {
+      records: Pick<TerminalRecordsPart, 'getTerminalPaneKey' | 'getTerminalPtyIdForHandle'>
+    }
+  },
   result: Pick<AgentLaunchResult, 'worktreeId' | 'outcome'>
 ): AutomationChatAgentLaunch {
   let paneKey = result.outcome.kind === 'terminal' ? (result.outcome.paneKey ?? null) : null
   let ptyId: string | null = null
   if (result.outcome.kind === 'terminal') {
     try {
-      paneKey ??= runtime.getTerminalPaneKey(result.outcome.handle)
+      paneKey ??= runtime.parts.records.getTerminalPaneKey(result.outcome.handle)
     } catch {
       /* Keep publication identity. */
     }
     try {
-      ptyId = runtime.getTerminalPtyIdForHandle(result.outcome.handle)
+      ptyId = runtime.parts.records.getTerminalPtyIdForHandle(result.outcome.handle)
     } catch {
       /* Process evidence is optional for opening. */
     }
@@ -42,7 +48,7 @@ export async function enrichAutomationRunTarget(
   target: AutomationChatAgentLaunch
 ): Promise<AutomationChatAgentLaunch> {
   try {
-    const shown = await runtime.showManagedWorktree(`id:${target.workspaceId}`)
+    const shown = await runtime.parts.catalog.showManagedWorktree(`id:${target.workspaceId}`)
     target.workspaceDisplayName = shown.displayName ?? null
   } catch {
     // Publication already owns the target; optional display metadata cannot erase it.
@@ -66,10 +72,11 @@ export async function automationRunAcceptedTarget(
   error: unknown,
   agent: string
 ): Promise<AutomationChatAgentLaunch> {
-  const receipt = await runtime
+  const recovery = await runtime.parts.host
     .openAgentSessionRecordStore()
-    .then((store) => readAutomationRunReceipt(store, run))
+    .then((store) => ({ store, receipt: readAutomationRunReceipt(store, run) }))
     .catch(() => null)
+  const receipt = recovery?.receipt
   if (receipt?.accepted) {
     return receipt.kind === 'terminal'
       ? publishedLaunchTarget(runtime, receipt.launch)
@@ -83,6 +90,13 @@ export async function automationRunAcceptedTarget(
           terminalPaneKey: null,
           terminalPtyId: null
         }
+  }
+  if (
+    !receipt &&
+    target?.chatSessionId &&
+    recovery?.store.chatMove(target.chatSessionId)?.state === 'locked'
+  ) {
+    throw new AutomationRunLaunchError(automationRunFailure('chatMoveInProgress'))
   }
   if (target) {
     throw new AutomationRunLaunchError(

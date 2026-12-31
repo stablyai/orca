@@ -58,16 +58,16 @@ export const STRUCTURED_AGENT_SESSION_SET_AGENT_METHOD = defineMethod({
     const rootOf = createChatOrcaSessionIdResolver(store)
     const root = rootOf(sessionId)
     const botForChat = () =>
-      botOfHomeWorkspace(runtime.bots.list(), resolved.record.location.workspaceId)
+      botOfHomeWorkspace(runtime.parts.bots.records.list(), resolved.record.location.workspaceId)
     const original = botForChat()
     const home = original && botHomeOfSession(original, sessionId, rootOf)
     const checkOwner = () => {
-      const bots = runtime.bots.list()
+      const bots = runtime.parts.bots.records.list()
       const { terminalHandle: handle, paneKey, agentSessionId: asking } = evidence ?? {}
       const caller = handle
         ? { kind: 'terminal' as const, handle, paneKey }
         : { kind: 'system' as const }
-      const db = runtime.getExistingOrchestrationDb()
+      const db = runtime.parts.orchestration.getExistingOrchestrationDb()
       if (
         dispatchStarterOf(runtime, bots, caller, ctx.callerScope) !== 'owner' ||
         (handle && db?.dispatchLookup.getLatestDispatchForTerminal(handle, paneKey))
@@ -101,7 +101,7 @@ export const STRUCTURED_AGENT_SESSION_SET_AGENT_METHOD = defineMethod({
           store.isSessionUnreadable?.(id) ||
           (store.listClearedFrom?.(id)?.length ?? 0) > 1 ||
           isBotGroupMemberSession(id) ||
-          isBotBackgroundRun(runtime.lookAround, record) ||
+          isBotBackgroundRun(runtime.parts.bots.lookAround, record) ||
           resolveStructuredWorkerIdentityForSession(id, db) ||
           person.starter !== 'owner' ||
           person.tab !== 'owner' ||

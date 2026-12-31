@@ -34,7 +34,7 @@ export function createWorkspaceCleanupRunnerGate(deps: GateDeps): {
   )
 
   const watchForRules = (): void => {
-    const unsubscribe = runtime.onClientEvent(
+    const unsubscribe = runtime.parts.events.clientEvents.on(
       (event) => {
         if (!isWorkspaceCleanupRulesChangeEvent(event)) {
           return

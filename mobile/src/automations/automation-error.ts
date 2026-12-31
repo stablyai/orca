@@ -3,7 +3,7 @@ import { matchAutomationOwnerConflict } from '../../../src/shared/automations/ow
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 
 export const AUTOMATION_OUTCOME_UNKNOWN =
-  'The host may have applied this action. Refresh to check before trying again.'
+  'Your computer may have done this. Refresh to check before trying again.'
 
 export class AutomationDraftValidationError extends Error {
   constructor(readonly field: 'project' | 'workspace' | 'destination') {
@@ -14,7 +14,7 @@ export class AutomationDraftValidationError extends Error {
 export function automationOutcomeUnknownMessage(t: Translate): string {
   return t(
     'automations.mobile.outcomeUnknown',
-    'The host may have applied this action. Refresh to check before trying again.'
+    'Your computer may have done this. Refresh to check before trying again.'
   )
 }
 
@@ -130,11 +130,11 @@ export function automationErrorMessage(error: unknown, t: Translate): string {
   if (/disconnect|connection|cutover|closed|timeout/i.test(message)) {
     return t(
       'automations.mobile.hostUnreachable',
-      'Could not reach this host. Reconnect, then refresh to check its current state.'
+      "Couldn't reach your computer. Reconnect, then refresh to check."
     )
   }
   return t(
     'automations.mobile.actionFailed',
-    'Could not complete this action on the host. Refresh and try again.'
+    "Couldn't do this on your computer. Refresh and try again."
   )
 }

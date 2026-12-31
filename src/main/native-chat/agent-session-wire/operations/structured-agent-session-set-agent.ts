@@ -302,8 +302,7 @@ export async function setStructuredAgentSessionAgent(
   const session = await ctx.conversation(sessionId)
   const original = read()
   const epoch = session.journal.physicalCursor().epoch
-  const permission = (r: AgentSessionRecord) =>
-    queuedPickPermissionMode(agent, undefined, r, deps.configuredPermissionMode)
+  const permission = (r: AgentSessionRecord) => queuedPickPermissionMode(agent, undefined, r, deps)
   const mode = permission(original)
   const checkCurrent = (expected = original) => {
     const latest = read()
@@ -375,13 +374,15 @@ export async function setStructuredAgentSessionAgent(
     }
     const outgoing = session.child
     let authorizedStop = false
-    const latest = await releaseOutgoingAgent(ctx, sessionId, session, () => {
-      try {
-        checkCurrent()
-        authorizedStop = session.child === outgoing && !ctx.childWorkIncomplete(sessionId)
-        return authorizedStop
-      } catch {
-        return false
+    const latest = await releaseOutgoingAgent(ctx, sessionId, session, {
+      onlyIf: () => {
+        try {
+          checkCurrent()
+          authorizedStop = session.child === outgoing && !ctx.childWorkIncomplete(sessionId)
+          return authorizedStop
+        } catch {
+          return false
+        }
       }
     })
     if (!latest || latest === 'unreadable') {

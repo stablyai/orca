@@ -28,8 +28,17 @@ function normalizeAgentHome(candidate: string): string | null {
   return candidate.replace(/\/+$/, '') || '/'
 }
 
+function accountShell(): string | null {
+  try {
+    return userInfo().shell
+  } catch {
+    // A container can run as a user ID that has no account.
+    return null
+  }
+}
+
 function resolveLoginShell(): string {
-  const candidate = process.env.SHELL || userInfo().shell || '/bin/sh'
+  const candidate = process.env.SHELL || accountShell() || '/bin/sh'
   if (!candidate.startsWith('/') || candidate.includes('\\') || hasControlCharacter(candidate)) {
     return '/bin/sh'
   }

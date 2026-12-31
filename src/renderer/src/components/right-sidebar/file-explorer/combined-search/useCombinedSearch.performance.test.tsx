@@ -13,7 +13,7 @@ import {
   createCompatibleRuntimeStatusResponseIfNeeded
 } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
+import type { SearchResult } from '#shared/file-search/code-search-types'
 import { findNameMatches, prepareNameMatchCandidates } from './name-match-results'
 import { getInitialSearchDraft } from './use-search-draft-lifecycle'
 import { useCombinedSearch } from './useCombinedSearch'

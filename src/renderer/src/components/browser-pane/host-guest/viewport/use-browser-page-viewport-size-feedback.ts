@@ -1,11 +1,11 @@
 import { useEffect } from 'react'
 import { getUIZoomFactor } from '@/app-shell/chrome/ui-zoom'
-import { browserPageZoomLevelToFactor } from '../../../../../../shared/browser/site-settings/browser-page-zoom'
+import { browserPageZoomLevelToFactor } from '#shared/browser/site-settings/browser-page-zoom'
 
 export type BrowserPageViewportSize = { width: number; height: number }
 
 /** Guest `innerWidth`/`innerHeight` for a host box measured in window DIP. */
-export function toBrowserPageGuestViewportSize(
+function toBrowserPageGuestViewportSize(
   hostBoxWindowDip: BrowserPageViewportSize,
   screenScale: number,
   pageZoomFactor: number

@@ -1,7 +1,7 @@
 import type {
   BROWSER_PASSWORDS_GUEST_CHANNELS,
   BROWSER_PASSWORDS_TO_GUEST_CHANNELS
-} from '../../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-passwords-types'
 
 // Literals avoid a runtime dependency on the full types module; `satisfies` pins them to the shared contract.
 export const PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS = {

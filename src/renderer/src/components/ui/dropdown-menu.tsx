@@ -10,6 +10,7 @@ import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-f
 import { ignoreAgentInputWindowBlur } from './agent-input-overlay-dismissal'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
+import { ignoreHeldKey } from './held-key-guard'
 import { keepItemFromStealingFocus } from './menu-item-focus-guard'
 import { useMenuPointerHighlight } from './menu-pointer-highlight'
 import {
@@ -88,8 +89,8 @@ function DropdownMenuContent({
   portalContainer?: HTMLElement | null
   /** Row density for every row in this menu; a row's own `density` overrides it. */
   density?: MenuDensity
-  /** `picker`: flush content whose own rows run edge to edge. */
-  variant?: 'default' | 'picker'
+  /** `picker`: flush content whose own rows run edge to edge. `sectioned`: labelled groups with quiet row icons. */
+  variant?: 'default' | 'picker' | 'sectioned'
   surface?: 'security' | 'translucent'
   // Radix consumes this at its opening focus scope but omits it from the public Menu props.
   onOpenAutoFocus?: (event: Event) => void
@@ -145,6 +146,7 @@ function DropdownMenuItem({
   inset,
   variant = 'default',
   density,
+  onKeyDown,
   onPointerMove,
   onPointerLeave,
   ...props
@@ -180,6 +182,7 @@ function DropdownMenuItem({
         'data-[variant=account-row-action]:gap-1 data-[variant=account-row-action]:px-2.5 data-[variant=account-row-action]:text-xs data-[variant=account-row-action]:font-medium data-[variant=account-row-action]:focus:bg-transparent dark:data-[variant=account-row-action]:focus:bg-transparent',
         className
       )}
+      onKeyDown={variant === 'destructive' ? ignoreHeldKey(onKeyDown) : onKeyDown}
       onPointerMove={keepItemFromStealingFocus(onPointerMove)}
       onPointerLeave={keepItemFromStealingFocus(onPointerLeave)}
       {...props}
@@ -363,7 +366,12 @@ function DropdownMenuSubTrigger({
 const dropdownMenuContentVariants = cva('', {
   variants: {
     density: { default: '', compact: '', comfortable: 'p-2' },
-    variant: { default: '', picker: 'p-0' }
+    variant: {
+      default: '',
+      picker: 'p-0',
+      sectioned:
+        '[&>[data-slot=dropdown-menu-label]]:px-2 [&>[data-slot=dropdown-menu-label]]:pb-1.5 [&_[data-slot=dropdown-menu-sub-trigger]>svg]:text-muted-foreground [&_[data-slot=dropdown-menu-sub-trigger]>svg]:opacity-60 [&_[data-slot=dropdown-menu-separator]]:mt-3'
+    }
   },
   defaultVariants: { density: 'default', variant: 'default' }
 })

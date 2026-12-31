@@ -1,5 +1,5 @@
 // Updates that arrived on their own after a turn share one time over the first of them.
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { MobileBotRowRole } from './mobile-bot-update-groups'
 import type { MobileNativeChatStamp } from '../messages/MobileNativeChatTimeStamp'
 

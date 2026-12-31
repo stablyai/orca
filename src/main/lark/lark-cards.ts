@@ -58,6 +58,7 @@ const LARK_ESCAPED_CARD_MAX_BYTES = 29 * 1024
 
 const SETTLED_STATUS_ICONS: Record<LarkSettledStatusKind, { token: string; color: string }> = {
   done: { token: 'yes_outlined', color: 'green' },
+  background: { token: 'time_outlined', color: 'blue' },
   failed: { token: 'warning_outlined', color: 'red' },
   stopped: { token: 'stop_outlined', color: 'grey' }
 }
@@ -222,9 +223,13 @@ type LarkAnswerInput = {
   botName?: string
 }
 
-export async function buildAnswerCard(input: LarkAnswerInput): Promise<LarkCard2> {
+export async function buildAnswerCard(input: LarkAnswerInput, notice?: string): Promise<LarkCard2> {
   const content = await larkCardMarkdown(input.markdown, input.message)
   const elements: Record<string, unknown>[] = [{ tag: 'markdown', content }]
+  if (notice) {
+    // Its own element, so a code block the cut left open can't take it in.
+    elements.push({ tag: 'markdown', content: notice })
+  }
   const { tookMs } = input
   if (tookMs !== undefined) {
     const line = larkCardText((words) =>
@@ -243,17 +248,17 @@ export async function prepareAnswerDelivery(input: LarkAnswerInput): Promise<Lar
     return { mode: 'card', card: fullCard }
   }
   const plain = input.plain ?? input.markdown
-  const notice = '\n\n*(Full response attached as `reply.md`.)*'
+  const notice = '*(Full response attached as `reply.md`.)*'
   let budget = Math.max(1024, LARK_CARD_MAX_BYTES - 2048)
-  const clipped = () => truncateUtf8(input.markdown, budget).replace(CUT_TAG, '…') + notice
+  const clipped = () => truncateUtf8(input.markdown, budget).replace(CUT_TAG, '…')
   // Each card build parses the Markdown again, so cut the text first.
   while (escapedByteLength(clipped()) > LARK_ESCAPED_CARD_MAX_BYTES && budget > 256) {
     budget = Math.floor(budget * 0.75)
   }
-  let summaryCard = await buildAnswerCard({ ...input, markdown: clipped() })
+  let summaryCard = await buildAnswerCard({ ...input, markdown: clipped() }, notice)
   while (!cardFits(summaryCard) && budget > 256) {
     budget = Math.floor(budget * 0.75)
-    summaryCard = await buildAnswerCard({ ...input, markdown: clipped() })
+    summaryCard = await buildAnswerCard({ ...input, markdown: clipped() }, notice)
   }
   return {
     mode: 'file_upload',

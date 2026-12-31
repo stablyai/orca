@@ -77,22 +77,22 @@ export const CLAUDE_RELAY_ITEM_CONTINUATION: ProviderRelayItemContinuation = {
   // subagent streams past its turn's result).
   openGroup: ['turn', 'task'],
   settles: (line) => {
-    if (!line.startsWith('{"type":"result"') && !line.startsWith('{"type":"system"')) {
-      return null
-    }
-    const turnEnds =
-      line.startsWith('{"type":"result"') ||
-      (line.includes('"session_state_changed"') && line.includes('"idle"'))
-    const taskEnds =
-      !turnEnds && (line.includes('"task_notification"') || line.includes('"task_updated"'))
-    if (!turnEnds && !taskEnds) {
+    const mayBeSystem =
+      line.startsWith('{"type":"system"') &&
+      ((line.includes('"session_state_changed"') && line.includes('"idle"')) ||
+        line.includes('"task_notification"') ||
+        line.includes('"task_updated"'))
+    if (!mayBeSystem && !line.includes('"type":"result"')) {
       return null
     }
     const frame = streamLineAny(line)
-    if (!frame) {
+    if (!frame || (frame.type !== 'result' && frame.type !== 'system')) {
       return null
     }
-    if (turnEnds) {
+    if (
+      frame.type === 'result' ||
+      (frame.subtype === 'session_state_changed' && frame.state === 'idle')
+    ) {
       return typeof frame.session_id === 'string' ? JSON.stringify([frame.session_id]) : null
     }
     const status = isPlainRecord(frame.patch) ? frame.patch.status : undefined

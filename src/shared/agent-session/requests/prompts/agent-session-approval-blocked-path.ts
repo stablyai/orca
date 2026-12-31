@@ -3,7 +3,7 @@ import { isPlanApprovalSubject } from './agent-session-approval-subject'
 import { readShellApprovalDetail } from './agent-session-approval-shell-detail'
 import type { AgentJournalApprovalSubject } from '../../journal/agent-session-journal-approval-subject'
 
-export type ApprovalCardText = {
+type ApprovalCardText = {
   blockedPath?: string
   toolName?: string
   description?: string

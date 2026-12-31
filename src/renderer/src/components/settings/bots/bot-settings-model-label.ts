@@ -1,6 +1,6 @@
-import type { AgentSessionModelCatalogResult } from '../../../../../shared/agent-session/agent-session-wire'
-import { getAgentSessionOptionLaunchCatalog } from '../../../../../shared/agent-session/options/agent-session-option-catalog'
-import { savedModelLabel } from '../../../../../shared/agent-session/options/model-catalog/model-id-label'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
+import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
 
 export function botSettingsModelLabel(
   agent: string,

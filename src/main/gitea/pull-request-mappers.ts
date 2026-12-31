@@ -1,7 +1,4 @@
-import type {
-  CheckStatus,
-  PRMergeableState
-} from '../../shared/github/pull-requests/pull-request-types'
+import type { CheckStatus, PRMergeableState } from '#shared/github/pull-requests/pull-request-types'
 
 export type RawGiteaPullRequest = {
   number?: number
@@ -20,7 +17,7 @@ export type RawGiteaPullRequest = {
   } | null
   base?: {
     ref?: string | null
-    repo?: { full_name?: string | null } | null
+    repo?: { full_name?: string | null; default_branch?: string | null } | null
   } | null
 }
 

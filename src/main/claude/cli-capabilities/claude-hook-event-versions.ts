@@ -1,11 +1,10 @@
-import {
-  hasReachedAppVersion,
-  isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
+import { hasReachedAppVersion, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { runProcess } from '@orca/process-host'
+import type { ProcessSpec } from '@orca/process-host/process-spec'
 import path from 'node:path'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../lib/background-probe-no-install-env'
-import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-budget'
+import { boundWindowsPathEnv } from '#shared/shell/launch/windows-path-budget'
+import { windowsDiscovery } from '../../worker-thread-child-process/windows-discovery'
 
 // Unknown hook events make older CLIs reject all settings, including user hooks.
 // Floors come from packed enums in __fixtures__/claude-hook-event-enums.json.
@@ -50,6 +49,10 @@ const CLAUDE_NEXT_JOINS_COMPACTED_REQUEST_FIRST_VERSION = '2.1.339'
 
 // Earlier CLIs refuse `--resume` of a session that is still running in the background.
 const CLAUDE_RESUMES_BACKGROUND_SESSION_FIRST_VERSION = '2.1.285'
+
+// First CLI with CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS. It also has the OSC 7501
+// waits (2.1.295) that stand in for a retired PermissionRequest hook.
+const CLAUDE_PERMISSION_GUARD_SKIP_FIRST_VERSION = '2.1.311'
 
 // Unknown versions get the core lifecycle/statusLine floor until a probe resolves their actual version.
 export const UNRESOLVED_CLAUDE_VERSION = CLAUDE_STATUS_LINE_FIRST_VERSION
@@ -106,6 +109,10 @@ export function claudeRunsAsyncPromptHook(version: string | null | undefined): b
   return claudeVersionReaches(version, CLAUDE_ASYNC_PROMPT_HOOK_FIRST_VERSION)
 }
 
+export function claudeHasPermissionGuardSkip(version: string | null | undefined): boolean {
+  return claudeVersionReaches(version, CLAUDE_PERMISSION_GUARD_SKIP_FIRST_VERSION)
+}
+
 // Unknown versions never ask mid-turn, since an older CLI would queue the person's input behind it.
 export function claudeChecksContextWithoutQueueing(version: string | null | undefined): boolean {
   return claudeVersionReaches(version, CLAUDE_UNQUEUED_CONTEXT_CHECK_FIRST_VERSION)
@@ -145,7 +152,7 @@ export async function probeClaudeCliVersion(
           ...BACKGROUND_PROBE_NO_INSTALL_ENV
         }
     boundWindowsPathEnv(probeEnv)
-    const result = await runProcess({
+    const spec: ProcessSpec = {
       program: executablePath,
       args: [...(launch?.prefixArgs ?? []), '--version'],
       terminationBarrier: true,
@@ -154,7 +161,11 @@ export async function probeClaudeCliVersion(
       ...(launch ? { cwd: launch.cwd } : {}),
       timeoutMs: launch?.timeoutMs ?? 5_000,
       maxOutputBytes: 4_096
-    })
+    }
+    // On Windows a virus scan of claude.exe can block process creation for seconds, so main never does it.
+    const result = await (windowsDiscovery
+      ? windowsDiscovery.runVersion(spec, { limitFromStart: true })
+      : runProcess(spec))
     return result.code === 0
       ? parseClaudeCliVersionOutput(`${result.stdout}\n${result.stderr}`)
       : null

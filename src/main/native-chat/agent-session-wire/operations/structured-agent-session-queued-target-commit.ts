@@ -1,3 +1,4 @@
+import { watchOpenCodeContinuation } from '../../../telemetry/native-chat-switch-outcome'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import * as ps from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -41,7 +42,7 @@ export async function releaseOutgoingAgent(
   ctx: ProviderSwitchHostContext,
   sessionId: string,
   session: StructuredAgentSessionHostSession,
-  onlyIf?: () => boolean
+  { recovering = false, onlyIf }: { recovering?: boolean; onlyIf?: () => boolean } = {}
 ) {
   if (session.child) {
     await ctx.stopAgent(sessionId, {
@@ -62,11 +63,31 @@ export async function releaseOutgoingAgent(
     session.child !== null ||
     latest.lease.ownerProcess !== null ||
     latest.lease.claimStatus !== 'released' ||
-    (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session))
+    (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session, recovering))
   ) {
     return null
   }
   return latest
+}
+
+function switchTarget(
+  deps: ProviderSwitchHostContext['deps'],
+  r: AgentSessionRecord,
+  session: StructuredAgentSessionHostSession,
+  chosen: StructuredAgentSessionTargetSelection | undefined
+): StructuredAgentSessionTargetSelection | undefined {
+  if (chosen && chosen.agent !== r.provider) {
+    return chosen
+  }
+  const status = deps.openCodeProfileStatus?.(r)
+  if (status !== 'removed' && (status !== 'unknown' || session.child)) {
+    return undefined
+  }
+  return {
+    agent: r.provider,
+    permissionMode: chosen?.permissionMode ?? r.permissionMode,
+    options: { ...r.options, ...chosen?.options }
+  }
 }
 
 export function createHostSwitchHandoverHooks(
@@ -167,16 +188,33 @@ export function createHostSwitchHandoverHooks(
             : r.defaultSwitchDismissedAt === undefined && defTarget && !defTarget(r)
               ? undefined
               : explicitMeta
-      const candidate = derived || admittedExternal ? resolveDynamic(record) : explicitTarget
-      if (!candidate || candidate.agent === record.provider) {
+      let followDefault = true
+      const dynamic = derived || admittedExternal
+      const resolveTarget = (r: AgentSessionRecord) =>
+        switchTarget(
+          input.deps,
+          r,
+          session,
+          dynamic && followDefault ? resolveDynamic(r) : explicitTarget
+        )
+      let target = resolveTarget(record)
+      const ctx = getContext()
+      if (
+        derived &&
+        target &&
+        target.agent !== record.provider &&
+        !(await isIndependentTargetlessTurn(ctx, sessionId, session, submission))
+      ) {
+        followDefault = false
+        target = resolveTarget(record)
+        if (!target) {
+          return 'ready'
+        }
+      }
+      if (!target) {
         await flushPendingModelChange(input, sessionId, session, record)
         return 'ready'
       }
-      const ctx = getContext()
-      if (derived && !(await isIndependentTargetlessTurn(ctx, sessionId, session, submission))) {
-        return 'ready'
-      }
-      let target: StructuredAgentSessionTargetSelection | undefined = candidate
       const retry = (): 'stop' => {
         lookups.delete(sessionId)
         wakeIfCurrent(sessionId, session)
@@ -206,15 +244,14 @@ export function createHostSwitchHandoverHooks(
         if (!record) {
           return 'stop'
         }
-        if (derived || admittedExternal) {
-          target = resolveDynamic(record)
-        }
-        if (!target || target.agent === record.provider) {
+        target = resolveTarget(record)
+        if (!target) {
           await flushPendingModelChange(input, sessionId, session, record)
           return 'ready'
         }
       }
-      if (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session)) {
+      const recovering = target.agent === record.provider
+      if (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session, recovering)) {
         return 'stop'
       }
       const initialRefusal = refusalFor(ctx, record, target.agent)
@@ -224,13 +261,8 @@ export function createHostSwitchHandoverHooks(
         }
         return failSwitch(ctx, sessionId, session, record, submission, target.agent, initialRefusal)
       }
-      const mode = queuedPickPermissionMode(
-        target.agent,
-        target.permissionMode,
-        record,
-        ctx.deps.configuredPermissionMode
-      )
-      const flightKey = `${sessionId}:${target.agent}:${mode ?? ''}`
+      const mode = queuedPickPermissionMode(target.agent, target.permissionMode, record, ctx.deps)
+      const flightKey = `${sessionId}:${target.agent}:${mode ?? ''}:${recovering ? (target.options?.model ?? '') : ''}`
       const existing = lookups.get(sessionId)
       if (
         existing?.session !== session ||
@@ -247,7 +279,7 @@ export function createHostSwitchHandoverHooks(
         const cause = existing.state === 'failed' ? existing.cause : 'noAccount'
         return failSwitch(ctx, sessionId, session, record, submission, target.agent, cause)
       }
-      const latest = await releaseOutgoingAgent(ctx, sessionId, session)
+      const latest = await releaseOutgoingAgent(ctx, sessionId, session, { recovering })
       if (latest === 'unreadable') {
         lookups.delete(sessionId)
         return 'stop'
@@ -255,9 +287,9 @@ export function createHostSwitchHandoverHooks(
       if (!latest) {
         return 'stop'
       }
-      if (derived || admittedExternal) {
-        const rechecked = resolveDynamic(latest)
-        if (!rechecked || rechecked.agent === latest.provider) {
+      if (dynamic || recovering) {
+        const rechecked = resolveTarget(latest)
+        if (!rechecked) {
           lookups.delete(sessionId)
           await flushPendingModelChange(input, sessionId, session, latest)
           return 'ready'
@@ -266,14 +298,18 @@ export function createHostSwitchHandoverHooks(
           rechecked.agent,
           rechecked.permissionMode,
           latest,
-          ctx.deps.configuredPermissionMode
+          ctx.deps
         )
-        if (rechecked.agent !== target.agent || recheckedMode !== mode) {
+        if (
+          rechecked.agent !== target.agent ||
+          recheckedMode !== mode ||
+          (recovering && rechecked.options?.model !== target.options?.model)
+        ) {
           return retry()
         }
         target = rechecked
       }
-      if (target.agent === latest.provider) {
+      if (!recovering && target.agent === latest.provider) {
         lookups.delete(sessionId)
         await flushPendingModelChange(input, sessionId, session, latest)
         return 'ready'
@@ -287,7 +323,7 @@ export function createHostSwitchHandoverHooks(
         target.agent,
         target.permissionMode,
         latest,
-        ctx.deps.configuredPermissionMode
+        ctx.deps
       )
       if (permissionMode !== mode) {
         return retry()
@@ -310,9 +346,12 @@ export function createHostSwitchHandoverHooks(
         permissionMode,
         pickedPermissionMode: target.permissionMode,
         clientMessageId: submission.clientMessageId,
-        source: derived || admittedExternal ? 'default-follow' : undefined,
+        source: dynamic ? 'default-follow' : undefined,
         ...(changedBy && { changedBy })
       })
+      if (updated && recovering) {
+        watchOpenCodeContinuation(updated, submission.queuedMessageId ?? submission.clientMessageId)
+      }
       return updated ? 'ready' : retry()
     },
     clearSession: (sessionId: string) => void lookups.delete(sessionId),

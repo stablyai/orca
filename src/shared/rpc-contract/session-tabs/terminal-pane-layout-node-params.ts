@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
-export type TerminalPaneLayoutNodeInput =
+type TerminalPaneLayoutNodeInput =
   | { type: 'leaf'; leafId: string }
   | {
       type: 'split'
@@ -12,11 +12,11 @@ export type TerminalPaneLayoutNodeInput =
     }
 
 // Cap depth/node count iteratively before building: recursive parsing of untrusted layout trees can overflow main’s stack.
-export const MAX_PANE_LAYOUT_DEPTH = 64
+const MAX_PANE_LAYOUT_DEPTH = 64
 
-export const MAX_PANE_LAYOUT_NODES = 1024
+const MAX_PANE_LAYOUT_NODES = 1024
 
-export function parseTerminalPaneLayoutNode(value: unknown): TerminalPaneLayoutNodeInput | null {
+function parseTerminalPaneLayoutNode(value: unknown): TerminalPaneLayoutNodeInput | null {
   let nodeCount = 0
   const stack: { raw: unknown; depth: number }[] = [{ raw: value, depth: 0 }]
   while (stack.length > 0) {

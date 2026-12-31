@@ -10,9 +10,9 @@ import type { PanePredictiveEchoController } from './predictive-echo/pane-predic
 import type { HasPty } from './lifecycle/terminal-dead-session-reconcile'
 import type { registerTerminalPaneRecoveryInstance } from '../render-health/recovery/terminal-pane-recovery'
 import type { TerminalStructuralReplayCoordinator } from '@/lib/pane-manager/terminal-replay/terminal-structural-replay-coordinator'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { createPaneWindowsPtyModel } from './geometry/pane-windows-pty-model'
-import type { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import type { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { TerminalPaneOwnerContext } from '../host-state/terminal-pane-owner-context'
 import type { PtyPaneStartup } from './startup/pty-pane-startup'
 import type { CommandCodeOutputStatus } from './agent-identity/command-code-output-status'
@@ -28,6 +28,7 @@ import type { RendererOwnedPaneStatus } from './agent-identity/renderer-owned-pa
 import type { ShellCommandInference } from './agent-identity/shell-command-inference'
 import type { MainPaneAttachMiss } from './attach/main-pane-attach-miss'
 import type { MainPaneAttach } from './attach/main-pane-attach'
+import type { VisiblePaneFirst } from './attach/visible-pane-first'
 import type { DeferredColdRestoreAndSnapshot } from './deferred-cold-restore-and-snapshot-members'
 import type { NativeWindowsPanePolicy } from './emulation/native-windows-pane-policy'
 import type { PaneCapabilityReplies } from './emulation/pane-capability-replies'
@@ -171,6 +172,7 @@ export type ConnectPanePtySession = PaneSessionCore &
   ShellCommandInference &
   MainPaneAttachMiss &
   MainPaneAttach &
+  VisiblePaneFirst &
   DeferredColdRestoreAndSnapshot &
   NativeWindowsPanePolicy &
   PaneCapabilityReplies &

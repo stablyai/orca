@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
 import { ChevronDown, Server } from 'lucide-react'
-import type { NotificationSourceId } from '../../../../../shared/notifications/notification-source'
+import type { NotificationSourceId } from '#shared/notifications/notification-settings-types'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
 import { useNotificationSourceOptions } from './use-notification-source-options'
-import { pickerExecutionHosts } from '../../../../../shared/execution-host/managed-orcad-execution-host'
+import { pickerExecutionHosts } from '#shared/execution-host/managed-orcad-execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   translateExecutionHostDetail,

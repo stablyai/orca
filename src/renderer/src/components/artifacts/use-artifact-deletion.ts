@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
+import type { ArtifactListItem } from '#shared/artifacts/artifacts'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -30,7 +30,7 @@ type DeletingState = {
 type AnnouncementState = { identity: string; count: number; seq: number }
 
 /** One settled batch's deleted count, for its live region; `seq` re-announces an equal count. */
-export type ArtifactDeletionAnnouncement = { count: number; seq: number }
+type ArtifactDeletionAnnouncement = { count: number; seq: number }
 
 function withoutSlug(current: DeletingState | null, token: symbol, slug: string) {
   if (current?.token !== token || !current.slugs.has(slug)) {

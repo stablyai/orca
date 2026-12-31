@@ -3,9 +3,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import { drawTabsFromMain } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import type {
+  SessionTabCloseConsent,
   SessionTabCloseRequest,
   SessionTabCloseResponse
-} from '../../../../../shared/workspace-layout/client-views/session-tab-close'
+} from '#shared/workspace-layout/client-views/session-tab-close'
 import { useAppStore } from '@/store/index'
 import { registerSessionTabIpcBridge } from './session-tab-ipc-bridge'
 
@@ -54,8 +55,11 @@ it('keeps the last view of unsaved text open unless the caller agreed to lose it
   })
   registerSessionTabIpcBridge([])
   const drawn = await drawTabsFromMain(useAppStore)
-  const close = async (tabId: string, force?: true): Promise<string | undefined> => {
-    listeners[0]?.({ requestId: tabId, tabId, worktreeId: WT, ...(force ? { force } : {}) })
+  const close = async (
+    tabId: string,
+    consent?: SessionTabCloseConsent
+  ): Promise<string | undefined> => {
+    listeners[0]?.({ requestId: tabId, tabId, worktreeId: WT, ...consent })
     await drawn.settle()
     return responses.pop()?.error
   }
@@ -82,7 +86,23 @@ it('keeps the last view of unsaved text open unless the caller agreed to lose it
   expect(tabIds()).toEqual([first])
   expect(useAppStore.getState().editorDrafts[fileId]).toBe('typed, not saved')
 
-  expect(await close(first, true)).toBeUndefined()
+  useAppStore.getState().pinTab(first)
+  await drawn.settle()
+  expect(await close(first, { pinConfirmed: true })).toBe('editor_tab_has_unsaved_draft')
+  expect(tabIds()).toEqual([first])
+  expect(useAppStore.getState().editorDrafts[fileId]).toBe('typed, not saved')
+
+  expect(await close(first, { force: true })).toBeUndefined()
+  expect(tabIds()).toEqual([])
+
+  void useAppStore.getState().openFile(notes)
+  await drawn.settle()
+  const [clean = ''] = tabIds()
+  useAppStore.getState().pinTab(clean)
+  await drawn.settle()
+  expect(await close(clean)).toBe('session_tab_close_pinned')
+  expect(tabIds()).toEqual([clean])
+  expect(await close(clean, { pinConfirmed: true })).toBeUndefined()
   expect(tabIds()).toEqual([])
   drawn.close()
 })

@@ -1,4 +1,4 @@
-export const CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS = 64 * 1024
+const CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS = 64 * 1024
 export const CSV_SNIFF_RECORDS = 8
 
 const LINE_FEED_CODE_UNIT = 10
@@ -24,7 +24,7 @@ export function detectCsvDelimiter(
   const tabs = countDelimiterOutsideQuotes(firstRecord, '\t')
   const semicolons = countDelimiterOutsideQuotes(firstRecord, ';')
   const commas = countDelimiterOutsideQuotes(firstRecord, ',')
-  const truncated = options.truncated ?? false
+  const truncated = options.truncated || text.length > CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS
   const existingCount = Math.max(tabs, commas)
   if (semicolons === 0 || semicolons < existingCount) {
     const { delimiter, records } = pickCommaOrTab(text, firstRecord, commas, tabs, truncated)
@@ -106,21 +106,27 @@ function delimiterAppearsOnlyInHeader(
   records: CsvSniffRecord[] | undefined
 ): boolean {
   const sampled = records ?? sampleCsvDelimiterCounts(text, delimiter, truncated)
-  const singleRowWithoutCommas = (sample: CsvSniffRecord[]): boolean =>
-    sample.length === 2 && sample[1]?.delimiters === 0
+  if (delimiter !== ',') {
+    return appearsOnlyInHeader(sampled)
+  }
+  const commasOnlyInHeader = (sample: CsvSniffRecord[]): boolean =>
+    appearsOnlyInHeader(sample) ||
+    (!truncated && sample.length === 2 && sample[1]?.delimiters === 0)
   return (
-    appearsOnlyInHeader(sampled) ||
-    (delimiter === ',' &&
-      !truncated &&
-      (singleRowWithoutCommas(sampled) ||
-        singleRowWithoutCommas(
-          sampleCsvDelimiterCounts(text, ',', truncated, { semicolonOpensField: true })
-        ))) ||
-    (delimiter === ',' &&
-      !hasConsistentCsvColumns(sampled) &&
-      appearsOnlyInHeader(
+    commasOnlyInHeader(sampled) ||
+    commasOnlyInHeader(
+      sampleCsvDelimiterCounts(text, ',', truncated, { semicolonOpensField: true })
+    ) ||
+    (!hasConsistentCsvColumns(sampled) &&
+      (appearsOnlyInHeader(
         sampleCsvDelimiterCounts(text, ',', truncated, { ignoreDecimalCommas: true })
-      ))
+      ) ||
+        appearsOnlyInHeader(
+          sampleCsvDelimiterCounts(text, ',', truncated, {
+            ignoreDecimalCommas: true,
+            semicolonOpensField: true
+          })
+        )))
   )
 }
 
@@ -201,7 +207,7 @@ function sampleCsvDelimiterCounts(
     hasContent ||= !isCsvSniffWhitespace(text.charCodeAt(index))
   }
   // A truncated prefix ends mid-record, so its unterminated tail is not a complete row.
-  if (!truncated && scanLength === text.length && records.length < CSV_SNIFF_RECORDS && !inQuotes) {
+  if (!truncated && records.length < CSV_SNIFF_RECORDS && !inQuotes) {
     pushRecord()
   }
   return records

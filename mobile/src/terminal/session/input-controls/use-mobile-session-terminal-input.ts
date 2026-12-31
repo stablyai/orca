@@ -1,4 +1,8 @@
 import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
+import {
+  currentMobileTerminalAgentStatus,
+  isMobileTerminalTabRunningAgent
+} from '../../../session/tabs/mobile-terminal-tab-agent'
 import { useCallback } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
 import { terminalBufferClear } from '../../host-operations/mobile-terminal-operations'
@@ -18,6 +22,7 @@ import {
 import type { TerminalGestureInputQueue } from '../mobile-terminal-model'
 import type { TerminalRecord as Terminal } from '../inventory/mobile-terminal-records'
 import type { TerminalPointerInput } from '../../webview/terminal-webview-contract'
+import { failToast } from '../../../components/feedback/fail-toast'
 
 export function useMobileSessionTerminalInput(
   scope: Pick<
@@ -44,7 +49,14 @@ export function useMobileSessionTerminalInput(
     terminalGestureInputInFlightRef
   } = scope.gestureQueues
   const { deviceTokenRef, clientRef, connStateRef } = scope.connectionRefs
-  const { activeHandleRef, activeSessionTabTypeRef } = scope.selection
+  const { activeHandleRef, activeSessionTabTypeRef, activeSessionTab } = scope.selection
+  const agent = currentMobileTerminalAgentStatus(activeSessionTab)?.agentType
+  const openCodeHandle =
+    activeSessionTab?.type === 'terminal' &&
+    (agent === 'opencode' || agent === 'opencode2') &&
+    isMobileTerminalTabRunningAgent(activeSessionTab)
+      ? activeSessionTab.terminal
+      : null
   const { sendLiveInputClick } = scope.liveInput
   const { showToast } = scope.feedback
   const { hostQueryReplyInputSupportedRef, hostProgramStatusSupportedRef } = scope.tabReconciliation
@@ -127,6 +139,7 @@ export function useMobileSessionTerminalInput(
           TERMINAL_INPUT_SEND_OPTIONS,
           {
             onAdmission: advance,
+            openCodeScroll: handle === openCodeHandle,
             gestureDeadline: queued.lastUpdatedMs + TERMINAL_GESTURE_INPUT_MAX_QUEUE_AGE_MS,
             isCurrent: () =>
               clientRef.current === rpc &&
@@ -153,7 +166,7 @@ export function useMobileSessionTerminalInput(
         }
       }
     },
-    [sendTerminalOrderedInput]
+    [sendTerminalOrderedInput, openCodeHandle]
   )
 
   const enqueueTerminalGestureInput = useCallback(
@@ -261,7 +274,8 @@ export function useMobileSessionTerminalInput(
         return
       }
       if (terminalBufferClear.interpret(response) !== true) {
-        showToast(
+        failToast(
+          showToast,
           translate('session.useTerminalInput.clearFailed', "Couldn't clear terminal"),
           1500
         )
@@ -275,7 +289,8 @@ export function useMobileSessionTerminalInput(
       showToast(translate('session.useTerminalInput.cleared', 'Terminal cleared'))
     } catch {
       if (isCurrent()) {
-        showToast(
+        failToast(
+          showToast,
           translate('session.useTerminalInput.clearFailed', "Couldn't clear terminal"),
           1500
         )

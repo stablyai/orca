@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { SetAgentResult } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-set-agent-params'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -10,8 +11,6 @@ import {
   parseOrcaSessionAddress
 } from '#shared/agent-session/identity/orca-session-address'
 import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
-
-type ChatRenameResult = { name: string | null; applied: boolean }
 
 function chatId(raw: string): string {
   const reference = normalizeAgentReference(raw)
@@ -82,7 +81,7 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
     // Accept copied chat tab IDs and the `orca_session_id:` address `orca agent list` prints.
     const sessionId = chatId(rawSessionId)
     const result = await client
-      .call<ChatRenameResult>('agentSession.rename', { sessionId, name })
+      .call('agentSession.rename', { sessionId, name })
       .catch((error: unknown) => {
         throw explainRenameRefusal(error, sessionId)
       })
@@ -106,7 +105,7 @@ function explainRenameRefusal(error: unknown, sessionId: string): unknown {
   }
   if (
     error.message === 'structured_agent_session_unsupported' ||
-    error.code === 'method_not_found'
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_241)
   ) {
     return new RuntimeClientError(
       'incompatible_runtime',

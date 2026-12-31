@@ -12,7 +12,7 @@ import {
 export type SharedBotHeldChat = { sessionId: string } | { newChatId: string }
 
 /** What routing reads of one held message. */
-export type SharedBotHeldRoute = {
+type SharedBotHeldRoute = {
   clientMessageId: string
   chat: SharedBotHeldChat
   // A new chat's session once the host started it: the chat the message lands in.
@@ -63,7 +63,7 @@ export function sendsHeldTo(
 }
 
 /** How a held send ended, as the device that tried it tells the chat. */
-export type SharedBotHoldOutcome = 'held' | 'too-large' | 'unshared' | 'failed'
+type SharedBotHoldOutcome = 'held' | 'too-large' | 'unshared' | 'failed'
 
 /** The error code and words a hold answers the send with; null for a failed hold, which reads as
  *  the host being offline. */
