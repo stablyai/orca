@@ -1,10 +1,11 @@
 import { hashKey, type QueryClient } from '@tanstack/react-query'
 import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { askableRead } from '../../query/askable-reads'
-import { defineHostQuery, readHostQueryLive } from '../../query/host-query'
+import { defineHostQuery, prefetchHostQuery, readHostQueryLive } from '../../query/host-query'
 import { hostQueryKey, type HostQueryParams } from '../../query/host-query-key'
 import { holdsRestoredHostQueryData } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { setScreenReadAhead } from '../../query/screen-read-ahead'
 import { settingsRead } from '../../settings/mobile-settings-read-operations'
 import {
   readJiraConnectionProbeReply,
@@ -121,15 +122,26 @@ export function readKeptTaskHydration(
   }
 }
 
+// The connection each computer's read ahead went out on.
+const aheadConnections = new WeakMap<RpcClient, number | null>()
+
+setScreenReadAhead('tasks', async (queryClient, host) => {
+  aheadConnections.set(host.client, host.client.getLastConnectedAt())
+  await prefetchHostQuery(queryClient, taskHydrationQuery, host, TASKS_TARGET, NO_INPUT)
+  await prefetchHostQuery(queryClient, taskJiraStatusQuery, host, TASKS_TARGET, NO_INPUT)
+})
+
 export function readTaskHydration(queryClient: QueryClient, hostId: string, client: RpcClient) {
+  const isAhead = aheadConnections.get(client) === client.getLastConnectedAt()
+  aheadConnections.delete(client)
   return readHostQueryLive(
     queryClient,
     taskHydrationQuery,
     { hostId, client },
     TASKS_TARGET,
     NO_INPUT,
-    // Each connection reads its own; a read still out belongs to the previous one.
-    { replace: true }
+    // Each connection reads its own; unless it was sent ahead on this one, a read still out belongs to the previous one.
+    { replace: !isAhead }
   )
 }
 

@@ -24,6 +24,8 @@ export const TaskListRow = memo(function TaskListRow(props: {
   item: TaskItem
   section?: TaskSection
   workspace: TaskWorkspace | null
+  /** The finger has stayed on the row, a moment before its tap ends. */
+  onPressIn: (item: TaskItem) => void
   onPress: (item: TaskItem) => void
 }) {
   const { item, workspace } = props
@@ -49,6 +51,7 @@ export const TaskListRow = memo(function TaskListRow(props: {
       ]
         .filter(Boolean)
         .join(', ')}
+      onPressIn={() => props.onPressIn(item)}
       onPress={() => props.onPress(item)}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >

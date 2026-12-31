@@ -8,6 +8,9 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { askableRead } from '../query/askable-reads'
 import { holdsRestoredHostQueryData } from '../query/host-query-persistence'
 import { useHostQuery } from '../query/host-query'
+import { hostReadClient } from '../query/host-read-client'
+import { readAhead } from '../query/read-ahead'
+import { setScreenReadAhead } from '../query/screen-read-ahead'
 import { useHostEventStreamReady } from '../query/host-event-router'
 import { HostSettingsChangeEventsContext } from '../query/settings-query-signal'
 import type { ConnectionState } from '../transport/connection/connection-state'
@@ -23,6 +26,21 @@ import {
   accountOrderQuery,
   NO_ACCOUNT_ORDER_INPUT
 } from './mobile-provider-account-order'
+
+// One plain read for a page about to open, which leaves usage as the computer last had it. The open page's stream wins.
+setScreenReadAhead('accounts', async (queryClient, { hostId, client }) => {
+  const key = accountsSnapshotKey(hostId)
+  const isUnread = () =>
+    !queryClient.getQueryData(key) || holdsRestoredHostQueryData(queryClient, hashKey(key))
+  const reply = isUnread()
+    ? await readAhead(client, () =>
+        hostReadClient(client).sendRequest('accounts.list', { refreshUsage: false })
+      )
+    : null
+  if (reply?.ok && isUnread()) {
+    queryClient.setQueryData(key, decodeAccountsSnapshot(reply.result))
+  }
+})
 
 /**
  * One host's accounts: the last stored snapshot at once, then the desktop's stream, or `accounts.list` when the

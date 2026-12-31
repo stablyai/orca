@@ -1,5 +1,4 @@
 import { translate } from '../../i18n/mobile-i18n'
-import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
 import {
   githubTaskKey,
   requireGitHubTaskTarget,
@@ -7,6 +6,7 @@ import {
   taskItemResultKey
 } from './github-task-identity'
 import { withKeptDetail } from './kept-task-detail'
+import { readGitHubTaskDetail, takeTaskDetailAhead } from './task-detail-read-ahead'
 import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
 import {
   matchesGitHubWorkItemTarget,
@@ -126,20 +126,9 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     const loadDetails = async (): Promise<void> => {
       if (actionItem.provider === 'github') {
         const target = requireGitHubTaskTarget(actionItem.source)
-        const params = {
-          repo: `id:${actionItem.source.repoId}`,
-          number: target.number,
-          type: target.type
-        }
-        const reply = await withGitHubTargetOperation({
-          client,
-          params,
-          ownerRepo: target.repository,
-          read: true,
-          canonical,
-          send: (selected, exact, options) =>
-            githubItemDetailRead.request(selected, { ...params, ...exact }, options)
-        })
+        const ask = () => readGitHubTaskDetail(client, actionItem, canonical)
+        const pressed = previous ? null : takeTaskDetailAhead(client, actionItem)
+        const reply = await (pressed?.catch(ask) ?? ask())
         const details = githubItemDetailRead.interpret(reply)
         if (!details?.item || !matchesGitHubWorkItemTarget(details.item, target)) {
           throw new GitHubWorkItemTargetError(target)

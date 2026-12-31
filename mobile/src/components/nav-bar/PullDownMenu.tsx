@@ -339,6 +339,7 @@ function PullDownMenuRow({
   return (
     <Pressable
       disabled={disabled || action.disabled || action.loading}
+      onPressIn={action.onPressIn}
       onPress={onPress}
       accessibilityRole="menuitem"
       accessibilityLabel={action.status ? `${action.label}, ${action.status}` : action.label}

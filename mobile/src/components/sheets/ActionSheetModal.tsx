@@ -29,6 +29,8 @@ export type ActionSheetAction = {
   loading?: boolean
   skipAutoClose?: boolean
   closeBeforePress?: boolean
+  /** A menu's row, once the finger has stayed on it: reads what its screen opens on. */
+  onPressIn?: () => void
   onPress: () => void
 }
 
