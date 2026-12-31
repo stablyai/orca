@@ -4,7 +4,7 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
-import { gitReportedPath, literalPathspec } from '../git-pathspec'
+import { bulkPathspecCommands, gitReportedPath, literalPathspec } from '../git-pathspec'
 import { withoutVanishedPaths } from './vanished-stage-paths'
 import {
   findPathsBehindLinkedFolders,
@@ -31,7 +31,6 @@ import { findLeftoverConflictMarkers } from './leftover-conflict-markers'
 import { redoWriteForDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-writes'
 import { runWithGitWorktreeOperationLock } from '#shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
-import { listTrackedIndexEntries } from './intent-to-add-discard'
 
 const STAGE_WRITE = ['add', '--update'] as const
 
@@ -41,9 +40,16 @@ async function partitionTrackedStagePaths(
   filePaths: readonly string[],
   options: GitRuntimeOptions
 ): Promise<{ trackedPaths: string[]; untrackedPaths: string[] }> {
-  const indexPaths = new Set(
-    (await listTrackedIndexEntries(worktreePath, filePaths, options)).paths
+  const commands = bulkPathspecCommands(['ls-files', '-z', '--'], filePaths, worktreePath, options)
+  // Past one argv chunk, one diff lists every tracked path that has something to stage.
+  const { stdout } = await gitExecFileAsync(
+    commands.length === 1
+      ? commands[0]
+      : ['diff-files', '--ignore-submodules=dirty', '--name-only', '--relative', '-z'],
+    // An output cap would block staging in a worktree with very many changed files.
+    { ...gitOptionsForWorktree(worktreePath, options), maxBuffer: Number.MAX_SAFE_INTEGER }
   )
+  const indexPaths = new Set(stdout.split('\0'))
   // Exact entries only: a new file that replaced a tracked folder must still stage as untracked.
   const isTracked = (filePath: string) =>
     indexPaths.has(gitReportedPath(filePath, worktreePath, options))
