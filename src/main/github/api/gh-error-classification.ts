@@ -2,7 +2,8 @@ import type { ClassifiedError } from '#shared/errors/classified-error'
 import { classifyGitHubUnavailable } from '#shared/github/api/api-availability'
 import { classifiedCodeHostError as classified } from '#shared/source-control/code-host-failure-copy'
 
-const REFUSAL_PATTERN = /^gh: (.+) \(HTTP 403\)$/m
+// No line end: a review appends the reasons from the JSON body to this line.
+const REFUSAL_PATTERN = /^gh: (.+) \(HTTP 403\)/m
 const READ_ONLY_TARGET_PATTERN = /\b(?:issue|conversation) is locked\b|\brepository was archived\b/i
 
 /** GitHub's reason when a 403 is about a locked conversation or archived repository, not access. */
