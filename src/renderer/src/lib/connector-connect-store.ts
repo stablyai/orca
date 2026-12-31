@@ -30,6 +30,8 @@ type Trip = {
   latest: number
   owner: string | null
   resume: string | null
+  /** The host was asked to begin the waiting trip; before that, a cancel would end another window's. */
+  asked?: boolean
   /** A held Slack sign-in's trip on the host, by which alone it is cancelled there. */
   hostTrip?: string
   /** Teams: the start's place among the questions about Teams. */
@@ -61,6 +63,9 @@ export function tripOf(hostId: ExecutionHostId, source: ConnectorConnectSource):
 export function setConnectorTrip(trip: Trip, next: ConnectorConnectView): void {
   watchSignedInAccount()
   trip.view = next
+  if (next.status !== 'waiting') {
+    trip.asked = false
+  }
   trip.resume = next.status === 'linked' ? trip.owner : null
   listeners.forEach((listener) => listener())
 }
@@ -151,6 +156,7 @@ function watchSignedInAccount(): void {
       if (trip) {
         trip.latest++
         trip.view = IDLE
+        trip.asked = false
         trip.resume = null
       }
     }

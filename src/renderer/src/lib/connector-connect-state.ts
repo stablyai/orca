@@ -182,6 +182,7 @@ async function runTrip(
       : undefined
   const calls = connectorTripCalls(hostId, source, pairedReturn?.pairingRevision)
   const listener = attempt.listener()
+  trip.asked = true
   const started = await startOf(pairedReturn?.pairingRevision)(
     options.switchAccount === true,
     options.addAccess,
@@ -409,6 +410,7 @@ export async function redeemConnectorLink(
   }
   const attempt = beginConnectorAttempt(hostId, source)
   trip.paired = typeof route === 'string' ? undefined : route
+  trip.asked = true
   setConnectorTrip(trip, { status: 'waiting' })
   const redemption = connectorTripCalls(hostId, source, pairingRevision)
     .redeem(result)
@@ -469,7 +471,7 @@ export function cancelConnectorConnect(
     return
   }
   // One the host hasn't begun is ended once it has (runTrip); by now it would end another window's.
-  const waiting = trip.view.status === 'waiting' && !trip.view.starting
+  const waiting = trip.view.status === 'waiting' && !trip.view.starting && trip.asked
   trip.latest++
   setConnectorTrip(trip, IDLE)
   const { paired, hostTrip } = trip
