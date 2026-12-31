@@ -3797,6 +3797,7 @@
       "workspaceKept": "Mantido \"{{name}}\""
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "Verificações: canceladas",
       "checksFailing": "Verificações: com falha",
       "checksPassing": "Verificações: aprovadas",
       "checksPending": "Verificações: pendentes",
