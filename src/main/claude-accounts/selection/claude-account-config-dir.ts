@@ -1,16 +1,16 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path'
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
 import {
   getClaudeConfigDir,
   withClaudeConfigDir
-} from '../../../shared/agent-accounts/claude/claude-config-dirs'
-import { withManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
+} from '#shared/agent-accounts/claude/claude-config-dirs'
+import { withManagedAccountDisplayName } from '#shared/agent-accounts/managed-account-display-names'
 import { invalidateClaudeLoginRenewalChecks } from '../runtime-auth/claude-login-renewal-due'
 import { sameClaudeProfilePath } from '../profiles/setup/claude-profile-source'
 import type {
   ClaudeManagedAccountSummary,
   ClaudeRateLimitAccountsState
-} from '../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import {
   checkClaudeConfigFolder,
   claudeConfigFolderProblemMessage

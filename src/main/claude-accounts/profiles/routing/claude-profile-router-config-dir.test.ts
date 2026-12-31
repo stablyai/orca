@@ -10,14 +10,14 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ClaudeConfigDirs } from '../../../../shared/agent-accounts/claude/claude-config-dirs'
-import { CLAUDE_PROFILE_SETUP_FAILED_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import type { ClaudeConfigDirs } from '#shared/agent-accounts/claude/claude-config-dirs'
+import { CLAUDE_PROFILE_SETUP_FAILED_MESSAGE } from '#shared/agent-accounts/claude/claude-profile-routing'
 import {
   ClaudeAccountSelection,
   type ClaudeAccountSettings
 } from '../../selection/claude-account-selection'
 import { saveClaudeConfigDir } from '../../selection/claude-account-config-dir'
-import { createEmptyRateLimitState } from '../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { checkClaudeConfigFolder } from '../claude-config-folder'
 import { describeClaudeProfile } from '../claude-profile-paths'

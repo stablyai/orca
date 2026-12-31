@@ -1,5 +1,5 @@
 import { FolderOpen } from 'lucide-react'
-import type { ClaudeConfigFolderProblem } from '../../../../../../shared/agent-accounts/claude/claude-config-dirs'
+import type { ClaudeConfigFolderProblem } from '#shared/agent-accounts/claude/claude-config-dirs'
 import type { Translate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 

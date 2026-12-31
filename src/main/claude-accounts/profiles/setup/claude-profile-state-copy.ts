@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { rmSync, writeFileSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
-import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { updateClaudeGlobalConfig } from '../../../claude/configuration/claude-folder-trust-file'
 import { publishFileWithoutOverwrite } from '../../../filesystem/atomic-file-publication'
 import { readClaudeProfileObject } from '../claude-profile-paths'

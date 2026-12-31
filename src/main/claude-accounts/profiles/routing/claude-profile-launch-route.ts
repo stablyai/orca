@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises'
-import { CLAUDE_PROFILE_SETUP_FAILED_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import { CLAUDE_PROFILE_SETUP_FAILED_MESSAGE } from '#shared/agent-accounts/claude/claude-profile-routing'
 import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
 import { failedConfigSurfaces } from '../setup/claude-profile-history'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'

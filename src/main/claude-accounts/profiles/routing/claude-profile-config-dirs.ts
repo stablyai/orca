@@ -4,11 +4,11 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import {
   getClaudeConfigDir,
   type ClaudeConfigDirs
-} from '../../../../shared/agent-accounts/claude/claude-config-dirs'
+} from '#shared/agent-accounts/claude/claude-config-dirs'
 import {
   CLAUDE_PROFILE_POINTER_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
-} from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+} from '#shared/agent-accounts/claude/claude-profile-routing'
 import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
 import { checkClaudeConfigFolder, claudeConfigFolderProblemMessage } from '../claude-config-folder'
 import {

@@ -1,7 +1,7 @@
 import { constants } from 'node:fs'
 import { access, opendir, stat } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import type { ClaudeConfigFolderProblem } from '../../../shared/agent-accounts/claude/claude-config-dirs'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import type { ClaudeConfigFolderProblem } from '#shared/agent-accounts/claude/claude-config-dirs'
 
 /** Never create a chosen folder: an empty one would quietly run without the user's setup. */
 export async function checkClaudeConfigFolder(
