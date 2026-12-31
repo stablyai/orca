@@ -23,6 +23,11 @@ import { openStructuredAgentSessionConversationJournal } from '../host/structure
 import { recordingStructuredAgentSessionLogger } from '../host/testing/structured-agent-session-logger.test-fixture'
 import { createUnopenedRootRecovery } from './structured-agent-session-unopened-root-recovery'
 import {
+  usageLimitContinueMessageId,
+  usageLimitContinueTag
+} from './structured-agent-session-usage-limit-chain'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import {
   NOW,
   record,
   SESSION
@@ -235,4 +240,80 @@ it('leaves a usage-limited root running after failed repair I/O so the next swee
   await recovery.recoverNow([SESSION])
   expect(await readTurn()).toMatchObject({ state: 'completed', outcome: 'failure' })
   expect(await reads.usageLimitCut()).toMatchObject({ resetsAt: NOW + 9000 })
+})
+
+it('recovers an unopened chat with an unhanded host usage-limit Continue while leaving non-Continue pending sends untouched', async ({
+  onTestFinished
+}) => {
+  const { recovery, reads, onRecovered, open } = await seedRunningRoot(onTestFinished, true)
+  // Complete the running root turn as a usage-limit failure so there is no running turn left.
+  const { session: s1 } = await open()
+  const running = (await s1.journal.reads.runningTurn({ root: true }))!
+  await s1.journal.appendItem(
+    { provider: 'orca', clientMessageId: 'running-root' },
+    {
+      kind: 'turn',
+      turnId: 'running-root',
+      state: 'completed',
+      outcome: 'failure',
+      startedAt: NOW,
+      completedAt: NOW + 1
+    },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  // First verify a pending user message does NOT trigger unopened recovery.
+  const userBody: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'user prompt' }]
+  }
+  await s1.journal.appendSubmission({
+    clientMessageId: 'client-pending',
+    payloadFingerprint: 'fp-client',
+    body: userBody,
+    fence: 1,
+    origin: 'client',
+    handoverRecorded: true
+  })
+  await s1.journal.close()
+
+  await recovery.recoverNow([SESSION])
+  expect(onRecovered).not.toHaveBeenCalled()
+  expect(await reads.pendingSubmissions()).toHaveLength(1)
+
+  // Now replace with a pending unhanded host usage-limit Continue (as left by a crash at CP3).
+  const { session: s2 } = await open()
+  await s2.journal.write({
+    kind: 'dispatch',
+    input: {
+      clientMessageId: 'client-pending',
+      fence: 1,
+      state: 'rejected',
+      ...agentSessionFailureWords(agentSessionFailureFact('cancelled'), { surface: 'rejection' })
+    }
+  })
+  const tag = usageLimitContinueTag({ turnItemId: running.item.itemId, resetsAt: NOW + 9000 })
+  const continueId = usageLimitContinueMessageId(NOW + 2, tag, '0'.repeat(16))
+  await s2.journal.appendSubmission({
+    clientMessageId: continueId,
+    payloadFingerprint: 'fp-continue',
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }]
+    },
+    fence: 1,
+    origin: 'host',
+    handoverRecorded: true
+  })
+  await s2.journal.close()
+
+  await recovery.recoverNow([SESSION])
+  expect(onRecovered).toHaveBeenCalledWith(SESSION)
+  expect(await reads.pendingSubmissions()).toHaveLength(0)
+  expect(await reads.usageLimitSweepCut()).toMatchObject({
+    turnItemId: running.item.itemId,
+    resetsAt: NOW + 9000,
+    retryUnsent: true
+  })
 })

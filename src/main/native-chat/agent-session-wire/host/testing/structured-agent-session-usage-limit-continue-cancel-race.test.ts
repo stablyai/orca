@@ -1,5 +1,9 @@
 import { usageLimitContinueMutation } from '../../recovery/structured-agent-session-usage-limit-continue-message'
-import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { afterEach, expect, it } from 'vitest'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
@@ -337,4 +341,186 @@ it.each([
     }
     expect(await journal.reads.usageLimitSweepCut()).toEqual({ ...cut, retryUnsent: true })
   }
+})
+
+it.each([
+  ['with reset time', RESET],
+  ['without reset time', null]
+] as const)(
+  'resolves an unsent host Continue past a failed onward Antigravity turn (%s)',
+  async (_label, resetsAt) => {
+    const { journal, fence } = await dueChat(resetsAt)
+    const turnA = {
+      provider: 'legacy' as const,
+      agent: 'antigravity',
+      sessionId: SESSION,
+      recordId: 'agy-hop1'
+    }
+    const turnAId = agentJournalItemKey(turnA)
+    await journal.appendItem(
+      turnA,
+      {
+        kind: 'turn',
+        turnId: 'agy-hop1',
+        providerTurnId: 'agy-hop1',
+        state: 'completed',
+        outcome: 'failure',
+        startedAt: NOW,
+        completedAt: NOW + 1
+      },
+      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    await journal.appendItem(
+      { provider: 'orca', clientMessageId: 'agy-hop1-limit' },
+      {
+        kind: 'status',
+        ...agentSessionFailureWords(
+          agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } }),
+          { surface: 'row' }
+        )
+      },
+      { fence, turnScope: { kind: 'turn', turnItemId: turnAId } }
+    )
+    const c1 = await usageLimitContinueMutation({
+      sessionId: SESSION,
+      cut: {
+        turnItemId: turnAId,
+        resetsAt: resetsAt ?? NOW + 1000,
+        resetFromSwitch: true
+      },
+      at: NOW + 1000,
+      expectedRuntimeFence: fence
+    })
+    await journal.write({
+      kind: 'submission',
+      input: {
+        clientMessageId: c1.envelope.clientOperationId,
+        body: c1.body,
+        fence,
+        origin: 'host',
+        handoverRecorded: true,
+        usageLimitContinuation: c1.usageLimitContinuation,
+        payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, c1.body)
+      }
+    })
+    await rig!.settleAccepted(c1.envelope.clientOperationId, 'agy-c1')
+    const turnB = {
+      provider: 'legacy' as const,
+      agent: 'antigravity',
+      sessionId: SESSION,
+      recordId: 'agy-hop2'
+    }
+    const turnBId = agentJournalItemKey(turnB)
+    await journal.appendItem(
+      turnB,
+      {
+        kind: 'turn',
+        turnId: 'agy-hop2',
+        providerTurnId: 'agy-hop2',
+        userItemId: agentJournalSubmissionKey(c1.envelope.clientOperationId),
+        state: 'completed',
+        outcome: 'failure',
+        startedAt: NOW + 1001,
+        completedAt: NOW + 1002
+      },
+      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    await journal.appendItem(
+      { provider: 'orca', clientMessageId: 'agy-hop2-limit' },
+      {
+        kind: 'status',
+        ...agentSessionFailureWords(
+          agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } }),
+          { surface: 'row' }
+        )
+      },
+      { fence, turnScope: { kind: 'turn', turnItemId: turnBId } }
+    )
+    // Second Continue (different move timestamp -> different tag when resetsAt is null), rejected before handover.
+    const c2 = await usageLimitContinueMutation({
+      sessionId: SESSION,
+      cut: {
+        turnItemId: turnAId,
+        resetsAt: resetsAt ?? NOW + 2000,
+        resetFromSwitch: true
+      },
+      at: NOW + 2000,
+      expectedRuntimeFence: fence
+    })
+    await journal.write({
+      kind: 'submission',
+      input: {
+        clientMessageId: c2.envelope.clientOperationId,
+        body: c2.body,
+        fence,
+        origin: 'host',
+        handoverRecorded: true,
+        usageLimitContinuation: c2.usageLimitContinuation,
+        payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, c2.body)
+      }
+    })
+    await journal.write({
+      kind: 'dispatch',
+      input: {
+        clientMessageId: c2.envelope.clientOperationId,
+        fence,
+        state: 'rejected',
+        ...agentSessionFailureWords(agentSessionFailureFact('hostRestarted'), {
+          surface: 'rejection'
+        })
+      }
+    })
+    expect(await journal.reads.usageLimitSweepCut()).toMatchObject({
+      turnItemId: turnAId,
+      ...(resetsAt !== null ? { resetsAt } : {}),
+      signedOut: expect.objectContaining({ cause: 'quota', turnItemId: turnBId })
+    })
+  }
+)
+
+it('does not auto-continue a limit without a reset time after more than 24 hours across a restart', async () => {
+  let clock = NOW
+  let selected = 'acct-a'
+  const home = () => ({ variable: 'CODEX_HOME' as const, path: `/tmp/${selected}` })
+  rig = await createQueuedMessageTestRig({
+    restartable: true,
+    now: () => clock,
+    accountKey: () => selected,
+    acquiredAccountHome: home,
+    probeOwner: async () => ({ outcome: 'pid-absent' as const }),
+    attach: { accountHome: home() },
+    hostDeps: { launchAccountHome: async () => home() },
+    usageLimitAutoContinue: {
+      isEnabled: () => true,
+      isAccountSwitchingEnabled: () => true,
+      isAutomaticAccountSwitchingOn: () => true,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {},
+      accountWitness: () => selected,
+      launchAccountId: () => selected
+    }
+  })
+  const { host, store } = rig
+  await eventually(() =>
+    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  await store.setSessionTabVisibility(SESSION, true)
+  const { journal } = await host.conversation(SESSION)
+  const fence = store.getRecord(SESSION)!.lease.runtimeFence
+  await appendUsageLimitedTurn(journal, { fence, resetsAt: null, at: NOW })
+
+  // Move to the next account and simulate a restart 5 days later.
+  selected = 'acct-b'
+  await rig.crashRestartHostFromDisk()
+  clock = NOW + 5 * 24 * 60 * 60 * 1000
+  await rig.host.conversation(SESSION)
+  for (let i = 0; i < 6; i++) {
+    clock += 10_000
+    await rig.host.usageLimitContinue.tick()
+    await new Promise((r) => setTimeout(r, 40))
+    if (rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+      rig.proveOpen()
+    }
+  }
+  expect(rig.dispatch).not.toHaveBeenCalled()
 })

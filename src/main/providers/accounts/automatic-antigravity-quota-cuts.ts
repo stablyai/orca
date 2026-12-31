@@ -268,6 +268,7 @@ export function settleAgyTimedOutSelect(
     beforeState: AccountSwitchSettings | undefined
     recorded: AccountSwitchStatePatch | undefined
     releaseWrite: (() => void) | undefined
+    saveWalk?: () => void
   },
   isPrePublish: (error: unknown) => boolean,
   deps: Parameters<typeof restoreAgySwitchOnFailure>[0]
@@ -281,10 +282,12 @@ export function settleAgyTimedOutSelect(
       (err: unknown): { ok: boolean; err: unknown } => ({ ok: false, err })
     )
     .then(async ({ ok, err }) => {
-      const { beforeState, recorded, releaseWrite } = getState()
+      const { beforeState, recorded, releaseWrite, saveWalk } = getState()
       releaseWrite?.()
       const shouldRestore = !ok && (!releaseWrite || (err !== undefined && isPrePublish(err)))
-      await restoreAgySwitchOnFailure(deps, beforeState, recorded, shouldRestore)
+      await (shouldRestore
+        ? restoreAgySwitchOnFailure(deps, beforeState, recorded, true)
+        : saveWalk?.())
     })
     .catch(() => {})
 }

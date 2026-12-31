@@ -7,10 +7,12 @@ import type {
   AccountSwitchVerdict,
   UsageLimitSweepDeps
 } from './structured-agent-session-host-background'
+import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
   matchesUsageLimitReply,
   usageLimitContinueIdentity as identity,
-  type HostUsageLimitCut
+  type HostUsageLimitCut,
+  type SwitchReset
 } from './structured-agent-session-usage-limit-chain'
 import {
   resolveUsageLimitReadState,
@@ -375,8 +377,11 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.selected.followsPick(id, cut)) &&
     this.holds.schedulable(id, cut, this.deps.now())
 
-  private continuable = (id: string, cut: HostUsageLimitCut): boolean =>
+  private continuable = (id: string, cut: HostUsageLimitCut & SwitchReset): boolean =>
     !this.disposed &&
+    ((cut.resetsAt !== undefined && !cut.resetFromSwitch) ||
+      (cut.turnEndedAt !== undefined &&
+        this.deps.now() - cut.turnEndedAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS)) &&
     usageLimitCutContinuable(this.deps.host, id, cut) &&
     (!cut.switchOnly || (this.holds.isSwitchedMove(id, cut) && followMove(this.deps, id, cut))) &&
     isSignedOutContinueAllowed(this.deps.host, id, cut)
