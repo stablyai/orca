@@ -97,7 +97,7 @@ function createInProcessReferencesWorker(data: CodexRolloutReferencesWorkerData)
   const run = async (request: Exclude<CodexRolloutReferencesRequest, { op: 'abort' }>) => {
     switch (request.op) {
       case 'scan':
-        return refs.scan(request.homes)
+        return refs.scan(request.homes, request.imported)
       case 'refresh':
         return refs.refresh(request.homes, request.verifyOnly)
       case 'getIncompleteReasons':
@@ -205,23 +205,32 @@ describe('codex-rollout-history-references edge cases', () => {
     }
   })
 
-  it('keeps the parent of a fork that exists only in the import folder', async () => {
+  it.each([
+    ['only in the import folder', []],
+    ['also in a home that deletes it first', [2803, 2801, 2802]],
+    ['also in a home that deletes it last', [2801, 2802, 2803]]
+  ])('keeps the parent of a fork that is %s', async (_where, order) => {
     root = mkdtempSync(join(tmpdir(), 'orca-codex-import-fork-'))
     vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
     const [home, imported] = [join(root, 'codex'), join(root, 'import')]
     mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
     const parent = write(join(home, ...DATED, NAMED(2801)), paginatedRollout('/gone'))
     const unrelated = write(join(home, ...DATED, NAMED(2802)), paginatedRollout('/gone'))
-    write(join(imported, ...DATED, NAMED(2803)), forkRollout('/live', uuid(2801)))
+    const fork = join(home, ...DATED, NAMED(2803))
+    write(join(imported, 'archived_sessions', NAMED(2803)), forkRollout('/live', uuid(2801)))
+    if (order.length > 0) {
+      write(fork, forkRollout('/live', uuid(2801)))
+    }
+    const targets = order.length > 0 ? order : [2801, 2802]
 
     const result = await deleteCodexRolloutsPermanently(
-      [parent, unrelated].map((filePath) => ({ agent: 'codex', filePath })),
+      targets.map((n) => ({ agent: 'codex', filePath: join(home, ...DATED, NAMED(n)) })),
       async () => true,
       async () => ({ homes: [home], protectedRoots: [imported] })
     )
 
-    expect([parent, unrelated].map(exists)).toEqual([true, false])
-    expect(result).toMatchObject({ deleted: 1, failed: 0 })
+    expect([parent, unrelated, fork].map(exists)).toEqual([true, false, false])
+    expect(result).toMatchObject({ deleted: targets.length - 1, failed: 0 })
   })
 
   it.skipIf(process.platform === 'win32')(

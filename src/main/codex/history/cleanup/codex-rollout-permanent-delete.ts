@@ -61,11 +61,9 @@ type CodexRolloutDeleteOptions = {
   signal?: AbortSignal
 }
 
-/** Where a fork keeps its original: the import folder too, unless reading it could boot a WSL distro. */
-const forkHomes = ({ homes, protectedRoots }: RolloutHomes): string[] => [
-  ...homes,
-  ...protectedRoots.filter((root) => !wslDistroRoot(root))
-]
+/** A fork in the import folder keeps its original too, unless reading it could boot a WSL distro. */
+const importedHomes = ({ protectedRoots }: RolloutHomes): string[] =>
+  protectedRoots.filter((root) => !wslDistroRoot(root))
 
 type DeleteOutcome = 'done' | { waitOn: RolloutWaitKey }
 
@@ -119,7 +117,7 @@ async function deleteRollout(
     }
     const references = ctx.historyModes.get(rolloutId) === 'legacy' ? null : ctx.references
     if (references) {
-      if (!(await references.scan(forkHomes(listed)))) {
+      if (!(await references.scan(homes, importedHomes(listed)))) {
         const reasons = (await references.getIncompleteReasons?.()) ?? []
         if (reasons.includes('emptyPlainWithCompressedSibling')) {
           ctx.kept.emptyPlainWithCompressedSibling += 1
@@ -159,13 +157,7 @@ async function deleteRollout(
       return 'done'
     }
     const unlinkGuard = references?.refresh
-      ? createBackfillUnlinkGuard(
-          references,
-          forkHomes(listed),
-          rolloutId,
-          threadId,
-          ctx.stillAllowed
-        )
+      ? createBackfillUnlinkGuard(references, homes, rolloutId, threadId, ctx.stillAllowed)
       : undefined
     if (!unlinkGuard && !(await ctx.stillAllowed())) {
       ctx.kept.stillAllowedFalse += 1
@@ -254,7 +246,7 @@ export async function deleteCodexRolloutsPermanently(
       referenceScope,
       targets,
       homes: initialHomes,
-      forkHomes: forkHomes(initial),
+      imported: importedHomes(initial),
       historyModes,
       sweepReferences,
       isOpen: async (homes, filePath) => {

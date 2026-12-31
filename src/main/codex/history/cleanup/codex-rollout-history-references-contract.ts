@@ -14,8 +14,9 @@ export type CodexForkIndexIncompleteReason =
  * restored mid-scan. Abandoned zero-byte archived files are ignored.
  */
 export type CodexRolloutHistoryReferences = {
-  /** Walks any root in `homes` not yet scanned in this sweep. False if scan is incomplete. */
-  scan(homes: readonly string[]): Promise<boolean>
+  /** Walks any root not yet scanned in this sweep. False if scan is incomplete. A fork in `imported`
+   *  keeps its parent for the whole sweep, whatever is deleted. */
+  scan(homes: readonly string[], imported?: readonly string[]): Promise<boolean>
   /** Backfill only. Rechecks folders where Codex may have published a fork since the scan. */
   refresh?(homes: readonly string[], verifyOnly?: boolean): Promise<boolean>
   /** Why `scan` returned false, so cleanup can record and log the exact keep reason. */
