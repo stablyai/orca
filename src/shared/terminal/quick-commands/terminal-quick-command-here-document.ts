@@ -2,8 +2,8 @@ export const ENDS_WITH_ESCAPE_RE = /(?<!\\)(?:\\\\)*\\$/
 
 // `<<EOF`, `<<-'EOF'`, `<<\EOF` or `<<E'OF'`, but not `<<<`.
 const HERE_DOCUMENT_START_RE =
-  /<<(?<!<<<)(?!<)(-?)[ \t]*((?:'[^']*'|"[^"]*"|\\.|[^\s;&|<>()'"`\\])+)/y
-const HERE_DOCUMENT_WORD_QUOTE_RE = /'([^']*)'|"([^"]*)"|\\(.)/g
+  /<<(?<!<<<)(?!<)(-?)[ \t]*((?:'[^']*'|"(?:\\.|[^"\\])*"|\\.|[^\s;&|<>()'"`\\])+)/y
+const HERE_DOCUMENT_WORD_QUOTE_RE = /'([^']*)'|"((?:\\.|[^"\\])*)"|\\(.)/g
 
 export type HereDocument = { endWord: string; isQuoted: boolean; stripsTabs: boolean }
 
@@ -13,7 +13,11 @@ export function readHereDocumentStart(line: string, index: number): HereDocument
   if (!start) {
     return []
   }
-  const endWord = start[2].replace(HERE_DOCUMENT_WORD_QUOTE_RE, '$1$2$3')
+  const endWord = start[2].replace(
+    HERE_DOCUMENT_WORD_QUOTE_RE,
+    (_, singleQuoted, doubleQuoted, escaped) =>
+      singleQuoted ?? doubleQuoted?.replace(/\\([$`"\\])/g, '$1') ?? escaped
+  )
   return [{ endWord, isQuoted: endWord !== start[2], stripsTabs: start[1] === '-' }]
 }
 
