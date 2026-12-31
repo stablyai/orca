@@ -28,6 +28,8 @@ import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
 import * as A from './claude-usage-admission'
 import * as H from './claude-usage-holds'
 
+const cachedLoginEnv = () => resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
+
 /** Usage observes the account; only a user-started Claude process may refresh its login. */
 export async function fetchActiveClaudeRateLimits(
   options?: ClaudeRateLimitFetchOptions
@@ -87,7 +89,7 @@ async function readActiveClaudeRateLimits(
   }
   const credentials = await A.readClaudeCredentialsShared(
     JSON.stringify(credOpts ?? null),
-    (s) => readClaudeOAuthCredentials(credOpts, s),
+    (s) => readClaudeOAuthCredentials({ ...credOpts, launchEnv: cachedLoginEnv }, s),
     options?.signal
   )
   if (!credentials || options?.signal?.aborted) {
@@ -106,7 +108,7 @@ async function readActiveClaudeRateLimits(
     metadata.authProvenance === 'system'
   ) {
     if (options?.authPreparation?.runtime !== 'wsl') {
-      const loginEnv = await resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
+      const loginEnv = await cachedLoginEnv()
       if (
         loginEnv?.CLAUDE_CODE_OAUTH_TOKEN?.trim() ||
         process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()

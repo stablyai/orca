@@ -8,6 +8,7 @@ import { buildConfiguredProxyEnv, type NetworkProxySettings } from '#shared/netw
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
+import { readClaudeWindowsEntry } from '../runtime-auth/claude-windows-credentials'
 import { claudeStateLogin, type ClaudeFolderLogin } from './claude-account-folder'
 
 export type ClaudeCommandConfig = {
@@ -62,6 +63,23 @@ async function readFileSnapshotAsync(filePath: string): Promise<FileSnapshot> {
   }
 }
 
+/** The login where Claude keeps it: Windows Credential Manager or `.credentials.json`. */
+async function readCredentialsSnapshot(configDir: string): Promise<FileSnapshot> {
+  if (process.platform === 'win32') {
+    const entry = await readClaudeWindowsEntry({
+      credentialsFileConfigDir: configDir,
+      keychainConfigDir: configDir
+    })
+    if (entry.kind === 'found') {
+      return { kind: 'present', contents: entry.contents }
+    }
+    if (entry.kind === 'unreadable' || entry.kind === 'unavailable') {
+      return { kind: 'unreadable', error: new Error('The saved Claude login could not be read.') }
+    }
+  }
+  return readFileSnapshotAsync(join(configDir, '.credentials.json'))
+}
+
 function parseLoginFromStateContents(contents: string): ClaudeFolderLogin | null {
   try {
     const parsed: unknown = parseJsonWithoutByteOrderMark(contents)
@@ -93,7 +111,7 @@ export async function captureClaudeLoginBaseline(
   })
   const [state, credentials] = await Promise.all([
     readFileSnapshotAsync(stateFile),
-    readFileSnapshotAsync(join(configDirPath, '.credentials.json'))
+    readCredentialsSnapshot(configDirPath)
   ])
   return {
     stateFile,
@@ -132,7 +150,7 @@ export async function checkClaudeInteractiveLoginCredentials(
   ) {
     return { kind: 'valid' }
   }
-  const currentCredentials = await readFileSnapshotAsync(join(configDirPath, '.credentials.json'))
+  const currentCredentials = await readCredentialsSnapshot(configDirPath)
   const credentialsChanged =
     stateFile !== baseline.stateFile ||
     currentCredentials.kind === 'unreadable' ||

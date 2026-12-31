@@ -14,6 +14,7 @@ import { claudeUsesNonSubscriptionAuth } from '../../rate-limits/providers/claud
 import { readClaudeSettingsFile } from '../../rate-limits/providers/claude/claude-settings-proxy'
 import {
   parseClaudeOAuthCredentialsJson,
+  readClaudeWindowsCredentials,
   type ClaudeOAuthCredentialReadResult
 } from '../../rate-limits/providers/claude/claude-oauth-credentials'
 import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
@@ -104,8 +105,13 @@ async function readCachedCredentialsFile(
   return result
 }
 
+const cachedLoginEnv = () => resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
+
+const systemConfigDir = () =>
+  getClaudeProfileRouter()?.userConfigDir() ?? readUserClaudeConfigDir(process.env)
+
 async function defaultIsNonSubscriptionAuth(configDir: string): Promise<boolean> {
-  const loginEnv = await resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
+  const loginEnv = await cachedLoginEnv()
   if (
     readEnvValue(loginEnv, 'CLAUDE_CODE_OAUTH_TOKEN')?.trim() ||
     readEnvValue(process.env, 'CLAUDE_CODE_OAUTH_TOKEN')?.trim()
@@ -113,8 +119,7 @@ async function defaultIsNonSubscriptionAuth(configDir: string): Promise<boolean>
     return true
   }
   // Match claudeUsesNonSubscriptionAuth: resolve global config from CLAUDE_CONFIG_DIR, not ~/.claude.
-  const userDir = getClaudeProfileRouter()?.userConfigDir() ?? readUserClaudeConfigDir(process.env)
-  const stateFile = await claudeStateFileAsync(userDir)
+  const stateFile = await claudeStateFileAsync(systemConfigDir())
   const [userSig, managedSig, stateSig] = await Promise.all([
     optionalStatSignature(join(configDir, 'settings.json')),
     optionalStatSignature(claudeManagedSettingsFile()),
@@ -145,7 +150,7 @@ async function hasSettingsOAuthToken(configDir: string): Promise<boolean> {
 }
 
 async function defaultHasSecureStorageOverride(): Promise<boolean> {
-  const loginEnv = await resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
+  const loginEnv = await cachedLoginEnv()
   return hasClaudeSecureStorageOverride(loginEnv) || hasClaudeSecureStorageOverride(process.env)
 }
 
@@ -186,18 +191,35 @@ export async function readClaudeSystemDefaultSignInIssue(
     return undefined
   }
 
-  let stats
-  try {
-    stats = await stat(credentialsPath, { bigint: true })
-  } catch (error) {
-    parsedCredentialsCache.delete(credentialsPath)
-    if (!isDefinitiveAbsence(error) || (await isNonSubscriptionAuth(configDir))) {
-      return undefined
-    }
-    return systemDefaultEmail ? 'expired' : 'missing'
+  const stored =
+    platform === 'win32'
+      ? await readClaudeWindowsCredentials({
+          credentialsFileConfigDir: configDir,
+          keychainConfigDir: systemConfigDir(),
+          launchEnv: cachedLoginEnv
+        })
+      : undefined
+  if (stored?.unavailable) {
+    return undefined
   }
-
-  const creds = await readCachedCredentialsFile(credentialsPath, fileStatSignature(stats))
+  let creds: ClaudeOAuthCredentialReadResult | null
+  let changedAtMs = Infinity
+  if (stored?.source === 'windows-credential-manager') {
+    creds = stored
+  } else {
+    let stats
+    try {
+      stats = await stat(credentialsPath, { bigint: true })
+    } catch (error) {
+      parsedCredentialsCache.delete(credentialsPath)
+      if (!isDefinitiveAbsence(error) || (await isNonSubscriptionAuth(configDir))) {
+        return undefined
+      }
+      return systemDefaultEmail ? 'expired' : 'missing'
+    }
+    creds = await readCachedCredentialsFile(credentialsPath, fileStatSignature(stats))
+    changedAtMs = Number(stats.mtimeNs / 1_000_000n)
+  }
   if (!creds) {
     return undefined
   }
@@ -220,9 +242,9 @@ export async function readClaudeSystemDefaultSignInIssue(
       : 'missing'
   }
   // A catalog notSignedIn holds only while the credential file has not been rewritten since the failure.
+  // A Credential Manager entry has no such time, so it never counts as unchanged.
   const failedAt = catalogNotSignedInAt(false)
-  const fileMtimeMs = Number(stats.mtimeNs / 1_000_000n)
-  if (failedAt !== null && fileMtimeMs <= failedAt) {
+  if (failedAt !== null && changedAtMs <= failedAt) {
     if (await isNonSubscriptionAuth(configDir)) {
       return undefined
     }

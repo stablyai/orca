@@ -130,6 +130,7 @@ export async function checkClaudeLogin(
   const check = readClaudeOAuthCredentials({
     credentialsFileConfigDir: configDir ?? path.join(home, '.claude'),
     keychainConfigDir,
+    launchEnv: async () => env,
     forRenewalCheck: true
   })
     .finally(release)
@@ -139,9 +140,10 @@ export async function checkClaudeLogin(
         accessTokenExpiresAt,
         refreshTokenExpiresAt,
         mcpOAuthServers = [],
-        unavailable
+        unavailable,
+        renewalUnknown
       }): ClaudeLoginCheck => {
-        if (loginRevision !== revision) {
+        if (loginRevision !== revision || renewalUnknown) {
           return { due: true }
         }
         const checkedAt = now ?? Date.now()

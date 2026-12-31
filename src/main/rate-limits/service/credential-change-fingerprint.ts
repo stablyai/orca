@@ -1,16 +1,19 @@
 import { stat } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   CREDENTIAL_WATCHED_PROVIDERS,
   hostCredentialWatchPaths,
   type CredentialWatchedProvider
 } from './credential-watch-paths'
+import { claudeWindowsLoginFingerprint } from '../../claude-accounts/runtime-auth/claude-windows-credentials'
 import { observeClaudeCredentialChange } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
 
 export type { CredentialWatchedProvider }
 
 type CredentialFingerprintEntry = {
   paths: readonly string[]
+  readStored?: () => Promise<string | undefined>
   fingerprint: string
   token: number
 }
@@ -145,7 +148,17 @@ export class CredentialChangeWatcher {
       this.clear(provider)
       return Promise.resolve()
     }
-    return this.capture(provider, hostCredentialWatchPaths(provider, homeOrConfigDir), signal)
+    const readStored =
+      provider === 'claude' && homeOrConfigDir
+        ? () =>
+            claudeWindowsLoginFingerprint({
+              credentialsFileConfigDir: homeOrConfigDir,
+              // The watched folder has forward slashes; Claude's entry is named after the native spelling.
+              keychainConfigDir: resolve(homeOrConfigDir)
+            })
+        : undefined
+    const paths = hostCredentialWatchPaths(provider, homeOrConfigDir)
+    return this.capture(provider, paths, signal, readStored)
   }
 
   async watchFullCycleHost(
@@ -170,19 +183,21 @@ export class CredentialChangeWatcher {
   async capture(
     provider: CredentialWatchedProvider,
     paths: readonly string[],
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    readStored?: CredentialFingerprintEntry['readStored']
   ): Promise<void> {
     if (paths.length === 0) {
       this.clear(provider)
       return
     }
     const token = this.nextToken(provider)
-    const fingerprint = await readCredentialPathsFingerprint(paths, signal)
+    const fingerprint =
+      (await readStored?.()) ?? (await readCredentialPathsFingerprint(paths, signal))
     if (signal?.aborted || this.tokens.get(provider) !== token || fingerprint === 'unreadable') {
       return
     }
     observeClaudeCredentialChange(provider, this.entries.get(provider)?.fingerprint, fingerprint)
-    this.entries.set(provider, { paths, fingerprint, token })
+    this.entries.set(provider, { paths, readStored, fingerprint, token })
   }
 
   async refreshAndDispatch(args: CredentialRefreshArgs): Promise<void> {
@@ -234,7 +249,8 @@ export class CredentialChangeWatcher {
           if (!entry) {
             return
           }
-          const current = await readCredentialPathsFingerprint(entry.paths)
+          const current =
+            (await entry.readStored?.()) ?? (await readCredentialPathsFingerprint(entry.paths))
           if (
             this.entries.get(provider) !== entry ||
             current === entry.fingerprint ||

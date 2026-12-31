@@ -126,6 +126,7 @@ export function claudeRecoveryLogin(
         credentialsFileConfigDir: home,
         keychainConfigDir: login ? home : systemKeychainHome,
         unsuffixedKeychainFallback: !login,
+        launchEnv: async () => launchEnv,
         // Also reports a store that could not be read beside a lapsed login.
         forRenewalCheck: true
       }).then((credential) => {
