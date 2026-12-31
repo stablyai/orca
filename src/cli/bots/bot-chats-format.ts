@@ -8,11 +8,11 @@ import { quotePosixDoubleQuotedUnlessPlain } from '#shared/shell/launch/shell-ar
 import { ago, oneLine } from '../workspaces/worktree-ps-format'
 
 type BotChatsResult = RpcResultByMethod['bots.chats']
-export type BotChatMetadata = Pick<
+type BotChatMetadata = Pick<
   BotChatRow,
   'id' | 'title' | 'lastActivityAt' | 'home' | 'homeOf' | 'self' | 'closed' | 'reason'
 >
-export type BotChatsCompactResult = { bot: string; chats: BotChatMetadata[] }
+type BotChatsCompactResult = { bot: string; chats: BotChatMetadata[] }
 
 function formatChatLine(chat: BotChatMetadata, address: string, now: number): string {
   const active = ago(chat.lastActivityAt, now)
