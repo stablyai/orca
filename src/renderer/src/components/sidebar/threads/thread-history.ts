@@ -336,7 +336,8 @@ export function useThreadHistory(
   /** What was chosen on another device. */
   const applyShared = (changes: SavedThread[]) => {
     if (ready && writable) {
-      saveAutomatic(changes)
+      // A snooze taken from there has no completion time to show that someone wants to keep the chat.
+      saveAutomatic(changes.map((row) => (row.unused ? { ...row, unused: undefined } : row)))
     }
   }
   const savedRecord = (key: string) =>

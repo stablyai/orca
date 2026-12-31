@@ -20,7 +20,7 @@ import { isPlainRecord } from '../validation/plain-record'
 export const OWNERSHIP_LAUNCH_AGENT_CHANNEL = 'ownership:launchAgent'
 export const OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL = 'ownership:launchAgentResult'
 
-type OwnershipAgentLaunchRoute = 'structured-native-chat' | 'terminal-tui'
+export type OwnershipAgentLaunchRoute = 'structured-native-chat' | 'terminal-tui'
 
 export type OwnershipWorkItemDirectLaunchPayload = {
   readonly kind: 'work-item-direct'
@@ -78,7 +78,7 @@ export type OwnershipWorktreeCreationLaunchPayload = {
   readonly kind: 'worktree-creation'
   readonly creationId: string
   readonly repoId: string
-  readonly agent: TuiAgent | null
+  readonly agent: string | null
   readonly agentLaunchRoute?: OwnershipAgentLaunchRoute
   readonly requestedSurface?: 'chat' | 'terminal'
   readonly structuredLaunch: boolean

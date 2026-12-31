@@ -3,9 +3,12 @@ import {
   AGENT_CHAT_PERMISSION_MODES,
   type AgentChatPermissionMode
 } from '../agent-launch/permissions/agent-chat-permission-mode'
+import { withoutPastedWindowsPathWrapping } from '../file-access/typed-wsl-host-path'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { foldLatinAccents } from '../text/latin-accent-folding'
 import { isValidCustomAcpHttpsUrl, isValidCustomAcpIconUrl } from './custom-acp-agent-icon'
 import { isReservedCustomAcpAgentId, isValidCustomAcpAgentId } from './custom-acp-agent-id'
+import { splitKnownKeys } from '../validation/settings-object-guards'
 
 export { isReservedCustomAcpAgentId, isValidCustomAcpAgentId }
 
@@ -59,8 +62,9 @@ export const customAcpAgentConfigSchema = lazyZodSchema(() =>
       name: singleLine(80)
         .transform((value) => value.trim())
         .refine((value) => value.length > 0, 'Name is required'),
+      // Spawned without a shell, so pasted "Copy as path" quotes would be part of the file name.
       command: singleLine(1024)
-        .transform((value) => value.trim())
+        .transform((value) => withoutPastedWindowsPathWrapping(value).trim())
         .refine((value) => value.length > 0, 'Command is required'),
       args: z.array(singleLine(4096)).max(64).default([]),
       env: z
@@ -139,23 +143,43 @@ function canonicalizeCustomAcpAgent(config: CustomAcpAgentConfig): CustomAcpAgen
   }
 }
 
+export const customAcpAgentNestedShapes = () => ({
+  permissionModes: customAcpAgentPermissionModesSchema.shape,
+  registry: customAcpAgentRegistrySchema.shape
+})
+
 /** Keeps valid, unique custom ACP agents up to the limit; invalid rows drop individually. */
-export function normalizeCustomAcpAgents(value: unknown): CustomAcpAgentConfig[] {
+export function normalizeCustomAcpAgents(value: unknown, keep = true): CustomAcpAgentConfig[] {
   if (!Array.isArray(value)) {
     return []
   }
   const seen = new Set<string>()
   const result: CustomAcpAgentConfig[] = []
+  const nested = customAcpAgentNestedShapes()
   for (const item of value) {
     if (result.length >= CUSTOM_ACP_AGENT_LIMIT) {
       break
     }
-    const parsed = customAcpAgentConfigSchema.safeParse(item)
-    if (!parsed.success || seen.has(parsed.data.id)) {
+    const split = splitKnownKeys(item, customAcpAgentConfigSchema.shape, nested)
+    const parsed = split ? customAcpAgentConfigSchema.safeParse(split.known) : null
+    if (!parsed?.success || seen.has(parsed.data.id)) {
       continue
     }
     seen.add(parsed.data.id)
-    result.push(canonicalizeCustomAcpAgent(parsed.data))
+    const c = canonicalizeCustomAcpAgent(parsed.data)
+    const ne = split!.nestedExtras
+    if (!keep) {
+      result.push(c)
+      continue
+    }
+    result.push({
+      ...split!.extras,
+      ...c,
+      ...(c.permissionModes
+        ? { permissionModes: { ...ne.permissionModes, ...c.permissionModes } }
+        : {}),
+      ...(c.registry ? { registry: { ...ne.registry, ...c.registry } } : {})
+    })
   }
   return result
 }
@@ -164,7 +188,7 @@ export const customAcpAgentsSchema = lazyZodSchema(() =>
   z
     .array(customAcpAgentConfigSchema)
     .max(CUSTOM_ACP_AGENT_LIMIT)
-    .transform(normalizeCustomAcpAgents)
+    .transform((v) => normalizeCustomAcpAgents(v, false))
 )
 
 /** Permission modes offered for a custom ACP agent: declared mode map, or Orca-enforced Ask / Full access. */
@@ -181,8 +205,8 @@ export function customAcpAgentPermissionModes(
 /** Derives a clean slug id matching `isStructuredAgentId` without shadowing built-in agents. */
 export function customAcpAgentIdFromName(name: string, existingIds?: Iterable<string>): string {
   const taken = new Set(existingIds ?? [])
-  const rawSlug = name
-    .trim()
+  // Accented Latin letters fold to ASCII first, or the filter below would cut them out of the id.
+  const rawSlug = foldLatinAccents(name.trim())
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')

@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, assert, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { SUBMODULE_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
@@ -13,6 +13,40 @@ import { captureGitCheckpoint } from '../../../native-chat/checkpoints/git/git-c
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
 import { removeWorktree } from './worktree-removal'
+import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
+import { removeWindowsCheckout } from './windows-worktree-removal'
+import type * as FileSystem from '../../../filesystem/asar-transparent-fs'
+import type * as SubmoduleRepositories from './worktree-submodule-repositories'
+
+const locked = vi.hoisted(() => ({ folder: '', deletedFirst: '' }))
+vi.mock('../../../filesystem/asar-transparent-fs', async (original) => {
+  const real = await original<typeof FileSystem>()
+  return {
+    ...real,
+    rm: async (path: string, options: object) => {
+      if (locked.folder && path.endsWith(locked.folder)) {
+        await real.rm(locked.deletedFirst, { recursive: true })
+        throw Object.assign(new Error('EPERM'), { code: 'EPERM', syscall: 'unlink', path })
+      }
+      await real.rm(path, options)
+    }
+  }
+})
+
+const scan = vi.hoisted(() => ({ onFinish: async () => {} }))
+vi.mock('./worktree-submodule-repositories', async (original) => {
+  const real = await original<typeof SubmoduleRepositories>()
+  return {
+    ...real,
+    readWorktreeSubmodules: async (
+      ...args: Parameters<typeof real.readWorktreeSubmodules>
+    ): ReturnType<typeof real.readWorktreeSubmodules> => {
+      const found = await real.readWorktreeSubmodules(...args)
+      await scan.onFinish()
+      return found
+    }
+  }
+})
 
 installRealWorkerThreadChildProcesses()
 
@@ -65,6 +99,8 @@ beforeEach(async () => {
 }, 60_000)
 
 afterEach(async () => {
+  scan.onFinish = async () => {}
+  locked.folder = ''
   await removeTree(scratch)
 })
 
@@ -232,7 +268,52 @@ const unpushedCases: UnpushedCase[] = [
   }
 ]
 
-// Each case builds three repositories and several submodule clones. Native Windows removal still refuses submodule checkouts.
+// Windows deletes a checkout itself, so no refusal from Git protects submodule work there.
+it('native Windows removal keeps unpushed submodule work and removes the checkout once it is pushed', async () => {
+  git(['checkout', '-q', '-b', 'local'], lib)
+  const commit = commitInLibAndRecordInParent()
+  await expect(removeWindowsCheckout(repo, worktree, false, {})).rejects.toThrow(
+    SUBMODULE_REMOVAL_REFUSAL
+  )
+  expect(git(['--git-dir', libStore(), 'cat-file', '-t', commit], scratch)).toBe('commit')
+  expect(existsSync(join(lib, '.git'))).toBe(true)
+
+  git(['push', '-q', 'origin', 'local'], lib)
+  const force = await removeWindowsCheckout(repo, worktree, false, {})
+  await removeMissingWorktreeRegistration(repo, worktree, { force })
+  expect(existsSync(worktree)).toBe(false)
+  expect(existsSync(adminDir())).toBe(false)
+}, 60_000)
+
+// Real Git starts many processes here, which is slow on Windows runners.
+it('native Windows removal keeps an edit made while the submodules were scanned', async () => {
+  const file = join(worktree, '.gitmodules')
+  scan.onFinish = () => writeFile(file, 'edited during the scan\n')
+  await expect(removeWindowsCheckout(repo, worktree, false, {})).rejects.toThrow(
+    'uncommitted or untracked changes'
+  )
+  expect(await readFile(file, 'utf8')).toBe('edited during the scan\n')
+}, 60_000)
+
+// Real Git starts many processes here, which is slow on Windows runners.
+it.each([
+  ['its files are', '.gitmodules'],
+  ['all of it is', '']
+])(
+  'native Windows removal does not report a submodule as put back when %s missing',
+  async (_, path) => {
+    locked.folder = 'third_party'
+    locked.deletedFirst = join(lib, path)
+    await expect(removeWindowsCheckout(repo, worktree, false, {})).rejects.toThrow(
+      /could not be deleted.*could not put all of them back/
+    )
+    expect(existsSync(join(worktree, '.gitmodules'))).toBe(true)
+    expect(existsSync(join(lib, '.gitmodules'))).toBe(false)
+  },
+  60_000
+)
+
+// Each case builds three repositories and several submodule clones, and expects Git's own refusal, which Windows does not use.
 describe.skipIf(process.platform === 'win32')(
   'removing a worktree with initialized submodules (real Git)',
   { timeout: 60_000 },

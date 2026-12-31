@@ -259,7 +259,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** Derive unanswered retained work from the live child; false without one. */
   holdsDispatch?(sessionId: string): boolean
   /** Background calls the provider still holds when a chat reaches a usage limit. */
-  usageLimitWork?(id: string): 'command' | 'schedule-or-workflow' | undefined
+  usageLimitWork?(id: string): { command: boolean; schedule: boolean } | undefined
   /** Settles once a usage limit's missing reset for `turnItemId` was read or given up on. */
   usageLimitResetRead?(sessionId: string, turnItemId: string): Promise<void> | undefined
   /** Fresh answer before an idle stop: provider-declared work keeps the child; undefined has none to ask. */
@@ -340,6 +340,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     fence: number
     acquisitionGeneration: string | null
   }): StructuredMessageSteeringInputs
+  /** Live helper-agent background command state for in-turn model-wait holds. */
+  helperBackgroundCommand?(sessionId: string): { running: boolean; endedAt?: number } | undefined
   /** Synchronous capability projection; never acquires inventory or changes saved intent. */
   projectOptions?(
     sessionId: string,

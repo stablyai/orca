@@ -5,6 +5,7 @@ import {
   getTerminalPaneSplitMountLeaseTabIds,
   hasAnyTerminalPaneSplitMountLeaseForWorktree
 } from '../../terminal-pane/layout/split/terminal-pane-split-request-routing'
+import { terminalProviderAllowsParking } from '../provider-snapshots/terminal-provider-snapshot-capability'
 import { canWatcherCoverParkedTerminalTab } from '../../terminal-pane/parking/output-watchers/parked-terminal-tab-coverage'
 import {
   clearPreservedParkedWatcherEviction,
@@ -243,7 +244,7 @@ export function reconcileMountedWorktreeLruEviction(
           controller.pendingStartupByTabId[tab.id] !== undefined ||
           controller.evictionExemptTerminalTabIds.has(tab.id) ||
           hasRegisteredRuntimeTerminalTab(tab.id, id) ||
-          isEvictionExemptTerminalTab(tab, id) ||
+          isEvictionExemptTerminalTab(tab, id, terminalProviderAllowsParking) ||
           !canWatcherCoverParkedTerminalTab(id, tab)
       )
     ) {

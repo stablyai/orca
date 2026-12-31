@@ -103,9 +103,7 @@ export function useMobileNativeChatSendPin(
       deps.current.notePlace(s)
     }
     INPUT.forEach((type) => s.addEventListener(type, stop, { passive: true }))
-    return () => {
-      INPUT.forEach((type) => s.removeEventListener(type, stop))
-    }
+    return () => INPUT.forEach((type) => s.removeEventListener(type, stop))
   }, [pin, scroller])
   useEffect(() => () => pin.dispose(), [pin])
   return pin

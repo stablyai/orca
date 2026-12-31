@@ -1,4 +1,9 @@
+import { existsSync } from 'node:fs'
+import { mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { deleteFolderWorkspaceRow } from './folder-workspace-deletion'
 import type { RuntimeProjectGroupDependencies } from './runtime-project-group-contract'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -9,6 +14,8 @@ function createDeps(args: {
   botFolderWorkspaceId?: string
   botGroupFolderWorkspaceId?: string
   savedFiles?: object[]
+  /** The project folder, whose orca.yaml holds the archive script. */
+  projectPath?: string
 }) {
   const removeFolderWorkspace = vi.fn(() => true)
   const rawStore = {
@@ -17,10 +24,11 @@ function createDeps(args: {
         id: args.folderWorkspaceId,
         projectGroupId: 'group-1',
         name: 'Home',
-        folderPath: '/tmp/home'
+        folderPath: args.projectPath ?? '/tmp/home'
       }
     ],
-    getProjectGroups: () => [],
+    getProjectGroups: () =>
+      args.projectPath ? [{ id: 'group-1', name: 'Project', parentPath: args.projectPath }] : [],
     getBots: () =>
       args.botFolderWorkspaceId
         ? [{ id: 'bot-1', folderWorkspaceId: args.botFolderWorkspaceId }]
@@ -102,4 +110,30 @@ describe('deleteFolderWorkspaceRow confirmed drafts', () => {
     )
     expect(removeFolderWorkspace).not.toHaveBeenCalled()
   })
+})
+
+it('runs only the archive script whose hash was approved', async () => {
+  const projectPath = await mkdtemp(join(tmpdir(), 'orca-folder-archive-'))
+  try {
+    await writeFile(join(projectPath, 'orca.yaml'), 'scripts:\n  archive: echo new > ran.txt\n')
+    const { deps, removeFolderWorkspace } = createDeps({ folderWorkspaceId: 'fw', projectPath })
+    const remove = (approvedArchiveHash: string) =>
+      deleteFolderWorkspaceRow(deps, 'fw', { runHooks: true, approvedArchiveHash })
+
+    // sha256 of "echo old > ran.txt"
+    await expect(
+      remove('d790d7338f65490a02a77c69cc29d6f36b6ee86c96695dc1a61a080bc03b0bc9')
+    ).rejects.toThrow('orca.yaml changed after you approved it')
+    expect(existsSync(join(projectPath, 'ran.txt'))).toBe(false)
+    expect(deps.teardownFolderWorkspacePtys).not.toHaveBeenCalled()
+    expect(removeFolderWorkspace).not.toHaveBeenCalled()
+
+    // sha256 of "echo new > ran.txt"
+    await expect(
+      remove('a75b9b8d9b8dc91e2c7f216318add050f2e94050db397eb448a45a7905c89760')
+    ).resolves.toMatchObject({ deleted: true })
+    expect(existsSync(join(projectPath, 'ran.txt'))).toBe(true)
+  } finally {
+    await removeTree(projectPath)
+  }
 })

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Text, View } from 'react-native'
 import { GitMerge } from 'lucide-react-native'
@@ -8,6 +8,7 @@ import type { GitHubPRMergeMethod, PRInfo } from '#shared/github/pull-requests/p
 import { projectPRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
 import { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
 import { KeyedBottomDrawer } from '../../../components/bottom-drawer/keyed-bottom-drawer'
+import { ReadFirst } from '../../../components/bottom-drawer/ReadFirst'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
@@ -128,6 +129,16 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
   // While it merges and as it closes, the sheet keeps the PR as it was tapped, so success never reads as "already merged".
   const [merging, setMerging] = useState<PRInfo | null>(null)
   const queryClient = useQueryClient()
+  // Its reply was lost, and the pull request read since says it went through.
+  const landed = submitted && merging === null && data?.pr.state === 'merged'
+  const { actions, closeSheetIf } = tab
+  const { clearError } = actions
+  useEffect(() => {
+    if (landed) {
+      clearError()
+      closeSheetIf(request)
+    }
+  }, [clearError, closeSheetIf, landed, request])
   if (!data) {
     return null
   }
@@ -204,14 +215,16 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
         ) : !merge.enabled && merge.hint ? (
           <Text style={sheetStyles.note}>{merge.hint}</Text>
         ) : null}
-        <SheetPrimaryButton
-          tone="merge"
-          icon={GitMerge}
-          label={merge.label}
-          busy={busy}
-          disabled={!merge.enabled}
-          onPress={() => void run()}
-        />
+        <ReadFirst>
+          <SheetPrimaryButton
+            tone="merge"
+            icon={GitMerge}
+            label={merge.label}
+            busy={busy}
+            disabled={!merge.enabled}
+            onPress={() => void run()}
+          />
+        </ReadFirst>
       </View>
     </View>
   )

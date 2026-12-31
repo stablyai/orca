@@ -67,7 +67,8 @@
       "scheduledElsewhere": "It is stored here but scheduled against a remote runtime.",
       "targetMissing": "Its SSH host is no longer registered.",
       "targetReplaced": "Its SSH host was removed and re-added, so it must be re-adopted.",
-      "workspaceHostAmbiguous": "Its workspace spans more than one host, so it has no single owner."
+      "workspaceHostAmbiguous": "Its workspace spans more than one host, so it has no single owner.",
+      "workspaceOnPairedServer": "Its workspace belongs to a paired server, so it cannot run here."
     },
     "runFailures": {
       "agentCommandMissing": "Automation agent did not start; this host could not run its command ({{missingCommandLine}}).",
@@ -96,6 +97,7 @@
       "chatMoveInProgress": "This chat is being moved. No message was sent.",
       "destinationChanged": "The automation destination changed before this run could launch.",
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
+      "gitIndexLocked": "Git's index.lock file is blocking this workspace, so Orca skipped this run. Wait for Git to finish. If no Git command is running here, delete the file and try again. To find it, run this in the workspace: git rev-parse --git-path index.lock",
       "hooksReviewBlocked": "The agent is waiting for someone to review new or changed hooks (\"Hooks need review\"). Open this run and trust them, or remove them. Scheduled runs keep going and succeed once nothing needs review.",
       "legacyTwinHosts": "This automation was saved before Orca tracked which host it runs on, and its project is on more than one host. Open the automation and pick the host it should run on.",
       "mailSenderNotConfirmed": "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
@@ -891,7 +893,9 @@
       "creatingSeveral_one": "Creating {{count}} workspace…",
       "creatingSeveral_other": "Creating {{count}} workspaces…",
       "needAttention_one": "{{count}} workspace needs attention",
-      "needAttention_other": "{{count}} workspaces need attention"
+      "needAttention_other": "{{count}} workspaces need attention",
+      "severalNeedAttention_one": "{{count}} needs attention",
+      "severalNeedAttention_other": "{{count}} need attention"
     }
   },
   "pullRequest": {
@@ -1139,10 +1143,6 @@
     "filterPickers": {
       "teams_one": "{{count}} team",
       "teams_other": "{{count}} teams"
-    },
-    "filterSheet": {
-      "done": "Done",
-      "title": "Filter & display"
     },
     "pickerProjection": {
       "repos_one": "{{count}} repo",

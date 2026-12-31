@@ -18,7 +18,7 @@ type Wait = ComposioPendingConnect & {
   timer: ReturnType<typeof setTimeout>
 }
 
-export type ComposioConnectWaitsDeps = {
+type ComposioConnectWaitsDeps = {
   /** The sign-in as Composio has it now; null when it couldn't be read. */
   read: (accountId: string) => Promise<ComposioConnection | null>
   onChange: () => void

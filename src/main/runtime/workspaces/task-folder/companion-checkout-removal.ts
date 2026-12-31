@@ -28,13 +28,23 @@ import { runTaskFolderGit } from './task-folder-git'
 export async function removeCompanionCheckout(
   { sourcePath, checkoutPath }: TaskFolderMemberCheckout,
   checkedOutBranch: string | null,
-  { force, keepCompanionChanges }: { force?: boolean; keepCompanionChanges?: boolean }
+  {
+    force,
+    keepCompanionChanges,
+    beforeCompanionDelete
+  }: {
+    force?: boolean
+    keepCompanionChanges?: boolean
+    beforeCompanionDelete?: (path: string) => Promise<void>
+  }
 ): Promise<void> {
   if (!checkedOutBranch) {
     await saveDetachedCommits(sourcePath, checkoutPath, force)
   }
-  const remove = (args: readonly string[]) =>
-    runTaskFolderGit(sourcePath, [...args, '--', checkoutPath])
+  const remove = async (args: readonly string[]) => {
+    await beforeCompanionDelete?.(checkoutPath)
+    return runTaskFolderGit(sourcePath, [...args, '--', checkoutPath])
+  }
   const forceArgs = ['worktree', 'remove', '--force']
   if (force && !keepCompanionChanges) {
     await remove(forceArgs)

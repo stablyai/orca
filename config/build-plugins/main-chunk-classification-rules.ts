@@ -58,7 +58,9 @@ export const DESKTOP_BROWSER_MODULE_PATHS = [
   '/src/main/ipc/browser/',
   '/src/main/ipc/runtime-environments/browser-hosting/',
   '/src/main/runtime/environments/browser-hosting/',
-  '/src/main/ipc/doc-preview-grant-ipc.ts'
+  '/src/main/ipc/doc-preview-grant-ipc.ts',
+  // Only document preview uses the image loader in the desktop process.
+  '/src/shared/native-chat/visuals/native-chat-visual-image-loading.ts'
 ] as const
 
 export const WSL_STARTUP_ROOT_SUFFIXES = [

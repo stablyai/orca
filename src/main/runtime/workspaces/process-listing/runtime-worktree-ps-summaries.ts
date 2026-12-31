@@ -15,7 +15,7 @@ import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
 } from '#shared/workspace/identity/workspace-scope'
-import { botOwnerOf } from '../../../bots/workspaces/bot-workspace-place'
+import { botOwnerOf, indexWorkspaceBots } from '../../../bots/workspaces/bot-workspace-place'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { knownHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
@@ -220,6 +220,8 @@ export function botHomeLookup(
   )
   const opts = {
     ownInstallationId,
+    // Built once: per row it costs bots x rows.
+    botIndex: store ? indexWorkspaceBots(store) : undefined,
     rowsByHostIdentity: new Map(worktrees.map((row) => [getWorktreeHostIdentity(row), row]))
   }
   return (key, worktree) => {

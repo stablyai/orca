@@ -20,6 +20,7 @@ type BrowserRowOwner = Pick<
   | 'hostLeases'
   | 'serveBrowserTabs'
 > & {
+  getRowBridge(): RuntimeBrowser['agentBrowserBridge']
   /** A page changed in this list and its rows do not show that yet. */
   hasPendingMetadata(list: string): boolean
 }
@@ -99,10 +100,12 @@ export function createBrowserRowControls(
           },
           ...tab
         ),
-      getAgentBridge: () => browserHostBindings.agentBridge,
+      getAgentBridge: owner.getRowBridge,
       getOffscreenBrowser: () => browserHostBindings.offscreenBackend,
       isHeadlessOwned: (...tab) => mobileBrowserTabs.isHeadlessOwned(...tab),
       getNotifier: () => window.notifier,
+      getSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
+      applyLayoutCommand: (command) => deps.layout().applyLayoutCommand(command),
       retireRow: (...row) => browserRowRetirement.retire(...row)
     },
     savedBrowserTabClose
@@ -121,12 +124,12 @@ export function createBrowserRowControls(
 
 function createHeadlessRows(
   { window, host, sessions }: RuntimeBrowserDeps,
-  { browserHostBindings, hostLeases, serveBrowserTabs }: BrowserRowOwner,
+  { browserHostBindings, hostLeases, serveBrowserTabs, getRowBridge }: BrowserRowOwner,
   mobileBrowserTabs: MobileBrowserTabOwnership
 ): HeadlessBrowserTabRows {
   return new HeadlessBrowserTabRows({
     getOffscreenBackend: () => browserHostBindings.offscreenBackend,
-    getAgentBridge: () => browserHostBindings.agentBridge,
+    getAgentBridge: getRowBridge,
     hasAuthoritativeWindow: () => window.hasAuthoritativeWindow(),
     getRendererOwnedPageIds: (worktreeId) => mobileBrowserTabs.rendererOwnedPageIds(worktreeId),
     listUnstartedServeTabs: (worktreeId) => serveBrowserTabs.listUnstarted(worktreeId),

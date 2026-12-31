@@ -24,7 +24,7 @@ import {
   type WorkspaceWindowClaim
 } from './window-claims'
 
-type ProjectRef = {
+export type ProjectRef = {
   readonly hostId: ExecutionHostId
   readonly repoId: string
 }

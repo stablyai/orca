@@ -1,0 +1,17 @@
+import { useLayoutEffect, useRef } from 'react'
+import { View, type HostInstance } from 'react-native'
+import { watchSight } from '../../platform/sight.web'
+import { ALIKE_TAP_MS, SECOND_TAP_MS } from '../motion/sheet-motion-values'
+import type { ReadFirstProps } from './read-first-props'
+
+/** The page's press layer keeps the time: only it knows when a sheet lies over these, or a list moves them. */
+export function ReadFirst({ alike = false, inBox = false, ...props }: ReadFirstProps) {
+  const ref = useRef<HostInstance>(null)
+  useLayoutEffect(() => {
+    const node: unknown = ref.current
+    return node instanceof HTMLElement
+      ? watchSight(node, { ms: alike ? ALIKE_TAP_MS : SECOND_TAP_MS, inBox })
+      : undefined
+  }, [alike, inBox])
+  return <View {...props} ref={ref} />
+}

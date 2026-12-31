@@ -85,6 +85,18 @@ export function shouldDeferRemoteFileBrowserPasteResolve(text: string): boolean 
   return isRemoteFileBrowserPathResolveTextTooLarge(text)
 }
 
+// Explorer's "Copy as path" adds quotes, which no Windows name can contain. The opening one is
+// dropped even alone: the preview is kept while the text before the last separator stays the same,
+// so the closing one must not decide which folder that is.
+function withoutCopyAsPathQuotes(raw: string): string {
+  const text = raw.trim()
+  const unquoted = text.slice(1)
+  if (!text.startsWith('"') || !isDrivePath(unquoted)) {
+    return raw
+  }
+  return unquoted.endsWith('"') ? unquoted.slice(0, -1) : unquoted
+}
+
 export function parsePathInput(
   raw: string,
   pathFlavor: FilesystemPathFlavor = 'posix'
@@ -105,7 +117,7 @@ export function parsePathInput(
   }
 
   // Windows hosts separate on either slash; POSIX hosts keep backslash as a filename character.
-  const path = pathFlavor === 'win32' ? raw.replaceAll('\\', '/') : raw
+  const path = pathFlavor === 'win32' ? withoutCopyAsPathQuotes(raw).replaceAll('\\', '/') : raw
   let base: 'root' | 'home' | 'cwd' | 'drive'
   let driveRoot: string | undefined
   let remainder: string
