@@ -27,6 +27,7 @@ export function MobileNativeChatInstallHero({ install }: { install: MobileAgentI
     >
       <View style={styles.heroActions}>
         {card.working ? <LoadingSpinner size={16} color={colors.textPrimary} /> : null}
+        <InstallProgress install={install} />
         <InstallButton install={install} large />
         {card.hint ? <Text style={styles.hint}>{card.hint}</Text> : null}
       </View>
@@ -56,6 +57,7 @@ export function MobileNativeChatInstallStrip({
           <Text style={styles.stripTitle}>{card.stripTitle}</Text>
           {card.stripDetail ? <Text style={styles.stripDetail}>{card.stripDetail}</Text> : null}
         </View>
+        <InstallProgress install={install} />
       </View>
       {card.working ? <LoadingSpinner size={16} color={colors.textPrimary} /> : null}
       <InstallButton install={install} large={false} />
@@ -78,6 +80,27 @@ function InstallTile({ install, large }: { install: MobileAgentInstall; large: b
   )
 }
 
+function InstallProgress({ install }: { install: MobileAgentInstall }) {
+  const styles = useThemedStyles(stylesSheet)
+  const { progress } = install.card
+  if (!progress) {
+    return null
+  }
+  return (
+    <View style={styles.progress}>
+      <View style={styles.track}>
+        <View style={[styles.bar, { width: `${progress.percent ?? 100}%` }]} />
+      </View>
+      <View style={styles.progressText}>
+        <Text style={styles.stripDetail}>{progress.detail}</Text>
+        <Text style={styles.stripDetail}>
+          {progress.percent === null ? '' : `${Math.round(progress.percent)}%`}
+        </Text>
+      </View>
+    </View>
+  )
+}
+
 function InstallButton({ install, large }: { install: MobileAgentInstall; large: boolean }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -85,13 +108,14 @@ function InstallButton({ install, large }: { install: MobileAgentInstall; large:
   if (!action) {
     return null
   }
-  const ink = colors.bgBase
+  const quiet = action.kind === 'cancel'
+  const ink = quiet ? colors.textPrimary : colors.bgBase
   const Icon = action.kind === 'website' ? ExternalLink : Download
   return (
     <MobilePendingButton
       label={large ? action.label : action.short}
-      icon={failed ? undefined : <Icon size={17} color={ink} strokeWidth={2} />}
-      style={[styles.button, !large && styles.buttonSmall]}
+      icon={quiet || failed ? undefined : <Icon size={17} color={ink} strokeWidth={2} />}
+      style={[styles.button, !large && styles.buttonSmall, quiet && styles.buttonQuiet]}
       labelStyle={[styles.buttonLabel, { color: ink }]}
       spinnerColor={ink}
       pending={install.busy}
@@ -131,6 +155,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   stripText: { flex: 1, minWidth: 0 },
   stripTitle: { fontSize: 15, lineHeight: 20, fontWeight: '600', color: colors.textPrimary },
   stripDetail: { fontSize: 13, lineHeight: 17, color: colors.textSecondary },
+  progress: { alignSelf: 'stretch', marginTop: spacing.sm, gap: 4 },
+  track: { height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: colors.bgRaised },
+  bar: { height: 6, borderRadius: 3, backgroundColor: colors.textPrimary },
+  progressText: { flexDirection: 'row', justifyContent: 'space-between' },
   button: {
     minHeight: 44,
     paddingHorizontal: 18,
@@ -142,5 +170,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.textPrimary
   },
   buttonSmall: { minHeight: 38, paddingHorizontal: 12, gap: 6 },
+  buttonQuiet: { backgroundColor: colors.bgRaised },
   buttonLabel: { fontSize: 15, lineHeight: 20, fontWeight: '600' }
 }))

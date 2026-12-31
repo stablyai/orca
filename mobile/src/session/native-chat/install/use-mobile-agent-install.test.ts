@@ -4,21 +4,33 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { LoadingSpinner } from '../../../components/feedback/LoadingSpinner'
 import type { MobileSessionActiveContentController } from '../../mobile-session-active-content-controller'
-import { MobileNativeChatInstallHero } from './MobileNativeChatInstall'
-import { mobileTerminalInstallCard } from './mobile-agent-install-card'
+import {
+  MobileNativeChatInstallHero,
+  MobileNativeChatInstallStrip
+} from './MobileNativeChatInstall'
+import { mobileManagedInstallCard, mobileTerminalInstallCard } from './mobile-agent-install-card'
 import { useMobileAgentInstall, type MobileAgentInstall } from './use-mobile-agent-install'
 
-const state: {
+type TestState = {
   active: boolean
   routeShown: boolean
   phase?: string
-  program: 'missing' | 'available'
+  program: 'missing' | 'available' | 'installable'
+  managedRuntime: boolean
   installerProgress: 'running' | 'ended' | 'agentInFront'
-} = { active: true, routeShown: true, program: 'missing', installerProgress: 'running' }
+}
+const state: TestState = {
+  active: true,
+  routeShown: true,
+  program: 'missing',
+  managedRuntime: false,
+  installerProgress: 'running'
+}
 const inspectRequest = vi.fn(async () => ({}))
 const refreshRequest = vi.fn(async () => ({}))
+const managedSubscribe = vi.fn((_client: unknown, _agent: string, _shown: boolean) => null)
 const availabilityListeners = new Set<() => void>()
-const makeSnapshot = (chatProgram: 'missing' | 'available', revision?: number) => ({
+const makeSnapshot = (chatProgram: TestState['program'], revision?: number) => ({
   state: 'received' as const,
   byAgent: new Map([['gemini', { chatProgram }]]),
   ...(revision !== undefined ? { revision } : {})
@@ -34,7 +46,13 @@ vi.mock('react-native', () => ({
   Text: 'Text',
   View: 'V'
 }))
-vi.mock('lucide-react-native', () => new Proxy({}, { get: (_t, k) => String(k) }))
+vi.mock('lucide-react-native', () => ({
+  CircleAlert: 'C',
+  Download: 'D',
+  ExternalLink: 'E',
+  SearchX: 'S',
+  TriangleAlert: 'T'
+}))
 vi.mock('../../../components/controls/MobilePendingButton', () => ({ MobilePendingButton: 'B' }))
 vi.mock('../../../components/feedback/LoadingSpinner', () => ({ LoadingSpinner: 'LoadingSpinner' }))
 vi.mock('../../../components/icons/MobileAgentIcon', () => ({ MobileAgentIcon: 'MobileAgentIcon' }))
@@ -49,6 +67,7 @@ vi.mock('../../../platform/accessibility/use-reduced-motion', () => ({ useReduce
 vi.mock('../../../components/feedback/use-spinner-wait', () => ({ useSpinnerWait: () => ({}) }))
 vi.mock('../../../hooks/use-now', () => ({ useAppActive: () => state.active }))
 vi.mock('../../../navigation/route-shown', () => ({ useRouteShown: () => state.routeShown }))
+vi.mock('../../../platform/haptics/haptics', () => ({ triggerError: vi.fn() }))
 vi.mock('../../../platform/external-links/external-link', () => ({ openExternalLink: vi.fn() }))
 vi.mock('../../../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_: string, f: string) => f
@@ -57,7 +76,7 @@ vi.mock('../../../components/host-connection/host-protocol-gates-context', () =>
   useOptionalHostProtocolGates: () => ({ hostPlatform: 'darwin' })
 }))
 vi.mock('../../../worktree/execution-hosts/use-route-capability', () => ({
-  useRouteCapability: () => 1
+  useRouteCapability: () => true
 }))
 vi.mock('../agent-session/use-mobile-structured-session-host-execution', () => ({
   useMobileStructuredSessionHostExecutionPhase: () => state.phase
@@ -73,7 +92,11 @@ vi.mock('../agent-session/mobile-structured-agent-availability-feed', () => ({
   })
 }))
 vi.mock('../agent-session/use-mobile-registered-agent', () => ({
-  useMobileRegisteredAgent: () => ({})
+  useMobileRegisteredAgent: () => ({ managedRuntime: state.managedRuntime })
+}))
+vi.mock('./use-mobile-managed-install', () => ({
+  useMobileManagedInstall: (client: unknown, agent: string, shown: boolean) =>
+    managedSubscribe(client, agent, shown)
 }))
 vi.mock('../native-chat-terminal-runner', () => ({
   nativeChatTerminalRunner: () => (_: string, done: (id: string, term?: string | null) => void) =>
@@ -116,6 +139,7 @@ afterEach(() => {
     routeShown: true,
     phase: undefined,
     program: 'missing',
+    managedRuntime: false,
     installerProgress: 'running'
   })
   createdTerminal =
@@ -126,17 +150,18 @@ afterEach(() => {
   tabState.sessionTabs = [defaultTab]
   inspectRequest.mockReset().mockResolvedValue({})
   refreshRequest.mockReset().mockResolvedValue({})
+  managedSubscribe.mockReset().mockReturnValue(null)
   availabilityListeners.clear()
 })
 
 type Latest = { card: MobileAgentInstall | null }
 type Rerender = () => Promise<void>
 const emit = () => availabilityListeners.forEach((fn) => fn())
-const pub = (p: 'missing' | 'available' = 'missing', rev?: number) => (
+const pub = (p: TestState['program'] = 'missing', rev?: number) => (
   (snapshot = makeSnapshot(p, rev)),
   act(async () => emit())
 )
-const publish = async (r: Rerender, p: 'missing' | 'available' = 'missing', rev?: number) => (
+const publish = async (r: Rerender, p: TestState['program'] = 'missing', rev?: number) => (
   await pub(p, rev),
   await r()
 )
@@ -148,7 +173,7 @@ const deferred = () => {
   return { promise: new Promise<Record<string, unknown>>((n) => (resolve = n)), resolve }
 }
 const revReply = (rev: number) => ({ ok: true, result: { agents: [], availabilityRevision: rev } })
-const mount = async (program: 'missing' | 'available' = 'missing', revision?: number) => {
+const mount = async (program: TestState['program'] = state.program, revision?: number) => {
   vi.useFakeTimers()
   state.program = program
   snapshot = makeSnapshot(program, revision)
@@ -401,4 +426,68 @@ it('announces hero status changes in a polite live region without wrapping actio
   expect(regions[0]!.findAllByType(Text).map((n) => n.props.children)).toContain(card.title)
   expect([spinners(regions[0]!), spinners(tr!.root)]).toEqual([0, 1])
   act(() => tr?.unmount())
+
+  // Download progress stays outside the polite live region in both hero and strip.
+  const t = (_key: string, fallback: string) => fallback
+  const downloadingCard = mobileManagedInstallCard(
+    'Codex',
+    {
+      available: true,
+      source: null,
+      operation: {
+        id: 'op-1',
+        kind: 'install',
+        phase: 'downloading',
+        downloadedBytes: 2_500_000,
+        totalBytes: 10_000_000
+      }
+    },
+    t
+  )!
+  const managedInstall: MobileAgentInstall = {
+    agent: 'codex',
+    card: downloadingCard,
+    busy: false,
+    act: vi.fn()
+  }
+  for (const element of [
+    createElement(MobileNativeChatInstallHero, { install: managedInstall }),
+    createElement(MobileNativeChatInstallStrip, { install: managedInstall, emptyChat: false })
+  ]) {
+    let view: ReactTestRenderer | undefined
+    act(() => {
+      view = create(element)
+    })
+    const liveRegions = view!.root.findAll(
+      (node) =>
+        node.props.accessibilityLiveRegion === 'polite' && node.props['aria-live'] === 'polite'
+    )
+    expect(liveRegions).toHaveLength(1)
+    const liveTexts = liveRegions[0]!.findAllByType(Text).map((node) => node.props.children)
+    expect(liveTexts).toContain(downloadingCard.title)
+    expect(liveTexts).not.toContain('25%')
+    act(() => view?.unmount())
+  }
+})
+
+it('gates managed install subscription admission on route and foreground visibility', async () => {
+  state.program = 'installable'
+  state.managedRuntime = true
+  const { rerender, unmount } = await mount()
+  expect(managedSubscribe).toHaveBeenLastCalledWith(expect.anything(), 'gemini', true)
+
+  state.routeShown = false
+  await rerender()
+  expect(managedSubscribe).toHaveBeenLastCalledWith(expect.anything(), 'gemini', false)
+
+  state.routeShown = true
+  state.active = false
+  await rerender()
+  expect(managedSubscribe).toHaveBeenLastCalledWith(expect.anything(), 'gemini', false)
+
+  state.active = true
+  await rerender()
+  expect(managedSubscribe).toHaveBeenLastCalledWith(expect.anything(), 'gemini', true)
+
+  unmount()
 })
