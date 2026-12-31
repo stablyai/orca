@@ -9,6 +9,7 @@ export function bindTabStripCloseWidths(
 ): { onClose: () => void; release: () => void; dispose: () => void } {
   let widths: number[] | null = null
   let closingSlot: Element | null = null
+  let scrollLeftBeforeClose = 0
   let timer: ReturnType<typeof setTimeout> | undefined
 
   const release = (): void => {
@@ -52,6 +53,7 @@ export function bindTabStripCloseWidths(
       widths = getSlots(strip).map((slot) => slot.getBoundingClientRect().width)
     }
     closingSlot = target.closest('[data-tab-strip-slot]')
+    scrollLeftBeforeClose = strip.scrollLeft
     clearTimeout(timer)
     timer = setTimeout(finish, CLOSE_IDLE_MS)
   }
@@ -85,6 +87,10 @@ export function bindTabStripCloseWidths(
         .slice(slots.length)
         .reduce((sum, width) => sum + width + TAB_STRIP_GAP_PX, 0)
       last.style.marginRight = `${freed}px`
+      // Removing the slot may have clamped the offset before the margin restored the range.
+      if (scrollLeftBeforeClose !== 0) {
+        strip.scrollLeft = scrollLeftBeforeClose
+      }
     },
     release,
     dispose() {
