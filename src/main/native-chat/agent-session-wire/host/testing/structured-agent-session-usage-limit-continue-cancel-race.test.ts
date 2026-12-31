@@ -771,7 +771,7 @@ it.each([
   if (stale) {
     if (scenario === 'stale-later-peer-move') {
       selected = 'acct-b'
-      await tick(4)
+      await tick(8)
     }
     expect(switchCalls).toBe(0)
     expect(selected).toBe('acct-b')
