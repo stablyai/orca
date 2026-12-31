@@ -199,6 +199,12 @@ async function session(spec) {
     r.calls = seen.calls
       .filter((c) => c.asked < o.openedAt + 60000)
       .map((c) => ({ ...c, asked: mark(c.asked), answered: mark(c.answered) }))
+    // Unbroken lines a terminal still has from before the app asked for its first terminal; later ones reach every build alike.
+    const asked = r.calls.find((c) => c.kind === 'createOrAttach')?.asked + o.openedAt
+    for (const [i, t] of T.entries()) {
+      const at = JSON.parse(text(f(t, 'last'))).wrote.findLast((w) => w[1] <= asked)?.[0]
+      r.lines[i].before = at - (r.lines[i].last - r.lines[i].unbroken)
+    }
     r.pane = seen.pane
       .filter((p) => p.at < o.openedAt + 60000)
       .map((p) => ({ ...p, asked: mark(p.asked), at: mark(p.at) }))

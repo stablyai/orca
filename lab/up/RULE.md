@@ -539,7 +539,8 @@ Every session: 20 terminals, the app closed, 90,000 lines (3.2 MB) in each, then
 
 Loss. Each cell with the fix is compared with the same cell with main in its place: v329+fix with v329+main, main+fix and fix+main with main, fix+v329 with main+v329, fix with main. It fails if
 
-- one terminal keeps over 50 lines (a screen) fewer than the worst terminal of the other cell, in all or in the unbroken end up to its last line; the other cell's worst is what a user can lose today;
+- one terminal keeps over 50 lines (a screen) fewer, unbroken up to its last line and from before the reopened app asked for its first terminal, than the worst terminal of the other cell; the other cell's worst is
+  what a user can lose today;
 - it holds a repeated, misplaced or foreign line where the other holds none, or a shell or its last lines are missing;
 - in fix alone, a terminal has a gap or under 4,900 unbroken lines. In the other cells one side doesn't know the kept output, so no gain is expected.
 
@@ -555,3 +556,6 @@ Time, fix minus main, 95% interval of the 12 pairs. PASS if all of it is within 
 A session that stops for a reason outside Orca is repeated once. No added rounds, no changed limits. A FAIL in any row, or loss that main doesn't have, ends this and goes to the lead.
 
 First a trial of one round of the six mixed cells per system, not counted, because the script never ran with a released version. Its packages are used for the counted run.
+
+Changed after the trial 53036361147 (one session per mixed cell, not counted; on Linux all six went through without a lost shell or a wrong line, Windows was still running): the lines are counted from before the
+reopening only. Every terminal prints 20 lines a second until the end, so the whole number grew with the length of a session, by 94 lines between sessions of the same kind, more than the 50 allowed.

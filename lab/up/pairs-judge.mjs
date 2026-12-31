@@ -23,7 +23,7 @@ const min = (rs, k) => Math.min(...rs.flatMap((r) => r.lines.map((l) => l[k])))
 const max = (rs, k) => Math.max(...rs.flatMap((r) => r.lines.map((l) => l[k])))
 export const judgeLoss = (fix, main, whole) => {
   const wrong = []
-  for (const k of ['kept', 'unbroken']) {
+  for (const k of ['before']) {
     if (!(min(fix, k) >= min(main, k) - SCREEN)) {
       wrong.push(`${k} ${min(fix, k)} against ${min(main, k)}`)
     }
@@ -49,12 +49,12 @@ export const judgeLoss = (fix, main, whole) => {
 }
 {
   // The judge must tell these apart.
-  const s = (kept, unbroken, x = {}) => [
+  const s = (before, unbroken, x = {}) => [
     {
       id: 'x',
       deadShells: 0,
       lines: Array.from({ length: 20 }, () => ({
-        kept,
+        before,
         unbroken,
         missing: 0,
         repeated: 0,
@@ -71,7 +71,7 @@ export const judgeLoss = (fix, main, whole) => {
   const cases = [
     judgeLoss(main, main).length === 0,
     judgeLoss(s(1600, 1000), main).length === 1,
-    judgeLoss(s(1750, 900), main).length === 1,
+    judgeLoss(s(Number.NaN, 1000), main).length === 1,
     judgeLoss(s(1750, 1000, { repeated: 1 }), main).length === 1,
     judgeLoss(s(1750, 1000, { end: 8 }), main).length === 1,
     judgeLoss(main, main, true).length === 1,
@@ -99,7 +99,7 @@ for (const os of [...new Set(read.map((r) => r.os))].sort()) {
     const wrong = judgeLoss(f, m, side === 'fix')
     const range = (rs, k) => `${min(rs, k)} to ${max(rs, k)}`
     console.log(
-      `${label}: ${wrong.length ? `FAIL ${wrong.join('; ')}` : 'PASS'}; kept ${range(f, 'kept')} (${range(m, 'kept')}), unbroken end ${range(f, 'unbroken')} (${range(m, 'unbroken')})`
+      `${label}: ${wrong.length ? `FAIL ${wrong.join('; ')}` : 'PASS'}; from before ${range(f, 'before')} (${range(m, 'before')}), unbroken end ${range(f, 'unbroken')} (${range(m, 'unbroken')})`
     )
   }
   const took = (r) => {
