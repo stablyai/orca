@@ -210,9 +210,7 @@ export function useMobileTasksProjectLoadingActions(
   )
 
   const loadGitHubProjectTable = useCallback(
-    async (
-      options: { force?: boolean; queryOverride?: string; refresh?: boolean } = {}
-    ): Promise<void> => {
+    async (queryOverride?: string): Promise<void> => {
       if (!client || connState !== 'connected' || !tasksSupported) {
         return
       }
@@ -226,11 +224,11 @@ export function useMobileTasksProjectLoadingActions(
       const board = JSON.stringify([
         githubProjectKey(activeGitHubProject),
         activeGitHubProjectViewId,
-        options.queryOverride
+        queryOverride
       ])
-      // The board already up is read again after a drop too.
-      const refresh = options.refresh || shownBoardRef.current === board
-      setLoadingTable(refresh ? 'refresh' : 'load')
+      // Read again, by a refresh or after a drop, a board stays up meanwhile and when that fails.
+      const again = shownBoardRef.current === board
+      setLoadingTable(again ? 'refresh' : 'load')
       setGithubProjectError('')
       try {
         const reply = await githubProjectViewTableRead.request(
@@ -241,7 +239,7 @@ export function useMobileTasksProjectLoadingActions(
             ownerType: activeGitHubProject.ownerType,
             projectNumber: activeGitHubProject.number,
             viewId: activeGitHubProjectViewId,
-            ...(options.queryOverride !== undefined ? { queryOverride: options.queryOverride } : {})
+            ...(queryOverride !== undefined ? { queryOverride } : {})
           },
           { timeoutMs: 60_000 }
         )
@@ -256,7 +254,7 @@ export function useMobileTasksProjectLoadingActions(
         const data = result.data as GitHubProjectTable
         shownBoardRef.current = board
         setGithubProjectTable(data)
-        setGithubProjectSearch(options.queryOverride ?? data.selectedView.filter ?? '')
+        setGithubProjectSearch(queryOverride ?? data.selectedView.filter ?? '')
         setGithubProjectViews((current) =>
           current.some((view) => view.id === data.selectedView.id)
             ? current
@@ -271,16 +269,15 @@ export function useMobileTasksProjectLoadingActions(
               ]
         )
       } catch (err) {
-        if (
-          (await failedWithConnection(client)) ||
-          load !== projectTableLoadRef.current ||
-          latest.current.client !== client
-        ) {
+        const dropped = await failedWithConnection(client)
+        if (load !== projectTableLoadRef.current || latest.current.client !== client) {
           return
         }
-        // A failed refresh leaves the board it was asked over.
-        if (!refresh) {
+        if (!again) {
           setGithubProjectTable(null)
+        }
+        if (dropped) {
+          return
         }
         setGithubProjectError(
           err instanceof Error

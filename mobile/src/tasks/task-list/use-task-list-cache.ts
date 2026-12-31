@@ -23,6 +23,7 @@ import {
   taskListQuery,
   type TaskListSnapshot
 } from '../screen-state/task-queries'
+import { anyRepoMoved } from './keep-unread-rows'
 import {
   beginStreamInFlightSource,
   readStreamSnapshotSource,
@@ -317,13 +318,17 @@ export function useTaskListCache(view: TaskListView, savedRepoKey: string) {
         currentRepos && currentRepos.length > 0
           ? taskStreamSourceSignature(currentRepos, parseTaskRepoKey(savedRepoKey), null, false)
           : undefined
-      const queryHash = hashKey(taskListKey(hostId, params))
+      const key = taskListKey(hostId, params)
+      const queryHash = hashKey(key)
+      const before = queryClient.getQueryData<TaskListSnapshot>(key)?.github?.sources
       const handle = beginStreamInFlightSource(queryClient, queryHash, initialSignature)
       return {
         /** Whether the list on screen was read from these same repos, so its pages line up with this read. */
         rereads: (repos: readonly TaskRepo[]): boolean =>
           shownListRef.current === queryHash &&
           readStreamSnapshotSource(queryClient, queryHash) === hostedReposSignature(repos),
+        /** Whether the read's rows come from other places than the ones up, which then can't stay below them. */
+        moved: (read: TaskListSnapshot): boolean => anyRepoMoved(before, read.github?.sources),
         setRepos: (repos: readonly TaskRepo[]) => handle.setSource(hostedReposSignature(repos)),
         read: (
           requestClient: RpcClient,

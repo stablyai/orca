@@ -220,6 +220,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
               if (!isCurrent()) {
                 return
               }
+              keepPages &&= !inFlightSource?.moved(snapshot)
               if (!keepPages) {
                 pagesGenerationRef.current = generation
               }

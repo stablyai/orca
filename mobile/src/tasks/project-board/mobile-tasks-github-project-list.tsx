@@ -36,7 +36,7 @@ export function renderMobileTasksGitHubProjectList(
   } = model
   // A refresh runs over the table it refreshes, and a drop leaves it up.
   const keepsTable = githubProjectTable !== null && (githubProjectRefreshing || !taskUiReady)
-  return githubProjectLoading && !keepsTable ? (
+  return (githubProjectLoading || !taskUiReady) && !keepsTable ? (
     <MobileStateView
       loading
       title={t('tasks.githubProjectList.loading', 'Loading project…')}
@@ -68,7 +68,7 @@ export function renderMobileTasksGitHubProjectList(
         </Text>
       </Pressable>
     </View>
-  ) : githubProjectError && !githubProjectTable ? (
+  ) : githubProjectError && visibleGitHubProjectRows.length === 0 ? (
     <MobileLoadErrorState
       error={githubProjectError}
       onRetry={() => void refreshGitHubProject()}
