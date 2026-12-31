@@ -68,7 +68,7 @@ export class TerminalEvidenceRefresh {
               { ...payload, isReplay: true },
               'hook',
               // The last hook's own time, for readers that date activity.
-              previous.observation?.observedAt ?? now
+              previous.observation?.observedAt ?? previous.receivedAt
             )
           : this.parts.rowTiming.stamp(
               payload,

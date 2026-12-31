@@ -11,6 +11,9 @@ import { buildBody, PANE, postHookEvent } from '../../server.test-fixtures'
 
 vi.mock('../../../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
+vi.mock('#shared/agent-status/process/agent-process-presence-probe', () => ({
+  probeAgentProcessPresence: vi.fn(async () => 'live')
+}))
 
 const MINUTE = 60_000
 const SESSION = '00000000-0000-4000-8000-000000000000'
@@ -112,4 +115,50 @@ it('renews a hold on an endless shell without holding off sleep or counting as a
   wslAwake.dispose()
   unbind()
   lease.dispose()
+})
+
+it('keeps the last receipt as activity when renewing a restored Claude wait with no observation', async () => {
+  const row = () => server.getStatusSnapshotForPane(PANE)[0]!
+  const evidenceAt = () => row().evidenceObservedAt ?? row().receivedAt
+  const agentProcess = JSON.stringify({
+    pid: 5150,
+    platform: process.platform,
+    startTime: 'birth-5150'
+  })
+  await postHookEvent(
+    server,
+    buildBody(
+      { session_id: SESSION, tool_name: 'Bash' },
+      { hookEventName: 'PermissionRequest', agentProcess }
+    )
+  )
+  const heldSince = row().receivedAt
+  expect(row().state).toBe('waiting')
+  expect(server.flushStatusPersistSync()).toBe(true)
+  server.stop()
+
+  vi.advanceTimersByTime(20 * MINUTE)
+  server = new AgentHookServer()
+  await server.start({ env: 'production', userDataPath: dir })
+  expect(row().observation).toBeUndefined()
+  expect(row().restoredUnconfirmed).toBe(true)
+  expect(row().receivedAt).toBe(heldSince)
+
+  server.setOpenDialogReader(async () => true)
+  vi.advanceTimersByTime(MINUTE)
+  await vi.waitFor(() => expect(evidenceAt()).toBeGreaterThan(heldSince))
+
+  expect(row().observation?.observedAt).toBe(heldSince)
+  const [listed] = collectRuntimeWorktreePtyAgentSources({
+    hookSnapshots: server.getStatusSnapshotForPane(PANE),
+    mirroredWorktreeIdByTabId: new Map(),
+    connectedPtyEvidence: {
+      tabIds: new Set(),
+      paneKeys: new Set([PANE]),
+      ptyIdByTerminalHandle: new Map(),
+      terminalHandleByPaneKey: new Map()
+    },
+    screenMayHoldDialog: () => false
+  })
+  expect(listed).toMatchObject({ updatedAt: heldSince, evidenceObservedAt: evidenceAt() })
 })
