@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import type { SetAgentResult } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-set-agent-params'
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
@@ -34,7 +33,7 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', 'Expected a chat session ID for --session.')
     }
     const result = await client
-      .call<SetAgentResult>(
+      .call(
         'agentSession.setAgent',
         {
           sessionId,
@@ -47,7 +46,7 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
         { timeoutMs: 30000 }
       )
       .catch((error: unknown) => {
-        if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_329)) {
           throw new RuntimeClientError('incompatible_runtime', 'Update Orca to use chat set-agent.')
         }
         throw error
