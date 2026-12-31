@@ -9,7 +9,7 @@ type MonacoModule = Pick<typeof Monaco, 'languages' | 'editor'>
 
 const MARKDOWN_LANGUAGE_ID = 'markdown'
 // Not Monaco's own 'mdx': its lazy configuration would replace ours.
-const MDX_LANGUAGE_ID = 'markdown-mdx'
+export const MDX_LANGUAGE_ID = 'markdown-mdx'
 const MARKDOWN_GRAMMARS = [
   [MARKDOWN_LANGUAGE_ID, 'markdown'],
   [MDX_LANGUAGE_ID, 'mdx']
