@@ -83,6 +83,24 @@ function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInv
   }
 }
 
+function sessionSaveResult(
+  channel: BackendCoreIpcInvokeChannel,
+  args: unknown[],
+  result: unknown
+): unknown {
+  if (result && typeof result === 'object' && 'pendingSavedTabs' in result) {
+    return channel === 'session:patch' ? undefined : result.pendingSavedTabs
+  }
+  const status = result && typeof result === 'object' && 'status' in result ? result.status : result
+  if (unloadedPageIds.size && (status === 'unchanged' || status === 'applied')) {
+    noteWindowSessionSaveUnchangedIfLoaded(typeof args[1] === 'string' ? args[1] : null)
+  }
+  if (channel === 'session:patch' && typeof result === 'string') {
+    return
+  }
+  return result
+}
+
 /** Forwards core desktop IPC channels from Electron main to the backend utility process. */
 export function createBackendCoreIpcForwarder(
   backend: BackendRuntimeControlClient,
@@ -247,17 +265,7 @@ export function createBackendCoreIpcForwarder(
         channel === 'session:patch' ||
         channel === 'session:patch-entries'
       ) {
-        if (result && typeof result === 'object' && 'pendingSavedTabs' in result) {
-          return channel === 'session:patch' ? undefined : result.pendingSavedTabs
-        }
-        const status =
-          result && typeof result === 'object' && 'status' in result ? result.status : result
-        if (unloadedPageIds.size && (status === 'unchanged' || status === 'applied')) {
-          noteWindowSessionSaveUnchangedIfLoaded(typeof args[1] === 'string' ? args[1] : null)
-        }
-        if (channel === 'session:patch' && typeof result === 'string') {
-          return
-        }
+        return sessionSaveResult(channel, args, result)
       }
       if (channel === 'aiVault:getScanProgress' && typeof args[0] === 'string') {
         options.noteAiVaultScanProgress?.(args[0], result !== null && result !== undefined)
