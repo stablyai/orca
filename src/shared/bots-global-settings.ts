@@ -12,6 +12,7 @@ export type BotsGlobalSettings = BotWorkChoiceDefaults & {
    * The first-bot card's Skip turns this off too, so Enable bots is the one switch that brings them back.
    */
   botsEnabled?: boolean
+  botTeam?: { ceo: string; members: string[] } | null
   /** Legacy preference kept optional for backwards compatibility with existing settings files. */
   skipNewHomeChatConfirm?: boolean
   /** Switching the agent in a bot's own Home Chat switches without asking, once Don't ask again was ticked. */

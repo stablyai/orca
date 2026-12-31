@@ -6,7 +6,10 @@ import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-par
 import type { BotHomeOf } from '../../../../../../shared/bots/chats/bot-home-of'
 import type { BotConversationActsFor } from '../../../../orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { vi, type Mock } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { latestStructuredAgentSessionUserItem } from '../../../../../../shared/agent-session/requests/structured-agent-session-latest-request'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { RpcContext } from '../../../core'
@@ -39,6 +42,7 @@ export const sessionsOf: Record<string, string[]> = {
   ranger: [RANGER_THREAD, RANGER_CHAT],
   docs: [DOCS_CHAT, DOCS_THREAD, DOCS_REQUEST]
 }
+export const submissions = new Map<string, AgentJournalSubmission[]>()
 export const journals: Record<string, AgentJournalRenderItem[]> = {}
 export const withChat: Mock<
   (botId: string, of: BotHomeOf, work: (sessionId: string) => unknown) => unknown
@@ -66,7 +70,10 @@ export const botChatSessionMock = {
     journalReads: async (sessionId: string) => {
       const items = journals[sessionId] ?? []
       return {
-        operationWindow: async () => ({ complete: true, snapshot: { items, submissions: [] } }),
+        operationWindow: async () => ({
+          complete: true,
+          snapshot: { items, submissions: submissions.get(sessionId) ?? [] }
+        }),
         promptItem: async (end: 'first' | 'last') =>
           latestStructuredAgentSessionUserItem(end === 'first' ? items.toReversed() : items)
       }
@@ -192,6 +199,7 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
   cards.length = 0
   withChat.mockReset()
   withChat.mockImplementation((_botId, _of, work) => work(DOCS_CHAT))
+  submissions.clear()
   for (const key of Object.keys(journals)) {
     delete journals[key]
   }

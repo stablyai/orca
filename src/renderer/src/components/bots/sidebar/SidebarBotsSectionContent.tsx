@@ -1,4 +1,4 @@
-import { FolderMinus } from 'lucide-react'
+import { ChevronRight, FolderMinus } from 'lucide-react'
 import { botRefKey } from '@/lib/bot-hosts'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import { useBotSidebarRename } from './use-bot-sidebar-rename'
@@ -120,8 +120,12 @@ export function SidebarBotsSectionContent({
     tabScoped,
     foldersEnabled
   )
-  const { entries, arranged, grouped, rows, facts, layout } = list
-  const canReorder = !search.showingResults
+  const { arranged, grouped, facts, layout } = list
+  const { leader, entries, rows, canReorder, wrapRow, revealTeam } = useTeamRows(
+    list,
+    tabScoped,
+    search.showingResults
+  )
   const canDragFolders =
     canReorder && ((grouped?.rootIds.length ?? 0) > 1 || Boolean(window.api?.ownership?.dropTarget))
   const review = useReviewFolder(onOpenBot)
@@ -187,6 +191,11 @@ export function SidebarBotsSectionContent({
     focusRequest?.entryId,
     cancelRename
   )
+  React.useLayoutEffect(() => {
+    if (revealId && !(reveal.request?.keepFolds && reveal.request.target.entryKey === revealId)) {
+      revealTeam(revealId)
+    }
+  }, [revealId, reveal.request, revealTeam])
   const toggleBots = (): void => {
     if (!collapsed) {
       pending.cancelBotsReveal()
@@ -291,10 +300,10 @@ export function SidebarBotsSectionContent({
                   {!hasEntries && !hasRequests && !windowScoped && knownNoBot && (
                     <SidebarBotsEmptyState onNewBot={creation.openNew} />
                   )}
-                  <BotPinnedHeader list={list} onReview={review} />
+                  {!leader && <BotPinnedHeader list={list} onReview={review} />}
                   {rows.length > 0 ? (
                     <BotSidebarVirtualRows
-                      gapBefore={list.topCount}
+                      gapBefore={leader ? 0 : list.topCount}
                       getPendingEntry={
                         recoveryEnabled ? BotEntry.WithFallback.getPending : undefined
                       }
@@ -322,15 +331,7 @@ export function SidebarBotsSectionContent({
                         const rowRef = focusRequest?.refFor(entry.id) ?? previewRef
                         const dragIndex = canReorder ? index - list.topCount : undefined
                         const rename = renameProps(entry.id)
-                        const folder = list.folderOf(entry.id)
-                        const wrap = (child: React.ReactNode) =>
-                          folder ? (
-                            <div data-bot-parent-folder={folder.id} className="pl-3">
-                              {child}
-                            </div>
-                          ) : (
-                            child
-                          )
+                        const wrap = (child: React.ReactNode) => wrapRow(entry.id, child)
                         if (entry.kind === 'group') {
                           return wrap(
                             <BotSidebarDragFrame
@@ -419,4 +420,88 @@ export function SidebarBotsSectionContent({
     </BotFolderProvider>
   )
   return <BotSidebarDragContext value={canReorder ? drag : null}>{section}</BotSidebarDragContext>
+}
+
+function useTeamRows(
+  list: ReturnType<typeof useBotSidebarList>,
+  tabScoped: boolean,
+  searching: boolean
+) {
+  const t = useTranslate()
+  const { arranged, facts } = list
+  const team = useAppStoreKey('settings', (s) => s?.botTeam)
+  const [openTeam, setOpenTeam] = useState<string | null>(null)
+  const leader =
+    team && !tabScoped && !searching
+      ? arranged.find((e) => e.kind === 'bot' && e.bot.hostId === 'local' && e.bot.id === team.ceo)
+      : undefined
+  const expanded = leader?.id === openTeam
+  const members =
+    leader && team
+      ? arranged.filter((e) =>
+          e.kind === 'bot'
+            ? e.bot.hostId === 'local' && team.members.includes(e.bot.id) && e !== leader
+            : e.group.hostId === 'local' &&
+              e.group.id.startsWith('team-') &&
+              e.group.members[0]?.botId === team.ceo
+        )
+      : []
+  const teamIds = new Set(members.map((m) => m.id))
+  const attention = leader
+    ? facts.filter(
+        (f) =>
+          f.bot.hostId === 'local' &&
+          team?.members.includes(f.bot.id) &&
+          f.sortSignal === 'attention'
+      ).length
+    : 0
+  const entries = leader
+    ? [
+        leader,
+        ...(expanded ? members : []),
+        ...arranged.filter((e) => e.id !== leader.id && !teamIds.has(e.id))
+      ]
+    : list.entries
+  const rows = leader ? entries : list.rows
+  const canReorder = !leader && !searching
+  const wrapRow = (id: string, child: React.ReactNode) => {
+    const folder = leader ? undefined : list.folderOf(id)
+    return leader && id === leader.id ? (
+      <div>
+        <div className="px-3 text-xs font-medium text-muted-foreground">
+          {t('bots.team.leader', 'CEO')}
+        </div>
+        {child}
+        <button
+          type="button"
+          className="flex w-full items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent"
+          aria-expanded={expanded}
+          onClick={() => setOpenTeam(expanded ? null : leader.id)}
+        >
+          <ChevronRight className={cn('size-3', expanded && 'rotate-90')} />
+          {t('bots.team.members', 'Team')}{' '}
+          <span className="tabular-nums">{members.filter((m) => m.kind === 'bot').length}</span>
+          {attention > 0 && (
+            <span className="ml-auto text-xs font-medium text-foreground">
+              {t('bots.team.attention', 'Needs you')} {attention}
+            </span>
+          )}
+        </button>
+      </div>
+    ) : teamIds.has(id) ? (
+      <div className="pl-3">{child}</div>
+    ) : folder ? (
+      <div data-bot-parent-folder={folder.id} className="pl-3">
+        {child}
+      </div>
+    ) : (
+      child
+    )
+  }
+  const revealTeam = useLatestHandler((id: string) => {
+    if (leader && teamIds.has(id)) {
+      setOpenTeam(leader.id)
+    }
+  })
+  return { leader, entries, rows, canReorder, wrapRow, revealTeam }
 }

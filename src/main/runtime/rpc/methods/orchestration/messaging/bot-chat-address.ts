@@ -62,9 +62,20 @@ export async function routeBotMail(
     ? await chatUnlessClosed(context.runtime, input.to, rawChat)
     : rawChat
   const mail = await withItemMailFiles(context.runtime, input, chat)
+  const team = chat?.startsWith('team:') ? chat.slice(5).split(',') : undefined
   const newChat = chat === BOT_NEW_CHAT
   let to = mail.to
-  if (newChat) {
+  if (team) {
+    if (
+      !parseBotAddress(to) ||
+      input.params.type !== 'question' ||
+      input.params.files?.length ||
+      input.attachments?.length ||
+      context.pairedDeviceId
+    ) {
+      throw new Error('Team requests require a local bot question without attachments.')
+    }
+  } else if (newChat) {
     assertNewChatAddress(to, mail.params.type)
   } else if (chat) {
     to = await botChatAddress(context.runtime, to, chat)
@@ -76,11 +87,15 @@ export async function routeBotMail(
       ...mail,
       to,
       newChat,
+      team,
       chatPicked: mail.params.item !== undefined,
       pairedDevice: !!context.pairedDeviceId
     }))
   if (toBot) {
     return { receipt: toBot.receipt }
+  }
+  if (team) {
+    throw new Error('Cannot verify the CEO session.')
   }
   // Ordinary mail takes no image blocks: its admitted files all go in its body.
   return mail.images === input.images ? { to } : { to, body: itemMailFilesBody(mail) }

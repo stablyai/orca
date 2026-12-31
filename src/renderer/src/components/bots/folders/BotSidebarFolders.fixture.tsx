@@ -1,3 +1,4 @@
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
@@ -72,10 +73,27 @@ const statuses = [
   status('community', 'working', 1, 'I’ll check the current time')
 ]
 
-const sidebar = (width: number, foldersOn = true) =>
+const sidebar = (width: number, foldersOn = true, team?: 'expanded' | 'collapsed') =>
   defineFixture({
     width,
+    interact: () => {
+      if (team === 'expanded') {
+        const toggle = Array.from(document.querySelectorAll('button')).find((b) =>
+          b.textContent?.includes('Team')
+        )
+        if (!toggle) {
+          throw new Error('Team control unavailable')
+        }
+        toggle.click()
+      }
+    },
     store: {
+      settings: {
+        ...getDefaultSettings('/home/me'),
+        botTeam: team
+          ? { ceo: 'chief', members: ['assistant', 'design', 'community', 'speed', 'launch'] }
+          : null
+      },
       folderWorkspaces: bots.map((each) =>
         makeFolderWorkspace({
           id: each.folderWorkspaceId,
@@ -113,3 +131,7 @@ const sidebar = (width: number, foldersOn = true) =>
 export const grouped = sidebar(240)
 export const groupedWide = sidebar(320)
 export const ungrouped = sidebar(240, false)
+
+export const ceo = sidebar(280, false, 'collapsed')
+export const teamOpen = sidebar(280, false, 'expanded')
+export const flat = sidebar(280, false)

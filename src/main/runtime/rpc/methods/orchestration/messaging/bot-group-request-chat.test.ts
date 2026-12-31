@@ -1,3 +1,6 @@
+import { journalSubmission } from '../../../../../bots/chats/bot-journal-submission.test-fixture'
+import { partialRuntimeStore } from '../../../../construction/test-context/runtime-store-partial-fixture'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type * as RecipientRouting from './recipient-routing'
@@ -5,15 +8,19 @@ import type * as BotGroupRuntime from '../../../../../bots/groups/bot-group-runt
 import type * as BotsChatReach from '../../bots/chats/chat-reach'
 import {
   DOCS_CHAT,
+  DOCS_REQUEST,
   RANGER_CHAT,
   RANGER_THREAD,
   failureHeldChats,
   journals,
+  submissions,
   message,
   sessionsOf,
+  startBotSession,
   setupBotMail
 } from './bot-recipient.test-fixture'
 
+const realGroups = vi.hoisted(() => new WeakSet<object>())
 const RANGER_A1 = 'bot-group-member-ranger-a1'
 
 const peerScope = vi.hoisted(() => vi.fn())
@@ -25,18 +32,21 @@ vi.mock('../../../../../bots/groups/bot-group-runtime', async (original) => {
   const actual = await original<typeof BotGroupRuntime>()
   return {
     ...actual,
-    runtimeBotGroups: () => ({
-      peerScope,
-      assertPeerScope: () => {},
-      noteMailed: () => {},
-      store: {
-        memberOf: (sessionId: string) => {
-          const botId = seats[sessionId]
-          afterSeatRead.run()
-          return botId ? { member: { botId, sessionId } } : null
-        }
-      }
-    })
+    runtimeBotGroups: (runtime: Parameters<typeof actual.runtimeBotGroups>[0]) =>
+      realGroups.has(runtime)
+        ? actual.runtimeBotGroups(runtime)
+        : {
+            peerScope,
+            assertPeerScope: () => {},
+            noteMailed: () => {},
+            store: {
+              memberOf: (sessionId: string) => {
+                const botId = seats[sessionId]
+                afterSeatRead.run()
+                return botId ? { member: { botId, sessionId } } : null
+              }
+            }
+          }
   }
 })
 // Every item's chat still takes mail.
@@ -93,6 +103,63 @@ describe('mail to a room member from outside the room', () => {
     mail.send(from, { type: 'handoff', body: 'b', to: 'bot:Ranger', chat: RANGER_A1 })
   const requests = () => mail.db.db.prepare('SELECT record FROM bot_requests').all()
 
+  it('binds concurrent CEO retries to one room and rejects revoked or off-team recipients before delivery', async () => {
+    const { runtime, bots, db } = mail
+    realGroups.add(runtime)
+    bots.push(makeTestBot({ id: 'qa', name: 'QA' }))
+    const botTeam = { ceo: 'ranger', members: ['docs', 'qa'] }
+    vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(
+      partialRuntimeStore({ getSettings: () => ({ botTeam }) })
+    )
+    vi.spyOn(runtime.parts.bots.records, 'assertEnabled').mockImplementation(() => {})
+    vi.spyOn(runtime.parts.bots.records, 'createGroupHome').mockResolvedValue({
+      folder: 'release',
+      folderWorkspaceId: 'fw-release'
+    })
+    vi.spyOn(runtime.parts.bots, 'notifyBotGroupsChanged').mockImplementation(() => {})
+    startBotSession
+      .mockResolvedValueOnce(RANGER_A1)
+      .mockResolvedValueOnce('bot-group-member-docs')
+      .mockResolvedValueOnce('bot-group-member-qa')
+    const request = (chat = 'team:docs,qa') =>
+      mail.send(RANGER_CHAT, { to: 'bot:ranger', type: 'question', chat, body: 'Review the guide' })
+    await expect(request()).rejects.toThrow(/direct owner goal/)
+    const submitGoal = (id: string) => {
+      journals[RANGER_CHAT] = [message(id, { typedBy: { by: 'host' } })]
+      submissions.set(RANGER_CHAT, [
+        journalSubmission({ clientMessageId: id, providerItemId: id, origin: 'client' })
+      ])
+    }
+    submitGoal('private goal')
+    await expect(request('team:docs,outsider')).rejects.toThrow(/team changed/)
+    expect(db.botGroups.records.listBotGroups()).toHaveLength(0)
+    await Promise.all([request(), request('team:qa,docs')])
+    expect(db.botGroups.records.listBotGroups()).toHaveLength(1)
+    expect(requests()).toHaveLength(1)
+    expect(JSON.stringify(requests())).not.toContain('private goal')
+    const answer = async (seat: string, body: string) => {
+      const row = db.db
+        .prepare('SELECT id FROM messages WHERE to_handle = ? AND type = ?')
+        .get(`orca_session_id:${seat}`, 'question')
+      if (!row || typeof row !== 'object' || !('id' in row) || typeof row.id !== 'string') {
+        throw new Error('No team assignment')
+      }
+      await mail.reply(seat, { id: row.id, body })
+      expect(
+        db.db.prepare('SELECT to_handle, body FROM messages WHERE reply_to = ?').get(row.id)
+      ).toMatchObject({ to_handle: `orca_session_id:${RANGER_CHAT}`, body })
+    }
+    await answer(RANGER_A1, 'Combined findings')
+    submitGoal('second private goal')
+    await request('team:docs')
+    await answer(DOCS_REQUEST, 'Direct result')
+    expect(db.botGroups.records.listBotGroups()).toHaveLength(1)
+    expect(requests()).toHaveLength(2)
+    expect(JSON.stringify(requests())).not.toContain('second private goal')
+    botTeam.members.pop()
+    await expect(request()).rejects.toThrow(/team changed/)
+    expect(requests()).toHaveLength(2)
+  })
   it.each([
     ["another bot's chat", DOCS_CHAT, /accept peer requests only from current members/],
     ['a session of no bot', 'not-a-bot-session', /accept peer requests only from current members/]

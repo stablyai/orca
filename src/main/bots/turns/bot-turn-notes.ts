@@ -40,6 +40,7 @@ type BotTurnNoteSources = {
   /** The agent, for who typed a turn's message (`botMessageTypist`). */
   bot: (botId: string) => Pick<Bot, 'shares'> | null
   /** How the bot works now, the host's default included. */
+  teamNote?: (botId: string, sessionId: string, cli: string) => string | null
   choices: (botId: string) => BotWorkChoices
   /** Routes idle items to the chat they belong to; undefined while the chat records can't say. */
   routeIdleItems: (
@@ -170,11 +171,15 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         lookItems && clientMessageId && sources.isLookOpening?.(botId, sessionId, clientMessageId)
           ? lookAroundIdleItemFacts(lookItems, agent)
           : null
-      if (!unanswered && !needsYou && !idle && !lookFacts && !asker) {
+      const team =
+        personTurn && localOwnerMessage(audience, message)
+          ? sources.teamNote?.(botId, sessionId, cliCommand)
+          : null
+      if (!team && !unanswered && !needsYou && !idle && !lookFacts && !asker) {
         return null
       }
       return {
-        text: [unanswered?.text, needsYou?.text, idle?.text, lookFacts, asker]
+        text: [unanswered?.text, needsYou?.text, idle?.text, lookFacts, asker, team]
           .filter(Boolean)
           .join('\n\n'),
         ...(idle?.idleKey ? { idleKey: idle.idleKey } : {}),
@@ -191,4 +196,11 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       }
     }
   }
+}
+
+function localOwnerMessage(
+  audience: BotTurnAudience,
+  message: Parameters<BotTurnNoteRead>[2]
+): boolean {
+  return audience.kind === 'owner' && message?.typedBy?.by === 'host'
 }

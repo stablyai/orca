@@ -63,6 +63,7 @@ export async function sendToBot(
     routing: { run: RunRow | undefined }
     /** `--chat new`: the request opens a new chat on the receiving bot. */
     newChat?: boolean
+    team?: string[]
     /** Chosen by the sender (an item made for another bot), so it can find the mail it sent. */
     messageId?: string
     /** The recipient isn't woken until the caller runs `nudge`: an item it names is made first. */
@@ -93,12 +94,20 @@ export async function sendToBot(
   if (note) {
     return note
   }
+  const task = mail.team
+    ? await (
+        await import('./team-request')
+      ).teamRequest(runtime, acting, callerSessionId, receiving, mail.team)
+    : null
   const held: (() => void)[] = []
   const receipt = await sendBotRequest({
     runtime,
     db,
     ...mail,
     receiving,
+    ...(task
+      ? { ...task, params: { ...mail.params, body: task.brief + (mail.params.body ?? '') } }
+      : {}),
     acting,
     senderRunId: mail.routing.run?.id,
     senderPaneKey: mail.sender.paneKey ?? undefined,
@@ -130,6 +139,7 @@ async function admitBotRequestMail(
   const inGroup = isBotGroupMemberSession(acting.sessionId)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = (landsInOtherChat: boolean) => {
+    args.checkTeam?.()
     assertOwnGroupSeat(runtime, acting.worker ? null : acting.sessionId, receiving)
     const bot = runtime.parts.bots.records.list().find((entry) => entry.id === receiving.bot.id)
     const refusal = bot
@@ -189,7 +199,7 @@ async function admitBotRequestMail(
     askers: requestAskersOf(acting.turn),
     askedBy: requestAskedBy(acting.turn),
     isFor: turnsWorkIsFor(acting.turn),
-    request: groupScope?.originalHumanInstruction ?? acting.turn.request,
+    request: args.checkTeam ? null : (groupScope?.originalHumanInstruction ?? acting.turn.request),
     conversation: acting.conversation,
     ...(acting.triggeredBy ? { triggeredBy: acting.triggeredBy } : {}),
     ...(acting.turn.origin ? { origin: acting.turn.origin } : {}),

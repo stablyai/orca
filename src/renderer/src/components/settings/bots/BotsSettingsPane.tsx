@@ -10,7 +10,16 @@ import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { useState, useSyncExternalStore } from 'react'
+import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsGroup, SettingsGroupHeader } from '../section-layout/SettingsGroup'
@@ -35,6 +44,19 @@ export function BotsSettingsPane({
   cleanupHostPicker?: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const local = useSyncExternalStore(subscribeToBotChanges, readBots).filter(
+    (b) => b.hostId === LOCAL_EXECUTION_HOST_ID
+  )
+  const [savingTeam, setSavingTeam] = useState(false)
+  const saveTeam = (botTeam: GlobalSettings['botTeam']) =>
+    saveBotTeam(
+      botTeam,
+      updateSettingsOrThrow,
+      setSavingTeam,
+      t('settings.bots.defaultSaveFailed', 'Couldn’t save this setting for your bots.')
+    )
+  const team = settings.botTeam
+  const leader = local.find((b) => b.id === team?.ceo)
   const computers = useBotSettingsComputers()
   const accounts = useBotSettingsAccounts(computers)
   const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots)
@@ -64,6 +86,56 @@ export function BotsSettingsPane({
     <div className="flex flex-col gap-10">
       <SettingsGroup>
         {enableRow}
+        {enabled && (local.length > 1 || team) && (
+          <SettingsRow
+            label={t('settings.bots.ceo', 'CEO mode')}
+            description={t(
+              'settings.bots.ceoHint',
+              'Choose a local bot to coordinate goals from your desktop chat. It can create task rooms with the members you select. Existing mail permissions stay the same.'
+            )}
+            control={
+              <Select
+                disabled={savingTeam}
+                value={leader?.id ?? 'off'}
+                onValueChange={(ceo) => void saveTeam(ceo === 'off' ? null : { ceo, members: [] })}
+              >
+                <SelectTrigger className="max-w-48" aria-label={t('settings.bots.ceo', 'CEO mode')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="off">{t('settings.bots.flat', 'Off')}</SelectItem>
+                  {local.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>
+                      {b.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            }
+          />
+        )}
+        {enabled &&
+          leader &&
+          team &&
+          local
+            .filter((b) => b.id !== leader.id)
+            .map((b) => (
+              <SettingsSwitchRow
+                key={b.id}
+                label={b.name}
+                description={t('settings.bots.teamMember', 'Include in the CEO team')}
+                disabled={savingTeam}
+                checked={team.members.includes(b.id)}
+                onChange={() =>
+                  void saveTeam({
+                    ceo: leader.id,
+                    members: team.members.includes(b.id)
+                      ? team.members.filter((id) => id !== b.id)
+                      : [...team.members, b.id]
+                  })
+                }
+              />
+            ))}
         {enabled ? (
           <SettingsSwitchRow
             label={t('settings.bots.askAgentSwitch', 'Ask before switching a bot’s agent')}
@@ -142,4 +214,20 @@ export function BotsSettingsPane({
       {enabled ? <BotComputerGroups computers={computers} /> : null}
     </div>
   )
+}
+
+async function saveBotTeam(
+  botTeam: GlobalSettings['botTeam'],
+  update: (updates: Partial<GlobalSettings>) => Promise<void> | void,
+  setSaving: (saving: boolean) => void,
+  failure: string
+): Promise<void> {
+  setSaving(true)
+  try {
+    await update({ botTeam })
+  } catch (error) {
+    toast.error(failure, { description: errorMessage(error) })
+  } finally {
+    setSaving(false)
+  }
 }

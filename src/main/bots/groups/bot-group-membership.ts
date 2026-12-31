@@ -45,11 +45,12 @@ export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]
 
 export async function createBotGroup(
   groups: BotGroupRuntime,
-  input: z.infer<typeof BotGroupCreate>
+  input: z.infer<typeof BotGroupCreate>,
+  task?: { id: string; check: () => void }
 ): Promise<BotGroup> {
   const bots = requireGroupBots(groups, input.botIds)
   const remoteMembers = await remote.resolveNewGroupRemoteMembers(groups, bots, input)
-  const id = randomUUID()
+  const id = task?.id ?? randomUUID()
   const permissions = newBotGroupSeatPermissions(groups.runtime)
   const members = await startMembers(groups, bots, permissions)
   let home: Awaited<ReturnType<BotController['createGroupHome']>> | null = null
@@ -66,6 +67,7 @@ export async function createBotGroup(
       replyMode: { kind: 'bot', botId: bots[0].id },
       createdAt: Date.now()
     }
+    task?.check()
     groups.store.put(group)
     permissions.save()
     groups.trackHomeFolderId?.(group.folderWorkspaceId)
