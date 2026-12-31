@@ -26111,6 +26111,17 @@
         "text": "This project moved to the {{distro}} host, so new chats start there.",
         "open": "New chat there"
       },
+      "move": {
+        "continuesOn": "Continues on {{computer}}",
+        "connect": "Connect",
+        "tryAgain": "Try again",
+        "keepHere": "Keep it here",
+        "notThere": "The chat isn’t on {{computer}}.",
+        "cannotReach": "Can’t reach {{computer}}. The chat may already be there.",
+        "movingTo": "Moving to {{computer}}…",
+        "unpaired": "This chat is on {{computer}}, which is no longer paired.",
+        "deleted": "This chat was deleted on {{computer}}."
+      },
       "loadingLatestMessages": "Loading latest messages…",
       "terminalInstall": {
         "installing": "Installing {{agent}}",
@@ -31524,6 +31535,7 @@
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "mailSenderNotConfirmed": "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
       "chatMoveInProgress": "This chat is being moved. No message was sent.",
+      "gitIndexLocked": "Git's index.lock file is blocking this workspace, so Orca skipped this run. Wait for Git to finish. If no Git command is running here, delete the file and try again. To find it, run this in the workspace: git rev-parse --git-path index.lock",
       "sessionBusy": "Session busy",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
@@ -32423,6 +32435,7 @@
         "handOffExpired": "That hand-off expired or was already used. Try again.",
         "tripExpired": "Slack didn’t finish. A newer sign-in may have replaced it. Start again.",
         "wrongAccount": "This sign-in was started from another Orca account. Sign in with Slack again from this one.",
+        "appLimit": "This Slack workspace has reached its limit of apps. Make room by removing apps in Slack or upgrade the Slack plan, then try again.",
         "orcaLimit": "Orca can’t add more bots to this Slack workspace right now. You can still connect only this one."
       },
       "howToAsk": "Mention <code>@{{name}}</code> in a channel, or send it a direct message.",
@@ -35560,12 +35573,6 @@
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
       "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs."
     },
-    "lookAroundEvery": {
-      "every4h": "Every 4 hours, 8 AM to 8 PM",
-      "every2h": "Every 2 hours, 8 AM to 8 PM",
-      "twiceDaily": "Twice a day, 8 AM and 1 PM",
-      "mornings": "Each morning at 8 AM"
-    },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
       "prReviewChecklist": "pr-review-checklist",
@@ -37487,8 +37494,10 @@
     "finishedUnread": "Agent finished · Unread",
     "delete": "Delete thread",
     "deleteTitle": "Delete thread “{{title}}”?",
-    "deleteClosed": "Removes it from the sidebar. Saved sessions and files stay.",
-    "deleteOpen": "Closes the pane and stops any running agent. Saved sessions and files stay.",
+    "deleteClosed": "Removes it from the list on all your devices. Saved sessions and files stay.",
+    "deleteClosedHere": "Removes it from the sidebar. Saved sessions and files stay.",
+    "deleteOpen": "Closes the pane, stops any running agent and removes the thread from all your devices. Saved sessions and files stay.",
+    "deleteOpenHere": "Closes the pane and stops any running agent. Saved sessions and files stay.",
     "changed": "The thread changed. Try again.",
     "stopUnconfirmed": "Could not confirm the agent stopped. Retry Delete thread.",
     "closeError": "Could not close the thread.",

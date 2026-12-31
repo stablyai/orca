@@ -75,7 +75,10 @@ export type DesktopWindowHostActionHandler = (
   action: BackendWindowHostAction,
   signal?: AbortSignal
 ) => Promise<unknown>
-export type DesktopSettingsSnapshotHandler = (settings: Readonly<GlobalSettings>) => void
+export type DesktopSettingsSnapshotHandler = (
+  settings: Readonly<GlobalSettings>,
+  updateUi: Extract<BackendRuntimeCoreIpcHostParams, { op: 'settingsSnapshot' }>['updateUi']
+) => void
 export type DesktopUiStateChangedHandler = (ui: unknown) => void
 
 let windowHostActionHandler: DesktopWindowHostActionHandler | null = null
@@ -223,6 +226,11 @@ export async function handleDesktopHostAction(
     }
     return null
   }
+  if (parsed.op === 'wslMoveBrowser') {
+    const { handleBackendWslMoveBrowser } = await import('./backend-wsl-move-browser')
+    signal?.throwIfAborted()
+    return handleBackendWslMoveBrowser(parsed.action)
+  }
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
   }
@@ -335,8 +343,7 @@ export async function handleDesktopHostAction(
     return readDesktopMetrics()
   }
   if (parsed.op === 'desktopNotice') {
-    getRuntimeDesktopSurface().showNotification(parsed.notice)
-    return null
+    return getRuntimeDesktopSurface().showNotification(parsed.notice)
   }
   if (parsed.op === 'removeNotices') {
     getRuntimeDesktopSurface().removeNotifications?.(parsed.paneKey, parsed.ids)
@@ -362,7 +369,8 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'settingsSnapshot') {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend pushes its GlobalSettings snapshot over the private control channel.
-    settingsSnapshotHandler?.(parsed.settings as unknown as Readonly<GlobalSettings>)
+    const settings = parsed.settings as unknown as Readonly<GlobalSettings>
+    settingsSnapshotHandler?.(settings, parsed.updateUi)
     return null
   }
   if (parsed.op === 'bunAotRuntime') {

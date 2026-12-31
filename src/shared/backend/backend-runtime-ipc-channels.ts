@@ -4,6 +4,11 @@ import {
   WSL_HOST_PUSH_CHANNELS
 } from './backend-wsl-ipc-channels'
 import {
+  BACKEND_EPHEMERAL_VM_INVOKES,
+  BACKEND_EPHEMERAL_VM_PUSHES,
+  BACKEND_EPHEMERAL_VM_WRITES
+} from './backend-ephemeral-vm-ipc-channels'
+import {
   SPEECH_REPLAY_CHANNELS,
   SPEECH_IPC_CHANNELS,
   SPEECH_PUSH_CHANNELS
@@ -74,6 +79,7 @@ import {
 import { STAR_NAG_IPC_CHANNELS } from '../feature-education/star-nag/star-nag-channels'
 
 export const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>([
+  ...BACKEND_EPHEMERAL_VM_WRITES,
   ...BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS,
   ...BACKEND_PLUGIN_WRITES
 ])
@@ -110,6 +116,7 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   'agentStatus:getMigrationUnsupportedSnapshot',
   'agentStatus:hasRestartOffers',
   ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
+  ...BACKEND_EPHEMERAL_VM_INVOKES,
   ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
   ...WSL_HOST_HANDLER_CHANNELS,
   ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS,
@@ -181,6 +188,7 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   ...BACKEND_ORCA_PROFILES_HOST_SEND_CHANNELS,
   ...BACKEND_SKILLS_HOST_SEND_CHANNELS,
   ...BACKEND_SSH_HOST_SEND_CHANNELS,
+  ...BACKEND_EPHEMERAL_VM_PUSHES,
   ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
   'app:structuredAgentSessionsHeldChanged',
   'app:agentSessionUploadRemoved',
