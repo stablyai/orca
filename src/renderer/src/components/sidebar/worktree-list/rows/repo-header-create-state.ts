@@ -5,7 +5,7 @@ import { getSelectedRepoSshGate } from '../../../../lib/workspace/creation/new-w
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export type RepoHeaderCreateState = {
+type RepoHeaderCreateState = {
   disabled: boolean
   tooltip: string
   ariaLabel: string

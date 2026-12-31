@@ -1,6 +1,9 @@
 // Display projection for Antigravity assistant rows that echoed incoming turns, orchestration mail or task notices.
 import type { AgentJournalRenderItem } from '../../journal/agent-session-journal-types'
-import { withoutAntigravityInventedUserTurn } from './antigravity-invented-user-turn'
+import {
+  opensWithQuietMarker,
+  withoutAntigravityInventedUserTurn
+} from './antigravity-invented-user-turn'
 import { antigravityMailEchoDisplayText } from './antigravity-mail-echo-display-text'
 import { antigravityAssistantMessageText } from './antigravity-orca-context-prefix'
 import { cutAntigravityRequestEchoes } from './antigravity-request-echo-cut'
@@ -9,6 +12,10 @@ import { unwrapAntigravityTaskNoticeEcho } from './antigravity-task-notice-unwra
 
 // The wait marker and the request tag both hold this word, so one scan of a reply gates both cuts.
 const REQUEST_WORD = 'USER_REQUEST'
+
+// After `NO_REPLY`, an invented turn can still be arriving, before its tag names the request.
+const replyBeforeInventedTurn = (text: string, namesRequest: boolean): string =>
+  namesRequest || opensWithQuietMarker(text) ? withoutAntigravityInventedUserTurn(text) : text
 
 function unwrapTaskNoticesAfterCut(
   text: string,
@@ -24,7 +31,7 @@ function unwrapTaskNoticesAfterCut(
  *  turn, cuts echoed turns, then unwraps task notices. */
 export function unwrapAntigravityAssistantEchoText(text: string): string | null | undefined {
   const namesRequest = text.includes(REQUEST_WORD)
-  const reply = namesRequest ? withoutAntigravityInventedUserTurn(text) : text
+  const reply = replyBeforeInventedTurn(text, namesRequest)
   const cut =
     namesRequest && reply.includes(REQUEST_OPEN) ? cutAntigravityRequestEchoes(reply) : undefined
   const echo = unwrapTaskNoticesAfterCut(cut ?? reply, cut)
@@ -46,7 +53,7 @@ export function antigravityAssistantEchoDisplayText(
     return undefined
   }
   const namesRequest = first.text.includes(REQUEST_WORD)
-  const reply = namesRequest ? withoutAntigravityInventedUserTurn(first.text) : first.text
+  const reply = replyBeforeInventedTurn(first.text, namesRequest)
   const ended = reply === first.text ? undefined : reply || null
   const hasRequest = namesRequest && reply.includes(REQUEST_OPEN)
   if (

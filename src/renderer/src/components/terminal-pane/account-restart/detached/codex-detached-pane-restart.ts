@@ -1,5 +1,5 @@
 /** Execute accepted Codex/Claude account restarts for unmounted local panes so input cannot stay blocked until reveal. */
-import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
 import { warnRunningSessionsUnchecked } from '@/lib/provider-accounts/account-switch-unchecked-toast'
 import { useAppStore } from '@/store/index'
 import { singlePaneLayoutSnapshot } from '@/store/terminals/layout/terminal-single-pane-layout'
@@ -18,7 +18,7 @@ import {
   hasCachedWindowsTerminalCapabilities
 } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { ptyDataHandlers } from '../../pty-transport/shutdown/pty-shutdown-data-suspension'
-import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { getWorkspacePath } from '@/lib/workspace/ownership/workspace-path'
 import { buildPaneIdentityEnv } from './detached-pane-restart-spawn-context'
 import { restartPaneOwner } from '../pane-ownership/codex-restart-main-pane'
@@ -29,7 +29,7 @@ import {
   reapUnboundCodexPty,
   releaseReplacedCodexPanePty
 } from './detached-pane-restart-pty-release'
-import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 import type { LocatedCodexPane } from './located-codex-pane'
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'

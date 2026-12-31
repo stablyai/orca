@@ -1,10 +1,10 @@
 /** Desktop-to-WSL-host pushes: serialized per host, retried until a newer push for that host supersedes it. */
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 
 /** A failed push is retried, since the host otherwise keeps the old value until it reconnects. */
 export const WSL_HOST_PUSH_RETRY_DELAYS_MS = [5_000, 30_000, 120_000] as const
 
-export type WslOrcadHostPushQueue = {
+type WslOrcadHostPushQueue = {
   pending: Map<string, Promise<void>>
   generations: Map<string, number>
 }

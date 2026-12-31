@@ -7,9 +7,7 @@ import {
 } from './browser-client-page-retained-elements'
 import type { BrowserClientRetainedRendererPage as RetainedPage } from './browser-client-page-retained-state'
 
-export function observeRetiredBrowserClientPageGuest(
-  page: RetainedPage
-): BrowserClientPageRetiredGuest {
+function observeRetiredBrowserClientPageGuest(page: RetainedPage): BrowserClientPageRetiredGuest {
   return page.webContentsId !== null
     ? { status: 'retiring', webContentsId: page.webContentsId }
     : { status: 'unknown' }

@@ -9,7 +9,7 @@ function positiveInteger(raw: string): number | null {
   return /^\d+$/.test(text) && Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
-export function parseLinuxPtyLimit(globalRaw: string, mounts: string): number | null {
+function parseLinuxPtyLimit(globalRaw: string, mounts: string): number | null {
   const global = positiveInteger(globalRaw)
   if (global === null) {
     return null

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
-import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
 import {
   isThreadHomeWorktree,
   isThreadWorktree
@@ -14,7 +14,7 @@ import {
   hasSleepableWorkspaceActivity,
   useWorkspaceLineageMenuActions
 } from './workspace-lineage-menu-actions'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import {
   getSharedWorkspaceStatus,

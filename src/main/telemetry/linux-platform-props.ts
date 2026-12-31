@@ -3,7 +3,7 @@ import {
   LINUX_DIRECT_DISTRO_IDS,
   type LinuxDistroId,
   type LinuxPackageTypeTelemetry
-} from '../../shared/telemetry/schemas/telemetry-app-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-app-event-schemas'
 import {
   readLinuxPackageType,
   type LinuxPackageType

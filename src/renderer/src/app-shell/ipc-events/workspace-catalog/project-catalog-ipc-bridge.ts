@@ -8,7 +8,7 @@ import { useAppStore } from '@/store/index'
 import { adoptFromEndpoint } from '@/store/host-catalog/endpoint-catalog-adoption'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { refreshBotHost } from '@/lib/bot-catalog'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { patchDetectedWorktreeHeadIdentities } from '@/store/slices/worktrees/listing/detected-worktree-head-identity'
 import { refreshChangedNonRuntimeRepoWorktrees } from '@/store/slices/worktrees/listing/changed-repo-worktree-listing'
 

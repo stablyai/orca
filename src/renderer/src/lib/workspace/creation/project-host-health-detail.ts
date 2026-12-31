@@ -1,9 +1,9 @@
-import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
-import { PROJECT_FOLDER_LINK_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { ExecutionHostRegistryEntry } from '#shared/execution-host/execution-host-registry-entry'
+import { PROJECT_FOLDER_LINK_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type {
   ExecutionHostHealth,
   ExecutionHostVmState
-} from '../../../../../shared/execution-host/execution-host-health'
+} from '#shared/execution-host/execution-host-health'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 

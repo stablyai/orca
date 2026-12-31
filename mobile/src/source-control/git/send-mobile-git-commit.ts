@@ -1,4 +1,4 @@
-import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../src/shared/git/commands/git-write-rpc-timeout'
+import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-write-rpc-timeout'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   isWriteUnconfirmed,

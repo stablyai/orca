@@ -26,14 +26,14 @@ import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/work
 import { isWorkOf, readWorkPeople, type WorkPerson } from '../team-share/work-person'
 
 /** Who reads, and what tells whose each piece of work is. Without it every chat is the reader's. */
-export type BotOwnWorkReader = {
+type BotOwnWorkReader = {
   reader: BotHomeOf
   sources: BotConversationActsForSources & {
     parts: { catalog: Pick<WorkspaceLookupsPart, 'readAgentWorkerWorkspaces'> }
   }
 }
 
-export type BotOwnWork = {
+type BotOwnWork = {
   /** Agent id to its reader's own open side chats, the reader's Home and threads left out (the line
    *  names those its own way). */
   chats: Record<string, BotRowLineChat[]>

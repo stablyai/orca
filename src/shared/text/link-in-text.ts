@@ -38,6 +38,11 @@ export function findLinkInText<Link>(
       if (link) {
         return link
       }
+      const prefix = /^([^?#]+?)[,;]https?:\/\//i.exec(url)?.[1]
+      const first = prefix && parse(prefix)
+      if (first) {
+        return first
+      }
     }
   }
   return null

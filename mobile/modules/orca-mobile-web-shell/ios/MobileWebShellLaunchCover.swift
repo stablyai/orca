@@ -1,5 +1,44 @@
 import UIKit
 
+private final class LaunchPictureBackgroundTask: @unchecked Sendable {
+  private let lock = NSLock()
+  private var application: UIApplication?
+  private var id: UIBackgroundTaskIdentifier = .invalid
+  private var finished = false
+
+  func start() {
+    let app = UIApplication.shared
+    let started = app.beginBackgroundTask(
+      withName: "dev.orca.mobile-web-shell.launch-picture"
+    ) {
+      self.end()
+    }
+    lock.withLock {
+      if finished {
+        if started != .invalid {
+          app.endBackgroundTask(started)
+        }
+        return
+      }
+      application = app
+      id = started
+    }
+  }
+
+  func end() {
+    lock.withLock {
+      finished = true
+      let current = id
+      let app = application
+      id = .invalid
+      application = nil
+      if current != .invalid {
+        app?.endBackgroundTask(current)
+      }
+    }
+  }
+}
+
 /// Home as it was last left, kept in the app's own files as iOS keeps its picture for the app switcher.
 enum MobileWebShellLaunchPicture {
   private static let writer = DispatchQueue(label: "dev.orca.mobile-web-shell.launch-picture")
@@ -37,15 +76,16 @@ enum MobileWebShellLaunchPicture {
     forget()
     guard let picture = leaving, let file = try? fileUrl() else { return }
     leaving = nil
-    // iOS may stop the app right after it leaves; ask for the moment a write takes.
-    let task = UIApplication.shared.beginBackgroundTask()
+    // iOS may stop the app right after it leaves; end on completion or expiry so iOS does not kill it.
+    let task = LaunchPictureBackgroundTask()
+    task.start()
     writer.async {
+      defer { task.end() }
       try? picture.jpegData(compressionQuality: 0.92)?.write(to: file, options: .atomic)
       var kept = file
       var values = URLResourceValues()
       values.isExcludedFromBackup = true
       try? kept.setResourceValues(values)
-      DispatchQueue.main.async { UIApplication.shared.endBackgroundTask(task) }
     }
   }
 

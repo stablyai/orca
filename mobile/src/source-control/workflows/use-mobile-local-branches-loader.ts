@@ -1,7 +1,7 @@
 import { useCallback, useRef, type MutableRefObject } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { RuntimeGitLocalBranches } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeGitLocalBranches } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { SendMobileGitRequest } from '../git/mobile-git-request'
 
 type Params = {

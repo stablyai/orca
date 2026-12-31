@@ -1,7 +1,7 @@
 import type { BotResultPlace } from '#shared/bots/connectors/bot-result-places'
 import { explicitRefSourceOf, isChatAppSource } from '#shared/connectors/chat-app-registry'
 import { parseLinearIssueInput } from '#shared/linear/links'
-import { filterWorkspaceComboboxOptions } from './automation-picker-search'
+import { filterWorkspaceOptionsAsTyped } from './automation-picker-search'
 
 export const isResultsLink = (typed: string): boolean => /^https?:\/\//i.test(typed)
 
@@ -29,7 +29,7 @@ export function matchingPlaces(places: readonly BotResultPlace[], typed: string)
     displayName: place.name.replace(/^#/, ''),
     project: place.workspace
   }))
-  return filterWorkspaceComboboxOptions(named, typed.replace(/^#/, '')).map(({ place }) => place)
+  return filterWorkspaceOptionsAsTyped(named, typed.replace(/^#/, '')).map(({ place }) => place)
 }
 
 /** Whether a listed place is the saved one, which before refs was an id alone. */
