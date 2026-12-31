@@ -3,7 +3,7 @@ import type { ProjectBoard } from '../project-board/use-project-board'
 import type { ProjectBoardSheetModel } from '../project-board/project-board-sheet-model'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useEffect } from 'react'
+import { useEffect, type ComponentProps } from 'react'
 import { View } from 'react-native'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -392,7 +392,7 @@ export function MobileTasksFilterPage({
   model: ConnectionPresentationModel & ProjectBoard
   page: MobileTasksFilterPageKey
   onBack: () => void
-  done: { label: string; onPress: () => void }
+  done: NonNullable<ComponentProps<typeof SheetHeader>['trailing']>
 }) {
   const t = useMobileTranslation()
   return (
