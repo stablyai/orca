@@ -2,7 +2,9 @@
 // series' times as its first occurrence's.
 import type { CalendarEvent } from './google-calendar-read'
 import type { EventTime } from './google-event-time'
-import { addDays, addZonedDays, zonedDate } from './google-time-zone'
+import { addDays, addZonedDays, zonedDate, zonedWallMs } from './google-time-zone'
+
+const instant = (event: CalendarEvent) => Date.parse(event.start.dateTime ?? '')
 
 // A rule that names its own days (BYDAY) would contradict a first occurrence moved off them.
 const NAMES_DAYS = /[;:]BY(?:DAY|MONTH|YEARDAY|WEEKNO)/i
@@ -29,7 +31,7 @@ export function timesOnFirstOccurrence({
     return { start, end }
   }
   const dayOf = (event: CalendarEvent) =>
-    Date.parse(event.start.date ?? zonedDate(Date.parse(event.start.dateTime ?? ''), zones.series))
+    Date.parse(event.start.date ?? zonedDate(instant(event), zones.series))
   const first = dayOf(series)
   const named = dayOf(occurrence)
   const given = Date.parse(anchor.kind === 'day' ? anchor.date : zonedDate(anchor.ms, zones.given))
@@ -42,5 +44,18 @@ export function timesOnFirstOccurrence({
     time?.kind === 'day'
       ? { kind: 'day', date: addDays(time.date, days) }
       : time && { kind: 'time', ms: addZonedDays(time.ms, days, zones.given) }
-  return { start: shift(start), end: shift(end) }
+  const moved = { start: shift(start), end: shift(end) }
+  // A repeated clock moves to its first instant; a series kept at the second one needs the second.
+  if (
+    !start &&
+    end?.kind === 'time' &&
+    end.ms > instant(occurrence) &&
+    moved.end?.kind === 'time' &&
+    moved.end.ms <= instant(series)
+  ) {
+    const length =
+      zonedWallMs(moved.end.ms, zones.given) - zonedWallMs(instant(series), zones.given)
+    moved.end.ms = instant(series) + length
+  }
+  return moved
 }
