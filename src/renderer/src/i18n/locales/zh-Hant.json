@@ -183,7 +183,9 @@
         "distroListUnavailable": "Windows 沒有向 Orca 提供已安裝的 WSL 發行版清單。請稍後再試。",
         "wsl1": "{{distro}} 使用 WSL 1，Orca 已不再支援。請在 Windows 終端機中使用以下命令將其轉換為 WSL 2：{{command}}",
         "notRegistered": "{{distro}} 不是已安裝的 WSL 發行版。請在 Windows 終端機中執行 {{command}} 查看已安裝的發行版，或重新安裝它後再試一次。",
-        "sshManaged": "{{distro}} 已在為「{{server}}」執行 Orca 伺服器，此電腦透過 SSH 存取該伺服器。請先移除該伺服器；目前尚不支援將其移轉為 WSL 主機。",
+        "serverManagedOverSsh": "{{distro}} 的 Orca 伺服器已儲存為「{{server}}」，並由這台電腦透過 SSH 管理，在此期間 Orca 無法在該發行版中設定 WSL 主機。你可以在「設定 → 遠端 Orca 伺服器」中找到該伺服器。若要改用 WSL 主機，請儲存你在該伺服器上開啟的檔案，並關閉其終端機和聊天分頁。接著對該伺服器選擇「停止…」，再重新新增 {{distro}}。該伺服器的專案和聊天會保留在發行版中。這台電腦為該伺服器保留的分頁和未儲存的編輯器文字都會遺失。",
+        "serverPairedByLink": "當 {{distro}} 的 Orca 伺服器儲存為「{{server}}」（你已將其與這台電腦配對）時，Orca 無法在該發行版中設定 WSL 主機。你可以在「設定 → 遠端 Orca 伺服器」中找到該伺服器。",
+        "serverSavedHere": "當 {{distro}} 的 Orca 伺服器在這台電腦上儲存為「{{server}}」時，Orca 無法在該發行版中設定 WSL 主機。",
         "nodeDownload": "Orca 無法為 {{distro}} 主機下載 Node.js。請檢查網路或代理，或設定 Node.js 下載鏡像站。",
         "nodeDownloadMirrorTried": "Orca 無法為 {{distro}} 主機下載 Node.js，使用你設定的 Node.js 下載鏡像站也同樣失敗。請檢查網路或代理以及鏡像站設定。",
         "diskFull": "{{distro}} 沒有足夠的可用磁碟空間供 Orca 伺服器使用。請釋放 {{distro}} 中的空間，然後重試。",
@@ -2123,6 +2125,7 @@
       "updateHost": "請更新此伺服器以編輯其代理程式啟動設定。",
       "readFailed": "無法讀取代理程式設定。請檢查主機連線並重試。",
       "saveFailed": "無法儲存代理程式設定。請檢查主機連線並重試。",
+      "choiceSaveUnconfirmed": "Orca 無法確認你的選擇是否已儲存。",
       "hostDefaults": "所選主機上新代理程式的預設設定。",
       "defaultOpensAs": "{{value0}} 的開啟方式",
       "defaultOpensAsChat": "聊天",
@@ -3709,6 +3712,8 @@
         "valuePlaceholder": "值",
         "emptyPlain": "空白",
         "editValue": "編輯值",
+        "windowsPathIgnored": "Linux 和 macOS 會忽略此 Windows 路徑。",
+        "ownFolderInstead": "那裡的代理程式通常會使用該電腦本身的資料夾，或在 Orca 中選擇的帳號。",
         "remove": "移除環境變數",
         "removeShort": "移除變數",
         "importEmpty": "在 .env 文字中找不到有效的 KEY=VALUE 配對。",
@@ -6539,7 +6544,7 @@
         "gitlabViewIssues": "議題",
         "gitlabViewMrs": "MR",
         "gitlabInvolvementEveryone": "所有人",
-        "gitlabInvolvementReviewing": "審閱中",
+        "gitlabInvolvementReviewing": "審查中",
         "gitlabViewTodos": "我的待辦事項",
         "startWorkspaceFromMr": "從 MR {{number}} 啟動工作區",
         "startWorkspaceFromIssue": "從議題 {{number}} 啟動工作區",
@@ -15419,7 +15424,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "配對手機",
-          "overview": "產生 QR Code，然後在 Orca Mobile 的「配對電腦」中掃描。",
+          "generateAndScan": "產生 QR Code，然後在 Orca Mobile 中掃描。",
           "step1Title": "連線方式",
           "step2Title": "此電腦的位址",
           "step2LocalDescription": "手機必須能透過 Tailscale 或 Wi‑Fi 存取此位址。",
@@ -19395,7 +19400,7 @@
           "androidHelp": {
             "guide": "安裝指南"
           },
-          "openAppAndScan": "開啟 Orca Mobile，點選 <strong>配對電腦</strong>，然後掃描 QR 碼。"
+          "scanWithApp": "開啟 Orca Mobile，然後掃描此 QR 碼。"
         },
         "MobilePage": {
           "e17393c6a3": "手機預覽",
@@ -26853,7 +26858,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "可用的環境變數",
-        "saveFailed": "{{name}} 的掛鉤設定可能沒有儲存成功。請檢查設定，然後再試一次。"
+        "saveFailed": "{{name}} 的掛鉤設定可能沒有儲存成功。請檢查設定，然後再試一次。",
+        "savedLater": "{{name}} 中之後的一次儲存已成功。先前未能儲存的文字仍可複製。"
       },
       "workspaceCleanup": {
         "folderCluster": {
@@ -29573,6 +29579,7 @@
       "deletedApproveBody": "工作區已刪除，封存指令碼並未執行。核准後，日後移除工作區時即可執行這個指令碼。只有在信任 <repo/> 存放庫時才核准。",
       "inspectionFailed": "無法載入 orca.yaml 以供核准。",
       "inspectionFailedDescription": "請確認可連線至存放庫所在的主機，且 orca.yaml 有效，再試一次。",
+      "unreadableKept": "封存指令碼未執行：無法讀取 orca.yaml。工作區已保留。請修正檔案，或再次刪除以在不執行指令碼的情況下刪除。",
       "saveFailed": "無法儲存 orca.yaml 的核准狀態。",
       "saveFailedDescription": "請確認可連線至存放庫所在的主機，再試一次。"
     },
@@ -31636,6 +31643,21 @@
       "replaceDetails": "這會取代此自動化的名稱、提示詞、排程和寬限期。",
       "discardNamed": "對「{{name}}」所做的變更將會遺失。",
       "discardDetails": "關閉編輯器會刪除這份草稿。"
+    },
+    "batch": {
+      "failed": "無法變更 {{names}}：{{reason}}",
+      "deleteTitle_one": "確定要刪除 {{count}} 個自動化嗎？",
+      "deleteTitle_other": "確定要刪除 {{count}} 個自動化嗎？",
+      "deleteDescription": "其執行歷程也會刪除。工作區會保留。",
+      "more": "和另外 {{count}} 個",
+      "deleteConfirm_one": "刪除 {{count}} 個自動化",
+      "deleteConfirm_other": "刪除 {{count}} 個自動化",
+      "pause_one": "暫停 {{count}} 個自動化",
+      "pause_other": "暫停 {{count}} 個自動化",
+      "resume_one": "恢復 {{count}} 個自動化",
+      "resume_other": "恢復 {{count}} 個自動化",
+      "delete_one": "刪除 {{count}} 個自動化…",
+      "delete_other": "刪除 {{count}} 個自動化…"
     }
   },
   "codeHost": {
@@ -34548,7 +34570,8 @@
       "picked": "已選 {{count}} 個",
       "filter": "篩選 bots",
       "pickTwo": "請選擇 2 個以上的 bot",
-      "sameComputer": "群組中的 bots 必須在同一台電腦上。",
+      "changeOnGroupComputer": "若要加入或移除不在 {{host}} 上的 bots，請在該電腦的 Orca 中開啟此群組。",
+      "notChangeableHere": "無法從此處變更不在群組所在電腦上的 bots。",
       "pairedComputersOnly": "群組只能加入來自已配對電腦的 bots。",
       "relayedWslUnsupported": "另一台電腦的 WSL 主機上的 bots 只能與同一主機上的 bots 組成群組。",
       "needsLocalBot": "此群組至少需要一個在此電腦上執行的 bot。",
@@ -35276,7 +35299,13 @@
       "composioKeyCantCreateSessions": "此 Composio 金鑰無法建立工作階段。所需權限：{{permission}}。",
       "composioKeyNeedsPermission": "此 Composio 金鑰缺少下列權限：{{permission}}。",
       "composioKeyMissingPermission": "此 Composio 金鑰缺少 Orca 所需的權限。",
-      "itemsReadOnly": "此 Orca 的版本比上次變更你的項目時所用的版本舊。請更新 Orca 以編輯這些項目。"
+      "itemsReadOnly": "此 Orca 的版本比上次變更你的項目時所用的版本舊。請更新 Orca 以編輯這些項目。",
+      "deleteChatsUnavailable": "Orca 目前無法開啟這個機器人的聊天，因此沒有刪除任何內容。",
+      "deleteWorkerRunning": "它的資料夾中仍有一個不是由它啟動的 worker 在執行。請先停止它，再刪除機器人。",
+      "deleteSharedWorkspace": "另一個機器人正在使用這個機器人的工作區，因此無法刪除。",
+      "deleteTrashFailed": "無法將它的檔案移至垃圾桶，因此沒有刪除任何內容。",
+      "deleteRecycleBinFailed": "無法將它的檔案移至資源回收筒，因此沒有刪除任何內容。",
+      "deleteUnfinished": "這個機器人的其中一個聊天無法刪除。請再次刪除機器人以完成。"
     },
     "google": {
       "turnOn": {
@@ -35897,7 +35926,7 @@
       "signedOut": "{{app}} 已將 {{name}} 登出。請重新連線以繼續。",
       "blocked": "{{app}} 不允許 {{name}} 存取。",
       "loginLost": "儲存的登入資訊已不存在。請重新連線以繼續。",
-      "credentialsUnreadable": "無法讀取 {{host}} 上儲存的外掛聊天應用程式登入資訊。它們可能由另一個 Orca 副本儲存。如果重新設定，這部電腦上所有代理的這些登入資訊都需要重新輸入。",
+      "credentialsUnreadable": "無法讀取 {{host}} 上儲存的外掛聊天應用程式登入資訊。它們可能由另一個 Orca 副本儲存。如果重新設定，這部電腦上所有代理程式的這些登入資訊都需要重新輸入。",
       "howToAsk": "私訊 <code>{{handle}}</code>，或在群組中提及它。回覆它的訊息即可繼續對話。",
       "says": "{{app}} 表示：{{text}}",
       "codeExpired": "代碼已過期。"
@@ -37253,7 +37282,9 @@
     },
     "looseFilesAcrossDrives": "由於磁碟機不同，Orca 無法為部分未受 Git 管理的檔案建立連結。請在專案資料夾中開啟這些檔案，或在專案所在的磁碟機上建立工作區。",
     "looseFilesUnavailable": "Orca 無法在此工作區中為部分未受 Git 管理的檔案建立連結。請在專案資料夾中開啟這些檔案。",
-    "memberOnOtherFilesystem": "「{{member}}」位於 {{memberPlace}}，但此工作區的資料夾位於 {{rootPlace}}，其簽出目錄在那裡無法正常運作。請在此專案的設定中選擇 {{memberPlace}} 上的工作區資料夾，或不包含「{{member}}」，然後再試一次。"
+    "memberOnOtherFilesystem": "「{{member}}」位於 {{memberPlace}}，但此工作區的資料夾位於 {{rootPlace}}，其簽出目錄在那裡無法正常運作。請在此專案的設定中選擇 {{memberPlace}} 上的工作區資料夾，或不包含「{{member}}」，然後再試一次。",
+    "wslHomeUnreadable": "無法讀取 WSL 發行版 {{distro}} 的主資料夾，此專案的新工作樹會建立在那裡。請再試一次，或在專案設定的「工作樹位置」中填寫相對路徑，例如 ../worktrees。",
+    "wslHomeUnreadableRetry": "無法讀取 WSL 發行版 {{distro}} 的主資料夾，此專案的新工作樹會建立在那裡。請再試一次。"
   },
   "orchestration": {
     "progressNote": {

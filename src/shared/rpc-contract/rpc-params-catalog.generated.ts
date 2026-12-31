@@ -165,6 +165,7 @@ import {
 } from './agent-conversation-params'
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch/agent-launch-params'
 import { AgentLaunchSettingsMutation } from './agent-launch/agent-launch-settings-params'
+import { CustomAcpAgentLaunch } from './agent-launch/custom-acp-agent-launch-params'
 import { CustomCliAgentLaunch } from './agent-launch/custom-cli-agent-launch-params'
 import {
   AiVaultDeleteSessionParams,
@@ -299,6 +300,7 @@ import {
   BotCreate,
   BotCreateOfferRequest,
   BotDelete,
+  BotDeletePlanRead,
   BotSkillProjectsScan,
   BotUpdate,
   WorktreeReleaseBotHome
@@ -1620,6 +1622,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.create': BotCreate,
   'bots.createOffer': BotCreateOfferRequest,
   'bots.delete': BotDelete,
+  'bots.deletePlan': BotDeletePlanRead,
   'bots.discord.disconnect': BotDiscordGuild,
   'bots.discord.guilds': null,
   'bots.discord.install': null,
@@ -1957,6 +1960,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'connector.slackMirror.set': ConnectorSlackMirrorSet,
   'connector.slackMirror.status': ConnectorSlackMirrorStatus,
   'connector.wakeReplyPlace': ConnectorWakeReplyPlace,
+  'customAcpAgent.launch': CustomAcpAgentLaunch,
   'customCliAgent.launch': CustomCliAgentLaunch,
   'desktop.openMobilePairing': DesktopOpenMobilePairingParamsSchema,
   'desktop.openWindowInBackground': null,
