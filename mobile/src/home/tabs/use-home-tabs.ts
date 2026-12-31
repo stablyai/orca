@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { answerSecondTabTap, type SecondTabTaps } from '../../components/nav-bar/second-tab-tap'
 import { recordHomeTab, takeLaunchHomeTab } from '../../navigation/restore/launch-place-session'
+import { noteHomeTouched } from '../../whats-new/use-launch-announcement'
 import type { OpenHomeLink } from './home-link'
 import { HOME_TABS, type HomeTabId } from './home-tabs'
 import type { UsageRefreshRequest } from './usage-widget-refresh-request'
@@ -43,6 +44,8 @@ export function useHomeTabs() {
   useHomeLink(
     useCallback<OpenHomeLink>(
       (linked, hostId) => {
+        // An announcement would cover the tab the link asked for.
+        noteHomeTouched()
         showTab(linked)
         if (linked === 'usage') {
           setUsageRefresh((request) => ({ id: request.id + 1, hostId }))
