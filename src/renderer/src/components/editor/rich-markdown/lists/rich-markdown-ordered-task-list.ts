@@ -42,11 +42,20 @@ export function areJoinableLists(
   )
 }
 
-/** A plain numbered list right after a numbered checklist continues its numbers, as one list would. */
-export function continueChecklistNumbers(tr: Transaction, listPos: number): void {
+export function isNumberedList(node: ProseMirrorNode | null): boolean {
+  return node?.type.name === 'orderedList' || readOrderedTaskListAttrs(node?.attrs).ordered
+}
+
+/** A numbered list and a numbered checklist next to each other count on, as one list would. */
+export function continueListNumbers(tr: Transaction, listPos: number): void {
   const { nodeBefore, nodeAfter } = tr.doc.resolve(listPos)
-  const { ordered, start } = readOrderedTaskListAttrs(nodeBefore?.attrs)
-  if (nodeBefore && ordered && nodeAfter?.type.name === 'orderedList') {
+  if (
+    nodeBefore &&
+    nodeBefore.type !== nodeAfter?.type &&
+    isNumberedList(nodeBefore) &&
+    isNumberedList(nodeAfter)
+  ) {
+    const { start } = readOrderedTaskListAttrs(nodeBefore.attrs)
     tr.setNodeAttribute(listPos, 'start', start + nodeBefore.childCount)
   }
 }
@@ -230,6 +239,7 @@ export function setTaskListNumbering(
       type: next ? 'ordered' : null,
       start: 1
     })
+    continueListNumbers(tr, list.pos)
   }
   return true
 }

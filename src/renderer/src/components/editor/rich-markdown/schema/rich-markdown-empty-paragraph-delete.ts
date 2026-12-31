@@ -1,10 +1,7 @@
 import type { Editor } from '@tiptap/react'
 import { Fragment, type Node as PmNode, type Schema } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
-import {
-  areJoinableLists,
-  continueChecklistNumbers
-} from '../lists/rich-markdown-ordered-task-list'
+import { areJoinableLists, continueListNumbers } from '../lists/rich-markdown-ordered-task-list'
 
 const BLOCKED_CONTAINER_TYPES = new Set(['listItem', 'taskItem', 'tableCell', 'tableHeader'])
 const PARAGRAPH_JOIN_NEIGHBOR_TYPES = new Set(['paragraph', 'heading'])
@@ -24,18 +21,17 @@ function setSelectionNear(tr: Transaction, pos: number, bias = 1): void {
 }
 
 /** Two lists of one kind would be saved as two, each with its own numbers. */
-function joinListsAt(tr: Transaction, pos: number): boolean {
+function joinListsAt(tr: Transaction, pos: number): void {
   const { nodeBefore, nodeAfter } = tr.doc.resolve(pos)
   if (
     !nodeBefore ||
     !LIST_TYPES.has(nodeBefore.type.name) ||
     !areJoinableLists(nodeBefore, nodeAfter)
   ) {
-    continueChecklistNumbers(tr, pos)
-    return false
+    continueListNumbers(tr, pos)
+    return
   }
   tr.join(pos)
-  return true
 }
 
 type TextblockBoundary = {
@@ -197,9 +193,9 @@ export function deleteAdjacentEmptyParagraph(editor: Editor, direction: 'backwar
       }
       // Delete only the blank block to avoid Backspace join converting preceding soft newlines to hardBreaks.
       const tr = editor.state.tr.delete(currentStart, currentEnd)
-      // Between joined items, "near" would be the next one.
-      const listsJoined = joinListsAt(tr, currentStart)
-      setSelectionNear(tr, currentStart - 1, listsJoined ? -1 : 1)
+      joinListsAt(tr, currentStart)
+      // After a list, "near" would be the next block.
+      setSelectionNear(tr, currentStart - 1, LIST_TYPES.has(before.type.name) ? -1 : 1)
       editor.view.dispatch(tr)
       return true
     }

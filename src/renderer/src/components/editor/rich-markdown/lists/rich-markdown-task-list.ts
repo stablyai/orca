@@ -7,7 +7,7 @@ import {
 } from '@tiptap/core'
 import { TaskList } from '@tiptap/extension-list'
 import {
-  continueChecklistNumbers,
+  continueListNumbers,
   keepTicks,
   readOrderedTaskListAttrs,
   setTaskListNumbering
@@ -178,7 +178,7 @@ export const RichMarkdownTaskList = TaskList.extend({
         const list = findParentNode((node) => node.type.name === 'orderedList')(tr.selection)
         // A list that was already there keeps its numbers.
         if (dispatch && list && docBefore.nodeAt(list.pos)?.type !== list.node.type) {
-          continueChecklistNumbers(tr, list.pos)
+          continueListNumbers(tr, list.pos)
         }
         return true
       },

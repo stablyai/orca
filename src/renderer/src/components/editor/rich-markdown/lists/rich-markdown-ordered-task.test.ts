@@ -225,6 +225,18 @@ describe('numbered checklists', () => {
     expect(runAt(`${checklist}\n\ngap\n\n1. zz\n2. yy\n`, 'gap', deleteGap)).toBe(
       `${checklist}\n\n3. zz\n4. yy`
     )
+    expect(runAt('1. [ ] aa\n   1. bb\n2. [x] dd\n', 'dd', indentRichMarkdownListItem)).toBe(
+      '1. [ ] aa\n   1. bb\n   2. [x] dd'
+    )
+    const deleteGapAndType = (editor: Editor): boolean => {
+      const deleted = deleteGap(editor)
+      editor.view.dispatch(editor.state.tr.insertText('Q'))
+      return deleted
+    }
+    // The cursor stays in the list before the gap, so another Backspace cannot remove a tick.
+    expect(runAt('1. aa\n2. cc\n\ngap\n\n1. [x] bb\n2. [ ] dd\n', 'gap', deleteGapAndType)).toBe(
+      '1. aa\n2. ccQ\n\n3. [x] bb\n4. [ ] dd'
+    )
   })
 
   it('saves markers that are still text without escapes', () => {

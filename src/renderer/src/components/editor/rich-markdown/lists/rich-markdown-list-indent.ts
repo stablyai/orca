@@ -2,7 +2,8 @@ import type { Command, Editor } from '@tiptap/react'
 import { Fragment, type Attrs, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import {
-  continueChecklistNumbers,
+  continueListNumbers,
+  isNumberedList,
   readOrderedTaskListAttrs
 } from './rich-markdown-ordered-task-list'
 
@@ -43,9 +44,6 @@ function resolveListItemContext(editor: Editor): ListItemContext | null {
   return found ? { ...found, parentItemType: null } : null
 }
 
-const isNumberedList = (node: ProseMirrorNode): boolean =>
-  node.type.name === 'orderedList' || readOrderedTaskListAttrs(node.attrs).ordered
-
 /** Subtasks of a numbered checklist stay numbered; sinking alone would nest them as a bullet checklist. */
 const sinkListItem =
   (itemType: ListItemTypeName): Command =>
@@ -61,9 +59,8 @@ const sinkListItem =
       const nestedListPos = tr.selection.$from.before(range.depth + 2)
       if (readOrderedTaskListAttrs(range.parent.attrs).ordered) {
         tr.setNodeMarkup(nestedListPos, undefined, { ...range.parent.attrs, start: 1 })
-      } else {
-        continueChecklistNumbers(tr, nestedListPos)
       }
+      continueListNumbers(tr, nestedListPos)
     }
     return true
   }
