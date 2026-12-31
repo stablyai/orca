@@ -30,6 +30,14 @@ ${JSON.stringify([
   )
 })
 
+it('preserves a balanced list-prefixed code fence without adding another closer', () => {
+  const answer = '- ```ts\n  const value = 1\n  ```'
+  const reply = `<send_user_message_question_reply>
+${JSON.stringify([{ question: 'List code?', answer }])}
+</send_user_message_question_reply>`
+  expect(formatCodexQuestionReplyText(reply)).toBe(`> List code?\n\n${answer}`)
+})
+
 it.each([
   ['plain text', 'just a normal message'],
   ['incomplete wrapper', `<send_user_message_question_reply>\n[{"question":"Q"}]`],

@@ -47,28 +47,32 @@ export function formatCodexQuestionReplyText(text: string): string {
 }
 
 function closeOpenCodeFence(text: string): string {
-  let open: { char: string; length: number } | null = null
+  let open: { char: string; length: number; closePrefix: string } | null = null
   for (const line of text.split(/\r\n|\n|\r/)) {
-    const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    const match = /^((?: {0,3}(?:> ?|(?:[-+*]|\d{1,9}[.)])\s+))* *)(`{3,}|~{3,})(.*)$/.exec(line)
     if (!match) {
       continue
     }
-    const marker = match[1]!
+    const marker = match[2]!
     const char = marker[0]!
     const length = marker.length
     if (!open) {
-      if (char === '`' && match[2]!.includes('`')) {
+      if (char === '`' && match[3]!.includes('`')) {
         continue
       }
-      open = { char, length }
-    } else if (char === open.char && length >= open.length && match[2]!.trim() === '') {
+      open = {
+        char,
+        length,
+        closePrefix: match[1]!.replace(/[^\s>]/g, ' ')
+      }
+    } else if (char === open.char && length >= open.length && match[3]!.trim() === '') {
       open = null
     }
   }
   if (!open) {
     return text
   }
-  const fence = open.char.repeat(open.length)
+  const fence = `${open.closePrefix}${open.char.repeat(open.length)}`
   return `${text}${text.endsWith('\n') ? '' : '\n'}${fence}`
 }
 
