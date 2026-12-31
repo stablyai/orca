@@ -6,31 +6,50 @@ import { CalendarClock, House, MessageSquare } from 'lucide-react-native'
 import {
   AGENT_STATE_DOT_SIZE,
   AgentQuestionIcon,
-  WorkingRing
+  AgentStateDot
 } from '../../agents/presentation/AgentStateDot'
+import {
+  AgentWorkingSpinner,
+  WORKING_BADGE_SIZE
+} from '../../agents/presentation/AgentWorkingSpinner'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import {
-  isConnectorChatOrigin,
-  type BotChatTreeChat
-} from '../../../../src/shared/bots/bot-chat-tree'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
+import { isConnectorChatOrigin, type BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import {
   MobileConnectorSourceIcon,
   SOURCE_ICON_VIEW_BOX
 } from '../connectors/MobileConnectorSourceIcon'
 
-type LeadingChat = Pick<BotChatTreeChat, 'origin' | 'live'>
+type LeadingChat = Pick<BotChatTreeChat, 'origin' | 'live' | 'homeOf' | 'waitsOnBackground'>
 
 /** The chat's icon always, its state on the icon's corner (as the desktop sidebar's badge). */
-export const ChatBadgedIcon = memo(function ChatBadgedIcon(chat: LeadingChat) {
-  const badgeSize = chat.live === 'needs-you' ? AGENT_STATE_DOT_SIZE : WORKING_BADGE_SIZE
+export const ChatBadgedIcon = memo(function ChatBadgedIcon({
+  homeOf,
+  live,
+  waitsOnBackground,
+  origin: from
+}: LeadingChat) {
+  // Another person's Home Chat draws a house, as the viewer's own does.
+  const chat = { origin: homeOf ? 'home' : from, live } as const
+  const badgeSize =
+    chat.live === 'needs-you'
+      ? AGENT_STATE_DOT_SIZE
+      : waitsOnBackground
+        ? MONITORING_BADGE_SIZE
+        : WORKING_BADGE_SIZE
   const size = isConnectorChatOrigin(chat.origin) ? SOURCE_SIZE : LUCIDE_SIZE
   return (
     <View style={{ width: size, height: size }}>
       <ChatIcon chat={chat} badgeSize={chat.live === 'idle' ? undefined : badgeSize} />
       {chat.live === 'replying' ? (
-        <WorkingRing size={WORKING_BADGE_SIZE} style={badgePosition} />
+        waitsOnBackground ? (
+          <View style={badgePosition}>
+            <AgentStateDot state="monitoring" size={badgeSize} decorative />
+          </View>
+        ) : (
+          <AgentWorkingSpinner size={badgeSize} style={badgePosition} />
+        )
       ) : chat.live === 'needs-you' ? (
         <View style={badgePosition}>
           <AgentQuestionIcon size={badgeSize} />
@@ -43,7 +62,7 @@ export const ChatBadgedIcon = memo(function ChatBadgedIcon(chat: LeadingChat) {
 const SOURCE_SIZE = 14
 const LUCIDE_SIZE = 15
 // The badge sits 2 pt past the icon's corner, with a 1 pt gap cut around it.
-const WORKING_BADGE_SIZE = 7
+const MONITORING_BADGE_SIZE = 7
 const BADGE_OVERHANG = 2
 const badgePosition: ViewStyle = {
   position: 'absolute',
@@ -115,8 +134,9 @@ function ChatIcon({ chat, badgeSize }: { chat: LeadingChat; badgeSize?: number }
 /** A chat row's spoken name: title, kind, state; the kind skipped when the title already says it. */
 export function useMobileBotChatLabel(chat: LeadingChat, title: string): string {
   const t = useMobileTranslation()
-  const kind =
-    chat.origin === 'home'
+  const kind = chat.homeOf
+    ? t('bots.chats.personHome', '{{name}}’s Home', { name: chat.homeOf })
+    : chat.origin === 'home'
       ? t('bots.chats.home', 'Home Chat')
       : chat.origin === 'slack'
         ? t('bots.chats.kindSlack', 'Slack thread')
@@ -124,16 +144,20 @@ export function useMobileBotChatLabel(chat: LeadingChat, title: string): string 
           ? t('bots.chats.kindLinear', 'Linear issue')
           : chat.origin === 'github'
             ? t('bots.chats.kindGithub', 'GitHub thread')
-            : isConnectorChatOrigin(chat.origin)
-              ? t('bots.chats.kindConnector', '{{source}} chat', {
-                  source: CONNECTOR_SOURCE_NAMES[chat.origin]
-                })
-              : chat.origin === 'automation'
-                ? t('bots.chats.kindAutomation', 'Automation run')
-                : t('bots.chats.kindSide', 'Side chat')
+            : chat.origin === 'plugin'
+              ? t('bots.chats.kindPlugin', 'Chat app')
+              : isConnectorChatOrigin(chat.origin)
+                ? t('bots.chats.kindConnector', '{{source}} chat', {
+                    source: CONNECTOR_SOURCE_NAMES[chat.origin]
+                  })
+                : chat.origin === 'automation'
+                  ? t('bots.chats.kindAutomation', 'Automation run')
+                  : t('bots.chats.kindSide', 'Side chat')
   const state =
     chat.live === 'replying'
-      ? t('bots.chats.replyingState', 'Replying')
+      ? chat.waitsOnBackground
+        ? t('bots.activity.waitsOnBackground', 'Waiting on its background task')
+        : t('bots.chats.replyingState', 'Replying')
       : chat.live === 'needs-you'
         ? t('bots.chats.waiting', 'Waiting for you')
         : null

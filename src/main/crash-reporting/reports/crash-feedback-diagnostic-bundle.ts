@@ -1,16 +1,16 @@
 import os from 'node:os'
 import { app } from 'electron'
-import { sanitizeCrashReportString } from '../../../shared/crash-reporting/crash-report-redaction'
-import type { CrashReportDiagnosticBundle } from '../../../shared/crash-reporting/crash-reporting-diagnostic-bundle'
+import { sanitizeCrashReportString } from '#shared/crash-reporting/crash-report-redaction'
+import type { CrashReportDiagnosticBundle } from '#shared/crash-reporting/crash-reporting-diagnostic-bundle'
 import { collectDiagnosticBundle, getDiagnosticsStatus } from '../../observability/index'
 import { resolveDiagnosticOrcaChannel } from '../../observability/diagnostic-upload-endpoint'
 import type { FeedbackDiagnosticBundleAttachment } from '../../ipc/feedback/feedback-request'
-import type { FeedbackSubmitResult } from '../../../shared/feedback/feedback-submit-contract'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { FeedbackSubmitResult } from '#shared/feedback/feedback-submit-contract'
+import { errorMessage } from '#shared/errors/error-message'
 
 const CRASH_REPORT_LOG_LOOKBACK_MINUTES = 3 * 24 * 60
 
-export type CrashDiagnosticBundleAttachment = {
+type CrashDiagnosticBundleAttachment = {
   readonly diagnosticBundle: CrashReportDiagnosticBundle
   readonly feedbackDiagnosticBundle?: FeedbackDiagnosticBundleAttachment
 }

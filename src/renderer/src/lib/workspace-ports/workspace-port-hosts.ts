@@ -1,16 +1,14 @@
-import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { authorityKey } from '../../../../shared/execution-host/host-authority'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import { blocksFolderWorkspaceActivation } from '../../../../shared/folder-workspaces/folder-workspace-path-status'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { authorityKey } from '#shared/execution-host/host-authority'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { blocksFolderWorkspaceActivation } from '#shared/folder-workspaces/folder-workspace-path-status'
 import { getRuntimeEnvironmentIdForFolderWorkspace } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { resolveOwner, resolveOwnerOfRoute } from '@/lib/workspace/ownership/resolve-owner'
-import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import { routeForOwner } from '@/lib/workspace/ownership/worktree-owner-route'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
-import { buildExecutionHostRegistry } from '../../../../shared/execution-host/execution-host-registry'
+import { buildExecutionHostRegistry } from '#shared/execution-host/execution-host-registry'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import { isRemovedRuntimeHostId } from '@/store/host-catalog/removed-runtime-host-rows'
 import type { AppState } from '@/store/types'
@@ -24,9 +22,9 @@ import { getIndexedRepoExecutionHostLookup } from '@/lib/workspace/ownership/rep
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { resolveWorktreeExecutionHost } from '../../../../shared/execution-host/worktree-execution-host-resolution'
-import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
+} from '#shared/execution-host/execution-host'
+import { resolveWorktreeExecutionHost } from '#shared/execution-host/worktree-execution-host-resolution'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 
 type PortHost = ExecutionHostId | null
 function hostIndex<Row, Dependencies>() {
@@ -107,6 +105,8 @@ export function workspacePortScanTargets(
       .filter((host) => !isRemovedRuntimeHostId(host, registry.removedRuntimeEnvironmentIds))
       .map(runtimeRpcTargetForAuthorityKey)
       .filter((target) => target !== null)
+      // A browser can't list ports; the ones it shows are all its server's.
+      .filter((target) => target.kind !== 'local' || !isPairedWebClientWindow())
       // The focused workspace or an old repo row can outlive its distro listing.
       .filter(
         (target) =>

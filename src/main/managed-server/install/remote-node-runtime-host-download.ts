@@ -4,16 +4,16 @@ import { basename, dirname, join } from 'node:path'
 import {
   nodeDistMirrorUrl,
   type NodeDistMirrorAttempt
-} from '../../../shared/node-runtime/node-dist-mirror'
+} from '#shared/node-runtime/node-dist-mirror'
 import {
   NODE_RUNTIME_PIN,
   nodeRuntimeReleaseUrl,
   pinnedNodeRuntimeAsset,
   type NodeRuntimeTarget
-} from '../../../shared/node-runtime/node-runtime-pin'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/node-runtime/node-runtime-pin'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   isWindowsRemoteHost,
   joinRemotePath,
@@ -204,6 +204,7 @@ export async function stageNodeRuntimeArchive(args: {
   target: NodeRuntimeTarget
   stageDir: string
   archivePath: () => Promise<string>
+  onHostNodeDownloadEnd?: () => void
   offlineArchivePath?: string
   /** See hostDownloadNodeRuntimeCommand. */
   hostConnectTimeoutSeconds?: number
@@ -226,7 +227,7 @@ export async function stageNodeRuntimeArchive(args: {
         ...args,
         desktopError,
         timeoutMs: HOST_NODE_DOWNLOAD_TIMEOUT_MS
-      })
+      }).finally(args.onHostNodeDownloadEnd)
     }
   }
   const uploadDir = await mkdtemp(join(dirname(archivePath), '.runtime-upload-'))

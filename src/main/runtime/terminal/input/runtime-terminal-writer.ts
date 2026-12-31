@@ -1,18 +1,19 @@
 import {
+  AGENT_PROMPT_SUBMIT,
   getAgentPromptSubmitDelayMs,
   getWindowsInputRecordPasteBurstMs,
   resolveAgentPromptSubmitDelayForAgent
-} from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { iterateTerminalInputChunks } from '../../../../shared/terminal/input/terminal-input'
+} from '#shared/agent-launch/startup/agent-prompt-injection'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import { iterateTerminalInputChunks } from '#shared/terminal/input/terminal-input'
 import { TerminalInputPreparationError, type TerminalInputSource } from './terminal-input-admission'
-import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import {
   WRITE_ACCEPTED,
   writeRefused,
   writeUnverifiable,
   type WriteSettlement
-} from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 export type RuntimeTerminalWriteOptions = {
   inputSource?: TerminalInputSource
@@ -29,6 +30,12 @@ export type RuntimeTerminalWriteOptions = {
   requireWriteSettlement?: true
   /** Hold an Enter until a fresh launch's composer is up, refusing the send if it never comes (#34580). */
   waitForLaunchComposer?: true
+  /** A bare Enter here submits the text an earlier send left in the prompt; it is not a dialog's answer. */
+  submitsPrompt?: true
+  /** The bytes about to be sent as Enter, which can be more than one. */
+  onEnterInput?: (input: string) => void
+  /** A cancelled request stops only the waits before typing: its client can ask for the result later. */
+  finishOnceTyping?: true
 }
 
 export class RuntimeTerminalWriter {
@@ -42,7 +49,9 @@ export class RuntimeTerminalWriter {
       data: string,
       inputKind: TerminalInputKind
     ) => WriteSettlement | Promise<WriteSettlement>,
-    private readonly claimIdleShellPrompt: (ptyId: string) => Promise<boolean> = async () => false
+    private readonly claimIdleShellPrompt: (ptyId: string) => Promise<boolean> = async () => false,
+    private readonly readSubmitInput: (ptyId: string) => Promise<string> = async () =>
+      AGENT_PROMPT_SUBMIT
   ) {}
 
   async writeAction(
@@ -93,7 +102,6 @@ export class RuntimeTerminalWriter {
       }
     }
     if (hasSuffix) {
-      const suffix = (action.enter ? '\r' : '') + (action.interrupt ? '\x03' : '')
       const claimStartedAt = performance.now()
       // A shell at its prompt reads one line as typed; agent TUIs need the paste to settle.
       if (text && !(isSingleLine(text) && (await this.claimIdleShellPrompt(ptyId)))) {
@@ -121,6 +129,13 @@ export class RuntimeTerminalWriter {
         // Match the settle path: a send cancelled during the idle proof must not submit.
         throw new Error('request_aborted')
       }
+      // Read after the waits above, during which Claude can leave or open a dialog.
+      const submitsPrompt = action.enter && (text || options.submitsPrompt)
+      const enter = submitsPrompt ? await this.readSubmitInput(ptyId) : AGENT_PROMPT_SUBMIT
+      if (submitsPrompt && options.signal?.aborted) {
+        throw new Error('request_aborted')
+      }
+      const suffix = (action.enter ? enter : '') + (action.interrupt ? '\x03' : '')
       try {
         await options.beforeWrite?.(ptyId, suffix)
       } catch (error) {
@@ -130,6 +145,9 @@ export class RuntimeTerminalWriter {
         throw error
       }
       options.reserveWrite?.(ptyId)
+      if (action.enter) {
+        options.onEnterInput?.(enter)
+      }
       const settlement = await this.writeInput(ptyId, suffix, options)
       if (settlement && settlement.outcome !== 'accepted') {
         return settlement

@@ -1,9 +1,9 @@
 import type { AppState } from '@/store/types'
-import { getLineageAncestorIndex } from '@/components/sidebar/worktree-list/listing/visible-worktree-indexes'
+import { getLineageAncestorIndex } from '@/lib/workspace/sidebar-visibility/visible-worktree-indexes'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getSidebarLineageParentsByIdentity } from '../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
-import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import { getSidebarLineageParentsByIdentity } from '#shared/sidebar-list/lineage/worktree-lineage-projection'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
 /** The parents the sidebar's own hidden-project check walks. */
 export function sidebarParentIdentityReader(

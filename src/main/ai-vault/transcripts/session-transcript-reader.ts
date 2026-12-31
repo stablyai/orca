@@ -6,7 +6,7 @@ import { noteAiVaultScanContentRead } from '../scan-lifecycle/ai-vault-scan-prog
 import { createPrefixHasher } from '../parse-cache/session-resume-points'
 import { readTranscriptSlice } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { parseAgentSessionFile } from '../parsing/session-scanner-agent-parser'
 import {
   consumeCompleteJsonlLines,
@@ -126,10 +126,10 @@ export async function readResumableTranscript(
   try {
     // Archives are covered through their compressed size, which search cursors compare to stat size.
     const coveredThrough = archived ? (file.sizeBytes ?? 0) : null
-    const rawEnd =
-      compressedFrameResume && typeof file.sizeBytes === 'number' && file.sizeBytes > startOffset
-        ? file.sizeBytes - 1
-        : undefined
+    const bounded = archived
+      ? compressedFrameResume && (file.sizeBytes ?? 0) > startOffset
+      : args.candidate.limitToStatSize
+    const rawEnd = bounded && file.sizeBytes !== undefined ? file.sizeBytes - 1 : undefined
     const readResult = await consumeCompleteJsonlLines({
       path: file.path,
       start: startOffset,
@@ -141,6 +141,7 @@ export async function readResumableTranscript(
       },
       onLine: (line) => state.consumeLine(line),
       drain: () => channel.drain(),
+      onBytesRead: (bytes) => noteAiVaultScanContentRead(args.signal, bytes),
       // Preserve `this` for parsers that implement these hooks as methods.
       onLineBytes: state.consumeLineBytes?.bind(state),
       shouldStop: state.shouldStop?.bind(state),
@@ -150,7 +151,6 @@ export async function readResumableTranscript(
     if (args.stats) {
       args.stats.bytesRead += readResult.bytesRead
     }
-    noteAiVaultScanContentRead(args.signal, readResult.bytesRead)
 
     state.touchFile(file)
 
@@ -203,7 +203,16 @@ export async function readResumableTranscript(
     // if even a full read hits an unfinished trailing frame after a valid header, keep the committed prefix.
     if (compressedFrameResume && !(error instanceof WslTranscriptFsError)) {
       if (canResume) {
-        return readResumableTranscript({ ...args, resume: null })
+        return readResumableTranscript({
+          indexing: args.indexing,
+          sessionForConsumers: args.sessionForConsumers,
+          candidate: args.candidate,
+          platform: args.platform,
+          resume: null,
+          stateFactory: args.stateFactory,
+          stats: args.stats,
+          signal: args.signal
+        })
       }
       const committed = await state.finalize(args.platform, { signal: args.signal })
       if (committed) {

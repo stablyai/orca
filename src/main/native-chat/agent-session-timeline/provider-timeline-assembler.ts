@@ -2,10 +2,10 @@
 // The writer resolves each write at its position, preserving other writers’ answers and Stops.
 // Each provider child gets a fresh assembler and generation.
 
-import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionCommandRun } from '../agent-session-wire/providers/structured-agent-session-adapter'
 import type { AgentSessionDeltaCoalescerDeps } from '../agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import type { StructuredAgentSessionSinkAdmission } from '../agent-session-wire/journal-ingress/structured-agent-session-event-sink'
@@ -36,9 +36,6 @@ import {
   planProviderTimelineWrites
 } from './provider-timeline-transition-layout'
 
-export type { ProviderTimelineDropRule } from './provider-timeline-decision'
-export type { ProviderTimelineApplyResult } from './provider-timeline-text-events'
-
 export type ProviderTimelineAssembler = {
   /** Provider completion must revise the host’s existing command turn. */
   beginCommand(command: StructuredAgentSessionCommandRun): void
@@ -56,7 +53,7 @@ export type ProviderTimelineAssembler = {
   dispose(): void
 }
 
-export type ProviderTimelineAssemblerDeps = {
+type ProviderTimelineAssemblerDeps = {
   sink: ProviderTimelineSink
   sessionId: string
   agent: AgentType

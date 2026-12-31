@@ -2,8 +2,8 @@ import type {
   ProviderRateLimits,
   RateLimitWindow,
   UsageRateLimitFailureKind
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Muse plans meter a five-hour session window and a weekly allowance.
 const SESSION_WINDOW_MINUTES = 300

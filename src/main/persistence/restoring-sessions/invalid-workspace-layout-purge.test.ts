@@ -7,20 +7,20 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getDefaultPersistedState,
   getDefaultWorkspaceSession
-} from '../../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/orca-profiles/constants'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   composeWorktreeHostIdentity,
   hostWorktreeTarget
-} from '../../../shared/worktree/host-qualified-identity'
-import type { DetectedWorktree, DetectedWorktreeListResult } from '../../../shared/worktree/types'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+} from '#shared/worktree/host-qualified-identity'
+import type { DetectedWorktree, DetectedWorktreeListResult } from '#shared/worktree/types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { onOwnershipItemGone } from '../window-ownership-item-gone'
 import type { ProfileStateAuthority } from '../loading-store/profile-writing/profile-state-authority'
 import { Store } from '../loading-store/store'
@@ -28,13 +28,13 @@ import { registerHostCatalogHandlers } from '../../ipc/worktrees/listing/registe
 import {
   removeDeletedCheckoutMetadataAndTransientState,
   removeWorktreeMetadataAndTransientState
-} from '../../ipc/worktrees/removal/worktree-removal-ownership'
+} from '../../workspaces/removal/execution/worktree-removal-ownership'
 import { WindowOwnershipService } from '../../runtime/window-ownership/window-ownership'
 import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   projectIdentityOf,
   type WindowClaim
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { dropWorkspacesTheListingInvalidates } from './invalid-workspace-layout-purge'
 
@@ -98,16 +98,20 @@ describe('dropWorkspacesTheListingInvalidates', () => {
         makeSession([]),
       getWorkspaceSessionHostIds: () => [...sessions.keys()],
       getAllWorkspaceSessionPartitionIds: () => [...sessions.keys()],
-      removeWorkspaceSessionStateForWorktrees: (
-        targets: readonly { id: string; hostId: ExecutionHostId }[]
-      ) => {
-        for (const target of targets) {
-          removed.push(target)
-          const current = sessions.get(target.hostId)
-          if (current) {
-            const nextTabs = { ...current.tabsByWorktree }
-            delete nextTabs[target.id]
-            sessions.set(target.hostId, { ...current, tabsByWorktree: nextTabs })
+      parts: {
+        sessions: {
+          removeWorkspaceSessionStateForWorktrees: (
+            targets: readonly { id: string; hostId: ExecutionHostId }[]
+          ) => {
+            for (const target of targets) {
+              removed.push(target)
+              const current = sessions.get(target.hostId)
+              if (current) {
+                const nextTabs = { ...current.tabsByWorktree }
+                delete nextTabs[target.id]
+                sessions.set(target.hostId, { ...current, tabsByWorktree: nextTabs })
+              }
+            }
           }
         }
       }
@@ -134,6 +138,11 @@ describe('dropWorkspacesTheListingInvalidates', () => {
       catalogVersion: { epoch: '1', sequence: 2 },
       worktrees: [makeDetectedWorktree('repo-a', '/wt/a1')]
     }
+    dropWorkspacesTheListingInvalidates(store, {
+      ...authoritative,
+      keptWorktreeIds: ['repo-a::/wt/a2']
+    })
+    expect(removed).toEqual([])
     dropWorkspacesTheListingInvalidates(store, authoritative)
     expect(removed).toEqual([{ id: 'repo-a::/wt/a2', hostId: LOCAL_EXECUTION_HOST_ID }])
 
@@ -258,7 +267,7 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     }
 
     const store = createInMemoryStore(state)
-    store.removeWorktreeMetaBatch([
+    store.parts.metadata.removeWorktreeMetaBatch([
       hostWorktreeTarget({ id: removedWithoutTabs, hostId: sshHost }),
       hostWorktreeTarget({ id: removedEmptyAll1, hostId: sshHost }),
       hostWorktreeTarget({ id: removedEmptyAll2, hostId: sshHost })
@@ -464,7 +473,7 @@ describe('batched session owner & worktree metadata removal invariants', () => {
         })
       }
     })
-    const runtimeStub = { releaseRemovedWorktreeHostSessions: () => {} }
+    const runtimeStub = { parts: { browser: { releaseRemovedWorktreeHostSessions: () => {} } } }
     try {
       // 1. Scan-based remote cleanup must NOT release window ownership or close the window.
       const forgetRemoved = ipcHandlers.get('worktrees:forgetRemovedForExecutionHost')

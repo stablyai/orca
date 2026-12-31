@@ -45,8 +45,7 @@ const AdminCellConfigSchema = z
   ])
   .refine(
     (value) =>
-      (value.connectionHardCap === undefined) ===
-      (value.connectionUnobservedBound === undefined),
+      (value.connectionHardCap === undefined) === (value.connectionUnobservedBound === undefined),
     { message: 'connection hard cap and unobserved bound must be configured together' }
   )
   .refine(

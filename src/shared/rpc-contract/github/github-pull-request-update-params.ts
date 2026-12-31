@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { OptionalGhAccountExpectation, RepoSelector, SlugRepo } from './github-repo-target-params'
-import { OptionalString, requiredString } from '../rpc-param-primitives'
+import { ClientWriteId, OptionalString, requiredString } from '../rpc-param-primitives'
 import { FullGitObjectId } from '../source-control/git-params'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { GITHUB_PR_REVIEW_EVENTS } from '../../github/pull-requests/pr-review-submission'
@@ -18,7 +18,9 @@ export const UpdatePr = lazyZodSchema(() =>
     prNumber: z.number().int().positive(),
     updates: z.object({
       title: OptionalString,
-      body: z.string().optional()
+      body: z.string().optional(),
+      baseBody: z.string().optional(),
+      unconfirmedBodies: z.array(z.string()).optional()
     }),
     prRepo: SlugRepo.nullable().optional()
   })
@@ -93,7 +95,8 @@ export const SubmitPrReview = lazyZodSchema(() =>
     expectedGhAccount: OptionalGhAccountExpectation,
     // Blank is valid for an approval; the main-side writer enforces a body for the other events.
     body: z.string(),
-    commitId: FullGitObjectId.nullable().optional()
+    commitId: FullGitObjectId.nullable().optional(),
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
@@ -105,7 +108,8 @@ export const PRReviewComment = lazyZodSchema(() =>
     path: requiredString('File path required'),
     line: z.number().int().positive(),
     startLine: z.number().int().positive().optional(),
-    body: requiredString('Comment body required')
+    body: requiredString('Comment body required'),
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
@@ -117,6 +121,7 @@ export const PRReviewCommentReply = lazyZodSchema(() =>
     threadId: OptionalString,
     path: OptionalString,
     line: z.number().int().positive().optional(),
-    prRepo: SlugRepo.nullable().optional()
+    prRepo: SlugRepo.nullable().optional(),
+    clientWriteId: ClientWriteId.optional()
   })
 )

@@ -1,13 +1,13 @@
 import { decodeSavedLocalAutomationRun } from '../../restoring-sessions/saved-local-terminal-ids'
-import { automationCanonicalDefinition } from '../../../../shared/automations/launch/automation-launch-setup'
-import { MAX_AUTOMATION_RUNS_PER_AUTOMATION } from '../../../../shared/automations/history/automation-run-retention'
+import { automationCanonicalDefinition } from '#shared/automations/launch/automation-launch-setup'
+import { MAX_AUTOMATION_RUNS_PER_AUTOMATION } from '#shared/automations/history/automation-run-retention'
 import {
   isFinalAutomationRunStatus,
   type AutomationRun
-} from '../../../../shared/automations/history/automation-run'
-import type { Automation } from '../../../../shared/automations/automation-definition'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import { serializeOrcadMigrationValue } from '../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/automations/history/automation-run'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { serializeOrcadMigrationValue } from '#shared/orcad-migration/orcad-migration-manifest'
 import { reseedOffZoneNextRuns } from '../../scheduling-automations/automation-zone-reseed'
 import { selectNewRows } from '../catalog-commit/orcad-catalog-row-identity'
 

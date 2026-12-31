@@ -1,8 +1,8 @@
 import type { z } from 'zod'
-import type { ApprovalAnswerParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-approval-answer-params'
+import type { ApprovalAnswerParams } from '#shared/rpc-contract/orchestration/orchestration-approval-answer-params'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
-import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import type { OrchestrationAccessRuleInput } from './orchestration-method-access'
 import type { RpcContext } from '../../../core'
 
@@ -44,7 +44,7 @@ export function workerApprovalAccess({
   }
   const reason = params.reason?.trim() || null
   const coordinatorAllowed =
-    ctx.runtime.coordinatorApprovalsEnabled() ||
+    ctx.runtime.parts.orchestration.coordinatorApprovalsEnabled() ||
     (!isAgentRpcCaller(ctx.caller) &&
       ctx.orchestrationCaller?.kind === 'peer' &&
       ctx.orchestrationCaller.coordinatorApprovalsEnabled === true)

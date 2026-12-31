@@ -2,11 +2,8 @@ import type { Editor } from '@tiptap/react'
 import { TextSelection, type SelectionBookmark, type Transaction } from '@tiptap/pm/state'
 import { closeHistory } from '@tiptap/pm/history'
 import { toast } from 'sonner'
-import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
-import {
-  getUtf8ChunkEndIndex,
-  isUtf8ByteLengthWithinLimit
-} from '../../../../../../shared/text/utf8-byte-limits'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { getUtf8ChunkEndIndex, isUtf8ByteLengthWithinLimit } from '#shared/text/utf8-byte-limits'
 import {
   measureTextControlPasteByteLength,
   measureTextControlPasteByteLengthWithYield
@@ -19,9 +16,9 @@ import {
   richMarkdownClipboardInsertionOrderKey
 } from './rich-markdown-clipboard-insertion-order'
 
-export const RICH_MARKDOWN_PASTE_DIRECT_MAX_BYTES = 64 * 1024
-export const RICH_MARKDOWN_PASTE_CHUNK_MAX_BYTES = 16 * 1024
-export const RICH_MARKDOWN_PASTE_MAX_BYTES = 16 * 1024 * 1024
+const RICH_MARKDOWN_PASTE_DIRECT_MAX_BYTES = 64 * 1024
+const RICH_MARKDOWN_PASTE_CHUNK_MAX_BYTES = 16 * 1024
+const RICH_MARKDOWN_PASTE_MAX_BYTES = 16 * 1024 * 1024
 
 type RichMarkdownLargeTextPasteOptions = {
   directMaxBytes?: number
@@ -34,7 +31,7 @@ type RichMarkdownLargeTextPasteOptions = {
   htmlTextOverride?: string
 }
 
-export type RichMarkdownLargeTextPasteResult =
+type RichMarkdownLargeTextPasteResult =
   | { status: 'ignored'; reason: 'no-editor' | 'empty' | 'small' | 'already-handled' }
   | { status: 'handled'; chunksWritten: number; byteLength: number }
   | { status: 'rejected'; reason: 'target-unavailable' | 'too-large'; byteLength: number }

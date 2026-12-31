@@ -1,5 +1,5 @@
 import type { BrowserFocusTarget } from '@/lib/browser/navigation/browser-focus'
-import type { WorkspaceVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 
 /** Capture focus before Radix mounts the modal; document.activeElement no longer identifies the return surface at close. */
 export type ModalReturnFocusSurface = {
@@ -11,7 +11,7 @@ export type ModalReturnFocusSurface = {
   terminalLeafId: string | null
 }
 
-export type ModalReturnFocusAction =
+type ModalReturnFocusAction =
   | { kind: 'browser'; pageId: string; target: BrowserFocusTarget }
   | { kind: 'terminal'; tabId: string; leafId: string | null }
   | { kind: 'editor' }

@@ -7,15 +7,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { BotMascotId } from '../../../../../shared/bot-avatar'
-import {
-  BOT_AVATAR_COLORS,
-  DEFAULT_BOT_AVATAR_COLOR
-} from '../../../../../shared/bots/bot-avatar-color'
-import {
-  BOT_AVATAR_OUTFITS,
-  type BotAvatarOutfit
-} from '../../../../../shared/bots/bot-avatar-outfit'
+import type { BotMascotId } from '#shared/bot-avatar'
+import { BOT_AVATAR_COLORS, DEFAULT_BOT_AVATAR_COLOR } from '#shared/bots/avatars/bot-avatar-color'
+import { BOT_AVATAR_OUTFITS, type BotAvatarOutfit } from '#shared/bots/avatars/bot-avatar-outfit'
 import { useBotMascotTileLooks } from './bot-mascot-look'
 import { BotMascotBitmapTile } from './BotMascotBitmapTile'
 

@@ -1,14 +1,14 @@
 import {
   AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS,
   getTerminalPasteIngestMs
-} from '../../../../../../shared/agent-launch/startup/agent-prompt-injection'
+} from '#shared/agent-launch/startup/agent-prompt-injection'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   remotePtyOwnerMachinePlatform,
   type RemotePtyOwnerMachine
-} from '@/components/terminal-pane/pty-transport/host-ownership/pty-owner-machine-platform'
+} from '@/runtime/hosted-terminals/identity/pty-owner-machine-platform'
 
 /** OS whose PTY ingests the paste: the remote owner's, else this desktop's (local WSL still ingests through ConPTY). */
 export function resolvePasteIngestHostPlatform(

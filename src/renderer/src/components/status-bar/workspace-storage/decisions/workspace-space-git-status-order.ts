@@ -1,4 +1,4 @@
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
 import { getWorkspaceSpaceWorktreeIdentity } from '../manager/workspace-space-delete-selection'
 
 export function getWorkspaceSpaceGitStatusRefreshCandidates(
@@ -9,7 +9,9 @@ export function getWorkspaceSpaceGitStatusRefreshCandidates(
     visibleWorktreeIdentities?: ReadonlySet<string>
   } = {}
 ): WorkspaceSpaceWorktree[] {
-  const candidates = rows.filter((worktree) => worktree.status === 'ok' && !worktree.isMainWorktree)
+  const candidates = rows.filter(
+    (worktree) => worktree.status === 'ok' && !worktree.isMainWorktree && !worktree.isFolder
+  )
   const rank = (worktree: WorkspaceSpaceWorktree): number => {
     const isActive =
       worktree.worktreeId === options.activeWorktreeId &&

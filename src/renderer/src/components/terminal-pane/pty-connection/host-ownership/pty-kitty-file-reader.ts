@@ -2,14 +2,13 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { bindTerminalKittyFileReader } from '@/lib/pane-manager/terminal-rendering/terminal-kitty-file-reader'
 import { decodeBase64Bytes } from '@/lib/base64-bytes'
-import { waitForPromiseWithSignal } from '../../../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   HOST_TERMINAL_SURFACE_SEPARATOR,
   toHostSessionTabId
-} from '../../../../../../shared/workspace-layout/terminal-surface-id'
-import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import type { RuntimeTerminalResolvePane } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/workspace-layout/terminal-surface-id'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 
@@ -43,7 +42,7 @@ export function installPtyKittyFileReader(session: PtyKittyFileReaderSession): v
           : undefined
     }
     const resolved = await waitForPromiseWithSignal(
-      callRuntimeRpc<{ terminal: RuntimeTerminalResolvePane }>(
+      callRuntimeRpc(
         target,
         'terminal.resolvePane',
         {
@@ -69,7 +68,7 @@ export function installPtyKittyFileReader(session: PtyKittyFileReaderSession): v
       throw new Error('Terminal binding changed')
     }
     const result = await waitForPromiseWithSignal(
-      callRuntimeRpc<{ base64: string }>(
+      callRuntimeRpc(
         target,
         'terminal.readKittyFile',
         {

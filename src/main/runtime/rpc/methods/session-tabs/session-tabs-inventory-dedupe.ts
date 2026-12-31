@@ -1,4 +1,4 @@
-import type { MobileSessionTabSubscription } from '../../../construction/runtime-identity-state'
+import type { MobileSessionTabSubscription } from '../../../construction/mobile-session-tab-subscription'
 import type { SessionTabsInventoryChange } from './session-tabs-inventory-coalescer'
 
 export type PublishedWorktreeMeta = {
@@ -12,7 +12,7 @@ export type SessionTabsDedupeState =
   | SessionTabsInventoryChange
   | Omit<SessionTabsInventoryChange, 'snapshotVersion'>
 
-export function withoutSnapshotVersion(
+function withoutSnapshotVersion(
   snapshot: SessionTabsInventoryChange
 ): Omit<SessionTabsInventoryChange, 'snapshotVersion'> {
   const { snapshotVersion: _snapshotVersion, ...content } = snapshot
@@ -47,7 +47,7 @@ function senderRevisionKey(snapshot: SessionTabsInventoryChange): string | null 
   return revision ? `${revision.epoch}\0${revision.revision}` : undefined
 }
 
-export function buildPublishedWorktreeMeta(
+function buildPublishedWorktreeMeta(
   snapshot: SessionTabsInventoryChange,
   contentRevision: number
 ): PublishedWorktreeMeta {
@@ -60,7 +60,7 @@ export function buildPublishedWorktreeMeta(
 }
 
 /** O(1) gate for chat-scoped non-mobile streams: true when stored chat tabs and envelope metadata are unchanged. */
-export function matchesPublishedChatScopeMeta(
+function matchesPublishedChatScopeMeta(
   published: PublishedWorktreeMeta | undefined,
   snapshot: SessionTabsInventoryChange,
   contentRevision: number | undefined

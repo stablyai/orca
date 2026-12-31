@@ -4,7 +4,7 @@ import type { SettingsNavInstallStatus, SettingsNavSection } from './settings-na
 import { isBotsSettingsSection } from '../bots/bot-settings-section-ids'
 
 // Sidebar pages group the existing sections; each section keeps its own id, visibility and deep links.
-export type SettingsPageGroupId = 'top' | 'agents' | 'connections' | 'workspace' | 'app' | 'pinned'
+type SettingsPageGroupId = 'top' | 'agents' | 'connections' | 'workspace' | 'app' | 'pinned'
 
 type SettingsPageDefinition = {
   id: string
@@ -17,7 +17,7 @@ type SettingsPageDefinition = {
   nested?: readonly string[]
 }
 
-export const SETTINGS_PAGE_GROUPS: readonly {
+const SETTINGS_PAGE_GROUPS: readonly {
   id: SettingsPageGroupId
   titleKey: string | null
   titleDefault: string
@@ -29,7 +29,7 @@ export const SETTINGS_PAGE_GROUPS: readonly {
   { id: 'app', titleKey: 'settings.pages.groups.app', titleDefault: 'App' }
 ]
 
-export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
+const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
   {
     id: 'general',
     group: 'top',
@@ -37,6 +37,13 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     titleDefault: 'General',
     members: ['general', 'advanced', 'dev'],
     nested: ['advanced', 'dev']
+  },
+  {
+    id: 'appearance',
+    group: 'top',
+    titleKey: 'settings.pages.appearance',
+    titleDefault: 'Appearance',
+    members: ['appearance']
   },
   {
     id: 'plugins',
@@ -102,6 +109,13 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     members: ['share-skills', 'mcp-servers']
   },
   {
+    id: 'usage',
+    group: 'agents',
+    titleKey: 'auto.hooks.useSettingsNavigationMetadata.d72a58b5b9',
+    titleDefault: 'Stats & Usage',
+    members: ['stats']
+  },
+  {
     id: 'remote-hosts',
     group: 'connections',
     titleKey: 'settings.pages.remoteHosts',
@@ -151,13 +165,6 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     members: ['git']
   },
   {
-    id: 'appearance',
-    group: 'app',
-    titleKey: 'settings.pages.appearance',
-    titleDefault: 'Appearance',
-    members: ['appearance']
-  },
-  {
     id: 'notifications',
     group: 'app',
     titleKey: 'settings.pages.notifications',
@@ -186,11 +193,11 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     members: ['experimental']
   },
   {
-    id: 'usage-accounts',
+    id: 'orca-account',
     group: 'pinned',
-    titleKey: 'settings.pages.usageAccounts',
-    titleDefault: 'Usage & accounts',
-    members: ['orca-account', 'stats']
+    titleKey: 'auto.components.settings.orcaAccount.title',
+    titleDefault: 'Orca Account',
+    members: ['orca-account']
   }
 ]
 
@@ -219,7 +226,7 @@ export type SettingsPageRow = {
   children: readonly SettingsNavSection[]
 }
 
-export type SettingsPageNavGroup = {
+type SettingsPageNavGroup = {
   id: SettingsPageGroupId
   title: string | null
   pages: SettingsPageRow[]

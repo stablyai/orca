@@ -11,6 +11,7 @@ import {
   type SleepingAgentLaunchConfig
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { customAgentIdOfLaunch } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import { nameLocalTypedLineShell } from './agent-launch-typed-line-shell'
@@ -40,7 +41,7 @@ export type MobileTerminalCommandOptions = {
 }
 
 /** What a resume reads from a recorded session; a SleepingAgentSessionRecord is one. */
-export type ResumableAgentSessionSource = {
+type ResumableAgentSessionSource = {
   agent: TuiAgent
   providerSession: AgentProviderSessionMetadata
   /** The capture's connection; undefined when the caller compared hosts itself. */
@@ -72,7 +73,7 @@ function normalizeOriginConnectionId(connectionId: string | null | undefined): s
   return connectionId?.trim() || null
 }
 
-export type RuntimeMobileTerminalCommandsHost = {
+type RuntimeMobileTerminalCommandsHost = {
   getStore(): RuntimeStore | null
   resolveAgentLaunchRuntime(
     workspace: TerminalWorkspaceLaunchScope,
@@ -103,7 +104,11 @@ export class RuntimeMobileTerminalCommands {
       return null
     }
     const settings = store.getSettings()
-    if (!isTuiAgentEnabled(record.agent, settings.disabledTuiAgents)) {
+    // Turning off built-in Claude leaves custom agents on.
+    if (
+      !customAgentIdOfLaunch(record.launchConfig) &&
+      !isTuiAgentEnabled(record.agent, settings.disabledTuiAgents)
+    ) {
       return null
     }
     const sessionOptions = toAgentSessionOptions(record.launchPreferences)
@@ -118,6 +123,7 @@ export class RuntimeMobileTerminalCommands {
       ...(sessionOptions
         ? {
             sessionOptions,
+            listedEfforts: record.launchPreferences?.listedEfforts,
             sessionOptionsOverrideAgentArgs: true,
             sessionOptionsOverrideRecordedCommand: true
           }

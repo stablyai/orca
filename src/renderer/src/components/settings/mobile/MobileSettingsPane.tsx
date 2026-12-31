@@ -2,19 +2,21 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { MobilePane } from './MobilePane'
+import { MobileViewsBanner } from './MobileViewsBanner'
 import { RemoteMobilePairingPane } from './pairing/RemoteMobilePairingPane'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
   type SettingsHostScope
-} from '../host-scope/settings-host-scope'
+} from '@/runtime/hosts/selection/settings-host-scope'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import {
   getMobileOverviewSearchEntry,
-  getMobileSidebarShortcutSearchEntry
+  getMobileSidebarShortcutSearchEntry,
+  getMobileViewsSearchEntry
 } from './mobile-settings-search'
 import { useTranslate } from '@/i18n/use-translate'
-import { canPhonesSignInToOpen } from '../../../../../shared/orca-profiles/phone-sign-in-availability'
+import { canPhonesSignInToOpen } from '#shared/orca-profiles/phone-sign-in-availability'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { MobileRelayBetaNotice } from '../../mobile/pairing/MobileRelayBetaNotice'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -46,6 +48,10 @@ export function MobileSettingsPane({
 
   return (
     <div className="space-y-10">
+      <SearchableSetting {...getMobileViewsSearchEntry(t)} className="py-0!">
+        <MobileViewsBanner />
+      </SearchableSetting>
+
       <SettingsGroup>
         <SearchableSetting
           title={t('auto.components.settings.MobileSettingsPane.e7a3ae8c4e', 'Mobile')}

@@ -1,9 +1,9 @@
-import { prepareRendererForAppRestart } from '../../../../shared/app-lifecycle/shutdown/renderer-restart-preparation'
-import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
+import { prepareRendererForAppRestart } from '#shared/app-lifecycle/shutdown/renderer-restart-preparation'
+import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import {
   ORCA_APP_RESTART_ABORTED_EVENT,
   ORCA_APP_RESTART_STARTED_EVENT
-} from '../../../../shared/updater/updater-renderer-events'
+} from '#shared/updater/updater-renderer-events'
 import {
   isKnownDynamicImportFailure,
   markChunkRestartAttempted,
@@ -26,14 +26,14 @@ export type LazyChunkRecoveryReloadOutcome =
 /** Only an ownership-aware request can be withdrawn: its last requester left during preparation. */
 export type LazyChunkRecoveryAttemptOutcome = LazyChunkRecoveryReloadOutcome | 'recovery-withdrawn'
 
-export type LazyChunkRecoveryHooks = {
+type LazyChunkRecoveryHooks = {
   onBundleReplaced?: () => void
   /** Called right before invoking restart() once replacement and ownership are confirmed; return false to suppress. */
   beforeRestart?: () => boolean
 }
 
 // Paired-web hosts may veto navigation without emitting the Electron signal.
-export const RELOAD_SETTLE_GRACE_MS = 10_000
+const RELOAD_SETTLE_GRACE_MS = 10_000
 
 type RefusedNavigationWait = {
   outcome: Promise<'unload-vetoed' | 'never-landed'>
@@ -63,7 +63,7 @@ function waitForRefusedNavigation(win: Window): RefusedNavigationWait {
 }
 
 // Paired web answers false and a main without the handler rejects; both keep the reload path.
-export async function isInstalledBundleReplaced(win: Window = window): Promise<boolean> {
+async function isInstalledBundleReplaced(win: Window = window): Promise<boolean> {
   try {
     return (await win.api?.app?.isInstalledBundleReplaced?.()) === true
   } catch {
@@ -72,7 +72,7 @@ export async function isInstalledBundleReplaced(win: Window = window): Promise<b
 }
 
 // A reload would boot the newly installed renderer against this old main process and never mount.
-export async function requestInstalledBundleRestart(
+async function requestInstalledBundleRestart(
   win: Window,
   canRecover?: () => boolean,
   hooks?: Pick<LazyChunkRecoveryHooks, 'beforeRestart'>

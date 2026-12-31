@@ -1,18 +1,20 @@
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  _resetSecretStoreForTests,
-  setSecretStore
-} from '../../../shared/secure-storage/secret-store'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import {
   botToolCredentialsFingerprint,
   botToolCredentialsPath,
   readBotToolOAuth,
   useBotToolCredentialsRoot
-} from '../bot-tool-credentials'
-import { changeBotToolServers, readBotToolServers, writeBotToolServers } from '../bot-tools-file'
+} from '../tools/bot-tool-credentials'
+import {
+  changeBotToolServers,
+  readBotToolServers,
+  writeBotToolServers
+} from '../tools/bot-tools-file'
 import { adoptLostBotToolSignIn } from './bot-tool-lost-login'
 import { setBotToolOAuthDeps, type BotToolOAuthKey } from './bot-tool-oauth'
 import { beginBotToolSignIn, createBotToolSignIn } from './bot-tool-oauth-sign-in'
@@ -26,7 +28,7 @@ import {
 import { settleBotToolRevocations, signOutBotTool } from './bot-tool-oauth-revoke'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { OAuthFetchRefused, secureOAuthFetch } from './secure-oauth-fetch'
-import { FakeApp, form } from './bot-tool-oauth-fake-app.test-support'
+import { FakeApp, form, registration } from './bot-tool-oauth-fake-app.test-support'
 
 const dirs: string[] = []
 const tempDir = (prefix: string): string => {
@@ -106,6 +108,24 @@ describe('Orca signing in to a bot’s app', () => {
     expect(await botToolAccessToken(key)).toEqual({ token: 'access-1', grant: 1 })
     // The sealed file never holds a token in the clear.
     expect(readFileSync(botToolCredentialsPath(key.folder), 'utf8')).not.toContain('"access-1"')
+  })
+
+  it('names its scopes to a server that takes client documents only after a refusal', async () => {
+    app.metadata.client_id_metadata_document_supported = true
+    const registeredScopes = () =>
+      app.hitsTo('/register').map((hit) => registration(hit.body).scope)
+
+    await signIn()
+    expect(registeredScopes()).toEqual([undefined])
+
+    app.hits = []
+    app.registrationScope = 'require'
+    app.bindScopes = true
+    await createBotToolSignIn({ ...key, credentialId: 'cred-0002' }, app.url)
+    key = { ...key, credentialId: 'cred-0002' }
+    await signIn()
+    expect(registeredScopes()).toEqual([undefined, 'read offline_access'])
+    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
   })
 
   it('refuses a return from another issuer, a second use and an expired attempt', async () => {
@@ -392,6 +412,91 @@ describe('what an app’s address needs', () => {
     // An exact match: a trailing slash names another issuer.
     app.metadata.issuer = `${app.base}/`
     expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
+  })
+})
+
+describe('the session an address check opens', () => {
+  const answers = [
+    [
+      'an app without a sign-in',
+      { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'a', version: '1' } },
+      'none'
+    ],
+    ['an answer Orca cannot use', {}, 'unavailable']
+  ] as const
+
+  it.each(answers)('is ended on the server: %s', async (_name, result, kind) => {
+    const open = new Set<string>()
+    const fetch = async (url: string | URL, init?: RequestInit) => {
+      if (new URL(url).pathname !== '/mcp') {
+        return new Response('{}', { status: 404 })
+      }
+      if (init?.method === 'DELETE') {
+        open.delete(new Headers(init.headers).get('mcp-session-id') ?? '')
+        return new Response(null, { status: 204 })
+      }
+      const session = randomUUID()
+      open.add(session)
+      return Response.json(
+        { jsonrpc: '2.0', id: 1, result },
+        { headers: { 'mcp-session-id': session } }
+      )
+    }
+    for (let check = 0; check < 3; check += 1) {
+      expect(await discoverBotToolAuth(app.url, { fetch })).toEqual({ kind })
+    }
+    await vi.waitFor(() => expect([...open]).toEqual([]))
+  })
+
+  it('is left alone when the server gives every client the same id', async () => {
+    // A bot has used the server since before Orca first checks its address.
+    const open = new Set(['shared'])
+    const methods: string[] = []
+    const fetch = async (url: string | URL, init?: RequestInit) => {
+      if (new URL(url).pathname !== '/mcp') {
+        return new Response('{}', { status: 404 })
+      }
+      methods.push(init?.method ?? 'GET')
+      if (init?.method === 'DELETE') {
+        open.delete(new Headers(init.headers).get('mcp-session-id') ?? '')
+        return new Response(null, { status: 204 })
+      }
+      return Response.json(
+        { jsonrpc: '2.0', id: 1, result: answers[0][1] },
+        { headers: { 'mcp-session-id': 'shared' } }
+      )
+    }
+    const settled = () => new Promise((resolve) => setImmediate(resolve))
+    const address = `${app.url}?one-session-id`
+    expect(await discoverBotToolAuth(address, { fetch })).toEqual({ kind: 'none' })
+    // The first check opens a second session to compare the two ids.
+    await vi.waitFor(() => expect(methods).toEqual(['POST', 'POST']))
+    await settled()
+    expect(await discoverBotToolAuth(address, { fetch })).toEqual({ kind: 'none' })
+    await settled()
+    expect(methods).toEqual(['POST', 'POST', 'POST'])
+    expect([...open]).toEqual(['shared'])
+  })
+
+  it('does not change the answer when ending it fails at once', async () => {
+    const result = {
+      protocolVersion: '2025-11-25',
+      capabilities: {},
+      serverInfo: { name: 'a', version: '1' }
+    }
+    const fetch = (url: string | URL, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        throw new Error('offline')
+      }
+      const found = new URL(url).pathname === '/mcp'
+      return Promise.resolve(
+        Response.json(found ? { jsonrpc: '2.0', id: 1, result } : {}, {
+          status: found ? 200 : 404,
+          headers: { 'mcp-session-id': 'session-1' }
+        })
+      )
+    }
+    expect(await discoverBotToolAuth(app.url, { fetch })).toEqual({ kind: 'none' })
   })
 })
 

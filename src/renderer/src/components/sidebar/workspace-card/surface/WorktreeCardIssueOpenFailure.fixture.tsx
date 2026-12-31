@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { FIXTURE_REPO, makeWorktree } from '../../worktree-card-slot-fixture-seeds'
 import { Toaster } from '../../../ui/sonner'
 import WorktreeCard from './WorktreeCard'
@@ -35,7 +35,15 @@ export const openInOrcaBrowserRefused = defineFixture({
       worktreesByRepo: { [FIXTURE_REPO.id]: [workspace] },
       worktreeCardProperties: ['status', 'branch', 'issue'],
       issueCache: {
-        [issueCacheKey(FIXTURE_REPO.path, FIXTURE_REPO.id, 7, state.settings, null, null, true)]: {
+        [issueCacheKey({
+          repoPath: FIXTURE_REPO.path,
+          repoId: FIXTURE_REPO.id,
+          issueNumber: 7,
+          settings: state.settings,
+          connectionId: null,
+          executionHostId: null,
+          hasRepoOwner: true
+        })]: {
           data: { number: 7, title: 'Login flow loops', state: 'open', url: ISSUE_URL, labels: [] },
           fetchedAt: Date.now()
         }

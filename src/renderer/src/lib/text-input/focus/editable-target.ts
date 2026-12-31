@@ -1,8 +1,12 @@
 import { getShortcutPlatform } from '../../keyboard/shortcut-platform'
-import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
+import { keyTokenFromInput } from '#shared/keybindings/input-key-identities'
 
 export function isNativeChatPromptTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-native-chat-prompt-editor]') !== null
+}
+
+export function isFileSearchInputTarget(target: EventTarget | null): boolean {
+  return target instanceof HTMLInputElement && target.hasAttribute('data-file-search-input')
 }
 
 export function isNativeChatPaneTarget(target: EventTarget | null): boolean {

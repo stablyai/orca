@@ -2,7 +2,7 @@
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { botRefKey } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
 import {
   avatarPngFromBlob,
@@ -12,7 +12,7 @@ import {
 import { setWaitingPicture } from '../avatars/avatar-generation-requests'
 import { useIntakeErrorMessage } from '../avatars/BotPictureIntakeLine'
 import { pictureMascotIndex } from '../avatars/BotPicturePicker'
-import { updateBotReporting } from '../bot-update-reporting'
+import { updateBotReporting } from './bot-update-reporting'
 
 export function useBotPicturePaste(bot: Bot): (event: React.ClipboardEvent) => void {
   const t = useTranslate()

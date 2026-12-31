@@ -1,6 +1,9 @@
 import * as z from 'zod'
+import { RETRY_NOT_REPLAYABLE_CODE } from '#shared/orchestration/orchestration-retry-request-id'
+import { CLIENT_WRITE_REFUSED } from '../../../../src/shared/rpc-contract/client-writes/client-write-params'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { isLogicalClientCutoverError } from '../connection/logical-client-cutover-error'
+import { isMobileMethodUnavailableError } from './mobile-method-unavailable'
 import type { RpcClient } from './rpc-client-contract'
 import { waitForRpcClientReconnected } from './rpc-client-reconnect-wait'
 import { isRpcDeliveryUnknown } from './rpc-delivery-ambiguity'
@@ -29,12 +32,41 @@ export function isWriteUnconfirmed(error: unknown): boolean {
   return isRpcDeliveryUnknown(error) || isLogicalClientCutoverError(error)
 }
 
+/** Only the host's own mark: an older host or a relay can fail the question while the write went through. */
+function isWriteRefusal(data: unknown): boolean {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    CLIENT_WRITE_REFUSED in data &&
+    data[CLIENT_WRITE_REFUSED] === true
+  )
+}
+
+// A manual retry can recover a receipt whose own reply was lost. Only an explicit miss permits resending.
+export async function readRememberedWrite(
+  client: RpcClient,
+  method: string,
+  clientWriteId: string,
+  options?: SendRequestOptions
+): Promise<RpcResponse | null> {
+  const answer = await clientWriteAnswerRead.request(client, { method, clientWriteId }, options)
+  if (answer.ok || isWriteRefusal(answer.error.data)) {
+    return answer
+  }
+  const { code, message } = answer.error
+  if (code === RETRY_NOT_REPLAYABLE_CODE || isMobileMethodUnavailableError(code, message)) {
+    return null
+  }
+  throw new Error(message)
+}
+
 /** `recovered`: the host told it after the reply was lost, maybe minutes after the tap. */
 export type RememberedReply = { reply: RpcResponse; recovered: boolean }
 
 /**
  * Sends a write once. After a lost reply it asks the host for that write's answer, which never writes
- * again; it rejects with the lost reply when the host cannot say, as an older or restarted one can't.
+ * again. A refusal comes back as the reply; it rejects with the lost reply when the host cannot say,
+ * as an older or restarted one can't.
  */
 export async function sendRememberedWrite(
   client: RpcClient,
@@ -66,7 +98,7 @@ export async function sendRememberedWrite(
           { method: write.method, clientWriteId },
           write.options
         )
-        if (answer.ok) {
+        if (answer.ok || isWriteRefusal(answer.error.data)) {
           return { reply: answer, recovered: true }
         }
         break

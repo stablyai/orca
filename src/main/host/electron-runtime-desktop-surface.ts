@@ -20,7 +20,7 @@ import {
   macosPaneNotificationGroup,
   removeMacosPaneNotifications
 } from '../ipc/notifications/macos-notification-center'
-import { botItemUidOfPaneKey } from '../../shared/bots/bot-notification-pane-keys'
+import { botItemUidOfPaneKey } from '#shared/bots/chats/bot-notification-pane-keys'
 import {
   type OwnerNoticeClickTarget,
   dismissWorkspaceOverlaysIn,
@@ -59,24 +59,31 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
       return false
     }
     const clickTarget = resolveOwnerNoticeClickTarget({ worktreeId, paneKey, botId })
+    const itemPaneKey = botItemUidOfPaneKey(paneKey) ? paneKey : undefined
+    const chosen = resolveChosenNotificationSound(sound)
+    const notification = new Notification({
+      title,
+      body,
+      silent: chosen instanceof Promise || chosen.silent,
+      ...(itemPaneKey ? macosPaneNotificationGroup(itemPaneKey, id) : {})
+    })
+    if (clickTarget) {
+      const release = openOnClick(notification, clickTarget)
+      if (itemPaneKey) {
+        itemBanners.set(notification, { paneKey: itemPaneKey, release })
+      }
+    }
     const show = ({ silent, play }: ChosenNotificationSound): void => {
-      const itemPaneKey = botItemUidOfPaneKey(paneKey) ? paneKey : undefined
-      const notification = new Notification({
-        title,
-        body,
-        silent,
-        ...(itemPaneKey ? macosPaneNotificationGroup(itemPaneKey, id) : {})
-      })
-      if (clickTarget) {
-        const release = openOnClick(notification, clickTarget)
-        if (itemPaneKey) {
-          itemBanners.set(notification, { paneKey: itemPaneKey, release })
-        }
+      // An answer can retire the item while macOS checks sound authorization.
+      if (clickTarget && itemPaneKey && !itemBanners.has(notification)) {
+        return
+      }
+      if (chosen instanceof Promise) {
+        notification.silent = silent
       }
       showDesktopNotification(notification)
       play?.()
     }
-    const chosen = resolveChosenNotificationSound(sound)
     if (chosen instanceof Promise) {
       void chosen.then(show)
     } else {

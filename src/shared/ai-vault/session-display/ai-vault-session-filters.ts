@@ -1,5 +1,6 @@
 // Keep filters in shared for mobile: Metro watches mobile and src/shared, never renderer. This shared leaf must not import renderer modules.
 import {
+  isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison,
   normalizeRuntimePathSeparators
 } from '../../file-access/cross-platform-path'
@@ -17,6 +18,7 @@ import {
 
 import {
   type AiVaultAgent,
+  type AiVaultSessionKind,
   type AiVaultGroup,
   type AiVaultScope,
   type AiVaultSession,
@@ -56,6 +58,7 @@ export type AiVaultSessionFilterState = {
   activeProjectKey?: string | null
   sessionProjectById?: ReadonlyMap<string, AiVaultSessionProject>
   projectLabelByKey?: ReadonlyMap<string, string>
+  sessionKind?: AiVaultSessionKind
   hideEmptySessions: boolean
 }
 
@@ -80,6 +83,15 @@ export function isAiVaultSessionFilterQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
+export function matchesAiVaultSessionKind(
+  session: AiVaultSession,
+  kind: AiVaultSessionKind = 'all'
+): boolean {
+  return (
+    kind === 'all' || (kind === 'subagents') === Boolean(session.subagentSource || session.subagent)
+  )
+}
+
 export function filterAiVaultSessions(
   sessions: readonly AiVaultSession[],
   filters: AiVaultSessionFilterState
@@ -95,7 +107,7 @@ export function filterAiVaultSessions(
   )
 
   const filtered = sessions.filter((session) => {
-    if (!agentSet.has(session.agent)) {
+    if (!agentSet.has(session.agent) || !matchesAiVaultSessionKind(session, filters.sessionKind)) {
       return false
     }
     if (filters.hideEmptySessions && isAiVaultSessionEmpty(session)) {
@@ -179,6 +191,15 @@ export function parseVaultQuery(query: string): ParsedQuery {
   }
 }
 
+/** Windows paths are recorded with `\`, but folder headings show `/`, so both spellings must match. */
+function forwardSlashSpellings(...paths: (string | null)[]): string {
+  return paths
+    .flatMap((path) =>
+      path && isWindowsAbsolutePathLike(path) ? [normalizeRuntimePathSeparators(path)] : []
+    )
+    .join(' ')
+}
+
 /** What `repo:` and `path:` are compared against for one session. */
 export type AiVaultQueryOperatorTarget = {
   cwd: string | null
@@ -202,7 +223,12 @@ export function matchesAiVaultQueryOperators(
     }
   }
   if (operators.pathTerms.length > 0) {
-    const pathSearch = `${target.cwd ?? ''} ${target.filePath}`.toLowerCase()
+    const { cwd, filePath } = target
+    // Only a term containing `/` can need the second spelling.
+    const spellings = operators.pathTerms.some((term) => term.lower.includes('/'))
+      ? forwardSlashSpellings(cwd, filePath)
+      : ''
+    const pathSearch = `${cwd ?? ''} ${filePath} ${spellings}`.toLowerCase()
     if (operators.pathTerms.some((term) => !includesComposedSearchText(pathSearch, term))) {
       return false
     }
@@ -252,7 +278,8 @@ function sessionSearchableText(session: AiVaultSession): SearchableSessionText {
       session.model,
       session.cwd,
       session.filePath,
-      sessionPreviewSearchText(session)
+      sessionPreviewSearchText(session),
+      forwardSlashSpellings(session.cwd, session.filePath)
     ]
       .filter(Boolean)
       .join(' ')

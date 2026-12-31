@@ -1,12 +1,12 @@
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
-import { getMainHttpClient } from '../../../network/http-client'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import type { ZcodeUsageCredentials } from './zcode-usage-credentials'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ZcodeTeamScope = {
   organizationId: string
@@ -144,7 +144,7 @@ export async function discoverZcodeTeamScopes(
 
   let response: Response
   try {
-    response = await getMainHttpClient().fetch(customerInfoUrl, {
+    response = await getRateLimitHttpClient().fetch(customerInfoUrl, {
       method: 'GET',
       credentials: 'omit',
       redirect: 'error',

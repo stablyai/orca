@@ -3,6 +3,7 @@
 import type { StructuredLaunchRequest } from './structured-agent-account-route'
 import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import type { SuggestInput, SuggestOutcome } from '../../../bots/look-around/bot-look-around-state'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import * as relayFront from '../../../provider-relay/provider-relay-front-pins'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -30,6 +31,8 @@ export type StructuredAgentLaunchSources = {
     'selectWritableRecord' | 'requireWritableRecord' | 'pinLaunchDirectory'
   >
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  /** Settles once a desktop-managed host has its first account push, or stops waiting for it. */
+  awaitHostAccount?: () => Promise<void>
   resolveBaseEnvironment: () => Promise<Record<string, string>>
   /** The base environment with the user's overlay for `agent` laid over it. */
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
@@ -54,6 +57,8 @@ export type StructuredAgentLaunchSources = {
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
   /** How a session may only read (a bot's look-around or tidy-up); absent or null: it isn't. */
   readOnlySession?: (sessionId: string) => ReadOnlySessionMode | null
+  /** Saves a look-around run's suggestion; it refuses any other session. */
+  suggestFromLook?: (sessionId: string, input: SuggestInput) => SuggestOutcome
   /** Work every launch of this session waits for, read-only ones too; a rejection stops the launch. */
   prepareLaunch?: (record: AgentSessionRecord, launchDirectory: string) => Promise<void>
   /** The MCP servers Orca adds to the session: a bot's own, and the host's list; absent adds none. */
@@ -106,6 +111,8 @@ export type StructuredAgentLaunchBasis = Pick<
   permissionMode?: AgentChatPermissionChoice
   /** The session may only read: the agent's part adds its own enforcement of this mode. */
   readOnly: ReadOnlySessionMode | null
+  /** Set only for a look-around run: saves its suggestion without a shell. */
+  suggest?: (input: SuggestInput) => SuggestOutcome
   /** The run needs no tools (`toolFreeSession`): it gets no skills either, and a part that can't
    *  turn tools off refuses every request and stops the run at its first tool call. */
   toolFree: boolean
@@ -150,7 +157,7 @@ export type StructuredAgentLaunchResolver<L> = (
 ) => Promise<ComposedStructuredLaunch<L>>
 
 /** The same launch for a read that starts no child: the agent's own env, unsealed. */
-export type StructuredAgentLaunchReader<L> = (
+type StructuredAgentLaunchReader<L> = (
   identity: AgentSessionJournalIdentity
 ) => Promise<ComposedStructuredLaunch<L>>
 
@@ -170,6 +177,7 @@ async function composedPart<L>(
 > {
   const { identity, permissionMode, spawnToken, start, accountFence } = input
   const read = spawnToken === undefined
+  await sources.awaitHostAccount?.()
   const record = admittedRecord(definition, sources.store, identity.sessionId)
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
   const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
@@ -185,6 +193,7 @@ async function composedPart<L>(
   const refresh = sources.refreshAfterMissingProgram
   const readOnly = sources.readOnlySession?.(record.sessionId) ?? null
   const toolFree = toolFreeSession(readOnly)
+  const { suggestFromLook } = sources
   const basis: StructuredAgentLaunchBasis = {
     record,
     start,
@@ -246,6 +255,9 @@ async function composedPart<L>(
     // Ask, whatever the chat chose: the agent's part answers its asks from the read-only allow-list.
     ...(readOnly ? { permissionMode: 'ask' as const } : permissionMode ? { permissionMode } : {}),
     readOnly,
+    ...(readOnly === 'look-around' && suggestFromLook
+      ? { suggest: (input) => suggestFromLook(record.sessionId, input) }
+      : {}),
     toolFree
   }
   // A launch that resolves no tools leaves no earlier launch's pin behind.
@@ -327,6 +339,7 @@ export function structuredAgentLaunchSources(
   return {
     store: context.store,
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.awaitHostAccount ? { awaitHostAccount: deps.awaitHostAccount } : {}),
     resolveBaseEnvironment: context.environment.resolveBaseEnvironment,
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,
@@ -343,6 +356,7 @@ export function structuredAgentLaunchSources(
       ? { resolveInstructions: deps.resolveSessionInstructions }
       : {}),
     ...(deps.readOnlySession ? { readOnlySession: deps.readOnlySession } : {}),
+    ...(deps.suggestFromLook ? { suggestFromLook: deps.suggestFromLook } : {}),
     ...(deps.resolveSessionToolServers
       ? { resolveToolServers: deps.resolveSessionToolServers }
       : {}),

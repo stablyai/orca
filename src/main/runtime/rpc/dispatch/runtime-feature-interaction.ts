@@ -1,5 +1,5 @@
-import type { FeatureInteractionId } from '../../../../shared/feature-education/interactions/feature-interaction-catalog'
-import { isBrowserPaneUiRuntimeRpcParams } from '../../../../shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
+import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
+import { isBrowserPaneUiRuntimeRpcParams } from '#shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
 export function getRuntimeFeatureInteractionId(
@@ -63,7 +63,7 @@ export function recordRuntimeFeatureInteraction(
     return
   }
   try {
-    runtime.recordFeatureInteraction(id)
+    runtime.parts.commands.recordFeatureInteraction(id)
     alreadyRecorded?.add(id)
   } catch {
     // Best-effort education state must not break runtime tools.

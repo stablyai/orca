@@ -89,7 +89,7 @@ describe('edge-wrapped terminal HTTP links', () => {
   it('opens a URL when a wide glyph starts the continuation row', () => {
     const prefix = 'https://example.com/wide/'
     const firstRow = `${prefix}${'c'.repeat(COLS - 1 - prefix.length)}`
-    const continuationRow = `${WIDE_GLYPH}tail`
+    const continuationRow = `${WIDE_GLYPH}/tail`
     const expectedUrl = new URL(`${firstRow}${continuationRow}`).toString()
     const rows = [makeBufferLine(firstRow), makeBufferLine(continuationRow)]
     const buffer = { getLine: (y: number) => rows[y] }
@@ -114,7 +114,7 @@ describe('edge-wrapped terminal HTTP links', () => {
     expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
   })
 
-  it.each(['Description: 123', 'Description:', 'HTTP/2:200'])(
+  it.each(['Description: 123', 'Description:', 'HTTP/2:200', 'HTTP/1.1 200 OK', 'HTTP/2 200'])(
     'does not append a %s label when a complete URL ends at the terminal edge',
     (labelRow) => {
       const firstRow = `https://example.com/${'a'.repeat(COLS - 1 - 'https://example.com/'.length)}/`
@@ -248,5 +248,41 @@ describe('edge-wrapped terminal HTTP links', () => {
         modifierHeld: true
       })
     ).toBe(false)
+  })
+
+  it('opens a PowerShell list URL that stops one column short of the edge from any row', () => {
+    const rows = [
+      'Uri : https://example.com/docs/aaaaaaaa',
+      '      bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      '      ?page=2'
+    ].map((row) => makeBufferLine(row))
+    for (const y of [1, 2, 3]) {
+      openUrlMock.mockReset()
+      expect(
+        openHttpLinkAtBufferPosition({ getLine: (y) => rows[y] }, { x: 8, y }, COLS, {
+          worktreeId: 'wt-1',
+          modifierHeld: true
+        })
+      ).toBe(true)
+      expect(openUrlMock).toHaveBeenCalledExactlyOnceWith(
+        'https://example.com/docs/aaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb?page=2'
+      )
+    }
+  })
+
+  it.each([
+    ['a bare host', 'Uri : https://aaaaaaaaaaaaa.example.com', '      @other.example/'],
+    ['another indent', 'Uri : https://example.com/docs/aaaaaaaa', '    summary'],
+    ['several words', 'Uri : https://example.com/docs/aaaaaaaa', '      summary available'],
+    ['an earlier end', 'Uri : https://example.com/docs/aaaaaaa', '      summary']
+  ])('does not extend a PowerShell list URL after %s', (_case, firstRow, secondRow) => {
+    const rows = [makeBufferLine(firstRow), makeBufferLine(secondRow)]
+    openHttpLinkAtBufferPosition({ getLine: (y) => rows[y] }, { x: 8, y: 1 }, COLS, {
+      worktreeId: 'wt-1',
+      modifierHeld: true
+    })
+    expect(openUrlMock).toHaveBeenCalledExactlyOnceWith(
+      new URL(firstRow.slice('Uri : '.length)).toString()
+    )
   })
 })

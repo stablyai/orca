@@ -65,7 +65,7 @@ export function archiveSummary(
 
 export function exposeWorkerRetainReceipt(
   dispatchId: string,
-  retained: ReturnType<OrchestrationDb['retainWorkerTerminalResource']>
+  retained: ReturnType<OrchestrationDb['terminalArchives']['retainWorkerTerminalResource']>
 ): WorkerReleaseReceipt {
   if (retained.disposition === 'already_released') {
     return {

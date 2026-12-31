@@ -1,35 +1,65 @@
 import React from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
 import HostedReviewActions from '../../hosted-review/provider-actions/HostedReviewActions'
 import { GitHubPRStackMap } from '../../hosted-review/provider-actions/GitHubPRStackMap'
 import { ChecksPanelUpdatedAtMetadata } from './checks-panel-updated-at-metadata'
 import { resolveChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
 import { clearPendingPRCommentAiAck } from '../comments/pr-comments-ai-launch-ack'
-import {
-  getBrokenChecks,
-  isBrokenCheck
-} from '../../../../../../shared/source-control/checks/pr-checks-fix-prompt'
+import { getBrokenChecks, isBrokenCheck } from '#shared/source-control/checks/pr-checks-fix-prompt'
 import { PRTriageStrip } from './triage-strip'
 import { ConflictingFilesSection, MergeConflictNotice } from './conflict-summary'
 import { ChecksList } from './checks-list'
 import { PRCommentsList } from '../comments/comments-list'
 import { openAnnotationLocation } from '@/components/editor/check-details/actions/check-annotation-open'
 import { isDetailedChecksPanelReviewProvider } from '../review-state/checks-panel-review'
-import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { ChecksPanelAgentActionDialog } from './agent-action-dialog'
 import { prCommentImageUploadAddresses } from '../comments/pr-comment-image-upload-addresses'
 import { ChecksPanelReviewHeader } from './review-header'
 import { ChecksPanelReviewTitle } from './review-title'
 import { SummaryOnlyHostedReviewChecks } from './summary-only-review-section'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export function ChecksPanelActiveContent({
-  model,
+  workspace,
+  checksRead,
+  commentsRead,
+  refreshState,
+  agentLaunch,
+  title,
+  review,
+  eligibility,
+  activeRead,
+  reviewData,
+  manualRefresh,
+  titleActions,
+  commentResolution,
+  commentActions,
+  aiActions,
+  reviewActions,
   refreshError,
   coldChecks,
   coldComments,
   commentsError
-}: {
-  model: ChecksPanelActiveContentModel
+}: Pick<
+  ChecksPanelGroups,
+  | 'workspace'
+  | 'checksRead'
+  | 'commentsRead'
+  | 'refreshState'
+  | 'agentLaunch'
+  | 'title'
+  | 'review'
+  | 'eligibility'
+  | 'activeRead'
+  | 'reviewData'
+  | 'manualRefresh'
+  | 'titleActions'
+  | 'commentResolution'
+  | 'commentActions'
+  | 'aiActions'
+  | 'reviewActions'
+> & {
   refreshError: string | null
   coldChecks: boolean
   coldComments: boolean
@@ -37,73 +67,73 @@ export function ChecksPanelActiveContent({
 }): React.JSX.Element | null {
   const {
     activeConnectionId,
-    activeConflictReview,
-    activeGitLabReview,
-    activeReview,
     activeSourceControlLaunchPlatform,
     activeWorktree,
     activeWorktreeId,
+    detachedHeadDisplay,
+    repo,
+    settings
+  } = workspace
+  const { checks, checksError, checksLoaded, checksLoading, gitLabPipelineCheck } = checksRead
+  const { comments, commentsLoaded, commentsLoading, commentsSelectionClearRequest } = commentsRead
+  const { conflictDetailsRefreshing, isRefreshing } = refreshState
+  const {
     agentComposerState,
+    claimedCommentResolutionRef,
+    commentResolutionLaunchAcceptedRef,
+    pendingCommentResolutionRef,
+    saveLaunchActionDefault,
+    setAgentComposerState
+  } = agentLaunch
+  const { editingTitle, titleDraft, titleInputRef, titleSaving, setTitleDraft } = title
+  const {
+    activeConflictReview,
+    activeGitLabReview,
+    activeReview,
+    hostedReviewActionState,
+    pr,
+    setChecksPanelContentRef
+  } = review
+  const { sourceControlAiActionsVisible } = eligibility
+  const { stateRequestKey } = activeRead
+  const { getGitLabProjectRef, handleLoadCheckDetails } = reviewData
+  const { handleRefresh, manualRefreshError } = manualRefresh
+  const {
+    handleCancelEdit,
+    handleSaveTitle,
+    handleStartEdit,
+    handleTitleKeyDown,
+    refreshHostedReviewAfterMutation
+  } = titleActions
+  const {
     aiActionDisabledReason,
     fixChecksDisabledReason,
     canTargetPRComments,
-    canUnlinkReview,
-    checks,
-    checksError,
-    checksLoaded,
-    checksLoading,
-    claimedCommentResolutionRef,
-    commentResolutionLaunchAcceptedRef,
-    comments,
-    commentsLoaded,
     commentsDisabledReason,
-    commentsLoading,
-    commentsSelectionClearRequest,
-    conflictDetailsRefreshing,
-    detachedHeadDisplay,
-    editingTitle,
-    getGitLabProjectRef,
-    gitLabPipelineCheck,
+    handleResolve
+  } = commentResolution
+  const {
     handleAddPRComment,
-    handleCancelEdit,
     handleDeleteComment,
     handleEditComment,
-    handleFixChecksWithAI,
-    handleLinkAnotherReview,
-    handleLoadCheckDetails,
-    handleOpenPR,
-    handleOpenStackPR,
-    handleRefresh,
     handleReplyToComment,
-    handleResolve,
+    handleSetReaction
+  } = commentActions
+  const {
     handleResolveCommentsWithAI,
     handleResolveConflictsWithAI,
-    handleSaveTitle,
-    handleSetReaction,
-    handleStartEdit,
-    handleTitleKeyDown,
-    handleUnlinkReview,
-    hostedReviewActionState,
-    isFixingChecksWithAI,
-    isRefreshing,
     isResolvingConflictsWithAI,
-    manualRefreshError,
-    pendingCommentResolutionRef,
-    pr,
-    refreshHostedReviewAfterMutation,
-    repo,
-    resolveCommentsWithAIDisabledReason,
-    saveLaunchActionDefault,
-    setAgentComposerState,
-    setChecksPanelContentRef,
-    settings,
-    sourceControlAiActionsVisible,
-    stateRequestKey,
-    titleDraft,
-    titleInputRef,
-    titleSaving,
-    setTitleDraft
-  } = model
+    resolveCommentsWithAIDisabledReason
+  } = aiActions
+  const {
+    canUnlinkReview,
+    handleFixChecksWithAI,
+    handleLinkAnotherReview,
+    handleOpenPR,
+    handleOpenStackPR,
+    handleUnlinkReview,
+    isFixingChecksWithAI
+  } = reviewActions
   if (!activeReview) {
     return null
   }
@@ -132,16 +162,23 @@ export function ChecksPanelActiveContent({
       clearPendingPRCommentAiAck()
     }
   }
+  const hasConflictingFiles =
+    activeConflictReview?.mergeable === 'CONFLICTING' &&
+    (activeConflictReview.conflictSummary?.files.length ?? 0) > 0
+  const showMergeConflictNotice =
+    activeConflictReview?.mergeable === 'CONFLICTING' && !hasConflictingFiles
   return (
     <div ref={setChecksPanelContentRef} className="flex-1 overflow-auto scrollbar-sleek">
-      {refreshError ? (
-        <div
-          role="alert"
-          className="border-b border-border/50 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-        >
-          {refreshError}
-        </div>
-      ) : null}
+      <Collapse open={Boolean(refreshError)}>
+        {refreshError ? (
+          <div
+            role="alert"
+            className="border-b border-border/50 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+          >
+            {refreshError}
+          </div>
+        ) : null}
+      </Collapse>
       <div className="px-3 py-3 border-b border-border space-y-2.5">
         <ChecksPanelReviewHeader
           review={activeReview}
@@ -166,6 +203,7 @@ export function ChecksPanelActiveContent({
         ) : null}
 
         <ChecksPanelReviewTitle
+          key={activeReview.url}
           title={activeReview.title}
           editable={isDetailedReviewProvider}
           editing={editingTitle}
@@ -197,7 +235,11 @@ export function ChecksPanelActiveContent({
         )}
       </div>
 
-      {isDetailedReviewProvider && shouldShowReviewTriageStrip && sourceControlAiActionsVisible && (
+      <Collapse
+        open={
+          isDetailedReviewProvider && shouldShowReviewTriageStrip && sourceControlAiActionsVisible
+        }
+      >
         <PRTriageStrip
           review={activeConflictReview ?? activeReview}
           reviewKind={reviewShortLabel}
@@ -212,17 +254,13 @@ export function ChecksPanelActiveContent({
           fixChecksDisabled={Boolean(fixChecksDisabledReason)}
           fixChecksDisabledReason={fixChecksDisabledReason}
         />
-      )}
-      {activeConflictReview && (
-        <>
-          {/* The triage strip owns Resolve; these sections only provide conflict information. */}
-          <ConflictingFilesSection pr={activeConflictReview} />
-          <MergeConflictNotice
-            pr={activeConflictReview}
-            isRefreshingConflictDetails={isRefreshing || conflictDetailsRefreshing}
-          />
-        </>
-      )}
+      </Collapse>
+      <ChecksPanelConflictBanners
+        activeConflictReview={activeConflictReview}
+        hasConflictingFiles={hasConflictingFiles}
+        showMergeConflictNotice={showMergeConflictNotice}
+        isRefreshingConflictDetails={isRefreshing || conflictDetailsRefreshing}
+      />
       {!isDetailedReviewProvider ? (
         <SummaryOnlyHostedReviewChecks review={activeReview} />
       ) : (
@@ -294,5 +332,34 @@ export function ChecksPanelActiveContent({
         onSaveAgentDefault={saveLaunchActionDefault}
       />
     </div>
+  )
+}
+
+function ChecksPanelConflictBanners({
+  activeConflictReview,
+  hasConflictingFiles,
+  showMergeConflictNotice,
+  isRefreshingConflictDetails
+}: {
+  activeConflictReview: React.ComponentProps<typeof ConflictingFilesSection>['pr'] | null
+  hasConflictingFiles: boolean
+  showMergeConflictNotice: boolean
+  isRefreshingConflictDetails: boolean
+}): React.JSX.Element {
+  return (
+    <>
+      {/* The triage strip owns Resolve; these sections only provide conflict information. */}
+      <Collapse open={hasConflictingFiles}>
+        {activeConflictReview ? <ConflictingFilesSection pr={activeConflictReview} /> : null}
+      </Collapse>
+      <Collapse open={showMergeConflictNotice}>
+        {activeConflictReview ? (
+          <MergeConflictNotice
+            pr={activeConflictReview}
+            isRefreshingConflictDetails={isRefreshingConflictDetails}
+          />
+        ) : null}
+      </Collapse>
+    </>
   )
 }

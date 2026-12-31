@@ -1,9 +1,9 @@
-import type { NativeChatSubagentState } from '../../../../shared/native-chat/native-chat-types'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import type { CodexChildLaunch } from './codex-subagent-activity'
 import {
   MAX_SUBAGENT_FIELD_CHARS,
   canReplaceSubagentState
-} from '../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+} from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 
 const MAX_SETTLED_TURNS = 256
 /** Evicted turn ordinals fall back to first-run attribution. */
@@ -11,7 +11,7 @@ const MAX_TURN_ORDINALS_PER_CHILD = 64
 // Codex's resolve_reasoning_effort maps Persistent to the Responses API alias "disabled" on spawn.
 const CODEX_AMBIGUOUS_SPAWN_EFFORT = 'disabled'
 
-export type CodexChildExecution = {
+type CodexChildExecution = {
   turnId: string
   state: NativeChatSubagentState
 }

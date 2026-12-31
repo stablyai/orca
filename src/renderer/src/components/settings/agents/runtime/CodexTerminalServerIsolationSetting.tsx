@@ -1,8 +1,8 @@
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isCodexSharedServerWarningEnabled,
   isCodexTerminalServerIsolationEnabled
-} from '../../../../../../shared/agent-launch/startup/codex-terminal-server-isolation'
+} from '#shared/agent-launch/startup/codex-terminal-server-isolation'
 import { CODEX_TERMINAL_SERVER_ISOLATION_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import {
   getCodexSharedServerWarningDescription,
@@ -13,7 +13,7 @@ import {
 } from './codex-terminal-server-isolation-copy'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
-import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,

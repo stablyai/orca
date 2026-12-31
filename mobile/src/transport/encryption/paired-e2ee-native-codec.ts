@@ -1,5 +1,5 @@
 // Move frame seal/decode and bundle gunzip/brotli off Hermes’s JS thread when native bindings are available.
-export type PairedE2EENativeCodec = {
+type PairedE2EENativeCodec = {
   /** Canonical padded base64 only; null for anything else, including what `atob` forgives. */
   decodeBase64(value: string): Uint8Array | null
   /** Standard padded base64. */

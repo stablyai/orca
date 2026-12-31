@@ -1,6 +1,10 @@
 import { ipcRenderer } from 'electron'
-import type { GitLabMergeMRResult, GitLabMRInvolvement } from '../../../shared/gitlab/gitlab-types'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
+import type {
+  GitLabMergeMRResult,
+  GitLabMRInvolvement,
+  GitLabMRUpdateResult
+} from '#shared/gitlab/gitlab-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
 type GitLabRepoSelectorArgs = {
   repoPath: string
@@ -125,6 +129,7 @@ export const glApi = {
       iid: number
       projectRef?: unknown
       method?: 'merge' | 'squash' | 'rebase'
+      expectedHeadSha?: string | null
     }
   ): Promise<GitLabMergeMRResult> => ipcRenderer.invoke('gitlab:mergeMR', args),
 
@@ -134,8 +139,7 @@ export const glApi = {
       projectRef?: unknown
       updates: unknown
     }
-  ): Promise<{ ok: true } | { ok: false; error: string }> =>
-    ipcRenderer.invoke('gitlab:updateMR', args),
+  ): Promise<GitLabMRUpdateResult> => ipcRenderer.invoke('gitlab:updateMR', args),
 
   updateMRReviewers: (
     args: GitLabRepoSelectorArgs & {

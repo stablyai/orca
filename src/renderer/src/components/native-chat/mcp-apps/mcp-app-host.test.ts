@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { McpAppToolResult } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import type { McpAppToolResult } from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { createMcpAppHost, type McpAppHostOptions } from './mcp-app-host'
 
 function fixture(callTool: McpAppHostOptions['callTool']) {

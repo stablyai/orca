@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { toast } from 'sonner'
-import type { CodexRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
+import type { CodexRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
 import type { AppState } from '../../../store/types'
 import { translate } from '@/i18n/i18n'
 import {
@@ -8,6 +8,11 @@ import {
   resolveCodexRestartPromptAccountLabel
 } from '@/lib/agent-session/accounts/codex/codex-session-restart'
 import { getRuntimeSentenceLabel } from '@/lib/provider-accounts/account-runtime-label'
+import {
+  getCodexAccountErrorDescription,
+  isCodexAccountCancellation
+} from '@/lib/provider-accounts/provider-account-action-errors'
+import { beginSignInAttempt } from '@/lib/provider-accounts/sign-in-retry-toast'
 import { getCodexStatusActiveId } from './status-bar-codex-accounts'
 import {
   getCodexStatusRuntimeLabel,
@@ -50,6 +55,7 @@ export async function signInCodexAccount(
   if (isSwitching || reauthenticatingAccountId !== null) {
     return
   }
+  beginSignInAttempt('codex')
   const previousActiveAccountId = getCodexStatusActiveId(accountState, target)
   // Why: the result can land after the user moved to another runtime, so the toast names its own.
   const runtimeLabel = getRuntimeSentenceLabel({
@@ -77,6 +83,12 @@ export async function signInCodexAccount(
           previousActiveAccountId
         ),
         nextAccountLabel: resolveCodexRestartPromptAccountLabel(next.accounts, nextActiveAccountId),
+        resolvePreviousAccountLabel: (launchAccountId) =>
+          resolveCodexRestartPromptAccountLabel(
+            accountState.accounts,
+            launchAccountId,
+            next.accounts
+          ),
         previousAccountId: previousActiveAccountId ?? null,
         nextAccountId: nextActiveAccountId ?? null,
         // Why: reauthenticate is local IPC, so only this computer's panes changed.
@@ -94,13 +106,17 @@ export async function signInCodexAccount(
       )
     )
   } catch (error) {
+    if (isCodexAccountCancellation(error)) {
+      return
+    }
     console.error('Failed to re-authenticate Codex account from status bar:', error)
     toast.error(
       translate(
         'auto.components.status.bar.StatusBar.codexSignInFailedOnRuntime',
         'Codex sign-in failed on {{runtime}}.',
         { runtime: runtimeLabel }
-      )
+      ),
+      { description: getCodexAccountErrorDescription(error) }
     )
   } finally {
     if (mountedRef.current) {

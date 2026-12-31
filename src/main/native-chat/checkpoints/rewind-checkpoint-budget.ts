@@ -3,10 +3,10 @@ import path from 'node:path'
 import type {
   AgentSessionRewindCheckpointUnavailableReason,
   AgentSessionRewindPartlyRestored
-} from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
-import { GitCommandTimeoutError } from '../../../shared/git/commands/git-command-timeout'
-import { CHECKPOINT_REFS_PREFIX } from './git-checkpoint-env'
+} from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindReason } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
+import { CHECKPOINT_REFS_PREFIX } from './git/git-checkpoint-env'
 
 export const BASELINE_CAPTURE_BUDGET_MS = 5_000
 export const RESTORE_MUTATION_TIMEOUT_MS = 30_000
@@ -16,7 +16,7 @@ export const MAX_TOTAL_ROWS_PER_SESSION = 50
 export const ADMISSION_CAP_ROWS_PER_SESSION = 60
 const MAX_TIMEOUT_CACHE = 128
 export const TIMEOUT_STREAK_SKIP_THRESHOLD = 2
-export const TIMEOUT_COOLDOWN_MS = 5 * 60_000
+const TIMEOUT_COOLDOWN_MS = 5 * 60_000
 
 export function unavailableReasonForCheckpointStatus(
   status: 'capturing' | 'ready' | 'missing' | 'error' | 'stale' | 'deleting'
@@ -38,7 +38,7 @@ export type RewindCheckpointWorkspaceBusyCheck = (
 ) => Promise<boolean>
 
 export type RewindFileRestoreOutcome =
-  | { ok: true }
+  | { ok: true; keptFilesOfUnknownAge?: boolean }
   | {
       ok: false
       reason: AgentSessionRewindReason
@@ -107,12 +107,9 @@ export {
   ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
   ACTIVE_RESTORE_WAIT_TIMEOUT_MS,
   isWorkspaceRestoreWaitTimeoutError,
-  normalizeWorkspaceWslDistro,
-  resolveWorkspaceScope,
   WORKSPACE_RESTORE_WAIT_TIMEOUT_MESSAGE,
   WorkspaceLockMap,
   WorkspaceRestoreWaitTimeoutError,
-  workspaceScopesOverlap,
   type WorkspaceScope
 } from './rewind-checkpoint-workspace-fence'
 
@@ -150,7 +147,7 @@ export class CheckpointTimeoutTracker {
   }
 }
 
-export type GroupedCheckpointRefs = {
+type GroupedCheckpointRefs = {
   cwd: string
   wslDistro: string | null
   gitCommonDir: string | null

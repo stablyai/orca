@@ -3,7 +3,8 @@ import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
+import { useDeletedRowFocus } from './use-deleted-row-focus'
 import { useFileExplorerKeys } from './useFileExplorerKeys'
 
 const initialStoreState = useAppStore.getState()
@@ -81,7 +82,7 @@ describe('useFileExplorerKeys delete target', () => {
     depth: 0
   })
 
-  function pressDelete(selected: string[], focused: string) {
+  function pressDelete(selected: string[], focused: string, repeat = false) {
     const rows: TreeNode[] = [row('a'), row('x'), { ...row('o'), outsideProject: true }]
     const shell = document.createElement('div')
     const buttons = new Map<string, HTMLButtonElement>()
@@ -106,7 +107,7 @@ describe('useFileExplorerKeys delete target', () => {
       throw new Error(`missing row ${focused}`)
     }
     target.focus()
-    dispatchKey(target, { key: 'Delete', code: 'Delete' })
+    dispatchKey(target, { key: 'Delete', code: 'Delete', repeat })
     return requestDeleteAll
   }
 
@@ -127,5 +128,43 @@ describe('useFileExplorerKeys delete target', () => {
 
   it('does not fall back to the focused row when only outside rows are selected', () => {
     expect(pressDelete(['o'], 'x')).not.toHaveBeenCalled()
+  })
+
+  it('does not delete the next row while the key is held', () => {
+    expect(pressDelete([], 'x', true)).not.toHaveBeenCalled()
+  })
+
+  // The next Delete would otherwise edit the file that is shown in its place.
+  it.each([
+    { name: 'the list keeps the keyboard', userClicked: false },
+    { name: 'a click elsewhere gets it', userClicked: true }
+  ])('when the next tab takes focus during a delete, $name', async ({ userClicked }) => {
+    document.body.innerHTML =
+      '<div id="list"><div data-index="0"><button>a</button></div></div><textarea></textarea>'
+    const list = document.querySelector<HTMLDivElement>('#list')
+    const editor = document.querySelector('textarea')
+    list?.querySelector('button')?.focus()
+    const { result, rerender } = renderHook(
+      ({ rows }) =>
+        useDeletedRowFocus({
+          containerRef: { current: list },
+          rowProjection: createFileExplorerRowProjection(rows),
+          activeWorktreeId: 'wt-1',
+          scrollToIndex: () => {},
+          requestDeleteAll: async () => {}
+        }),
+      { initialProps: { rows: [row('a'), row('b')] } }
+    )
+    result.current([row('a')])
+    if (userClicked) {
+      editor?.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    }
+    editor?.focus()
+    if (list) {
+      list.innerHTML = '<div data-index="0"><button>b</button></div>'
+    }
+    rerender({ rows: [row('b')] })
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(document.activeElement).toBe(userClicked ? editor : list?.querySelector('button'))
   })
 })

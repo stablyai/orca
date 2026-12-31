@@ -2,7 +2,7 @@ import type { SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
 import { AgentConversationCopyError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { decodeClaudeTranscriptLine } from '../../native-chat/transcript-decoding/transcript-line-decoders-claude'
-import { isLocalCommandCaveatRow } from './claude-rewind-fork'
+import { isLocalCommandCaveatRow } from './claude-local-command-caveat'
 import { claudeSourceBlockId } from '../structured/journal/claude-streamed-block-identity'
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import {
@@ -12,7 +12,7 @@ import {
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
-import { claudeMessageWithoutSyntheticText } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
+import { claudeMessageWithoutSyntheticText } from '#shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 
 export type ClaudeForkCheckpoint = NonNullable<
   Parameters<NonNullable<StructuredAgentSessionAdapter['copyConversation']>>[0]['checkpoint']

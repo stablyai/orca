@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import Database from '../../../sqlite/sync-database'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../../native-chat/agent-session-journal/database/journal-domain-schema-001'
 import {
@@ -77,7 +77,7 @@ function seedMultiPageJournal(dbPath: string, totalChats: number): void {
 }
 
 describe('readOrcaJournalDiscoveryRows keyset paging', () => {
-  it('pages across more than 256 chats and matches an unbounded single-page scan', () => {
+  it('pages across multiple discovery pages and matches an unbounded single-page scan', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-journal-discover-page-'))
     tempDirs.push(dir)
     const dbPath = join(dir, 'agent-session-domain.db')

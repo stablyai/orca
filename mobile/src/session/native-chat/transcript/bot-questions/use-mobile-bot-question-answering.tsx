@@ -3,10 +3,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Pressable, Text, View, type TextInputInstance } from 'react-native'
 import { X } from 'lucide-react-native'
-import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { sentBotItemCommentSkills } from '../../../../../../src/shared/bots/bot-item-comment-skills'
-import type { BotItemCommentSkill } from '../../../../../../src/shared/bots/bot-items'
-import { MAX_SKILL_REFS } from '../../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { sentBotItemCommentSkills } from '#shared/bots/items/bot-item-comment-skills'
+import type { BotItemCommentSkill } from '#shared/bots/items/bot-items'
+import { MAX_SKILL_REFS } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import type { MobileNativeChatSendIntent } from '../../composer/delivery/mobile-native-chat-send'
 import { Presence } from '../../../../components/motion/AutoHeight'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -19,6 +19,7 @@ import {
   clearMobileNativeChatDraftForSend,
   readMobileNativeChatDraftEditGeneration,
   readMobileNativeChatPickedSkills,
+  readMobileNativeChatSkillOrigin,
   readMobileNativeChatDraftText,
   useMobileNativeChatDraftHasText
 } from '../../composer/drafts/mobile-native-chat-draft-store'
@@ -194,7 +195,8 @@ export function useMobileBotQuestionAnswering(
     ),
     send: async (text, intent) => {
       const picked = draftKey === null ? [] : readMobileNativeChatPickedSkills(draftKey)
-      if (goesToMobileChat(text, intent, agent, picked)) {
+      const skillOrigin = draftKey === null ? null : readMobileNativeChatSkillOrigin(draftKey)
+      if (goesToMobileChat(text, intent, agent, skillOrigin)) {
         return send(text, intent)
       }
       if (!answering) {

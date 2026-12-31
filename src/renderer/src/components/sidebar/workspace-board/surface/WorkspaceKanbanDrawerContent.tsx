@@ -15,9 +15,9 @@ import { useWorkspaceKanbanOutsideDismiss } from './use-workspace-kanban-outside
 import { useWorkspaceBoardTaskStatusSync } from '../projection/use-workspace-board-task-status-sync'
 import { useWorkspaceKanbanStatusActions } from './use-workspace-kanban-status-actions'
 import { useWorkspaceKanbanWorktreeActions } from './use-workspace-kanban-worktree-actions'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import WorkspaceKanbanDrawerView from './WorkspaceKanbanDrawerView'
 import { useWorkspaceKanbanBoardProjection } from '../projection/use-workspace-kanban-board-projection'
 import { useWorkspaceKanbanNativeDrag } from '../drag/use-workspace-kanban-native-drag'
@@ -30,6 +30,7 @@ import {
 } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import type { WorkspaceKanbanDrawerProps } from './WorkspaceKanbanDrawer'
 import { appStoreActions } from '@/store/actions'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 
 export default function WorkspaceKanbanDrawerContent({
   leftSidebarStyle,
@@ -121,6 +122,7 @@ export default function WorkspaceKanbanDrawerContent({
     moveWorktreesToStatus,
     pinWorktree,
     pinWorktrees,
+    pinWorktreesByKey,
     shouldWriteDropManualOrder
   } = useWorkspaceKanbanWorktreeActions({
     boardDragGroups,
@@ -146,15 +148,15 @@ export default function WorkspaceKanbanDrawerContent({
         : selectedWorktrees,
     [matchingWorktreeIds, selectedWorktrees]
   )
+  const onSelectionGesture = useLatestHandler(updateSelectionForGesture)
   // Narrow the context-menu payload because its selection callback closes over unfiltered cards.
-  const selectRenderedForContextMenu = useCallback(
+  const selectRenderedForContextMenu = useLatestHandler(
     (event: React.MouseEvent<HTMLElement>, worktree: Worktree): readonly Worktree[] => {
       const selection = selectForContextMenu(event, worktree)
       return matchingWorktreeIds
         ? selection.filter((item) => matchingWorktreeIds.has(getWorktreeHostIdentity(item)))
         : selection
-    },
-    [matchingWorktreeIds, selectForContextMenu]
+    }
   )
   const {
     dragOverStatus,
@@ -174,7 +176,7 @@ export default function WorkspaceKanbanDrawerContent({
     selectedWorktreeIds,
     selectedWorktrees: renderedSelectedWorktrees,
     onDropWorktreesInStatus: dropPointerDraggedWorktreesInStatus,
-    onPinWorktrees: pinWorktrees,
+    onPinWorktrees: pinWorktreesByKey,
     onDragTargetChange: setDragOverStatus,
     onShouldShowDropIndicator: shouldWriteDropManualOrder,
     onPinDragTargetChange: setPinDragOver
@@ -281,7 +283,7 @@ export default function WorkspaceKanbanDrawerContent({
         onDragLeave: handleDragLeave,
         onDrop: handleDrop,
         onActivate: handleWorktreeActivate,
-        onSelectionGesture: updateSelectionForGesture,
+        onSelectionGesture,
         onContextMenuSelect: selectRenderedForContextMenu,
         onAssignWorkspaceStatus: moveWorktreesToStatus,
         onCreateWorktree: createWorktreeForStatus,

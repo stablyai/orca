@@ -26,14 +26,16 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
       'Starts the agent the way a new agent tab does: as a chat when your Chat | CLI choice for the agent is Chat and the agent and host support it, otherwise as a terminal. The result says which (`outcome.kind`) and why (`receipt.detail`).',
       '--surface chat|terminal picks for this launch instead of your setting. --surface terminal always runs the agent CLI; --surface chat is refused when Orca can establish before starting anything that this agent cannot open as a chat there. If support cannot be checked, the launch can fall back to a terminal. If chat becomes unavailable after creating a workspace, Orca keeps the workspace, setup and default tabs, then opens a terminal; the receipt explains the fallback.',
       '--worktree defaults to the native folder workspace or worktree containing the current directory. For a new checkout with its agent, use `orca worktree create --agent`.',
-      '--model takes a provider model id (OMP also takes its model roles and selectors) and --effort a reasoning effort for that model; --effort requires --model. Pi takes a `provider/id` model and maps --effort to `--thinking` (off, minimal, low, medium, high, xhigh, max). DeepSeek Harness (dsh) takes a listed model id, `provider/model`, or bare model id and optional --effort in Chat mode only (switch dsh to Chat mode or pass --surface chat); other supported agents apply them to either surface.',
+      '--model takes a provider model id (OMP also takes its model roles and selectors) and --effort a reasoning effort for that model; --effort requires --model. Pi takes a `provider/id` model and maps --effort to `--thinking` (off, minimal, low, medium, high, xhigh, max). DeepSeek Harness (dsh) takes a listed model id, `provider/model`, or bare model id and optional --effort in Chat mode only (switch dsh to Chat mode or pass --surface chat). OpenCode 2 (opencode2) takes a `provider/model` id and optional --effort in Chat mode only (switch opencode2 to Chat mode or pass --surface chat); other supported agents apply them to either surface.',
       'The tab opens without switching focus; pass --focus to switch to it.',
-      'If the launch reply is lost, re-issue the same command from the same directory on the same host with --retry-launch <operationId> from the error. Never retry as a fresh launch; older hosts require inspecting the workspace first.'
+      'If the launch reply is lost, re-issue the same command from the same directory on the same host with --retry-launch <operationId> from the error. Never retry as a fresh launch; older hosts require inspecting the workspace first.',
+      'Custom CLI agents from Settings → Agents can be passed to --agent by id or unique name. They always launch in a terminal with their configured command, arguments, and environment; --surface chat, --model/--effort, and --retry-launch are refused for them.'
     ],
     examples: [
       'orca agent launch --agent codex --json',
       'orca agent launch --agent codex --model gpt-6-astra --effort high --prompt "Write the design doc" --json',
-      'orca agent launch --agent claude --worktree path:/projects/myapp --focus'
+      'orca agent launch --agent claude --worktree path:/projects/myapp --focus',
+      'orca agent launch --agent "Team Wrapper" --worktree active --prompt "fix bug" --json'
     ]
   },
   {

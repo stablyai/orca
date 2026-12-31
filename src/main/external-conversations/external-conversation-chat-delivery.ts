@@ -2,19 +2,19 @@
 import type {
   ConnectorAsker,
   ConnectorTurnOrigin
-} from '../../shared/connectors/connector-cloud-contract'
-import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
-import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/connectors/connector-cloud-contract'
+import type { BotAgent } from '#shared/bot-types'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   ExternalConversationBot,
   ExternalConversationLink,
   SlackPlace
-} from '../../shared/connectors/external-conversation-link'
+} from '#shared/connectors/external-conversation-link'
 import {
   isValidSlackPlace,
   opaqueSlackPlaceFromRef,
   parseSlackPlace
-} from '../../shared/connectors/slack-mirror-state'
+} from '#shared/connectors/slack-mirror-state'
 import {
   chatPaneKey,
   watchChatNews,
@@ -22,6 +22,7 @@ import {
   type ConversationChatHost,
   type ConversationSwitchRecord
 } from './external-conversation-chat'
+import { notePostsInChat } from './connector-post-note'
 import { deliverToChat } from './external-conversation-chat-send'
 import { HOST_CLOCK } from './external-conversation-host'
 import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
@@ -34,14 +35,15 @@ export type BotThreadSwitch = {
 export type LinkableChat = {
   worktreeId: string
   sessionId: string
-  agent: NativeChatAgent
+  agent: BotAgent
   bot?: ExternalConversationBot
   botSwitch?: BotThreadSwitch
   slackPlace?: SlackPlace
+  account?: string
 }
 
 export function chatLink(key: ConversationKey, chat: LinkableChat): ExternalConversationLink {
-  const { sessionId, agent, bot, slackPlace } = chat
+  const { sessionId, agent, bot, slackPlace, account } = chat
   const opaqueSlackPlace =
     slackPlace &&
     key.source === 'slack' &&
@@ -56,6 +58,7 @@ export function chatLink(key: ConversationKey, chat: LinkableChat): ExternalConv
     agent,
     ...(bot?.kind === 'bot' ? { agentSwitchFence: 0 } : {}),
     ...(bot ? { bot } : {}),
+    ...(account ? { account } : {}),
     ...(opaqueSlackPlace ? { slackPlace: opaqueSlackPlace } : {}),
     createdAt: Date.now()
   }
@@ -70,6 +73,12 @@ export function linkedChat(worktreeId: string, link: ExternalConversationLink): 
     ...(bot ? { bot } : {}),
     ...(slackPlace ? { slackPlace } : {})
   }
+}
+
+/** The chat with the Slack place that only the message's own ref names. */
+const linkTarget = (key: ConversationKey, chat: LinkableChat, { asker }: ConnectorMessage) => {
+  const place = chat.slackPlace ? null : opaqueSlackPlaceFromRef(key, asker?.messageRef)
+  return place ? { ...chat, slackPlace: place } : chat
 }
 
 export class ChatDeliveries {
@@ -105,24 +114,20 @@ export class ChatDeliveries {
 
   /** Unwatched, a delivered turn keeps its thread until it ends; an end or close no watch hears still ends it. */
   followUnwatched(
-    chats: ConversationChatHost | undefined,
-    onTurnEnded?: (
+    chats: ConversationChatHost,
+    onTurnEnded: (
       news: Extract<ChatNews, { kind: 'turn-ended' }>,
       origin: ConnectorTurnOrigin
     ) => void
   ): void {
     this.stopFollowing()
-    if (!chats) {
-      this.clear()
-      return
-    }
     this.releaseUnwatched = watchChatNews(
       chats,
       (news) => {
         if (news.kind !== 'prompt') {
           const origin = this.origin(news.sessionId, null)
           if (news.kind === 'turn-ended') {
-            onTurnEnded?.(news, origin)
+            onTurnEnded(news, origin)
           }
         }
       },
@@ -219,6 +224,11 @@ export class ChatDeliveries {
     }
   }
 
+  /** Links a command's chat as its first message would: no send does it, and the next message needs it. */
+  linkCommand(key: ConversationKey, chat: LinkableChat, message: ConnectorMessage): void {
+    this.link(key, linkTarget(key, chat, message), '', message.asker)
+  }
+
   /** Linked once the chat takes the message, so a refused one never takes a shared chat's replies. */
   async deliver(
     chats: ConversationChatHost | undefined,
@@ -245,9 +255,10 @@ export class ChatDeliveries {
       if (current()) {
         sent = this.admit(chat.sessionId, delivery.deliveryId)
       }
-      const undoReply = !delivery.answerAsyncQuestionId
-        ? this.onReplyAdmitted?.(chat.sessionId)
-        : undefined
+      const undoReply =
+        delivery.answerAsyncQuestionId || delivery.notAnAnswer
+          ? undefined
+          : this.onReplyAdmitted?.(chat.sessionId)
       return () => {
         undoReply?.()
         if (sent && current()) {
@@ -256,9 +267,10 @@ export class ChatDeliveries {
         sent = undefined
       }
     }
-    const place = chat.slackPlace ? null : opaqueSlackPlaceFromRef(key, delivery.asker?.messageRef)
-    const target = place ? { ...chat, slackPlace: place } : chat
-    const outcome = await deliverToChat((await chats?.ensure()) ?? null, chatLink(key, target), {
+    const target = linkTarget(key, chat, delivery)
+    const host = (await chats?.ensure()) ?? null
+    await notePostsInChat(key.source, chat, delivery.sentBefore ?? [])
+    const outcome = await deliverToChat(host, chatLink(key, target), {
       ...delivery,
       ...(target.botSwitch ? { resolveSwitch: target.botSwitch.resolve } : {}),
       admitted

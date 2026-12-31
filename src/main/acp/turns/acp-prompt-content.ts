@@ -1,26 +1,27 @@
-import { acpCommandName } from '../../../shared/agent-session/requests/acp-command-text'
+import { acpCommandName } from '#shared/agent-session/requests/acp-command-text'
 import { isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   agentSessionFailureFact,
   type AgentSessionAttachmentProblem,
   type SubmissionRejectionFact
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureWords,
   type AgentJournalDispatchRejection
-} from '../../../shared/agent-session/failures/agent-session-failure-words'
-import { formatNativeChatFileReference } from '../../../shared/native-chat/input/composer/agent-image-paste'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/failures/agent-session-failure-words'
+import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentInlineImageMimeType,
   isAgentInlineImageMimeType
-} from '../../../shared/native-chat/input/composer/agent-inline-image-types'
-import type { NativeChatImageRefBlock } from '../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/input/composer/agent-inline-image-types'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
+import type { NativeChatImageRefBlock } from '#shared/native-chat/native-chat-types'
 import {
   NodeFileReadTooLargeError,
   readNodeFileWithinLimit
-} from '../../../shared/file-content/node-bounded-file-reader'
+} from '#shared/file-content/node-bounded-file-reader'
 import type { AgentSessionPrependedContext } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { isAcpWithheldCommand } from '../options/acp-session-slash-command'
@@ -41,7 +42,7 @@ const MAX_IMAGE_COUNT = 20
 const READ_TIMEOUT_MS = 15_000
 
 /** A local dispatch refusal, distinct from an agent rejection. */
-export class AcpPromptContentError extends Error {
+class AcpPromptContentError extends Error {
   constructor(readonly failure: SubmissionRejectionFact) {
     super(`ACP prompt refused: ${failure.kind}`)
     this.name = 'AcpPromptContentError'
@@ -49,7 +50,9 @@ export class AcpPromptContentError extends Error {
 }
 
 function attachmentProblem(attachment: AgentSessionAttachmentProblem): AcpPromptContentError {
-  return new AcpPromptContentError(agentSessionFailureFact('attachmentInvalid', { attachment }))
+  return new AcpPromptContentError(
+    agentSessionFailureFact('attachmentInvalid', { attachment, neverReachedAgent: true })
+  )
 }
 
 function hostImagePath(block: NativeChatImageRefBlock): string | null {
@@ -84,19 +87,23 @@ async function imageBlock(
     if (bytes > remainingBytes) {
       throw attachmentProblem({ reason: 'totalTooLarge', limit: ACP_PROMPT_TOTAL_IMAGE_MAX_BYTES })
     }
-    return { block: { type: 'image', mimeType: match[1], data: match[2] }, bytes }
+    const detected = detectImageFileSignature(Buffer.from(match[2].slice(0, 24), 'base64'))
+    return {
+      block: { type: 'image', mimeType: detected?.mimeType ?? match[1], data: match[2] },
+      bytes
+    }
   }
   const path = hostImagePath(block)
   if (!path) {
     throw attachmentProblem({ reason: 'noSource' })
   }
-  const mimeType = agentInlineImageMimeType(path)
+  const extensionMimeType = agentInlineImageMimeType(path)
   const fallback = {
     block: { type: 'text' as const, text: formatNativeChatFileReference(path) },
     bytes: 0
   }
   const maxBytes = Math.min(remainingBytes, ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES)
-  if (!mimeType || maxBytes <= 0) {
+  if (!extensionMimeType || maxBytes <= 0) {
     return fallback
   }
   let data: Buffer
@@ -115,11 +122,15 @@ async function imageBlock(
     ) {
       return fallback
     }
-    throw error
+    console.warn('[acp-dispatch] attachment could not be read:', error)
+    throw new AcpPromptContentError(
+      agentSessionFailureFact('attachmentUnreadable', { neverReachedAgent: true })
+    )
   }
   if (data.byteLength === 0) {
     return fallback
   }
+  const mimeType = detectImageFileSignature(data)?.mimeType ?? extensionMimeType
   return { block: { type: 'image', mimeType, data: data.toString('base64') }, bytes: data.length }
 }
 
@@ -187,9 +198,8 @@ export async function acpPromptBlocks(
       throw attachmentProblem({ reason: 'tooMany', limit: MAX_IMAGE_COUNT })
     }
     const previousBytes = blockBytes(blocks[index]!)
-    const path = hostImagePath(block)
-    const mimeType = agentInlineImageMimeType(path ?? '') ?? ''
-    const overhead = blockBytes({ type: 'image', mimeType, data: '' })
+    // Budget for the longest inline image MIME type (image/jpeg, image/webp) in case the file header differs from its extension.
+    const overhead = blockBytes({ type: 'image', mimeType: 'image/jpeg', data: '' })
     const encodedCapacity =
       encodedBytes > ACP_PROMPT_LINE_BUDGET
         ? 0

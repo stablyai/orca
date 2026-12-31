@@ -61,7 +61,7 @@ function ProbeResult({ state, hostName }: { state: MobileWebBundleProbeState; ho
     <ListGroup style={styles.group}>
       <ProbeLine
         key="host"
-        label={t('diagnostics.mobileWebBundleProbeRow.host', 'Host')}
+        label={t('diagnostics.mobileWebBundleProbeRow.host', 'Computer')}
         detail={hostName}
       />
       <ProbeLine
@@ -120,6 +120,7 @@ export function MobileWebBundleProbeRow() {
           state.status === 'running' && styles.diagnosticButtonDisabled
         ]}
         testID="mobile-web-bundle-probe"
+        accessibilityRole="button"
         onPress={run}
         disabled={state.status === 'running'}
       >
@@ -133,7 +134,7 @@ export function MobileWebBundleProbeRow() {
       <ProbeResult
         state={state}
         hostName={
-          host?.name ?? t('diagnostics.mobileWebBundleProbeRow.unknownHost', 'unknown host')
+          host?.name ?? t('diagnostics.mobileWebBundleProbeRow.unknownHost', 'unknown computer')
         }
       />
     </View>

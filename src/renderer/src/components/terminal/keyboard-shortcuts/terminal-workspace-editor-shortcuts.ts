@@ -1,12 +1,16 @@
-import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import type { KeybindingActionId } from '#shared/keybindings/types'
 import { useAppStore } from '../../../store/index'
 import {
   ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT,
   type EditorRequestCmdSaveDetail
-} from '../../editor/autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { getEditorCmdSaveFileId } from '../../editor/save/commands/editor-cmd-save-target'
 import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
-import { canToggleChangesModeForFile } from '../../editor/view-mode/editor-panel-file-mode'
+import {
+  canToggleChangesModeForFile,
+  canUseChangesModeForFile
+} from '../../editor/view-mode/editor-panel-file-mode'
+import { retirePendingEditorFocusRequest } from '../../editor/commands/pending-editor-focus-request'
 import { fileHasGitBaseline } from '../../editor/view-mode/changes-mode-git-baseline'
 
 type EditorShortcutContext = {
@@ -28,7 +32,10 @@ export function handleTerminalWorkspaceEditorShortcut({
     const target = event.target as HTMLElement | null
     const inEditor =
       target?.closest('.monaco-editor, [contenteditable]') !== null ||
-      target?.closest('textarea:not(.xterm-helper-textarea), input') !== null
+      // Find and filter fields of an editor have no save of their own.
+      target?.closest(
+        'textarea:not(.xterm-helper-textarea), input:not(.rich-markdown-search-input, .markdown-preview-search-input, [data-csv-editor] input)'
+      ) !== null
     if (!inEditor) {
       const state = useAppStore.getState()
       const requestedFileId = getEditorCmdSaveFileId(state, floatingWorkspaceFocused)
@@ -47,12 +54,19 @@ export function handleTerminalWorkspaceEditorShortcut({
   // Why: long/structured files need a discoverable unwrap path without Settings (#9974).
   if (!event.repeat && matchShortcut('editor.toggleWordWrap')) {
     const state = useAppStore.getState()
-    if (state.activeTabType === 'editor' && state.activeFileId) {
+    const fileId = getEditorCmdSaveFileId(state, floatingWorkspaceFocused)
+    if (fileId) {
       event.preventDefault()
       notifyTerminalCapture('editor.toggleWordWrap')
       // Why: diff surfaces use diffWordWrap; plain editors use editorWordWrap (#10086).
-      const activeFile = state.openFiles.find((file) => file.id === state.activeFileId)
-      if (activeFile?.mode === 'diff') {
+      const activeFile = state.openFiles.find((file) => file.id === fileId)
+      // Why: Changes view keeps the file in edit mode but draws a DiffViewer, which reads diffWordWrap.
+      const showsChanges =
+        activeFile?.mode === 'edit' &&
+        state.editorViewMode[activeFile.id] === 'changes' &&
+        canUseChangesModeForFile(activeFile) &&
+        fileHasGitBaseline(state, activeFile)
+      if (activeFile?.mode === 'diff' || showsChanges) {
         const wrapOn = state.settings?.diffWordWrap === true
         void state.updateSettings({ diffWordWrap: !wrapOn })
       } else {
@@ -68,16 +82,15 @@ export function handleTerminalWorkspaceEditorShortcut({
     const fileId = getEditorCmdSaveFileId(state, floatingWorkspaceFocused)
     const file = fileId ? state.openFiles.find((candidate) => candidate.id === fileId) : undefined
     if (file && canToggleChangesModeForFile(file) && fileHasGitBaseline(state, file)) {
-      // Why: Monaco ignores defaultPrevented, so a chord like Mod+Z would also run its own command.
       event.preventDefault()
-      event.stopPropagation()
       if (!event.repeat) {
         notifyTerminalCapture('editor.toggleChangesView')
         const nextMode = state.editorViewMode[file.id] === 'changes' ? 'edit' : 'changes'
         // Why: leaving a custom editor unmounts its frame, which may still hold debounced edits.
-        runAfterEditorFramesFlush(state, [file.id], () =>
+        runAfterEditorFramesFlush(state, [file.id], () => {
+          retirePendingEditorFocusRequest(file.id)
           state.setEditorViewMode(file.id, nextMode)
-        )
+        })
       }
       return true
     }

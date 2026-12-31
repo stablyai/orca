@@ -27,11 +27,12 @@ import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
 import {
   resolveKeyedFolderWorkspaceFromStore as resolveFolderKey,
   type FolderCatalog,
-  type WorkspaceSelectorOptions
+  type WorkspaceSelectorOptions,
+  WORKSPACE_SELECTOR_NOT_FOUND
 } from './catalog/workspace-selector-candidates'
 import type { WorkspaceSelectorLookup } from './workspace-selector-lookup'
 
-export type RuntimeWorkspaceSelectionHost = {
+type RuntimeWorkspaceSelectionHost = {
   getStore(): RuntimeStore | null
   resolveCandidate(
     ...args: Parameters<WorkspaceSelectorLookup['resolveWorkspace']>
@@ -133,7 +134,7 @@ export class RuntimeWorkspaceSelection {
         )?.folderWorkspace
       : candidate.folder
     if (!folderWorkspace) {
-      throw new Error('selector_not_found')
+      throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
     }
     return this.host.folderToWorktree(folderWorkspace)
   }
@@ -149,10 +150,10 @@ export class RuntimeWorkspaceSelection {
       const rows =
         this.host
           .getStore()
-          ?.getFolderWorkspaces?.()
+          ?.getFolderWorkspaces()
           .filter((workspace) => workspace.id === parsed.folderWorkspaceId) ?? []
       if (rows.length !== 1) {
-        throw new Error(rows.length ? 'selector_ambiguous' : 'selector_not_found')
+        throw new Error(rows.length ? 'selector_ambiguous' : WORKSPACE_SELECTOR_NOT_FOUND)
       }
       return folderWorkspaceKey(rows[0].id)
     }

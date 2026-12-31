@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { AgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { mailboxLayoutStore } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-layout-store.test-fixture'
 import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
@@ -32,13 +32,13 @@ function setupRuntimeWithWorkerPty(
   const runtime = new OrcaRuntimeService(mailboxLayoutStore(), undefined, {
     getAgentProviderSessionSnapshot: () => providerRows
   })
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   registerBoundPty(runtime, WORKER_PTY, WORKTREE_ID, null, {
     tabId: WORKER_TAB,
     leafId: WORKER_LEAF,
     incarnationId
   })
-  const handle = runtime.getTerminalHandleForPaneKey(WORKER_PANE)
+  const handle = runtime.parts.records.getTerminalHandleForPaneKey(WORKER_PANE)
   if (!handle) {
     throw new Error('expected terminal handle for worker pane')
   }
@@ -50,19 +50,19 @@ function createLocalActiveWorker(
   handle: string,
   paneKey = WORKER_PANE
 ) {
-  const run = orchestrationDb.createRun({
+  const run = orchestrationDb.runs.createRun({
     objective: 'test run',
     coordinatorHandle: 'term_coord',
     coordinatorPaneKey: 'tab-coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
   })
-  const task = orchestrationDb.createTask({ spec: 'worker task', runId: run.id })
-  const { dispatch } = orchestrationDb.createStartingWorkerDispatch({
+  const task = orchestrationDb.tasks.createTask({ spec: 'worker task', runId: run.id })
+  const { dispatch } = orchestrationDb.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 5,
     taskId: task.id,
     startOptions: { topology: 'current', agent: 'antigravity' }
   })
-  orchestrationDb.prepareStartingWorkerAuthority({
+  orchestrationDb.workerAuthority.prepareStartingWorkerAuthority({
     dispatchId: dispatch.id,
     handle,
     paneKey,
@@ -72,7 +72,7 @@ function createLocalActiveWorker(
     effects: [],
     terminalOwnership: 'created'
   })
-  orchestrationDb.markWorkerDispatchReady(dispatch.id)
+  orchestrationDb.workerDispatches.markWorkerDispatchReady(dispatch.id)
   return dispatch.id
 }
 
@@ -83,7 +83,7 @@ function createRemoteActiveWorker(
   processIncarnation = WORKER_INCARNATION
 ) {
   const dispatchId = 'dispatch-remote-1'
-  orchestrationDb.createRemoteDispatchAttachment({
+  orchestrationDb.remoteAttachments.createRemoteDispatchAttachment({
     dispatchId,
     taskId: 'task-remote-1',
     homePeerFingerprint: 'peer-home',
@@ -96,7 +96,7 @@ function createRemoteActiveWorker(
       payloadHash: 'hash-1'
     }
   })
-  orchestrationDb.prepareRemoteAttachmentAuthority({
+  orchestrationDb.remoteAuthority.prepareRemoteAttachmentAuthority({
     dispatchId,
     paneKey,
     processIncarnation,
@@ -105,7 +105,7 @@ function createRemoteActiveWorker(
     setupState: 'not_applicable',
     effects: []
   })
-  orchestrationDb.markRemoteAttachmentReady(dispatchId)
+  orchestrationDb.remoteAuthority.markRemoteAttachmentReady(dispatchId)
   return dispatchId
 }
 
@@ -124,7 +124,7 @@ async function expectWorkerTaskOpen(promise: Promise<unknown>) {
   }
 }
 
-describe('assertStructuredAdoptionTerminalWritersExited active worker guard', () => {
+describe('assertAdoptionWritersExited active worker guard', () => {
   it('refuses adoption while a closing, source, or matching pane holds an active local Dispatch and admits once settled', async () => {
     const {
       db: orchestrationDb,
@@ -146,13 +146,13 @@ describe('assertStructuredAdoptionTerminalWritersExited active worker guard', ()
     const dispatchId = createLocalActiveWorker(orchestrationDb, handle)
 
     await expectWorkerTaskOpen(
-      runtime.assertStructuredAdoptionTerminalWritersExited('antigravity', SESSION_ID, [
+      runtime.parts.chatHost.cliWriterGuard.assertAdoptionWritersExited('antigravity', SESSION_ID, [
         SIBLING_PANE,
         WORKER_PANE
       ])
     )
     await expectWorkerTaskOpen(
-      runtime.assertStructuredAdoptionTerminalWritersExited(
+      runtime.parts.chatHost.cliWriterGuard.assertAdoptionWritersExited(
         'antigravity',
         SESSION_ID,
         undefined,
@@ -160,12 +160,12 @@ describe('assertStructuredAdoptionTerminalWritersExited active worker guard', ()
       )
     )
     await expectWorkerTaskOpen(
-      runtime.assertStructuredAdoptionTerminalWritersExited('antigravity', SESSION_ID)
+      runtime.parts.chatHost.cliWriterGuard.assertAdoptionWritersExited('antigravity', SESSION_ID)
     )
 
-    orchestrationDb.completeDispatch(dispatchId)
+    orchestrationDb.dispatchCompletion.completeDispatch(dispatchId)
     await expect(
-      runtime.assertStructuredAdoptionTerminalWritersExited('antigravity', SESSION_ID, [
+      runtime.parts.chatHost.cliWriterGuard.assertAdoptionWritersExited('antigravity', SESSION_ID, [
         WORKER_PANE
       ])
     ).resolves.toBeUndefined()
@@ -173,24 +173,30 @@ describe('assertStructuredAdoptionTerminalWritersExited active worker guard', ()
 
   it('refuses closing an active remote worker attachment and ignores a stale incarnation after respawn', async () => {
     const active = setupRuntimeWithWorkerPty(WORKER_INCARNATION)
-    const activeIncarnation = active.runtime.getTerminalProcessIncarnation(active.handle)
+    const activeIncarnation = active.runtime.parts.records.getTerminalProcessIncarnation(
+      active.handle
+    )
     if (!activeIncarnation) {
       throw new Error('expected process incarnation for active worker handle')
     }
     createRemoteActiveWorker(active.db, active.handle, WORKER_PANE, activeIncarnation)
     await expectWorkerTaskOpen(
-      active.runtime.assertStructuredAdoptionTerminalWritersExited('antigravity', SESSION_ID, [
-        WORKER_PANE
-      ])
+      active.runtime.parts.chatHost.cliWriterGuard.assertAdoptionWritersExited(
+        'antigravity',
+        SESSION_ID,
+        [WORKER_PANE]
+      )
     )
     active.db.close()
 
     const respawned = setupRuntimeWithWorkerPty('inc-worker-2')
     createRemoteActiveWorker(respawned.db, respawned.handle, WORKER_PANE, activeIncarnation)
     await expect(
-      respawned.runtime.assertStructuredAdoptionTerminalWritersExited('antigravity', SESSION_ID, [
-        WORKER_PANE
-      ])
+      respawned.runtime.parts.chatHost.cliWriterGuard.assertAdoptionWritersExited(
+        'antigravity',
+        SESSION_ID,
+        [WORKER_PANE]
+      )
     ).resolves.toBeUndefined()
   })
 })

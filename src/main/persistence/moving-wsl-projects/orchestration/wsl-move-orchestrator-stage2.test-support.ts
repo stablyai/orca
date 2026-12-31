@@ -7,9 +7,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, vi, type Mock } from 'vitest'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslHostAddResult } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { configureWslHostsGateFromDisk } from '../../../wsl/host-lifecycle/wsl-host-gate-startup'
 import {
   WslHostsPolicyLiveUpdater,
@@ -23,6 +23,7 @@ import {
   prepareWslMoveHost,
   type WslMoveHostReadinessDeps
 } from '../quiescence/wsl-move-host-readiness'
+import type { WslDistroRunningState } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { fakePorts, type Fake } from './wsl-move-orchestrator.test-support'
 import {
@@ -52,6 +53,8 @@ export type Stage2Harness = {
   add: Mock<WslMoveHostReadinessDeps['add']>
   /** Distros the running-distro read confirms; empty means every distro is stopped. */
   running: string[]
+  /** What the running-distro read says after a failed set-up. */
+  runsPastFailure: WslDistroRunningState
   hostReady: boolean
   /** The user disconnected the host themselves. */
   keptDisconnected: boolean
@@ -103,6 +106,7 @@ export function stage2Harness(): Stage2Harness {
       prepareWslMoveHost(
         {
           readRunningDistros: async () => ({ status: 'confirmed', distros: harness.running }),
+          runsPastFailure: async () => harness.runsPastFailure,
           isHostReady: () => harness.hostReady,
           removalPending: () => false,
           hasHost: () => true,
@@ -127,6 +131,7 @@ export function stage2Harness(): Stage2Harness {
       environmentId: 'wsl-ubuntu'
     })),
     running: ['Ubuntu'],
+    runsPastFailure: 'running',
     hostReady: false,
     keptDisconnected: false,
     launch: async (fields, revision = 1) => {

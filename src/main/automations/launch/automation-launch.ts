@@ -11,7 +11,10 @@ import type {
 import type { AutomationBotRunTarget } from '../bot-run-target'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
 import type { AutomationLaunchGate } from './automation-launch-gate'
-import type { AutomationRunFailureCodeFields } from '../../../shared/automations/history/automation-run-failure-copy'
+import type {
+  AutomationRunFailure,
+  AutomationRunFailureCodeFields
+} from '../../../shared/automations/history/automation-run-failure-copy'
 
 const MAX_HEADLESS_OUTPUT_SNAPSHOT_CHARS = 256 * 1024
 
@@ -72,15 +75,20 @@ export type AutomationTerminalLauncher = {
 }
 
 export class AutomationRunLaunchError extends Error {
+  readonly failure?: AutomationRunFailure
+
   constructor(
-    message: string,
+    message: string | AutomationRunFailure,
     readonly target?: AutomationLaunch
   ) {
-    super(message)
+    super(typeof message === 'string' ? message : message.error)
+    if (typeof message !== 'string') {
+      this.failure = message
+    }
   }
 }
 
-/** Transient pre-start failure (e.g. unreachable kept relay) that a one-time wait may retry with backoff. */
+/** Transient pre-start failure (e.g. unreachable kept relay) that the scheduler may retry with backoff. */
 export class AutomationRetryableStartError extends Error {
   constructor(message: string) {
     super(message)

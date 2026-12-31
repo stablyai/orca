@@ -1,17 +1,15 @@
-import type {
-  AiVaultSort,
-  AiVaultSortDirection
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSort, AiVaultSortDirection } from '#shared/ai-vault/contracts/ai-vault-types'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import {
   aiVaultBrowseSortDirectionOptions,
   aiVaultBrowseSortMenu
 } from '../scope/ai-vault-sort-options'
-import { AiVaultSessionListBar, aiVaultSessionCountLabel } from './AiVaultSessionListBar'
+import { AiVaultSessionListBar } from './AiVaultSessionListBar'
 
 function openSortMenu(frame: HTMLElement): void {
   frame
-    .querySelector('button[aria-haspopup=menu]')
+    .querySelectorAll('button[aria-haspopup=menu]')
+    .item(1)
     ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
 }
 
@@ -20,7 +18,10 @@ function browseSortBar(sort: AiVaultSort, direction: AiVaultSortDirection) {
     width: 360,
     render: () => (
       <AiVaultSessionListBar
-        label={aiVaultSessionCountLabel(12, 12)}
+        counts={{ all: 12, main: 10, subagents: 2 }}
+        loaded={12}
+        sessionKind="all"
+        onSessionKindChange={() => {}}
         value={sort}
         menu={aiVaultBrowseSortMenu()}
         onChange={() => {}}

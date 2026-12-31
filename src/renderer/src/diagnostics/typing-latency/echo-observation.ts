@@ -45,7 +45,7 @@ export type EchoBatch = {
   parsedAt: number | null
 }
 
-export type EchoSourceCounts = Record<TypingInputSource, number>
+type EchoSourceCounts = Record<TypingInputSource, number>
 
 export type ExactEchoSample = {
   attribution: 'single-input'
@@ -68,7 +68,7 @@ export type ExactEchoSample = {
   outputWrites: number
 }
 
-export type AmbiguousEchoBurst = {
+type AmbiguousEchoBurst = {
   attribution: 'ambiguous-burst'
   reason: 'overlapping-inputs' | 'attribution-gap'
   inputCount: number

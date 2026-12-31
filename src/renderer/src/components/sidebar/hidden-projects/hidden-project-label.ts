@@ -1,5 +1,5 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { getRepoDisplayLabelKey } from '../../../../../shared/repository/appearance/repo-display-labels'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoDisplayLabelKey } from '#shared/repository/appearance/repo-display-labels'
 
 /** Same-named projects carry their parent folder, as the project header and filter do. */
 export function hiddenProjectLabel(

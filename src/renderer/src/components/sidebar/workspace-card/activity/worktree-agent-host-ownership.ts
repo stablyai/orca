@@ -10,10 +10,10 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { getStructuredAgentSessionTabsByPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-authority/agent-pane-execution-host'
 import { recordChangeReaches } from '@/store/record-transitions/keyed-record-change-reads'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 export const agentRowFields = [
   ...workspaceOwnerKeys,

@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY,
   GOOGLE_CONNECT_RUNTIME_CAPABILITY
-} from '../../../../../shared/google/google-connect-types'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { botErrorMessage } from '../bot-presentation'
+} from '#shared/google/google-connect-types'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { botErrorMessage } from '../core/bot-presentation'
 import { setBotGoogle } from './set-bot-google'
 
 // `old` is a host from before account choice (v1.4.273); both have two accounts signed in.

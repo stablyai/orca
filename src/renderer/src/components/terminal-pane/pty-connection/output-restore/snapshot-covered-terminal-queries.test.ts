@@ -8,8 +8,8 @@ import { PANE_TERMINAL_WINDOW_OPTIONS } from '@/lib/pane-manager/pane-terminal-o
 import { bindHiddenOutputRestoreChunk } from './hidden-output-restore-chunk'
 import { bindHiddenOutputRestoreDrain } from './hidden-output-restore-drain'
 import { bindAbandonHiddenOutputRestore } from './hidden-output-restore-abandon'
+import { initializeHiddenOutputRestoreState } from './hidden-output-restore-state'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-restore-chunk'
 import { stub8x16PixelCell } from '../test-fixtures/pty-connection-test-pixel-cell'
 
 const terminals: Terminal[] = []
@@ -38,36 +38,26 @@ function createRestoreSession(isReplaying: () => boolean = () => false) {
     writes.push(data)
     terminal.write(data)
   }
-  const pendingChunks: PendingHiddenOutputRestoreChunk[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these installers only access the supplied restore, transport and output fields.
   const session = {
     pane: { terminal },
+    deps: { isVisibleRef: { current: false } },
     terminalCapabilityRepliesDisposable: capabilityReplies,
     transport: { getPtyId: () => 'remote-pty' },
     transportStreamGeneration: 1,
-    hiddenOutputRestorePtyId: 'remote-pty',
-    hiddenOutputRestorePendingChunks: pendingChunks,
-    hiddenOutputRestorePendingChars: 0,
-    hiddenOutputRestorePendingOverflow: false,
-    restoredSnapshotBaselinePtyId: 'remote-pty',
-    restoredSnapshotBaselineSeq: 100,
-    restoredSnapshotDeliveryWindowStartSeq: null,
-    restoredSnapshotExpectedStartSeq: 100,
-    hiddenOutputRestoreReplayingSnapshot: null,
-    hiddenOutputRestoreGeneration: 0,
-    setRestoredSnapshotBaseline: vi.fn(),
-    clearHiddenOutputRestoreDeferredRetryTimer: vi.fn(),
-    clearHiddenOutputRestoreForegroundDeadlineTimer: vi.fn(),
     canUseHiddenOutputSnapshot: () => true,
     armHiddenOutputRestoreForegroundDeadline: vi.fn(),
     writePtyOutputToXterm: write,
     admitStreamBytes: (data: string) => data,
-    recordRendererOrderedSeq: vi.fn(),
+    rendererSequence: { record: vi.fn() },
     salvageRendererQueriesFromDiscardedRestoreData: vi.fn(),
     respondToDiscardedPixelSizeQueries: createDiscardedPixelSizeQueryResponder(terminal, sendReply),
     sendDesktopQueryReplyImmediate: sendReply,
     shouldAnswerPaneOscColorQueries: () => false
   } as unknown as ConnectPanePtySession
+  initializeHiddenOutputRestoreState(session)
+  session.hiddenRestore.owe('remote-pty')
+  session.restoredSnapshot.set('remote-pty', { seq: 100 }, true)
   bindHiddenOutputRestoreChunk(session)
   bindHiddenOutputRestoreDrain(session)
   bindAbandonHiddenOutputRestore(session)
@@ -91,7 +81,7 @@ describe('snapshot-covered terminal queries', () => {
 
     expect(replies).toEqual(['\x1b[?1;2$y', '\x1b[?1;2c'])
     expect(writes).toEqual(['\x1b[?1$p'])
-    expect(session.hiddenOutputRestorePendingChunks).toHaveLength(0)
+    expect(session.hiddenRestoreQueue.chunks).toHaveLength(0)
   })
 
   it('answers a split DA1 covered by a snapshot without repainting covered text', async () => {
@@ -144,6 +134,25 @@ describe('snapshot-covered terminal queries', () => {
     await settle()
     expect(replies).toEqual(['\x1b[?1;2c'])
   })
+
+  // OpenCode picks its character widths from this reply; without it Indic and emoji text misaligns.
+  it.each(['\x1b[>0q', '\x1b[>q'])(
+    'answers a covered version query %j once, like a live one',
+    async (query) => {
+      const live = createRestoreSession()
+      live.write(query)
+      await live.settle()
+      expect(live.replies).toHaveLength(1)
+
+      const { session, replies, writes, settle } = createRestoreSession()
+      session.reconcileChunkAgainstRestoredSnapshot(`${query}\x1b[c`, { seq: 90 })
+      session.reconcileChunkAgainstRestoredSnapshot(`${query}\x1b[c`, { seq: 90 })
+      await settle()
+
+      expect(replies).toEqual([...live.replies, '\x1b[?1;2c'])
+      expect(writes).toEqual([])
+    }
+  )
 
   it('answers a covered DA1 and pixel-size burst in query order', async () => {
     const { session, replies, writes, settle } = createRestoreSession()

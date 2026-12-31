@@ -4,10 +4,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Eye, Laptop, Mail, Moon, UserRound, Users, type LucideIcon } from 'lucide-react-native'
-import type { SharedBotPhoneRequest } from '../../../../src/shared/bots/bot-share-phone'
-import type { AgentCardService } from '../../../../src/shared/bots/agent-card-contract'
-import { agentCardAvatar, agentCardServices } from '../../../../src/shared/bots/shared-agent-card'
-import { aroundOwner, ownerShortName } from '../../../../src/shared/bots/shared-bot-owner-name'
+import type { SharedBotPhoneRequest } from '../../../../src/shared/bots/sharing/bot-share-phone'
+import type { AgentCardService } from '../../../../src/shared/bots/sharing/agent-card-contract'
+import {
+  agentCardAvatar,
+  agentCardServices
+} from '../../../../src/shared/bots/shared-with-me/shared-agent-card'
+import {
+  aroundOwner,
+  ownerShortName
+} from '../../../../src/shared/bots/shared-with-me/shared-bot-owner-name'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
@@ -17,10 +23,9 @@ import {
   MobileConnectorSourceIcon,
   MobileGoogleMark
 } from '../../bots/connectors/MobileConnectorSourceIcon'
-import { phoneSharedAgents } from '../../bots/shared-agents/phone-shared-agents'
-import { watchPhoneSharedAgents } from '../../bots/shared-agents/phone-shared-agent-watch'
+import { answerShareRequest, watchShareRequests } from './home-shared-agents'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, typography, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
@@ -33,16 +38,11 @@ export function useSharedAgentRequests(hostIds: readonly string[]): readonly Hos
   )
   const key = hostIds.join('\n')
   useEffect(() => {
-    const agents = phoneSharedAgents()
     const stops = key
       .split('\n')
       .filter(Boolean)
       .map((hostId) =>
-        watchPhoneSharedAgents(
-          agents,
-          () => agents.requests(hostId),
-          (next) => setByHost((shown) => new Map(shown).set(hostId, next))
-        )
+        watchShareRequests(hostId, (next) => setByHost((shown) => new Map(shown).set(hostId, next)))
       )
     return () => stops.forEach((stop) => stop())
   }, [key])
@@ -163,7 +163,7 @@ function RequestRow({ pairedHostId, request, divider }: HostRequest & { divider:
   const answer = async (accept: boolean): Promise<void> => {
     setOpen(false)
     setAnswering(true)
-    const done = await phoneSharedAgents().answerRequest(pairedHostId, request.shareId, accept)
+    const done = await answerShareRequest(pairedHostId, request.shareId, accept)
     if (!done) {
       setAnswering(false)
       Alert.alert(t('bots.share.requestFailed', 'Couldn’t answer the request. Try again.'))
@@ -259,10 +259,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   divider: {
     position: 'absolute',
     top: 0,
-    right: 0,
+    right: spacing.lg,
     left: spacing.lg + 32 + spacing.md,
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle
+    backgroundColor: colors.separator
   },
   main: { flex: 1, minWidth: 0 },
   dimmed: { opacity: 0.6 },
@@ -278,7 +278,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgBase
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  title: { flexShrink: 1, fontSize: 15, color: colors.textSecondary, fontWeight: '500' },
+  title: { ...type.rowTitle, flexShrink: 1, color: colors.textSecondary, fontWeight: '500' },
   lineRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 },
   person: {
     width: 14,
@@ -288,10 +288,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     backgroundColor: colors.bgRaised
   },
-  line: { flexShrink: 1, fontSize: 13, color: colors.textMuted },
+  line: { ...type.rowSubtitle, flexShrink: 1, color: colors.textMuted },
   invited: { flexDirection: 'row', flexShrink: 1, minWidth: 0 },
   fixed: { flexShrink: 0 },
-  view: { fontSize: 13, fontWeight: '600', color: colors.textPrimary },
+  view: { ...type.rowSubtitle, fontWeight: '600', color: colors.accentBlue },
   purpose: {
     fontSize: typography.bodySize,
     color: colors.textSecondary,
@@ -312,11 +312,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    height: 24,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radii.control,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle
+    height: 28,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.translucentFill
   },
   chipText: { fontSize: typography.metaSize, color: colors.textPrimary },
   pressed: { opacity: feedback.pressedOpacity }

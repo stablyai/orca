@@ -1,3 +1,4 @@
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   createTomlLineScanState,
   getTomlTableHeader,
@@ -9,14 +10,14 @@ import { tableStructuredKey } from '../settings/codex-config-settings-upsert'
 import { stripCodexDaemonOverride } from '../shared-server/codex-daemon-socket-path-guard'
 
 // Allowlist settings written back into the user's canonical Codex config.
-export const PROMOTED_CODEX_SETTING_KEYS = [
+const PROMOTED_CODEX_SETTING_KEYS = [
   'model',
   'model_reasoning_effort',
   'approval_policy',
   'sandbox_mode'
 ] as const
 
-export const PROMOTED_CODEX_TABLE_SETTING_KEYS = {
+const PROMOTED_CODEX_TABLE_SETTING_KEYS = {
   tui: ['status_line', 'status_line_use_colors', 'terminal_title', 'theme'],
   features: ['daemon_auto_start']
 } as const
@@ -40,7 +41,8 @@ export function readPromotedSettingValuesFromContent(
 ): Map<string, TopLevelSettingValue> {
   const result = new Map<string, TopLevelSettingValue>()
   // Keep Orca's runtime-only daemon override out of the canonical config.
-  for (const setting of scanStructuredSettingLines(stripCodexDaemonOverride(config).split('\n'))) {
+  const { text } = splitByteOrderMark(stripCodexDaemonOverride(config))
+  for (const setting of scanStructuredSettingLines(text.split('\n'))) {
     if (PROMOTED_STRUCTURED_KEYS.includes(setting.structuredKey)) {
       result.set(setting.structuredKey, { raw: setting.raw, multiline: setting.multiline })
     }

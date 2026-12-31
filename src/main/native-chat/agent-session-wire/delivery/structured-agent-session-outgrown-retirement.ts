@@ -1,6 +1,8 @@
 // Replace a chat's agent the chat outgrew: before a send's handover, or after an account switch.
 
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { provenAccountId } from '../../../runtime/agent-session/records/agent-session-account-move'
+import { trackIdleAccountReplacement } from '../../../telemetry/automatic-account-switch-telemetry'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { effectiveHandoverExecutionOptions } from './structured-agent-session-handover-dispatch'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type {
@@ -13,7 +15,7 @@ import {
   structuredAgentSessionChildOwesWork,
   type OutgrownAccountSwitchOutcome
 } from '../recovery/structured-agent-session-outgrown-child'
-import { agentSessionRunLaunchFence } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import { agentSessionRunLaunchFence } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/current-work/journal-sql-work-answer'
 import {
   captureHostStructuredAgentSessionWork,
@@ -23,18 +25,27 @@ import {
   structuredAgentSessionLaunchPermission,
   structuredAgentSessionInputCompilerPermission
 } from '../options/structured-agent-session-launch-permission'
+import { structuredAgentSessionPermissionRequiresAcquisition } from './structured-agent-session-delivery-loop-deps'
 
 type RetirementDeps = Parameters<typeof retireOutgrownStructuredAgentSessionChild>[2]
 
 export function retainedStructuredAgentSessionWork(
   source: {
-    deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'adapter'>
+    deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'adapter' | 'usageLimitAutoContinue'>
     sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   } & Pick<StructuredAgentSessionClientDelivery, 'readChildWork' | 'childWorkOpen'>,
   id: string,
   continuingId?: string
 ): RetirementDeps['work'] {
   const { deps, sessions } = source
+  const switchingOn = () => {
+    const provider = deps.store.getRecord(id)?.provider
+    return (
+      (provider === 'claude' || provider === 'codex' || provider === 'antigravity') &&
+      deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.(provider) === true
+    )
+  }
+  const scheduled = () => deps.adapter.usageLimitWork?.(id)?.schedule === true
   return {
     currentWork: () =>
       readHostStructuredAgentSessionWork({ store: deps.store, sessions }, id, {
@@ -42,7 +53,13 @@ export function retainedStructuredAgentSessionWork(
       }),
     childWork: () => source.readChildWork(id),
     childWorkOpen: () => source.childWorkOpen(id),
-    nonAgentChildWorkOpen: () => source.childWorkOpen(id, 'non-agent'),
+    holdsAccountSwitch: () => {
+      const work = deps.adapter.usageLimitWork?.(id)
+      return work?.command === true || work?.schedule === true
+    },
+    nonAgentChildWorkOpen: (atLimit) =>
+      (atLimit && scheduled()) ||
+      source.childWorkOpen(id, atLimit && switchingOn() ? 'blocks-limit-switch' : 'non-agent'),
     // Durable orchestration dispatch custody survives idle-child eviction, so only live child work blocks replacement.
     providerHoldsDispatch: () =>
       deps.adapter.holdsDispatch?.(id) === true ||
@@ -63,8 +80,45 @@ export type StructuredAgentSessionOutgrownRetirement = (
 
 type AccountReadsDeps = Pick<
   StructuredAgentSessionHostDeps,
-  'store' | 'adapter' | 'launchAccountHome'
+  'store' | 'adapter' | 'launchAccountHome' | 'usageLimitAutoContinue' | 'now'
 >
+
+export function liveAccountPolicy(
+  deps: AccountReadsDeps,
+  sessionId: string,
+  child: StructuredAgentSessionHostSession['child'],
+  next?: AgentJournalSubmission
+) {
+  const adapters = deps.usageLimitAutoContinue?.automaticSwitchAdapters
+  if (!child || !adapters) {
+    return
+  }
+  const record = deps.store.getRecord(sessionId)
+  if (
+    !record ||
+    record.location.executionHostId !== deps.store.hostId ||
+    record.location.wslDistro !== null
+  ) {
+    return
+  }
+  const { provider } = record
+  if (provider !== 'claude' && provider !== 'codex') {
+    return
+  }
+  const account =
+    record.launchedAccount?.fence === child.fence ? provenAccountId(record) : undefined
+  const model =
+    (next && effectiveHandoverExecutionOptions(record, next)?.model) ?? record.options?.model
+  const live = adapters.get(provider)?.liveAccount?.(account, model, (deps.now ?? Date.now)())
+  if (live) {
+    return {
+      keepChild: live === 'healthy',
+      accountReplaced: (override?: 'spent') =>
+        trackIdleAccountReplacement(provider, override ?? live)
+    }
+  }
+  return undefined
+}
 
 function childAccountReads(deps: AccountReadsDeps, sessionId: string) {
   return {
@@ -82,7 +136,7 @@ export function structuredAgentSessionChildOnOtherAccount(
   deps: AccountReadsDeps,
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
   sessionId: string,
-  keepChild?: boolean
+  next: AgentJournalSubmission
 ): Promise<boolean> {
   const { launchAccountHome, launchAccountKey, launchAuthRetired } = childAccountReads(
     deps,
@@ -93,7 +147,7 @@ export function structuredAgentSessionChildOnOtherAccount(
     launchAccountHome,
     launchAccountKey,
     launchAuthRetired,
-    keepChild
+    liveAccountPolicy(deps, sessionId, sessions.get(sessionId)?.child ?? null, next)?.keepChild
   )
 }
 
@@ -102,7 +156,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   retainedWork: (sessionId: string, continuingId?: string) => RetirementDeps['work']
   readStopping: StructuredAgentSessionClientDelivery['readStopping']
-  stopOutgrownAgent: (sessionId: string, onlyIf?: () => boolean) => Promise<void>
+  stopOutgrownAgent: RetirementDeps['stopAgent']
 }): StructuredAgentSessionOutgrownRetirement {
   const { deps, sessions } = input
   const { launchTools } = deps
@@ -113,9 +167,26 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
       return sessions.get(sessionId)?.child ? 'deferred' : 'current'
     }
     const session = sessions.get(sessionId)
+    const policy =
+      keepChild === undefined
+        ? liveAccountPolicy(deps, sessionId, session?.child ?? null, next)
+        : undefined
+    const account = childAccountReads(deps, sessionId)
+    let retired = false
     return await retireOutgrownStructuredAgentSessionChild(sessionId, session, {
       next,
-      keepChild,
+      provider: next?.origin === 'host' ? deps.store.getRecord(sessionId)?.provider : undefined,
+      keepChild: keepChild ?? policy?.keepChild,
+      ...account,
+      launchAuthRetired: () => {
+        retired = account.launchAuthRetired()
+        return retired
+      },
+      accountReplaced: (override) => {
+        if (!retired) {
+          policy?.accountReplaced(override)
+        }
+      },
       requiresModelTransitionRestart: (submission) =>
         session?.child?.phase === 'ready' &&
         deps.adapter.requiresModelTransitionRestart?.({
@@ -135,15 +206,20 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         )
       },
       permissionRequiresAcquisition: (mode) =>
-        structuredAgentSessionInputCompilerPermission(session?.journal, continuingId)
-          ? true
-          : (deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) ??
-            mode !== session?.child?.permissionMode),
-      stopAgent: (sessionId, onlyIf) => {
+        deps.adapter.permissionReplacementUnverifiable?.(sessionId) === true
+          ? false
+          : structuredAgentSessionInputCompilerPermission(session?.journal, continuingId)
+            ? true
+            : structuredAgentSessionPermissionRequiresAcquisition(
+                deps.adapter,
+                sessionId,
+                session?.child?.permissionMode,
+                mode
+              ),
+      stopAgent: (sessionId, onlyIf, onEvicted) => {
         deps.store.requireWritableRecord(sessionId)
-        return input.stopOutgrownAgent(sessionId, onlyIf)
+        return input.stopOutgrownAgent(sessionId, onlyIf, onEvicted)
       },
-      ...childAccountReads(deps, sessionId),
       runLaunchFence: session?.child
         ? agentSessionRunLaunchFence(deps.store.getRecord(sessionId), session.child.fence)
         : undefined,

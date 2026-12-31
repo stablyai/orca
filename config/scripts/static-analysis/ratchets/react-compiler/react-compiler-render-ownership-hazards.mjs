@@ -1,4 +1,4 @@
-import ts from 'typescript-api'
+import { getTypeScript } from '../../../tool-invocation/typescript-api.mjs'
 import {
   evaluatesDuringRender,
   functionName,
@@ -8,6 +8,11 @@ import {
   scopeDeclares
 } from '../../../localization/reactive-translate/render-path-translate.mjs'
 import { moduleFunctions, moduleId } from './mobile-module-graph.mjs'
+
+let ts
+function ensureTypeScript() {
+  ts ??= getTypeScript()
+}
 
 // Hooks run in the component that renders them. Calling a component as a function, or writing into
 // what a component or hook was given, hides that from React Compiler, which then memoizes wrongly.
@@ -50,6 +55,7 @@ function isComponentFunction(fn) {
 
 /** The module's own top-level components; a nested one is not a module-wide binding. */
 export function pascalFunctionNames(sf) {
+  ensureTypeScript()
   const names = new Set()
   for (const [name, fn] of moduleFunctions(sf)) {
     if (/^[A-Z]/.test(name) && isComponentFunction(fn)) {
@@ -84,6 +90,7 @@ function hasModifier(statement, kind) {
  *  as a default import, module helpers that call one synchronously (here or in another module), and
  *  namespace imports with the names their module exports that way. */
 export function componentCallers(sf, rel, callersByModule) {
+  ensureTypeScript()
   const names = pascalFunctionNames(sf)
   const namespaces = new Map()
   for (const statement of sf.statements) {
@@ -157,6 +164,7 @@ function callsAny(fn, callers) {
 /** What a module exports that runs component hooks when called, by exported name ('default' too),
  *  including export lists and re-exports of another module's callers. */
 export function exportedComponentCallers(sf, rel, callers, callersByModule) {
+  ensureTypeScript()
   const { names } = callers
   const exported = new Set()
   for (const statement of sf.statements) {
@@ -228,6 +236,7 @@ function calledCaller(node, callers) {
 // compiler memoizes the call like any value: a cache hit skips those hooks (React error #300).
 // A helper that calls one is memoized the same way, so calling it during render counts too.
 export function componentCallsDuringRender(sf, callers) {
+  ensureTypeScript()
   let count = 0
   const visit = (node) => {
     if (ts.isCallExpression(node) && calledCaller(node, callers)) {
@@ -417,6 +426,7 @@ function assignsIntoReactParam(node) {
 // The compiler treats props and hook arguments as immutable: writing into one keeps its identity
 // while its contents change, so memos keyed on it serve stale values. Return a new object instead.
 export function mutatedReactParams(sf) {
+  ensureTypeScript()
   let count = 0
   const visit = (node) => {
     if (writesReactParam(node) || assignsIntoReactParam(node)) {

@@ -1,11 +1,16 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../../../core'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { peerCoordinatorCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { COORDINATOR_PANE_KEY } from '../rpc-test-harness'
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 
 type BriefResult = {
   dispatchId: string
@@ -58,17 +63,17 @@ describe('orchestration.brief RPC and CLI command', () => {
     }
   })
 
-  function setupFixture() {
+  function setupFixture(handle = 'term_worker') {
     const db = new OrchestrationDb(':memory:')
     openDbs.push(db)
     const runtime = new OrcaRuntimeService(null)
-    runtime.setOrchestrationDb(db)
-    const run = db.createRun({
+    runtime.parts.crew.setOrchestrationDb(db)
+    const run = db.runs.createRun({
       objective: 'Brief test run',
       coordinatorHandle: 'term_coord',
       coordinatorPaneKey: COORDINATOR_PANE_KEY
     })
-    const started = db.createStartingWorkerDispatch({
+    const started = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'terminal', handle: 'term_coord', paneKey: COORDINATOR_PANE_KEY },
       maxDepth: 4,
       taskSpec: 'Ship the Windows worker delivery fix with tests.',
@@ -80,9 +85,9 @@ describe('orchestration.brief RPC and CLI command', () => {
       runtimeEpoch: 'epoch_1'
     })
     const { task, dispatch } = started
-    db.prepareStartingWorkerAuthority({
+    db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
-      handle: 'term_worker',
+      handle,
       paneKey: 'tab_w:leaf_w',
       processIncarnation: 'inc_1',
       worktreeId: 'repo_1::C:\\Users\\alice\\repo',
@@ -90,12 +95,12 @@ describe('orchestration.brief RPC and CLI command', () => {
       setupState: 'not_applicable',
       terminalOwnership: 'created'
     })
-    vi.spyOn(runtime, 'getTerminalOrchestrationCliTarget').mockReturnValue({
+    vi.spyOn(runtime.parts.orchestration, 'getTerminalOrchestrationCliTarget').mockReturnValue({
       cliCommand: 'orca',
       runsOnNativeWindows: true,
       runsInAntigravity: false
     })
-    vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) => {
+    vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) => {
       if (handle === 'term_worker') {
         return 'tab_w:leaf_w'
       }
@@ -152,7 +157,7 @@ describe('orchestration.brief RPC and CLI command', () => {
     ).rejects.toThrow(`Dispatch ${dispatch.id} does not belong to this caller or Run.`)
 
     // Foreign paired peer coordinating a different Run
-    const peerRun = db.admitPeerRun({
+    const peerRun = db.peerRuns.admitPeerRun({
       peerFingerprint: 'fp_other',
       peerRun: {
         conversationId: 'conv_other',
@@ -174,7 +179,9 @@ describe('orchestration.brief RPC and CLI command', () => {
   it('allows a token-carrying terminal worker without hook attestation to fetch its own brief on handle/pane match', async () => {
     const { db, runtime, dispatch } = setupFixture()
     // Non-hook agents (e.g. Pi, OpenCode) carry ORCA_AGENT_LAUNCH_TOKEN while verifier returns null.
-    vi.spyOn(runtime, 'verifyOrchestrationCompatibilityCaller').mockReturnValue(null)
+    vi.spyOn(runtime.parts.orchestration, 'verifyOrchestrationCompatibilityCaller').mockReturnValue(
+      null
+    )
     const result = await callBrief(
       { dispatch: dispatch.id },
       {
@@ -188,8 +195,38 @@ describe('orchestration.brief RPC and CLI command', () => {
     )
     expect(result.dispatchId).toBe(dispatch.id)
     expect(result.fetchedAt).toEqual(expect.any(String))
-    expect(db.getDispatchContextById(dispatch.id)?.brief_fetched_at).toBe(result.fetchedAt)
+    expect(db.dispatches.getDispatchContextById(dispatch.id)?.brief_fetched_at).toBe(
+      result.fetchedAt
+    )
   })
+
+  // Debian's /etc/profile sets PATH outright, and Codex runs each command in a login shell.
+  it.skipIf(process.platform === 'win32')(
+    "gives a Codex worker a report command that survives a login profile's own PATH",
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'orca-login-path-'))
+      try {
+        const launcher = join(root, 'orca')
+        writeFileSync(launcher, `#!/bin/sh\nprintf %s "$4 $5 $6" > '${root}/ran'\n`, {
+          mode: 0o755
+        })
+        writeFileSync(join(root, '.bash_profile'), 'export PATH=/nonexistent\n')
+        installFakeAppEnvironment({ getPath: () => root, getCliLauncherPath: () => launcher })
+        const { runtime, dispatch } = setupFixture('structworker_1')
+        vi.mocked(runtime.parts.orchestration.getTerminalOrchestrationCliTarget).mockRestore()
+
+        const { preamble } = await callBrief({ dispatch: dispatch.id }, { runtime })
+        const report = /^ +(\S+ orchestration send .*--type worker_done .*)$/m.exec(preamble)?.[1]
+        execFileSync('bash', ['-lc', report ?? ''], {
+          env: { HOME: root, PATH: `${root}:/usr/bin:/bin` }
+        })
+
+        expect(readFileSync(join(root, 'ran'), 'utf8')).toBe('structworker_1 --type worker_done')
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+      }
+    }
+  )
 
   it('enforces stamp semantics across unattributed shell, session assignee, session coordinator, and same-Run peer callers', async () => {
     const { db, runtime, dispatch } = setupFixture()
@@ -208,14 +245,14 @@ describe('orchestration.brief RPC and CLI command', () => {
     if (!coordSessionId || !workerSessionId) {
       throw new Error('Expected valid Orca session addresses')
     }
-    const sessionRun = db.createRun({
+    const sessionRun = db.runs.createRun({
       objective: 'Session brief access run',
       coordinatorHandle: `orca_session_id:${coordSessionId}`,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: coordSessionId
     })
-    const sessionTask = db.createTask({ runId: sessionRun.id, spec: 'Session access spec' })
-    const sessionDispatch = db.createDispatchContext({
+    const sessionTask = db.tasks.createTask({ runId: sessionRun.id, spec: 'Session access spec' })
+    const sessionDispatch = db.dispatches.createDispatchContext({
       taskId: sessionTask.id,
       assigneeHandle: `orca_session_id:${workerSessionId}`,
       creator: {
@@ -243,7 +280,7 @@ describe('orchestration.brief RPC and CLI command', () => {
     expect(coordRead.fetchedAt).toBeNull()
 
     // Same-Run peer coordinator reads without stamping.
-    const samePeerRun = db.admitPeerRun({
+    const samePeerRun = db.peerRuns.admitPeerRun({
       peerFingerprint: 'fp_same',
       peerRun: {
         conversationId: 'conv_same',
@@ -251,8 +288,8 @@ describe('orchestration.brief RPC and CLI command', () => {
         label: 'SameHome'
       }
     })
-    const peerTask = db.createTask({ runId: samePeerRun.run_id, spec: 'Peer access spec' })
-    const peerDispatch = db.createDispatchContext({
+    const peerTask = db.tasks.createTask({ runId: samePeerRun.run_id, spec: 'Peer access spec' })
+    const peerDispatch = db.dispatches.createDispatchContext({
       taskId: peerTask.id,
       assigneeHandle: 'term_peer_worker',
       assigneePaneKey: 'tab_p:leaf_p',

@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
 import { translate } from '@/i18n/i18n'
 
-export type ResetUndoSession = ReturnType<typeof createResetUndoSession>
+type ResetUndoSession = ReturnType<typeof createResetUndoSession>
 
 function createResetUndoSession() {
   const toastIds = new Map<string, string | number>()

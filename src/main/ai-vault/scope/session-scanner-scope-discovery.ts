@@ -5,24 +5,19 @@ import {
   wslGatedReaddir,
   wslGatedStat
 } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import type { createAiVaultScopeCwdMatcher } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
+import type { createAiVaultScopeCwdMatcher } from '#shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import type { CwdBucketLayout } from './session-cwd-bucket-layouts'
-import type {
-  AiVaultAgent,
-  AiVaultScanIssue
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
-import {
-  parseWslUncPath,
-  toWindowsWslUncPathSpellings
-} from '../../../shared/file-access/wsl-paths'
+import type { AiVaultAgent, AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
+import { parseWslUncPath, toWindowsWslUncPathSpellings } from '#shared/file-access/wsl-paths'
 import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
-import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import type { FileWithMtime } from '../session-scanner-types'
-import { extractString } from '../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../parsing/session-json-object'
 import { scanIssueTextFromError } from '../parsing/session-scan-issues'
 import { isMissingTranscriptPathError } from '../discovery/session-path-absence'
 import { noteAiVaultScanFileFound } from '../scan-lifecycle/ai-vault-scan-progress'
+import type { ClaudeArchiveFilter } from '../scanners/claude/session-scanner-claude-archive'
 
 // Limit representative probing when a bucket contains transcripts without cwd records.
 const REPRESENTATIVE_CWD_LINE_LIMIT = 200
@@ -227,6 +222,7 @@ export async function collectBucketFiles(args: {
   unknown?: Map<string, FileWithMtime>
   limit: number
   excludedFilePaths: ReadonlySet<string>
+  excludeFile?: ClaudeArchiveFilter['excludeFile']
   signal?: AbortSignal
 }): Promise<void> {
   for (const [index, path] of args.paths.entries()) {
@@ -248,6 +244,10 @@ export async function collectBucketFiles(args: {
         }
       }
       const fileStat = await wslGatedStat(path, 'scan', args.signal)
+      const observed = { path, mtimeMs: fileStat.mtimeMs, sizeBytes: fileStat.size }
+      if (await args.excludeFile?.(observed, args.signal)) {
+        continue
+      }
       throwIfAiVaultScanCancelled(args.signal)
       // Scope-only scans don't list cwd-bucket agents recursively, so their file count comes from here.
       noteAiVaultScanFileFound(args.signal, args.agent, {
@@ -256,10 +256,8 @@ export async function collectBucketFiles(args: {
         ino: fileStat.ino
       })
       addBoundedFile(collected, args.limit, {
-        path,
-        mtimeMs: fileStat.mtimeMs,
-        modifiedAt: fileStat.mtime.toISOString(),
-        sizeBytes: fileStat.size
+        ...observed,
+        modifiedAt: fileStat.mtime.toISOString()
       })
     } catch (err) {
       throwIfAiVaultScanCancelled(args.signal)

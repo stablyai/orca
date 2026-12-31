@@ -1,9 +1,10 @@
-import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { classifyRuntimeEnvironmentHost } from '../../../shared/remote-runtime/host-catalog/runtime-environment-host-kind'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
 import {
   HOST_WSL_RECONNECT_CAPABILITY,
   WSL_HOST_RECONNECT_METHOD
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-reconnect-request'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-reconnect-request'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { sendRequest } from '../connection/transport'
 import { RuntimeNeverConnectedError } from '../connection/types'
 import { desktopWithCapability } from './desktop-with-capability'
@@ -68,7 +69,7 @@ async function askDesktopToReconnect(
     if (!desktop || timeLeft() <= 0) {
       return false
     }
-    const answer = await sendRequest<{ reconnected: boolean }>(
+    const answer = await sendRequest<RpcResultByMethod[typeof WSL_HOST_RECONNECT_METHOD]>(
       desktop,
       WSL_HOST_RECONNECT_METHOD,
       { environmentId: environment.id },

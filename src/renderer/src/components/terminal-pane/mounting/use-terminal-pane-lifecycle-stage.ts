@@ -1,77 +1,114 @@
 import { useTerminalPaneStoreActions } from '../controller/use-terminal-pane-store-actions'
 import { useTerminalPaneLifecycle } from '../controller/use-terminal-pane-lifecycle'
-import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
-export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseController) {
+export function useTerminalPaneLifecycleStage({
+  tabSurface,
+  paneHost,
+  expansion,
+  linkAction,
+  chatOwner,
+  paneProcess,
+  titles,
+  rename,
+  layoutWrites,
+  ptyCallbacks,
+  chat,
+  storeActions,
+  config,
+  launch,
+  bannerActions,
+  preferences,
+  startupActions,
+  persistence,
+  titleActions,
+  ptyBindings,
+  expandActions,
+  detachActions
+}: Pick<
+  TerminalPaneGroups,
+  | 'tabSurface'
+  | 'paneHost'
+  | 'expansion'
+  | 'linkAction'
+  | 'chatOwner'
+  | 'paneProcess'
+  | 'titles'
+  | 'rename'
+  | 'layoutWrites'
+  | 'ptyCallbacks'
+  | 'chat'
+  | 'storeActions'
+  | 'config'
+  | 'launch'
+  | 'bannerActions'
+  | 'preferences'
+  | 'startupActions'
+  | 'persistence'
+  | 'titleActions'
+  | 'ptyBindings'
+  | 'expandActions'
+  | 'detachActions'
+>) {
+  const { cwd, isActive, isActiveRef, isRendererVisible, isVisibleRef, tabId, worktreeId } =
+    tabSurface
   const {
-    consumeTabIssueCommandSplit,
-    clearExitedPanePtyLayoutBinding,
-    clearExitedPanePtyLayoutBindingForLeaf,
-    clearRuntimePaneTitle,
-    clearTabPtyId,
-    clearedScrollbackLeafIdsRef,
     containerRef,
-    cwd,
-    dispatchNotification,
-    effectiveMacOptionAsAlt,
-    detachPaneToNewTab,
-    beginExternalPaneDrag,
-    initialLayoutRef,
-    isActive,
-    isActiveRef,
-    isRendererVisible,
-    isVisibleRef,
-    issueCommandSplit,
-    macOptionAsAltRef,
     managerRef,
-    markTerminalBell,
-    onAgentExitedRef,
-    onPtyErrorClearedRef,
-    onPtyErrorRef,
-    onPtyExitRef,
-    onPtyRecoveryStateRef,
     paneCwdRef,
     paneKittyKeyboardModesRef,
     paneLastThemeModeRef,
     paneMode2031Ref,
     panePtyBindingsRef,
-    paneTitlesRef,
     paneTransportsRef,
-    persistLayoutSnapshot,
-    suppressLayoutPersistRef,
     refreshMobileOverlays,
     replayingPanesRef,
-    requestOpenLinksInAppPreference,
-    requestTerminalLinkAction,
-    settleTabStartupCommand,
-    setCacheTimerStartedAt,
-    setExpandedPane,
     setPaneCount,
-    setPaneLayoutRevision,
-    setPaneTitles,
-    setRenamingPaneId,
+    setPaneLayoutRevision
+  } = paneHost
+  const { expandedStyleSnapshotRef } = expansion
+  const { requestTerminalLinkAction } = linkAction
+  const { onAgentExitedRef } = chatOwner
+  const { handlePaneProcessDied, clearPaneProcessExit } = paneProcess
+  const { paneTitlesRef, setPaneTitles } = titles
+  const { setRenamingPaneId } = rename
+  const { clearedScrollbackLeafIdsRef } = layoutWrites
+  const { onPaneStartedRef, onPtyErrorClearedRef, onPtyErrorRef, onPtyRecoveryStateRef } =
+    ptyCallbacks
+  const { getTabWideAgentHintLeafIdRef } = chat
+  const {
+    consumeTabIssueCommandSplit,
+    clearRuntimePaneTitle,
+    clearTabPtyId,
+    markTerminalBell,
     setRuntimePaneTitle,
-    showPaneTitle,
     setTabCanExpandPane,
     setTabPaneExpanded,
-    settings,
-    settingsRef,
-    showRestoredSessionBanner,
-    startup,
-    syncExpandedLayout,
-    restructureWhileUnzoomed,
-    syncPanePtyLayoutBinding,
-    syncPanePtyLayoutBindingForLeaf,
-    systemPrefersDark,
-    tabId,
     updateTabPtyId,
-    updateTabTitle,
-    worktreeId,
-    expandedStyleSnapshotRef,
-    getTabWideAgentHintLeafIdRef,
-    handlePaneProcessDied,
-    clearPaneProcessExit
-  } = controller
+    updateTabTitle
+  } = storeActions
+  const { settings } = config
+  const { initialLayoutRef, issueCommandSplit, startup } = launch
+  const { showRestoredSessionBanner } = bannerActions
+  const {
+    effectiveMacOptionAsAlt,
+    macOptionAsAltRef,
+    requestOpenLinksInAppPreference,
+    settingsRef,
+    systemPrefersDark
+  } = preferences
+  const { dispatchNotification, onPtyExitRef, settleTabStartupCommand, setCacheTimerStartedAt } =
+    startupActions
+  const { persistLayoutSnapshot, suppressLayoutPersistRef } = persistence
+  const { showPaneTitle } = titleActions
+  const {
+    clearExitedPanePtyLayoutBinding,
+    clearExitedPanePtyLayoutBindingForLeaf,
+    syncPanePtyLayoutBinding,
+    syncPanePtyLayoutBindingForLeaf
+  } = ptyBindings
+  const { setExpandedPane, syncExpandedLayout, restructureWhileUnzoomed } = expandActions
+  const { detachPaneToNewTab, beginExternalPaneDrag } = detachActions
   const { consumeSuppressedPtyExit, isPtyShutdownPending } = useTerminalPaneStoreActions()
 
   const mount = useTerminalPaneLifecycle({
@@ -109,6 +146,7 @@ export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseContr
     onAgentExitedRef,
     onPtyErrorRef,
     onPtyErrorClearedRef,
+    onPaneStartedRef,
     onPaneProcessDied: handlePaneProcessDied,
     clearPaneProcessExit,
     onPtyRecoveryStateRef,
@@ -147,6 +185,3 @@ export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseContr
   })
   return { terminalMountPhase: mount.phase, terminalManager: mount.manager }
 }
-
-export type TerminalPaneMountedController = TerminalPaneCloseController &
-  ReturnType<typeof useTerminalPaneLifecycleStage>

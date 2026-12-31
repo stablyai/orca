@@ -7,7 +7,7 @@ import {
   type ForeignSqliteReaderRequest,
   type ForeignSqliteReaderResponse
 } from './foreign-sqlite-reader-protocol'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Allow margin beyond observed 4–6s WAL-index rebuilds.
@@ -25,7 +25,8 @@ export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Browser History DBs can be large; allow extra time for WAL snapshot + query.
   browserHistory: 20_000,
   // Detects every browser profile and snapshots each cookie database.
-  browserSiteCookieSource: 20_000
+  browserSiteCookieSource: 20_000,
+  hermesSubagents: 5_000
 }
 // Keep workers alive across nearby reads without pinning an idle isolate permanently.
 export const DEFAULT_IDLE_TEARDOWN_MS = 30_000
@@ -118,6 +119,10 @@ export class ForeignSqliteReaderLane<T> {
       onUnavailable: (err) =>
         settings.log(`Foreign SQLite reader ${kind} worker unavailable: ${errorMessage(err)}`)
     })
+  }
+
+  pendingRead(key: string): Promise<T> | undefined {
+    return this.inFlight.get(key)?.then((result) => result.value)
   }
 
   /** Concurrent reads share a key, so it must encode every input that can change the result. */

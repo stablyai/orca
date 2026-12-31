@@ -1,3 +1,6 @@
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { ParamsThen } from '#shared/rpc-contract/rpc-typed-call'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CommandHandler, HandlerContext } from '../../dispatch/dispatch'
 import { requirePluginPathArg } from '../plugin-cli-output'
 import { formatPluginDevWatchEvent, type PluginDevWatchApproval } from './plugin-dev-watch-events'
@@ -5,8 +8,7 @@ import { runPluginDevWatch, type PluginDevWatchHost } from './plugin-dev-watch-l
 import { onPluginDevWatchInterrupt, waitUnlessAborted } from './plugin-dev-watch-process'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../../runtime/connection/types'
 import { writeStdoutLine } from '../../output/stdout-line'
-import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { withoutPluginFlags } from '../plugin-approval-rerun'
 import { checkPluginDevFolder } from './plugin-dev-watch-check'
 import { pluginDevWatchConfirmFor } from './plugin-dev-watch-approval'
@@ -21,8 +23,7 @@ import {
   refreshDevTypes,
   resolveHostPluginPath,
   translatePluginRpcError,
-  type DevLoadResult,
-  type LogsResult
+  type PluginMethod
 } from '../plugin-runtime'
 
 /** The host did not answer: Orca quit, or the network to a remote server dropped. */
@@ -51,9 +52,18 @@ function approvalOf(error: unknown): PluginDevWatchApproval | null {
 }
 
 /** Why classify before translating: any reply, even an error, proves the host is still there. */
-async function pollHost<T>(ctx: HandlerContext, method: string, params?: unknown): Promise<T> {
+function pollHost<Method extends PluginMethod>(
+  ctx: HandlerContext,
+  method: Method,
+  ...rest: ParamsThen<RpcSendParams<Method>>
+): Promise<RpcResultByMethod[Method]>
+async function pollHost<Method extends PluginMethod>(
+  ctx: HandlerContext,
+  method: Method,
+  params?: unknown
+) {
   try {
-    return (await ctx.client.call<T>(method, params)).result
+    return (await ctx.client.call<RpcResultByMethod[Method]>(method, params)).result
   } catch (error) {
     if (error instanceof RuntimeRpcFailureError) {
       throw translatePluginRpcError(ctx, method, error)
@@ -117,14 +127,14 @@ export function bindPluginDevWatchHost(ctx: HandlerContext, path: string): Plugi
     ...(shotDir ? { shot: bindShotHost(ctx, shotDir, shotPanel) } : {}),
     refreshTypes: () => refreshDevTypes(ctx, path),
     devLoad: (approvalFingerprint) =>
-      callPlugins<DevLoadResult>(ctx, 'plugins.devLoad', {
+      callPlugins(ctx, 'plugins.devLoad', {
         path,
         approvalFingerprint:
           approvalFingerprint ?? (typeof approve === 'string' ? approve : undefined)
       }),
-    list: () => pollHost<PluginHostListEntry[]>(ctx, 'plugins.list'),
+    list: () => pollHost(ctx, 'plugins.list'),
     logs: (pluginKey, after) =>
-      pollHost<LogsResult>(ctx, 'plugins.getLogs', { pluginKey, ...(after ? { after } : {}) }),
+      pollHost(ctx, 'plugins.getLogs', { pluginKey, ...(after ? { after } : {}) }),
     approvalNeeded: async () => {
       const reloadCtx = { ...ctx, rawArgs: devReloadArgs(ctx.rawArgs ?? []) }
       try {

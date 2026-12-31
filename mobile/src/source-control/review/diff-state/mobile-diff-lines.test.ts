@@ -34,6 +34,27 @@ describe('buildMobileDiffLines', () => {
     expect(lines[753]).toEqual({ kind: 'delete', text: 'line-487', oldLineNumber: 487 })
   })
 
+  it('splits files that use lone CR line endings into separate diff lines', () => {
+    const { lines } = buildMobileDiffLines('a\rb\rc', 'a\rb\rX')
+    expect(lines).toEqual([
+      { kind: 'context', text: 'a', oldLineNumber: 1, newLineNumber: 1 },
+      { kind: 'context', text: 'b', oldLineNumber: 2, newLineNumber: 2 },
+      { kind: 'delete', text: 'c', oldLineNumber: 3 },
+      { kind: 'no-final-newline', text: '' },
+      { kind: 'add', text: 'X', newLineNumber: 3 },
+      { kind: 'no-final-newline', text: '' }
+    ])
+  })
+
+  it('shows a change when a CR-only file is converted to LF', () => {
+    expect(buildMobileDiffLines('a\rb\r', 'a\nb\n').lines).toEqual([
+      { kind: 'delete', text: 'a\rb\r', oldLineNumber: 1 },
+      { kind: 'no-final-newline', text: '' },
+      { kind: 'add', text: 'a', newLineNumber: 1 },
+      { kind: 'add', text: 'b', newLineNumber: 2 }
+    ])
+  })
+
   it('reports final newline changes without giving the marker a file line number', () => {
     const withoutNewline = 'host=localhost\nport=8080'
     const withNewline = `${withoutNewline}\n`

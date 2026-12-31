@@ -5,8 +5,7 @@ import {
   LOOK_AROUND_FOCUS_MAX_LENGTH,
   type BotLookAround,
   type BotUpNext
-} from '../../../../src/shared/bots/bot-look-around'
-import { lookAroundEveryLabel } from '../../../../src/shared/bots/bot-look-around-every-label'
+} from '#shared/bots/look-around/bot-look-around'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { TextField } from '../../components/composer-input/TextField'
@@ -20,6 +19,7 @@ import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-t
 import { useBackClaim } from '../../navigation/use-back-claim'
 import type { SheetBot } from '../core/bot-sheet-operations'
 import { lookedWhen } from '../automations/bot-up-next-copy'
+import { lookAroundEveryLabel } from './look-around-every-label'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 
 export type LookAroundPage = 'every' | 'focus'
@@ -179,6 +179,7 @@ export function MobileLookAroundPage(props: {
           ? {
               trailing: {
                 label: t('bots.lookAround.save', 'Save'),
+                symbol: 'check',
                 onPress: saveFocus,
                 disabled: props.disabled
               }

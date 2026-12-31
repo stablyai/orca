@@ -1,8 +1,8 @@
-import type { PluginEventName } from '../../../shared/plugins/manifest/plugin-manifest'
+import type { PluginEventName } from '#shared/plugins/manifest/plugin-manifest'
 import type {
   PluginDataArea,
   PluginWorkerPanelPost
-} from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+} from '#shared/plugins/workers/plugin-panel-bridge-protocol'
 import type {
   PluginPanelBridge,
   PluginPanelBridgeDependencies,

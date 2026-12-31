@@ -1,8 +1,8 @@
 // The Webhooks page in the Connectors tab at the sidebar's narrowest, a narrow and a wide width.
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { WebhookCallRow } from '../../../../../shared/rpc-contract/webhooks-params'
-import { openBotConnectorPage } from '../connectors/bot-connector-page'
+import type { Bot } from '#shared/bot-types'
+import type { WebhookCallRow } from '#shared/rpc-contract/webhooks-params'
+import { openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
 import {
   clickWhenShown,
   empty,

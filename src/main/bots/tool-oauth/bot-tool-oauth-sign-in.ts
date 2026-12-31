@@ -13,7 +13,7 @@ import {
   readBotToolOAuth,
   type BotToolOAuthEntry,
   type BotToolOAuthRecord
-} from '../bot-tool-credentials'
+} from '../tools/bot-tool-credentials'
 import { discoverBotToolAuth, type BotToolAuthServer } from './bot-tool-oauth-discovery'
 import { documentClient } from './bot-tool-oauth-document'
 import { isSecureOAuthEndpoint, type OAuthFetch } from './secure-oauth-fetch'
@@ -94,12 +94,14 @@ function requestedScope(server: BotToolAuthServer): string | undefined {
 
 /**
  * Registers Orca for `scope`. After an OAuth error (e.g. `invalid_client_metadata`) it asks again
- * without `refresh_token`, where the server's list omits it, then without a scope.
+ * without `refresh_token`, where the server's list omits it, then without a scope. A server that
+ * `declaresNone` is asked without a scope first, and for `scope` only after it refuses that.
  */
 async function registerOrcaClient(
   server: BotToolAuthServer,
   redirectUri: string,
   scope: string | undefined,
+  declaresNone: boolean,
   fetchFn: OAuthFetch
 ): Promise<OAuthClientInformationMixed> {
   const [{ registerClient }, { OAuthError }] = await Promise.all([
@@ -112,7 +114,8 @@ async function registerOrcaClient(
   if (server.metadata.grant_types_supported?.includes('refresh_token') === false) {
     grantSets.push(['authorization_code'])
   }
-  for (const registeredScope of scope ? [scope, undefined] : [undefined]) {
+  const scopes = declaresNone ? [undefined, scope] : [scope, undefined]
+  for (const registeredScope of scope ? scopes : [undefined]) {
     for (const grantTypes of grantSets) {
       try {
         const registered = await registerClient(server.issuer, {
@@ -179,7 +182,7 @@ export async function beginBotToolSignIn(
     stored.redirectUri === redirectUri &&
     registrationCovers(stored.client, wanted, declaresNone)
       ? stored.client
-      : await registerOrcaClient(need, redirectUri, declaresNone ? undefined : wanted, fetchFn))
+      : await registerOrcaClient(need, redirectUri, wanted, declaresNone, fetchFn))
   const { startAuthorization } = await import('@modelcontextprotocol/sdk/client/auth.js')
   const scope = authorizableScope(client, wanted)
   const state = randomBytes(32).toString('base64url')

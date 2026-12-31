@@ -3,7 +3,7 @@
 // Where nothing can show it there, it opens in this phone's browser and its address is pasted back, as a tool's is.
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ArrowUpRight } from 'lucide-react-native'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '#shared/bots/create/bot-templates'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -105,8 +105,8 @@ export function MobileBotGoogleSignIn(props: {
         subtitle={t('bots.setup.for', 'for {{name}}', { name: props.bot.name })}
         leading={
           waiting
-            ? { label: t('bots.connect.cancel', 'Cancel'), onPress: close }
-            : { label: t('bots.linear.setup.close', 'Close'), onPress: close }
+            ? { label: t('bots.connect.cancel', 'Cancel'), symbol: 'close', onPress: close }
+            : { label: t('bots.linear.setup.close', 'Close'), symbol: 'close', onPress: close }
         }
       />
       {props.banner}

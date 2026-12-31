@@ -3,7 +3,11 @@
 // phones get HOST_OFFLINE instead of re-resolving. A failed fence is recorded here, so any director's
 // evacuation sweep retries it, always to the host's current row, never to the recorded one.
 import type { RelayDatabase } from './database/database.js'
-import { EdgeAdminUnavailableError, type EdgeAdmin } from './edge-admin-client.js'
+import {
+  EdgeAdminUnavailableError,
+  type EdgeAdmin,
+  type EdgeAssignResult
+} from './edge-admin-client.js'
 import { integer, text, type Identity } from './edge-relay-cohort.js'
 
 // Retries per pending fence before it is dropped (a fence the edge keeps refusing, e.g. `stale`,
@@ -19,7 +23,10 @@ export const EDGE_FENCE_RETRY_BATCH = 50
 const EDGE_FENCE_RETRY_CONCURRENCY = 10
 
 export function edgeFenceRetryDelayMs(attempts: number): number {
-  return Math.min(EDGE_FENCE_RETRY_BASE_MS * 2 ** Math.max(0, attempts - 1), EDGE_FENCE_RETRY_MAX_MS)
+  return Math.min(
+    EDGE_FENCE_RETRY_BASE_MS * 2 ** Math.max(0, attempts - 1),
+    EDGE_FENCE_RETRY_MAX_MS
+  )
 }
 
 // A newer failure for the same host replaces the older one and starts its attempts again.
@@ -49,7 +56,7 @@ export async function recordPendingFence(
 async function assignFence(
   admin: EdgeAdmin,
   fence: Identity & { cellId: string; assignmentEpoch: number }
-): Promise<{ outcome: string; assignmentEpoch: number }> {
+): Promise<{ outcome: EdgeAssignResult['outcome']; assignmentEpoch: number }> {
   const first = await admin.assign(fence)
   if (first.outcome !== 'conflict' || first.assignmentEpoch !== fence.assignmentEpoch) {
     return { outcome: first.outcome, assignmentEpoch: fence.assignmentEpoch }
@@ -57,7 +64,11 @@ async function assignFence(
   const above = fence.assignmentEpoch + 1
   const second = await admin.assign({ ...fence, assignmentEpoch: above })
   console.warn(
-    JSON.stringify({ event: 'orca_relay_edge_fence_above_conflict', outcome: second.outcome, assignmentEpoch: above })
+    JSON.stringify({
+      event: 'orca_relay_edge_fence_above_conflict',
+      outcome: second.outcome,
+      assignmentEpoch: above
+    })
   )
   return { outcome: second.outcome, assignmentEpoch: above }
 }
@@ -78,14 +89,26 @@ export async function fenceEdge(
     try {
       outcome = (await assignFence(admin, fence)).outcome
     } catch (error) {
-      if (!(error instanceof EdgeAdminUnavailableError)) { throw error }
+      if (!(error instanceof EdgeAdminUnavailableError)) {
+        throw error
+      }
       outcome = error.message
     }
-    if (outcome === 'applied' || outcome === 'unchanged') { return true }
+    if (outcome === 'applied' || outcome === 'unchanged') {
+      return true
+    }
+    // Another account holds the host there: the edge claims nothing for this one, now or on a retry.
+    if (outcome === 'owner_conflict') {
+      return false
+    }
     // The same epoch stays stale; only a later move (a newer epoch) can land.
-    if (outcome === 'stale') { break }
+    if (outcome === 'stale') {
+      break
+    }
   }
-  console.error(JSON.stringify({ event: 'orca_relay_edge_fence_failed', outcome, cellId, assignmentEpoch }))
+  console.error(
+    JSON.stringify({ event: 'orca_relay_edge_fence_failed', outcome, cellId, assignmentEpoch })
+  )
   try {
     await recordPendingFence(database, fence, cellId, assignmentEpoch, now)
   } catch (error) {
@@ -123,10 +146,18 @@ export async function retryPendingFences(
       `UPDATE relay_edge_fence_pending SET attempts = ?, next_attempt_at = ?
        WHERE user_id = ? AND relay_host_id = ? AND attempts = ? AND next_attempt_at = ?
        RETURNING attempts`,
-      [attempts, now() + edgeFenceRetryDelayMs(attempts), identity.userId, identity.relayHostId,
-        attempts - 1, integer(row, 'next_attempt_at')]
+      [
+        attempts,
+        now() + edgeFenceRetryDelayMs(attempts),
+        identity.userId,
+        identity.relayHostId,
+        attempts - 1,
+        integer(row, 'next_attempt_at')
+      ]
     )
-    if (claimed.length !== 1) { return }
+    if (claimed.length !== 1) {
+      return
+    }
     const result = await retryOne(database, admin, edgeCellId, identity, attempts)
     if (result !== 'failed' || attempts >= EDGE_FENCE_MAX_ATTEMPTS) {
       // Only the claimed record: a newer failure recorded meanwhile restarted at attempts = 0.
@@ -154,26 +185,56 @@ async function retryOne(
       [identity.userId, identity.relayHostId]
     )
   )[0]
-  if (!row || text(row, 'cell_id') === edgeCellId) { return 'dropped' }
+  if (!row || text(row, 'cell_id') === edgeCellId) {
+    return 'dropped'
+  }
   const cellId = text(row, 'cell_id')
   const assignmentEpoch = integer(row, 'assignment_epoch')
   let outcome: string
   try {
     outcome = (await assignFence(admin, { ...identity, cellId, assignmentEpoch })).outcome
   } catch (error) {
-    if (!(error instanceof EdgeAdminUnavailableError)) { throw error }
+    if (!(error instanceof EdgeAdminUnavailableError)) {
+      throw error
+    }
     outcome = error.message
   }
   if (outcome === 'applied' || outcome === 'unchanged') {
-    console.warn(JSON.stringify({ event: 'orca_relay_edge_fence_retried', outcome, cellId, assignmentEpoch, attempts }))
+    console.warn(
+      JSON.stringify({
+        event: 'orca_relay_edge_fence_retried',
+        outcome,
+        cellId,
+        assignmentEpoch,
+        attempts
+      })
+    )
     return 'landed'
   }
+  if (outcome === 'owner_conflict') {
+    return 'dropped'
+  }
   console.error(
-    JSON.stringify({ event: 'orca_relay_edge_fence_failed', outcome, cellId, assignmentEpoch, attempts, retry: true })
+    JSON.stringify({
+      event: 'orca_relay_edge_fence_failed',
+      outcome,
+      cellId,
+      assignmentEpoch,
+      attempts,
+      retry: true
+    })
   )
   if (attempts >= EDGE_FENCE_MAX_ATTEMPTS) {
     // The record is dropped: the edge keeps claiming the host until it moves again.
-    console.error(JSON.stringify({ event: 'orca_relay_edge_fence_abandoned', outcome, cellId, assignmentEpoch, attempts }))
+    console.error(
+      JSON.stringify({
+        event: 'orca_relay_edge_fence_abandoned',
+        outcome,
+        cellId,
+        assignmentEpoch,
+        attempts
+      })
+    )
   }
   return 'failed'
 }
@@ -190,12 +251,18 @@ export async function forEachBounded<T>(
     while (next < items.length) {
       const item = items[next]
       next += 1
-      if (item !== undefined) { await task(item) }
+      if (item !== undefined) {
+        await task(item)
+      }
     }
   }
   const results = await Promise.allSettled(
     Array.from({ length: Math.min(limit, items.length) }, async () => await worker())
   )
-  const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected')
-  if (failed) { throw failed.reason instanceof Error ? failed.reason : new Error('relay_edge_task_failed') }
+  const failed = results.find(
+    (result): result is PromiseRejectedResult => result.status === 'rejected'
+  )
+  if (failed) {
+    throw failed.reason instanceof Error ? failed.reason : new Error('relay_edge_task_failed')
+  }
 }

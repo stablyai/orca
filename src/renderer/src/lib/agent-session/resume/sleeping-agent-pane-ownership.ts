@@ -1,26 +1,24 @@
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import { getFirstTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { useAppStore } from '@/store/index'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import {
-  parseLegacyNumericPaneKey,
-  parsePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
-import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
-import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { parseLegacyNumericPaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { getProviderSessionClaimKey } from '#shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
+import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import {
   activationTreatsNoteAsFinished,
   isWorkspaceSleepRecord
-} from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+} from '#shared/workspace/lifecycle/workspace-sleep'
 import { isTabOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isPaneResumingInPlace, isPaneSpawnDeferred } from './pane-spawn-deferral-registry'
+import { isStructuredAgentSyntheticSleepingRecord } from './structured-agent-synthetic-sleeping-record'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -135,6 +133,30 @@ function findPreservedTabOwner(
   return tab && worktreeId ? { tab, worktreeId } : null
 }
 
+function tabIsGone(state: AppStoreState, worktreeId: string, tabId: string): boolean {
+  return (
+    !findPreservedTabOwner(state, worktreeId, tabId) &&
+    // Another window still shows this tab, and resumes its agent there.
+    isTabOwnedByThisWindow(worktreeId, tabId, getExecutionHostIdForWorktree(state, worktreeId))
+  )
+}
+
+/** Record and pane-key tab ids can drift apart, so every tab the record names must be gone. */
+export function sleepingRecordTabIsGone(
+  record: SleepingAgentSessionRecord,
+  state: AppStoreState
+): boolean {
+  // A structured session's tab id is synthetic and never names a terminal tab.
+  if (isStructuredAgentSyntheticSleepingRecord(record)) {
+    return false
+  }
+  const tabIds = [
+    record.tabId,
+    parsePaneKey(record.paneKey)?.tabId ?? parseLegacyNumericPaneKey(record.paneKey)?.tabId
+  ].filter((tabId) => tabId !== undefined)
+  return tabIds.length > 0 && tabIds.every((tabId) => tabIsGone(state, record.worktreeId, tabId))
+}
+
 /** A workspace sleep's record whose tab is gone: main has no pane to resume it in, so the window reopens it in a fresh tab (#22657). */
 export function isStrandedWorkspaceSleepRecord(
   record: SleepingAgentSessionRecord,
@@ -146,13 +168,7 @@ export function isStrandedWorkspaceSleepRecord(
     isWorkspaceSleepRecord(record) &&
     tabId !== undefined &&
     !getWorktreeTabIds?.().has(tabId) &&
-    !findPreservedTabOwner(state, record.worktreeId, tabId) &&
-    // Another window still shows this tab, and resumes its agent there.
-    isTabOwnedByThisWindow(
-      record.worktreeId,
-      tabId,
-      getExecutionHostIdForWorktree(state, record.worktreeId)
-    )
+    tabIsGone(state, record.worktreeId, tabId)
   )
 }
 

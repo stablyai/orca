@@ -18,7 +18,7 @@ import {
   PROFILE_STATE_DOCUMENT_PARTS_TABLE
 } from '../database/profile-state-database-schema'
 import { assignProfileStatePartOrdinals } from './profile-state-document-part-ordinals'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type PartsMeta = {
   domainVersion: number
@@ -170,7 +170,7 @@ function* readParts(rows: Iterable<unknown>, domain: string): Generator<ProfileS
   }
 }
 
-export type SplitDomainWriteState =
+type SplitDomainWriteState =
   | { kind: 'unsplit' }
   | { kind: 'parts'; legacyRevision: number; contentHash: string; revision: number }
 
@@ -208,7 +208,7 @@ export function clearProfileStateDocumentParts(db: Database.Database): void {
 /** A stored part row as last committed. */
 export type StoredPartRow = { ordinal: number; hash: string }
 
-export type HashedProfileStatePart = ProfileStateDocumentPart & {
+type HashedProfileStatePart = ProfileStateDocumentPart & {
   hash: string
   readonly path?: readonly string[]
 }

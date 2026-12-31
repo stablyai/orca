@@ -5,7 +5,7 @@ import { quotePosixShellDoubleQuotedApostrophe } from '../../../../../shared/she
 // Reject oversized pasted overrides before tokenization.
 export const AGENT_DEFAULT_ENV_DRAFT_MAX_BYTES = 8 * 1024
 
-export type AgentDefaultEnvDraftInvalidReason = 'too-large' | 'unclosed-quote'
+export type AgentDefaultEnvDraftInvalidReason = 'too-large' | 'unclosed-quote' | 'stray-word'
 
 export type AgentDefaultEnvDraftParseResult = {
   env: Record<string, string>
@@ -37,10 +37,16 @@ export function parseAgentDefaultEnvDraft(value: string): AgentDefaultEnvDraftPa
   }
 
   const env: Record<string, string> = {}
+  let inComment = false
   for (const pair of tokenized.tokens) {
     const separatorIndex = pair.indexOf('=')
     if (separatorIndex <= 0) {
-      continue
+      inComment ||= pair.startsWith('#')
+      // Only shell prefixes, separators and `# notes` are safe to drop; any other word is lost input.
+      if (inComment || /^(?:export|set|env|&&|;|\\)$/i.test(pair)) {
+        continue
+      }
+      return { env: {}, invalidReason: 'stray-word' }
     }
     env[pair.slice(0, separatorIndex)] = pair.slice(separatorIndex + 1)
   }

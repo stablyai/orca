@@ -1,29 +1,29 @@
 import type React from 'react'
 import { useId } from 'react'
 import { toast } from 'sonner'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isTuiAgentEnabled,
   normalizeDisabledTuiAgents
-} from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import { nativeChatShowsPromptSuggestions } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+} from '#shared/agent-launch/catalog/tui-agent-selection'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { errorMessage } from '#shared/errors/error-message'
+import { nativeChatShowsPromptSuggestions } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import {
   HISTORY_CLEAN_SIDECAR_PREDICTORS,
   type PromptSuggestionPredictorConfig
-} from '../../../../../shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
+} from '#shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
 import {
   hostAcceptsSettingWrite,
   readHostOwnedSetting,
   resolveHostOwnedSetting
-} from '../../../../../shared/settings/host-owned-settings'
-import { getCommitMessageAgentSpec } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+} from '#shared/settings/host-owned-settings'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
@@ -56,13 +56,7 @@ function readRemotePromptSuggestionPredictor(
 }
 
 function predictorOptionLabel(agentId: TuiAgent): string {
-  if (agentId === 'claude') {
-    return 'Claude (Haiku)'
-  }
-  if (agentId === 'antigravity') {
-    return 'Antigravity'
-  }
-  return getCommitMessageAgentSpec(agentId)?.label ?? agentId
+  return agentId === 'claude' ? 'Claude (Haiku)' : TUI_AGENT_DISPLAY_NAMES[agentId]
 }
 
 type ChatPromptSuggestionsSettingProps = {

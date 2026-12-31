@@ -1,14 +1,14 @@
 // Reconciles an idle Claude structured chat journal with completed external terminal turns on disk
 // without spawning a Claude process, using the shared bounded file-proof cache.
 
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
-import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { activeProviderContext } from '../../../shared/agent-session/conversation-context/agent-session-provider-context'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { isLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
 import {
   CLAUDE_STRUCTURED_HANDLE_NAMESPACE,
   claudeProviderHandleLeafUuid,
   isAgentSessionProviderHandleInNamespace
-} from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import type { StructuredAgentSessionExternalHistoryAdvanceInput as Advance } from '../../native-chat/agent-session-wire/host/structured-agent-session-idle-child-history-refresh'
@@ -20,8 +20,8 @@ import {
   type AtRestHistoryFileProof,
   type AtRestHistorySourceCache
 } from '../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
-import { pendingAgentSessionRewindFork } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import { isLocalCommandOutputText } from '../../../shared/native-chat/tools/native-chat-command-output'
+import { pendingAgentSessionRewindFork } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { isLocalCommandOutputText } from '#shared/native-chat/tools/native-chat-command-output'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 import { supportsClaudeStructuredLocation } from '../structured/launch/claude-structured-location-support'
 import { resolveAdmittedClaudeTranscriptPath } from './claude-at-rest-history-resolve'
@@ -32,11 +32,11 @@ import type { ClaudeTranscriptTail } from './claude-transcript-tail'
 import { isClaudeTranscriptFinalReply } from './claude-transcript-turn-end'
 import { proveClaudeExternalHistoryAdvance } from './claude-at-rest-history-proof'
 
-export const CLAUDE_AT_REST_TIMEOUT_MS = 10_000
-export const CLAUDE_AT_REST_MAX_BYTES = 8 * 1024 * 1024
-export const CLAUDE_AT_REST_MAX_RECORDS = 2_000
+const CLAUDE_AT_REST_TIMEOUT_MS = 10_000
+const CLAUDE_AT_REST_MAX_BYTES = 8 * 1024 * 1024
+const CLAUDE_AT_REST_MAX_RECORDS = 2_000
 
-export type ClaudeAtRestHistoryReconciler = {
+type ClaudeAtRestHistoryReconciler = {
   reconcile: (input: StructuredAgentSessionGoneRun) => Promise<void>
   proveAdvance: (
     input: Advance
@@ -46,7 +46,7 @@ export type ClaudeAtRestHistoryReconciler = {
   readonly cacheSize: number
 }
 
-const isSafeClaudeSessionId = (id: string): boolean =>
+export const isSafeClaudeSessionId = (id: string): boolean =>
   id.length > 0 && id !== '.' && id !== '..' && !/[/\\\0]/.test(id)
 
 /** At-rest catch-up stages only complete turns; an in-progress external turn stays dirty to retry. */

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { AGENT_TUI_CLEAR_INPUT_MAX } from '#shared/agent-launch/startup/agent-tui-input-clear'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
+import { CLIENT_WRITE_METHODS } from '../client-writes/client-write-methods'
 import { TERMINAL_SEND_METHODS } from './terminal-send-method'
 import { TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS } from './terminal-viewport-methods'
 
@@ -9,30 +11,29 @@ const SECRET_BEARER_TOKEN = 'secret-bearer-token-do-not-leak-0123456789abcdef'
 describe('mobile terminal driver identity boundary', () => {
   it('replaces mobile bearer-token client.id with pairedDeviceId before publishing driver state', async () => {
     const runtime = new OrcaRuntimeService()
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => 'bash'
     })
-    runtime.registerPty('pty-1', 'wt-1')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test registers a PTY and reads its runtime handle.
-    const internals = runtime as unknown as {
-      issuePtyHandle: (pty: unknown) => string
-      ptysById: Map<string, unknown>
-    }
-    const handle = internals.issuePtyHandle(internals.ptysById.get('pty-1'))
+    runtime.parts.registry.registerPty('pty-1', 'wt-1')
+    const { records } = runtime.parts
+    const handle = records.issuePtyHandle(records.ptysById.get('pty-1')!)
     const dispatcher = new RpcDispatcher({
       runtime,
       methods: [...TERMINAL_SEND_METHODS, ...TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS]
     })
 
     const observedDrivers: unknown[] = []
-    const unsubscribe = runtime.subscribeToDriverChanges('pty-1', (driver) => {
+    const unsubscribe = runtime.parts.views.subscribeToDriverChanges('pty-1', (driver) => {
       observedDrivers.push(driver)
     })
 
     try {
-      await runtime.handleMobileSubscribe('pty-1', 'dev-mobile-1', { cols: 80, rows: 24 })
+      await runtime.parts.views.handleMobileSubscribe('pty-1', 'dev-mobile-1', {
+        cols: 80,
+        rows: 24
+      })
       const response = await dispatcher.dispatch(
         {
           id: 'req-1',
@@ -53,15 +54,219 @@ describe('mobile terminal driver identity boundary', () => {
         }
       )
       expect(response.ok).toBe(true)
-      expect(runtime.getDriver('pty-1')).toEqual({ kind: 'mobile', clientId: 'dev-mobile-1' })
+      expect(runtime.parts.views.getDriver('pty-1')).toEqual({
+        kind: 'mobile',
+        clientId: 'dev-mobile-1'
+      })
       expect(JSON.stringify(observedDrivers)).not.toContain(SECRET_BEARER_TOKEN)
       expect(observedDrivers).toContainEqual({ kind: 'mobile', clientId: 'dev-mobile-1' })
 
-      runtime.onClientDisconnected('dev-mobile-1')
-      expect(runtime.getDriver('pty-1')).toEqual({ kind: 'idle' })
+      runtime.parts.views.onClientDisconnected('dev-mobile-1')
+      expect(runtime.parts.views.getDriver('pty-1')).toEqual({ kind: 'idle' })
     } finally {
       unsubscribe()
-      await runtime.onPtyExit('pty-1', 0)
+      await runtime.parts.exits.onPtyExit('pty-1', 0)
+    }
+  })
+
+  it('presses Enter for a remembered send whose viewing phone disconnects after the text', async () => {
+    const phone = await viewingPhone((data) => data === NOTES)
+    try {
+      await phone.sendNotes()
+
+      expect(phone.writes).toEqual([NOTES, '\r'])
+      expect(await phone.askForAnswer()).toMatchObject({
+        ok: true,
+        result: { send: { accepted: true } }
+      })
+      expect(phone.runtime.parts.views.getDriver('pty-1')).toEqual({ kind: 'idle' })
+    } finally {
+      await phone.runtime.parts.exits.onPtyExit('pty-1', 0)
+    }
+  })
+
+  it('types and submits a message asked for whole though its phone leaves after the clear', async () => {
+    const phone = await viewingPhone((data) => data === AGENT_TUI_CLEAR_INPUT_MAX)
+    try {
+      await phone.sendNotes({
+        client: { id: 'dev-mobile-1', type: 'mobile' },
+        clearInput: true,
+        precedingWrites: [{ text: 'photo.png', settleMs: 0 }]
+      })
+
+      expect(phone.writes).toEqual([AGENT_TUI_CLEAR_INPUT_MAX, 'photo.png', NOTES, '\r'])
+      expect(await phone.askForAnswer()).toMatchObject({
+        ok: true,
+        result: { send: { accepted: true } }
+      })
+    } finally {
+      await phone.runtime.parts.exits.onPtyExit('pty-1', 0)
+    }
+  })
+
+  it('stops an answer at Escape, so its later keys never reach the prompt', async () => {
+    const client = { id: 'dev-mobile-1', type: 'mobile' }
+    let phone!: Awaited<ReturnType<typeof viewingPhone>>
+    let escaped: Promise<unknown> | undefined
+    phone = await viewingPhone((data) => {
+      if (data === '1') {
+        escaped = phone.sendNotes({ client, text: '\x1b', enter: false, clientWriteId: undefined })
+      }
+      return false
+    })
+    try {
+      await phone.sendNotes({
+        client,
+        text: '2',
+        enter: false,
+        precedingWrites: [{ text: '1', settleMs: 50 }]
+      })
+      await escaped
+
+      expect(phone.writes).toEqual(['1', '\x1b'])
+      expect(await phone.askForAnswer()).toMatchObject({
+        ok: true,
+        result: { send: { accepted: false } }
+      })
+    } finally {
+      await phone.runtime.parts.exits.onPtyExit('pty-1', 0)
+    }
+  })
+
+  it('types nothing for a remembered send whose phone disconnects while the launch composer holds it', async () => {
+    const phone = await viewingPhone()
+    const held = Promise.withResolvers<void>()
+    const composerReady = Promise.withResolvers<boolean>()
+    phone.runtime.parts.startupPrompts.launchComposerReady = () => {
+      held.resolve()
+      return composerReady.promise
+    }
+    try {
+      const sent = phone.sendNotes()
+      await held.promise
+      phone.disconnect()
+      composerReady.resolve(true)
+      await sent
+
+      expect(phone.writes).toEqual([])
+      expect(await phone.askForAnswer()).toMatchObject({
+        ok: true,
+        result: { send: { accepted: false } }
+      })
+    } finally {
+      await phone.runtime.parts.exits.onPtyExit('pty-1', 0)
+    }
+  })
+
+  // Allow is a bare "1", and the first command can be answered on the computer while it travels.
+  it('drops an approval once its terminal asks about another command', async () => {
+    const asks = (summary: string) => JSON.stringify({ approval: { tool: 'Bash', summary } })
+    let asked = asks('pnpm test')
+    const writes: string[] = []
+    const runtime = new OrcaRuntimeService(undefined, undefined, {
+      getAgentProviderSessionRowsForPane: (paneKey) => [
+        {
+          paneKey,
+          worktreeId: 'wt-1',
+          state: 'waiting',
+          prompt: '',
+          agentType: 'claude',
+          interactivePrompt: asked,
+          receivedAt: 1,
+          stateStartedAt: 1,
+          connectionId: null
+        }
+      ]
+    })
+    runtime.parts.ptyHost.setPtyController({
+      write: (_ptyId, data) => writes.push(data) > 0,
+      kill: () => true,
+      getForegroundProcess: async () => 'claude'
+    })
+    runtime.parts.registry.registerPty('pty-1', 'wt-1', null, {
+      tabId: 'tab-1',
+      leafId: '11111111-1111-4111-8111-111111111111'
+    })
+    const { records } = runtime.parts
+    const terminal = records.issuePtyHandle(records.ptysById.get('pty-1')!)
+    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_SEND_METHODS })
+    const allow = (summary: string) =>
+      dispatcher.dispatch({
+        id: summary,
+        authToken: '',
+        method: 'terminal.send',
+        params: { terminal, text: '1', requireInteractivePrompt: asks(summary) }
+      })
+    try {
+      expect(await allow('pnpm test')).toMatchObject({ result: { send: { accepted: true } } })
+      asked = asks('git branch -D old')
+      expect(await allow('pnpm test')).toMatchObject({ result: { send: { accepted: false } } })
+      expect(writes).toEqual(['1'])
+    } finally {
+      await runtime.parts.exits.onPtyExit('pty-1', 0)
     }
   })
 })
+
+const NOTES = 'note a\nnote b'
+
+/** A phone viewing pty-1 that sends notes it can ask about later; it can drop right after a write. */
+async function viewingPhone(disconnectsAfter: (data: string) => boolean = () => false) {
+  const runtime = new OrcaRuntimeService()
+  const socket = new AbortController()
+  const writes: string[] = []
+  const disconnect = (): void => {
+    socket.abort()
+    runtime.parts.views.onClientDisconnected('dev-mobile-1')
+  }
+  runtime.parts.ptyHost.setPtyController({
+    write: (_ptyId, data) => {
+      writes.push(data)
+      if (disconnectsAfter(data)) {
+        disconnect()
+      }
+      return true
+    },
+    kill: () => true,
+    getForegroundProcess: async () => 'bash'
+  })
+  runtime.parts.registry.registerPty('pty-1', 'wt-1')
+  const { records } = runtime.parts
+  const terminal = records.issuePtyHandle(records.ptysById.get('pty-1')!)
+  const dispatcher = new RpcDispatcher({
+    runtime,
+    methods: [...TERMINAL_SEND_METHODS, ...CLIENT_WRITE_METHODS]
+  })
+  const caller = {
+    callerScope: { kind: 'mobile', delegated: false },
+    pairedDeviceId: 'dev-mobile-1',
+    clientKind: 'mobile',
+    caller: { kind: 'paired-device', deviceId: 'dev-mobile-1' }
+  } as const
+  await runtime.parts.views.handleMobileSubscribe('pty-1', 'dev-mobile-1', { cols: 80, rows: 24 })
+  return {
+    runtime,
+    writes,
+    disconnect,
+    sendNotes: (extra: object = {}) =>
+      dispatcher.dispatch(
+        {
+          id: 'req-1',
+          authToken: '',
+          method: 'terminal.send',
+          params: { terminal, text: NOTES, enter: true, clientWriteId: 'write-1', ...extra }
+        },
+        { ...caller, signal: socket.signal }
+      ),
+    askForAnswer: () =>
+      dispatcher.dispatch(
+        {
+          id: 'req-2',
+          authToken: '',
+          method: 'clientWrite.answer',
+          params: { method: 'terminal.send', clientWriteId: 'write-1' }
+        },
+        caller
+      )
+  }
+}

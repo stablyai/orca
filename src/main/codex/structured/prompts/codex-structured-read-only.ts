@@ -6,7 +6,7 @@ import {
   type ReadOnlySessionMode,
   REPLY_ONLY_REFUSAL
 } from '../../../bots/bot-look-around-policy'
-import { unwrapCodexPowerShell } from '../../../bots/bot-look-around-shell-syntax'
+import { unwrapCodexPowerShell } from '../../../bots/look-around/bot-look-around-shell-syntax'
 import type {
   CodexAppServerConnection,
   CodexAppServerServerRequest
@@ -17,7 +17,7 @@ import {
   CODEX_MCP_ELICITATION_METHOD,
   CODEX_USER_INPUT_METHOD
 } from './codex-prompt-registry'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export { codexReadOnlyThreadConfig } from './codex-read-only-thread-config'
 

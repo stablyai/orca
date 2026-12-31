@@ -6,13 +6,15 @@ import type {
 } from './startup/fresh-spawn-types'
 import type { IDisposable } from '@xterm/xterm'
 import type { ForegroundImmediateBudget } from './output/foreground-output-budgets'
-import type { Mode2031ReplyScanState } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
+import type { Mode2031ReplyScanState } from '#shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 
 type PendingReplayData = PtyReplayDataMeta & {
   data: string
   ptyId: string | null
   generation: number
   streamGeneration: number
+  /** The repaint request that was newest when this image arrived. */
+  restoreRequest: number
 }
 
 export type DeferredColdRestoreAndSnapshot = {
@@ -39,12 +41,6 @@ export type DeferredColdRestoreAndSnapshot = {
   replayDataCallback: (data: string, meta?: PtyReplayDataMeta, streamGeneration?: number) => void
   pendingReplayData: PendingReplayData | null
   replayPayloadGeneration: number
-  setRestoredSnapshotBaseline: (
-    ptyId: string,
-    snapshot: { seq?: number; pendingDeliveryStartSeq?: number },
-    paintsContent: boolean
-  ) => void
-  clearRestoredSnapshotBaseline: () => void
   foregroundImmediateBudget: ForegroundImmediateBudget
   mode2031ReplyScanState: Mode2031ReplyScanState
   shouldSnapshotHiddenCodexOutput: boolean

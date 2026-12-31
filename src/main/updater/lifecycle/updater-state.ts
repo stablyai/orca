@@ -1,21 +1,14 @@
-import type { BrowserWindow } from 'electron'
+import { createRequire } from 'node:module'
+import { AUTO_UPDATE_CHECK_INTERVAL_MS } from '#shared/updater/automatic-update-mode'
+import type { AppUpdateOutcome } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
 import type { ElectronAutoUpdater } from '../electron-updater-loader'
-import type { LocalBuildFeed } from '../../local-builds/local-build-feed-server'
-import type {
-  DelayedUpdate,
-  UpdateCheckOptions,
-  UpdateSource,
-  UpdateStatus
-} from '../../../shared/updater/update-status-types'
-import type { ReleaseChannel } from '../../../shared/updater/release-channel'
-import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import type { UpdateCheckVariant } from './updater-types'
-import type { TeamUpdateApproval, TeamUpdatePolicy } from '../releases/updater-release-policy'
-import { PrereleaseFallback } from '../releases/prerelease-fallback'
-import { UpdateNudgeCampaign } from '../nudges/update-nudge-campaign'
 
-export const AUTO_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
+export { AUTO_UPDATE_CHECK_INTERVAL_MS }
 export const AUTO_UPDATE_RETRY_INTERVAL_MS = 60 * 60 * 1000
+export const MAX_AUTO_DOWNLOAD_ATTEMPTS = 2
+export const AUTO_DOWNLOAD_STALL_TIMEOUT_MS = 5 * 60 * 1000
 export const TEAM_POLICY_CHECK_RETRY_MS = 15_000
 // #7576: back off persistent feed failures up to this cap; completed checks reset the cadence.
 export const MAX_AUTO_UPDATE_RETRY_INTERVAL_MS = 6 * 60 * 60 * 1000
@@ -37,8 +30,17 @@ export type UpdateInstallMode =
   | 'supervised-headless-serve'
   | 'unsupported-headless-serve'
 export type PreQuitCleanupFailureMode = 'continue' | 'abort'
-/** 'manual' is the local window's preload, which checkpoints the renderer before invoking; every other trigger needs main to. */
-export type UpdateInstallTrigger = 'manual' | 'remote' | 'automatic' | 'team-policy'
+export type UpdateInstallTrigger =
+  | 'manual'
+  | 'after-download'
+  | 'remote'
+  | 'automatic'
+  | 'team-policy'
+
+/** The local window's preload checkpoints the renderer before invoking; every other trigger needs main to. */
+export function isLocalWindowInstall(trigger: UpdateInstallTrigger): boolean {
+  return trigger === 'manual' || trigger === 'after-download'
+}
 
 export function isPendingTeamRestart(status: UpdateStatus): boolean {
   return (
@@ -61,86 +63,42 @@ export class ReleaseFeedPreflightError extends Error {
   }
 }
 
-export abstract class UpdaterState {
-  protected getMainWindow: () => BrowserWindow | null = () => null
-  protected currentStatus: UpdateStatus = { state: 'idle' }
-  protected userInitiatedCheck = false
-  protected onBeforeQuitCleanup: (() => void | Promise<void>) | null = null
-  protected onBeforeQuitFailure: PreQuitCleanupFailureMode = 'continue'
-  protected autoUpdaterInitialized = false
-  // Modifier checks include prereleases but still pin a manifest-probed tag, skipping cancelled RCs.
-  protected includePrereleaseActive = false
-  protected availableVersion: string | null = null
-  protected automaticDownloadOfferVersion: string | null = null
-  protected automaticDownloadVersion: string | null = null
-  protected getAutomaticUpdateMode: (() => AutomaticUpdateMode) | null = null
-  protected getAutomaticUpdates: (() => boolean) | null = null
-  protected availableReleaseUrl: string | null = null
-  protected pendingCheckFailureKey: string | null = null
-  protected pendingCheckFailurePromise: Promise<void> | null = null
-  protected autoUpdateCheckTimer: ReturnType<typeof setTimeout> | null = null
-  protected pendingQuitAndInstallTimer: ReturnType<typeof setTimeout> | null = null
-  protected macInstallerStagingVersion: string | null = null
-  protected macDeferredStagingTimer: ReturnType<typeof setTimeout> | null = null
-  protected quitAndInstallInProgress = false
-  protected cancelRendererInstallPreparation: (() => void) | null = null
-  protected updateInstallMode: UpdateInstallMode = 'interactive'
-  protected lastInstallDeferralVersion = {
-    download: null as string | null,
-    install: null as string | null
+type UpdaterOutcomeSink = (outcome: AppUpdateOutcome) => void
+let updaterOutcomeSink: UpdaterOutcomeSink | null = null
+
+export function setUpdaterOutcomeSink(sink: UpdaterOutcomeSink | null): void {
+  updaterOutcomeSink = sink
+}
+
+export function recordUpdaterOutcome(outcome: AppUpdateOutcome): void {
+  try {
+    updaterOutcomeSink?.(outcome)
+  } catch {
+    // Telemetry failures must never interrupt update download, restart, or quit bookkeeping.
   }
-  // Late errors after commit must not clear quittingForUpdate or dock activate could reopen mid-install.
-  protected updateInstallCommitted = false
-  // Only native-invoked failures can recover; pre-native errors must not clear quittingForUpdate.
-  protected quitAndInstallNativeInvoked = false
-  protected persistLastUpdateCheckAt: ((timestamp: number) => void) | null = null
-  protected _getLastUpdateCheckAt: (() => number | null) | null = null
-  protected backgroundCheckLaunchPending = false
-  // Retain promotion on the launch because its error event can precede the promise catch.
-  protected backgroundCheckPromotedToUserInitiated = false
-  protected pendingUserInitiatedCheckAfterInFlight: UpdateCheckOptions | null = null
-  protected publishingWindowLastGoodCheck: { lastGoodTag: string } | null = null
-  protected readonly prereleaseFallback = new PrereleaseFallback()
-  protected readonly nudgeCampaign = new UpdateNudgeCampaign()
-  // Guard duplicate download calls before status changes to downloading.
-  protected downloadInFlight = false
-  /** Guards the macOS `activate` handler from reopening the old version while ShipIt replaces the .app bundle. */
-  protected quittingForUpdate = false
-  protected autoUpdater: ElectronAutoUpdater | null = null
-  protected activeUpdateSource: 'release' | UpdateSource = 'release'
-  protected activeLocalBuildFeed: LocalBuildFeed | null = null
-  protected localBuildSelectionInProgress = false
-  // Dev-channel/tag jumps permit intentional downgrade from the real release feed.
-  protected pinnedBuildSelectionInProgress = false
-  // Pinned release tags still represent deliberate downgrades; bypass newer-only gates.
-  protected isPinnedBuildActive = false
-  protected getReleaseChannelOverride: (() => ReleaseChannel | null) | null = null
-  protected getTeamUpdatePolicy: (() => TeamUpdatePolicy | undefined) | null = null
-  protected teamUpdateApproval: TeamUpdateApproval | null = null
-  protected teamPolicyCheckPending = false
-  protected teamControlledPrerelease = false
-  protected implicitInstallOnQuit = false
-  protected macTeamDownloadDeferred = false
-  protected getUpdateDelayDays: (() => number) | null = null
-  // Newest release the last release-feed check withheld for the user's delay.
-  protected delayedUpdate: DelayedUpdate | null = null
-  // One-off bypass for the next feed pin; cleared as soon as it is consumed.
-  protected ignoreUpdateDelayOnce = false
+}
 
-  protected consecutiveAutomaticRetrySchedules = 0
+export type DownloadCancellationToken = Parameters<ElectronAutoUpdater['downloadUpdate']>[0]
 
-  constructor() {}
+function isCancellationToken(value: unknown): value is NonNullable<DownloadCancellationToken> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'cancel' in value &&
+    typeof value.cancel === 'function' &&
+    'dispose' in value &&
+    typeof value.dispose === 'function'
+  )
+}
 
-  // Resolve the lifecycle owner each time; setup can lag behind a replacement window.
-  protected sendToMainWindow(channel: string, ...args: unknown[]): void {
-    const win = this.getMainWindow()
-    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) {
-      return
-    }
-    try {
-      win.webContents.send(channel, ...args)
-    } catch {
-      // Native teardown can race the guards; delivery must not interrupt updater progress.
-    }
+export function createDownloadCancellationToken(): DownloadCancellationToken {
+  try {
+    const rt: unknown = createRequire(require.resolve('electron-updater'))('builder-util-runtime')
+    const Ctor =
+      rt && typeof rt === 'object' && 'CancellationToken' in rt ? rt.CancellationToken : null
+    const token: unknown = typeof Ctor === 'function' ? Reflect.construct(Ctor, []) : undefined
+    return isCancellationToken(token) ? token : undefined
+  } catch {
+    return undefined
   }
 }

@@ -1,3 +1,5 @@
+import type { TaskPageGroups } from '../../task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { observeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import { linearIssueReadError } from '@/lib/work-items/linear/linear-read-error'
 import { taskProviderErrorText } from '@/lib/work-items/task-provider-error-copy'
@@ -5,33 +7,39 @@ import {
   shouldRetainTaskPageLinearIssues,
   updateRetainedTaskPageLinearIssues
 } from '../issues/task-page-linear-cache-selectors'
-import type { TaskPageLinearInOrcaEffectsModel } from '../issues/use-task-page-linear-in-orca-effects'
 import { useEffect, useEffectEvent } from 'react'
 
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
-import type { LinearCollectionResult } from '../../../../../../shared/linear/workspace-types'
-import type {
-  LinearCustomViewSummary,
-  LinearCustomViewModel
-} from '../../../../../../shared/linear/project-types'
-import { clampLinearIssueListLimit } from '../../../../../../shared/linear/issue-read-limits'
-export function useTaskPageLinearCustomViewEffects(model: TaskPageLinearInOrcaEffectsModel) {
+import type { LinearCollectionResult } from '#shared/linear/workspace-types'
+import type { LinearCustomViewSummary, LinearCustomViewModel } from '#shared/linear/project-types'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
+export function useTaskPageLinearCustomViewEffects(
+  groups: Pick<
+    TaskPageGroups,
+    | 'providerStatus'
+    | 'accountScope'
+    | 'sourceState'
+    | 'sourceHosts'
+    | 'resumeState'
+    | 'linearDetail'
+    | 'linearView'
+    | 'linearCustomViews'
+    | 'linearListPage'
+  >
+) {
+  const { linearConnected } = groups.providerStatus
+  const { selectedLinearWorkspaceId } = groups.accountScope
+  const { taskSource } = groups.sourceState
+  const { linearTaskSourceContext } = groups.sourceHosts
+  const { taskResumeApplied } = groups.resumeState
   const {
-    getCachedLinearCustomViews,
-    listLinearCustomViews,
-    listLinearCustomViewIssues,
-    listLinearCustomViewProjects,
-    linearConnected,
-    selectedLinearWorkspaceId,
-    taskSource,
-    linearTaskSourceContext,
-    taskResumeApplied,
     selectedLinearIssueId,
     selectedLinearIssueCanFloat,
     setSelectedLinearIssue,
-    linearSelectionRequest,
-    linearMode,
-    linearRefreshNonce,
+    linearSelectionRequest
+  } = groups.linearDetail
+  const { linearMode, linearRefreshNonce } = groups.linearView
+  const {
     setLinearCustomViewsResult,
     setLinearCustomViewsLoading,
     setLinearCustomViewsError,
@@ -45,9 +53,15 @@ export function useTaskPageLinearCustomViewEffects(model: TaskPageLinearInOrcaEf
     linearCustomViewIssueLimit,
     setLinearCustomViewProjectsResult,
     setLinearCustomViewContentsLoading,
-    setLinearCustomViewContentsError,
-    filteredLinearIssues
-  } = model
+    setLinearCustomViewContentsError
+  } = groups.linearCustomViews
+  const { filteredLinearIssues } = groups.linearListPage
+  const {
+    getCachedLinearCustomViews,
+    listLinearCustomViews,
+    listLinearCustomViewIssues,
+    listLinearCustomViewProjects
+  } = appStoreActions
   const getCustomViewIssues = useEffectEvent(() => currentCustomViewIssues)
   useEffect(() => {
     if (!taskResumeApplied || taskSource !== 'linear' || linearMode !== 'views') {
@@ -225,14 +239,10 @@ export function useTaskPageLinearCustomViewEffects(model: TaskPageLinearInOrcaEf
     taskResumeApplied,
     taskSource
   ])
-  return model
 }
-export const LINEAR_CUSTOM_VIEW_MODELS = [
-  'issue',
-  'project'
-] satisfies readonly LinearCustomViewModel[]
+const LINEAR_CUSTOM_VIEW_MODELS = ['issue', 'project'] satisfies readonly LinearCustomViewModel[]
 
-export function mergeLinearCollectionResults<T>(
+function mergeLinearCollectionResults<T>(
   results: LinearCollectionResult<T>[]
 ): LinearCollectionResult<T> {
   const errors = results.flatMap((result) => result.errors ?? [])

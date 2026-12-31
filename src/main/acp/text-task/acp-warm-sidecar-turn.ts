@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { selectFastAntigravityModelId } from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { selectFastAntigravityModelId } from '#shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
 
 export type WarmSidecarRunInput = {
   accountHome: AgentSessionAccountHome
@@ -47,8 +47,8 @@ async function runProtocolCleanup(
   try {
     await waitForPromiseWithSignal(work(), AbortSignal.timeout(2_000))
     return true
-  } catch (error) {
-    logger?.warn('Warm sidecar protocol cleanup failed', { scope: 'acp-warm-sidecar', error })
+  } catch {
+    logger?.warn('Warm sidecar protocol cleanup failed', { scope: 'acp-warm-sidecar' })
     return false
   }
 }
@@ -87,6 +87,7 @@ export async function executeWarmSidecarTurn(input: {
   const promptId = randomUUID()
   let sessionId = ''
   let output = ''
+  let failureNoticed = false
   let completed = false
   let startPromise: ReturnType<AcpStructuredConnection['start']> | null = null
   const terminal = Promise.withResolvers<{ stopReason: string }>()
@@ -110,7 +111,8 @@ export async function executeWarmSidecarTurn(input: {
       failed.abort(new Error('Prompt suggestion sidecar attempted tool work'))
       return
     }
-    const { text } = acpTextTaskReply(spec.dialect, event)
+    const { text, failureNotice } = acpTextTaskReply(spec.dialect, event)
+    failureNoticed ||= failureNotice
     if (output.length + text.length > MAX_OUTPUT_CHARS) {
       failed.abort(new Error('Prompt suggestion output exceeded limit'))
     } else {
@@ -154,6 +156,9 @@ export async function executeWarmSidecarTurn(input: {
     turnSignal.throwIfAborted()
     if (['cancelled', 'error', 'rate_limit'].includes(response.stopReason)) {
       throw new Error(`Prompt suggestion stopped with ${response.stopReason}`)
+    }
+    if (failureNoticed && !output.trim()) {
+      throw new Error('Prompt suggestion received only a failure notice')
     }
     completed = true
     return output

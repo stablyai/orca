@@ -1,18 +1,20 @@
-import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
-import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
-import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
+} from '#shared/agent-session/identity/orca-session-address'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '#shared/orchestration/orchestration-session-caller-codes'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
+import type { ChatHostRuntime } from '../../../session-tabs/chat/structured-chat-host-contract'
+import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { agentTriggeredStartRefusal } from '../../../agent-session/records/agent-triggered-start-refusal'
 import { observeChatAssignee } from '../../../orchestration/workers/lifecycle/chat-assignee'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
-import type { OrchestrationPartyIdentity as OrchestrationParty } from '../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity as OrchestrationParty } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import { readAgentSessionRecordStore } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
-import { BOT_ITEM_ORIGIN_PREFIX } from '../bots-items-worker-origin'
+import { BOT_ITEM_ORIGIN_PREFIX } from '../bots/items/worker-origin'
 import { replacementWorkerCommand } from './worker/start/replacement-worker-command'
 import {
   refuseUndeliverableSessionRecipient,
@@ -38,9 +40,9 @@ function closedWorkerChatMessage(
   record: AgentSessionConversationView | null | undefined
 ): string {
   const latest = isStructuredWorkerHandle(terminal)
-    ? db.getLatestDispatchForTerminal(terminal)
+    ? db.dispatchLookup.getLatestDispatchForTerminal(terminal)
     : undefined
-  const worker = latest && db.getWorkerDispatch(latest.id)
+  const worker = latest && db.workerDispatches.getWorkerDispatch(latest.id)
   const command = replacementWorkerCommand({
     item: origin?.slice(BOT_ITEM_ORIGIN_PREFIX.length),
     workspaceId: worker?.worktree_id ?? record?.location.workspaceId,
@@ -55,13 +57,13 @@ function closedWorkerChatMessage(
 
 /** Use the same reach rules as mail before creating anything; return the assignee's currently running session. */
 export async function admitChatAssignee(
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
+  runtime: ChatHostRuntime,
   sessionId: OrcaSessionId,
   db: OrchestrationDb,
   named?: NamedWorkerTerminal
 ): Promise<AgentSessionConversationView> {
   // A failed install leaves no store, which the refusal below names.
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   const terminalRecipient = await resolveTerminalAgentRecipient(sessionId)
   // Read after every wait: the store this admission checks is the one it then observes.
   const store = readAgentSessionRecordStore()
@@ -88,6 +90,17 @@ export async function admitChatAssignee(
     )
   }
   return observed.session
+}
+
+/** Before a Dispatch is recorded, so the Task stays ready to be dispatched again. */
+export async function refuseChatInStoppedDistro(sessionId: string): Promise<void> {
+  const host = getStructuredAgentSessionHost()
+  const refusal = host && (await agentTriggeredStartRefusal(host, sessionId))
+  if (refusal) {
+    throw new OrchestrationError(CODES.notLive, `${refusal} ${NO_EFFECTS}`, {
+      effectsApplied: false
+    })
+  }
 }
 
 /** A coordinator can't be its own worker: it would answer its own task forever. */

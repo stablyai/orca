@@ -4,13 +4,19 @@ import type {
   WslMoveRefusal,
   WslMoveRequest,
   WslMoveResult
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMoveInitiator } from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import type {
+  WslHostFailedStep,
+  WslHostHang,
+  WslHostFailureReason
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
+import type { WslMoveInitiator } from '#shared/wsl-move/wsl-move-cutover'
 import type { WslMoveNewHostRelease } from '../cutover-recovery/wsl-move-new-host-release'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveFinishedMove } from '../quiescence/wsl-move-moved-distro-check'
 import type { WslMovedDistroVerdict } from './wsl-move-orchestrator-external-transitions'
 
 /** The sidecar's read; `unreadable` may hide a decline, so nothing moves on its own or saves. */
@@ -28,13 +34,38 @@ export type WslMoveOrchestratorLoad =
 /** `droppingLostHold`: the answer may drop a `stateLost` hold, so only proven-local drives count. */
 export type WslMoveInUseCheck = { droppingLostHold?: boolean }
 
-export type WslMoveHostReadiness = 'ready' | 'not-running' | 'unverifiable' | 'failed'
+export type WslMoveHostReadiness =
+  | 'ready'
+  | 'not-running'
+  | 'unverifiable'
+  // Left alone (removed, declined): nothing went wrong.
+  | 'failed'
+  // Left alone, as the user disconnected it or turned Connect on launch off.
+  | 'kept-disconnected'
+  // `setupError`: adding or connecting it was tried and may work later; the error's own text.
+  // `maybeStopped`: the distro isn't proven to run past the failure, so a stop may have caused it.
+  // `slept`: the computer slept during it, so the failure says nothing about the host.
+  | {
+      failed: WslHostFailureReason
+      setupError?: string
+      step?: WslHostFailedStep
+      hang?: WslHostHang
+      maybeStopped?: true
+      slept?: true
+    }
 
 /**
  * `away`: Orca's own move may start. Otherwise why not: recent input with the window shown,
- * an idle time the OS couldn't give, or the computer just woke (its idle time can't be trusted).
+ * an idle time the OS couldn't give, the computer just woke (its idle time can't be trusted), or a
+ * phone connected through another computer would lose the project (or the phones can't be read).
  */
-export type WslMovePresence = 'away' | 'active' | 'idle-unreadable' | 'resumed'
+export type WslMovePresence =
+  | 'away'
+  | 'active'
+  | 'idle-unreadable'
+  | 'resumed'
+  | 'relayed-phone'
+  | 'relayed-phone-unreadable'
 
 /** A row that is not a state change: a move waiting for the user, or its notice shown or seen. */
 export type WslMoveOrchestratorEvent =
@@ -42,12 +73,19 @@ export type WslMoveOrchestratorEvent =
   | { kind: 'notice-shown' }
   | { kind: 'notice-seen' }
   | { kind: 'host-unverified' }
+  | { kind: 'distro-stopped' }
+  | { kind: 'host-kept-disconnected' }
+  | {
+      kind: 'host-failed'
+      reason: WslHostFailureReason
+      step?: WslHostFailedStep
+      hang?: WslHostHang
+    }
+  | { kind: 'backoff-over-a-day' }
+  | { kind: 'still-parked' }
 
 /** A move's result, and whether it paused the user's terminals (only that spends an attempt). */
 export type WslMoveStartResult = WslMoveResult & { paused?: true }
-
-/** The newest finished move of a distro, as the check for a gone or replaced distro needs it. */
-export type WslMoveFinishedMove = { migrationId: string; distroGuid?: string }
 
 /**
  * The newest move, when unfinished: `in-doubt`, its host must say whether it committed;
@@ -79,19 +117,36 @@ export type WslMoveOrchestratorPorts = {
   ) => Promise<WslMoveHostReadiness>
   /** The user's Remove of the distro's host has not proven its server stopped. */
   hostRemovalPending: (distro: string) => boolean | Promise<boolean>
+  /** Whether a move could still take a project after this check or move; true when unsure. */
+  leavesProjects: (distro: string, result: WslMovePreview | WslMoveResult) => boolean
   /** Whether the distro has a WSL host record or bridge projects; a distro with neither is pruned. */
   isDistroInUse: (distro: string, check?: WslMoveInUseCheck) => boolean | Promise<boolean>
+  /**
+   * Whether a move could have anything to take, finish or report, from this computer's records;
+   * never contacts the distro. True when they can't say.
+   */
+  mayHaveWork: (distro: string) => Promise<boolean>
+  /** Whether a project here is known to be the distro's and unmoved; false when unsure. */
+  hasUnmovedProject: (distro: string) => boolean
   /** Whether the distro still has a WSL host record; never connects. */
   hasHost: (distro: string) => boolean | Promise<boolean>
   /** Whether the distro's host connection is ready now; never connects. Gates timer steps. */
   isHostReady: (distro: string) => boolean
   /**
    * Whether the user is away (idle a while, or the window hidden): Orca's own move sleeps their
-   * terminals, so it starts only then. Cheap, no subprocess: it is asked on every automatic step.
+   * terminals, so it starts only then, and not while it would take projects from a relayed phone.
+   * Cheap, no subprocess: it is asked on every automatic step.
    */
   presence: () => WslMovePresence
   /** `userAsked`: the user's own step may finish a committed earlier move now, reloading the window. */
-  preview: (distro: string, userAsked: boolean) => Promise<WslMovePreview>
+  preview: (
+    distro: string,
+    userAsked: boolean,
+    /** As for `start`. */
+    initiator: WslMoveInitiator,
+    /** False once the user released or snoozed the distro: its host must not be started any more. */
+    stillWanted: () => boolean
+  ) => Promise<WslMovePreview>
   /**
    * Runs the move. `stillWanted` turns false once the user released or snoozed the distro, or for
    * Orca's own move once Stage 2 is switched off; the port checks it after its own waits (the
@@ -102,7 +157,7 @@ export type WslMoveOrchestratorPorts = {
     stillWanted: () => boolean,
     /** The preview's mapped drives (refused if they map elsewhere by now) and what it showed moving. */
     fromPreview: Pick<WslMoveRequest, 'mappedDrives' | 'previewMoving'>,
-    /** `user` for the user's own step (Move, Retry); any wake is `auto`. Telemetry only. */
+    /** `user` for the user's own step (Move, Retry); any wake is `auto`. A failed `user` step holds the bridge online. */
     initiator: WslMoveInitiator,
     /** Runs once the port's own waits are over and the move is still wanted, just before it starts. */
     prepare?: () => Promise<void>
@@ -112,8 +167,11 @@ export type WslMoveOrchestratorPorts = {
   unsettledMove: (distro: string) => WslMoveUnsettledMove | null
   /** Settles an in-doubt move and starts none; null once it is back to zero. */
   settleMove: (distro: string) => Promise<WslMoveRefusal | null>
-  /** Reads the registry; never boots the distro. */
-  checkMovedDistro: (distro: string, move: WslMoveFinishedMove) => Promise<WslMovedDistroVerdict>
+  /** Reads the registry now; never boots the distro. Null: no move finished, only the host's saved id counts. */
+  checkMovedDistro: (
+    distro: string,
+    move: WslMoveFinishedMove | null
+  ) => Promise<WslMovedDistroVerdict>
   /** Distros with a finished move in the journal, for the startup check for a replaced distro. */
   movedDistros: () => readonly string[]
   /** Move to a replaced distro's host: drops the old moves its host doesn't hold (user act). */

@@ -1,16 +1,16 @@
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
-import { acpSteerCommandText } from '../../../shared/agent-session/requests/acp-command-text'
+import { acpSteerCommandText } from '#shared/agent-session/requests/acp-command-text'
 import {
   agentSessionFailureFact,
   type SubmissionRejectionFact
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalMessageItem,
   AgentJournalNotAnswered
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AcpSteeringOutcome } from '../acp-dialects/acp-steering-dialect'
 import { AcpAgentError } from '../transport/acp-errors'
 import type {
@@ -55,7 +55,7 @@ export function acpSteerCommand(session: AcpStructuredSession, body: AgentJourna
   }
 }
 
-type Steer = { send: AcpTurnSend; mode: AcpSteerMode | 'wait' }
+type Steer = { send: AcpTurnSend; mode: AcpSteerMode }
 // Real OMP answers _session/steering with promptRequired 2-22 ms before session/prompt settles.
 // Give an ending turn a 1.5 s grace (~70x margin) to finish as success before cancelling a stuck turn.
 export const ACP_PROMPT_REQUIRED_GRACE_MS = 1_500

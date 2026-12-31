@@ -1,10 +1,14 @@
 import type { DeviceResumeConfirmed } from '@orca-cloud/relay-contract/credential-messages'
-import { RelayStoreError, type RelayCredentialStore, type RelayIdentity } from './credential-store.js'
+import {
+  RelayStoreError,
+  type RelayCredentialStore,
+  type RelayIdentity
+} from './credential-store.js'
 
 // What a memory cell keeps instead of relay_connection_bases and relay_confirm_results.
 // Both live and die with this process; a restart takes the splices with it.
 
-export type MemoryConnectionBasis = RelayIdentity & {
+type MemoryConnectionBasis = RelayIdentity & {
   basisConnId: string
   relayDeviceId: string
   acceptedCredentialVersion: number
@@ -13,14 +17,14 @@ export type MemoryConnectionBasis = RelayIdentity & {
   deadline: number
 }
 
-export type ResumeConfirmRequest = RelayIdentity & {
+type ResumeConfirmRequest = RelayIdentity & {
   reqId: string
   basisConnId: string
   owningControlGeneration: number
 }
 
 // A retried confirm of the same request answers from here, as relay_confirm_results does.
-export const MEMORY_CONFIRM_RESULT_RETENTION_MS = 10 * 60 * 1000
+const MEMORY_CONFIRM_RESULT_RETENTION_MS = 10 * 60 * 1000
 
 type StoredResult = { basisConnId: string; result: DeviceResumeConfirmed; at: number }
 
@@ -58,7 +62,9 @@ export class MemoryResumeConfirmations {
     const key = resultKey(request)
     const prior = this.results.get(key)
     if (prior) {
-      if (prior.basisConnId !== request.basisConnId) throw new RelayStoreError('confirmation_tuple_mismatch')
+      if (prior.basisConnId !== request.basisConnId) {
+        throw new RelayStoreError('confirmation_tuple_mismatch')
+      }
       return prior.result
     }
     const basis = this.bases.get(request.basisConnId)
@@ -90,7 +96,9 @@ export class MemoryResumeConfirmations {
   private expireResults(): void {
     const cutoff = this.now() - MEMORY_CONFIRM_RESULT_RETENTION_MS
     for (const [key, stored] of this.results) {
-      if (stored.at > cutoff) break
+      if (stored.at > cutoff) {
+        break
+      }
       this.results.delete(key)
     }
   }

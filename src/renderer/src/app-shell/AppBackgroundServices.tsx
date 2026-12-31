@@ -23,7 +23,7 @@ const WorkspacePortScanner = lazy(() =>
 )
 // Linux and Windows never load the macOS permission prompts.
 const MacosTccPromptNoticeHost = lazy(() =>
-  import('../hooks/MacosTccPromptNoticeHost').then((module) => ({
+  import('@/app-shell/root-surfaces/MacosTccPromptNoticeHost').then((module) => ({
     default: module.MacosTccPromptNoticeHost
   }))
 )

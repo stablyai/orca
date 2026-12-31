@@ -51,7 +51,7 @@ export type PersonChatTabsHost = {
   agents(): readonly Pick<Bot, 'id' | 'folderWorkspaceId'>[]
 }
 
-export type PersonChatOpen = {
+type PersonChatOpen = {
   sessionId: string
   agent: StructuredAgentId
   activate: boolean
@@ -60,7 +60,7 @@ export type PersonChatOpen = {
 }
 
 /** A chat's tab id in a teammate's own workspace. */
-export function personChatTabId(sessionId: string): string {
+function personChatTabId(sessionId: string): string {
   return `agent-session:${sessionId}`
 }
 

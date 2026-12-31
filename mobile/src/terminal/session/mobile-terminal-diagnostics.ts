@@ -2,9 +2,7 @@ const MOBILE_TERMINAL_DIAGNOSTIC_TAG = '[terminal-diagnostic]'
 
 type MobileTerminalDiagnosticValue = string | number | boolean | null | undefined
 
-export type MobileTerminalDiagnosticDetails = Readonly<
-  Record<string, MobileTerminalDiagnosticValue>
->
+type MobileTerminalDiagnosticDetails = Readonly<Record<string, MobileTerminalDiagnosticValue>>
 
 type DiagnosticTab = {
   readonly id: string

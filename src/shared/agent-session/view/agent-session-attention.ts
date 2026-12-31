@@ -158,7 +158,7 @@ export function isStructuredAttentionOrigin(value: unknown): value is Structured
 }
 
 /** Session acknowledgement retires all host-minted attention keys with this prefix. */
-export function agentSessionAttentionSubjectPrefix(
+function agentSessionAttentionSubjectPrefix(
   scope: AgentSessionExecutionLocation,
   sessionId: string
 ): string {
@@ -179,7 +179,7 @@ export function agentSessionAttentionKey(edge: AgentSessionAttentionEdge): strin
   return `${agentSessionAttentionSubjectPrefix(scope, sessionId)}turn:${encodeURIComponent(turnId)}`
 }
 
-export function agentSessionPromptAttentionKey(
+function agentSessionPromptAttentionKey(
   scope: AgentSessionExecutionLocation,
   sessionId: string,
   promptId: string
@@ -221,4 +221,18 @@ export function agentSessionAttentionNews(
     agentState: awaitingUser === true && outcome === 'success' ? 'blocked' : 'done',
     outcome
   }
+}
+
+/** The session-wide preview is an earlier turn's reply when the settled turn wrote none. */
+export function agentSessionAttentionAssistantMessage(
+  edge: AgentSessionAttentionEdge,
+  lastAssistantMessage: string | undefined
+): string | undefined {
+  const completion = edge.type === 'completion' ? edge.completion : undefined
+  if (completion?.withoutAssistantMessage) {
+    return undefined
+  }
+  return typeof completion?.lastAssistantMessage === 'string'
+    ? completion.lastAssistantMessage
+    : lastAssistantMessage
 }

@@ -7,7 +7,7 @@ import {
 import type { FleetDurableWorker } from './orchestration-fleet-projection'
 import { readWorkerTerminalHostScope } from '../workers/worker-terminal-host-scope'
 
-export type FleetStatusIndex = {
+type FleetStatusIndex = {
   byDispatchId: Map<string, FleetAgentStatusEvidence>
   byPaneKey: Map<string, FleetAgentStatusEvidence>
   byTerminalHandle: Map<string, FleetAgentStatusEvidence>

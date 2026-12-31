@@ -1,7 +1,7 @@
 import { isAbsolute, join } from 'node:path'
 import { accessSync, constants } from 'node:fs'
-import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
-import { stripInternalCompileCacheEnv } from '../../../shared/runtime/internal-compile-cache-env'
+import { isBunCompiledExecutable } from '#shared/runtime/bun-compiled-executable'
+import { stripInternalCompileCacheEnv } from '#shared/runtime/internal-compile-cache-env'
 import { RuntimeClientError } from '../connection/types'
 
 // Node has already read these; clear them before the CLI can start a child that inherits them.
@@ -30,8 +30,7 @@ export function reenterPackagedElectron(): void {
   if (!packagedElectron || process.platform === 'win32') {
     return
   }
-  const execve = process.execve
-  if (!execve) {
+  if (!process.execve) {
     throw new RuntimeClientError(
       'unsupported_runtime',
       'The installed Orca runtime is unavailable. Reinstall Orca and try again.'
@@ -50,13 +49,8 @@ export function reenterPackagedElectron(): void {
       'The installed Orca app is unavailable. Reinstall Orca and try again.'
     )
   }
-  execve.call(
-    process,
-    packagedElectron,
-    [packagedElectron, entryScript, ...process.argv.slice(2)],
-    {
-      ...process.env,
-      ELECTRON_RUN_AS_NODE: '1'
-    }
-  )
+  process.execve(packagedElectron, [packagedElectron, entryScript, ...process.argv.slice(2)], {
+    ...process.env,
+    ELECTRON_RUN_AS_NODE: '1'
+  })
 }

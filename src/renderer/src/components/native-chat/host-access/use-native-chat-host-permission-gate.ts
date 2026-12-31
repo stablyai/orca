@@ -1,9 +1,9 @@
-import { newChatPermissionModeForSettings } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { newChatPermissionModeForSettings } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { useTranslate } from '@/i18n/use-translate'
 import { hostPermissionRefusedText } from '@/lib/agent-session/launch/structured-agent-session-launch-permission-notice'
 import { useStructuredChatHostPermissionVerdict } from '@/runtime/native-chat/host-capabilities/structured-chat-host-permission'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatComposerNotice } from '@/components/native-chat/composer/controls/native-chat-composer-notice'
 
 export type NativeChatHostPermissionGate = {
@@ -18,14 +18,16 @@ const OPEN: NativeChatHostPermissionGate = { sendBlockedReason: null, notice: nu
 export function useNativeChatHostPermissionGate(
   target: RuntimeClientTarget,
   agent: string,
-  agentLabel: string
+  agentLabel: string,
+  hostDown: boolean
 ): NativeChatHostPermissionGate {
   const t = useTranslate()
   const verdict = useStructuredChatHostPermissionVerdict(target, agent)
   const requested = useAppStoreKey('settings', (settings) =>
     newChatPermissionModeForSettings(agent, settings)
   )
-  if (verdict.kind === 'allowed') {
+  // Asking a host that is down again can't help; its outage already holds Send and says why.
+  if (verdict.kind === 'allowed' || (hostDown && verdict.kind !== 'refused')) {
     return OPEN
   }
   if (verdict.kind === 'checking') {

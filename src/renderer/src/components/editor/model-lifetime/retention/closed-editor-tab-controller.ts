@@ -1,5 +1,5 @@
-import { dropRenamedBufferLineEnding } from '../identity/editor-model-rename-handoff'
-import { registerEditorViewStateOwnerResolver } from './editor-view-state-cache'
+import { dropRenamedBufferLineEnding } from '@/lib/editor/monaco/editor-model-rename-handoff'
+import { registerEditorViewStateOwnerResolver } from '@/lib/editor/view-state/editor-view-state-cache'
 import type { StoreApi } from 'zustand'
 import type { editor } from 'monaco-editor'
 import {

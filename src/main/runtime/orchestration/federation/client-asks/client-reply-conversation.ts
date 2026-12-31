@@ -17,7 +17,7 @@ export function clientReplyConversation(
   conversation: PeerMailConversationRow,
   client: ClientParts
 ): PeerMailConversationRow {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const pairing =
     clientListeningOnDevice(runtime, client.deviceId, client.installationId)?.fingerprint ??
     latestClientPairing(db, client.installationId, conversation.peer_fingerprint)
@@ -38,7 +38,7 @@ export function clientReplyConversation(
     )
   }
   const { deviceId } = clientEnvironmentParts(current.environment_id ?? '') ?? client
-  if (runtime.botShareDevices?.isPairingGone(deviceId)) {
+  if (runtime.parts.host.botShareDevices?.isPairingGone(deviceId)) {
     throw refusal(`${name} is no longer paired with this Orca.`, 'Once it is paired again, start')
   }
   return current
@@ -74,7 +74,7 @@ function askedConversation(
        ORDER BY c.rowid DESC`
     )
     .all(params.pairing, params.localParty)
-    .map((row) => db.getPeerMailConversation(String(row.conversation_id)))
+    .map((row) => db.peerMail.getPeerMailConversation(String(row.conversation_id)))
     .find(
       (row) =>
         clientEnvironmentParts(row?.environment_id ?? '')?.installationId === params.installationId

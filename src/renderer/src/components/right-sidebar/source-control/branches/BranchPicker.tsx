@@ -2,6 +2,7 @@ import { memo, useMemo, type ReactNode } from 'react'
 import { Check, ChevronDown, ClipboardCheck, Copy, GitBranch, Info } from 'lucide-react'
 import { toast } from 'sonner'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
+import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -11,9 +12,7 @@ import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import type { BranchPickerRow } from './branch-picker-rows'
 import { useBranchPicker, type BranchPickerOptions } from './use-branch-picker'
 
-export type BranchPickerProps = BranchPickerOptions & {
-  blocker: string | null
-  dirtyOnlyBlocker?: boolean
+type BranchPickerProps = BranchPickerOptions & {
   /** Replaces the header trigger; it must forward a ref and props to a button. */
   trigger?: ReactNode
   /** Adds a copy button to the current branch's row. */
@@ -22,15 +21,14 @@ export type BranchPickerProps = BranchPickerOptions & {
 export function BranchPicker({
   branch,
   blocker,
-  dirtyOnlyBlocker = false,
   trigger,
   showCopyBranch,
   ...options
 }: BranchPickerProps) {
   const t = useTranslate()
   useUiLanguageRevision()
-  const picker = useBranchPicker({ ...options, branch })
-  const disabled = blocker !== null || picker.pending
+  const picker = useBranchPicker({ ...options, branch, blocker })
+  const searched = picker.query.trim()
   // Keep copying the displayed branch available while localBranches is loading or unreachable.
   const fallbackCurrentRow = useMemo<BranchPickerRow | null>(() => {
     if (
@@ -59,7 +57,9 @@ export function BranchPicker({
             className="flex min-w-0 items-center gap-1 rounded-sm font-mono text-[10.5px] font-medium text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <GitBranch className="size-3 shrink-0" />
-            <span className="truncate">{branch}</span>
+            <span className="truncate" title={branch}>
+              {branch}
+            </span>
             <ChevronDown className="size-3 shrink-0" />
           </button>
         )}
@@ -91,9 +91,15 @@ export function BranchPicker({
                 row={row}
                 branch={branch}
                 openedAt={picker.openedAt}
-                disabled={row.target.kind === 'new' && dirtyOnlyBlocker ? picker.pending : disabled}
+                disabled={picker.pending || picker.isBlocked(row)}
                 onSelect={picker.select}
-                showCopy={row.current && showCopyBranch}
+                // Otherwise disabled, so a search for another branch highlights its first match.
+                exactCurrentMatch={
+                  row.current === true &&
+                  picker.branchQuery !== '' &&
+                  picker.branchQuery === row.label
+                }
+                showCopy={row.current && showCopyBranch && (!searched || searched === row.label)}
               />
             ))}
           </CommandList>
@@ -109,6 +115,7 @@ const BranchRow = memo(function BranchRow({
   openedAt,
   disabled,
   onSelect,
+  exactCurrentMatch,
   showCopy
 }: {
   row: BranchPickerRow
@@ -116,6 +123,7 @@ const BranchRow = memo(function BranchRow({
   openedAt: number
   disabled: boolean
   onSelect: (row: BranchPickerRow) => Promise<void>
+  exactCurrentMatch: boolean
   showCopy?: boolean
 }) {
   const t = useTranslate()
@@ -127,11 +135,14 @@ const BranchRow = memo(function BranchRow({
       data-current={row.current ? 'true' : undefined}
       selection="palette"
       // A disabled item swallows pointer events, so a row carrying the copy button stays enabled; select ignores it.
-      disabled={(row.current && !showCopy) || (!row.current && disabled)}
+      disabled={row.current ? !showCopy && !exactCurrentMatch : disabled}
       onSelect={() => void onSelect(row)}
     >
-      <span className="min-w-0 flex-1 truncate">
-        {row.target.kind === 'new'
+      <span
+        className={cn('min-w-0 flex-1 truncate', row.searching && 'text-muted-foreground')}
+        title={row.target.kind === 'new' ? undefined : row.label}
+      >
+        {row.target.kind === 'new' && !row.searching
           ? t('sourceControl.branchPicker.create', 'Create branch {{name}} from {{branch}}', {
               name: row.label,
               branch
@@ -149,7 +160,7 @@ const BranchRow = memo(function BranchRow({
         </span>
       ) : row.committedAt ? (
         <span className="text-xs text-muted-foreground">
-          {formatUiRelativeTime(row.committedAt - openedAt, intlLocale)}
+          {formatUiRelativeTime(row.committedAt - openedAt, intlLocale, openedAt)}
         </span>
       ) : null}
     </CommandItem>

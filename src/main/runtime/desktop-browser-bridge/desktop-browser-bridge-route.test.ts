@@ -3,7 +3,7 @@ import {
   DESKTOP_BROWSER_BRIDGE_AMBIGUOUS_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { desktopBrowserBridgePeerKey } from './desktop-browser-bridge-host-state'
 import {
   DesktopBrowserBridgeRegistry,

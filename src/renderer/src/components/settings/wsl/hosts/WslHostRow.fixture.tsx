@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { WslMoveOrchestratorRecord } from '../../../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { useWslMoveOrchestratorStatus } from '../../../wsl-move/wsl-move-orchestrator-status'
 import { WslHostRow, type WslHostRowProps } from './WslHostRow'
 
@@ -115,4 +115,31 @@ export const moveHostDidNotConnect = defineFixture({
       reason: 'wsl_move_host_unavailable',
       error: 'The WSL server did not start within 30 seconds.'
     })
+})
+
+/** Orca's own move failed again and again, with a project still to move. */
+export const ownMoveKeepsFailing = defineFixture({
+  width: 640,
+  store: { repos: [legacyRepo('api')] },
+  render: () => {
+    useWslMoveOrchestratorStatus.setState({
+      records: {
+        ubuntu: {
+          distro: 'Ubuntu',
+          state: {
+            kind: 'backoff',
+            nextAttemptAt: 1,
+            reason: 'wsl_move_scope_changed',
+            detail: 'unsaved-text-not-kept',
+            retries: 3
+          },
+          attempts: 0,
+          appVersion: '1.0.0',
+          updatedAt: 0
+        }
+      },
+      choicesLoaded: true
+    })
+    return <WslHostRow {...props} />
+  }
 })

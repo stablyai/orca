@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { AiVaultSearchStatus } from '../../../../shared/ai-vault/search/ai-vault-search-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { AiVaultSearchStatus } from '#shared/ai-vault/search/ai-vault-search-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useWindowStreamVisible } from '@/lib/window-activity/use-window-stream-visibility'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { isHostTooOldError, sessionSearchPollIntervalMs } from './session-search-status'
 
-export type SessionSearchStatusRead = {
+type SessionSearchStatusRead = {
   status: AiVaultSearchStatus | null
   failed: boolean
   /** The host answered that it has no session search at all; polling stops. */

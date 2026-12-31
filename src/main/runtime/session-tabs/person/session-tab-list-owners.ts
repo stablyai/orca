@@ -1,5 +1,5 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { Bot } from '#shared/bots/bot-record-schemas'
+import type { Bot } from '#shared/bots/core/bot-record-schemas'
 import type { PersistedMobileClientTabSelections } from '#shared/orca-profiles/persisted-state-types'
 import type { BotShareDevices } from '../../../bots/team-share/bot-share-access'
 import {
@@ -19,7 +19,7 @@ import {
 } from '../../client/navigation/client-session-tab-selection'
 import { tabOwnerOfDevice } from './person-workspace-target'
 
-export type SessionTabListOwnersHost = {
+type SessionTabListOwnersHost = {
   getStore(): RuntimeStore | null
   getBots(): readonly Bot[]
   getShareDevices(): BotShareDevices | null
@@ -72,6 +72,10 @@ export class SessionTabListOwners {
   }
 
   private persist(): void {
-    this.host.getStore()?.setMobileClientTabSelections?.(this.host.getSelections().serialize())
+    this.host
+      .getStore()
+      ?.parts.mobileTabSelections?.setMobileClientTabSelections?.(
+        this.host.getSelections().serialize()
+      )
   }
 }

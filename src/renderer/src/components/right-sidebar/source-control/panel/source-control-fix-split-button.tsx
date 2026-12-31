@@ -1,7 +1,8 @@
 import { useSourceControlScope, useSourceControlScopeOwner } from './worktree-scope'
 import React, { useState } from 'react'
-import { ChevronDown, RefreshCw, SlidersHorizontal, Sparkle } from 'lucide-react'
+import { ChevronDown, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,14 +13,14 @@ import { cn } from '@/lib/class-names'
 import type {
   SourceControlActionRecipe,
   SourceControlLaunchActionId
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { LaunchSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { SourceControlAiWriteTarget } from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
 import { useTranslate } from '@/i18n/use-translate'
 import { SourceControlAgentActionDialog } from '../ai/SourceControlAgentActionDialog'
 
-export type SourceControlFixSplitButtonProps = {
+type SourceControlFixSplitButtonProps = {
   label: string
   actionId: SourceControlLaunchActionId
   dialogTitle: string
@@ -110,9 +111,9 @@ export function SourceControlFixSplitButton({
             onClick={() => void onFixWithDefaultAgent()}
           >
             {isLaunching ? (
-              <RefreshCw className={cn(iconClassName, 'animate-spin')} />
+              <LoadingSpinner className={iconClassName} />
             ) : (
-              <Sparkle className={iconClassName} />
+              <Sparkles className={iconClassName} aria-hidden="true" />
             )}
             {label}
           </Button>

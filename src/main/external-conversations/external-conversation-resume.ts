@@ -1,4 +1,4 @@
-import { NOT_FAILED_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
+import { NOT_FAILED_REFUSAL } from '#shared/connectors/connector-cloud-contract'
 import type { ConversationChat, ConversationChatHost } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
 import { turnOpenerOf } from './external-conversation-ended-turn'
@@ -9,7 +9,7 @@ import { conversationHeardTurn } from './external-conversation-restart-cuts'
  *  message the continue lifts the queue's pause, so what waited there runs after it. An unreadable
  *  chat is taken as not. `conversation`: the thread pressing it, which only continues a restart's
  *  cut of a turn it heard (a shared chat's turn begun in Orca is not its to continue). */
-export async function chatAwaitsResume(
+async function chatAwaitsResume(
   chat: ConversationChat | null,
   sessionId: string,
   conversation?: LinkedConversation

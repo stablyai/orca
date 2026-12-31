@@ -11,10 +11,12 @@ import {
   Trash2,
   Zap
 } from 'lucide-react-native'
-import { hasAutomationSchedule } from '../../../../src/shared/automation-event-triggers'
+import { automationPausedBot } from '#shared/automations/automation-paused-bot'
+import { stripLeadingWaitPrefix } from '#shared/automations/automation-wait-label'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
 import { useNow } from '../../hooks/use-now'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
-import { botWaitTimeFormat } from '../../../../src/shared/bots/bot-row-line'
+import { botWaitTimeFormat } from '#shared/bots/sidebar/bot-row-line'
 import { MobileStateButton, MobileStateView } from '../../components/feedback/MobileStateView'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -27,24 +29,32 @@ import {
   SectionHeader
 } from '../../components/list/ListGroup'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { BotAutomationRow } from '../../../../src/shared/bots/bot-automation-rows'
-import type { BotAutomationView } from '../../../../src/shared/bots/bot-activity-schema'
+import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-rows'
+import type { BotAutomationView } from '#shared/bots/work/bot-activity-schema'
 import type { SheetBot } from '../core/bot-sheet-operations'
+import { automationBotPausedLabel } from '../../automations/automation-next-run-label'
 import { automationWhenText, automationWontFireNote } from '../core/mobile-bot-sheet-copy'
 import { useBotAutomations } from './use-bot-automations'
 import { optionStylesSheet } from '../settings/mobile-bot-option-styles'
+import type { Translate } from '../../i18n/mobile-i18n'
 import type { PresentAutomationSheet } from '../../automations/AutomationSheets'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../theme/themed-styles'
 
 /** What an automation's ⋯ menu can do besides Run now and Delete; each is absent where it can't. */
-export type BotAutomationRowActions = {
+type BotAutomationRowActions = {
   onEdit: ((automationId: string) => void) | null
   /** Drafts a message in the agent's chat, where its events are changed. */
   onAskInChat: ((draft: string) => void) | null
   onViewRuns: ((automationId: string) => void) | null
   /** Opens a confirm beside the drawer; null where none can open, which leaves out Delete. */
   present: PresentAutomationSheet | null
+}
+
+/** An automation's or wait's line, naming the paused bot stopping it. */
+function whenLine(when: string, automation: BotAutomationView, bot: SheetBot, t: Translate) {
+  const pausedBot = automationPausedBot(automation, [bot])
+  return pausedBot ? `${when} · ${automationBotPausedLabel(pausedBot.name, t)}` : when
 }
 
 function AutomationRow(props: {
@@ -128,7 +138,12 @@ function AutomationRow(props: {
       <ListRow
         emphasis="content"
         title={automation.name}
-        subtitle={automationWhenText(automation, automation.enabled, t)}
+        subtitle={whenLine(
+          automationWhenText(automation, automation.enabled, t),
+          automation,
+          props.bot,
+          t
+        )}
         subtitleNote={
           props.row.needsSignIn
             ? { text: t('bots.upcoming.needsSignIn', 'Needs sign-in'), color: colors.agentQuestion }
@@ -169,6 +184,7 @@ function AutomationRow(props: {
  *  desktop). */
 function WaitRow(props: {
   row: BotAutomationRow<BotAutomationView>
+  bot: SheetBot
   now: number
   disabled: boolean
   onCancel: () => void
@@ -183,19 +199,22 @@ function WaitRow(props: {
       emphasis="content"
       title={automation.name}
       leading={<Hourglass {...KIND_GLYPH} color={colors.textSecondary} />}
-      subtitle={
+      subtitle={whenLine(
         by === undefined
           ? t('bots.waits.noDeadline', 'No deadline')
           : t('bots.waits.until', 'Until {{time}}', {
               time: new Intl.DateTimeFormat(intlLocale, botWaitTimeFormat(by, props.now)).format(by)
-            })
-      }
+            }),
+        automation,
+        props.bot,
+        t
+      )}
       accessory={
         <MobileStateButton
           inRow
           label={t('bots.waits.cancel', 'Cancel')}
           accessibilityLabel={t('bots.waits.cancelNamed', 'Cancel waiting for {{name}}', {
-            name: automation.name
+            name: stripLeadingWaitPrefix(automation.name)
           })}
           onPress={props.onCancel}
           disabled={props.disabled}
@@ -275,6 +294,7 @@ export function MobileBotAutomationsTab(props: {
             <WaitRow
               key={`wait:${row.key}`}
               row={row}
+              bot={props.bot}
               now={now}
               disabled={!props.online || saving.has(row.automation.id)}
               onCancel={() => void remove(row.automation.id)}

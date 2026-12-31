@@ -10,16 +10,16 @@ import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
 import { translate } from '@/i18n/i18n'
-import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
-import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
-import { readBotHostStatus } from '@/lib/bot-host-status'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { openConnectorPageIn } from '@/lib/bots/connectors/connector-page-browser-open'
 import {
-  botToolSignInPastedQuery,
-  type BotToolSignInAttemptView
-} from '../../../../../shared/bot-tool-sign-in'
-import { BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
-import { changed } from './bot-tools-revision'
+  connectorBrowserChoices,
+  type ConnectorBrowser
+} from '@/lib/bots/connectors/connector-page-browser-policy'
+import { readBotHostStatus } from '@/lib/bot-host-status'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { botToolSignInPastedQuery, type BotToolSignInAttemptView } from '#shared/bot-tool-sign-in'
+import { BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { changed } from '@/lib/bots/settings/bot-tools-revision'
 import {
   begin,
   connecting,
@@ -30,14 +30,14 @@ import {
   restoreHostAttemptPaste,
   started,
   startedKey
-} from './bot-tool-sign-in-state'
+} from '@/lib/bots/settings/bot-tool-sign-in-state'
 
 /** A paste this window refuses before sending it; its words are fixed and safe to show. */
 export class BotToolPasteRefused extends Error {}
 // A dropped connection retries the wait this often; the attempt lives on the host until it expires.
 const HOST_RETRY_MS = 2_000
 
-export { useBotToolHostSignIn, type BotToolHostSignInView } from './bot-tool-sign-in-state'
+export { useBotToolHostSignIn } from '@/lib/bots/settings/bot-tool-sign-in-state'
 
 /** The name of each bot host's computer as it last said it, for "Update Orca on …". */
 const hostNames = new Map<ExecutionHostId, string>()
@@ -87,7 +87,7 @@ export async function signInOnHost(
         return null
       }
     }
-    const view = await callBotRpc<BotToolSignInAttemptView>(bot, 'bots.tools.signIn.start', {
+    const view = await callBotRpc(bot, 'bots.tools.signIn.start', {
       botId: bot.id,
       name,
       mode,
@@ -111,7 +111,7 @@ export async function signInOnHost(
           }
         },
         () =>
-          callBotRpc<BotToolSignInAttemptView>(bot, 'bots.tools.signIn.finish', {
+          callBotRpc(bot, 'bots.tools.signIn.finish', {
             flowId: view.flowId,
             query
           }),
@@ -266,7 +266,7 @@ function take(key: string, view: BotToolSignInAttemptView): void {
 async function followOnHost(key: string, flowId: string): Promise<void> {
   for (let attempt = current(key, flowId); attempt; attempt = current(key, flowId)) {
     const { view } = attempt
-    const next = await callBotRpc<BotToolSignInAttemptView>(
+    const next = await callBotRpc(
       attempt.bot,
       'bots.tools.signIn.wait',
       { flowId, afterRevision: view.revision },
@@ -302,7 +302,7 @@ export async function finishOnHost(key: string, address: string): Promise<void> 
   try {
     take(
       key,
-      await callBotRpc<BotToolSignInAttemptView>(held.bot, 'bots.tools.signIn.finish', {
+      await callBotRpc(held.bot, 'bots.tools.signIn.finish', {
         flowId: view.flowId,
         query
       })

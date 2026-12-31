@@ -1,14 +1,13 @@
 import { notifyBrowserAgentPageRevealed } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { hideRetainedHostWhileGuestIsBlank } from './browser-client-page-retained-elements'
-import { isWebviewDragPassthroughActive } from '../drag/webview-drag-passthrough'
+import { isWebviewDragPassthroughActive } from '@/lib/browser/guest/webview-drag-passthrough'
 import {
   browserGuestActivity,
   registerBrowserGuestActivity,
   reportBrowserGuestVisibility,
   setBrowserGuestVisible,
   unregisterBrowserGuestActivity
-} from '../browser-guest-activity'
-import { registerBrowserClientPagePositionSync } from '../viewport/browser-client-page-position-driver'
+} from '@/lib/browser/guest/browser-guest-activity'
 import {
   browserPageNeedsPaintRetention,
   onBrowserGuestPaintRetentionChange
@@ -139,7 +138,7 @@ function framedCardBottomRadii(container: HTMLElement, bounds: DOMRect): [string
 }
 
 /** The pane shows its page: sized, and not hidden by an ancestor's opacity or visibility. */
-function isBrowserClientPageContainerShown(
+export function isBrowserClientPageContainerShown(
   container: HTMLElement,
   bounds = container.getBoundingClientRect()
 ): boolean {
@@ -151,18 +150,22 @@ function isBrowserClientPageContainerShown(
   )
 }
 
-/** Runs `onShown` once the pane shows, so a freed page is remade only when someone looks. */
+/** Runs `onShown` once the pane shows, using event-driven observers with zero periodic timers. */
 export function whenBrowserClientPageContainerShown(
   container: HTMLElement,
   onShown: () => void
 ): () => void {
+  if (isBrowserClientPageContainerShown(container)) {
+    return (onShown(), () => {})
+  }
   let stopped = false
-  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => check())
-  const releasePositionSync = registerBrowserClientPagePositionSync(() => check())
+  const observers: { disconnect(): void }[] = []
   const stop = (): void => {
-    stopped = true
-    observer?.disconnect()
-    releasePositionSync()
+    if (!stopped) {
+      stopped = true
+      observers.forEach((o) => o.disconnect())
+      document.removeEventListener('visibilitychange', check)
+    }
   }
   const check = (): void => {
     if (!stopped && isBrowserClientPageContainerShown(container)) {
@@ -170,8 +173,25 @@ export function whenBrowserClientPageContainerShown(
       onShown()
     }
   }
-  observer?.observe(container)
-  check()
+  if (typeof Node === 'undefined' || container instanceof Node) {
+    const ro = typeof ResizeObserver === 'undefined' ? null : ResizeObserver
+    const io = typeof IntersectionObserver === 'undefined' ? null : IntersectionObserver
+    for (const Obs of [ro, io]) {
+      if (Obs) {
+        const obs = new Obs(check)
+        void (obs.observe(container), observers.push(obs))
+      }
+    }
+    if (typeof MutationObserver !== 'undefined') {
+      const mo = new MutationObserver(check)
+      const opts = { attributes: true, attributeFilter: ['style', 'class', 'hidden', 'data-state'] }
+      for (let el: Element | null = container; el; el = el.parentElement) {
+        mo.observe(el, opts)
+      }
+      observers.push(mo)
+    }
+  }
+  document.addEventListener('visibilitychange', check)
   return stop
 }
 

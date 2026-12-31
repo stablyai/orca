@@ -1,8 +1,8 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import { requiredString } from '../../../../../shared/rpc-contract/rpc-param-primitives'
-import { TerminalViewport } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
-import { TerminalHandle } from '../../../../../shared/rpc-contract/terminal/terminal-stream-params'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { requiredString } from '#shared/rpc-contract/rpc-param-primitives'
+import { TerminalViewport } from '#shared/rpc-contract/terminal/terminal-unary-params'
+import { TerminalHandle } from '#shared/rpc-contract/terminal/terminal-stream-params'
 
 export const TerminalMultiplexSubscribeFrame = lazyZodSchema(() =>
   TerminalHandle.extend({

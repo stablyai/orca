@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { leaveThreadRefusal } from '../bots/connectors/bot-leave-thread-authority'
 import {
   askedInThread,
@@ -17,14 +17,14 @@ import { readThreadMute } from '../external-conversations/external-conversation-
 import { writeLink } from '../external-conversations/external-conversation-links'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
-import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connector-leave-thread'
+import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connectors/connector-leave-thread'
 
 const journalState = vi.hoisted((): { items: unknown[] } => ({ items: [] }))
-vi.mock('../bots/bot-session-tabs', () => ({
+vi.mock('../bots/chats/bot-session-tabs', () => ({
   botOfSession: (_bots: unknown, sessionId: string) =>
     sessionId === 'sess-bot1' ? { id: 'bot1', name: 'Scout' } : null
 }))
-vi.mock('../bots/bot-chat-session', () => ({
+vi.mock('../bots/chats/bot-chat-session', () => ({
   requireStructuredHost: async () => ({
     journalReads: async () => ({
       operationWindow: async () => ({ snapshot: { items: journalState.items, submissions: [] } })
@@ -87,17 +87,23 @@ describe('multi-connector leave-thread RPC, authority, and leave-line delivery',
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test runtime with only leave-thread deps.
         {
           runtime: {
-            bots: { enabled: () => true },
-            lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-            requireStore: () => store,
-            getConnectorCloud: () => ({ cloudFeatures: () => new Set(cloudFeatures) }),
-            getExternalConversationSeam: () => ({
-              replyTarget: () => ({ key, turnId }),
-              queued: async (_k: unknown, work: (signal: AbortSignal) => Promise<unknown>) => {
-                await work(new AbortController().signal)
-                return undefined
+            parts: {
+              bots: {
+                lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+                getConnectorCloud: () => ({ cloudFeatures: () => new Set(cloudFeatures) }),
+                getExternalConversationSeam: () => ({
+                  replyTarget: () => ({ key, turnId }),
+                  queued: async (_k: unknown, work: (signal: AbortSignal) => Promise<unknown>) => {
+                    await work(new AbortController().signal)
+                    return undefined
+                  }
+                }),
+                records: { enabled: () => true }
+              },
+              host: {
+                requireStore: () => store
               }
-            })
+            }
           },
           orchestrationCaller: { sessionId: 'sess-bot1' }
         } as unknown as Parameters<typeof CONNECTOR_LEAVE_THREAD_METHOD.handler>[1]

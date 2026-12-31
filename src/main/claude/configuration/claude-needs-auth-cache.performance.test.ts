@@ -7,12 +7,12 @@ import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   CLAUDE_PROFILE_POINTER_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
-} from '../../../shared/agent-accounts/claude/claude-profile-routing'
-import { changeBotToolEntries } from '../../bots/bot-tools-file'
+} from '#shared/agent-accounts/claude/claude-profile-routing'
+import { changeBotToolEntries } from '../../bots/tools/bot-tools-file'
 import { withTerminalMcpServers } from '../../mcp-servers/terminal/terminal-mcp-launch'
 import { clearWslHomeCache } from '../../wsl/discovery/wsl-home-cache'
 import { forgetClaudeNeedsAuth } from './claude-needs-auth-cache'

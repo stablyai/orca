@@ -12,9 +12,14 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/bots/tool-relay/bot-tool-relay-upstream.test.ts',
   // Its Windows held-file case needs Node's no-sharing open, which Bun ignores.
   'src/main/filesystem/open-file-check.test.ts',
+  // Blocks the thread past a timer; Bun reads the waiting pipe before the overdue timer, Electron main does not.
+  'src/main/git/command-runner/git-inherited-output.win32.test.ts',
   'src/main/runtime/rpc/server/runtime-one-link-stream-lifecycle.test.ts',
   // Forks the plugin host entry over Node's advanced-serialization IPC, as Electron main does.
   'src/main/plugins/workers/plugin-host-entry.test.ts',
+  'src/main/plugins/chat-apps/chat-app-misbehaving.test.ts',
+  // Forks the launch helper over the same IPC, as orcad does.
+  'src/main/worker-thread-child-process/child-process-helper.test.ts',
   // A failed write must surface as Node's async stream 'error', as on Electron main's stdio.
   'src/renderer/src/components/terminal-pane/pty-transport/input/pty-input-write-queue.test.ts',
   // Stubs Node's tcp_wrap binding to fail a dial at once; Bun has no process.binding('tcp_wrap').
@@ -31,6 +36,8 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/persistence/**/*.test.ts',
   'src/main/persistence*.test.ts',
   'src/main/sqlite/**/*.test.ts',
+  // Bun's macOS SQLite cannot reopen the closed catalog WAL read-only.
+  'src/main/native-chat/agent-model-catalog/agent-model-catalog-persistence.test.ts',
   'src/main/orca-profiles/**/*.test.ts',
   'src/main/managed-data-accounts/**/*.test.ts',
   'src/**/*.node-pty.test.ts',
@@ -60,7 +67,7 @@ const NODE_RUNTIME_INCLUDE = [
   // Bun on Windows turns `file:////host/share` into `\host\share`; Electron main's Node rejects it.
   // Bun's fs.watch reports a deleted watch root by plain path, not libuv's namespaced echo.
   ...(process.platform === 'win32'
-    ? ['src/main/ipc/filesystem/access/local-file-access-resolution-network-path.test.ts']
+    ? ['src/main/filesystem/access/local-file-access-resolution-network-path.test.ts']
     : [])
 ]
 

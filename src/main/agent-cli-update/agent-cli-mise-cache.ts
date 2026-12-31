@@ -4,9 +4,10 @@ import type { Dirent, Stats } from 'node:fs'
 import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { createAgentCliCachedLookup, type AgentCliCachedLookup } from './agent-cli-cached-lookup'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 
 const TOOL_VERSIONS_DIR = /^(.*[/\\](?:installs[/\\][^/\\]+|http-tarballs))[/\\]/
 const EXTRA_ENV_KEYS = ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'HOME', 'USERPROFILE'] as const
@@ -93,10 +94,6 @@ export async function statStamp(path: string, useLstat = false): Promise<string>
   return formatStatStamp(await (useLstat ? lstat(path) : stat(path)).catch(() => null))
 }
 
-function compareNames(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0
-}
-
 function mayBeDirectory(entry: Dirent): boolean {
   return (
     entry.isDirectory() ||
@@ -134,7 +131,7 @@ async function confDirStamp(dir: string): Promise<string> {
 
   for (let head = 0; head < queue.length; head += 1) {
     const { currentDir, prefix, depth, entries, rootDirStamp } = queue[head]
-    entries.sort((a, b) => compareNames(a.name, b.name))
+    entries.sort((a, b) => compareCodeUnits(a.name, b.name))
     const files: { rel: string; fullPath: string }[] = []
     const subdirs: { rel: string; fullPath: string }[] = []
 

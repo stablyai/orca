@@ -1,4 +1,4 @@
-import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 // Negotiate item-detail.v1 for full journal items beyond preview heads; fit replies to transport limits and mark remaining truncation.
 
 import type { AgentSessionItemResult } from '../../../../../../shared/agent-session/view/agent-session-item-result'
@@ -8,12 +8,15 @@ import { JOURNAL_ITEM_DETAIL_MAX_BYTES } from '../../../../../native-chat/agent-
 import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { projectReceiptDeviceItem } from '../subscriptions/structured-agent-session-receipt-devices'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 export const STRUCTURED_AGENT_SESSION_ITEM_METHODS = [
   defineMethod({
     name: 'agentSession.item',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
+    // One item whole, for "Show full output" and "Show full message".
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: ItemParams,
     handler: async (params, ctx): Promise<AgentSessionItemResult> => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId, true)

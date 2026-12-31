@@ -2,6 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { onceRunAllowsRetryRow } from '../../../shared/automation-once'
 import {
+  allowsStartRetry,
+  isRetryableStartFailure
+} from '../../../shared/automations/scheduling/automation-start-retry'
+import {
   AUTOMATION_RUN_CANCELLED_ERROR,
   isFinalAutomationRunStatus,
   runStartFailureFlags,
@@ -9,7 +13,8 @@ import {
   type AutomationRun,
   type AutomationRunStarter,
   type AutomationRunTrigger,
-  type ReadonlyAutomationRun
+  type ReadonlyAutomationRun,
+  type SentAutomationRun
 } from '../../../shared/automations/history/automation-run'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
 import { guardAutomationRunUpdate, resultErrorCodeFields } from './automation-run-update-guard'
@@ -106,6 +111,15 @@ export function createAutomationRun(
     sourceRunId: rerunOf.id,
     originalRunId: rerunOf.rerun?.originalRunId ?? rerunOf.id
   }
+  const retriesStart =
+    trigger === 'scheduled' &&
+    (operations.state.automationRuns ?? []).some(
+      (run) =>
+        run.automationId === automation.id &&
+        run.trigger === 'scheduled' &&
+        run.scheduledFor === scheduledFor &&
+        isRetryableStartFailure(run)
+    )
   const existing = (operations.state.automationRuns ?? []).find(
     (run) =>
       run.automationId === automation.id &&
@@ -113,7 +127,7 @@ export function createAutomationRun(
       (rerun
         ? run.rerun?.originalRunId === rerun.originalRunId &&
           !isFinalAutomationRunStatus(run.status)
-        : !(automation.once && onceRunAllowsRetryRow(run)) &&
+        : !(automation.once ? onceRunAllowsRetryRow(run) : retriesStart && allowsStartRetry(run)) &&
           (trigger === 'event'
             ? event !== undefined && runHasEvent(run, event.key)
             : run.scheduledFor === scheduledFor))
@@ -166,8 +180,9 @@ export function createAutomationRun(
           }
         }
       : {}),
+    ...(automation.bot?.resultsTo ? { resultsTo: automation.bot.resultsTo } : {}),
     ...(startedBy ? { startedBy } : {})
-  }
+  } satisfies SentAutomationRun
   const prev = operations.state.automationRuns
   const next = pruneAutomationRuns([...(prev ?? []), run])
   operations.state.automationRuns = next

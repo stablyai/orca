@@ -1,6 +1,6 @@
 import type React from 'react'
 import { Check, CircleAlert, CircleMinus, Loader2 } from 'lucide-react'
-import type { OrcaUninstallEntryState } from '../../../../../../shared/uninstall/orca-uninstall-types'
+import type { OrcaUninstallEntryState } from '#shared/uninstall/orca-uninstall-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { isOrcaUninstallProblem } from './orca-uninstall-plan-state'

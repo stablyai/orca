@@ -1,12 +1,13 @@
 import type { RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
 import type { Context } from 'hono'
 import type { RelayAssignment } from '../assignment/assignment-types.js'
-import { isRelayDatabaseTransientError } from '../database/database.js'
+import { isRelayDatabaseTransientError } from '../database/relay-database-transient-error.js'
 import { postgresErrorCodeCategory } from '../database/postgres-query-failure.js'
 import {
   EDGE_MOVE_BUSY_RETRY_AFTER_SECONDS,
   EdgeMoveBusyError,
   EdgeMoveDeferredError,
+  EdgeOwnerConflictError,
   classifyEdgeAssignmentFailure,
   inEdgeCohort,
   mapEpochFloor,
@@ -15,7 +16,7 @@ import {
 import type {
   AssignmentUnavailableCause,
   EdgeAssignmentDirection
-} from '../observability/relay-observability.js'
+} from '../observability/relay-runtime-observer.js'
 import { logAssignmentRejection } from './assignment-rejection-log.js'
 import { operationError } from './operation-error.js'
 import type { RelayAppOperations } from './relay-app-operations.js'
@@ -74,8 +75,17 @@ export async function placeOnEdge(
       if (error instanceof EdgeMoveDeferredError) {
         // Nothing moved (old-cell units still held, or the edge did not take the push): today's
         // lanes keep the host where it is, and a later ask moves it. Never a 503 loop.
-        console.warn(JSON.stringify({ event: 'orca_relay_edge_move_deferred', reason: error.message }))
+        console.warn(
+          JSON.stringify({ event: 'orca_relay_edge_move_deferred', reason: error.message })
+        )
         return { kind: 'elsewhere', leftEdge: false }
+      }
+      if (error instanceof EdgeOwnerConflictError) {
+        console.warn(JSON.stringify({ event: 'orca_relay_edge_owner_conflict' }))
+        return {
+          kind: 'rejected',
+          response: context.json({ error: 'host_owner_conflict' }, 403)
+        }
       }
       return rejectEdgeAssignment(context, operations, ask, 'enter', error)
     }

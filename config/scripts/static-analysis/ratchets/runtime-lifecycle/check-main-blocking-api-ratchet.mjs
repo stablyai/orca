@@ -72,7 +72,7 @@ export function countBlockingApis(sources) {
         }
       }
     }
-    if (text.loadsSqlite) {
+    if (text.mayCallSqlite) {
       const sql = eventLoopSourceFacts(sources, file).sqliteCallSites.length
       if (sql) {
         counts.get('sqlite').set(file, sql)
@@ -94,6 +94,10 @@ export function countBlockingApis(sources) {
 
 export async function main(root = process.cwd(), arg = undefined, sources = undefined) {
   const counts = countBlockingApis(sources ?? (await readEventLoopSources(root)))
+  return checkMainBlockingApi(root, arg, counts)
+}
+
+export function checkMainBlockingApi(root, arg, counts) {
   let status = 0
   for (const [category, current] of counts) {
     const result = runCountRatchet(

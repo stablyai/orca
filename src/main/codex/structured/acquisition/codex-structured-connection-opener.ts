@@ -5,7 +5,7 @@ import {
 } from '../launch/codex-configured-launch-defaults'
 import { initializeCodexAppServerConnection } from '../../app-server/codex-app-server-handshake'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
 import type { NamedCheck } from '../launch/codex-structured-launch-account'
 import { codexReplayAccountMatches } from '../launch/codex-structured-launch-account'
@@ -313,16 +313,14 @@ export async function prepareCodexConnectionLaunch(
 export async function initializeNamedCodexLaunch(
   connection: CodexAppServerConnection,
   cwd: string,
-  signal?: AbortSignal
+  mcpApps: boolean,
+  { signal }: Pick<StructuredAgentSessionAcquireInput, 'signal'>
 ) {
-  const init = await waitForPromiseWithSignal(
-    initializeCodexAppServerConnection(connection, DEFAULT_CODEX_REQUEST_TIMEOUT_MS),
-    signal
+  const wait = <T>(work: Promise<T>): Promise<T> => waitForPromiseWithSignal(work, signal)
+  const init = await wait(
+    initializeCodexAppServerConnection(connection, DEFAULT_CODEX_REQUEST_TIMEOUT_MS, { mcpApps })
   )
-  const configured = await waitForPromiseWithSignal(
-    readCodexConfiguredLaunchDefaults(connection, undefined, cwd),
-    signal
-  )
+  const configured = await wait(readCodexConfiguredLaunchDefaults(connection, undefined, cwd))
   if (!configured?.hostCredentials) {
     throw new Error('Codex could not confirm the requested sign-in')
   }

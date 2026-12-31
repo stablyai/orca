@@ -1,7 +1,7 @@
 import type { JournalInputReader } from '../input-order/journal-input-reads'
-import type { AgentJournalDispatchState } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalDispatchState } from '#shared/agent-session/journal/agent-session-journal-types'
 
-export type AgentJournalDispatchObservation = {
+type AgentJournalDispatchObservation = {
   state: AgentJournalDispatchState
   recovered: boolean
 }

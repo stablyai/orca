@@ -1,37 +1,43 @@
-import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
+import { isNativeChatUsageLimitContinue } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalRenderItem,
   AgentJournalSnapshot
-} from '../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   connectorReplyStampsOf,
   nonLiveSubmissionMessageIds,
   startedSubmissionMessageIds,
   supersededEmptyConversations,
   type ConnectorReplyStamp
-} from '../../shared/agent-session/journal/journal-connector-reply-turn'
-import type { AgentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/journal/journal-connector-reply-turn'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import {
   latestStructuredAgentSessionAssistantMessage,
   latestStructuredAgentSessionFailure
-} from '../../shared/agent-session/requests/structured-agent-session-latest-request'
-import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
-import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
+} from '#shared/agent-session/requests/structured-agent-session-latest-request'
+import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
+import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
+import type { AgentJournalTurnOpenerRows } from '#shared/agent-session/journal/agent-session-journal-turn-opener'
 import type { ConversationChat } from './external-conversation-chat'
 import {
+  endedChatTurnOpener,
   endedChatTurnRow,
   latestTurnOpener,
-  readEndedChatTurnOpener
+  readEndedChatOpenerRows
 } from './external-conversation-turn-opener'
-import { journalTurnAnsweredMessages } from '../../shared/agent-session/journal/journal-turn-answered-messages'
-import { typedOnAnotherDevice } from '../bots/bot-typed-in-orca'
+import { journalTurnAnsweredMessages } from '#shared/agent-session/journal/journal-turn-answered-messages'
+import { typedOnAnotherDevice } from '../bots/turns/bot-typed-in-orca'
 
 // A chat's ended turn, read from its journal as of the turn's end.
 
 export type EndedChatTurn = {
   opener?: AgentJournalRenderItem | null
+  continuedMessages?: AgentJournalRenderItem[]
   originOpener?: AgentJournalRenderItem | null
+  /** The openers of the other turns whose background work the same reply answers. */
+  otherOriginOpeners?: (AgentJournalRenderItem | null | undefined)[]
   /** The background-task origin turn accepted a steer or paired-device send: never reuse its delivery id. */
   originAttributionSuppressed?: boolean
   lastAssistantMessage?: string
@@ -82,6 +88,35 @@ function isTurnAsyncQuestion(item: AgentJournalRenderItem, turnItemId: string): 
   )
 }
 
+// A host Continue has no new mirror post. Follow only the sends the journal ties to earlier turns.
+async function continuedMessages(
+  journal: ReturnType<ConversationChat['journalReads']>,
+  opener: AgentJournalRenderItem,
+  cursor: AgentJournalCursor
+) {
+  const reads = await journal
+  const seen = new Set<string>()
+  while (true) {
+    const send = await reads.acceptedSendOfRow(opener.itemId)
+    const parent = send?.continuesTurnItemId
+    if (send?.origin !== 'host' || !parent || seen.has(parent)) {
+      return
+    }
+    seen.add(parent)
+    const turn = await reads.turnAttribution(parent, cursor.sequence)
+    if (turn.cursor.epoch !== cursor.epoch || !turn.opener || !turn.messages) {
+      return
+    }
+    if (!isNativeChatUsageLimitContinue(turn.opener.body)) {
+      return turn.messages
+    }
+    if (turn.messages.length !== 1) {
+      return
+    }
+    opener = turn.opener
+  }
+}
+
 export async function endedTurn(
   chat: ConversationChat,
   sessionId: string,
@@ -95,6 +130,7 @@ export async function endedTurn(
         .journalReads(sessionId)
         .then((reads) =>
           reads.operationWindow({
+            caller: 'ended-turn',
             turnIds: [turnId],
             itemIds: [turnId],
             anchorsOnly: true,
@@ -113,31 +149,28 @@ export async function endedTurn(
     return {}
   }
   const items = journal.items.filter((item) => item.sequence <= cursor.sequence)
-  const opener = await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, turnId)
-  const originId = readAgentJournalTurn(endedChatTurnRow(items, turnId)?.body)?.originTurnItemId
-  const originInWindow = originId
-    ? await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, originId)
-    : undefined
-  const originRead =
-    originId && !originInWindow
-      ? await chat
-          .journalReads(sessionId)
-          .then((reads) => reads.turnAttribution(originId, Number.MAX_SAFE_INTEGER))
-          .catch(() => null)
-      : null
-  const originOpener = originId ? (originInWindow ?? originRead?.opener) : undefined
-  const originRow = originId && originInWindow ? endedChatTurnRow(items, originId) : undefined
-  const originMessages = originRow
-    ? journalTurnAnsweredMessages(
-        { items, submissions: journal.submissions },
-        originInWindow,
-        originRow.itemId
-      )
-    : originRead?.messages
-  const originAttributionSuppressed = Boolean(
-    originOpener &&
-    originMessages &&
-    (originMessages.length > 1 || originMessages.some(typedOnAnotherDevice))
+  const openerRows = await readEndedChatOpenerRows(() => chat.journalReads(sessionId), items)
+  const opener = openerRows ? endedChatTurnOpener(openerRows, turnId) : undefined
+  const row = endedChatTurnRow(items, turnId)
+  const turn = readAgentJournalTurn(row?.body)
+  const answered = turn?.answeredTurnItemIds ?? []
+  // Words that also answer anything besides those turns' background work belong to no conversation.
+  const originIds = turn?.originTurnItemId
+    ? [turn.originTurnItemId]
+    : row && !answered.includes(row.itemId)
+      ? answered
+      : []
+  const continued =
+    opener?.body.kind === 'message' &&
+    !opener.body.connectorClaim &&
+    isNativeChatUsageLimitContinue(opener.body)
+      ? await continuedMessages(chat.journalReads(sessionId), opener, cursor).catch(() => undefined)
+      : undefined
+  const origins = await readOriginTurns(chat, sessionId, journal, openerRows, originIds)
+  const [originOpener, ...otherOriginOpeners] = origins.map((origin) => origin.opener)
+  const originAttributionSuppressed = origins.some(
+    ({ opener: asked, messages }) =>
+      asked && messages && (messages.length > 1 || messages.some(typedOnAnotherDevice))
   )
   const lastAssistantMessage = latestStructuredAgentSessionAssistantMessage(items)
   const failure = latestStructuredAgentSessionFailure(items, journal.submissions)
@@ -146,10 +179,49 @@ export async function endedTurn(
     ...(failure ? { failure } : {}),
     latestOpener: latestTurnOpener(items),
     ...(opener === undefined ? {} : { opener }),
+    ...(continued ? { continuedMessages: continued } : {}),
     ...(originOpener === undefined ? {} : { originOpener }),
+    ...(otherOriginOpeners.length ? { otherOriginOpeners } : {}),
     ...(originAttributionSuppressed ? { originAttributionSuppressed: true } : {}),
     ...outboxTurn(items, journal, opener, turnId)
   }
+}
+
+type OriginTurn = {
+  opener?: AgentJournalRenderItem | null
+  messages?: readonly AgentJournalRenderItem[] | null
+}
+
+/** The requests that launched the background work a follow-up turn answers, and all their messages. */
+async function readOriginTurns(
+  chat: ConversationChat,
+  sessionId: string,
+  { submissions }: Pick<AgentJournalSnapshot, 'submissions'>,
+  rows: AgentJournalTurnOpenerRows | null,
+  originIds: readonly string[]
+): Promise<OriginTurn[]> {
+  const origins = new Map<string, OriginTurn>()
+  for (const id of originIds) {
+    const opener = rows && endedChatTurnOpener(rows, id)
+    const row = opener && endedChatTurnRow(rows.items, id)
+    if (row) {
+      const messages = journalTurnAnsweredMessages(
+        { items: rows.items, submissions },
+        opener,
+        row.itemId
+      )
+      origins.set(id, { opener, messages })
+    }
+  }
+  const distant = originIds.filter((id) => !origins.has(id))
+  if (distant.length > 0) {
+    const read = await chat
+      .journalReads(sessionId)
+      .then((reads) => reads.turnAttributions(distant, Number.MAX_SAFE_INTEGER))
+      .catch(() => [])
+    distant.forEach((id, index) => origins.set(id, read[index] ?? {}))
+  }
+  return originIds.map((id) => origins.get(id) ?? {})
 }
 
 /** Whom an ended turn acts for, from its own rows by index (STA-16396 moves the other ends here).

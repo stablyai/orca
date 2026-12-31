@@ -1,4 +1,4 @@
-import type { Bot } from '#shared/bots/bot-record-schemas'
+import type { Bot } from '#shared/bots/core/bot-record-schemas'
 import type { PersonWorkspaceRef } from '#shared/workspace/identity/person-workspace-key'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { RpcCallerScope } from '../../rpc/callers/rpc-caller-scope'
@@ -11,7 +11,7 @@ import {
 } from '../../../bots/team-share/teammate-rules'
 import { holderOfTabList, resolveTabListTarget } from './person-workspace-target'
 
-export type CallerTabListsHost = {
+type CallerTabListsHost = {
   getBots(): readonly Bot[]
   explicitWorktreeId(selector: string): string | null
   resolveWorkspace(selector: string): Promise<{ id: string }>

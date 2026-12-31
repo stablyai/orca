@@ -1,13 +1,14 @@
-import type { MobileSessionController } from '../use-mobile-session-controller'
+import type { MobileSessionGroups } from '../mobile-session-groups'
 
 /** A chat's "Run in terminal": a new terminal runs the command once its shell is ready. */
 export function nativeChatTerminalRunner(
-  controller: Pick<MobileSessionController, 'handleCreateTerminal'>
-): (command: string) => void {
-  return (command) =>
-    void controller.handleCreateTerminal(undefined, {
+  controller: Pick<MobileSessionGroups, 'terminalCreate'>
+): (command: string, onTerminalTab?: (tabId: string, terminal?: string | null) => void) => void {
+  return (command, onTerminalTab) =>
+    void controller.terminalCreate.handleCreateTerminal(undefined, {
       startupCommand: command,
       startupCommandDelivery: 'shell-ready',
-      terminalView: true
+      terminalView: true,
+      onTerminalTab
     })
 }

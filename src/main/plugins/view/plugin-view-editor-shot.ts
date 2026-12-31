@@ -2,16 +2,18 @@ import { randomUUID } from 'node:crypto'
 import { copyFile, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { PluginEditorShotResult } from '#shared/plugins/view/plugin-view-replies'
 import type { WebContents } from 'electron'
 import type {
   PluginViewColorScheme,
   PluginViewReply
-} from '../../../shared/plugins/view/plugin-view-protocol'
+} from '#shared/plugins/view/plugin-view-protocol'
 import {
   pluginEditorActInputEvents,
   type PluginEditorShotAct
-} from '../../../shared/plugins/view/plugin-editor-shot-acts'
-import { PluginCliError } from '../../../shared/plugins/approval/plugin-cli-approval'
+} from '#shared/plugins/view/plugin-editor-shot-acts'
+import { PluginCliError } from '#shared/plugins/approval/plugin-cli-approval'
 import {
   capturePluginPanelPng,
   settlePluginFrameGuest,
@@ -22,30 +24,6 @@ import { focusEditorGuestForKeys } from './plugin-view-editor-key-focus'
 import { PLUGIN_SHOT_ACT_WINDOW_SHOWN_MESSAGE, pluginShotThemeDecision } from './plugin-shot-policy'
 import { resolvePluginViewEditor } from './plugin-view-target'
 import type { PluginViewDesktopDeps } from './plugin-view-desktop'
-
-export type PluginEditorShotResult = {
-  pluginKey: string
-  editorId: string
-  title: string
-  filePath: string
-  /** Base64 PNG, one pixel per window point. */
-  png: string
-  width: number
-  height: number
-  colorScheme: PluginViewColorScheme
-  themeApplied: boolean
-  themeReason?: string
-  /** The editor got its document before the capture. */
-  settled: boolean
-  /** It asked for its document within 5 s; false fails the CLI. */
-  subscribed: boolean
-  /** What it threw or logged as errors (content-policy blocks included) during the capture. */
-  errors: string[]
-  /** How many `acts` were sent. */
-  acted?: number
-  /** The acts ran on a temporary copy, so the file itself was never changed. */
-  copy?: true
-}
 
 /** What `plugins.open --editor` sends the renderer to find, or else open, the file's workspace. */
 export async function pluginEditorFileTarget(
@@ -69,10 +47,12 @@ const MAX_ERRORS = 20
 async function runEditorActs(
   acts: readonly PluginEditorShotAct[],
   target: { contents: WebContents; origin: { x: number; y: number }; scale: number },
-  guest: { host: WebContents; contents: WebContents } | undefined
+  guest: { host: WebContents; contents: WebContents } | undefined,
+  assertActive?: () => void
 ): Promise<void> {
   let lastPoint: { x: number; y: number } | null = null
   for (const act of acts) {
+    assertActive?.()
     if ('key' in act && guest) {
       // A canvas can keep focus to itself between acts, dropping later keys.
       await focusEditorGuestForKeys(guest.host, guest.contents, lastPoint)
@@ -80,6 +60,7 @@ async function runEditorActs(
       const [x, y] = 'click' in act ? act.click : act.drag[1]
       lastPoint = { x, y }
     }
+    assertActive?.()
     for (const event of pluginEditorActInputEvents(act, target.origin, target.scale)) {
       target.contents.sendInputEvent(event)
     }
@@ -113,7 +94,7 @@ export async function shootPluginEditor(
     params.colorScheme,
     deps.windowShown()
   )
-  const { cursor } = deps.logsSince(pluginKey)
+  const { cursor } = await deps.logsSince(pluginKey)
   // Why a copy: acts are real input, and a shot must never change the author's file.
   const scratchDir =
     acts && !params.inPlace
@@ -127,6 +108,8 @@ export async function shootPluginEditor(
       if (scratchDir) {
         await copyFile(filePath, shotPath)
       }
+      const target = await pluginEditorFileTarget(shotPath)
+      deps.assertActive?.()
       const reply: PluginViewReply = await requestPluginViewFromRenderer(
         contents,
         {
@@ -134,7 +117,7 @@ export async function shootPluginEditor(
           pluginKey,
           editorId: editor.editorId,
           filePath: shotPath,
-          ...(await pluginEditorFileTarget(shotPath)),
+          ...target,
           capture: {
             ...(scratchDir ? { scratch: true as const } : {}),
             ...(acts && params.inPlace ? { keepOpen: true as const } : {}),
@@ -169,6 +152,7 @@ export async function shootPluginEditor(
                 : each.id === drawn.guestContentsId
             )
         : undefined
+      deps.bindGuest?.(guest, drawn.guestUrl)
       if (guest?.getBackgroundThrottling()) {
         guest.setBackgroundThrottling(false)
         wokeGuest = guest
@@ -180,9 +164,11 @@ export async function shootPluginEditor(
           guest
             ? { contents: guest, origin: { x: 0, y: 0 }, scale: 1 }
             : { contents, origin: drawn.rect, scale: contents.getZoomFactor() },
-          guest && { host: contents, contents: guest }
+          guest && { host: contents, contents: guest },
+          deps.assertActive
         )
       }
+      deps.assertActive?.()
       const image = await capturePluginPanelPng(
         contents,
         drawn.rect,
@@ -190,9 +176,8 @@ export async function shootPluginEditor(
           ? { contents: guest, rect: drawn.guestRect, fromBitmap: deps.imageFromBitmap }
           : undefined
       )
-      const logged = deps
-        .logsSince(pluginKey, cursor)
-        .lines.filter((line) => line.level === 'error')
+      const logged = (await deps.logsSince(pluginKey, cursor)).lines
+        .filter((line) => line.level === 'error')
         .map((line) => line.line)
       return {
         pluginKey,
@@ -204,12 +189,18 @@ export async function shootPluginEditor(
         height: image.height,
         colorScheme: drawn.colorScheme,
         themeApplied: drawn.themeApplied,
-        ...(themeReason ? { themeReason } : {}),
+        ...(themeReason
+          ? ({ themeReason } satisfies AddedReplyField<PluginEditorShotResult, 'themeReason'>)
+          : {}),
         settled: drawn.settled,
         subscribed: drawn.subscribed === true,
         errors: [...(drawn.issue ? [drawn.issue] : []), ...logged].slice(0, MAX_ERRORS),
-        ...(acts ? { acted: acts.length } : {}),
-        ...(scratchDir ? { copy: true as const } : {})
+        ...(acts
+          ? ({ acted: acts.length } satisfies AddedReplyField<PluginEditorShotResult, 'acted'>)
+          : {}),
+        ...(scratchDir
+          ? ({ copy: true as const } satisfies AddedReplyField<PluginEditorShotResult, 'copy'>)
+          : {})
       }
     } finally {
       if (wokeGuest && !wokeGuest.isDestroyed()) {

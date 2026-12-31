@@ -1,14 +1,18 @@
 import React from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import { ConflictBanner } from '../conflict-review/ConflictComponents'
+import { DiffTooLargeNotice } from '../diff/large-files/DiffTooLargeNotice'
 import { getDiffContentSignature } from '../diff/sections/diff-content-signature'
 import { getChangesModeModifiedSide } from './changes-mode-modified-side'
 import { useTranslate } from '@/i18n/use-translate'
+import { loadAfterMonacoUiLocale } from '@/lib/editor/monaco/monaco-ui-locale'
 
-const DiffViewer = lazy(() => import('../diff/monaco-view/DiffViewer'))
+const DiffViewer = lazy(() =>
+  loadAfterMonacoUiLocale(() => import('../diff/monaco-view/DiffViewer'))
+)
 
 // Render HEAD against the live edit draft so existing dirty tracking, autosave and close prompts keep working without a separate diff tab.
 export function ChangesModeView({
@@ -45,6 +49,9 @@ export function ChangesModeView({
     )
   }
   if (dc.kind === 'binary') {
+    if (dc.tooLarge) {
+      return <DiffTooLargeNotice forConnection={dc.tooLargeForConnection} />
+    }
     return (
       <div className="flex h-full items-center justify-center px-6 text-center">
         <div className="space-y-2">
@@ -63,19 +70,20 @@ export function ChangesModeView({
   }
   // Matching sides render blank in Monaco; explain that Changes mode has no changes to show.
   const isDiffBodyPruned = dc.largeDiffRenderLimit?.limited === true
-  const { content: modifiedContent, editable } = getChangesModeModifiedSide({
+  const { content: modifiedContent, ...side } = getChangesModeModifiedSide({
     diff: dc,
     lastKnownDiskSignature: activeFile.lastKnownDiskSignature,
     workingTreeContent,
     hasEditBuffer: hasEditBuffer === true
   })
+  const editable = side.editable && !activeFile.readOnly
   const isIdentical = !isDiffBodyPruned && dc.originalContent === modifiedContent
   // Rotate only the HEAD model after commit/pull/rebase to refresh Monaco’s retained snapshot while preserving modified-side undo.
   const headContentSignature = getDiffContentSignature(dc.originalContent)
   const originalModelKey = `${diffViewStateKey}:original:${headContentSignature}`
   return (
     <div className="flex flex-1 min-h-0 flex-col">
-      {activeFile.conflict && <ConflictBanner file={activeFile} entry={activeConflictEntry} />}
+      <ConflictBanner file={activeFile} entry={activeConflictEntry} />
       {isIdentical && (
         <div className="border-b border-border/60 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           {t('auto.components.editor.ChangesModeView.ef25ae2d09', 'No uncommitted changes.')}
