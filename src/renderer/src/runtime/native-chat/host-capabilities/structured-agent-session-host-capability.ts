@@ -16,6 +16,7 @@ import {
   AGENT_SESSION_QUEUED_MESSAGE_SEND_FINGERPRINT_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
+  AGENT_SESSION_REWIND_JOURNAL_ONLY_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_RECOVERY_CAPABILITY
 } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
@@ -191,6 +192,17 @@ export function useStructuredAgentSessionHostRewindsFiles(target: RuntimeClientT
   return useStructuredAgentSessionHostCapability(
     target,
     AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
+    true
+  )
+}
+
+/** Whether the host accepts journal-only rewinds for pre-start withdrawn sends (gating both native and portable withdrawn targets). */
+export function useStructuredAgentSessionHostRewindsJournalOnly(
+  target: RuntimeClientTarget
+): boolean {
+  return useStructuredAgentSessionHostCapability(
+    target,
+    AGENT_SESSION_REWIND_JOURNAL_ONLY_RUNTIME_CAPABILITY,
     true
   )
 }

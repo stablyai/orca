@@ -5,6 +5,7 @@ import { removeJournalDomainItem } from '../items/journal-domain-item-removal'
 import { retainedFailures } from '../context-epochs/journal-domain-retained-failures'
 import { clearRewoundJournalConnectorReplies } from '../connector-replies/journal-connector-replies'
 import {
+  JOURNAL_REWIND_BOUNDARY,
   JOURNAL_REWIND_CONTEXT,
   JOURNAL_REWIND_JOINS,
   JOURNAL_REWIND_POSITION,
@@ -30,10 +31,15 @@ export function removeJournalDomainRewindSuffix(
       item_id TEXT PRIMARY KEY,revision INTEGER,sequence INTEGER,sequence_index INTEGER,ordinal INTEGER,
       turn_id TEXT,special INTEGER) WITHOUT ROWID;
     DELETE FROM journal_rewind_members; DELETE FROM journal_rewind_removals`)
-  db.prepare(
-    `${rewindRetainedTurns(plan.byTurnRecord)} INSERT INTO journal_rewind_members SELECT member FROM rewind_kept_turns`
-  ).run(...bindings)
-  const kept = rewindKept(plan.byTurnRecord, 'temp.journal_rewind_members')
+  if (!plan.journalOnly) {
+    db.prepare(
+      `${rewindRetainedTurns(plan.byTurnRecord)} INSERT INTO journal_rewind_members SELECT member FROM rewind_kept_turns`
+    ).run(...bindings)
+  }
+  // Keep earlier stopped/rejected sends strictly before a journal-only boundary.
+  const kept = plan.journalOnly
+    ? `item.sequence>context.floor AND ${JOURNAL_REWIND_POSITION}<${JOURNAL_REWIND_BOUNDARY}`
+    : rewindKept(plan.byTurnRecord, 'temp.journal_rewind_members')
   if (childBoundary?.kind === 'item') {
     const anchor = db
       .prepare(`SELECT sequence,sequence_index,ordinal FROM journal_items
@@ -98,6 +104,11 @@ export function removeJournalDomainRewindSuffix(
     ...prefix,
     ...prefix
   )
+  db.prepare(`UPDATE journal_submission_attempts INDEXED BY journal_submission_item
+    SET stopped_history=0,covers_stopped_history=0
+    WHERE session_id=? AND epoch=? AND current=1
+      AND (stopped_history=1 OR covers_stopped_history=1)
+      AND item_id IN (SELECT item_id FROM journal_rewind_removals)`).run(...prefix)
   db.prepare(`DELETE FROM journal_item_subagent_names WHERE session_id=? AND epoch=?
     AND item_id IN (SELECT item_id FROM journal_rewind_removals WHERE special=0)`).run(...prefix)
   db.prepare(`DELETE FROM journal_items WHERE session_id=? AND epoch=?

@@ -21,17 +21,21 @@ export function persistRewindRecord(
   return store.updateRecord(sessionId, { kind: 'rewind', fence, rewind: current })
 }
 
-/** Refuse rewinds that never ran (pre-fork Claude, interrupted portable) without blocking the chat. */
+/** Refuse rewinds that never ran (pre-fork Claude, interrupted portable, stale journal-only); propagate phase-save failures and warn only if ledger settlement fails afterwards. */
 export async function settleUnranRewind(
   { store, logger }: RewindRecoveryDeps,
   sessionId: string,
   fence: number,
   rewind: AgentSessionRewindRecord,
-  reason: 'unsupported' | 'provider-refused'
+  reason: 'unsupported' | 'provider-refused',
+  recordOutcome = true
 ): Promise<void> {
   const refusal = rewindRefusal(reason).refusal
+  await persistRewindRecord(store, sessionId, fence, { ...rewind, phase: 'refused', reason })
+  if (!recordOutcome) {
+    return
+  }
   try {
-    await persistRewindRecord(store, sessionId, fence, { ...rewind, phase: 'refused', reason })
     await store.recordOperationOutcome({
       callerKey: rewind.callerKey,
       operationId: rewind.operationId,

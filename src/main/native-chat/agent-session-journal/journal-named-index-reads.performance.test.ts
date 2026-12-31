@@ -16,6 +16,7 @@ import { applyJournalDomainContextCommand } from './context-epochs/journal-domai
 import { journalDomainContextHead } from './continuation/journal-sql-continuation-context'
 import { runJournalTransaction } from './database/journal-database'
 import { writeJournalDomainCurrentItem } from './items/journal-domain-current-item'
+import { removeJournalDomainRewindSuffix } from './rewind/journal-domain-rewind-removal'
 import { readJournalDomainClaudeIdentities } from './provider-history/journal-sql-claude-identities'
 import { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import { readJournalSqlRequestStatus } from './status/journal-sql-status-requests'
@@ -386,4 +387,27 @@ it('uses journal_items_user_message without a point and matches public context e
     readJournalDomainBotMemorySources(staleScope, afterReplace).places.map((p) => p.place)
   ).toEqual(['Slack, Alice', 'Slack, Carol'])
   expect(staleScope.work.rows).toBe(2)
+})
+
+it('clears stopped_history and covers_stopped_history on rewind via journal_submission_item instead of scanning attempts', async () => {
+  // #89286: same-epoch rewind updates stopped_history=0,covers_stopped_history=0 for removed items; verify index lookup.
+  const run = () =>
+    runJournalTransaction(db, () => {
+      removeJournalDomainRewindSuffix(
+        new JournalSqlScope(db, PREVIEW_TARGET.sessionId, PREVIEW_TARGET.epoch),
+        {
+          floor: 0,
+          boundary: { sequence: 1, sequenceIndex: 0, ordinal: 0 },
+          nativeId: '',
+          byTurnRecord: true,
+          journalOnly: true
+        },
+        0,
+        2,
+        0,
+        undefined
+      )
+    })
+  const plan = await planOf('SET stopped_history=0,covers_stopped_history=0', run)
+  expect(plan).toContain('journal_submission_item (session_id=? AND epoch=? AND item_id=?)')
 })

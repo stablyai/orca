@@ -92,7 +92,7 @@ export function applyJournalSqlRewindCommand(
       ? undefined
       : agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
     const plan =
-      (handle || rewind.portable) &&
+      (handle || rewind.portable || rewind.journalOnly) &&
       planJournalDomainRewindCut(new JournalSqlScope(db, target.sessionId, target.epoch), {
         itemId: rewind.itemId,
         provider: record.provider,
@@ -103,6 +103,13 @@ export function applyJournalSqlRewindCommand(
       throw new Error('agent_session_rewind:invalid-target')
     }
     if (!isDeepStrictEqual(plan.cut, operation.expectedCut)) {
+      throw new Error('agent_session_rewind:stale-evidence')
+    }
+    if (
+      rewind.journalOnly &&
+      rewind.journalOnlyTailSequence !== undefined &&
+      head.lastSequence !== rewind.journalOnlyTailSequence
+    ) {
       throw new Error('agent_session_rewind:stale-evidence')
     }
     const local = rewind.contextClearOperationId !== undefined
@@ -167,15 +174,21 @@ export function applyJournalSqlRewindCommand(
     commit.removedTurnIds = removed.removedTurnIds
     commit.items = removed.items
     if (!local) {
-      const origin =
-        nativeOrigin ??
-        (head.historyOrigin &&
-        sameJournalConversation(head.historyOrigin.providerHandle, providerHandle)
-          ? { ...head.historyOrigin, providerHandle }
-          : null)
-      db.prepare(
-        `UPDATE journal_chat_state SET context_boundary=?,history_origin_json=? WHERE session_id=? AND epoch=?`
-      ).run(sequence, origin ? JSON.stringify(origin) : null, ...prefix)
+      if (rewind.journalOnly) {
+        db.prepare(
+          'UPDATE journal_chat_state SET context_boundary=? WHERE session_id=? AND epoch=?'
+        ).run(sequence, ...prefix)
+      } else {
+        const origin =
+          nativeOrigin ??
+          (head.historyOrigin &&
+          sameJournalConversation(head.historyOrigin.providerHandle, providerHandle)
+            ? { ...head.historyOrigin, providerHandle }
+            : null)
+        db.prepare(
+          `UPDATE journal_chat_state SET context_boundary=?,history_origin_json=? WHERE session_id=? AND epoch=?`
+        ).run(sequence, origin ? JSON.stringify(origin) : null, ...prefix)
+      }
       commit.contextBoundary = sequence
     }
     if (local && (nativeOrigin || rewind.portable)) {

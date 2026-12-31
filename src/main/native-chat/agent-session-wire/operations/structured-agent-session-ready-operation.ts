@@ -68,8 +68,9 @@ export async function runWithReadyStructuredAgentSessionOperation<T>(
       row: AgentSessionRecord | null
     ) =>
       | AgentSessionMutationSessionPreparation
+      | { ok: true; skipAgent: true }
       | null
-      | Promise<AgentSessionMutationSessionPreparation | null>
+      | Promise<AgentSessionMutationSessionPreparation | { ok: true; skipAgent: true } | null>
     goal?: boolean
     needsAgent?: (record: AgentSessionRecord | null) => boolean
   } = {}
@@ -195,6 +196,9 @@ export async function runWithReadyStructuredAgentSessionOperation<T>(
         if (checked && !checked.ok) {
           return checked
         }
+        if (checked && 'skipAgent' in checked && checked.skipAgent) {
+          return { ok: true as const, child: null, readiness: null, skipAgent: true as const }
+        }
         return selectStructuredAgentSessionOperationChild(context, envelope.sessionId)
       }
       const child = await select().catch((error: unknown) => {
@@ -213,6 +217,9 @@ export async function runWithReadyStructuredAgentSessionOperation<T>(
       }
       if (!child.ok) {
         return { result: child }
+      }
+      if ('skipAgent' in child && child.skipAgent) {
+        return { result: await run({ ok: true, child: null, skipAgent: true }) }
       }
       if (
         child.child &&

@@ -27,6 +27,7 @@ import {
   AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
+  AGENT_SESSION_REWIND_JOURNAL_ONLY_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_CANCEL_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_RESUME_RUNTIME_CAPABILITY,
   AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY,
@@ -118,6 +119,8 @@ export type StructuredAgentSessionHostSupport = {
   phoneRewind?: boolean
   /** The host snapshots workspace files per turn and accepts `restoreFiles` on rewind. */
   rewindFiles?: boolean
+  /** The host accepts journal-only rewinds for pre-start withdrawn sends (gating both native and portable withdrawn targets). */
+  rewindJournalOnly?: boolean
   /** The host continues a usage-limited chat at its reset and publishes that on the status feed. */
   usageLimitAutoContinue: boolean
   /** The host takes "Don't continue" from a phone. */
@@ -220,6 +223,7 @@ export function structuredAgentSessionHostSupport(
     phoneAccountUsage: capabilities.includes(AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY),
     phoneRewind: capabilities.includes(AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY),
     rewindFiles: capabilities.includes(AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY),
+    rewindJournalOnly: capabilities.includes(AGENT_SESSION_REWIND_JOURNAL_ONLY_RUNTIME_CAPABILITY),
     usageLimitAutoContinue: capabilities.includes(
       AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY
     ),

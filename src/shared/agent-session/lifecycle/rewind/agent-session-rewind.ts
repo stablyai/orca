@@ -9,7 +9,9 @@ import {
   agentJournalSubmissionKey,
   parseAgentJournalItemKey
 } from '../../journal/agent-session-journal-item-key'
+import { readAgentSessionFailureFact } from '../../failures/agent-session-failure'
 import { isQueuedAgentJournalSubmission } from '../../requests/agent-session-queued-submission'
+import { dispatchWasWithdrawn } from '../../requests/structured-agent-session-dispatch-rejection'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -97,6 +99,10 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
       .optional(),
     // The chat continues in a fresh agent session handed the kept history; the old one is never resumed.
     portable: z.literal(true).optional(),
+    // Target and suffix never reached the provider; cut only the journal and keep the provider handle.
+    journalOnly: z.literal(true).optional(),
+    // Journal tail sequence observed when a journalOnly rewind was prepared; stale tails refuse recovery.
+    journalOnlyTailSequence: z.number().int().nonnegative().optional(),
     providerRevert: z
       .object({
         threadId: Key,
@@ -160,6 +166,24 @@ export function savedRewindKeys(submissions: readonly AgentJournalSubmission[]) 
         : null
     }
   }
+}
+
+/** Non-queued rejected submission proven never to have reached the provider. */
+export function isProvenUnwrittenRewindSubmission(submission: AgentJournalSubmission): boolean {
+  return (
+    submission.queuedMessageId === undefined &&
+    submission.keptAsQueuedMessageId === undefined &&
+    !isQueuedAgentJournalSubmission(submission) &&
+    submission.dispatchState === 'rejected' &&
+    submission.providerItemId == null &&
+    !submission.answeredInTurn &&
+    readAgentSessionFailureFact(submission.rejection)?.neverReachedAgent === true
+  )
+}
+
+/** Pre-start manually withdrawn submission eligible for journal-only rewind (or portable fallback). */
+export function isPreStartWithdrawnRewindSubmission(submission: AgentJournalSubmission): boolean {
+  return isProvenUnwrittenRewindSubmission(submission) && dispatchWasWithdrawn(submission)
 }
 
 /** Rewind whole turns only: mid-turn sends have different provider/journal order. Read turnOpener from the turn record, matching restored-history scope. */
