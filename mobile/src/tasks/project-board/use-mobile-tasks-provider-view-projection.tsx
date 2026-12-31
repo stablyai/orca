@@ -64,9 +64,6 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
         : t('tasks.providerViewProjection.teams_other', '{{count}} teams', { count })
   const effectiveLinearDisplayProperties = useMemo(() => {
     const next = new Set(linearDisplayProperties)
-    if (linearGroupBy === 'status') {
-      next.delete('state')
-    }
     if (linearGroupBy === 'assignee') {
       next.delete('assignee')
     }
@@ -100,17 +97,10 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
       ),
     [items, linearOrderBy]
   )
-  const linearIssueSections = useMemo(
+  // The chosen grouping makes the columns.
+  const linearBoardSections = useMemo(
     () => groupSortedLinearIssues(linearIssuesForView, linearGroupBy, t, colors),
     [colors, linearGroupBy, linearIssuesForView, t]
-  )
-  // The chosen grouping makes the columns, except none, which still needs status columns.
-  const linearBoardSections = useMemo(
-    () =>
-      linearGroupBy === 'none'
-        ? groupSortedLinearIssues(linearIssuesForView, 'status', t, colors)
-        : linearIssueSections,
-    [colors, linearGroupBy, linearIssueSections, linearIssuesForView, t]
   )
   const toggleRepoSelection = useCallback(
     (repoId: string) => {
@@ -137,7 +127,6 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
     linearTeamLabel,
     effectiveLinearDisplayProperties,
     linearIssuesForView,
-    linearIssueSections,
     linearBoardSections,
     toggleRepoSelection
   }

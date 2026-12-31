@@ -7,10 +7,10 @@ import type {
   ArtifactPublishedLink,
   ArtifactPublishResult,
   ArtifactWriteRequest
-} from '../../../shared/artifacts/artifacts'
-import { isArtifactSharingEnabled } from '../../../shared/artifacts/artifact-sharing-gate'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
-import { SharingUnavailableOnHostError } from '../../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
+} from '#shared/artifacts/artifacts'
+import { isArtifactSharingEnabled } from '#shared/artifacts/artifact-sharing-gate'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
+import { SharingUnavailableOnHostError } from '#shared/remote-runtime/host-status/sharing-unavailable-on-host'
 import type { ArtifactCloudService } from '../../artifacts/artifact-cloud-service'
 import { isTeamFeatureBlocked } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 

@@ -31,7 +31,7 @@ import {
   type HostIntegrationConnection
 } from './use-host-integration-connection'
 
-export type HostLinearConnection = HostIntegrationConnection<
+type HostLinearConnection = HostIntegrationConnection<
   LinearConnectionStatus,
   string,
   LinearConnectResult,
@@ -39,7 +39,7 @@ export type HostLinearConnection = HostIntegrationConnection<
   string
 >
 
-export type HostJiraConnection = HostIntegrationConnection<
+type HostJiraConnection = HostIntegrationConnection<
   JiraConnectionStatus,
   JiraConnectArgs,
   JiraConnectResult,
@@ -147,12 +147,12 @@ const JIRA_ADAPTER: HostIntegrationAdapter<
 }
 
 /** Linear access on the host the Settings picker names. */
-export function useHostLinearConnection(hostScope: SettingsHostScope): HostLinearConnection {
+function useHostLinearConnection(hostScope: SettingsHostScope): HostLinearConnection {
   return useHostIntegrationConnection(hostScope, LINEAR_ADAPTER)
 }
 
 /** Jira access on the host the Settings picker names. */
-export function useHostJiraConnection(hostScope: SettingsHostScope): HostJiraConnection {
+function useHostJiraConnection(hostScope: SettingsHostScope): HostJiraConnection {
   return useHostIntegrationConnection(hostScope, JIRA_ADAPTER)
 }
 

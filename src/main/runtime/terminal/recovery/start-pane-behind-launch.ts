@@ -8,7 +8,7 @@ import type { RuntimeWindow } from '../../window-ownership/runtime-window-contra
 import type { TerminalRecords } from '../records/terminal-records-contract'
 import type { RestoredPane, RestoredPaneTrigger, StartedPty } from './restored-pane-start'
 
-export type PaneLaunchReads = {
+type PaneLaunchReads = {
   records: Pick<TerminalRecords, 'getLivePtyIdForPaneKey'>
   window: Pick<RuntimeWindow, 'reportAgentLaunchPaneVerdict'>
 }

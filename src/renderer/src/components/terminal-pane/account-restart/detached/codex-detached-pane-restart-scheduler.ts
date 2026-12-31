@@ -7,7 +7,7 @@ let executorInstalled = false
 let executorGeneration = 0
 let sweepQueued = false
 
-export function hasAddedPendingCodexPaneRestart(
+function hasAddedPendingCodexPaneRestart(
   current: Record<string, AccountRestartAgent>,
   previous: Record<string, AccountRestartAgent>
 ): boolean {
