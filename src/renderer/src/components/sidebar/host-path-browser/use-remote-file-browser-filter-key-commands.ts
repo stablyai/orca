@@ -37,6 +37,39 @@ type RemoteFileBrowserFilterKeyCommandsArgs = {
   onCancel: () => void
 }
 
+function folderArrowAction(
+  e: KeyboardEvent<HTMLInputElement>,
+  modified: boolean,
+  loading: boolean,
+  filter: string,
+  preview: PreviewState | null,
+  highlighted: DirEntry | undefined
+): 'up' | 'open' | undefined {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') {
+    return
+  }
+  if (modified || e.repeat || isImeOwnedKeyboardEvent(e) || loading) {
+    return
+  }
+  const input = e.currentTarget
+  if (input.value !== filter) {
+    return
+  }
+  if (e.key === 'ArrowLeft') {
+    return 'up'
+  }
+  if (
+    highlighted?.isDirectory &&
+    !preview?.loading &&
+    !preview?.error &&
+    input.selectionStart === input.value.length &&
+    input.selectionEnd === input.value.length
+  ) {
+    return 'open'
+  }
+  return undefined
+}
+
 export function useRemoteFileBrowserFilterKeyCommands({
   loading,
   filter,
@@ -101,31 +134,17 @@ export function useRemoteFileBrowserFilterKeyCommands({
         }
         return
       }
-      const horizontal = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
-      if (horizontal && (modified || e.repeat || isImeOwnedKeyboardEvent(e) || loading)) {
-        return
-      }
-      if (e.key === 'Enter' || e.key === 'ArrowRight') {
+      const highlighted = displayEntries[activeIndex]
+      const arrow = folderArrowAction(e, modified, loading, filter, preview, highlighted)
+      if (e.key === 'Enter' || arrow === 'open') {
         // Why: until the debounce resolves typed path input, the rows on screen belong to another directory.
         const pathPending =
           parsePathInput(filter, pathFlavor).mode === 'path' &&
           (!preview || !previewMatchesInput(filter))
-        const highlighted = displayEntries[activeIndex]
-        if (e.key === 'ArrowRight') {
-          const input = e.currentTarget
-          if (
-            input.value !== filter ||
-            input.selectionStart !== input.value.length ||
-            input.selectionEnd !== input.value.length ||
-            !highlighted?.isDirectory ||
-            preview?.loading ||
-            preview?.error ||
-            pathPending
-          ) {
+        if (preview?.loading || pathPending) {
+          if (arrow === 'open') {
             return
           }
-        }
-        if (preview?.loading || pathPending) {
           e.preventDefault()
           if (!e.repeat && !isImeOwnedKeyboardEvent(e)) {
             void openTypedPath(e.currentTarget)
@@ -194,8 +213,12 @@ export function useRemoteFileBrowserFilterKeyCommands({
           onCancel()
         }
       }
-      const left = e.key === 'ArrowLeft' && e.currentTarget.value === ''
-      if ((e.key === 'Backspace' || left) && filter === '' && !preview && resolvedPath !== '/') {
+      if (
+        (e.key === 'Backspace' || arrow === 'up') &&
+        filter === '' &&
+        !preview &&
+        resolvedPath !== '/'
+      ) {
         e.preventDefault()
         navigateUp()
       }
