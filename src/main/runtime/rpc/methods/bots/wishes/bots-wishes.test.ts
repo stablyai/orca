@@ -1,0 +1,369 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { teamShareIdPrefix } from '#shared/bots/sharing/bot-share-role'
+import type { BotWishPage } from '#shared/bots/wishes/bot-wish'
+import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
+import { createBotMemoryRecord } from '../../../../../bots/soul-memory/bot-memory-record'
+import {
+  botMemoryHistoryFiles,
+  createBotMemoryHistory
+} from '../../../../../bots/soul-memory/bot-memory-history'
+import { BotShareRoles, TEAM_UNREAD_PAUSE_MS } from '../../../../../bots/team-share/bot-share-roles'
+import { tellBotWish } from '../../../../../bots/wishes/bot-wish-mail'
+import { BotWishStore, type StoredWish } from '../../../../../bots/wishes/bot-wish-store'
+import { BotWishes } from '../../../../../bots/wishes/bot-wishes'
+import { botHomeFolder, localBotHomeFilesystem } from '../../../../../bots/workspaces/bot-home'
+import type { RpcContext } from '../../../core'
+import { BOT_WISH_METHODS } from './bots-wishes'
+
+const reach = vi.hoisted((): { kind: string } => ({ kind: 'reachable' }))
+vi.mock('../chats/chat-reach', () => ({
+  botChatMailReachNow: (_runtime: unknown, _bot: unknown, id: string) => ({
+    kind: reach.kind,
+    title: null,
+    sessionId: id
+  })
+}))
+
+const NOW = Date.UTC(2026, 11, 30)
+const [BEN, LEA, ROSA] = ['ben', 'lea', 'rosa']
+const share = (accountId: string, name: string, byHand = false) => ({
+  kind: 'account' as const,
+  shareId: byHand ? `share-${accountId}` : `${teamShareIdPrefix('crew')}${accountId}`,
+  accountId,
+  name,
+  email: `${accountId}@example.com`,
+  addedAt: 1,
+  acceptedAt: 1
+})
+const shares = [share(BEN, 'Ben Cole'), share(LEA, 'Lea Novak'), share(ROSA, 'Rosa Klein', true)]
+const BOT = { ...makeTestBot({ id: 'scout', name: 'Scout', folder: 'wish-test-bot' }), shares }
+
+const SOUL = 'Be kind.\nNever deploy on Fridays.\nKeep it short.\n'
+const FRIDAY = { old: 'Never deploy on Fridays.', next: 'Never deploy on weekends.' }
+
+let root: string
+let shareRoles: BotShareRoles
+let store: BotWishStore
+let wishes: BotWishes
+let file: () => string
+let sent: { to: string; subject: string }[]
+let roles: Record<string, 'admin' | 'member'>
+/** Runs while a call reads the soul or memory. */
+let onRead: () => Promise<void> = async () => {}
+let memory: ReturnType<typeof createBotMemoryRecord>
+
+const soul = () => join(botHomeFolder(BOT), 'SOUL.md')
+const memoryFile = () => join(botHomeFolder(BOT), 'MEMORY.md')
+const text = (path = soul()) => readFileSync(path, 'utf8')
+
+const runtime = (): RpcContext['runtime'] => {
+  const parts = {
+    bots: {
+      botWishes: wishes,
+      getConnectorCloud: () => null,
+      records: { assertEnabled: () => {}, list: () => [BOT], shareRoles }
+    },
+    chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+    mail: { notifyMessageArrived: () => {} },
+    orchestration: {
+      getOrchestrationDb: () => ({
+        inbox: { getMessageById: () => null },
+        messages: { insertMessage: (mail: (typeof sent)[number]) => sent.push(mail) }
+      })
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the calls and the mail read only these fields.
+  return { parts } as unknown as RpcContext['runtime']
+}
+
+/** Orca as it starts: nothing in memory, only its files. */
+function start(): void {
+  store = new BotWishStore(file)
+  wishes = new BotWishes({
+    store,
+    bots: () => [BOT],
+    fs: {
+      replaceText: localBotHomeFilesystem.replaceText,
+      readText: async (path) => {
+        await onRead()
+        return localBotHomeFilesystem.readText(path)
+      }
+    },
+    memory,
+    changed: () => {},
+    tell: (wish, bot) => tellBotWish(runtime(), wish, bot)
+  })
+}
+
+const saveTeam = (readAt = NOW) =>
+  shareRoles.saveTeams(
+    new Map([
+      [
+        BOT.id,
+        {
+          key: 'crew',
+          orgId: 'org',
+          teamName: 'Crew',
+          ownerId: 'maya',
+          readAt,
+          people: Object.entries(roles).map(([accountId, role]) => ({ accountId, role }))
+        }
+      ]
+    ])
+  )
+
+beforeEach(async () => {
+  // Never the bots of this computer: the test setup gives each file a data folder of its own.
+  if (!botHomeFolder(BOT).includes('orca-vitest-userdata-')) {
+    throw new Error(botHomeFolder(BOT))
+  }
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+  mkdirSync(botHomeFolder(BOT), { recursive: true })
+  root = mkdtempSync(join(tmpdir(), 'orca-wish-'))
+  file = () => join(root, 'bot-wishes.json')
+  writeFileSync(soul(), SOUL)
+  BOT.shares = shares
+  sent = []
+  reach.kind = 'reachable'
+  onRead = async () => {}
+  roles = { [BEN]: 'admin', [LEA]: 'member', [ROSA]: 'member' }
+  shareRoles = new BotShareRoles({
+    file: () => join(root, 'teams.json'),
+    bots: () => [BOT],
+    changed: () => {}
+  })
+  await saveTeam()
+  memory = createBotMemoryRecord(
+    localBotHomeFilesystem,
+    createBotMemoryHistory(botMemoryHistoryFiles(() => join(root, 'history')))
+  )
+  start()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  rmSync(root, { recursive: true, force: true })
+  rmSync(botHomeFolder(BOT), { recursive: true, force: true })
+})
+
+async function ask(wish: Partial<StoredWish> = {}): Promise<string> {
+  // The step before ends first: the store takes one change at a time.
+  await wishes.tellOwed()
+  await store.load()
+  const id = wish.id ?? 'w1'
+  await store.put({
+    id,
+    botId: BOT.id,
+    chatId: 'lea-chat',
+    file: 'soul',
+    edits: [FRIDAY],
+    title: 'No weekend deploys',
+    why: 'Lea wants quiet weekends.',
+    date: '2026-12-30',
+    version: 1,
+    createdAt: NOW,
+    askedBy: 'Lea Novak',
+    people: [
+      {
+        kind: 'person',
+        source: 'orca',
+        userId: LEA,
+        workspaceId: null,
+        role: 'member',
+        asked: true
+      }
+    ],
+    ...wish
+  })
+  return id
+}
+
+/** One call as the owner (null), or as somebody the bot is shared with. */
+async function call(who: string | null, name: string, params: Record<string, unknown> = {}) {
+  const method = BOT_WISH_METHODS.find((entry) => entry.name === `bots.wishes.${name}`)!
+  const context = {
+    ...(who ? { callerScope: { kind: 'bot-share', botId: BOT.id, accountId: who } } : {}),
+    runtime: runtime()
+  }
+  return method.handler(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each case passes its method's own params.
+    method.params.parse({ botId: BOT.id, ...params }) as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only these fields.
+    context as unknown as RpcContext
+  )
+}
+const show = async (id: string, who: string | null = null) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: what the call answers.
+  (await call(who, 'show', { id })) as BotWishPage
+const press = async (id: string, yes = true, who: string | null = null) =>
+  call(who, 'decide', { id, yes, mark: (await show(id, who)).mark })
+
+describe('a wish for the soul or memory', () => {
+  it.each([
+    ['a Member', LEA, () => {}],
+    ['somebody with the bot by hand', ROSA, () => {}],
+    [
+      'an admin of a team not read for too long',
+      BEN,
+      () => saveTeam(NOW - TEAM_UNREAD_PAUSE_MS - 1)
+    ],
+    ['an admin who no longer has the bot', BEN, () => void (BOT.shares = shares.slice(1))]
+  ])('is read and answered by nobody like %s', async (_who, person, before) => {
+    await before()
+    const id = await ask()
+    const { mark } = await show(id)
+    for (const [name, params] of [
+      ['list', {}],
+      ['show', { id }],
+      ['decide', { id, mark, yes: true }],
+      ['decide', { id, mark, yes: false }],
+      ['say', { id, mark, words: 'Shorter' }]
+    ] as const) {
+      await expect(call(person, name, params)).rejects.toMatchObject({ code: 'not_found' })
+    }
+    expect(text()).toBe(SOUL)
+    expect(await call(null, 'list')).toMatchObject([{ id, status: 'open' }])
+  })
+
+  it('saves exactly what was shown, and leaves every other byte', async () => {
+    const before = '# Scout\r\n\r\nNever deploy on Fridays.\r\n\n\nKeep it short.  '
+    writeFileSync(soul(), before)
+    const change = await ask({ edits: [FRIDAY] })
+    await press(change, true, BEN)
+    const changed = before.replace(FRIDAY.old, FRIDAY.next)
+    expect(text()).toBe(changed)
+    const add = await ask({
+      id: 'w2',
+      edits: [{ old: '', next: '\n## Deploys\n\nSay who merged.' }]
+    })
+    const shown = await show(add)
+    await press(add)
+    expect(text()).toBe(`${changed}\r\n\r\n## Deploys\r\n\r\nSay who merged.\r\n`)
+    expect(shown.text).toEqual({ before: changed, after: text() })
+  })
+
+  it('saves nothing once the text or the wish is not what the person saw', async () => {
+    const id = await ask()
+    const { mark } = await show(id)
+    writeFileSync(soul(), `${SOUL}Say who merged.\n`)
+    await expect(call(null, 'decide', { id, mark, yes: true })).rejects.toMatchObject({
+      code: 'item_changed'
+    })
+    writeFileSync(soul(), SOUL)
+    await ask({ version: 2, edits: [{ old: FRIDAY.old, next: '' }] })
+    await expect(call(null, 'decide', { id, mark, yes: true })).rejects.toMatchObject({
+      code: 'item_changed'
+    })
+    expect(text()).toBe(SOUL)
+  })
+
+  it('counts the first of two presses', async () => {
+    const id = await ask()
+    const { mark } = await show(id)
+    const [first, second] = await Promise.allSettled([
+      call(BEN, 'decide', { id, mark, yes: false }),
+      call(null, 'decide', { id, mark, yes: true })
+    ])
+    expect(first.status).toBe('fulfilled')
+    expect(second).toMatchObject({ reason: { message: 'Ben Cole already said no.' } })
+    expect(text()).toBe(SOUL)
+  })
+
+  it('refuses a press of somebody who lost the role while it waited', async () => {
+    const id = await ask()
+    const { mark } = await show(id)
+    onRead = async () => {
+      roles[BEN] = 'member'
+      await saveTeam()
+    }
+    await expect(call(BEN, 'decide', { id, mark, yes: true })).rejects.toMatchObject({
+      code: 'not_found'
+    })
+    expect(text()).toBe(SOUL)
+  })
+
+  it.each([
+    ['saved', 'A\nB\n', 'approved'],
+    ['not saved', 'A\nA\nB\nB\n', 'open'],
+    ['changed by hand since', 'A\nA\nB\n', 'open']
+  ])('after a stop, takes the file’s word: %s', async (_name, file, status) => {
+    writeFileSync(soul(), file)
+    const id = await ask({
+      edits: [{ old: 'A\nB', next: '' }],
+      decided: {
+        how: 'yes',
+        by: null,
+        at: NOW,
+        text: { before: 'A\nA\nB\nB\n', after: 'A\nB\n' },
+        done: false
+      },
+      owed: true
+    })
+    start()
+    expect(await show(id)).toMatchObject({ status })
+    expect(text()).toBe(file)
+  })
+
+  it('names the approved wish that changed its line, and guesses nothing else', async () => {
+    await press(await ask({ id: 'first', askedBy: 'Tom Reed' }))
+    const id = await ask({ edits: [{ old: FRIDAY.old, next: 'Never deploy at night.' }] })
+    expect(await show(id)).toMatchObject({
+      fit: 'replaces',
+      today: { text: FRIDAY.next, askedBy: 'Tom Reed' }
+    })
+    writeFileSync(soul(), SOUL.replace(FRIDAY.old, 'Deploy when you like.\nNever deploy at night.'))
+    expect(await show(id)).toMatchObject({ fit: 'changed' })
+    await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
+  })
+
+  it('never writes a line that is there a second time', async () => {
+    const id = await ask({ edits: [{ old: '', next: 'Be kind.' }] })
+    expect(await show(id)).toMatchObject({ fit: 'there' })
+    await press(id)
+    expect(text()).toBe(SOUL)
+    expect(
+      await show(await ask({ id: 'w2', edits: [{ old: '', next: 'Be kind.\nBe brief.' }] }))
+    ).toMatchObject({ fit: 'changed' })
+  })
+
+  it('changes the memory as its record does, with who asked and who approved in its history', async () => {
+    const before = '# Memory\n\n- 2026-01-02 Ben pays.\n- 2026-01-01 Ben pays.\n- Old note.\n'
+    writeFileSync(memoryFile(), before)
+    memory.started(BOT.id, before)
+    const id = await ask({ file: 'memory', edits: [{ old: '- 2026-01-01 Ben pays.', next: '' }] })
+    await press(id, true, BEN)
+    expect(text(memoryFile())).toBe('# Memory\n\n- Old note.\n')
+    await press(await ask({ id: 'w2', file: 'memory', edits: [{ old: '', next: 'Lea pays.' }] }))
+    expect(text(memoryFile())).toBe('# Memory\n- 2026-12-30 Lea pays.\n\n- Old note.\n')
+    expect((await memory.history(BOT.id)).map(({ by }) => by)).toEqual([
+      { kind: 'owner', approved: { by: null, askedBy: 'Lea Novak' } },
+      { kind: 'owner', approved: { by: 'Ben Cole', askedBy: 'Lea Novak' } }
+    ])
+  })
+
+  it('tells only the chat where it was asked, once, and nobody when that is closed or they are gone', async () => {
+    reach.kind = 'unavailable'
+    await press(await ask(), false)
+    await wishes.tellOwed()
+    expect(sent).toEqual([])
+    reach.kind = 'reachable'
+    await wishes.tellOwed()
+    await wishes.tellOwed()
+    expect(sent).toMatchObject([
+      { to: 'orca_session_id:lea-chat', subject: expect.stringContaining('declined') }
+    ])
+    BOT.shares = shares.filter(({ accountId }) => accountId !== LEA)
+    await press(await ask({ id: 'w2' }), false)
+    await wishes.tellOwed()
+    BOT.shares = shares
+    reach.kind = 'closed'
+    await press(await ask({ id: 'w3' }), false)
+    await wishes.tellOwed()
+    reach.kind = 'reachable'
+    await wishes.tellOwed()
+    expect(sent).toHaveLength(1)
+  })
+})

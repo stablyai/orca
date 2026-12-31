@@ -1,5 +1,6 @@
 import type { ChatMailPlace } from '#shared/connectors/external-conversation-link'
 import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
+import { isBotWishMail } from '#shared/bots/wishes/bot-wish-mail-id'
 import { AGENT_STATUS_RULE } from '#shared/orchestration/mailbox/agent-status-rule'
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -77,7 +78,7 @@ export function structuredMailMessage(input: {
           }).text
         : formatted.text
       // The reply rule is dropped first, so a long mail keeps the line saying where its answer goes.
-      const noted = withConversationNotes(guided, from, input, input.message.from_handle).find(
+      const noted = withConversationNotes(guided, from, input, input.message).find(
         (blocks) => !structuredAgentSessionBlocksTooLarge(blocks)
       )
       return {
@@ -132,11 +133,13 @@ export function withConversationNotes(
     statusRule?: string
     conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   },
-  sender: string
+  message: Pick<MessageRow, 'id' | 'from_handle'>
 ): { type: 'text'; text: string }[][] {
   const bound = conversationPlace?.(from)
-  const itemMail = sender === BOT_ITEM_MAIL_SENDER
-  const itemAnswer = `if this needs an answer, give it on the item with \`${cliCommand} bot item comment <n> --text '...'\`, attaching any files with \`--file <path>\` on that comment.`
+  const itemMail = message.from_handle === BOT_ITEM_MAIL_SENDER
+  const itemAnswer = isBotWishMail(message)
+    ? 'this is about no item, so an answer goes in this chat.'
+    : `if this needs an answer, give it on the item with \`${cliCommand} bot item comment <n> --text '...'\`, attaching any files with \`--file <path>\` on that comment.`
   const place = itemMail
     ? `[Orca: ${itemAnswer}${
         !bound

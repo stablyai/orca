@@ -1,0 +1,89 @@
+// This host's wishes, in a file of their own: an older Orca doesn't know it and shows none.
+import { readFile } from 'node:fs/promises'
+import { z } from 'zod'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { BOT_MEMORY_HISTORY_DAYS } from '#shared/bots/soul-memory/bot-memory-history'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { writeOwnerOnlyFileDurable } from '../../filesystem/owner-only-durable-file-write'
+
+const DAY_MS = 86_400_000
+/** An approved wish says who approved a line, for as long as the memory's history does. */
+const KEPT_DAYS = { yes: BOT_MEMORY_HISTORY_DAYS, no: 30, there: 30 }
+
+const StoredWish = lazyZodSchema(() =>
+  z.object({
+    id: z.string(),
+    botId: z.string(),
+    /** Where it was asked: only this chat hears the answer. */
+    chatId: z.string(),
+    file: z.enum(['soul', 'memory']),
+    edits: z.array(z.object({ old: z.string(), next: z.string() })),
+    title: z.string(),
+    why: z.string(),
+    /** `YYYY-MM-DD` of a new memory line, fixed so a yes saves what was shown. */
+    date: z.string(),
+    version: z.number(),
+    createdAt: z.number(),
+    askedBy: z.string().nullable(),
+    people: z.array(
+      z.custom<BotRequestAsker>((one) => typeof one === 'object' && one !== null && 'kind' in one)
+    ),
+    told: z
+      .object({ words: z.string().nullable(), by: z.string().nullable(), at: z.number() })
+      .optional(),
+    decided: z
+      .object({
+        how: z.enum(['yes', 'no', 'there']),
+        by: z.string().nullable(),
+        at: z.number(),
+        text: z.object({ before: z.string(), after: z.string() }).optional(),
+        /** False from right before the text is written until it is known to be. */
+        done: z.boolean()
+      })
+      .optional(),
+    /** The chat has not heard of the last answer yet. */
+    owed: z.boolean().optional()
+  })
+)
+export type StoredWish = z.infer<typeof StoredWish>
+
+const WishesFile = lazyZodSchema(() => z.object({ v: z.literal(1), wishes: z.array(StoredWish) }))
+
+/** Its caller loads it first, then makes one change at a time. */
+export class BotWishStore {
+  private loaded: readonly StoredWish[] | null = null
+
+  constructor(private readonly file: () => string) {}
+
+  /** Rejects when the file is there and can't be read: nothing then writes over it. */
+  async load(): Promise<void> {
+    this.loaded ??= await readFile(this.file(), 'utf8').then(
+      (text) => WishesFile.parse(JSON.parse(text)).wishes,
+      (error: unknown) => {
+        if (isFileMissing(error)) {
+          return []
+        }
+        throw error
+      }
+    )
+  }
+
+  all(): readonly StoredWish[] {
+    return this.loaded ?? []
+  }
+
+  async save(wishes: readonly StoredWish[]): Promise<void> {
+    const kept = wishes.filter(
+      ({ decided }) => !decided?.done || decided.at > Date.now() - KEPT_DAYS[decided.how] * DAY_MS
+    )
+    // Read again if this fails: the disk may have it or not.
+    this.loaded = null
+    await writeOwnerOnlyFileDurable(this.file(), JSON.stringify({ v: 1, wishes: kept }))
+    this.loaded = kept
+  }
+
+  put(wish: StoredWish): Promise<void> {
+    return this.save([...this.all().filter(({ id }) => id !== wish.id), wish])
+  }
+}

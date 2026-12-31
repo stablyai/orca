@@ -94,6 +94,14 @@ export class BotShareRoles {
     return this.teamOf(person.botId) ? this.roleOf(person) : undefined
   }
 
+  /** Whether they have the bot and the team has them as owner or admin, as it was last read. The bot by
+   *  hand alone is full access, but no role. */
+  isTeamAdmin({ botId, accountId }: Person): boolean {
+    const access = this.accessOf({ botId, accountId })
+    const role = this.teamOf(botId)?.people.find((one) => one.accountId === accountId)?.role
+    return access !== 'none' && !!role && role !== 'member' && !this.isPaused(botId)
+  }
+
   /** Who a Member is sent to: the bot's owner, then the team's owners and admins, by name: an unnamed
    *  one's email never goes into a bot's words. */
   adminNames(botId: string, ownerName: string | null): string[] {

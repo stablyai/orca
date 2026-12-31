@@ -1,3 +1,4 @@
+import { isBotWishMail } from '#shared/bots/wishes/bot-wish-mail-id'
 import type { ChatMailPlace } from '#shared/connectors/external-conversation-link'
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -117,8 +118,9 @@ export function structuredMailBatchMessage(
       ...(payload ? { payload: shift(payload) } : {})
     }
   })
-  // The fullest note that fits; item mail only folds with item mail, so the first member's sender stands for all.
-  const blocks = withConversationNotes(text, from, input, members[0]!.message.from_handle).find(
+  // The fullest note that fits; item mail only folds with item mail, so one member stands for all.
+  const noteFor = members.find(({ message }) => !isBotWishMail(message)) ?? members[0]!
+  const blocks = withConversationNotes(text, from, input, noteFor.message).find(
     (noted) => !structuredAgentSessionBlocksTooLarge(noted)
   )
   if (!blocks) {
