@@ -1,6 +1,6 @@
 import type { PtyWebContents } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
-import { RendererTerminalSerializerReadiness } from './renderer-terminal-serializer-readiness'
+import { RendererTerminalSerializerReadiness } from '../../../pty/pane/renderer-terminal-serializer-readiness'
 import { paneKeyPtyId } from '../../../pty/pane/key-state'
 
 // Predeclare renderer serialization before spawn to suppress daemon seeding; generations fence pane-key reuse.
