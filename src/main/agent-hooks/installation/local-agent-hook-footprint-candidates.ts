@@ -108,7 +108,8 @@ const AGENT_SPECS: Record<AgentHookTarget, AgentFootprintSpec> = {
     orcaNamedFiles: [`hooks/${KIRO_STANDALONE_HOOKS_FILE_NAME}`],
     homeEnv: ['KIRO_HOME'],
     enumerate: 'agents'
-  }
+  },
+  'mistral-vibe': { homeDir: '.vibe', configFiles: ['hooks.toml'], homeEnv: ['VIBE_HOME'] }
 }
 const POSIX_STARTUP_FILES = [ZSH_ENV_FILE, ...ZSH_AFTER_ENV_FILES, ...BASH_LOGIN_FILES]
 // APPDATA and LOCALAPPDATA are Windows-only and are not scanned for in POSIX startup files.

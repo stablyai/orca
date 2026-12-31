@@ -20,6 +20,7 @@ import { grokHookService } from '../../grok/hook-service'
 import { hermesHookService } from '../../hermes/hook-service'
 import { jcodeHookService } from '../../jcode/hook-service'
 import { kimiHookService } from '../../kimi/hook-service'
+import { vibeHookService } from './mistral-vibe/vibe-hook-service'
 import { kiroHookService } from '../../kiro/hook-service'
 import { dshHookService } from '../../dsh/hook-service'
 import { museHookService } from '../../muse/hook-service'
@@ -85,7 +86,8 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
     'kiro',
     (sftp, remoteHome, options) =>
       kiroHookService.installRemote(sftp, remoteHome, options?.kiroHomeDir)
-  ]
+  ],
+  ['mistral-vibe', (sftp, remoteHome) => vibeHookService.installRemote(sftp, remoteHome)]
 ]
 
 export async function installRemoteManagedAgentHooks(

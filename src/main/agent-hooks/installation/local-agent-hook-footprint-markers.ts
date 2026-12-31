@@ -10,6 +10,7 @@ import { DSH_HOOK_MARKERS } from '../../dsh/dsh-home-patch'
 import { DSH_MANAGED_HOOKS_FILE_NAME } from '../../dsh/hook-settings'
 import { HERMES_PLUGIN_NAME } from '../../hermes/hermes-managed-plugin-source'
 import { KIMI_MANAGED_HOOK_MARKERS } from '../../kimi/kimi-hook-config-toml'
+import { VIBE_MANAGED_HOOK_MARKERS } from './mistral-vibe/vibe-hook-config-toml'
 import { MUSE_MANAGED_HOOK_ENV_VARS } from '../../muse/hook-config-json'
 import { MUSE_MANAGED_HOOKS_FILE_NAME } from '../../muse/hook-settings'
 import { POSIX_HOOK_ASYNC_FLAG } from './commands/posix-hook-command'
@@ -67,6 +68,7 @@ const NAME_MARKER_RE = new RegExp(
 const BLOCK_MARKERS = [
   POSIX_HOOK_ASYNC_FLAG.trim(),
   ...Object.values(KIMI_MANAGED_HOOK_MARKERS),
+  ...Object.values(VIBE_MANAGED_HOOK_MARKERS),
   ...DSH_HOOK_MARKERS.filter((marker) => marker.startsWith('#')),
   '# BEGIN ORCA AGENT STATUS HOOKS',
   '# END ORCA AGENT STATUS HOOKS'

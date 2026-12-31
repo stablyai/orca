@@ -1,3 +1,4 @@
+import { normalizeVibeEvent } from './providers/mistral-vibe/vibe-events'
 import { normalizeCompatibleLifecycleEvent } from './providers/compatible-lifecycle-events'
 
 import type { AgentMainAgentStatus } from '../agent-status/lifecycle/main-agent-status'
@@ -273,8 +274,8 @@ export function normalizeProviderEvent(input: {
       payload = normalizeKiroEvent(state, eventName, promptText, paneKey, hookPayload)
       break
     case 'mistral-vibe':
-      // Vibe's ACP turns carry the state; a terminal hook envelope has no status payload.
-      payload = null
+      payload = normalizeVibeEvent(state, eventName, promptText, paneKey, hookPayload)
+      break
   }
   const replyCandidate = state.eventReplyCandidate
   state.eventReplyCandidate = undefined
