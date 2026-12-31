@@ -495,6 +495,7 @@ export function useStartPage(args: StartPageArgs) {
       ? contacts.startDisabled
       : placement.startDisabled || noProject.blockedReason !== null,
     terminalCommand,
+    chatModel: chat.chatModel,
     /** For an event: the form as it is now. */
     readResume,
     /** Keeps the draft until the workspace is there; a plain terminal is never told the task. */

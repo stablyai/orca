@@ -10,7 +10,7 @@ import { useAccessibilityAnnouncer } from '../../platform/accessibility/accessib
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../list/ListGroup'
 import { SheetHeader } from '../nav-bar/SheetHeader'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
-import { RisenSheetRows } from '../bottom-drawer/second-tap-guard'
+import { ReadFirst } from '../bottom-drawer/ReadFirst'
 
 export type OrcaHookTrustPrompt = {
   kind: 'setup' | 'archive'
@@ -98,7 +98,7 @@ export function OrcaHookTrustDrawer({
           ) : null}
 
           {/* Keyed by the script: one that changed under the finger is a new question. */}
-          <RisenSheetRows key={`answers:${prompt.contentHash}`}>
+          <ReadFirst key={`answers:${prompt.contentHash}`}>
             <ListGroup separatorInset={LIST_LEADING_INSET}>
               {repoWideTrust ? (
                 <ListRow
@@ -130,7 +130,7 @@ export function OrcaHookTrustDrawer({
                 onPress={onDontRun}
               />
             </ListGroup>
-          </RisenSheetRows>
+          </ReadFirst>
         </View>
       ) : null}
     </BottomDrawer>
