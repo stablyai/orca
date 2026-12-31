@@ -1,9 +1,7 @@
 import { webContents } from 'electron'
+import { BROWSER_EXTENSION_WEB_STORE_EVENT_CHANNEL } from '#shared/browser/extensions/browser-extension-channels'
 import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
-import {
-  BROWSER_EXTENSION_WEB_STORE_EVENT_CHANNEL,
-  isChromeWebStoreUrl
-} from '#shared/browser/extensions/browser-extension-webstore'
+import { isChromeWebStoreUrl } from '#shared/browser/extensions/browser-extension-webstore'
 import { getBrowserExtensionProfileIdForSession } from '../api-runtime/browser-extension-api-host'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 

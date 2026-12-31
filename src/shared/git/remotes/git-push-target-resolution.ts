@@ -25,6 +25,18 @@ export type GitPushTargetResolution =
 export const LOCAL_PUSH_DESTINATION_MESSAGE =
   'Push destination is configured to the local repository ("."); set branch.<name>.pushRemote to a remote to publish.'
 
+export function extractDestinationBranch(refspec: string, fallbackBranch: string): string {
+  const colonIdx = refspec.indexOf(':')
+  if (colonIdx === -1) {
+    return fallbackBranch
+  }
+  const dest = refspec
+    .slice(colonIdx + 1)
+    .trim()
+    .replace(/^refs\/heads\//, '')
+  return dest || fallbackBranch
+}
+
 export function formatRejectedPushTargetMessage(
   branch: string,
   remote: string,

@@ -2,7 +2,11 @@ import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { MobileDiffReviewState } from '#shared/file-review/diff-comment-types'
 import { triggerSelection } from '../../../platform/haptics/haptics'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { addMobileDiffComment, removeMobileDiffComments } from './mobile-diff-comments'
+import {
+  newMobileDiffCommentId,
+  removeMobileDiffComments,
+  saveNewMobileDiffComment
+} from './mobile-diff-comments'
 import { updateMobileDiffComment } from './mobile-diff-comment-edit'
 import { useMobileDiffReviewSave } from './use-mobile-diff-review-save'
 import {
@@ -82,7 +86,10 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
 
   const openComposer = useCallback(
     (lineNumber: number) =>
-      openNewNoteSheet({ kind: 'composer', composer: { mode: 'create', lineNumber } }),
+      openNewNoteSheet({
+        kind: 'composer',
+        composer: { mode: 'create', lineNumber, noteId: newMobileDiffCommentId() }
+      }),
     [openNewNoteSheet]
   )
 
@@ -99,32 +106,39 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
     }
     const { composer } = sheet
     const now = Date.now()
-    const result =
-      composer.mode === 'edit'
-        ? updateMobileDiffComment(screenState.comments, {
-            id: composer.comment.id,
-            body: composerBody,
-            updatedAt: now
-          })
-        : addMobileDiffComment(screenState.comments, {
-            id: `mobile-${now}-${Math.random().toString(36).slice(2)}`,
-            worktreeId,
-            filePath: currentItem.filePath,
-            oldPath: currentItem.oldPath,
-            lineNumber: composer.lineNumber,
-            body: composerBody,
-            createdAt: now,
-            scope: currentItem.scope,
-            diffIdentity: currentItem.diffIdentity,
-            unstagedDiffContentId: readUnstagedDiffContentId?.()
-          })
-    if (!result.comment) {
+    if (composer.mode === 'edit') {
+      const { comment, comments } = updateMobileDiffComment(screenState.comments, {
+        id: composer.comment.id,
+        body: composerBody,
+        updatedAt: now
+      })
+      if (!comment) {
+        return
+      }
+      triggerSelection()
+      await saveReviewNotes(comments)
+      closeSheet('composer', sheet)
       return
     }
     triggerSelection()
-    await saveReviewNotes(result.comments)
-    closeSheet('composer', sheet)
-    if (composer.mode === 'create') {
+    const saved = await saveNewMobileDiffComment(
+      screenState.comments,
+      {
+        id: composer.noteId,
+        worktreeId,
+        filePath: currentItem.filePath,
+        oldPath: currentItem.oldPath,
+        lineNumber: composer.lineNumber,
+        body: composerBody,
+        createdAt: now,
+        scope: currentItem.scope,
+        diffIdentity: currentItem.diffIdentity,
+        unstagedDiffContentId: readUnstagedDiffContentId?.()
+      },
+      saveReviewNotes
+    )
+    if (saved) {
+      closeSheet('composer', sheet)
       clearSavedNote(composerBody)
     }
   }, [
@@ -182,11 +196,11 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
         nextReviewState = completeMobileDiffReviewState(nextReviewState, now)
       }
       try {
-        const hostReviewState = await saveReview(screenState.comments, {
+        const held = await saveReview(screenState.comments, {
           key: descriptor.key,
           state: nextReviewState
         })
-        return { saved: true, hostReviewState }
+        return { saved: true, hostReviewState: held?.reviewState }
       } catch {
         // The failed save already rolled back and showed its error.
         return { saved: false }

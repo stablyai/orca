@@ -17,6 +17,53 @@ export function rememberSelection(scope: RichMarkdownEditorScope) {
   }
 }
 
+function caretBox(scope: RichMarkdownEditorScope): Pick<DOMRect, 'top' | 'bottom'> | undefined {
+  const selection = scope.getSelection()
+  let node: Node | null | undefined = selection?.focusNode
+  let offset = selection?.focusOffset ?? 0
+  if (!node || !editorElement(scope).contains(node)) {
+    return undefined
+  }
+  // A caret between two nodes sits at the end of the first.
+  while (!(node instanceof Text) && node.childNodes.length > 0) {
+    const end = offset > 0
+    node = node.childNodes[end ? offset - 1 : 0]
+    offset = end ? (node instanceof Text ? node.length : node.childNodes.length) : 0
+  }
+  if (node instanceof Text && node.length > 0) {
+    // WebKit gives a bare caret no box, so this measures the letter beside it.
+    const letter = scope.getDocument().createRange()
+    const start = Math.max(0, offset - 1)
+    letter.setStart(node, start)
+    letter.setEnd(node, start + 1)
+    return Array.from(letter.getClientRects()).at(-1)
+  }
+  const block = node instanceof Element && node.clientHeight > 0 ? node : node.parentElement
+  if (!block || block === editorElement(scope)) {
+    return undefined
+  }
+  const { bottom } = block.getBoundingClientRect()
+  return { top: bottom, bottom }
+}
+
+// About a line of room, so the caret never sits right on the edge.
+const CARET_ROOM = 24
+
+/** Scrolls just enough to show the caret, for when the keyboard has taken the room it was in. */
+export function revealCaret(scope: RichMarkdownEditorScope, behavior: ScrollBehavior) {
+  const editor = editorElement(scope)
+  const caret = caretBox(scope)
+  if (!caret) {
+    return
+  }
+  const view = editor.getBoundingClientRect()
+  const under = caret.bottom + CARET_ROOM - view.bottom
+  const over = caret.top - CARET_ROOM - view.top
+  if (under > 0 || over < 0) {
+    editor.scrollBy({ top: under > 0 ? under : over, behavior })
+  }
+}
+
 export function applySelectionRange(scope: RichMarkdownEditorScope, range: Range) {
   const selection = scope.getSelection()
   if (!selection) {

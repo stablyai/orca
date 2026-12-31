@@ -25,7 +25,7 @@ import {
 import {
   type ClaimedCloneTarget,
   cleanupClaimedCloneTarget,
-  cloneUrlFromForgePage,
+  cloneUrlFromPaste,
   deriveValidatedClonePath,
   getClonePathComparisonKey,
   getSavedProjectPathKeys
@@ -47,12 +47,14 @@ import {
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import { runWithResolvedClonePathLock } from '../../git/repositories/cloning/clone-path-lock'
+import { isHostShuttingDown, onHostShutdown } from '../../host/host-shutdown-state'
 import { emitCloneProgressFromText } from './repo-clone-progress'
 import { resolveClonedFolderConversion } from '../../workspaces/catalog/folder-repo-git-conversion'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
 import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
 import {
   abortActiveDesktopClones,
+  abortDesktopClonesForShutdown,
   addPendingDesktopCloneController,
   cleanupOwnedDesktopCloneTarget,
   clearActiveDesktopClone,
@@ -73,6 +75,9 @@ export function registerRepoCloneHandlers(
   ipc.handle('repos:cloneAbort', async () => {
     abortActiveDesktopClones()
   })
+  if (process.platform !== 'win32') {
+    onHostShutdown(abortDesktopClonesForShutdown)
+  }
 
   // Remote projects can share this path string without belonging to this clone host.
   const findLocalSaved = (pathKeys: string[], kind?: 'git'): Repo | undefined =>
@@ -99,24 +104,30 @@ export function registerRepoCloneHandlers(
   )
 
   ipc.handle('repos:clone', async (event, requested: RepoCloneArgs): Promise<Repo> => {
-    const args = { ...requested, url: cloneUrlFromForgePage(requested.url) }
-    const { clonePath, saved } = await admitClonePath(
-      store,
-      deriveValidatedClonePath(args),
-      args.url
-    )
-    if (saved) {
-      emitRepoAdded('clone_url', true, true)
-      return saved
-    }
-    // Register before canonicalization and lock wait so Cancel can abort at any pre-spawn point.
+    // Register before the first await so Cancel can abort at any pre-spawn point.
     const pendingController = new AbortController()
     addPendingDesktopCloneController(pendingController)
+    // This handler loads on first use, so its shutdown listener may have run already.
+    if (process.platform !== 'win32' && isHostShuttingDown()) {
+      pendingController.abort()
+    }
     let savedPathKeys: string[] = []
     const add = startProjectAdd()
     const findSaved = (kind?: 'git'): Repo | undefined => findLocalSaved(savedPathKeys, kind)
     let repo: Repo
     try {
+      const url = await cloneUrlFromPaste(requested.url, requested.destination)
+      const args = { ...requested, url }
+      const { clonePath, saved } = await admitClonePath(
+        store,
+        deriveValidatedClonePath(args),
+        args.url
+      )
+      throwIfSignalAborted(pendingController.signal)
+      if (saved) {
+        emitRepoAdded('clone_url', true, true)
+        return saved
+      }
       repo = await runWithResolvedClonePathLock(
         clonePath,
         async ({ lockKey, resolvedClonePath, resolvedDestination }) => {
@@ -165,6 +176,8 @@ export function registerRepoCloneHandlers(
                     // Suppress Windows Git Credential Manager OAuth windows during noninteractive cloning (#7652).
                     env: promptGuardGitEnv(),
                     signal: pendingController.signal,
+                    // Cancel must also reach Git's transport children, which hold stderr open.
+                    detached: process.platform !== 'win32',
                     stdio: ['ignore', 'ignore', 'pipe']
                   }
                 )
@@ -203,7 +216,7 @@ export function registerRepoCloneHandlers(
                   return
                 }
                 settled = true
-                clearActiveDesktopClone(proc)
+                clearActiveDesktopClone(metadata)
 
                 const cloneSucceeded = !err && code === 0 && !signal
                 if (!cloneSucceeded) {

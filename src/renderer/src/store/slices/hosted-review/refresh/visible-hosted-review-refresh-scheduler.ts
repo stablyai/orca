@@ -7,6 +7,8 @@ export type VisibleHostedReviewRefreshTarget = {
   aliasRevisions?: ReadonlyMap<string, string>
   fetchedAt: number | null
   intervalMs: number | null
+  /** Default-cadence polling interval when it differs from `foregroundIntervalMs` (pending PRs). */
+  defaultPollingIntervalMs?: number | null
   /** The interval under the Default cadence. When `intervalMs` is stretched or stopped, a window
    *  return still reads data this old: the cadence slows timers, not the user's return. */
   foregroundIntervalMs?: number | null

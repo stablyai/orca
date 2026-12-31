@@ -25,14 +25,20 @@ const TAG_LINES: Partial<Record<ChatAppSource, string>> = {
   discord:
     '- On Discord, writing `<@id>` notifies that person: use it only when they need to see it.',
   teams:
-    '- On Microsoft Teams, writing `<@id>` notifies that person: use it only when they need to see it. `orca bot reply --choice` puts buttons under your `--text`, and `--card-file` posts a card (`orca teams post --help` says how). `orca teams react` works only in the waking thread. A post there does not reach other bots, even when it names them: use Cross-bot below, or ask a person to tag the bot.',
+    '- On Microsoft Teams, writing `<@id>` notifies that person: use it only when they need to see it. `orca bot reply --choice` puts buttons under your `--text`, and `--card-file` posts a card (`orca teams post --help` says how). `orca teams react` works only in the waking thread.',
   lark: '- On Feishu / Lark, writing `<@ou_…>` notifies that person or bot in the chat: use it only when they need to see it.'
 }
+
+const TEAMS_BOTS_HEAR = ' To ask another bot in a channel there, write `@` and its name.'
+const TEAMS_BOTS_DEAF =
+  ' A post there does not reach other bots, even when it names them: use Cross-bot below, or ask a person to tag the bot.'
 
 /** Short lines for connected non-Slack chat apps with an available entry point, built per bot outside the shared cache. */
 export function buildNonSlackChatAppLines(
   cli: string,
-  chatApps: readonly ChatAppSource[] | undefined
+  chatApps: readonly ChatAppSource[] | undefined,
+  /** Whether the cloud hands a bot's post in Teams to the bots it names. */
+  teamsBotsHear = false
 ): string[] {
   if (!chatApps?.length) {
     return []
@@ -68,7 +74,8 @@ export function buildNonSlackChatAppLines(
     }
     const tagLine = TAG_LINES[source]
     if (tagLine) {
-      lines.push(tagLine)
+      const heard = teamsBotsHear ? TEAMS_BOTS_HEAR : TEAMS_BOTS_DEAF
+      lines.push(source === 'teams' ? tagLine + heard : tagLine)
     }
   }
   if (availableCount >= 2) {
@@ -91,6 +98,7 @@ export function renderBotBlockWithChatApps(
     afterSlackLines: readonly string[]
     slackLeaveThreadRule: string
     slackGuideLine: string
+    teamsBotsHear: boolean
   }>
 ): string {
   if (!chatApps) {
@@ -98,7 +106,7 @@ export function renderBotBlockWithChatApps(
   }
   const hasSlack = chatApps.includes('slack')
   const leaveApps = leaveThreadAppsPhrase(chatApps)
-  const extraLines = buildNonSlackChatAppLines('orca', chatApps)
+  const extraLines = buildNonSlackChatAppLines('orca', chatApps, options.teamsBotsHear)
   if (hasSlack && extraLines.length === 0 && leaveApps === 'Slack') {
     return sections.block
   }

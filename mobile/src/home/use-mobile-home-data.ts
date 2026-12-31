@@ -54,8 +54,10 @@ import { useHomeAgentRefetch } from './use-home-agent-refetch'
 import { useBotsLastAsks } from './use-bots-last-asks'
 import { useHomeActiveAgents } from './use-home-active-agents'
 import { useHomeAnswers } from './use-home-answers'
+import { useHomeReadsVouch } from './use-home-reads-vouch'
 import { hydrateHomeTabHosts } from './tabs/home-tab-host'
 import { useHomeWorktreeInfo } from './use-home-wsl-agents'
+import { useLeftQueuedMessages } from './use-left-queued-messages'
 import { useKeptWorkspaces } from './workspaces/use-kept-workspaces'
 import { useWorkspaceReadAhead } from './workspaces/use-workspace-read-ahead'
 
@@ -98,20 +100,14 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     const clients = new Map(allClients.map((entry) => [entry.hostId, entry.client]))
     return hosts.map((host) => ({ hostId: host.id, client: clients.get(host.id) ?? null }))
   }, [hosts, allClients])
-  // A read from before the desktop's latest connect, or from an earlier launch, can't vouch for agents or usage.
-  const isLive = useCallback(
-    (hostId: string, readAt: number): boolean => {
-      const connectedAt = hostLastConnected[hostId]
-      return connectedAt != null && readAt >= connectedAt
-    },
-    [hostLastConnected]
-  )
+  const isLive = useHomeReadsVouch(hostStates, hostLastConnected, homeFocused)
 
   useHomeStoredCountsRestore(queryClient, loadedHostCatalog ?? EMPTY_HOST_CATALOG)
 
   // A hidden Home reads nothing; coming back reads what went stale meanwhile.
   const worktreeInfo = useHomeWorktreeInfo(homeHosts, isLive, homeFocused, hostStates)
   const keptWorkspaces = useKeptWorkspaces(worktreeInfo)
+  useLeftQueuedMessages({ allClients, hostLastConnected, worktreeInfo, focused: homeFocused })
   useWorkspaceReadAhead(allClients, worktreeInfo, homeFocused)
   const statsQueries = useMemo(
     () => homeHosts.map((host) => homeQueryOptions(homeStatsQuery, host)),
@@ -131,7 +127,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     () => homeHosts.map(({ hostId }) => accountsSnapshotOptions(hostId)),
     [homeHosts]
   )
-  // Usage is live: only a snapshot from this connection shows, never a stored or disconnected one.
+  // Usage is live: a stored or disconnected snapshot never shows.
   const combineAccounts = useCallback(
     (results: QueryObserverResult<AccountsSnapshot | null>[]): Record<string, AccountsSnapshot> => {
       const byHost: Record<string, AccountsSnapshot> = {}
@@ -292,7 +288,8 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     unreachableHosts,
     worktreeInfo,
     now,
-    subscribed: homeFocused
+    subscribed: homeFocused,
+    isLive
   })
 
   const lastAskingBots = useBotsLastAsks(bots.rows, hostStates)

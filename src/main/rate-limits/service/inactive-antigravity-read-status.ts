@@ -21,7 +21,7 @@ export function publishedInactiveAntigravityReads(
     : neverReadAntigravityAccounts(accounts)
 }
 
-export function neverReadAntigravityAccounts(
+function neverReadAntigravityAccounts(
   accounts: readonly AntigravityAccountUsage[]
 ): InactiveAntigravityRead[] {
   return accounts
@@ -30,7 +30,7 @@ export function neverReadAntigravityAccounts(
 }
 
 /** Accounts whose ok reading the vault actually kept; it skips a read whose credential changed mid-read. */
-export function savedReadingIds(
+function savedReadingIds(
   saved: readonly AntigravityAccountUsage[],
   inputs: readonly InactiveAntigravityUsageRecordInput[]
 ): string[] {

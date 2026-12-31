@@ -228,11 +228,7 @@ export function failedContinueFence(
   if (failure?.cause !== 'model-unavailable') {
     return failure?.fence
   }
-  if (
-    record?.provider !== 'antigravity' ||
-    !failure.model ||
-    record.options?.model !== failure.model
-  ) {
+  if (record?.provider !== 'antigravity' || record.options?.model !== failure.model) {
     return undefined
   }
   // The host rejects a queued continue at the release fence, after its failed launch has exited.
