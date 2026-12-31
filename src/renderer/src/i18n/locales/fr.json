@@ -29669,6 +29669,13 @@
     "failed": "Échec de l'ouverture du fichier."
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "Compte {{agent}} supprimé",
+      "removedDetail": "La conversation de ce terminal a été supprimée avec lui.",
+      "unreadable": "Impossible de lire le compte {{agent}}",
+      "tryAgain": "Réessayer",
+      "trying": "Nouvelle tentative…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "Orca ne peut pas redémarrer Codex en toute sécurité avec le compte sélectionné. Réessayez l’action « Redémarrer » ou ouvrez un nouveau volet Codex.",
       "title": "Compte Codex changé",
