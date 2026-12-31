@@ -5582,6 +5582,20 @@
       "remembered_one": "{{count}} thing remembered",
       "remembered_other": "{{count}} things remembered",
       "title": "What changed"
+    },
+    "install": {
+      "title": "Install {{agent}} to start chatting",
+      "continueTitle": "Install {{agent}} to continue",
+      "install": "Install {{agent}}",
+      "installShort": "Install",
+      "tryAgain": "Try again",
+      "failedTitle": "Couldn't install {{agent}}",
+      "installing": "Installing {{agent}}",
+      "checkCommand": "Check its Command in Settings › Agents",
+      "orCheckCommand": "Or check its Command in Settings › Agents",
+      "website": "Opens {{agent}}'s website.",
+      "pairedTerminal": "Installs in a terminal on the computer running this chat.",
+      "terminalShort": "Installs in a terminal"
     }
   },
   "sourceControl": {
