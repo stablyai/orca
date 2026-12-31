@@ -409,6 +409,27 @@ describe('redactor — server-mode path redaction', () => {
         'Saved to [redacted:path] now, [redacted:path] now, [redacted:path] now, [redacted:path] now, spawn [redacted:path] ENOENT'
     },
     {
+      name: 'lowercase and digit-first spaced profile names, and an escaped space in the last folder',
+      input:
+        'read /Users/john Smith/My Docs/secret.txt now, C:\\Users\\john Smith\\My Docs\\secret.txt now, /Users/7up Smith/x.txt now, ~/My\\ Notes now',
+      expected:
+        'read [redacted:path] now, [redacted:path] now, [redacted:path] now, [redacted:path] now'
+    },
+    {
+      name: 'unquoted project folders with spaces',
+      input:
+        'Saved to C:\\Users\\John Smith\\My Docs\\secret.txt now, open /Users/John Smith/Client Secret/private-repo/file.js now, read /home/John Smith/My Projects/secret.txt and ~/My Notes/a.txt now, copy C:/work/My Project/a.txt and file:///Users/John Smith/My Docs/b.txt and //wsl.localhost/Ubuntu/My Docs/c.txt now',
+      expected:
+        'Saved to [redacted:path] now, open [redacted:path] now, read [redacted:path] and [redacted:path] now, copy [redacted:path] and [redacted:path] and [redacted:path] now'
+    },
+    {
+      name: 'prose and URLs after spaced paths stay',
+      input:
+        'open C:\\Users\\John Smith\\My Docs\\secret.txt https://example.com/help now, /Users/John Smith/My Docs/a.txt read/write access denied, spawn /home/John Smith/My Projects/x Read/write ENOENT',
+      expected:
+        'open [redacted:path] https://example.com/help now, [redacted:path] read/write access denied, spawn [redacted:path] Read/write ENOENT'
+    },
+    {
       name: 'prose, URLs and paths after an unquoted path',
       input:
         '/tmp/report.txt https://example.com/help now, /Users/bob read/write access denied, spawn /usr/bin/git origin/main ENOENT, C:\\Users\\bob D:\\c\\d.txt x, HOME=/Users/bob PATH=/usr/bin',
@@ -521,6 +542,45 @@ describe('redactor — URL userinfo', () => {
     ]
   ])(
     'redacts full HTTP(S) userinfo without crossing authority delimiters %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
+
+  it.each([
+    [
+      'connect ECONNREFUSED postgres://admin:s3cret@db.internal:5432/app',
+      'connect ECONNREFUSED postgres://[redacted]@db.internal:5432/app'
+    ],
+    [
+      'redis://:s3cret@cache:6379 mysql://root:pa#ss@db/app ssh://deploy:p@ss@host/repo.git',
+      'redis://[redacted]@cache:6379 mysql://[redacted]@db/app ssh://[redacted]@host/repo.git'
+    ],
+    ['smtp://me@gmail.com:s3cret@smtp.gmail.com:587', 'smtp://[redacted]@smtp.gmail.com:587'],
+    [
+      'redis://app:12.s3cret@cache:6379 mysql://root:2024!s3cret@db/app postgres://admin:s3cret@sha256:5432/db redis://[redacted:github-token]:s3cret@cache',
+      'redis://[redacted]@cache:6379 mysql://[redacted]@db/app postgres://[redacted]@sha256:5432/db redis://[redacted]@cache'
+    ],
+    [
+      'ssh://git@github.com:22/o/r.git {"url":"redis://cache:6379","email":"alice@corp.com"} ws://localhost:8080?to=alice@corp.com',
+      'ssh://git@github.com:22/o/r.git {"url":"redis://cache:6379","email":"alice@corp.com"} ws://localhost:8080?to=alice@corp.com'
+    ],
+    [
+      "'redis://cache:6379',alice@corp.com redis://[::1]:6379,alice@corp.com docker://redis:7@sha256:abc file://C:\\logs\\alice@corp.com\\app.log",
+      "'redis://cache:6379',alice@corp.com redis://[::1]:6379,alice@corp.com docker://redis:7@sha256:abc file://C:\\logs\\alice@corp.com\\app.log"
+    ],
+    [
+      'redis://u:pa@ss#word@cache:6379 amqp://u:pa@ss?word@rabbit/v smtp://u:pa?s@s#word@mail',
+      'redis://[redacted]@cache:6379 amqp://[redacted]@rabbit/v smtp://[redacted]@mail'
+    ],
+    [
+      'redis://[redacted:openai-key]:pa@ss#word@cache amqp://[REDACTED_SECRET]:s3cret@rabbit ws://[internal]:next@corp.com smtp://u:pw@mail?to=alice@corp.com amqp://u:pw@mq;k=v?x@corp.com',
+      'redis://[redacted]@cache amqp://[redacted]@rabbit ws://[internal]:next@corp.com smtp://[redacted]@mail?to=alice@corp.com amqp://[redacted]@mq;k=v?x@corp.com'
+    ]
+  ])(
+    'redacts user:password in other URL schemes and keeps a bare user, a port or an image tag %#',
     (input, expected) => {
       expect(redactString(input)).toBe(expected)
       expect(redactString(expected)).toBe(expected)
