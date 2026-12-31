@@ -341,7 +341,8 @@ function reconcileWorkerReport(
   }
   const sent = sendWorkerReport(db, target, rest, id, deps, stored, presence)
   late = true
-  if (!settled) {
+  // A send that failed rolled back what `stored` wrote, so the rest is still owed.
+  if (!sent || !settled) {
     keep()
   }
   return sent

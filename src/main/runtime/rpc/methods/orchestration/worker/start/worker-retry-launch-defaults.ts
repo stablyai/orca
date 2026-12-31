@@ -46,6 +46,7 @@ export async function withRetryWorkerLaunchDefaults<
     model?: string
     effort?: string
     inheritedLaunchPreferences?: boolean
+    modelFromBotChat?: true
     inheritedWorktree?: boolean
   }
 >(
@@ -118,7 +119,8 @@ export async function withRetryWorkerLaunchDefaults<
     ...params,
     ...inherited,
     ...(agent !== undefined ? { agent } : {}),
-    ...(inheritPreferences ? { model, effort, inheritedLaunchPreferences: true } : {})
+    ...(inheritPreferences ? { model, effort, inheritedLaunchPreferences: true } : {}),
+    ...(inheritPreferences && prior.modelFromBotChat ? { modelFromBotChat: true as const } : {})
   }
 }
 

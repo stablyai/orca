@@ -15,6 +15,9 @@ describe('parseWorkerFallbackAgents', () => {
     expect(parseWorkerFallbackAgents(['none'])).toEqual({ entries: [] })
     expect(parseWorkerFallbackAgents([])).toEqual({ entries: [] })
     expect(parseWorkerFallbackAgents(['codex,../x'])).toEqual({ invalid: '../x' })
+    expect(parseWorkerFallbackAgents(['opencode:local/a\\,b,codex'])).toEqual({
+      entries: [{ agent: 'opencode', model: 'local/a,b' }, { agent: 'codex' }]
+    })
   })
 
   it('reads agent[:model[@effort]], refusing a model the agent lacks or an effort it does not offer', () => {

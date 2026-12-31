@@ -14,7 +14,8 @@ import {
 import { stopReportId } from '../../../../../orchestration/workers/turn-stops/worker-turn-stop-report'
 import { readActingSessionRecord } from '../../../../orchestration/callers/orchestration-session-caller'
 import { startWorker } from '../worker-start-method'
-import { stopWorkerAndHelpers } from '../worker-stop'
+import { stopWorkerAndHelpers, stopWorkerToReplace } from '../worker-stop'
+import { watchReplacedWorkerStops } from '../stop/replaced-worker-stop-watch'
 import { WORKER_AGENT_UNAVAILABLE } from './launch/worker-agent-host-preflight'
 import type { WorkerStartInput } from './worker-start-input'
 import { workerFallbackFields } from '#shared/orchestration/workers/worker-agent-fallback'
@@ -33,6 +34,19 @@ export async function moveWorkerToFallbackAgent(
   runtime: OrcaRuntimeService,
   move: WorkerAgentFallbackMove
 ): Promise<void> {
+  const stops = watchReplacedWorkerStops(runtime, move.dispatch.id)
+  try {
+    await moveUnlessStopped(runtime, move, stops.cancelled)
+  } finally {
+    stops.done()
+  }
+}
+
+async function moveUnlessStopped(
+  runtime: OrcaRuntimeService,
+  move: WorkerAgentFallbackMove,
+  cancelled: () => boolean
+): Promise<void> {
   const { dispatch, stop } = move
   const from = creatorAddress(dispatch)
   const db = runtime.parts.orchestration.getOrchestrationDb()
@@ -47,7 +61,7 @@ export async function moveWorkerToFallbackAgent(
     move.report()
     return
   }
-  const stopped = await stopWorkerAndHelpers(runtime, dispatch.id, undefined).catch(
+  const stopped = await stopWorkerToReplace(runtime, dispatch.id, undefined).catch(
     (error: unknown) => {
       console.warn('[orchestration] could not stop a worker to move it on', dispatch.id, error)
       return null
@@ -68,6 +82,11 @@ export async function moveWorkerToFallbackAgent(
   const refusals: string[] = []
   let failedReceipt: unknown
   for (const [index, entry] of move.candidates.entries()) {
+    if (cancelled()) {
+      // Someone stopped this worker for good while Orca was replacing it.
+      move.report()
+      return
+    }
     const agent = formatFallbackEntry(entry)
     const rest = workerFallbackFields(move.candidates.slice(index + 1))
     const params: WorkerStartInput = {
@@ -96,6 +115,10 @@ export async function moveWorkerToFallbackAgent(
       })
       const failure = failedStart(receipt)
       if (failure === undefined) {
+        if (cancelled() && (await stopReplacement(runtime, receipt))) {
+          move.report()
+          return
+        }
         tellCreator(runtime, move, { agent, receipt, refusals })
         return
       }
@@ -143,14 +166,32 @@ export async function moveWorkerToFallbackAgent(
   })
 }
 
-/** Each helper whose stop is not confirmed, and why; any of them may still be working. */
+/** Stops a replacement that started while someone stopped the worker it replaces; true once proven. */
+async function stopReplacement(runtime: OrcaRuntimeService, receipt: unknown): Promise<boolean> {
+  const id = receiptDispatchId(receipt)
+  if (!id) {
+    return false
+  }
+  const stopped = await stopWorkerAndHelpers(runtime, id, undefined).catch((error: unknown) => {
+    console.warn('[orchestration] could not stop a cancelled fallback worker', id, error)
+    return null
+  })
+  return stopped?.state === 'stopped' && helpersNotStopped(stopped).length === 0
+}
+
+/** Each helper whose stop is not confirmed, and why; any of them may still be working. An abandoned
+ *  one is settled, but nothing proved its agent stopped. */
 function helpersNotStopped(receipt: WorkerStopReceipt): string[] {
   const running = (receipt.helpers ?? [])
-    .filter((helper) => helper.outcome !== 'stopped' && helper.outcome !== 'already_finished')
-    .map(
+    .filter(
       (helper) =>
-        `${helper.dispatchId}: ${helper.outcome.replaceAll('_', ' ')}${helper.lastError ? ` (${helper.lastError})` : ''}`
+        helper.state === 'abandoned' ||
+        (helper.outcome !== 'stopped' && helper.outcome !== 'already_finished')
     )
+    .map((helper) => {
+      const what = helper.state === 'abandoned' ? 'abandoned' : helper.outcome.replaceAll('_', ' ')
+      return `${helper.dispatchId}: ${what}${helper.lastError ? ` (${helper.lastError})` : ''}`
+    })
   return receipt.helperStopError ? [...running, receipt.helperStopError] : running
 }
 
@@ -172,7 +213,7 @@ function tellHelpersRunning(
         mailbox: () => dispatchReportMailbox(db, dispatch),
         describe: (task) => ({
           subject: 'Worker could not move to a fallback agent',
-          body: `Worker ${stop.from} on ${move.fromAgent ?? 'its agent'} ${TRIGGER_WORDS[move.trigger]} on task ${task}. Orca stopped it, but could not confirm its helpers stopped (${running.join('; ')}), so it started no fallback agent while they may still work in its workspace. Stop them with worker-stop --dispatch <helper>, then start it again with worker-start --task ${dispatch.task_id} --retry-of ${dispatch.id} --agent <agent>, or tell the user.`
+          body: `Worker ${stop.from} on ${move.fromAgent ?? 'its agent'} ${TRIGGER_WORDS[move.trigger]} on task ${task}. Orca stopped it, but could not confirm its helpers stopped (${running.join('; ')}), so it started no fallback agent while they may still work in its workspace. Stop them with worker-stop --dispatch <helper>, or close the terminal of an abandoned one, then start it again with worker-start --task ${dispatch.task_id} --retry-of ${dispatch.id} --agent <agent>, or tell the user.`
         }),
         payload: {
           taskId: dispatch.task_id,

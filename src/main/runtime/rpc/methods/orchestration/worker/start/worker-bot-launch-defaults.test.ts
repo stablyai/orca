@@ -17,7 +17,7 @@ import type { StructuredAgentSessionHost } from '../../../../../../native-chat/a
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentRuntimeMetadata } from '../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
-import { createWorkerReleaseFixture } from '../release/worker-release.test-fixture'
+import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
 import { startWorker } from '../worker-start-method'
 
 const SESSION = testOrcaSessionId('4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37')
@@ -100,6 +100,7 @@ async function startFromChat(start: Start) {
       }
       return onNativeHost
     })
+  vi.spyOn(runtime.parts.workers, 'getSharedFallbackAgents').mockReturnValue([{ agent: 'codex' }])
   vi.spyOn(runtime.parts.workers, 'probeOrchestrationOpenCodeModelLaunchSupport').mockRejectedValue(
     new OrchestrationError('capability_unsupported', 'OpenCode version not verified.')
   )
@@ -189,8 +190,12 @@ async function startFromChat(start: Start) {
       }
     )
     const seeded = create.mock.lastCall?.[1]
+    const started = isStartReceipt(receipt)
+      ? db.workerDispatches.getWorkerDispatch(receipt.dispatchId)
+      : undefined
     return {
       receipt,
+      startOptions: JSON.parse(started?.start_options ?? '{}'),
       hostLookup,
       chat: seeded && {
         agent: seeded.provider,
@@ -377,4 +382,15 @@ it("sends a paired server the chat's agent and leaves the model and effort to th
     flags: { on: 'server', worktree: 'id:repo::remote' }
   })
   expect(sentToServer).toMatchObject({ agent: 'claude', model: undefined, effort: undefined })
+})
+
+it('keeps the shared fallback list for a model the chat gave, not for one the caller named', async () => {
+  const inherited = await startFromChat({ chat: OPUS_HIGH })
+  expect(inherited.startOptions).toMatchObject({
+    modelFromBotChat: true,
+    fallbackAgents: ['codex']
+  })
+  const named = await startFromChat({ chat: OPUS_HIGH, flags: { model: 'sonnet' } })
+  expect(named.startOptions).toMatchObject({ launch: { requested: { model: 'sonnet' } } })
+  expect(named.startOptions).not.toHaveProperty('fallbackAgents')
 })

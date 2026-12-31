@@ -287,7 +287,8 @@ async function watch(
         )
         return
       }
-      if (!blocked) {
+      // An earlier screen was reported and answered; a sign-in after it is still news.
+      if (!blocked || (held === 'agent-sign-in-prompt' && held !== blocked)) {
         await reportBlocked(held)
       }
       blocked = held
