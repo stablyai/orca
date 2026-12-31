@@ -1,7 +1,7 @@
 // An agent asking its owner on an item: a banner and a phone push under its Needs permission switch,
 // whose tap opens the item's page.
 import type { Bot } from '#shared/bot-types'
-import { botItemQuestionLine } from '#shared/bots/items/bot-item-ask'
+import { botItemQuestionDisplayLine } from '#shared/bots/items/bot-item-ask'
 import { botItemPaneKey, botItemUidOfPaneKey } from '#shared/bots/chats/bot-notification-pane-keys'
 import { formatBotItemNumber, type BotItem } from '#shared/bots/items/bot-items'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -36,7 +36,9 @@ export function notifyBotItemQuestion(
   }
   const question = item.question
   const line = question
-    ? botItemQuestionLine(question.decisions?.[0]?.question ?? question.gist ?? question.text)
+    ? botItemQuestionDisplayLine(
+        question.decisions?.[0]?.question ?? question.gist ?? question.text
+      )
     : ''
   deps.notify({
     id: `bot-item-ask:${item.uid}:${asked.id}`,
