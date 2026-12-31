@@ -143,8 +143,8 @@ export function useNewWorkspaceCreateSubmit(args: {
   creating: boolean
   /** Still reading what it needs: nothing was sent yet, so it can be left. */
   preparing: boolean
-  /** The form closed while it prepared, so nothing is made. */
-  abandon: () => void
+  /** The form closes on a create that hasn't been sent: a tray follows it from here. False where there is none, so nothing is made. */
+  leave: () => boolean
   setupTrustPrompt: SheetSetupTrustPrompt | null
   create: () => Promise<void>
   approveSetupTrust: (alwaysTrust: boolean) => Promise<void>
@@ -155,6 +155,9 @@ export function useNewWorkspaceCreateSubmit(args: {
   const [creating, setCreating] = useState(false)
   const [requested, setRequested] = useState(false)
   const abandoned = useRef(false)
+  // Once the form has closed on its create, how that ends is told there.
+  const sent = useRef<WorkspaceSend | null>(null)
+  const handOver = useRef<(() => WorkspaceSend | null) | null>(null)
   const setupTrust = useNewWorkspaceSetupTrust({
     ...args,
     createInFlight: () => createInFlightRef.current,
@@ -168,7 +171,7 @@ export function useNewWorkspaceCreateSubmit(args: {
 
   async function create(options: CreateOptions = {}): Promise<void> {
     const { client, selectedRepo } = args
-    if (!client || !selectedRepo || createInFlightRef.current) {
+    if (!client || !selectedRepo || createInFlightRef.current || sent.current) {
       return
     }
     createInFlightRef.current = true
@@ -184,19 +187,26 @@ export function useNewWorkspaceCreateSubmit(args: {
     const presenting = (): boolean => folder?.presenting() ?? true
     let outcome: Parameters<NewWorktreeFolderSubmission['settle']>[0] = 'cancelled'
     let createRequested = false
-    let sent: WorkspaceSend | undefined
+    let project = selectedRepo.displayName
+    const createdWithAgentId =
+      args.selectedAgent.id !== '__blank__' ? args.selectedAgent.id : undefined
+    const prompt = createdWithAgentId ? args.prompt?.trim() || undefined : undefined
+    handOver.current = () => (sent.current ??= args.send?.(!!prompt, project) ?? null)
+    const refuse = async (message: string, uncertain = false): Promise<void> => {
+      if (sent.current) {
+        await sent.current.finish({ failed: message, uncertain })
+      } else {
+        args.setError(message)
+      }
+    }
     const showCreateError = async (uncertain: boolean, message: string): Promise<void> => {
       outcome = uncertain ? 'uncertain' : 'failed'
       // Uncertain is not a failure to retry: creating again could make a second one.
       const said = uncertain ? createCopy.uncertainCreateMessage(folder !== undefined) : message
-      if (sent) {
-        await sent.finish({ failed: said, uncertain })
-        return
-      }
-      if (!uncertain && presenting()) {
+      if (!sent.current && !uncertain && presenting()) {
         triggerError()
       }
-      args.setError(said)
+      await refuse(said, uncertain)
     }
     try {
       if (admission === null) {
@@ -227,7 +237,7 @@ export function useNewWorkspaceCreateSubmit(args: {
           pickPreferredNewWorktreeAgent(latestRuntimeSettings, args.detectedAgentIds)
         )
         args.setAgentOverridden(false)
-        args.setError(createCopy.selectedAgentDisabledMessage())
+        await refuse(createCopy.selectedAgentDisabledMessage())
         return
       }
 
@@ -256,12 +266,13 @@ export function useNewWorkspaceCreateSubmit(args: {
                   routeExecutionHostOf(getRepoExecutionHostId(selectedRepo))
             )
       if (!setupRepo) {
-        args.setError(createCopy.projectUnavailableOnHostMessage())
+        await refuse(createCopy.projectUnavailableOnHostMessage())
         return
       }
+      project = setupRepo.displayName
       const setupDecision = chosenSetupDecision(args, options.setupOverride)
       if (!setupDecision) {
-        args.setError(createCopy.chooseSetupScriptMessage())
+        await refuse(createCopy.chooseSetupScriptMessage())
         return
       }
       let setupApproval = options.setupApproval
@@ -280,17 +291,19 @@ export function useNewWorkspaceCreateSubmit(args: {
           createSource: selection ? composerSetupHooksCreateSource(selection) : { kind: 'base' }
         })
         if ('ask' in resolved) {
-          setupTrust.ask({ ...resolved.ask, ...(selection ? { selection } : {}) })
+          if (sent.current) {
+            // Nobody is there to review it: the next Start asks.
+            await refuse(createCopy.chooseSetupScriptMessage())
+          } else {
+            setupTrust.ask({ ...resolved.ask, ...(selection ? { selection } : {}) })
+          }
           return
         }
         setupApproval = resolved.approved
       }
-      if (!(await saveStartupPolicy(client, setupRepo, args.setupWait, args.setError))) {
+      if (!(await saveStartupPolicy(client, setupRepo, args.setupWait, refuse))) {
         return
       }
-      const createdWithAgentId =
-        args.selectedAgent.id !== '__blank__' ? args.selectedAgent.id : undefined
-      const prompt = createdWithAgentId ? args.prompt?.trim() || undefined : undefined
       const common = {
         client,
         prompt,
@@ -308,7 +321,7 @@ export function useNewWorkspaceCreateSubmit(args: {
       }
       createRequested = true
       setRequested(true)
-      sent = args.send?.(!!prompt, setupRepo.displayName)
+      await handOver.current()?.ask()
       const result = selection
         ? await createWorkspaceFromComposerSource({
             ...common,
@@ -341,7 +354,7 @@ export function useNewWorkspaceCreateSubmit(args: {
         return
       }
       outcome = 'created'
-      if (presenting() && (!sent || folder)) {
+      if (presenting() && (!sent.current || folder)) {
         triggerSuccess()
       }
       const { setupTrustMismatch: mismatch, promptNotSent, promptUnconfirmed, ...made } = result
@@ -349,8 +362,13 @@ export function useNewWorkspaceCreateSubmit(args: {
         ? await keepUnsentPrompt(args.hostId, made, prompt && promptNotSent)
         : { started: made, handedOver: !promptUnconfirmed }
       const created = kept.started
-      if (sent) {
-        const said = await finishSent(sent, created, !!mismatch, !!prompt && !kept.handedOver)
+      if (sent.current) {
+        const said = await finishSent(
+          sent.current,
+          created,
+          !!mismatch,
+          !!prompt && !kept.handedOver
+        )
         args.onCreated(created.worktreeId, created.name, createdWorkspaceWarning(said))
         return
       }
@@ -390,8 +408,12 @@ export function useNewWorkspaceCreateSubmit(args: {
   return {
     creating,
     preparing: creating && !requested,
-    abandon: () => {
-      abandoned.current = true
+    leave: () => {
+      if (createInFlightRef.current) {
+        handOver.current?.()
+      }
+      abandoned.current = !sent.current
+      return !abandoned.current
     },
     setupTrustPrompt: setupTrust.prompt,
     create,

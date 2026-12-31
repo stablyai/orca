@@ -5,7 +5,7 @@ import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-des
 import { ORCA_CLOUD_CALLBACK_RESPONSE_HEADERS } from './profile-cloud-callback-page'
 
 /** What one request to the callback path means for the flow waiting on it. */
-export type LoopbackCallbackHit<T> =
+type LoopbackCallbackHit<T> =
   | { kind: 'accept'; value: T }
   /** Ends the flow, e.g. the provider reported a denial. */
   | { kind: 'reject'; error: Error; message: string }
@@ -13,9 +13,9 @@ export type LoopbackCallbackHit<T> =
   | { kind: 'stray'; message: string }
 
 /** A sentence, or a maker for an error that carries more than its message (a HostCopyError). */
-export type LoopbackCallbackError = string | (() => Error)
+type LoopbackCallbackError = string | (() => Error)
 
-export type LoopbackCallbackErrors = {
+type LoopbackCallbackErrors = {
   timeout: LoopbackCallbackError
   cancelled: LoopbackCallbackError
   unavailable: LoopbackCallbackError
@@ -30,7 +30,7 @@ function loopbackError(error: LoopbackCallbackError): Error {
  * A page that can't be shown whole at once: `received` goes out as soon as a hit is accepted, and
  * `finish` answers the rest once the work it waits on is done. The flow resolves after that.
  */
-export type LoopbackCallbackPages<T> = {
+type LoopbackCallbackPages<T> = {
   received: string
   /** Never rejects: a failure is a page of its own. */
   finish: (value: T) => Promise<string>

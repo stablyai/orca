@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useQueryClient, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { recomputeOn } from '../hooks/recompute-on'
 import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
@@ -207,7 +208,11 @@ export function useHostMutation<TVars, TResult>(
   const { hostId, client } = host
   const queryClient = useQueryClient()
   const state = useClientState(client)
-  const calmState = useCalmConnectionState(state, client?.getLastConnectedAt() ?? null)
+  // No client yet is no outage: counted as one, it would keep the action off for seconds after it comes.
+  const calmState = useCalmConnectionState(
+    client ? state : 'connected',
+    recomputeOn([state], () => client?.getLastConnectedAt() ?? null)
+  )
   // A write refused for being offline while the calm state still hid the drop.
   const [refusedOffline, setRefusedOffline] = useState(false)
   if (refusedOffline && state === 'connected') {

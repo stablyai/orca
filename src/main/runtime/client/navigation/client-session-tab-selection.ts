@@ -245,10 +245,12 @@ export class ClientSessionTabSelectionStore {
   holdShownTab = (worktreeId: string, tabId: string): ((nextTabId: string) => boolean) =>
     holdShownClientSessionTab(this.statesByClient, worktreeId, tabId, this.persistNow)
 
+  /** `onlyClient`: a tab in no list but that client's. */
   forgetTabs(
     worktreeId: string,
     tabIds: readonly string[],
-    list: SessionTabListName = 'host'
+    list: SessionTabListName = 'host',
+    onlyClient?: string
   ): void {
     if (
       tabIds.length > 0 &&
@@ -257,7 +259,7 @@ export class ClientSessionTabSelectionStore {
         this.closedIndex,
         worktreeId,
         tabIds,
-        this.seesList(worktreeId, list)
+        onlyClient ? (client) => client === onlyClient : this.seesList(worktreeId, list)
       )
     ) {
       this.persistNow()

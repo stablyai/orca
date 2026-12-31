@@ -29,7 +29,7 @@ type Person = { botId: string; accountId: string }
 type SignIn = { id?: string; isOpen: () => boolean; end: () => unknown }
 
 /** Without a read of the team for this long, the people who have the bot through it wait. */
-const TEAM_UNREAD_PAUSE_MS = 60 * 60 * 1000
+export const TEAM_UNREAD_PAUSE_MS = 60 * 60 * 1000
 const READ_AGAIN_MS = 60 * 1000
 
 function withChanges(
