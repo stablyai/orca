@@ -78,6 +78,11 @@ private let bridgeDeliver = """
   """
 
 private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
+  private struct LiveTask {
+    let token: UInt64
+    let task: WKURLSchemeTask
+  }
+
   /// Read up-to-10-MiB assets concurrently off WebKit's main-thread scheme callbacks; liveTasks stays main-thread only.
   private let readQueue = DispatchQueue(
     label: "dev.orca.mobile-web-shell.read",
@@ -85,14 +90,17 @@ private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
     attributes: .concurrent
   )
   /// Main-thread task table: stops stopped-task delivery's ObjC exception and keeps WKURLSchemeTask off readQueue.
-  private var liveTasks: [ObjectIdentifier: WKURLSchemeTask] = [:]
+  private var liveTasks: [ObjectIdentifier: LiveTask] = [:]
+  private var nextToken: UInt64 = 0
 
   var sessionId: String?
   var generation: MobileWebShellGeneration?
 
   func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
     let key = ObjectIdentifier(urlSchemeTask)
-    liveTasks[key] = urlSchemeTask
+    nextToken &+= 1
+    let token = nextToken
+    liveTasks[key] = LiveTask(token: token, task: urlSchemeTask)
     guard
       let sessionId,
       let generation,
@@ -116,10 +124,10 @@ private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
         fail(key)
         return
       }
-      guard let task = liveTasks.removeValue(forKey: key) else { return }
-      task.didReceive(response)
-      task.didReceive(data)
-      task.didFinish()
+      guard let entry = liveTasks.removeValue(forKey: key) else { return }
+      entry.task.didReceive(response)
+      entry.task.didReceive(data)
+      entry.task.didFinish()
       return
     }
     guard let asset = generation.entries[path] else {
@@ -131,7 +139,7 @@ private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
     readQueue.async { [weak self] in
       let data = try? Data(contentsOf: file)
       DispatchQueue.main.async {
-        self?.deliver(key: key, url: url, path: path, contentType: contentType, data: data)
+        self?.deliver(key: key, token: token, url: url, path: path, contentType: contentType, data: data)
       }
     }
   }
@@ -146,12 +154,14 @@ private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
 
   private func deliver(
     key: ObjectIdentifier,
+    token: UInt64,
     url: URL,
     path: String,
     contentType: String,
     data: Data?
   ) {
-    guard let task = liveTasks.removeValue(forKey: key) else { return }
+    guard let entry = liveTasks[key], entry.token == token else { return }
+    liveTasks.removeValue(forKey: key)
     guard
       let data,
       let response = Self.makeResponse(
@@ -161,17 +171,17 @@ private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
         path: path
       )
     else {
-      task.didFailWithError(URLError(.resourceUnavailable))
+      entry.task.didFailWithError(URLError(.resourceUnavailable))
       return
     }
-    task.didReceive(response)
-    task.didReceive(data)
-    task.didFinish()
+    entry.task.didReceive(response)
+    entry.task.didReceive(data)
+    entry.task.didFinish()
   }
 
   private func fail(_ key: ObjectIdentifier) {
-    guard let task = liveTasks.removeValue(forKey: key) else { return }
-    task.didFailWithError(URLError(.resourceUnavailable))
+    guard let entry = liveTasks.removeValue(forKey: key) else { return }
+    entry.task.didFailWithError(URLError(.resourceUnavailable))
   }
 
   private static func makeResponse(
