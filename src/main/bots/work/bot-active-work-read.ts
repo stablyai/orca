@@ -3,7 +3,7 @@
 import {
   BOT_ITEM_DAY_MS,
   BOT_ITEM_DEFAULT_STALE_DAYS,
-  isBotItemSnoozed,
+  BOT_ITEM_OPEN_STATUSES,
   isBotItemStale,
   type BotItem
 } from '#shared/bots/items/bot-items'
@@ -12,11 +12,7 @@ import { BoundedMap } from '#shared/collections/bounded-map'
 import type { BotAgent } from '#shared/bot-types'
 import type { BotWorkerSummary } from '#shared/bots/work/bot-work-list'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import {
-  BOT_ACTIVE_WORK,
-  type BotActiveWorkSection,
-  botActiveWorkSection
-} from '../chats/bot-active-work'
+import { type BotActiveWorkSection, botActiveWorkSection } from '../chats/bot-active-work'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import { type BotItemAccess, botItemListScope } from '../items/bot-item-access'
 
@@ -40,6 +36,7 @@ type Shown = Parameters<typeof botActiveWorkSection>[0][number]
 export type BotActiveWorkItemOptions = {
   order?: 'desc' | 'asc'
   activeAtMost?: number
+  awakeAt?: number
   skipCounts?: boolean
 }
 
@@ -231,8 +228,8 @@ export function createBotActiveWorkReader() {
         counts: {}
       }
       const [working, waiting, planned, workers] = await Promise.all([
-        reads.items('working', WORKING_READ),
-        reads.items('waiting', WORKING_READ),
+        reads.items('working', WORKING_READ, undefined, { awakeAt: startedAt }),
+        reads.items('waiting', WORKING_READ, undefined, { awakeAt: startedAt }),
         plannedCutoff === null
           ? Promise.resolve(emptyPlanned)
           : reads.items('planned', WORKING_READ, resumePlannedCursor, {
@@ -316,12 +313,11 @@ export function createBotActiveWorkReader() {
       }
       const shownStalePlanned = stalePlannedViews.slice(0, WORKING_READ)
       const items = [...nonPlannedViews, ...shownStalePlanned]
-      const plannedTotal =
-        planned.counts.planned ??
-        working.counts.planned ??
-        waiting.counts.planned ??
-        page.counts.planned ??
+      const plannedTotal = working.counts.planned ?? 0
+      const snoozed = BOT_ITEM_OPEN_STATUSES.reduce(
+        (sum, status) => sum + (page.counts[status] ?? 0) - (working.counts[status] ?? 0),
         0
+      )
       return botActiveWorkSection(items, workers, {
         // Items the reads left out still count toward "N more".
         unread:
@@ -329,6 +325,7 @@ export function createBotActiveWorkReader() {
           Math.max(0, (waiting.counts.waiting ?? 0) - waiting.items.length) +
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
         unreadPlanned: Math.max(0, plannedTotal - shownStalePlanned.length),
+        snoozed,
         now: startedAt,
         statusEvents: working.statusEvents,
         staleDays,
@@ -400,6 +397,7 @@ export function readBotActiveWork(
         ...(cursor ? { cursor } : {}),
         ...(options?.order ? { order: options.order } : {}),
         ...(options?.activeAtMost !== undefined ? { activeAtMost: options.activeAtMost } : {}),
+        ...(options?.awakeAt !== undefined ? { awakeAt: options.awakeAt } : {}),
         ...(options?.skipCounts ? { skipCounts: true } : {})
       }),
     views: (items) => runtime.parts.bots.botItems.views(items),
@@ -409,22 +407,4 @@ export function readBotActiveWork(
     staleDays,
     turn
   })
-}
-
-/** A chat's own planned items a turn may name, newest first; snoozed ones stay hidden. */
-export async function readBotPlannedInChat(
-  runtime: OrcaRuntimeService,
-  botId: string,
-  chatId: string,
-  items: BotItemAccess
-): Promise<BotItemRecord[]> {
-  const planned = await runtime.parts.bots.botItems.store().list({
-    botId,
-    statuses: ['planned'],
-    chatIds: [chatId],
-    ...botItemListScope(items),
-    limit: BOT_ACTIVE_WORK.rows,
-    skipCounts: true
-  })
-  return planned.items.filter((item) => !isBotItemSnoozed(item, Date.now()))
 }

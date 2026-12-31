@@ -11,7 +11,7 @@ import type { BotTurnNote } from '../items/bot-idle-items-note'
 const UNANSWERED_QUESTION_NOTE_EVERY_TURNS = 5
 
 /** The id items name a chat by: its /clear root. */
-export function chatRoot(sessionId: string): string {
+function chatRoot(sessionId: string): string {
   return isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
 }
 
