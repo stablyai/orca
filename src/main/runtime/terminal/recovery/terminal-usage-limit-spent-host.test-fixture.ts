@@ -246,3 +246,33 @@ export function installSpentClaudeAccounts(
   })
   installClaudeProfileRouter(router)
 }
+
+export function antigravityReading(updatedAt: number, end: number) {
+  const session = {
+    id: 'gemini-5h',
+    name: 'Gemini · 5h',
+    group: 'Gemini',
+    usedPercent: 0,
+    windowMinutes: 300,
+    resetsAt: updatedAt + 5 * 60 * 60_000,
+    resetDescription: null
+  }
+  const weekly = {
+    id: 'gemini-weekly',
+    name: 'Gemini · Weekly',
+    group: 'Gemini',
+    usedPercent: 64,
+    windowMinutes: 10_080,
+    resetsAt: end,
+    resetDescription: null
+  }
+  return {
+    provider: 'antigravity' as const,
+    session,
+    weekly,
+    buckets: [session, weekly],
+    updatedAt,
+    error: null,
+    status: 'ok' as const
+  }
+}
