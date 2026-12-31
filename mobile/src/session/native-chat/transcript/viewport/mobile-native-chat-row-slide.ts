@@ -269,10 +269,9 @@ function createMobileNativeChatRowSlide(deps: {
       glide.stop()
     }
     const slides = motions.some(({ playState }) => playState === 'running')
-    // First, since both glides colour the line.
-    lineGlide.play(!slides && !busy && !following, () =>
-      scroller ? getComputedStyle(scroller).backgroundColor : ''
-    )
+    // Both glides colour the line, so one waits for the other and gives way before it.
+    const eases = !slides && !busy && !following && glide.running().length === 0
+    lineGlide.play(eases, () => (scroller ? getComputedStyle(scroller).backgroundColor : ''))
     glide.layout(scroller, marks, !slid && following)
   }
 
