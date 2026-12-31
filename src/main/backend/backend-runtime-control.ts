@@ -1,5 +1,7 @@
 import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
+import type { Store } from '../persistence/loading-store/store'
+import { savedTabsSaveResult } from './backend-saved-browser-tabs'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
 import {
@@ -51,6 +53,7 @@ export function createBackendRuntimeControl(args: {
   incarnation: string
   userDataPath: string
   control: BackendPortRpc
+  store: Store
   runtime: OrcaRuntimeService
   coreIpcHost: BackendCoreIpcHost
   terminalIpcHost: BackendTerminalIpcHost
@@ -71,6 +74,7 @@ export function createBackendRuntimeControl(args: {
 } {
   const {
     control,
+    store,
     runtime,
     coreIpcHost,
     terminalIpcHost,
@@ -142,6 +146,15 @@ export function createBackendRuntimeControl(args: {
       }
       if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
         const invoke = BackendRuntimeControlInvokeParamsSchema.parse(params)
+        const { channel, args } = invoke
+        if (
+          channel === 'session:set' ||
+          channel === 'session:patch' ||
+          channel === 'session:patch-entries'
+        ) {
+          const result = await coreIpcHost.invoke(invoke, signal)
+          return savedTabsSaveResult(store, result, typeof args[1] === 'string' ? args[1] : null)
+        }
         return coreIpcHost.invoke(invoke, signal)
       }
       if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
