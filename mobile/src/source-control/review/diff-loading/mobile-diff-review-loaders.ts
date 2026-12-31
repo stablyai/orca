@@ -213,11 +213,9 @@ export async function loadMobileDiffReviewDiff(
     if (dataUri) {
       return { kind: 'image', itemKey: input.itemKey, dataUri }
     }
-    if (
-      !input.deleted &&
-      result.modifiedDeleted !== true &&
-      (input.scope === 'unstaged' || input.scope === 'staged')
-    ) {
+    const canPlayFromWorktree =
+      input.scope === 'unstaged' && !input.deleted && result.modifiedDeleted !== true
+    if (canPlayFromWorktree) {
       const media = playableMobileFileMedia(worktreeId, input.filePath)
       if (media) {
         media.relativePath = await mobileTaskFilePath(client, worktreeId, input.filePath)

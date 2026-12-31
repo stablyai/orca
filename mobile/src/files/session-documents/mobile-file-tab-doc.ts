@@ -70,7 +70,7 @@ export async function resolveMobileFileTabDoc(
       if (dataUri) {
         return { status: 'ready', kind: 'image', dataUri }
       }
-      if (result.modifiedDeleted !== true) {
+      if (request.diffSource === 'unstaged' && result.modifiedDeleted !== true) {
         const media = playableMobileFileMedia(request.worktreeId, relativePath)
         if (media) {
           media.relativePath = await mobileTaskFilePath(client, request.worktreeId, relativePath)
