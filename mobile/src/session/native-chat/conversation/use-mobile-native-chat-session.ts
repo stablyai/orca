@@ -7,18 +7,18 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
-import { subscribeToNothing } from '../../../../../src/shared/collections/subscribe-to-nothing'
-import { EMPTY_NATIVE_CHAT_TRANSCRIPT } from '../../../../../src/shared/native-chat/transcript/messages/native-chat-transcript-retention'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
+import { EMPTY_NATIVE_CHAT_TRANSCRIPT } from '#shared/native-chat/transcript/messages/native-chat-transcript-retention'
 import {
   boundNativeChatWindow,
   createNativeChatMerger,
   replaceList
-} from '../../../../../src/shared/native-chat/transcript/streaming/native-chat-merge'
+} from '#shared/native-chat/transcript/streaming/native-chat-merge'
 import type {
   NativeChatMessage,
   NativeChatTurnLifecycle
-} from '../../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatTranscriptPage } from '../../../../../src/shared/native-chat/transcript/streaming/native-chat-transcript-frames'
+} from '#shared/native-chat/native-chat-types'
+import type { NativeChatTranscriptPage } from '#shared/native-chat/transcript/streaming/native-chat-transcript-frames'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { nativeChatSessionPageRead } from '../agent-session/mobile-native-chat-page-read-operations'
 import {
@@ -50,8 +50,6 @@ export type MobileNativeChatSession = MobileSessionItemPresentation & {
   /** This phone's /clear is out and its divider has not landed: the old rows are hidden. */
   clearing?: boolean
   hasMore: boolean
-  /** `olderPages === 'loading'`. */
-  loadingEarlier: boolean
   olderPages?: OlderPagePhase
   loadEarlier: (maxPages?: number) => void
   /** Latest provider turn boundary from the transcript feed; absent from older hosts. */
@@ -496,7 +494,6 @@ export function useMobileNativeChatSession(args: {
       held?.savedAt !== undefined,
     error,
     hasMore: canPage,
-    loadingEarlier: olderPages === 'loading',
     olderPages,
     loadEarlier,
     transcriptLifecycle: lifecycle?.identity === identity ? lifecycle.lifecycle : undefined,

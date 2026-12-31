@@ -3,7 +3,7 @@ import type { AgentModelCatalogSource } from '../../agent-model-catalog/agent-mo
 // the session's events go through, and its open begins.
 
 import type { AttachedJournal } from './structured-agent-session-attach'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { AttachedOwner } from './structured-agent-session-attach-flow'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
@@ -20,12 +20,12 @@ import {
   type StructuredRewindRecoveryEvidence
 } from '../rewind/structured-rewind-recovery'
 
-export type AttachCandidate = {
+type AttachCandidate = {
   child: StructuredAgentSessionProviderChild
   sink: DeferredStructuredAgentSessionEventSink
 }
 
-export type BoundAttach = {
+type BoundAttach = {
   acquisitionGeneration: string | null
   /** The account home the spawned child launched under, when its adapter reports one. */
   accountHome?: AgentSessionAccountHome

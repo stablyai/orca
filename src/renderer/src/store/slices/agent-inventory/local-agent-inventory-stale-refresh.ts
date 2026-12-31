@@ -14,8 +14,8 @@ import {
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 
-/** Minimum age before opening a local agent surface silently revalidates cached inventory. */
-const LOCAL_AGENT_INVENTORY_STALE_MS = 30_000
+/** Minimum age before opening an agent surface silently revalidates cached inventory. */
+export const AGENT_INVENTORY_STALE_MS = 30_000
 
 function scopeContextKeys(
   lifecycle: LocalAgentInventoryLifecycle,
@@ -38,7 +38,7 @@ export function refreshStaleLocalAgentInventory(
   worktreeId?: string | null,
   includeDisabled = false
 ): Promise<void> {
-  // Paired web clients route window.api.preflight over remote RPC with an empty-array fallback; skip local revalidation there.
+  // Paired web clients route window.api.preflight over remote RPC; skip local revalidation there.
   if (isPairedWebClientWindow()) {
     return Promise.resolve()
   }
@@ -66,7 +66,7 @@ export function refreshStaleLocalAgentInventory(
     return Promise.resolve()
   }
   const lastFreshAt = lifecycle.lastFreshAtByContext.get(contextKey)
-  if (lastFreshAt === undefined || Date.now() - lastFreshAt < LOCAL_AGENT_INVENTORY_STALE_MS) {
+  if (lastFreshAt === undefined || Date.now() - lastFreshAt < AGENT_INVENTORY_STALE_MS) {
     return Promise.resolve()
   }
   const requestGeneration = lifecycle.localDetectionGeneration

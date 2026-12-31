@@ -28,6 +28,29 @@ export {
   type OwnershipWorktreeCreationQueuedChatMessage
 } from './window-ownership-agent-launch'
 
+export {
+  OWNERSHIP_LIST_NOTES_SEND_TARGETS_CHANNEL,
+  OWNERSHIP_NOTES_SEND_TARGETS_REPLY_CHANNEL,
+  OWNERSHIP_NOTES_SEND_TARGETS_REQUEST_CHANNEL,
+  OWNERSHIP_SEND_NOTES_TO_AGENT_CHANNEL,
+  OWNERSHIP_SEND_NOTES_TO_AGENT_REPLY_CHANNEL,
+  OWNERSHIP_SEND_NOTES_TO_AGENT_REQUEST_CHANNEL,
+  OWNERSHIP_SEND_NOTES_TO_AGENT_SETTLED_CHANNEL,
+  parseNotesWorkspaceRef,
+  parseOwnershipNotesSendTargetsReply,
+  parseOwnershipSendNotesToAgentInput,
+  parseOwnershipSendNotesToAgentReply,
+  type CrossWindowNotesSendTarget,
+  type OwnershipNotesSendTargetsQuery,
+  type OwnershipNotesSendTargetsReply,
+  type OwnershipSendNotesSettledNotice,
+  type OwnershipSendNotesToAgentInput,
+  type OwnershipSendNotesToAgentReply,
+  type OwnershipSendNotesToAgentRequest,
+  type OwnershipSendNotesToAgentResult,
+  type WindowLocalNotesSendTarget
+} from './window-ownership-notes-send'
+
 export type ClaimCause = 'user' | 'agent'
 
 /** A tab to pop out; main splits it into its own group and claims that group. */
@@ -116,8 +139,6 @@ export type TabWorkspaceSpot = WindowWorkspaceRef & {
   /** Null for the front of the group; absent for its end. */
   readonly afterTabId?: string | null
   readonly splitSide?: GroupSide
-  /** Its row was reached but it is not open yet: a release now leaves the tab where it was. */
-  readonly opening?: true
 }
 
 /** Asks the window under the pointer, in its own coordinates; null once the tab left it. */
@@ -217,7 +238,7 @@ export type OwnershipMoveFailedNotice = {
   readonly reason: string
 }
 
-export const OWNERSHIP_CREATED_ELSEWHERE_CHANNEL = 'ownership:createdElsewhere'
+export { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from './window-ownership-channels'
 
 export type OwnershipCreatedElsewhereNotice = {
   readonly workspace: WorkspaceIdentity

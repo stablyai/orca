@@ -25,7 +25,7 @@ vi.mock('electron', () => ({
   }
 }))
 
-import { PLUGIN_STORAGE_TOTAL_MAX_BYTES } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
+import { PLUGIN_STORAGE_TOTAL_MAX_BYTES } from '#shared/plugins/workers/plugin-host-api-storage-schemas'
 import { PluginSecretsStore } from './plugin-secrets-store'
 import { PluginKvStore } from './plugin-storage-store'
 
@@ -122,6 +122,7 @@ describe('PluginKvStore', () => {
       error: 'storage file exists but could not be read; refusing to overwrite it'
     })
     store.delete('token')
+    expect(() => store.deleteWithPrefix('token')).toThrow('could not be read')
     expect((await readFile(storePath)).equals(original)).toBe(true)
   })
 })

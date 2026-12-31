@@ -11,11 +11,11 @@ import {
   getWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
-import { planTabDrop } from '../../../../../shared/window-ownership/tab-window-destinations'
+import { planTabDrop } from '#shared/window-ownership/tab-window-destinations'
 import type {
   TabWorkspaceSpot,
   WindowDropTab
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import {
   moveTabToWorkspace,
   workspaceTabCanLeave
@@ -69,7 +69,9 @@ export function dropOnOtherWindow(
   worktreeId: string,
   describe: () => WindowDropTab | null,
   /** A pane has no tab until it is known to go somewhere. */
-  takeTab: () => Promise<string | null>
+  takeTab: () => Promise<string | null>,
+  /** The tab taken stayed in this window. */
+  putBack?: () => void
 ): false | WindowDrop {
   let spot: TabWorkspaceSpot | null = null
   return dropOutsideWindow(
@@ -81,21 +83,34 @@ export function dropOnOtherWindow(
       }
       const workspace = { hostId: tab.hostId, workspaceKey: tab.workspaceKey }
       const plan = planTabDrop(getWindowOwnershipSnapshot(), tab, currentWindowKey(), target)
-      if (spot?.opening || (!spot && plan === 'nothing')) {
+      if (!spot && plan === 'nothing') {
         return
       }
       const landing = spot
-      return takeTab().then((tabId) => {
+      return takeTab().then(async (tabId) => {
         if (!tabId || deadline.aborted) {
+          putBack?.()
           return false
         }
         if (landing) {
           // It reports its own refusals.
-          return moveTabToWorkspace(worktreeId, tabId, landing, true).then(() => true)
+          if (!(await moveTabToWorkspace(worktreeId, tabId, landing, true))) {
+            putBack?.()
+          }
+          return true
         }
-        return target !== null
-          ? moveTabsToWindow(workspace, [tabId], target)
-          : moveTabToNewWindow(workspace, tabId, point)
+        const moved = await (
+          target !== null
+            ? moveTabsToWindow(workspace, [tabId], target)
+            : moveTabToNewWindow(workspace, tabId, point)
+        ).catch((error: unknown) => {
+          putBack?.()
+          throw error
+        })
+        if (!moved.ok) {
+          putBack?.()
+        }
+        return moved
       })
     },
     async (_target, point) => {

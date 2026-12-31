@@ -1,19 +1,16 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   browserWorktreeRefMatches,
   remapBrowserWorktreeRef
-} from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
+} from '#shared/browser/workspaces/browser-page-doc-location'
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { getFolderWorkspaceHostId } from '../../../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
-import {
-  folderWorkspaceKey,
-  workspaceKeyOfRow
-} from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { folderWorkspaceKey, workspaceKeyOfRow } from '#shared/workspace/identity/workspace-scope'
+import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   replaceRecordEntries,
   replaceTabBuckets

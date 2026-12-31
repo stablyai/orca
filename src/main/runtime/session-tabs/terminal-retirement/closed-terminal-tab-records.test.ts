@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type {
   RuntimeMobileSessionTabsResult,
   RuntimeSessionTabCloseReason
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { closeTabFirst } from '../../terminal/layout/bind-first-pane.test-fixture'
 import {
   setupTerminals,

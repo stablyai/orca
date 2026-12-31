@@ -1,7 +1,7 @@
 // Window draws immediately for synchronous callers; main records the same IDs before later pane commands. Main-created tabs retain main’s facts so window saves do not mutate them.
 
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { afterLayoutFrame } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { expectTabRowFields } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
@@ -9,15 +9,15 @@ import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-appl
 import { newGroupSplitOf } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { layoutFrameTerminalTab } from '@/runtime/workspace-layout/frames/layout-frame-terminal-panes'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { pickStoredFields } from '../../../../../../shared/workspace-layout/persistence/stored-record-fields'
-import type { CommandOf } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { pickStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
+import type { CommandOf } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { AppState } from '../../../types'
 import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { hasRecordIndependentRenderableTab } from '../../../slices/tabs/tabs-reconciliation'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { otherThreadOrdinals } from './other-thread-ordinals'
 import {
   askMainToStartWindowTab,
@@ -58,7 +58,7 @@ export function withMainTerminalFacts(tab: TerminalTab): TerminalTab {
 }
 
 /** Creation facts carried by drawn-ahead `createTerminalTab` commands. */
-export function terminalCreationFields(tab: TerminalTab) {
+function terminalCreationFields(tab: TerminalTab) {
   return {
     defaultTitle: tab.defaultTitle ?? tab.title,
     ...mainFirstTerminalCreationFields(tab)

@@ -17,6 +17,7 @@ const PLAIN_FIELDS = [
   'hostExecutionPhase',
   'rewindBlockedReason',
   'statusStartedAt',
+  'attentionTurnAt',
   'personSentAt',
   'latestPrompt',
   'model',

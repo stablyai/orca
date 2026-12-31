@@ -8,12 +8,12 @@ import { RuntimeClientError } from '../../runtime/connection/types'
 import {
   PLUGIN_SHOT_MAX_WIDTH,
   PLUGIN_SHOT_MIN_WIDTH
-} from '../../../shared/rpc-contract/plugins/plugins-params'
+} from '#shared/rpc-contract/plugins/plugins-params'
 import {
   parsePluginShotActs,
   type PluginShotAct,
   type PluginShotActResult
-} from '../../../shared/plugins/view/plugin-shot-acts'
+} from '#shared/plugins/view/plugin-shot-acts'
 import { callPlugins, requirePluginKey, resolveHostPluginPath, stringFlag } from '../plugin-runtime'
 import { defaultPluginShotsDir } from './plugin-shot-default-dir'
 import { takePluginScenarioShot } from './plugin-shot-scenario'

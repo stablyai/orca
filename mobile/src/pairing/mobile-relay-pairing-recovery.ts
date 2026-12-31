@@ -2,8 +2,8 @@ import { Platform } from 'react-native'
 import type {
   DeviceCredentialInstalled,
   PairingGetEndpointsResult
-} from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
-import type { PairingRelay } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+} from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { PairingRelay } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { loadHosts, savePairedHost } from '../host-catalog/host-store'
 import {
   promotePairingJournalCredential,
@@ -25,6 +25,7 @@ import {
 } from './mobile-relay-physical-client'
 import { isExplicitCredentialRejection } from '../transport/relay/relay-credential-eligibility'
 import { createRecoveringPairingRelayCandidate } from './pairing-relay-candidate'
+import { isConfirmed } from '../account/computers/computer-keys'
 import { relayHost } from './pairing-relay-host'
 import {
   relayCredentialProvision,
@@ -153,6 +154,18 @@ async function runRecovery(
   if (existing?.relay?.relayHostId === journal.metadata.relay.relayHostId && bundle) {
     await dependencies.clearJournal(journal.metadata.journalId)
     return 'recovered'
+  }
+  // As for the opening itself: one the phone does not have yet needs a fresh answer.
+  if (openedBy !== undefined && !hosts.some((one) => one.publicKeyB64 === host.publicKeyB64)) {
+    const { phoneAccount } = await import('../account/phone-account')
+    const known = await phoneAccount.computerKeys().catch(() => null)
+    if (!isConfirmed(known, host.publicKeyB64)) {
+      if (!known) {
+        return 'deferred'
+      }
+      await dependencies.clearJournal(journalId).catch(() => {})
+      return 'abandoned'
+    }
   }
 
   const credentials = recoveryCredentials(journal, bundle, dependencies.now())

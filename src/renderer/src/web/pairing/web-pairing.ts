@@ -31,7 +31,7 @@ export type WebPairingOffer = {
   hostDescriptor?: RuntimeHostDescriptor
 }
 
-export type WebPairingStartupDecision =
+type WebPairingStartupDecision =
   | { kind: 'auto-save-runtime-offer'; offer: WebPairingOffer }
   | { kind: 'show-connect'; initialPairingInput: string | null }
   | { kind: 'confirm-replace-saved-server'; initialPairingInput: string }

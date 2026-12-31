@@ -1,14 +1,14 @@
 import React from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
-import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
+import { getReadonlyWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import type { WorkspaceAttachment } from '#shared/worktree/types'
 import { WorktreeCardDetailsHover } from './WorktreeCardMeta'
 import { WorktreeCardMetaBadges } from '../metadata/WorktreeCardMetaBadges'
 import { WorktreeCardPortsDetails, WorktreeCardPortsTrigger } from './WorktreeCardPorts'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import type { WorktreeCardLinearIssueDisplay } from '../metadata/worktree-card-meta-types'
-import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
+import { getWorkspaceAttachmentKey } from '#shared/workspace-attachments/workspace-attachment-normalization'
 import { WorktreeCardLineActivity } from './worktree-card-line-activity'
 import { lineIdentityNotes } from '../identity/worktree-card-title-display'
 import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
@@ -364,7 +364,9 @@ export function identityHoverContent(
           ) : null}
         </>
       ) : null,
-    onRenameWorkspaceTitle: affiliateListMode ? undefined : card.handleRenameTitle,
+    // A rename would name the whole shared folder after one of its tabs.
+    onRenameWorkspaceTitle:
+      affiliateListMode || card.tab?.inSharedFolder ? undefined : card.handleRenameTitle,
     onEditIssue: affiliateListMode ? undefined : card.handleEditIssue,
     onEditComment: affiliateListMode ? undefined : card.handleEditComment,
     onOpenGitHubIssueInOrca:
@@ -405,7 +407,6 @@ export function WorktreeCardIdentityHover({
   return (
     <WorktreeCardDetailsHover
       {...identityHoverContent(card, { branchName, workspaceTitle })}
-      openDelay={100}
       hoverControl={{
         ...hoverControl,
         handleHoverOpenChange: (open) => {

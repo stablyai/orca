@@ -5,7 +5,7 @@ import {
   persistDurableDraftFields,
   updateDurableDraftField
 } from '../../drafts/durable-draft-fields'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
 import { forgetRestoredSource, hasRestoredSource } from './launcher-restored-source'
 

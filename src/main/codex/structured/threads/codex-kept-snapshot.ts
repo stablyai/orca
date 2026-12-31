@@ -37,7 +37,7 @@ import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wir
 import {
   agentSessionFailureFact,
   providerDiagnostic
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 
 const PRIMARY_RETRY_MS = 500

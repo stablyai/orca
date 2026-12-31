@@ -37,7 +37,7 @@ import type { AgentJournalSkillRef } from '../../../../../shared/agent-session/j
 /** Creation phases include renderer preflight, base fetch and worktree add; remote/runtime can skip git phases, while VM recipes provision before runtime creation. */
 export type WorktreeCreationPhase = 'preparing' | 'provisioning-vm' | 'fetching' | 'creating'
 
-export type WorktreeCreationProgressMode = 'stepped' | 'indeterminate'
+type WorktreeCreationProgressMode = 'stepped' | 'indeterminate'
 
 /** What every host answers a create whose project asks and that carries no choice; it has no code. */
 export const SETUP_DECISION_REQUIRED = 'Setup decision required for this repository'
@@ -83,6 +83,7 @@ export type WorktreeCreationRequest = {
   /** Hash of the setup content confirmed at submit; the host compares it with the created branch's. */
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
+  setupNotChecked?: true | 'unreadable'
   /** Inspect and confirm scripts on the captured host after the composer closes. */
   hookPreparation?: {
     executionHostId?: ExecutionHostId
@@ -175,7 +176,7 @@ export type WorktreeCreationRequest = {
   startPageDraft?: StartPageDraftLink
 }
 
-export type PendingVmEnvironmentCheck = {
+type PendingVmEnvironmentCheck = {
   /** `skipped`: the VM's server predates the checks. */
   status: 'running' | 'passed' | 'skipped' | 'failed'
   checks?: readonly EnvironmentDoctorCheck[]
@@ -188,7 +189,7 @@ export type PendingQueuedChatMessage = {
   skills?: readonly AgentJournalSkillRef[]
 }
 
-export type PendingCreationChatLaunchPick = {
+type PendingCreationChatLaunchPick = {
   agent: TuiAgent
   options?: Readonly<Record<string, string>>
 }

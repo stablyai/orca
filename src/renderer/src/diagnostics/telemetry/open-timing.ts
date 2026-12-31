@@ -1,14 +1,17 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { isFinalAgentSessionReadRefusal } from '../../../../shared/agent-session/failures/structured-agent-session-read-refusal'
-import type { AgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type {
-  ChatOpenFailureReason,
-  OpenPerformanceCountInput,
-  OpenTimingBand,
-  OpenWorkspaceCountBucket
-} from '../../../../shared/telemetry/schemas/telemetry-open-performance-schemas'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { isFinalAgentSessionReadRefusal } from '#shared/agent-session/failures/structured-agent-session-read-refusal'
+import type { AgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  isSlowWorkspaceOpenBand,
+  type ChatOpenFailureReason,
+  type OpenPerformanceCountInput,
+  type OpenTimingBand,
+  type OpenWorkspaceCountBucket,
+  type WorkspaceLongTaskBand
+} from '#shared/telemetry/schemas/telemetry-open-performance-schemas'
 import type { StructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
 import type { WorkspaceActivationOutcome } from '../../lib/workspace/activation/worktree-activation-outcome'
+import { readLastWindowReactivation } from '@/lib/window-activity/use-window-active'
 import { useAppStore } from '@/store/index'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
@@ -247,6 +250,27 @@ export function beginChatOpen(
   }
 }
 
+function observeWorkspaceLongTasks(startedAt: number): (() => WorkspaceLongTaskBand) | undefined {
+  if (!globalThis.PerformanceObserver?.supportedEntryTypes?.includes('longtask')) {
+    return undefined
+  }
+  let longest = 0
+  const collect = (entries: PerformanceEntry[]): void => {
+    for (const { startTime, duration } of entries) {
+      if (startTime + duration > startedAt) {
+        longest = Math.max(longest, duration)
+      }
+    }
+  }
+  const observer = new PerformanceObserver((list) => collect(list.getEntries()))
+  observer.observe({ type: 'longtask' })
+  return () => {
+    collect(observer.takeRecords())
+    observer.disconnect()
+    return longest >= 200 ? '200ms_plus' : longest >= 50 ? '50_199ms' : 'none'
+  }
+}
+
 /** Captures start time and first-open state before a user workspace switch; returns a completion handler. */
 export function beginWorkspaceOpen(
   workspaceId: string,
@@ -270,6 +294,8 @@ export function beginWorkspaceOpen(
   const startedAt = performance.now()
   const first = !state.everActivatedWorktreeIds.has(workspaceId)
   const bucket = workspaceCountBucket(state)
+  const lastReactivation = first ? undefined : readLastWindowReactivation()
+  const recentFocus = lastReactivation !== undefined && startedAt - lastReactivation <= 2_000
 
   return (outcome) => {
     if ('refused' in outcome) {
@@ -284,6 +310,9 @@ export function beginWorkspaceOpen(
     if (!isWorkspaceStillActive(workspaceId, targetHostId)) {
       return
     }
+    // Activation is synchronous. Chromium reports its task after the current turn ends.
+    const stopLongTasks = first ? undefined : observeWorkspaceLongTasks(startedAt)
+    let longTaskBand: WorkspaceLongTaskBand | undefined
     const watch = createOpenPaintWatch({
       startedAt,
       onResult: (band) => {
@@ -296,12 +325,15 @@ export function beginWorkspaceOpen(
                 kind: 'workspace',
                 first,
                 band,
-                ...(bucket ? { workspaceCountBucket: bucket } : {})
+                ...(bucket ? { workspaceCountBucket: bucket } : {}),
+                ...(isSlowWorkspaceOpenBand(band) && longTaskBand ? { longTaskBand } : {}),
+                ...(isSlowWorkspaceOpenBand(band) && recentFocus ? { recentFocus } : {})
               }
             : { kind: 'workspace_failed', reason: 'stalled' }
         )
       },
       onDispose: () => {
+        longTaskBand = stopLongTasks?.()
         if (activeWorkspaceWatch === watch) {
           activeWorkspaceWatch = null
         }

@@ -12,6 +12,7 @@ import {
   resolveIpynbAttachmentImageDataUri,
   sameIpynbAttachments
 } from './ipynb-markdown-attachments'
+import { IpynbMarkdownLink } from './IpynbMarkdownLink'
 
 type Attachments = Record<string, unknown> | undefined
 type ImageProps = React.ComponentProps<'img'> & ExtraProps
@@ -119,4 +120,7 @@ function IpynbMarkdownImage({ node: _node, ...props }: ImageProps): React.JSX.El
 }
 
 // Why: a stable component set, so edits don't rebuild the markdown pipeline or remount images.
-export const IPYNB_MARKDOWN_CELL_COMPONENTS: Components = { img: IpynbMarkdownImage }
+export const IPYNB_MARKDOWN_CELL_COMPONENTS: Components = {
+  img: IpynbMarkdownImage,
+  a: IpynbMarkdownLink
+}

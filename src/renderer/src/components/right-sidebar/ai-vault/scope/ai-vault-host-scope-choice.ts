@@ -7,7 +7,7 @@ import { hasRecentUserGestureFor } from '@/runtime/rpc/calls/runtime-rpc-backgro
 import {
   parseExecutionHostId,
   type ExecutionHostScope
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 const HOST_MENU_CHOICE_MS = 5_000
 let hostMenuChoice: { scope: ExecutionHostScope; at: number } | null = null

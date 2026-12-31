@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { browserSessionProfileLabel } from '../../../../../shared/browser/profiles/browser-session-profile-label'
+import { browserSessionProfileLabel } from '#shared/browser/profiles/browser-session-profile-label'
 
 /** Display-time label for the built-in default browser session profile. */
 export function translateBrowserSessionProfileLabel(

@@ -24,7 +24,7 @@ import {
 } from './orcad-activation-census'
 import { runFencedStop } from './orcad-fenced-stop'
 import { readRemoteOrcadManagedStopTarget } from '../lifecycle/orcad-managed-remote-stop'
-import { ORCAD_UPDATE_CHATS_UNCOUNTED_CODE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { ORCAD_UPDATE_CHATS_UNCOUNTED_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { ORCAD_LOG_FILENAME } from '../install/orcad-remote-host-support'
 import {
   ORCAD_SNAPSHOT_SPACE_INSUFFICIENT_CODE,
@@ -35,6 +35,7 @@ import { captureOrcadActivationSnapshot } from './orcad-activation-snapshot-capt
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { computeLocalOrcadBuildHash } from '../install/orcad-local-build-hash'
 import { preflightOrcadCandidate } from './orcad-candidate-preflight'
+import { asQuotedError } from './orcad-quoted-error'
 import type { OrcadActivationLockControl } from './orcad-activation-lock'
 import type { OrcadActivateTransaction } from './orcad-activation-transaction'
 import {
@@ -61,7 +62,7 @@ import { clearOrcadFailedStarts, noteOrcadFailedStart } from './orcad-failed-sta
 import { withOrcadLogTail } from '../install/orcad-remote-log-tail'
 import { heldDataRootOwnerFromOrcadLog } from '#shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 import { orcadCandidateLaunchFailureCode } from '../../orcad/diagnostics/orcad-host-unavailable'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type Outcome = Extract<OrcadDeployResult, { outcome: 'installed-not-activated' }>
 
@@ -120,7 +121,10 @@ export async function activateInstalledOrcad(
     asksCandidate
   )
   if ('failure' in preflight) {
-    return notActivated(preflight.code, preflight.failure, { startCheckFailed: true })
+    return notActivated(preflight.code, preflight.failure, {
+      startCheckFailed: true,
+      ...asQuotedError(preflight.quotedError)
+    })
   }
   const { hostDaemonProtocols } = preflight
   plan = planFor(census, hostDaemonProtocols)
@@ -331,6 +335,8 @@ export async function activateInstalledOrcad(
     }
     return notActivated(code, explained, {
       startCheckFailed: true,
+      // The server's own last words stay in view.
+      ...(explained === located ? asQuotedError(launchError) : {}),
       ...(launchError instanceof OrcadLaunchBlockedError && !incumbent
         ? { launchBlocked: launchError }
         : {})

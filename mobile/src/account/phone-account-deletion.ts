@@ -3,9 +3,9 @@ import {
   trimTypedEmail,
   type AccountDeletionPreview,
   type AccountDeletionStartResult
-} from '../../../src/shared/orca-profiles/account-deletion'
-import { normalizeAccountDeletionPreview } from '../../../src/shared/orca-profiles/account-deletion-preview'
-import { lazyZodSchema } from '../../../src/shared/schema/lazy-zod-schema'
+} from '#shared/orca-profiles/account-deletion'
+import { normalizeAccountDeletionPreview } from '#shared/orca-profiles/account-deletion-preview'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { PhoneAccount } from './phone-account'
 import type { PhoneAccountStore, PhoneSession } from './phone-account-store'
 import type { ServiceAnswer } from './service-request'

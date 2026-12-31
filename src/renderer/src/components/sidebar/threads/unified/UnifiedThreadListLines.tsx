@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react'
+import { memo, useMemo, type ReactNode } from 'react'
 import { ChevronDown, Folder, GitBranch, Terminal } from 'lucide-react'
 import { branchDisplayName } from '../../workspace-card/identity/worktree-branch-display'
 import { sidebarWorkspaceName } from '../../workspace-card/identity/worktree-card-title-display'
@@ -11,12 +11,16 @@ import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-hos
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import { CardHostBadge } from '../../workspace-card/host/CardHostBadge'
+import { isSharedThreadHome } from '../../worktree-list/listing/no-project-rows'
 import { TabFace, type TabFaceParts } from './TabFace'
 import { ThreadRowFrame } from './ThreadRowFrame'
 import { WorkspaceRowHoverCard } from './WorkspaceRowHoverCard'
+import { ThreadRowWslMark, type ThreadWslMark } from './ThreadWslMarks'
 import type { ThreadListRow } from './unified-thread-rows'
 import { useCardTabActions } from './use-card-tab-actions'
-import { useIsUnnamedThread, useThreadHomeTabs } from './use-thread-home-tabs'
+import { useArchivedPanes } from './unarchived-agent-rows'
+import { useUnifiedThreads } from './unified-threads-store'
+import { useIsUnnamedThread, useThreadHomeTabs, withoutSetAside } from './use-thread-home-tabs'
 import { useThreadHostName } from './use-thread-host-name'
 
 export function ThreadListMoreLine({
@@ -60,6 +64,7 @@ export const ThreadListWorkspaceRow = memo(function ThreadListWorkspaceRow({
   namesHomeHosts,
   selected,
   revealed,
+  wslMark,
   ungrouped
 }: {
   worktree: Worktree
@@ -67,6 +72,7 @@ export const ThreadListWorkspaceRow = memo(function ThreadListWorkspaceRow({
   namesHomeHosts: boolean
   selected: boolean
   revealed: boolean
+  wslMark: ThreadWslMark | null
   ungrouped: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -75,14 +81,22 @@ export const ThreadListWorkspaceRow = memo(function ThreadListWorkspaceRow({
   const name = sidebarWorkspaceName(worktree, t).trim() || branchDisplayName(worktree.branch)
   const place = [project, name, host].filter(Boolean).join(' · ')
   const Icon = worktree.branch ? GitBranch : Folder
-  const tabs = useThreadHomeTabs(worktree, true)
-  const unnamed = useIsUnnamedThread(worktree)
+  const shared = isSharedThreadHome(worktree, t('startPage.noProject', 'No project'))
+  const allTabs = useThreadHomeTabs(worktree, true, shared)
+  const unnamed = useIsUnnamedThread(worktree) || shared
   const actions = useCardTabActions(worktree.hostId)
-  const frontId =
-    useAppStoreFields(
-      ['activeGroupIdByWorktree', 'groupsByWorktree', 'unifiedTabsByWorktree'],
-      (state) => selectActiveTabForWorktree(state, worktree.id)?.id
-    ) ?? tabs[0]?.id
+  const activeTabId = useAppStoreFields(
+    ['activeGroupIdByWorktree', 'groupsByWorktree', 'unifiedTabsByWorktree'],
+    (state) => selectActiveTabForWorktree(state, worktree.id)?.id
+  )
+  const archived = useArchivedPanes(worktree.id)
+  const snoozed = useUnifiedThreads((state) => (shared ? state.snoozedPanes : null))
+  // Snoozed and Done already list these.
+  const tabs = useMemo(
+    () => (snoozed ? withoutSetAside(allTabs, activeTabId, [...archived, ...snoozed]) : allTabs),
+    [allTabs, activeTabId, archived, snoozed]
+  )
+  const frontId = activeTabId ?? tabs[0]?.id
   const line = (
     { icon, title, mark }: TabFaceParts,
     label: string,
@@ -90,7 +104,12 @@ export const ThreadListWorkspaceRow = memo(function ThreadListWorkspaceRow({
     front: boolean,
     onOpen: () => void
   ): React.JSX.Element => (
-    <WorkspaceRowHoverCard worktree={worktree} repo={repo} title={details}>
+    <WorkspaceRowHoverCard
+      worktree={worktree}
+      repo={repo}
+      title={details}
+      titleFixed={shared && tabs.length > 0}
+    >
       <div className="pb-0.5">
         <ThreadRowFrame
           layout="compact"
@@ -108,6 +127,7 @@ export const ThreadListWorkspaceRow = memo(function ThreadListWorkspaceRow({
               {title}
             </span>
             {mark}
+            {wslMark ? <ThreadRowWslMark mark={wslMark} worktree={worktree} repo={repo} /> : null}
             {host ? <CardHostBadge card={{ worktree, repo: undefined }} label={host} /> : null}
           </div>
         </ThreadRowFrame>

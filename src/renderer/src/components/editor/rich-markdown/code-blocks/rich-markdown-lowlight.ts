@@ -4,7 +4,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type PluginView, type Transaction } from '@tiptap/pm/state'
 import { Mapping, StepMap } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
-import { isMarkdownCarouselLanguage } from '../../../../../../shared/markdown/markdown-carousel'
+import { isMarkdownCarouselLanguage } from '#shared/markdown/markdown-carousel'
 import {
   isChromiumAccessibilityActive,
   subscribeChromiumAccessibility

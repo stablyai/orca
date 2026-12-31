@@ -50,16 +50,17 @@ export class RuntimeGitHubRepositoryQueryCommands {
       repo.path,
       localGitArgs[0]?.wslDistro,
       () =>
-        listWorkItems(
-          repo.path,
+        listWorkItems({
+          repoPath: repo.path,
           limit,
           query,
           page,
-          repo.issueSourcePreference,
-          getRepoRoutingConnectionId(repo),
-          { noCache, skipExhausted: options.skipExhausted },
-          ...localGitArgs
-        ),
+          preference: repo.issueSourcePreference,
+          connectionId: getRepoRoutingConnectionId(repo),
+          noCache,
+          skipExhausted: options.skipExhausted,
+          localGitOptions: localGitArgs[0]
+        }),
       { wake: options.wakeWslDistro === true }
     )
   }
@@ -79,16 +80,16 @@ export class RuntimeGitHubRepositoryQueryCommands {
       repo.path,
       localGitArgs[0]?.wslDistro,
       () =>
-        listWorkItemQueries(
-          repo.path,
+        listWorkItemQueries({
+          repoPath: repo.path,
           queries,
           limit,
           page,
-          repo.issueSourcePreference,
-          getRepoRoutingConnectionId(repo),
+          preference: repo.issueSourcePreference,
+          connectionId: getRepoRoutingConnectionId(repo),
           noCache,
-          ...localGitArgs
-        ),
+          localGitOptions: localGitArgs[0]
+        }),
       { wake: options.wakeWslDistro === true }
     )
   }
