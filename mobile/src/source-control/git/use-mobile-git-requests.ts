@@ -2,12 +2,12 @@ import { useCallback } from 'react'
 import {
   GIT_WRITE_RPC_METHODS,
   GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS
-} from '../../../../src/shared/git/commands/git-write-rpc-timeout'
+} from '#shared/git/commands/git-write-rpc-timeout'
 import {
   type GitUpstreamDivergedProbeMode,
   shouldForcePushWithLeaseForUpstream
-} from '../../../../src/shared/git/remotes/git-upstream-status'
-import type { GitPushTarget } from '../../../../src/shared/worktree/types'
+} from '#shared/git/remotes/git-upstream-status'
+import type { GitPushTarget } from '#shared/worktree/types'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcResponse, RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -22,6 +22,7 @@ import type {
   GitCommitResult,
   GitRequestError
 } from '../changes/mobile-source-control-screen-state'
+import { offlineRefusal } from '../../query/offline-refusal'
 
 type Params = {
   client: RpcClient | null
@@ -39,10 +40,6 @@ const MOVES_REMOTE_REFS: ReadonlySet<string> = new Set([
   'git.push',
   'git.rebaseFromBase'
 ])
-
-function waitingForHost(): Error {
-  return new Error(translate('common.waitingForHost', 'Waiting for host…'))
-}
 
 function acceptGitReply<T>(response: RpcResponse): T {
   if (!response.ok) {
@@ -69,7 +66,7 @@ export function useMobileGitRequests({
       params?: Record<string, unknown>
     ): Promise<MobileGitReply<Method>> => {
       if (!client || connState !== 'connected') {
-        throw waitingForHost()
+        throw new Error(offlineRefusal())
       }
       const response = await client.sendRequest(
         method,
@@ -92,7 +89,7 @@ export function useMobileGitRequests({
   const sendCommitRequest = useCallback(
     async (message: string): Promise<{ recovered: boolean }> => {
       if (!client || connState !== 'connected') {
-        throw waitingForHost()
+        throw new Error(offlineRefusal())
       }
       const { reply, recovered } = await sendMobileGitCommit(client, worktreeId, message)
       const result = acceptGitReply<GitCommitResult>(reply)

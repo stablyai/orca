@@ -53,6 +53,7 @@ export function ensureProcessRuntimeNotifier(
       targets.sendToAllFull('runtime:orchestrationSessionWorkersChanged', { sessionId }),
     peerMailReturned: () => targets.sendToAllFull('runtime:peerMailReturned'),
     mcpServersChanged: () => targets.sendToAllFull('runtime:mcpServersChanged'),
+    threadsChanged: () => targets.sendToAllFull('runtime:threadsChanged'),
     workspaceCleanupRunFinished: (run) =>
       targets.sendToAllFull('workspaceCleanup:runFinished', run),
     codexHistorySizeChanged: () =>

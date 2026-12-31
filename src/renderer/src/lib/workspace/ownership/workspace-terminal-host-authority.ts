@@ -17,7 +17,7 @@ import {
 } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 
-export type WorkspaceTerminalHostAuthorityState = WorktreeRuntimeOwnerState & {
+type WorkspaceTerminalHostAuthorityState = WorktreeRuntimeOwnerState & {
   sshConnectionStates?: ReadonlyMap<string, SshConnectionState>
 }
 

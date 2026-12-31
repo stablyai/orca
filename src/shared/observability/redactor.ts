@@ -1,4 +1,6 @@
 import {
+  HORIZONTAL_SPACE,
+  QUOTED_LINE_VALUE,
   isShortPasswordName,
   redactCredentialAssignments,
   redactShortPasswordAssignments
@@ -73,12 +75,11 @@ const URL_USERINFO = /(https?:\/\/)(?:[^\s/?#"<>]+|[^\s/@:?#"<>]*:[^\s/@]+)@/gi
 const URL_PASSWORD =
   /(\b(?!file:)[a-z][a-z0-9+.-]{1,31}:\/\/)(?:\[redacted[\w:-]*\]|[^\s/:?#"<>[\]]*):(?!\d{1,5}[,;'`)\]}|&?#\\])(?:(?:[^\s/?#"<>]*@)?[^\s/?#"<>@:=]*[?#][^\s/:="<>]*|[^\s/?#"<>]*|[^\s/@"<>]+)@(?!sha\d+:(?!\d{1,5}(?:[^0-9a-f]|$)))/gi
 
+// Only a closed quote, an explicit separator or a prior environment pass can delimit log fields.
+const MARKED_FIELD = String.raw`(?:(?<quote>\\?["'])\[redacted:labeled-kv\]\k<quote>|\[redacted:env-value\])(?=(?:[ \t]+[a-z][\w-]*=[\w.-]+)+[ \t]*$)`
 // Match whole multiline .env values, including Bearer tails, but skip empty values.
-// A quoted value spans lines only if its closing quote ends a line; otherwise stop at the line end.
-// Unrolled so plain text costs no regex stack per character.
-const ENV_QUOTED_VALUE = String.raw`"[^"\\]*(?:\\[\s\S][^"\\]*)*"|'[^'\\]*(?:\\[\s\S][^'\\]*)*'`
 const ENV_LINE = new RegExp(
-  String.raw`^[^\S\r\n\u2028\u2029]*([A-Z_][A-Z0-9_]*)[^\S\r\n\u2028\u2029]*=[^\S\r\n\u2028\u2029]*(?:(?:${ENV_QUOTED_VALUE})[^\S\r\n\u2028\u2029]*(?=[\r\n\u2028\u2029]|(?![\s\S]))|\S.*)`,
+  String.raw`^${HORIZONTAL_SPACE}([A-Z_][A-Z0-9_]*)${HORIZONTAL_SPACE}=${HORIZONTAL_SPACE}(?:${MARKED_FIELD}|${QUOTED_LINE_VALUE}${HORIZONTAL_SPACE}|\S.*)`,
   'my'
 )
 // Match the engine’s non-ASCII horizontal whitespace semantics (NBSP, BOM…) without crossing lines.

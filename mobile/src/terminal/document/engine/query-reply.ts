@@ -1,4 +1,4 @@
-import { installProgramStatusQueryResponder } from '../../../../../src/shared/program-status/query-responder'
+import { installProgramStatusQueryResponder } from '#shared/program-status/query-responder'
 import { enqueueWriteBoundary } from './write-queue'
 import { notify } from '../host-bridge/host-notify'
 import type { TerminalDocumentScope } from '../document-scope'

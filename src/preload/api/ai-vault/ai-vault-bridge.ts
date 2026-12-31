@@ -57,10 +57,7 @@ const UNAVAILABLE_REASONS = new Set([
   'unsupported-agent'
 ])
 
-export function parseAiVaultSearchIpcResponse(
-  raw: unknown,
-  includeDebug: boolean
-): AiVaultSearchResponse {
+function parseAiVaultSearchIpcResponse(raw: unknown, includeDebug: boolean): AiVaultSearchResponse {
   if (!isPlainRecord(raw) || typeof raw.kind !== 'string') {
     throw new Error('Invalid session search response.')
   }

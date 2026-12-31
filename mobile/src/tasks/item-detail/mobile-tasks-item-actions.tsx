@@ -16,9 +16,11 @@ export function mobileTasksItemMenuActions(
     setLinearStatusPickerItem,
     setMergeMethodTaskItem,
     setPendingHostedStateChange,
-    t
+    t,
+    taskUiReady
   } = model
-  if (!actionItem) {
+  // Their sheets need Tasks ready, so an item kept on screen offline offers none.
+  if (!actionItem || !taskUiReady) {
     return []
   }
   const actions: ActionSheetAction[] = []
@@ -31,7 +33,6 @@ export function mobileTasksItemMenuActions(
       disabled: mutatingStatus,
       onPress: () =>
         setPendingHostedStateChange({
-          source: 'task',
           item: actionItem,
           nextState: closing ? 'closed' : 'open'
         })
@@ -68,7 +69,6 @@ export function mobileTasksItemMenuActions(
       disabled: mutatingStatus,
       onPress: () =>
         setPendingHostedStateChange({
-          source: 'task',
           item: actionItem,
           nextState: closing ? 'closed' : 'opened'
         })

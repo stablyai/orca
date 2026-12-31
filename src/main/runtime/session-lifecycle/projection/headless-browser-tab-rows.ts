@@ -11,7 +11,7 @@ import {
 } from './headless-browser-tab-persisted-props'
 import { selectServerBrowserTabs } from './server-popup-browser-tabs'
 
-export type HeadlessBrowserTabRowsHost = {
+type HeadlessBrowserTabRowsHost = {
   getOffscreenBackend(): BrowserBackend | null
   getAgentBridge(): AgentBrowserBridge | null
   hasAuthoritativeWindow(): boolean

@@ -156,7 +156,7 @@ export function takeQueuedChunk(entry: QueueEntry, limit: number): QueuedWrite |
     : null
 }
 
-export function compactConsumedChunks(entry: QueueEntry): void {
+function compactConsumedChunks(entry: QueueEntry): void {
   if (entry.chunkIndex === 0) {
     return
   }

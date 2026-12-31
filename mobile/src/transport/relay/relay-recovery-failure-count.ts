@@ -1,6 +1,6 @@
-import { RelayDirectorHttpError } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
-import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
-import { isHostAttachTimeout } from '../../../../src/shared/remote-runtime/relay/client/relay-host-offline-streak'
+import { RelayDirectorHttpError } from '#shared/remote-runtime/relay/client/relay-director-resolve'
+import { RelayOuterError } from '#shared/remote-runtime/relay/client/relay-e2ee-link'
+import { isHostAttachTimeout } from '#shared/remote-runtime/relay/client/relay-host-offline-streak'
 import { RelayConnectivityHandoff } from './relay-connectivity-handoff'
 import { isRelayGoingAway } from './relay-credential-eligibility'
 
