@@ -9,7 +9,6 @@ import {
   BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY
 } from '../../../../src/shared/bot-runtime-capabilities'
 import { encodeAgentSessionQuestionAnswers } from '../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
-import { nativeChatQuestionOptionLabel } from '../../../../src/shared/native-chat/input/questions/native-chat-question-option-label'
 import { structuredQuestionAnswers } from '../../../../src/shared/native-chat/input/questions/structured-agent-question-card'
 import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import {
@@ -76,8 +75,6 @@ type ChatProps = AskProps & {
   /** Pre-read live request from the enclosing row, so the card's lead and answers share one bound prompt. */
   request?: WaitingChatRequest | null
   summaryShownInRow?: boolean
-  /** On a card of its own over another chat: the whole of what it would run, and large buttons. */
-  large?: boolean
 }
 
 type ChatPick = { label: string; detail?: string; token: string }
@@ -227,7 +224,6 @@ export function ChatAskAnswers({
   sessionId,
   request: providedRequest,
   summaryShownInRow = false,
-  large = false,
   title,
   client,
   disabled,
@@ -319,13 +315,8 @@ export function ChatAskAnswers({
             {resolved.line}
           </Text>
         ) : null}
-        <NeedsYouApprovalContext consent={permission} whole={large} />
-        <NeedsYouDecisionButtons
-          choices={choices}
-          title={title}
-          disabled={disabled}
-          large={large}
-        />
+        <NeedsYouApprovalContext consent={permission} />
+        <NeedsYouDecisionButtons choices={choices} title={title} disabled={disabled} />
       </ReadFirst>
     )
   }
@@ -342,46 +333,9 @@ export function ChatAskAnswers({
           {resolved.line}
         </Text>
       ) : null}
-      {large ? (
-        <NeedsYouDecisionButtons
-          choices={
-            choices.length > 0
-              ? questionDecisions(choices)
-              : [
-                  {
-                    key: 'open',
-                    label: t('bots.needs.answer', 'Answer…'),
-                    role: 'primary',
-                    onPress: onOpen
-                  }
-                ]
-          }
-          title={title}
-          disabled={disabled}
-          large
-        />
-      ) : (
-        <NeedsYouAnswerRows choices={choices} onOpen={onOpen} title={title} disabled={disabled} />
-      )}
+      <NeedsYouAnswerRows choices={choices} onOpen={onOpen} title={title} disabled={disabled} />
     </ReadFirst>
   )
-}
-
-/** A question's options as buttons: the recommended one filled, else the first. */
-function questionDecisions(choices: readonly Choice[]): Decision[] {
-  const options = choices.map((choice) => ({
-    choice,
-    ...nativeChatQuestionOptionLabel(choice.label)
-  }))
-  const lead = Math.max(
-    0,
-    options.findIndex(({ recommended }) => recommended)
-  )
-  return options.map(({ choice, shown }, at) => ({
-    ...choice,
-    label: shown,
-    ...(at === lead ? { role: 'primary' as const } : {})
-  }))
 }
 
 /** A named command tool's own command asks for itself; a title over it only takes a line. */

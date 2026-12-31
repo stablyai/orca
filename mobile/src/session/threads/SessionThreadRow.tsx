@@ -14,12 +14,12 @@ import { agentStateLabel } from '../../worktree/agent-lineage/agent-row-display'
 import { mobileAgentAskLine } from '../tabs/mobile-session-tab-rows'
 
 /** A thread by its own name; a bot's Home chat, named alike for every bot, by the bot's. */
-export function sessionThreadTitle({ title, entry }: AgentListRow): string {
+function sessionThreadTitle({ title, entry }: AgentListRow): string {
   return title === BOT_HOME_NAME ? entry.workspaceName : markdownPreviewLine(title) || title
 }
 
 /** What a waiting thread asks for, else what it does or last said. */
-export function sessionThreadLine(row: AgentListRow, t: Translate): string {
+function sessionThreadLine(row: AgentListRow, t: Translate): string {
   if (row.stale) {
     return row.entry.workspaceName
   }
