@@ -4430,6 +4430,10 @@
     }
   },
   "stats": {
+    "dsh": {
+      "activeDays_one": "{{count}} active day",
+      "activeDays_other": "{{count}} active days"
+    },
     "usageBreakdown": {
       "events_one": "{{count}} event",
       "events_other": "{{count}} events",

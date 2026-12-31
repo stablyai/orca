@@ -120,6 +120,17 @@ function extractAssistantBlocks(content: unknown): { blocks: NativeChatBlock[]; 
   return { blocks, text: parts.join('\n').trim() }
 }
 
+export function dshTokenBuckets(record: Record<string, unknown>) {
+  return {
+    inputTokens: numberValue(record.inputTokens ?? record.input_tokens),
+    outputTokens: numberValue(record.outputTokens ?? record.output_tokens),
+    cacheReadTokens: numberValue(
+      record.cacheReadTokens ?? record.cachedInputTokens ?? record.cache_read_input_tokens
+    ),
+    cacheWriteTokens: numberValue(record.cacheWriteTokens ?? record.cache_creation_input_tokens)
+  }
+}
+
 function dshTokenUsageTotal(usage: unknown): number {
   const record = asRecord(usage)
   if (!record) {
@@ -129,17 +140,13 @@ function dshTokenUsageTotal(usage: unknown): number {
   if (total > 0) {
     return total
   }
+  const buckets = dshTokenBuckets(record)
   return (
-    numberValue(record.inputTokens ?? record.input_tokens) +
-    numberValue(record.outputTokens ?? record.output_tokens) +
-    numberValue(
-      record.cacheReadTokens ?? record.cachedInputTokens ?? record.cache_read_input_tokens
-    ) +
-    numberValue(record.cacheWriteTokens ?? record.cache_creation_input_tokens)
+    buckets.inputTokens + buckets.outputTokens + buckets.cacheReadTokens + buckets.cacheWriteTokens
   )
 }
 
-function dshModelLabel(source: Record<string, unknown> | null): string | null {
+export function dshModelLabel(source: Record<string, unknown> | null): string | null {
   const model = extractString(source?.model)
   if (!model) {
     return null

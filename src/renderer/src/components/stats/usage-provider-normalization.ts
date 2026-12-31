@@ -161,3 +161,36 @@ export function createMuseProvider(
     activeDays: countActiveDays(dailyActiveDays)
   }
 }
+
+export function createDshProvider(
+  input: UsageOverviewInput['dsh'],
+  t: Translate = translate
+): UsageProviderOverview {
+  const summary = input.summary
+  const cacheTokens = summary ? summary.cachedInputTokens + summary.cacheCreationTokens : 0
+  const dailyActiveDays = input.daily
+    .filter((entry) => entry.totalTokens > 0)
+    .map((entry) => entry.day)
+  return {
+    id: 'dsh',
+    label: t('auto.lib.agent.catalog.dsh_label', 'DeepSeek Harness'),
+    enabled: input.scanState?.enabled ?? false,
+    isScanning: input.scanState?.isScanning ?? false,
+    hasData: summary?.hasAnyDshData ?? input.scanState?.hasAnyDshData ?? false,
+    lastScanCompletedAt: input.scanState?.lastScanCompletedAt ?? null,
+    lastScanError: input.scanState?.lastScanError ?? null,
+    sessions: summary?.sessions ?? 0,
+    activityLabel: 'events',
+    activityCount: summary?.events ?? 0,
+    totalTokens: summary?.totalTokens ?? 0,
+    newInputTokens: summary ? summary.inputTokens - cacheTokens : 0,
+    outputTokens: summary?.outputTokens ?? 0,
+    cacheTokens,
+    reasoningTokens: 0,
+    estimatedCostUsd: null,
+    hasPartialCost: false,
+    topModel: summary?.topModel ?? null,
+    topProject: summary?.topProject ?? null,
+    activeDays: countActiveDays(dailyActiveDays)
+  }
+}

@@ -149,6 +149,7 @@ function createWebPreloadApi(): Omit<
     claudeUsage: createRuntimeUsageProviderApi(callRuntimeResult, 'claudeUsage'),
     codexUsage: createRuntimeUsageProviderApi(callRuntimeResult, 'codexUsage'),
     openCodeUsage: createRuntimeUsageProviderApi(callRuntimeResult, 'openCodeUsage'),
+    dshUsage: createRuntimeUsageProviderApi(callRuntimeResult, 'dshUsage'),
     museUsage: createRuntimeUsageProviderApi(callRuntimeResult, 'museUsage'),
     preflight: createPreflightApi(),
     notifications: createNotificationsApi(),

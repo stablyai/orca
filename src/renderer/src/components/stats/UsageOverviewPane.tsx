@@ -36,6 +36,10 @@ export function UsageOverviewPane(): React.JSX.Element {
   const openCodeScanState = useAppStoreKey('openCodeUsageScanState')
   const openCodeSummary = useAppStoreKey('openCodeUsageSummary')
   const openCodeDaily = useAppStoreKey('openCodeUsageDaily')
+  const dshFailure = useAppStoreKey('dshUsageFailure')
+  const dshScanState = useAppStoreKey('dshUsageScanState')
+  const dshSummary = useAppStoreKey('dshUsageSummary')
+  const dshDaily = useAppStoreKey('dshUsageDaily')
   const museFailure = useAppStoreKey('museUsageFailure')
   const museScanState = useAppStoreKey('museUsageScanState')
   const museSummary = useAppStoreKey('museUsageSummary')
@@ -43,20 +47,33 @@ export function UsageOverviewPane(): React.JSX.Element {
   const observeClaudeUsage = appStoreActions.observeClaudeUsage
   const observeCodexUsage = appStoreActions.observeCodexUsage
   const observeOpenCodeUsage = appStoreActions.observeOpenCodeUsage
+  const observeDshUsage = appStoreActions.observeDshUsage
   const observeMuseUsage = appStoreActions.observeMuseUsage
   const refreshClaudeUsage = appStoreActions.refreshClaudeUsage
   const refreshCodexUsage = appStoreActions.refreshCodexUsage
   const refreshOpenCodeUsage = appStoreActions.refreshOpenCodeUsage
+  const refreshDshUsage = appStoreActions.refreshDshUsage
   const refreshMuseUsage = appStoreActions.refreshMuseUsage
-  const enableClaudeUsage = appStoreActions.enableClaudeUsage
-  const enableCodexUsage = appStoreActions.enableCodexUsage
-  const enableOpenCodeUsage = appStoreActions.enableOpenCodeUsage
-  const enableMuseUsage = appStoreActions.enableMuseUsage
+  const enableUsage = {
+    claude: appStoreActions.enableClaudeUsage,
+    codex: appStoreActions.enableCodexUsage,
+    opencode: appStoreActions.enableOpenCodeUsage,
+    dsh: appStoreActions.enableDshUsage,
+    muse: appStoreActions.enableMuseUsage
+  }
+  const enableLabels = {
+    claude: t('auto.components.stats.UsageOverviewPane.0ea0cae435', 'Enable Claude'),
+    codex: t('auto.components.stats.UsageOverviewPane.2f1ee2878b', 'Enable Codex'),
+    opencode: t('auto.components.stats.UsageOverviewPane.2d13e57f72', 'Enable OpenCode'),
+    dsh: t('stats.dsh.enable', 'Enable DeepSeek Harness'),
+    muse: t('auto.components.stats.UsageOverviewPane.enableMuse', 'Enable Muse')
+  }
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   useUsageObservation(observeClaudeUsage)
   useUsageObservation(observeCodexUsage)
   useUsageObservation(observeOpenCodeUsage)
+  useUsageObservation(observeDshUsage)
   useUsageObservation(observeMuseUsage)
 
   const overview = useMemo(
@@ -77,6 +94,11 @@ export function UsageOverviewPane(): React.JSX.Element {
           summary: openCodeSummary,
           daily: openCodeDaily
         },
+        dsh: {
+          scanState: dshScanState,
+          summary: dshSummary,
+          daily: dshDaily
+        },
         muse: {
           scanState: museScanState,
           summary: museSummary,
@@ -90,6 +112,9 @@ export function UsageOverviewPane(): React.JSX.Element {
       codexDaily,
       codexScanState,
       codexSummary,
+      dshDaily,
+      dshScanState,
+      dshSummary,
       museDaily,
       museScanState,
       museSummary,
@@ -105,6 +130,7 @@ export function UsageOverviewPane(): React.JSX.Element {
     { name: 'Claude', message: usageFailureMessage(claudeFailure, t) },
     { name: 'Codex', message: usageFailureMessage(codexFailure, t) },
     { name: 'OpenCode', message: usageFailureMessage(openCodeFailure, t) },
+    { name: 'DeepSeek Harness', message: usageFailureMessage(dshFailure, t) },
     { name: 'Muse', message: usageFailureMessage(museFailure, t) }
   ]
   const failureGroups = new Map<string, string[]>()
@@ -117,9 +143,16 @@ export function UsageOverviewPane(): React.JSX.Element {
     claude: claudeScanState,
     codex: codexScanState,
     opencode: openCodeScanState,
+    dsh: dshScanState,
     muse: museScanState
   }
-  const allProvidersKnown = Object.values(knownProviders).every(Boolean)
+  const allProvidersKnown = Boolean(
+    claudeScanState &&
+    codexScanState &&
+    openCodeScanState &&
+    museScanState &&
+    (dshScanState || dshFailure)
+  )
   const canRefresh =
     overview.hasAnyEnabledProvider ||
     failureGroups.size > 0 ||
@@ -136,6 +169,7 @@ export function UsageOverviewPane(): React.JSX.Element {
       openCodeScanState?.enabled || openCodeFailure || !openCodeScanState
         ? refreshOpenCodeUsage()
         : Promise.resolve(),
+      dshScanState?.enabled || dshFailure || !dshScanState ? refreshDshUsage() : Promise.resolve(),
       museScanState?.enabled || museFailure || !museScanState
         ? refreshMuseUsage()
         : Promise.resolve()
@@ -201,49 +235,20 @@ export function UsageOverviewPane(): React.JSX.Element {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableClaudeUsage()
-                  }}
-                  disabled={!claudeScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.0ea0cae435', 'Enable Claude')}
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableCodexUsage()
-                  }}
-                  disabled={!codexScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.2f1ee2878b', 'Enable Codex')}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableOpenCodeUsage()
-                  }}
-                  disabled={!openCodeScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.2d13e57f72', 'Enable OpenCode')}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableMuseUsage()
-                  }}
-                  disabled={!museScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.enableMuse', 'Enable Muse')}
-                </Button>
+                {overview.providers.map(({ id }) => (
+                  <Button
+                    key={id}
+                    variant={id === 'claude' ? 'default' : id === 'codex' ? 'secondary' : 'outline'}
+                    size="sm"
+                    onClick={() => {
+                      recordFeatureInteraction('usage-tracking')
+                      void enableUsage[id]()
+                    }}
+                    disabled={!knownProviders[id]}
+                  >
+                    {enableLabels[id]}
+                  </Button>
+                ))}
               </div>
             </div>
           </div>
@@ -276,7 +281,7 @@ export function UsageOverviewPane(): React.JSX.Element {
               <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5 text-sm text-muted-foreground">
                 {t(
                   'auto.components.stats.UsageOverviewPane.noLocalUsageYet',
-                  'No local Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.'
+                  'No local Claude, Codex, OpenCode, DeepSeek Harness, or Muse usage found yet. The overview will populate after the next agent session writes token logs.'
                 )}
               </div>
             ) : overview.hasAnyData ? (
@@ -321,17 +326,14 @@ export function UsageOverviewPane(): React.JSX.Element {
               provider={provider}
               totalTokens={overview.totalTokens}
               stateKnown={!!knownProviders[provider.id]}
+              onDisable={
+                provider.id === 'dsh'
+                  ? () => void appStoreActions.setDshUsageEnabled(false)
+                  : undefined
+              }
               onEnable={() => {
                 recordFeatureInteraction('usage-tracking')
-                if (provider.id === 'claude') {
-                  void enableClaudeUsage()
-                } else if (provider.id === 'codex') {
-                  void enableCodexUsage()
-                } else if (provider.id === 'opencode') {
-                  void enableOpenCodeUsage()
-                } else {
-                  void enableMuseUsage()
-                }
+                void enableUsage[provider.id]()
               }}
             />
           ))}

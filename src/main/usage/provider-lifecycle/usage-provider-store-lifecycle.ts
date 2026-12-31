@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { AgentTokenUsageReporter } from '../reporting/token-usage/agent-token-usage-reporter'
 import { join, parse } from 'node:path'
+import { getUsageTimeZoneKey } from '../reporting/range-query/usage-calendar-range'
 import type { UsageStoreHost } from '../usage-store-host'
 import { UsageCacheSnapshotWriter } from '../cache/usage-cache-snapshot-writer'
 import {
@@ -107,7 +108,11 @@ export abstract class UsageProviderStoreLifecycle<
     const currentWorktreeFingerprint = getUsageWorktreeFingerprint(new Map(catalog.worktreesByRepo))
     if (!force && this.state.scanState.lastScanCompletedAt) {
       const ageMs = Date.now() - this.state.scanState.lastScanCompletedAt
-      if (ageMs < STALE_MS && this.state.worktreeFingerprint === currentWorktreeFingerprint) {
+      if (
+        ageMs < STALE_MS &&
+        this.state.worktreeFingerprint === currentWorktreeFingerprint &&
+        (this.state.timeZone === undefined || this.state.timeZone === getUsageTimeZoneKey())
+      ) {
         return this.getScanState()
       }
     }
@@ -270,6 +275,9 @@ export abstract class UsageProviderStoreLifecycle<
         )
         this.state.sessions = result.sessions
         this.state.dailyAggregates = result.dailyAggregates
+        if (result.timeZone !== undefined) {
+          this.state.timeZone = result.timeZone
+        }
         this.state.worktreeFingerprint = worktreeFingerprint
         this.state.schemaVersion = this.schemaVersion
         this.inlineCache.active = false

@@ -16,6 +16,7 @@ type UsageProviderScanState = {
 
 export type UsageProviderStoreState<SourceKey extends string> = {
   schemaVersion: number
+  timeZone?: string | null
   worktreeFingerprint: string | null
   sessions: unknown[]
   dailyAggregates: unknown[]
@@ -48,7 +49,7 @@ export type UsageProviderStoreLifecycleConfig<
   scan: (
     worktrees: UsageScanWorktreeRef[],
     sourceCache: UsageSourceCacheRef
-  ) => Promise<Pick<State, 'sessions' | 'dailyAggregates'>>
+  ) => Promise<Pick<State, 'sessions' | 'dailyAggregates'> & { timeZone?: string }>
   splitCacheFile: (request: UsageCacheSplitRequest) => Promise<UsageCacheSplitResult>
 }
 

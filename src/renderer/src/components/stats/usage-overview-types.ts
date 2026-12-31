@@ -14,12 +14,17 @@ import type {
   OpenCodeUsageSummary
 } from '../../../../shared/agent-usage/analytics/opencode-usage-types'
 import type {
+  DshUsageDailyPoint,
+  DshUsageScanState,
+  DshUsageSummary
+} from '#shared/agent-usage/analytics/dsh-usage-types'
+import type {
   MuseUsageDailyPoint,
   MuseUsageScanState,
   MuseUsageSummary
 } from '../../../../shared/agent-usage/analytics/muse-usage-types'
 
-export type UsageProviderId = 'claude' | 'codex' | 'opencode' | 'muse'
+export type UsageProviderId = 'claude' | 'codex' | 'opencode' | 'muse' | 'dsh'
 
 export type UsageProviderOverview = {
   id: UsageProviderId
@@ -51,6 +56,7 @@ export type UsageOverviewDailyPoint = {
   claudeTokens: number
   codexTokens: number
   openCodeTokens: number
+  dshTokens: number
   museTokens: number
   intensity: 0 | 1 | 2 | 3 | 4
 }
@@ -97,6 +103,11 @@ export type UsageOverviewInput = {
     scanState: OpenCodeUsageScanState | null
     summary: OpenCodeUsageSummary | null
     daily: OpenCodeUsageDailyPoint[]
+  }
+  dsh: {
+    scanState: DshUsageScanState | null
+    summary: DshUsageSummary | null
+    daily: DshUsageDailyPoint[]
   }
   muse: {
     scanState: MuseUsageScanState | null

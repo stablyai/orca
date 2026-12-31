@@ -3,6 +3,7 @@ import type { WorkerThreadFactory } from '../../worker-threads/worker-thread-tra
 import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude-usage/types'
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from '../../opencode-usage/types'
+import type { DshUsageDailyAggregate, DshUsageSession } from '../dsh/types'
 import type { MuseUsageDailyAggregate, MuseUsageSession } from '../../muse-usage/types'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import type {
@@ -150,4 +151,20 @@ export async function scanMuseUsageOnWorker(
     throw wrongProvider('muse', value)
   }
   return { sessions: value.sessions, dailyAggregates: value.dailyAggregates }
+}
+
+export async function scanDshUsageOnWorker(
+  scan: (body: UsageScanWorkerScanBody) => Promise<UsageScanWorkerValue>,
+  worktrees: UsageScanWorktreeRef[],
+  sourceCache: UsageSourceCacheRef
+): Promise<ProviderScanResult<DshUsageSession, DshUsageDailyAggregate> & { timeZone: string }> {
+  const value = await scan({ operation: 'scan', providerId: 'dsh', worktrees, sourceCache })
+  if (value.operation !== 'scan' || value.providerId !== 'dsh') {
+    throw wrongProvider('dsh', value)
+  }
+  return {
+    timeZone: value.timeZone,
+    sessions: value.sessions,
+    dailyAggregates: value.dailyAggregates
+  }
 }

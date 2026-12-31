@@ -16,7 +16,7 @@ type DshSessionFileDescriptor = {
   compressed: boolean
 }
 
-function parseDshSessionFileName(fileName: string): DshSessionFileDescriptor | null {
+export function parseDshSessionFileName(fileName: string): DshSessionFileDescriptor | null {
   const match = DSH_SESSION_FILE_PATTERN.exec(fileName)
   if (!match) {
     return null
