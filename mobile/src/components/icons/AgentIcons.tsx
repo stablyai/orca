@@ -29,6 +29,21 @@ export function OpenAIIcon({ size = 16, color }: { size?: number; color?: string
   )
 }
 
+/** The bare mark the desktop draws, without the picture's plate. */
+export function OpenCodeIcon({ size = 16 }: { size?: number }) {
+  const { textPrimary } = useMobileColors()
+  return (
+    <Svg width={size} height={size} viewBox="0 0 512 512">
+      <Path d="M320 224V352H192V224H320Z" fill={textPrimary} fillOpacity={0.28} />
+      <Path
+        d="M384 416H128V96H384V416ZM320 160H192V352H320V160Z"
+        fill={textPrimary}
+        fillRule="evenodd"
+      />
+    </Svg>
+  )
+}
+
 // Desktop status-bar mark; the frame's even-odd hole keeps the dark square visible.
 export function OpenCodeGoIcon({ size = 16 }: { size?: number }) {
   return (

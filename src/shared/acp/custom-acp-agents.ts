@@ -5,6 +5,7 @@ import {
 } from '../agent-launch/permissions/agent-chat-permission-mode'
 import { withoutPastedWindowsPathWrapping } from '../file-access/typed-wsl-host-path'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { foldLatinAccents } from '../text/latin-accent-folding'
 import { isValidCustomAcpHttpsUrl, isValidCustomAcpIconUrl } from './custom-acp-agent-icon'
 import { isReservedCustomAcpAgentId, isValidCustomAcpAgentId } from './custom-acp-agent-id'
 import { splitKnownKeys } from '../validation/settings-object-guards'
@@ -204,8 +205,8 @@ export function customAcpAgentPermissionModes(
 /** Derives a clean slug id matching `isStructuredAgentId` without shadowing built-in agents. */
 export function customAcpAgentIdFromName(name: string, existingIds?: Iterable<string>): string {
   const taken = new Set(existingIds ?? [])
-  const rawSlug = name
-    .trim()
+  // Accented Latin letters fold to ASCII first, or the filter below would cut them out of the id.
+  const rawSlug = foldLatinAccents(name.trim())
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')

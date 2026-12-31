@@ -42,6 +42,8 @@ describe('attributePortToWorkspace path separators', () => {
 
   it.each([
     [['node', '/work/demo copy/node_modules/.bin/vite'], undefined],
+    [['node', "/work/demo's Bakery/serve.cjs"], undefined],
+    [['python', '-m', 'http.server', '--directory=/work/demo"2"'], undefined],
     [['python', '-m', 'http.server', '--directory=/work//demo (copy)'], undefined],
     [['env', 'ROOT=/work/demo copy', 'node', '/work/demo/server.js'], 'demo'],
     [['node', '/work/demo', 'copy'], 'demo'],
