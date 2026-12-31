@@ -45,7 +45,8 @@ export function isValidEventDeliveryRule(value: unknown): value is EventDelivery
 
 // Existing keys on main are grandfathered; every newly added eventSchemas key must declare a rule here.
 export const eventDeliveryRules: Readonly<Partial<Record<EventName, EventDeliveryRule>>> = {
-  native_chat_send_cut: { mode: 'single', maxPerDay: 20 }
+  native_chat_send_cut: { mode: 'single', maxPerDay: 20 },
+  slow_process_start: { mode: 'single', maxPerDay: 4 }
 }
 
 export function getEventDeliveryRule(

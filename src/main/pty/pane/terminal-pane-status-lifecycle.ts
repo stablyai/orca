@@ -1,27 +1,27 @@
 import { paneSessionPartition } from '#shared/workspace-session/teammate-homes-session-partition'
-import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import {
   createLazyTerminalTabLookup,
   type TerminalTabLookup
-} from '../../../persistence/restoring-sessions/pane-identity-migration'
-import type { Store } from '../../../persistence/loading-store/store'
-import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+} from '../../persistence/restoring-sessions/pane-identity-migration'
+import type { Store } from '../../persistence/loading-store/store'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import { paneKeyPtyId } from '../../../pty/pane/key-state'
-import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
-import { getRegisteredPtyPid } from '../../../memory/pty-registry'
+import { paneKeyPtyId } from './key-state'
+import { ptyIncarnationById } from '../../providers/pty/ownership-state'
+import { getRegisteredPtyPid } from '../../memory/pty-registry'
 import { isLocalHookConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import { getProviderForPty } from '../../../providers/pty/registry'
-import { inspectPtyProviderProcess } from '../../../providers/pty/process-inspection'
+import { getProviderForPty } from '../../providers/pty/registry'
+import { inspectPtyProviderProcess } from '../../providers/pty/process-inspection'
 import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execution-host-pty-id'
 import {
   confirmRootShellAloneFromProcessTable,
   paneAgentProcess
-} from '../../../runtime/terminal/lifecycle/run-terminal-shell-alone'
-import { readLocalPtyForegroundCommandLine } from '../../../runtime/terminal/lifecycle/local-pty-foreground-command-line'
+} from '../../runtime/terminal/lifecycle/run-terminal-shell-alone'
+import { readLocalPtyForegroundCommandLine } from '../../runtime/terminal/lifecycle/local-pty-foreground-command-line'
 
 // Startup asks once per saved row; a session is replaced on every change, never edited in place.
 const tabLookupBySession = new WeakMap<WorkspaceSessionState, TerminalTabLookup>()

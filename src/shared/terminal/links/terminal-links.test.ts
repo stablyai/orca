@@ -52,6 +52,14 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('reads the line in a Python syntax error printed on one line', () => {
+    const text = 'Sorry: IndentationError: unexpected indent (app.py, line 2)'
+    expect(readingsAt(text, text.indexOf('app.py'))).toEqual([
+      { pathText: 'app.py', line: 2, column: null }
+    ])
+    expect(extractTerminalFileLinks('see (notes.txt, line 2)')).toMatchObject([{ line: null }])
+  })
+
   it('opens a pip requirement error at the line before the path', () => {
     expect(extractTerminalFileLinks('    ^ (from line 3 of requirements.txt)')).toMatchObject([
       { pathText: 'requirements.txt', line: 3, column: null }
@@ -117,6 +125,16 @@ describe('terminal path helpers', () => {
       line: null,
       column: null
     })
+  })
+
+  it('offers a grep context line of a file in the current directory next to the whole word', () => {
+    expect(readingsAt('app.ts-1-const port = 3000', 0)).toEqual([
+      { pathText: 'app.ts-1-const', line: null, column: null },
+      { pathText: 'app.ts', line: 1, column: null }
+    ])
+    expect(extractTerminalFileLinks('app.ts-1-const port = 3000')).toMatchObject([
+      { pathText: 'app.ts-1-const' }
+    ])
   })
 
   it('fills a missing column only in Simplified Chinese PowerShell diagnostics', () => {
