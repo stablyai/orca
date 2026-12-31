@@ -45,19 +45,18 @@ export function filterWorkspaceComboboxOptions<T extends WorkspaceOption>(
   rawQuery: string,
   sharedNames: ReadonlySet<string> = sharedWorkspaceNames(worktrees)
 ): readonly T[] {
-  if (!rawQuery) {
+  const query = rawQuery.trim()
+  if (!query) {
     return worktrees
   }
-  const composedQuery = toComposedSearchQuery(rawQuery).composed
+  const composedQuery = toComposedSearchQuery(query).composed
   return worktrees
     .map((worktree) => {
       const name = worktree.displayName.trim()
-      const nameScore = scoreWorkspaceName(name, rawQuery, composedQuery)
+      const nameScore = scoreWorkspaceName(name, query, composedQuery)
       const branch = shownWorkspaceBranch(worktree, sharedNames)
       const shown = [branch, worktree.project].filter(Boolean).join(' ')
-      const fullScore = shown
-        ? scoreWorkspaceName(`${name} · ${shown}`, rawQuery, composedQuery)
-        : 0
+      const fullScore = shown ? scoreWorkspaceName(`${name} · ${shown}`, query, composedQuery) : 0
       // cmdk matches scattered letters, so a branch like `hotfix` also weakly matches the name `Checkout fixes`.
       return { worktree, nameScore, branchScore: fullScore > nameScore ? fullScore : 0 }
     })
