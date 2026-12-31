@@ -1,26 +1,26 @@
 import { Alert, Platform } from 'react-native'
-import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../src/shared/agent-session/identity/orca-session-address'
-import { agentReferenceNote } from '../../../src/shared/orchestration/mailbox/orchestration-agent-reference'
+} from '#shared/agent-session/identity/orca-session-address'
+import { agentReferenceNote } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import { translate } from '../i18n/mobile-i18n'
 import { triggerError } from '../platform/haptics/haptics'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {
   StructuredAgentSessionFirstMessage,
   StructuredAgentSessionForkSource
-} from '../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
-import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
+} from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   getRepoExecutionHostId,
   getSshTargetIdForExecutionHost
-} from '../../../src/shared/execution-host/execution-host'
-import { isWslUncPath } from '../../../src/shared/file-access/wsl-paths'
-import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
-import { slugifyForWorkspaceName } from '../../../src/shared/workspace/naming/workspace-name'
+} from '#shared/execution-host/execution-host'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { slugifyForWorkspaceName } from '#shared/workspace/naming/workspace-name'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { sessionWorktreeRecordRead } from '../worktree/catalog/session-worktree-record-operations'
 import { createWorktreeWithNameRetry } from '../new-workspace/creation/worktree-create-retry'

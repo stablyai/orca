@@ -1,4 +1,4 @@
-import { terminalForkTurnEnd } from '../../../../../src/shared/native-chat/terminal-fork-point'
+import { terminalForkTurnEnd } from '#shared/native-chat/terminal-fork-point'
 import type { MobileWorktreeForkMode } from '../../mobile-structured-chat-worktree-fork'
 import {
   mobileForkHostStates,

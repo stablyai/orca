@@ -1,16 +1,16 @@
-import { AI_VAULT_TERMINAL_FORK_CUT_CAPABILITY } from '../../../../../src/shared/ai-vault/resume/ai-vault-resume-preparation'
+import { AI_VAULT_TERMINAL_FORK_CUT_CAPABILITY } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import {
   AGENT_SESSION_CREATE_FORK_ORIGINAL_RUNTIME_CAPABILITY,
   AGENT_SESSION_CREATE_FORK_RUNTIME_CAPABILITY,
   AGENT_SESSION_CREATE_FORK_WORKTREE_RUNTIME_CAPABILITY
-} from '../../../../../src/shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
-import type { StructuredAgentSessionHostCapabilityState } from '../../../../../src/shared/agent-session/capabilities/structured-agent-session-host-capability'
-import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
-import { opensTerminalForkTurn } from '../../../../../src/shared/native-chat/terminal-fork-point'
+} from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import type { StructuredAgentSessionHostCapabilityState } from '#shared/agent-session/capabilities/structured-agent-session-host-capability'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { opensTerminalForkTurn } from '#shared/native-chat/terminal-fork-point'
 import {
   nativeChatTurnMembership,
   type NativeChatTurnJournal
-} from '../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
+} from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { mobileSubagentForkAvailable } from '../../mobile-structured-chat-worktree-fork'
 
 /** What this host can fork: a terminal chat's cut transcript, a chat into a new worktree (a terminal
