@@ -16,7 +16,7 @@ import {
 } from './wsl-orcad-host-environments'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type WslAccountTarget = { runtime: 'wsl'; wslDistro: string }
+type WslAccountTarget = { runtime: 'wsl'; wslDistro: string }
 
 export type WslOrcadAccountEnvDependencies = {
   /** `ClaudeRuntimeAuthService.prepareForClaudeLaunch`: waits for a first account setup. */
@@ -46,7 +46,7 @@ export function getWslOrcadAccountEnvDependencies(): WslOrcadAccountEnvDependenc
   return installed
 }
 
-export class WslOrcadAccountEnvError extends Error {
+class WslOrcadAccountEnvError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'WslOrcadAccountEnvError'
@@ -161,11 +161,9 @@ function envPatchPlan(method: string, params: Record<string, unknown>): EnvPatch
   return callerBuiltLaunch || plainShell ? { field: 'env', agent: launchAgent } : null
 }
 
-export type WslOrcadAccountEnvResult =
-  | { ok: true; params: unknown }
-  | { ok: false; message: string }
+type WslOrcadAccountEnvResult = { ok: true; params: unknown } | { ok: false; message: string }
 
-export type WslOrcadAccountEnvCall = {
+type WslOrcadAccountEnvCall = {
   environmentId: string
   method: string
   params: unknown
