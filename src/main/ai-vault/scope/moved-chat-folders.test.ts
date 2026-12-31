@@ -1,8 +1,10 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { aiVaultSessionAt } from '#shared/ai-vault/session-display/ai-vault-session-test-fixture'
 import type { MovingDistroWorktree } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-journal'
 import { chatFoldersOf, withMovedChatFolders } from './moved-chat-folders'
+
+afterEach(() => vi.useRealTimers())
 
 const BEFORE = '2026-12-01T00:00:00.000Z'
 const MOVED = '2026-12-02T00:00:00.000Z'
@@ -100,4 +102,25 @@ it('asks about a Codex thread whose newest page began in the old folder after th
     )[1].movedTo
   await expect(pages(page('/home/ada/app/src', AFTER))).resolves.toBeNull()
   await expect(pages(page('/mnt/d/work/app', AFTER))).resolves.toBeUndefined()
+})
+
+it('never has more than one file call hanging on a drive that does not answer', async () => {
+  vi.useFakeTimers()
+  const answer = Promise.withResolvers<boolean>()
+  const isFolder = vi.fn(() => answer.promise)
+  const rows = ['a', 'b', 'c'].map((name) => chat(`/home/ada/app/${name}`))
+  const list = async () =>
+    (await withMovedChatFolders(rows, [MOVE], ({ filePath }) => filePath, isFolder)).map(
+      (row) => row.movedTo?.cwd
+    )
+  const listed = Promise.all([list(), list()])
+  await vi.advanceTimersByTimeAsync(10_000)
+  const asks = [undefined, undefined, undefined]
+  await expect(listed).resolves.toEqual([asks, asks])
+  await list()
+  expect(isFolder).toHaveBeenCalledTimes(1)
+
+  answer.resolve(true)
+  await vi.advanceTimersByTimeAsync(0)
+  await expect(list()).resolves.toEqual(['a', 'b', 'c'].map((name) => `D:\\work\\app\\${name}`))
 })

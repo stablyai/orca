@@ -1,9 +1,7 @@
 /** Marks chats whose folder "Move to your Windows drive…" moved out of its distro. */
-import { stat } from 'node:fs/promises'
 import type { AiVaultSessionMovedTo } from '#shared/ai-vault/contracts/ai-vault-session-moved-to'
 import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { quoteStartupArg } from '#shared/agent-launch/startup/tui-agent-startup-shell'
-import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { errorMessage } from '#shared/errors/error-message'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
@@ -17,6 +15,7 @@ import {
   listDistroWorktreeMoves,
   type DistroWorktreeMove
 } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-journal'
+import { isFolderInReach } from './moved-folder-reach'
 import { movedFoldersOf } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-rekey'
 
 export type ChatFolderMove = { movedAt: number; folders: MovedFolders }
@@ -30,8 +29,6 @@ type ChatRow = Pick<AiVaultSession, 'cwd' | 'updatedAt'> &
   > & {
     movedTo?: AiVaultSessionMovedTo | null
   }
-
-const FOLDER_CHECK_TIMEOUT_MS = 2_000
 
 /** The active profile's finished moves, oldest first. Reads only Orca's own journal, never a distro. */
 export async function readChatFolderMoves(): Promise<ChatFolderMove[]> {
@@ -69,11 +66,11 @@ export async function withMovedChatFolders<T extends ChatRow>(
   rows: readonly T[],
   moves: readonly ChatFolderMove[],
   filePathOf: (row: T) => string | undefined,
-  folderExists: (path: string) => Promise<boolean> = isFolder
+  isFolder?: (path: string) => Promise<boolean>
 ): Promise<T[]> {
   const checks = new Map<string, Promise<boolean>>()
-  const exists = (path: string): Promise<boolean> => {
-    const check = checks.get(path) ?? folderExists(path)
+  const inReach = (path: string): Promise<boolean> => {
+    const check = checks.get(path) ?? isFolderInReach(path, isFolder)
     checks.set(path, check)
     return check
   }
@@ -83,7 +80,7 @@ export async function withMovedChatFolders<T extends ChatRow>(
       const movedTo = newFolderOf(row, filePathOf(row), moves, began)
       return movedTo === undefined
         ? row
-        : { ...row, movedTo: movedTo && (await exists(movedTo.cwd)) ? movedTo : null }
+        : { ...row, movedTo: movedTo && (await inReach(movedTo.cwd)) ? movedTo : null }
     })
   )
 }
@@ -164,10 +161,3 @@ function commandInFolder(command: string | undefined, from: string, to: string):
     ? `cd ${quoteStartupArg(to, 'posix')} && ${command.slice(start.length)}`
     : null
 }
-
-const isFolder = (path: string): Promise<boolean> =>
-  withTimeout(
-    stat(path).then((entry) => entry.isDirectory()),
-    FOLDER_CHECK_TIMEOUT_MS,
-    false
-  )
