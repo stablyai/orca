@@ -61,7 +61,7 @@ export function useNoProjectSessions(
     NO_ROOTS
   )
   return useMemo(() => {
-    if (!projects) {
+    if (!enabled || !projects) {
       return projects
     }
     const inThreadFolderByHost = threadFolderMatchersByHost(roots)
@@ -82,5 +82,5 @@ export function useNoProjectSessions(
       }
     }
     return grouped
-  }, [projects, roots, sessions, t])
+  }, [enabled, projects, roots, sessions, t])
 }
