@@ -1,10 +1,6 @@
 import { useMemo } from 'react'
 import { FolderKanban, KeyRound } from 'lucide-react'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
-} from '#shared/execution-host/execution-host'
-import { getProjectHostIds } from '#shared/project/catalog/project-compatibility-host-merge'
+import { projectsForBot } from '#shared/bots/workspaces/bot-project-choices'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -16,9 +12,11 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
+import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { BotProjectMark } from '../workspaces/BotProjectPicker'
 import { SettingsInsetRow } from './BotSettingsRows'
+import { useSharedBotProjects } from './use-shared-bot-projects'
 
 type BotProjectBindingGroupProps = {
   bot: Bot
@@ -32,24 +30,14 @@ export function BotProjectBindingGroup({
   update
 }: BotProjectBindingGroupProps): React.JSX.Element {
   const t = useTranslate()
-  const projects = useAppStoreKey('projects')
+  const shared = useSharedBotProjects(bot)
+  const ownProjects = useAppStoreKey('projects')
+  const projects = shared?.projects ?? ownProjects
   const projectHostSetups = useAppStoreKey('projectHostSetups')
   const repos = useAppStoreKey('repos')
   const linkableProjects = useMemo(
-    () =>
-      projects.filter((project) => {
-        if (project.id === bot.projectId) {
-          return true
-        }
-        const hostIds = getProjectHostIds(project, projectHostSetups, repos)
-        // This computer's Orca also stores the projects on its SSH hosts.
-        return (
-          hostIds.has(bot.hostId) ||
-          (bot.hostId === LOCAL_EXECUTION_HOST_ID &&
-            [...hostIds].some((hostId) => parseExecutionHostId(hostId)?.kind === 'ssh'))
-        )
-      }),
-    [bot.hostId, bot.projectId, projectHostSetups, projects, repos]
+    () => shared?.projects ?? projectsForBot(bot, ownProjects, projectHostSetups, repos),
+    [bot, ownProjects, projectHostSetups, repos, shared?.projects]
   )
   const boundProject = projects.find((entry) => entry.id === bot.projectId) ?? null
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
@@ -69,6 +57,29 @@ export function BotProjectBindingGroup({
       ? [...grantedSet].filter((entry) => entry !== name)
       : [...grantedSet, name]
     void update({ projectSecretGrants: next })
+  }
+
+  // Never "None" for a project not read yet.
+  if (shared && shared.state !== 'ready') {
+    const failed = shared.state === 'failed'
+    return (
+      <SettingsInsetRow
+        icon={<FolderKanban />}
+        title={t('bots.settingsView.project', 'Project')}
+        detail={
+          failed
+            ? t('settings.bots.skills.projectsFailed', 'Couldn’t load this host’s projects.')
+            : t('settings.bots.skills.loadingProjects', 'Loading projects…')
+        }
+        end={
+          failed ? (
+            <Button variant="outline" size="xs" onClick={shared.retry}>
+              {t('settings.bots.retry', 'Retry')}
+            </Button>
+          ) : null
+        }
+      />
+    )
   }
 
   return (

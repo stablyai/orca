@@ -75,6 +75,7 @@ type BotReadMethod =
   | 'bots.activity'
   | 'bots.chatTree'
   | 'bots.items.owner.list'
+  | 'bots.projectChoices'
   | 'pairedServerAsks.list'
 
 export function createBotHostRead<T, Method extends BotReadMethod>(

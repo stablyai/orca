@@ -7,6 +7,7 @@ import {
   BotActivityRead,
   BotAvatarRead,
   BotAvatarUpload,
+  BotChat,
   BotChatReset,
   BotDelete,
   BotRoster,
@@ -44,6 +45,7 @@ import { deleteBotHandler } from './bots/roster/delete-cleanup'
 import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/skills/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/skills/bot-own-skills'
+import { botProjectChoices } from '../../../bots/workspaces/bot-project-choices'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { startBotSessionForCaller } from '../../../bots/team-share/bot-share-session-start'
@@ -151,9 +153,20 @@ export const BOT_METHODS = [
   }),
   BOT_CONNECTION_SET,
   defineMethod({
+    // Only a teammate's Orca asks: its owner's lists the projects itself.
+    name: 'bots.projectChoices',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: FULL_ACCESS_SCOPED },
+    params: BotChat,
+    handler: ({ botId }, { runtime }) => {
+      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
+      return bot ? botProjectChoices(runtime, bot) : { projects: [], repos: [] }
+    }
+  }),
+  defineMethod({
     name: 'bots.skillProjects.scan',
     ...notShared('workspace'),
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: FULL_ACCESS_SCOPED },
     params: BotSkillProjectsScan,
     handler: async (params, { runtime }) => {
       const bot = params.botId

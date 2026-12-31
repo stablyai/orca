@@ -38,6 +38,7 @@ import type { BotSharePicks } from '../bots/sharing/bot-share-picks'
 import type { BotShareReview } from '../bots/sharing/bot-share-received'
 import type { BotOwnedShare, BotSharePublished } from '../bots/sharing/bot-share-status'
 import type { BotRowLineChat } from '../bots/sidebar/bot-row-line'
+import type { BotProjectChoices } from '../bots/workspaces/bot-project-choices'
 import type { BotOwnSkillsView, BotSkillProjectView } from '../bots/skills/bot-skill-projects'
 import type { BotMemoryHistoryView } from '../bots/soul-memory/bot-memory-history'
 import type { BotTidyUpView } from '../bots/soul-memory/bot-tidy-up'
@@ -252,6 +253,7 @@ export type BotRpcResults = {
   'bots.offer.reserve': BotOfferSourceState
   'bots.offer.settle': BotOfferSourceState | null
   'bots.request.outcome': BotRequestCardReading
+  'bots.projectChoices': BotProjectChoices
   'bots.roster': {
     bots: BotRosterEntry[]
     unreachable?: { name: string }[]

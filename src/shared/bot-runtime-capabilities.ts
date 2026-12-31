@@ -157,6 +157,10 @@ export const BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY = 'bots.share-connector-act
 // older host a teammate's Orca keeps them closed.
 export const BOTS_SHARE_SETTINGS_CAPABILITY = 'bots.share-settings.v1' as const
 
+// Host lets them change its project and the projects it loads skills from too; on an older host their Orca
+// shows neither.
+export const BOTS_SHARE_PROJECTS_CAPABILITY = 'bots.share-projects.v1' as const
+
 // Host has `bots.connection.set`: a teammate takes the shared agent off one Linear workspace, GitHub org or
 // Discord server, or puts it back in an org; on an older host a teammate sees no Remove or Add back.
 export const BOTS_SHARE_CONNECTION_SET_CAPABILITY = 'bots.share-connection-set.v1' as const
@@ -251,6 +255,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
   BOTS_SHARE_CONNECTION_SET_CAPABILITY,
   BOTS_SHARE_SETTINGS_CAPABILITY,
+  BOTS_SHARE_PROJECTS_CAPABILITY,
   BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,

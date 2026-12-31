@@ -31,19 +31,18 @@ import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-cont
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
 const NOT_A_TEAMMATES =
-  'Only the owner changes who can ask this bot, its projects and what the owner is notified about.'
+  'Only the owner changes who can ask this bot and what the owner is notified about.'
 
 type BotUpdateField = keyof BotUpdateParams['updates']
 
-const WHO_AND_PROJECTS: readonly BotUpdateField[] = [
+const WHO_CAN_ASK: readonly BotUpdateField[] = [
   'members',
   'addMembers',
   'removeMember',
-  'removeMembers',
-  'projectId',
-  'projectSecretGrants',
-  'skillProjects'
+  'removeMembers'
 ]
+
+const PROJECTS: readonly BotUpdateField[] = ['projectId', 'projectSecretGrants', 'skillProjects']
 
 const CONNECTOR_BINDINGS: readonly BotUpdateField[] = [
   'slack',
@@ -79,18 +78,21 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
-  if (changesAny(u, WHO_AND_PROJECTS) || u.permissionMode !== undefined) {
+  if (changesAny(u, [...WHO_CAN_ASK, ...PROJECTS, 'permissionMode'])) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
   if (isTeammate) {
     // What stays the owner's for somebody with full access too.
-    if (changesAny(u, WHO_AND_PROJECTS) || u.notifications !== undefined) {
+    if (changesAny(u, [...WHO_CAN_ASK, 'notifications'])) {
       throw new InvalidArgumentError(NOT_A_TEAMMATES)
     }
     if (changesAny(u, CONNECTOR_BINDINGS)) {
       throw new InvalidArgumentError(
         'Only the owner can change connector bindings through bots.update.'
       )
+    }
+    if (u.projectSecretGrants && u.projectId === undefined && params.forProjectId === undefined) {
+      throw new InvalidArgumentError('Say which project these secrets are for.')
     }
   }
   const hasSetupMutation =
@@ -119,6 +121,9 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
   const updatePromise = context.runtime.parts.bots.records.update(params.botId, (current) => {
+    if (params.forProjectId !== undefined && params.forProjectId !== (current.projectId ?? null)) {
+      throw new InvalidArgumentError('This bot’s project just changed. Try again.')
+    }
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
     if (
