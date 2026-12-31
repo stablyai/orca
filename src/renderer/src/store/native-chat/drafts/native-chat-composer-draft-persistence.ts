@@ -60,8 +60,8 @@ export type ChatMoveReconciler = {
   set: (d: D) => unknown
   span: (d: StoredNativeChatComposerDraft) => readonly [number, number]
   ownImg: (x: StoredNativeChatComposerDraft['images'][number]) => boolean
-  write: (s: D, d: D, more?: readonly R[], must?: boolean) => D | undefined
-  live: (d: D, s: D, n?: D, m?: D, more?: readonly R[]) => D | undefined
+  write: (s: D, d: D, more?: readonly R[], must?: boolean, rev?: number) => D | undefined
+  live: (d: D, s: D, n?: D, m?: D, more?: readonly R[], rev?: [number, number]) => D | undefined
 }
 const [settledMoves, pendingMoves] = [new Set<string>(), new Map<string, R>()]
 let channel: BroadcastChannel | null = null
@@ -218,7 +218,7 @@ function persist(scopeKey: string): void {
     if (other.length) {
       ;[reconcile, ...rest] = [...other, ...won]
       ;[seen, mustCommit] = [parseStoredNativeChatComposerDraft(s), unsettled > 0]
-      const next = reconcile.write(seen, draft, rest, mustCommit)
+      const next = reconcile.write(seen, draft, rest, mustCommit, at)
       ;[settledByOther, wrote, rec] = [true, next !== undefined, next === undefined ? seen : next]
       return next
     }
@@ -249,8 +249,9 @@ function persist(scopeKey: string): void {
           )
         })
         const live = records.get(scopeKey)
-        const [m, next] = [live?.savedAt === at ? rec : undefined, wrote ? rec : undefined]
-        const adopted = reconcile?.live(live ? savedForm(live) : null, seen, next, m, rest)
+        const [m, next] = [live === record ? rec : undefined, wrote ? rec : undefined]
+        const rev: [number, number] = [at, live?.savedAt ?? unconfirmed.get(scopeKey)?.at ?? at]
+        const adopted = reconcile?.live(live ? savedForm(live) : null, seen, next, m, rest, rev)
         void (adopted !== undefined && adoptRecord(scopeKey, adopted ?? undefined))
       }
       const out = settledByOther && !mustCommit ? (wrote ? undefined : false) : moveReceipts
