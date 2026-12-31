@@ -210,21 +210,20 @@ function localizedRetryStatus(
 function activityLabel(
   resolved: NativeChatActiveTurnLabel,
   remainingSeconds: number,
-  t: Translate
+  t: Translate,
+  botName?: string
 ): string {
   switch (resolved.source) {
     case 'retry':
       return retryStatusLabel(resolved.retry, remainingSeconds, t)
     case 'activity':
       return resolved.text
-    case 'waiting':
+    case 'waiting': {
+      const agent = botName?.trim() || resolved.agentName
       return resolved.delivering
-        ? t('components.native-chat.status.sendingTo', 'Sending to {{agent}}…', {
-            agent: resolved.agentName
-          })
-        : t('components.native-chat.status.waitingFor', 'Waiting for {{agent}}…', {
-            agent: resolved.agentName
-          })
+        ? t('components.native-chat.status.sendingTo', 'Sending to {{agent}}…', { agent })
+        : t('components.native-chat.status.waitingFor', 'Waiting for {{agent}}…', { agent })
+    }
     case 'compacting':
       return t('components.native-chat.status.compacting', 'Compacting context…')
     case 'status':
@@ -281,7 +280,10 @@ export function NativeChatTurnActivityLine({
 }: {
   line: NativeChatLiveLine
   /** The transcript's, so reasoning held while the window was hidden is drawn at once too. */
-  context?: Pick<NativeChatTranscriptRowContext, 'heldTextSession' | 'savesAsRepliesGrow'>
+  context?: Pick<
+    NativeChatTranscriptRowContext,
+    'heldTextSession' | 'savesAsRepliesGrow' | 'turnBot'
+  >
   /** Thinking sits the small gap below its own turn's rows, the full one below a person's message. */
   above?: NativeChatTranscriptSlot
 }): React.JSX.Element {
@@ -292,7 +294,7 @@ export function NativeChatTurnActivityLine({
   const retryAt = resolved.source === 'retry' ? resolved.retry.retryAt : undefined
   const remainingSeconds = useRetryCountdownSeconds(retryAt)
   const retryTooltip = resolved.source === 'retry' ? retryCause(resolved.retry, t) : undefined
-  const label = activityLabel(resolved, remainingSeconds, t)
+  const label = activityLabel(resolved, remainingSeconds, t, context?.turnBot?.name)
   const { reasoning } = line
   // The finished row reads this key too, so a block opened here lands open once it ends.
   const disclosureKey = reasoning
