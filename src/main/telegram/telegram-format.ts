@@ -410,15 +410,19 @@ export function buildReplyDocumentSummary(markdown: string, maxChars = 600): str
   const summaryLines: string[] = []
   let i = 0
   let room = REPLY_SUMMARY_SCAN_CHARS
+  let isWholeSource = true
   while (i < lines.length && room > 0) {
     const codeBlock = readFencedCodeBlock(lines, i)
-    const line = codeBlock ? '[code block]' : (lines[i] ?? '').slice(0, room)
+    const source = lines[i] ?? ''
+    const line = codeBlock ? '[code block]' : source.slice(0, room)
+    isWholeSource = codeBlock !== null || line.length === source.length
     summaryLines.push(line)
     room -= line.length + 1
     i = codeBlock?.nextLine ?? i + 1
   }
-  const plain = markdownPlainText(summaryLines.join('\n'))
-  if (plain.length <= maxChars && i >= lines.length) {
+  isWholeSource &&= i >= lines.length
+  const plain = markdownPlainText(summaryLines.join('\n'), { isWholeSource })
+  if (plain.length <= maxChars && isWholeSource) {
     return plain
   }
   const cut = plain.slice(0, Math.max(0, maxChars - 1)).replace(/[\uD800-\uDBFF]$/, '')
