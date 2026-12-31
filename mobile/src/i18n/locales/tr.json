@@ -3268,6 +3268,12 @@
       "activity": "Etkinlik",
       "sessions": "İleti dizileri"
     },
+    "tabBar": {
+      "workspaces": "Alanlar",
+      "activity": "Etkinlik",
+      "automations": "Otomasyon",
+      "artifacts": "Artifact'ler"
+    },
     "usage": {
       "active": "Etkin",
       "connectDesktop": "Ajan hesabı kullanımını görmek için {{desktop}} ile bağlantı kurun.",
@@ -4696,7 +4702,6 @@
     "quickCommandRow": {
       "copyCommand": "{{label}} komutunu kopyala",
       "copyFailed": "Kopyalanamadı",
-      "deleteCommand": "{{label}} komutunu sil",
       "editCommand": "{{label}} komutunu düzenle",
       "nothingToCopy": "Kopyalanacak bir şey yok",
       "runCommand": "{{label}} komutunu çalıştır"
@@ -4789,8 +4794,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "Terminali Temizle",
       "rename": "Yeniden Adlandır",
-      "switchToDesktop": "Masaüstü Moduna Geç",
-      "switchToPhone": "Telefon Moduna Geç"
+      "useDesktopWidth": "Masaüstü genişliğini kullan",
+      "fitToPhone": "Telefona sığdır"
     },
     "terminalLiveInputStatus": {
       "listening": "Dinliyor",
@@ -5131,8 +5136,8 @@
       "stopWorking": "{{title}} hâlâ çalışıyor. Sekmeyi kapatmak işlemi durdurur.",
       "stopConfirm": "Durdur ve kapat",
       "olderCount": "{{count}} daha eski",
-      "closeFinished_one": "Biten {{count}} sekmeyi kapat",
-      "closeFinished_other": "Biten {{count}} sekmeyi kapat",
+      "closeFinished": "Bitenleri kapat",
+      "tabs": "Sekmeler",
       "closeFinishedTitle_one": "Biten {{count}} sekme kapatılsın mı?",
       "closeFinishedTitle_other": "Biten {{count}} sekme kapatılsın mı?"
     },
@@ -5973,7 +5978,7 @@
       "agentCannotGenerateBranchName": "“{{agent}}” ajanı Kaynak Kontrolü AI branch adlarını desteklemiyor. Desteklenen ajanlar: {{agents}} veya Özel komut.",
       "agentCannotGenerateChatName": "“{{agent}}” ajanı sohbet adlarını desteklemiyor. Desteklenen ajanlar: {{agents}} veya Özel komut.",
       "noModelForAgent": "{{label}} için kullanılabilir model yok.",
-      "planCustomCommandEmpty": "Özel komut boş. Ayarlar → Git → Yapay Zekâ Destekli Commit Mesajları bölümünde bir komut ekleyin.",
+      "planCustomCommandEmpty": "Özel komut boş. Ayarlar → Git ve inceleme → Kaynak Kontrolü AI varsayılanları bölümünde bir komut ekleyin.",
       "planAgentUnsupported": "“{{agent}}” ajanı yapay zekâ destekli commit mesajlarını desteklemiyor.",
       "planModelUnavailable": "“{{model}}” modeli {{label}} için kullanılamıyor.",
       "planModelWithoutThinking": "“{{model}}” modeli düşünme çabası düzeyini desteklemiyor.",
@@ -6174,15 +6179,9 @@
       "browseProjects": "Projelere göz at",
       "chooseProject": "Bir GitHub projesi seçin",
       "currentIteration": "Güncel",
-      "emptyField": "Boş",
-      "issueSubtitle": "Sorun · {{repository}}{{number}}",
-      "itemSubtitle": "Proje öğesi · {{repository}}{{number}}",
       "items": "Öğeler",
-      "moreFields_one": "+{{count}} alan",
-      "moreFields_other": "+{{count}} alan",
       "noField": "{{field}} yok",
       "noItems": "Proje öğesi yok",
-      "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} tane daha",
       "loading": "Proje yükleniyor…",
       "noMatches": "Eşleşen proje öğesi yok."
@@ -6322,42 +6321,17 @@
       "viewNumber": "Görünüm #{{number}}",
       "viewOrder": "Görünüm sırası"
     },
-    "projectComments": {
-      "comments_one": "{{count}} yorum",
-      "comments_other": "{{count}} yorum",
-      "discussion": "Tartışma",
-      "noComments": "Yorum yok.",
-      "resolvedCommentBy": "Çözülmüş yorum · {{author}}",
-      "resolvedThreadBy": "Çözülmüş yorum dizisi · {{author}}",
-      "show": "Göster"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} Orca'ya eklenmemiş. Bu repository'yi masaüstü uygulamasından ekleyin, ardından mobilde Görevler bölümünü yenileyin.",
-      "closeItem": "Öğeyi kapat",
-      "copyGitHubLink": "GitHub bağlantısını kopyala",
       "copyRepository": "Repository'yi kopyala",
-      "createWorkspace": "Çalışma Alanı Oluştur",
       "draftIssue": "Taslak sorun",
       "issue": "Sorun",
-      "mergePullRequest": "Pull request'i merge et",
-      "mergeRepositoryRequirement": "Merge için bu repository'nin Orca'da olması gerekir.",
       "openInGitHub": "GitHub'da aç",
-      "projectItem": "Proje öğesi",
-      "projectSubtitle": "GitHub Projesi · {{repository}}{{itemNumber}}",
       "pullRequest": "Pull request",
-      "reopenItem": "Öğeyi yeniden aç",
       "repositoryNotInOrca": "Repository Orca'da değil",
-      "status": "Durum",
-      "type": "Tür",
-      "workspaceCreationRequirement": "Çalışma alanları yalnızca GitHub sorunlarından ve pull request'lerinden oluşturulabilir.",
       "notInOrca": "Orca'da değil",
       "cloneTo": "{{host}} üzerine klonla",
       "chooseItsFolder": "Klasörünü seç…"
-    },
-    "projectMetadataEditors": {
-      "description": "Açıklama",
-      "noDescription": "Açıklama yok.",
-      "title": "Başlık"
     },
     "providerPickers": {
       "allRepositories": "Tüm repository'ler",
@@ -6500,6 +6474,7 @@
       "orderBy": "Sıralama ölçütü",
       "title": "Filtrele ve göster",
       "done": "Tamam",
+      "reset": "Sıfırla",
       "repositories": "Repository'ler",
       "sort": "Sırala",
       "project": "Proje",
@@ -6636,13 +6611,9 @@
       "addProjectFailed": "Proje eklenemedi.",
       "addRepoBeforeCreateWorkspace": "Çalışma alanı oluşturmadan önce proje öğesinin deposunu Orca’ya ekleyin.",
       "expectedProjectUrlOrOwnerNumber": "Bir proje URL’si veya sahip/numara bekleniyordu.",
-      "itemNotEditableOnMobile": "Bu proje öğesi mobilden düzenlenemez.",
       "loadProjectViewFailed": "Proje görünümü yüklenemedi",
-      "mergePullRequestFailed": "Pull request birleştirilemedi",
       "noSupportedViews": "Bu projenin desteklenen görünümü yok.",
       "selectProjectFailed": "Proje seçilemedi",
-      "updateGitHubItemFailed": "GitHub öğesi güncellenemedi",
-      "updateItemFailed": "Öğe güncellenemedi",
       "updateStatusFailed": "Durum güncellenemedi"
     },
     "workspaceCreationErrors": {
@@ -9716,7 +9687,7 @@
       "groupBotGone": "Seçilen bir bot artık kullanılamıyor.",
       "groupLocalOnly": "Gruplar şu an yalnızca bu yerel ana bilgisayardaki botları destekliyor.",
       "groupChanged": "Grup değişti. Bu iletişim kutusunu yeniden açıp tekrar deneyin.",
-      "groupReplierGone": "Oda yanıtları bölümünde mevcut bir üye seçin.",
+      "groupReplierGone": "“Yanıtlar:” bölümünde mevcut bir üye seçin.",
       "groupEmptyBeforeThread": "Tüm botlar bu gruptan ayrıldı. Bir ileti dizisi başlatmadan önce bir bot ekleyin.",
       "groupNeedsLocalBot": "Bu grubun bu bilgisayarda en az bir bota ihtiyacı var.",
       "groupNameTaken": "{{name}} zaten bu grupta. Bahsetmelerin karışmaması için üyelerin farklı adları olmalı.",

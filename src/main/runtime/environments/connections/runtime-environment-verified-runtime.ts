@@ -3,7 +3,7 @@ import type { RemoteRuntimeSharedControlConnection } from '#shared/remote-runtim
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
-export type VerifiedSharedControlRuntime = { socketGeneration: number; runtimeId: string }
+type VerifiedSharedControlRuntime = { socketGeneration: number; runtimeId: string }
 
 export type VerifiableSharedControlConnection = Pick<
   RemoteRuntimeSharedControlConnection,

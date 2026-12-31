@@ -3336,6 +3336,12 @@
       "activity": "アクティビティ",
       "sessions": "スレッド"
     },
+    "tabBar": {
+      "workspaces": "スペース",
+      "activity": "活動",
+      "automations": "自動化",
+      "artifacts": "成果物"
+    },
     "usage": {
       "active": "使用中",
       "connectDesktop": "Agent アカウントの使用状況を表示するには、{{desktop}} に接続してください。",
@@ -4769,7 +4775,6 @@
     "quickCommandRow": {
       "copyCommand": "「{{label}}」をコピー",
       "copyFailed": "コピーできませんでした",
-      "deleteCommand": "「{{label}}」を削除",
       "editCommand": "「{{label}}」を編集",
       "nothingToCopy": "コピーする内容がありません",
       "runCommand": "「{{label}}」を実行"
@@ -4862,8 +4867,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "ターミナルをクリア",
       "rename": "名前を変更する",
-      "switchToDesktop": "デスクトップ表示に切り替え",
-      "switchToPhone": "スマートフォン表示に切り替え"
+      "useDesktopWidth": "デスクトップ幅を使う",
+      "fitToPhone": "スマートフォンに合わせる"
     },
     "terminalLiveInputStatus": {
       "listening": "聞き取り中",
@@ -5238,9 +5243,9 @@
       "stopWorking": "{{title}} はまだ作業中です。タブを閉じると停止します。",
       "stopConfirm": "停止して閉じる",
       "olderCount": "以前の {{count}} 件",
-      "closeFinished_other": "完了した {{count}} 個のタブを閉じる",
+      "closeFinished": "完了したタブを閉じる",
+      "tabs": "タブ",
       "closeFinishedTitle_other": "完了した {{count}} 個のタブを閉じますか？",
-      "closeFinished_one": "完了した {{count}} 個のタブを閉じる",
       "closeFinishedTitle_one": "完了した {{count}} 個のタブを閉じますか？"
     },
     "tabMenu": {
@@ -6054,7 +6059,7 @@
       "agentCannotGenerateBranchName": "Agent「{{agent}}」はソース管理 AI のブランチ名に対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
       "agentCannotGenerateChatName": "Agent「{{agent}}」はチャット名に対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
       "noModelForAgent": "{{label}} で利用できるモデルがありません。",
-      "planCustomCommandEmpty": "カスタムコマンドが空です。設定 → Git → AI コミットメッセージで追加してください。",
+      "planCustomCommandEmpty": "カスタムコマンドが空です。設定 → Git とレビュー → ソース管理 AI のデフォルトで追加してください。",
       "planAgentUnsupported": "Agent「{{agent}}」は AI コミットメッセージに対応していません。",
       "planModelUnavailable": "モデル「{{model}}」は {{label}} で利用できません。",
       "planModelWithoutThinking": "モデル「{{model}}」は思考の強度設定に対応していません。",
@@ -6227,17 +6232,11 @@
       "browseProjects": "プロジェクトを参照",
       "chooseProject": "GitHub プロジェクトを選択",
       "currentIteration": "現在",
-      "emptyField": "空欄",
-      "issueSubtitle": "Issue · {{repository}}{{number}}",
-      "itemSubtitle": "プロジェクトアイテム · {{repository}}{{number}}",
       "items": "アイテム",
-      "moreFields_one": "+{{count}} フィールド",
-      "moreFields_other": "+{{count}} フィールド",
       "loading": "プロジェクトを読み込み中…",
       "noMatches": "一致するプロジェクトのアイテムはありません。",
       "noField": "{{field}} なし",
       "noItems": "プロジェクトのアイテムがありません。",
-      "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "他{{count}}件"
     },
     "githubProjectPickers": {
@@ -6376,6 +6375,7 @@
       "orderBy": "並び順",
       "title": "フィルターと表示",
       "done": "完了",
+      "reset": "リセット",
       "repositories": "リポジトリ",
       "sort": "並べ替え",
       "project": "プロジェクト",
@@ -6481,42 +6481,17 @@
       "viewNumber": "ビュー #{{number}}",
       "viewOrder": "ビューの並び順"
     },
-    "projectComments": {
-      "comments_one": "{{count}} 件のコメント",
-      "comments_other": "{{count}} 件のコメント",
-      "discussion": "ディスカッション",
-      "noComments": "コメントはありません。",
-      "resolvedCommentBy": "{{author}} のコメント（解決済み）",
-      "resolvedThreadBy": "{{author}} のスレッド（解決済み）",
-      "show": "表示"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} は Orca に追加されていません。デスクトップアプリからこのリポジトリを追加し、モバイルの「タスク」を更新してください。",
-      "closeItem": "項目をクローズ",
-      "copyGitHubLink": "GitHub リンクをコピーする",
       "copyRepository": "リポジトリ名をコピー",
-      "createWorkspace": "ワークスペースを作成",
       "draftIssue": "下書きの Issue",
       "issue": "Issue",
-      "mergePullRequest": "PR をマージ",
-      "mergeRepositoryRequirement": "マージするには、このリポジトリを Orca に追加する必要があります。",
       "openInGitHub": "GitHub で開く",
-      "projectItem": "プロジェクト項目",
-      "projectSubtitle": "GitHub プロジェクト · {{repository}}{{itemNumber}}",
       "pullRequest": "PR",
-      "reopenItem": "項目を再オープン",
       "repositoryNotInOrca": "このリポジトリは Orca に登録されていません",
-      "status": "状態",
-      "type": "種類",
-      "workspaceCreationRequirement": "ワークスペースは GitHub の Issue と PR からのみ作成できます。",
       "notInOrca": "Orca にありません",
       "cloneTo": "{{host}} にクローン",
       "chooseItsFolder": "フォルダーを選択…"
-    },
-    "projectMetadataEditors": {
-      "description": "説明",
-      "noDescription": "説明はありません。",
-      "title": "タイトル"
     },
     "providerPickers": {
       "allRepositories": "すべてのリポジトリ",
@@ -6701,13 +6676,9 @@
       "addProjectFailed": "プロジェクトの追加に失敗しました。",
       "addRepoBeforeCreateWorkspace": "ワークスペースを作成する前に、プロジェクト項目のリポジトリを Orca に追加してください。",
       "expectedProjectUrlOrOwnerNumber": "プロジェクト URL または owner/number 形式で入力してください。",
-      "itemNotEditableOnMobile": "このプロジェクト項目はモバイルから編集できません。",
       "loadProjectViewFailed": "プロジェクトビューの読み込みに失敗しました",
-      "mergePullRequestFailed": "PR のマージに失敗しました",
       "noSupportedViews": "このプロジェクトにはサポートされているビューがありません。",
       "selectProjectFailed": "プロジェクトの選択に失敗しました",
-      "updateGitHubItemFailed": "GitHub 項目の更新に失敗しました",
-      "updateItemFailed": "項目の更新に失敗しました",
       "updateStatusFailed": "ステータスの更新に失敗しました"
     },
     "workspaceCreationErrors": {

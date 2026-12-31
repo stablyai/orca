@@ -51,8 +51,8 @@ export type MobileReviewDiffInput = {
   filePath: string
   oldPath: string | null
   deleted: boolean
-  // Worktree diffs move with the files, so they hold only for the status read the queue came from.
-  statusRevision: number | null
+  // Worktree diffs move with the files, so they are kept for the state status last gave this one.
+  contentId: string | null
   baseRef: string | null
   baseOid: string | null
   headOid: string | null
@@ -147,7 +147,6 @@ export function mobileReviewDiffInput(
   context: {
     branchCompare: MobileGitBranchCompareResult | null
     commit: MobileDiffReviewCommit | null
-    statusRevision: number
     ignoreTrimWhitespace: boolean
   }
 ): MobileReviewDiffInput {
@@ -159,8 +158,7 @@ export function mobileReviewDiffInput(
     filePath: item.filePath,
     oldPath: item.oldPath ?? null,
     deleted: item.status === 'deleted',
-    statusRevision:
-      item.scope === 'unstaged' || item.scope === 'staged' ? context.statusRevision : null,
+    contentId: item.scope === 'unstaged' || item.scope === 'staged' ? item.diffIdentity : null,
     baseRef: summary?.baseRef ?? null,
     baseOid: summary?.baseOid ?? null,
     headOid: summary?.headOid ?? null,
