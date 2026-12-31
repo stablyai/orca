@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import {
+  BRACKETED_PASTE_END,
+  BRACKETED_PASTE_START
+} from '#shared/terminal/input/terminal-bracketed-paste-text'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { bindStartupDraftPaste } from './startup-draft-paste'
 
@@ -133,10 +137,16 @@ it('pastes a Freehand startup draft once on the composer marker before the deadl
   for (let i = 0; i < 10 && !hibernationInputRecorded(); i++) {
     await vi.advanceTimersByTimeAsync(1)
   }
-  expect(writes.join('')).toContain(draft.replaceAll('\n', '\r'))
+  const expectedPaste = `${BRACKETED_PASTE_START}${draft.replaceAll('\n', '\r')}${BRACKETED_PASTE_END}`
+  expect(writes.join('')).toBe(expectedPaste)
   expect(session.startupDraftPasteAttempted).toBe(true)
   expect(hibernationInputRecorded()).toBe(true)
 
   await vi.advanceTimersByTimeAsync(30_000)
+  const writeCountAfterPaste = writes.length
+  session.observeStartupDraftPasteReadiness('\x1b[?1049h\r\n\x1b[1m› \x1b[0mAsk anything\r\n')
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(writes.length).toBe(writeCountAfterPaste)
+  expect(writes.join('')).toBe(expectedPaste)
   expect(effects.toastMessage).not.toHaveBeenCalled()
 })
