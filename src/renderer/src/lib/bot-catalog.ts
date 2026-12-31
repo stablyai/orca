@@ -33,6 +33,7 @@ import {
   readBotHostConnectorStatus,
   readConnectorNeedsSignIn,
   type BotHostConnectorStatus,
+  readBotsListedOrPending,
   readHasBot,
   readHasSyncedBot,
   readBotHostIds,
@@ -136,6 +137,15 @@ export function useHasSyncedConnectorBot(enabled: boolean): boolean {
 export function useHasListedBot(enabled: boolean): boolean {
   const read = enabled ? readHasAnyBot : readFalse
   return useSyncExternalStore(enabled ? subscribeToBotChanges : subscribeToNothing, read, read)
+}
+
+/** `readBotsListedOrPending`, kept current. Passive: starts no listing itself. */
+export function useBotsListedOrPending(): boolean {
+  return useSyncExternalStore(
+    subscribeToBotChanges,
+    readBotsListedOrPending,
+    readBotsListedOrPending
+  )
 }
 
 /** The bots' and groups' homes: the store's, and each away server's kept homes. Other folder

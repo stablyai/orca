@@ -1,4 +1,5 @@
 // Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and callback helpers.
+import { botPausedSentence } from '#shared/connectors/connector-failure-copy'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-duration'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
@@ -16,9 +17,15 @@ import {
   telegramConversationExternalId,
   telegramReplyAccount,
   type TelegramConversationTarget,
-  type TelegramRoutedCallback
+  type TelegramDispatchOutcome,
+  type TelegramRoutedCallback,
+  type TelegramRoutedMessage
 } from './telegram-addressing'
-import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
+import {
+  TelegramApiError,
+  type TelegramInlineKeyboardMarkup,
+  type TelegramMessage
+} from './telegram-api-types'
 import {
   cutTelegramPrompt,
   promptWithStatus,
@@ -36,6 +43,7 @@ import {
   TELEGRAM_MAX_MESSAGE_CHARS
 } from './telegram-format'
 import { sendReplyDocument } from './telegram-media'
+import { pressTelegramChoice } from './telegram-reply-choices'
 import type { TelegramStateStore } from './telegram-state-store'
 
 export { telegramReplyAccount } from './telegram-addressing'
@@ -96,7 +104,8 @@ export async function resolveTelegramCallback(params: {
   resolveStop: (token: string) => StopTarget | undefined
   prompts: ConnectorPromptCards<PendingTelegramPrompt>
   answering: Set<string>
-  stateStore?: TelegramStateStore
+  stateStore: TelegramStateStore
+  dispatch: (message: TelegramRoutedMessage) => Promise<TelegramDispatchOutcome>
 }): Promise<void> {
   const { cb, client, seam, host, resolveStop, prompts, answering, stateStore } = params
   const answer = (text?: string, showAlert?: boolean) =>
@@ -129,8 +138,16 @@ export async function resolveTelegramCallback(params: {
     ])
     return
   }
+  if (cb.bot.paused) {
+    await answer(botPausedSentence(cb.bot.name, cb.role === 'owner'), true)
+    return
+  }
   if (!allowed) {
     await answer(refusedText('answer'), true)
+    return
+  }
+  if (cb.action === 'choice') {
+    await pressTelegramChoice({ ...params, answer })
     return
   }
   if (parseBotItemCardKey(cb.token)) {
@@ -236,7 +253,7 @@ export function isTelegramFileRefusedError(error: unknown): error is TelegramApi
   )
 }
 
-export async function deliverTelegramAnswer(p: {
+type TelegramAnswer = {
   client: TelegramBotApiClient
   stateStore: TelegramStateStore
   externalId: string
@@ -245,10 +262,16 @@ export async function deliverTelegramAnswer(p: {
   botName: string
   replyToMessageId?: number
   durationSec?: number
+  /** Goes under the last chunk. */
+  replyMarkup?: TelegramInlineKeyboardMarkup
   /** Chunks a failed earlier try already posted; they are not sent again. */
   fromChunk?: number
   onChunkSent?: () => void | Promise<void>
-}): Promise<TelegramMessage[]> {
+}
+
+export function formatTelegramAnswer(
+  p: Pick<TelegramAnswer, 'target' | 'markdown' | 'botName' | 'durationSec'>
+): { html: string; footer: string } {
   const dur = p.durationSec !== undefined ? ` · ${formatNativeChatDuration(p.durationSec)}` : ''
   const footer = isPrivateTelegramChatId(p.target.chatId)
     ? ''
@@ -258,7 +281,12 @@ export async function deliverTelegramAnswer(p: {
   const formatted = markdownToTelegramHtml(p.markdown)
   // Why: Markdown can format to nothing (a bare `>`), and a reply never sent must not count as sent.
   const body = stripTelegramHtml(formatted).trim() ? formatted : escapeTelegramHtml(p.markdown)
-  const chunks = chunkTelegramHtml(`${body}${footer}`, TELEGRAM_MAX_MESSAGE_CHARS)
+  return { html: `${body}${footer}`, footer }
+}
+
+export async function deliverTelegramAnswer(p: TelegramAnswer): Promise<TelegramMessage[]> {
+  const { html: answer, footer } = formatTelegramAnswer(p)
+  const chunks = chunkTelegramHtml(answer, TELEGRAM_MAX_MESSAGE_CHARS)
   const messageThreadId = p.target.threadId
   let chatId = p.target.chatId
   let replyId =
@@ -284,7 +312,7 @@ export async function deliverTelegramAnswer(p: {
       await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, id)
     }
   }
-  if ((p.fromChunk ?? 0) === 0 && shouldAttachReplyDocument(p.markdown, chunks)) {
+  if (!p.replyMarkup && (p.fromChunk ?? 0) === 0 && shouldAttachReplyDocument(p.markdown, chunks)) {
     let docMsg: TelegramMessage | null = null
     try {
       docMsg = await send((id, reply) =>
@@ -311,7 +339,8 @@ export async function deliverTelegramAnswer(p: {
         plainFallback: stripTelegramHtml(html),
         disableWebPagePreview: true,
         messageThreadId,
-        replyToMessageId: i === 0 ? reply : undefined
+        replyToMessageId: i === 0 ? reply : undefined,
+        replyMarkup: i === chunks.length - 1 ? p.replyMarkup : undefined
       })
     )
     await p.onChunkSent?.()

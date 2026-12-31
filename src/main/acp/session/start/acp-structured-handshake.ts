@@ -36,6 +36,7 @@ import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-res
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
 import { acpSessionOpenFields } from '../../launch/acp-session-meta'
+import { openAcpSessionWithMcpCommands } from './acp-mcp-command-refusal'
 import { openAcpSessionReportingMcpServers } from './acp-session-open-mcp-report'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
@@ -154,19 +155,22 @@ export async function initializeAcpStructuredSession(
   }
   const startSession = (openCwd: string, reopen: boolean, resumeSessionId?: string) => {
     const open = () =>
-      startAcpSessionClassified(
-        connection,
-        {
-          cwd: openCwd,
-          mcpServers: launch.mcpServers ?? [],
-          ...(resumeSessionId ? { sessionId: resumeSessionId } : {}),
-          ...acpSessionOpenFields(launch, meta, sessionMetaRefused, reopen),
-          ...setup
-        },
-        acceptSession,
-        launch,
-        launchedAtMs
-      )
+      openAcpSessionWithMcpCommands(launch, openCwd, (mcpServers) => {
+        assertStarting()
+        return startAcpSessionClassified(
+          connection,
+          {
+            cwd: openCwd,
+            mcpServers,
+            ...(resumeSessionId ? { sessionId: resumeSessionId } : {}),
+            ...acpSessionOpenFields(launch, meta, sessionMetaRefused, reopen),
+            ...setup
+          },
+          acceptSession,
+          launch,
+          launchedAtMs
+        )
+      })
     return openAcpSessionReportingMcpServers(input, initialized, openCwd, open)
   }
   if (resume && !takeover) {
@@ -270,6 +274,7 @@ export async function initializeAcpStructuredSession(
     allowAutoFallback: input.allowAutoFallback,
     launchVersion: launch.version,
     agentVersion: initialized.agentInfo?.version,
+    signal: input.signal,
     assertStarting
   })
   const { link, resumeCursor } = await cursorSync.completeAcpHandshakeLink(input, started, takeover)

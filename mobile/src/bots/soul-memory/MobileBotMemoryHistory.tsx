@@ -1,6 +1,6 @@
 // Memory › History: every change to MEMORY.md by day, newest first; open one to see its lines and Undo it.
 import { useEffect, useState } from 'react'
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
 import {
   ChevronDown,
   Minus,
@@ -28,7 +28,7 @@ import {
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { SettingsNote } from '../../settings/settings-screen-frame'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
@@ -36,6 +36,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { botMemoryHistory, botMemoryUndo, botSoulHistory } from './bot-memory-operations'
 import type { MemoryActions } from './MobileBotMemory'
+import { MobileBotChangedLines } from './MobileBotChangedLines'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -63,6 +64,11 @@ function dayLabel(
   }
   return new Intl.DateTimeFormat(intlLocale, { month: 'short', day: 'numeric' }).format(at)
 }
+
+const rowOf = (kind: 'old' | 'new', entry: BotMemoryHistoryView['change']['added'][number]) => ({
+  kind,
+  text: botMemoryHistoryLine(entry)
+})
 
 function HistoryRow(props: {
   row: BotMemoryHistoryView
@@ -107,18 +113,12 @@ function HistoryRow(props: {
       />
       {props.open ? (
         <View style={styles.opened}>
-          <View style={styles.diff}>
-            {row.change.removed.map((entry, at) => (
-              <Text key={`-${at}`} style={[styles.diffLine, styles.removed]}>
-                {`− ${botMemoryHistoryLine(entry)}`}
-              </Text>
-            ))}
-            {row.change.added.map((entry, at) => (
-              <Text key={`+${at}`} style={[styles.diffLine, styles.added]}>
-                {`+ ${botMemoryHistoryLine(entry)}`}
-              </Text>
-            ))}
-          </View>
+          <MobileBotChangedLines
+            rows={[
+              ...row.change.removed.map((entry) => rowOf('old', entry)),
+              ...row.change.added.map((entry) => rowOf('new', entry))
+            ]}
+          />
           {row.undoable ? (
             <View style={styles.undo}>
               <MobileBotTextButton
@@ -253,17 +253,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingBottom: spacing.md,
     gap: spacing.sm
   },
-  diff: { borderRadius: radii.mark, overflow: 'hidden' },
-  diffLine: {
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    lineHeight: 18,
-    color: colors.textPrimary,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xxs
-  },
-  removed: { backgroundColor: colors.diffDeletedBg },
-  added: { backgroundColor: colors.diffAddedBg },
   // The text button's own inset, so Undo lines up with the lines above it.
   undo: { flexDirection: 'row', marginLeft: -spacing.xs }
 }))

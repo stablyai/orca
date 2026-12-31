@@ -18,6 +18,8 @@ const darkColors = {
   // Sheets sit a step above the screen, their groups a step above the sheet (the desktop's sidebar and secondary).
   sheetSurface: '#171717',
   sheetGroup: '#262626',
+  // A whole screen of a sheet's own groups (MCP servers, a bot's panel).
+  panelPage: '#171717',
   // A page of grouped rows (Settings): the screen's own black in dark.
   groupedPage: '#0a0a0a',
   // A translucent grey that reads on any surface: off switches, and chips or picked segments on a sheet group.
@@ -133,6 +135,9 @@ const darkColors = {
   // Desktop's `--chat-diff-*`: decoration mixed toward foreground for tinted rows.
   chatDiffAdded: '#a5ccac',
   chatDiffRemoved: '#d68273',
+  // Desktop's `--diff-*-background`, for a bot's changed lines.
+  textDiffAddedBg: 'rgba(129, 184, 139, 0.16)',
+  textDiffRemovedBg: 'rgba(199, 78, 57, 0.18)',
 
   // GitHub's Primer dark syntax palette (prettylights); type is its built-in orange, tag covers keys and tag names.
   syntaxComment: '#8b949e',
@@ -162,6 +167,7 @@ const lightColors: MobilePalette = {
   sheetSurface: '#f5f5f5',
   sheetGroup: '#ffffff',
   // Grey under white groups, as iOS does; on white the groups vanish.
+  panelPage: '#f5f5f5',
   groupedPage: '#f5f5f5',
   translucentFill: 'rgba(120, 120, 128, 0.16)',
   composerSurface: '#ffffff',
@@ -242,6 +248,8 @@ const lightColors: MobilePalette = {
   diffFoldText: '#0969da',
   chatDiffAdded: '#415a0b',
   chatDiffRemoved: '#7c0808',
+  textDiffAddedBg: 'rgba(88, 124, 12, 0.13)',
+  textDiffRemovedBg: 'rgba(173, 7, 7, 0.11)',
 
   // GitHub's Primer light syntax palette (prettylights).
   syntaxComment: '#59636e',
@@ -257,7 +265,30 @@ const lightColors: MobilePalette = {
   terminalBg: '#1a1b26'
 }
 
-const palettes: Record<MobileColorScheme, MobilePalette> = { dark: darkColors, light: lightColors }
+let palettes: Record<MobileColorScheme, MobilePalette> = { dark: darkColors, light: lightColors }
+
+/**
+ * The iPhone Duo shows two pages and its side strip at once, so there every page stands on one ground.
+ * Called before the first render: styles built from a palette are kept.
+ */
+export function applyOneGround(): void {
+  palettes = {
+    dark: {
+      ...darkColors,
+      chatCanvas: darkColors.bgBase,
+      panelPage: darkColors.bgBase,
+      markdownCodeBlockOnChat: '#151515'
+    },
+    // As in dark, grey groups on the page's own ground, or a grey list stands beside a white chat.
+    light: {
+      ...lightColors,
+      groupedPage: lightColors.bgBase,
+      panelPage: lightColors.bgBase,
+      sheetSurface: lightColors.bgBase,
+      sheetGroup: lightColors.bgRaised
+    }
+  }
+}
 
 export function paletteForScheme(scheme: MobileColorScheme): MobilePalette {
   return palettes[scheme]
