@@ -6,8 +6,11 @@ import {
   withBackgroundWorktreeFsSlot
 } from '../lib/worktree-background-fs-semaphore'
 import { readWorktreeStats } from '../workspaces/watchers/stat-worker/worktree-stat-client'
-import { notifyMainWindowFocused } from '../window/visibility/main-window-visibility'
-import { lookAfterDriveMounted, watchForPathAvailability } from './path-availability-watch'
+import {
+  lookAfterDriveMounted,
+  lookForMissingPathsSoon,
+  watchForPathAvailability
+} from './path-availability-watch'
 
 const looks = vi.hoisted((): Record<'took' | 'startedAt', number[]> => ({
   took: [],
@@ -105,7 +108,7 @@ it('looks less often at paths that stay away, and at once after a newer one or a
   expect(await looksWithin(10_000)).toBeGreaterThanOrEqual(20)
   stopNew()
   await looksWithin(180_000)
-  notifyMainWindowFocused()
+  lookForMissingPathsSoon()
   expect(await looksWithin(1_000)).toBeGreaterThanOrEqual(1)
 
   looks.took = [12_000, 12_000]

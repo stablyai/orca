@@ -6,7 +6,6 @@ import {
   withBackgroundWorktreeFsSlot
 } from '../lib/worktree-background-fs-semaphore'
 import { onSystemResume } from '../power/system-power-lifecycle'
-import { onMainWindowFocused } from '../window/visibility/main-window-visibility'
 import { forgetMissingGitPath } from '../workspaces/watchers/stat-worker/worktree-stat-client'
 
 export function isUnavailablePathError(error: unknown): boolean {
@@ -102,19 +101,18 @@ function roundInterval(): number {
   return Math.min(MAX_PROBE_INTERVAL_MS, Math.max(PROBE_INTERVAL_MS, wait))
 }
 
-function lookSoon(): void {
+export function lookForMissingPathsSoon(): void {
   lastSignalAt = Date.now()
   armBackstop(0)
 }
-onMainWindowFocused(lookSoon)
-onSystemResume(lookSoon)
+onSystemResume(lookForMissingPathsSoon)
 
 /** A mounted drive ends even the long pause of a path that hung. */
 export function lookAfterDriveMounted(): void {
   for (const entry of pendingByPath.values()) {
     entry.nextProbe = 0
   }
-  lookSoon()
+  lookForMissingPathsSoon()
 }
 
 function armBackstop(delay = roundInterval()): void {
