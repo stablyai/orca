@@ -1,12 +1,12 @@
-import { TerminalKittyKeyboardModeTracker } from '../../../../src/shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { TerminalLaidOutCellBox } from '../viewport/terminal-cell-box'
 import {
   DEFAULT_TERMINAL_FONT_STYLE,
   type TerminalFontStyle
 } from '../preferences/terminal-font-style'
 import { DEFAULT_TERMINAL_THEME } from '../terminal-webview-html/theme'
-import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../src/shared/terminal/replay/terminal-scrollback-policy'
-import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../src/shared/terminal/input/terminal-word-separator'
+import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '#shared/terminal/replay/terminal-scrollback-policy'
+import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '#shared/terminal/input/terminal-word-separator'
 import {
   createEngineTerminal,
   createEngineUnicode11Addon,
@@ -38,7 +38,7 @@ import type { TerminalDocumentThemeMessage } from './engine/terminal-theme'
 
 export type ReplayScrollbackChange = { offset: number; rows: number }
 
-export type TerminalDocumentState = {
+type TerminalDocumentState = {
   term: TerminalDocumentTerminal | null
   // Pan is measured in viewport pixels.
   panX: number
@@ -93,6 +93,8 @@ export type TerminalDocumentState = {
     limits: ReplayScrollbackChange[]
   }
   afterDrainCallbacks: (() => void)[]
+  // The latest init's, called once its screen is the one drawn.
+  onInitShown?: () => void
   ready: boolean
   smoothScrollOffsetY: number
   pendingNormalScrollDeltaY: number
@@ -137,6 +139,8 @@ export type TerminalDocumentState = {
   fitRetryToken: number
   hostFrame: { width: number; height: number } | null
   fitPending: string | null
+  // Runs while resized text waits, at full size, for the host's new grid.
+  resizeHoldTimer: ReturnType<typeof setTimeout> | null
   mouseGesture: TerminalMouseGesture | null
   touchDispatch: TerminalTouchDispatch
   touchGesture: TerminalTouchState
@@ -154,9 +158,9 @@ export type TerminalDocumentSelection = {
   appliedColumns?: { start: number; end: number }
 }
 
-export type TerminalDocumentTouchOrigin = { x: number; y: number; identifier: number }
+type TerminalDocumentTouchOrigin = { x: number; y: number; identifier: number }
 
-export type TerminalDocumentTapCandidate = TerminalDocumentTouchOrigin & { t: number }
+type TerminalDocumentTapCandidate = TerminalDocumentTouchOrigin & { t: number }
 
 export type TerminalDocumentModes = {
   bracketedPasteMode: boolean
@@ -169,7 +173,7 @@ export type TerminalDocumentModes = {
   modifyOtherKeys: number
 }
 
-export type TerminalWriteQueueEntry = string | (() => void) | undefined
+type TerminalWriteQueueEntry = string | (() => void) | undefined
 
 // Each document needs fresh state so remounts cannot inherit prior terminal state.
 
@@ -267,6 +271,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     fitRetryToken: 0,
     hostFrame: null,
     fitPending: null,
+    resizeHoldTimer: null,
     mouseGesture: null,
     touchDispatch: {
       mode: 'idle',

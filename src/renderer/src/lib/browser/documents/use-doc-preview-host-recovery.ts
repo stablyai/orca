@@ -13,7 +13,7 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import type { DocPreviewFileFailureReason } from '../../../../../shared/document-preview/doc-preview-scheme'
+import type { DocPreviewFileFailureReason } from '#shared/document-preview/doc-preview-scheme'
 import {
   releaseDocPreviewGrant,
   type DocPreviewGrantHandle,

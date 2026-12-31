@@ -30,6 +30,8 @@ import { attachSurfaceWheelHandler } from './wheel-scroll'
 import { stopSurfaceTouchGestures } from './surface-touch-gesture-stop'
 
 const RELEASE_VELOCITY_MAX_AGE_MS = 100
+// Text moves by whole rows, so a fling slower than a row this often reads as a stutter: it ends there.
+const SLOWEST_FLING_ROW_MS = 60
 
 type TerminalGestureSurface = HTMLElement & { __orcaSurfaceHandlersAttached?: boolean }
 
@@ -63,7 +65,7 @@ export function updateTouchVelocity(scope: TerminalDocumentScope, deltaY: number
       : scope.touchGesture.velY * 0.55 + instantVelocity * 0.45
 }
 
-export function getDistance(a: Touch, b: Touch) {
+function getDistance(a: Touch, b: Touch) {
   const dx = a.clientX - b.clientX,
     dy = a.clientY - b.clientY
   return Math.sqrt(dx * dx + dy * dy)
@@ -292,13 +294,14 @@ export function attachSurfaceEventHandlers(
         const rested = Date.now() - scope.touchGesture.lastTime > RELEASE_VELOCITY_MAX_AGE_MS
         let vel = rested ? 0 : scope.touchGesture.velY
         const FRICTION = 0.972
-        const MIN_VEL = 0.012
+        const minVelocity = () =>
+          (getCellHeight(scope) * getTotalScale(scope)) / SLOWEST_FLING_ROW_MS
         let lastMomentumTime = performance.now()
         function momentumStep(frameTime: number) {
           const elapsed = Math.max(1, Math.min(50, frameTime - lastMomentumTime))
           lastMomentumTime = frameTime
           vel *= FRICTION ** (elapsed / 16)
-          if (Math.abs(vel) < MIN_VEL) {
+          if (Math.abs(vel) < minVelocity()) {
             scope.touchGesture.momentumId = null
             return
           }
@@ -318,7 +321,7 @@ export function attachSurfaceEventHandlers(
           }
           scope.touchGesture.momentumId = scheduleDocumentFrame(scope, momentumStep)
         }
-        if (Math.abs(vel) > MIN_VEL) {
+        if (Math.abs(vel) > minVelocity()) {
           scope.touchGesture.momentumId = scheduleDocumentFrame(scope, momentumStep)
         }
       }

@@ -1,4 +1,4 @@
-import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
 
 // All client ingestion shares host-authoritative layout resolution. Never guess directions for known leaves: resolved trees persist/push back, so guesses destroy real layout on disk. Prune known trees to surviving leaves and graft only genuinely new ones; every invented direction is reported.
 
@@ -19,7 +19,7 @@ function collectLayoutLeafIds(
 }
 
 /** Whether `root` is a layout for exactly `leafIds` — every leaf present, no extras. */
-export function layoutCoversLeaves(
+function layoutCoversLeaves(
   root: TerminalPaneLayoutNode | null | undefined,
   leafIds: readonly string[]
 ): boolean {
@@ -38,7 +38,7 @@ export function layoutCoversLeaves(
  * Drop every leaf outside `keep`; a split that loses one child collapses to the
  * other. Surviving splits keep the direction the user/host actually chose.
  */
-export function pruneLayoutToLeaves(
+function pruneLayoutToLeaves(
   node: TerminalPaneLayoutNode | null | undefined,
   keep: ReadonlySet<string>
 ): TerminalPaneLayoutNode | null {

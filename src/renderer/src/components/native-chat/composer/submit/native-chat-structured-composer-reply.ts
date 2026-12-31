@@ -1,5 +1,5 @@
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { withNativeChatReplyContext } from '@/store/native-chat/replies/native-chat-reply-quote'
 import type { NativeChatReplyTarget } from '@/store/native-chat/replies/native-chat-reply-target'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'

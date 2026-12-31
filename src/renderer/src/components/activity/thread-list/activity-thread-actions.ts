@@ -15,14 +15,14 @@ import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-
 import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { jumpToWorktreeFromSidebar } from '@/lib/workspace/activation/worktree-jump-navigation'
 import { useAppStore } from '@/store/index'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   getSettingsFocusedExecutionHostId,
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
+} from '#shared/execution-host/execution-host'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import { worktreeCatalogConfirmsAbsence } from '@/store/slices/worktrees/listing/worktree-catalog-absence'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import type { AppState } from '@/store/types'

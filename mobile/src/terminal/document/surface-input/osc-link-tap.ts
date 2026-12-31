@@ -9,16 +9,16 @@ import type {
   TerminalDocumentTerminal,
   TerminalOscLinkService
 } from '../document-terminal-shape'
-import type { TerminalOscLinkRange } from '../../../../../src/shared/terminal/links/terminal-osc-link-ranges'
-import type { ParsedFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
-import { classifyTerminalOscLinkTarget } from '../../../../../src/shared/terminal/links/terminal-osc-link-target'
+import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
+import type { ParsedFileLinkLocation } from '#shared/file-links/file-link-location'
+import { classifyTerminalOscLinkTarget } from '#shared/terminal/links/terminal-osc-link-target'
 
-export type TerminalOscLinkTarget =
+type TerminalOscLinkTarget =
   | { kind: 'url'; url: string }
   | { kind: 'file'; fileTap: ParsedFileLinkLocation }
 
 // OSC 8 labels may hide the URL; probe guarded xterm internals and fall through when unavailable.
-export function oscLinkService(scope: TerminalDocumentScope): TerminalOscLinkService | null {
+function oscLinkService(scope: TerminalDocumentScope): TerminalOscLinkService | null {
   try {
     const core = scope.term && scope.term._core
     if (!core) {
@@ -122,7 +122,7 @@ export function oscLinkAtViewportPoint(
   return null
 }
 
-export function terminalOscLinkTarget(uri: unknown): TerminalOscLinkTarget | null {
+function terminalOscLinkTarget(uri: unknown): TerminalOscLinkTarget | null {
   if (typeof uri !== 'string') {
     return null
   }

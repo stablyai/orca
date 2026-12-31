@@ -1,3 +1,5 @@
+import { clearDisabledTerminalSwitches } from '../../terminal/recovery/terminal-limit-availability'
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { continuesAfterUsageLimit } from '#shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import type { AutomaticAccountSwitchProvider } from '#shared/settings/host-owned-settings'
 import { isNewWorkPaused } from '#shared/settings/new-work-pause'
@@ -28,7 +30,7 @@ export type AutomaticSwitch = ReturnType<typeof createAutomaticSwitch>
 export function createAutomaticSwitch(
   deps: AgentUsageLimitsDeps,
   moves: AccountPaneMoves,
-  onDisabled: () => void
+  onDisabled: (provider?: AutomaticSwitchProvider) => void
 ) {
   const { host, chatHost, commands } = deps
   const settings = (): AccountSwitchSettings => host.requireStore().getSettings()
@@ -58,7 +60,12 @@ export function createAutomaticSwitch(
     ) {
       moves.claude.selectionEpoch += 1
     }
-    if ('automaticAccountSwitching' in updates && updates.automaticAccountSwitching !== true) {
+    clearDisabledTerminalSwitches(updates, (provider) => {
+      onDisabled(provider)
+      paneMover.clearHolderSnapshots(provider)
+    })
+    // A move remembered from before a pause must not act on a turn after it.
+    if (updates.newWorkPausedAt) {
       onDisabled()
       paneMover.clearHolderSnapshots()
     }
@@ -103,10 +110,9 @@ function createPaneMover(
     paneRestartDispatchId: (paneKey) => recovery.paneRestartDispatchId(paneKey),
     capturePaneRestartWorker: (pane) => recovery.capturePaneRestartWorker(pane),
     // A moved terminal is sent its continue prompt, so a pause moves none.
-    isSwitchingEnabled: () =>
-      settings().automaticAccountSwitching === true &&
-      !isNewWorkPaused(host.store?.getSettings?.()),
-    continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
+    isSwitchingEnabled: (provider) =>
+      isAutomaticSwitchingOn(settings(), provider) && !isNewWorkPaused(host.store?.getSettings?.()),
+    continuesAfterUsageLimit: (provider) => continuesAfterUsageLimit(settings(), provider),
     phaseOf: (paneKey) => agents.agentTransitions.phaseOf(paneKey),
     restartRefusalBeforeStop: (pty) => restarts.paneRestartAdmission.refusalBeforeStop(pty),
     restartAgentPaneInPlace: (...restart) => restarts.restartAgentPaneInPlace(...restart)

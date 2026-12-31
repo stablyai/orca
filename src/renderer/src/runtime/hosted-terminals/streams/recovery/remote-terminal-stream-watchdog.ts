@@ -1,7 +1,7 @@
-export const REMOTE_TERMINAL_COMMAND_RESPONSE_TIMEOUT_MS = 10_000
-export const REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS = 30_000
+const REMOTE_TERMINAL_COMMAND_RESPONSE_TIMEOUT_MS = 10_000
+const REMOTE_TERMINAL_DELIVERY_STALL_TIMEOUT_MS = 30_000
 
-export type RemoteTerminalStreamStall = {
+type RemoteTerminalStreamStall = {
   inactiveForMs: number
   outstandingDeliveryBytes: number
   reason: 'command-response-timeout' | 'delivery-credit-timeout'

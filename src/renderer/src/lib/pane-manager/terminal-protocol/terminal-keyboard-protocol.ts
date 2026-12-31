@@ -1,12 +1,12 @@
 import type { ITerminalOptions } from '@xterm/xterm'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   isLocalNativeWindowsConpty,
   type WindowsPtyCompatibilityContext
 } from './windows-pty-compatibility'
 
-export type TerminalKeyboardProtocolContext = WindowsPtyCompatibilityContext & {
+type TerminalKeyboardProtocolContext = WindowsPtyCompatibilityContext & {
   executionHostId: ExecutionHostId
   /**
    * Known TUI agent for this pane when available (launchAgent / foreground).

@@ -1,3 +1,4 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import type { ClaudeHostSelectionChange } from '#shared/agent-accounts/claude/claude-pane-account-folder'
 import type {
   ClaudeAccountSelectionChange,
@@ -38,9 +39,9 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
     this.mcpStaleTerminals = this.paneMoves.mcpStale
     this.terminalUsageLimit = new TerminalUsageLimit({
       runFacts: deps.records.terminalRunFacts,
-      isSwitchingEnabled: () => {
+      isSwitchingEnabled: (agent) => {
         const settings = host.store?.getSettings()
-        return settings?.automaticAccountSwitching === true && !isNewWorkPaused(settings)
+        return isAutomaticSwitchingOn(settings, agent) && !isNewWorkPaused(settings)
       },
       adapters: () => this.getAutomaticSwitchRuntime().adapters,
       paneMover: () => this.getAutomaticSwitchRuntime().paneMover,
@@ -56,8 +57,10 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
   // Switching at a limit
 
   getAutomaticSwitchRuntime(): AutomaticSwitch {
-    return (this.cachedAutomaticSwitch ??= createAutomaticSwitch(this.deps, this.paneMoves, () =>
-      this.terminalUsageLimit.clearPendingOnward()
+    return (this.cachedAutomaticSwitch ??= createAutomaticSwitch(
+      this.deps,
+      this.paneMoves,
+      (provider) => this.terminalUsageLimit.clearPendingOnward(provider)
     ))
   }
 

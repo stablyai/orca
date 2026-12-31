@@ -1,5 +1,5 @@
-export const WORKSPACE_SPACE_MAX_SCANNED_ENTRIES = 100_000
-export const WORKSPACE_SPACE_MAX_RETAINED_SCAN_BYTES = 64 * 1024 * 1024
+const WORKSPACE_SPACE_MAX_SCANNED_ENTRIES = 100_000
+const WORKSPACE_SPACE_MAX_RETAINED_SCAN_BYTES = 64 * 1024 * 1024
 
 const WORKSPACE_SPACE_ENTRY_OVERHEAD_BYTES = 512
 
@@ -45,16 +45,16 @@ export function createWorkspaceSpaceScanBudget(
   }
 }
 
-export function estimateWorkspaceSpaceEntryRetainedBytes(entryName: string): number {
+function estimateWorkspaceSpaceEntryRetainedBytes(entryName: string): number {
   return entryName.length * 2 + WORKSPACE_SPACE_ENTRY_OVERHEAD_BYTES
 }
 
 /** Charge the shared parent path once per listing so checkout depth does not inflate per-entry cost. */
-export function estimateWorkspaceSpaceListingRetainedBytes(parentPath: string): number {
+function estimateWorkspaceSpaceListingRetainedBytes(parentPath: string): number {
   return parentPath.length * 2
 }
 
-export function retainWorkspaceSpaceScanEntry(
+function retainWorkspaceSpaceScanEntry(
   budget: WorkspaceSpaceScanBudget,
   entryName: string,
   listingEntryCount: number,

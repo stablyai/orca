@@ -20,7 +20,7 @@ type TouchTapCandidate = {
   clientY: number
 }
 
-export function isTouchLikePointerType(pointerType: string): boolean {
+function isTouchLikePointerType(pointerType: string): boolean {
   return pointerType === 'touch' || pointerType === 'pen'
 }
 
@@ -30,7 +30,7 @@ function isWithinTapSlop(down: TouchTapCandidate, current: TouchPointerEvent): b
   )
 }
 
-export type RemoteBrowserTouchTapTracker = {
+type RemoteBrowserTouchTapTracker = {
   onPointerDown: (event: TouchPointerEvent, button: 'left' | 'middle' | 'right') => void
   onOutsidePointerDown: (event: TouchPointerIdentity) => void
   onPointerMove: (event: TouchPointerEvent) => void

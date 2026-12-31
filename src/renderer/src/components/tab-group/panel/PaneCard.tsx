@@ -1,7 +1,7 @@
 import type React from 'react'
 import { cn } from '@/lib/class-names'
 
-export type PaneCardProps = {
+type PaneCardProps = {
   /** Highlights the card border while its owning group is focused (suppressed under [data-unfocused-split-group]). */
   active?: boolean
   /** Use 'clip' when content (like a browser webview or squeezed toolbar) must clip without creating a scroll container. */

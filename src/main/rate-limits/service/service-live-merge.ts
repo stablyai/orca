@@ -1,6 +1,6 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { hasNoClaudePlan } from '#shared/agent-usage/rate-limits/usage-sign-out'
-import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
+import { isCodexUsageSignInRequired } from '#shared/agent-accounts/codex/codex-auth-errors'
 import {
   isSameClaudeUsageReset,
   isSameClaudeUsageWindow

@@ -9,6 +9,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { phoneAccount } from '../phone-account'
 import { AccountError } from './AccountError'
 import { AccountPageFrame } from './AccountPageFrame'
+import { AccountSignedIn } from './AccountSignedIn'
 import { accountTextStylesSheet } from './account-text-styles'
 import { signInProblem } from './sign-in-problem'
 import { useSignInScreen } from './use-leave-for-home'
@@ -24,6 +25,9 @@ export function AccountWorkEmailScreen() {
   const [failed, setFailed] = useState<{ email: string; message: string | null } | null>(null)
   if (!on) {
     return null
+  }
+  if (on.account) {
+    return <AccountSignedIn />
   }
 
   const workEmail = email.trim()

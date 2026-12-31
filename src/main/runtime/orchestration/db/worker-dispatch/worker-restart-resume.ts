@@ -1,7 +1,7 @@
 // A terminal worker whose terminal a daemon loss or reboot took, resumed once in its own conversation.
 
-import { isResumableTuiAgent } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { isResumableTuiAgent } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   readWorkerResumeSession,
   type WorkerResumeSession

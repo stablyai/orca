@@ -95,12 +95,14 @@ export class StructuredAgentSessionUsageLimitContinue {
       attempts: this.attempts,
       activeCut: this.activeCut,
       tick: this.tick,
-      available: (id, cut) => {
+      available: (id, cut, provider) => {
         if (this.disposed) {
           return false
         }
         // Commands alone go with switching on; subagents alone go while their account is spent.
-        const held = deps.agentBusy?.(id, this.switchingOn() ? 'non-command' : undefined)
+        const switching =
+          deps.host.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.(provider)
+        const held = deps.agentBusy?.(id, switching ? 'non-command' : undefined)
         return (
           !held ||
           (wholeAccountStillSpent(cut, deps.now()) && !deps.agentBusy?.(id, 'non-agent-or-owed'))
@@ -162,26 +164,19 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.timer = setInterval(() => void this.tick(), 10_000)
     this.timer.unref?.()
     this.stopAccounts = this.deps.host.usageLimitAutoContinue?.subscribeAccounts?.(this.tick)
-    this.stopSettings = subscribeUsageLimitSettings({
-      subscribe: this.deps.host.usageLimitAutoContinue?.subscribe,
-      enabled: this.enabled,
-      switchingOn: this.switchingOn,
-      onEnabledChanged: () => this.told.forEach((listener) => listener()),
-      onDisabled: () => void this.tick(),
-      onPublish: () =>
-        void this.publishScheduled().catch((error: unknown) =>
-          this.warn('publishing usage-limit schedules failed', error)
-        )
-    })
+    this.stopSettings = subscribeUsageLimitSettings(
+      this.deps,
+      this.schedule,
+      this.told,
+      this.publishScheduled,
+      this.warn
+    )
   }
 
   private warn = (message: string, error: unknown): void =>
     void this.deps.host.logger.warn(message, { scope: 'usage-limit-continue', error })
 
-  private enabled = (): boolean => this.deps.host.usageLimitAutoContinue?.isEnabled() === true
   private startsHeld = () => this.deps.host.usageLimitAutoContinue?.startsHeld?.() === true
-  private switchingOn = (): boolean =>
-    this.deps.host.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() === true
   private activeCut = (id: string, read: HostUsageLimitCut | null) => {
     if (read && modelFallbackBlocked(read, this.deps.host.usageLimitAutoContinue, this.deps.now)) {
       return null
@@ -215,22 +210,13 @@ export class StructuredAgentSessionUsageLimitContinue {
   }
 
   private noteLimitReached = (id: string, read: HostUsageLimitCut | null): void => {
-    if (
-      !this.disposed &&
-      read &&
-      !read.signedOut &&
-      !read.switchOnly &&
-      read.turnEndedAt !== undefined &&
-      read.turnEndedAt >= this.startedAt
-    ) {
+    if (!this.disposed && read) {
       limitTelemetry.noteChatUsageLimitReached(
         this.limitReached,
         id,
         read,
-        this.deps.now(),
-        this.deps.host.store,
-        this.switchingOn,
-        this.deps.host.usageLimitAutoContinue?.automaticSwitchAdapters
+        this.deps,
+        this.startedAt
       )
     }
   }
@@ -320,8 +306,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.deps,
       this.cold,
       this.holds,
-      this.attempts,
-      this.enabled
+      this.attempts
     )
   }
 
