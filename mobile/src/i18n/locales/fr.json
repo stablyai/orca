@@ -2008,7 +2008,8 @@
       "denied": "Votre ordinateur n’a pas donné à Orca l’autorisation nécessaire.",
       "exists": "Un élément portant ce nom existe déjà.",
       "missing": "Cet élément n’est plus sur votre ordinateur.",
-      "diskFull": "Le disque de votre ordinateur est plein."
+      "diskFull": "Le disque de votre ordinateur est plein.",
+      "needsUpdate": "Mettez Orca à jour sur votre ordinateur pour utiliser cette fonction."
     },
     "offline": {
       "waitingFor": "En attente de {{host}}",

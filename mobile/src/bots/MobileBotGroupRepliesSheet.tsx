@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { AtSign, Users } from 'lucide-react-native'
 import { botErrorText } from './core/bot-failure-message'
 import { MobileBotAvatar } from './avatars/MobileBotAvatar'
@@ -5,6 +6,7 @@ import { mobileBotAvatarSource } from './host-bot-row-facts'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { botGroupRoom, type BotGroup } from '#shared/bots/groups/bot-group'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import type { BotGroupTranscriptAction } from '#shared/bots/groups/bot-group-transcript'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { groupUpdate } from './bot-group-operations'
@@ -33,20 +35,32 @@ export function MobileBotGroupRepliesSheet({
 }) {
   const t = useMobileTranslation()
   const defaultId = group.replyMode.kind === 'bot' ? group.replyMode.botId : null
-  const choose = async (replyMode: BotGroup['replyMode']) => {
-    try {
-      const result = groupUpdate.interpret(
-        await groupUpdate.request(client, {
-          groupId: group.id,
-          revision: group.revision,
-          replyMode
-        })
-      )
-      apply({ kind: 'group', group: botGroupRoom(result.group, threadId) })
-      onClose()
-    } catch (error) {
-      onError(botErrorText(error))
+  // Picks save in turn, each on what the computer made of the last.
+  const saving = useRef<Promise<BotGroup>>(undefined)
+  const choose = (replyMode: BotGroup['replyMode']) => {
+    if (structuralValuesEqual(replyMode, group.replyMode)) {
+      return
     }
+    apply({ kind: 'group', group: { ...group, replyMode } })
+    const save = (saving.current ?? Promise.resolve(group))
+      .catch(() => group)
+      .then(async ({ revision }) => {
+        const result = groupUpdate.interpret(
+          await groupUpdate.request(client, {
+            groupId: group.id,
+            revision: Math.max(revision, group.revision),
+            replyMode
+          })
+        )
+        return result.group
+      })
+    saving.current = save
+    save
+      .then((saved) => apply({ kind: 'group', group: botGroupRoom(saved, threadId) }))
+      .catch((error: unknown) => {
+        apply({ kind: 'group', group })
+        onError(botErrorText(error))
+      })
   }
   return (
     <ActionSheetModal
@@ -59,22 +73,19 @@ export function MobileBotGroupRepliesSheet({
             label: bot.name,
             renderIcon: () => <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={20} />,
             checked: defaultId === bot.id,
-            onPress: () => void choose({ kind: 'bot', botId: bot.id }),
-            skipAutoClose: true
+            onPress: () => choose({ kind: 'bot', botId: bot.id })
           })),
         {
           label: t('bots.groups.allBots', 'All bots'),
           icon: Users,
           checked: group.replyMode.kind === 'all',
-          onPress: () => void choose({ kind: 'all' }),
-          skipAutoClose: true
+          onPress: () => choose({ kind: 'all' })
         },
         {
           label: t('bots.groups.onlyWhenMentioned', 'Only when mentioned'),
           icon: AtSign,
           checked: group.replyMode.kind === 'mentions',
-          onPress: () => void choose({ kind: 'mentions' }),
-          skipAutoClose: true
+          onPress: () => choose({ kind: 'mentions' })
         }
       ]}
       onClose={onClose}

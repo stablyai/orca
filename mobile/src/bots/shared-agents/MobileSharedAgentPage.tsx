@@ -1,12 +1,15 @@
 // A shared agent's page on a teammate's phone: New chat, then their own chats with it. It opens while
 // the owner's computer is away too, saying so; a message sent then waits for it.
-import { useCallback, useMemo } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
 import { SquarePen } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAppActive } from '../../hooks/use-now'
-import { useRouteShown } from '../../navigation/route-shown'
+import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
+import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
+import { failToast } from '../../components/feedback/fail-toast'
+import { RouteBackActiveContext, useRouteShown } from '../../navigation/route-shown'
 import { useLastConnectedAt } from '../../transport/connection/client-context-connection-metrics'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
@@ -86,19 +89,42 @@ export function MobileSharedAgentPage() {
   const back = () => router.back()
   const open = (sessionId: string, title?: string) =>
     router.push(sharedAgentChatHref(params.hostId, params.environmentId, sessionId, title))
-  const startChat = async () => {
-    if (!agent?.client) {
+  const { message, showToast } = useTransientToast()
+  const [starting, setStarting] = useState<'new' | 'home' | null>(null)
+  const asked = useRef<symbol | null>(null)
+  const inFront = useContext(RouteBackActiveContext) && shown
+  // A chat asked for here never opens over what was opened since.
+  useEffect(
+    () => () => {
+      asked.current = null
+      setStarting(null)
+    },
+    [inFront]
+  )
+  const start = async (what: 'new' | 'home', ask: () => Promise<string>, title?: string) => {
+    if (asked.current) {
       return
     }
-    const { sessionId } = botSessionStart.interpret(
-      await botSessionStart.request(agent.client, { botId: agent.view.botId })
-    )
-    open(sessionId)
+    const mine = Symbol()
+    asked.current = mine
+    setStarting(what)
+    const sessionId = await ask().catch(() => null)
+    if (asked.current !== mine) {
+      return
+    }
+    asked.current = null
+    setStarting(null)
+    if (sessionId) {
+      open(sessionId, title)
+    } else {
+      failToast(showToast, t('bots.chatStartFailed', 'Couldn’t start the chat'))
+    }
   }
   // Their Home row before its first open has no chat yet: the host starts it, then it opens. Away, the
   // host can't start one, so the row shows disabled.
   const unmadeHome = (chat: BotChatTreeChat) => chat.origin === 'home' && !chat.chatId
   const opens = (chat: BotChatTreeChat) => !unmadeHome(chat) || agent?.live === true
+  const waits = (chat: BotChatTreeChat) => starting === 'home' && unmadeHome(chat)
   const openChat = (chat: BotChatTreeChat) => {
     if (!unmadeHome(chat)) {
       open(chat.chatId, chat.title)
@@ -107,19 +133,29 @@ export function MobileSharedAgentPage() {
     if (!agent?.client || !agent.live) {
       return
     }
-    void openBotHomeChat(agent.client, agent.view.botId)
-      .then((opened) => {
-        if ('sessionId' in opened) {
-          open(opened.sessionId, chat.title)
-        }
-      })
-      .catch(() => {})
+    const { client } = agent
+    void start(
+      'home',
+      async () => {
+        const opened = await openBotHomeChat(client, agent.view.botId)
+        return 'sessionId' in opened ? opened.sessionId : ''
+      },
+      chat.title
+    )
   }
   if (page.kind !== 'agent') {
     return <MobileSharedAgentUnavailable page={page} name={params.name} onBack={back} />
   }
-  const { view, bot } = page
+  const { view, bot, client } = page
   const name = bot?.name ?? view.botName
+  // Away, a new chat can only wait for the host when its messages are held.
+  const canStart = client !== null && (page.live || view.holds)
+  const startChat = () =>
+    client &&
+    void start('new', async () => {
+      const reply = await botSessionStart.request(client, { botId: view.botId })
+      return botSessionStart.interpret(reply).sessionId
+    })
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <MobileSharedAgentNavBar
@@ -133,17 +169,20 @@ export function MobileSharedAgentPage() {
         {page.live ? null : <MobileSharedAgentOfflineLine view={view} />}
         <Pressable
           accessibilityRole="button"
-          // Away, a new chat can only wait for the host when its messages are held.
-          disabled={!page.live && !view.holds}
-          accessibilityState={{ disabled: !page.live && !view.holds }}
+          disabled={!canStart || starting !== null}
+          accessibilityState={{ disabled: !canStart, busy: starting === 'new' }}
           style={({ pressed }) => [
             styles.newChat,
-            !page.live && !view.holds ? styles.newChatDisabled : null,
+            canStart ? null : styles.newChatDisabled,
             pressed && pressedStyle
           ]}
-          onPress={() => void startChat().catch(() => {})}
+          onPress={startChat}
         >
-          <SquarePen size={18} color={colors.accentBlue} />
+          {starting === 'new' ? (
+            <LoadingSpinner size={18} color={colors.accentBlue} />
+          ) : (
+            <SquarePen size={18} color={colors.accentBlue} />
+          )}
           <Text style={styles.newChatText}>{t('bots.shared.newChat', 'New chat')}</Text>
         </Pressable>
         {chats.length > 0 ? (
@@ -155,13 +194,14 @@ export function MobileSharedAgentPage() {
               loadMore={tree.kind === 'tree' ? tree.loadMore : () => {}}
               search={tree.kind === 'tree' ? tree.search : NO_SEARCH}
               query=""
-              actions={{ openChat, opens, openWorker: () => {} }}
+              actions={{ openChat, opens, openWorker: () => {}, waits }}
               heading={t('bots.shared.yourChats', 'Your chats')}
               note={note}
             />
           </View>
         ) : null}
       </ScrollView>
+      <TransientToast message={message} bottomInset={insets.bottom} />
     </View>
   )
 }

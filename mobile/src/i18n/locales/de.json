@@ -1952,7 +1952,8 @@
       "denied": "Dein Computer hat Orca dafür keine Berechtigung gegeben.",
       "exists": "Etwas mit diesem Namen ist bereits vorhanden.",
       "missing": "Das befindet sich nicht mehr auf deinem Computer.",
-      "diskFull": "Die Festplatte deines Computers ist voll."
+      "diskFull": "Die Festplatte deines Computers ist voll.",
+      "needsUpdate": "Aktualisiere Orca auf deinem Computer, um dies zu nutzen."
     },
     "offline": {
       "waitingFor": "Warten auf {{host}}",

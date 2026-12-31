@@ -143,6 +143,10 @@ function sameMembers(left: BotGroup, right: BotGroup): boolean {
   )
 }
 
+/** Whether a post to either reaches the same bots, answering the same way. */
+export const sameBotGroupAudience = (left: BotGroup, right: BotGroup): boolean =>
+  sameMembers(left, right) && structuralValuesEqual(left.replyMode, right.replyMode)
+
 /** How newer metadata lands: older revisions are stale, and a member change voids loaded rows. */
 function acceptance(current: BotGroupTranscript, group: BotGroup): 'stale' | 'members' | 'same' {
   return group.revision < current.group.revision

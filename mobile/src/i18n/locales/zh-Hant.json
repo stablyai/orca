@@ -1897,7 +1897,8 @@
       "denied": "你的電腦未授予 Orca 此權限。",
       "exists": "已有同名項目。",
       "missing": "此內容已不在你的電腦上。",
-      "diskFull": "你的電腦磁碟已滿。"
+      "diskFull": "你的電腦磁碟已滿。",
+      "needsUpdate": "請更新電腦上的 Orca 以使用此功能。"
     },
     "offline": {
       "waitingFor": "正在等待 {{host}}",
