@@ -1,12 +1,12 @@
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
-import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { DndContext } from '@dnd-kit/core'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
-import { BOT_AGENTS, type Bot } from '../../../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { BOT_AGENTS, type Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import TabBar from '../TabBar'
 
 // A bot's home: the + menu leads with side-chat agents and searches them where other workspaces search agents.

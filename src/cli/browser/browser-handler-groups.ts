@@ -1,4 +1,4 @@
-import { ORCA_BROWSER_CLI_COMMAND_KEYS } from '../../shared/browser/automation/orca-browser-cli-commands'
+import { ORCA_BROWSER_CLI_COMMAND_KEYS } from '#shared/browser/automation/orca-browser-cli-commands'
 import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 
 // `open-url` opens on the paired client, not in a tab, so it stays a root command.

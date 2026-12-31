@@ -117,7 +117,7 @@ export function insertTabIdIntoOrder(
   return order
 }
 
-export function isReplaceablePreviewContentType(contentType: Tab['contentType']): boolean {
+function isReplaceablePreviewContentType(contentType: Tab['contentType']): boolean {
   return (
     contentType === 'editor' ||
     contentType === 'diff' ||
@@ -137,7 +137,7 @@ export function canReplacePreviewContentType(
   return existingContentType === incomingContentType
 }
 
-export type TabOrderMove = { tabId: string; index: number }
+type TabOrderMove = { tabId: string; index: number }
 
 /** Anchor against the window’s drawn order (null means first), so main-only tabs cannot shift the move. */
 export function tabOrderAnchor(order: readonly string[], index: number): string | null | undefined {

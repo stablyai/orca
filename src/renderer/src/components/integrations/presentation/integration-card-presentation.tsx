@@ -16,7 +16,7 @@ export function IntegrationCardPresentationProvider(props: {
   )
 }
 
-export function useIntegrationCardPresentation(): IntegrationCardPresentation {
+function useIntegrationCardPresentation(): IntegrationCardPresentation {
   return useContext(IntegrationCardPresentationContext)
 }
 

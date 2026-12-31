@@ -6,7 +6,7 @@ import { resolveSystemdServeUnitDirectory } from './systemd-serve-unit-directory
 import { errorMessage } from '../../errors/error-message'
 
 /** One `orca serve service install` unit; profiles other than the default carry a hash suffix. */
-export type InstalledServeServiceUnit = {
+type InstalledServeServiceUnit = {
   manager: 'launchd' | 'systemd'
   name: string
   unitPath: string

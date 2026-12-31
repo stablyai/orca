@@ -1,11 +1,11 @@
 /** Puts the Bun server beside a host's serving Node one after a connect; a later connect switches to it. */
-import type { EventProps } from '../../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import {
   mayMoveOrcadToBun,
   mayRunOrcadOnBun
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
-import { ORCAD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+import { ORCAD_MANAGED_REMOTE_PORT } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   downloadBunLinuxServer,
   findBunLinuxServer,

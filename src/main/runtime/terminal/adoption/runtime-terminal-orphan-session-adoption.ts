@@ -138,7 +138,9 @@ export function buildRuntimeTerminalOrphanSession(args: {
                 activeTabId: proposed
                   ? proposed.activeTabId
                   : group.id === targetGroupId && activeTabId
-                    ? activeTabId
+                    ? tabOrder.includes(activeTabId)
+                      ? activeTabId
+                      : group.activeTabId
                     : group.activeTabId && tabOrder.includes(group.activeTabId)
                       ? group.activeTabId
                       : (tabOrder[0] ?? null),

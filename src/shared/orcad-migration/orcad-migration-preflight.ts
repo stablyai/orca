@@ -27,9 +27,9 @@ export type OrcadMigrationDependency = {
   names?: string[]
 }
 
-export type OrcadMigrationRepository = Pick<Repo, 'id' | 'path' | 'displayName' | 'kind'>
-export type OrcadMigrationFolderWorkspace = Pick<FolderWorkspace, 'id' | 'name' | 'folderPath'>
-export type OrcadMigrationTerminalLease = Pick<
+type OrcadMigrationRepository = Pick<Repo, 'id' | 'path' | 'displayName' | 'kind'>
+type OrcadMigrationFolderWorkspace = Pick<FolderWorkspace, 'id' | 'name' | 'folderPath'>
+type OrcadMigrationTerminalLease = Pick<
   SshRemotePtyLease,
   'ptyId' | 'worktreeId' | 'tabId' | 'leafId' | 'state' | 'updatedAt'
 >
