@@ -8,6 +8,7 @@ import {
   foldsBeforeLaterClicks,
   installBotFolderMirror,
   readBotFolders,
+  saveFolders,
   toggleBotFolder,
   unfoldBotFolder
 } from './bot-folder-storage'
@@ -105,3 +106,75 @@ it.each([
     localStorage.removeItem(BOT_FOLDER_KEY)
   }
 })
+
+it.each(['queued arrival', 'unconfirmed batch'])(
+  'keeps the inherited fold through later clicks after a %s',
+  async (scenario) => {
+    let now = 110
+    const queued = scenario === 'queued arrival'
+    const lock = Promise.withResolvers<void>()
+    const confirmation = Promise.withResolvers<void>()
+    vi.stubGlobal('performance', { timeOrigin: 0, now: () => now })
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_: string, run: () => boolean) => lock.promise.then(run),
+        query: async () => ({ pending: queued && now === 110 ? [{ name: BOT_FOLDER_KEY }] : [] })
+      }
+    })
+    vi.stubGlobal('api', {
+      ui: {
+        set: async () => {
+          await (queued || now === 110 ? Promise.resolve() : confirmation.promise)
+        }
+      }
+    })
+    localStorage.setItem(
+      BOT_FOLDER_KEY,
+      JSON.stringify({
+        folders: [
+          { id: 'team', name: 'Team', keys: ['local/out', 'local/here'] },
+          { id: 'other', name: 'Other', keys: ['local/guest'] }
+        ]
+      })
+    )
+    const stop = installBotFolderMirror()
+    try {
+      await setImmediate()
+      const arrivals = new Map([['team', { arrivedAt: now }]])
+      const write = saveFolders(
+        (layout) => ({
+          ...layout,
+          folders: layout.folders.map((f) => ({ ...f, folded: arrivals.has(f.id) }))
+        }),
+        { foldedAt: arrivals }
+      )
+      await setImmediate()
+      if (!queued) {
+        arrivals.set('other', { arrivedAt: 120 })
+      }
+      now = 130
+      lock.resolve()
+      await write
+      arrivals.clear()
+      await setImmediate()
+      for (let i = 0; i < (queued ? 65 : 66); i++) {
+        now += 10
+        toggleBotFolder(readBotFolders()[0]!)
+        await setImmediate()
+      }
+      const earlier = foldsBeforeLaterClicks(queued ? 'move:1:115' : 'move:1:135', {
+        collapsedGroups: ['bot-folder:team'],
+        pendingBotFolderFolds: [['team', true]],
+        savedBotFolderFolds: [['team', false]],
+        botChatFolds: {}
+      })
+      expect(earlier.get('team')).toBe(true)
+    } finally {
+      confirmation.resolve()
+      await setImmediate()
+      stop()
+      vi.unstubAllGlobals()
+      localStorage.removeItem(BOT_FOLDER_KEY)
+    }
+  }
+)

@@ -5,6 +5,11 @@ import { botFolderFoldKey, botFolderMirrorOf } from '#shared/bots/folders/bot-fo
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { botFolderKey, botFolderPath, indexBotFolders } from '#shared/bots/folders/bot-folder-path'
 import { unfoldBotFolders } from './bot-folder-unfold'
+import {
+  confirmFolderMirror,
+  rejectFolderMirror,
+  saveFolderChanges
+} from './bot-folder-mirror-history'
 import { clearSettlements } from './bot-folder-settlement'
 import {
   type ArrivingFolds,
@@ -121,8 +126,6 @@ export function installBotFolderMirror(): () => void {
 let published: string | undefined
 let publishing = false
 let refresh = false
-let confirmedLayout: string | null | undefined
-let failedMirrorAt: number | undefined
 async function mirrorFolders(layout?: FolderLayout): Promise<void> {
   const snapshot = read()
   layout ??= snapshot.layout
@@ -153,12 +156,11 @@ async function mirrorFolders(layout?: FolderLayout): Promise<void> {
     sendFolderReversals(botSidebarFolders.folders, pendingToggles)
     await set({ botSidebarFolders })
     published = signature
-    confirmedLayout = snapshot.raw
+    confirmFolderMirror(snapshot.raw)
   } catch {
     published = undefined
-    // A rejected preview of a confirmed layout isn't a failed save. Retain actual failures across retries.
-    if (snapshot.layout === layout && snapshot.raw !== confirmedLayout) {
-      failedMirrorAt = savedClicks(snapshot.raw).at(-1)?.[1]
+    if (snapshot.layout === layout) {
+      rejectFolderMirror(snapshot.raw)
     }
   }
   publishing = false
@@ -249,22 +251,7 @@ export function saveFolders(
     if (edited === before) {
       return false
     }
-    const next = withFoldHistory(
-      raw,
-      before,
-      edited,
-      foldedAt,
-      undefined,
-      queued || publishing,
-      // A later save can overtake a publication that never settles.
-      failedMirrorAt ?? (publishing && raw !== confirmedLayout ? 'pending' : undefined)
-    )
-    if (next.folders.length || next.loose.length) {
-      localStorage.setItem(key, serializeFolderLayout(next))
-    } else {
-      localStorage.removeItem(key)
-    }
-    failedMirrorAt = undefined
+    const next = saveFolderChanges(raw, before, edited, foldedAt, queued, publishing)
     onWrite?.()
     if (typeof foldedAt !== 'number' && next.recentFolds?.length) {
       retainBotFolderFolds(next)
@@ -273,7 +260,7 @@ export function saveFolders(
     return true
   }
   const result = withFolderLock(commit, offerRetry)
-  if (typeof foldedAt === 'number' && navigator.locks?.query) {
+  if (foldedAt !== undefined && navigator.locks?.query) {
     // Observe contention without releasing the request or changing the write order.
     void navigator.locks
       .query()

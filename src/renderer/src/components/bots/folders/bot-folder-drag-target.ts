@@ -36,14 +36,15 @@ export function botFolderDragTargetAt(
     return null
   }
   const ancestors = botFolderPath(byKey, key)
-  if (ancestors.some((ancestor) => botFolderKey(ancestor.id) === dragId)) {
-    return null
-  }
   const header = folder ? element.querySelector<HTMLElement>('[data-bot-folder-header]') : null
   const rect = (header ?? element).getBoundingClientRect()
   const fraction = (point.clientY - rect.top) / Math.max(1, rect.height)
   const onFolder = (fraction >= 0.25 && fraction <= 0.75) || fraction > 1
   const pinned = isBotPin(dragId)
+  const pinEdge = pinned && folder && !onFolder && isBotPin(key)
+  if (!pinEdge && ancestors.some((ancestor) => botFolderKey(ancestor.id) === dragId)) {
+    return null
+  }
   const folderDrag = isBotFolderKey(dragId)
   const sourceParents = botFolderPath(byKey, dragId)
   const source = list.querySelector(`[data-bot-row="${CSS.escape(dragId)}"]`)

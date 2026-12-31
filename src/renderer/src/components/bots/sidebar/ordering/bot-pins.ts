@@ -190,7 +190,11 @@ export function arrangePins<T extends { id: string; kind: string }>(
       }
     }
     const section = branch?.rows ?? loose
-    section.push(isFolder(row) ? { ...row, members: members.get(row.folder.id) ?? [] } : row)
+    section.push(
+      isFolder(row)
+        ? { ...row, attentionMembers: row.members, members: members.get(row.folder.id) ?? [] }
+        : row
+    )
   }
   const pinned = [...branches.values()]
   const reached = pinned.flatMap((pin) => pin.reached)

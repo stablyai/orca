@@ -10,6 +10,7 @@ import {
   stopReceivingBotFolds
 } from '@/components/bots/folders/bot-folder-handoff'
 import {
+  hasPendingBotFolderToggle,
   readBotFolders,
   saveFolders,
   startBotFolderReveal,
@@ -243,6 +244,7 @@ function returnCrew() {
   return { layout, arrival }
 }
 
+const teamFolder = () => readBotFolders().find(({ id }) => id === 'team')!
 const foldedBotFolders = () =>
   readBotFolders()
     .filter(({ folded }) => folded)
@@ -557,7 +559,7 @@ it('drops a failed manual choice even when main saw the move before the destinat
   show('main', owned([]), [])
   const writes = queueFolderWrites()
   const mirror = observeFolderMirror()
-  toggleBotFolder(readBotFolders().find(({ id }) => id === 'team')!)
+  toggleBotFolder(teamFolder())
   const onward = {
     ...owned([HOME]),
     ...from('main', mirror.handoff(), { botFolderHandoffId: 'rejected' })
@@ -682,16 +684,15 @@ it.each(['lock', 'write', 'success'] as const)(
   'retries an inherited fold with an interleaved explicit toggle: %s',
   async (outcome) => {
     const { arrival } = returnCrew()
-    const team = () => readBotFolders().find(({ id }) => id === 'team')!
     const writes = queueFolderWrites()
     applyOwnershipSnapshot(arrival)
     writes.shift()!('lock')
 
-    toggleBotFolder(team())
+    toggleBotFolder(teamFolder())
     writes.shift()!(outcome === 'success' ? undefined : outcome)
     if (outcome === 'success') {
-      expect(team().folded).toBe(true)
-      toggleBotFolder(team())
+      expect(teamFolder().folded).toBe(true)
+      toggleBotFolder(teamFolder())
       writes.shift()!()
     }
     applyOwnershipSnapshot(arrival)
@@ -758,12 +759,12 @@ it('preserves an eligible arrival while a manual fold write is still queued', as
   const { arrival } = returnCrew()
   const writes = queueFolderWrites()
   applyOwnershipSnapshot(arrival)
-  toggleBotFolder(readBotFolders().find(({ id }) => id === 'team')!)
+  toggleBotFolder(teamFolder())
 
   writes.shift()!()
   expect(foldedBotFolders()).toEqual(['team', 'backend', 'api'])
   writes.shift()!('write')
-
+  await vi.waitFor(() => expect(hasPendingBotFolderToggle('team')).toBe(false))
   expect(foldedBotFolders()).toEqual(['team', 'backend', 'api'])
 })
 
@@ -820,15 +821,14 @@ it.each([
     ? { ...arrival, ...from('win-2', ['bot-folder:backend', 'bot-folder:api']) }
     : arrival
   const writes = queueFolderWrites()
-  const team = () => readBotFolders().find(({ id }) => id === 'team')!
   applyOwnershipSnapshot(snapshot)
   writes.shift()!('write')
-  toggleBotFolder(team())
+  toggleBotFolder(teamFolder())
   writes.shift()!()
-  expect(team().folded).toBe(!folded)
-  toggleBotFolder(team())
+  expect(teamFolder().folded).toBe(!folded)
+  toggleBotFolder(teamFolder())
   writes.shift()!()
-  expect(team().folded).toBe(folded)
+  expect(teamFolder().folded).toBe(folded)
   await vi.waitFor(() => expect(writes).toHaveLength(1))
   writes.shift()!()
   await vi.waitFor(() =>

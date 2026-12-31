@@ -178,6 +178,7 @@ export type FolderRow<T> = {
   id: string
   folder: BotFolder
   members: T[]
+  attentionMembers?: T[]
   depth: number
   siblings: readonly string[]
   hasChildren: boolean

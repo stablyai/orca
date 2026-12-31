@@ -402,19 +402,17 @@ export function savedClicks(raw: string | null, onGap?: HistoryGap): SavedClick[
 function recordUnconfirmedFold(
   waits: Map<string, FoldDelays>,
   changes: SavedClick[],
-  failedAt: number
+  failedAt: number | ReadonlyMap<string, number>
 ) {
   for (const [id, at, before] of changes) {
-    if (at !== failedAt) {
-      continue
-    }
     const delays = waits.get(id)
-    if (delays?.failedMirrorAt === at) {
+    const target = typeof failedAt === 'number' ? failedAt : failedAt.get(id)
+    if (at !== target || delays?.failedMirrorAt === at) {
       continue
     }
     const runs = delays?.failedMirrorRuns ?? []
     const last = runs.at(-1)
-    const prior = changes.findLast(([folder, time]) => folder === id && time < at)
+    const prior = last && changes.findLast(([folder, time]) => folder === id && time < at)
     if (last && last[1] === prior?.[1]) {
       last[1] = at
     } else {
@@ -495,7 +493,7 @@ export function withFoldHistory(
   foldedAt?: number | ArrivingFolds,
   committedAt = performance.timeOrigin + performance.now(),
   delayed = false,
-  unconfirmed?: number | 'pending'
+  unconfirmed?: number | 'pending' | ReadonlyMap<string, number>
 ): FolderLayout & { recentFolds?: SavedClick[] } {
   const stored: StoredHistory =
     before.folders.length && raw?.includes('"recentFolds"') ? JSON.parse(raw) : {}
@@ -504,7 +502,9 @@ export function withFoldHistory(
   const displaced = intervals(stored, waits)
   const unconfirmedAt = unconfirmed === 'pending' ? recentFolds.at(-1)?.[1] : unconfirmed
   if (unconfirmedAt !== undefined) {
-    recordUnconfirmedFold(waits, recentFolds, unconfirmedAt)
+    // A batch can span the recent list and per-folder history.
+    const changes = typeof unconfirmedAt === 'number' ? recentFolds : restoredChanges(stored)
+    recordUnconfirmedFold(waits, changes, unconfirmedAt)
   }
   const previous = new Map(before.folders.map(({ id, folded }) => [id, folded]))
   for (const { id, folded } of next.folders) {

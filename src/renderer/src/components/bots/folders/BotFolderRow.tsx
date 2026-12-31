@@ -204,11 +204,8 @@ export function BotFolderRow({
   const t = useTranslate()
   const menu = useContext(FolderMenuContext)
   const { folder, members } = row
-  const own = menu?.pins?.own
-  const separate = own ? members.filter(({ id }) => own.has(id)) : []
-  const asking = separate.length ? members.filter(({ id }) => !own?.has(id)) : members
   // Open or folded, so its controls keep their place as it folds.
-  const attention = useFolderAttention(asking, permissions)
+  const attention = useFolderAttention(row.attentionMembers ?? members, permissions)
   const elsewhere = poppedOutBotEntryKeys(members, useWindowOwnershipIndex())
   const unread = folder.folded && members.some((e) => e.home.isUnread)
   return (
