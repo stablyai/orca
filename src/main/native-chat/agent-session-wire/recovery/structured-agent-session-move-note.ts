@@ -7,6 +7,7 @@ import {
   readAgentJournalTurnOutcome
 } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { automaticAccountSwitchOnwardMovedText } from '../../../providers/accounts/automatic-switch-reason'
+import { hasAssistantProse } from '../../agent-session-journal/items/journal-item-status-metadata'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
@@ -37,11 +38,7 @@ function workingTurn(item: AgentJournalRenderItem): string | undefined {
   if (readAgentJournalTurnOutcome(readAgentJournalTurn(body)) === 'success') {
     return itemId
   }
-  const works =
-    body.kind === 'tool-call' ||
-    (body.kind === 'message' &&
-      body.role === 'assistant' &&
-      body.blocks.some((block) => block.type === 'text' && block.text.trim()))
+  const works = body.kind === 'tool-call' || hasAssistantProse(item)
   return works && turnScope?.kind === 'turn' ? turnScope.turnItemId : undefined
 }
 
