@@ -7058,7 +7058,8 @@
       "scheduledElsewhere": "它存储在此处，但计划在远程运行时执行",
       "targetMissing": "其 SSH 主机已不再注册",
       "targetReplaced": "其 SSH 主机已被移除并重新添加，因此需要重新接管此自动化",
-      "workspaceHostAmbiguous": "其工作区跨越多个主机，因此没有唯一的所有者"
+      "workspaceHostAmbiguous": "其工作区跨越多个主机，因此没有唯一的所有者",
+      "workspaceOnPairedServer": "其工作区属于已配对的服务器，因此无法在此处运行"
     },
     "runFailures": {
       "precheckExitLine": "退出码 {{exitCode}} · {{line}}",
@@ -10251,7 +10252,6 @@
       "unread": "未读",
       "hideWorkers": "隐藏 {{workers}}",
       "showWorkers": "显示 {{workers}}",
-      "noComputerTitle": "未连接电脑",
       "showMore": "再显示 {{shown}} 条",
       "remaining": "剩余 {{left}} 条",
       "showMoreWorkspaces_one": "再显示 {{count}} 个工作区",
@@ -11040,7 +11040,6 @@
       "caughtUp": "暂无新动态",
       "pairComputer": "配对电脑后，即可在这里查看该电脑上的活动。",
       "loading": "正在加载活动…",
-      "noComputerBody": "电脑连接后，活动就会显示在这里。",
       "noUnread": "没有未读活动",
       "body": "需要你的智能体、已完成的轮次和 bot 发来的请求会显示在这里。"
     },
@@ -11087,7 +11086,6 @@
     "emptyTitle": "暂无对话",
     "pairComputer": "配对电脑后可在此查看其对话。",
     "loading": "正在加载对话…",
-    "noComputerBody": "电脑连接后，对话会显示在这里。",
     "emptyBody": "启动智能体后，其对话会显示在这里。",
     "segments": {
       "workspaces": "工作区"
@@ -11100,7 +11098,6 @@
     "emptyTitle": "暂无工作区",
     "pairComputer": "配对电脑后可在此查看其工作区。",
     "loading": "正在加载工作区…",
-    "noComputerBody": "电脑连接后，工作区会显示在这里。",
     "filteredTitle": "没有符合这些筛选条件的工作区",
     "clearFilters": "清除筛选",
     "emptyBody": "创建工作区后会显示在这里。",

@@ -224,6 +224,11 @@ export async function handleDesktopHostAction(
     }
     return null
   }
+  if (parsed.op === 'wslMoveBrowser') {
+    const { handleBackendWslMoveBrowser } = await import('./backend-wsl-move-browser')
+    signal?.throwIfAborted()
+    return handleBackendWslMoveBrowser(parsed.action)
+  }
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
   }
