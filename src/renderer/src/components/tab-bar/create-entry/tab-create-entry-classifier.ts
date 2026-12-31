@@ -19,6 +19,7 @@ import {
   SCOPED_CODE_NAME,
   type SearchEngine
 } from '../../../../../shared/browser/navigation/browser-url'
+import { withoutPastedUrlWrapping } from '#shared/browser/navigation/pasted-url-wrapping'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
@@ -275,7 +276,7 @@ export function getTabEntryOptions(
     )
   }
 
-  const explicitUrl = classifyExplicitUrl(trimmed, t)
+  const explicitUrl = classifyExplicitUrl(withoutPastedUrlWrapping(trimmed), t)
   // Why: a name such as `Makefile` or `main.c` reads as a URL scheme before a colon, which is
   // refused; `make` and compilers print exactly that for a file in their own folder.
   const listedFileLine =
