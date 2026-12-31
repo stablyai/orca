@@ -5,6 +5,10 @@ import {
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import {
+  agentSessionRefusedModelHiddenRows,
+  agentSessionRefusedModels
+} from '#shared/agent-session/failures/agent-session-refused-models'
 import { isStructuredAgentSessionStartFailureRow } from '#shared/agent-session/failures/structured-agent-session-start-failure-row-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readTestJournalSnapshot } from '../../agent-session-journal/chat-reads/journal-observation.test-support'
@@ -15,7 +19,10 @@ import {
 } from '../host/testing/structured-agent-session-host-test-data.test-fixture'
 import { createStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { recordStructuredAgentSessionShutdownCut } from '../termination/structured-agent-session-orca-stop-row'
-import { eventually } from '../host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  eventually,
+  type RigSendOptions
+} from '../host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendFailedTurn } from '../host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -34,8 +41,8 @@ const rowTexts = async (current: QueuedMessageTestRig) =>
         : []
   )
 
-async function interruptedChat() {
-  rig = await createQueuedMessageTestRig({ restartable: true })
+async function interruptedChat(options?: Parameters<typeof createQueuedMessageTestRig>[0]) {
+  rig = await createQueuedMessageTestRig({ ...options, restartable: true })
   const sent = await rig.workingSend()
   const turn = { provider: 'codex' as const, threadId, turnId: 'cut', ordinal: 0 }
   rig.providerEvents().appendItem(
@@ -267,5 +274,77 @@ it.each(['a Codex chat', 'a Claude chat whose command still runs'])(
     await current.host.restartResume.continueAfterClaudeUpdate(SESSION, updated)
     expect(current.dispatch.mock.calls).toHaveLength(dispatched)
     expect(await rowTexts(current)).toEqual(before)
+  }
+)
+
+const tooOldRefusal = {
+  state: 'rejected' as const,
+  ...agentSessionFailureWords(
+    agentSessionFailureFact('modelUnavailable', {
+      cliTooOld: { model: 'Opus 5.5', agent: 'claude', minVersion: '2.1.280' }
+    }),
+    { surface: 'rejection' }
+  )
+}
+
+const refusingClaude = {
+  agent: 'claude' as const,
+  probeOwner: async () => ({ outcome: 'pid-absent' as const })
+}
+
+async function refusedRows(current: QueuedMessageTestRig) {
+  await eventually(async () =>
+    expect(
+      (await readTestJournalSnapshot(current.journal())).submissions.at(-1)?.dispatchState
+    ).toBe('rejected')
+  )
+  const { items, submissions } = await readTestJournalSnapshot(current.journal())
+  const refused = agentSessionRefusedModels(items, submissions)
+  const hidden = agentSessionRefusedModelHiddenRows(refused)
+  const reasons = items.filter(({ itemId }) => isStructuredAgentSessionStartFailureRow(itemId))
+  return {
+    shown: reasons
+      .filter(({ itemId }) => !hidden.includes(itemId))
+      .map(({ body }) => (body.kind === 'status' ? body.text : body.kind)),
+    waitsOnReason: refused.waiting?.rowId === reasons[0]?.itemId,
+    sendsAgain: refused.waiting?.clientMessageId !== undefined
+  }
+}
+
+const reasonShown = {
+  shown: ['Opus 5.5 requires Claude Code 2.1.280 or later.'],
+  waitsOnReason: true,
+  sendsAgain: false
+}
+
+it('keeps the reason a request to go on was refused, which no message row shows', async () => {
+  const { current, cut } = await interruptedChat(refusingClaude)
+  current.dispatch.mockImplementationOnce(async () => tooOldRefusal)
+  await current.host.restartResume.continueInterrupted(SESSION, cut.turnItemId)
+  expect(await refusedRows(current)).toEqual(reasonShown)
+})
+
+const hostMessages: [string, RigSendOptions][] = [
+  ['an automation run', { origin: 'automation-run' }],
+  ['a message from another agent', { from: { kind: 'agent', senders: [], orchestration: null } }],
+  ['a connector message', { origin: 'connector' }]
+]
+
+it.each(hostMessages)(
+  'keeps the reason for %s, which the host never sends again',
+  async (_, fields) => {
+    const current = (rig = await createQueuedMessageTestRig({
+      ...refusingClaude,
+      restartable: true
+    }))
+    await current.host.tabs.setSessionTabVisibility(SESSION, true)
+    await current.settleAccepted(await current.workingSend(), 'one')
+    current.dispatch.mockImplementationOnce(async () => tooOldRefusal)
+    const { id } = current.send('Check the tests', undefined, { internal: true, ...fields })
+    expect(await refusedRows(current)).toEqual(reasonShown)
+
+    const before = current.dispatch.mock.calls.length
+    await current.host.restartResume.continueAfterClaudeUpdate(SESSION, updated, id)
+    expect(current.dispatch.mock.calls).toHaveLength(before)
   }
 )

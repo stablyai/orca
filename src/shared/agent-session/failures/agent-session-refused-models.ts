@@ -1,6 +1,7 @@
 // Which refused model a chat still waits on: a message after it, or Orca carrying it on, settles it.
 
 import type {
+  AgentJournalMessageItem,
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../journal/agent-session-journal-types'
@@ -29,6 +30,11 @@ type AgentSessionRefusedModels = {
 }
 
 const NONE: AgentSessionRefusedModels = { waiting: null, passed: [] }
+
+/** A person's own message: the only kind the host sends again, and that shows its refusal itself. */
+export function agentSessionMessageSendsAgain(body: AgentJournalMessageItem): boolean {
+  return !body.from && !body.origin && !body.command
+}
 
 export function agentSessionRefusedModels(
   items: readonly AgentJournalRenderItem[],
@@ -61,7 +67,7 @@ export function agentSessionRefusedModels(
     const { body, itemId, turnScope } = item
     if (body.kind === 'message') {
       if (body.role === 'user' && isRootAgentJournalItem(item) && !returned.has(itemId)) {
-        next(unsent.get(itemId) ?? null)
+        next((agentSessionMessageSendsAgain(body) && unsent.get(itemId)) || null)
       }
     } else if (body.kind === 'status') {
       const tooOld = body.failure && ownCliTooOld(readWholeAgentSessionFailureFact(body.failure))
@@ -83,6 +89,18 @@ export function agentSessionRefusedModels(
     }
   }
   return chat.waiting || passed.length > 0 ? { waiting: chat.waiting, passed } : NONE
+}
+
+/** Reads one chat's refusals, keeping the last answer while a row change leaves them the same. */
+export function createAgentSessionRefusedModelsReader(): typeof agentSessionRefusedModels {
+  let last = NONE
+  return (items, submissions) => {
+    const next = agentSessionRefusedModels(items, submissions)
+    if (next !== last && JSON.stringify(next) !== JSON.stringify(last)) {
+      last = next
+    }
+    return last
+  }
 }
 
 /** The rows these refusals leave out of the transcript: passed ones, and reasons their message says. */
