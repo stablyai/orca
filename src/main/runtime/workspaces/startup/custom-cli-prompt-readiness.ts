@@ -12,6 +12,18 @@ type ForegroundFlags = {
 }
 
 const SHELL_OPTIONS_WITH_ARG = new Set(['--rcfile', '--init-file', '-O', '-o', '+O', '+o'])
+const FISH_OPTIONS_WITH_ARG = new Set([
+  '-d',
+  '--debug',
+  '--debug-output',
+  '-p',
+  '--profile',
+  '--profile-startup',
+  '-f',
+  '--features',
+  '-D',
+  '--debug-stack-frames'
+])
 
 type ShellOptionTokenKind =
   | 'double-dash'
@@ -43,6 +55,28 @@ function isFishInitCommandOption(token: string): boolean {
   )
 }
 
+function posixClusterTokenKind(flags: string): ShellOptionTokenKind {
+  // Bash parses every short letter in a cluster; -o/-O takes its value from the next argv token, not cluster rest.
+  if (/[cs]/.test(flags)) {
+    return 'c-cluster'
+  }
+  return flags.includes('o') || flags.includes('O') ? 'arg-option' : 'flag'
+}
+
+function fishClusterTokenKind(flags: string): ShellOptionTokenKind {
+  const valueLetters = 'dopfD'
+  for (let index = 0; index < flags.length; index += 1) {
+    const ch = flags[index] ?? ''
+    if (ch === 'c' || ch === 'C') {
+      return 'c-cluster'
+    }
+    if (valueLetters.includes(ch)) {
+      return index === flags.length - 1 ? 'arg-option' : 'flag'
+    }
+  }
+  return flags.includes('s') ? 'c-cluster' : 'flag'
+}
+
 function classifyShellOptionToken(token: string, isFish = false): ShellOptionTokenKind {
   if (isFish && isFishInitCommandOption(token)) {
     // Fish -C / --init-command and --command run code and then open an interactive prompt.
@@ -51,15 +85,15 @@ function classifyShellOptionToken(token: string, isFish = false): ShellOptionTok
   if (token === '--') {
     return 'double-dash'
   }
-  if (SHELL_OPTIONS_WITH_ARG.has(token)) {
+  if (SHELL_OPTIONS_WITH_ARG.has(token) || (isFish && FISH_OPTIONS_WITH_ARG.has(token))) {
     return 'arg-option'
   }
   if (token.startsWith('--')) {
     return 'long-option'
   }
   if (token.startsWith('-') && token.length > 1) {
-    // Short clusters with 'c' (command string), 's' (stdin), or fish 'C' (init command) have no script operand.
-    return /[cs]/.test(token.slice(1)) ? 'c-cluster' : 'flag'
+    const flags = token.slice(1)
+    return isFish ? fishClusterTokenKind(flags) : posixClusterTokenKind(flags)
   }
   if (token.startsWith('+')) {
     return 'flag'
@@ -76,13 +110,19 @@ const POWERSHELL_PARAMS: { name: string; kind: PowerShellParamKind }[] = [
   // -NoExit keeps the shell open at a prompt after the script returns while argv still names the script.
   { name: 'NoExit', kind: 'refuse' },
   { name: 'ExecutionPolicy', kind: 'value' },
+  { name: 'ex', kind: 'value' },
+  { name: 'ep', kind: 'value' },
   { name: 'ConfigurationName', kind: 'value' },
+  { name: 'ConfigurationFile', kind: 'value' },
   { name: 'WorkingDirectory', kind: 'value' },
+  { name: 'wd', kind: 'value' },
   { name: 'WindowStyle', kind: 'value' },
   { name: 'InputFormat', kind: 'value' },
   { name: 'OutputFormat', kind: 'value' },
   { name: 'PSConsoleFile', kind: 'value' },
   { name: 'SettingsFile', kind: 'value' },
+  { name: 'CustomPipeName', kind: 'value' },
+  { name: 'Version', kind: 'value' },
   { name: 'NoLogo', kind: 'flag' },
   { name: 'NoProfile', kind: 'flag' },
   { name: 'NonInteractive', kind: 'flag' },
@@ -230,15 +270,12 @@ function posixPrefixValidBeforeOperand(tokens: readonly string[], isFish: boolea
         // '--' must sit immediately before the script operand at end of prefix.
         return index === tokens.length - 1
       case 'arg-option': {
-        let next = index + 1
-        while (next < tokens.length && !isOptionFlagToken(tokens[next] ?? '')) {
-          next += 1
-        }
-        // Option values may span spaces (several non-option tokens), but must be non-empty.
-        if (next === index + 1) {
+        // Flattened ps text loses option-value boundaries: only a single adjacent value token is unambiguous.
+        const valueToken = tokens[index + 1]
+        if (!valueToken || isOptionFlagToken(valueToken)) {
           return false
         }
-        index = next
+        index += 2
         break
       }
       case 'flag':
@@ -272,14 +309,11 @@ function powershellPrefixValidBeforeOperand(tokens: readonly string[]): boolean 
           index += 1
           break
         }
-        let next = index + 1
-        while (next < tokens.length && !isPowerShellParamToken(tokens[next] ?? '')) {
-          next += 1
-        }
-        if (next === index + 1) {
+        const valueToken = tokens[index + 1]
+        if (!valueToken || isPowerShellParamToken(valueToken)) {
           return false
         }
-        index = next
+        index += 2
         break
       }
       case 'flag':

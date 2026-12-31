@@ -12,7 +12,9 @@ import {
 import { readOwnedLocalPtyForegroundCommandLines } from './local-pty-foreground-command-lines'
 import {
   decideCustomCliForegroundCommand,
-  readCustomCliPromptForegroundEvidence
+  isShellScriptWrapperCommandLine,
+  readCustomCliPromptForegroundEvidence,
+  resolveCustomCliPromptScriptTarget
 } from '../../runtime/workspaces/startup/custom-cli-prompt-readiness'
 import type { ProcessTableRow } from '#shared/process-observation/tables/process-table-snapshot'
 import type * as pty from 'node-pty'
@@ -327,5 +329,73 @@ it('re-proves PTY process and incarnation ownership after awaiting the argv snap
     foregroundProcess: 'bash',
     hasChildProcesses: false,
     childProcessEvidence: 'no-children'
+  })
+})
+
+describe('custom CLI shell option follow-up boundaries', () => {
+  it('refuses fish value options and clustered option values as script targets', async () => {
+    const base = { localHome: '/home/local', isRemoteScope: false, remainingBudgetMs: 10_000 }
+    const lookup = async () => null
+    const argCases: [string, string[], string | null][] = [
+      ['fish', ['-d', 'info'], null],
+      ['fish', ['--debug', 'info'], null],
+      ['fish', ['-p', '/tmp/p'], null],
+      ['fish', ['--profile', '/tmp/p'], null],
+      ['fish', ['--profile-startup', '/tmp/p'], null],
+      ['fish', ['-f', 'x'], null],
+      ['fish', ['-D', '5'], null],
+      ['fish', ['-o', '/tmp/dbg'], null],
+      ['fish', ['-ip', '/tmp/p'], null],
+      ['fish', ['--command', '/opt/bin/wrapper'], null],
+      ['fish', ['--command=/opt/bin/wrapper'], null],
+      ['fish', ['-p/tmp/p', '/opt/bin/wrapper'], '/opt/bin/wrapper'],
+      ['bash', ['-ieo', 'pipefail'], null],
+      ['bash', ['-eo', 'pipefail'], null],
+      ['bash', ['-eo', 'pipefail', '/opt/bin/wrapper'], '/opt/bin/wrapper'],
+      ['bash', ['-oe', 'pipefail', '/opt/bin/wrapper'], '/opt/bin/wrapper'],
+      ['bash', ['-opipefail', '/opt/bin/wrapper'], null],
+      ['bash', ['-ois', 'pipefail'], null],
+      ['bash', ['-oc', 'echo hi'], null],
+      ['bash', ['-O', 'nullglob', '/opt/bin/wrapper'], '/opt/bin/wrapper'],
+      ['pwsh', ['-ep', 'Bypass', '-File', '/x.ps1'], '/x.ps1'],
+      ['pwsh', ['-ex', 'Bypass', '-File', '/x.ps1'], '/x.ps1'],
+      ['pwsh', ['-ep', 'Bypass', '-NoExit', '-File', '/x.ps1'], null],
+      ['pwsh', ['-wd', 'C:\\dir', '-File', 'C:\\s.ps1'], 'C:\\s.ps1'],
+      ['pwsh', ['-CustomPipeName', 'pipe1', '-File', '/x.ps1'], '/x.ps1'],
+      ['pwsh', ['-NoLogo', '-ConfigurationFile', 'C:\\c.pssc'], null],
+      ['pwsh', ['-Version', '5.1'], null],
+      ['pwsh', ['-ConfigurationFile', 'C:\\c.pssc', '-File', '/x.ps1'], '/x.ps1']
+    ]
+    for (const [command, commandArgs, expected] of argCases) {
+      expect(
+        await resolveCustomCliPromptScriptTarget({ ...base, command, commandArgs }, lookup)
+      ).toBe(expected)
+    }
+  })
+
+  it('matches script argv with option values and refuses ambiguous or option-only lines', () => {
+    const lineCases: [string, string, boolean][] = [
+      ['bash --rcfile /tmp/custom rc agent -i', 'agent', false],
+      ['bash -ieo pipefail', 'pipefail', false],
+      ['bash -eo pipefail /opt/bin/wrapper', '/opt/bin/wrapper', true],
+      ['bash -oe pipefail /opt/bin/wrapper', '/opt/bin/wrapper', true],
+      ['bash -opipefail /opt/bin/wrapper', '/opt/bin/wrapper', false],
+      ['bash -ois pipefail', 'pipefail', false],
+      ['pwsh -ep Bypass -NoExit -File /x.ps1', '/x.ps1', false],
+      ['pwsh -ep Bypass -File /x.ps1', '/x.ps1', true],
+      ['pwsh -wd C:\\dir -File C:\\s.ps1', 'C:\\s.ps1', true],
+      ['pwsh -CustomPipeName pipe1 -File /x.ps1', '/x.ps1', true],
+      ['pwsh -NoLogo -ConfigurationFile C:\\c.pssc', 'C:\\c.pssc', false],
+      ['pwsh -ConfigurationFile C:\\c.pssc -File /x.ps1', '/x.ps1', true],
+      ['fish -p /tmp/p', '/tmp/p', false],
+      ['fish --command /opt/bin/wrapper', '/opt/bin/wrapper', false],
+      ['fish -C /opt/bin/wrapper', '/opt/bin/wrapper', false],
+      ['-fish -C /opt/bin/wrapper', '/opt/bin/wrapper', false],
+      ['-fish --profile /tmp/p', '/tmp/p', false],
+      ['fish -p/tmp/p /opt/bin/wrapper', '/opt/bin/wrapper', true]
+    ]
+    for (const [line, target, expected] of lineCases) {
+      expect(isShellScriptWrapperCommandLine(line, target)).toBe(expected)
+    }
   })
 })

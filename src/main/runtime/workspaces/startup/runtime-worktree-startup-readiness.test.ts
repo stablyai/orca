@@ -244,17 +244,16 @@ it('requires argv script proof for shell-named foreground and rejects idle shell
     )
   ).toBe('/opt/bin/wrapper')
 
-  // Option values with spaces must span across whitespace-separated fragments in flattened ps output.
+  // Flattened ps lines cannot bound a spaced option value: fail closed on line evidence (promptDelivered: false).
   const boundaryLineCases: [string, string, boolean][] = [
-    ['bash --rcfile /tmp/custom rc /opt/bin/wrapper', '/opt/bin/wrapper', true],
-    ['bash --rcfile /tmp/custom rc /opt/bin/wrapper --arg', '/opt/bin/wrapper', true],
-    // Startup-file value identical to script path still has no script operand proof:
+    ['bash --rcfile /tmp/custom rc /opt/bin/wrapper', '/opt/bin/wrapper', false],
+    ['bash --rcfile /tmp/custom rc /opt/bin/wrapper --arg', '/opt/bin/wrapper', false],
+    ['bash --rcfile /tmp/rc /opt/bin/wrapper', '/opt/bin/wrapper', true],
     ['bash --rcfile /opt/bin/wrapper -i', '/opt/bin/wrapper', false],
     ['bash --rcfile /opt/bin/wrapper', '/opt/bin/wrapper', false],
-    // Another script before the candidate is a stray operand and disqualifies it:
     ['bash /opt/bin/other.sh /opt/bin/wrapper', '/opt/bin/wrapper', false],
     ['bash -c /opt/bin/wrapper', '/opt/bin/wrapper', false],
-    ['pwsh -WorkingDirectory C:\\my dir -File /tmp/w.ps1', '/tmp/w.ps1', true]
+    ['pwsh -WorkingDirectory C:\\my dir -File /tmp/w.ps1', '/tmp/w.ps1', false]
   ]
   for (const [line, target, expected] of boundaryLineCases) {
     expect(isShellScriptWrapperCommandLine(line, target)).toBe(expected)
