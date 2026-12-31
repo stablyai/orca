@@ -291,6 +291,26 @@ describe('terminal path helpers', () => {
   })
 
   it.each([
+    [
+      '我更新了 package.json、tsconfig.json 和 README.md。',
+      ['package.json', 'tsconfig.json', 'README.md']
+    ],
+    ['修改（.env）：见「設定.md」，或“config.yaml”', ['.env', '設定.md', 'config.yaml']],
+    ['└─a.ts', ['a.ts']],
+    ['notes.md:12:3个文件，共5', ['notes.md']],
+    ['报告（终稿）.md', []],
+    ['docker-entrypoint.s…', []]
+  ])('ends a bare file name at prose punctuation: %s', (lineText, expected) => {
+    expect(extractTerminalFileLinks(lineText).map((link) => link.pathText)).toEqual(expected)
+  })
+
+  it('reads no column from a grep match that starts with a number before prose punctuation', () => {
+    expect(extractTerminalFileLinks('notes.md:12:3个文件，共5')).toMatchObject([
+      { pathText: 'notes.md', line: 12, column: null }
+    ])
+  })
+
+  it.each([
     ['src/a.cpp(12): error C2065: undeclared identifier', 3, 'src/a.cpp', 12, null],
     ['C:\\src\\Program.cs(12,25): error CS0103: no such name', 4, 'C:\\src\\Program.cs', 12, 25],
     ['src/a.cs(7): warning CS0168: unused', 3, 'src/a.cs', 7, null],
