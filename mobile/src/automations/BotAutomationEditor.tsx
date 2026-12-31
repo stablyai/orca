@@ -18,7 +18,6 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { loadDurableDraftFields } from '../drafts/durable-draft-fields'
 import { durableDraftRowKey } from '../drafts/durable-draft-rows'
 import { useBackClaim } from '../navigation/use-back-claim'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -39,15 +38,18 @@ import {
   type BotAutomationDraft
 } from './bot-automation-edit-draft'
 import {
-  forgetBotAutomationText,
-  keepBotAutomationText,
-  keptBotAutomationText,
   replacesOtherText,
-  runningBotAutomationSave,
-  startBotAutomationSave,
   textStarts,
   useTextStarts,
   type AutomationTextField
+} from './automation-text-starts'
+import {
+  forgetBotAutomationText,
+  keepBotAutomationText,
+  keptBotAutomationText,
+  loadBotAutomationText,
+  runningBotAutomationSave,
+  startBotAutomationSave
 } from './bot-automation-kept-text'
 import { BotAutomationTargetRows } from './BotAutomationTargetRows'
 import { BotAutomationWhenRows } from './BotAutomationWhenRows'
@@ -137,7 +139,7 @@ export function BotAutomationEditor(props: {
             id: automationId,
             ...(expectedOwner ? { expectedOwner } : {})
           }),
-          loadDurableDraftFields(textKey)
+          loadBotAutomationText(textKey)
         ])
       )
       .then(([reply]) => {
