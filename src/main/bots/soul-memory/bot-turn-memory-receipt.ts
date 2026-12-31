@@ -18,7 +18,7 @@ export type BotTurnMemorySnapshot = {
 }
 
 /** A net result, using the same fact comparison as history; never pair unrelated add/remove rows. */
-export function botTurnMemoryReceipt(
+function botTurnMemoryReceipt(
   botId: string,
   before: BotTurnMemorySnapshot,
   memory: string | null,

@@ -365,9 +365,9 @@ export function botStructuredSessionWiring(
         ),
       mentions,
       writerLine: deps.writerLines?.line,
-      compacted: (sessionId, held) => {
+      compacted: (sessionId, ...context) => {
         deps.writerLines?.forget(sessionId)
-        turnContext.compacted?.(sessionId, held)
+        turnContext.compacted?.(sessionId, ...context)
       },
       unrun: (sessionId, id) => {
         deps.writerLines?.forget(sessionId)
