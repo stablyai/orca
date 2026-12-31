@@ -37,7 +37,7 @@ it('keeps TypeScript through nested braces and a brace that ends its line', () =
 
   expect(lines[2]).toContain('if typescript:keyword')
   expect(lines[3]).toEqual(['return typescript:keyword'])
-  expect(lines[5]).toEqual(['// } { svelte:comment'])
+  expect(lines[5]).toEqual(['// } { typescript:comment'])
   expect(lines[6]).toContain('const typescript:keyword')
   expect(lines[7]).toEqual(['}} svelte:delimiter'])
   expect(lines[8].slice(1, 11)).toEqual([
@@ -59,10 +59,12 @@ it.each([
   ['nested templates', "{`https://x.dev/{${a ? `it's ${b}` : c}`}"],
   ['block comments', '{f(/* } */ a)}'],
   ['regex literals', '{f(/^https?:\\/\\/["}]/)}'],
+  ['regex literals after an operator', '{a + /[`}]/.test(b)}'],
+  ['strings continued on the next line', '{f("a\\\n`}")}'],
   ['lines past the embed budget', `{f({ a: "}${'x'.repeat(600)}" })}`]
 ])('returns to markup only at the outer brace past %s', (_name, expression) => {
-  const [line] = tokenize(`<p>${expression}</p>`)
-  expect(line.slice(-4)).toEqual([
+  const lines = tokenize(`<p>${expression}</p>`)
+  expect(lines.at(-1)?.slice(-4)).toEqual([
     '} svelte:delimiter',
     '</ html:delimiter',
     'p html:tag',

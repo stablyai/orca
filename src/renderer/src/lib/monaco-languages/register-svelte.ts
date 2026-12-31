@@ -7,11 +7,19 @@ import {
 type MonacoModule = typeof Monaco
 
 const stringLiteral = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/
-const lineComment = /\/\/.*$/
-// The trailing lookahead rejects division, as Monaco's TypeScript grammar does.
+// A trailing backslash continues the string on the next line.
+const continuedDoubleQuote = /"(?:[^"\\]|\\.)*\\$/
+const continuedSingleQuote = /'(?:[^'\\]|\\.)*\\$/
+// Skipping escaped quotes keeps an unclosed string from rescanning the line at each one.
+const stringStart = new RegExp(
+  `(?<!\\\\)(?:${[stringLiteral, continuedDoubleQuote, continuedSingleQuote].map(({ source }) => source).join('|')})`
+)
+// The trailing lookahead rejects division, as Monaco's TypeScript grammar does; the caps bound rescans of unclosed classes.
 const regexLiteral =
-  /\/(?![*/])(?:[^\\/[]|\\.|\[(?:[^\\\]]|\\.)*\])+\/[a-z]*(?=\s*(?:[.,;:)\]}&|?]|$))/
-const regexPosition = /(?=\/)(?<=(?:^|[(,=:[!&|?;>]|\breturn)\s*)/
+  /\/(?![*/])(?:[^\\/[]|\\.|\[(?:[^\\\]]|\\.){0,512}\]){1,512}\/[a-z]*(?=\s*(?:[.,;:)\]}&|?]|$))/
+// Only where an operand can start; after x++ or x-- a slash divides.
+const regexPosition =
+  /(?=\/)(?<=(?:^|[(,=:[!&|?;<>*%^~]|(?<!\+)\+|(?<!-)-|(?<![\w$.])(?:return|typeof|instanceof|in|await|yield|case|void|delete|throw|else|do))\s*)/
 // Never valid in an expression, so a missing } cannot swallow the rest of the file.
 const strayMarkup =
   /\{\s*(?:[#:](?:if|each|await|key|snippet|else|then|catch)\b|\/(?:if|each|await|key|snippet)\s*\}|@(?:html|debug|const|render)\b)|<\/[a-z][\w:.-]*\s*>|^<(?:script|style)(?=[\s>])/
@@ -20,8 +28,8 @@ const typescriptInterruption = new RegExp(
   [
     strayMarkup.source,
     '[{}`]',
-    stringLiteral.source,
-    lineComment.source,
+    stringStart.source,
+    '\\/\\/',
     '\\/\\*',
     regexPosition.source + regexLiteral.source
   ].join('|')
@@ -130,8 +138,11 @@ const svelteMonarchLanguage: Monaco.languages.IMonarchLanguage = {
     svelteExpressionBody: [
       [/\{/, { token: 'delimiter.curly', next: '@svelteNestedBraces' }],
       [stringLiteral, 'string'],
+      [continuedDoubleQuote, { token: 'string', next: '@svelteContinuedDoubleQuote' }],
+      [continuedSingleQuote, { token: 'string', next: '@svelteContinuedSingleQuote' }],
       [/`/, { token: 'string', next: '@svelteTemplateLiteral' }],
-      [lineComment, 'comment'],
+      // TypeScript must own the comment, or Toggle Line Comment wraps it in <!-- -->.
+      [/\/\//, { token: '@rematch', next: '@svelteLineComment', nextEmbedded: 'typescript' }],
       [/\/\*/, { token: 'comment', next: '@svelteBlockComment' }],
       [regexLiteral, 'regexp'],
       [
@@ -139,11 +150,23 @@ const svelteMonarchLanguage: Monaco.languages.IMonarchLanguage = {
         { token: '@rematch', next: '@svelteTypescript', nextEmbedded: 'typescript' }
       ],
       // Over budget: same structure, no typescript embed.
-      [/[^{}"'`/<]+/, ''],
-      [/./, '']
+      [/[^{}"'`/<\\]+/, ''],
+      [/\\.|./, '']
     ],
     svelteTypescript: [
       [typescriptInterruption, { token: '@rematch', next: '@pop', nextEmbedded: '@pop' }]
+    ],
+    // Ends at the next line's start, unless that line is also a comment.
+    svelteLineComment: [[/^(?!\/\/)/, { token: '@rematch', next: '@pop', nextEmbedded: '@pop' }]],
+    svelteContinuedDoubleQuote: [
+      [/(?:[^"\\]|\\.)*\\$/, 'string'],
+      [/(?:[^"\\]|\\.)*"/, { token: 'string', next: '@pop' }],
+      [/(?=.|$)/, { token: '', next: '@pop' }]
+    ],
+    svelteContinuedSingleQuote: [
+      [/(?:[^'\\]|\\.)*\\$/, 'string'],
+      [/(?:[^'\\]|\\.)*'/, { token: 'string', next: '@pop' }],
+      [/(?=.|$)/, { token: '', next: '@pop' }]
     ],
     svelteTemplateLiteral: [
       [/\$\{/, { token: 'delimiter.curly', next: '@svelteNestedBraces' }],
