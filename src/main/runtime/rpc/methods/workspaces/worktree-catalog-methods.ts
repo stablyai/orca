@@ -145,6 +145,7 @@ export const WORKTREE_CATALOG_METHODS = [
             {
               viewer: callerTabPerson(context.callerScope),
               includeEmptyChats: true,
+              includeAgentObservation: params.includeAgentObservation,
               hostReadMarks: ownsHostReadMarks(context.callerScope)
             }
           ),

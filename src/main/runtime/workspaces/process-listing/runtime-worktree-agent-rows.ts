@@ -128,6 +128,7 @@ function nestingOf(
 export function attachRuntimeWorktreeAgentRows(args: {
   summaries: Map<string, RuntimeWorktreePsSummary>
   chatHost?: StructuredAgentSessionHost | null
+  includeAgentObservation?: boolean
   rowSources: ReadonlyMap<string, RuntimeWorktreeAgentSource>
   terminalTitleEvidenceByRow: ReadonlyMap<
     RuntimeWorktreePsSummary,
@@ -210,7 +211,11 @@ export function attachRuntimeWorktreeAgentRows(args: {
       row.thread = thread
       row.conversationName ??= thread.title
     }
-    if (source.children !== undefined || source.subagents !== undefined) {
+    if (
+      args.includeAgentObservation ||
+      source.children !== undefined ||
+      source.subagents !== undefined
+    ) {
       row.subagentObservation = isAgentStatusFresh(row, now) ? 'live' : 'unverifiable'
     }
     if (args.agentList) {

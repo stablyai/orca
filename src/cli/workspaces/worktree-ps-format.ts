@@ -5,7 +5,7 @@ import type {
   RuntimeWorktreePsResult,
   RuntimeWorktreePsSummary
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import { isFreshNonDoneAgentStatus } from '#shared/agent-status/contracts/agent-status-freshness'
+import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
 import type { BotRosterEntry } from '../../shared/bot-roster'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
@@ -59,9 +59,12 @@ export function agentStateWords(state: string): string {
 }
 
 /** The sidebar's freshness rule: an old report of a turn in progress doesn't say it still is. */
-function reportedStateWords(agent: RuntimeWorktreeAgentRow, now: number): string {
+export function reportedStateWords(agent: RuntimeWorktreeAgentRow, now: number): string {
   const words = agentStateWords(agent.state)
-  return agent.state === 'done' || isFreshNonDoneAgentStatus(agent, now)
+  const fresh = agent.subagentObservation
+    ? agent.subagentObservation === 'live'
+    : isAgentStatusFresh(agent, now)
+  return agent.state === 'done' || fresh
     ? words
     : `last reported ${words}, current state unverified`
 }
