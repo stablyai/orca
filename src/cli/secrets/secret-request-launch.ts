@@ -50,17 +50,26 @@ function isLaunchableFile(path: string): boolean {
   }
 }
 
+// Error messages can quote the environment, so only an errno code reaches the output.
+function errnoSuffix(error: unknown): string {
+  const code = error instanceof Error && 'code' in error ? error.code : undefined
+  return typeof code === 'string' && /^E[A-Z0-9]+$/.test(code) ? ` (${code})` : ''
+}
+
+function isBrokenPipe(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'EPIPE'
+}
+
 export async function runWithSecret(
   name: string,
   value: string,
   launch: PreparedLaunch,
   cwd: string
 ): Promise<number> {
-  // Launch messages can quote the environment, so only an errno code reaches the output.
   const couldntStart = (error: unknown): number => {
-    const code = error instanceof Error && 'code' in error ? error.code : undefined
-    const why = typeof code === 'string' && /^E[A-Z0-9]+$/.test(code) ? ` (${code})` : ''
-    process.stderr.write(`orca secret request: couldn't start ${launch.program}${why}.\n`)
+    process.stderr.write(
+      `orca secret request: couldn't start ${launch.program}${errnoSuffix(error)}.\n`
+    )
     return 1
   }
   if (value.includes('\0')) {
@@ -95,6 +104,8 @@ export async function runWithSecret(
     }
   }
   let terminating = false
+  // Only a reader that quit (EPIPE) may end the copy quietly; a full disk must not pass for success.
+  let outputFailure: unknown
   const drains = pipes.map(([from, to]) => {
     const redactor = createSecretOutputRedactor(name, value)
     let finished = !from
@@ -111,7 +122,10 @@ export async function runWithSecret(
         return
       }
       // A reader that quit (`| head`) fails our write: stop copying. Kept after return; buffered writes fail late.
-      to.on('error', () => {
+      to.on('error', (error) => {
+        if (!isBrokenPipe(error)) {
+          outputFailure ??= error
+        }
         finished = true
         from.destroy()
         // A failed write never drains, so it must not hold the grace open.
@@ -176,11 +190,17 @@ export async function runWithSecret(
     clearTimeout(graceTimer)
     onFlowing = undefined
     drains.forEach(({ finish }) => finish())
+    const result = outputFailure !== undefined && code === 0 ? 1 : code
+    if (outputFailure !== undefined) {
+      process.stderr.write(
+        `orca secret request: couldn't write the command's output${errnoSuffix(outputFailure)}.\n`
+      )
+    }
     if (terminating) {
       // A write still pending on a stuck reader would keep Orca alive.
-      process.exit(code)
+      process.exit(result)
     }
-    return code
+    return result
   } finally {
     process.off('SIGINT', onSigint)
     process.off('SIGTERM', onSigterm)
