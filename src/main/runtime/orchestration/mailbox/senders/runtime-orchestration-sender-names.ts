@@ -2,14 +2,14 @@ import { mirroredPaneNaming, type MirroredPaneTabReader } from './sender-pane-ti
 import { senderDispatchLaunch, senderDispatchLaunchReader } from './sender-dispatch-launch'
 // Name another agent from host records when sending on its behalf or listing its worktree.ps row.
 
-import type { AgentMessageSender } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   getAgentRowConversationName,
   type ConversationNameTab
-} from '../../../../../shared/agent-status/presentation/agent-row-conversation-name'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { structuredAgentSessionIdFromTabId } from '../../../../../shared/agent-session/view/structured-agent-session-tab-id'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/agent-status/presentation/agent-row-conversation-name'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { structuredAgentSessionIdFromTabId } from '#shared/agent-session/view/structured-agent-session-tab-id'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   liveSenderAgent,
@@ -30,9 +30,14 @@ import {
   type AgentSessionRecordReader,
   readAgentSessionRecordStore
 } from '../../addressing/session-lineage/structured-session-lineage'
+import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { terminalHostConnectionMatches } from '../../workers/transcripts/worker-provider-session'
 import type { RuntimeWorktreeAgentSource } from '../../../workspaces/process-listing/runtime-worktree-agent-source'
 import type { CrewNamingAssignment } from '../../crew/crew-read-dependencies'
+import { botHomeSessionId } from '../../../session-tabs/chat/bot-home-snapshot'
+import { savedChatTabFinder } from '../../../session-tabs/chat/structured-conversation-tab-namer'
+
+type SavedChatTab = NonNullable<MirroredTabs['unifiedTabs']>[string][number]
 
 type RuntimeSenderNameDeps = {
   getDb: () => OrchestrationDb | null
@@ -140,6 +145,7 @@ export class RuntimeOrchestrationSenderNames {
       return sessions.get(worktreeId)
     }
     const chatSources = this.chatSources(session)
+    const rootOf = createChatOrcaSessionIdResolver(chatSources.records)
     return (source) => {
       const { tabId, worktreeId } = source
       if (!tabId || !worktreeId) {
@@ -148,7 +154,13 @@ export class RuntimeOrchestrationSenderNames {
       const chatSessionId = structuredAgentSessionIdFromTabId(tabId)
       if (chatSessionId !== null) {
         const chat = structuredChatNaming(chatSessionId, chatSources)
-        return chat ? chat.ownName || chat.fallback : null
+        if (!chat) {
+          return null
+        }
+        // Only a bot's current Home goes by the bot's name: its other chats would all look alike.
+        const home = chat.bot ? botHomeSessionId(chatSources.store, worktreeId) : null
+        const isHome = home !== null && rootOf(home) === rootOf(chatSessionId)
+        return (isHome ? chat.ownName : chat.chatName) || chat.fallback
       }
       const record = { worktreeId, tabId, ptyId: source.ptyId ?? null }
       const pane = this.paneNaming(record, source.paneKey, session)
@@ -230,13 +242,18 @@ export class RuntimeOrchestrationSenderNames {
     session: SessionLookup = this.deps.getWorkspaceSession,
     records: AgentSessionRecordReader | null = readAgentSessionRecordStore()
   ): Pick<SenderNamingSources, 'records' | 'chatTab' | 'store'> {
+    const finders = new Map<string, ReturnType<typeof savedChatTabFinder<SavedChatTab>>>()
     return {
       records,
       store: this.deps.getStore(),
-      chatTab: (worktreeId, sessionId) =>
-        session(worktreeId)?.unifiedTabs?.[worktreeId]?.find(
-          (tab) => tab.contentType === 'agent-session' && tab.entityId === sessionId
-        ) ?? null
+      chatTab: (worktreeId, sessionId) => {
+        let find = finders.get(worktreeId)
+        if (!find) {
+          find = savedChatTabFinder(() => session(worktreeId)?.unifiedTabs?.[worktreeId])
+          finders.set(worktreeId, find)
+        }
+        return find(sessionId) ?? null
+      }
     }
   }
 

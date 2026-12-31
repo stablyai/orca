@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { rmSync, mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import '../../../shared/worktree/identity'
+import { composeWorktreeId } from '#shared/worktree/id'
+import '#shared/worktree/identity'
 import {
   composeWorktreeHostIdentity,
   hostWorktreeTarget
-} from '../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
+import { git } from '../../git/worktrees/catalog/core-worktree-repo.test-fixture'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   closeTestStores,
@@ -18,6 +19,7 @@ import {
   writeDataFile
 } from '../../persistence/persistence-test-harness'
 import { removeWorktreeMetaRow } from '../../persistence/host-qualified-worktree-meta'
+import { recreateArchivedCheckout } from '../../runtime/workspaces/archive/workspace-archive-checkout'
 
 describe('host-qualified worktree metadata', () => {
   const worktreeId = 'repo-1::/workspace/feature'
@@ -53,32 +55,33 @@ describe('host-qualified worktree metadata', () => {
       'Remote feature'
     )
   })
-  it('backfills one stable instance for legacy metadata that omitted it', () => {
-    const seed = createStoreWithRepo()
-    seed.setWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId: 'local' }), {
-      displayName: 'Legacy feature'
-    })
-    seed.flush()
-    const legacy = readDataFile() as PersistedState
-    delete legacy.worktreeMeta[worktreeId]?.instanceId
-    delete legacy.worktreeMetaByIdentity
-    delete legacy.worktreeIdentityAliases
-    writeDataFile(legacy)
 
+  it('resumes an archive restore after reopening the store only in the original directory', async () => {
+    const root = realpathSync(testState.dir)
+    const repo = makeRepo({ path: join(root, 'repo') })
+    git(root, ['init', '-q', '-b', 'main', repo.path])
+    git(repo.path, ['commit', '--allow-empty', '-qm', 'initial'])
+    git(repo.path, ['branch', 'topic'])
+
+    const path = join(root, 'topic')
+    const id = composeWorktreeId(repo.id, path)
     const store = createStore()
-    const first = store.getWorktreeMetaForHost(worktreeId, 'local')
-    const second = store.getWorktreeMetaForHost(worktreeId, 'local')
-    store.setWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId: 'local' }), {
-      comment: 'after migration'
+    store.addRepo(repo)
+    store.setWorktreeMeta(hostWorktreeTarget({ id, hostId: 'local' }), {
+      isArchived: true,
+      archivedCheckout: { branch: 'topic', archivedAt: 1, restoreGuard: 'vacant' }
     })
-    store.flush()
+    const restore = (profile: Store) => recreateArchivedCheckout(profile, repo, id, path, 'topic')
+    await restore(store)
+    const restarted = createStore()
+    await restore(restarted)
 
-    expect(first?.instanceId).toBeTruthy()
-    expect(second?.instanceId).toBe(first?.instanceId)
-    expect(store.getWorktreeMetaForHost(worktreeId, 'local')?.comment).toBe('after migration')
-    const migrated = readDataFile() as PersistedState
-    expect(migrated.worktreeMeta[worktreeId]?.hostId).toBe('local')
-    expect(Object.keys(migrated.worktreeMetaByIdentity ?? {})).toHaveLength(1)
+    // Keep the same clean Git checkout and marker so only the directory identity changes.
+    const original = join(root, 'original')
+    renameSync(path, original)
+    mkdirSync(path)
+    renameSync(join(original, '.git'), join(path, '.git'))
+    await expect(restore(restarted)).rejects.toThrow(/could not verify the checkout/)
   })
 
   it('removes only the selected host metadata when locators collide', () => {
@@ -95,9 +98,7 @@ describe('host-qualified worktree metadata', () => {
     expect(store.getWorktreeMetaForHost(worktreeId, 'local')?.displayName).toBe('Local feature')
     expect(store.getWorktreeMetaForHost(worktreeId, 'ssh:build-box')).toBeUndefined()
     store.flush()
-    expect(
-      Object.keys((readDataFile() as PersistedState).worktreeMetaByIdentity ?? {})
-    ).toHaveLength(1)
+    expect(Object.keys(readDataFile().worktreeMetaByIdentity ?? {})).toHaveLength(1)
   })
 
   it('drops every host identity row once each host removes its copy', () => {
@@ -117,7 +118,7 @@ describe('host-qualified worktree metadata', () => {
     store.removeWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId: 'ssh:build-box' }))
 
     store.flush()
-    const persisted = readDataFile() as PersistedState
+    const persisted = readDataFile()
     expect(persisted.worktreeMetaByIdentity ?? {}).toEqual({})
     expect(persisted.worktreeIdentityAliases ?? {}).toEqual({})
   })
@@ -130,7 +131,7 @@ describe('host-qualified worktree metadata', () => {
       displayName: 'Remote feature'
     })
     seed.flush()
-    const persisted = readDataFile() as PersistedState
+    const persisted = readDataFile()
     const oldAlias = composeWorktreeHostIdentity(oldHostId, worktreeId)
     const oldKey = persisted.worktreeIdentityAliases?.[oldAlias]?.[0]
     expect(oldKey).toBeTruthy()
@@ -138,10 +139,10 @@ describe('host-qualified worktree metadata', () => {
     writeDataFile(persisted)
 
     const store = createStore()
-    store.reassignSshTargetId('old-target', 'new-target')
+    store.parts.sshTargets.reassignSshTargetId('old-target', 'new-target')
     store.flush()
 
-    const repaired = readDataFile() as PersistedState
+    const repaired = readDataFile()
     const newAlias = composeWorktreeHostIdentity(newHostId, worktreeId)
     const newKey = repaired.worktreeIdentityAliases?.[newAlias]?.[0]
     expect(repaired.worktreeIdentityAliases?.[oldAlias]).toBeUndefined()
@@ -165,7 +166,7 @@ describe('host-qualified worktree metadata', () => {
       displayName: 'Destination feature'
     })
 
-    store.reassignSshTargetId('old-target', 'new-target')
+    store.parts.sshTargets.reassignSshTargetId('old-target', 'new-target')
 
     expect(store.getWorktreeMetaForHost(worktreeId, oldHostId)?.displayName).toBe('Source feature')
     expect(store.getWorktreeMetaForHost(worktreeId, newHostId)?.displayName).toBe(
@@ -173,7 +174,7 @@ describe('host-qualified worktree metadata', () => {
     )
     expect(store.getWorktreeMeta(worktreeId)?.hostId).toBe(oldHostId)
     store.flush()
-    const persisted = readDataFile() as PersistedState
+    const persisted = readDataFile()
     expect(
       persisted.worktreeIdentityAliases?.[composeWorktreeHostIdentity(oldHostId, worktreeId)]
     ).toHaveLength(1)

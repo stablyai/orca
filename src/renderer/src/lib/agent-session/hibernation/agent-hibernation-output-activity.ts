@@ -7,13 +7,8 @@ export function recordAgentHibernationPaneOutput(paneKey: string): void {
   outputEpochByPaneKey.set(paneKey, getAgentHibernationPaneOutputEpoch(paneKey) + 1)
 }
 
-export function getAgentHibernationPaneOutputEpoch(paneKey: string): number {
+function getAgentHibernationPaneOutputEpoch(paneKey: string): number {
   return outputEpochByPaneKey.get(paneKey) ?? 0
-}
-
-// Purge permanently removed panes to bound this renderer-lifetime map; reopened panes use fresh UUIDs and start at epoch 0.
-export function forgetAgentHibernationPaneOutput(paneKey: string): void {
-  outputEpochByPaneKey.delete(paneKey)
 }
 
 // Mirror tab/worktree bulk teardown so callers need no separate prefix scan.
@@ -32,8 +27,4 @@ export function getAgentHibernationOutputSignature(paneKeys: readonly string[]):
     .sort()
     .map((paneKey) => `${paneKey}:${getAgentHibernationPaneOutputEpoch(paneKey)}`)
     .join('|')
-}
-
-export function resetAgentHibernationOutputActivityForTests(): void {
-  outputEpochByPaneKey.clear()
 }

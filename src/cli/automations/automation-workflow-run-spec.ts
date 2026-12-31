@@ -3,9 +3,9 @@
 import { RuntimeClientError } from '../runtime/connection/types'
 
 // https://github.com/<owner>/<repo>/actions/runs/<id>, as the dispatch response (when available) and the run page give
-// it; a job's link names its run too.
+// it; a job's link and the run page's Usage tab name its run too, so any path, query or fragment may follow the id.
 const RUN_LINK =
-  /^https?:\/\/(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+)\/actions\/runs\/(\d{1,20})(\/attempts\/\d+|\/job\/\d+)?\/?(?:[?#].*)?$/i
+  /^https?:\/\/(?:www\.)?github\.com\/([\w.-]+)\/([\w.-]+)\/actions\/runs\/(\d{1,20})([/?#].*)?$/i
 const RUN_ID = /^\d{1,20}$/
 
 export const RUN_TRIGGER_OPTION =

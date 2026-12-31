@@ -1,15 +1,16 @@
 // The CLI's words for item statuses. In progress is stored as `working`; agents only ever see
 // `in-progress` (flags) and `in_progress` (--json), so the stored name never reaches them.
 import {
-  BOT_ITEM_STATUSES,
   type BotItem,
+  BOT_ITEM_STATUSES,
   type BotItemEvent,
   type BotItemStatus
-} from '../../shared/bots/bot-items'
+} from '#shared/bots/items/bot-items'
 
 const FLAGS: Record<BotItemStatus, string> = {
   planned: 'planned',
   working: 'in-progress',
+  waiting: 'waiting',
   needs_you: 'needs-you',
   done: 'done',
   canceled: 'canceled'

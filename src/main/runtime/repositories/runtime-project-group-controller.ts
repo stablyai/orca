@@ -1,10 +1,17 @@
+import type { RuntimeStore } from '../construction/runtime-store-contract'
+import {
+  THREAD_HOME_REQUEST,
+  UNNAMED_THREAD_HOME
+} from '../../../shared/folder-workspaces/thread-home'
+import { createThreadWorkspace, isThreadHomeAllocation } from './thread-home'
 import type {
   RuntimeProjectGroupDependencies,
   FolderWorkspaceUpdates
 } from './runtime-project-group-contract'
 export type { RuntimeProjectGroupDependencies } from './runtime-project-group-contract'
+import { getProjectGroupSubtreeIds } from '../../../shared/project/groups/project-groups'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { RuntimeRepositoryHooksCommands } from './runtime-repository-hooks-commands'
 import { getEffectiveSetupRunPolicy } from '../../workspace-hooks/effective-hook-config'
 import { getSetupConfig } from '../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import type { FolderWorkspaceCreateResult } from '../../../shared/folder-workspaces/folder-workspace-create'
@@ -27,8 +34,10 @@ import {
   getFolderWorkspacePathStatus,
   getFolderWorkspacePathStatusForPath
 } from '../../project-groups/folder-workspace-path-status'
+import { offlineWslFolderRefusal } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { FolderWorkspaceCreateRefusedError } from '../../project-groups/folder-workspace-create-refusal'
 import {
+  runtimeVisibleFolderWorkspace,
   runtimeVisibleFolderWorkspaces,
   runtimeVisibleProjectGroups
 } from '../workspaces/catalog/runtime-visible-catalog'
@@ -36,11 +45,10 @@ import {
   assertUniqueIdWhenRequired,
   type FolderWorkspaceMutationOptions
 } from './folder-workspace-unique-id-mutation'
-import {
+import type {
   deleteFolderWorkspaceRow,
-  type FolderWorkspaceDeleteOptions
+  FolderWorkspaceDeleteOptions
 } from './folder-workspace-deletion'
-import { createFolderWorkspaceWithPluginHooks } from '../../plugins/hooks/workspace-create-plugin-hook'
 import {
   assertWslMoveRepoWritable,
   isLocalWslMoveRow,
@@ -51,11 +59,11 @@ export class RuntimeProjectGroupController {
   constructor(private readonly deps: RuntimeProjectGroupDependencies) {}
 
   listGroups(): ProjectGroup[] {
-    return this.deps.getStore()?.getProjectGroups?.() ?? []
+    return this.deps.getStore()?.getProjectGroups() ?? []
   }
 
   listFolderWorkspaces(): FolderWorkspace[] {
-    return this.deps.getStore()?.getFolderWorkspaces?.() ?? []
+    return this.deps.getStore()?.getFolderWorkspaces() ?? []
   }
 
   /** What a client may list; `listGroups`/`listFolderWorkspaces` keep the full store. */
@@ -67,12 +75,17 @@ export class RuntimeProjectGroupController {
     return runtimeVisibleFolderWorkspaces(this.deps.getStore())
   }
 
+  getVisibleFolderWorkspace(folderWorkspaceId: string): FolderWorkspace | null {
+    return runtimeVisibleFolderWorkspace(this.deps.getStore(), folderWorkspaceId)
+  }
+
   async checkGroupHooks(groupId: string, options: { background?: boolean } = {}) {
     const group = this.listGroups().find((entry) => entry.id === groupId)
     const owner = group && projectGroupHookOwner(group)
     if (!owner) {
       throw new Error('folder_workspace_project_group_not_found')
     }
+    const { RuntimeRepositoryHooksCommands } = await import('./runtime-repository-hooks-commands')
     const checked = await new RuntimeRepositoryHooksCommands({
       resolveRepo: async () => owner,
       readCreateSourceHooks: async () => undefined
@@ -93,7 +106,7 @@ export class RuntimeProjectGroupController {
     createdFrom?: ProjectGroup['createdFrom']
   }): Promise<ProjectGroup> {
     const store = this.deps.getStore()
-    if (!store?.createProjectGroup) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     const group = store.createProjectGroup({
@@ -109,7 +122,7 @@ export class RuntimeProjectGroupController {
 
   async updateGroup(groupId: string, updates: ProjectGroupUpdate): Promise<ProjectGroup | null> {
     const store = this.deps.getStore()
-    if (!store?.updateProjectGroup) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     const updated = store.updateProjectGroup(groupId, updates)
@@ -119,9 +132,21 @@ export class RuntimeProjectGroupController {
     return updated
   }
 
+  /** Refuses while a live worker still belongs to one of the folders that go with the group. */
+  assertGroupHasNoLiveChildWorker(groupId: string): void {
+    const deleted = getProjectGroupSubtreeIds(this.listGroups(), groupId)
+    const ids = this.listFolderWorkspaces()
+      .filter((folder) => deleted.has(folder.projectGroupId))
+      .map((folder) => folderWorkspaceKey(folder.id))
+    if (ids.length > 0) {
+      this.deps.assertNoLiveChildWorker(ids)
+    }
+  }
+
   async deleteGroup(groupId: string): Promise<{ deleted: boolean }> {
+    this.assertGroupHasNoLiveChildWorker(groupId)
     const store = this.deps.getStore()
-    if (!store?.deleteProjectGroup) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     const deleted = store.deleteProjectGroup(groupId)
@@ -133,7 +158,7 @@ export class RuntimeProjectGroupController {
 
   async updateGroups(mutations: readonly ProjectGroupMutation[]): Promise<ProjectGroup[] | null> {
     const store = this.deps.getStore()
-    if (!store?.updateProjectGroups) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     const updated = store.updateProjectGroups(mutations)
@@ -150,7 +175,7 @@ export class RuntimeProjectGroupController {
     connectionId?: string | null
   ): Promise<Repo> {
     const store = this.deps.getStore()
-    if (!store?.moveProjectToGroup) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     const repo = await this.deps.resolveRepo(repoSelector, connectionId)
@@ -168,11 +193,33 @@ export class RuntimeProjectGroupController {
   ): Promise<FolderWorkspaceCreateResult> {
     // Every refusal below comes before the store write, so it proves nothing was created.
     const store = this.deps.getStore()
-    if (!store?.createFolderWorkspace) {
+    if (!store) {
       throw new FolderWorkspaceCreateRefusedError('runtime_unavailable')
     }
-    const createFolder = store.createFolderWorkspace.bind(store)
-    const projectGroups = store.getProjectGroups?.() ?? []
+    if (input.projectGroupId === THREAD_HOME_REQUEST) {
+      if (!isThreadHomeAllocation(input)) {
+        throw new FolderWorkspaceCreateRefusedError('invalid_thread_home_request')
+      }
+      // No signal: a dropped connection must not undo a thread whose reply the client can still ask for.
+      return createThreadWorkspace(store, (thread) =>
+        this.createInGroup(store, {
+          ...thread,
+          name: UNNAMED_THREAD_HOME,
+          pendingFirstAgentMessageRename: true,
+          agentLaunchMode: 'structured',
+          setupDecision: 'skip',
+          creatorProvenance: input.creatorProvenance
+        })
+      )
+    }
+    return this.createInGroup(store, input)
+  }
+
+  private async createInGroup(
+    store: RuntimeStore,
+    input: RuntimeGroupFolderCreateInput & { workspaceId?: string }
+  ): Promise<FolderWorkspaceCreateResult> {
+    const projectGroups = store.getProjectGroups()
     const group = projectGroups.find((entry) => entry.id === input.projectGroupId)
     const folderPath =
       typeof input.folderPath === 'string' && input.folderPath.trim().length > 0
@@ -185,10 +232,15 @@ export class RuntimeProjectGroupController {
       // An explicit folder on a WSL host must not be a Windows drive; refused before any store write.
       await refuseWslHostWindowsDrivePath(folderPath)
     }
+    const connectionId = input.connectionId ?? group.connectionId ?? null
+    const offlineRefusal = connectionId ? null : offlineWslFolderRefusal(folderPath)
+    if (offlineRefusal) {
+      throw new FolderWorkspaceCreateRefusedError(offlineRefusal)
+    }
     const status = await getFolderWorkspacePathStatusForPath({
       folderPath,
       projectGroupId: group.id,
-      connectionId: input.connectionId ?? group.connectionId ?? null,
+      connectionId,
       projectGroups,
       repos: store.getRepos()
     })
@@ -196,13 +248,21 @@ export class RuntimeProjectGroupController {
     if (pathRefusal) {
       throw new FolderWorkspaceCreateRefusedError(pathRefusal)
     }
+    const { refuseGroupFolderWindowsOnlyAgent } =
+      await import('../workspaces/creation/group-folder-agent-refusal')
+    await refuseGroupFolderWindowsOnlyAgent(input, group, folderPath, store.getSettings())
     const { terminalImageViewerSupported: _viewer, ...createInput } = input
-    const workspace = await createFolderWorkspaceWithPluginHooks(createInput, (request) =>
-      createFolder({
+    const { createFolderWorkspaceWithPluginHooks } =
+      await import('../../plugins/hooks/workspace-create-plugin-hook')
+    const workspace = await createFolderWorkspaceWithPluginHooks(createInput, (request) => {
+      if (store !== this.deps.getStore()) {
+        throw new FolderWorkspaceCreateRefusedError('runtime_unavailable')
+      }
+      return store.createFolderWorkspace({
         ...request,
         creatorProvenance: request.creatorProvenance ?? { kind: 'host' }
       })
-    )
+    })
     input.onWorkspaceCreated?.(`folder:${workspace.id}`)
     this.deps.notifyReposChanged()
     try {
@@ -236,11 +296,11 @@ export class RuntimeProjectGroupController {
     options: FolderWorkspaceMutationOptions = {}
   ): Promise<FolderWorkspace | null> {
     const store = this.deps.getStore()
-    if (!store?.updateFolderWorkspace) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     assertUniqueIdWhenRequired(store, folderWorkspaceId, options)
-    const existing = store.getFolderWorkspaces?.().find((entry) => entry.id === folderWorkspaceId)
+    const existing = store.getFolderWorkspaces().find((entry) => entry.id === folderWorkspaceId)
     if (
       existing &&
       isLocalWslMoveRow(existing) &&
@@ -249,13 +309,11 @@ export class RuntimeProjectGroupController {
       return existing
     }
     if (typeof updates.folderPath === 'string' && updates.folderPath.trim().length > 0) {
-      const workspace = store
-        .getFolderWorkspaces?.()
-        .find((entry) => entry.id === folderWorkspaceId)
+      const workspace = store.getFolderWorkspaces().find((entry) => entry.id === folderWorkspaceId)
       if (!workspace) {
         return null
       }
-      const projectGroups = store.getProjectGroups?.() ?? []
+      const projectGroups = store.getProjectGroups()
       const status = await getFolderWorkspacePathStatusForPath({
         folderPath: updates.folderPath,
         projectGroupId: workspace.projectGroupId,
@@ -281,6 +339,8 @@ export class RuntimeProjectGroupController {
     folderWorkspaceId: string,
     options: FolderWorkspaceDeleteOptions = {}
   ): ReturnType<typeof deleteFolderWorkspaceRow> {
-    return deleteFolderWorkspaceRow(this.deps, folderWorkspaceId, options)
+    return import('./folder-workspace-deletion').then(({ deleteFolderWorkspaceRow: removeRow }) =>
+      removeRow(this.deps, folderWorkspaceId, options)
+    )
   }
 }

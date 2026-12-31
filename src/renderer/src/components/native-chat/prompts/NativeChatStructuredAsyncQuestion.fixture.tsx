@@ -1,9 +1,9 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubAwaitedQuestion } from '../../../component-fixtures/awaited-question-stubs'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { nativeChatStructuredAsyncQuestion } from './NativeChatStructuredAsyncQuestion'
-import { newestOpenStructuredAgentSessionAsyncQuestion } from '../../../../../shared/agent-session/view/structured-agent-session-async-questions'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { newestOpenStructuredAgentSessionAsyncQuestion } from '#shared/agent-session/view/structured-agent-session-async-questions'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 const NOTICE: NativeChatMessage = {
   id: 'notice',
@@ -53,7 +53,7 @@ export const olderQuestion = defineFixture({
     <div className="bg-background p-3">
       {nativeChatStructuredAsyncQuestion(
         { target: { kind: 'local' }, agent: 'codex', sessionId: 'chat-older', tabId: 'tab' },
-        { epoch: 'epoch', prompts: [], submissions: [] },
+        { epoch: 'epoch', prompts: [], submissions: [], isWorking: false },
         { messages: [NOTICE], readPhase: 'ready' },
         { send: () => true },
         { queuedMessages: { cards: [] } }

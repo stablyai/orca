@@ -1,14 +1,15 @@
-import React, { useId, useState } from 'react'
+import React, { useContext, useId, useState } from 'react'
 import { ChevronDown, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
+import { ConnectorMemberReason } from '@/lib/bots/settings/bot-connector-page'
 import { useNow } from '@/lib/window-activity/use-now'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
-import { ConnectorStatus } from '../BotConnectorRow'
+import type { Bot } from '#shared/bot-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WebhookSummary } from '#shared/rpc-contract/webhooks-params'
+import { ConnectorStatus } from '../connectors/BotConnectorRow'
 import { askBotInChat } from './ask-bot-in-chat'
 import { useWebhookActions } from './use-webhook-actions'
 import { WEBHOOK_AGO_TICK_MS } from './use-webhook-data'
@@ -51,7 +52,7 @@ export function WebhookHookRow({
   bot: Bot
   defaultOpen: boolean
 }): React.JSX.Element {
-  const [open, setOpen] = useState(defaultOpen)
+  const [open, setOpen] = useState(useContext(ConnectorMemberReason) !== null || defaultOpen)
   const panelId = useId()
   const now = useNow(WEBHOOK_AGO_TICK_MS)
   const status = webhookStateStatus(summary)
@@ -156,7 +157,7 @@ function HookDetail({
         {webhookChecks(summary.adapter)}
       </WebhookField>
       <WebhookField label={t('bots.webhooks.starts', 'Starts')}>
-        {webhookStarts(summary)}
+        {webhookStarts(summary, t)}
       </WebhookField>
       <WebhookField
         label={t('bots.webhooks.onlyWhen', 'Only when')}
@@ -183,7 +184,7 @@ function HookDetail({
         botName={bot.name}
         resultsTo={summary.resultsTo}
       />
-      <div className="mt-3 -ml-1.5 flex items-center gap-0.5">
+      <div className="mt-3 -ml-1.5 flex flex-wrap items-center gap-0.5">
         <Button
           variant="ghost"
           size="xs"

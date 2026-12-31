@@ -3,19 +3,16 @@ import {
   BROWSER_CLIENT_FILE_CHANNEL_MAX_ACTIVE_DOWNLOADS,
   BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES,
   decodeBrowserClientFileChannelChunk
-} from '../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
-import {
-  buildBrowserDownloadCollisionCandidate,
-  MAX_BROWSER_DOWNLOAD_COLLISION_ATTEMPTS,
-  normalizeBrowserDownloadFilename
-} from '../../../../shared/browser/downloads/browser-download-filename'
+} from '#shared/browser/client-hosting/browser-client-file-channel-protocol'
+import { MAX_BROWSER_DOWNLOAD_COLLISION_ATTEMPTS } from '#shared/browser/downloads/browser-download-filename'
 import type { RuntimeFileMutationExpectation } from '../../files/file-mutation-expectation'
+import { workspaceDownloadCandidateNamer } from './workspace-download-filename'
 
 // Remote downloads need an in-workspace home reachable through containment-checked transfers.
 export const BROWSER_CLIENT_DOWNLOAD_WORKSPACE_DIRECTORY = '.orca/browser-downloads'
 
 type TransferMutation = { workspaceId: string; expectation: RuntimeFileMutationExpectation }
-export type BrowserClientDownloadTransferDependencies = {
+type BrowserClientDownloadTransferDependencies = {
   /** Pins the workspace's current host; the first chunk write creates the directory there. */
   pinWorkspaceHost(workspaceId: string): Promise<RuntimeFileMutationExpectation>
   writeChunk(
@@ -45,11 +42,11 @@ type TransferSession = {
   idleTimer: ReturnType<typeof setTimeout> | null
 }
 
-export type BrowserClientDownloadCommit = {
+type BrowserClientDownloadCommit = {
   workspaceRelativePath: string
 }
 
-export type BrowserClientDownloadChunk = {
+type BrowserClientDownloadChunk = {
   transferId: string
   browserPageId: string
   pageHostGeneration: number
@@ -256,9 +253,9 @@ export class BrowserClientDownloadTransferStore {
     filename: string,
     platform: NodeJS.Platform
   ): Promise<BrowserClientDownloadCommit> {
-    const safeFilename = normalizeBrowserDownloadFilename(filename, platform)
+    const candidateName = workspaceDownloadCandidateNamer(expectation, filename, platform)
     for (let attempt = 0; attempt < MAX_BROWSER_DOWNLOAD_COLLISION_ATTEMPTS; attempt += 1) {
-      const candidate = buildBrowserDownloadCollisionCandidate(safeFilename, attempt)
+      const candidate = candidateName(attempt)
       const finalRelativePath = `${BROWSER_CLIENT_DOWNLOAD_WORKSPACE_DIRECTORY}/${candidate}`
       if (
         await this.dependencies.exists({

@@ -8,6 +8,7 @@ export function NativeChatPromptPill({
   label,
   spokenLabel,
   muted = false,
+  draggable = true,
   selected,
   detail,
   trailing,
@@ -21,18 +22,22 @@ export function NativeChatPromptPill({
   spokenLabel?: ReactNode
   /** Dimmed and dashed: what it names can't be used now, as a deleted or paused bot. */
   muted?: boolean
+  draggable?: boolean
   selected: boolean
   title?: string
   /** What the pill names inside its label's owner, after `›` (a bot's chat); only it is cut short. */
   detail?: ReactNode
   /** A control at the pill's end, such as a bot pill's ⌄. */
   trailing?: ReactNode
+  className?: string
 }): React.JSX.Element {
   // Hidden text, not aria-label: a plain span can't carry an accessible name.
   const hidden = spokenLabel ? true : undefined
   return (
     <Badge
+      dir="ltr"
       variant="promptPill"
+      draggable={draggable}
       data-selected={selected}
       data-muted={muted || undefined}
       {...badgeProps}
@@ -41,7 +46,7 @@ export function NativeChatPromptPill({
       {avatar ? (
         // Out of flow in an icon-sized box, so the pill sits on the baseline an icon pill does
         // whether the avatar is a picture or text (an emoji or initial); it overhangs by 1px.
-        <span aria-hidden="true" className="relative mx-px size-3 shrink-0">
+        <span aria-hidden="true" className="pointer-events-none relative mx-px size-3 shrink-0">
           <span className="absolute -inset-px flex">{avatar}</span>
         </span>
       ) : (

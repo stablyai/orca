@@ -3,19 +3,21 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { z } from 'zod'
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { BOT_IMPORT_APP_LABELS, type BotImportSource } from '../../shared/bots/bot-import'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { BOT_IMPORT_APP_LABELS, type BotImportSource } from '#shared/bots/create/bot-import'
 import {
   BotImportDoneInputSchema,
   BotImportPlanInputSchema
-} from '../../shared/bots/bot-import-cards'
-import { BOT_TEXT_LEFT_OUT, redactBotText } from '../../shared/bots/bot-text-scan'
+} from '#shared/bots/create/bot-import-cards'
+import { BOT_TEXT_LEFT_OUT, redactBotText } from '#shared/bots/sharing/bot-text-scan'
 import { botImportReadRefusal } from './bot-import-read-refusal'
 import type { CommandHandler } from '../dispatch/dispatch'
+import { decodeInputText, readStdin } from '../arguments/flag-or-stdin-payload'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callBots } from './bot'
+import { callBots } from './bot-client'
+import { resolveCallerFilePath } from '../arguments/caller-file-path'
 
 function requireCaller(): string {
   const callerSessionId = readInjectedAgentSessionId()
@@ -26,10 +28,11 @@ function requireCaller(): string {
 }
 
 /** The --file JSON, checked here so a mistake names the field rather than failing on the host. */
-async function readCardFile<T>(path: string, schema: z.ZodType<T>): Promise<T> {
-  const text = await readFile(resolve(path), 'utf8').catch(() => {
+async function readCardFile<T>(path: string, cwd: string, schema: z.ZodType<T>): Promise<T> {
+  const bytes = await readFile(resolveCallerFilePath(path, cwd)).catch(() => {
     throw new RuntimeClientError('invalid_argument', `Can't read ${path}.`)
   })
+  const text = decodeInputText(bytes, path)
   let value: unknown
   try {
     value = JSON.parse(text)
@@ -47,7 +50,7 @@ async function readCardFile<T>(path: string, schema: z.ZodType<T>): Promise<T> {
   return parsed.data
 }
 
-export function formatBotImportSources(sources: readonly BotImportSource[]): string {
+function formatBotImportSources(sources: readonly BotImportSource[]): string {
   if (sources.length === 0) {
     return 'No OpenClaw, Hermes or OpenBot bots on this computer.'
   }
@@ -65,14 +68,8 @@ export function formatBotImportSources(sources: readonly BotImportSource[]): str
 }
 
 const READ_MAX_BYTES = 512 * 1024
-
-async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = []
-  for await (const chunk of process.stdin) {
-    chunks.push(Buffer.from(chunk))
-  }
-  return Buffer.concat(chunks).toString('utf8')
-}
+// An old app's file in a legacy encoding is still worth reading.
+const LENIENT_DECODE = { fatal: false }
 
 /** Why a path may not be read, checking where a link leads as well as its own name. */
 async function readRefusal(path: string): Promise<string | null> {
@@ -99,7 +96,7 @@ async function listFolder(path: string): Promise<string> {
 async function readForImport(path: string): Promise<string> {
   const text =
     path === '-'
-      ? await readStdin()
+      ? await readStdin('text', LENIENT_DECODE)
       : await (async () => {
           const refusal = await readRefusal(resolve(path))
           if (refusal) {
@@ -116,7 +113,7 @@ async function readForImport(path: string): Promise<string> {
           if (info.size > READ_MAX_BYTES) {
             throw new RuntimeClientError('invalid_argument', `${path} is too large to read.`)
           }
-          return readFile(resolve(path), 'utf8')
+          return decodeInputText(await readFile(resolve(path)), path, LENIENT_DECODE)
         })()
   if (typeof text !== 'string') {
     return text.listing
@@ -129,26 +126,36 @@ async function readForImport(path: string): Promise<string> {
 
 export const BOT_IMPORT_HANDLERS: Record<string, CommandHandler> = {
   'bot import sources': async ({ client, json }) => {
-    const result = await callBots<{ sources: BotImportSource[] }>(client, 'bots.import.sources', {})
+    const result = await callBots(client, 'bots.import.sources', {})
     printResult(result, json, (value) => formatBotImportSources(value.sources))
   },
   'bot import read': async ({ flags, cwd }) => {
     const path = getRequiredStringFlag(flags, 'path')
-    process.stdout.write(`${await readForImport(path === '-' ? path : resolve(cwd, path))}\n`)
+    process.stdout.write(
+      `${await readForImport(path === '-' ? path : resolveCallerFilePath(path, cwd))}\n`
+    )
   },
-  'bot import plan': async ({ flags, client, json }) => {
+  'bot import plan': async ({ flags, cwd, client, json }) => {
     const callerSessionId = requireCaller()
-    const plan = await readCardFile(getRequiredStringFlag(flags, 'file'), BotImportPlanInputSchema)
-    const result = await callBots<{ message: string }>(client, 'bots.import.plan', {
+    const plan = await readCardFile(
+      getRequiredStringFlag(flags, 'file'),
+      cwd,
+      BotImportPlanInputSchema
+    )
+    const result = await callBots(client, 'bots.import.plan', {
       callerSessionId,
       plan
     })
     printResult(result, json, (value) => value.message)
   },
-  'bot import done': async ({ flags, client, json }) => {
+  'bot import done': async ({ flags, cwd, client, json }) => {
     const callerSessionId = requireCaller()
-    const done = await readCardFile(getRequiredStringFlag(flags, 'file'), BotImportDoneInputSchema)
-    const result = await callBots<{ message: string }>(client, 'bots.import.done', {
+    const done = await readCardFile(
+      getRequiredStringFlag(flags, 'file'),
+      cwd,
+      BotImportDoneInputSchema
+    )
+    const result = await callBots(client, 'bots.import.done', {
       callerSessionId,
       done
     })

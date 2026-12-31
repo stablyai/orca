@@ -1,9 +1,9 @@
 import {
   readAgentSessionFailureFact,
   type UnreadAgentSessionFailureFact
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalAnsweredTurn } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalAnsweredTurn } from '#shared/agent-session/journal/agent-session-journal-types'
 import { journalDispatchRowApplies } from './journal-dispatch-settlement'
 import {
   boundInlineText,
@@ -45,7 +45,11 @@ export function applyJournalDispatchRow(
   ) {
     submission.keptAsQueuedMessageId = row.keptAsQueuedMessageId
   }
-  if (row.state === 'rejected' && row.answeredInTurn !== undefined) {
+  // Accepted: the running turn it joined, kept only when named.
+  if (
+    (row.state === 'rejected' && row.answeredInTurn !== undefined) ||
+    (row.state === 'accepted' && row.answeredInTurn)
+  ) {
     submission.answeredInTurn = readAnsweredTurn(row.answeredInTurn)
   } else {
     delete submission.answeredInTurn

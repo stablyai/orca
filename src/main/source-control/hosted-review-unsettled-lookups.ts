@@ -4,7 +4,7 @@ import {
   MAX_UNSETTLED_LOOKUPS_PER_KEY
 } from './hosted-review-refresh-pacing'
 
-/** Count uninterruptible lookups from start, including size-evicted owners; deadlines release callers without freeing running work (P1-D). */
+/** Count uninterruptible lookups from start, including size-evicted owners; deadlines release callers without freeing running work. */
 const unsettledByKey = new Map<string, number>()
 
 /** Cap detached work process-wide; ordinary in-flight fan-out must not spend that budget. */
@@ -45,10 +45,4 @@ export function lookupCapacityRefusal(key: string): string | null {
     return 'Too many hosted review lookups have been abandoned without answering. This branch will be retried once the host catches up.'
   }
   return null
-}
-
-/** @internal - exposed for tests only */
-export function __resetUnsettledHostedReviewLookupsForTests(): void {
-  unsettledByKey.clear()
-  detachedTotal = 0
 }

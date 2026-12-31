@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { vi } from 'vitest'
 import type { Mock } from 'vitest'
-import type { AgentBrowserBridge } from '../agent-browser-bridge'
+import { RegisteredBrowserPages } from '../session-routing/registered-browser-pages'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 
 export type ExecFileCallback = (error: unknown, stdout?: string, stderr?: string) => void
@@ -32,26 +32,30 @@ export function mockBrowserManager(
     },
     getWorktreeIdForTab: (tabId: string) => worktrees.get(tabId),
     getPopupPages: () => [],
+    isListedServerPopupPage: () => false,
+    hasListedServerPopupPages: () => false,
+    closePopupPage: async () => false,
     getGuestWebContentsId: vi.fn(() => null),
     getSessionProfileIdForTab: vi.fn(() => null),
     getBrowserPageLoadError: vi.fn(() => null),
     getInFlightNavigationUrl: () => null,
     getBrowserPageCertificateFailure: vi.fn(() => null),
     unregisterGuest: vi.fn(),
-    holdPaintForCapture: () => () => {},
-    holdGuestActive: () => () => {},
-    showAgentViewportInPane: () => {},
-    beginAgentCommand: () => ({
-      agent: false,
-      run: (execute: () => Promise<unknown>) => execute(),
-      end: () => {}
-    }),
-    showAgentPointer: async () => {},
-    creditPageInput: () => {},
-    runPageCommand: (_pageId: string, _caller: unknown, execute: () => Promise<unknown>) =>
-      execute(),
-    isAgentUsingPage: () => false,
-    handOverAgentActivity: () => {},
+    rowState: { getBrowserPageHttpStatus: vi.fn(() => null) },
+    paintHolds: { holdPaintForCapture: () => () => {}, holdGuestActive: () => () => {} },
+    control: {
+      beginAgentCommand: () => ({
+        agent: false,
+        run: (execute: () => Promise<unknown>) => execute(),
+        end: () => {}
+      }),
+      showAgentPointer: async () => {},
+      creditPageInput: () => {},
+      runPageCommand: (_pageId: string, _caller: unknown, execute: () => Promise<unknown>) =>
+        execute(),
+      isAgentUsingPage: () => false,
+      handOverAgentActivity: () => {}
+    },
     ...overrides
   } as unknown as BrowserManager
 }
@@ -85,6 +89,7 @@ export type MockWebContents = {
   getType: Mock<() => string>
   sendInputEvent: Mock<(event: Electron.KeyboardInputEvent) => void>
   setIgnoreMenuShortcuts: Mock<(ignore: boolean) => void>
+  session: EventEmitter
   debugger: MockWebContentsDebugger
 }
 
@@ -113,6 +118,7 @@ export function mockWebContents(
     getType: vi.fn(() => 'window'),
     sendInputEvent: vi.fn(),
     setIgnoreMenuShortcuts: vi.fn(),
+    session: new EventEmitter(),
     debugger: {
       isAttached: vi.fn(() => true),
       attach: vi.fn(),
@@ -124,18 +130,21 @@ export function mockWebContents(
   }
 }
 
-// Dynamic require('electron') bypasses the module mock; override the protected lookup.
-export function overrideBridgeWebContentsLookup(
-  bridgePrototype: AgentBrowserBridge,
-  webContentsFromIdMock: Mock
-): void {
-  Object.defineProperty(bridgePrototype, 'getWebContents', {
+// Dynamic require('electron') bypasses the module mock; override the page lookup.
+export function overrideBridgeWebContentsLookup(webContentsFromIdMock: Mock): void {
+  Object.defineProperty(RegisteredBrowserPages.prototype, 'getWebContents', {
     configurable: true,
     enumerable: true,
     writable: true,
-    value: function (id: number) {
-      const target = webContentsFromIdMock(id) as { isDestroyed: () => boolean } | null
-      return target && !target.isDestroyed() ? target : null
+    value(id: number) {
+      const target: unknown = webContentsFromIdMock(id)
+      return target &&
+        typeof target === 'object' &&
+        'isDestroyed' in target &&
+        typeof target.isDestroyed === 'function' &&
+        !target.isDestroyed()
+        ? target
+        : null
     }
   })
 }
@@ -158,13 +167,9 @@ export function agentBrowserCommandOf(
   }
   let start = 0
   while (args[start]?.startsWith('--')) {
-    start += 2
+    start += args[start] === '--json' ? 1 : 2
   }
   return args.slice(start).filter((arg) => arg !== '--json')
-}
-
-export function agentBrowserCommandsIn(stdinWrites: readonly string[]): string[][] {
-  return stdinWrites.map((stdin) => JSON.parse(stdin)[0])
 }
 
 type FakeAgentBrowserChild = EventEmitter & { kill: Mock }
@@ -204,35 +209,6 @@ export function answerAgentBrowserCommands(
       return child
     }
   )
-}
-
-export type AgentBrowserSpawn = { command: string[]; args: string[]; cdp: string | undefined }
-
-/** Succeeds every spawn with `data` and records each command beside its argv and CDP endpoint. */
-export function succeedRecordingAgentBrowserSpawns(
-  execFileMock: Mock,
-  stdinWrites: string[],
-  data: unknown
-): AgentBrowserSpawn[] {
-  const spawns: AgentBrowserSpawn[] = []
-  answerAgentBrowserCommands(execFileMock, stdinWrites, (command, cb, args, _child, opts) => {
-    spawns.push({ command, args, cdp: opts.env?.AGENT_BROWSER_CDP })
-    cb(null, JSON.stringify({ success: true, data }), '')
-  })
-  return spawns
-}
-
-export function createSucceedWith(execFileMock: Mock, stdinWrites: string[]) {
-  return function succeedWith(data: unknown): void {
-    execFileMock.mockImplementation(
-      (_bin: string, _args: string[], _opts: unknown, cb: ExecFileCallback) => {
-        cb(null, JSON.stringify({ success: true, data }), '')
-        return createFakeAgentBrowserChild({
-          stdin: { on: vi.fn(), end: (text: string) => stdinWrites.push(text) }
-        })
-      }
-    )
-  }
 }
 
 export function resetAgentBrowserBridgeMocks(mocks: AgentBrowserBridgeMocks): void {

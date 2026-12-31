@@ -4,9 +4,13 @@ import {
   decodeTerminalStreamJson,
   decodeTerminalStreamText,
   readTerminalStreamFrameId
-} from '../../../../src/shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import type { TerminalUnreadableFrameResets } from './terminal-unreadable-frame-resets'
 import { translate } from '../../i18n/mobile-i18n'
+import { pairedE2EENativeCodec } from '../encryption/paired-e2ee-native-codec'
+
+// The host counts a leading U+FEFF in Output credit and resume positions even when xterm ignores it.
+const OUTPUT_DECODER = new TextDecoder('utf-8', { ignoreBOM: true })
 
 export type TerminalSnapshotState = {
   streamId: number
@@ -43,7 +47,8 @@ export function handleTerminalBinaryFrame(
     listener({
       type: 'data',
       streamId: frame.streamId,
-      chunk: decodeTerminalStreamText(frame.payload)
+      chunk:
+        pairedE2EENativeCodec()?.decodeUtf8(frame.payload) ?? OUTPUT_DECODER.decode(frame.payload)
     })
     return
   }
@@ -74,7 +79,9 @@ export function handleTerminalBinaryFrame(
     if (!snapshot) {
       return
     }
-    snapshot.chunks.push(decodeTerminalStreamText(frame.payload))
+    snapshot.chunks.push(
+      pairedE2EENativeCodec()?.decodeUtf8(frame.payload) ?? decodeTerminalStreamText(frame.payload)
+    )
     return
   }
   if (frame.opcode === TerminalStreamOpcode.SnapshotEnd) {

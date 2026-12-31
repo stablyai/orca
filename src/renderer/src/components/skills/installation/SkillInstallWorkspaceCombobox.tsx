@@ -13,7 +13,10 @@ import {
   useCommandInputActiveDescendant
 } from '@/lib/list-interaction/windowed-command-navigation'
 import { useWindowedCommandVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
-import type { SkillInstallWorkspaceChoice } from './skill-install-workspace-choices'
+import {
+  searchSkillInstallWorkspaceChoices,
+  type SkillInstallWorkspaceChoice
+} from './skill-install-workspace-choices'
 
 // Why: `py-2` around a 20px text line; fixed so rows never need measuring.
 const CHOICE_OPTION_HEIGHT = 36
@@ -21,7 +24,7 @@ const CHOICE_OPTION_OVERSCAN = 8
 // Why: matches `max-h-72`; seeds the first paint before the popover measures.
 const CHOICE_LIST_MAX_HEIGHT = 288
 
-export type SkillInstallWorkspaceComboboxProps = {
+type SkillInstallWorkspaceComboboxProps = {
   id?: string
   value: string
   onValueChange: (value: string) => void
@@ -41,22 +44,6 @@ function estimateChoiceOptionSize(): number {
 // Worktree and folder ids are separate namespaces; the kind keeps option keys injective.
 function choiceKey(choice: SkillInstallWorkspaceChoice): string {
   return `${choice.kind}:${choice.id}`
-}
-
-function searchChoices(
-  choices: readonly SkillInstallWorkspaceChoice[],
-  query: string
-): readonly SkillInstallWorkspaceChoice[] {
-  const trimmed = query.trim().toLowerCase()
-  if (!trimmed) {
-    return choices
-  }
-  const terms = trimmed.split(/\s+/)
-  return choices.filter((choice) => {
-    const kindLabel = choice.kind === 'worktree' ? 'git worktree' : 'folder'
-    const searchTarget = `${choice.label} ${kindLabel}`.toLowerCase()
-    return terms.every((term) => searchTarget.includes(term))
-  })
 }
 
 function SkillInstallWorkspaceChoiceList({
@@ -83,7 +70,10 @@ function SkillInstallWorkspaceChoiceList({
   const listRef = useRef<HTMLDivElement | null>(null)
   const optionIdPrefix = `${useId()}option`
 
-  const filteredChoices = useMemo(() => searchChoices(choices, query), [choices, query])
+  const filteredChoices = useMemo(
+    () => searchSkillInstallWorkspaceChoices(choices, query),
+    [choices, query]
+  )
   const choiceKeys = useMemo(() => filteredChoices.map(choiceKey), [filteredChoices])
   const indexByKey = useMemo(
     () => new Map(choiceKeys.map((key, index) => [key, index])),
@@ -98,7 +88,7 @@ function SkillInstallWorkspaceChoiceList({
         : (choiceKeys[0] ?? null)
   const activeIndex = activeKey === null ? -1 : (indexByKey.get(activeKey) ?? -1)
 
-  const virtualizer = useWindowedCommandVirtualizer({
+  const { virtualItems, totalSize, scrollToIndex, scrollToOffset } = useWindowedCommandVirtualizer({
     itemKeys: choiceKeys,
     scrollElement: () => listRef.current,
     estimateSize: estimateChoiceOptionSize,
@@ -111,9 +101,9 @@ function SkillInstallWorkspaceChoiceList({
   const [openedOnIndex] = useState(activeIndex)
   useLayoutEffect(() => {
     if (openedOnIndex > 0) {
-      virtualizer.scrollToIndex(openedOnIndex, { align: 'auto' })
+      scrollToIndex(openedOnIndex, { align: 'auto' })
     }
-  }, [openedOnIndex, virtualizer])
+  }, [openedOnIndex, scrollToIndex])
 
   const setInputRef = useCallback(
     (node: HTMLInputElement | null) => {
@@ -129,7 +119,7 @@ function SkillInstallWorkspaceChoiceList({
 
   const handleQueryChange = (nextQuery: string): void => {
     onQueryChange(nextQuery)
-    virtualizer.scrollToOffset(0)
+    scrollToOffset(0)
   }
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
@@ -138,7 +128,7 @@ function SkillInstallWorkspaceChoiceList({
       event.preventDefault()
       if (navigation.targetId !== null) {
         onHighlightChange({ kind: 'choice', key: navigation.targetId })
-        virtualizer.scrollToIndex(indexByKey.get(navigation.targetId) ?? 0, { align: 'auto' })
+        scrollToIndex(indexByKey.get(navigation.targetId) ?? 0, { align: 'auto' })
       }
       return
     }
@@ -171,8 +161,8 @@ function SkillInstallWorkspaceChoiceList({
               )}
             </div>
           ) : (
-            <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
-              {virtualizer.getVirtualItems().map((virtualRow) => {
+            <div className="relative w-full" style={{ height: totalSize }}>
+              {virtualItems.map((virtualRow) => {
                 const choice = filteredChoices[virtualRow.index]
                 if (!choice) {
                   return null

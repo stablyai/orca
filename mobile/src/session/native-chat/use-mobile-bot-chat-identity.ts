@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import { botOwnsChatSession } from '../../../../src/shared/bots/bot-chat-identity'
+import { botOwnsChatSession } from '#shared/bots/chats/bot-chat-identity'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
-import type { RouteBot } from '../../bots/use-route-bot'
+import type { RouteBot } from '../../bots/panel/use-route-bot'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { resumeFolderWorkspaceListRead } from '../../agent-history/mobile-agent-history-operations'
 import type { MobileNativeChatBotIdentity } from './mobile-native-chat-bot-identity'
 
-export function mobileBotOwnsLinkedSession(
+function mobileBotOwnsLinkedSession(
   bot: { id: string; folderWorkspaceId: string },
   sessionId: string,
   metadata: unknown
@@ -93,11 +93,7 @@ export function useMobileBotChatIdentity(
       linked?.botId === botId &&
       linked?.folderWorkspaceId === folderWorkspaceId &&
       linked?.sessionId === sessionId)
-  const uploadUri = routeBot?.avatar.kind === 'image' ? routeBot.avatar.uri : undefined
-  const avatar = useMemo(
-    () => (bot ? mobileBotAvatarSource(bot, uploadUri) : null),
-    [bot, uploadUri]
-  )
+  const avatar = useMemo(() => (bot ? mobileBotAvatarSource(bot) : null), [bot])
   return useMemo(
     () =>
       owns && bot && avatar && sessionId

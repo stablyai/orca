@@ -1,4 +1,5 @@
 import { Plus } from 'lucide-react'
+import { formatMarkdownReviewCardQuote } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import { DiffCommentPopover } from '../../../diff-comments/DiffCommentPopover'
 import type { RichMarkdownAnnotationTarget } from './rich-markdown-review-annotations'
 import { useTranslate } from '@/i18n/use-translate'
@@ -6,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 type RichMarkdownAnnotationOverlayProps = {
   target: RichMarkdownAnnotationTarget | null
   popover: RichMarkdownAnnotationTarget | null
+  onBodyChange: (body: string) => void
   markdownSourceLineOffset: number
   onOpenPopover: () => void
   onCancelPopover: () => void
@@ -15,6 +17,7 @@ type RichMarkdownAnnotationOverlayProps = {
 export function RichMarkdownAnnotationOverlay({
   target,
   popover,
+  onBodyChange,
   markdownSourceLineOffset,
   onOpenPopover,
   onCancelPopover,
@@ -27,10 +30,8 @@ export function RichMarkdownAnnotationOverlay({
         <button
           type="button"
           className="orca-diff-comment-add-btn rich-markdown-comment-add-btn"
-          style={{
-            top: target.buttonTop ?? 56,
-            left: target.buttonLeft ?? 16
-          }}
+          // Why: horizontal placement is CSS so it follows the current shell width and reading column.
+          style={{ top: target.buttonTop ?? 56 }}
           title={t(
             'auto.components.editor.RichMarkdownAnnotationOverlay.6f2f3a6001',
             'Add review note'
@@ -62,11 +63,13 @@ export function RichMarkdownAnnotationOverlay({
               : popover.startLine + markdownSourceLineOffset
           }
           top={popover.top}
-          left={popover.left}
           title={t(
             'auto.components.editor.RichMarkdownAnnotationOverlay.069b5677b8',
             'Selected text'
           )}
+          quote={formatMarkdownReviewCardQuote(popover.selectedText)}
+          initialBody={popover.body}
+          onBodyChange={onBodyChange}
           onCancel={onCancelPopover}
           onSubmit={onSubmit}
         />

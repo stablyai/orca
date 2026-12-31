@@ -1,12 +1,12 @@
-import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   buildOpenCodeSqliteCandidatePath,
   splitOpenCodeSqliteCandidate
-} from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+} from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import type { SessionFileCandidate } from '../../session-scanner-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import SyncDatabase from '../../../sqlite/sync-database'
-import { columnExists, tableExists } from '../../../opencode-usage/schema-helpers'
+import { columnExists, tableExists } from '../../../sqlite/sqlite-schema-probes'
 import { scopedSessionRows } from '../session-scanner-sqlite-scope-rows'
 
 // V2 uses session_v2/session_message tables; guard evolving schemas in shared and channel databases.
@@ -26,7 +26,7 @@ function openReadonlyDatabase(dbPath: string): SyncDatabase {
   return db
 }
 
-function canReadOpenCode2Sessions(db: SyncDatabase): boolean {
+export function canReadOpenCode2Sessions(db: SyncDatabase): boolean {
   return (
     tableExists(db, OPENCODE2_SESSION_TABLE) &&
     columnExists(db, OPENCODE2_SESSION_TABLE, 'time_created') &&

@@ -1,9 +1,9 @@
 import type {
   OrcaAccountServerStatus,
   OrcaAccountStorage
-} from '../../shared/orca-account-server-sign-in'
-import type { OrcaProfileAuthStatus } from '../../shared/orca-profiles/orca-profiles'
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
+} from '#shared/orca-account-server-sign-in'
+import type { OrcaProfileAuthStatus } from '#shared/orca-profiles/orca-profiles'
+import { getSecretStore } from '#shared/secure-storage/secret-store'
 import { sealedStorageRefusal } from './cloud-session/profile-cloud-session-sealing'
 
 /** Plain text, unavailable, withheld and memory-only storage are refused; the host-key seal is
@@ -33,6 +33,7 @@ export function toServerStatus(
           : 'reconnect-required'
   return {
     state,
+    ...(state === 'signed-in' && auth.cloud ? { userId: auth.cloud.userId } : {}),
     ...(auth.cloud
       ? {
           email: auth.cloud.email,

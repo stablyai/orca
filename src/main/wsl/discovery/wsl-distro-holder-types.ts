@@ -11,8 +11,12 @@ export type WslDistroHolderEnsureResult =
   /** The recorded holder could not be checked; kept rather than doubled (it may be live). */
   | { outcome: 'unverifiable'; record: WslDistroHolderRecord }
 
-/** Minimal child lifecycle: spawn/error/exit, PID and unref. */
-export type WslDistroHolderChild = EventEmitter & { readonly pid?: number; unref(): void }
+/** Minimal child lifecycle: spawn/error/exit, PID, unref, and a kill that refuses after exit. */
+export type WslDistroHolderChild = EventEmitter & {
+  readonly pid?: number
+  unref(): void
+  kill(): boolean
+}
 
 export type WslDistroHolderAdoption = { distro: string; state: WslDistroHolderState }
 
@@ -39,7 +43,7 @@ export type WslDistroHolderDependencies = {
     distro: string,
     exit: { code: number | null; signal: NodeJS.Signals | null }
   ) => void
-  /** A holder's code 1 means its distro stopped: later background reads must re-read (E9). */
+  /** A holder's code 1 means its distro stopped: later background reads must re-read. */
   noteMayHaveStopped?: (distro: string) => void
   sleep?: (ms: number) => Promise<void>
   /** How long a spawned holder has to bring its distro up (a cold boot can take ~15 s). */
@@ -49,7 +53,7 @@ export type WslDistroHolderDependencies = {
 export type WslDistroHolder = {
   /**
    * User-initiated only: the one path allowed to boot a stopped distro. Background callers pass
-   * `requireRunning`, re-read right before a spawn, so a distro that stopped is never booted (E9).
+   * `requireRunning`, re-read right before a spawn, so a distro that stopped is never booted.
    */
   ensureHeld(
     distro: string,

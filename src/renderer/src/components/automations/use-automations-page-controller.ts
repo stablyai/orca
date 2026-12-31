@@ -19,6 +19,7 @@ import { useAutomationsPageStoreState } from './use-automations-page-store-state
 import { useExternalAutomationActions } from './external/use-external-automation-actions'
 import { useAutomationRunsDashboard } from './runs/use-automation-runs-dashboard'
 import { createAutomationsPageNavigation } from './automations-page-navigation'
+import { useAutomationsPageBotFilterRequest } from './use-automations-page-bot-filter-request'
 
 export function useAutomationsPageController() {
   const store = useAutomationsPageStoreState()
@@ -31,7 +32,8 @@ export function useAutomationsPageController() {
     context: destination.automationDispatchContext,
     legacyTarget: destination.automationHostTargetFor,
     authorityForRow: destination.automationAuthorityForRow,
-    reloadToken: local.runHistoryReloadToken
+    reloadToken: local.runHistoryReloadToken,
+    setRelativeNow: local.setRelativeNow
   })
   const destinationForm = useAutomationsPageDestinationForm({
     store,
@@ -97,8 +99,7 @@ export function useAutomationsPageController() {
     setSelectedAutomationRunPageId,
     setRunPageOrigin,
     setRunNotFound,
-    selectExternalKey,
-    setListSearchQuery
+    selectExternalKey
   } = local
   const { selectAutomationRow } = list
   const selectHost = list.hostCatalog.selectHost
@@ -113,8 +114,7 @@ export function useAutomationsPageController() {
           setSelectedAutomationRunPageId,
           setRunPageOrigin,
           setRunNotFound,
-          selectExternalKey,
-          setListSearchQuery
+          selectExternalKey
         },
         selectAutomationRow,
         // The Runs page always spans every host, as the Runs tab sets it.
@@ -124,7 +124,6 @@ export function useAutomationsPageController() {
       selectHost,
       selectAutomationRow,
       selectExternalKey,
-      setListSearchQuery,
       setActivePaneTab,
       setIsDetailOpen,
       setPageView,
@@ -134,7 +133,17 @@ export function useAutomationsPageController() {
       setSelectedAutomationRunPageId
     ]
   )
-  useAutomationsPageEscape({ store, local, navigation })
+  const back = useAutomationsPageEscape({
+    store,
+    local,
+    navigation,
+    automationName: list.selected?.name
+  })
+  useAutomationsPageBotFilterRequest({
+    local,
+    navigation,
+    selectHost
+  })
 
   return {
     store,
@@ -155,6 +164,7 @@ export function useAutomationsPageController() {
     runActions,
     externalActions,
     openRunWorkspace,
+    back,
     navigation
   }
 }

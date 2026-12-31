@@ -1,9 +1,9 @@
-import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
-  RuntimeTerminalListResult,
-  RuntimeTerminalOrphanAdoptionClaim
-} from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+  RuntimeTerminalOrphanAdoptionClaim,
+  RuntimeTerminalSummaryWithoutPreview
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { toRuntimeWorktreeSelector } from '../../../rpc/targets/runtime-worktree-selector'
 import { isTerminalListResult } from './web-session-terminal-orphan-recovery-inventory-validation'
 import {
@@ -15,11 +15,11 @@ import {
   hasExactTerminalRetirementProof,
   hasStrongOrphanIdentity,
   withoutHostAttestation,
-  type RecoveryDisposition,
   type RecoverySurface
 } from '../surfaces/web-session-terminal-orphan-recovery-surface'
 import { runInTerminalRecoveryRpcLane } from '../scheduling/web-session-terminal-orphan-recovery-rpc-lane'
-import { hostScopeCensusIsComplete } from '../../../../../../shared/execution-host/runtime-listing-host-scope'
+import { groupedBy } from '#shared/collections/grouped-by'
+import { hostScopeCensusIsComplete } from '#shared/execution-host/runtime-listing-host-scope'
 
 type RuntimeCall = (args: {
   selector: string
@@ -29,27 +29,89 @@ type RuntimeCall = (args: {
   expectedEnvironmentPairingRevision?: number
 }) => Promise<RuntimeRpcResponse<unknown>>
 
-export type TerminalOrphanInventoryResolution = {
+type TerminalOrphanInventoryResolution = {
   retained: RecoverySurface[]
   removed: Set<string>
   claims: RuntimeTerminalOrphanAdoptionClaim[]
   topologyRevision: number
 }
 
-function fallback(
-  retainedBeforeListing: readonly RecoverySurface[],
-  inventorySurfaces: readonly RecoverySurface[],
-  removed: ReadonlySet<string>
-): TerminalOrphanInventoryResolution {
-  return {
-    retained: [...retainedBeforeListing, ...inventorySurfaces.map(withoutHostAttestation)],
-    removed: new Set(removed),
-    claims: [],
-    topologyRevision: 0
+type EvidenceArgs = Parameters<typeof readStableSurfaceRecoveryFailure>[0]
+
+/** Splits off panes that need no listing: proven closed, sharing a handle, or already failed on this frame. */
+function partitionCandidates(
+  candidates: readonly RecoverySurface[],
+  snapshot: RuntimeMobileSessionTabsResult,
+  evidenceOf: (surface: RecoverySurface) => EvidenceArgs
+): { removed: Set<string>; retained: RecoverySurface[]; toList: RecoverySurface[] } {
+  const removed = new Set<string>()
+  const open: RecoverySurface[] = []
+  for (const surface of candidates) {
+    if (hasExactTerminalRetirementProof(snapshot, surface)) {
+      removed.add(surface.surfaceKey)
+    } else {
+      open.push(surface)
+    }
   }
+  const byHandle = groupedBy(open, (surface) => surface.handle)
+  const sharingHandle: RecoverySurface[] = []
+  const failedBefore: RecoverySurface[] = []
+  const toList: RecoverySurface[] = []
+  for (const surface of open) {
+    if (byHandle.get(surface.handle)!.length > 1) {
+      sharingHandle.push(surface)
+    } else if (readStableSurfaceRecoveryFailure(evidenceOf(surface))) {
+      failedBefore.push(surface)
+    } else {
+      toList.push(surface)
+    }
+  }
+  return { removed, retained: [...sharingHandle, ...failedBefore], toList }
 }
 
-export async function resolveTerminalOrphanInventory(args: {
+function indexListedTerminals(
+  terminals: readonly RuntimeTerminalSummaryWithoutPreview[],
+  handles: ReadonlySet<string>
+): { byHandle: Map<string, RuntimeTerminalSummaryWithoutPreview>; repeated: Set<string> } {
+  const byHandle = new Map<string, RuntimeTerminalSummaryWithoutPreview>()
+  const repeated = new Set<string>()
+  for (const terminal of terminals) {
+    if (!handles.has(terminal.handle)) {
+      continue
+    }
+    if (byHandle.has(terminal.handle)) {
+      repeated.add(terminal.handle)
+    } else {
+      byHandle.set(terminal.handle, terminal)
+    }
+  }
+  return { byHandle, repeated }
+}
+
+/** The claim that adopts a listed terminal, or null when it is not provably this pane's orphan. */
+function adoptionClaim(
+  terminal: RuntimeTerminalSummaryWithoutPreview,
+  surface: RecoverySurface,
+  worktreeId: string
+): RuntimeTerminalOrphanAdoptionClaim | null {
+  const { handle, ptyId, incarnationId } = terminal
+  if (surface.pending && (!surface.expectedPtyId || ptyId !== surface.expectedPtyId)) {
+    return null
+  }
+  if (!ptyId || !incarnationId || !hasStrongOrphanIdentity(terminal, surface, worktreeId)) {
+    return null
+  }
+  return { terminal: handle, ptyId, incarnationId, tabId: surface.tabId, leafId: surface.leafId }
+}
+
+export async function resolveTerminalOrphanInventory({
+  candidates,
+  snapshot,
+  environmentId,
+  call,
+  expectedEnvironmentPairingRevision,
+  isCurrent
+}: {
   candidates: readonly RecoverySurface[]
   snapshot: RuntimeMobileSessionTabsResult
   environmentId: string
@@ -57,193 +119,84 @@ export async function resolveTerminalOrphanInventory(args: {
   expectedEnvironmentPairingRevision?: number
   isCurrent: () => boolean
 }): Promise<TerminalOrphanInventoryResolution | null> {
-  const {
-    candidates,
-    snapshot,
+  const evidenceOf = (surface: RecoverySurface): EvidenceArgs => ({
     environmentId,
-    call,
-    expectedEnvironmentPairingRevision,
-    isCurrent
-  } = args
-  const retiredSurfaces = candidates.filter((surface) =>
-    hasExactTerminalRetirementProof(snapshot, surface)
-  )
-  const provenRemoved = new Set(retiredSurfaces.map((surface) => surface.surfaceKey))
-  const recoverableCandidates = candidates.filter(
-    (surface) => !hasExactTerminalRetirementProof(snapshot, surface)
-  )
-  const surfacesByHandle = new Map<string, RecoverySurface[]>()
-  for (const surface of recoverableCandidates) {
-    const grouped = surfacesByHandle.get(surface.handle) ?? []
-    grouped.push(surface)
-    surfacesByHandle.set(surface.handle, grouped)
-  }
-  const duplicateHandles = new Set(
-    [...surfacesByHandle.entries()]
-      .filter(([, surfaces]) => surfaces.length > 1)
-      .map(([handle]) => handle)
-  )
-  const duplicateSurfaces = recoverableCandidates.filter((surface) =>
-    duplicateHandles.has(surface.handle)
-  )
-  const listableSurfaces = recoverableCandidates.filter(
-    (surface) => !duplicateHandles.has(surface.handle)
-  )
-  const stableRetained: RecoverySurface[] = []
-  const inventorySurfaces: RecoverySurface[] = []
-  for (const surface of listableSurfaces) {
-    const target = readStableSurfaceRecoveryFailure({
-      environmentId,
-      snapshot,
-      surface,
-      expectedEnvironmentPairingRevision
-    })
-      ? stableRetained
-      : inventorySurfaces
-    target.push(surface)
-  }
-  const retainedBeforeListing = [...duplicateSurfaces, ...stableRetained]
-  if (inventorySurfaces.length > 64) {
-    return {
-      retained: [...retainedBeforeListing, ...inventorySurfaces.map(withoutHostAttestation)],
-      removed: provenRemoved,
-      claims: [],
-      topologyRevision: 0
-    }
-  }
-  if (inventorySurfaces.length === 0) {
-    return {
-      retained: retainedBeforeListing,
-      removed: provenRemoved,
-      claims: [],
-      topologyRevision: 0
-    }
+    snapshot,
+    surface,
+    expectedEnvironmentPairingRevision
+  })
+  const { removed, retained, toList } = partitionCandidates(candidates, snapshot, evidenceOf)
+  const retainUnlisted = (): TerminalOrphanInventoryResolution => ({
+    retained: [...retained, ...toList.map(withoutHostAttestation)],
+    removed,
+    claims: [],
+    topologyRevision: 0
+  })
+  if (toList.length === 0 || toList.length > 64) {
+    return retainUnlisted()
   }
   if (!isCurrent()) {
     return null
   }
-  const inventoryHandles = [...new Set(inventorySurfaces.map((surface) => surface.handle))]
-  let listedResponse: RuntimeRpcResponse<unknown> | null
+  const handles = toList.map((surface) => surface.handle)
+  let response: RuntimeRpcResponse<unknown> | null
   try {
-    listedResponse = await runInTerminalRecoveryRpcLane(isCurrent, () =>
+    response = await runInTerminalRecoveryRpcLane(isCurrent, () =>
       call({
         selector: environmentId,
         method: 'terminal.list',
         params: {
           worktree: toRuntimeWorktreeSelector(snapshot.worktree),
-          handles: inventoryHandles,
+          handles,
           requireFreshPtyLiveness: true,
-          includeVisualLayouts: false
+          includeVisualLayouts: false,
+          includePreview: false
         },
         timeoutMs: 15_000,
         expectedEnvironmentPairingRevision
       })
     )
   } catch {
-    listedResponse = null
-  }
-  if (listedResponse === null) {
-    return isCurrent() ? fallback(retainedBeforeListing, inventorySurfaces, provenRemoved) : null
+    response = null
   }
   if (!isCurrent()) {
     return null
   }
-  if (!listedResponse.ok || !isTerminalListResult(listedResponse.result)) {
-    return fallback(retainedBeforeListing, inventorySurfaces, provenRemoved)
+  if (response === null || !response.ok || !isTerminalListResult(response.result)) {
+    return retainUnlisted()
   }
-  const listed = listedResponse.result
-  const inventoryHandleSet = new Set(inventoryHandles)
-  const listedByHandle = new Map<string, RuntimeTerminalListResult['terminals'][number]>()
-  const duplicateListedHandles = new Set<string>()
-  for (const terminal of listed.terminals) {
-    if (!inventoryHandleSet.has(terminal.handle)) {
-      continue
-    }
-    if (listedByHandle.has(terminal.handle)) {
-      duplicateListedHandles.add(terminal.handle)
-    } else {
-      listedByHandle.set(terminal.handle, terminal)
-    }
-  }
+  const listed = response.result
+  const { byHandle, repeated } = indexListedTerminals(listed.terminals, new Set(handles))
   // Old hosts omit hostScope, so absence proves no exit. omittedHostIds peers disclose scope without making this host incomplete (#18595).
-  const hostScopeUnverifiable = !hostScopeCensusIsComplete(listed.hostScope)
-  const dispositions = new Map<string, RecoveryDisposition>()
+  const absenceIsEvidence = !listed.truncated && hostScopeCensusIsComplete(listed.hostScope)
   const claims: RuntimeTerminalOrphanAdoptionClaim[] = []
-  for (const surface of inventorySurfaces) {
-    const terminal = listedByHandle.get(surface.handle)
-    let disposition: RecoveryDisposition = 'retain'
+  for (const surface of toList) {
+    const terminal = byHandle.get(surface.handle)
     if (terminal || surface.pending) {
-      clearSurfaceInventoryAbsence({
-        environmentId,
-        snapshot,
-        surface,
-        expectedEnvironmentPairingRevision
-      })
+      clearSurfaceInventoryAbsence(evidenceOf(surface))
     }
-    if (duplicateListedHandles.has(surface.handle)) {
-      disposition = 'retain'
-    } else if (!terminal) {
-      if (surface.pending) {
-        disposition = 'retain'
-      } else if (listed.truncated || hostScopeUnverifiable) {
-        disposition = 'retain'
+    if (terminal) {
+      const claim = repeated.has(surface.handle)
+        ? null
+        : adoptionClaim(terminal, surface, snapshot.worktree)
+      if (claim) {
+        claims.push(claim)
       } else {
-        disposition = confirmSurfaceInventoryAbsence({
-          environmentId,
-          snapshot,
-          surface,
-          expectedEnvironmentPairingRevision
-        })
-          ? 'remove'
-          : 'retain'
+        // Fresh liveness attests this handle under a replacement PTY: rebind, never retire on ID rotation (#11495). Handle is identity; removal still requires explicit retiredTerminalSurfaces or two authoritative absences (docs/agents-md-refs/ssh-execution-boundary.md).
+        retained.push(surface)
       }
     } else if (
-      surface.pending &&
-      (!surface.expectedPtyId || typeof terminal.ptyId !== 'string' || terminal.ptyId.length === 0)
+      !surface.pending &&
+      absenceIsEvidence &&
+      confirmSurfaceInventoryAbsence(evidenceOf(surface))
     ) {
-      disposition = 'retain'
-    } else if (surface.pending && terminal.ptyId !== surface.expectedPtyId) {
-      // Fresh liveness attests this handle under a replacement PTY: rebind, never retire on ID rotation (#11495). Handle is identity; removal still requires explicit retiredTerminalSurfaces or two authoritative absences (docs/reference/ssh-execution-boundary.md).
-      disposition = 'retain'
-    } else if (!hasStrongOrphanIdentity(terminal, surface, snapshot.worktree)) {
-      disposition = 'retain'
+      removed.add(surface.surfaceKey)
     } else {
-      const ptyId = terminal.ptyId
-      const incarnationId = terminal.incarnationId
-      if (
-        typeof ptyId !== 'string' ||
-        ptyId.length === 0 ||
-        typeof incarnationId !== 'string' ||
-        incarnationId.length === 0
-      ) {
-        disposition = 'retain'
-        dispositions.set(surface.surfaceKey, disposition)
-        continue
-      }
-      disposition = 'claim'
-      claims.push({
-        terminal: terminal.handle,
-        ptyId,
-        incarnationId,
-        tabId: surface.tabId,
-        leafId: surface.leafId
-      })
+      retained.push(withoutHostAttestation(surface))
     }
-    dispositions.set(surface.surfaceKey, disposition)
   }
-  const retainedAfterListing = inventorySurfaces
-    .filter((surface) => dispositions.get(surface.surfaceKey) === 'retain')
-    .map((surface) =>
-      listedByHandle.has(surface.handle) ? surface : withoutHostAttestation(surface)
-    )
-  const removed = new Set(
-    [
-      ...retiredSurfaces,
-      ...inventorySurfaces.filter((surface) => dispositions.get(surface.surfaceKey) === 'remove')
-    ].map((surface) => surface.surfaceKey)
-  )
   return {
-    retained: [...retainedBeforeListing, ...retainedAfterListing],
+    retained,
     removed,
     claims,
     topologyRevision: listed.topologyRevisions?.[snapshot.worktree] ?? 0

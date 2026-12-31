@@ -1,5 +1,5 @@
 import { useClientHostedPageInitialization } from '../../navigate/use-client-hosted-page-initialization'
-import type { BrowserGuestMetadata } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-metadata'
+import type { BrowserGuestMetadata } from '#shared/browser/guest-lifecycle/browser-guest-metadata'
 import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useBrowserAgentCursor } from '../../agent-cursor/use-browser-agent-cursor'
 import { useAppStore } from '@/store/index'
@@ -7,17 +7,16 @@ import { createBrowserClientPageLoadFailureHandler } from '../../navigate/browse
 import {
   browserGuestPreservesRequestedDocument,
   subscribeBrowserGuestMetadata
-} from '../../host-guest/metadata/browser-guest-metadata-cache'
-import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
-import {
-  forgetBrowserClientPageMetadataReports,
-  startBrowserClientPageMetadataPublisher
-} from '../../host-guest/metadata/browser-client-page-metadata-reporting'
+} from '@/lib/browser/guest/browser-guest-metadata-cache'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { reportBrowserGuestReadFavicon } from '@/lib/browser/guest/browser-guest-id'
 import { attachBrowserClientPageToViewport } from '../../host-guest/client-pages/browser-client-page-renderer-installation'
 import { useBrowserClientHostedPopupNotices } from '../../navigate/browser-client-hosted-popup-notices'
 import { useBrowserClientHostedPermissionNotices } from '../../navigate/browser-client-hosted-permission-notices'
 import { useClientHostedBrowserIntroTour } from './use-client-hosted-browser-intro-tour'
-import { ClientHostedBrowserUnavailableNotice } from './client-hosted-browser-unavailable-notice'
+import { ensureBrowserClientHostOnRuntimeContact } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
+import { ClientHostedBrowserPageStandIn } from './client-hosted-browser-page-stand-in'
+import { useClientHostedPageAttachment } from './use-client-hosted-page-attachment'
 import { watchBrowserClientPageGuestLoss } from '../../host-guest/recovery/browser-client-page-guest-loss'
 import { useClientHostedBrowserAnnotate } from '../../annotate/use-client-hosted-browser-annotate'
 import { ClientHostedBrowserPageOverlays } from './client-hosted-browser-page-overlays'
@@ -36,17 +35,19 @@ import { useBrowserPageWebviewShortcuts } from '../../host-guest/input/use-brows
 import { useBrowserPageZoomFeedback } from '../../host-guest/viewport/use-browser-page-zoom-feedback'
 import { ClientHostedBrowserLoadFailure } from '../../navigate/client-hosted-browser-load-failure'
 import { useClientHostedPageUrlSubmission } from '../../navigate/use-client-hosted-page-url-submission'
-import { useClientPageWorkspaceFileDrop } from '../../navigate/browser-page-workspace-file-drop'
+import { useWorkspaceDocPageFileDrop } from '../../navigate/browser-page-workspace-file-drop'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
-import { BrowserNewTabPage } from '../../new-tab/BrowserNewTabPage'
 import { useBrowserPageReloadActions } from '../../navigate/use-browser-page-reload-actions'
-import { consumeBrowserPageDeferredNavigation } from '../../navigate/browser-page-deferred-navigation'
-import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
-import { getBrowserDisplayTitle } from '../../../../../../shared/browser/browser-display-title'
+import { consumeBrowserPageDeferredNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
+import { getBrowserDisplayTitle } from '#shared/browser/browser-display-title'
 import type { ClientHostedBrowserPagePaneProps as Props } from '../../describe-page/browser-page-types'
-import { BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME } from '../../host-guest/viewport/browser-page-viewport'
+import { BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME } from '@/lib/browser/guest/browser-page-viewport'
+import { useHasFixedPageViewport } from '@/lib/browser/guest/browser-page-agent-viewport'
 import { BrowserDevToolsDock } from '../../devtools-dock/BrowserDevToolsDock'
 import { useBrowserDevToolsDockPageFlex } from '../../devtools-dock/browser-devtools-docked-pages'
+import { useClientHostedPageSidePanelRoom } from './use-client-hosted-page-side-panel-room'
+import { createGuestHistoryVisitCounter, reportsGuestUrl } from './client-hosted-guest-history'
+import { appStoreActions } from '@/store/actions'
 
 export function ClientHostedBrowserPagePane(props: Props) {
   const {
@@ -61,8 +62,10 @@ export function ClientHostedBrowserPagePane(props: Props) {
     onSetUrl
   } = props
   const viewportPresetId = browserTab.viewportPresetId ?? null
+  const hasFixedViewport = useHasFixedPageViewport(browserTab.id, viewportPresetId)
   const pageBox = useClientHostedBrowserPageViewport(browserTab.id, viewportPresetId)
   const devToolsPageFlex = useBrowserDevToolsDockPageFlex(browserTab.id)
+  const sidePanelRoom = useClientHostedPageSidePanelRoom(browserTab.id)
   const webviewRef = useRef<Electron.WebviewTag | null>(null)
   const addressBarInputRef = useRef<HTMLInputElement | null>(null)
   const viewportContainerRef = useRef<HTMLDivElement | null>(null)
@@ -71,25 +74,21 @@ export function ClientHostedBrowserPagePane(props: Props) {
   const loadFailureRef = useRef<BrowserGuestMetadata['loadError']>(browserTab.loadError ?? null)
   const onUpdatePageStateRef = useRef(onUpdatePageState)
   const isActiveRef = useRef(isActive)
-  const [attachmentError, setAttachmentError] = useState<string | null>(null)
+  const attach = useClientHostedPageAttachment(browserTab.id, onUpdatePageState, loadFailureRef)
+  const { attachmentError, setAttachmentError, wakeWhenShown, recoverLostGuest } = attach
   const [findOpen, setFindOpen] = useState(false)
   const [paneRoot, setPaneRoot] = useState<HTMLDivElement | null>(null)
   const updatePageStateFromGuest = useEffectEvent(onUpdatePageState)
   const setUrlFromGuest = useEffectEvent(onSetUrl)
-  const recordHistoryFromGuest = useEffectEvent(useAppStore((s) => s.addBrowserHistoryEntry))
+  const recordHistoryFromGuest = useEffectEvent(appStoreActions.addBrowserHistoryEntry)
   const browserHostClientId = placement?.browserHostClientId ?? null
   const browserHostGeneration = placement?.browserHostGeneration ?? null
   const pageHostGeneration = placement?.pageHostGeneration ?? null
   const initialization = useClientHostedPageInitialization(props, attachmentError, loadFailureRef)
-  const retryGuestRecoveryRef = useRef<() => void>(() => {})
   useLayoutEffect(() => {
     onUpdatePageStateRef.current = onUpdatePageState
     isActiveRef.current = isActive
-    retryGuestRecoveryRef.current = () => {
-      onUpdatePageState(browserTab.id, { loading: false })
-      setAttachmentError('browser_client_page_guest_unavailable')
-    }
-  }, [browserTab.id, isActive, onUpdatePageState])
+  }, [isActive, onUpdatePageState])
 
   const guestFocus = useWebviewGuestFocus(webviewRef)
   const shortcutOwner = { browserTabId: browserTab.id, workspaceId, isActive, chromeShortcutScope }
@@ -98,11 +97,9 @@ export function ClientHostedBrowserPagePane(props: Props) {
     addressBarInputRef,
     guestFocus
   })
-  // Resume the edit before attach sync writes the guest URL, or the saved draft is overwritten first.
-  const { addressBarValue, setAddressBarValue, setAddressBarValueFromPage, addressBarEditSession } =
+  const { addressBarValue, setAddressBarValue, addressBarEditSession } =
     useBrowserAddressBarEditSession({
-      pageId: browserTab.id,
-      url: browserTab.url,
+      page: browserTab,
       addressBarInputRef,
       startAddressBarFocusGrab
     })
@@ -111,14 +108,14 @@ export function ClientHostedBrowserPagePane(props: Props) {
     browserTab: initialization.reloadPage,
     onInitializationAction: initialization.initializationAction,
     webviewRef,
-    retryGuestRecoveryRef,
-    onUpdatePageStateRef
+    onUpdatePageStateRef,
+    ...attach.reloadRecovery
   })
 
   useBrowserClientHostedPopupNotices(browserTab.id)
   useBrowserClientHostedPermissionNotices(browserTab.id)
-  useClientHostedBrowserIntroTour(isActive && !attachmentError && placement !== null)
-  useBrowserPageFindShortcuts({ ...shortcutOwner, setFindOpen })
+  useClientHostedBrowserIntroTour(runtimeEnvironmentId, isActive && !attachmentError && !!placement)
+  const openFind = useBrowserPageFindShortcuts({ ...shortcutOwner, setFindOpen })
   useBrowserPageWebviewShortcuts({
     ...shortcutOwner,
     isActiveRef,
@@ -145,14 +142,16 @@ export function ClientHostedBrowserPagePane(props: Props) {
   )
   const getAgentCursorHost = useCallback(() => webviewRef.current?.parentElement ?? null, [])
   useBrowserAgentCursor(browserTab.id, webviewRef, getAgentCursorHost)
-  const fileDrop = useClientPageWorkspaceFileDrop(browserTab.id, worktreeId, pageBox.contentRef)
+  const fileDrop = useWorkspaceDocPageFileDrop(browserTab.id, worktreeId, pageBox.contentRef)
 
   const annotate = useClientHostedBrowserAnnotate(
     props,
     initialization,
     webviewRef,
-    pageBox.contentRef,
-    viewportPresetId ? paneRoot : null
+    viewportContainerRef,
+    hasFixedViewport ? paneRoot : null,
+    pageBox.content,
+    pageBox.scroller
   )
   const bindAnnotationGuest = annotate.bindGuest
 
@@ -177,12 +176,11 @@ export function ClientHostedBrowserPagePane(props: Props) {
         viewport
       )
     } catch (error) {
-      setAttachmentError(error instanceof Error ? error.message : 'browser_client_page_unavailable')
-      return
+      const code = error instanceof Error ? error.message : 'browser_client_page_unavailable'
+      return wakeWhenShown(viewport, pageHostGeneration, code)
     }
     if (!attachment) {
-      setAttachmentError('browser_client_page_renderer_unavailable')
-      return
+      return wakeWhenShown(viewport, pageHostGeneration, 'browser_client_page_renderer_unavailable')
     }
     const webview = attachment.webview
     let guestAvailable = true
@@ -195,18 +193,12 @@ export function ClientHostedBrowserPagePane(props: Props) {
       onLost: () => {
         guestAvailable = false
         releaseGuest()
-        retryGuestRecoveryRef.current()
+        recoverLostGuest(viewport, pageHostGeneration)
       }
-    })
-    const publisher = startBrowserClientPageMetadataPublisher({
-      browserPageId: browserTab.id,
-      environmentId: runtimeEnvironmentId,
-      placement: { kind: 'client', browserHostClientId, browserHostGeneration, pageHostGeneration },
-      nextRevision: attachment.nextMetadataRevision,
-      faviconUrl: readCurrentPage()?.faviconUrl ?? null
     })
     webviewRef.current = webview
     setAttachmentError(null)
+    const countsHistoryVisit = createGuestHistoryVisitCounter()
     const receiveMetadata = (state: BrowserGuestMetadata | null): void => {
       if (!state || state.kind === 'retired') {
         guestLoss.lose('unreadable')
@@ -219,14 +211,11 @@ export function ClientHostedBrowserPagePane(props: Props) {
         return
       }
       const url = redactKagiSessionToken(state.url)
-      const metadata = {
-        url,
-        title:
-          state.title || (url && !isBlankBrowserUrl(url) ? getBrowserDisplayTitle('', url) : url),
-        loading: state.loading,
-        canGoBack: state.canGoBack,
-        canGoForward: state.canGoForward
-      }
+      const bump = countsHistoryVisit(state.kind, url)
+      const { loading, canGoBack, canGoForward } = state
+      const pageTitle =
+        state.title || (url && !isBlankBrowserUrl(url) ? getBrowserDisplayTitle('', url) : url)
+      const metadata = { url, title: pageTitle, loading, canGoBack, canGoForward }
       const validDocument =
         Boolean(state.url) && !state.errorPage && !state.loadError && !state.hasCertificateFailure
       const presentDocument =
@@ -241,45 +230,36 @@ export function ClientHostedBrowserPagePane(props: Props) {
         loadFailureRef.current = state.loadError
       }
       const activeLoadFailure = loadFailureRef.current
-      const observeUrl =
-        presentDocument &&
-        !activeLoadFailure &&
-        (state.kind === 'navigation' ||
-          state.kind === 'in-page' ||
-          state.kind === 'stop' ||
-          state.kind === 'snapshot')
-      if (observeUrl) {
-        if (pending.url !== metadata.url) {
-          setUrlFromGuest(browserTab.id, metadata.url, { preserveLoadError: true })
-        }
-        setAddressBarValueFromPage(toDisplayUrl(metadata.url))
+      const observeUrl = presentDocument && !activeLoadFailure && reportsGuestUrl(state.kind)
+      if (observeUrl && pending.url !== metadata.url) {
+        setUrlFromGuest(browserTab.id, metadata.url, { preserveLoadError: true })
       }
       updatePageStateFromGuest(browserTab.id, {
         ...(presentDocument && !activeLoadFailure ? { title: metadata.title } : {}),
-        loading: metadata.loading,
-        canGoBack: metadata.canGoBack,
-        canGoForward: metadata.canGoForward,
+        loading,
+        canGoBack,
+        canGoForward,
         loadError: activeLoadFailure
       })
       const current = readCurrentPage()
       if (!current) {
         return
       }
-      publisher.publish({
-        ...metadata,
-        ...(presentDocument && !activeLoadFailure ? {} : { url: current.url, title: current.title })
-      })
       if (observeUrl || (state.kind === 'title' && presentDocument && !activeLoadFailure)) {
         const title = getBrowserDisplayTitle(metadata.title, metadata.url)
-        recordHistoryFromGuest(metadata.url, title, current.faviconUrl)
+        recordHistoryFromGuest(metadata.url, title, current.faviconUrl, { bump })
+      }
+      if (observeUrl && state.kind === 'snapshot') {
+        chrome.showMissedFavicon()
       }
     }
     const onNavigate = (): void => setFindOpen(false)
     webview.addEventListener('did-navigate', onNavigate)
-    const unbindChrome = bindBrowserClientPageChromeListeners(webview, {
+    const chrome = bindBrowserClientPageChromeListeners(webview, {
       browserPageId: browserTab.id,
       updatePageState: (pageId, updates) => updatePageStateFromGuest(pageId, updates),
-      publishFavicon: (faviconUrl) => publisher.publishFavicon(faviconUrl),
+      reportGuestReadFavicon: (documentUrl, faviconUrl) =>
+        reportBrowserGuestReadFavicon(browserTab.id, webview, documentUrl, faviconUrl),
       dismissAddressBarSuggestions: () => dismissAddressBarSuggestionsRef.current?.(),
       applyViewportPreset: pageBox.applyOverride
     })
@@ -294,11 +274,9 @@ export function ClientHostedBrowserPagePane(props: Props) {
       unsubscribeMetadata()
       webview.removeEventListener('did-fail-load', onFailLoad)
       webview.removeEventListener('did-navigate', onNavigate)
-      unbindChrome()
+      chrome.unbind()
       unbindAnnotationDocument()
       guestLoss.dispose()
-      publisher.dispose()
-      forgetBrowserClientPageMetadataReports(browserTab.id)
       attachment.detach()
     }
     releaseGuest = cleanupGuest
@@ -319,10 +297,20 @@ export function ClientHostedBrowserPagePane(props: Props) {
     browserHostClientId,
     browserHostGeneration,
     pageHostGeneration,
-    runtimeEnvironmentId,
-    setAddressBarValueFromPage,
-    bindAnnotationGuest
+    bindAnnotationGuest,
+    attach.remountRevision,
+    setAttachmentError,
+    wakeWhenShown,
+    recoverLostGuest
   ])
+
+  const retryLostPage = async (): Promise<void> => {
+    await ensureBrowserClientHostOnRuntimeContact(useAppStore.getState(), runtimeEnvironmentId)
+    // Hosting again can already have brought the page back.
+    if (!webviewRef.current) {
+      reload.reloadWebviewOrRecoverGuest(false)
+    }
+  }
 
   return (
     <div
@@ -337,31 +325,28 @@ export function ClientHostedBrowserPagePane(props: Props) {
         canGoForward={browserTab.canGoForward}
         webviewRef={webviewRef}
         onReload={() => reload.reloadWebviewOrRecoverGuest(false)}
+        remoteRoutedNetwork
       />
-      <div data-contextual-tour-target="client-hosted-browser-controls">
-        <ClientHostedBrowserPageToolbar
-          browserTab={browserTab}
-          workspaceId={workspaceId}
-          worktreeId={worktreeId}
-          runtimeEnvironmentId={runtimeEnvironmentId}
-          isActive={isActive}
-          loading={initialization.loading}
-          webviewRef={webviewRef}
-          reload={reload}
-          addressBarValue={addressBarValue}
-          setAddressBarValue={setAddressBarValue}
-          addressBarEditSession={addressBarEditSession}
-          addressBarInputRef={addressBarInputRef}
-          dismissAddressBarSuggestionsRef={dismissAddressBarSuggestionsRef}
-          navigateToUrl={navigateToUrl}
-          annotateTools={annotate.tools}
-          onOpenFind={() => setFindOpen(true)}
-        />
-      </div>
-      {annotate.banner}
-      <div className={BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME}>
+      <ClientHostedBrowserPageToolbar
+        browserTab={browserTab}
+        workspaceId={workspaceId}
+        worktreeId={worktreeId}
+        runtimeEnvironmentId={runtimeEnvironmentId}
+        isActive={isActive}
+        loading={initialization.loading}
+        webviewRef={webviewRef}
+        reload={reload}
+        addressBarValue={addressBarValue}
+        setAddressBarValue={setAddressBarValue}
+        addressBarEditSession={addressBarEditSession}
+        addressBarInputRef={addressBarInputRef}
+        dismissAddressBarSuggestionsRef={dismissAddressBarSuggestionsRef}
+        navigateToUrl={navigateToUrl}
+        annotateTools={annotate.tools}
+        onOpenFind={openFind}
+      />
+      <div {...sidePanelRoom} className={BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME}>
         <div
-          ref={viewportContainerRef}
           className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
           style={devToolsPageFlex === null ? undefined : { flex: devToolsPageFlex }}
           {...fileDrop}
@@ -369,9 +354,8 @@ export function ClientHostedBrowserPagePane(props: Props) {
           <ClientHostedBrowserPageBox
             scrollerRef={pageBox.scrollerRef}
             contentRef={pageBox.contentRef}
-          >
-            {annotate.overlays}
-          </ClientHostedBrowserPageBox>
+            elevated={annotate.markupOverlayVisible}
+          />
           <ClientHostedBrowserPageOverlays
             browserPageId={browserTab.id}
             isActive={isActive}
@@ -381,24 +365,27 @@ export function ClientHostedBrowserPagePane(props: Props) {
             findOpen={findOpen}
             onCloseFind={() => setFindOpen(false)}
             guestGeneration={pageHostGeneration}
-          />
-          {initialization.showFailureOverlay ? (
-            <ClientHostedBrowserLoadFailure
-              browserTab={browserTab}
-              isActive={isActive}
-              onRetry={() => reload.runReloadTrigger('reload')}
-            />
-          ) : null}
-          {initialization.unavailable ? (
-            <ClientHostedBrowserUnavailableNotice
+          >
+            {annotate.overlays}
+            {initialization.showFailureOverlay ? (
+              <ClientHostedBrowserLoadFailure
+                browserTab={browserTab}
+                isActive={isActive}
+                onRetry={() => reload.runReloadTrigger('reload')}
+              />
+            ) : null}
+            <ClientHostedBrowserPageStandIn
+              unavailable={initialization.unavailable}
+              showNewTab={initialization.showNewTab}
               runtimeEnvironmentId={runtimeEnvironmentId}
               worktreeId={worktreeId}
+              browserPageId={browserTab.id}
               reopenUrl={browserTab.url}
               placementHostClientId={browserHostClientId}
+              onRetry={retryLostPage}
+              onOpenUrl={navigateToUrl}
             />
-          ) : initialization.showNewTab ? (
-            <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={navigateToUrl} serversElsewhere />
-          ) : null}
+          </ClientHostedBrowserPageOverlays>
         </div>
         {devToolsPageFlex === null ? null : <BrowserDevToolsDock browserPageId={browserTab.id} />}
       </div>

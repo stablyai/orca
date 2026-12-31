@@ -1,9 +1,15 @@
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { MessagePortMain } from 'electron'
-import type { SpeechAudioPortMessage } from '../../shared/speech/speech-types'
+import type * as TranscribeCpp from 'transcribe-cpp'
+import type { SpeechAudioPortMessage } from '#shared/speech/speech-types'
 import type { SttRecognizer, SttRecognizerInit, SttRecognizerPost } from './stt-recognizer'
 import { createTranscribeCppRecognizer } from './stt-transcribe-cpp-recognizer'
 import { connectSttWorkerParentPort } from './stt-worker-parent-port'
 import type { SttWorkerRequest } from './stt-worker-process'
+import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
+
+stripElectronJsFlagsFromExecArgv()
 
 // A desktop renderer's audio for one stream, posted straight here instead of through main.
 type AudioPortInput = {
@@ -133,6 +139,14 @@ function handleMessage(
   ports: readonly MessagePortMain[]
 ): void | Promise<void> {
   switch (msg.type) {
+    case 'probe-backends': {
+      const entry = join(msg.speechModulesDir, 'transcribe-cpp', 'dist', 'index.js')
+      return import(pathToFileURL(entry).href)
+        .then((engine: typeof TranscribeCpp) => {
+          parentPort.post({ type: 'backends', devices: engine.getAvailableBackends() })
+        })
+        .catch(() => parentPort.post({ type: 'backends', devices: [] }))
+    }
     case 'init':
       return handleInit(msg)
     case 'open':

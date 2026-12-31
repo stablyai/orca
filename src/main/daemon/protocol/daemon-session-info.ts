@@ -10,6 +10,7 @@ export type SessionInfo = {
   shellState: ShellReadyState
   isAlive: boolean
   terminalHandle?: string
+  openCodeProfileId?: string
   /** ORCA_PANE_KEY the PTY was spawned with; absent from daemons that predate it. */
   paneKey?: string
   wslDistro?: string | null
@@ -20,6 +21,8 @@ export type SessionInfo = {
   cols: number
   rows: number
   createdAt: number
+  emulatorState?: 'resident' | 'suspended'
+  suspendedBytes?: number
   agentSessionOwners?: AgentSessionOwnerBinding[]
 }
 

@@ -1,11 +1,20 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { View } from 'react-native'
+import { MotionView } from '../../../../components/motion/css-transition'
+import { KEYBOARD_RIDE_LAID } from '../../../../components/motion/keyboard-ride-laid'
+import { useMotionState } from '../../../../components/motion/page-motion'
+import { EASE_OUT } from '../../../../components/motion/sheet-motion-values'
 import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
 import { useKeyboardPersistingTaps } from '../../../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileNativeChatLowerRegion } from '../../lower-region/mobile-native-chat-lower-region-context'
 import { useMobileNativeChatComposerAllocation } from '../field/MobileNativeChatComposerAllocation'
 import type { ComposerMenuLayerProps } from './MobileNativeChatComposerMenuLayer'
+import { useMobileNativeChatComposerMenuHost } from './MobileNativeChatComposerMenuHost'
+
+const MENU_IN_MS = 150
+const MENU_OUT_MS = 100
+const MENU_RISE = 8
 
 type Placement = {
   root: HTMLElement
@@ -17,13 +26,37 @@ type Placement = {
   offset: number
 }
 
-export function MobileNativeChatComposerMenuLayer({ anchorRef, children }: ComposerMenuLayerProps) {
+/** Rises into place as it fades in; it only fades on its way out, and filtering moves nothing. */
+function MenuFade({ shown, children }: { shown: boolean; children: ReactNode }) {
+  const [entered, setEntered] = useState(false)
+  useLayoutEffect(() => setEntered(true), [])
+  const motion = useMotionState(
+    { opacity: shown && entered ? 1 : 0, translateY: entered ? 0 : MENU_RISE },
+    { duration: shown ? MENU_IN_MS : MENU_OUT_MS, curve: EASE_OUT }
+  )
+  return (
+    <MotionView
+      ref={motion.ref}
+      pointerEvents={shown ? 'box-none' : 'none'}
+      style={[{ flexShrink: 1, minHeight: 0 }, motion.style]}
+    >
+      {children}
+    </MotionView>
+  )
+}
+
+export function MobileNativeChatComposerMenuLayer({
+  anchorRef,
+  open,
+  children
+}: ComposerMenuLayerProps) {
   const allocation = useMobileNativeChatComposerAllocation()
   const reserveRef = allocation?.reserveRef
   const onActiveChange = allocation?.onActiveChange
   const onIntrinsic = allocation?.onIntrinsic
   const keyboard = useKeyboardOcclusion()
   const lower = useMobileNativeChatLowerRegion()
+  const screenRef = useMobileNativeChatComposerMenuHost()
   const keepKeyboard = useKeyboardPersistingTaps('always')
   const surfaceRef = useRef<HTMLElement | null>(null)
   const updateRef = useRef<(() => void) | null>(null)
@@ -35,6 +68,20 @@ export function MobileNativeChatComposerMenuLayer({ anchorRef, children }: Compo
     [keepKeyboard]
   )
   const [placement, setPlacement] = useState<Placement | null>(null)
+  const target = open ? placement : null
+  // Where it was last, for fading out there.
+  const [drawn, setDrawn] = useState<Placement | null>(null)
+  if (target !== null && target !== drawn) {
+    setDrawn(target)
+  }
+  const shown = target !== null
+  useEffect(() => {
+    if (shown) {
+      return
+    }
+    const gone = setTimeout(() => setDrawn(null), MENU_OUT_MS)
+    return () => clearTimeout(gone)
+  }, [shown])
   const measureIntrinsic = useCallback(() => {
     const card = surfaceRef.current?.querySelector<HTMLElement>(
       '[data-testid="native-chat-composer-menu-card"]'
@@ -57,11 +104,8 @@ export function MobileNativeChatComposerMenuLayer({ anchorRef, children }: Compo
 
   useEffect(() => {
     const anchor: unknown = anchorRef.current
-    if (!(anchor instanceof HTMLElement)) {
-      return
-    }
-    const chat = anchor.closest<HTMLElement>('[data-testid="native-chat-view"]')
-    if (!chat) {
+    const screen: unknown = screenRef?.current
+    if (!open || !(anchor instanceof HTMLElement) || !(screen instanceof HTMLElement)) {
       return
     }
     const document = anchor.ownerDocument
@@ -82,12 +126,6 @@ export function MobileNativeChatComposerMenuLayer({ anchorRef, children }: Compo
           : next
       )
     const update = (target: EventTarget | null = document.activeElement) => {
-      const moving = lower?.getContent()
-      const host = lower ? (moving instanceof HTMLElement ? moving : null) : chat
-      if (!host) {
-        place(null)
-        return
-      }
       const ownFocus =
         target instanceof Node && (anchor.contains(target) || surfaceRef.current?.contains(target))
       const anchorRect = anchor.getBoundingClientRect()
@@ -101,8 +139,11 @@ export function MobileNativeChatComposerMenuLayer({ anchorRef, children }: Compo
       }
       const reserve: unknown = reserveRef?.current
       const reserved = reserve instanceof HTMLElement && reserve.offsetHeight > 0 ? reserve : null
+      // Laid out with the composer it scrolls with it; over the messages it hangs from their column.
+      const moving = reserved && lower?.getContent()
+      const host = moving instanceof HTMLElement ? moving : screen
       const rect = (reserved ?? anchor).getBoundingClientRect()
-      const bounds = chat.getBoundingClientRect()
+      const bounds = screen.getBoundingClientRect()
       const hostBounds = host.getBoundingClientRect()
       const page = window.visualViewport
       let top = Math.max(bounds.top, page?.offsetTop ?? 0)
@@ -111,7 +152,7 @@ export function MobileNativeChatComposerMenuLayer({ anchorRef, children }: Compo
         window.innerHeight - keyboard,
         page ? page.offsetTop + page.height : window.innerHeight
       )
-      const actualViewport = lower?.getViewport()
+      const actualViewport = reserved && lower?.getViewport()
       if (actualViewport instanceof HTMLElement) {
         const visible = actualViewport.getBoundingClientRect()
         top = Math.max(top, visible.top)
@@ -121,7 +162,7 @@ export function MobileNativeChatComposerMenuLayer({ anchorRef, children }: Compo
       let visibleBottom = bottom
       for (
         let parent = (reserved ?? anchor).parentElement;
-        parent && parent !== chat;
+        parent && parent !== screen;
         parent = parent.parentElement
       ) {
         const style = getComputedStyle(parent)
@@ -187,6 +228,7 @@ export function MobileNativeChatComposerMenuLayer({ anchorRef, children }: Compo
     for (let parent: HTMLElement | null = anchor; parent; parent = parent.parentElement) {
       observer.observe(parent)
     }
+    screen.addEventListener(KEYBOARD_RIDE_LAID, geometry)
     document.addEventListener('focusin', geometry)
     document.addEventListener('focusout', onFocusOut)
     window.addEventListener('resize', geometry)
@@ -197,6 +239,7 @@ export function MobileNativeChatComposerMenuLayer({ anchorRef, children }: Compo
       disposed = true
       updateRef.current = null
       observer.disconnect()
+      screen.removeEventListener(KEYBOARD_RIDE_LAID, geometry)
       document.removeEventListener('focusin', geometry)
       document.removeEventListener('focusout', onFocusOut)
       window.removeEventListener('resize', geometry)
@@ -204,11 +247,22 @@ export function MobileNativeChatComposerMenuLayer({ anchorRef, children }: Compo
       window.visualViewport?.removeEventListener('resize', geometry)
       window.visualViewport?.removeEventListener('scroll', geometry)
     }
-  }, [anchorRef, reserveRef, onActiveChange, keyboard, lower?.getContent, lower?.getViewport])
-  useLayoutEffect(() => () => onActiveChange?.(false), [onActiveChange])
+  }, [
+    open,
+    anchorRef,
+    screenRef,
+    reserveRef,
+    onActiveChange,
+    keyboard,
+    lower?.getContent,
+    lower?.getViewport
+  ])
+  useLayoutEffect(() => (open ? () => onActiveChange?.(false) : undefined), [open, onActiveChange])
   useLayoutEffect(() => {
-    updateRef.current?.()
-    measureIntrinsic()
+    if (open) {
+      updateRef.current?.()
+      measureIntrinsic()
+    }
   })
   useLayoutEffect(() => {
     const surface = surfaceRef.current
@@ -221,20 +275,20 @@ export function MobileNativeChatComposerMenuLayer({ anchorRef, children }: Compo
     observer.observe(card)
     observer.observe(content)
     return () => observer.disconnect()
-  }, [placement?.root, measureIntrinsic])
+  }, [drawn?.root, measureIntrinsic])
 
-  return placement
+  return drawn
     ? createPortal(
         <View
           ref={setSurface}
           pointerEvents="box-none"
           style={{
             position: 'absolute',
-            left: placement.left,
-            bottom: placement.bottom,
-            width: placement.width,
-            maxHeight: placement.height,
-            height: placement.reservedHeight === undefined ? undefined : placement.height,
+            left: drawn.left,
+            bottom: drawn.bottom,
+            width: drawn.width,
+            maxHeight: drawn.height,
+            height: drawn.reservedHeight === undefined ? undefined : drawn.height,
             overflow: 'hidden',
             zIndex: 1
           }}
@@ -242,21 +296,21 @@ export function MobileNativeChatComposerMenuLayer({ anchorRef, children }: Compo
           <View
             pointerEvents="box-none"
             style={
-              placement.reservedHeight === undefined
+              drawn.reservedHeight === undefined
                 ? { flexShrink: 1, minHeight: 0 }
                 : {
                     position: 'absolute',
                     left: 0,
                     right: 0,
-                    top: placement.offset,
-                    height: placement.reservedHeight
+                    top: drawn.offset,
+                    height: drawn.reservedHeight
                   }
             }
           >
-            {children}
+            <MenuFade shown={shown}>{children}</MenuFade>
           </View>
         </View>,
-        placement.root
+        drawn.root
       )
     : null
 }

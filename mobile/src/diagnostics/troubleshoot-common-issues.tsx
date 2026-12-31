@@ -1,10 +1,8 @@
-import { WifiOff, Shield, Monitor, Clock, Globe, Bell, type LucideIcon } from 'lucide-react-native'
 import type { Translate } from '../i18n/mobile-i18n'
 import { endpointPort } from '../transport/hosts/host-endpoint'
 
 export type TroubleshootSection = {
   id: string
-  icon: LucideIcon
   title: string
   steps: string[]
 }
@@ -38,50 +36,32 @@ export function troubleshootCommonIssues(
   }
   return [
     {
-      id: 'notifications',
-      icon: Bell,
-      title: t('diagnostics.troubleshootCommonIssues.notificationsTitle', 'Push Notifications'),
-      steps: [
-        t(
-          'diagnostics.troubleshootCommonIssues.allowNotifications',
-          'Check that system settings allow Orca notifications and that Focus or Do Not Disturb is off.'
-        ),
-        t(
-          'diagnostics.troubleshootCommonIssues.notificationNetwork',
-          'Try cellular or another Wi-Fi network. If alerts arrive after switching, your network may be delaying delivery.'
-        )
-      ]
-    },
-
-    {
       id: 'wifi',
-      icon: WifiOff,
-      title: t('diagnostics.troubleshootCommonIssues.wifiTitle', 'Different WiFi Networks'),
+      title: t('diagnostics.troubleshootCommonIssues.wifiIssue', 'Not on the same Wi-Fi'),
       steps: [
+        t(
+          'diagnostics.troubleshootCommonIssues.relayAnywhere',
+          'With Orca Relay you don’t need the same Wi-Fi. It connects from anywhere.'
+        ),
         t(
           'diagnostics.troubleshootCommonIssues.sameNetwork',
-          'Both devices must be on the same LAN (unless connected through Tailscale).'
-        ),
-        t(
-          'diagnostics.troubleshootCommonIssues.sameSubnet',
-          'Ethernet and WiFi must share the same subnet.'
+          'Without Relay, your phone and computer must be on the same network, or both on Tailscale.'
         ),
         t(
           'diagnostics.troubleshootCommonIssues.reconnectWifi',
           'Try reconnecting WiFi on both devices.'
+        ),
+        t(
+          'diagnostics.troubleshootCommonIssues.getRelay',
+          'To use Relay, sign in to Orca on your computer and pair again.'
         )
       ]
     },
     ...Array.from(ports, (port) => ({
       id: `firewall-${port}`,
-      icon: Shield,
-      title: t(
-        'diagnostics.troubleshootCommonIssues.firewallTitle',
-        'Firewall Blocking Port {{port}}',
-        {
-          port
-        }
-      ),
+      title: t('diagnostics.troubleshootCommonIssues.firewallIssue', 'Port {{port}} is blocked', {
+        port
+      }),
       steps: [
         t(
           'diagnostics.troubleshootCommonIssues.macosFirewall',
@@ -96,18 +76,20 @@ export function troubleshootCommonIssues(
         }),
         t(
           'diagnostics.troubleshootCommonIssues.restrictedNetwork',
-          'Corporate/school networks may block P2P — try a personal hotspot.'
+          'Work and school networks may block direct connections. Try a personal hotspot.'
         )
       ]
     })),
     {
       id: 'desktop',
-      icon: Monitor,
-      title: t('diagnostics.troubleshootCommonIssues.desktopTitle', 'Desktop App Not Running'),
+      title: t(
+        'diagnostics.troubleshootCommonIssues.desktopIssue',
+        'Orca isn’t running on the computer'
+      ),
       steps: [
         t(
           'diagnostics.troubleshootCommonIssues.openDesktop',
-          'Orca must be open on your desktop to accept connections.'
+          'Orca must be open on your computer to accept connections.'
         ),
         t(
           'diagnostics.troubleshootCommonIssues.restartDesktop',
@@ -121,8 +103,7 @@ export function troubleshootCommonIssues(
     },
     {
       id: 'timeout',
-      icon: Clock,
-      title: t('diagnostics.troubleshootCommonIssues.timeoutTitle', 'Connection Timeout'),
+      title: t('diagnostics.troubleshootCommonIssues.timeoutIssue', 'The connection times out'),
       steps: [
         t(
           'diagnostics.troubleshootCommonIssues.wifiSignal',
@@ -130,7 +111,7 @@ export function troubleshootCommonIssues(
         ),
         t(
           'diagnostics.troubleshootCommonIssues.retryHost',
-          'Go back to the host list and tap your host to retry.'
+          'Go back to your computers and tap one to try again.'
         ),
         t(
           'diagnostics.troubleshootCommonIssues.restartBothApps',
@@ -140,12 +121,11 @@ export function troubleshootCommonIssues(
     },
     {
       id: 'tailscale',
-      icon: Globe,
-      title: t('diagnostics.troubleshootCommonIssues.tailscaleTitle', 'Tailscale Host Unreachable'),
+      title: t('diagnostics.troubleshootCommonIssues.tailscaleIssue', 'Tailscale can’t reach it'),
       steps: [
         t(
           'diagnostics.troubleshootCommonIssues.keepTailscaleOn',
-          'Host addresses like 100.x.x.x or *.ts.net connect through Tailscale — keep it ON.'
+          'Addresses like 100.x.x.x or *.ts.net connect through Tailscale. Keep it on.'
         ),
         t(
           'diagnostics.troubleshootCommonIssues.restartTailscale',
@@ -153,7 +133,7 @@ export function troubleshootCommonIssues(
         ),
         t(
           'diagnostics.troubleshootCommonIssues.checkTailnet',
-          'Check the desktop is awake and shows as connected in your tailnet.'
+          'Check that the computer is awake and shows as connected in your tailnet.'
         ),
         t(
           'diagnostics.troubleshootCommonIssues.updateTailscale',
@@ -163,8 +143,7 @@ export function troubleshootCommonIssues(
     },
     {
       id: 'vpn',
-      icon: Shield,
-      title: t('diagnostics.troubleshootCommonIssues.vpnTitle', 'Other VPN Interference'),
+      title: t('diagnostics.troubleshootCommonIssues.vpnIssue', 'Another VPN is on'),
       steps: [
         t(
           'diagnostics.troubleshootCommonIssues.vpnRouting',
@@ -173,6 +152,23 @@ export function troubleshootCommonIssues(
         t(
           'diagnostics.troubleshootCommonIssues.disableVpn',
           'Disable that VPN or enable split tunneling / "Allow LAN".'
+        )
+      ]
+    },
+    {
+      id: 'notifications',
+      title: t(
+        'diagnostics.troubleshootCommonIssues.notificationsIssue',
+        'Notifications don’t arrive'
+      ),
+      steps: [
+        t(
+          'diagnostics.troubleshootCommonIssues.allowNotifications',
+          'Check that system settings allow Orca notifications and that Focus or Do Not Disturb is off.'
+        ),
+        t(
+          'diagnostics.troubleshootCommonIssues.notificationNetwork',
+          'Try cellular or another Wi-Fi network. If alerts arrive after switching, your network may be delaying delivery.'
         )
       ]
     }

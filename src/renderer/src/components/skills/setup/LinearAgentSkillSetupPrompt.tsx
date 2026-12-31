@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { RefreshCw, TicketCheck, X } from 'lucide-react'
-import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import { Button } from '@/components/ui/button'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
@@ -19,7 +19,6 @@ import {
 import {
   dismissLinearAgentSkillSetupReminderToast,
   resetLinearAgentSkillSetupReminderToastForRuntime,
-  resetLinearAgentSkillSetupReminderToastState,
   snoozeLinearAgentSkillSetupReminderToast,
   useLinearAgentSkillSetupReminderToast
 } from './linear-agent-skill-setup-reminder-toast'
@@ -37,12 +36,6 @@ import { useTranslate } from '@/i18n/use-translate'
 const LinearAgentSkillSetupDialog = lazyWithRetry(() => import('./LinearAgentSkillSetupDialog'), {
   reloadKey: 'linear-agent-skill-setup-dialog'
 })
-
-export const _linearAgentSkillSetupPromptInternalsForTests = {
-  resetSessionReminders(): void {
-    resetLinearAgentSkillSetupReminderToastState()
-  }
-}
 
 type LinearAgentSkillSetupPromptProps = {
   linked: boolean
@@ -200,7 +193,6 @@ export function LinearAgentSkillSetupPrompt({
         open
         showSuccess={showSuccessModal}
         successDescription={successDescription}
-        missingLabel={missingLabel}
         updateSkillName={updateSkillName}
         terminalRuntime={agentRuntime}
         installed={skill.installed}

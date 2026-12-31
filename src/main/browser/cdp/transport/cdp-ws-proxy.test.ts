@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
-import type WebSocket from 'ws'
+
 import { CdpWsProxy } from './cdp-ws-proxy'
 import {
   connect,
@@ -33,166 +33,150 @@ describe('CdpWsProxy', () => {
     await proxy.stop()
   })
 
-  async function attachPageSession(client: WebSocket, id: number): Promise<void> {
-    await sendAndReceive(client, {
-      id,
-      method: 'Target.attachToTarget',
-      params: { targetId: 'orca-proxy-target', flatten: true }
-    })
-  }
-
-  function expectPdfStreamHandle(response: Record<string, unknown>): string {
-    const result = response.result as Record<string, unknown>
-    expect(result.data).toBe('')
-    return result.stream as string
-  }
-
-  it('supports streamed Page.printToPDF results for Playwright page.pdf', async () => {
-    mock.webContents.printToPDF.mockResolvedValueOnce(Buffer.from('abcdef'))
+  it('publishes safe discovery for a retained private document', async () => {
+    mock.webContents.getURL.mockReturnValue('https://kagi.com/search?token=discovery-secret&q=one')
+    mock.webContents.getTitle.mockReturnValue(
+      'https://kagi.com/search?token=discovery-secret&q=one'
+    )
     const client = await connect(endpoint)
-
-    const printResponse = await sendAndReceive(client, {
-      id: 21,
-      method: 'Page.printToPDF',
-      params: { transferMode: 'ReturnAsStream' }
+    const response = await sendAndReceive(client, { id: 1, method: 'Target.getTargets' })
+    expect(response).toMatchObject({
+      result: {
+        targetInfos: [
+          {
+            url: 'https://kagi.com/search?q=one',
+            title: 'https://kagi.com/search?q=one'
+          }
+        ]
+      }
     })
-    const handle = expectPdfStreamHandle(printResponse)
-
-    const firstRead = await sendAndReceive(client, {
-      id: 22,
-      method: 'IO.read',
-      params: { handle, size: 2 }
-    })
-    const secondRead = await sendAndReceive(client, {
-      id: 23,
-      method: 'IO.read',
-      params: { handle }
-    })
-    const closeResponse = await sendAndReceive(client, {
-      id: 24,
-      method: 'IO.close',
-      params: { handle }
-    })
-    const readAfterClose = await sendAndReceive(client, {
-      id: 25,
-      method: 'IO.read',
-      params: { handle }
-    })
-
-    expect(firstRead).toEqual({
-      id: 22,
-      result: { base64Encoded: true, data: Buffer.from('ab').toString('base64'), eof: false }
-    })
-    expect(secondRead).toEqual({
-      id: 23,
-      result: { base64Encoded: true, data: Buffer.from('cdef').toString('base64'), eof: true }
-    })
-    expect(closeResponse).toEqual({ id: 24, result: {} })
-    expect(readAfterClose).toEqual({
-      id: 25,
-      error: { code: -32000, message: 'Invalid stream handle' }
-    })
+    expect(JSON.stringify(response)).not.toContain('discovery-secret')
     client.close()
   })
 
-  it('delivers frames to the screencast owner and keeps painting until it stops', async () => {
+  it('reports an active client only after an admitted non-version command on an open socket', async () => {
+    expect(proxy.hasActiveClient()).toBe(false)
+
     const client = await connect(endpoint)
-    await attachPageSession(client, 1)
-    await attachPageSession(client, 2)
-    await sendAndReceive(client, {
-      id: 3,
-      method: 'Page.startScreencast',
-      params: { format: 'jpeg' },
-      sessionId: 'orca-proxy-session-2'
-    })
+    expect(proxy.hasActiveClient()).toBe(false)
 
-    const frame = nextMessage(client)
-    mock.emit('message', {}, 'Page.screencastFrame', { data: 'jpeg', sessionId: 1 }, '')
-    const frameEvent = await frame
-    const load = nextMessage(client)
-    mock.emit('message', {}, 'Page.loadEventFired', { timestamp: 1 }, '')
-    const loadEvent = await load
+    await sendAndReceive(client, { id: 1, method: 'Browser.getVersion' })
+    expect(proxy.hasActiveClient()).toBe(false)
 
-    expect(frameEvent).toEqual({
-      method: 'Page.screencastFrame',
-      params: { data: 'jpeg', sessionId: 1 },
-      sessionId: 'orca-proxy-session-2'
-    })
-    expect(loadEvent).toEqual({
-      method: 'Page.loadEventFired',
-      params: { timestamp: 1 },
-      sessionId: 'orca-proxy-session'
-    })
-    expect(holdPaint).toHaveBeenCalledOnce()
-    expect(releasePaint).not.toHaveBeenCalled()
-    await sendAndReceive(client, {
-      id: 4,
-      method: 'Page.stopScreencast',
-      sessionId: 'orca-proxy-session-2'
-    })
+    const refused = await sendAndReceive(client, { id: 2, method: 'Network.clearBrowserCookies' })
+    expect(refused).toHaveProperty('error')
+    expect(proxy.hasActiveClient()).toBe(false)
 
-    expect(releasePaint).toHaveBeenCalledOnce()
+    await sendAndReceive(client, { id: 3, method: 'Target.getTargets' })
+    expect(proxy.hasActiveClient()).toBe(true)
+
+    const closed = new Promise<void>((resolve) => client.once('close', () => resolve()))
     client.close()
-  })
+    await closed
+    expect(proxy.hasActiveClient()).toBe(false)
 
-  it('releases the screencast paint hold when the guest rejects the start', async () => {
-    const client = await connect(endpoint)
-    await attachPageSession(client, 1)
-    mock.webContents.debugger.sendCommand.mockRejectedValueOnce(new Error('start failed'))
-
-    const response = await sendAndReceive(client, {
-      id: 2,
-      method: 'Page.startScreencast',
-      params: {},
-      sessionId: 'orca-proxy-session'
-    })
-
-    expect(response.error).toBeDefined()
-    expect(releasePaint).toHaveBeenCalledTimes(1)
-    client.close()
-  })
-
-  it('releases the screencast paint hold when its session detaches', async () => {
-    const client = await connect(endpoint)
-    await attachPageSession(client, 1)
-    await attachPageSession(client, 2)
-    await sendAndReceive(client, {
-      id: 3,
-      method: 'Page.startScreencast',
-      params: {},
-      sessionId: 'orca-proxy-session-2'
-    })
-
-    await sendAndReceive(client, {
-      id: 4,
-      method: 'Target.detachFromTarget',
-      params: { sessionId: 'orca-proxy-session' }
-    })
-    const releasedAfterOtherDetach = releasePaint.mock.calls.length
-    await sendAndReceive(client, {
-      id: 5,
-      method: 'Target.detachFromTarget',
-      params: { sessionId: 'orca-proxy-session-2' }
-    })
-
-    expect(releasedAfterOtherDetach).toBe(0)
-    expect(releasePaint).toHaveBeenCalledTimes(1)
-    client.close()
-  })
-
-  it('releases the screencast paint hold when the proxy stops', async () => {
-    const client = await connect(endpoint)
-    await attachPageSession(client, 1)
-    await sendAndReceive(client, {
-      id: 2,
-      method: 'Page.startScreencast',
-      params: {},
-      sessionId: 'orca-proxy-session'
-    })
+    const replacement = await connect(endpoint)
+    expect(proxy.hasActiveClient()).toBe(false)
+    await sendAndReceive(replacement, { id: 4, method: 'Target.getTargets' })
+    expect(proxy.hasActiveClient()).toBe(true)
 
     await proxy.stop()
+    expect(proxy.hasActiveClient()).toBe(false)
+    replacement.close()
+  })
 
-    expect(releasePaint).toHaveBeenCalledTimes(1)
+  // Issue 75736: escaping a huge logged string to JSON aborts the main process.
+  it('forwards a huge console or exception text cut short, in the same protocol shape', async () => {
+    const client = await connect(endpoint)
+    await sendAndReceive(client, { id: 1, method: 'Target.getTargets' })
+    const huge = '\n'.repeat(3_000_000)
+
+    const cut = `${'\n'.repeat(174_762)}\u2026`
+
+    const logged = nextMessage(client)
+    mock.emit('message', {}, 'Runtime.consoleAPICalled', {
+      type: 'log',
+      args: [
+        { type: 'string', value: 'short' },
+        { type: 'string', value: huge },
+        {
+          type: 'object',
+          subtype: 'error',
+          objectId: '1.2.3',
+          description: huge,
+          preview: { type: 'object', subtype: 'error', description: huge, properties: [] }
+        },
+        {
+          type: 'object',
+          subtype: 'map',
+          objectId: '1.2.4',
+          preview: {
+            type: 'object',
+            subtype: 'map',
+            properties: [{ name: huge, type: 'number', value: '1' }],
+            entries: [
+              {
+                key: { type: 'string', description: huge },
+                value: { type: 'string', description: huge }
+              }
+            ]
+          }
+        }
+      ]
+    })
+    expect(await logged).toMatchObject({
+      method: 'Runtime.consoleAPICalled',
+      params: {
+        type: 'log',
+        args: [
+          { type: 'string', value: 'short' },
+          { type: 'string', value: cut },
+          {
+            type: 'object',
+            subtype: 'error',
+            objectId: '1.2.3',
+            description: cut,
+            preview: { type: 'object', subtype: 'error', description: cut, properties: [] }
+          },
+          {
+            type: 'object',
+            subtype: 'map',
+            objectId: '1.2.4',
+            preview: {
+              type: 'object',
+              subtype: 'map',
+              properties: [{ name: cut, type: 'number', value: '1' }],
+              entries: [
+                {
+                  key: { type: 'string', description: cut },
+                  value: { type: 'string', description: cut }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    })
+
+    const thrown = nextMessage(client)
+    mock.emit('message', {}, 'Runtime.exceptionThrown', {
+      exceptionDetails: {
+        text: 'Uncaught',
+        exception: { type: 'object', subtype: 'error', preview: { description: huge } }
+      }
+    })
+    expect(await thrown).toMatchObject({
+      params: {
+        exceptionDetails: {
+          text: 'Uncaught',
+          exception: {
+            type: 'object',
+            subtype: 'error',
+            preview: { description: `${'\n'.repeat(1_048_576)}\u2026` }
+          }
+        }
+      }
+    })
     client.close()
   })
 })

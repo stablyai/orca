@@ -1,6 +1,7 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isPluginJsonObject } from '../manifest/plugin-json-object'
-import { EDITOR_METHODS } from './plugin-frame-bridge'
+import { EDITOR_METHODS, FRAME_EVENTS } from './plugin-frame-bridge'
 import { pluginError, type PluginError } from './plugin-protocol'
 
 /**
@@ -18,6 +19,11 @@ export const CUSTOM_EDITOR_LARGE_DOCUMENT_BYTES = 16 * 1024 * 1024
 export const CUSTOM_EDITOR_EDIT_RATE_LIMIT = { maxMessages: 60, perMs: 10_000 }
 /** How long a save waits for the frame to post an edit still in its debounce window. */
 export const CUSTOM_EDITOR_FLUSH_TIMEOUT_MS = 1_000
+/** Longest JSON text of a view, in UTF-16 code units (`string.length`), not bytes. The shell and the
+ *  host both apply it, so neither keeps what the other drops. */
+export const CUSTOM_EDITOR_VIEW_STATE_MAX_CHARS = 16 * 1024
+/** Editors post every view change; past this rate Orca coalesces to the newest and drops the rest. */
+export const CUSTOM_EDITOR_VIEW_STATE_RATE_LIMIT = { maxMessages: 20, perMs: 1_000 }
 
 /** `bytes` is an ArrayBuffer, never base64; an edit replaces the whole document. */
 export type CustomEditorContent =
@@ -37,14 +43,16 @@ export type CustomEditorDocument = {
   ancestor?: CustomEditorContent
 }
 
-const customEditorEditSchema = z.strictObject({
-  // Why required: an edit that names no version could silently overwrite an outside change.
-  baseVersion: z.number().int().nonnegative(),
-  content: z.discriminatedUnion('kind', [
-    z.strictObject({ kind: z.literal('text'), text: z.string() }),
-    z.strictObject({ kind: z.literal('bytes'), bytes: z.instanceof(ArrayBuffer) })
-  ])
-})
+const customEditorEditSchema = lazyZodSchema(() =>
+  z.strictObject({
+    // Why required: an edit that names no version could silently overwrite an outside change.
+    baseVersion: z.number().int().nonnegative(),
+    content: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('text'), text: z.string() }),
+      z.strictObject({ kind: z.literal('bytes'), bytes: z.instanceof(ArrayBuffer) })
+    ])
+  })
+)
 
 export type CustomEditorEdit = z.infer<typeof customEditorEditSchema>
 
@@ -56,6 +64,13 @@ export function readCustomEditorEdit(params: unknown): CustomEditorEdit | null {
 /** Whether a frame message claims to be an edit, read before it is admitted. */
 export function isCustomEditorEditAttempt(data: unknown): boolean {
   return isPluginJsonObject(data) && data.kind === 'req' && data.method === EDITOR_METHODS.applyEdit
+}
+
+/** Whether a frame message is the editor posting its view, read before it is admitted. */
+export function isCustomEditorViewStatePost(data: unknown): boolean {
+  return (
+    isPluginJsonObject(data) && data.kind === 'evt' && data.event === FRAME_EVENTS.editorViewState
+  )
 }
 
 export const CUSTOM_EDITOR_CONFLICT: PluginError = pluginError(

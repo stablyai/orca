@@ -15,7 +15,7 @@ import {
 import { installSidebarFeedSnapshot, type SidebarFeedSnapshot } from './sidebar-feed-snapshot'
 
 /** One `sidebarInputs.read` as the platform carried it; a rejected promise reads as `failed`. */
-export type SidebarFeedReadOutcome =
+type SidebarFeedReadOutcome =
   | { kind: 'answered'; reply: SidebarInputsReadResult }
   /** The host has no feed (method_not_found, or forbidden by an older allowlist). */
   | { kind: 'unavailable' }
@@ -34,7 +34,7 @@ export type SidebarFeedReaderRead = {
   settledBy: number | null
 }
 
-export type SidebarFeedReaderOptions = {
+type SidebarFeedReaderOptions = {
   /** Retry delay after consecutive failures; null stops. Installs/refresh reset the count. */
   retryDelayMs: (failures: number) => number | null
 }
@@ -125,12 +125,11 @@ export class SidebarFeedReader {
   private send(request: SidebarInputsFeedRequest): void {
     this.transport(request.params).then(
       (outcome) => {
-        if (this.disposed) {
+        if (this.disposed || request.id !== this.state.inFlight) {
           return
         }
         if (outcome.kind === 'answered') {
-          const answered = this.state.inFlight === request.id ? request.id : null
-          this.apply(sidebarInputsReplied(this.state, request.id, outcome.reply), answered)
+          this.apply(sidebarInputsReplied(this.state, request.id, outcome.reply), request.id)
           return
         }
         if (outcome.kind === 'unavailable' && !this.unavailable) {

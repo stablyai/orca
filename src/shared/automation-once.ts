@@ -4,36 +4,181 @@ import {
   type AutomationRun
 } from './automations/history/automation-run'
 import type { Automation } from './automations/automation-definition'
+import {
+  claimsTheRun,
+  isRetryableStartFailure,
+  MAX_START_ATTEMPTS,
+  startRetryBackoff
+} from './automations/scheduling/automation-start-retry'
+import { groupedBy } from './collections/grouped-by'
 
 /** Absent `by`: it runs only if an event comes, and ends unrun WAIT_EXPIRY_MS after it was made. */
-export type AutomationOnce = { by?: number }
+export type AutomationOnce = {
+  by?: number
+  /** When an edit made an existing automation a wait; its host sets it, and older hosts omit it. */
+  since?: number
+}
 
-export const WAIT_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+export const WAIT_EXPIRY_MS = 7 * DAY_MS
+/** The furthest a wait's deadline may be from when it was made. */
+export const WAIT_MAX_DEADLINE_MS = 365 * DAY_MS
+
+type Wait = Pick<Automation, 'once'>
+
+/** When it became a wait; for any other automation, when it was made. */
+export function waitMadeAt({ once, createdAt }: Pick<Automation, 'once' | 'createdAt'>): number {
+  return once?.since ?? createdAt
+}
+
+type RunTimes = Pick<AutomationRun, 'trigger' | 'createdAt' | 'scheduledFor'>
+
+/** The runs that can be a wait's one run: none from before an edit made it a wait. A scheduled one
+ *  goes by its slot, since the old schedule's last slot can start just after the edit. */
+export function waitRuns<Run extends RunTimes>(
+  { once }: Wait,
+  runs: readonly Run[]
+): readonly Run[] {
+  const since = once?.since
+  return since === undefined
+    ? runs
+    : runs.filter((run) => (run.trigger === 'scheduled' ? run.scheduledFor : run.createdAt) > since)
+}
+
+/** The `once` an edit saves; only a change from repeating starts the wait anew. */
+export function onceAfterEdit(
+  { once: saved }: Wait,
+  { by }: AutomationOnce,
+  now: number
+): AutomationOnce {
+  const since = saved ? saved.since : now
+  return { ...(by !== undefined ? { by } : {}), ...(since !== undefined ? { since } : {}) }
+}
 
 /** When the tick takes it: its deadline, or its expiry without one. */
 export function onceDueAt(automation: Pick<Automation, 'once' | 'createdAt'>): number | null {
   if (!automation.once) {
     return null
   }
-  return automation.once.by ?? automation.createdAt + WAIT_EXPIRY_MS
+  return automation.once.by ?? waitMadeAt(automation) + WAIT_EXPIRY_MS
 }
 
-/** A refused or missed occurrence never starts the agent, so it doesn't spend the one run. */
-function claimsTheRun(run: Pick<AutomationRun, 'status'>): boolean {
-  return !run.status.startsWith('skipped_')
+/** When the host runs a wait: a bot's at its deadline or expiry; any other's only at its deadline,
+ *  since it ends unrun at expiry. */
+export function waitRunsAt(
+  automation: Partial<Pick<Automation, 'once' | 'createdAt'>> & { bot?: unknown }
+): number | undefined {
+  const { once, createdAt } = automation
+  return once && automation.bot && createdAt !== undefined
+    ? (onceDueAt({ once, createdAt }) ?? undefined)
+    : once?.by
 }
 
-/** Its one run has started; nothing else may start another. */
-export function onceClaimed(runs: readonly Pick<AutomationRun, 'status' | 'trigger'>[]): boolean {
-  return runs.some((run) => run.trigger !== 'manual' && claimsTheRun(run))
-}
+type WaitRun = RunTimes & Pick<AutomationRun, 'status' | 'retryableStartFailure'>
 
-/** Its one run started and has since finished, however it ended. */
-export function onceRunFinished(
-  runs: readonly Pick<AutomationRun, 'status' | 'trigger'>[]
+/** Whether an existing run on a run-once wait never claimed its run and must not dedupe a retry. */
+export function onceRunAllowsRetryRow(
+  run: Pick<AutomationRun, 'status' | 'retryableStartFailure'>
 ): boolean {
-  const claimed = runs.filter((run) => run.trigger !== 'manual' && claimsTheRun(run))
-  return claimed.length > 0 && claimed.every((run) => isFinalAutomationRunStatus(run.status))
+  return run.status === 'skipped_unavailable' || isRetryableStartFailure(run)
+}
+
+/** Whether a one-time wait already recorded at least one retryable pre-start failure. */
+export function onceHasRetryableStartFailure(wait: Wait, runs: readonly WaitRun[]): boolean {
+  return waitRuns(wait, runs).some(
+    (run) => run.trigger !== 'manual' && isRetryableStartFailure(run)
+  )
+}
+
+/** Its one run has started (or exhausted all bounded start retries); nothing else may start another. */
+export function onceClaimed(wait: Wait, runs: readonly WaitRun[]): boolean {
+  let retryableFailures = 0
+  for (const run of waitRuns(wait, runs)) {
+    if (run.trigger === 'manual') {
+      continue
+    }
+    if (claimsTheRun(run)) {
+      return true
+    }
+    if (isRetryableStartFailure(run)) {
+      retryableFailures += 1
+    }
+  }
+  return retryableFailures >= MAX_START_ATTEMPTS
+}
+
+type OnceStartRetryState =
+  | { kind: 'none' }
+  | { kind: 'claimed' }
+  | { kind: 'exhausted' }
+  | { kind: 'waiting'; nextAt: number }
+  | {
+      kind: 'retry'
+      trigger: 'scheduled' | 'event'
+      scheduledFor: number
+      event?: AutomationRun['event']
+    }
+
+/** Pure backoff decision for a one-time wait from persisted runs (zero timers or extra state). */
+export function onceStartRetryState(
+  wait: Wait,
+  runs: readonly Pick<
+    AutomationRun,
+    | 'status'
+    | 'trigger'
+    | 'retryableStartFailure'
+    | 'createdAt'
+    | 'startedAt'
+    | 'dispatchedAt'
+    | 'launchedAt'
+    | 'scheduledFor'
+    | 'event'
+  >[],
+  now: number
+): OnceStartRetryState {
+  const failed: (typeof runs)[number][] = []
+  for (const run of waitRuns(wait, runs)) {
+    if (run.trigger === 'manual') {
+      continue
+    }
+    if (claimsTheRun(run)) {
+      return { kind: 'claimed' }
+    }
+    if (isRetryableStartFailure(run)) {
+      failed.push(run)
+    }
+  }
+  const backoff = startRetryBackoff(failed, now)
+  if (backoff.kind !== 'retry') {
+    return backoff
+  }
+  const { latest } = backoff
+  return {
+    kind: 'retry',
+    trigger: latest.trigger === 'event' ? 'event' : 'scheduled',
+    scheduledFor: latest.scheduledFor,
+    ...(latest.event ? { event: latest.event } : {})
+  }
+}
+
+/** Its one run started and has since finished, or exhausted all bounded start retries. */
+export function onceRunFinished(wait: Wait, runs: readonly WaitRun[]): boolean {
+  let retryableFailures = 0
+  const claimed: Pick<AutomationRun, 'status'>[] = []
+  for (const run of waitRuns(wait, runs)) {
+    if (run.trigger === 'manual') {
+      continue
+    }
+    if (claimsTheRun(run)) {
+      claimed.push(run)
+    } else if (isRetryableStartFailure(run)) {
+      retryableFailures += 1
+    }
+  }
+  if (claimed.length > 0) {
+    return claimed.every((run) => isFinalAutomationRunStatus(run.status))
+  }
+  return retryableFailures >= MAX_START_ATTEMPTS
 }
 
 /** How a wait's run ends it: on its event, or at its deadline. Run now ends nothing. Its Wait over
@@ -60,13 +205,17 @@ export function onceRunEnding(
 /** Its waits still waiting (their one run not started), deadlines first, soonest first. */
 export function pendingWaits<T extends Pick<Automation, 'id' | 'once'>>(
   automations: readonly T[],
-  runs: readonly Pick<AutomationRun, 'automationId' | 'status' | 'trigger'>[]
+  runs:
+    | readonly (RunTimes & Pick<AutomationRun, 'automationId' | 'status'>)[]
+    | ReadonlyMap<string, readonly (RunTimes & Pick<AutomationRun, 'status'>)[]>
 ): T[] {
-  return automations
-    .filter(
-      (automation) =>
-        automation.once && !onceClaimed(runs.filter((run) => run.automationId === automation.id))
-    )
+  const waiting = automations.filter((automation) => automation.once)
+  if (waiting.length === 0) {
+    return waiting
+  }
+  const runsByAutomation = 'get' in runs ? runs : groupedBy(runs, (run) => run.automationId)
+  return waiting
+    .filter((automation) => !onceClaimed(automation, runsByAutomation.get(automation.id) ?? []))
     .sort((a, b) => waitDueAt(a) - waitDueAt(b))
 }
 
@@ -87,10 +236,11 @@ export function assertAutomationOnce(automation: Pick<Automation, 'once' | 'crea
   if (by === undefined) {
     return
   }
-  if (!Number.isFinite(by) || by <= automation.createdAt) {
+  const madeAt = waitMadeAt(automation)
+  if (!Number.isFinite(by) || by <= madeAt) {
     throw new Error('A run-once automation needs a --by time after it was made.')
   }
-  if (by > automation.createdAt + WAIT_EXPIRY_MS * 12) {
+  if (by > madeAt + WAIT_MAX_DEADLINE_MS) {
     throw new Error('--by must be within a year.')
   }
 }

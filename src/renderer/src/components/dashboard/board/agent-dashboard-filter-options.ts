@@ -7,7 +7,7 @@ import type {
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { DashboardReviewFilter } from './agent-board-filtering'
 
-export type FilterOption = { id: string; label: string; count: number; color?: string }
+type FilterOption = { id: string; label: string; count: number; color?: string }
 
 function countBy(
   cards: DashboardCard[],
@@ -23,7 +23,8 @@ function countBy(
 
 export function workspaceStatusOptions(
   cards: DashboardCard[],
-  configured: DashboardFilterOption[] | undefined
+  configured: DashboardFilterOption[] | undefined,
+  t: Translate = translate
 ): FilterOption[] {
   const counts = countBy(cards, (card) => card.workspaceStatusId ?? '')
   if (configured) {
@@ -39,7 +40,7 @@ export function workspaceStatusOptions(
     }
     options.set(card.workspaceStatusId, {
       id: card.workspaceStatusId,
-      label: dashboardWorkspaceStatusLabel(card),
+      label: dashboardWorkspaceStatusLabel(card, t),
       color: card.workspaceStatusColor,
       count: counts.get(card.workspaceStatusId) ?? 0
     })
@@ -47,11 +48,12 @@ export function workspaceStatusOptions(
   return [...options.values()]
 }
 
-export function dashboardWorkspaceStatusLabel(
-  card: Pick<DashboardCard, 'workspaceStatusId' | 'workspaceStatusLabel'>
+function dashboardWorkspaceStatusLabel(
+  card: Pick<DashboardCard, 'workspaceStatusId' | 'workspaceStatusLabel'>,
+  t: Translate = translate
 ): string {
   const id = card.workspaceStatusId ?? ''
-  return translateWorkspaceBoardStatusLabel({ id, label: card.workspaceStatusLabel ?? id })
+  return translateWorkspaceBoardStatusLabel({ id, label: card.workspaceStatusLabel ?? id }, t)
 }
 
 export function projectOptions(

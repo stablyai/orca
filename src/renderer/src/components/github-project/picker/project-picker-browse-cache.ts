@@ -1,7 +1,7 @@
-import type { GitHubProjectSummary } from '../../../../../shared/github/projects/project-types'
+import type { GitHubProjectSummary } from '#shared/github/projects/project-types'
 
-export const PROJECT_PICKER_BROWSE_CACHE_TTL_MS = 5 * 60_000
-export const PROJECT_PICKER_BROWSE_CACHE_MAX_ENTRIES = 32
+const PROJECT_PICKER_BROWSE_CACHE_TTL_MS = 5 * 60_000
+const PROJECT_PICKER_BROWSE_CACHE_MAX_ENTRIES = 32
 
 type ProjectPickerBrowseCacheEntry = {
   fetchedAt: number
@@ -68,14 +68,4 @@ export function rememberProjectPickerBrowseCacheEntry(
     fetchedAt: now
   })
   trimProjectPickerBrowseCache()
-}
-
-/** @internal - exposed for leak-regression tests only */
-export function _getProjectPickerBrowseCacheSizeForTest(): number {
-  return browseCacheByRuntimeScope.size
-}
-
-/** @internal - exposed for leak-regression tests only */
-export function _clearProjectPickerBrowseCacheForTest(): void {
-  browseCacheByRuntimeScope.clear()
 }

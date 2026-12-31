@@ -1,15 +1,17 @@
-import type { NativeChatSkillDiscoverySnapshot } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
+import type { NativeChatSkillDiscoverySnapshot } from '#shared/native-chat/input/composer/native-chat-picker-items'
 import { createContext } from 'react'
 import type { MobileNativeChatStructuredComposer } from '../../composer/commands/mobile-native-chat-structured-composer'
 
 export const MobileQueuedMessageComposerContext = createContext<{
   agent: string | null
+  phoneAttachments: boolean
   interactionModeSupported?: boolean
   structured: MobileNativeChatStructuredComposer | null
   skillDiscovery?: NativeChatSkillDiscoverySnapshot
   onNeedSkills?: () => void
   filePaths: string[]
   onNeedFiles: ((query: string) => void) | undefined
+  fileReference?: (path: string) => string | undefined
   onError: (text: string) => void
   onMicPress: (() => void) | undefined
   micActive: boolean

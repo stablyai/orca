@@ -1,11 +1,13 @@
 import { handleDragMove, stopEdgeScroll } from '../selection/selection-overlay'
 import { cancelSelect, enterSelect } from '../selection/selection-mode'
+import { isStartFirst } from '../selection/selection-range'
 import { notify } from '../host-bridge/host-notify'
 import { viewportToCell } from '../viewport/viewport-cell'
 import type { TerminalDocumentScope } from '../document-scope'
 import { queuedNormalBufferScrollReachesRow } from '../viewport/normal-buffer-smooth-scroll'
-import { notifyTerminalSurfaceTap } from './surface-tap'
+import { blurActiveElementInDocument, notifyTerminalSurfaceTap } from './surface-tap'
 import {
+  elementInRoot,
   eventTargetInRoot,
   touchesInRoot,
   type TerminalDocumentTargetContainer
@@ -26,7 +28,7 @@ export type TerminalTouchDispatch = {
   longPressFingerInsideOverlay: boolean
 }
 
-export function touchById(touches: ArrayLike<Touch>, id: number | null) {
+function touchById(touches: ArrayLike<Touch>, id: number | null) {
   for (let i = 0; i < touches.length; i++) {
     if (touches[i].identifier === id) {
       return touches[i]
@@ -35,10 +37,7 @@ export function touchById(touches: ArrayLike<Touch>, id: number | null) {
   return null
 }
 
-export function targetInside(
-  target: EventTarget | null,
-  el: TerminalDocumentTargetContainer | null
-) {
+function targetInside(target: EventTarget | null, el: TerminalDocumentTargetContainer | null) {
   if (!target || !el) {
     return false
   }
@@ -53,7 +52,7 @@ export function clearLongPress(scope: TerminalDocumentScope) {
   scope.longPressOrigin = null
 }
 
-export function armLongPress(scope: TerminalDocumentScope, touch: Touch) {
+function armLongPress(scope: TerminalDocumentScope, touch: Touch) {
   scope.longPressOrigin = { x: touch.clientX, y: touch.clientY, identifier: touch.identifier }
   scope.longPressTimer = setTimeout(function () {
     scope.longPressTimer = null
@@ -75,7 +74,7 @@ export function armLongPress(scope: TerminalDocumentScope, touch: Touch) {
   }, LONG_PRESS_MS)
 }
 
-export function touchSlopExceeded(scope: TerminalDocumentScope, t: Touch) {
+function touchSlopExceeded(scope: TerminalDocumentScope, t: Touch) {
   if (!scope.longPressOrigin) {
     return false
   }
@@ -108,6 +107,9 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
   const onHandle = target === scope.handleStart || target === scope.handleEnd
   const inOverlay = targetInside(target, scope.selectionOverlay)
   const inSurface = targetInside(target, scope.surface)
+  const inContainer =
+    !inSurface &&
+    targetInside(target, scope.container ?? elementInRoot(scope.root, 'terminal-container'))
   // Only fresh single-finger surface touches can arm taps; clear stale candidates before handle drags, pinches or dismissals.
   scope.tapCandidate = null
 
@@ -123,8 +125,10 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
   }
 
   if (onHandle && scope.selMode === 'select') {
-    const handleName = target === scope.handleStart ? 'start' : 'end'
-    scope.sel!.activeHandle = handleName
+    const selection = scope.sel!
+    const isStartHandle = target === scope.handleStart
+    const anchorIsFirst = isStartFirst(selection.anchor, selection.focus)
+    selection.activeHandle = isStartHandle === anchorIsFirst ? 'start' : 'end'
     scope.touchDispatch.mode = 'select-drag'
     scope.touchDispatch.touchId = t.identifier
     e.preventDefault()
@@ -140,6 +144,8 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
     cancelSelect(scope)
     scope.touchDispatch.mode = 'surface'
     scope.touchDispatch.touchId = t.identifier
+    // A touch that ended a selection stays the terminal's, never a sidebar swipe.
+    scope.touchGesture.keepTouchId = t.identifier
     return
   }
 
@@ -148,6 +154,19 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
     scope.touchDispatch.touchId = t.identifier
     scope.tapCandidate = { x: t.clientX, y: t.clientY, t: Date.now(), identifier: t.identifier }
     armLongPress(scope, t)
+    return
+  }
+
+  if (inContainer && scope.selMode === 'select') {
+    cancelSelect(scope)
+    return
+  }
+
+  if (inContainer && touches.length === 1 && t) {
+    // Tapping empty ground below/beside a short grid still focuses keyboard without claiming swipes.
+    scope.touchDispatch.mode = 'container'
+    scope.touchDispatch.touchId = t.identifier
+    scope.tapCandidate = { x: t.clientX, y: t.clientY, t: Date.now(), identifier: t.identifier }
   }
 }
 
@@ -165,11 +184,13 @@ function onDocumentTouchMove(scope: TerminalDocumentScope, e: TouchEvent) {
     handleDragMove(scope, scope.sel.activeHandle, t.clientX, t.clientY)
     return
   }
-  if (scope.touchDispatch.mode === 'surface' || scope.touchDispatch.mode === 'pinch') {
-    if (scope.longPressTimer && touches.length === 1) {
-      if (touchSlopExceeded(scope, touches[0])) {
-        clearLongPress(scope)
-      }
+  if (
+    scope.touchDispatch.mode === 'surface' ||
+    scope.touchDispatch.mode === 'pinch' ||
+    scope.touchDispatch.mode === 'container'
+  ) {
+    if (scope.longPressTimer && touches.length === 1 && touchSlopExceeded(scope, touches[0])) {
+      clearLongPress(scope)
     }
     // Disqualify taps independently of long-press slop so short jitter still opens the touched link/path.
     if (scope.tapCandidate && touches.length === 1) {
@@ -221,9 +242,28 @@ function onDocumentTouchEnd(scope: TerminalDocumentScope, e: TouchEvent) {
       // Release can precede a queued row-scroll frame; cancelled-out movement remains a tap.
       !queuedNormalBufferScrollReachesRow(scope)
     ) {
+      // This capture listener runs before the surface touchend; a dispatched tap leaves no release velocity to coast.
+      scope.touchGesture.velY = 0
       notifyTerminalSurfaceTap(scope, scope.tapCandidate.x, scope.tapCandidate.y, true)
     }
     clearLongPress(scope)
+    scope.tapCandidate = null
+    if (touches.length === 0) {
+      scope.touchDispatch.mode = 'idle'
+      scope.touchDispatch.touchId = null
+    }
+    return
+  }
+  if (scope.touchDispatch.mode === 'container') {
+    if (
+      touches.length === 0 &&
+      scope.tapCandidate &&
+      scope.selMode !== 'select' &&
+      Date.now() - scope.tapCandidate.t <= TAP_MAX_MS
+    ) {
+      blurActiveElementInDocument(scope)
+      notify(scope, { type: 'terminal-tap' })
+    }
     scope.tapCandidate = null
     if (touches.length === 0) {
       scope.touchDispatch.mode = 'idle'
@@ -239,10 +279,8 @@ function onDocumentTouchCancel(scope: TerminalDocumentScope, e: TouchEvent) {
   clearLongPress(scope)
   scope.tapCandidate = null
   stopEdgeScroll(scope)
-  if (scope.touchDispatch.mode === 'select-drag') {
-    if (scope.sel) {
-      scope.sel.activeHandle = null
-    }
+  if (scope.touchDispatch.mode === 'select-drag' && scope.sel) {
+    scope.sel.activeHandle = null
   }
   scope.touchDispatch.mode = 'idle'
   scope.touchDispatch.touchId = null

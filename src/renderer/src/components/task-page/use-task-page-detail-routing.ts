@@ -1,3 +1,5 @@
+import type { TaskPageGroups } from './task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { useLinearCommittedState } from '@/lib/work-items/linear/linear-issue-committed-state'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import {
@@ -5,29 +7,28 @@ import {
   registerLinearIssueConsumer
 } from '@/store/slices/linear/linear-issue-write-publication'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
-import type { TaskPageGitHubIssueDraftModel } from './github/issue-creation/use-task-page-github-issue-draft'
 import { useState, useMemo, useCallback, useLayoutEffect, useRef } from 'react'
 import type { LinearIssue } from '../../../../shared/linear/issue-types'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
 import { useAppStore } from '@/store'
-import { useShallow } from 'zustand/react/shallow'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
 import {
   findTaskPageJiraIssue,
   pickNewerJiraIssue
 } from '@/components/task-page/jira/listing/task-page-jira-cache-selectors'
-export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
-  const {
-    pageData,
-    openTaskPage,
-    linearTaskSourceContext,
-    jiraTaskSourceContext,
-    setDialogWorkItem
-  } = model
+export function useTaskPageDetailRouting(
+  groups: Pick<TaskPageGroups, 'taskPage' | 'sourceHosts' | 'codeHostDetail'>
+) {
+  const { pageData } = groups.taskPage
+  const { linearTaskSourceContext, jiraTaskSourceContext } = groups.sourceHosts
+  const { setDialogWorkItem } = groups.codeHostDetail
+  const { openTaskPage } = appStoreActions
   const linearDetailSourceContext =
     pageData.openLinearSourceContext?.provider === 'linear' && pageData.openLinearIssue
       ? pageData.openLinearSourceContext
       : linearTaskSourceContext
-  const source = linearDetailSourceContext ?? defaultScopeSource(model.settings)
+  const source = linearDetailSourceContext ?? defaultScopeSource(groups.taskPage.settings)
   const scopeKey = useAppStore(() => getLinearSourceScope(source).contextKey)
   const scope = getLinearSourceScope(source)
   const target = JSON.stringify([
@@ -149,7 +150,8 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
           openLinearSourceContext: linearTaskSourceContext
         },
         {
-          recordTasksInteraction: false
+          recordTasksInteraction: false,
+          inPage: true
         }
       )
     },
@@ -161,7 +163,16 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
     },
     [openLinearDetailPage]
   )
+  const [selectedJiraIssueKeyState, setSelectedJiraIssueKey] = useState<string | null>(null)
+  const [selectedJiraIssueFallbackState, setSelectedJiraIssueFallback] = useState<JiraIssue | null>(
+    null
+  )
+  const setSelectedJiraIssue = useCallback((issue: JiraIssue | null) => {
+    setSelectedJiraIssueKey(issue?.key ?? null)
+    setSelectedJiraIssueFallback(issue)
+  }, [])
   const closeTaskDetailPage = useCallback(() => {
+    setSelectedJiraIssue(null)
     const state = useAppStore.getState()
     const currentEntry = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
     if (
@@ -188,14 +199,11 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
         openJiraSourceContext: undefined
       }
     }))
-  }, [clearSelectedLinearIssue, setDialogWorkItem])
-  const [selectedJiraIssueKeyState, setSelectedJiraIssueKey] = useState<string | null>(null)
-  const [selectedJiraIssueFallbackState, setSelectedJiraIssueFallback] = useState<JiraIssue | null>(
-    null
-  )
+  }, [clearSelectedLinearIssue, setDialogWorkItem, setSelectedJiraIssue])
   const selectedJiraIssueKey = pageData.openJiraIssue?.key ?? selectedJiraIssueKeyState
   const selectedJiraIssueFallback = pageData.openJiraIssue ?? selectedJiraIssueFallbackState
-  const jiraCacheSnapshot = useAppStore(
+  const jiraCacheSnapshot = useAppStoreFields(
+    ['jiraIssueCache', 'jiraSearchCache'],
     useShallow((s) => ({
       issueCache: s.jiraIssueCache,
       searchCache: s.jiraSearchCache
@@ -240,10 +248,6 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
     pageData.openJiraSourceContext,
     selectedJiraIssue
   ])
-  const setSelectedJiraIssue = useCallback((issue: JiraIssue | null) => {
-    setSelectedJiraIssueKey(issue?.key ?? null)
-    setSelectedJiraIssueFallback(issue)
-  }, [])
   const openJiraDetailPage = useCallback(
     (issue: JiraIssue) => {
       openTaskPage(
@@ -253,36 +257,36 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
           openJiraSourceContext: jiraTaskSourceContext
         },
         {
-          recordTasksInteraction: false
+          recordTasksInteraction: false,
+          inPage: true
         }
       )
     },
     [jiraTaskSourceContext, openTaskPage]
   )
 
-  const nextModel = Object.assign(model, {
-    linearSelectionRequest: linearSelection.request,
-    selectedLinearIssueId: selectedLinearIssueId,
-    selectedLinearIssueFallback: selectedLinearIssueFallback,
-    selectedLinearIssueCanFloat: selectedLinearIssueCanFloat,
-    selectedLinearIssue: selectedLinearIssue,
-    linearDetailSourceContext: linearDetailSourceContext,
-    setSelectedLinearIssue: setSelectedLinearIssue,
-    clearSelectedLinearIssue: clearSelectedLinearIssue,
-    openLinearDetailPage: openLinearDetailPage,
-    openRelatedLinearIssue: openRelatedLinearIssue,
-    closeTaskDetailPage: closeTaskDetailPage,
-    selectedJiraIssueKey: selectedJiraIssueKey,
-    setSelectedJiraIssueKey: setSelectedJiraIssueKey,
-    selectedJiraIssueFallback: selectedJiraIssueFallback,
-    setSelectedJiraIssueFallback: setSelectedJiraIssueFallback,
-    jiraCacheSnapshot: jiraCacheSnapshot,
-    cachedSelectedJiraIssue: cachedSelectedJiraIssue,
-    selectedJiraIssue: selectedJiraIssue,
-    jiraDetailSourceContext: jiraDetailSourceContext,
-    setSelectedJiraIssue: setSelectedJiraIssue,
-    openJiraDetailPage: openJiraDetailPage
-  })
-  return nextModel
+  return {
+    jiraDetail: {
+      selectedJiraIssueKey,
+      setSelectedJiraIssueKey,
+      setSelectedJiraIssueFallback,
+      jiraCacheSnapshot,
+      selectedJiraIssue,
+      jiraDetailSourceContext,
+      setSelectedJiraIssue,
+      openJiraDetailPage
+    },
+    detailPage: { closeTaskDetailPage },
+    linearDetail: {
+      linearSelectionRequest: linearSelection.request,
+      selectedLinearIssueId,
+      selectedLinearIssueCanFloat,
+      selectedLinearIssue,
+      linearDetailSourceContext,
+      setSelectedLinearIssue,
+      clearSelectedLinearIssue,
+      openLinearDetailPage,
+      openRelatedLinearIssue
+    }
+  }
 }
-export type TaskPageDetailRoutingModel = ReturnType<typeof useTaskPageDetailRouting>

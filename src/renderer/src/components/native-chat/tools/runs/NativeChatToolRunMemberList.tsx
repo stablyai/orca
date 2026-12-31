@@ -1,12 +1,12 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type {
   NativeChatBlock,
   NativeChatToolCallBlock
-} from '../../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { NativeChatDiffCard } from '../diffs/NativeChatDiffCard'
 import { NativeChatTaskList } from '../tasks/NativeChatTaskList'
 import { NativeChatToolLine } from '../lines/NativeChatToolLine'
-import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
+import type { NativeChatDiffReveal } from '#shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatToolRunAsides } from './NativeChatToolRun'
 import { buildNativeChatToolRunRows, type NativeChatToolRunRow } from './native-chat-tool-run-rows'
 import { NativeChatToolRunMembers } from './NativeChatToolRunMembers'
@@ -15,19 +15,19 @@ import { NativeChatToolRunMembers } from './NativeChatToolRunMembers'
 export function NativeChatToolRunMemberList({
   blocks,
   headerBlocks,
+  openedCommand,
   previousTodoWrite,
   previousUpdatePlan,
   revealedDiff,
   onRevealDiff,
   disclosureId,
-  asides,
-  followKey,
-  startsAtEnd,
-  memoryKey
+  asides
 }: {
   /** Every tool block of the run; `headerBlocks` is those minus its asks. */
   blocks: NativeChatBlock[]
   headerBlocks: NativeChatBlock[]
+  /** The run's one command, which opens with the run. */
+  openedCommand?: NativeChatToolCallBlock
   /** Rows the transcript draws among the calls, such as the thoughts between them. */
   asides?: NativeChatToolRunAsides
   previousTodoWrite?: NativeChatToolCallBlock
@@ -35,9 +35,6 @@ export function NativeChatToolRunMemberList({
   revealedDiff?: NativeChatDiffReveal
   onRevealDiff?: (element: HTMLElement) => void
   disclosureId?: string
-  followKey: number
-  startsAtEnd: boolean
-  memoryKey?: string
 }): React.JSX.Element {
   // One flat keyed row list with or without asides, so a row gaining its first never remounts a line.
   const rows = useMemo(
@@ -50,6 +47,10 @@ export function NativeChatToolRunMemberList({
         previousUpdatePlan
       }),
     [asides, blocks, headerBlocks, previousTodoWrite, previousUpdatePlan]
+  )
+  // Kept from when the run was opened: a second call must not close the first under the reader.
+  const [openedRowKey] = useState(
+    () => rows.find((row) => row.kind === 'line' && row.block === openedCommand)?.key
   )
 
   const renderRow = useCallback(
@@ -89,6 +90,8 @@ export function NativeChatToolRunMemberList({
             <NativeChatToolLine
               block={row.block}
               result={row.result}
+              hasDiffRow={row.hasDiffRow}
+              defaultOpen={row.key === openedRowKey}
               disclosureKey={
                 disclosureId === undefined ? undefined : `line:${disclosureId}:${row.lineIdentity}`
               }
@@ -96,16 +99,14 @@ export function NativeChatToolRunMemberList({
           )
       }
     },
-    [disclosureId, onRevealDiff, revealedDiff]
+    [disclosureId, onRevealDiff, openedRowKey, revealedDiff]
   )
 
   return (
     <NativeChatToolRunMembers
       rows={rows}
       renderRow={renderRow}
-      followKey={followKey}
-      startsAtEnd={startsAtEnd}
-      memoryKey={memoryKey}
+      measurementKey={disclosureId}
       revealRowKey={revealedDiff ? `edit:${revealedDiff.editKey}` : undefined}
     />
   )

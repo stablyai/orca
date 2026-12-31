@@ -1,48 +1,78 @@
 import type {
   CliStatusResult,
   RuntimeStatus
-} from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { runtimeHostConnectionState } from '../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { runtimeHostConnectionState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import {
   findTransport,
   type RuntimeMetadata
-} from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+} from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { tryReadMetadata } from '../profile/metadata'
+import { readActiveRuntimeRestart } from '../connection/runtime-restart-wait'
+import { runtimeRestartingData } from '../connection/runtime-restarting-error'
 import { sendRequest } from '../connection/transport'
-import { resolveDesktopWindowStatus } from '../../../shared/remote-runtime/session-graph/cli-app-status-projection'
+import { resolveDesktopWindowStatus } from '#shared/remote-runtime/session-graph/cli-app-status-projection'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../connection/types'
 import type {
   RuntimeRpcResponse,
   RuntimeRpcSuccess
-} from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { isProcessRunning } from '../connection/runtime-pid-liveness'
 import { runtimeAccessDeniedError } from '../connection/runtime-access-denied'
 
+type StatusReply = Extract<RpcResultByMethod['status.get'], RuntimeStatus>
+
+/** A busy app can take seconds to answer. */
+const STATUS_TIMEOUT_MS = 10_000
+
 export async function getCliStatus(
-  userDataPath: string
+  userDataPath: string,
+  timeoutMs = STATUS_TIMEOUT_MS
 ): Promise<RuntimeRpcSuccess<CliStatusResult>> {
-  const metadata = tryReadMetadata(userDataPath)
+  const metadata = tryReadMetadata(userDataPath, { throwOnAccessDenied: true })
   const transport = metadata ? findTransport(metadata, 'unix', 'named-pipe') : null
   if (!transport || !metadata?.authToken) {
-    return buildCliStatusResponse({
-      app: {
-        running: false,
-        pid: null
-      },
-      runtime: {
-        // Existing metadata proves the runtime started at least once.
-        state: metadata ? 'stale_bootstrap' : 'not_running',
-        reachable: false,
-        runtimeId: null
-      },
-      graph: {
-        state: 'not_running'
-      }
-    })
+    return await offlineStatus(userDataPath, metadata ? 'stale_bootstrap' : 'not_running')
   }
-
-  const response = await sendRequest<RuntimeStatus>(metadata, 'status.get', undefined, 1000)
+  let response: RuntimeRpcResponse<StatusReply>
+  try {
+    response = await sendRequest<StatusReply>(metadata, 'status.get', undefined, timeoutMs)
+  } catch (error) {
+    // A relaunch can leave its metadata behind, as can an app that exited and never came back.
+    if (
+      error instanceof RuntimeClientError &&
+      error.code === 'runtime_unavailable' &&
+      ((await readActiveRuntimeRestart(userDataPath)) || !isProcessRunning(metadata.pid))
+    ) {
+      return await offlineStatus(userDataPath, 'stale_bootstrap')
+    }
+    throw error
+  }
   return projectConnectedStatus(metadata, response)
+}
+
+async function offlineStatus(
+  userDataPath: string,
+  state: 'stale_bootstrap' | 'not_running'
+): Promise<RuntimeRpcSuccess<CliStatusResult>> {
+  const restart = await readActiveRuntimeRestart(userDataPath)
+  return buildCliStatusResponse({
+    app: {
+      running: false,
+      pid: null,
+      ...(restart ? { restarting: runtimeRestartingData(restart, Date.now()) } : {})
+    },
+    runtime: {
+      // Existing metadata proves the runtime started at least once.
+      state,
+      reachable: false,
+      runtimeId: null
+    },
+    graph: {
+      state: 'not_running'
+    }
+  })
 }
 
 export type OfflineRuntimeAdmission = {
@@ -61,7 +91,7 @@ export async function getOfflineRuntimeAdmission(
     return { reachable: false, legacyPidRunning: false, pid: null }
   }
   try {
-    const response = await sendRequest<RuntimeStatus>(
+    const response = await sendRequest<StatusReply>(
       metadata,
       'status.get',
       undefined,
@@ -94,7 +124,7 @@ export async function getOfflineRuntimeAdmission(
 
 function projectConnectedStatus(
   metadata: RuntimeMetadata,
-  response: RuntimeRpcResponse<RuntimeStatus>
+  response: RuntimeRpcResponse<StatusReply>
 ): RuntimeRpcSuccess<CliStatusResult> {
   if (response.ok === false) {
     throw new RuntimeRpcFailureError(response)

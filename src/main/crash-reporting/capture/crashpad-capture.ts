@@ -5,12 +5,7 @@ import { constants as fsConstants, type Dirent } from 'node:fs'
 import { open, readdir, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { app, crashReporter } from 'electron'
-import { installAppImageCrashpadHandlerExit } from './appimage-crashpad-handler-exit'
-import { createMinidumpFileSource, observeMinidumpExtent } from '../minidumps/minidump-file-source'
-import {
-  parseMinidumpCrashSignature,
-  type MinidumpCrashSignature
-} from '../minidumps/minidump-crash-signature'
+import type { MinidumpCrashSignature } from '../minidumps/minidump-crash-signature'
 
 // Crashpad writes asynchronously after process-gone; poll briefly to avoid missing its dump.
 const DUMP_WAIT_TIMEOUT_MS = 8_000
@@ -35,6 +30,7 @@ let captureStarted = false
 let captureStartedAtMs: number | null = null
 const claimedDumpPaths = new Map<string, number>()
 const reservedDumpPaths = new Set<string>()
+let startupDumpPrune: Promise<void>
 let dumpPruneTimer: NodeJS.Timeout | null = null
 
 export type CrashpadCaptureOptions = {
@@ -61,10 +57,9 @@ export function startCrashpadCapture(options: CrashpadCaptureOptions = {}): bool
     console.error('[crash-reporting] Crashpad start failed:', error)
     return false
   }
-  installAppImageCrashpadHandlerExit()
   crashpadDumpDirectory = options.dumpDirectory ?? resolveDumpDirectory()
   // Prune immediately: repeated main-process crashes can outrun deferred cleanup.
-  void pruneCrashpadDumps().catch((error) => {
+  startupDumpPrune = pruneCrashpadDumps().catch((error) => {
     console.error('[crash-reporting] Crashpad startup dump pruning failed:', error)
   })
   return true
@@ -75,20 +70,6 @@ function resolveDumpDirectory(): string | null {
     return app.getPath('crashDumps')
   } catch {
     return null
-  }
-}
-
-export function _setCrashpadCaptureStateForTest(
-  state: { dumpDirectory: string | null; started: boolean; startedAtMs?: number } | null
-): void {
-  crashpadDumpDirectory = state?.dumpDirectory ?? null
-  captureStarted = state?.started ?? false
-  captureStartedAtMs = state?.started ? (state.startedAtMs ?? Number.NEGATIVE_INFINITY) : null
-  claimedDumpPaths.clear()
-  reservedDumpPaths.clear()
-  if (dumpPruneTimer) {
-    clearTimeout(dumpPruneTimer)
-    dumpPruneTimer = null
   }
 }
 
@@ -157,7 +138,8 @@ export function scheduleCrashpadDumpPrune(): void {
     return
   }
   dumpPruneTimer = setTimeout(() => {
-    void pruneCrashpadDumps()
+    void startupDumpPrune
+      .then(() => pruneCrashpadDumps())
       .catch((error) => {
         console.error('[crash-reporting] Crashpad dump pruning failed:', error)
       })
@@ -166,13 +148,6 @@ export function scheduleCrashpadDumpPrune(): void {
       })
   }, DUMP_PRUNE_DELAY_MS)
   dumpPruneTimer.unref()
-}
-
-export async function _pruneCrashpadDumpsForTest(
-  maxBytes: number,
-  maxDumps = MAX_STORED_DUMPS
-): Promise<void> {
-  await pruneCrashpadDumps(maxBytes, maxDumps)
 }
 
 type DumpPollingOptions = {
@@ -230,14 +205,6 @@ async function pollDumpCandidates<T>(
   }
 }
 
-/** Wait briefly for a fresh dump; return null if capture is off or no matching dump arrives. */
-export async function waitForCrashMinidump(
-  crashedAtMs: number,
-  options: DumpPollingOptions = {}
-): Promise<DumpCandidate | null> {
-  return pollDumpCandidates(crashedAtMs, options, async (candidate) => candidate)
-}
-
 export type CapturedMinidump = {
   readonly filePath: string
   readonly sizeBytes: number
@@ -281,6 +248,13 @@ export async function captureMinidumpSignature(
             rejectedDumpPaths.add(dump.filePath)
             return null
           }
+          const [
+            { createMinidumpFileSource, observeMinidumpExtent },
+            { parseMinidumpCrashSignature }
+          ] = await Promise.all([
+            import('../minidumps/minidump-file-source'),
+            import('../minidumps/minidump-crash-signature')
+          ])
           sizeBytes = await observeMinidumpExtent(handle, stats.size, {
             deadlineMs,
             now: options.now

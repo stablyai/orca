@@ -27,9 +27,16 @@ import {
   installBrowserWebAuthnAccessHandlers
 } from '../../webauthn/browser-webauthn-access'
 
-// SSH-driven pages must not read the desktop clipboard.
-function deniesRemoteCliDrivenClipboardRead(permission: string, webContentsId?: number): boolean {
-  return permission === 'clipboard-read' && isRemoteCliDrivenGuest(webContentsId)
+// Pages another machine drives must not read the desktop clipboard.
+function deniesRemoteDrivenClipboardRead(
+  permission: string,
+  webContentsId: number | undefined,
+  options: BrowserSessionPermissionOptions
+): boolean {
+  return (
+    permission === 'clipboard-read' &&
+    (options.clipboardRead === false || isRemoteCliDrivenGuest(webContentsId))
+  )
 }
 
 type RestrictedFileSystemAccessListener = (
@@ -80,6 +87,8 @@ export type BrowserSessionPermissionOptions = {
   fileSystemAccess?: boolean
   /** Session-only answers are not persisted to a browser profile. */
   sitePermissions?: 'saved' | 'session'
+  /** Off where another machine can script every page; a person's own paste still works. */
+  clipboardRead?: boolean
 }
 
 export function installBrowserSessionPermissionHandlers(
@@ -127,7 +136,7 @@ export function installBrowserSessionPermissionHandlers(
         permission,
         rawUrl
       })
-    if (deniesRemoteCliDrivenClipboardRead(permission, webContents.id)) {
+    if (deniesRemoteDrivenClipboardRead(permission, webContents.id, options)) {
       notifyDenied()
       callback(false)
       return
@@ -143,23 +152,32 @@ export function installBrowserSessionPermissionHandlers(
       return
     }
     const decide = async (): Promise<boolean> => {
-      const allowed = await decideBrowserSitePermissions({
-        requester: webContents,
+      const source = {
+        pageUrl: webContents.getURL(),
         frameOrigin: sitePermissions.includes('notifications')
           ? browserSitePermissionRequestingOrigin(webContents, details)
-          : null,
+          : null
+      }
+      const allowed = await decideBrowserSitePermissions({
+        requester: webContents,
+        frameOrigin: source.frameOrigin,
         memory: siteMemory,
         permissions: sitePermissions
       })
-      if (!allowed || permission !== 'media') {
-        return allowed
+      if (!allowed) {
+        return false
       }
       // macOS also gates camera and mic per app; distinguish OS refusal from a site decision.
-      const granted = await requestSystemMediaAccess(mediaRequest)
-      if (!granted) {
+      if (permission === 'media' && !(await requestSystemMediaAccess(mediaRequest))) {
         notifyDenied()
+        return false
       }
-      return granted
+      // The user may have blocked part of the request elsewhere while a prompt was open.
+      return isBrowserSitePermissionAllowed({
+        source,
+        memory: siteMemory,
+        permissions: sitePermissions
+      })
     }
     void decide().then(
       (allowed) => {
@@ -175,7 +193,7 @@ export function installBrowserSessionPermissionHandlers(
     )
   })
   sess.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
-    if (deniesRemoteCliDrivenClipboardRead(permission, webContents?.id)) {
+    if (deniesRemoteDrivenClipboardRead(permission, webContents?.id, options)) {
       return false
     }
     if (allowsBrowserWebAuthnPermission(permission, details)) {

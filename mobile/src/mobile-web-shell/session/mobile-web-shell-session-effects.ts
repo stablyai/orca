@@ -3,10 +3,8 @@ import { mobileWebBundleStreamBytes } from '../../transport/web-bundle/mobile-we
 import { mobileWebBundleManifestRead } from '../../transport/web-bundle/mobile-web-bundle-operations'
 import {
   shellDownloadedAssets,
-  type MobileWebBundleManifestRead,
   type MobileWebBundleManifestReply
 } from '../../transport/web-bundle/mobile-web-bundle-reply-schemas'
-import type { MobileWebBundleCompatManifest } from '../../transport/web-bundle/mobile-web-bundle-compat'
 import { runRpcOperation } from '../../transport/rpc/rpc-operation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { GenerationStore, StagedGeneration } from '../generations/generation-store'
@@ -22,19 +20,15 @@ import type {
   MobileWebShellSessionEffect,
   MobileWebShellSessionEvent
 } from './mobile-web-shell-session-contract'
+import { cachedGenerationOf, compatOf } from './cached-generation-of'
 import {
   updateFailureCauseOf,
   type MobileWebShellUpdateFailureCause
 } from '../update-recovery/mobile-web-shell-update-failure'
-
-function compatOf(manifest: MobileWebBundleManifestRead): MobileWebBundleCompatManifest {
-  return {
-    schemaVersion: manifest.schemaVersion,
-    runtimeProtocolVersion: manifest.runtimeProtocolVersion,
-    minCompatibleRuntimeProtocolVersion: manifest.minCompatibleRuntimeProtocolVersion,
-    pageVersion: manifest.pageVersion
-  }
-}
+import {
+  clearHostBundleRefresh,
+  isHostBundleRefreshPending
+} from '../update-recovery/host-bundle-refresh'
 
 export async function openCache(
   store: GenerationStore,
@@ -42,15 +36,7 @@ export async function openCache(
 ): Promise<CachedGeneration | null> {
   try {
     const active = await store.readActiveGeneration(hostKey)
-    return active === null
-      ? null
-      : {
-          buildId: active.buildId,
-          directory: generationDirectoryPath(active.directory),
-          totalBytes: active.manifest.totalBytes,
-          routes: active.manifest.routes,
-          compat: compatOf(active.manifest)
-        }
+    return active === null ? null : cachedGenerationOf(active)
   } catch {
     // Unreadable is not corrupt: leave cache intact and let connectivity decide download versus offline failure.
     return null
@@ -111,7 +97,7 @@ type FetchArgs = {
 async function fetchAndStage(
   args: FetchArgs,
   foreground: boolean,
-  land: (staged: StagedGeneration) => Promise<void>
+  land: (staged: StagedGeneration, signal: AbortSignal) => Promise<void>
 ): Promise<void> {
   const { client, store, hostKey, flow, send } = args
   const controller = new AbortController()
@@ -146,7 +132,7 @@ async function fetchAndStage(
       await store.abortStagedGeneration(staged).catch(() => undefined)
       return
     }
-    await land(staged)
+    await land(staged, controller.signal)
   } catch (error) {
     if (!controller.signal.aborted) {
       send({
@@ -167,13 +153,25 @@ export async function download(
     startedAt: number
   }
 ): Promise<void> {
-  const { client, store, flow, runtime, send } = args
+  const { client, store, hostKey, flow, runtime, send, opened } = args
   if (client === null) {
     send({ type: 'download-failed', flow, cause: NO_CONNECTION })
     return
   }
-  await fetchAndStage({ ...args, client }, true, async (staged) => {
-    const committed = await store.commitGeneration(staged)
+  // Skip restaging over an already-waiting build while another mounted page still holds the old build.
+  if (opened !== undefined && store.isDeferredForReaders(hostKey, opened.manifest.buildId)) {
+    send({ type: 'download-deferred', flow })
+    return
+  }
+  await fetchAndStage({ ...args, client }, true, async (staged, signal) => {
+    const committed = await store.activateStaged(staged)
+    if (signal.aborted) {
+      return
+    }
+    if (committed === null) {
+      send({ type: 'download-deferred', flow })
+      return
+    }
     send({
       type: 'activated',
       flow,
@@ -186,8 +184,31 @@ export async function download(
   })
 }
 
+// Yield briefly after connect so foreground workspace/chat RPCs finish before background bundle downloads share the socket.
+const BACKGROUND_STAGE_UPDATE_DELAY_MS = 2_000
+
+function waitWithSignal(delayMs: number, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) {
+    return Promise.resolve(false)
+  }
+  if (delayMs <= 0) {
+    return Promise.resolve(true)
+  }
+  return new Promise<boolean>((resolve) => {
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      resolve(false)
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve(!signal.aborted)
+    }, delayMs)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 // Stage a newer build behind a running page and leave its commit to an entry with no readers.
-export async function stageUpdate(
+async function stageUpdate(
   args: Omit<FetchArgs, 'client'> & { client: RpcClient | null }
 ): Promise<void> {
   const { client, store, hostKey, flow, send, opened } = args
@@ -198,6 +219,11 @@ export async function stageUpdate(
   // Wait out another page fetching it, and skip it once staged; restaging would rewrite the waiting tree.
   const leaving = new AbortController()
   args.downloads.add(leaving)
+  const ready = await waitWithSignal(BACKGROUND_STAGE_UPDATE_DELAY_MS, leaving.signal)
+  if (!ready) {
+    args.downloads.delete(leaving)
+    return
+  }
   const release = await store.claimUpdate(hostKey, opened.manifest.buildId)
   args.downloads.delete(leaving)
   if (release === null) {
@@ -256,11 +282,21 @@ export async function runShellEffect(
       await store.forgetHostUpdateFailures(hostId)
       return
     case 'open-cache':
-      send({ type: 'cache-read', flow, generation: await openCache(store, hostKey) })
+      send({
+        type: 'cache-read',
+        flow,
+        generation: await openCache(store, hostKey),
+        ...(isHostBundleRefreshPending(hostId) ? { manifestFirst: true } : {})
+      })
       return
     case 'read-manifest':
       await readManifest(client, flow, send, (reply) => {
-        context.manifest.current = { flow, opened: reply }
+        const kept = { flow, opened: reply }
+        context.manifest.current = kept
+        // A superseded read's reply is not kept, so it leaves a pending Reconnect refresh to the read that replaced it.
+        if (context.manifest.current === kept) {
+          clearHostBundleRefresh(hostId)
+        }
       })
       return
     case 'download':

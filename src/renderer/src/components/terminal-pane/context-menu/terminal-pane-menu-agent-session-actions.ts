@@ -7,9 +7,9 @@ import {
   type PreparedAgentSessionFork
 } from '../session-fork/terminal-agent-session-fork'
 import { prepareAgentSessionContinuationFromPane } from '../session-continuation/terminal-agent-session-continuation'
-import type { AgentSessionContinuationRequest } from '@/lib/agent-session/context/agent-session-continuation'
+import type { AgentSessionContinuationRequest } from '#shared/agent-session/conversation-context/agent-session-continuation'
 
-export type TerminalPaneMenuAgentSessionContext = {
+type TerminalPaneMenuAgentSessionContext = {
   paneCwdRef: React.RefObject<PaneCwdMap>
   tabId: string
   worktreeId: string
@@ -19,7 +19,7 @@ export type TerminalPaneMenuAgentSessionContext = {
   onAgentSessionContinuationReady: (request: AgentSessionContinuationRequest) => void
 }
 
-export const forkAgentSessionFromMenuPane = async (
+const forkAgentSessionFromMenuPane = async (
   context: TerminalPaneMenuAgentSessionContext,
   pane: ManagedPane | null
 ): Promise<void> => {
@@ -33,16 +33,19 @@ export const forkAgentSessionFromMenuPane = async (
   }
 }
 
-export const continueAgentSessionFromMenuPane = (
+let latestContinuationRequestId = 0
+
+const continueAgentSessionFromMenuPane = async (
   context: TerminalPaneMenuAgentSessionContext,
   pane: ManagedPane | null
-): void => {
+): Promise<void> => {
   if (!pane) {
     return
   }
+  const requestId = ++latestContinuationRequestId
   const { tabId, worktreeId, groupId, fallbackCwd } = context
   const initialCwd = context.paneCwdRef.current.get(pane.id)?.cwd || fallbackCwd
-  const request = prepareAgentSessionContinuationFromPane({
+  const request = await prepareAgentSessionContinuationFromPane({
     pane,
     tabId,
     worktreeId,
@@ -50,15 +53,16 @@ export const continueAgentSessionFromMenuPane = (
     workspacePath: fallbackCwd,
     initialCwd
   })
-  if (request) {
+  // A closed pane or a newer hand-off click makes this lookup's result stale.
+  const isCurrent =
+    requestId === latestContinuationRequestId && context.paneCwdRef.current.has(pane.id)
+  if (request && isCurrent) {
     context.onAgentSessionContinuationReady(request)
   }
 }
 
 // Copy standalone bounded context without fork framing or opening the fork dialog (#5020).
-export const copyAgentSessionContextFromMenuPane = async (
-  pane: ManagedPane | null
-): Promise<void> => {
+const copyAgentSessionContextFromMenuPane = async (pane: ManagedPane | null): Promise<void> => {
   if (!pane) {
     return
   }
@@ -76,7 +80,7 @@ export function createTerminalPaneMenuAgentSessionActions({
     forkAgentSessionFromMenuPane(agentSessionContext, resolveMenuPane())
 
   const onContinueAgentSessionInNewSession = (): void =>
-    continueAgentSessionFromMenuPane(agentSessionContext, resolveMenuPane())
+    void continueAgentSessionFromMenuPane(agentSessionContext, resolveMenuPane())
 
   const onCopyAgentSessionContext = async (): Promise<void> =>
     copyAgentSessionContextFromMenuPane(resolveMenuPane())

@@ -1,7 +1,9 @@
 import React, { useRef, useState } from 'react'
 import { Settings } from 'lucide-react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import {
@@ -22,11 +24,19 @@ import {
 } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
 import type { TabBarCreateRowItem } from './tab-bar-create-row-item'
-import { TabBarCreateRowCustomizer } from './TabBarCreateRowCustomizer'
 import { CREATE_ROW_HIGHLIGHT_CLASS, TabBarCreateRowIcons } from './TabBarCreateRowIcons'
+
+const LazyTabBarCreateRowCustomizer = lazyWithRetry(
+  () =>
+    import('./TabBarCreateRowCustomizer').then((module) => ({
+      default: module.TabBarCreateRowCustomizer
+    })),
+  { reloadKey: 'tab-bar-create-row-customizer' }
+)
 import { useCreateRowScroller } from './use-create-row-scroller'
 import { isPressedPointer, useCreateRowHoverTooltip } from './use-create-row-hover-tooltip'
 import type { IntroArrowAnchor } from '../../emulator-pane/tab-intro/use-intro-arrow'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_LAYOUT: NewTabMenuLayout = { order: [], hidden: [] }
 
@@ -49,9 +59,9 @@ export function TabBarCreateRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const closeMenu = useDropdownMenuClose()
-  const keybindings = useAppStore((state) => state.keybindings)
-  const savedLayout = useAppStore((state) => state.settings?.[layoutSetting])
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const keybindings = useAppStoreKey('keybindings')
+  const savedLayout = useAppStoreKey('settings', (settings) => settings?.[layoutSetting])
+  const updateSettings = appStoreActions.updateSettings
   // Why: settings persist asynchronously; show a drop where it landed instead of snapping back.
   const [pendingLayout, setPendingLayout] = useState<NewTabMenuLayout | null>(null)
   const layout = pendingLayout ?? savedLayout
@@ -59,7 +69,8 @@ export function TabBarCreateRow({
   // A turned-off feature is never in the row; it waits under Hidden until shown again.
   const visible = arranged.visible.filter((item) => !item.enable)
   const hidden = [...arranged.hidden, ...arranged.visible.filter((item) => item.enable)]
-  const [activeIndex, setActiveIndex] = useState(0)
+  // Why: the gear sits after the last icon, so it is tracked by name; an index would slide onto a newly restored icon.
+  const [activeIndex, setActiveIndex] = useState<number | 'customize'>(0)
   const [rowFocused, setRowFocused] = useState(false)
   // Why: the active-icon highlight is a keyboard cursor; pointer users get plain hover.
   const [keyboardNav, setKeyboardNav] = useState(false)
@@ -69,7 +80,8 @@ export function TabBarCreateRow({
   const { scrollerRef, scroller, attachScroller, overflow, revealIcon } = useCreateRowScroller()
   const [recordingActionId, setRecordingActionId] = useState<KeybindingActionId | null>(null)
   const customizeIndex = visible.length
-  const active = Math.min(activeIndex, customizeIndex)
+  const active =
+    activeIndex === 'customize' ? customizeIndex : Math.min(activeIndex, customizeIndex)
   const keyboardActive = rowFocused && keyboardNav
   const visibleIds = visible.map((item) => item.id)
   const below = renderBelow?.(new Set(visibleIds), { scroller, order: visibleIds.join(' ') })
@@ -163,7 +175,7 @@ export function TabBarCreateRow({
               revealIcon(Math.max(0, active - 1))
             } else if (event.key === 'ArrowRight' && active < customizeIndex) {
               event.preventDefault()
-              setActiveIndex(active + 1)
+              setActiveIndex(active + 1 === customizeIndex ? 'customize' : active + 1)
               revealIcon(active + 1)
             } else if ((event.key === 'Enter' || event.key === ' ') && activeItem) {
               event.preventDefault()
@@ -183,6 +195,9 @@ export function TabBarCreateRow({
             onHover={(index, pressed) => {
               if (index !== null) {
                 handOffToPointer(pressed ?? false)
+                if (rowFocused && !pressed) {
+                  setActiveIndex(index)
+                }
               }
               setHoveredIndex(index)
               hoverTooltip.hover(index, pressed)
@@ -193,10 +208,18 @@ export function TabBarCreateRow({
           <Tooltip open={keyboardActive && active === customizeIndex}>
             <TooltipTrigger asChild>
               <span
-                className="flex h-7 shrink-0 items-center gap-1 self-start pl-1"
+                className="flex h-7 shrink-0 items-center self-start pl-1"
                 aria-hidden="true"
+                onPointerMove={(event) => {
+                  if (!isPressedPointer(event)) {
+                    handOffToPointer(false)
+                    // Radix focuses the row on this same move, but only for a mouse.
+                    if (rowFocused || event.pointerType === 'mouse') {
+                      setActiveIndex('customize')
+                    }
+                  }
+                }}
               >
-                <span className="h-4 w-px bg-border" />
                 <span
                   className={cn(
                     'flex size-7 items-center justify-center rounded-[7px] text-muted-foreground/70 hover:bg-black/8 hover:text-foreground dark:hover:bg-white/14',
@@ -233,34 +256,36 @@ export function TabBarCreateRow({
             }
           }}
         >
-          <TabBarCreateRowCustomizer
-            visible={visible}
-            hidden={hidden}
-            recordingActionId={recordingActionId}
-            onRecordingChange={setRecordingActionId}
-            onArrange={(visibleIds, hiddenIds) => {
-              const next = buildNewTabMenuLayout(visibleIds, hiddenIds, layout)
-              // A turned-off item sits under Hidden only while off; don't save that as a user choice.
-              const offIds = new Set(hidden.filter((item) => item.enable).map((item) => item.id))
-              const keptHidden = new Set(layout?.hidden)
-              saveLayout({
-                ...next,
-                hidden: next.hidden.filter((id) => !offIds.has(id) || keptHidden.has(id))
-              })
-              for (const item of hidden) {
-                if (item.enable && visibleIds.includes(item.id)) {
-                  void item.enable()
+          <React.Suspense fallback={null}>
+            <LazyTabBarCreateRowCustomizer
+              visible={visible}
+              hidden={hidden}
+              recordingActionId={recordingActionId}
+              onRecordingChange={setRecordingActionId}
+              onArrange={(visibleIds, hiddenIds) => {
+                const next = buildNewTabMenuLayout(visibleIds, hiddenIds, layout)
+                // A turned-off item sits under Hidden only while off; don't save that as a user choice.
+                const offIds = new Set(hidden.filter((item) => item.enable).map((item) => item.id))
+                const keptHidden = new Set(layout?.hidden)
+                saveLayout({
+                  ...next,
+                  hidden: next.hidden.filter((id) => !offIds.has(id) || keptHidden.has(id))
+                })
+                for (const item of hidden) {
+                  if (item.enable && visibleIds.includes(item.id)) {
+                    void item.enable()
+                  }
                 }
-              }
-            }}
-            onReset={() => saveLayout(EMPTY_LAYOUT)}
-            onOpenShortcutSettings={() => {
-              closeMenu()
-              const store = useAppStore.getState()
-              store.openSettingsTarget({ pane: 'shortcuts', repoId: null })
-              store.openSettingsPage()
-            }}
-          />
+              }}
+              onReset={() => saveLayout(EMPTY_LAYOUT)}
+              onOpenShortcutSettings={() => {
+                closeMenu()
+                const store = useAppStore.getState()
+                store.openSettingsTarget({ pane: 'shortcuts', repoId: null })
+                store.openSettingsPage()
+              }}
+            />
+          </React.Suspense>
         </DropdownMenuSubContent>
       </DropdownMenuSub>
       {/* The row is one menu item; announce which icon ←/→ landed on. */}

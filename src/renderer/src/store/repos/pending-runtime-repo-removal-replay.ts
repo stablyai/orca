@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -30,7 +30,9 @@ export function replayPendingRuntimeRepoRemovalsIfReady(environmentId: string): 
   const target = { kind: 'environment', environmentId } as const
   void replayPendingRuntimeRepoRemovals(
     environmentId,
-    (repoId) => callRuntimeRpc(target, 'repo.rm', { repo: repoId }, { timeoutMs: 15_000 }),
+    // Background: a resend must not start a WSL host again, whatever the user just clicked.
+    (repoId) =>
+      callRuntimeRpc(target, 'repo.rm', { repo: repoId }, { timeoutMs: 15_000, background: true }),
     (_repoId, error) => {
       toast.error(
         translate(
@@ -95,10 +97,4 @@ export function observeRuntimeHostStatusForPendingRemovals(
   } else {
     readyEnvironments.delete(environmentId)
   }
-}
-
-export function resetPendingRuntimeRepoRemovalReplayForTests(): void {
-  readyEnvironments.clear()
-  replayingEnvironments.clear()
-  readyDuringReplay.clear()
 }

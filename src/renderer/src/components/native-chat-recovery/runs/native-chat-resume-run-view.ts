@@ -1,17 +1,18 @@
 import type { ResumeCandidate, ResumeFailure } from '../tree/native-chat-resume-on-restart-grouping'
+import { isResumeRunPendingPhase } from './native-chat-resume-run'
 import type { ResumeRun, ResumeRunHostStatus } from './native-chat-resume-run'
 
-export type ResumeRunRowStatus =
+type ResumeRunRowStatus =
   | { kind: 'in-flight'; startedAt: number; phase: 'starting' | 'ready' | null }
   | { kind: 'resumed' }
   | { kind: 'refused' }
   | { kind: 'unconfirmed' }
 
-export type ResumeRunFilter = 'all' | 'in-progress' | 'resumed' | 'attention'
+type ResumeRunFilter = 'all' | 'in-progress' | 'resumed' | 'attention'
 
 type Category = Exclude<ResumeRunFilter, 'all'> | 'other'
 
-export type ResumeRunView = {
+type ResumeRunView = {
   rows: ResumeCandidate[]
   statusBySession: ReadonlyMap<string, ResumeRunRowStatus>
   counts: Readonly<{
@@ -83,7 +84,7 @@ export function resumeRunView(
       continue
     }
     inRunCount += 1
-    if (run.inFlight && (phase === undefined || phase === 'queued' || phase === 'starting')) {
+    if (run.inFlight && isResumeRunPendingPhase(phase)) {
       const hostPhase = hostStatus?.hostExecutionPhase
       statusBySession.set(sessionId, {
         kind: 'in-flight',

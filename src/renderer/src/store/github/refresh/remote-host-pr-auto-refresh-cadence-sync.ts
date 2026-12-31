@@ -1,5 +1,4 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { runtimeHostContactForEntry } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
+import { runtimeHostContactForEntry } from '#shared/remote-runtime/host-status/runtime-host-contact'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import type { AppState } from '../../types'
@@ -26,7 +25,7 @@ type HostStore = {
 type Reader = (environmentId: string) => Promise<{ prAutoRefresh?: unknown }>
 
 const defaultReader: Reader = async (environmentId) => {
-  const result = await callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
+  const result = await callRuntimeRpc(
     { kind: 'environment', environmentId },
     'settings.get',
     undefined,
@@ -44,10 +43,6 @@ type HostRead = {
 }
 
 const inFlight = new Map<string, HostRead>()
-
-export function _hostPRAutoRefreshReadsInFlightForTests(): number {
-  return inFlight.size
-}
 
 /**
  * Ask the host for its setting. One read per host at a time; a request made while one is pending

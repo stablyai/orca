@@ -1,5 +1,5 @@
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalPaneController } from '../../controller/use-terminal-pane-controller'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import { useLayoutEffect } from 'react'
 import {
   useTerminalPaneFileDropOwner,
@@ -7,7 +7,7 @@ import {
 } from './use-terminal-pane-file-drop-owner'
 
 /** The pane manager creates the body container outside React. */
-export function TerminalPaneFileDropOwner(args: TerminalPaneFileDropOwnerArgs): null {
+function TerminalPaneFileDropOwner(args: TerminalPaneFileDropOwnerArgs): null {
   const attach = useTerminalPaneFileDropOwner(args)
   useLayoutEffect(() => {
     attach(args.pane.container)
@@ -17,11 +17,16 @@ export function TerminalPaneFileDropOwner(args: TerminalPaneFileDropOwnerArgs): 
 }
 
 export function TerminalPaneFileDropOwners({
-  controller
-}: {
-  controller: TerminalPaneController
-}): React.JSX.Element {
-  const { managedPanes, tabId, worktreeId, cwd, managerRef, paneTransportsRef } = controller
+  tabSurface,
+  paneHost,
+  activeView
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'activeView'>): React.JSX.Element | null {
+  const { isActive, isVisible, tabId, worktreeId, cwd } = tabSurface
+  const { managerRef, paneTransportsRef } = paneHost
+  const { managedPanes } = activeView
+  if (!isActive && !isVisible) {
+    return null
+  }
   return (
     <>
       {managedPanes.map((pane) => (

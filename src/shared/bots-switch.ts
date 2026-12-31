@@ -3,14 +3,14 @@ import type { GlobalSettings } from './settings/global-settings-types'
 
 export const BOTS_DISABLED_CODE = 'bots_disabled'
 
-export const BOTS_DISABLED_MESSAGE =
+const BOTS_DISABLED_MESSAGE =
   'Bots are turned off in Settings › Bots. Turn on Enable bots there to create or use a bot.'
 
 export class BotsDisabledError extends Error {
   readonly code = BOTS_DISABLED_CODE
 
-  constructor() {
-    super(BOTS_DISABLED_MESSAGE)
+  constructor(message = BOTS_DISABLED_MESSAGE) {
+    super(message)
     this.name = 'BotsDisabledError'
   }
 }

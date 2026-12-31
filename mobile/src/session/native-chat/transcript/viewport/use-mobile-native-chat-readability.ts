@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { getRepoIdFromWorktreeId } from '../../../../../../src/shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { readAcrossReconnect } from '../../../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   nativeChatRepoListRead,
@@ -8,7 +9,7 @@ import {
 import { isFloatingWorkspaceWorktreeId } from '../../../floating-workspace'
 import { resumeFolderWorkspaceListRead } from '../../../../agent-history/mobile-agent-history-operations'
 import { isMobileFolderNativeChatReadable } from '../../conversation/mobile-native-chat-eligibility'
-import { isNativeChatTranscriptLocalReadable } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-transcript-readability'
+import { isNativeChatTranscriptLocalReadable } from '#shared/native-chat/transcript/messages/native-chat-transcript-readability'
 
 type ReadabilityState = {
   client: RpcClient | null
@@ -30,16 +31,16 @@ export function useMobileNativeChatReadability(
     if (isFloatingWorkspace) {
       return
     }
-    let active = true
     if (!client) {
       setState({ client, worktreeId, readable: false })
       return
     }
+    const reading = new AbortController()
+    const { signal } = reading
     if (worktreeId.startsWith('folder:')) {
-      void resumeFolderWorkspaceListRead
-        .request(client)
+      void readAcrossReconnect(client, () => resumeFolderWorkspaceListRead.request(client), signal)
         .then((response) => {
-          if (!active) {
+          if (signal.aborted) {
             return
           }
           const result = resumeFolderWorkspaceListRead.interpret(response)
@@ -50,18 +51,19 @@ export function useMobileNativeChatReadability(
           })
         })
         .catch(() => {
-          if (active) {
+          if (!signal.aborted) {
             setState({ client, worktreeId, readable: false })
           }
         })
-      return () => {
-        active = false
-      }
+      return () => reading.abort()
     }
-    void nativeChatRepoListRead
-      .request(client)
+    void readAcrossReconnect(
+      client,
+      () => nativeChatRepoListRead.request(client, { deferInlineIcons: true }),
+      signal
+    )
       .then((response) => {
-        if (!active) {
+        if (signal.aborted) {
           return
         }
         const accepted = nativeChatRepoListRead.interpret(response)
@@ -75,13 +77,11 @@ export function useMobileNativeChatReadability(
         })
       })
       .catch(() => {
-        if (active) {
+        if (!signal.aborted) {
           setState({ client, worktreeId, readable: false })
         }
       })
-    return () => {
-      active = false
-    }
+    return () => reading.abort()
   }, [client, isFloatingWorkspace, worktreeId])
   if (isFloatingWorkspace) {
     return true

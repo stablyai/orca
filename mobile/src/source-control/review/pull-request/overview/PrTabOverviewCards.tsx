@@ -1,88 +1,121 @@
 import { useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
+import {
+  CircleAlert,
+  CircleCheck,
+  CircleDashed,
+  CircleMinus,
+  CircleX,
+  LoaderCircle,
+  MessageCircle,
+  type LucideIcon
+} from 'lucide-react-native'
+import type { PrGateRow, PrGateTone } from './pr-tab-gates'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
-import { colors, pressedStyle } from '../../../../theme/mobile-theme'
+import type { Translate } from '../../../../i18n/mobile-i18n'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { pressedStyle, type } from '../../../../theme/mobile-theme'
 import type { PrSidebarData } from '../mobile-pr-sidebar-state'
 import { isPrSidebarDetailsPlaceholder } from '../mobile-pr-sidebar-state'
 import { canEditPRTitle } from '../actions/pr-title-edit'
+import { ArrivalFade } from '../../../../components/motion/ArrivalFade'
 import { AutoHeight } from '../../../../components/motion/AutoHeight'
 import { PrMarkdown } from '../PrMarkdown'
 import type { MobilePrTab } from '../use-mobile-pr-tab'
-import { prTabStyles as styles } from '../pr-tab-styles'
+import { prTabStylesSheet } from '../pr-tab-styles'
+import { useThemedStyles } from '../../../../theme/themed-styles'
+import { WaitSpinner } from '../../../../components/feedback/WaitSpinner'
 
-// The PR tab's changes card and its collapsed description.
-export function PrChangesCard({ data, onPress }: { data: PrSidebarData; onPress?: () => void }) {
-  useMobileColorScheme()
-  const t = useMobileTranslation()
+type PrChangesSummary = { title: string; meta: string; additions: number; deletions: number }
+
+// The PR's files as one row of the gates group: "12 files changed", +340 −44, "3 of 12 viewed · 6 comments".
+export function prChangesSummary(data: PrSidebarData, t: Translate): PrChangesSummary | null {
   const details = data.details && !isPrSidebarDetailsPlaceholder(data.details) ? data.details : null
-  // Older hosts send no file list; a zero card would claim the PR is empty.
+  // Older hosts send no file list; a zero row would claim the PR is empty.
   const files = details?.files
   if (!files || files.length === 0) {
     return null
   }
-  const additions = files.reduce((sum, file) => sum + file.additions, 0)
-  const deletions = files.reduce((sum, file) => sum + file.deletions, 0)
   const viewed = files.filter((file) => file.viewerViewedState === 'VIEWED').length
-  const inlineComments = details.comments.filter((comment) => comment.path)
-  const commentedFiles = new Set(inlineComments.map((comment) => comment.path)).size
+  const inlineComments = details.comments.filter((comment) => comment.path).length
   const meta = [
     t('pullRequest.tab.viewedOf', '{{viewed}} of {{total}} viewed', {
       viewed,
       total: files.length
     }),
-    inlineComments.length > 0
-      ? t('pullRequest.tab.commentsOnFiles', '{{comments}} comments on {{files}} files', {
-          comments: inlineComments.length,
-          files: commentedFiles
-        })
-      : null
+    inlineComments === 0
+      ? null
+      : inlineComments === 1
+        ? t('pullRequest.tab.fileComments_one', '{{count}} comment', { count: inlineComments })
+        : t('pullRequest.tab.fileComments_other', '{{count}} comments', { count: inlineComments })
   ]
     .filter(Boolean)
     .join(' · ')
-  const title =
-    files.length === 1
-      ? t('pullRequest.tab.filesChanged_one', '{{count}} file changed', { count: files.length })
-      : t('pullRequest.tab.filesChanged_other', '{{count}} files changed', {
-          count: files.length
-        })
-  const content = (
-    <>
-      <View style={styles.changesTop}>
-        <Text style={styles.changesTitle}>{title}</Text>
-        <Text style={styles.additions}>+{additions}</Text>
-        <Text style={styles.deletions}>−{deletions}</Text>
-      </View>
-      <View style={styles.progressTrack}>
-        <View style={[styles.progressFill, { width: `${(viewed / files.length) * 100}%` }]} />
-      </View>
-      <Text style={styles.changesMeta}>{meta}</Text>
-    </>
-  )
-  if (!onPress) {
-    return <View style={styles.changesCard}>{content}</View>
+  return {
+    title:
+      files.length === 1
+        ? t('pullRequest.tab.filesChanged_one', '{{count}} file changed', { count: files.length })
+        : t('pullRequest.tab.filesChanged_other', '{{count}} files changed', {
+            count: files.length
+          }),
+    meta,
+    additions: files.reduce((sum, file) => sum + file.additions, 0),
+    deletions: files.reduce((sum, file) => sum + file.deletions, 0)
   }
+}
+
+const GATE_ICON: Record<Exclude<PrGateTone, 'loading'>, LucideIcon> = {
+  passed: CircleCheck,
+  blocking: CircleX,
+  waiting: CircleDashed,
+  action: CircleAlert,
+  idle: CircleMinus
+}
+
+export function PrGateIcon({ row }: { row: PrGateRow }) {
+  const colors = useMobileColors()
+  if (row.tone === 'loading') {
+    return <WaitSpinner />
+  }
+  const Icon =
+    row.tone === 'waiting' && row.key === 'threads'
+      ? MessageCircle
+      : row.tone === 'waiting' && row.key === 'checks'
+        ? LoaderCircle
+        : GATE_ICON[row.tone]
+  const color =
+    row.tone === 'passed'
+      ? colors.statusGreen
+      : row.tone === 'blocking'
+        ? colors.statusRed
+        : row.tone === 'waiting' || row.tone === 'action'
+          ? colors.statusAmber
+          : colors.textMuted
+  return <Icon size={20} color={color} strokeWidth={2} />
+}
+
+/** The changes row's value: lines added and removed in their diff colours. */
+export function PrChangesValue({ summary }: { summary: PrChangesSummary }) {
+  const styles = useThemedStyles(prTabStylesSheet)
   return (
-    <Pressable
-      style={({ pressed }) => [styles.changesCard, pressed && pressedStyle]}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${title}, ${meta}`}
-    >
-      {content}
-    </Pressable>
+    <Text style={styles.changesValue} numberOfLines={1}>
+      <Text style={styles.additions}>+{summary.additions}</Text>{' '}
+      <Text style={styles.deletions}>−{summary.deletions}</Text>
+    </Text>
   )
 }
 
-const COLLAPSED_DESCRIPTION_HEIGHT = 84
+const COLLAPSED_DESCRIPTION_HEIGHT = 4 * type.body.lineHeight
 
 export function PrDescription({ tab, data }: { tab: MobilePrTab; data: PrSidebarData }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(prTabStylesSheet)
   const t = useMobileTranslation()
-  const [expanded, setExpanded] = useState(false)
-  const [overflows, setOverflows] = useState(false)
+  const [expanded, setExpanded] = useState(() => tab.keptPlace().descriptionOpen)
+  const [overflows, setOverflows] = useState(() => tab.keptPlace().descriptionOverflows)
   const details = data.details
-  const failed = details != null && isPrSidebarDetailsPlaceholder(details)
+  const [arrives] = useState(details === null)
+  const failed =
+    details != null && (isPrSidebarDetailsPlaceholder(details) || details.bodyUnavailable === true)
   const body = details && !failed ? details.body : ''
   const editable = canEditPRTitle(data.pr.state) && details !== null && !failed
   return (
@@ -94,18 +127,15 @@ export function PrDescription({ tab, data }: { tab: MobilePrTab; data: PrSidebar
         {editable ? (
           <Pressable
             onPress={tab.openEditDescriptionSheet}
-            hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={t('pullRequest.tab.editDescription', 'Edit description')}
-            style={({ pressed }) => pressed && pressedStyle}
+            style={({ pressed }) => [styles.descriptionEdit, pressed && pressedStyle]}
           >
             <Text style={styles.textAction}>{t('pullRequest.tab.edit', 'Edit')}</Text>
           </Pressable>
         ) : null}
       </View>
-      {details === null ? (
-        <ActivityIndicator color={colors.textSecondary} />
-      ) : failed ? (
+      {details === null ? null : failed ? (
         <Text style={styles.descriptionMuted}>
           {t(
             'pullRequest.commentsSection.descriptionLoadFailed',
@@ -113,21 +143,27 @@ export function PrDescription({ tab, data }: { tab: MobilePrTab; data: PrSidebar
           )}
         </Text>
       ) : body.trim() ? (
-        <>
+        <ArrivalFade animate={arrives}>
           <AutoHeight maxHeight={expanded ? undefined : COLLAPSED_DESCRIPTION_HEIGHT}>
             <View
-              onLayout={(event) =>
-                setOverflows(event.nativeEvent.layout.height > COLLAPSED_DESCRIPTION_HEIGHT)
-              }
+              onLayout={(event) => {
+                const next = event.nativeEvent.layout.height > COLLAPSED_DESCRIPTION_HEIGHT
+                setOverflows(next)
+                tab.keepPlace({ descriptionOverflows: next })
+              }}
             >
-              <PrMarkdown content={body} url={data.pr.url} document />
+              <PrMarkdown content={body} url={data.pr.url} />
             </View>
           </AutoHeight>
           {overflows ? (
             <Pressable
-              onPress={() => setExpanded((value) => !value)}
+              onPress={() => {
+                setExpanded(!expanded)
+                tab.keepPlace({ descriptionOpen: !expanded })
+              }}
               accessibilityRole="button"
               hitSlop={8}
+              style={({ pressed }) => pressed && pressedStyle}
             >
               <Text style={styles.showMore}>
                 {expanded
@@ -136,7 +172,7 @@ export function PrDescription({ tab, data }: { tab: MobilePrTab; data: PrSidebar
               </Text>
             </Pressable>
           ) : null}
-        </>
+        </ArrivalFade>
       ) : (
         <Text style={styles.descriptionMuted}>
           {t('pullRequest.commentsSection.noDescription', 'No description provided.')}

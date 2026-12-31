@@ -1,11 +1,11 @@
-import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { WorktreeMemory } from '../../../../../../shared/diagnostics/process-stats-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { ChatAgentMemory, WorktreeMemory } from '#shared/diagnostics/process-stats-types'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { AgentOwnershipEvidence } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+} from '#shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { AgentOwnershipEvidence } from '#shared/terminal/pty/lifecycle/pty-listed-session'
 
 /** Null means no process sample, commonly for SSH PTYs; render an em dash. */
 export type Metric = number | null
@@ -17,7 +17,10 @@ export type UnifiedSessionRow = {
   incarnationId?: string
   paneKey: string | null
   pid: number
+  /** Live pane titles change often, so they are applied where the row renders, not in the merge. */
   label: string
+  /** The tab whose live pane title, when it has one, replaces `label`. */
+  liveTitleTabId?: string
   bound: boolean
   /** Ownership as the provider could establish it; anything but `absent` means confirm first. */
   agentOwnership: AgentOwnershipEvidence
@@ -27,6 +30,8 @@ export type UnifiedSessionRow = {
   hasLocalSamples: boolean
   /** Sampled on a paired server; this client cannot end it. */
   readOnly?: true
+  /** A teammate's terminal on this machine, named for its End confirm. */
+  teammateName?: string
 }
 
 export type UnifiedWorktreeRow = {
@@ -40,10 +45,16 @@ export type UnifiedWorktreeRow = {
   hasLocalSamples: boolean
   /** Execution-host metadata drives the remote chip; missing samples do not. */
   isRemote: boolean
-  /** Paired server that sampled this row; absent for this machine and SSH rows. */
-  hostLabel?: string
   sessions: UnifiedSessionRow[]
+  /** The paired machine that sampled this row; its chats open there. */
+  runtimeHostId?: string
+  /** A paired machine's workspace this window doesn't place there; its chats can't be opened from here. */
+  unplaced?: true
+  /** Chat agents the sampling machine attributed to this workspace; absent when it has none. */
+  chats?: readonly ChatAgentMemory[]
   browsers: BrowserWorkspace[]
+  /** A teammate's group on this machine rather than a workspace: avatar and name, no navigation. */
+  teammate?: { name: string }
 }
 
 export type UnifiedProjectGroup = {
@@ -63,8 +74,6 @@ export type MergeContext = {
   terminalLayoutsByTabId?: Record<string, TerminalLayoutSnapshot>
   /** From useAppStore: SSH sessions known live but not yet reattached; no other binding sees them. */
   deferredSshSessionIdsByTabId?: Record<string, string>
-  /** From useAppStore: per-tab live pane titles (for label resolution). */
-  runtimePaneTitlesByTabId: Record<string, Record<number, string>>
   /** From useAppStore: false until renderer state can distinguish bound/orphan. */
   workspaceSessionReady: boolean
   /** Project display names for sampled and daemon-only groups. */
@@ -85,6 +94,5 @@ export type MergeContext = {
 
 export type RuntimeHostResourceSample = {
   hostId: `runtime:${string}`
-  hostLabel: string
   worktrees: readonly WorktreeMemory[]
 }

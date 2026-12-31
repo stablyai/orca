@@ -2,7 +2,7 @@ import { translate } from '@/i18n/i18n'
 import {
   QUEUED_EDIT_NOTICE_COPY as COPY,
   type QueuedEditNotice
-} from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit'
+} from '#shared/native-chat/input/queued-messages/queued-message-edit'
 
 const NOTICES: Record<QueuedEditNotice, () => string> = {
   editChanged: () =>
@@ -29,4 +29,16 @@ export function queuedEditReturnedNotice(): string {
     'components.native-chat.queuedMessages.editReturned',
     'Your edit is in the chat box.'
   )
+}
+
+export function queuedEditTooLongReason(quoted: boolean): string {
+  return quoted
+    ? translate(
+        'components.native-chat.queuedMessages.tooLongToSaveQuoted',
+        'Too long to save. Shorten it or remove the quote.'
+      )
+    : translate(
+        'components.native-chat.queuedMessages.tooLongToSave',
+        'Too long to save. Shorten it.'
+      )
 }

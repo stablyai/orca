@@ -1,22 +1,23 @@
-import { migrateActionPermissionArgs } from '../../../../shared/source-control/ai/recipes/source-control-action-permission-lift'
+import { migrateActionPermissionArgs } from '#shared/source-control/ai/recipes/source-control-action-permission-lift'
 import { homedir } from 'node:os'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { WorktreeVisibilityDefaults, Repo } from '../../../../shared/repository/repo-types'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import { migrateExternalWorktreeVisibilityDefaults } from '../../../../shared/worktree/visibility/external-worktree-visibility'
-import { mergeLegacyCommitMessageAiIntoSourceControlAi } from '../../../../shared/source-control/ai/settings/source-control-ai-legacy-reconciliation'
-import { sourceControlAiSettingsFromLegacy } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { WorktreeVisibilityDefaults, Repo } from '#shared/repository/repo-types'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import { migrateExternalWorktreeVisibilityDefaults } from '#shared/worktree/visibility/external-worktree-visibility'
+import { mergeLegacyCommitMessageAiIntoSourceControlAi } from '#shared/source-control/ai/settings/source-control-ai-legacy-reconciliation'
+import { sourceControlAiSettingsFromLegacy } from '#shared/source-control/ai/settings/source-control-ai-settings'
 import {
   normalizeOsc52ClipboardDefaultOn,
   osc52ClipboardDefaultOnOverridesPersistedOff
-} from '../../../../shared/terminal/clipboard/osc52-clipboard-settings'
-import { splitLegacyTerminalColorOverrides } from '../../../../shared/terminal-themes/terminal-color-overrides'
-import { migrateWindowsTerminalFontWeight } from '../../../../shared/terminal/appearance/terminal-font-weight-windows-regular'
+} from '#shared/terminal/clipboard/osc52-clipboard-settings'
+import { splitLegacyTerminalColorOverrides } from '#shared/terminal-themes/terminal-color-overrides'
+import { migrateWindowsTerminalFontWeight } from '#shared/terminal/appearance/terminal-font-weight-windows-regular'
 import {
   migrateTerminalScrollbackRows,
   migrateTerminalTuiScrollSensitivityDefault
 } from '../../applying-settings/terminal-settings-migrations'
+import { expandWorktreeBasePathHome } from '../../tracking-repos/repo-sanitization'
 import {
   canonicalizePersistedFloatingWorkspaceDirectory,
   canonicalTrustedFloatingTerminalCwd,
@@ -112,7 +113,13 @@ export function prepareLoadedTerminalSettings(
   const migratedSourceControlAi = rawSourceControlAiMissing
     ? sourceWithActions
     : mergeLegacyCommitMessageAiIntoSourceControlAi(sourceWithActions, legacyCommitMessageAi)
-  migratedExternalVisibility.repos = migratedExternalVisibility.repos.map((repo) => {
+  migratedExternalVisibility.repos = migratedExternalVisibility.repos.map((loaded) => {
+    const worktreeBasePath = expandWorktreeBasePathHome(loaded)
+    const repo =
+      worktreeBasePath === loaded.worktreeBasePath ? loaded : { ...loaded, worktreeBasePath }
+    if (repo !== loaded) {
+      markNeedsSave()
+    }
     const actionOverrides = migrateActionPermissionArgs(repo.sourceControlAi?.actionOverrides)
     if (actionOverrides === repo.sourceControlAi?.actionOverrides) {
       return repo
@@ -130,10 +137,11 @@ export function prepareLoadedTerminalSettings(
       : rawOptionAsAlt
   const floatingTerminalDefaultedForAllUsers =
     parsed.settings?.floatingTerminalDefaultedForAllUsers === true
-  // Flip the old persisted off default once; retain later opt-outs.
+  // Existing profiles flip the old persisted off default once and keep later opt-outs; new ones start off.
+  const floatingTerminalCohortDefault = parsed.settings?.floatingWorkspaceInSettings !== false
   const migratedFloatingTerminalEnabled = floatingTerminalDefaultedForAllUsers
-    ? (parsed.settings?.floatingTerminalEnabled ?? true)
-    : true
+    ? (parsed.settings?.floatingTerminalEnabled ?? floatingTerminalCohortDefault)
+    : floatingTerminalCohortDefault
   // Legacy off values conflate default and opt-out; migrate only unstamped profiles.
   const migratedOsc52Clipboard = normalizeOsc52ClipboardDefaultOn(parsed.settings)
   const osc52ClipboardNoticePending =

@@ -5,7 +5,7 @@ import {
   MAX_MINUTES_BEFORE,
   type AutomationGoogleTrigger,
   type GoogleEventSource
-} from '../../shared/automation-google-triggers'
+} from '#shared/automation-google-triggers'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 type Entry = readonly [key: string, value: string, ...written: string[]]
@@ -38,12 +38,20 @@ function valuesOf<Key extends string>(
   return values
 }
 
-function listOf(raw: string | undefined): string[] | undefined {
+function listOf(spec: string, key: 'from' | 'to', raw: string | undefined): string[] | undefined {
+  if (raw === undefined) {
+    return undefined
+  }
   const list = raw
-    ?.split(',')
+    .split(',')
     .map((entry) => entry.trim().toLowerCase())
     .filter(Boolean)
-  return list?.length ? [...new Set(list)].sort() : undefined
+  // An empty list would silently widen the rule to every sender or recipient.
+  if (!list.length) {
+    const noun = key === 'from' ? 'addresses or domains' : 'addresses'
+    throw invalid(`--on "${spec}" needs ${key}= to list ${noun}, separated by commas.`)
+  }
+  return [...new Set(list)].sort()
 }
 
 // An unchanged rule keeps its id, so run history still names it.
@@ -75,8 +83,8 @@ export function parseGoogleTrigger(
     return { id: ruleId(rule), ...rule }
   }
   const values = valuesOf(spec, entries, GMAIL_KEYS)
-  const from = listOf(values.get('from'))
-  const to = listOf(values.get('to'))
+  const from = listOf(spec, 'from', values.get('from'))
+  const to = listOf(spec, 'to', values.get('to'))
   const subjectContains = values.get('subject')
   const label = values.get('label')
   const account = values.get('account')?.toLowerCase()
@@ -121,7 +129,7 @@ export function describeGoogleTrigger(trigger: AutomationGoogleTrigger): string 
   const account = trigger.account ? [`on ${trigger.account}`] : []
   if (trigger.source === 'calendar') {
     return [
-      `${trigger.minutesBefore} minutes before an event on ${trigger.calendar ?? 'the primary calendar'} starts`,
+      `${trigger.minutesBefore} minute${trigger.minutesBefore === 1 ? '' : 's'} before an event on ${trigger.calendar ?? 'the primary calendar'} starts`,
       ...account
     ].join(', ')
   }
@@ -144,7 +152,7 @@ export const GOOGLE_TRIGGER_OPTIONS: Record<GoogleEventSource, string> = {
   gmail: [
     'gmail:',
     '  gmail.new_email  when a new email arrives (not your own sent mail, drafts, spam or trash)',
-    '  from=<addresses or domains>  only mail from these, comma-separated (sam@acme.com,acme.com); only when Gmail shows the sender passed its domain check, so a forged sender never matches',
+    '  from=<addresses or domains>  only mail from these, comma-separated (sam@acme.com,acme.com); only when Gmail confirmed the sender’s domain (DMARC, or that domain’s own DKIM signature); other mail from them shows as a skipped run',
     '  to=<addresses>  only mail sent to one of these (To or Cc)',
     '  subject="<text>"  only when the subject contains this (any case)',
     '  label=<label>  only mail with this Gmail label, by name or id',

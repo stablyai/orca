@@ -1,12 +1,12 @@
 import { Input } from '@/components/ui/input'
-import { useId } from 'react'
-import { isBranchNameValid } from '../../../../../shared/git/branch-switch-target'
+import { useId, type ReactNode } from 'react'
+import { isBranchNameValid } from '#shared/git/branch-switch-target'
 import { useStore } from 'zustand'
 import { Button } from '@/components/ui/button'
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import type { useGitCommitActionsSupport } from '@/runtime/source-control/git/git-commit-actions-capability'
-import type { GitHistoryItem } from '../../../../../shared/git/history/git-history-types'
+import type { GitHistoryItem } from '#shared/git/history/git-history-types'
 import type { GitGraphCommitActionsController } from './git-graph-commit-actions-controller'
 import { gitGraphActionLabel, type GitGraphCommitAction } from './git-graph-commit-action-copy'
 
@@ -15,8 +15,10 @@ type Props = {
   controller: GitGraphCommitActionsController
   support: ReturnType<typeof useGitCommitActionsSupport>
   menu?: boolean
+  /** Rendered first in the button row, e.g. Open diff, which needs no commit-action support. */
+  leading?: ReactNode
 }
-export function GitGraphCommitActionControls({ item, controller, support, menu }: Props) {
+export function GitGraphCommitActionControls({ item, controller, support, menu, leading }: Props) {
   const t = useTranslate()
   const running = useStore(controller.view, (state) => state.running)
   const merge = item.parentIds.length > 1
@@ -27,6 +29,7 @@ export function GitGraphCommitActionControls({ item, controller, support, menu }
   return (
     <>
       <div className={menu ? undefined : 'flex flex-wrap gap-1'}>
+        {menu ? null : leading}
         {(['checkout', 'create-branch', 'cherry-pick', 'revert'] as const).map(
           (action: GitGraphCommitAction) => {
             const disabled =

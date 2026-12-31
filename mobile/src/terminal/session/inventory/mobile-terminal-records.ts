@@ -1,9 +1,9 @@
 import type {
   RuntimeMobileSessionTerminalTab,
   RuntimeMobileTerminalTheme
-} from '../../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { AgentStatusEntry } from '../../../../../src/shared/agent-status/contracts/agent-status-types'
-import { browserLoadErrorsEqual } from '../../../../../src/shared/browser/navigation/browser-load-failure'
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { browserLoadErrorsEqual } from '#shared/browser/navigation/browser-load-failure'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { MobileBrowserTab } from '../../../session/tabs/mobile-session-tabs'
 
@@ -20,10 +20,10 @@ export type TerminalRecord = {
   agentIdentity?: string
 }
 
-export type MobileTerminalSessionTab = Partial<
+type MobileTerminalSessionTab = Partial<
   Pick<
     RuntimeMobileSessionTerminalTab,
-    'customTitle' | 'quickCommandLabel' | 'aiVaultTitle' | 'generatedTitle'
+    'customTitle' | 'quickCommandLabel' | 'launchAgent' | 'aiVaultTitle' | 'generatedTitle'
   >
 > & {
   type: 'terminal'
@@ -31,6 +31,7 @@ export type MobileTerminalSessionTab = Partial<
   title: string
   parentTabId?: string
   leafId?: string
+  parentLayout?: { activeLeafId: string | null }
   status?: 'pending-handle' | 'ready'
   terminal: string | null
   agentStatus?: AgentStatusEntry | null
@@ -38,12 +39,14 @@ export type MobileTerminalSessionTab = Partial<
   /** Host-provided launch context still parked as an unsent TUI-input draft. */
   launchDraft?: string
   launchDraftCreatedAt?: number
+  appliedSessionOptions?: RuntimeMobileSessionTerminalTab['appliedSessionOptions']
   terminalTheme?: RuntimeMobileTerminalTheme
   unread?: true
   isActive: boolean
 }
 
-type MobileSessionTabLike =
+type MobileSessionTabLike = MobileSessionTabFields & { isPinned?: boolean }
+type MobileSessionTabFields =
   | MobileTerminalSessionTab
   | {
       type: 'markdown'
@@ -64,6 +67,7 @@ type MobileSessionTabLike =
       language?: string
       diffSource?: 'staged' | 'unstaged' | 'branch' | 'commit'
       oldPath?: string
+      stagedInSubmodule?: boolean
       isDirty?: boolean
       isActive?: boolean
     }
@@ -80,7 +84,7 @@ type MobileSessionTabLike =
       isActive?: boolean
     }
 
-export function mobileTerminalThemesEqual(
+function mobileTerminalThemesEqual(
   left: RuntimeMobileTerminalTheme | null | undefined,
   right: RuntimeMobileTerminalTheme | null | undefined
 ): boolean {
@@ -118,15 +122,18 @@ export function mobileSessionTabsEqual(
 export function mobileFileTabsReadSameDocument(
   a: Pick<
     Extract<MobileSessionTabLike, { type: 'file' }>,
-    'relativePath' | 'diffSource' | 'oldPath'
+    'relativePath' | 'diffSource' | 'oldPath' | 'stagedInSubmodule'
   >,
   b: Pick<
     Extract<MobileSessionTabLike, { type: 'file' }>,
-    'relativePath' | 'diffSource' | 'oldPath'
+    'relativePath' | 'diffSource' | 'oldPath' | 'stagedInSubmodule'
   >
 ): boolean {
   return (
-    a.relativePath === b.relativePath && a.diffSource === b.diffSource && a.oldPath === b.oldPath
+    a.relativePath === b.relativePath &&
+    a.diffSource === b.diffSource &&
+    a.oldPath === b.oldPath &&
+    a.stagedInSubmodule === b.stagedInSubmodule
   )
 }
 
@@ -134,13 +141,10 @@ function mobileSessionTabEqual(
   a: MobileSessionTabLike,
   b: MobileSessionTabLike | undefined
 ): boolean {
-  if (
-    !b ||
-    a.type !== b.type ||
-    a.id !== b.id ||
-    a.title !== b.title ||
-    a.isActive !== b.isActive
-  ) {
+  if (!b || a.type !== b.type || a.id !== b.id || a.isPinned !== b.isPinned) {
+    return false
+  }
+  if (a.title !== b.title || a.isActive !== b.isActive) {
     return false
   }
   switch (a.type) {
@@ -149,8 +153,10 @@ function mobileSessionTabEqual(
         b.type === 'terminal' &&
         a.parentTabId === b.parentTabId &&
         a.leafId === b.leafId &&
+        a.parentLayout?.activeLeafId === b.parentLayout?.activeLeafId &&
         a.status === b.status &&
         a.terminal === b.terminal &&
+        a.launchAgent === b.launchAgent &&
         a.launchDraft === b.launchDraft &&
         a.launchDraftCreatedAt === b.launchDraftCreatedAt &&
         // Names decide whether the title is agent evidence, so a name-only change must re-render.
@@ -159,9 +165,8 @@ function mobileSessionTabEqual(
         a.aiVaultTitle?.title === b.aiVaultTitle?.title &&
         a.generatedTitle === b.generatedTitle &&
         a.unread === b.unread &&
-        JSON.stringify(a.agentStatus ?? null) === JSON.stringify(b.agentStatus ?? null) &&
-        JSON.stringify(a.nativeChatIdentity ?? null) ===
-          JSON.stringify(b.nativeChatIdentity ?? null) &&
+        JSON.stringify([a.agentStatus, a.nativeChatIdentity, a.appliedSessionOptions]) ===
+          JSON.stringify([b.agentStatus, b.nativeChatIdentity, b.appliedSessionOptions]) &&
         mobileTerminalThemesEqual(a.terminalTheme, b.terminalTheme)
       )
     case 'markdown':
@@ -192,6 +197,8 @@ function mobileSessionTabEqual(
         a.canGoForward === b.canGoForward &&
         a.faviconUrl === b.faviconUrl &&
         a.browserProfileId === b.browserProfileId &&
+        a.clientHost?.deviceName === b.clientHost?.deviceName &&
+        a.clientHost?.offline === b.clientHost?.offline &&
         a.certificateFailure?.challengeId === b.certificateFailure?.challengeId &&
         a.certificateFailure?.canProceed === b.certificateFailure?.canProceed
       )
@@ -292,6 +299,8 @@ export function mergeTerminalListWithKnownRecords(
     // Keep richer themes absent from terminal.list so polling cannot reset the WebView.
     return {
       ...terminal,
+      // The session tab names this pane itself; terminal.list may carry the tab's name for every pane.
+      title: sessionTerminal?.title ?? terminal.title,
       terminalTheme:
         sessionTerminal?.terminalTheme ?? currentTerminal?.terminalTheme ?? terminal.terminalTheme
     }

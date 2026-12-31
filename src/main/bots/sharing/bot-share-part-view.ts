@@ -3,11 +3,12 @@
 // nothing of it goes out.
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { BotShareCandidateSummary, BotSharePartFile } from '../../../shared/bots/bot-package'
-import { scanBotText } from '../../../shared/bots/bot-text-scan'
+import type { BotShareCandidateSummary, BotSharePartFile } from '#shared/bots/sharing/bot-package'
+import { scanBotText } from '#shared/bots/sharing/bot-text-scan'
 import { ownSkillFiles } from './bot-share-skills'
 import type { BotPackageContent } from './bot-package-content'
 import type { BotShareable } from './bot-share-sources'
+import { InvalidArgumentError } from '../../runtime/rpc/core'
 
 function textFile(path: string, homePath: string | null, text: string): BotSharePartFile {
   return {
@@ -23,15 +24,21 @@ type Picked = {
   summary: Pick<BotShareCandidateSummary, 'automationIds' | 'rewritten'>
 }
 
-/** The value's files under `prefix`; a file whose text was rewritten has no home line to open. */
-function sharedFiles(picked: Picked, prefix: string, homePrefix: string): BotSharePartFile[] {
+/** The value's files under `prefix`; a file whose text was rewritten, or that is outside the home
+ *  (null `homePrefix`), has no home line to open. */
+function sharedFiles(
+  picked: Picked,
+  prefix: string,
+  homePrefix: string | null
+): BotSharePartFile[] {
   return picked.content.files
     .filter((file) => file.path.startsWith(prefix))
     .map((file) => {
       const relative = file.path.slice(prefix.length)
-      const homePath = picked.summary.rewritten.includes(file.path)
-        ? null
-        : `${homePrefix}${relative}`
+      const homePath =
+        homePrefix === null || picked.summary.rewritten.includes(file.path)
+          ? null
+          : `${homePrefix}${relative}`
       return textFile(relative || file.path, homePath, file.text)
     })
 }
@@ -65,11 +72,15 @@ export async function botSharePartFiles(
         break
       }
       if (bot.skills.some((entry) => entry.name === skill.name)) {
-        return sharedFiles(picked, `skills/${skill.name}/`, `${skill.homePath}/`)
+        return sharedFiles(
+          picked,
+          `skills/${skill.name}/`,
+          skill.homePath === null ? null : `${skill.homePath}/`
+        )
       }
       return Promise.all(
         (await ownSkillFiles(skill.directory)).map(async (file) => {
-          const homePath = `${skill.homePath}/${file.path}`
+          const homePath = skill.homePath === null ? null : `${skill.homePath}/${file.path}`
           return file.classification === 'text'
             ? textFile(
                 file.path,
@@ -101,5 +112,5 @@ export async function botSharePartFiles(
       return [textFile(tool.name, null, shared?.url ?? tool.url)]
     }
   }
-  throw new Error('This part is not in the bot anymore. Open Share bot again.')
+  throw new InvalidArgumentError('This part is not in the bot anymore. Open Share bot again.')
 }

@@ -1,8 +1,8 @@
 // The story's sample bot and its one item that asks you, shaped as the app's records so the card can
 // draw them with the app's own item components.
 import type { Translate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../shared/bot-types'
-import type { BotItem, BotItemEvent } from '../../../../shared/bots/bot-items'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem, BotItemEvent } from '#shared/bots/items/bot-items'
 
 const AT = Date.parse('2026-11-19T15:41:00')
 const ANSWERED_AT = AT + 60_000
@@ -43,6 +43,7 @@ export function botsTipDemo(t: Translate) {
     madeBy: null,
     question: { eventId: 'question', text: question },
     closeNote: null,
+    wait: null,
     links: [],
     version: 1,
     lastEventId: 'question',

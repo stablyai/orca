@@ -1,8 +1,8 @@
-import { GitAdmissionScheduler } from '../../../../shared/git/admission/git-admission-scheduler'
+import { GitAdmissionScheduler } from '#shared/git/admission/git-admission-scheduler'
 import type {
   GitAdmissionGrant,
   GitAdmissionRequest
-} from '../../../../shared/git/admission/git-admission-state'
+} from '#shared/git/admission/git-admission-state'
 import { resolveGitAdmissionTier } from './git-operation-executor'
 
 let scheduler = new GitAdmissionScheduler()
@@ -24,12 +24,4 @@ export function releaseGitAdmissionAfter(
   } else {
     grant.release()
   }
-}
-
-export function _resetGitAdmissionForTests(replacement = new GitAdmissionScheduler()): void {
-  scheduler = replacement
-}
-
-export function _gitAdmissionSnapshotForTests(): ReturnType<GitAdmissionScheduler['snapshot']> {
-  return scheduler.snapshot()
 }

@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
+import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import {
   buildWslCapturedLoginShellCommand,
   buildWslExecArgs
-} from '../../../../shared/shell/wsl/wsl-login-shell-command'
-import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
+} from '#shared/shell/wsl/wsl-login-shell-command'
+import { resolveWslInteropSpawnCwdAsync } from '../../../wsl/execution/wsl-interop-spawn-directory'
 
 export type WslGitReadEnvironment = { gitPath: string; home: string; path: string }
 
@@ -73,7 +74,7 @@ function parseProbe(payload: string | null): WslGitReadEnvironment | null {
   return { gitPath, home, path }
 }
 
-function probeWslGitReadEnvironment(distro: string): Promise<ProbeOutcome> {
+async function probeWslGitReadEnvironment(distro: string): Promise<ProbeOutcome> {
   const probeCommand = [
     '_orca_git_path=$(command -v git 2>/dev/null || true)',
     'case "$_orca_git_path" in /*) [ -x "$_orca_git_path" ] || exit 127 ;; *) exit 127 ;; esac',
@@ -82,22 +83,24 @@ function probeWslGitReadEnvironment(distro: string): Promise<ProbeOutcome> {
   ].join('\n')
   const captured = buildWslCapturedLoginShellCommand(probeCommand)
   const args = buildWslExecArgs(distro, ['sh', '-lc', captured.command])
+  const wslExe = windowsSystem32Binary('wsl.exe')
+  const cwd = await resolveWslInteropSpawnCwdAsync()
   return new Promise((resolve) => {
     try {
-      assertWslDistroAllowed('wsl.exe', args)
+      assertWslDistroAllowed(wslExe, args)
     } catch {
       resolve({ kind: 'rejected' })
       return
     }
     execFile(
-      'wsl.exe',
+      wslExe,
       args,
       {
         encoding: 'utf8',
         maxBuffer: PROBE_MAX_BUFFER,
         timeout: PROBE_TIMEOUT_MS,
         windowsHide: true,
-        cwd: resolveWslInteropSpawnCwd()
+        cwd
       },
       (error, stdout) => {
         if (error) {
@@ -165,22 +168,6 @@ export function invalidateWslGitReadEnvironment(distro: string): void {
 export function disableWslGitReadEnvironment(distro: string): void {
   environmentByDistro.set(distro, Promise.resolve(null))
   settledEnvironmentByDistro.set(distro, null)
-  touchDistroState(distro)
-  transientRetryAfterByDistro.delete(distro)
-}
-
-export function resetWslGitReadEnvironmentForTests(): void {
-  environmentByDistro.clear()
-  settledEnvironmentByDistro.clear()
-  transientRetryAfterByDistro.clear()
-}
-
-export function seedWslGitReadEnvironmentForTests(
-  distro: string,
-  environment: WslGitReadEnvironment
-): void {
-  environmentByDistro.set(distro, Promise.resolve(environment))
-  settledEnvironmentByDistro.set(distro, environment)
   touchDistroState(distro)
   transientRetryAfterByDistro.delete(distro)
 }

@@ -1,20 +1,18 @@
 import { realpath, stat } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
+import type { PluginDevLoadResult } from '#shared/plugins/events/plugin-dev-replies'
 import {
   PLUGIN_INVALID_CODE,
   PLUGIN_NOT_FOUND_CODE,
   PLUGIN_SYSTEM_DISABLED_CODE,
   PluginApprovalRequiredError,
   PluginCliError
-} from '../../../shared/plugins/approval/plugin-cli-approval'
-import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
+} from '#shared/plugins/approval/plugin-cli-approval'
+import type { PluginConsentRequest } from '#shared/plugins/approval/plugin-consent-request'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
-import {
-  approvePluginFromCli,
-  type PluginCliApprovalOutcome,
-  type PluginCliApprovalService
-} from '../cli/plugin-cli-approval'
+import { approvePluginFromCli, type PluginCliApprovalService } from '../cli/plugin-cli-approval'
 import { isInvalidDiscoveredPlugin, type DiscoveredPlugin } from '../discovery/plugin-discovery'
+import { assertTeamAllowsUncatalogedPlugin } from '../installation/plugin-team-install-policy'
 
 export type PluginDevFolderService = PluginCliApprovalService & {
   options: PluginCliApprovalService['options'] & {
@@ -28,15 +26,6 @@ export type PluginDevFolderService = PluginCliApprovalService & {
 export type PluginDevFolderWrites = {
   setDevPluginPaths: (paths: string[]) => void
   applyConsent: (request: PluginConsentRequest) => Promise<void>
-}
-
-export type PluginDevLoadResult = {
-  path: string
-  pluginKey: string
-  /** False when the folder was already loaded and this only reloaded it. A folder added by a
-   *  load that was refused (approval or invalid) counts as added by the next load that succeeds. */
-  added: boolean
-  approval: PluginCliApprovalOutcome
 }
 
 type PluginDevLoadInput = {
@@ -123,6 +112,7 @@ export function discoveredAt(
 export async function loadPluginDevFolder(input: PluginDevLoadInput): Promise<PluginDevLoadResult> {
   const { service } = input
   assertPluginSystemEnabled(service)
+  assertTeamAllowsUncatalogedPlugin()
   const real = await resolveHostPluginFolder(input.path)
   const stored = service.options.getDevPluginPaths()
   const existing = await findStoredPath(stored, real)

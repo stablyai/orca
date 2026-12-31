@@ -1,11 +1,8 @@
-import { Text } from 'react-native'
+import { ArrowUpRight } from 'lucide-react-native'
 import { ListRow } from '../components/list/ListGroup'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import type { KnownAppUpdate } from '../storage/app-update-preferences'
-import { colors } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { SettingsSection } from './settings-screen-frame'
 
 export type AppUpdateCheckRowStatus = 'idle' | 'checking' | 'up-to-date' | 'failed'
@@ -26,7 +23,7 @@ function checkRowValue(
     return t('settings.appUpdateSettingsRows.checkFailed', "Couldn't check")
   }
   if (lastCheckedAt === null) {
-    return t('settings.appUpdateSettingsRows.neverChecked', 'Never')
+    return t('settings.appUpdateSettingsRows.neverChecked', 'Never checked')
   }
   const delta = now - lastCheckedAt
   if (delta < 60_000) {
@@ -69,43 +66,34 @@ function checkRowValue(
 }
 
 export function AppUpdateSettingsRows(props: {
-  installedVersion: string | null
-  available: KnownAppUpdate | null
+  available: string | null
   lastCheckedAt: number | null
   now: number
   checkStatus: AppUpdateCheckRowStatus
-  onUpdate: (url: string) => void
+  onUpdate: () => void
   /** Omitted when the install has no update channel to ask; hides the check row. */
   onCheck?: () => void
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const checkValue = checkRowValue(t, props.checkStatus, props.lastCheckedAt, props.now)
-  const { available, installedVersion, onUpdate } = props
-  const versionRow = available ? (
-    <ListRow
-      key="version"
-      title={t('settings.appUpdateSettingsRows.updateToVersion', 'Update to Orca {{version}}', {
-        version: available.version
-      })}
-      accessory={
-        <Text style={styles.actionValue}>
-          {t('settings.appUpdateSettingsRows.update', 'Update')}
-        </Text>
-      }
-      onPress={() => onUpdate(available.url)}
-    />
-  ) : installedVersion ? (
-    <ListRow
-      key="version"
-      title={t('settings.appUpdateSettingsRows.installedVersion', 'Version {{version}}', {
-        version: installedVersion
-      })}
-    />
-  ) : null
+  const { available, onUpdate } = props
+  if (!available && !props.onCheck) {
+    return null
+  }
   return (
     <SettingsSection>
-      {versionRow}
+      {available ? (
+        <ListRow
+          key="update"
+          title={t('settings.appUpdateSettingsRows.updateToVersion', 'Update to Orca {{version}}', {
+            version: available
+          })}
+          // Opens the store, so it ends in ↗ like Settings' other rows that leave the app.
+          accessory={<ArrowUpRight size={15} color={colors.textMuted} strokeWidth={2.2} />}
+          onPress={onUpdate}
+        />
+      ) : null}
       {props.onCheck ? (
         <ListRow
           key="check"
@@ -125,7 +113,3 @@ export function AppUpdateSettingsRows(props: {
     </SettingsSection>
   )
 }
-
-const styles = themedStyleSheet(() => ({
-  actionValue: { fontSize: 15, fontWeight: '600', color: colors.textPrimary }
-}))

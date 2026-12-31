@@ -1,5 +1,9 @@
 import { performance } from 'node:perf_hooks'
+import { latchSystemSessionEnding } from '../../host/system-session-ending'
 import type { ExpectedTeardownScope } from './process-gone-classification'
+
+// Latch OS teardown: dialogs and recovery remain inappropriate after the crash-suppression window.
+export { isSystemSessionEnding } from '../../host/system-session-ending'
 
 // Keep suppression shorter than Restart Manager's wait so later kills remain reportable.
 export const WINDOWS_SESSION_END_CRASH_SUPPRESSION_WINDOW_MS = 5_000
@@ -10,16 +14,10 @@ type Clock = () => number
 const monotonicNow = (): number => performance.now()
 let now: Clock = monotonicNow
 let systemSessionEndedAt: number | null = null
-let systemSessionEnded = false
 
 export function markSystemSessionEnding(): void {
   systemSessionEndedAt = now()
-  systemSessionEnded = true
-}
-
-// Latch OS teardown: dialogs and recovery remain inappropriate after the crash-suppression window.
-export function isSystemSessionEnding(): boolean {
-  return systemSessionEnded
+  latchSystemSessionEnding()
 }
 
 function isRecentSystemSessionEnd(): boolean {
@@ -57,10 +55,4 @@ export function resolveExpectedTeardownScope({
     return 'app-shutdown'
   }
   return isExpectedRendererReload ? 'renderer-reload' : 'none'
-}
-
-export function resetExpectedTeardownStateForTest(clock: Clock = monotonicNow): void {
-  now = clock
-  systemSessionEndedAt = null
-  systemSessionEnded = false
 }

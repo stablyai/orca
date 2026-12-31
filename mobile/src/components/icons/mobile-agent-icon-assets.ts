@@ -1,5 +1,5 @@
 import type { ImageSourcePropType } from 'react-native'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 // Bundle desktop-shared favicons for offline/regional access (#8451), via Metro’s src/shared watch.
 // Keep literal require paths: Metro cannot resolve dynamic agent-id asset paths.
@@ -10,6 +10,7 @@ export const MOBILE_AGENT_ICON_ASSETS: Partial<Record<TuiAgent, ImageSourcePropT
   opencode: require('../../../../src/shared/agent-icons/opencode.png'),
   opencode2: require('../../../../src/shared/agent-icons/opencode.png'),
   'mimo-code': require('../../../../src/shared/agent-icons/mimo-code.png'),
+  'minimax-code': require('../../../../src/shared/agent-icons/minimax-code.png'),
   ante: require('../../../../src/shared/agent-icons/ante.png'),
   trae: require('../../../../src/shared/agent-icons/trae.png'),
   'prime-agent': require('../../../../src/shared/agent-icons/prime-agent.png'),
@@ -40,6 +41,7 @@ export const MOBILE_AGENT_ICON_ASSETS: Partial<Record<TuiAgent, ImageSourcePropT
   devin: require('../../../../src/shared/agent-icons/devin.png'),
   muse: require('../../../../src/shared/agent-icons/muse.png'),
   dsh: require('../../../../src/shared/agent-icons/dsh.png'),
+  reasonix: require('../../../../src/shared/agent-icons/reasonix.png'),
   zcode: require('../../../../src/shared/agent-icons/zcode.png'),
   openclaw: require('../../../../src/shared/agent-icons/openclaw.png'),
   jcode: require('../../../../src/shared/agent-icons/jcode.png')

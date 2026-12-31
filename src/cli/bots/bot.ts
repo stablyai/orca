@@ -1,83 +1,34 @@
-import type { Bot } from '../../shared/bot-types'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choice-values'
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import {
-  BOT_ROSTER_COMMANDS,
-  type BotRosterEntry,
+  botRosterCommands,
   formatBotRosterEntry,
+  formatPairedClient,
   formatUnreachableBotServer
-} from '../../shared/bot-roster'
-import type { BotConnectors } from '../../shared/bot-event-sources'
-import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+} from '#shared/bot-roster'
+import type { CommandHandler } from '../dispatch/dispatch'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRepeatedStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
-import { formatBotChats, type BotChatsResult } from './bot-chats-format'
-import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
+import { formatBotChats, formatBotChatsClose } from './bot-chats-format'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
+import { formatBotAsks } from './bot-asks-format'
+import { readInjectedBotToken } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { callBots, findBot } from './bot-client'
 
-export function formatBot(bot: Bot): string {
-  return `${bot.name} (${bot.agent}${bot.paused ? ', paused' : ''})  id: ${bot.id}`
-}
-
-export function callBots<TResult>(
-  client: HandlerContext['client'],
-  method: string,
-  params?: Record<string, unknown>
-) {
-  // An absent params key, not `undefined`, keeps a params-less method's request shape.
-  return params === undefined ? client.call<TResult>(method) : client.call<TResult>(method, params)
-}
-
-/** bots.list; webhooks says whether the host's Orca Cloud takes webhooks, absent without one;
- *  connectorStatus 'signed-out' or 'needs-sign-in' that the host isn't signed in to Orca Cloud. */
-export type BotsListResult = {
-  bots: Bot[]
-  webhooks?: boolean
-  threadReplies: boolean
-  githubEvents2?: boolean
-  githubWorkflows?: boolean
-  connectorStatus?: string
-  /** The host's name when it is a headless Orca server; null with a window; absent from an older host. */
-  signInServer?: string | null
-}
-
-/** The bot, with what its host's Orca Cloud takes. */
-export type HostBot = Bot &
-  Pick<
-    BotConnectors,
-    'webhooks' | 'cloudSignedOut' | 'signInServer' | 'githubEvents2' | 'githubWorkflows'
-  > & {
-    threadReplies: boolean
-  }
-
-/** The bot named by id or name (any case), with what its host's Orca Cloud takes. */
-export async function findBot(
-  client: HandlerContext['client'],
-  selector: string
-): Promise<HostBot> {
-  const { result } = await callBots<BotsListResult>(client, 'bots.list')
-  const key = selector.toLowerCase()
-  const bot =
-    result.bots.find((entry) => entry.id === selector) ??
-    result.bots.find((entry) => entry.name.toLowerCase() === key)
-  if (!bot) {
-    throw new RuntimeClientError('invalid_argument', `No bot named ${selector}`)
-  }
-  return {
-    ...bot,
-    webhooks: result.webhooks,
-    threadReplies: result.threadReplies,
-    githubEvents2: result.githubEvents2 === true,
-    githubWorkflows: result.githubWorkflows === true,
-    cloudSignedOut: orcaCloudNeedsSignIn(result.connectorStatus),
-    ...(result.signInServer !== undefined ? { signInServer: result.signInServer } : {})
-  }
-}
+export { callBots, findBot }
 
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
   'bot new-chat': async ({ flags, client, json }) => {
-    const selector = getOptionalStringFlag(flags, 'bot')
+    const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
-    const result = await callBots<{ sessionId: string | null }>(client, 'bots.chat.reset', {
+    const result = await callBots(client, 'bots.chat.reset', {
       ...callerChat(),
       ...(botId ? { botId } : {})
     })
@@ -88,9 +39,9 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     if (!fact) {
       throw new RuntimeClientError('invalid_argument', 'Missing --fact')
     }
-    const selector = getOptionalStringFlag(flags, 'bot')
+    const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
-    const result = await callBots<{ forgot: boolean }>(client, 'bots.memory.forget', {
+    const result = await callBots(client, 'bots.memory.forget', {
       ...callerChat(),
       ...(botId ? { botId } : {}),
       fact
@@ -104,29 +55,95 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, () => 'Forgot it.')
   },
   'bot chats': async ({ flags, client, json }) => {
-    const selector = getOptionalStringFlag(flags, 'bot')
+    const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
-    const result = await callBots<BotChatsResult>(client, 'bots.chats', {
+    const result = await callBots(client, 'bots.chats', {
+      excludeWorkers: true,
       ...callerChat(),
       ...(botId ? { botId } : {}),
       ...(flags.has('all') ? { all: true } : {})
     })
-    printResult(result, json, (value) => formatBotChats(value))
+    printResult(result, json, (value) => formatBotChats(value, followUpServerFlag(flags)))
+  },
+  'bot asks': async ({ client, json }) => {
+    const botToken = readInjectedBotToken()
+    const result = await callBots(client, 'bots.asks', botToken ? { botToken } : {})
+    printResult(result, json, (value) => formatBotAsks(value))
+  },
+  'bot chats close': async ({ flags, client, json }) => {
+    const chatIds = getRepeatedStringFlag(flags, 'chat')
+    if (chatIds.length === 0) {
+      throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
+    }
+    const bot = getPresentStringFlag(flags, 'bot')
+    const result = await callBots(client, 'bots.chats.close', {
+      ...callerChat(),
+      ...(bot ? { bot } : {}),
+      chatIds
+    }).catch((error: unknown) => {
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_321)) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'This Orca cannot close chats yet. Update Orca and try again.'
+        )
+      }
+      throw error
+    })
+    if (result.result.chats.some((chat) => chat.status === 'refused')) {
+      process.exitCode = 1
+    }
+    printResult(result, json, formatBotChatsClose)
+  },
+  'bot chats open': async ({ flags, client, json }) => {
+    const chatId = getOptionalStringFlag(flags, 'chat')
+    if (!chatId) {
+      throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
+    }
+    // The host resolves the name, so no bot's waits and items are built just to find one.
+    const bot = getPresentStringFlag(flags, 'bot')
+    const result = await callBots(client, 'bots.chats.open', {
+      ...callerChat(),
+      ...(bot ? { bot } : {}),
+      chatId,
+      ...(flags.has('focus') ? { focus: true } : {})
+    })
+    printResult(
+      result,
+      json,
+      (value) =>
+        `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId}${value.opensRoom ? '' : ` in ${value.bot}'s tabs`}.`
+    )
   },
   'bot list': async ({ client, json }) => {
-    const result = await client.call<{ bots: BotRosterEntry[]; unreachable?: { name: string }[] }>(
-      'bots.roster',
-      { ...callerChat(), allComputers: true }
-    )
+    const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined
+    const result = await client.call('bots.roster', {
+      ...callerChat(),
+      ...(callerTerminalHandle ? { callerTerminalHandle } : {}),
+      allComputers: true
+    })
     printResult(result, json, (value) => {
       const unreachable = (value.unreachable ?? []).map((server) =>
         formatUnreachableBotServer(server.name)
       )
+      // Computers paired to this Orca: a server's agents reach their bots with --on-client.
+      const clients = (value.clients ?? []).map(formatPairedClient)
       return value.bots.length === 0
-        ? ['No bots.', ...unreachable].join('\n\n')
-        : [...value.bots.map(formatBotRosterEntry), ...unreachable, '', BOT_ROSTER_COMMANDS].join(
-            '\n\n'
-          )
+        ? [
+            clients.length > 0 ? 'No bots on this computer.' : 'No bots.',
+            ...unreachable,
+            ...clients
+          ].join('\n\n')
+        : [
+            ...value.bots.map(formatBotRosterEntry),
+            ...unreachable,
+            ...clients,
+            '',
+            botRosterCommands(
+              botWorkChoiceTexts(
+                value.bots.find((bot) => bot.self)?.choices ?? BOT_WORK_CHOICE_DEFAULTS
+              )
+            )
+          ].join('\n\n')
     })
   }
 }

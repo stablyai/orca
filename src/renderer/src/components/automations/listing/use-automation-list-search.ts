@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef } from 'react'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { resolveAutomationListSearchQuery } from './automation-list-search-query'
 import type { AutomationListRow } from './automation-list-row-identity'
 import {
@@ -13,6 +13,15 @@ import {
   type AutomationWorkspaceNameLookup
 } from './automation-list-search-rows'
 import type { ExternalAutomationListEntry } from '../external/external-automation-list-entries'
+import {
+  filterAutomationListRows,
+  filterExternalAutomationListEntries,
+  listedAutomationRows,
+  type AutomationListFilter,
+  type AutomationListViewItem
+} from './automation-list-view'
+import { findAutomationListSelectionIndex } from './automation-list-keyboard-navigation'
+import type { AutomationListBotHost } from './automation-list-bot-host'
 
 /** Counts the empty-state view consumes, so it never recomputes what search already knows. */
 export type AutomationListSearchCounts = {
@@ -33,27 +42,80 @@ function useAutomationSearchRows(
   return cacheRef.current.rows
 }
 
-export function useAutomationListSearch({
-  listSearchQuery,
-  rows,
-  externalAutomationEntries,
-  repoMap,
-  worktreeMap,
+/** Aligns detail/highlight with the first displayed match when search hides the selection; no matches keep it. */
+export function useAutomationSearchSelection({
+  searchActive,
+  visibleItems,
   selectedRowKey,
   selectedExternalKey,
   selectAutomationRow,
-  selectExternalKey
+  selectExternalKey,
+  onAutoSelect
 }: {
-  listSearchQuery: string
-  rows: readonly AutomationListRow[]
-  externalAutomationEntries: readonly ExternalAutomationListEntry[]
-  repoMap: ReadonlyMap<string, Repo>
-  worktreeMap?: AutomationWorkspaceNameLookup
+  searchActive: boolean
+  /** Final display order, after sort and grouping. */
+  visibleItems: readonly Pick<AutomationListViewItem, 'id' | 'kind'>[]
   /** The row currently on screen, not the bare id: two hosts can hold that id. */
   selectedRowKey: string | null
   selectedExternalKey: string | null
   selectAutomationRow: (rowKey: string | null) => void
   selectExternalKey: (externalKey: string | null) => void
+  /** Called just before search replaces a selection that left the results. */
+  onAutoSelect?: () => void
+}): void {
+  useEffect(() => {
+    if (!searchActive) {
+      return
+    }
+    if (findAutomationListSelectionIndex(visibleItems, selectedRowKey, selectedExternalKey) >= 0) {
+      return
+    }
+    const first = visibleItems[0]
+    if (!first) {
+      return
+    }
+    onAutoSelect?.()
+    if (first.kind === 'local') {
+      if (selectedExternalKey !== null) {
+        selectExternalKey(null)
+      }
+      if (selectedRowKey !== first.id) {
+        selectAutomationRow(first.id)
+      }
+      return
+    }
+    if (selectedExternalKey !== first.id) {
+      selectExternalKey(first.id)
+    }
+  }, [
+    searchActive,
+    visibleItems,
+    selectAutomationRow,
+    selectExternalKey,
+    onAutoSelect,
+    selectedExternalKey,
+    selectedRowKey
+  ])
+}
+
+export function useAutomationListSearch({
+  listSearchQuery,
+  listFilter,
+  botHost = null,
+  rows: catalogRows,
+  externalAutomationEntries: hostExternalEntries,
+  repoMap,
+  worktreeMap
+}: {
+  listSearchQuery: string
+  /** Applied before the query; the host counts stay what the host has, so an emptied view names the filter. */
+  listFilter: AutomationListFilter
+  /** Where a bot filter's automations are listed; see `automationListBotHost`. */
+  botHost?: AutomationListBotHost | null
+  rows: readonly AutomationListRow[]
+  externalAutomationEntries: readonly ExternalAutomationListEntry[]
+  repoMap: ReadonlyMap<string, Repo>
+  worktreeMap?: AutomationWorkspaceNameLookup
 }): {
   isListSearchQueryTooLarge: boolean
   filteredRows: readonly AutomationListRow[]
@@ -78,6 +140,15 @@ export function useAutomationListSearch({
   const activeListSearchQuery =
     deferredListSearchResolution.status === 'active' ? deferredListSearchResolution.query : null
   const isListSearchActive = activeListSearchQuery !== null
+  const hostRows = useMemo(() => listedAutomationRows(catalogRows), [catalogRows])
+  const rows = useMemo(
+    () => filterAutomationListRows(hostRows, listFilter, { botHost }),
+    [botHost, hostRows, listFilter]
+  )
+  const externalAutomationEntries = useMemo(
+    () => filterExternalAutomationListEntries(hostExternalEntries, listFilter),
+    [hostExternalEntries, listFilter]
+  )
 
   const automationSearchSources = useMemo(
     () => buildAutomationSearchRowSources(rows, { repoMap, worktreeMap }),
@@ -145,47 +216,8 @@ export function useAutomationListSearch({
     return next
   }, [externalAutomationEntries, filteredExternalAutomationKeys])
 
-  const hostRowCount = rows.length + externalAutomationEntries.length
+  const hostRowCount = hostRows.length + hostExternalEntries.length
   const visibleRowCount = filteredRows.length + filteredExternalAutomationEntries.length
-
-  // Align detail/highlight with the first visible match when search hides selection; no matches preserve detail.
-  useEffect(() => {
-    if (activeListSearchQuery === null) {
-      return
-    }
-    const localVisible =
-      selectedExternalKey === null &&
-      selectedRowKey != null &&
-      filteredRows.some((row) => row.key === selectedRowKey)
-    const externalVisible =
-      selectedExternalKey != null &&
-      filteredExternalAutomationEntries.some((entry) => entry.key === selectedExternalKey)
-    if (localVisible || externalVisible) {
-      return
-    }
-    const firstLocal = filteredRows[0]
-    if (firstLocal) {
-      if (selectedExternalKey !== null) {
-        selectExternalKey(null)
-      }
-      if (selectedRowKey !== firstLocal.key) {
-        selectAutomationRow(firstLocal.key)
-      }
-      return
-    }
-    const firstExternal = filteredExternalAutomationEntries[0]
-    if (firstExternal && selectedExternalKey !== firstExternal.key) {
-      selectExternalKey(firstExternal.key)
-    }
-  }, [
-    activeListSearchQuery,
-    filteredRows,
-    filteredExternalAutomationEntries,
-    selectAutomationRow,
-    selectExternalKey,
-    selectedExternalKey,
-    selectedRowKey
-  ])
 
   return {
     isListSearchQueryTooLarge,

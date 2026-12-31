@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { sessionIdFromFileName } from '../../../ai-vault/parsing/session-scanner-accumulator'
 import { codexHistorySources, codexPhysicalRolloutId } from './codex-rollout-history-source'
@@ -148,11 +148,32 @@ export async function readCodexLocalHistory(input: {
   return bytes
 }
 
+// Codex serializes timestamp, ordinal and type before the payload.
+const COMPACTED_RECORD_HEAD =
+  /^\{"timestamp":"[^"\\]*",(?:"ordinal":\d+,)?"type":"compacted","payload":\{/
+
+/** Codex does not bound compaction checkpoints and Orca shows none of their content. */
 function lines(path: string, end?: HistoryPosition) {
   return splitTranscriptStreamLines(
     readCodexRolloutBytes(path, end?.end_byte_offset),
-    16 * 1024 * 1024
+    16 * 1024 * 1024,
+    (head) => COMPACTED_RECORD_HEAD.exec(head)?.[0].concat('}}'),
+    dropInlineImageBytes
   )
+}
+
+/** Empties inline image values (never prose that mentions one); base64 needs no escapes, so a quote ends it. */
+function dropInlineImageBytes(text: string): string {
+  const kept: string[] = []
+  let from = 0
+  for (const match of text.matchAll(/(?:url":|[[,])"data:image\/[\w.+-]{1,64};base64,/g)) {
+    const bodyStart = match.index + match[0].length
+    kept.push(text.slice(from, bodyStart))
+    const bodyEnd = text.indexOf('"', bodyStart)
+    from = bodyEnd === -1 ? text.length : bodyEnd
+  }
+  kept.push(text.slice(from))
+  return kept.join('')
 }
 
 function digestHeader(line: string): string {

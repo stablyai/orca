@@ -1,4 +1,5 @@
-import { ChevronDown, Filter, Search, X } from 'lucide-react'
+import { ChevronDown, ListFilter, Search, X } from 'lucide-react'
+import { useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -60,9 +61,15 @@ export function AgentDashboardToolbar({
 }: AgentDashboardToolbarProps): React.JSX.Element {
   const t = useTranslate()
   const isMac = navigator.userAgent.includes('Mac')
-  const projects = projectOptions(cards, filterOptions?.projects)
-  const statuses = workspaceStatusOptions(cards, filterOptions?.workspaceStatuses)
-  const reviewCounts = reviewCountsByState(cards)
+  const projects = useMemo(
+    () => projectOptions(cards, filterOptions?.projects),
+    [cards, filterOptions?.projects]
+  )
+  const statuses = useMemo(
+    () => workspaceStatusOptions(cards, filterOptions?.workspaceStatuses, t),
+    [cards, filterOptions?.workspaceStatuses, t]
+  )
+  const reviewCounts = useMemo(() => reviewCountsByState(cards), [cards])
   const activeCount = activeDashboardFilterCount(filters)
   const toggleProject = (id: string): void =>
     onFiltersChange({ ...filters, projects: toggleDashboardFilter(filters.projects, id) })
@@ -138,7 +145,7 @@ export function AgentDashboardToolbar({
                   activeCount > 0 && 'border-foreground/25'
                 )}
               >
-                <Filter className="size-3" />
+                <ListFilter className="size-3" />
                 {t('dashboardPopout.filters.label', 'Filter')}
                 {activeCount > 0 ? (
                   <span className="rounded-full bg-foreground px-1.5 py-px text-[10px] leading-none text-background">

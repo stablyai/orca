@@ -1,4 +1,4 @@
-import type { AiVaultAgent } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { AppState } from '@/store/types'
 import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -19,7 +19,7 @@ export const LOCAL_TAB_NAME_WRITE_GRACE_MS = 30_000
 export type Binding = AgentPaneConversation<AiVaultAgent> & { key: string }
 
 /** What a tab showed during this client's grace window that a pass could not yet act on. */
-export type DeferredObservation = {
+type DeferredObservation = {
   executionHostId: string
   sessionId: string
   agent: AiVaultAgent
@@ -103,12 +103,4 @@ export function replaceLastSeen(next: ReadonlyMap<string, { key: string; name: s
   for (const [tabId, seen] of next) {
     lastSeenByTabId.set(tabId, seen)
   }
-}
-
-export function resetTerminalSessionNameStateForTest(): void {
-  localNameWriteByTabId.clear()
-  pendingHostRenameByTabId.clear()
-  deferredByTabId.clear()
-  renamedFromByTabId.clear()
-  lastSeenByTabId.clear()
 }

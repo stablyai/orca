@@ -1,5 +1,3 @@
-import { EventEmitter } from 'node:events'
-import type * as BrowserErrorTypes from '../../browser-error'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const { execFileMock, webContentsFromIdMock, existsSyncMock, readFileSyncMock, stdinWrites } =
@@ -8,7 +6,7 @@ const { execFileMock, webContentsFromIdMock, existsSyncMock, readFileSyncMock, s
     webContentsFromIdMock: vi.fn(),
     existsSyncMock: vi.fn(() => false),
     readFileSyncMock: vi.fn(() => Buffer.from('')),
-    stdinWrites: [] as string[]
+    stdinWrites: new Array<string>()
   }))
 
 vi.mock('child_process', () => ({ execFile: execFileMock }))
@@ -54,22 +52,17 @@ vi.mock('../../browser-error', () => ({
   }
 }))
 
-vi.mock('../../cdp/commands/cdp-bridge', async () => {
-  const { BrowserError } = await vi.importMock<typeof BrowserErrorTypes>('../../browser-error')
-  return { BrowserError }
-})
-
 import { AgentBrowserBridge } from '../agent-browser-bridge'
-import { EMBEDDED_NAVIGATION_TIMEOUT_MS } from './agent-browser-navigation-settle'
+
 import {
+  answerAgentBrowserCommands,
   mockBrowserManager,
   mockWebContents,
   overrideBridgeWebContentsLookup,
-  resetAgentBrowserBridgeMocks,
-  succeedRecordingAgentBrowserSpawns
+  resetAgentBrowserBridgeMocks
 } from '../testing/agent-browser-bridge-test-harness'
 
-overrideBridgeWebContentsLookup(AgentBrowserBridge.prototype, webContentsFromIdMock)
+overrideBridgeWebContentsLookup(webContentsFromIdMock)
 
 describe('AgentBrowserBridge', () => {
   let bridge: AgentBrowserBridge
@@ -86,126 +79,260 @@ describe('AgentBrowserBridge', () => {
     bridge.setActiveTab(100)
   })
 
-  it('frees the page queue when callers leave a never-settling evaluation', async () => {
+  it('redacts discovery and navigation replies while delivering the raw private target to its guest', async () => {
+    const raw = 'https://kagi.com/search?q=one&token=test-only'
+    const wc = mockWebContents(100, raw, raw)
+    webContentsFromIdMock.mockReturnValue(wc)
+    const manager = mockBrowserManager(new Map([['tab-1', 100]]), new Map(), {
+      getBrowserPageLoadError: () => ({
+        code: -20,
+        description: 'ERR_BLOCKED_BY_CLIENT',
+        validatedUrl: raw
+      })
+    })
+    const privateBridge = new AgentBrowserBridge(manager)
+    expect(privateBridge.tabList().tabs[0]).toMatchObject({
+      url: 'https://kagi.com/search?q=one',
+      title: 'https://kagi.com/search?q=one',
+      loadError: { validatedUrl: 'https://kagi.com/search?q=one' }
+    })
+    expect(privateBridge.getPageInfo(undefined, 'tab-1')).toEqual({
+      browserPageId: 'tab-1',
+      url: 'https://kagi.com/search?q=one',
+      title: 'https://kagi.com/search?q=one'
+    })
+    expect(await privateBridge.goto(raw, undefined, 'tab-1', { reportEffects: false })).toEqual({
+      url: 'https://kagi.com/search?q=one',
+      title: 'https://kagi.com/search?q=one'
+    })
+    expect(wc.loadURL).toHaveBeenCalledWith(raw)
+    // Stop is not queued and reads the committed page directly, so it needs its own redaction.
+    const stop = vi.fn()
+    Object.assign(wc, { stop })
+    expect(privateBridge.stop(undefined, 'tab-1')).toEqual({
+      url: 'https://kagi.com/search?q=one',
+      title: 'https://kagi.com/search?q=one'
+    })
+    expect(stop).toHaveBeenCalled()
+  })
+
+  it('keeps target-bearing Kagi failures out of replies but retains ordinary failure diagnostics', async () => {
+    const raw = 'https://kagi.com/search?q=one&token=test-only'
     const wc = mockWebContents(100)
-    wc.debugger.sendCommand
-      .mockReturnValueOnce(new Promise(() => {}))
-      .mockResolvedValue({ result: { value: 'example.com' } })
     webContentsFromIdMock.mockReturnValue(wc)
-    const hungCaller = new AbortController()
-    const queuedCaller = new AbortController()
-
-    const hung = bridge.evaluate('new Promise(() => {})', undefined, undefined, hungCaller.signal)
-    const queued = bridge.evaluate('sideEffect()', undefined, undefined, queuedCaller.signal)
-    const next = bridge.evaluate('location.host')
-    queuedCaller.abort()
-    hungCaller.abort()
-
-    await expect(hung).rejects.toThrow()
-    await expect(queued).rejects.toThrow()
-    await expect(next).resolves.toMatchObject({ result: 'example.com' })
-    expect(wc.debugger.sendCommand).not.toHaveBeenCalledWith(
-      'Runtime.evaluate',
-      expect.objectContaining({ expression: 'sideEffect()' })
+    wc.loadURL.mockRejectedValue(new Error(`ERR_BLOCKED_BY_CLIENT (-20) loading '${raw}'`))
+    await expect(bridge.goto(raw, undefined, 'tab-1', { reportEffects: false })).rejects.toThrow(
+      'Private navigation failed.'
     )
+    wc.loadURL.mockRejectedValue(
+      Object.assign(new Error(`ERR_BLOCKED_BY_CLIENT loading '${raw}'`), { url: raw })
+    )
+    await expect(
+      bridge.goto('https://example.com/start', undefined, 'tab-1', { reportEffects: false })
+    ).rejects.toThrow('Private navigation failed.')
+    wc.loadURL.mockRejectedValue(
+      new Error('ERR_CONNECTION_REFUSED (-102) loading https://example.com/')
+    )
+    await expect(
+      bridge.goto('https://example.com/', undefined, 'tab-1', { reportEffects: false })
+    ).rejects.toThrow('ERR_CONNECTION_REFUSED (-102) loading https://example.com/')
   })
 
-  type EarlySettledNavigation = { commit: (url: string) => void; emit: (event: string) => void }
-
-  // Electron resolves loadURL on the old page's beforeunload replaceState while the request is open.
-  function mockEarlySettlingPage(
-    url: string,
-    settleLoad: (navigation: EarlySettledNavigation) => void
-  ) {
-    const wc = mockWebContents(100, url)
-    const events = new EventEmitter()
-    wc.on.mockImplementation((event, listener) => events.on(event, listener))
-    wc.removeListener.mockImplementation((event, listener) =>
-      events.removeListener(event, listener)
-    )
-    let committedUrl = url
-    wc.getURL = () => committedUrl
-    wc.loadURL.mockImplementation(async () => {
-      wc.isWaitingForResponse.mockReturnValue(true)
-      wc.isLoading.mockReturnValue(true)
-      settleLoad({
-        commit: (nextUrl) => {
-          committedUrl = nextUrl
-          wc.isWaitingForResponse.mockReturnValue(false)
-          events.emit('did-navigate')
-        },
-        emit: (event) => events.emit(event)
-      })
-    })
+  it('accepts a failed load only when that load became the download', async () => {
+    const wc = mockWebContents(100, 'https://example.com/builds', 'Builds')
     webContentsFromIdMock.mockReturnValue(wc)
-    return wc
-  }
-
-  it('returns an early-settled goto only once the committed main document loads', async () => {
-    let navigate: EarlySettledNavigation | undefined
-    const wc = mockEarlySettlingPage('https://gitlab.com/group/project', (pending) => {
-      navigate = pending
-    })
-    let resolved = false
-    const result = bridge.goto('https://gitlab.com/group/project/-/milestones').then((page) => {
-      resolved = true
-      return page
-    })
-    await vi.waitFor(() =>
-      expect(wc.on).toHaveBeenCalledWith('did-finish-load', expect.any(Function))
-    )
-
-    navigate?.commit('https://gitlab.com/group/project/-/milestones')
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(resolved).toBe(false)
-
-    // A subframe keeps the page loading, so did-stop-loading never fires.
-    navigate?.emit('did-finish-load')
-    await expect(result).resolves.toEqual({
-      url: 'https://gitlab.com/group/project/-/milestones',
-      title: 'Example'
-    })
-  })
-
-  it('reports the current page like a plain goto when its onload redirect never commits', async () => {
-    vi.useFakeTimers()
-    try {
-      // The server redirected to /login, whose onload starts a redirect that never commits.
-      const wc = mockEarlySettlingPage('https://app.example.com/', (navigate) => {
-        navigate.commit('https://app.example.com/login')
-        wc.isWaitingForResponse.mockReturnValue(true)
+    const file = 'https://example.com/app.zip'
+    const gotoWhileDownloading = (
+      url: string | null,
+      contents = wc,
+      state = 'progressing',
+      defaultPrevented = false
+    ) => {
+      wc.loadURL.mockImplementationOnce(async () => {
+        if (url) {
+          const item = { getState: () => state, getURL: () => url, getURLChain: () => [url] }
+          const event = { defaultPrevented }
+          setTimeout(() => wc.session.emit('will-download', event, item, contents), 5)
+        }
+        throw Object.assign(new Error(`ERR_FAILED (-2) loading '${file}'`), { errno: -2 })
       })
-      const result = bridge.goto('https://app.example.com/dashboard')
-
-      await vi.advanceTimersByTimeAsync(EMBEDDED_NAVIGATION_TIMEOUT_MS)
-      await expect(result).resolves.toEqual({
-        url: 'https://app.example.com/login',
-        title: 'Example'
-      })
-    } finally {
-      vi.useRealTimers()
+      return bridge.goto(file, undefined, 'tab-1', { reportEffects: false })
+    }
+    await expect(gotoWhileDownloading(file)).resolves.toEqual({
+      url: 'https://example.com/builds',
+      title: 'Builds'
+    })
+    const otherPage = mockWebContents(200)
+    for (const failed of [
+      gotoWhileDownloading(null),
+      gotoWhileDownloading('https://example.com/other.zip'),
+      gotoWhileDownloading(file, otherPage),
+      gotoWhileDownloading(file, wc, 'cancelled'),
+      gotoWhileDownloading(file, wc, 'progressing', true)
+    ]) {
+      await expect(failed).rejects.toThrow('ERR_FAILED (-2)')
     }
   })
 
-  it('deletes the named cookie through the guest debugger instead of clearing the profile', async () => {
-    const spawns = succeedRecordingAgentBrowserSpawns(execFileMock, stdinWrites, { cleared: true })
-    const wc = mockWebContents(100, 'https://www.example.com/app')
-    wc.debugger.sendCommand.mockImplementation(async (method) =>
-      method === 'Network.getAllCookies'
-        ? { cookies: [{ name: 'sid', domain: '.example.com', path: '/' }] }
-        : {}
+  it('rejects exec batch refs from another tab before a snapshot', async () => {
+    const wc1 = mockWebContents(100, 'https://a.example', 'A')
+    const wc2 = mockWebContents(200, 'https://b.example', 'B')
+    webContentsFromIdMock.mockImplementation((id: number) =>
+      id === 100 ? wc1 : id === 200 ? wc2 : null
     )
-    webContentsFromIdMock.mockReturnValue(wc)
-
-    await expect(bridge.cookieDelete('sid')).resolves.toEqual({ deleted: true })
-
-    expect(wc.debugger.sendCommand).toHaveBeenCalledWith('Network.deleteCookies', {
-      name: 'sid',
-      domain: '.example.com',
-      path: '/'
+    answerAgentBrowserCommands(execFileMock, stdinWrites, (command, cb) => {
+      if (command[0] === 'snapshot') {
+        cb(null, JSON.stringify({ success: true, data: { snapshot: '- button "Save" [ref=e2]' } }))
+        return
+      }
+      if (command[0] === 'batch') {
+        cb(
+          null,
+          JSON.stringify([
+            { success: true, result: { snapshot: '- button "Next" [ref=e2]' } },
+            { success: true, result: {} }
+          ])
+        )
+        return
+      }
+      cb(null, JSON.stringify({ success: true, data: {} }))
     })
-    expect(spawns.map(({ command }) => command)).not.toContainEqual(
-      expect.arrayContaining(['cookies', 'clear'])
+    const tabBridge = new AgentBrowserBridge(
+      mockBrowserManager(
+        new Map([
+          ['tab-1', 100],
+          ['tab-2', 200]
+        ])
+      )
     )
+    tabBridge.setActiveTab(100)
+    await tabBridge.exec('snapshot')
+    await tabBridge.tabSwitch(1)
+
+    await expect(tabBridge.exec('batch "click @e2" "fill @e3 hello"')).rejects.toMatchObject({
+      code: 'browser_stale_ref'
+    })
+    await expect(tabBridge.exec('batch --bail "fill e3 hello"')).rejects.toMatchObject({
+      code: 'browser_stale_ref'
+    })
+    await expect(tabBridge.exec('batch "click @e2" "snapshot"')).rejects.toMatchObject({
+      code: 'browser_stale_ref'
+    })
+    await expect(tabBridge.exec('batch "snapshot\tx" "click @e2"')).rejects.toMatchObject({
+      code: 'browser_stale_ref'
+    })
+    await expect(tabBridge.exec('batch "snapshot" "click @e2"')).resolves.toEqual([
+      { success: true, result: { snapshot: '- button "Next" [ref=e2]' } },
+      { success: true, result: {} }
+    ])
+  })
+
+  it('ignores subframe and aborted did-fail-load during reload and waits for main-frame load completion', async () => {
+    const { EventEmitter } = await import('node:events')
+    const emitter = new EventEmitter()
+    let title = 'Before'
+    answerAgentBrowserCommands(execFileMock, stdinWrites, (_command, cb) => {
+      cb(null, JSON.stringify({ success: true, data: {} }))
+    })
+    const wc = Object.assign(mockWebContents(100, 'https://example.com', 'Before'), {
+      getTitle: () => title,
+      reload: vi.fn(),
+      reloadIgnoringCache: vi.fn(),
+      on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        emitter.on(event, listener)
+      }),
+      once: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        emitter.once(event, listener)
+      }),
+      removeListener: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        emitter.removeListener(event, listener)
+      })
+    })
+    webContentsFromIdMock.mockReturnValue(wc)
+    const reloadBridge = new AgentBrowserBridge(mockBrowserManager(new Map([['tab-1', 100]])))
+
+    let settled = false
+    const pending = reloadBridge.reload(undefined, 'tab-1').then((res) => {
+      settled = true
+      return res
+    })
+    await vi.waitFor(() => expect(wc.reload).toHaveBeenCalledTimes(1))
+
+    // Subframe failure, ERR_ABORTED from a cancelled load, and an outgoing document's did-finish-load
+    // before the reload commits must not end the wait early.
+    emitter.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://ads.example', false)
+    emitter.emit('did-fail-load', {}, -3, 'ERR_ABORTED', 'https://example.com/old', true)
+    emitter.emit('did-finish-load')
+    await Promise.resolve()
+    expect(settled).toBe(false)
+
+    title = 'After'
+    emitter.emit('did-navigate', {}, 'https://example.com')
+    emitter.emit('did-finish-load')
+    await expect(pending).resolves.toEqual({ url: 'https://example.com', title: 'After' })
+  })
+
+  it('fails immediately with browser_no_tab if the tab is destroyed during reload', async () => {
+    const { EventEmitter } = await import('node:events')
+    const emitter = new EventEmitter()
+    let destroyed = false
+    answerAgentBrowserCommands(execFileMock, stdinWrites, (_command, cb) => {
+      cb(null, JSON.stringify({ success: true, data: {} }))
+    })
+    const wc = Object.assign(mockWebContents(100, 'https://example.com', 'Page'), {
+      isDestroyed: () => destroyed,
+      getURL: () => {
+        if (destroyed) {
+          throw new Error('Object has been destroyed')
+        }
+        return 'https://example.com'
+      },
+      reload: vi.fn(),
+      reloadIgnoringCache: vi.fn(),
+      on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        emitter.on(event, listener)
+      }),
+      once: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        emitter.once(event, listener)
+      }),
+      removeListener: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        emitter.removeListener(event, listener)
+      })
+    })
+    webContentsFromIdMock.mockReturnValue(wc)
+    const reloadBridge = new AgentBrowserBridge(mockBrowserManager(new Map([['tab-1', 100]])))
+
+    const pending = reloadBridge.reload(undefined, 'tab-1')
+    await vi.waitFor(() => expect(wc.reload).toHaveBeenCalledTimes(1))
+
+    destroyed = true
+    emitter.emit('destroyed')
+
+    await expect(pending).rejects.toMatchObject({ code: 'browser_no_tab' })
+  })
+
+  it('returns the cookies of the requested URL, not those of the active tab', async () => {
+    const wc = mockWebContents(100, 'https://active.example/app')
+    const cookie = { name: 'session', value: 'tok', domain: 'other.example', path: '/api' }
+    wc.debugger.sendCommand.mockImplementation(async (method: string, params?: unknown) => ({
+      cookies:
+        method === 'Network.getCookies' &&
+        JSON.stringify(params) === '{"urls":["https://other.example/api"]}'
+          ? [cookie]
+          : [{ ...cookie, domain: 'active.example' }]
+    }))
+    webContentsFromIdMock.mockReturnValue(wc)
+    const cookieBridge = new AgentBrowserBridge(mockBrowserManager(new Map([['tab-1', 100]])))
+
+    await expect(
+      cookieBridge.cookieGet('https://other.example/api', undefined, 'tab-1')
+    ).resolves.toEqual({
+      cookies: [{ ...cookie, expires: -1, httpOnly: false, secure: false, sameSite: '' }]
+    })
+    for (const url of ['not-a-url', 'javascript:alert(1)']) {
+      await expect(cookieBridge.cookieGet(url, undefined, 'tab-1')).rejects.toMatchObject({
+        code: 'invalid_argument'
+      })
+    }
   })
 })

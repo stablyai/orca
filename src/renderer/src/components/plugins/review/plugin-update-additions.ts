@@ -12,25 +12,40 @@ import { updateChanges } from './PluginUpdateCandidate'
 export function pluginUpdateAdditions(
   preview: PluginMarketplaceHostInstallPreview,
   installedManifest: PluginManifest | null,
-  t: Translate
-): { lines: string[]; compared: boolean } {
+  t: Translate,
+  floatingWorkspaceInSettings = false
+): { lines: string[]; compared: boolean; note: string | null } {
   // Why main's list: it compares whole grants, so a wider scope of a held kind is new too.
-  const { capabilities, warnings } = updateChanges(preview, t, installedManifest)
+  const { capabilities, warnings } = updateChanges(
+    preview,
+    t,
+    installedManifest,
+    floatingWorkspaceInSettings
+  )
+  const lines = [
+    // Why no URLs: the version link opens the new repository's history, and "Source" names it.
+    ...(preview.repositoryMoved
+      ? [
+          t(
+            'auto.components.settings.PluginUpdateAllDialog.movedRepository',
+            'Comes from a different repository'
+          )
+        ]
+      : []),
+    ...warnings,
+    // Why unfiltered: main asks again for every new grant, even one this plugin type can't use yet.
+    ...capabilities.map((kind) => pluginCapabilityDescription(kind, kind, t))
+  ]
   return {
-    lines: [
-      // Why no URLs: the version link opens the new repository's history, and "Source" names it.
-      ...(preview.repositoryMoved
-        ? [
-            t(
-              'auto.components.settings.PluginUpdateAllDialog.movedRepository',
-              'Comes from a different repository'
-            )
-          ]
-        : []),
-      ...warnings,
-      // Why unfiltered: main asks again for every new grant, even one this plugin type can't use yet.
-      ...capabilities.map((kind) => pluginCapabilityDescription(kind, kind, t))
-    ],
+    lines,
+    // Why it is asked about at all, when nothing above says so.
+    note:
+      preview.accessGrowth?.chatApp && lines.length === 0
+        ? t(
+            'auto.components.settings.PluginUpdateReview.chatApp',
+            'Asks for nothing new. Orca asks before every update of a plugin that connects a chat app.'
+          )
+        : null,
     // Why only a missing comparison: a moved source alone still has a comparison to show.
     compared: preview.accessGrowth !== undefined
   }

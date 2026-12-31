@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { colors, radii, spacing, typography, pressedStyle } from '../src/theme/mobile-theme'
-import { themedStyleSheet } from '../src/theme/themed-styles'
-import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
+import { radii, spacing, typography, pressedStyle } from '../src/theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
+import { useMobileColors } from '../src/theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
 import { extractPairingCodeFromUrl } from '../src/pairing/pairing'
 
 export default function PairRedirectScreen() {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
   const params = useLocalSearchParams<{ code?: string }>()
@@ -54,6 +55,7 @@ export default function PairRedirectScreen() {
           <Pressable
             style={({ pressed }) => [styles.primaryButton, pressed && pressedStyle]}
             onPress={goHome}
+            accessibilityRole="button"
           >
             <Text style={styles.primaryButtonText}>{t('app.pair.backToHome', 'Back to home')}</Text>
           </Pressable>
@@ -65,7 +67,7 @@ export default function PairRedirectScreen() {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   container: {
     flex: 1,
     alignItems: 'center',

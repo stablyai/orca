@@ -8,7 +8,7 @@ import {
 } from '@/diagnostics/react-commits/react-commit-cascade-store-write-samples'
 import { readStoreListenerCount } from '@/store/diagnostics/store-listener-census'
 import type { RendererSurface } from '@/diagnostics/memory/renderer-memory-sampling'
-import { REACT_NESTED_UPDATE_LIMIT } from '../../../../shared/crash-reporting/react-update-depth-attribution'
+import { REACT_NESTED_UPDATE_LIMIT } from '#shared/crash-reporting/react-update-depth-attribution'
 
 export const REACT_COMMIT_CASCADE_BREADCRUMB = 'react_commit_cascade'
 
@@ -29,9 +29,9 @@ export const REACT_COMMIT_CASCADE_NOTICE_LIMIT =
  */
 export const REACT_COMMIT_CASCADE_ARM_COMMITS = 20
 /** Matches RENDERER_BREADCRUMB_COALESCE_MS; main drops anything faster anyway. */
-export const REACT_COMMIT_CASCADE_MIN_REPORT_INTERVAL_MS = 30_000
+const REACT_COMMIT_CASCADE_MIN_REPORT_INTERVAL_MS = 30_000
 
-export type ReactCommitCascadeState = {
+type ReactCommitCascadeState = {
   // Retain only the current root until the next noncascading commit; an unmounted mid-cascade decoration root can persist in this slot.
   cascadeRoot: unknown
   commits: number
@@ -58,12 +58,6 @@ let rendererSurface: RendererSurface = 'main'
 
 export function setReactCommitCascadeRendererSurface(surface: RendererSurface): void {
   rendererSurface = surface
-}
-
-export function resetReactCommitCascadeTelemetryForTests(): void {
-  Object.assign(sharedState, createReactCommitCascadeState())
-  rendererSurface = 'main'
-  resetReactCommitCascadeWriteSamples()
 }
 
 function endCascade(state: ReactCommitCascadeState): void {

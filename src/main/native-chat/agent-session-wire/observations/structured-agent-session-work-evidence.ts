@@ -1,5 +1,5 @@
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 
 export type StructuredAgentSessionWorkEvidence = {
   record: {
@@ -17,7 +17,8 @@ export type StructuredAgentSessionWorkEvidence = {
 }
 
 /** Replaced runtimes granted all fences through this boundary. */
-export type StructuredAgentSessionReplacedEnd = { fence: number }
+/** `kept`: the replaced run's writer was reattached; its fence is still live, not ended. */
+export type StructuredAgentSessionReplacedEnd = { fence: number; kept?: true }
 
 export type StructuredAgentSessionSeenEnd = {
   fence: number

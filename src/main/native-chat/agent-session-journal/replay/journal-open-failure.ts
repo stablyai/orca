@@ -1,19 +1,21 @@
-import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
-import { agentSessionWriteNoticeEnglish } from '../../../../shared/agent-session/failures/agent-session-refusal-notice'
+import type { AgentSessionRefusalReason } from '#shared/agent-session/failures/agent-session-refusal-details'
+import { agentSessionWriteNoticeEnglish } from '#shared/agent-session/failures/agent-session-refusal-notice'
 import {
   AgentSessionRefusalError,
   isAgentSessionRefusalError,
   refuse,
   type AgentSessionWireRefusal
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { isSqliteCorruption } from '../../../sqlite/sqlite-read-failure'
+import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
+import { errorMessage } from '#shared/errors/error-message'
 import type { JournalLoad } from './journal-open'
 import { AgentSessionJournalError, assertJournalWritable } from '../writing/journal-write-guards'
 import type { StructuredAgentSessionLogger } from '../../agent-session-wire/host/structured-agent-session-logger'
 
 type JournalRefusalReason = AgentSessionRefusalReason<'agent_session_journal_unreadable'>
 
-export type JournalOpenFailure = Exclude<JournalRefusalReason, 'journalWrittenByNewerOrca'>
+type JournalOpenFailure = Exclude<JournalRefusalReason, 'journalWrittenByNewerOrca'>
 
 export class JournalDamageError extends Error {
   override readonly name = 'JournalDamageError'
@@ -58,20 +60,20 @@ export function classifyJournalOpenFailure(error: unknown): JournalOpenFailure {
     }
     current = current instanceof Error ? current.cause : undefined
   }
-  return 'journalUnavailable'
+  // A full disk clears once space is freed, so the person is told to free it.
+  return storageCapacityErrorCode(error) ? 'journalStorageFull' : 'journalUnavailable'
 }
 
 // Released clients print these messages for sends and Stops.
 const JOURNAL_OPEN_MESSAGE: Record<JournalRefusalReason, string> = {
   journalCorrupt: agentSessionWriteNoticeEnglish(['historyUnusable']),
   journalUnavailable: agentSessionWriteNoticeEnglish(['historyUnavailable', 'tryAgain']),
+  journalStorageFull: agentSessionWriteNoticeEnglish(['diskFull', 'freeDiskSpace']),
   journalWrittenByNewerOrca: agentSessionWriteNoticeEnglish([
     'savedByNewerOrca',
     'updateOrcaToKeepUsing'
   ])
 }
-
-export const JOURNAL_NEWER_SCHEMA_MESSAGE = JOURNAL_OPEN_MESSAGE.journalWrittenByNewerOrca
 
 export function assertJournalChatReadable(readOnly: boolean): void {
   try {
@@ -172,7 +174,7 @@ export function createJournalOpenReadRefusals(logger: StructuredAgentSessionLogg
         return error
       }
       const reason = journalRefusalReason(error)
-      const failure = `${reason}:${error instanceof Error ? error.message : String(error)}`
+      const failure = `${reason}:${errorMessage(error)}`
       const log = firstSeen(sessionId, failure) ? { logger, sessionId } : null
       return unreadableRefusal(error, reason, log)
     },

@@ -3,8 +3,11 @@ import { parseLinearIssueInput, parseLinearIssueUrlIntent } from '../linear/link
 import { getTaskSourceCacheScope } from '../work-items/task-source-context'
 import type { WorkspaceAttachment } from '../worktree/types'
 import { getPublicForgeProviderForHost } from '../git/remotes/public-forge-host'
+import { toGitLabIssueRoutePath } from '../new-workspace/gitlab-links'
+import { soleLinkField } from '../text/link-in-text'
+import { openItemUrl } from '../text/open-item-url'
 
-export type WorkspaceReferenceQuery =
+type WorkspaceReferenceQuery =
   | { kind: 'url'; identity: string }
   // Self-hosted /owner/repo/issues/N cannot prove GitHub vs Gitea, so match type+host+path only.
   | { kind: 'issue-url'; route: string }
@@ -37,13 +40,14 @@ const CASE_INSENSITIVE_PATH_PROVIDERS: ReadonlySet<WorkspaceAttachment['provider
 function referenceUrl(input: string): URL {
   let url: URL
   try {
-    url = new URL(input.trim())
+    url = new URL(soleLinkField(input))
   } catch {
     throw new Error('Expected a full reference URL (https://…).')
   }
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
     throw new Error('Reference URLs must use HTTP or HTTPS and must not contain credentials.')
   }
+  url = openItemUrl(url)
   url.search = ''
   url.hash = ''
   url.pathname = url.pathname.replace(/\/+$/, '')
@@ -74,7 +78,7 @@ export function parseWorkspaceReferenceUrl(
 ): WorkspaceAttachment {
   const url = referenceUrl(input)
   const knownProvider = referenceHostProvider(url.hostname)
-  const item = parseReferenceRoute(url, knownProvider ?? providerHint)
+  const item = parseReferenceRoute(url, knownProvider ?? providerHint, input)
   if (
     (knownProvider && item.provider !== knownProvider) ||
     (providerHint && item.provider !== providerHint)
@@ -86,7 +90,8 @@ export function parseWorkspaceReferenceUrl(
 
 function parseReferenceRoute(
   url: URL,
-  providerHint?: WorkspaceAttachment['provider']
+  providerHint: WorkspaceAttachment['provider'] | undefined,
+  input: string
 ): WorkspaceAttachment {
   const linear = parseLinearIssueUrlIntent(url.href)
   if (linear) {
@@ -104,7 +109,7 @@ function parseReferenceRoute(
   // Git hosts (and Bitbucket Server /repos/ file views) also serve /browse/KEY-1 paths.
   const jira =
     (!providerHint || providerHint === 'jira') && !url.pathname.includes('/repos/')
-      ? parseJiraIssueUrl(url.href)
+      ? parseJiraIssueUrl(input)
       : null
   if (jira) {
     url.pathname = `${jira.sitePath}/browse/${jira.issueKey}`
@@ -117,17 +122,20 @@ function parseReferenceRoute(
       url: url.href
     }
   }
-  const gitlab = /^(\/.+)\/-\/(merge_requests|issues)\/(\d+)(?:\/.*)?$/.exec(url.pathname)
+  // /-/work_items/N is GitLab's newer route for issues.
+  const gitlab = /^(\/.+)\/-\/(merge_requests|issues|work_items)\/(\d+)(?:\/.*)?$/.exec(
+    toGitLabIssueRoutePath(url.pathname)
+  )
   if (gitlab && url.hostname !== 'github.com' && url.hostname !== 'linear.app') {
     return numberedReference(
       url,
       'gitlab',
-      gitlab[2] === 'issues' ? 'issue' : 'mr',
+      gitlab[2] === 'merge_requests' ? 'mr' : 'issue',
       `${gitlab[1]}/-/${gitlab[2]}`,
       gitlab[3]
     )
   }
-  const azure = /^(\/.+\/_git\/[^/]+)\/pullrequest\/(\d+)(?:\/.*)?$/.exec(url.pathname)
+  const azure = /^((?:\/.+)?\/_git\/[^/]+)\/pullrequest\/(\d+)(?:\/.*)?$/.exec(url.pathname)
   if (azure) {
     return numberedReference(url, 'azure-devops', 'pr', `${azure[1]}/pullrequest`, azure[2])
   }
@@ -135,7 +143,7 @@ function parseReferenceRoute(
   if (
     bitbucket &&
     (url.hostname === 'bitbucket.org' ||
-      /\/projects\/[^/]+\/repos\/[^/]+$/.test(bitbucket[1]) ||
+      /\/(?:projects|users)\/[^/]+\/repos\/[^/]+$/.test(bitbucket[1]) ||
       providerHint === 'bitbucket')
   ) {
     return numberedReference(url, 'bitbucket', 'pr', `${bitbucket[1]}/pull-requests`, bitbucket[2])
@@ -222,7 +230,12 @@ export function getProvenWorkspaceReferenceIdentity(item: WorkspaceAttachment): 
         const path = CASE_INSENSITIVE_PATH_PROVIDERS.has(parsed.provider)
           ? url.pathname.toLowerCase()
           : url.pathname
-        return JSON.stringify([parsed.provider, parsed.type, url.host, path])
+        // GitLab serves one issue at both /-/issues/N and /-/work_items/N.
+        const canonicalPath =
+          parsed.provider === 'gitlab'
+            ? path.replace(/\/-\/work_items\/(\d+)$/, '/-/issues/$1')
+            : path
+        return JSON.stringify([parsed.provider, parsed.type, url.host, canonicalPath])
       }
     } catch {
       // Legacy links without a provable source remain removable by their opaque key.

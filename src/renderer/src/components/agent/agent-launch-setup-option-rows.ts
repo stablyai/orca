@@ -1,28 +1,36 @@
+import { defaultFilter } from 'cmdk'
+import { modelPickerSections } from '#shared/agent-session/options/model-catalog/legacy-agent-models'
+import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
+import { nativeChatModelDuplicateNameDetails } from '#shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   agentPickerModelMenu,
   agentPickerUsesComposerModelMenu
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
+} from '#shared/agent-launch/picker/agent-launch-picker-catalog'
 import {
   TEXT_ACTION_DEFAULT_MODEL,
   textActionArgumentsOwnEffort
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
+} from '#shared/agent-launch/picker/agent-launch-picker-text-action'
+import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { withLaunchEffortDefault } from './agent-launch-setup-default-effort'
+import { terminalIgnoresEffort } from './agent-model-start-detail'
 import { translate } from '@/i18n/i18n'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import type { Translate } from '@/i18n/use-translate'
 import type {
   SessionOptionDescriptor,
   SessionOptionSelectChoice
-} from '../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import type {
   agentPickerEntryOptions,
   agentPickerModels
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
+} from '#shared/agent-launch/picker/agent-launch-picker-catalog'
 import type {
   AgentPickerEntry,
   AgentPickerDraft,
-  AgentPickerModel
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { agentPickerPanelArguments } from '../../../../shared/agent-launch/picker/agent-launch-picker-arguments'
+  AgentPickerModel,
+  AgentPickerSurface
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import type { agentPickerPanelArguments } from '#shared/agent-launch/picker/agent-launch-picker-arguments'
 
 type AgentLaunchSetupOptionRowsInput = {
   options: ReturnType<typeof agentPickerEntryOptions>
@@ -34,7 +42,11 @@ type AgentLaunchSetupOptionRowsInput = {
   defaultsPending: boolean | undefined
   disabled: boolean | undefined
   argumentsKnown: boolean
+  effortDefault?: EffortDefaultStop
 }
+
+/** Whether the levels lead with Default: always, never, or only where the model's own level is not known. */
+export type EffortDefaultStop = boolean | 'unless-known'
 
 function argumentsOwnedRow(
   id: string,
@@ -92,7 +104,8 @@ export function agentLaunchSetupOptionRows(
     argumentsView,
     defaultsPending,
     disabled,
-    argumentsKnown
+    argumentsKnown,
+    effortDefault
   }: AgentLaunchSetupOptionRowsInput,
   t: Translate = translate
 ): SessionOptionDescriptor[] {
@@ -106,7 +119,15 @@ export function agentLaunchSetupOptionRows(
     ...(currentModel ? { model: currentModel } : {}),
     ...argumentsView.choices.options
   }).descriptors.find((row) => row.id === 'effort')
-  const sharedEffort = agentPickerUsesComposerModelMenu(entry, draft.surface) ? effort : undefined
+  const sharedEffort =
+    agentPickerUsesComposerModelMenu(entry, draft.surface) &&
+    !(
+      draft.surface === 'terminal' &&
+      !entry.textGeneration &&
+      terminalIgnoresEffort(entry, currentModel)
+    )
+      ? effort
+      : undefined
   const rows: SessionOptionDescriptor[] = options
     .filter((option) => !sharedEffort || option.id !== 'effort')
     .map((option) => {
@@ -116,7 +137,13 @@ export function agentLaunchSetupOptionRows(
       const liveModel = models.find((model) => model.id === currentModel)
       const current =
         argumentsView.choices.options?.[option.id] ??
-        (currentModel && !defaultsPending && !draft.delegated?.includes(option.id)
+        // Settings saved before Ultracode was a choice of its own hold it as the level.
+        (option.id === 'ultracode' && argumentsView.choices.options?.effort === ULTRACODE_EFFORT
+          ? 'true'
+          : undefined) ??
+        (currentModel &&
+        !defaultsPending &&
+        (!draft.delegated?.includes(option.id) || option.id === 'serviceTier')
           ? option.kind.type === 'boolean'
             ? String(option.kind.defaultValue)
             : option.id === 'effort'
@@ -152,7 +179,8 @@ export function agentLaunchSetupOptionRows(
                             }
                           ]
                         : []),
-                      ...(entry.textGeneration.defaultLabel !== undefined
+                      ...(entry.textGeneration.defaultLabel !== undefined ||
+                      (option.id === 'effort' && liveModel && !liveModel.defaultEffort)
                         ? [textEffortDefaultChoice(option.kind, t)]
                         : []),
                       ...option.kind.choices
@@ -188,13 +216,30 @@ export function agentLaunchSetupOptionRows(
           }
     )
   }
-  return withLaunchEffortDefault(rows, entry, draft, t)
+  // The live Pi session can report Off even when only Low and Medium can be set.
+  if (entry.agent === 'pi' && draft.surface === 'chat' && effortDefault === false) {
+    const current = draft.choices.options?.effort
+    const levels = models.find((model) => model.id === currentModel)?.efforts
+    if (current && levels?.length && !levels.some((level) => level.value === current)) {
+      return rows.map((row) =>
+        row.id === 'effort' && row.kind.type === 'select' && row.settable
+          ? { ...row, kind: { ...row.kind, currentValue: current, choices: levels } }
+          : row
+      )
+    }
+  }
+  const offersDefault =
+    effortDefault === 'unless-known'
+      ? !models.find((model) => model.id === currentModel)?.defaultEffort
+      : effortDefault !== false
+  return withLaunchEffortDefault(rows, entry, draft, t, offersDefault)
 }
 
 export function agentLaunchSetupCatalogState(
   entry: AgentPickerEntry,
   models: readonly { id: string; hidden?: true }[],
   currentModel: string | undefined,
+  surface: AgentPickerSurface,
   t: Translate = translate
 ) {
   const hasModels = models.some((model) => !model.hidden)
@@ -230,55 +275,75 @@ export function agentLaunchSetupCatalogState(
                   agent: entry.label
                 })
               : null
+  const commandRefused =
+    surface === 'chat' && entry.catalog.unavailable?.reason === 'agentCommandNotRunnable'
   const catalogMessage = catalogPending
     ? t('agentPicker.catalogLoading', 'Loading models…')
-    : unsupported
-      ? t(
-          'agentPicker.catalogUnsupportedLaunch',
-          '{{agent}} models are unavailable on this host. Your current choices still apply.',
-          { agent: entry.label }
-        )
-      : (missing ??
-        (settled && !hasModels
-          ? t('agentPicker.catalogEmpty', '{{agent}} has no available models.', {
-              agent: entry.label
-            })
-          : null))
+    : commandRefused
+      ? sayAgentSessionFailureTranslated('agentCommandNotRunnable', { agent: entry.label })
+      : unsupported
+        ? t(
+            'agentPicker.catalogUnsupportedLaunch',
+            '{{agent}} models are unavailable on this host. Your current choices still apply.',
+            { agent: entry.label }
+          )
+        : (missing ??
+          (settled && !hasModels
+            ? t('agentPicker.catalogEmpty', '{{agent}} has no available models.', {
+                agent: entry.label
+              })
+            : null))
   // Retry reads the models again in place; an empty or unsupported answer would just repeat.
-  const catalogRetryable = missing !== null
+  const catalogRetryable = missing !== null && !commandRefused
   return { hasModels, catalogPending, catalogMessage, catalogRetryable }
 }
 
-/** Visible model rows, the expanded legacy rows below their toggle, and the model the list starts on. */
 export function agentLaunchSetupModelRows(
+  agent: string,
   models: readonly AgentPickerModel[],
   currentModel: string | undefined,
   query: string,
   legacyExpanded: boolean,
   modelInArguments: boolean
 ) {
-  type Row = { id: string; label: string; unlisted?: true }
-  // A hidden row is listed by a matching search, or while it is the current choice.
-  const listed = models.filter((model) => !model.hidden || query || model.id === currentModel)
-  // Membership ignores the selection, so picking a model never moves rows in the open list.
-  const folded = (model: AgentPickerModel) => !query && Boolean(model.isLegacy)
-  const rows: Row[] = listed.filter((model) => !folded(model))
-  const legacyRows: Row[] = listed.filter(folded)
-  const shownLegacy = legacyExpanded ? legacyRows : []
+  type Row = { id: string; label: string; description?: string; legacy?: boolean; unlisted?: true }
+  const sections = modelPickerSections({
+    models,
+    current: currentModel,
+    query,
+    expanded: legacyExpanded
+  })
+  const rows: Row[] = [...sections.rows]
+  const shownLegacy: Row[] = sections.legacy?.rows ?? []
   // Why one keyed list: when the catalog later lists an unlisted current model, its row keeps
   // its identity, so the highlight stays on it instead of jumping to the first model.
   if (currentModel && !models.some((model) => model.id === currentModel)) {
-    rows.push({ id: currentModel, label: currentModel, unlisted: true })
+    rows.push({
+      id: currentModel,
+      label: savedModelLabel(agent, currentModel),
+      unlisted: true
+    })
   }
   // An Arguments-owned text action has no current model row, so it starts on its default as before.
   const start =
     !modelInArguments && [...rows, ...shownLegacy].some((row) => row.id === currentModel)
       ? currentModel
       : undefined
-  return {
-    rows,
-    legacyRows: shownLegacy,
-    legacyCount: legacyRows.length,
-    start
-  }
+  // Why: identical names (one model from two OMP providers) would hide which provider a pick uses.
+  const details = nativeChatModelDuplicateNameDetails(
+    [...rows, ...shownLegacy].map((row) => ({
+      value: row.id,
+      label: row.label,
+      description: row.description
+    })),
+    (choice) => choice.label
+  )
+  return { rows, legacyRows: shownLegacy, legacyCount: sections.legacy?.count ?? 0, start, details }
 }
+
+/** Constant-score filter over cmdk's default matcher so local setup search preserves modelPickerSections order. */
+export const agentLaunchSetupModelFilter = (
+  value: string,
+  query: string,
+  keywords?: string[]
+): number => (defaultFilter(value, query, keywords) > 0 ? 1 : 0)

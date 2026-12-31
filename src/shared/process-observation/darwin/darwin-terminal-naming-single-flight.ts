@@ -13,7 +13,7 @@ type NamingPass = {
 
 let namingInFlight: NamingPass | null = null
 // A pass normally takes milliseconds; one held this long is stuck in an lstat/opendir, so callers use ps instead.
-export const DARWIN_TERMINAL_NAMING_STALL_MS = 500
+const DARWIN_TERMINAL_NAMING_STALL_MS = 500
 
 /** One /dev naming pass at a time: aborted lstat/opendir calls hold libuv pool threads until they drain. Null while one drains. */
 export function claimDarwinTerminalNaming<T>(name: () => Promise<T>): Promise<T> | null {
@@ -52,8 +52,4 @@ export async function waitForDarwinTerminalNaming(
 
 export function isDarwinTerminalNamingInFlight(): boolean {
   return namingInFlight !== null
-}
-
-export function resetDarwinTerminalNamingForTests(): void {
-  namingInFlight = null
 }

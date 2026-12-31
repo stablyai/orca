@@ -1,13 +1,11 @@
 // What a bot should do with each plain-English request: schedules, where results go, when to ask
 // or do nothing, and edits; event triggers are in their own file.
-import {
-  isConnectorTrigger,
-  type AutomationEventTrigger
-} from '../../shared/automation-event-triggers'
-import { nextAutomationOccurrenceAfter } from '../../shared/automations/scheduling/automation-schedule-occurrences'
+import { isConnectorTrigger, type AutomationEventTrigger } from '#shared/automation-event-triggers'
+import { nextAutomationOccurrenceAfter } from '#shared/automations/scheduling/automation-schedule-occurrences'
 import { EVENT_SCENARIOS } from './bot-automation-eval-event-scenarios'
 import { TOOL_SCENARIOS } from './bot-automation-eval-tool-scenarios'
 import { DELIVERY_SCENARIOS } from './bot-automation-eval-delivery-scenarios'
+import { THREAD_MUTE_SCENARIOS } from './bot-automation-eval-thread-mute-scenarios'
 import {
   DEPLOY_PINGS,
   EVERY_DAY,
@@ -29,6 +27,7 @@ export const EVAL_SCENARIOS: EvalScenario[] = [
   ...EVENT_SCENARIOS,
   ...TOOL_SCENARIOS,
   ...DELIVERY_SCENARIOS,
+  ...THREAD_MUTE_SCENARIOS,
   {
     id: 'schedule-weekdays',
     category: 'schedule',

@@ -1,24 +1,30 @@
+import type { BrowserImportProfile } from '#shared/browser/import/browser-data-import-types'
 import { retainLocalGoogleCookieClearTarget } from '../../browser/cookies/browser-google-cookie-clear-target'
-import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import { registerGoogleCookieClearHandlers } from './browser-google-cookie-clear-ipc'
 import { registerClientHostCookieImportHandlers } from './browser-client-host-cookie-import-ipc'
+import { registerBrowserDataImportHandlers } from './browser-data-import-ipc'
+import { registerCookieClearHandlers } from './browser-cookie-clear-ipc'
+import { registerBrowserSourceCookieImportHandlers } from './browser-source-cookie-import-ipc'
 import { BrowserWindow, ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
-import { getPairedRuntimeBrowserClientRouteIdentity } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
+import { nextTabClientRouteIdentity } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import { isTeamBrowserCookieImportBlocked } from '../../browser/browser-team-policy'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
-import { importCookiesFromFile } from '../../browser/cookies/imports/import-cookie-file'
 import {
-  detectInstalledBrowsers,
-  selectBrowserProfile
-} from '../../browser/cookies/sources/browser-cookie-detection'
-import { importCookiesFromBrowser } from '../../browser/cookies/browser-cookie-import'
+  detectAvailableFirefox,
+  detectInstalledBrowsers
+} from '../../browser/cookies/sources/installed-browser-detection'
+import { cookieFileImportSource } from '../../browser/cookies/route-partition/browser-route-partition-cookie-import'
+import { importCookieFileIntoSshRoutePartition } from '../../browser/cookies/route-partition/browser-ssh-route-cookie-import'
 import type {
   BrowserCookieImportResult,
   BrowserSessionProfile,
   BrowserSessionProfileScope
-} from '../../../shared/browser/workspaces/browser-workspace-types'
-import type { ManagedBrowserProfileOwner } from '../../../shared/browser/profiles/browser-profile-scope'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import type { ManagedBrowserProfileOwner } from '#shared/browser/profiles/browser-profile-scope'
 import { ensureManagedBrowserProfile } from '../../browser/sessions/profiles/browser-managed-session-profiles'
 import {
   getBrowserIdentityModeStatus,
@@ -26,34 +32,37 @@ import {
 } from '../../browser/identity/mode/browser-identity-mode-store'
 import {
   listBrowserSitePermissions,
+  browserSitePermissionsSaved,
   setBrowserSitePermissionDecisions
 } from '../../browser/site-settings/permissions/browser-site-permission-store'
 import {
   isBrowserSitePermissionKey,
   isValidBrowserSitePermissionDecision,
+  type BrowserSitePermissionChange,
   type BrowserSitePermissionEntry
-} from '../../../shared/browser/site-settings/browser-site-permission'
+} from '#shared/browser/site-settings/browser-site-permission'
 
-export function registerBrowserSessionProfileHandlers(): void {
-  ipcMain.removeHandler('browser:session:listProfiles')
-  ipcMain.removeHandler('browser:session:createProfile')
-  ipcMain.removeHandler('browser:session:deleteProfile')
-  ipcMain.removeHandler('browser:session:ensureManagedProfile')
-  ipcMain.removeHandler('browser:identity:get')
-  ipcMain.removeHandler('browser:identity:set')
-  ipcMain.removeHandler('browser:session:importCookies')
-  ipcMain.removeHandler('browser:session:resolvePartition')
-  ipcMain.removeHandler('browser:sitePermissions:list')
-  ipcMain.removeHandler('browser:sitePermissions:set')
-
-  ipcMain.handle('browser:session:listProfiles', (event): BrowserSessionProfile[] => {
-    if (!isTrustedBrowserRenderer(event.sender)) {
-      return []
+export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+  if (ipc === ipcMain) {
+    for (const channel of [
+      'browser:session:createProfile',
+      'browser:session:deleteProfile',
+      'browser:session:setDefaultProfile',
+      'browser:session:ensureManagedProfile',
+      'browser:identity:get',
+      'browser:identity:set',
+      'browser:session:importCookies',
+      'browser:session:resolvePartition',
+      'browser:sitePermissions:list',
+      'browser:sitePermissions:set',
+      'browser:session:detectBrowsers',
+      'browser:session:detectBrowsersForClientHost'
+    ]) {
+      ipcMain.removeHandler(channel)
     }
-    return browserSessionRegistry.listProfiles()
-  })
+  }
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:session:createProfile',
     async (
       event,
@@ -66,7 +75,7 @@ export function registerBrowserSessionProfileHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:session:ensureManagedProfile',
     (event, args: { owner: ManagedBrowserProfileOwner; label: string }) =>
       isTrustedBrowserRenderer(event.sender)
@@ -74,14 +83,14 @@ export function registerBrowserSessionProfileHandlers(): void {
         : null
   )
 
-  ipcMain.handle('browser:identity:get', (event) => {
+  ipc.handle('browser:identity:get', (event) => {
     if (!isTrustedBrowserRenderer(event.sender)) {
       return null
     }
     return getBrowserIdentityModeStatus()
   })
 
-  ipcMain.handle('browser:identity:set', async (event, mode: unknown) => {
+  ipc.handle('browser:identity:set', async (event, mode: unknown) => {
     if (!isTrustedBrowserRenderer(event.sender)) {
       return null
     }
@@ -92,7 +101,7 @@ export function registerBrowserSessionProfileHandlers(): void {
     return setBrowserIdentityMode(mode)
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:session:deleteProfile',
     async (event, args: { profileId: string }): Promise<boolean> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
@@ -102,27 +111,55 @@ export function registerBrowserSessionProfileHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle('browser:session:setDefaultProfile', (event, args: { profileId: string | null }) => {
+    if (
+      !isTrustedBrowserRenderer(event.sender) ||
+      (args?.profileId !== null && typeof args?.profileId !== 'string')
+    ) {
+      return null
+    }
+    return browserSessionRegistry.setDefaultProfile(args.profileId)
+      ? { defaultProfileId: browserSessionRegistry.getDefaultProfileId() }
+      : null
+  })
+
+  ipc.handle(
     'browser:session:importCookies',
-    async (event, args: { profileId: string }): Promise<BrowserCookieImportResult> => {
+    async (
+      event,
+      args: { profileId: string; sshTargetId?: unknown }
+    ): Promise<BrowserCookieImportResult> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')
+      }
+      if (isTeamBrowserCookieImportBlocked()) {
+        return browserCookieImportFailure('blockedByTeamPolicy')
+      }
+      const parent = BrowserWindow.fromWebContents(event.sender)
+      const sshTargetId = sshRouteTargetId(args)
+      if (sshTargetId) {
+        return importCookieFileIntoSshRoutePartition(
+          {
+            sshTargetId,
+            browserProfileId: args.profileId,
+            targetRegistered: await isRegisteredSshTarget(sshTargetId)
+          },
+          () => pickCookieFile(parent)
+        )
       }
       const profile = browserSessionRegistry.getProfile(args.profileId)
       if (!profile) {
         return browserCookieImportFailure('profileNotFound')
       }
 
-      const parent = BrowserWindow.fromWebContents(event.sender)
-      const filePath = await pickCookieFile(parent)
-      if (!filePath) {
-        return { ok: false, reason: 'canceled' }
+      const source = await cookieFileImportSource(() => pickCookieFile(parent))
+      if ('reason' in source) {
+        return source
       }
-
-      const result = await importCookiesFromFile(filePath, profile.partition)
+      const result = await source.importInto(profile.partition)
       if (result.ok) {
         browserSessionRegistry.updateProfileSource(args.profileId, {
-          browserFamily: 'manual',
+          ...source.badge,
           importedAt: Date.now()
         })
         return retainLocalGoogleCookieClearTarget(result, profile, args.profileId)
@@ -131,7 +168,7 @@ export function registerBrowserSessionProfileHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:session:resolvePartition',
     (event, args: { profileId: string | null }): string | null => {
       if (!isTrustedBrowserRenderer(event.sender)) {
@@ -141,7 +178,7 @@ export function registerBrowserSessionProfileHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:sitePermissions:list',
     (event, args: { profileId: string }): BrowserSitePermissionEntry[] => {
       if (
@@ -154,17 +191,17 @@ export function registerBrowserSessionProfileHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:sitePermissions:set',
     (
       event,
       args: { profileId: string; origin: string; permission: unknown; decision: unknown }
-    ): BrowserSitePermissionEntry[] => {
+    ): BrowserSitePermissionChange => {
       if (
         !isTrustedBrowserRenderer(event.sender) ||
         !browserSessionRegistry.getProfile(args.profileId)
       ) {
-        return []
+        throw new Error('Unknown browser profile')
       }
       if (
         !isBrowserSitePermissionKey(args.permission) ||
@@ -179,112 +216,78 @@ export function registerBrowserSessionProfileHandlers(): void {
         [args.permission],
         args.decision
       )
-      return listBrowserSitePermissions(args.profileId)
+      // Listing can still save a change that waited for the file.
+      const entries = listBrowserSitePermissions(args.profileId)
+      return { entries, saved: browserSitePermissionsSaved() }
     }
   )
 
-  registerGoogleCookieClearHandlers()
-  registerClientHostCookieImportHandlers()
+  registerGoogleCookieClearHandlers(ipc)
+  registerClientHostCookieImportHandlers(ipc)
+  registerBrowserDataImportHandlers(ipc)
+  registerCookieClearHandlers(ipc)
 
-  ipcMain.removeHandler('browser:session:clearDefaultCookies')
-
-  ipcMain.handle('browser:session:clearDefaultCookies', async (event): Promise<boolean> => {
-    if (!isTrustedBrowserRenderer(event.sender)) {
-      return false
-    }
-    return browserSessionRegistry.clearDefaultSessionCookies()
-  })
-
-  ipcMain.removeHandler('browser:session:detectBrowsers')
-  ipcMain.removeHandler('browser:session:detectBrowsersForClientHost')
-  ipcMain.removeHandler('browser:session:importFromBrowser')
-
-  ipcMain.handle('browser:session:detectBrowsers', (event): DetectedBrowserPickerEntry[] => {
-    if (!isTrustedBrowserRenderer(event.sender)) {
-      return []
-    }
-    return detectedBrowserPickerEntries()
-  })
-
-  // List browsers on the machine whose cookie store import will read.
-  ipcMain.handle(
-    'browser:session:detectBrowsersForClientHost',
-    (event, args: { environmentId: string }): DetectedBrowserPickerEntry[] | null => {
+  ipc.handle(
+    'browser:session:detectBrowsers',
+    async (event, family?: 'firefox', cookiesOnly = false) => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return []
       }
-      if (!getPairedRuntimeBrowserClientRouteIdentity(args.environmentId)) {
+      return detectedBrowserPickerEntries(family, {
+        requireCookies: false,
+        cookiesOnly: cookiesOnly === true
+      })
+    }
+  )
+
+  // List browsers on the machine whose cookie store import will read.
+  ipc.handle(
+    'browser:session:detectBrowsersForClientHost',
+    async (
+      event,
+      args: { environmentId: string }
+    ): Promise<DetectedBrowserPickerEntry[] | null> => {
+      if (!isTrustedBrowserRenderer(event.sender)) {
+        return []
+      }
+      if (!(await nextTabClientRouteIdentity(args.environmentId))) {
         return null
       }
       return detectedBrowserPickerEntries()
     }
   )
+  registerBrowserSourceCookieImportHandlers(ipc)
+}
 
-  ipcMain.handle(
-    'browser:session:importFromBrowser',
-    async (
-      event,
-      args: { profileId: string; browserFamily: string; browserProfile?: string }
-    ): Promise<BrowserCookieImportResult> => {
-      if (!isTrustedBrowserRenderer(event.sender)) {
-        return browserCookieImportFailure('notAuthorized')
-      }
-      const profile = browserSessionRegistry.getProfile(args.profileId)
-      if (!profile) {
-        return browserCookieImportFailure('profileNotFound')
-      }
+async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
+  const { getSshConnectionStore } = await import('../ssh/ssh')
+  return getSshConnectionStore()?.getTarget(targetId) !== undefined
+}
 
-      // Renderer profile names become paths; reject traversal before cookie import.
-      if (
-        args.browserProfile &&
-        (/[/\\]/.test(args.browserProfile) || args.browserProfile.includes('..'))
-      ) {
-        return browserCookieImportFailure('invalidBrowserProfile')
-      }
-
-      const browsers = detectInstalledBrowsers()
-      let browser = browsers.find((b) => b.family === args.browserFamily)
-      if (!browser) {
-        return browserCookieImportFailure('browserNotFound')
-      }
-
-      if (args.browserProfile && args.browserProfile !== browser.selectedProfile) {
-        const reselected = selectBrowserProfile(browser, args.browserProfile)
-        if (!reselected) {
-          return browserCookieImportFailure('browserProfileDatabaseMissing', {
-            profile: args.browserProfile
-          })
-        }
-        browser = reselected
-      }
-
-      const result = await importCookiesFromBrowser(browser, profile.partition)
-      if (result.ok) {
-        const profileName =
-          browser.profiles.find((p) => p.directory === browser.selectedProfile)?.name ??
-          browser.selectedProfile
-        browserSessionRegistry.updateProfileSource(args.profileId, {
-          browserFamily: browser.family,
-          profileName,
-          importedAt: Date.now()
-        })
-        return retainLocalGoogleCookieClearTarget(result, profile, args.profileId)
-      }
-      return result
-    }
-  )
+/** A page routed through an SSH host names its host, so the import lands in that host's jar. */
+function sshRouteTargetId(args: { sshTargetId?: unknown }): string | null {
+  return typeof args.sshTargetId === 'string' && args.sshTargetId.length > 0
+    ? args.sshTargetId
+    : null
 }
 
 type DetectedBrowserPickerEntry = {
   family: string
   label: string
-  profiles: { name: string; directory: string }[]
+  profiles: BrowserImportProfile[]
   selectedProfile: string
 }
 
 // Return picker metadata only; keep cookie paths and keychain identifiers in main.
-function detectedBrowserPickerEntries(): DetectedBrowserPickerEntry[] {
-  return detectInstalledBrowsers().map((browser) => ({
+async function detectedBrowserPickerEntries(
+  family?: 'firefox',
+  options?: { requireCookies: boolean; cookiesOnly?: boolean }
+): Promise<DetectedBrowserPickerEntry[]> {
+  const browsers =
+    family === 'firefox'
+      ? [await detectAvailableFirefox(options)].filter((browser) => browser !== null)
+      : await detectInstalledBrowsers(options)
+  return browsers.map((browser) => ({
     family: browser.family,
     label: browser.label,
     profiles: browser.profiles,

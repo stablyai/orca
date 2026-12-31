@@ -1,4 +1,4 @@
-import type { BrowserTabProfileCloneResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserTabProfileCloneResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 import type { BrowserClientPageOpeningHost } from '../client-pages/browser-client-page-opening'
@@ -6,18 +6,20 @@ import { cloneBrowserClientPage } from '../client-pages/browser-client-page-clon
 import type { RuntimeBrowserTabCatalog } from '../tabs/browser-tab-catalog'
 import type { RuntimeBrowserTabCreation } from '../tabs/browser-tab-creation'
 import { createBrowserTabInRenderer } from '../tabs/browser-tab-renderer-create'
-import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registration-wait'
+import { waitForTabRegistration } from '../../../browser/guest-lifecycle/browser-tab-registration-wait'
 import type {
   BrowserCommandTargetParams,
   RuntimeBrowserCommandHost
 } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 
-export type BrowserTabProfileCloneDependencies = {
+type BrowserTabProfileCloneDependencies = {
   host: BrowserClientPageOpeningHost &
     Pick<
       RuntimeBrowserCommandHost,
-      'getAvailableAuthoritativeWindowId' | 'getAuthoritativeWindowId'
+      | 'getAvailableAuthoritativeWindowId'
+      | 'getAuthoritativeWindowId'
+      | 'ownerWindowKeyForBrowserTarget'
     >
   targets: Pick<
     RuntimeBrowserCommandTargets,
@@ -70,12 +72,22 @@ async function createBesideEnginePage(
     })
     return { browserPageId: created.browserPageId, sourceBrowserPageId }
   }
+  // Deleted while the source resolved: the copy would mount in a retired partition.
+  if (!browserSessionRegistry.getProfile(profile.id)) {
+    throw new BrowserError('invalid_argument', `Browser profile ${profile.id} was not found`)
+  }
   const created = await createBrowserTabInRenderer(
     host,
     sourceTab.url,
     worktreeId,
     profile.id,
-    profile.partition
+    profile.partition,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    { ownerPageId: sourceBrowserPageId, ...(target.hostId ? { hostId: target.hostId } : {}) }
   )
   // Do not return an inoperable clone before its webview registers.
   try {

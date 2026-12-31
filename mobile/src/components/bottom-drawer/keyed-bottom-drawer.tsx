@@ -1,6 +1,12 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Platform } from 'react-native'
 import { MountedBottomDrawer, type MountedBottomDrawerProps } from './mounted-bottom-drawer'
-import { useBottomDrawerModalHost } from './bottom-drawer-modal-host-scope'
+import {
+  InsideBottomDrawerContext,
+  useBottomDrawerModalHost
+} from './bottom-drawer-modal-host-scope'
+import { SheetPageBarContext, SheetPageScrollContext } from '../nav-bar/sheet-page-scroll'
+import { SheetContentSwap } from './sheet-content-swap'
 
 // Own one Modal and swap only after prior unmount commit: iOS rejects second presentation even mid-close.
 
@@ -30,6 +36,7 @@ export function KeyedBottomDrawer<T>({
   sheetKey,
   onClose,
   onAfterClose,
+  onLeave,
   children,
   ...drawerProps
 }: Props<T>) {
@@ -39,10 +46,18 @@ export function KeyedBottomDrawer<T>({
     released: null,
     epoch: 0
   }))
-  const onAfterCloseRef = useRef(onAfterClose)
+  const host = useBottomDrawerModalHost()
+  // A native Modal, or one other sheets share, holds the focus until this sheet has gone.
+  const leavesOnceGone = Platform.OS !== 'web' || host !== null
+  const onGoneRef = useRef<(closed: T) => void>(undefined)
   useEffect(() => {
-    onAfterCloseRef.current = onAfterClose
-  }, [onAfterClose])
+    onGoneRef.current = (closed) => {
+      if (leavesOnceGone) {
+        onLeave?.()
+      }
+      onAfterClose?.(closed)
+    }
+  }, [onAfterClose, onLeave, leavesOnceGone])
 
   const next = followRequest(state, sheet, sheetKey)
   // Why: present in the same render as the request so opening does not add a blank commit.
@@ -64,13 +79,12 @@ export function KeyedBottomDrawer<T>({
     if (released === null) {
       return
     }
-    onAfterCloseRef.current?.(released)
+    onGoneRef.current?.(released)
     setState((current) =>
       current.released === released ? { ...current, released: null } : current
     )
   }, [released])
 
-  const host = useBottomDrawerModalHost()
   const holdHost = host?.hold
   // Why: a self-showing host stays up from the request until this sheet's close has landed.
   const wantsHost = sheet !== null || next.presented !== null || next.released !== null
@@ -80,14 +94,26 @@ export function KeyedBottomDrawer<T>({
   if (presented === null || host?.shown === false) {
     return null
   }
+  const content = children(presented)
   return (
     <MountedBottomDrawer
       {...drawerProps}
       visible={!next.closing}
       onClose={() => onClose(presented)}
       onHidden={handleHidden}
+      onLeave={leavesOnceGone ? undefined : onLeave}
     >
-      {children(presented)}
+      <SheetPageScrollContext.Provider value={null}>
+        <SheetPageBarContext.Provider value={null}>
+          <InsideBottomDrawerContext.Provider value>
+            {drawerProps.contentScrollable === false ? (
+              content
+            ) : (
+              <SheetContentSwap>{content}</SheetContentSwap>
+            )}
+          </InsideBottomDrawerContext.Provider>
+        </SheetPageBarContext.Provider>
+      </SheetPageScrollContext.Provider>
     </MountedBottomDrawer>
   )
 }

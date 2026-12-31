@@ -1,12 +1,12 @@
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { recheckUnconfirmedStructuredAgentLaunches } from '../../../lib/agent-session/launch/structured-agent-session-launch-unconfirmed-recheck'
 import { useAppStore } from '../../../store/index'
 import { recoverMirroredTerminalOrphansBeforeApply } from '../terminal-handles/mirror-terminal-orphan-recovery'
 import { queueAcceptedWebSessionTerminalSnapshot } from '../terminal-handles/web-session-terminal-handle-events'
 import {
   recordReceivedWebSessionTabsInventory,
-  recordReceivedWebSessionTabsSnapshot,
+  recordReceivedWebSessionTabsSnapshots,
   shouldApplyRecoveredWebSessionTabsSnapshot
 } from '../tracking/tracking'
 import {
@@ -25,12 +25,15 @@ import { applyWebSessionTabsStorePatch } from '../snapshots/store-patch'
 import { isHostMirroredWorktree } from '../identity/host-mirrored-worktree'
 import type { VisibilityResumeCoordinator } from '../visibility-resume/visibility-resume-coordinator'
 
-export type GlobalSessionInventoryEventArgs = {
+type GlobalSessionInventoryEventArgs = {
   environmentId: string
   expectedEnvironmentConnectionGeneration: number
   expectedEnvironmentPairingRevision?: number
   expectedTrackingGeneration: number
   visibilityGeneration: number
+  /** When a hidden window's wake opened this stream, the time it was hidden: this inventory
+   *  carries the edge that raised the wake. */
+  wakeHiddenSinceMs?: number
   isCurrent: () => boolean
   event: { type: 'snapshots'; snapshots: RuntimeMobileSessionTabsResult[]; authoritative?: boolean }
   replayed: boolean
@@ -45,6 +48,7 @@ export function handleGlobalSessionInventoryEvent({
   expectedEnvironmentPairingRevision,
   expectedTrackingGeneration,
   visibilityGeneration,
+  wakeHiddenSinceMs,
   isCurrent,
   event,
   replayed,
@@ -54,15 +58,10 @@ export function handleGlobalSessionInventoryEvent({
 }: GlobalSessionInventoryEventArgs): void {
   const skipUnchangedResumeWork = awaitingVisibilityResumeInventory.value && !replayed
   awaitingVisibilityResumeInventory.value = false
-  const receivedFrames = event.snapshots.map((snapshot) => {
-    const frame = recordReceivedWebSessionTabsSnapshot(
-      environmentId,
-      snapshot,
-      undefined,
-      runtimeId
-    )
-    coordinator.recordSnapshotReceipt(environmentId, snapshot, frame, runtimeId)
-    return frame
+  const receivedFrames = recordReceivedWebSessionTabsSnapshots(environmentId, event.snapshots, {
+    runtimeId,
+    onReceipt: (snapshot, frame) =>
+      coordinator.recordSnapshotReceipt(environmentId, snapshot, frame, runtimeId)
   })
   applyReceivedAgentSenderPublications(environmentId, event.snapshots, runtimeId)
   // After receipt: a held close dropped at receipt marks its unchanged frame for redraw.
@@ -163,7 +162,10 @@ export function handleGlobalSessionInventoryEvent({
             ).length
           }
         },
-        freshSnapshots
+        freshSnapshots,
+        // Why: a wake's inventory is how the edge that raised it arrives, needs-input included, but
+        // only for rows unlike what this window saw; a reveal's inventory keeps the replay rule.
+        wakeHiddenSinceMs !== undefined && !replayed ? { wakeHiddenSinceMs } : false
       )
       const freshSet = new Set(freshSnapshots)
       for (const { index, snapshot } of applicable) {

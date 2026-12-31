@@ -1,6 +1,7 @@
 import { hashKey, type QueryClient, type QueryKey } from '@tanstack/react-query'
-import type { PRComment } from '../../../../../../src/shared/github/comments/comment-types'
-import type { GitHubWorkItemDetails } from '../../../../../../src/shared/github/work-items/work-item-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import { defineHostMutation } from '../../../../query/host-mutation'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { isLogicalClientCutoverError } from '../../../../transport/connection/logical-client-cutover-error'
@@ -17,18 +18,19 @@ import {
   fetchResolveReviewThread,
   fetchUpdateIssueComment
 } from '../../github-operations/github-pr-mutations'
-import '../../github-operations/github-pr-mutation-outcome'
 import type { GitHubPrMutationOutcome } from '../../github-operations/github-pr-mutation-outcome'
 import { fetchAddPRReviewComment } from '../../github-operations/github-pr-review-line-mutations'
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
 import {
-  acceptPrComments,
   patchPrDetails,
   prQueryKeys,
-  readPrComments,
+  type GitLabMrDetailsInput,
   type PrDetailsInput,
   type PrQueryScope
 } from '../mobile-pr-queries'
+import { readGitLabMrComments, sendGitLabCommentWrite } from './gitlab-pr-comment-writes'
+import type { PrSidebarProvider } from '../mobile-pr-sidebar-state'
+import { acceptPrComments, readPrComments } from './pr-comment-read'
 import type {
   AddRootCommentParams,
   DeleteCommentParams,
@@ -56,19 +58,33 @@ export type PrCommentWrite =
     }
 
 /** The cached details a comment write lands in, or null when none are loaded for this PR. */
-export type PrCommentTarget = { key: QueryKey; input: PrDetailsInput } | null
+type PrCommentTarget =
+  | { provider: 'github'; key: QueryKey; input: PrDetailsInput }
+  | { provider: 'gitlab'; key: QueryKey; input: GitLabMrDetailsInput }
+  | null
 
-export type PrCommentWriteVars = {
+type PrCommentWriteVars = {
+  provider?: PrSidebarProvider
   worktreeId: string
+  prNumber?: number
   prRepo: GitHubPrRepoSlug | null
+  gitlabProject?: GitLabProjectRef | null
   target: PrCommentTarget
   write: PrCommentWrite
+  /** Names the comment the write created, before its re-read. */
+  onPosted?: (commentId: number) => void
 }
 
 export function prCommentTarget(queries: PrQueryScope | null): PrCommentTarget {
   const { detailsKey } = prQueryKeys(queries)
-  return detailsKey && queries?.detailsInput
-    ? { key: detailsKey, input: queries.detailsInput }
+  if (!detailsKey || !queries) {
+    return null
+  }
+  if (queries.provider === 'gitlab' && queries.gitlabDetailsInput) {
+    return { provider: 'gitlab', key: detailsKey, input: queries.gitlabDetailsInput }
+  }
+  return queries.detailsInput
+    ? { provider: 'github', key: detailsKey, input: queries.detailsInput }
     : null
 }
 
@@ -76,7 +92,11 @@ function sendWrite(
   client: UnvalidatedRpcRequestPort,
   vars: PrCommentWriteVars
 ): Promise<GitHubPrMutationOutcome> {
-  const { worktreeId, prRepo, write } = vars
+  const { provider = 'github', worktreeId, prRepo, gitlabProject = null, write } = vars
+  if (provider === 'gitlab') {
+    const iid = vars.prNumber || (vars.target?.provider === 'gitlab' ? vars.target.input.iid : 0)
+    return sendGitLabCommentWrite(client, { worktreeId, iid, projectRef: gitlabProject, write })
+  }
   switch (write.kind) {
     case 'reply':
       return fetchAddPRReviewCommentReply(client, worktreeId, { ...write.params, prRepo })
@@ -100,27 +120,40 @@ function mapComments(
   return { ...details, comments: details.comments.flatMap((comment) => change(comment) ?? []) }
 }
 
-// What the write does to the shown comments before the host answers; new comments wait for the re-read.
-function applyWrite(details: GitHubWorkItemDetails, write: PrCommentWrite): GitHubWorkItemDetails {
+// What the write does to the shown comments before the host answers; new comments are drawn by their screens.
+function applyWrite(comments: readonly PRComment[], write: PrCommentWrite): PRComment[] {
   switch (write.kind) {
     case 'resolve':
-      return mapComments(details, (comment) =>
+      return comments.map((comment) =>
         comment.threadId === write.params.threadId
           ? { ...comment, isResolved: write.params.resolve }
           : comment
       )
     case 'edit':
-      return mapComments(details, (comment) =>
+      return comments.map((comment) =>
         comment.id === write.params.commentId ? { ...comment, body: write.params.body } : comment
       )
     case 'delete':
-      return mapComments(details, (comment) =>
-        comment.id === write.params.commentId ? null : comment
-      )
+      return comments.filter((comment) => comment.id !== write.params.commentId)
     case 'reply':
     case 'root':
     case 'line':
-      return details
+      return [...comments]
+  }
+}
+
+// What a write sets, so a later write to the same thing replaces one still waiting; a new comment sets nothing.
+function writeSubject(write: PrCommentWrite): string | null {
+  switch (write.kind) {
+    case 'resolve':
+      return `thread:${write.params.threadId}`
+    case 'edit':
+    case 'delete':
+      return `comment:${write.params.commentId}`
+    case 'reply':
+    case 'root':
+    case 'line':
+      return null
   }
 }
 
@@ -194,38 +227,64 @@ function writeLanded(comments: readonly PRComment[], write: PrCommentWrite): boo
 }
 
 type CommentsRead = { comments: PRComment[] | null; order: number }
+/** `commentId`: the comment the write created; absent for other writes. */
+type CommentWriteResult = CommentsRead & { commentId?: number }
 
 // Re-reads issued per details entry, and the latest one accepted: two writes' re-reads can land out of order.
-const commentReads = new Map<string, { issued: number; accepted: number }>()
+// `pending`: writes still waiting for their answer, which another write's re-read may not show yet.
+type CommentReads = { issued: number; accepted: number; pending: Map<string, PrCommentWrite> }
+const commentReads = new Map<string, CommentReads>()
+
+function commentReadsFor(key: QueryKey): CommentReads {
+  const slot = hashKey(key)
+  const reads = commentReads.get(slot) ?? { issued: 0, accepted: 0, pending: new Map() }
+  commentReads.set(slot, reads)
+  return reads
+}
+
+/** Ends a write's hold on the shown comments, however it ended. */
+export function forgetPrCommentWrite(target: PrCommentTarget, write: PrCommentWrite): void {
+  const subject = writeSubject(write)
+  const pending = target && commentReadsFor(target.key).pending
+  if (subject && pending?.get(subject) === write) {
+    pending.delete(subject)
+  }
+}
 
 async function readComments(client: RpcClient, vars: PrCommentWriteVars): Promise<CommentsRead> {
   if (!vars.target) {
     return { comments: null, order: 0 }
   }
-  const slot = hashKey(vars.target.key)
-  const reads = commentReads.get(slot) ?? { issued: 0, accepted: 0 }
-  commentReads.set(slot, reads)
+  const reads = commentReadsFor(vars.target.key)
   reads.issued += 1
   const order = reads.issued
+  if (vars.target.provider === 'gitlab') {
+    return {
+      comments: await readGitLabMrComments(client, vars.worktreeId, vars.target.input),
+      order
+    }
+  }
   return { comments: await readPrComments(client, vars.worktreeId, vars.target.input), order }
 }
 
 // An older re-read than one already shown says nothing newer, so it is dropped.
 function acceptCommentsRead(queryClient: QueryClient, key: QueryKey, read: CommentsRead): void {
-  const reads = commentReads.get(hashKey(key))
-  if (reads && read.order > 0 && read.order < reads.accepted) {
+  const reads = commentReadsFor(key)
+  if (read.order > 0 && read.order < reads.accepted) {
     return
   }
-  if (reads && read.order > reads.accepted) {
-    reads.accepted = read.order
-  }
-  acceptPrComments(queryClient, key, read.comments)
+  reads.accepted = Math.max(reads.accepted, read.order)
+  acceptPrComments(
+    queryClient,
+    key,
+    read.comments && [...reads.pending.values()].reduce(applyWrite, read.comments)
+  )
 }
 
 // A comment write re-reads only the comments: one host GitHub call instead of the whole PR.
 export const prCommentWrite = defineHostMutation({
   offline: 'draft',
-  send: async (client: RpcClient, vars: PrCommentWriteVars): Promise<CommentsRead> => {
+  send: async (client: RpcClient, vars: PrCommentWriteVars): Promise<CommentWriteResult> => {
     // The settle helpers report a dropped reply as a failure; keep its identity so a write the host may have
     // applied is settled by `confirm` instead of being rolled back as refused.
     let lost: Error | null = null
@@ -247,11 +306,15 @@ export const prCommentWrite = defineHostMutation({
     if (!outcome.ok) {
       throw lost ?? new Error(outcome.error)
     }
-    return readComments(client, vars).catch(() => ({ comments: null, order: 0 }))
+    if (outcome.commentId !== undefined) {
+      vars.onPosted?.(outcome.commentId)
+    }
+    const read = await readComments(client, vars).catch(() => ({ comments: null, order: 0 }))
+    return { ...read, commentId: outcome.commentId }
   },
   // A lost reply is settled by what the host's comments show, never by sending again. Resolve, edit and delete
   // leave a mark that can be checked; a new comment has no id yet, so its outcome stays unknown and the text stays.
-  confirm: async (client: RpcClient, vars: PrCommentWriteVars): Promise<CommentsRead> => {
+  confirm: async (client: RpcClient, vars: PrCommentWriteVars): Promise<CommentWriteResult> => {
     const read = await readComments(client, vars).catch(() => null)
     const landed = read?.comments ? writeLanded(read.comments, vars.write) : undefined
     if (landed === false) {
@@ -269,15 +332,23 @@ export const prCommentWrite = defineHostMutation({
     keys: (_hostId, vars) => (vars.target ? [vars.target.key] : []),
     apply: (queryClient, _hostId, vars) => {
       if (vars.target) {
-        patchPrDetails(queryClient, vars.target.key, (details) => applyWrite(details, vars.write))
+        const subject = writeSubject(vars.write)
+        if (subject) {
+          commentReadsFor(vars.target.key).pending.set(subject, vars.write)
+        }
+        patchPrDetails(queryClient, vars.target.key, (details) => ({
+          ...details,
+          comments: applyWrite(details.comments, vars.write)
+        }))
       }
     },
     revert: (queryClient, vars, snapshot) => {
       for (const [queryKey, before] of snapshot) {
-        if (before) {
+        if (before && typeof before === 'object') {
+          const snapshotEntry: unknown = 'details' in before ? before.details : before
           patchPrDetails(queryClient, queryKey, (current) =>
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the snapshot holds this details entry, taken before `apply`.
-            revertWrite(current, before as GitHubWorkItemDetails, vars.write)
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the snapshot holds this details entry (or its GitLab wrapper), taken before `apply`.
+            revertWrite(current, snapshotEntry as GitHubWorkItemDetails, vars.write)
           )
         }
       }
@@ -285,6 +356,7 @@ export const prCommentWrite = defineHostMutation({
   },
   accept: (queryClient, _hostId, vars, read) => {
     if (vars.target) {
+      forgetPrCommentWrite(vars.target, vars.write)
       acceptCommentsRead(queryClient, vars.target.key, read)
     }
   }

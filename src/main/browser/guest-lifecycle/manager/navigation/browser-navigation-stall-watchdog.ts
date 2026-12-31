@@ -1,10 +1,11 @@
 import type {
   BrowserLoadStall,
   BrowserLoadStallPhase
-} from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
-import { isEligibleLocalCertificateHost } from '../../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/guest-lifecycle/browser-guest-events'
+import { isEligibleLocalCertificateHost } from '#shared/browser/navigation/browser-url'
 import { startSpan } from '../../../../observability/tracer'
 import { observeBrowserGuestRequests } from '../../../sessions/requests/browser-session-web-request-observer'
+import { isBrowserSessionWebRequestHeld } from '../../../sessions/requests/browser-session-web-request-owner'
 import { blockedMainFrameRequestBeingReported } from '../../../sessions/requests/browser-session-request-decisions'
 import {
   onBrowserGuestSemanticVisibilityChanged,
@@ -12,7 +13,7 @@ import {
 } from '../registration/browser-guest-idle-protection'
 
 /** Long enough that a slow server or a cold dev-server compile isn't called stuck. */
-export const BROWSER_LOAD_STALL_AFTER_MS = 5_000
+const BROWSER_LOAD_STALL_AFTER_MS = 5_000
 
 type PendingLoad = {
   origin: string
@@ -167,7 +168,9 @@ export function installBrowserNavigationStallWatchdog(
       origin: url.origin,
       url,
       startedAt: performance.now(),
-      phase: 'no-request-seen',
+      phase: isBrowserSessionWebRequestHeld(session, 'onBeforeRequest')
+        ? 'no-request-seen'
+        : 'unobserved',
       requestId: null,
       timer: null,
       stalled: false

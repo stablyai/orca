@@ -3,6 +3,7 @@ import type {
   HttpLinkRoutingPreferenceRequester as TerminalLinkRoutingPreferenceRequester
 } from '@/lib/browser/navigation/http-link-destinations'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { DeferredSplitPaneHandoffHandle } from '../layout/split/deferred-split-pane-handoff'
 
 import type { PtyConnectionDeps } from '../pty-connection/pty-connection-deps'
@@ -13,7 +14,7 @@ import type { TerminalLinkActionContext } from '../links/terminal-link-action-re
 import type { resolveTerminalHttpLinkSourceOwner } from '../links/http/terminal-http-link-source-owner'
 import type { SessionRestoredBannerReason } from '../session-restore/session-restored-banner-pane-state'
 
-export type TerminalPaneMountContext = {
+type TerminalPaneMountContext = {
   deps: UseTerminalPaneLifecycleDeps
   refs: TerminalPaneLifecycleRefs
   ptyDeps: PtyConnectionDeps
@@ -25,9 +26,7 @@ export type TerminalPaneMountContext = {
   terminalHomePath: string | null
   wslDistro: string | null
   linkDeps: LinkHandlerDeps
-  fileOpenLinkHint: string
   getPaneLinkCwd: (paneId: number) => string
-  getUrlOpenLinkHint: (paneId: number) => string
   getHttpLinkSourceOwnerForPane: (
     paneId: number
   ) => ReturnType<typeof resolveTerminalHttpLinkSourceOwner>
@@ -39,11 +38,11 @@ export type TerminalPaneMountContext = {
   canOpenOwnedBrowserForPane: (paneId: number) => boolean
   requestOpenLinksInAppPreference: TerminalLinkRoutingPreferenceRequester
   onShowSessionRestoredBanner: (paneId: number, reason?: SessionRestoredBannerReason) => void
-  queueResizeAll: (focusActive: boolean) => void
+  queueResizeAll: () => void
   syncPaneCount: () => void
   syncPaneLayoutRevision: () => void
   syncCanExpandState: () => void
-  applyAppearance: (manager: PaneManager) => void
+  applyAppearance: (manager: PaneManager, targetPane?: ManagedPane) => void
   releaseWebviewDragPassthrough: { current: (() => void) | null }
 }
 

@@ -2,9 +2,9 @@ import type { WebRuntimeClient } from './web-runtime-client'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from './web-runtime-request-registry'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export type WebRuntimeSubscriptionCallbacks = {
   onResponse: (response: RuntimeRpcResponse<unknown>) => void
@@ -21,6 +21,7 @@ export type WebRuntimeTransportSubscription = {
   params: unknown
   callbacks: WebRuntimeSubscriptionCallbacks
   needsReplay: boolean
+  awaitingFirstResponse: boolean
 }
 
 export type WebRuntimeSubscribeOptions = {
@@ -29,12 +30,38 @@ export type WebRuntimeSubscribeOptions = {
   signal?: AbortSignal
   timeoutMs?: number
   assertCurrent?: () => void
-  buildUnsubscribe?: (params: unknown) => { method: string; params: unknown } | null
+  buildUnsubscribe?: (
+    params: unknown,
+    subscriptionId: string
+  ) => { method: string; params: unknown } | null
 }
 
 export type WebRuntimeTransportSubscriptionHandle = {
   unsubscribe: () => void
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => void
+}
+
+// Streams whose host teardown keys by the opening request id, so they share the main socket.
+const SHARED_REQUEST_SUBSCRIPTION_UNSUBSCRIBES: Readonly<Record<string, string>> = {
+  'orchestration.workerApprovalsSubscribe': 'orchestration.workerApprovalsUnsubscribe',
+  'orchestration.workerDockSubscribe': 'orchestration.workerApprovalsUnsubscribe'
+}
+
+export function sharedRequestSubscriptionOptions(
+  method: string,
+  options?: WebRuntimeSubscribeOptions
+): WebRuntimeSubscribeOptions | null {
+  const unsubscribeMethod = SHARED_REQUEST_SUBSCRIPTION_UNSUBSCRIBES[method]
+  if (!unsubscribeMethod) {
+    return null
+  }
+  return {
+    ...options,
+    buildUnsubscribe: (_params, subscriptionId) => ({
+      method: unsubscribeMethod,
+      params: { subscriptionId }
+    })
+  }
 }
 
 export async function pinWebRuntimeSubscription(

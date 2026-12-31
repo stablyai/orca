@@ -1,15 +1,21 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
-import { prepareAutomationLaunchSetup } from './automation-capability-probe'
+import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
+import type { BotReadAuthority } from '@/components/bots/hosts/bot-read-authority'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { prepareAutomationLaunchSetup, rethrowRerunError } from './automation-capability-probe'
 import type {
   Automation,
   AutomationCreateInput,
   AutomationUpdateInput
-} from '../../../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import type { StableAutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+} from '#shared/automations/automation-definition'
+import { canonicalAutomationSchedule } from '#shared/automations/scheduling/automation-schedule-canonical-form'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { StableAutomationAuthorityRef } from '#shared/automations/ownership/automation-owner-ref'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 type RuntimeAutomationCreateInput = Omit<
   AutomationCreateInput,
@@ -94,7 +100,9 @@ export function getAutomationOwnerTarget(
 export function toRuntimeAutomationCreateInput(
   input: AutomationCreateInput
 ): RuntimeAutomationCreateInput {
-  const { projectId, workspaceId, ...rest } = input
+  const { projectId, workspaceId, ...fields } = input
+  // Why: an older host's parser matches only uppercase keywords, so send the form the host stores.
+  const rest = { ...fields, rrule: canonicalAutomationSchedule(fields.rrule) }
   // A bot automation's folder comes from its bot, so it names no project or workspace.
   if (input.bot) {
     return rest
@@ -113,6 +121,7 @@ export function toRuntimeAutomationUpdateInput(
   const { projectId, workspaceId, ...rest } = input
   return {
     ...rest,
+    ...(rest.rrule !== undefined ? { rrule: canonicalAutomationSchedule(rest.rrule) } : {}),
     ...(projectId !== undefined ? { repo: `id:${projectId}` } : {}),
     ...(workspaceId !== undefined
       ? { workspace: workspaceId ? `id:${workspaceId}` : undefined }
@@ -123,12 +132,7 @@ export function toRuntimeAutomationUpdateInput(
 export async function listAutomationsForTarget(
   target: AutomationHostTarget
 ): Promise<Automation[]> {
-  const result = await callRuntimeRpc<{ automations: Automation[] }>(
-    target,
-    'automation.list',
-    undefined,
-    { timeoutMs: 15_000 }
-  )
+  const result = await callRuntimeRpc(target, 'automation.list', undefined, { timeoutMs: 15_000 })
   return result.automations
 }
 
@@ -137,8 +141,10 @@ export async function listAutomationRunsForTarget(
   target: AutomationHostTarget,
   automationId: string,
   expectedEnvironmentPairingRevision?: number
-): Promise<AutomationRun[]> {
-  const result = await callRuntimeRpc<{ runs: AutomationRun[] }>(
+): Promise<readonly AutomationRun[]> {
+  const result = await callRuntimeRpc<
+    Extract<RpcResultByMethod['automation.runs'], { runs: unknown }>
+  >(
     target,
     'automation.runs',
     { automationId },
@@ -151,7 +157,7 @@ export async function showAutomationForTarget(
   target: AutomationHostTarget,
   automationId: string
 ): Promise<Automation> {
-  const result = await callRuntimeRpc<{ automation: Automation }>(
+  const result = await callRuntimeRpc(
     target,
     'automation.show',
     { id: automationId },
@@ -171,12 +177,9 @@ export async function listRecentAutomationRunsForTarget(
   automationId: string,
   limit: number
 ): Promise<AutomationRun[]> {
-  const result = await callRuntimeRpc<{ runs: AutomationRun[] }>(
-    target,
-    'automation.runs',
-    { automationId, limit },
-    { timeoutMs: 15_000 }
-  )
+  const result = await callRuntimeRpc<
+    Extract<RpcResultByMethod['automation.runs'], { runs: unknown }>
+  >(target, 'automation.runs', { automationId, limit }, { timeoutMs: 15_000 })
   return result.runs.slice(0, limit)
 }
 
@@ -196,7 +199,7 @@ export async function updateAutomationForTarget(
       : { kind: 'desktop' },
     updates
   )
-  const result = await callRuntimeRpc<{ automation: Automation }>(
+  const result = await callRuntimeRpc(
     target,
     'automation.update',
     { id: automation.id, updates: toRuntimeAutomationUpdateInput(prepared) },
@@ -213,16 +216,71 @@ export async function deleteAutomationForTarget(
   await callRuntimeRpc(target, 'automation.delete', { id: automation.id }, { timeoutMs: 15_000 })
 }
 
+/** Where a bot automation's delete may go: only the incarnation that listed it, never a recapture. */
+export function botAutomationDeleteRoute(
+  authority: BotReadAuthority,
+  target: RuntimeClientTarget
+): { target: AutomationHostTarget; expectedEnvironmentPairingRevision?: number } | null {
+  if (authority.kind === 'local') {
+    return target.kind === 'local' ? { target: { kind: 'local' } } : null
+  }
+  return authority.kind === 'environment' &&
+    target.kind === 'environment' &&
+    target.environmentId === authority.environmentId
+    ? {
+        target: { kind: 'environment', environmentId: authority.environmentId },
+        expectedEnvironmentPairingRevision: authority.pairingRevision
+      }
+    : null
+}
+
+/** Deletes a bot's automation on the host incarnation whose read listed it. */
+export async function deleteBotAutomation(
+  bot: BotOnHost,
+  automationId: string,
+  authority: BotReadAuthority
+): Promise<void> {
+  const route = botAutomationDeleteRoute(authority, botTarget(bot))
+  if (!route) {
+    throw new Error('The host that listed the automation is unavailable.')
+  }
+  await callRuntimeRpc(
+    route.target,
+    'automation.delete',
+    { id: automationId },
+    {
+      timeoutMs: 15_000,
+      ...(route.expectedEnvironmentPairingRevision === undefined
+        ? {}
+        : { expectedEnvironmentPairingRevision: route.expectedEnvironmentPairingRevision })
+    }
+  )
+}
+
 export async function runAutomationNowForTarget(
   automation: Pick<Automation, 'id' | 'runContext'>,
   sourceTarget?: AutomationHostTarget | null
 ): Promise<AutomationRun> {
   const target = getAutomationOwnerTarget(automation, sourceTarget)
-  const result = await callRuntimeRpc<{ run: AutomationRun }>(
+  const result = await callRememberedRuntimeWrite(
     target,
     'automation.runNow',
     { id: automation.id },
     { timeoutMs: 15_000 }
   )
+  return result.run
+}
+
+export async function rerunAutomationForTarget(
+  automation: Pick<Automation, 'id' | 'runContext'>,
+  runId: string,
+  sourceTarget?: AutomationHostTarget | null
+): Promise<AutomationRun> {
+  const result = await callRememberedRuntimeWrite(
+    getAutomationOwnerTarget(automation, sourceTarget),
+    'automation.rerun',
+    { automationId: automation.id, runId },
+    { timeoutMs: 15_000 }
+  ).catch(rethrowRerunError)
   return result.run
 }

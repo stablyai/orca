@@ -1,7 +1,9 @@
-import { useMemo } from 'react'
 import { useLocalSearchParams } from 'expo-router'
 import { NewWorktreeModalController } from './creation/modal/NewWorktreeModalController'
-import { hostNewWorktreeSessionRoute } from '../host-new-worktree-session-route'
+import {
+  hostNewWorktreeSessionRoute,
+  startedThreadSessionRoute
+} from '../host-new-worktree-session-route'
 import { useHostLabelById } from './use-host-label-by-id'
 import { useHostWorktreeRows } from './use-host-worktree-rows'
 import { useRouteHandoff } from '../navigation/route-handoff'
@@ -14,34 +16,57 @@ import { useHostProtocolGates } from '../components/host-connection/host-protoco
 // Use a transparent drawer page; close returns to its opener and creation replaces it with the new workspace session.
 export function NewWorkspacePageScreen() {
   const params = useLocalSearchParams<{ hostId?: string | string[] }>()
-  const hostId = firstParam(params.hostId)
+  return <NewWorkspaceLauncher hostId={firstParam(params.hostId)} />
+}
+
+export function NewWorkspaceLauncher({
+  hostId,
+  closesOnSend,
+  onClose,
+  onOpenSession
+}: {
+  hostId: string
+  closesOnSend?: boolean
+  /** In place of going back at once. */
+  onClose?: () => void
+  /** In place of the session taking this route's place. */
+  onOpenSession?: (href: string) => void
+}) {
   const router = useRouteHandoff()
+  const openSession = onOpenSession ?? ((href: string) => router.replace(href))
   const { client, state: connState } = useHostClient(hostId)
   const { hostCapabilities } = useHostProtocolGates()
   const connected = connState === 'connected'
   const worktrees = useHostWorktreeRows(client, connected, hostId)
   const hostLabelById = useHostLabelById(client, connected, hostId)
-  const worktreePaths = useMemo(() => worktrees.map((worktree) => worktree.path), [worktrees])
 
   return (
     <NewWorktreeModalController
       visible
+      closesOnSend={closesOnSend}
       client={client}
       hostCapabilities={hostCapabilities}
       hostId={hostId}
       hostLabelById={hostLabelById}
-      existingWorktreePaths={worktreePaths}
       existingWorktrees={worktrees}
       openExternalUrl={openExternalLink}
       onCreated={(worktreeId, name, warning, executionHost) =>
-        router.replace(
+        openSession(
           workspaceRouteHref(
             hostNewWorktreeSessionRoute(hostId, worktreeId, name, warning),
             executionHost
           )
         )
       }
-      onClose={() => router.back()}
+      onThreadStarted={(thread, executionHost) =>
+        openSession(workspaceRouteHref(startedThreadSessionRoute(hostId, thread), executionHost))
+      }
+      onClose={(reason) => {
+        // A successful launch replaces this route. Back would pop the page under it too.
+        if (reason === 'cancel') {
+          ;(onClose ?? router.back)()
+        }
+      }}
     />
   )
 }

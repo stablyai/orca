@@ -1,3 +1,4 @@
+import { fileExplorerOwnerReadOnly } from '@/lib/files/explorer/file-explorer-types'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -13,20 +14,23 @@ import {
   describeSharedDropFailureReason,
   describeSharedDropSkipReason
 } from '@/lib/files/drop/drop-skip-reason-copy'
-import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
+import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 import {
   captureFileExplorerOperationGuard,
   type FileExplorerOperationGuard
-} from '../navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
+import {
+  dropFileExplorerHistoryThrough,
+  getFileExplorerHistoryMark
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
 
-export const FILE_EXPLORER_DROP_DIR_ATTRIBUTE = 'data-file-explorer-drop-dir'
+const FILE_EXPLORER_DROP_DIR_ATTRIBUTE = 'data-file-explorer-drop-dir'
 
 type UseFileExplorerImportParams = {
   worktreeId: string | null
   worktreePath: string | null
   displayRootPath?: string | null
   refreshDir: (dirPath: string) => Promise<void>
-  clearNativeDragState: () => void
   setSelectedPath: (path: string | null) => void
   operationOwner?: FileExplorerOperationOwner
 }
@@ -37,6 +41,7 @@ type FileExplorerDropDestination =
       worktreePath: string
       destinationDir: string
       guard: FileExplorerOperationGuard
+      historyMark: number
     }
   | { error: unknown }
 
@@ -51,7 +56,6 @@ export function useFileExplorerImport({
   worktreePath,
   displayRootPath = worktreePath,
   refreshDir,
-  clearNativeDragState,
   setSelectedPath,
   operationOwner
 }: UseFileExplorerImportParams): (root: HTMLElement | null) => void {
@@ -64,8 +68,13 @@ export function useFileExplorerImport({
     shownRef.current = { worktreeId, displayRootPath }
   }, [worktreeId, displayRootPath])
   const resolveDropDir = (event: DragEvent): string | null => {
-    // Hidden/search files views have no worktreePath.
-    if (!worktreeId || !worktreePath || !displayRootPath) {
+    // Hidden/search files views have no worktreePath; a read-only folder takes no files.
+    if (
+      !worktreeId ||
+      !worktreePath ||
+      !displayRootPath ||
+      fileExplorerOwnerReadOnly(operationOwner)
+    ) {
       return null
     }
     const dir = readDropDir(rootRef.current, event.target) ?? displayRootPath
@@ -83,7 +92,8 @@ export function useFileExplorerImport({
       }
       try {
         const guard = captureFileExplorerOperationGuard(worktreeId, operationOwner)
-        return { worktreeId, worktreePath, destinationDir, guard }
+        const historyMark = getFileExplorerHistoryMark()
+        return { worktreeId, worktreePath, destinationDir, guard, historyMark }
       } catch (error) {
         return { error }
       }
@@ -94,13 +104,29 @@ export function useFileExplorerImport({
         toast.error(message.title, { description: message.description })
       }
       if (!destination || prepared.paths.length === 0) {
-        clearNativeDragState()
+        if (prepared.paths.length > 0) {
+          console.warn('[file-explorer] drop discarded: no folder took it')
+        }
+        return
+      }
+
+      const reportImportError = (err: unknown): void => {
+        console.warn('[file-explorer] drop import failed', err)
+        toast.error(
+          extractIpcErrorMessage(
+            err,
+            t(
+              'auto.components.right.sidebar.useFileExplorerImport.importFailed',
+              'Failed to import files.'
+            )
+          )
+        )
+      }
+      if ('error' in destination) {
+        reportImportError(destination.error)
         return
       }
       try {
-        if ('error' in destination) {
-          throw destination.error
-        }
         const { destinationDir, guard } = destination
         guard.assertCurrent()
         const { results } = await importExternalPathsToRuntime(
@@ -115,13 +141,17 @@ export function useFileExplorerImport({
           },
           prepared.paths,
           destinationDir,
-          { assertCurrent: guard.assertCurrent }
+          { assertCurrent: guard.assertCurrent, wake: true }
         )
+
+        const imported = results.filter((r) => r.status === 'imported')
+        if (imported.length > 0) {
+          dropFileExplorerHistoryThrough(destination.historyMark)
+        }
 
         await refreshDir(destinationDir)
 
         // Select the first import without full reveal; watcher refreshes could otherwise move the viewport away from the drop.
-        const imported = results.filter((r) => r.status === 'imported')
         const skipped = results.filter((r) => r.status === 'skipped')
         const failed = results.filter((r) => r.status === 'failed')
 
@@ -134,16 +164,7 @@ export function useFileExplorerImport({
           setSelectedPath(imported[0].destPath)
         }
 
-        if (failed.length > 0) {
-          toast.error(
-            t(
-              'auto.components.right.sidebar.useFileExplorerImport.importFailedCount',
-              'Failed to import {{count}} files.',
-              { count: failed.length, defaultValue_one: 'Failed to import {{count}} file.' }
-            ),
-            { description: describeSharedDropFailureReason(failed) }
-          )
-        } else if (skipped.length > 0 && imported.length === 0) {
+        if (skipped.length > 0) {
           toast.error(
             t(
               'auto.components.right.sidebar.useFileExplorerImport.importSkippedCount',
@@ -153,18 +174,18 @@ export function useFileExplorerImport({
             { description: describeSharedDropSkipReason(skipped) }
           )
         }
-      } catch (err) {
-        toast.error(
-          extractIpcErrorMessage(
-            err,
+        if (failed.length > 0) {
+          toast.error(
             t(
-              'auto.components.right.sidebar.useFileExplorerImport.importFailed',
-              'Failed to import files.'
-            )
+              'auto.components.right.sidebar.useFileExplorerImport.importFailedCount',
+              'Failed to import {{count}} files.',
+              { count: failed.length, defaultValue_one: 'Failed to import {{count}} file.' }
+            ),
+            { description: describeSharedDropFailureReason(failed) }
           )
-        )
-      } finally {
-        clearNativeDragState()
+        }
+      } catch (err) {
+        reportImportError(err)
       }
     }
   })

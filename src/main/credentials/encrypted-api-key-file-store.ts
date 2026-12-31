@@ -1,16 +1,23 @@
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
-import { readFile, rm } from 'node:fs/promises'
+import type { BigIntStats } from 'node:fs'
+import { readFile, rm, stat } from 'node:fs/promises'
 import {
   credentialFileExists,
   hardenCredentialFile,
   inCredentialFileOrder,
   stageCredentialFile
 } from './credential-file-io'
-import { homedir } from 'node:os'
+import {
+  isElectronSyncEncryptionAvailable,
+  sealElectronSyncSecretOrPlaintext,
+  unsealElectronSyncSecret
+} from './electron-sync-secret-sealing'
+import { isSecretUnavailableError } from './protected-secret-async-cache'
 import { join } from 'node:path'
-import { isUnreadableError } from '../../shared/secure-storage/secure-file'
-import type { SecretAtRestProtection } from '../../shared/secure-storage/secret-at-rest-protection'
+import { isUnreadableError } from '#shared/secure-storage/secure-file'
+import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
+import { fileStatSignature } from '../filesystem/file-stat-signature'
 import { ApiKeyFileUnreadableError } from './api-key-file-unreadable-error'
+import { orcaUserDir } from './orca-user-directory'
 
 type EncryptedApiKeyFileStore = {
   /** Envelope location and prefix used by orcad's plaintext migration. */
@@ -33,7 +40,13 @@ export function createEncryptedApiKeyFileStore({
   providerLabel: string
   logScope: string
 }): EncryptedApiKeyFileStore {
-  let cachedApiKey: string | null = null
+  type CachedApiKey = {
+    path: string
+    signature: string
+    value: string
+  }
+
+  let cachedApiKey: CachedApiKey | null = null
   let warnedStatusHardenFailure = false
 
   type ApiKeyEnvelope = {
@@ -41,12 +54,36 @@ export function createEncryptedApiKeyFileStore({
     payload: Buffer
   }
 
-  function getOrcaDir(): string {
-    return join(homedir(), '.orca')
+  function getApiKeyPath(): string {
+    return join(orcaUserDir(), fileName)
   }
 
-  function getApiKeyPath(): string {
-    return join(getOrcaDir(), fileName)
+  function keyFileSignature(stats: BigIntStats): string | null {
+    // Skip stat-only caching on filesystems without stable inodes (e.g. FAT32/synthetic mounts).
+    if (stats.ino === 0n) {
+      return null
+    }
+    return `${fileStatSignature(stats)}:${stats.birthtimeNs}`
+  }
+
+  async function statKeyFile(
+    keyPath: string
+  ): Promise<{ exists: false } | { exists: true; signature: string | null }> {
+    try {
+      const stats = await stat(keyPath, { bigint: true })
+      return { exists: true, signature: keyFileSignature(stats) }
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'ENOENT' || code === 'ENOTDIR') {
+        return { exists: false }
+      }
+      cachedApiKey = null
+      if (isUnreadableError(error)) {
+        console.warn(`[${logScope}] failed to read API key file`, error)
+        throw new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`)
+      }
+      throw error
+    }
   }
 
   function encodeApiKeyEnvelope(kind: ApiKeyEnvelope['kind'], payload: Buffer): string {
@@ -73,19 +110,20 @@ export function createEncryptedApiKeyFileStore({
     }
   }
 
-  function readEnvelope(envelope: ApiKeyEnvelope): string {
+  async function readEnvelope(envelope: ApiKeyEnvelope): Promise<string> {
     if (envelope.kind === 'plaintext') {
       return envelope.payload.toString('utf8')
     }
-    if (!getSecretStore().isEncryptionAvailable()) {
+    if (!isElectronSyncEncryptionAvailable()) {
       throw new Error(`${providerLabel} API key could not be decrypted`)
     }
-    return getSecretStore().decryptString(envelope.payload)
+    return unsealElectronSyncSecret(envelope.payload)
   }
 
   async function has(): Promise<boolean> {
     const keyPath = getApiKeyPath()
     if (!(await credentialFileExists(keyPath))) {
+      cachedApiKey = null
       return false
     }
     try {
@@ -105,6 +143,7 @@ export function createEncryptedApiKeyFileStore({
   async function protection(): Promise<SecretAtRestProtection | null> {
     const path = getApiKeyPath()
     if (!(await credentialFileExists(path))) {
+      cachedApiKey = null
       return null
     }
     try {
@@ -120,34 +159,38 @@ export function createEncryptedApiKeyFileStore({
     if (!trimmed) {
       throw new Error(`${providerLabel} API key is required`)
     }
-    if (getSecretStore().isEncryptionAvailable()) {
-      await stageCredentialFile(
-        getApiKeyPath(),
-        encodeApiKeyEnvelope('encrypted', getSecretStore().encryptString(trimmed)),
-        { durable: true, createDirectory: true }
+    // Leave cache empty after write so a concurrent writer in another process cannot be pinned to stale plaintext.
+    cachedApiKey = null
+    const prepared = await sealElectronSyncSecretOrPlaintext(trimmed)
+    if (prepared.kind === 'plaintext') {
+      console.warn(
+        `[${logScope}] safeStorage encryption unavailable — storing ${providerLabel} API key in plaintext`
       )
-      cachedApiKey = trimmed
-      return
     }
-    console.warn(
-      `[${logScope}] safeStorage encryption unavailable — storing ${providerLabel} API key in plaintext`
-    )
     await stageCredentialFile(
       getApiKeyPath(),
-      encodeApiKeyEnvelope('plaintext', Buffer.from(trimmed, 'utf8')),
+      encodeApiKeyEnvelope(prepared.kind, prepared.payload),
       { durable: true, createDirectory: true }
     )
-    cachedApiKey = trimmed
   }
 
   async function read(): Promise<string | null> {
-    if (cachedApiKey !== null) {
-      return cachedApiKey
-    }
     const keyPath = getApiKeyPath()
-    if (!(await credentialFileExists(keyPath))) {
+    const current = await statKeyFile(keyPath)
+    if (!current.exists) {
+      cachedApiKey = null
       return null
     }
+    if (
+      current.signature !== null &&
+      cachedApiKey !== null &&
+      cachedApiKey.path === keyPath &&
+      cachedApiKey.signature === current.signature
+    ) {
+      return cachedApiKey.value
+    }
+
+    cachedApiKey = null
     // Keep permission failures distinct from decryption failures.
     try {
       await hardenCredentialFile(keyPath)
@@ -157,23 +200,58 @@ export function createEncryptedApiKeyFileStore({
         error
       )
     }
-    let raw: Buffer | null = null
-    try {
-      raw = await readFile(keyPath)
-      const envelope = decodeApiKeyEnvelope(raw)
-      cachedApiKey = readEnvelope(envelope)
-      return cachedApiKey
-    } catch (error) {
-      if (raw === null && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const before = await statKeyFile(keyPath)
+      if (!before.exists) {
         return null
       }
-      if (raw === null && isUnreadableError(error)) {
-        console.warn(`[${logScope}] failed to read API key file`, error)
-        throw new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`)
+      let raw: Buffer | null = null
+      let value: string
+      try {
+        raw = await readFile(keyPath)
+        const envelope = decodeApiKeyEnvelope(raw)
+        value = await readEnvelope(envelope)
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code
+        if (raw === null && (code === 'ENOENT' || code === 'ENOTDIR')) {
+          return null
+        }
+        if (raw === null && isUnreadableError(error)) {
+          console.warn(`[${logScope}] failed to read API key file`, error)
+          throw new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`)
+        }
+        if (isSecretUnavailableError(error)) {
+          throw error
+        }
+        if (attempt === 0 && before.signature !== null) {
+          const after = await statKeyFile(keyPath)
+          if (!after.exists) {
+            return null
+          }
+          if (after.signature !== before.signature) {
+            continue
+          }
+        }
+        console.error(`[${logScope}] failed to decode/decrypt API key`, error)
+        throw new Error(`${providerLabel} API key could not be decrypted`)
       }
-      console.error(`[${logScope}] failed to decode/decrypt API key`, error)
-      throw new Error(`${providerLabel} API key could not be decrypted`)
+      if (before.signature === null) {
+        return value
+      }
+      const after = await statKeyFile(keyPath)
+      if (!after.exists) {
+        return null
+      }
+      if (after.signature === before.signature) {
+        cachedApiKey = { path: keyPath, signature: before.signature, value }
+        return value
+      }
+      if (attempt === 1) {
+        return value
+      }
     }
+    return null
   }
 
   async function clear(): Promise<void> {

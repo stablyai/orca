@@ -1,6 +1,6 @@
 import type React from 'react'
-import { useState } from 'react'
-import type { SourceControlAiSettings } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+import { useId, useState } from 'react'
+import type { SourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
@@ -9,13 +9,17 @@ import {
   CUSTOM_COMMAND_MODE_REPO
 } from './repository-source-control-ai-labels'
 import { useTranslate } from '@/i18n/use-translate'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 
 type RepositorySourceControlAiCustomCommandProps = {
+  /** Deep-link anchor, so a failing repo command can open Settings on this row. */
+  sectionId: string
   value: string | undefined
   source: SourceControlAiSettings
   // onChange drafts the value locally (per keystroke); onCommit persists it (on blur / mode change).
   onChange: (value: string | undefined) => void
-  onCommit: (value: string | undefined) => void
+  onCommit: (value: string | undefined) => void | Promise<void>
 }
 
 function isRepoCommand(value: string | undefined): boolean {
@@ -23,22 +27,32 @@ function isRepoCommand(value: string | undefined): boolean {
 }
 
 export function RepositorySourceControlAiCustomCommand({
+  sectionId,
   value,
   source,
   onChange,
   onCommit
 }: RepositorySourceControlAiCustomCommandProps): React.JSX.Element {
   const t = useTranslate()
+  const selectId = useId()
   // Retain empty Repository command intent so selecting that mode cannot snap back before typing.
   const [forceRepoMode, setForceRepoMode] = useState(false)
+  const saveCommand = async (): Promise<void> => onCommit(value || undefined)
+  useSaveBeforeWindowClose(value, saveCommand)
+  useSaveOnClose(() => void saveCommand())
   const hasRepoCommand = isRepoCommand(value)
   const mode =
     hasRepoCommand || forceRepoMode ? CUSTOM_COMMAND_MODE_REPO : CUSTOM_COMMAND_MODE_INHERIT
   return (
-    <div data-settings-row="" className="space-y-2 py-3">
+    <div
+      id={sectionId}
+      data-settings-section={sectionId}
+      data-settings-row=""
+      className="scroll-mt-8 space-y-2 py-3"
+    >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-0.5">
-          <Label className="text-xs font-medium">
+          <Label htmlFor={selectId}>
             {t(
               'auto.components.settings.RepositorySourceControlAiCustomCommand.ebffc5a28c',
               'Custom command'
@@ -72,7 +86,11 @@ export function RepositorySourceControlAiCustomCommand({
             onCommit(undefined)
           }}
         >
-          <SelectTrigger size="sm" className="h-8 w-full text-xs sm:w-[150px]">
+          <SelectTrigger
+            id={selectId}
+            size="sm"
+            className="h-auto! min-h-8 max-w-full text-left whitespace-normal w-full sm:w-fit sm:min-w-[150px] sm:max-w-[45%]"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

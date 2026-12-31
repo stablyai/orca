@@ -1,4 +1,6 @@
-import { BROWSER_EXTENSION_DISCOVERY_TOUR } from '../../browser/extensions/browser-extension-discovery-tour'
+import { BROWSER_EXTENSION_DISCOVERY_TOUR } from './browser-extension-discovery-tour'
+import { APP_RAIL_TOUR } from './app-rail-tour'
+import { UNIFIED_SIDEBAR_TOUR } from './unified-sidebar-tour'
 import type { FeatureInteractionId } from '../interactions/feature-interaction-catalog'
 
 export type ContextualTourId =
@@ -12,10 +14,13 @@ export type ContextualTourId =
   | 'floating-workspace'
   | 'workspace-creation'
   | 'projects-collapse-all'
+  | 'app-rail'
+  | 'unified-sidebar'
 
 export type ContextualTourStepControl =
   | { kind: 'auto-rename-branch-from-work' }
   | { kind: 'browser-extension-icons'; colored: boolean }
+  | { kind: 'sidebar-list-view' }
 
 export type ContextualTourStepActionKind =
   | 'next'
@@ -41,10 +46,15 @@ export type ContextualTourStep = {
   id: string
   title: string
   body: string
+  /** Comma-separated alternatives, most wanted first. */
   targetSelector: string
+  /** Require a specific target to start, even when later navigation has a fallback. */
+  startTargetSelector?: string
   requiredForStart?: boolean
   fallbackCopy?: string
   preferredPlacement?: ContextualTourStepPlacement
+  /** Lines the card up with the target's start edge, so a tall one stays beside it. */
+  alignStart?: boolean
   targetPulse?: boolean
   control?: ContextualTourStepControl
   primaryAction?: ContextualTourStepAction
@@ -90,7 +100,9 @@ export const CONTEXTUAL_TOURS = [
         id: 'agent-sessions-new-tab',
         title: 'New agents start here',
         body: 'Click + to start an agent, a terminal, or a browser tab.',
-        targetSelector: '[data-contextual-tour-target="tab-create-menu"]',
+        // The Unified sidebar's own tour teaches where agents and tasks start, so there only the split shows.
+        targetSelector:
+          '[data-sidebar-layout="classic"] [data-contextual-tour-target="tab-create-menu"]',
         requiredForStart: true,
         preferredPlacement: 'bottom',
         targetPulse: true
@@ -122,7 +134,8 @@ export const CONTEXTUAL_TOURS = [
         id: 'agent-sessions-parallel',
         title: 'Start another task in parallel',
         body: 'Each worktree gets its own branch, so parallel work stays separate.',
-        targetSelector: '[data-contextual-tour-target="workspace-create-control"]',
+        targetSelector:
+          '[data-sidebar-layout="classic"] [data-contextual-tour-target="workspace-create-control"]',
         preferredPlacement: 'right',
         targetPulse: true
       }
@@ -225,7 +238,7 @@ export const CONTEXTUAL_TOURS = [
       {
         id: 'floating-workspace-scratchpad',
         title: 'Or use it as a scratchpad',
-        body: 'Open agents, scratch terminals, notes, and browser tabs without cluttering the worktree you’re focused on.',
+        body: 'Open agents, terminals, notes, and browser tabs without cluttering your current workspace.',
         targetSelector:
           '[data-contextual-tour-target="floating-workspace-new-markdown"], [data-contextual-tour-target="floating-workspace-surface"]',
         preferredPlacement: 'left'
@@ -256,32 +269,34 @@ export const CONTEXTUAL_TOURS = [
       {
         id: 'workspace-creation-project',
         title: 'Pick a project',
-        body: 'Orca isolates each task in its own worktree, branched off your base.',
+        body: 'Each task gets its own worktree and branch.',
         targetSelector: '[data-contextual-tour-target="workspace-creation-project"]',
         requiredForStart: true
       },
       {
         id: 'workspace-creation-name',
-        title: 'Name it, or start from existing work',
-        body: 'Start from a linked task for a short issue or PR name. Or leave it blank to auto-name it from your first agent message.',
+        title: 'Name your workspace',
+        body: 'Link an issue or PR, or leave blank to auto-name.',
         targetSelector: '[data-contextual-tour-target="workspace-creation-name"]',
         control: { kind: 'auto-rename-branch-from-work' }
       },
       {
         id: 'workspace-creation-agent',
-        title: 'Choose what agent starts the work',
-        body: 'Pick the agent that should be opened when this worktree is created.',
+        title: 'Choose an agent',
+        body: 'Opens when this worktree is created.',
         targetSelector: '[data-contextual-tour-target="workspace-creation-agent"]'
       }
     ]
-  }
+  },
+  APP_RAIL_TOUR,
+  UNIFIED_SIDEBAR_TOUR
 ] as const satisfies readonly ContextualTour[]
 
 export type ContextualTourStepId = (typeof CONTEXTUAL_TOURS)[number]['steps'][number]['id']
 
 export const CONTEXTUAL_TOUR_IDS = CONTEXTUAL_TOURS.map((tour) => tour.id)
 
-export function isContextualTourId(value: unknown): value is ContextualTourId {
+function isContextualTourId(value: unknown): value is ContextualTourId {
   return typeof value === 'string' && CONTEXTUAL_TOUR_IDS.includes(value as ContextualTourId)
 }
 

@@ -1,5 +1,6 @@
 import { focusOpenedBrowserLink } from './browser-link-focus'
-import { releaseBrowserPageMount } from '@/components/browser-pane/host-guest/retention/browser-page-mount-admission'
+import { reopenFilePreview } from './reopen-file-preview'
+import { releaseBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import { createBrowserLinkHostMatcher } from './browser-link-owner'
 import { useAppStore } from '@/store/index'
 import { activateBrowserWorkspaceTab } from '../workspace/browser-workspace-tab-activation'
@@ -23,7 +24,7 @@ import { captureBrowserLinkReveal } from './browser-link-reveal'
 import type { AppState } from '@/store/types'
 import type { CreateBrowserTabOptions } from '@/store/slices/browser/browser-slice-contract'
 
-export class BrowserLinkPlacementRefused extends Error {}
+class BrowserLinkPlacementRefused extends Error {}
 
 export function browserLinkCommitIsValid(
   state: AppState,
@@ -82,6 +83,8 @@ export async function openLocalBrowserLink(params: {
     useAppStore.subscribe,
     context.canReveal
   )
+  const signal = context.initialNavigationSignal
+  signal?.addEventListener('abort', reveal.dispose, { once: true })
   const validate = (current: AppState): void => {
     if (
       !browserLinkCommitIsValid(
@@ -98,6 +101,7 @@ export async function openLocalBrowserLink(params: {
   let createdTabId: string | undefined
   let createdPageId: string | undefined
   let retainCreatedTab = false
+  let createRejected = false
   try {
     validate(state)
     let result = selection.match
@@ -113,6 +117,7 @@ export async function openLocalBrowserLink(params: {
         return { status: 'refused' }
       }
     } else {
+      createRejected = true
       const created = state.createBrowserTab(destination.worktreeId, params.url, {
         ...params.options,
         targetGroupId: selection.groupId,
@@ -125,6 +130,7 @@ export async function openLocalBrowserLink(params: {
         focusAddressBar: false,
         validateLinkPlacement: validate
       })
+      createRejected = false
       createdTabId = created.id
       createdPageId = created.activePageId ?? undefined
       if (hasPendingEntityTab(destination.worktreeId, created.id)) {
@@ -149,6 +155,7 @@ export async function openLocalBrowserLink(params: {
       retainCreatedTab = true
       return { status: 'opened', result }
     }
+    context.onBeforeReveal?.()
     params.reveal?.()
     const current = useAppStore.getState()
     validate(current)
@@ -177,6 +184,13 @@ export async function openLocalBrowserLink(params: {
     ) {
       return { status: 'refused' }
     }
+    if (
+      selection.match &&
+      destination.resource.kind !== 'website' &&
+      context.isCurrentRequest?.() !== false
+    ) {
+      reopenFilePreview(actual.browserPageId, destination.resource)
+    }
     focusOpenedBrowserLink(actual)
     retainCreatedTab = true
     return { status: 'opened', result: actual }
@@ -187,8 +201,11 @@ export async function openLocalBrowserLink(params: {
     if (error instanceof BrowserLinkPlacementRefused) {
       return { status: 'refused' }
     }
-    return { status: 'failed' }
+    return createRejected
+      ? { status: 'failed', cause: 'client-create-rejected' }
+      : { status: 'failed' }
   } finally {
+    signal?.removeEventListener('abort', reveal.dispose)
     reveal.dispose()
     if (createdTabId && !retainCreatedTab) {
       if (createdPageId) {

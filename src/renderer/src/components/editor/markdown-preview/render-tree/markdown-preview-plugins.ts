@@ -1,28 +1,157 @@
 import type { Options as ReactMarkdownOptions } from 'react-markdown'
-import rehypeHighlight from 'rehype-highlight'
 import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
 import rehypeSlug from 'rehype-slug'
-import remarkBreaks from 'remark-breaks'
 import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
 import remarkFrontmatter from 'remark-frontmatter'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
+import type { Element, ElementContent, Root, Text } from 'hast'
+import { visitParents } from 'unist-util-visit-parents'
 import { remarkMarkdownDocLinks } from '../../markdown/documents/markdown-doc-links'
+import { MARKDOWN_FRONT_MATTER_FORMATS } from '../../markdown/source-scanning/markdown-frontmatter'
 import { GITHUB_CALLOUT_SANITIZE_ATTRIBUTE } from '../../../../../../shared/github/markdown/github-callouts'
-import { remarkGitHubCallouts } from '@/lib/markdown/remark-github-callouts'
+import { remarkGitHubCallouts } from '../../../../../../shared/markdown/remark-github-callouts'
+import { remarkLineBreaks } from '../../../../../../shared/markdown/remark-line-breaks'
+import { remarkSkipImpossibleGfm } from '../../../../../../shared/markdown/remark-gfm-probes'
+import { remarkGfmTagFilter } from '../../../../../../shared/markdown/remark-gfm-tag-filter'
 import { remarkAutolinkLiteralProseBoundary } from '@/lib/markdown/remark-autolink-literal-prose-boundary'
-import { MARKDOWN_CODE_LANGUAGES } from '@/lib/markdown/markdown-code-languages'
+import { rehypePierreHighlight } from '@/lib/markdown/markdown-code-highlight'
+import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
+import { remarkSingleDollarMath } from '../../../../../../shared/markdown/chat-markdown-math'
+import {
+  escapeLiteralPercent,
+  filesystemPathToFileUri
+} from '../../../../../../shared/file-links/file-uri-path'
+import { toSameFolderFileLinkHref } from '../../../../../../shared/file-links/file-link-location'
+
+const WINDOWS_DRIVE_PATH_PATTERN = /^[A-Za-z]:[\\/]/
+
+function windowsDriveHrefToFileUri(rawHref: string): string {
+  const suffixIndex = rawHref.search(/[?#]/)
+  const pathPart = suffixIndex === -1 ? rawHref : rawHref.slice(0, suffixIndex)
+  const suffix = suffixIndex === -1 ? '' : rawHref.slice(suffixIndex)
+  let decodedPath = pathPart
+  try {
+    // Decode existing %XX escapes once while leaving bare % (e.g. 100%.md) literal before encoding.
+    decodedPath = decodeURIComponent(escapeLiteralPercent(pathPart))
+  } catch {
+    decodedPath = pathPart
+  }
+  const baseUri = filesystemPathToFileUri(decodedPath)
+  if (!suffix) {
+    return baseUri
+  }
+  const url = new URL(baseUri)
+  if (suffix.startsWith('#')) {
+    url.hash = suffix
+    return url.toString()
+  }
+  const hashIndex = suffix.indexOf('#')
+  url.search = hashIndex === -1 ? suffix : suffix.slice(0, hashIndex)
+  if (hashIndex !== -1) {
+    url.hash = suffix.slice(hashIndex)
+  }
+  return url.toString()
+}
+
+type MdastNodeLike = { type?: unknown; url?: unknown; children?: unknown }
+
+function isMdastNodeLike(value: unknown): value is MdastNodeLike {
+  return typeof value === 'object' && value !== null
+}
+
+// Keep local file destinations from being mistaken for URL protocols by the sanitizer.
+function remarkLocalFileLinks() {
+  return (tree: unknown) => {
+    const visit = (node: unknown): void => {
+      if (!isMdastNodeLike(node)) {
+        return
+      }
+      if (
+        (node.type === 'link' || node.type === 'image' || node.type === 'definition') &&
+        typeof node.url === 'string'
+      ) {
+        const url = node.url
+        if (WINDOWS_DRIVE_PATH_PATTERN.test(url)) {
+          try {
+            node.url = windowsDriveHrefToFileUri(url)
+          } catch {
+            node.url = ''
+          }
+        } else if (node.type !== 'image') {
+          node.url = toSameFolderFileLinkHref(url)
+        }
+      }
+      if (Array.isArray(node.children)) {
+        for (const child of node.children) {
+          visit(child)
+        }
+      }
+    }
+    visit(tree)
+  }
+}
+
+// Why: GitHub links also jump to `<a name>`; as an id it goes through the same sanitizer and anchor lookup.
+function rehypeNamedAnchorIds() {
+  return (tree: Root): void => {
+    visitParents(tree, 'element', ({ tagName, properties }) => {
+      if (tagName === 'a' && properties.name && !properties.id) {
+        properties.id = properties.name
+      }
+    })
+  }
+}
+
+function normalizePreBreaks(node: Root | Element, inPre = false): void {
+  for (let index = 0; index < node.children.length; index += 1) {
+    const child = node.children[index]
+    if (child?.type !== 'element') {
+      continue
+    }
+    if (!inPre || child.tagName !== 'br') {
+      normalizePreBreaks(child, inPre || child.tagName === 'pre')
+      continue
+    }
+    const next = node.children[index + 1]
+    // A soft break already renders as `<br>` plus a newline; another newline would copy a blank line.
+    if (next?.type === 'text' && next.value.startsWith('\n')) {
+      continue
+    }
+    const { id } = child.properties
+    const newline: Text = { type: 'text', value: '\n', position: child.position }
+    node.children[index] =
+      typeof id === 'string'
+        ? {
+            type: 'element',
+            tagName: 'span',
+            properties: { id },
+            children: [newline],
+            position: child.position
+          }
+        : newline
+  }
+}
+
+function rehypeNormalizePreBreaks() {
+  return (tree: Root): void => normalizePreBreaks(tree)
+}
+
+// Authored ids are prefixed by the sanitizer; heading slugs are not.
+export const MARKDOWN_PREVIEW_HTML_ID_PREFIX = 'user-content-'
 
 const markdownPreviewSanitizeSchema = {
   ...defaultSchema,
+  clobberPrefix: MARKDOWN_PREVIEW_HTML_ID_PREFIX,
   tagNames: [...(defaultSchema.tagNames ?? []), 'details', 'summary', 'kbd', 'sub', 'sup', 'ins'],
   protocols: {
     ...defaultSchema.protocols,
     // Why: keep file:// through sanitize so the click handler can open the target.
     href: [...(defaultSchema.protocols?.href ?? []), 'file'],
-    src: [...(defaultSchema.protocols?.src ?? []), 'file']
+    // attachment: is inert in a browser; notebook cells map it to the cell's own image data.
+    src: [...(defaultSchema.protocols?.src ?? []), 'file', 'attachment']
   },
   attributes: {
     ...defaultSchema.attributes,
@@ -61,21 +190,115 @@ const markdownPreviewSanitizeSchema = {
 type MarkdownPluginList = NonNullable<ReactMarkdownOptions['remarkPlugins']>
 export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
   remarkGfm,
+  remarkSkipImpossibleGfm,
   remarkAutolinkLiteralProseBoundary,
   remarkCjkFriendly,
   remarkGitHubCallouts,
-  remarkBreaks,
-  remarkFrontmatter,
-  remarkMath,
+  remarkLineBreaks,
+  remarkGfmTagFilter,
+  [remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS],
+  // Single dollars follow chat's rule so prices stay prose; remark-math keeps `$$`.
+  [remarkMath, { singleDollarTextMath: false }],
+  remarkSingleDollarMath,
+  remarkLocalFileLinks,
   remarkMarkdownDocLinks
 ]
 export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
+  rehypeNamedAnchorIds,
   [rehypeSanitize, markdownPreviewSanitizeSchema],
+  rehypeNormalizePreBreaks,
   rehypeSlug
 ]
+function isHighlightedCodeElement(element: Element): boolean {
+  if (element.tagName !== 'code' || element.children.length === 0) {
+    return false
+  }
+  // rehypePierreHighlight replaces code children exclusively with plain text and span.orca-hl tokens.
+  let hasHighlightSpan = false
+  for (const child of element.children) {
+    if (child.type === 'text') {
+      continue
+    }
+    if (child.type !== 'element' || child.tagName !== 'span') {
+      return false
+    }
+    const className: unknown = child.properties?.className
+    const isOrcaHl = Array.isArray(className)
+      ? className.includes('orca-hl')
+      : typeof className === 'string' && className.split(/\s+/).includes('orca-hl')
+    if (!isOrcaHl) {
+      return false
+    }
+    hasHighlightSpan = true
+  }
+  return hasHighlightSpan
+}
+
+function hasMathClass(element: Element): boolean {
+  const className: unknown = element.properties?.className
+  const classes = Array.isArray(className)
+    ? className.map(String)
+    : typeof className === 'string'
+      ? className.split(/\s+/)
+      : []
+  return classes.some(
+    (token) => token === 'language-math' || token === 'math-display' || token === 'math-inline'
+  )
+}
+
+type DetachedPreCode = { code: Element; children: ElementContent[] }
+
+function detachHighlightedCodeChildren(node: Root | Element, saved: DetachedPreCode[]): void {
+  for (const child of node.children) {
+    if (child.type !== 'element') {
+      continue
+    }
+    // Never detach inside an enclosing math scope; KaTeX replaces the scope using its descendant text.
+    if (hasMathClass(child)) {
+      continue
+    }
+    if (child.tagName === 'pre') {
+      const preHasMathCode = child.children.some(
+        (entry) => entry.type === 'element' && entry.tagName === 'code' && hasMathClass(entry)
+      )
+      if (preHasMathCode) {
+        continue
+      }
+      for (const entry of child.children) {
+        if (entry.type === 'element' && isHighlightedCodeElement(entry)) {
+          saved.push({ code: entry, children: entry.children })
+          entry.children = []
+        }
+      }
+      continue
+    }
+    detachHighlightedCodeChildren(child, saved)
+  }
+}
+
+// Keep rehypePierreHighlight before KaTeX for exact semantics, while skipping already-highlighted token spans during KaTeX's tree walk.
+function rehypeKatexSkipHighlightedCode() {
+  const runKatex = rehypeKatex(MARKDOWN_MATH_KATEX_SETTINGS)
+  return (tree: Root, file: Parameters<typeof runKatex>[1]): void => {
+    const saved: DetachedPreCode[] = []
+    detachHighlightedCodeChildren(tree, saved)
+    try {
+      runKatex(tree, file)
+    } finally {
+      for (const entry of saved) {
+        entry.code.children = entry.children
+      }
+    }
+  }
+}
+
+export const MARKDOWN_REHYPE_MATH_ONLY_EXPANSION_PLUGINS: MarkdownPluginList = [
+  rehypeKatexSkipHighlightedCode
+]
+
 export const MARKDOWN_REHYPE_EXPANSION_PLUGINS: MarkdownPluginList = [
-  [rehypeHighlight, { languages: MARKDOWN_CODE_LANGUAGES }],
-  rehypeKatex
+  rehypePierreHighlight,
+  rehypeKatexSkipHighlightedCode
 ]
 
 // Sanitize raw HTML before math and syntax expansion.

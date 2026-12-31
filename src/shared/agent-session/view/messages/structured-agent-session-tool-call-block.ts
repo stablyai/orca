@@ -1,11 +1,17 @@
 // Share tool-action projection between chat and sidebar so status names exactly the tool block the transcript draws.
 
+import { journalTaskCall } from '../../journal/agent-session-journal-task-list'
 import type {
   AgentJournalDiffItem,
   AgentJournalItemBody,
   AgentJournalToolCallItem
 } from '../../journal/agent-session-journal-types'
 import type { NativeChatToolCallBlock } from '../../../native-chat/native-chat-types'
+import {
+  mcpAppVersion,
+  type AgentJournalMcpApp,
+  type NativeChatMcpAppRef
+} from '../../../native-chat/mcp-apps/native-chat-mcp-app'
 
 export type StructuredAgentSessionToolAction = AgentJournalToolCallItem | AgentJournalDiffItem
 
@@ -29,18 +35,33 @@ export function structuredAgentSessionToolCallBlock(
   itemId: string
 ): NativeChatToolCallBlock {
   if (action.kind === 'diff') {
-    return { type: 'tool-call', name: 'Diff', input: { path: action.path }, callId: itemId }
+    return {
+      type: 'tool-call',
+      name: 'Diff',
+      input: { path: action.path, ...(action.paths ? { paths: action.paths } : {}) },
+      callId: itemId
+    }
   }
+  const call = journalTaskCall(itemId, action)
   return {
     type: 'tool-call',
-    name: action.name,
-    input: action.input,
+    name: call.name,
+    input: call.input,
+    ...(action.taskInputShortened ? { taskInputShortened: true } : {}),
     state: action.state,
     ...(action.endedAs !== undefined ? { endedAs: action.endedAs } : {}),
     callId: action.callId ?? itemId,
     ...(action.mcpIdentity !== undefined ? { mcpIdentity: action.mcpIdentity } : {}),
     ...(action.exitCode !== undefined ? { exitCode: action.exitCode } : {}),
     ...(action.durationMs !== undefined ? { durationMs: action.durationMs } : {}),
-    ...(action.webSearchResults !== undefined ? { webSearchResults: action.webSearchResults } : {})
+    ...(action.webSearchResults !== undefined ? { webSearchResults: action.webSearchResults } : {}),
+    ...(action.outputImagePaths !== undefined ? { outputImagePaths: action.outputImagePaths } : {}),
+    ...(action.readImagePaths !== undefined ? { readImagePaths: action.readImagePaths } : {}),
+    ...(action.mcpApp !== undefined ? { mcpApp: nativeChatMcpAppRef(action.mcpApp, itemId) } : {})
   }
+}
+
+function nativeChatMcpAppRef(saved: AgentJournalMcpApp, itemId: string): NativeChatMcpAppRef {
+  const { snapshotPath: _snapshot, documentPath: _document, ...app } = saved
+  return { ...app, itemId, version: mcpAppVersion(saved) }
 }

@@ -6,13 +6,20 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { getMessagesByIds } from '../../../../orchestration/db/messages/messages-by-id'
 import { replyFollowUp } from './reply-follow-up'
-import { botItemOfReport } from '../../../../../bots/bot-item-report-fact'
-import type { BotItemReportFact } from '../../../../../../shared/bots/bot-item-report-hint'
+import { botItemOfReport } from '../../../../../bots/items/bot-item-report-fact'
+import {
+  formatBotItemReportHint,
+  type BotItemReportFact
+} from '#shared/bots/items/bot-item-report-hint'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
+import { mailBytesLeft } from '../../../../orchestration/db/messages/mail-batch-size'
 import type { ReportFollowUpAction } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 
 // Hide read/sequence, pointer_* and sender_pane_key: they are runtime delivery plumbing, not caller mailbox truth.
 const INTERNAL_MESSAGE_COLUMNS = [
   'answer_sender_snapshot',
+  'reply_to',
+  'whole_offer_operation_id',
   'read',
   'sequence',
   'sender_pane_key',
@@ -39,6 +46,7 @@ export function exposeMessages(messages: MessageRow[]): MailboxMessageReceipt[] 
 
 /** The one shape a consuming check returns, and the receipt its take commits. */
 export function deliveryReceipt(args: {
+  db?: OrchestrationDb
   mailbox: { runId: string; dispatchId?: string }
   batch: MailboxDeliveryBatch | undefined
   acknowledged: string | undefined
@@ -56,6 +64,7 @@ export function deliveryReceipt(args: {
       response.formatted = batch.messages
         .map((message, index) =>
           formatMessageBanner(message, {
+            senderRecords: args.db,
             followUp: saved.messages[index]?.follow_up
           })
         )
@@ -77,7 +86,12 @@ export function deliveryReceipt(args: {
     cancelled: false,
     connectionLost: false,
     ...(args.format
-      ? { formatted: batch?.messages.map(formatMessageBanner).join('\n\n') ?? '' }
+      ? {
+          formatted:
+            batch?.messages
+              .map((message) => formatMessageBanner(message, { senderRecords: args.db }))
+              .join('\n\n') ?? ''
+        }
       : {})
   }
 }
@@ -93,8 +107,19 @@ export function acknowledgedOnlyReceipt(
   }
 }
 
+/** A check that names a Dispatch its caller completed: it reads nothing, which is no reason to stop. */
+export function finishedDispatchReceipt(
+  mailbox: { runId: string; dispatchId: string },
+  format: boolean
+) {
+  return {
+    ...deliveryReceipt({ mailbox, batch: undefined, acknowledged: undefined, format }),
+    next: `Dispatch ${mailbox.dispatchId} is finished, so check no longer reads its mail. To see mail left there, run your Orca CLI's \`orchestration inbox --terminal dispatch:${mailbox.dispatchId}\`. Run check without --dispatch for your other mail.`
+  }
+}
+
 // A check ends the moment it hands over a batch: that batch's receipt is already final.
-export function handsOverBatch(result: unknown): boolean {
+export function handsOverBatch<T>(result: T): result is T & { deliveryAcknowledged: true } {
   return (
     typeof result === 'object' &&
     result !== null &&
@@ -142,21 +167,32 @@ export function withReplyFollowUps<T>(
     ...(formatted
       ? {
           formatted: rows
-            .flatMap(({ row, followUp }) => (row ? [formatMessageBanner(row, { followUp })] : []))
+            .flatMap(({ row, followUp }) =>
+              row ? [formatMessageBanner(row, { senderRecords: db, followUp })] : []
+            )
             .join('\n\n')
         }
       : {})
   }
 }
 
+/** As `--json` or as plain text, whichever is longer. */
+function printedItemBytes(item: BotItemReportFact): number {
+  return Math.max(
+    Buffer.byteLength(JSON.stringify(item)),
+    Buffer.byteLength(escapeTerminalControlCharacters(formatBotItemReportHint(item)))
+  )
+}
+
 type ReportReceipt = MailboxMessageReceipt & { follow_up?: ReportFollowUpAction }
 
 /** Names the open item each finished worker's report was started for, read now. A failed read leaves
- *  that report as it was. */
+ *  that report as it was, and so does an item too long for what a `limited` check may still print. */
 export async function withReportItems<T>(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
-  result: T
+  result: T,
+  limited: boolean
 ): Promise<T> {
   if (typeof result !== 'object' || result === null || !('messages' in result)) {
     return result
@@ -174,7 +210,7 @@ export async function withReportItems<T>(
     messages.map((message: ReportReceipt) => message.id)
   )
   const items = new Map<string, BotItemReportFact>()
-  const readItem = botItemOfReport(runtime.botItems)
+  const readItem = botItemOfReport(runtime.parts.bots.botItems)
   await Promise.all(
     reports.map(async (message: ReportReceipt) => {
       const row = rows.get(message.id)
@@ -184,6 +220,16 @@ export async function withReportItems<T>(
       }
     })
   )
+  let bytesLeft = limited ? mailBytesLeft([...rows.values()]) : Infinity
+  for (const { id } of reports) {
+    const item = items.get(id)
+    const bytes = item ? printedItemBytes(item) : 0
+    if (bytes > bytesLeft) {
+      items.delete(id)
+    } else {
+      bytesLeft -= bytes
+    }
+  }
   if (items.size === 0) {
     return result
   }
@@ -202,6 +248,7 @@ export async function withReportItems<T>(
               return row
                 ? [
                     formatMessageBanner(row, {
+                      senderRecords: db,
                       followUp: message.follow_up,
                       reportItem: items.get(message.id)
                     })

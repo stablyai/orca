@@ -1,72 +1,59 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { runProcess } from '@orca/process-host'
+import { createClipboardPublisher } from './clipboard-text-publisher'
+import { createSecretClipboardClearer } from './clipboard-secret-clear'
 
-const mocks = vi.hoisted(() => ({
-  readText: vi.fn<() => string>(),
-  publish: vi.fn<(text: unknown, kind?: string) => Promise<void>>()
-}))
-
-vi.mock('electron', () => ({ clipboard: { readText: mocks.readText, clear: vi.fn() } }))
-vi.mock('./clipboard-text-publisher', () => ({ publishClipboardText: mocks.publish }))
-
-import {
-  clearSecretFromClipboard,
-  createSecretClipboardClearer,
-  SECRET_CLIPBOARD_CLEAR_MS
-} from './clipboard-secret-clear'
-
-function setup(initial: string) {
-  let clipboard = initial
-  const clear = vi.fn(async () => {
-    clipboard = ''
-  })
-  const clearer = createSecretClipboardClearer({
-    readText: () => clipboard,
-    clear,
-    setTimer: (run, ms) => setTimeout(run, ms),
-    clearTimer: (timer) => clearTimeout(timer)
-  })
-  return { clearer, clear, set: (text: string) => (clipboard = text), read: () => clipboard }
-}
-
-afterEach(() => {
-  vi.useRealTimers()
-  mocks.readText.mockReset()
-  mocks.publish.mockReset()
-})
+vi.mock('electron', () => ({ app: { isPackaged: false }, clipboard: {} }))
 
 describe('createSecretClipboardClearer', () => {
-  it('leaves whatever the owner copied afterwards', () => {
-    vi.useFakeTimers()
-    const { clearer, clear, set, read } = setup('orcawh_secret')
-    clearer('orcawh_secret')
-    set('something else')
-    vi.advanceTimersByTime(SECRET_CLIPBOARD_CLEAR_MS)
-    expect(clear).not.toHaveBeenCalled()
-    expect(read()).toBe('something else')
-  })
+  it('does not blank a copy that a write queued ahead of the clear put on the clipboard', async () => {
+    let clipboardText = 'secret'
+    let releaseValidation = (): void => {}
+    const validationGate = new Promise<void>((resolve) => (releaseValidation = resolve))
+    const publisher = createClipboardPublisher({
+      isWayland: () => false,
+      helperPath: () => '',
+      run: runProcess,
+      clearCache: () => {},
+      clearCacheFirst: () => false,
+      write: (text) => {
+        clipboardText = text
+      },
+      // Holds the device copy in the queue until the clear has been queued behind it.
+      validate: async (text) => {
+        if (text === 'device copy') {
+          await validationGate
+        }
+        return text
+      }
+    })
+    let fireTimer = (): void => {}
+    let markClearQueued = (): void => {}
+    const clearQueued = new Promise<void>((resolve) => (markClearQueued = resolve))
+    let clearDone: Promise<void> = Promise.resolve()
+    const clearSecret = createSecretClipboardClearer<number>({
+      readText: async () => clipboardText,
+      clear: (stillSecret) => {
+        clearDone = publisher.publishText('', 'ordinary', stillSecret)
+        markClearQueued()
+        return clearDone
+      },
+      setTimer: (run) => {
+        fireTimer = run
+        return 1
+      },
+      clearTimer: () => {}
+    })
 
-  it('clears a second secret at its own one-minute deadline', () => {
-    vi.useFakeTimers()
-    const { clearer, set, read } = setup('first')
-    clearer('first')
-    vi.advanceTimersByTime(SECRET_CLIPBOARD_CLEAR_MS / 2)
-    set('second')
-    clearer('second')
+    clearSecret('secret')
+    const deviceCopy = publisher.publishText('device copy', 'ordinary')
+    // The timer still reads the secret, so it queues a clear behind the device copy.
+    fireTimer()
+    await clearQueued
+    releaseValidation()
+    await deviceCopy
+    await clearDone
 
-    vi.advanceTimersByTime(SECRET_CLIPBOARD_CLEAR_MS - 1)
-    expect(read()).toBe('second')
-    vi.advanceTimersByTime(1)
-    expect(read()).toBe('')
-  })
-})
-
-describe('clearSecretFromClipboard', () => {
-  it('clears through the publisher that wrote the secret, so Wayland’s helper owner is replaced', () => {
-    vi.useFakeTimers()
-    mocks.readText.mockReturnValue('orcawh_secret')
-    mocks.publish.mockResolvedValue(undefined)
-    clearSecretFromClipboard('orcawh_secret')
-    vi.advanceTimersByTime(SECRET_CLIPBOARD_CLEAR_MS)
-    expect(mocks.publish).toHaveBeenCalledWith('', 'ordinary')
+    expect(clipboardText).toBe('device copy')
   })
 })

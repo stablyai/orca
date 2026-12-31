@@ -2,7 +2,7 @@
 // Unknown/older-build/terminal owners retain generic guidance instead of an invented cause.
 
 import { randomUUID } from 'node:crypto'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionStoreState } from './agent-session-store-state'
 
 let incarnation = randomUUID()
@@ -14,10 +14,6 @@ export type AgentSessionRuntimeFacts = {
 
 export function agentSessionRuntimeIncarnation(): string {
   return incarnation
-}
-
-export function beginAgentSessionRuntimeIncarnationForTest(): void {
-  incarnation = randomUUID()
 }
 
 export function attributeAgentSessionRuntimeRecord(

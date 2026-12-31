@@ -8,7 +8,8 @@ import { pluginCapabilitySchema } from '../capabilities/plugin-capabilities'
 import { orcaEngineRangeSchema } from './plugin-manifest-engine-range'
 import {
   pluginContributesFields,
-  pluginReservedContributesFields
+  pluginReservedContributesFields,
+  pluginSwitchedContributesFields
 } from '../contributions/plugin-contribution-points'
 import { pluginIdSchema, pluginRelativePathSchema } from './plugin-manifest-fields'
 import { pluginManifestDetailFields } from '../catalog/plugin-detail-fields'
@@ -21,6 +22,11 @@ import {
   validatePluginManifestV2Rules
 } from './plugin-manifest-v2-rules'
 import { upgradePluginManifestV1Names } from './plugin-manifest-v1-names'
+import {
+  pluginPanelIconEngineFloorError,
+  withDrawablePluginPanelIcons
+} from './plugin-panel-icon-fallback'
+import { pluginPanelWhenHiddenWarnings } from './plugin-panel-when-hidden'
 import { formatPluginSchemaIssues } from './plugin-schema-issues'
 import { pluginApiMajorSchema } from '../workers/plugin-host-api-major'
 import {
@@ -48,7 +54,7 @@ import {
 const SEMVER_RE =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
 
-export { orcaEngineRangeSchema, satisfiesOrcaEngineRange } from './plugin-manifest-engine-range'
+export { satisfiesOrcaEngineRange } from './plugin-manifest-engine-range'
 
 const V1 = PLUGIN_SCHEMA_SINCE_V1
 const NEXT = PLUGIN_MANIFEST_V2_SINCE
@@ -134,7 +140,11 @@ const pluginManifestFields = {
       )
     ),
   contributes: z
-    .object({ ...pluginContributesFields, ...pluginReservedContributesFields })
+    .object({
+      ...pluginContributesFields,
+      ...pluginSwitchedContributesFields,
+      ...pluginReservedContributesFields
+    })
     .strict()
     // Why prefault: runs `{}` through the schema, so every family's own default applies.
     .prefault({})
@@ -202,7 +212,15 @@ function buildPluginManifestSchema(enforceEngineFloor: boolean) {
   return z.preprocess(
     upgradePluginManifestV1Names,
     z.discriminatedUnion('manifestVersion', [
-      pluginManifestV1Object.superRefine(validatePluginManifestContributions),
+      pluginManifestV1Object.superRefine((manifest, ctx) => {
+        validatePluginManifestContributions(manifest, ctx)
+        const { chatApps } = manifest.contributes
+        // Why only this field: format 1 never had a floor, and manifests of today must keep passing.
+        if (enforceEngineFloor && chatApps) {
+          const used = { engines: manifest.engines, contributes: { chatApps } }
+          validatePluginEngineFloor(pluginManifestV1Object, used, ctx)
+        }
+      }),
       pluginManifestV2Object.superRefine((manifest, ctx) => {
         validatePluginManifestContributions(manifest, ctx)
         validatePluginExecutionProfile(manifest, ctx)
@@ -228,25 +246,9 @@ export type PluginManifest = z.infer<typeof pluginManifestSchema>
 /** A manifest whose `publisher` Orca derived from its source (withPluginPublisher). */
 export type PluginManifestWithPublisher = PluginManifest & { publisher: string }
 export {
-  PLUGIN_PANEL_LIMIT,
-  type PluginPanelContribution
-} from '../contributions/plugin-panel-contribution'
-export {
-  PLUGIN_COMMAND_LIMIT,
-  type PluginCommandContribution
-} from '../contributions/plugin-command-contribution'
-export {
   PLUGIN_EVENT_NAMES,
-  PLUGIN_EVENT_SUBSCRIPTION_LIMIT,
-  type PluginEventContribution,
   type PluginEventName
 } from '../contributions/plugin-event-contribution'
-
-export {
-  isSafePluginId,
-  PLUGIN_ID_MAX_LENGTH,
-  pluginCommandIdSchema
-} from './plugin-manifest-fields'
 
 export const PLUGIN_MANIFEST_FILENAME = 'orca-plugin.json'
 
@@ -256,14 +258,22 @@ export function qualifiedPluginKey(manifest: { publisher: string; id: string }):
   return `${manifest.publisher}.${manifest.id}`
 }
 
-export type PluginManifestParseResult =
-  | { ok: true; manifest: PluginManifest }
-  | { ok: false; error: string }
+type PluginManifestParseResult =
+  /** `warnings`: advice that did not stop the load, such as a panel icon shown as `puzzle`. */
+  { ok: true; manifest: PluginManifest; warnings?: string[] } | { ok: false; error: string }
 
 function parseWith(schema: typeof pluginManifestSchema, raw: unknown): PluginManifestParseResult {
-  const parsed = schema.safeParse(raw)
+  const drawable = withDrawablePluginPanelIcons(raw)
+  const parsed = schema.safeParse(drawable.raw)
   if (parsed.success) {
-    return { ok: true, manifest: parsed.data }
+    // Why unique: panels sharing a title and an icon problem would repeat the same line.
+    const warnings = [
+      ...new Set([
+        ...drawable.warnings,
+        ...pluginPanelWhenHiddenWarnings(parsed.data.contributes.panels)
+      ])
+    ]
+    return { ok: true, manifest: parsed.data, ...(warnings.length > 0 ? { warnings } : {}) }
   }
   return { ok: false, error: formatPluginSchemaIssues(parsed.error.issues, raw) }
 }
@@ -271,14 +281,19 @@ function parseWith(schema: typeof pluginManifestSchema, raw: unknown): PluginMan
 /** Strict authoring check (`validate:plugin`, catalog CI, dev folders). */
 export function parsePluginManifest(raw: unknown): PluginManifestParseResult {
   const parsed = parseWith(pluginManifestSchema, raw)
+  if (!parsed.ok) {
+    return parsed
+  }
   // Why only here: hosts strip these characters so installed plugins keep loading.
-  const unsafe = parsed.ok ? unsafePluginDisplayTextPaths(raw) : []
-  return unsafe.length > 0
-    ? {
-        ok: false,
-        error: unsafe.map((path) => `${path}: ${UNSAFE_PLUGIN_DISPLAY_TEXT_MESSAGE}`).join('; ')
-      }
-    : parsed
+  const unsafe = unsafePluginDisplayTextPaths(raw)
+  if (unsafe.length > 0) {
+    return {
+      ok: false,
+      error: unsafe.map((path) => `${path}: ${UNSAFE_PLUGIN_DISPLAY_TEXT_MESSAGE}`).join('; ')
+    }
+  }
+  const iconFloor = pluginPanelIconEngineFloorError(raw)
+  return iconFloor ? { ok: false, error: iconFloor } : parsed
 }
 
 /** Runtime read for install, discovery and update. Callers must still check engines.orca
@@ -287,8 +302,4 @@ export function parseHostPluginManifest(raw: unknown): PluginManifestParseResult
   return parseWith(hostPluginManifestSchema, raw)
 }
 
-export {
-  isPluginPanelTabKey,
-  isQualifiedPluginKey,
-  pluginPanelTabKey
-} from '../frames/plugin-tab-key'
+export { isQualifiedPluginKey } from '../frames/plugin-tab-key'

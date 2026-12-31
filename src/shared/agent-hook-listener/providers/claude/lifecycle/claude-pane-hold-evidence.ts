@@ -23,7 +23,7 @@ type ClaudePaneHoldEvidence = {
 }
 
 /** Share hold evidence across fold/row flags/announcements; mainAgent may not yet be recorded for this event. */
-export function claudePaneHoldEvidence(
+function claudePaneHoldEvidence(
   state: HookListenerState,
   paneKey: string,
   mainAgent: Pick<ClaudeLeadTurnState, 'state'> | undefined = state.claudeLeadStateByPaneKey.get(
@@ -41,7 +41,7 @@ export function claudePaneHoldEvidence(
       claudeRosterHasWorkingSubagent(state.claudeSubagentRosterByPaneKey.get(paneKey)) ||
       claudeTasksAwaitAgents(launched),
     runningNonAgent:
-      state.claudeRunningNonAgentTaskPaneKeys.has(paneKey) ||
+      state.claudeRunningNonAgentTasksByPaneKey.has(paneKey) ||
       state.claudeActiveSessionCronPaneKeys.has(paneKey),
     owedAgent: owed.agent,
     owedShell: owed.shell

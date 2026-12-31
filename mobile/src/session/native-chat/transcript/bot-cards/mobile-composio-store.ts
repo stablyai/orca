@@ -3,20 +3,29 @@
 // reconnect or the foreground (so a sign-in finished in the browser shows on return).
 import { useEffect, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
-import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
+import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { composioConnectionsRead, composioStatusRead } from './mobile-composio-operations'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type MobileComposio = {
   status: { key: string; added: boolean } | null
   /** Null until read and while no key is saved; a failed read keeps the last. */
   connections: {
-    connections: { app: string; status: string; label: string | null }[]
+    connections: {
+      app: string
+      name?: string
+      status: string
+      label: string | null
+      id?: string
+    }[]
     pending: { app: string; url: string }[]
   } | null
+  /** The last read of the sign-ins failed. */
+  unread: boolean
 }
 
-const EMPTY: MobileComposio = { status: null, connections: null }
+const EMPTY: MobileComposio = { status: null, connections: null, unread: false }
 
 type Entry = {
   /** Held only while a card shows, so a closed or replaced client isn't kept for the app's life. */
@@ -34,7 +43,7 @@ type Entry = {
 
 // By `hostKey` and bot id.
 const entries = new Map<string, Entry>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 const keyOf = (hostKey: string, botId: string): string => `${hostKey}\u0000${botId}`
 
@@ -49,13 +58,17 @@ async function readOnce(entry: Entry, client: RpcClient): Promise<MobileComposio
     return null
   }
   let connections = status.key === 'none' ? null : entry.view.connections
+  let unread = false
   if (status.key === 'ok') {
     connections = await composioConnectionsRead
       .request(client, { botId })
       .then((response) => composioConnectionsRead.interpret(response))
-      .catch(() => connections)
+      .catch(() => {
+        unread = true
+        return entry.view.connections
+      })
   }
-  return { status, connections }
+  return { status, connections, unread }
 }
 
 async function read(key: string): Promise<void> {
@@ -83,9 +96,7 @@ async function read(key: string): Promise<void> {
       if (view && entry.client === client) {
         entry.replied = true
         entry.view = view
-        for (const listener of listeners) {
-          listener()
-        }
+        listeners.notify()
       }
     } while (entry.again)
   } finally {
@@ -139,11 +150,6 @@ function attach(key: string, client: RpcClient, botId: string): () => void {
   }
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 export function useMobileComposio(
   client: RpcClient | null,
   hostKey: string | null,
@@ -151,7 +157,21 @@ export function useMobileComposio(
 ): MobileComposio {
   const key = hostKey ? keyOf(hostKey, botId) : null
   useEffect(() => (client && key ? attach(key, client, botId) : undefined), [client, key, botId])
-  return useSyncExternalStore(subscribe, () => (key ? entries.get(key)?.view : null) ?? EMPTY)
+  return useSyncExternalStore(
+    listeners.subscribe,
+    () => (key ? entries.get(key)?.view : null) ?? EMPTY
+  )
+}
+
+/** Ends an app's wait here, since a read that fails keeps the last sign-ins. */
+export function dropMobileComposioPending(hostKey: string, botId: string, app: string): void {
+  const entry = entries.get(keyOf(hostKey, botId))
+  const connections = entry?.view.connections
+  if (entry && connections) {
+    const pending = connections.pending.filter((wait) => wait.app !== app)
+    entry.view = { ...entry.view, connections: { ...connections, pending } }
+    listeners.notify()
+  }
 }
 
 /** Reads the bot again after a change made from this phone. */

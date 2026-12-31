@@ -3,11 +3,11 @@ import {
   getPRCommentGroupId,
   groupPRComments,
   type PRCommentGroup
-} from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
+} from '#shared/source-control/review-comments/pr-comment-groups'
 import { isPRCommentGroupQueueableForAI } from '@/lib/source-control/review/comments/pr-comment-action-state'
-import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 
-export type PRCommentsListSelection = {
+type PRCommentsListSelection = {
   isSelectingForAI: boolean
   selectedGroupIds: ReadonlySet<string>
   selectableGroups: PRCommentGroup[]
@@ -31,7 +31,7 @@ type PRCommentsListSelectionState = {
 
 const EMPTY_SELECTED_GROUP_IDS = new Set<string>()
 // Bound persisted selections because PR/MR contexts can vanish without clearing during long renderer sessions.
-export const MAX_PERSISTED_PR_COMMENTS_LIST_SELECTIONS = 1024
+const MAX_PERSISTED_PR_COMMENTS_LIST_SELECTIONS = 1024
 const persistedSelectionByContextKey = new Map<
   string,
   { isSelectingForAI: boolean; selectedGroupIds: Set<string> }
@@ -88,27 +88,6 @@ export function clearPRCommentsListSelection(contextKey: string | undefined): vo
   if (contextKey) {
     persistedSelectionByContextKey.delete(contextKey)
   }
-}
-
-export function clearPRCommentsListSelectionsForTests(): void {
-  persistedSelectionByContextKey.clear()
-}
-
-export function getPRCommentsListSelectionCountForTests(): number {
-  return persistedSelectionByContextKey.size
-}
-
-// Seed LRU tests without 1024 React mounts per case.
-export function seedPRCommentsListSelectionForTests(
-  contextKey: string,
-  selectedGroupIds: Iterable<string>,
-  isSelectingForAI = true
-): void {
-  persistSelectionState({
-    contextKey,
-    isSelectingForAI,
-    selectedGroupIds: new Set(selectedGroupIds)
-  })
 }
 
 export function usePRCommentsListSelection(

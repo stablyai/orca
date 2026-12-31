@@ -4,7 +4,7 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Slider } from '@/components/ui/slider'
 import { Textarea } from '@/components/ui/textarea'
-import type { PluginDeclarativeProps } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+import type { PluginDeclarativeProps } from '#shared/plugins/declarative/plugin-declarative-catalog'
 import { usePluginDeclarativeHostValue } from './plugin-declarative-host-value'
 import { LabelledField, sendValue, type PluginDeclarativeEmit } from './PluginDeclarativeControls'
 
@@ -81,7 +81,9 @@ export function PluginDeclarativeCheckbox({
         onCheckedChange={(checked) => change(checked === true)}
       />
       <div className="flex min-w-0 flex-col gap-0.5">
-        <Label htmlFor={id}>{props.label}</Label>
+        <Label htmlFor={id} variant="control">
+          {props.label}
+        </Label>
         {props.description ? (
           <span id={`${id}-description`} className="text-xs text-muted-foreground">
             {props.description}
@@ -131,7 +133,9 @@ export function PluginDeclarativeRadioGroup({
               className="mt-0.5"
             />
             <div className="flex min-w-0 flex-col gap-0.5">
-              <Label htmlFor={`${id}-${index}`}>{option.label}</Label>
+              <Label htmlFor={`${id}-${index}`} variant="control">
+                {option.label}
+              </Label>
               {option.description ? (
                 <span className="text-xs text-muted-foreground">{option.description}</span>
               ) : null}

@@ -1,62 +1,90 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Alert, View, Text, Pressable } from 'react-native'
-import { ChevronLeft } from 'lucide-react-native'
-import { colors, radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { useQuickCommandEditor, type QuickCommandSession } from './quick-command-recovery'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
-import { terminalQuickCommandMatchesRepo as quickCommandMatchesRepo } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
-import { searchTerminalQuickCommands } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-search'
+import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import { ConfirmContent } from '../../components/sheets/ConfirmModal'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId
+} from '#shared/execution-host/execution-host'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
+import { terminalQuickCommandMatchesWorkspaceProject } from '#shared/terminal/quick-commands/terminal-quick-command-project-scope'
+import { searchTerminalQuickCommands } from '#shared/terminal/quick-commands/terminal-quick-command-search'
 import { useQuickCommands } from './use-quick-commands'
 import { QuickCommandEditorForm } from './QuickCommandEditorForm'
 import { QuickCommandAgentPicker, QuickCommandsList } from './QuickCommandsList'
 import {
   createEmptyQuickCommandDraft,
   draftToQuickCommand,
-  quickCommandToDraft,
-  type QuickCommandDraft
+  isQuickCommandDraftValid,
+  quickCommandToDraft
 } from './quick-command-draft'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
-type Props = {
-  visible: boolean
-  onClose: () => void
-  client: RpcClient | null
+// The menu closes, then opens the sheet: its read stays wanted across that gap.
+const MENU_HANDOFF_MS = 1000
+
+function useMenuHandoff(menuOpen: boolean): boolean {
+  const [held, setHeld] = useState(menuOpen)
+  if (menuOpen && !held) {
+    setHeld(true)
+  }
+  useEffect(() => {
+    if (menuOpen) {
+      return undefined
+    }
+    const timer = setTimeout(() => setHeld(false), MENU_HANDOFF_MS)
+    return () => clearTimeout(timer)
+  }, [menuOpen])
+  return held
+}
+
+type Props = QuickCommandSession & {
+  available: boolean
+  /** The menu with this sheet's row is open: read the list now, so the sheet opens with it. */
+  menuOpen: boolean
   repoId: string | null
   repoName: string | null
+  executionHostId: string | null
   agentPromptMaxLength: number | null
   onLaunch: (command: TerminalQuickCommand) => boolean
 }
 
-type SheetView = 'list' | 'editor' | 'agent'
-
-export function QuickCommandsSheet({
-  visible,
-  onClose,
-  client,
-  repoId,
-  repoName,
-  agentPromptMaxLength,
-  onLaunch
-}: Props) {
-  useMobileColorScheme()
-  const t = useMobileTranslation()
-  const { commands, loading, ready, error, persist } = useQuickCommands({
+export function QuickCommandsSheet(props: Props) {
+  const {
+    visible,
+    available,
+    menuOpen,
+    setVisible,
     client,
-    enabled: visible
+    repoId,
+    repoName,
+    executionHostId,
+    agentPromptMaxLength,
+    onLaunch
+  } = props
+  const t = useMobileTranslation()
+  const handedOver = useMenuHandoff(menuOpen)
+  const { commands, projectSetups, loading, ready, error, persist, retry } = useQuickCommands({
+    client,
+    enabled: (visible || handedOver) && available,
+    readProjectSetups: repoId !== null
   })
-  const [view, setView] = useState<SheetView>('list')
+  const targetHostId = normalizeExecutionHostId(executionHostId) ?? LOCAL_EXECUTION_HOST_ID
+  const { view, setView, draft, setDraft, sentCommandIdRef, restoring } =
+    useQuickCommandEditor(props)
   const [query, setQuery] = useState('')
-  const [draft, setDraft] = useState<QuickCommandDraft | null>(null)
   const [saving, setSaving] = useState(false)
   const saveOwnerRef = useRef<symbol | null>(null)
   const draftRevisionRef = useRef(0)
   const editorGenerationRef = useRef(0)
 
+  const editing = draft !== null
   const previousSurface = useRef({ visible, client, repoId })
   useLayoutEffect(() => {
+    if (visible && !available && !editing) {
+      setVisible(false)
+    }
     const contextChanged =
       previousSurface.current.client !== client || previousSurface.current.repoId !== repoId
     if (visible !== previousSurface.current.visible || contextChanged) {
@@ -67,22 +95,30 @@ export function QuickCommandsSheet({
         saveOwnerRef.current = null
         setSaving(false)
       }
-      if (visible || contextChanged) {
+      if (contextChanged || (visible && !restoring.current)) {
         setView('list')
         setQuery('')
         setDraft(null)
       }
+      restoring.current = false
     }
-  }, [visible, client, repoId])
+  }, [visible, available, editing, client, repoId, setVisible, restoring])
 
   const scoped = useMemo(() => {
-    const matching = commands.filter((command) => quickCommandMatchesRepo(command, repoId))
+    const matching = commands.filter((command) =>
+      terminalQuickCommandMatchesWorkspaceProject(command, {
+        commandHostId: LOCAL_EXECUTION_HOST_ID,
+        projectHostSetups: projectSetups,
+        targetHostId,
+        targetRepoId: repoId
+      })
+    )
     return {
       count: matching.length,
       repo: matching.filter((command) => command.scope?.type === 'repo'),
       global: matching.filter((command) => command.scope?.type !== 'repo')
     }
-  }, [commands, repoId])
+  }, [commands, projectSetups, targetHostId, repoId])
   // Desktop's ranked search, run per section like its tab-bar menu.
   const repoCommands = useMemo(
     () => searchTerminalQuickCommands(scoped.repo, query),
@@ -96,53 +132,33 @@ export function QuickCommandsSheet({
   const openEditor = (command?: TerminalQuickCommand) => {
     draftRevisionRef.current += 1
     editorGenerationRef.current += 1
-    setDraft(
-      command
-        ? quickCommandToDraft(command)
-        : createEmptyQuickCommandDraft(repoId ? { type: 'repo', repoId } : { type: 'global' })
-    )
+    sentCommandIdRef.current = null
+    const initial = command
+      ? quickCommandToDraft(command)
+      : createEmptyQuickCommandDraft(repoId ? { type: 'repo', repoId } : { type: 'global' })
+    setDraft({ ...initial, initial })
     setView('editor')
   }
 
   const handleLaunch = (command: TerminalQuickCommand) => {
     if (onLaunch(command)) {
-      onClose()
+      setVisible(false)
     }
-  }
-
-  const handleDelete = (command: TerminalQuickCommand) => {
-    // Why: quick commands sync with desktop, so an accidental one-tap delete
-    // removes shared data rather than only dismissing a local row.
-    Alert.alert(
-      t('common.delete', 'Delete'),
-      [
-        command.label || t('session.quickCommandsSheet.untitled', 'Untitled'),
-        t(
-          'session.quickCommandsSheet.deleteConfirmMessage',
-          'This quick command will be removed from your saved list.'
-        )
-      ].join('\n'),
-      [
-        { text: t('common.cancel', 'Cancel'), style: 'cancel' },
-        {
-          text: t('common.delete', 'Delete'),
-          style: 'destructive',
-          onPress: () => {
-            void persist({ type: 'delete', id: command.id })
-          }
-        }
-      ]
-    )
   }
 
   const handleSave = async () => {
-    if (!draft || saveOwnerRef.current !== null) {
+    if (!draft || !ready || saveOwnerRef.current !== null) {
       return
     }
-    const built = draftToQuickCommand(draft, agentPromptMaxLength)
+    const built = draftToQuickCommand(
+      { ...draft, id: draft.id ?? sentCommandIdRef.current },
+      agentPromptMaxLength
+    )
     if (!built) {
       return
     }
+    // Why: a failed save may still have reached the host, so a retry must upsert the same id.
+    sentCommandIdRef.current = built.id
     // Why: state cannot lock out a second tap until React commits the disabled UI.
     const saveOwner = Symbol()
     saveOwnerRef.current = saveOwner
@@ -155,7 +171,8 @@ export function QuickCommandsSheet({
         setView('list')
         setDraft(null)
       } else if (ok && editorGenerationRef.current === savedEditor) {
-        setDraft((current) => (current ? { ...current, id: built.id } : current))
+        const initial = quickCommandToDraft(built)
+        setDraft((current) => (current ? { ...current, id: built.id, initial } : current))
       }
     } finally {
       if (saveOwnerRef.current === saveOwner) {
@@ -174,114 +191,125 @@ export function QuickCommandsSheet({
         ? t('session.quickCommandsSheet.chooseAgentTitle', 'Choose Agent')
         : t('session.quickCommandsSheet.title', 'Quick Commands')
 
+  const backToList = () => {
+    draftRevisionRef.current += 1
+    setView('list')
+    setDraft(null)
+  }
+
+  const hasUnsavedText =
+    draft &&
+    (['label', 'command', 'prompt'] as const).some(
+      (field) => draft[field].trimEnd() !== draft.initial[field].trimEnd()
+    )
+
   return (
-    <BottomDrawer visible={visible} onClose={onClose}>
-      <View style={styles.header}>
-        {view === 'list' ? (
-          <View style={styles.backSpacer} />
-        ) : (
-          <Pressable
-            style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
-            onPress={() => {
-              draftRevisionRef.current += 1
-              setView(view === 'agent' ? 'editor' : 'list')
+    <BottomDrawer visible={visible} dismissible={!hasUnsavedText} onClose={() => setVisible(false)}>
+      <Fragment key={view}>
+        {/* Validation scans the whole prompt, so a hidden sheet skips it. */}
+        {visible && view === 'editor' && draft ? (
+          <SheetHeader
+            title={title}
+            leading={{ label: t('common.cancel', 'Cancel'), onPress: backToList }}
+            trailing={
+              retry
+                ? { label: t('common.retry', 'Retry'), onPress: retry }
+                : {
+                    label: draft.id
+                      ? t('common.save', 'Save')
+                      : t('session.quickCommandsSheet.add', 'Add'),
+                    onPress: () => void handleSave(),
+                    disabled: !ready || !isQuickCommandDraftValid(draft, agentPromptMaxLength),
+                    busy: saving
+                  }
+            }
+          />
+        ) : view === 'agent' ? (
+          <SheetHeader
+            title={title}
+            onBack={{
+              label: t('common.back', 'Back'),
+              onPress: () => {
+                draftRevisionRef.current += 1
+                setView('editor')
+              }
             }}
-            accessibilityRole="button"
-            accessibilityLabel={t('common.back', 'Back')}
-          >
-            <ChevronLeft size={18} color={colors.textSecondary} />
-          </Pressable>
+          />
+        ) : view === 'delete' ? null : (
+          <SheetHeader title={title} />
         )}
-        <Text style={styles.title}>{title}</Text>
-        <View style={styles.backSpacer} />
-      </View>
 
-      {view === 'editor' && draft ? (
-        <View style={styles.editorDesc}>
-          <Text style={styles.descText}>
-            {t(
-              'session.quickCommandsSheet.editorDescription',
-              'Save terminal commands or agent prompts for quick access.'
-            )}
-          </Text>
-        </View>
-      ) : null}
+        {view === 'list' ? (
+          <QuickCommandsList
+            repoCommands={repoCommands}
+            globalCommands={globalCommands}
+            totalCount={scoped.count}
+            query={query}
+            loading={loading}
+            disabled={!ready}
+            error={error}
+            onQueryChange={setQuery}
+            onLaunch={handleLaunch}
+            onEdit={openEditor}
+            onAdd={() => openEditor()}
+          />
+        ) : null}
 
-      {view === 'list' ? (
-        <QuickCommandsList
-          repoCommands={repoCommands}
-          globalCommands={globalCommands}
-          totalCount={scoped.count}
-          query={query}
-          loading={loading}
-          disabled={!ready}
-          error={error}
-          onQueryChange={setQuery}
-          onLaunch={handleLaunch}
-          onEdit={openEditor}
-          onDelete={handleDelete}
-          onAdd={() => openEditor()}
-        />
-      ) : null}
+        {view === 'delete' && draft?.id ? (
+          <ConfirmContent
+            title={t('common.delete', 'Delete')}
+            message={[
+              draft.initial.label || t('session.quickCommandsSheet.untitled', 'Untitled'),
+              t(
+                'session.quickCommandsSheet.deleteConfirmMessage',
+                'This quick command will be removed from your saved list.'
+              )
+            ]}
+            confirmLabel={t('common.delete', 'Delete')}
+            destructive
+            onConfirm={() => {
+              if (draft.id) {
+                void persist({ type: 'delete', id: draft.id })
+                backToList()
+              }
+            }}
+            // A lost connection holds the confirm back: the delete would be dropped unsaid.
+            confirmInSheet={{ ready, busy: false }}
+            onCancel={() => setView('editor')}
+          />
+        ) : null}
 
-      {view === 'editor' && draft ? (
-        <QuickCommandEditorForm
-          draft={draft}
-          mode={draft.id ? 'edit' : 'add'}
-          saving={saving || !ready}
-          error={error}
-          repoId={repoId}
-          repoName={repoName}
-          agentPromptMaxLength={agentPromptMaxLength}
-          onChange={(patch) => {
-            draftRevisionRef.current += 1
-            setDraft((current) => (current ? { ...current, ...patch } : current))
-          }}
-          onOpenAgentPicker={() => {
-            draftRevisionRef.current += 1
-            setView('agent')
-          }}
-          onCancel={() => {
-            draftRevisionRef.current += 1
-            setView('list')
-            setDraft(null)
-          }}
-          onSave={() => void handleSave()}
-        />
-      ) : null}
+        {view === 'editor' && draft ? (
+          <QuickCommandEditorForm
+            draft={draft}
+            error={error}
+            repoId={repoId}
+            repoName={repoName}
+            agentPromptMaxLength={agentPromptMaxLength}
+            onChange={(patch) => {
+              draftRevisionRef.current += 1
+              setDraft((current) => (current ? { ...current, ...patch } : current))
+            }}
+            onOpenAgentPicker={() => {
+              draftRevisionRef.current += 1
+              setView('agent')
+            }}
+            onDelete={draft.id ? () => setView('delete') : undefined}
+            deleteDisabled={!ready || saving}
+          />
+        ) : null}
 
-      {view === 'agent' && draft ? (
-        <QuickCommandAgentPicker
-          selected={draft.agent}
-          onSelect={(agent) => {
-            draftRevisionRef.current += 1
-            setDraft((current) => (current ? { ...current, agent } : current))
-            setView('editor')
-          }}
-        />
-      ) : null}
+        {view === 'agent' && draft ? (
+          <QuickCommandAgentPicker
+            selected={draft.agent}
+            onSelect={(agent) => {
+              draftRevisionRef.current += 1
+              setDraft((current) => (current ? { ...current, agent } : current))
+              setView('editor')
+            }}
+          />
+        ) : null}
+      </Fragment>
     </BottomDrawer>
   )
 }
-
-const styles = themedStyleSheet(() => ({
-  header: { flexDirection: 'row', alignItems: 'center', paddingBottom: spacing.sm },
-  backButton: {
-    width: 30,
-    height: 30,
-    borderRadius: radii.control,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  backSpacer: { width: 30 },
-  title: {
-    flex: 1,
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    textAlign: 'center'
-  },
-  pressed: { backgroundColor: colors.borderSubtle },
-  editorDesc: { paddingHorizontal: spacing.xs, paddingBottom: spacing.sm },
-  descText: { fontSize: 12, color: colors.textMuted }
-}))

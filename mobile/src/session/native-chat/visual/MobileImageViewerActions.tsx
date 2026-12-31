@@ -11,8 +11,10 @@ import {
 } from '../../../mobile-web-shell/bridge/native-capabilities/bridge-image-verbs'
 import { useImageActions } from '../../../platform/image-actions/image-actions'
 import { ImageActionRefusedError } from '../../../platform/image-actions/image-actions-contract'
-import { colors, feedback } from '../../../theme/mobile-theme'
+import { feedback } from '../../../theme/mobile-theme'
 import type { ImageViewerActionsProps } from '../../../files/media/presentation/MobileImageViewer'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { failToast } from '../../../components/feedback/fail-toast'
 
 type OperationCopy = {
   icon: LucideIcon
@@ -61,6 +63,7 @@ export function MobileImageViewerActions({
   buttonStyle,
   toastInset
 }: ImageViewerActionsProps): React.JSX.Element | null {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const actionsFor = useImageActions()
   const act = useMemo(() => actionsFor?.(uri) ?? null, [actionsFor, uri])
@@ -75,7 +78,10 @@ export function MobileImageViewerActions({
     act(operation).then(
       () => done && showToast(done),
       (error: unknown) =>
-        showToast(error instanceof ImageActionRefusedError ? refusalMessage(t, error) : failed)
+        failToast(
+          showToast,
+          error instanceof ImageActionRefusedError ? refusalMessage(t, error) : failed
+        )
     )
   }
   return (

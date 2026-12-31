@@ -1,4 +1,4 @@
-import { useRef, type ReactNode, type RefObject } from 'react'
+import { useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   TextInput,
   View,
@@ -7,17 +7,20 @@ import {
   type ViewStyle,
   type TextInputInstance
 } from 'react-native'
-import { colors } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useTextInputContentHeight } from '../../platform/text-input/text-input-content-height'
+import { fitTextInputHeight } from '../../platform/text-input/text-input-fit-height'
 import { ComposerSendButton } from './ComposerSendButton'
 import {
-  composerInputStyles as styles,
+  composerInputStylesSheet as stylesSheet,
+  COMPOSER_LINE_HEIGHT,
   FORM_MESSAGE_MIN_HEIGHT,
+  LARGE_LINE_HEIGHT,
+  linesHeight,
   MESSAGE_MAX_HEIGHT,
   MESSAGE_MIN_HEIGHT
 } from './composer-input-styles'
-import { useInputFocus } from './use-input-focus'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 type MessageBoxProps = Omit<
   TextInputProps,
@@ -38,6 +41,14 @@ type MessageBoxProps = Omit<
   monospace?: boolean
   /** One pill-shaped row with its controls beside the text, for short replies. */
   inline?: boolean
+  /** How many lines a bare box opens at and grows to; 3 and 7 by default. */
+  lines?: { min: number; max: number }
+  /** Bigger words, for a raised card that is the screen's whole job. */
+  large?: boolean
+  /** Hides native input text while an overlay paints styled text (e.g. live dictation preview). */
+  hideText?: boolean
+  /** Drawn over the input frame without remounting the TextInput. */
+  overlay?: (fieldHeight: number) => ReactNode
   style?: StyleProp<ViewStyle>
 }
 
@@ -54,68 +65,89 @@ export function MessageBox({
   trailing,
   monospace = false,
   inline = false,
+  lines,
+  large = false,
+  hideText = false,
+  overlay,
   style,
   editable = true,
   multiline = true,
-  onFocus,
-  onBlur,
+  placeholder,
   ...inputProps
 }: MessageBoxProps): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const ownRef = useRef<TextInputInstance>(null)
   const ref = inputRef ?? ownRef
+  const [fieldHeight, setFieldHeight] = useState(0)
   const contentHeight = useTextInputContentHeight(ref, value)
-  const focus = useInputFocus({ onFocus, onBlur })
   const hasActions = leading !== undefined || trailing !== undefined || onSend !== undefined
-  const minHeight = hasActions ? MESSAGE_MIN_HEIGHT : FORM_MESSAGE_MIN_HEIGHT
+  const lineHeight = large ? LARGE_LINE_HEIGHT : COMPOSER_LINE_HEIGHT
+  const minHeight = lines
+    ? linesHeight(lines.min, lineHeight)
+    : hasActions
+      ? MESSAGE_MIN_HEIGHT
+      : FORM_MESSAGE_MIN_HEIGHT
+  const maxHeight = lines ? linesHeight(lines.max, lineHeight) : MESSAGE_MAX_HEIGHT
   return (
     <View
       style={[
         styles.box,
-        // A box with its own controls is marked by them, like the chat composer; a bare one by its edge.
+        // A box with its own controls is the chat composer; a bare one is a grouped row, like TextField.
         !hasActions && styles.formBox,
-        !hasActions && focus.focused && styles.focused,
         inline && styles.inlineBox,
         style
       ]}
     >
-      <View style={inline ? styles.inlineText : undefined}>
+      <View
+        style={[inline ? styles.inlineText : undefined, overlay ? { overflow: 'hidden' } : null]}
+        // React Native Web never observes a handler added after mount.
+        onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}
+      >
         <TextInput
           ref={ref}
           value={value}
           onChangeText={onChangeText}
           editable={editable}
           multiline={multiline}
+          placeholder={hideText ? undefined : placeholder}
           textAlignVertical="top"
-          placeholderTextColor={colors.textMuted}
+          placeholderTextColor={large ? colors.answerCardPlaceholder : colors.textMuted}
           selectionColor={colors.accentBlue}
           style={[
             styles.messageText,
+            large && styles.largeText,
             !hasActions && styles.formText,
+            lines && { minHeight, maxHeight },
             monospace && styles.mono,
-            contentHeight !== undefined && {
-              height: Math.min(MESSAGE_MAX_HEIGHT, Math.max(minHeight, contentHeight))
-            },
+            contentHeight !== undefined &&
+              fitTextInputHeight(Math.max(minHeight, contentHeight), maxHeight),
+            hideText && { color: 'transparent' },
             !editable && styles.disabled
           ]}
           {...inputProps}
-          // Only a bare box draws a ring, so only it re-renders on focus.
-          onFocus={hasActions ? onFocus : focus.onFocus}
-          onBlur={hasActions ? onBlur : focus.onBlur}
         />
+        {overlay?.(fieldHeight)}
       </View>
       {hasActions ? (
         <View style={[styles.actionRow, inline && styles.inlineActions]}>
-          {leading}
-          <View style={styles.actionSpacer} />
-          {trailing}
-          {onSend ? (
-            <ComposerSendButton
-              onPress={onSend}
-              canSend={canSend}
-              sending={sending}
-              label={sendAccessibilityLabel}
-            />
+          {leading ? (
+            <View style={inline ? styles.inlineLeadingActions : styles.leadingActions}>
+              {leading}
+            </View>
+          ) : null}
+          {trailing || onSend ? (
+            <View style={[styles.trailingActions, !inline && styles.trailingActionsEnd]}>
+              {trailing}
+              {onSend ? (
+                <ComposerSendButton
+                  onPress={onSend}
+                  canSend={canSend}
+                  sending={sending}
+                  label={sendAccessibilityLabel}
+                />
+              ) : null}
+            </View>
           ) : null}
         </View>
       ) : null}

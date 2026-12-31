@@ -1,4 +1,4 @@
-import type { AgentJournalTurnLifecycle } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnLifecycle } from '#shared/agent-session/journal/agent-session-journal-types'
 import '../items/codex-structured-item-translation'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 import type { CodexTurnOrdinals } from './codex-turn-ordinals'
@@ -119,10 +119,12 @@ function restoreTurnItems(
   }
 }
 
-/** Preserve the turn's status even when its optional timestamps are absent. */
+/** Preserve the turn's status even when its optional timestamps are absent. `running`: the server
+ *  still runs it (Codex reports it in progress), so it stays running and its end arrives live. */
 export function historicalTurnLifecycle(
   threadId: string,
-  turn: Record<string, unknown>
+  turn: Record<string, unknown>,
+  running = false
 ): AgentJournalTurnLifecycle | null {
   const turnId = readCodexJournalString(turn, 'id')
   if (!turnId) {
@@ -135,7 +137,7 @@ export function historicalTurnLifecycle(
   const outcome = codexTurnOutcome(status)
   return {
     turnId,
-    state: codexTurnLifecycleState(status),
+    state: running ? 'running' : codexTurnLifecycleState(status),
     ...(outcome ? { outcome } : {}),
     userItemId: codexTurnUserItemId(threadId, turnId),
     ...(startedAt !== null ? { startedAt } : {}),

@@ -2,7 +2,7 @@ import type { CoalescedProbes } from '../../../git/remotes/coalesced-probe'
 import type {
   GitHubPRRefreshCandidate,
   PRRefreshOutcome
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { readTimedPROutcome } from './pr-last-outcome'
 import type { prBranchReadKeys } from './pr-read-identity'
 
@@ -221,8 +221,4 @@ function holdPRBranchReadFailure(
       retire = next
     }
   }
-}
-
-export function _prBranchReadResourceCountForTests(): number {
-  return resources.size
 }

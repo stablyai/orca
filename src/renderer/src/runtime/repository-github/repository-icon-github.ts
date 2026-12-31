@@ -1,19 +1,19 @@
-import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   githubAvatarIcon,
   githubAvatarSlug,
   type RepoIcon
-} from '../../../../shared/repository/appearance/repo-icon'
-import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
+} from '#shared/repository/appearance/repo-icon'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 type ResolveRepositoryGitHubAvatarOptions = {
   forceLive?: boolean
 }
 
-export type RepositoryGitHubAvatarResolution = {
+type RepositoryGitHubAvatarResolution = {
   repoIcon: RepoIcon | null
   upstream: GitHubRepositoryIdentity | null
 }
@@ -28,10 +28,11 @@ function resolveRepositoryIdentityLive(
   }) => Promise<GitHubRepositoryIdentity | null>
 ): Promise<GitHubRepositoryIdentity | null> {
   return runtimeTarget.kind === 'environment'
-    ? callRuntimeRpc<GitHubRepositoryIdentity | null>(
+    ? callRuntimeRpc(
         runtimeTarget,
         method,
-        { repo: repo.id },
+        // Only a user act (avatar pick, pasted link) resolves this, so the owning host may start its distro.
+        { repo: repo.id, wakeWslDistro: true },
         { timeoutMs: 30_000 }
       )
     : localCall({ repoPath: repo.path, repoId: repo.id })
@@ -50,8 +51,9 @@ function resolveRepositorySlugLive(
   runtimeTarget: RuntimeClientTarget,
   repo: Repo
 ): Promise<GitHubRepositoryIdentity | null> {
+  // Only the user's avatar pick reaches this, so it may start a stopped WSL distro.
   return resolveRepositoryIdentityLive(runtimeTarget, repo, 'github.repoSlug', (args) =>
-    window.api.gh.repoSlug(args)
+    window.api.gh.repoSlug({ ...args, wakeWslDistro: true })
   )
 }
 
@@ -93,6 +95,9 @@ function sameRepoIcon(a: RepoIcon | null | undefined, b: RepoIcon | null | undef
   }
   if (a.type === 'emoji' && b.type === 'emoji') {
     return a.emoji === b.emoji
+  }
+  if (a.type === 'letters' && b.type === 'letters') {
+    return a.text === b.text
   }
   return a.type === 'lucide' && b.type === 'lucide' && a.name === b.name
 }

@@ -8,19 +8,41 @@ import type { AgentSessionOptionsResult } from '../protocol/agent-session-option
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import { usesModelSpecificAcpEfforts } from './agent-model-catalog-ownership'
 import { unlistedModelLabel } from './model-id-label'
+import { ULTRACODE_EFFORT } from '../../../native-chat/input/session-options/native-chat-effort-levels'
 
+/** Every effort a chat on this model accepts, `ultracode` included, which older clients and saved chats still name. */
+export function acceptedModelEfforts(
+  model: Pick<AgentSessionOptionsResult['models'][number], 'efforts' | 'chatEfforts'>
+): AgentSessionOptionChoice[] {
+  return [...model.efforts, ...(model.chatEfforts ?? [])]
+}
+
+/** The levels to offer. */
 export function structuredModelEfforts(
   model: AgentSessionOptionsResult['models'][number]
 ): AgentSessionOptionChoice[] {
-  return [...model.efforts, ...(model.chatEfforts ?? [])]
+  const efforts = acceptedModelEfforts(model)
+  // Where it runs at any level it is a setting of its own; the host still lists it for older clients.
+  return model.ultracodeAtAnyLevel
+    ? efforts.filter(({ value }) => value !== ULTRACODE_EFFORT)
+    : efforts
+}
+
+const ULTRACODE_OPTION: CatalogOption = {
+  id: 'ultracode',
+  label: 'Ultracode',
+  category: 'mode',
+  kind: { type: 'boolean', defaultValue: false },
+  apply: {}
 }
 
 function effortOption(
   model: AgentSessionOptionsResult['models'][number],
   agent: AgentType
 ): CatalogOption | null {
+  const levels = structuredModelEfforts(model)
   // Pi menus are exact; other agents (OMP's recorded menus) still offer unconfirmed choices.
-  if ((agent === 'pi' && model.effortsKnown === false) || model.efforts.length === 0) {
+  if ((agent === 'pi' && model.effortsKnown === false) || levels.length === 0) {
     return null
   }
   return {
@@ -29,8 +51,8 @@ function effortOption(
     category: 'thought_level',
     kind: {
       type: 'select',
-      choices: structuredModelEfforts(model),
-      defaultValue: model.defaultEffort ?? model.efforts[0]!.value,
+      choices: levels,
+      defaultValue: model.defaultEffort ?? levels[0]!.value,
       ...(model.defaultEffort ? { defaultIsCliDefault: true as const } : {})
     },
     apply: { midSession: { kind: 'command', build: (value) => `/effort ${String(value)}` } }
@@ -55,7 +77,11 @@ export function isFastServiceTier(
 }
 
 /** Standard plus the tiers the model lists, valued by tier id; one choice in place of Fast. */
-export function serviceTierOption(tiers: readonly AgentSessionOptionChoice[]): CatalogOption {
+export function serviceTierOption(
+  tiers: readonly AgentSessionOptionChoice[],
+  defaultFastMode?: boolean
+): CatalogOption {
+  const fast = defaultFastMode ? tiers.find(isFastServiceTier) : undefined
   return {
     id: 'serviceTier',
     label: 'Speed',
@@ -63,7 +89,8 @@ export function serviceTierOption(tiers: readonly AgentSessionOptionChoice[]): C
     kind: {
       type: 'select',
       choices: [{ value: 'default', label: 'Standard' }, ...tiers],
-      defaultValue: 'default'
+      defaultValue: fast?.value ?? 'default',
+      ...(fast ? { defaultIsCliDefault: true as const } : {})
     },
     apply: {}
   }
@@ -75,7 +102,9 @@ export function discoveredModel(
   agent: AgentType
 ): CatalogModel {
   const effort = effortOption(model, agent)
-  const serviceTier = model.serviceTiers?.length ? serviceTierOption(model.serviceTiers) : null
+  const serviceTier = model.serviceTiers?.length
+    ? serviceTierOption(model.serviceTiers, model.defaultFastMode)
+    : null
   return {
     ...(usesModelSpecificAcpEfforts(agent) && model.effortsKnown === false
       ? { effortsKnown: false as const }
@@ -91,6 +120,7 @@ export function discoveredModel(
     ...(model.supportsAutoMode !== undefined ? { supportsAutoMode: model.supportsAutoMode } : {}),
     options: [
       ...(effort ? [effort] : []),
+      ...(model.ultracodeAtAnyLevel ? [ULTRACODE_OPTION] : []),
       ...(serviceTier
         ? [serviceTier]
         : sessionSupportsFastMode && model.supportsFastMode === true

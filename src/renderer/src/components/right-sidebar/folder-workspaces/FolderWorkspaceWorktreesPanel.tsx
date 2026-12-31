@@ -1,6 +1,7 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAttachedWorktreesForFolderWorkspace } from './folder-workspace-attached-worktrees'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -9,9 +10,9 @@ import { FolderWorkspaceEmptyState } from './folder-workspace-empty-state'
 
 export default function FolderWorkspaceWorktreesPanel(): React.JSX.Element {
   const t = useTranslate()
-  const executionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const activeWorkspaceKey = useAppStore((s) => s.activeWorkspaceKey)
+  const executionHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeWorkspaceKey = useAppStoreKey('activeWorkspaceKey')
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
   const childrenByParentIdentity = useAppStoreWithHostStatuses(
     selectSidebarChildrenByParentIdentity
@@ -63,7 +64,7 @@ export default function FolderWorkspaceWorktreesPanel(): React.JSX.Element {
           )}
         />
       ) : (
-        <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto py-2 pl-1 pr-2">
+        <div className="worktree-sidebar-scrollbar min-h-0 flex-1 overflow-y-auto py-2 pl-1">
           <div className="space-y-1">
             <AttachedWorktreeCards
               roots={childWorktrees}

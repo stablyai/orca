@@ -5,9 +5,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
-import { sayAgentSessionFailureTranslated } from '../messages/notices/agent-session-failure-words-text'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import {
   isNativeChatFailureRowResolved,
+  NativeChatHostSetupContext,
   useNativeChatHostSetupView
 } from './native-chat-host-setup'
 import {
@@ -16,6 +17,13 @@ import {
   type NativeChatSignInButton,
   type NativeChatSignInNoticeView
 } from './native-chat-sign-in-notice'
+import { NativeChatNoticeCard } from '../messages/notices/NativeChatNoticeCard'
+import {
+  NativeChatDetailsDisclosure,
+  type NativeChatDetailsParts
+} from '../messages/diagnostics/NativeChatProviderDetails'
+import { nativeChatNoticeTitle } from '../messages/notices/native-chat-notice-words'
+import { useNativeChatFailedTurnSetup } from './use-native-chat-failed-turn-setup'
 
 const TEXT = 'min-w-0 flex-1 select-text py-px leading-5 [overflow-wrap:anywhere]'
 
@@ -49,23 +57,30 @@ export function NativeChatSignInRow({
           surface === 'composer' ? 'text-foreground' : 'text-chat-foreground-faint'
         )}
       >
-        {view.signedIn
-          ? t('components.native-chat.signInNotice.signedIn', 'Signed in. Send again.')
-          : (view.steps ?? sentence)}
+        {view.steps ??
+          (view.signedIn
+            ? t('components.native-chat.signInNotice.signedIn', 'Signed in. Send again.')
+            : sentence)}
       </p>
       {view.button && !view.signedIn ? <SignInButton button={view.button} /> : null}
     </div>
   )
 }
 
-function SignInButton({ button }: { button: NativeChatSignInButton }): React.JSX.Element {
+function SignInButton({
+  button,
+  size = 'xs'
+}: {
+  button: NativeChatSignInButton
+  size?: 'xs' | 'toolbar'
+}): React.JSX.Element {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
           type="button"
-          size="xs"
-          variant="outline-strong"
+          size={size}
+          variant={size === 'toolbar' ? 'default' : 'outline-strong'}
           disabled={button.busy}
           aria-description={button.description}
           onClick={button.onClick}
@@ -97,27 +112,61 @@ export function NativeChatTranscriptSignInNotice({
   sent?: boolean
   /** Today's row, kept where this chat has no Sign in, since its sentence says how. */
   fallback: (resolved: boolean) => React.ReactNode
-  /** The provider's own words, under the line. */
-  details?: React.ReactNode
+  /** The provider's own words. */
+  details?: NativeChatDetailsParts | null
   className?: string
 }): React.ReactNode {
   const t = useTranslate()
-  const setup = useNativeChatHostSetupView()
+  const chatSetup = useNativeChatHostSetupView()
   const agent = agentName ?? sayAgentSessionFailureTranslated('theAgent')
   // A resolved failure is history, and the composer's Sign in already fixes a current one.
-  const plain = setup?.signInInComposer || isNativeChatFailureRowResolved(setup, rowId)
+  const settled = chatSetup?.signInInComposer || isNativeChatFailureRowResolved(chatSetup, rowId)
+  const setup = useNativeChatFailedTurnSetup(chatSetup, {
+    rowId,
+    account,
+    settled,
+    sent
+  })
+  const plain = settled || setup === undefined
   const view = plain
     ? null
     : nativeChatSignInNoticeView({ kind: 'notSignedIn', agent, account, setup }, t)
   if (!plain && !view) {
-    return fallback(false)
+    // Its button reads the setup from context, so it too acts on this row's account.
+    return (
+      <NativeChatHostSetupContext value={setup ?? null}>
+        {fallback(false)}
+      </NativeChatHostSetupContext>
+    )
+  }
+  if (view && !sent) {
+    const sentence = nativeChatNotSignedInSentence(agent, t, setup)
+    return (
+      <NativeChatNoticeCard
+        tone={view.signedIn ? 'success' : 'warning'}
+        words={
+          view.signedIn
+            ? (view.steps ??
+              t('components.native-chat.signInNotice.signedIn', 'Signed in. Send again.'))
+            : view.steps
+              ? { title: nativeChatNoticeTitle(sentence), detail: view.steps }
+              : sentence
+        }
+        action={
+          view.button && !view.signedIn ? (
+            <SignInButton button={view.button} size="toolbar" />
+          ) : null
+        }
+        details={details}
+      />
+    )
   }
   return (
     <div className={cn('min-w-0 space-y-2', className)}>
       {view ? (
         <NativeChatSignInRow
           view={view}
-          sentence={nativeChatNotSignedInSentence(agent, t)}
+          sentence={nativeChatNotSignedInSentence(agent, t, setup)}
           surface="transcript"
         />
       ) : (
@@ -134,7 +183,15 @@ export function NativeChatTranscriptSignInNotice({
           </p>
         </div>
       )}
-      {details}
+      {details ? (
+        <NativeChatDetailsDisclosure
+          summary={t('components.native-chat.notices.details', 'Details')}
+          trail={details.trail}
+          revealChevronOnHover
+        >
+          {details.body}
+        </NativeChatDetailsDisclosure>
+      ) : null}
     </div>
   )
 }

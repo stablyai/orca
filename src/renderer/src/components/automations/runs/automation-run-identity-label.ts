@@ -1,5 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { layoutLetterFromKeyEvent } from '#shared/keybindings/layout-letter'
 import { formatAutomationDateTime } from '../automation-page-parts'
 
 /** "Run #N"; records from before run numbers fall back to when they were scheduled. */
@@ -13,6 +14,17 @@ export function formatAutomationRunLabel(
         number: run.runNumber
       })
     : formatAutomationDateTime(run.scheduledFor, t, intlLocale)
+}
+
+/** How many of the newest runs the detail page's Recent runs rail lists. */
+export const RECENT_RUN_LIMIT = 8
+
+/** A loaded run the rail leaves out; an id not in `runs` is unknown, not hidden. */
+export function isAutomationRunOutsideRecentRail(
+  runs: readonly { id: string }[],
+  runId: string
+): boolean {
+  return runs.findIndex((run) => run.id === runId) >= RECENT_RUN_LIMIT
 }
 
 /** History is newest first, so "newer" is the previous entry. */
@@ -30,6 +42,7 @@ export function getAutomationRunNeighbors<T extends { id: string }>(
 /** K/J step through runs only when focus is not typing into or inside a menu or dialog. */
 export function getAutomationRunStepKey(event: {
   key: string
+  code?: string
   defaultPrevented?: boolean
   altKey: boolean
   ctrlKey: boolean
@@ -38,7 +51,8 @@ export function getAutomationRunStepKey(event: {
   isComposing?: boolean
   target?: EventTarget | null
 }): 'newer' | 'older' | null {
-  const step = event.key === 'k' ? 'newer' : event.key === 'j' ? 'older' : null
+  const letter = layoutLetterFromKeyEvent(event)
+  const step = letter === 'k' ? 'newer' : letter === 'j' ? 'older' : null
   if (
     !step ||
     event.defaultPrevented ||

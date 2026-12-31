@@ -1,18 +1,27 @@
 import { trimStructuredAgentSessionHistory } from './structured-agent-session-history-retention'
-import type { AgentSessionCurrentRequestsMarker } from '../../requests/agent-session-current-requests-wire'
 import {
   hostClockField,
   replacePage,
   mergeItems,
-  liveItemsWithinWindow
+  mergeLiveItems,
+  liveItemsWithinWindow,
+  hasOlderAfterMerge
 } from '../structured-agent-session-history-state'
 import {
+  currentRequestsAfterAction,
   currentRequestsAfterEvent,
   currentRequestsState,
-  applyCurrentRequestsMarker,
+  withCurrentRequestsRetention,
+  type AgentSessionCurrentRequestsAction,
   type AgentSessionCurrentRequestsState
 } from '../../requests/agent-session-current-requests'
 import type { AgentJournalCursor } from '../../journal/agent-session-journal-identity'
+import {
+  admitsAgentSessionBatch,
+  isNoopAgentSessionBatch,
+  liveContextUsageAfterBatch,
+  liveContextUsageAfterSnapshot
+} from './structured-agent-session-batch-admission'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -31,7 +40,6 @@ import type {
 } from '../../requests/agent-session-queued-message-wire'
 import type { AgentSessionBackgroundTaskState } from '../../background-tasks/agent-session-background-task-wire'
 import type { AgentSessionRefusalReference } from '../../failures/agent-session-wire-refusals'
-import { backgroundTaskStatesEqual } from '../../background-tasks/agent-session-background-task-state-equality'
 import { admitAgentSessionBackgroundTaskState } from '../../background-tasks/agent-session-background-task-state-admission'
 import {
   LIVE_TRIM_SLACK_OWN_ITEMS,
@@ -43,12 +51,13 @@ import {
 } from '../structured-agent-session-item-retention'
 import { readAgentJournalTurn } from '../../lifecycle/records/agent-session-turn-record'
 import { agentSessionHasOlderTranscript } from '../../conversation-context/agent-session-context-clear'
-import { queuePublicationField } from '../../requests/structured-agent-session-queue-publication-field'
+import type { AgentSessionContextUsage } from '../../conversation-context/agent-session-context-usage'
+import { queuePublicationRetainingMail } from './retain-queued-mail-blocks'
 import {
   actionablePromptIdsAfterStructuredAgentSessionBatch,
   hostWorkingAfterStructuredAgentSessionBatch,
   latestTurnAfterStructuredAgentSessionBatch,
-  restatesStructuredAgentSessionHostWork
+  withUnloadedPreviousTurn
 } from '../structured-agent-session-live-turn'
 import {
   foldStructuredAgentSubagentRoster,
@@ -90,6 +99,8 @@ export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
   activity?: AgentSessionTurnActivity | null
   /** Off the journal, so history pages and snapshots keep it; only a batch sets it. */
   promptSuggestion?: AgentSessionPromptSuggestion | null
+  /** Ephemeral mid-turn context reading held between turn-row persistence checkpoints. */
+  liveContextUsage?: AgentSessionContextUsage | null
   /** Absent until a frame from a host that stamps `hostNow` has been applied. */
   hostClock?: StructuredAgentHostClock
   /** Retain received roster entries by agent ID beyond the item window; absent until a page arrives. */
@@ -106,13 +117,8 @@ export type StructuredAgentSessionState = AgentSessionCurrentRequestsState & {
 
 export type StructuredAgentSessionAction =
   | { type: 'loading' }
-  | { type: 'trim-history' }
-  | { type: 'requests-marker'; marker: AgentSessionCurrentRequestsMarker }
-  | {
-      type: 'requests-complete'
-      marker: AgentSessionCurrentRequestsMarker
-      items: AgentJournalRenderItem[]
-    }
+  | { type: 'trim-history'; ownLimit?: number }
+  | AgentSessionCurrentRequestsAction
   | { type: 'error'; message: string; refusal?: AgentSessionRefusalReference }
   /** First subscription frame restates the roster even on cursor resume; an old host omitting it has no running children. */
   | {
@@ -146,15 +152,15 @@ export function reduceStructuredAgentSession(
   receivedAt: number = Date.now()
 ): StructuredAgentSessionState {
   if (action.type === 'trim-history') {
-    return trimStructuredAgentSessionHistory(state)
+    return withCurrentRequestsRetention(trimStructuredAgentSessionHistory(state, action.ownLimit))
   }
-  if (action.type === 'requests-marker') {
-    return { ...state, ...applyCurrentRequestsMarker(state, action.marker) }
-  }
-  if (action.type === 'requests-complete') {
-    return action.marker.version === state.requestMarker?.version
-      ? { ...state, currentRequests: action.items, requestAuthority: action.marker }
-      : state
+  if (
+    action.type === 'requests-marker' ||
+    action.type === 'requests-complete' ||
+    action.type === 'requests-failed'
+  ) {
+    const requests = currentRequestsAfterAction(state, action)
+    return requests ? { ...state, ...requests } : state
   }
   if (action.type === 'loading') {
     // Keep the last transcript visible while a reconnect rehydrates the stream.
@@ -164,19 +170,20 @@ export function reduceStructuredAgentSession(
     return { ...state, status: 'error', error: action.message, readRefusal: action.refusal }
   }
   if (action.type === 'history-page') {
-    return {
+    return withCurrentRequestsRetention({
       ...replacePage(action.page, action.page.fence ?? null, state.backgroundTasks, state.activity),
       ...currentRequestsState(state),
       promptSuggestion: state.promptSuggestion,
+      liveContextUsage: state.liveContextUsage,
       commands: state.commands,
       // Live subscription state stays authoritative over a possibly stale history answer.
-      ...queuePublicationField(state, action.page),
+      ...queuePublicationRetainingMail(state.queuedMessages, state, action.page),
       ...hostClockField(action.page.hostNow, receivedAt, state.hostClock)
-    }
+    })
   }
   if (action.type === 'older-page') {
-    const requested = action.requestedCursor
-    if (state.epoch !== requested.epoch || action.page.epoch !== requested.epoch) {
+    const { page, requestedCursor: requested } = action
+    if (state.epoch !== requested.epoch || page.epoch !== requested.epoch) {
       return state
     }
     const head = state.items[0]
@@ -184,17 +191,19 @@ export function reduceStructuredAgentSession(
     if (head && head.sequence > requested.sequence) {
       return state
     }
-    const items = mergeItems(state.items, action.page.items, action.page.removedItemIds)
-    return {
+    const order =
+      page.liveCursor && !admitsAgentSessionBatch(state, page.liveCursor) ? 'stale' : 'current'
+    const items = mergeItems(state.items, page.items, page.removedItemIds, order)
+    return withCurrentRequestsRetention({
       ...state,
       items,
       retainedOwnItemLimit: Math.max(state.retainedOwnItemLimit, ownItemCount(items)),
       retainedItemCap: Math.max(state.retainedItemCap, items.length),
-      subagentRoster: foldStructuredAgentSubagentRosterPage(state.subagentRoster, action.page),
-      submissions: mergeSubmissions(state.submissions, action.page.submissions, items),
-      hasOlder: agentSessionHasOlderTranscript(items, action.page.hasOlder),
-      ...hostClockField(action.page.hostNow, receivedAt, state.hostClock)
-    }
+      subagentRoster: foldStructuredAgentSubagentRosterPage(state.subagentRoster, page),
+      submissions: mergeSubmissions(state.submissions, page.submissions, items, order),
+      hasOlder: agentSessionHasOlderTranscript(items, page.hasOlder),
+      ...hostClockField(page.hostNow, receivedAt, state.hostClock)
+    })
   }
   const event = action.event
   if (event.type === 'end') {
@@ -202,7 +211,8 @@ export function reduceStructuredAgentSession(
   }
   if (event.type === 'snapshot' || event.type === 'reset') {
     const requests = currentRequestsAfterEvent(state, event, true)
-    return {
+    const liveContextUsage = liveContextUsageAfterSnapshot(state, event, action.opensSubscription)
+    return withCurrentRequestsRetention({
       ...replacePage(
         event.page,
         event.fence,
@@ -213,27 +223,26 @@ export function reduceStructuredAgentSession(
       status: 'ready',
       commands: event.commands,
       promptSuggestion: state.promptSuggestion,
-      // A snapshot omits the list when unchanged since the last frame sent to this subscriber.
-      ...queuePublicationField(event, event.page, state),
+      ...(liveContextUsage !== undefined ? { liveContextUsage } : {}),
+      ...queuePublicationRetainingMail(state.queuedMessages, event, event.page, state),
       ...hostClockField(event.hostNow, receivedAt, state.hostClock)
-    }
+    })
   }
-  if (state.epoch !== event.batch.cursor.epoch) {
+  if (!admitsAgentSessionBatch(state, event.batch.cursor)) {
     return state
   }
-  if (state.cursor && event.batch.cursor.sequence < state.cursor.sequence) {
-    return state
-  }
-  const requests = currentRequestsAfterEvent(state, event, action.opensSubscription === true)
+  const opens = action.opensSubscription === true
+  const requests = currentRequestsAfterEvent(state, event, opens)
   const backgroundTasks =
     event.backgroundTasks !== undefined
       ? admitAgentSessionBackgroundTaskState(event.backgroundTasks, state.backgroundTasks)
-      : action.opensSubscription
+      : opens
         ? undefined
         : state.backgroundTasks
   const activity = event.activity !== undefined ? event.activity : state.activity
   const promptSuggestion =
     event.promptSuggestion !== undefined ? event.promptSuggestion : state.promptSuggestion
+  const liveContextUsage = liveContextUsageAfterBatch(event, state.liveContextUsage, opens)
   const liveItems = liveItemsWithinWindow(state, event.batch.items)
   // Fold every roster revision even outside the window; trimmed rows retain their sequence.
   const subagentRoster = foldStructuredAgentSubagentRoster(
@@ -246,33 +255,24 @@ export function reduceStructuredAgentSession(
     event.batch.removedItemIds.length === 0 &&
     event.batch.submissions.length === 0
   if (
-    event.batch.cursor.sequence === state.cursor?.sequence &&
-    journalUnchanged &&
-    subagentRoster === (state.subagentRoster ?? NO_STRUCTURED_AGENT_SUBAGENT_ROSTER) &&
-    (event.fence === undefined || event.fence === state.fence) &&
-    (event.commands === undefined || event.commands === state.commands) &&
-    (event.queuedMessages === undefined || event.queuedMessages === state.queuedMessages) &&
-    (event.queuePause === undefined || event.queuePause === state.queuePause) &&
-    (event.nextQueuedMessageId === undefined ||
-      event.nextQueuedMessageId === state.nextQueuedMessageId) &&
-    backgroundTaskStatesEqual(backgroundTasks, state.backgroundTasks) &&
-    restatesStructuredAgentSessionHostWork(event, state) &&
-    activity?.turnId === state.activity?.turnId &&
-    activity?.text === state.activity?.text &&
-    promptSuggestion?.id === state.promptSuggestion?.id &&
-    state.status === 'ready' &&
-    state.error === undefined &&
-    requests.currentRequests === state.currentRequests &&
-    requests.requestMarker === state.requestMarker &&
-    requests.requestAuthority === state.requestAuthority
+    isNoopAgentSessionBatch({
+      state,
+      event,
+      journalUnchanged,
+      subagentRoster,
+      backgroundTasks,
+      activity,
+      promptSuggestion,
+      liveContextUsage,
+      requests
+    })
   ) {
     return state
   }
-  const merged = journalUnchanged
-    ? state.items
-    : mergeItems(state.items, liveItems, event.batch.removedItemIds)
-  // Retained items already fit the limits, which only grow, so an unchanged journal skips the scan.
-  const items = journalUnchanged
+  const { items: merged, rescan } = journalUnchanged
+    ? { items: state.items, rescan: false }
+    : mergeLiveItems(state.items, liveItems, event.batch.removedItemIds)
+  const items = !rescan
     ? merged
     : trimRetainedItems(
         merged,
@@ -287,15 +287,14 @@ export function reduceStructuredAgentSession(
     ...merged.slice(0, merged.length - items.length)
   ]
   const lostTurnRow = outsideWindow.some((item) => readAgentJournalTurn(item.body) !== null)
-  return {
+  return withCurrentRequestsRetention({
     ...state,
     ...requests,
     cursor: event.batch.cursor,
     fence: event.fence ?? state.fence,
     items,
     subagentRoster,
-    // A trim leaves older items behind the cursor, so paging must stay offered.
-    hasOlder: agentSessionHasOlderTranscript(items, items.length < merged.length || state.hasOlder),
+    hasOlder: hasOlderAfterMerge(items, liveItems, items.length < merged.length, state.hasOlder),
     submissions:
       event.batch.submissions.length === 0 && event.batch.removedItemIds.length === 0
         ? state.submissions
@@ -304,19 +303,25 @@ export function reduceStructuredAgentSession(
     error: undefined,
     readRefusal: undefined,
     commands: event.commands !== undefined ? event.commands : state.commands,
-    latestTurn: latestTurnAfterStructuredAgentSessionBatch(state.latestTurn, event),
+    latestTurn: withUnloadedPreviousTurn(
+      state.latestTurn,
+      latestTurnAfterStructuredAgentSessionBatch(state.latestTurn, event),
+      event.batch.items,
+      items
+    ),
     actionablePromptIds: actionablePromptIdsAfterStructuredAgentSessionBatch(
       state.actionablePromptIds,
       event
     ),
     working: hostWorkingAfterStructuredAgentSessionBatch(state.working, event),
-    ...queuePublicationField(event, state),
+    ...queuePublicationRetainingMail(state.queuedMessages, event, state),
     backgroundTasks,
     ...(activity !== undefined ? { activity } : {}),
     ...(promptSuggestion !== undefined ? { promptSuggestion } : {}),
+    ...(liveContextUsage !== undefined ? { liveContextUsage } : {}),
     ...(lostTurnRow ? { unloadedTurnRevisions: (state.unloadedTurnRevisions ?? 0) + 1 } : {}),
     ...hostClockField(event.hostNow, receivedAt, state.hostClock)
-  }
+  })
 }
 
 export function oldestStructuredAgentSessionCursor(

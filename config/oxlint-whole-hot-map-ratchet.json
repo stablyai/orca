@@ -17,6 +17,7 @@
     }
   ],
   "rules": {
-    "app-store-performance/no-whole-hot-map-selector": "warn"
+    "app-store-performance/no-whole-hot-map-selector": "warn",
+    "app-store-performance/no-wildcard-subscription": "warn"
   }
 }

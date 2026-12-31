@@ -1,3 +1,7 @@
+import type { CodeHostFailure } from '../../source-control/code-host-failure-copy'
+import type { GitHubRepositoryIdentity } from '../repositories/repository-identity'
+import type { GitLabProjectRef } from '../../gitlab/gitlab-types'
+
 export type PRCheckDetail = {
   name: string
   status: 'queued' | 'in_progress' | 'completed'
@@ -23,6 +27,7 @@ export type PRCheckDetail = {
   workflowRunId?: number
   // GitLab trace retrieval requires numeric job id, so carry it through the Checks row.
   gitlabJobId?: number
+  gitlabJobProjectRef?: GitLabProjectRef
   gitlabAllowedFailure?: boolean
 }
 
@@ -72,4 +77,11 @@ export type PRCheckRunDetails = {
   jobs: PRCheckJob[]
 }
 
-export type GitHubRerunPRChecksResult = { ok: true; count: number } | { ok: false; error: string }
+export type GitHubRerunPRCheckInput = {
+  checkRunId?: number
+  workflowRunId?: number
+  url?: string | null
+  prRepo?: GitHubRepositoryIdentity | null
+}
+
+export type GitHubRerunPRChecksResult = { ok: true; count: number } | CodeHostFailure

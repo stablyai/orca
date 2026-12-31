@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import type { PluginCatalogType } from '../catalog/plugin-catalog-types'
 import {
+  PLUGIN_CHAT_APP_LIMIT,
+  PLUGIN_CHAT_APPS_ENABLED,
+  pluginChatAppContributionSchema
+} from './plugin-chat-app-contribution'
+import {
   PLUGIN_COMMAND_LIMIT,
   pluginCommandContributionSchema
 } from './plugin-command-contribution'
@@ -40,11 +45,17 @@ import {
 import { PLUGIN_PANEL_LIMIT, pluginPanelContributionSchema } from './plugin-panel-contribution'
 import {
   pluginFieldDoc,
+  PLUGIN_CHAT_APPS_SINCE,
   PLUGIN_HOOKS_SINCE,
   PLUGIN_MANIFEST_V2_SINCE,
   PLUGIN_PANEL_BRIDGE_SINCE,
   PLUGIN_SCHEMA_SINCE_V1
 } from '../manifest/plugin-schema-field-docs'
+import {
+  PLUGIN_MCP_SERVER_LIMIT,
+  PLUGIN_MCP_SERVERS_SINCE,
+  pluginMcpServerContributionSchema
+} from './plugin-mcp-server-contribution'
 import {
   PLUGIN_STATUS_BAR_ITEM_LIMIT,
   PLUGIN_STATUS_BAR_SINCE,
@@ -72,25 +83,31 @@ export const PLUGIN_CONTRIBUTION_POINTS = [
   'customEditors',
   'newFiles',
   'settings',
-  'statusBarItems'
+  'statusBarItems',
+  'mcpServers',
+  'chatApps'
 ] as const
 
 export type PluginContributionPoint = (typeof PLUGIN_CONTRIBUTION_POINTS)[number]
 
+/** The points this Orca reads: all but those behind a switch that is off. */
+export const PLUGIN_READABLE_CONTRIBUTION_POINTS = PLUGIN_CONTRIBUTION_POINTS.filter(
+  (point) => point !== 'chatApps' || PLUGIN_CHAT_APPS_ENABLED
+)
+
 /** `contributes` keys held for planned points, so each can ship later as an additive minor
  *  instead of a new manifest format. Each must stay empty until its format is defined.
- *  `skills` and `mcpServers` keep the meaning agent-plugin formats such as Claude Code's give them;
- *  `agents` is left unclaimed because those formats use it for subagent files. */
+ *  `skills` keeps the meaning agent-plugin formats such as Claude Code's give it; `agents` is left
+ *  unclaimed because those formats use it for subagent files. */
 export const PLUGIN_RESERVED_CONTRIBUTION_POINTS = {
   agentHarnesses: 'coding-agent harness definitions',
   skills: 'agent skills',
-  mcpServers: 'MCP server definitions',
   taskSources: 'task sources',
   connections: 'account connections',
   sidebarCards: 'sidebar cards'
 } as const
 
-export type PluginReservedContributionPoint = keyof typeof PLUGIN_RESERVED_CONTRIBUTION_POINTS
+type PluginReservedContributionPoint = keyof typeof PLUGIN_RESERVED_CONTRIBUTION_POINTS
 
 /** The intended shape of each reserved point. */
 export const PLUGIN_PLANNED_CONTRIBUTION_POINTS: Readonly<
@@ -103,7 +120,6 @@ export const PLUGIN_PLANNED_CONTRIBUTION_POINTS: Readonly<
   agentHarnesses:
     'New coding-agent harnesses described as data: how to launch them and read their status.',
   sidebarCards: 'Declarative left-sidebar cards with fixed layouts whose values a worker updates.',
-  mcpServers: 'MCP server definitions that Orca offers to the agents it launches.',
   skills: 'Agent skills shipped as files that Orca installs for the agents it launches.'
 }
 
@@ -234,13 +250,39 @@ export const pluginContributesFields = {
     PLUGIN_STATUS_BAR_ITEM_LIMIT,
     'Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled.',
     PLUGIN_STATUS_BAR_SINCE
+  ),
+  mcpServers: contributionList(
+    pluginMcpServerContributionSchema,
+    PLUGIN_MCP_SERVER_LIMIT,
+    'MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers.',
+    PLUGIN_MCP_SERVERS_SINCE
   )
-} satisfies Record<PluginContributionPoint, z.ZodType>
+} satisfies Record<Exclude<PluginContributionPoint, 'chatApps'>, z.ZodType>
+
+const chatAppsField = () => ({
+  // Why no empty list: an older Orca refuses the key even then, and the floor skips empty lists.
+  chatApps: z
+    .array(pluginChatAppContributionSchema)
+    .min(1)
+    .max(PLUGIN_CHAT_APP_LIMIT)
+    .optional()
+    .meta(
+      pluginFieldDoc(
+        `Chat apps the worker connects, listed under Connectors. At most ${PLUGIN_CHAT_APP_LIMIT}.`,
+        PLUGIN_CHAT_APPS_SINCE
+      )
+    )
+})
+
+/** Points behind a switch, in the shape only while it is on. */
+export const pluginSwitchedContributesFields = PLUGIN_CHAT_APPS_ENABLED
+  ? chatAppsField()
+  : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: its one field is optional, so parsed values fit the type with or without it.
+    ({} as ReturnType<typeof chatAppsField>)
 
 export const pluginReservedContributesFields = {
   agentHarnesses: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.agentHarnesses),
   skills: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.skills),
-  mcpServers: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.mcpServers),
   taskSources: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.taskSources),
   connections: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.connections),
   sidebarCards: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.sidebarCards)
@@ -252,7 +294,8 @@ type ContributionPointPolicy = {
   /** Catalog type a release declares for this point; null when `main` already implies it. */
   catalogType: PluginCatalogType | null
   /** Its bytes act later under user or agent authority, so approval names the exact content.
-   *  Executable points (panels, events) are bound by their execution profile instead. */
+   *  Executable points (panels, events) are bound by their execution profile instead. A dev folder
+   *  binds only its manifest and the files hashDeclarativePluginContent lists, so add any it reads. */
   bindsContent: boolean
 }
 
@@ -283,5 +326,9 @@ export const PLUGIN_CONTRIBUTION_POINT_POLICY: Record<
   // Why sandboxed-ui: only code reads a setting, and panels are the least code there is.
   settings: { execution: 'sandboxed-ui', catalogType: null, bindsContent: false },
   // Why declarative: a static item only names its own command; updating it needs a worker.
-  statusBarItems: { execution: 'declarative', catalogType: null, bindsContent: false }
+  statusBarItems: { execution: 'declarative', catalogType: null, bindsContent: false },
+  // Why bound: a command server runs on the host for every agent session, so approval names it.
+  mcpServers: { execution: 'declarative', catalogType: 'instructions', bindsContent: true },
+  // Why no catalog type: a chat app needs a worker, which `main` already declares.
+  chatApps: { execution: 'trusted-worker', catalogType: null, bindsContent: false }
 }

@@ -1,15 +1,12 @@
 import { XIcon } from 'lucide-react'
 import type { PluginMarketplaceHostInstallPreview } from '../../../../../preload/api/plugins/plugin-host-api'
-import type { PluginUpdateAccessGrowth } from '../../../../../shared/plugins/approval/plugin-update-access-growth'
-import {
-  pluginManifestSchema,
-  type PluginManifest
-} from '../../../../../shared/plugins/manifest/plugin-manifest'
+import type { PluginUpdateAccessGrowth } from '#shared/plugins/approval/plugin-update-access-growth'
+import { pluginManifestSchema, type PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { Button } from '../../ui/button'
 import { pluginListEntryFromInstalled } from '../list/plugin-list-entries'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
-import type { PluginUpdateReviewNotice } from '../../../../../shared/plugins/catalog/plugin-update-policy'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
+import type { PluginUpdateReviewNotice } from '#shared/plugins/catalog/plugin-update-policy'
 import { PluginUpdateReview } from './PluginUpdateReview'
 import { PluginUpdateReviewToast } from './PluginUpdateReviewToast'
 
@@ -119,7 +116,7 @@ function Frame({
 }): React.JSX.Element {
   return (
     <div className="p-6">
-      <div className="plugin-security-chrome relative grid gap-4 rounded-lg border border-black/14 bg-dialog-surface p-6 text-foreground dark:border-white/14">
+      <div className="plugin-security-chrome relative grid gap-4 rounded-lg border border-floating-border bg-dialog-surface p-6 text-foreground">
         <XIcon className="absolute top-4 right-4 size-4 opacity-70" />
         <h2 className="text-lg leading-none font-semibold">{title}</h2>
         {next ? (
@@ -238,12 +235,16 @@ export const grouped = defineFixture({
   )
 })
 
-const notice = (installed: PluginHostListEntry, version: string): PluginUpdateReviewNotice => ({
+const notice = (
+  installed: PluginHostListEntry,
+  version: string,
+  reason: PluginUpdateReviewNotice['reason'] = 'access'
+): PluginUpdateReviewNotice => ({
   pluginKey: installed.pluginKey,
   name: installed.name,
   publisher: installed.publisher ?? '',
   version,
-  reason: 'access'
+  reason
 })
 
 function toastSetup(): void {
@@ -298,4 +299,42 @@ export const communityHover = defineFixture({
     frame.querySelector<HTMLElement>('[data-plugin-not-official]')?.focus()
     await new Promise((resolve) => setTimeout(resolve, 400))
   }
+})
+
+// Wants nothing new, and is asked about all the same.
+const chatAppNext = preview(
+  mermaidManifest('0.5.0'),
+  { capabilities: [], execution: null, contributions: [], chatApp: true },
+  false
+)
+
+export const chatApp = defineFixture({
+  width: 560,
+  setup,
+  render: () => (
+    <Frame title="Review update to Mermaid Live">
+      <PluginUpdateReview
+        entry={mermaidEntry}
+        preview={chatAppNext}
+        installedManifest={mermaidManifest('0.4.0')}
+      />
+    </Frame>
+  )
+})
+
+export const toastChatApp = defineFixture({
+  width: 420,
+  setup: () => {
+    toastSetup()
+    window.api.plugins.previewMarketplaceUpdate = async () => chatAppNext
+  },
+  render: () => (
+    <div className="p-6">
+      <PluginUpdateReviewToast
+        notices={[notice(installedMermaid, '0.5.0', 'chat-app')]}
+        onResolved={() => undefined}
+        onResize={() => undefined}
+      />
+    </div>
+  )
 })

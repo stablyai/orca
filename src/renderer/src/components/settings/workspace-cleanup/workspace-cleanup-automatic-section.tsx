@@ -3,20 +3,20 @@ import { Loader2 } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { cn } from '@/lib/class-names'
-import { formatBytes } from '../../../../../shared/text/format-bytes'
-import type { WorkspaceCleanupReport } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+import { formatBytes } from '#shared/text/format-bytes'
+import { joinSentences } from '#shared/text/sentence-joining'
+import type { WorkspaceCleanupReport } from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { Button } from '../../ui/button'
 import { SettingsGroup, SettingsGroupHeader } from '../section-layout/SettingsGroup'
-import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-settings-search'
 
 // Intl says "this minute" for both directions under a minute, which reads oddly in a sentence.
-function formatRunTime(diffMs: number, t: Translate): string {
+function formatRunTime(diffMs: number, now: number, t: Translate): string {
   // Callers pass a past time as negative and a future one as zero or more.
   if (Math.abs(diffMs) >= 60_000) {
-    return formatUiRelativeTime(diffMs)
+    return formatUiRelativeTime(diffMs, undefined, now)
   }
   return diffMs < 0
     ? t('components.settings.workspaceCleanup.status.justNow', 'just now')
@@ -28,7 +28,7 @@ function formatLastRun(
   now: number,
   t: Translate
 ): string {
-  const when = formatRunTime(Math.min(-1, run.finishedAt - now), t)
+  const when = formatRunTime(Math.min(-1, run.finishedAt - now), now, t)
   if (run.error) {
     return t(
       'components.settings.workspaceCleanup.status.lastRunFailed',
@@ -139,7 +139,7 @@ export function WorkspaceCleanupAutomaticSection({
       newRun ? formatLastRun(newRun, readAt, t) : null,
       running && !announcement.running ? runningText : null
     ].filter((part): part is string => part !== null)
-    const text = parts.length > 0 ? parts.join(' ') : null
+    const text = parts.length > 0 ? joinSentences(parts) : null
     setAnnouncement({
       running,
       runId,
@@ -164,7 +164,7 @@ export function WorkspaceCleanupAutomaticSection({
     if (report?.nextRunAt) {
       details.push(
         t('components.settings.workspaceCleanup.status.nextRun', 'Next run {{when}}.', {
-          when: formatRunTime(Math.max(0, report.nextRunAt - readAt), t)
+          when: formatRunTime(Math.max(0, report.nextRunAt - readAt), readAt, t)
         })
       )
     }
@@ -172,7 +172,8 @@ export function WorkspaceCleanupAutomaticSection({
 
   const title = (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="whitespace-nowrap">
+      {/* Wraps between words: at the 600px window a localized title is wider than the pane. */}
+      <span className="min-w-0 [overflow-wrap:anywhere]">
         {t('components.settings.workspaceCleanup.automatic.title', 'Automatic cleanup')}
       </span>
       <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 text-[11.5px] font-medium leading-5 text-muted-foreground">
@@ -190,9 +191,19 @@ export function WorkspaceCleanupAutomaticSection({
     </span>
   )
   const description =
-    details.length > 0 ? <span className="tabular-nums">{details.join(' ')}</span> : null
+    // A run error can carry a long unbroken token; break it rather than overflow the pane.
+    details.length > 0 ? (
+      <span className="tabular-nums [overflow-wrap:anywhere]">{joinSentences(details)}</span>
+    ) : null
   const action = anyRuleOn ? (
-    <Button variant="outline" size="sm" disabled={running} onClick={onCleanUpNow}>
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={running}
+      onClick={onCleanUpNow}
+      // A localized label can be wider than the narrowest pane; wrap it inside the button instead.
+      className="h-auto min-h-8 max-w-full whitespace-normal text-left"
+    >
       {running ? (
         <>
           <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
@@ -221,14 +232,14 @@ export function WorkspaceCleanupAutomaticSection({
       {showHeading ? (
         <div className="space-y-3">
           {/* Search lands on the heading, which is shown whether rules are off, on or running. */}
-          <SearchableSetting {...search.status} forceVisible>
+          <div data-settings-search-title={search.status.title} className="scroll-mt-6">
             <SettingsGroupHeader
               title={title}
               description={description}
               action={action}
               wrapAction
             />
-          </SearchableSetting>
+          </div>
           {showRules ? (
             <SettingsGroup>
               {children}

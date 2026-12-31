@@ -1,16 +1,16 @@
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   buildAgentRowLineageTree,
   resolveAgentRowParentPaneKey,
   type AgentLineageSourceRow
-} from '../../dashboard/rows/agent-row-lineage-model'
+} from '@/lib/agent-status/presentation/agent-row-lineage-model'
 import { isRunningActivityState } from '../events/activity-event-state'
 import type { ActivityLiveAgentState } from './activity-thread-types'
 
 type ChildAgentLineageEntry = Pick<AgentStatusEntry, 'terminalHandle' | 'orchestration'>
 
 /** Accept full threads or synthetic structural rows without casts; classifier tests pin compatibility. */
-export type ChildAgentClassifiableThread = {
+type ChildAgentClassifiableThread = {
   paneKey: string
   /** Running while the pane's own turn is live (working, monitoring or waiting on the user); unverifiable is not. */
   currentAgentState?: ActivityLiveAgentState | null
@@ -43,14 +43,26 @@ function firstReportedTerminalHandle(thread: ChildAgentClassifiableThread): stri
   return undefined
 }
 
-/** Reuse dashboard lineage classification: the newest still-resolving parent wins across history. Orphans and cycles remain top-level rather than disappearing behind child filters. A live child is never hidden, whatever its ancestors are doing: a row's visibility depends only on that chat's own state. */
-export function collectHiddenChildAgentPaneKeys(
-  threads: readonly ChildAgentClassifiableThread[]
-): Set<string> {
-  return classifyChildAgents(threads).hidden
+/** What one thread feeds child classification; threads with equal inputs classify the same. */
+export function childAgentLineageInputs(thread: ChildAgentClassifiableThread): {
+  terminalHandle: string | undefined
+  /** Serialized lineage of every entry that carries one; null when none does. */
+  orchestration: string | null
+} {
+  // Probes stop at the first lineage that resolves, so a repeat of an earlier one never decides.
+  const orchestrations = new Set<string>()
+  for (const entry of candidateEntries(thread)) {
+    if (entry.orchestration) {
+      orchestrations.add(JSON.stringify(entry.orchestration))
+    }
+  }
+  return {
+    terminalHandle: firstReportedTerminalHandle(thread),
+    orchestration: orchestrations.size > 0 ? [...orchestrations].join('\n') : null
+  }
 }
 
-/** Each child's parent and the children a hidden-children view folds away. */
+/** Reuse dashboard lineage classification: the newest still-resolving parent wins across history. Orphans and cycles remain top-level rather than disappearing behind child filters. A live child is never hidden, whatever its ancestors are doing: a row's visibility depends only on that chat's own state. */
 export function classifyChildAgents(threads: readonly ChildAgentClassifiableThread[]): {
   parentPaneKeyByChild: Map<string, string>
   hidden: Set<string>

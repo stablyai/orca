@@ -5,8 +5,33 @@
  */
 export function installBrowserPasskeyRequestWatch(
   report: (pending: boolean) => void,
-  mayAskSystem: () => boolean
+  mayAskSystem: () => boolean,
+  supportsSystemPasskeys: boolean
 ): () => void {
+  // Chromium reports hybrid QR and conditional UI as supported even when Electron has no UI for them.
+  if (!supportsSystemPasskeys && typeof PublicKeyCredential !== 'undefined') {
+    const pkc: {
+      isConditionalMediationAvailable?: () => Promise<boolean>
+      getClientCapabilities?: () => Promise<Record<string, boolean>>
+    } = PublicKeyCredential
+    if (typeof pkc.isConditionalMediationAvailable === 'function') {
+      pkc.isConditionalMediationAvailable = () => Promise.resolve(false)
+    }
+    if (typeof pkc.getClientCapabilities === 'function') {
+      const originalCapabilities = pkc.getClientCapabilities
+      pkc.getClientCapabilities = async function () {
+        const capabilities = await originalCapabilities.call(pkc)
+        return {
+          ...capabilities,
+          hybridTransport: false,
+          conditionalGet: false,
+          conditionalCreate: false,
+          immediateGet: false,
+          passkeyPlatformAuthenticator: Boolean(capabilities.userVerifyingPlatformAuthenticator)
+        }
+      }
+    }
+  }
   // Insecure documents have no credentials API.
   if (typeof CredentialsContainer === 'undefined') {
     return () => {}
@@ -33,9 +58,7 @@ export function installBrowserPasskeyRequestWatch(
           : controller.signal
         // Swap only the signal; every other member reads from the page's own object.
         const withSignal = new Proxy(options, {
-          get: (target, key) =>
-            // oxlint-disable-next-line anti-slop/no-reflect-get -- Proxy `get` trap: raw string|symbol pass-through; the receiver stays the page's object on purpose.
-            key === 'signal' ? signal : Reflect.get(target, key)
+          get: (target, key) => (key === 'signal' ? signal : Reflect.get(target, key))
         })
         if (mayAskSystem()) {
           for (const stale of held) {
@@ -71,6 +94,25 @@ export function installBrowserPasskeyRequestWatch(
   const credentials = CredentialsContainer.prototype
   credentials.get = watch(credentials.get)
   credentials.create = watch(credentials.create)
+  // A removed iframe's pending promise may never settle; clear and abort on genuine teardown only.
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener(
+      'pagehide',
+      (event) => {
+        if (!event.isTrusted || pending.size === 0) {
+          return
+        }
+        const controllers = [...pending]
+        pending.clear()
+        held.clear()
+        report(false)
+        for (const controller of controllers) {
+          controller.abort(cancelled())
+        }
+      },
+      true
+    )
+  }
   return () => {
     for (const controller of pending) {
       controller.abort(cancelled())

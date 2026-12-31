@@ -1,6 +1,8 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import type { ProjectExecutionRuntimeResolution } from '../../execution-host/project-execution-runtime'
+import type { SkillSourceLabelCode } from '../../host-copy/host-copy'
 
 export type SkillProvider = 'codex' | 'claude' | 'agent-skills'
 
@@ -9,6 +11,8 @@ export type SkillSourceKind = 'home' | 'repo' | 'bundled' | 'plugin'
 export type DiscoveredSkill = {
   id: string
   name: string
+  /** The file declares no name, so agents invoke the skill by its folder. */
+  unnamed?: true
   /** Hash-verified bundled identity for an installation under a former name. */
   bundledName?: string
   description: string | null
@@ -20,15 +24,32 @@ export type DiscoveredSkill = {
   rootPath: string
   /** Retain co-owning roots during canonical-path dedup or symlinked skills lose agents. */
   rootPaths?: string[]
+  /** Folder names OpenCode finds the skill under, links included. Absent on older hosts, or when every one is `name`. */
+  skillFolders?: { rootPath: string; name: string }[]
+  /** What the viewing agent invokes the skill by, when that is not `name`. */
+  invocationName?: string
   directoryPath: string
   skillFilePath: string
+  /** Every account's copy, this one included, when the row stands for several. */
+  copies?: DiscoveredSkillCopy[]
   installed: boolean
   updatedAt: number | null
 }
 
+export type DiscoveredSkillCopy = Pick<
+  DiscoveredSkill,
+  'id' | 'directoryPath' | 'skillFilePath' | 'updatedAt'
+> & {
+  /** Every file as listed; equal for all copies of the row. Deleting refuses the row when one differs. */
+  folderDigest?: string
+}
+
 export type SkillDiscoverySource = {
   id: string
+  /** English; readers translate `labelCode` with `labelParams` when they know the code. */
   label: string
+  labelCode?: SkillSourceLabelCode
+  labelParams?: Record<string, string>
   path: string
   sourceKind: SkillSourceKind
   /** Claude plugin namespace for the skills under this root. */
@@ -63,65 +84,81 @@ export type SkillDiscoveryTarget = {
   /** Optional inventory filter for callers that only need known installed skills. */
   names?: string[]
   sourceKinds?: SkillSourceKind[]
+  /** Filter discovered skills to those visible to this native-chat agent (used with `compact`). */
+  agent?: AgentType
+  /** Opt into the bounded, deduplicated mobile composer wire shape (`skills.discover-compact.v1`). */
+  compact?: boolean
+  /** Revalidate a held compact snapshot; host answers `{ unchanged: true, snapshotId }` when equal. */
+  afterSnapshotId?: string | null
 }
 
-const ResolvedProjectRuntimeSchema = z.object({
-  status: z.literal('resolved'),
-  runtime: z.discriminatedUnion('kind', [
-    z.object({
-      kind: z.literal('local-host'),
-      hostPlatform: z.string(),
+const ResolvedProjectRuntimeSchema = lazyZodSchema(() =>
+  z.object({
+    status: z.literal('resolved'),
+    runtime: z.discriminatedUnion('kind', [
+      z.object({
+        kind: z.literal('local-host'),
+        hostPlatform: z.string(),
+        projectId: z.string(),
+        reason: z.literal('non-windows'),
+        cacheKey: z.string()
+      }),
+      z.object({
+        kind: z.literal('windows-host'),
+        hostPlatform: z.literal('win32'),
+        projectId: z.string(),
+        reason: z.enum(['project-override', 'global-default', 'migration-fallback']),
+        cacheKey: z.string()
+      }),
+      z.object({
+        kind: z.literal('wsl'),
+        hostPlatform: z.literal('wsl'),
+        projectId: z.string(),
+        distro: z.string(),
+        reason: z.enum(['project-override', 'global-default']),
+        cacheKey: z.string()
+      })
+    ])
+  })
+)
+
+const RepairProjectRuntimeSchema = lazyZodSchema(() =>
+  z.object({
+    status: z.literal('repair-required'),
+    repair: z.object({
       projectId: z.string(),
-      reason: z.literal('non-windows'),
-      cacheKey: z.string()
-    }),
-    z.object({
-      kind: z.literal('windows-host'),
-      hostPlatform: z.literal('win32'),
-      projectId: z.string(),
-      reason: z.enum(['project-override', 'global-default', 'migration-fallback']),
-      cacheKey: z.string()
-    }),
-    z.object({
-      kind: z.literal('wsl'),
-      hostPlatform: z.literal('wsl'),
-      projectId: z.string(),
-      distro: z.string(),
-      reason: z.enum(['project-override', 'global-default']),
+      preferredRuntime: z.object({ kind: z.literal('wsl'), distro: z.string().nullable() }),
+      reason: z.enum(['wsl-unavailable', 'wsl-distro-required', 'wsl-distro-missing']),
+      source: z.enum(['project-override', 'global-default']),
       cacheKey: z.string()
     })
-  ])
-})
-
-const RepairProjectRuntimeSchema = z.object({
-  status: z.literal('repair-required'),
-  repair: z.object({
-    projectId: z.string(),
-    preferredRuntime: z.object({ kind: z.literal('wsl'), distro: z.string().nullable() }),
-    reason: z.enum(['wsl-unavailable', 'wsl-distro-required', 'wsl-distro-missing']),
-    source: z.enum(['project-override', 'global-default']),
-    cacheKey: z.string()
   })
-})
+)
 
 /** Both desktop IPC and runtime RPC parse the complete discovery target here. */
-export const SkillDiscoveryTargetSchema: z.ZodType<SkillDiscoveryTarget> = z.object({
-  runtime: z.enum(['host', 'wsl']).optional(),
-  wslDistro: z.string().nullable().optional(),
-  cwd: z.string().nullable().optional(),
-  worktreeId: z.string().nullable().optional(),
-  projectRuntime: z
-    .discriminatedUnion('status', [ResolvedProjectRuntimeSchema, RepairProjectRuntimeSchema])
-    .optional(),
-  refresh: z.boolean().optional(),
-  names: z.array(z.string().trim().min(1).max(200)).max(100).optional(),
-  sourceKinds: z
-    .array(z.enum(['home', 'repo', 'bundled', 'plugin']))
-    .max(4)
-    .optional()
-})
+export const SkillDiscoveryTargetSchema: z.ZodType<SkillDiscoveryTarget> = lazyZodSchema(() =>
+  z.object({
+    runtime: z.enum(['host', 'wsl']).optional(),
+    wslDistro: z.string().nullable().optional(),
+    cwd: z.string().nullable().optional(),
+    worktreeId: z.string().nullable().optional(),
+    projectRuntime: z
+      .discriminatedUnion('status', [ResolvedProjectRuntimeSchema, RepairProjectRuntimeSchema])
+      .optional(),
+    refresh: z.boolean().optional(),
+    names: z.array(z.string().trim().min(1).max(200)).max(100).optional(),
+    sourceKinds: z
+      .array(z.enum(['home', 'repo', 'bundled', 'plugin']))
+      .max(4)
+      .optional(),
+    agent: z.string().trim().min(1).max(128).optional(),
+    compact: z.boolean().optional(),
+    afterSnapshotId: z.string().min(1).max(128).nullable().optional()
+  })
+)
 
 export type SkillFrontmatterSummary = {
   name: string | null
+  nameFromHeading?: true
   description: string | null
 }

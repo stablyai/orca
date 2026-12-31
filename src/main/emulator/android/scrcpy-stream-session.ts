@@ -1,11 +1,14 @@
 import type { ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
+import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { connect, type Socket } from 'node:net'
 import { randomBytes } from 'node:crypto'
-import { RelayFrameBuffer } from '../../../shared/remote-runtime/relay/relay-frame-buffer'
+import { RelayFrameBuffer } from '#shared/remote-runtime/relay/relay-frame-buffer'
+import { errorMessage } from '#shared/errors/error-message'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
 import { ensureAdbOk } from './android-adb-result'
+import { processExitDetail } from './process-exit-detail'
 import {
   SCRCPY_DEVICE_JAR_PATH,
   pushScrcpyServerArgs,
@@ -20,6 +23,7 @@ import {
   type ScrcpyVideoMeta
 } from './scrcpy-video-frame-parser'
 import { parseH264SpsPictureSize, type H264PictureSize } from './h264-sps-picture-size'
+import { ScrcpyDeviceClipboard, type ScrcpyClipboardDelivery } from './scrcpy-device-clipboard'
 import { emulatorProbe, emulatorProbeError } from '../emulator-probe'
 
 // Handshake and server options must match the pinned scrcpy protocol version.
@@ -27,12 +31,15 @@ import { emulatorProbe, emulatorProbeError } from '../emulator-probe'
 const DEVICE_NAME_BYTES = 64
 const DUMMY_BYTE = 1
 const DYNAMIC_FORWARD_PORT = 0
+const SERVER_LOG_TAIL_BYTES = 16 * 1024
 
 export type ScrcpyStreamCallbacks = {
   onMeta: (meta: ScrcpyVideoMeta) => void
   onFrame: (frame: ScrcpyVideoFrame) => void
   onError: (message: string) => void
   onClose: () => void
+  /** Text a person copied on the device; absent when nothing on this host takes it. */
+  onClipboard?: ScrcpyClipboardDelivery
 }
 
 export type ScrcpyStreamOptions = {
@@ -42,13 +49,19 @@ export type ScrcpyStreamOptions = {
   localJarPath: string
   localPort?: number
   maxSize?: number
+  clipboardAutosync?: boolean
 }
 
 export type ScrcpyControlTarget = {
   // Touch positions must carry this size; the server drops events sized for another frame.
   videoSize(): H264PictureSize | null
   sendControl(message: Buffer): boolean
+  /** True when the server can add a UHID keyboard without changing the device's keyboard configuration. */
+  readonly uhidKeyboard?: boolean
 }
+
+// `am get-config` names the keyboard type (`-qwerty-`, or `-nokeys-` without a hardware keyboard).
+const UHID_KEYBOARD_PROBE = 'test -r /dev/uhid -a -w /dev/uhid && am get-config'
 
 function newScid(): string {
   // scrcpy expects a signed 32-bit scid formatted as eight hex digits.
@@ -60,6 +73,7 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
   private videoSocket: Socket | null = null
   private controlSocket: Socket | null = null
   private readonly pendingVideo = new RelayFrameBuffer()
+  private readonly deviceClipboard = new ScrcpyDeviceClipboard()
   private metaSeen = false
   private currentVideoSize: H264PictureSize | null = null
   private headerStripped = false
@@ -67,6 +81,7 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
   private readonly ready: Promise<void>
   private resolveReady: (() => void) | null = null
   private rejectReady: ((error: Error) => void) | null = null
+  uhidKeyboard = false
 
   private constructor(
     private readonly options: ScrcpyStreamOptions,
@@ -102,10 +117,18 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
 
   private async deploy(): Promise<void> {
     const { runner, sdk, serial, localJarPath } = this.options
-    ensureAdbOk(
-      await runner(sdk.adb, pushScrcpyServerArgs(serial, localJarPath, SCRCPY_DEVICE_JAR_PATH)),
-      'scrcpy server push'
-    )
+    // Probed once per session, next to the push, so key presses never spawn anything. Only a device
+    // that already has a hardware keyboard gets one: attaching the first would change its keyboard
+    // configuration and restart activities that don't handle it. Output, not exit status, decides,
+    // since adb shell before Android 7 always exits 0.
+    const [push, uhid] = await Promise.all([
+      runner(sdk.adb, pushScrcpyServerArgs(serial, localJarPath, SCRCPY_DEVICE_JAR_PATH)),
+      runner(sdk.adb, ['-s', serial, 'shell', UHID_KEYBOARD_PROBE])
+        .then((result) => /-qwerty-/.test(result.stdout))
+        .catch(() => false)
+    ])
+    ensureAdbOk(push, 'scrcpy server push')
+    this.uhidKeyboard = uhid
     const forward = ensureAdbOk(
       await runner(sdk.adb, scrcpyForwardArgs(serial, this.port, this.scid)),
       'scrcpy port forward'
@@ -121,27 +144,31 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
   }
 
   private spawnServer(): void {
-    const { sdk, serial, maxSize } = this.options
+    const { sdk, serial, maxSize, clipboardAutosync } = this.options
     // The command runner's timeout is unsuitable for the long-running server.
     this.server = spawnProcess({
       program: sdk.adb,
-      args: startScrcpyServerArgs(serial, { scid: this.scid, maxSize }),
+      args: startScrcpyServerArgs(serial, { scid: this.scid, maxSize, clipboardAutosync }),
       stdio: ['ignore', 'pipe', 'pipe']
     })
-    let serverLog = ''
-    const capture = (chunk: Buffer): void => {
-      serverLog += chunk.toString()
-    }
-    this.server.stdout?.on('data', capture)
-    this.server.stderr?.on('data', capture)
+    const serverLog = createOutputSink(SERVER_LOG_TAIL_BYTES, 'tail')
+    this.server.stdout?.on('data', serverLog.write)
+    this.server.stderr?.on('data', serverLog.write)
     this.server.on('error', (error) => this.fail(error.message))
     this.server.on('exit', (code) => {
-      emulatorProbe('scrcpy.server.exit', { code, log: serverLog.slice(0, 1000).trim() })
-      if (!this.metaSeen) {
-        this.fail('scrcpy server exited before the video stream started')
+      emulatorProbe('scrcpy.server.exit', { code, log: serverLog.text().trim() })
+      if (this.metaSeen) {
+        this.close()
+      }
+    })
+    // The last output, which names the cause, can arrive after exit.
+    this.server.on('close', () => {
+      if (this.metaSeen) {
+        this.close()
         return
       }
-      this.close()
+      const detail = processExitDetail(serverLog.text())
+      this.fail(`scrcpy server exited before the video stream started${detail && `: ${detail}`}`)
     })
   }
 
@@ -204,6 +231,10 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
         this.controlSocket = null
       }
     })
+    // Reading also keeps unused device messages (UHID keyboard LED reports) from backing up.
+    socket.on('data', (chunk: Buffer) =>
+      this.deviceClipboard.read(chunk, (text) => this.callbacks.onClipboard?.(text) ?? false)
+    )
     this.controlSocket = socket
   }
 
@@ -240,7 +271,7 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
     try {
       frames = parseScrcpyVideoFrames(buffer)
     } catch (error) {
-      this.fail(error instanceof Error ? error.message : String(error))
+      this.fail(errorMessage(error))
       return
     }
     if (shouldResolveReady) {
@@ -277,6 +308,7 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
     if (this.closed || !socket || socket.destroyed) {
       return false
     }
+    this.deviceClipboard.noteControlMessage(message)
     socket.write(message)
     return true
   }

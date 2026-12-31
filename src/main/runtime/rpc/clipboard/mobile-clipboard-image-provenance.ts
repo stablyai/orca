@@ -1,5 +1,5 @@
-export const MOBILE_CLIPBOARD_IMAGE_PROVENANCE_TTL_MS = 60 * 60 * 1000
-export const MOBILE_CLIPBOARD_IMAGE_PROVENANCE_MAX_ENTRIES = 256
+const MOBILE_CLIPBOARD_IMAGE_PROVENANCE_TTL_MS = 60 * 60 * 1000
+const MOBILE_CLIPBOARD_IMAGE_PROVENANCE_MAX_ENTRIES = 256
 const MOBILE_CLIPBOARD_IMAGE_PROVENANCE_MAX_PER_CLIENT = 64
 
 const pathsByClient = new Map<string, Map<string, number>>()
@@ -69,22 +69,4 @@ export function recordMobileClipboardImagePath(clientId: string | undefined, pat
   pathsByClient.set(owner, paths)
   paths.set(path, now + MOBILE_CLIPBOARD_IMAGE_PROVENANCE_TTL_MS)
   entryCount++
-}
-
-export function hasMobileClipboardImagePath(clientId: string | undefined, path: string): boolean {
-  const owner = clientId?.trim()
-  if (!owner) {
-    return false
-  }
-  pruneExpired(Date.now())
-  return pathsByClient.get(owner)?.has(path) ?? false
-}
-
-export function resetMobileClipboardImageProvenanceForTest(): void {
-  pathsByClient.clear()
-  entryCount = 0
-}
-
-export function mobileClipboardImageProvenanceSizeForTest(): number {
-  return entryCount
 }

@@ -3,12 +3,12 @@ import {
   isRemoteExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { NotificationWorkspaceOwner } from '../../../shared/notifications/notification-source'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { getPtyExecutionHost } from '../../../shared/terminal/pty/lifecycle/terminal-execution-host'
-import type { Tab } from '../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/execution-host/execution-host'
+import type { NotificationWorkspaceOwner } from '#shared/notifications/notification-source'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '@/store/types'
 import type { PtyTransport } from '@/components/terminal-pane/pty-transport/pty-transport-types'
 import { resolveTerminalTabPtyOwnership } from '@/lib/workspace/tabs/terminal-tab-for-pty-id'
@@ -23,7 +23,6 @@ import {
   findIndexedProjectGroupOwner
 } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { findIndexedRepoOwner } from '@/lib/workspace/ownership/repo-owner-index'
-import '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 
 type SubjectOwnerState = WorktreeRuntimeOwnerState &
@@ -110,11 +109,18 @@ function remoteWorkspaceNotificationOwner(
     : null
 }
 
+type TerminalNotificationOwnerOptions = {
+  /** Allow unbound/foreign remote terminals to fall back to the workspace's remote host for notification muting. */
+  allowRemoteWorkspaceFallback?: boolean
+}
+
 export function resolveTerminalNotificationOwner(
   state: SubjectOwnerState,
   workspaceId: string,
-  subject: TerminalNotificationBinding
+  subject: TerminalNotificationBinding,
+  options: TerminalNotificationOwnerOptions = {}
 ): NotificationWorkspaceOwner | null {
+  const allowRemoteWorkspaceFallback = options.allowRemoteWorkspaceFallback ?? true
   if (subject.workspaceOwner) {
     return subject.workspaceOwner
   }
@@ -150,10 +156,15 @@ export function resolveTerminalNotificationOwner(
     if (tabOwner) {
       return tabOwner
     }
+    if (!allowRemoteWorkspaceFallback && binding.kind !== 'owned') {
+      return null
+    }
     // A null owner bypasses machine mute, so a prefixed id names its machine even when unbound.
     const transportHost = getPtyExecutionHost(ptyId)
     if (transportHost === 'foreign') {
-      return remoteWorkspaceNotificationOwner(state, workspaceId)
+      return allowRemoteWorkspaceFallback
+        ? remoteWorkspaceNotificationOwner(state, workspaceId)
+        : null
     }
     if (!transportHost && binding.kind !== 'owned') {
       return null
@@ -174,5 +185,8 @@ export function resolveTerminalNotificationOwner(
       : transportOwner
   }
   const tabOwner = notificationTab ? resolveNotificationTabOwner(state, notificationTab) : null
-  return tabOwner ?? remoteWorkspaceNotificationOwner(state, workspaceId)
+  return (
+    tabOwner ??
+    (allowRemoteWorkspaceFallback ? remoteWorkspaceNotificationOwner(state, workspaceId) : null)
+  )
 }

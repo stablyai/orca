@@ -1,20 +1,22 @@
 // A paired server's workspace attached to one of this store's folders keeps that link only in its own
 // store: cleanup asks each paired server once per run for its saved cross-store links
 // (`worktree.lineageList`, as the desktop's lineage refresh does). Saved links don't depend on a Git scan.
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 import { readCallerStoreInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   normalizeCrossStoreLineageByChildKey,
   validCrossStoreLineage
-} from '../../../shared/worktree/lineage/cross-store-lineage-records'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
-import type { CrossStoreWorkspaceLineage } from '../../../shared/worktree/lineage-types'
+} from '#shared/worktree/lineage/cross-store-lineage-records'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import type { CrossStoreWorkspaceLineage } from '#shared/worktree/lineage-types'
 
 const PAIRED_READ_TIMEOUT_MS = 5_000
+const PAIRED_READ_CONCURRENCY = 4
 
 // A worker's lineage: a folder's other members don't hold a disposable checkout, nor it them.
 export function isOrchestrationLineage(
@@ -41,15 +43,22 @@ export type PairedFolderChildren = {
   children: { identity: string; parentWorkspaceKey: string; parentInstanceId: string }[]
 }
 
-export type PairedFolderChildrenRuntime = Pick<
-  OrcaRuntimeService,
-  'listOrchestrationWorkerServers' | 'callOrchestrationWorkerServer' | 'getRuntimeId'
->
+export type PairedFolderChildrenRuntime = {
+  parts: {
+    host: Pick<RuntimeHostPart, 'getRuntimeId'>
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'listOrchestrationWorkerServers' | 'callOrchestrationWorkerServer'
+    >
+  }
+}
 
 export async function readPairedFolderChildren(
   runtime: PairedFolderChildrenRuntime
 ): Promise<PairedFolderChildren> {
-  const servers = await runtime.listOrchestrationWorkerServers().catch(() => null)
+  const servers = await runtime.parts.orchestration
+    .listOrchestrationWorkerServers()
+    .catch(() => null)
   if (!servers) {
     return { complete: false, children: [] }
   }
@@ -58,28 +67,39 @@ export async function readPairedFolderChildren(
   }
   // An unreadable identity can't tell this store's children from anyone else's.
   const own = await readCallerStoreInstallationId(
-    runtime.getRuntimeId(),
+    runtime.parts.host.getRuntimeId(),
     getCanonicalUserDataPath()
   ).catch(() => undefined)
   if (!own) {
     return { complete: false, children: [] }
   }
-  const answers = await Promise.all(
-    servers.map(({ environmentId }) =>
-      // The call's own timeout starts after it reaches the server; connecting (an SSH tunnel) can take longer.
-      withTimeout(
-        runtime
-          .callOrchestrationWorkerServer(
-            environmentId,
-            'worktree.lineageList',
-            undefined,
-            PAIRED_READ_TIMEOUT_MS
-          )
-          .then((result) => ({ environmentId, result })),
-        PAIRED_READ_TIMEOUT_MS,
-        null
-      )
-    )
+  const answers: ({ environmentId: string; result: unknown } | null)[] = Array.from({
+    length: servers.length
+  })
+  let nextIndex = 0
+  const workerCount = Math.min(PAIRED_READ_CONCURRENCY, servers.length)
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < servers.length) {
+        const index = nextIndex++
+        const { environmentId } = servers[index]
+        // Only query already-connected servers so cleanup never wakes idle managed SSH or WSL hosts.
+        answers[index] = await withTimeout(
+          runtime.parts.orchestration
+            .callOrchestrationWorkerServer(
+              environmentId,
+              'worktree.lineageList',
+              undefined,
+              PAIRED_READ_TIMEOUT_MS,
+              undefined,
+              { readyOnly: true }
+            )
+            .then((result) => ({ environmentId, result })),
+          PAIRED_READ_TIMEOUT_MS,
+          null
+        )
+      }
+    })
   )
   const paired: PairedFolderChildren = { complete: true, children: [] }
   for (const answer of answers) {

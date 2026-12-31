@@ -5,16 +5,16 @@ import {
   foldAgentSessionStatusEvent,
   revokeAgentSessionStatusLive,
   type AgentSessionStatusSnapshot
-} from '../../../../../src/shared/agent-session/view/agent-session-status-snapshot-fold'
-import type { AgentSessionStatusEvent } from '../../../../../src/shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/view/agent-session-status-snapshot-fold'
+import type { AgentSessionStatusEvent } from '#shared/agent-session/agent-session-wire'
 import {
   foldAgentSessionConversationNames,
   type AgentSessionConversationNames
-} from '../../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-names'
+} from '#shared/agent-session/conversation-naming/agent-session-conversation-names'
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 
-export type MobileStructuredSessionStatusFeed = {
+type MobileStructuredSessionStatusFeed = {
   subscribe: (listener: () => void) => () => void
   getSnapshot: () => AgentSessionStatusSnapshot
   getNamingSnapshot: () => AgentSessionConversationNames
@@ -32,6 +32,8 @@ function isStatusEvent(value: unknown): value is AgentSessionStatusEvent {
       return 'sessions' in value && Array.isArray(value.sessions)
     case 'status':
       return 'session' in value && typeof value.session === 'object' && value.session !== null
+    case 'removed':
+      return 'sessionIds' in value && Array.isArray(value.sessionIds)
     case 'end':
       return true
     default:

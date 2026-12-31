@@ -1,11 +1,11 @@
-import { ipcMain } from 'electron'
 import { URL } from 'node:url'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   LOOPBACK_LOCALHOST_HOSTS,
   normalizeLocalhostHostname,
   type LocalhostWorktreeLabelResult,
   type LocalhostWorktreeLabelRoute
-} from '../../../shared/workspace/ports/localhost-worktree-labels'
+} from '#shared/workspace/ports/localhost-worktree-labels'
 import type { Store } from '../../persistence/loading-store/store'
 import { localhostWorktreeLabelProxy } from '../../ports/workspace-labels/localhost-worktree-label-proxy'
 import {
@@ -13,8 +13,11 @@ import {
   scanWorkspacePortProbes
 } from '../../ports/workspace-port-ownership'
 
-export function registerLocalhostWorktreeLabelHandlers(store: Store): void {
-  ipcMain.handle(
+export function registerLocalhostWorktreeLabelHandlers(
+  store: Store,
+  ipc: IpcHandleRegistrar
+): void {
+  ipc.handle(
     'localhostWorktreeLabels:register',
     async (_event, rawArgs: unknown): Promise<LocalhostWorktreeLabelResult> => {
       const route = parseRegisterArgs(rawArgs)

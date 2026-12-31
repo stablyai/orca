@@ -1,35 +1,97 @@
 import { runProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
-import type { ProcessSpec } from '@orca/process-host/process-spec'
-import { resolveSelectedLocalCommand } from '../../../ipc/command-path/command-path-resolver'
+import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
+import { resolveSelectedLocalCommand } from '../../../command-path/command-path-resolver'
 import type { WslProcessGroupTermination } from './wsl-process-group-termination'
 import { DEFAULT_GIT_MAX_BUFFER } from '../git-exec-options'
+import { applyGitEnvRecipe } from '../git-environment/git-process-env'
 import { createAbortError } from './abort-error'
-import { launchProcessSpecOnWindowsWorker } from './process-spec-worker-launch'
+import { childProcessHelperActive } from '../../../worker-thread-child-process/child-process-helper'
+import {
+  workerDisabled,
+  WorkerThreadChildProcessHost
+} from '../../../worker-thread-child-process/worker-thread-child-process'
+import { waitForSpawnWorkerReady } from './strict-posix-worker-run'
+import {
+  launchPlainProcessSpecOnPosixWorker,
+  launchProcessSpecOnWindowsWorker
+} from './process-spec-worker-launch'
 import type { ExecFileCaptureOptions } from './exec-file-capture'
 
 const GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS = 2_147_000_000
+// gh and glab stay off Git's launch thread so a held start on one cannot block the other.
+let macHostedCliHost: WorkerThreadChildProcessHost | undefined
+
+// Only Git passes a barrier; it keeps main's launch as the proof its command ended.
+function macHostedCliHostFor(options: {
+  terminationBarrier?: unknown
+  spawnOnWorkerThread?: boolean
+  canStart?: () => boolean
+  canDispatch?: () => boolean
+  onChildTerminated?: () => void
+  workerLossEndsLifetime?: boolean
+  onTreeTerminationVerified?: () => void
+}): WorkerThreadChildProcessHost | undefined {
+  return process.platform === 'darwin' &&
+    options.terminationBarrier === undefined &&
+    options.spawnOnWorkerThread !== false &&
+    !options.canStart &&
+    !options.canDispatch &&
+    (!options.onChildTerminated || options.workerLossEndsLifetime === true) &&
+    !options.onTreeTerminationVerified &&
+    !workerDisabled()
+    ? (macHostedCliHost ??= new WorkerThreadChildProcessHost())
+    : undefined
+}
+
+async function waitForMacHost(
+  host: WorkerThreadChildProcessHost,
+  timeoutMs: number | null,
+  signal?: AbortSignal
+): Promise<{ timeoutMs: number | null; expired: boolean }> {
+  const startedAt = performance.now()
+  const readiness = await waitForSpawnWorkerReady(timeoutMs, signal, host)
+  const remaining = timeoutMs === null ? null : timeoutMs - (performance.now() - startedAt)
+  const aborted = readiness === 'aborted' || signal?.aborted === true
+  return {
+    timeoutMs: remaining,
+    expired: !aborted && (readiness === 'timed-out' || (remaining !== null && remaining <= 0))
+  }
+}
 
 export async function execFileCaptureToTermination(
   command: string,
   args: string[],
   // Why: runProcess owns this child's streams; git-exec-file refuses onStderr with a barrier.
-  options: Omit<ExecFileCaptureOptions, 'onStderr' | 'stdin'> & { stdin?: string | Uint8Array },
+  options: Omit<ExecFileCaptureOptions, 'onStderr' | 'stdin' | 'timeout'> & {
+    timeout?: number | null
+    stdin?: string | Uint8Array
+    allowTruncatedOutput?: boolean
+    onTreeTerminationVerified?: () => void
+  },
   termination?: WslProcessGroupTermination
-): Promise<{ stdout: string | Buffer; stderr: string | Buffer }> {
+): Promise<{ stdout: string | Buffer; stderr: string | Buffer; stdoutTruncated: boolean }> {
   // runProcess already reports spawn cost through spawnProcess.
+  const env =
+    options.env !== undefined
+      ? options.env
+      : options.gitEnvRecipe
+        ? applyGitEnvRecipe(options.gitEnvRecipe)
+        : undefined
   let program: string
   try {
-    program = resolveSelectedLocalCommand(command, {
-      env: options.env,
+    program = await resolveSelectedLocalCommand(command, {
+      env,
       cwd: typeof options.cwd === 'string' ? options.cwd : undefined
     })
   } catch (error) {
     options.onChildTerminated?.()
+    options.onTreeTerminationVerified?.()
     throw error
   }
-  if (options.canStart?.() === false) {
+  if (options.canStart?.() === false || options.canDispatch?.() === false) {
     options.onChildTerminated?.()
+    options.onTreeTerminationVerified?.()
     throw createAbortError()
   }
   const captureBytes = options.encoding === 'buffer'
@@ -41,37 +103,77 @@ export async function execFileCaptureToTermination(
       options.onChildTerminated?.()
     }
   }
+  let treeVerified = false
+  const reportTreeVerified = (): void => {
+    if (!treeVerified) {
+      treeVerified = true
+      options.onTreeTerminationVerified?.()
+    }
+  }
   // A worker loss during a stop could otherwise force the guest group twice, each a wsl.exe launch.
   let guestForce: Promise<boolean> | undefined
   const barrier = termination
     ? { ...termination, force: (child: ChildProcess) => (guestForce ??= termination.force(child)) }
-    : true
-  const pending = runProcess({
-    program,
-    args,
-    cwd: typeof options.cwd === 'string' ? options.cwd : undefined,
-    env: options.env,
-    timeoutMs: options.timeout ?? GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS,
-    maxOutputBytes: options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER,
-    captureStdoutAsBytes: captureBytes,
-    captureStderrAsBytes: captureBytes,
-    signal: options.signal,
-    terminationBarrier: barrier,
-    onChildTerminated: reportTerminated,
-    ...(options.spawnOnWorkerThread === false
-      ? {}
-      : {
-          launch: (spec: ProcessSpec) =>
-            launchProcessSpecOnWindowsWorker(
-              spec,
-              options.onWorkerLost,
-              reportTerminated,
-              options.workerLossEndsLifetime === true || !options.onChildTerminated
-            )
-        }),
-    ...(options.stdin === undefined ? {} : { input: options.stdin })
-  })
-  const result = await pending
+    : (options.terminationBarrier ?? true)
+  const outputCapture = options.allowTruncatedOutput ? 'tail' : 'head'
+  // A caller that fences on this child's start or end needs main's own launch to prove it.
+  const unfenced =
+    !options.canStart &&
+    !options.canDispatch &&
+    !options.onChildTerminated &&
+    !options.onTreeTerminationVerified
+  let timeoutMs =
+    options.timeout === null
+      ? null
+      : (options.timeout ?? GIT_TERMINATION_BARRIER_FALLBACK_TIMEOUT_MS)
+  const macHost = macHostedCliHostFor(options)
+  let expired = false
+  if (macHost) {
+    ;({ timeoutMs, expired } = await waitForMacHost(macHost, timeoutMs, options.signal))
+    if (expired) {
+      reportTerminated()
+    }
+  }
+  const result: ProcessResult = expired
+    ? { code: null, signal: null, stdout: '', stderr: '', timedOut: true }
+    : await runProcess(
+        {
+          program,
+          args,
+          cwd: typeof options.cwd === 'string' ? options.cwd : undefined,
+          env,
+          timeoutMs,
+          maxOutputBytes: options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER,
+          captureStdoutAsBytes: captureBytes,
+          captureStderrAsBytes: captureBytes,
+          signal: options.signal,
+          terminationBarrier: barrier,
+          onChildTerminated: reportTerminated,
+          onTreeTerminationVerified: reportTreeVerified,
+          ...(options.spawnOnWorkerThread === false
+            ? {}
+            : {
+                launch: (spec: ProcessSpec, captureMode?: 'head' | 'tail') =>
+                  launchProcessSpecOnWindowsWorker(
+                    spec,
+                    options.onWorkerLost,
+                    reportTerminated,
+                    options.workerLossEndsLifetime === true || !options.onChildTerminated,
+                    captureMode ?? outputCapture
+                  ) ??
+                  (macHost || (unfenced && childProcessHelperActive())
+                    ? launchPlainProcessSpecOnPosixWorker(
+                        { ...spec, onChildTerminated: undefined },
+                        captureMode ?? outputCapture,
+                        macHost,
+                        reportTerminated
+                      )
+                    : null)
+              }),
+          ...(options.stdin === undefined ? {} : { input: options.stdin })
+        },
+        outputCapture
+      )
   const stdout = captureBytes ? (result.stdoutBytes ?? Buffer.alloc(0)) : result.stdout
   const stderrBytes = result.stderrBytes ?? Buffer.alloc(0)
   const stderr = captureBytes
@@ -80,13 +182,9 @@ export async function execFileCaptureToTermination(
         Buffer.from(termination.stripControlOutput(stderrBytes.toString('latin1')), 'latin1')
       : stderrBytes
     : (termination?.stripControlOutput(result.stderr) ?? result.stderr)
-  if (
-    result.code === 0 &&
-    !result.timedOut &&
-    !result.outputTruncated &&
-    !options.signal?.aborted
-  ) {
-    return { stdout, stderr }
+  const truncatedError = result.outputTruncated === true && !options.allowTruncatedOutput
+  if (result.code === 0 && !result.timedOut && !truncatedError && !options.signal?.aborted) {
+    return { stdout, stderr, stdoutTruncated: result.stdoutTruncated === true }
   }
   if (result.timedOut && !options.signal?.aborted) {
     options.onDeadlineKill?.()
@@ -97,10 +195,11 @@ export async function execFileCaptureToTermination(
     : new Error(
         options.signal?.aborted
           ? 'The operation was aborted.'
-          : result.outputTruncated
+          : truncatedError
             ? // Reject clipped output: JSON/JSONL consumers could otherwise accept an incomplete result.
               `${command} produced more than ${options.maxBuffer ?? DEFAULT_GIT_MAX_BUFFER} bytes of output.`
-            : cleanStderr.trim() || `${command} exited with ${result.code}.`
+            : cleanStderr.trim() ||
+              `${command} exited with ${result.code ?? result.signal ?? 'unknown'}.`
       )
   if (options.signal?.aborted) {
     error.name = 'AbortError'

@@ -3,11 +3,9 @@ import { useFocusEffect } from 'expo-router'
 import { ScrollView, View } from 'react-native'
 import { GitBranch } from 'lucide-react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
 import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
@@ -16,14 +14,13 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { WorkspaceExecutionScope } from '../../navigation/workspace-route'
-import { colors, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { FolderListRow } from './mobile-folder-attached-worktrees'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import { MobileSourceControlHeader } from '../panel/MobileSourceControlHeader'
 import { MobileSourceControlPanel } from '../MobileSourceControlPanel'
-import { styles as sourceControlStyles } from '../mobile-source-control-styles'
+import { stylesSheet } from '../mobile-source-control-styles'
 import { MobileFolderEmptyState } from './MobileFolderEmptyState'
 import { useFolderCreateFlow } from './use-folder-create-flow'
 import { MobileFolderWorktreeRow } from './MobileFolderWorktreeRow'
@@ -48,7 +45,8 @@ export function MobileFolderSourceControlPanel({
   embedded,
   onRequestClose
 }: Props) {
-  useMobileColorScheme()
+  const sourceControlStyles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(stylesThemedSheet)
   const t = useMobileTranslation()
   const router = useWorkspaceRouteHandoff()
   const insets = useSafeAreaInsets()
@@ -64,8 +62,16 @@ export function MobileFolderSourceControlPanel({
     }, [])
   )
   const observing = focused && !pageOpen
-  const { folder, worktrees, desktopCapabilities, serverHosts, connState, loadError, refetch } =
-    useMobileFolderAttachedWorktrees(hostId, folderWorktreeId, observing)
+  const {
+    folder,
+    worktrees,
+    desktopCapabilities,
+    serverHosts,
+    connState,
+    readAt,
+    loadError,
+    refetch
+  } = useMobileFolderAttachedWorktrees(hostId, folderWorktreeId, observing)
   // In a server's scope these are the server's own; otherwise the desktop's.
   const folderHostGates = useOptionalHostProtocolGates()
   const forceReconnect = useForceReconnect()
@@ -115,6 +121,7 @@ export function MobileFolderSourceControlPanel({
       onBack={() => router.back()}
       onClose={onClose}
       onRefresh={refresh}
+      grouped
     />
   )
   const retry = connectionRetryAction({
@@ -126,7 +133,7 @@ export function MobileFolderSourceControlPanel({
   const body =
     // A connection still coming up shows loading; offline is for one that dropped or was refused.
     folder === undefined && (connState === 'disconnected' || connState === 'auth-failed') ? (
-      <MobileOfflineState onReconnect={retry} />
+      <MobileOfflineState />
     ) : folder === undefined && loadError ? (
       <MobileLoadErrorState error={loadError} onRetry={retry} />
     ) : folder === undefined ? (
@@ -173,15 +180,15 @@ export function MobileFolderSourceControlPanel({
       </ScrollView>
     )
   const main = (
-    <View style={sourceControlStyles.container}>
+    <View style={[sourceControlStyles.container, styles.page]}>
       {embedded ? (
-        <View style={sourceControlStyles.header}>{header}</View>
+        <View style={styles.page}>{header}</View>
       ) : (
-        <SafeAreaView style={sourceControlStyles.header} edges={['top']}>
+        <SafeAreaView style={styles.page} edges={['top']}>
           {header}
         </SafeAreaView>
       )}
-      {/* Every state shares the sheet surface the cards sit on, as the phone's option sheets do. */}
+      <RouteOfflineBanner hasData={folder != null} asOf={readAt} />
       <View style={styles.body}>{body}</View>
       {createFlow.toastElement}
       {createFlow.composerElement}
@@ -218,11 +225,10 @@ export function MobileFolderSourceControlPanel({
   )
 }
 
-const styles = themedStyleSheet(() => ({
-  body: {
-    flex: 1,
-    backgroundColor: colors.sheetSurface
-  },
+const stylesThemedSheet = themedStyleSheet((colors) => ({
+  // One surface from the bar down, which the cards sit on, like the pull request page's.
+  page: { backgroundColor: colors.groupedPage },
+  body: { flex: 1 },
   list: {
     padding: spacing.lg,
     gap: spacing.sm

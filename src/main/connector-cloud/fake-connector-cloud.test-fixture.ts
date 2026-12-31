@@ -3,9 +3,10 @@ import { randomBytes } from 'node:crypto'
 import {
   CONNECTOR_CLIENT_LIMITS,
   CONNECTOR_PATHS
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import type { ConnectorResult } from './connector-cloud-request'
 import type { ConnectorToken, ConnectorTokenMint } from './connector-transport'
+import { isRecord } from '#shared/validation/record'
 
 export type Reply = { status: number; body?: unknown; headers?: Record<string, string> }
 
@@ -42,8 +43,18 @@ export class FakeConnectorCloud {
   private lastRev = 0
   /** What each hello answer lists beyond the contract version; an older cloud lists nothing. */
   features: string[] | undefined
+  /** The wake offer each hello answer carries; undefined offers none, as today's cloud. */
+  wakeOffer: unknown
+  /** The auth service mints a wake token beside each connector token. */
+  mintsWakeTokens = false
+  /** How long a minted wake token lasts; the connector token's own TTL when unset. */
+  wakeTokenTtlMs: number | null = null
+  /** Every wake token minted, in order. */
+  readonly wakeTokens: string[] = []
   /** Hooks of this machine deleted while it was away, as the hello answer lists them. */
   webhookTombstones: string[] | undefined
+  /** The shares the hello answer says the cloud holds; an older cloud says nothing. */
+  sharesHeld: string[] | undefined
   /** The bot ids the cloud holds for this machine, as its last hello listing bots replaced them. */
   registeredBots: string[] = []
   /** Staged pages are lost before their hello, as a sweep would. */
@@ -112,7 +123,15 @@ export class FakeConnectorCloud {
       const expiresAt = Date.now() + TOKEN_TTL_MS
       this.tokens.set(connectorToken, { account, expiresAt })
       this.minted.push({ account, token: connectorToken })
-      return { ok: true, value: { connectorToken, expiresAt } }
+      if (!this.mintsWakeTokens) {
+        return { ok: true, value: { connectorToken, expiresAt } }
+      }
+      const wakeToken = {
+        token: `wake-${this.wakeTokens.length}`,
+        expiresAt: this.wakeTokenTtlMs === null ? expiresAt : Date.now() + this.wakeTokenTtlMs
+      }
+      this.wakeTokens.push(wakeToken.token)
+      return { ok: true, value: { connectorToken, expiresAt, wakeToken } }
     }
   }
 
@@ -262,7 +281,9 @@ export class FakeConnectorCloud {
         body: {
           helloRev: this.hello.rev,
           features: this.features,
-          webhookTombstones: this.webhookTombstones
+          webhookTombstones: this.webhookTombstones,
+          sharesHeld: this.sharesHeld,
+          wake: this.wakeOffer
         }
       }
     }
@@ -303,8 +324,4 @@ export class FakeConnectorCloud {
 
 function botIds(bots: unknown): string[] {
   return Array.isArray(bots) ? bots.map((bot) => String(isRecord(bot) ? bot.id : '')) : []
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }

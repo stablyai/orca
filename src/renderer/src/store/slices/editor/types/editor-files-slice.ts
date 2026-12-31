@@ -1,26 +1,28 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
-import type { CheckRunDetailsTabPatch } from '@/components/editor/check-details/actions/check-run-details-tab'
+import type { CheckRunDetailsTabPatch } from '@/store/slices/editor/checks/check-run-details-tab'
 import type {
   CombinedDiffAlternate,
   ConflictReviewEntry,
   ConflictReviewState,
   OpenCheckRunDetailsState
-} from '../../../../../../shared/editor/views/editor-tab-view-types'
+} from '#shared/editor/views/editor-tab-view-types'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary,
   GitCommitCompareSummary
-} from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { WorkspaceVisibleTabType } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { WorkspaceVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 import type {
   BranchCompareLike,
   ClosedEditorTabSnapshot,
   CommitCompareLike,
   EditorOpenTargetOptions,
   EditorTabSelection,
-  OpenFile
+  OpenFile,
+  PullRequestDiffContext,
+  PullRequestFileDiffEntry
 } from './open-file'
 import type { EditorBufferRecords } from '../buffers/editor-buffer-record'
 import type {
@@ -29,9 +31,13 @@ import type {
 } from '../buffers/editor-buffer-kept'
 import type { EditorBufferDetachments, EditorBufferViewIndex } from '../buffers/editor-buffer-views'
 import type { StrandedEditorDrafts } from '@/lib/workspace/persistence/stranded-editor-drafts'
-import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import type { EditorOpenLinkIntent, EditorOpenResult } from './editor-open-link-intent'
-import type { OpenFilePathRekey, RekeyOpenFilesResult } from './open-file-path-rekey'
+import type {
+  EditorFilePlacement,
+  OpenFilePathRekey,
+  RekeyOpenFilesResult
+} from './open-file-path-rekey'
 import type {
   RestoredEditorOwnerMigration,
   RestoredEditorOwnerResult
@@ -45,9 +51,15 @@ export type OpenFileOptions = {
   recordReplacedPreview?: boolean
   suppressActiveRuntimeFallback?: boolean
   forceContentReload?: boolean
+  /** Orca just created this file, so text kept from an earlier file at its path is not its own. */
+  newlyCreated?: boolean
   focusEditor?: boolean
   reopenId?: string
   selection?: EditorTabSelection
+  /** Navigation should skip a reveal if a delayed open lost the active selection. */
+  requireSelectionForResult?: boolean
+  /** Wait for the layout owner to confirm the view before returning a file id. */
+  requireShownForResult?: boolean
   /** Where in its group a reopened tab goes back to, when the open makes a new tab. */
   groupIndex?: number
 }
@@ -85,15 +97,24 @@ export type EditorFilesSlice = {
   activeTabTypeByWorktree: Record<string, WorkspaceVisibleTabType>
   activeTabType: WorkspaceVisibleTabType
   setActiveTabType: (type: WorkspaceVisibleTabType, worktreeId: string | null) => void
-  openFile: (file: Omit<OpenFile, 'id' | 'isDirty'>, options?: OpenFileOptions) => string
-  /** Open captured link intent; null on refusal. onShown receives actual view after drawing, which requires main frame in layout-owner builds. */
+  /** Opens synchronously unless local file identity needs verification. */
+  openFile: (
+    file: Omit<OpenFile, 'id' | 'isDirty'>,
+    options?: OpenFileOptions,
+    isCurrentRequest?: () => boolean
+  ) => string | Promise<string | undefined>
+  /** Open captured link intent; null on refusal, undefined once a newer open superseded it. onShown receives actual view after drawing, which requires main's frame, or the file's id when another window shows it. */
   openFileForLink: (
     file: Omit<OpenFile, 'id' | 'isDirty'>,
     options: Omit<OpenFileOptions, 'targetGroupId' | 'focusEditor' | 'selection'> | undefined,
     intent: EditorOpenLinkIntent | null,
-    onShown?: (result: EditorOpenResult | null) => void
-  ) => EditorOpenResult | null
-  openNewMarkdownInActiveWorkspace: (groupId: string) => Promise<void>
+    onShown?: (result: EditorOpenResult | null, fileIdElsewhere?: string) => void,
+    isCurrentRequest?: () => boolean
+  ) => EditorOpenResult | null | Promise<EditorOpenResult | null | undefined>
+  openNewMarkdownInActiveWorkspace: (
+    groupId: string,
+    options?: { isCurrentRequest: () => boolean }
+  ) => Promise<boolean>
   acquireEditorFileOperationProvenance: (
     file: OpenFile,
     selected?: OpenFile['operationProvenance']
@@ -107,7 +128,7 @@ export type EditorFilesSlice = {
   ) => Promise<void>
   /** Opens an empty `untitled<extension>` at the active workspace root. */
   openBlankFileInActiveWorkspace: (extension: string) => Promise<void>
-  // Why: sequences openFile/setMarkdownViewMode/reveal around an async Monaco remount. See docs/markdown-internal-link-opening-design.md.
+  // Why: sequences openFile/setMarkdownViewMode/reveal around an async Monaco remount.
   activateMarkdownLink: (
     rawHref: string | undefined,
     ctx: {
@@ -134,8 +155,11 @@ export type EditorFilesSlice = {
       targetGroupId?: string
       sourceFileId?: string
       placementWorkspaceId?: string
+      /** A link's captured intent: placed beside its source like an editor link open; refused opens nothing. */
+      linkIntent?: EditorOpenLinkIntent | null
+      focusEditor?: boolean
     }
-  ) => void
+  ) => boolean
   makePreviewFilePermanent: (fileId: string, tabId?: string) => void
   pinFile: (fileId: string, tabId?: string) => void
   /**
@@ -148,6 +172,11 @@ export type EditorFilesSlice = {
       captureRecentlyClosed?: boolean
       keepEditorBuffer?: EditorBufferKeepRequest
       placementWorkspaceId?: string
+      discardUnsavedDraft?: boolean
+      /** The file is gone from this path, so a remote host need not refuse the pin. */
+      pinConfirmed?: boolean
+      /** Drops this window's record only: another window still shows the file. */
+      recordOnly?: boolean
     }
   ) => void
   closeAllFiles: () => void
@@ -156,7 +185,11 @@ export type EditorFilesSlice = {
   reopenClosedEditorTab: (worktreeId: string) => boolean
   /** Activation uses the file's workspace unless a target is supplied; global selection
    *  moves only when that workspace is active. */
-  setActiveFile: (fileId: string, targetWorktreeId?: string) => void
+  setActiveFile: (
+    fileId: string,
+    targetWorktreeId?: string,
+    opts?: { preservePreview?: boolean; recordFocus?: boolean }
+  ) => void
   /** `written`: a save made disk match, so even a read-only view may mark its record clean. */
   markFileDirty: (fileId: string, dirty: boolean, opts?: { written?: boolean }) => void
   setExternalMutation: (fileId: string, mutation: 'deleted' | 'renamed' | 'changed' | null) => void
@@ -170,6 +203,8 @@ export type EditorFilesSlice = {
     rekeys: readonly OpenFilePathRekey[]
     /** When set, dirty autosave-capable destinations get move-echo provenance + a synchronous autosave gate so the watcher can content-verify the echo. */
     moveOperationId?: string
+    /** Set by the window that renames; absent when this one follows another's rename. */
+    renamedInOtherWindows?: readonly EditorFilePlacement[]
   }) => RekeyOpenFilesResult
   setRestoredEditorOwnerMigrationPending: (fileId: string, pending: boolean) => boolean
   reparentRestoredEditorFileOwner: (args: RestoredEditorOwnerMigration) => RestoredEditorOwnerResult
@@ -180,7 +215,11 @@ export type EditorFilesSlice = {
     relativePath: string,
     language: string,
     staged: boolean,
-    options?: EditorOpenTargetOptions & { selection?: EditorTabSelection; oldPath?: string }
+    options?: EditorOpenTargetOptions & {
+      selection?: EditorTabSelection
+      oldPath?: string
+      stagedInSubmodule?: boolean
+    }
   ) => void
   openBranchDiff: (
     worktreeId: string,
@@ -198,13 +237,26 @@ export type EditorFilesSlice = {
     language: string,
     options?: EditorOpenTargetOptions
   ) => void
+  openPullRequestFileDiff: (
+    worktreeId: string,
+    worktreePath: string,
+    entry: PullRequestFileDiffEntry,
+    pullRequest: PullRequestDiffContext,
+    language: string,
+    options?: EditorOpenTargetOptions
+  ) => void
   openAllDiffs: (
     worktreeId: string,
     worktreePath: string,
     alternate?: CombinedDiffAlternate,
     areaFilter?: string,
     entriesSnapshot?: GitStatusEntry[],
-    options?: EditorOpenTargetOptions
+    options?: EditorOpenTargetOptions & {
+      /** Only uncommitted changes, in their own tab ("Uncommitted Changes"). */
+      uncommittedOnly?: boolean
+      /** Uncommitted + branch; falls back to uncommittedOnly when branch compare is not ready. */
+      wholeScope?: boolean
+    }
   ) => void
   openConflictFile: (
     worktreeId: string,
@@ -239,7 +291,11 @@ export type EditorFilesSlice = {
     check: OpenCheckRunDetailsState['check'],
     state: CheckRunDetailsTabPatch
   ) => void
-  reloadOpenCheckRunDetailsTab: (fileId: string) => Promise<void>
+  /** `wakeWslDistro`: the tab's Refresh, a user act that may start a stopped WSL distro. */
+  reloadOpenCheckRunDetailsTab: (
+    fileId: string,
+    options?: { wakeWslDistro?: boolean }
+  ) => Promise<void>
   openBranchAllDiffs: (
     worktreeId: string,
     worktreePath: string,

@@ -1,10 +1,14 @@
 import React, { useMemo, useState } from 'react'
 import { ArrowRight, ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
 
+import { IconTaskStartSplit } from '@/components/bots/send-to-bot/IconTaskStartSplit'
+import { SendToBotMenuItem } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { jiraSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
 import { JiraIssueRowCopyMenu } from './JiraIssueRowCopyMenu'
 import { JiraLinkedWorkspaceAction } from './JiraLinkedWorkspaceAction'
@@ -14,7 +18,7 @@ import { JiraIssueCell, JiraPriorityText, unassignedLabel } from './task-page-ji
 import type { JiraIssue, JiraProjectStatusOrder } from '../../../../../../shared/jira/jira-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
-export type TaskPageJiraIssueSection = {
+type TaskPageJiraIssueSection = {
   key: string
   label: string
   issues: JiraIssue[]
@@ -24,7 +28,6 @@ type TaskPageJiraIssueListProps = {
   getIssueWorkspaces?: (issue: JiraIssue) => readonly Worktree[]
   onOpenWorkspace?: (workspace: Worktree) => void
   columns: readonly JiraListColumn[]
-  formatUpdatedAt: (updatedAt: string) => string
   getStatusTone: (categoryKey: string) => string
   issues: JiraIssue[]
   onOpenIssue: (issue: JiraIssue) => void
@@ -97,26 +100,28 @@ function JiraIssueRow({
   getIssueWorkspaces,
   onOpenWorkspace,
   columns,
-  formatUpdatedAt,
   getStatusTone,
   issue,
   onOpenIssue,
   onStartWorkspace,
   selected,
-  showSiteContext
+  showSiteContext,
+  hasReachableBot
 }: {
-  formatUpdatedAt: (updatedAt: string) => string
   getStatusTone: (categoryKey: string) => string
   issue: JiraIssue
   onOpenIssue: (issue: JiraIssue) => void
   onStartWorkspace: (issue: JiraIssue) => void
   selected: boolean
   showSiteContext: boolean
+  hasReachableBot: boolean
   columns: readonly JiraListColumn[]
   getIssueWorkspaces?: (issue: JiraIssue) => readonly Worktree[]
   onOpenWorkspace?: (workspace: Worktree) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  // Shared by both copy menus, so a click beside the popover keeps what was typed.
+  const [otherPrompt, setOtherPrompt] = useState('')
   const workspaces = getIssueWorkspaces?.(issue) ?? []
   const labels = issue.labels.slice(0, 3)
   const contextLabel =
@@ -127,7 +132,11 @@ function JiraIssueRow({
   return (
     // Why: the row contains action buttons, so a native button wrapper would
     // create invalid nested buttons; role + keyboard handling preserves access.
-    <JiraIssueRowCopyMenu issue={issue}>
+    <JiraIssueRowCopyMenu
+      issue={issue}
+      otherPrompt={otherPrompt}
+      onOtherPromptChange={setOtherPrompt}
+    >
       <div
         role="button"
         tabIndex={0}
@@ -144,7 +153,7 @@ function JiraIssueRow({
           }
         }}
         className={cn(
-          'group/row grid min-h-12 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-left transition hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring @3xl:grid-cols-(--jira-cols-md) @3xl:min-w-(--jira-min-md) @5xl:grid-cols-(--jira-cols-lg) @5xl:min-w-(--jira-min-lg) @7xl:grid-cols-(--jira-cols-xl) @7xl:min-w-(--jira-min-xl)',
+          'group/row grid min-h-12 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rail-page-row-gutter py-2 text-left transition hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring @3xl:grid-cols-(--jira-cols-md) @3xl:min-w-(--jira-min-md) @5xl:grid-cols-(--jira-cols-lg) @5xl:min-w-(--jira-min-lg) @7xl:grid-cols-(--jira-cols-xl) @7xl:min-w-(--jira-min-xl)',
           selected && 'bg-accent'
         )}
       >
@@ -202,47 +211,55 @@ function JiraIssueRow({
               key={column.id}
               className={cn('min-w-0 @max-3xl:!hidden', jiraListColumnVisibility(column.id))}
             >
-              <JiraIssueCell
-                column={column.id}
-                issue={issue}
-                formatUpdatedAt={formatUpdatedAt}
-                getStatusTone={getStatusTone}
-              />
+              <JiraIssueCell column={column.id} issue={issue} getStatusTone={getStatusTone} />
             </div>
           ))}
 
         <div className="flex shrink-0 items-center justify-end gap-1">
-          <JiraIssueRowCopyMenu issue={issue} />
+          <JiraIssueRowCopyMenu
+            issue={issue}
+            otherPrompt={otherPrompt}
+            onOtherPromptChange={setOtherPrompt}
+          />
           {onOpenWorkspace && workspaces.length > 0 ? (
             <JiraLinkedWorkspaceAction
               issue={issue}
               workspaces={workspaces}
               onOpenWorkspace={onOpenWorkspace}
               onStartWorkspace={onStartWorkspace}
+              hasReachableBot={hasReachableBot}
             />
           ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onStartWorkspace(issue)
-                  }}
-                  aria-label={t(
-                    'auto.components.TaskPage.ff90d0abc7',
-                    'Start workspace from {{value0}}',
-                    { value0: issue.key }
-                  )}
-                >
-                  <ArrowRight className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" sideOffset={6}>
-                {t('auto.components.TaskPage.9497f2787c', 'Start workspace')}
-              </TooltipContent>
-            </Tooltip>
+            <IconTaskStartSplit
+              menu={
+                hasReachableBot ? (
+                  <SendToBotMenuItem target={jiraSendTarget(issue, 'list')} />
+                ) : null
+              }
+            >
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant={hasReachableBot ? 'ghost-on-accent' : 'ghost'}
+                    size="icon-xs"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onStartWorkspace(issue)
+                    }}
+                    aria-label={t(
+                      'auto.components.TaskPage.ff90d0abc7',
+                      'Start workspace from {{value0}}',
+                      { value0: issue.key }
+                    )}
+                  >
+                    <ArrowRight className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" sideOffset={6}>
+                  {t('auto.components.TaskPage.9497f2787c', 'Start workspace')}
+                </TooltipContent>
+              </Tooltip>
+            </IconTaskStartSplit>
           )}
           <Tooltip>
             <TooltipTrigger asChild>
@@ -274,7 +291,6 @@ export function TaskPageJiraIssueList({
   getIssueWorkspaces,
   onOpenWorkspace,
   columns,
-  formatUpdatedAt,
   getStatusTone,
   issues,
   onOpenIssue,
@@ -284,6 +300,7 @@ export function TaskPageJiraIssueList({
   statusDirection = 'asc',
   statusOrder
 }: TaskPageJiraIssueListProps): React.JSX.Element {
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set())
   const sections = useMemo(
     () => groupJiraIssuesByStatus(issues, statusOrder, statusDirection),
@@ -310,25 +327,23 @@ export function TaskPageJiraIssueList({
               })
             }}
           >
-            <CollapsibleTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-9 w-full justify-start rounded-none bg-muted/35 px-3 text-left font-normal transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
-              >
-                {open ? (
-                  <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
-                ) : (
-                  <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
-                )}
-                <span className="min-w-0 truncate text-[13px] font-medium text-foreground">
-                  {section.label}
+            <div className="bg-muted/35">
+              <CollapsibleTrigger type="button" variant="full-bleed-row" className="h-9">
+                <span className="flex w-full min-w-0 items-center gap-2 rail-page-row-gutter">
+                  <span className="min-w-0 truncate text-[13px] font-medium text-foreground">
+                    {section.label}
+                  </span>
+                  <span className="shrink-0 text-2xs font-normal text-muted-foreground">
+                    {section.issues.length}
+                  </span>
+                  {open ? (
+                    <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
+                  ) : (
+                    <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
+                  )}
                 </span>
-                <span className="shrink-0 text-[11px] text-muted-foreground">
-                  {section.issues.length}
-                </span>
-              </Button>
-            </CollapsibleTrigger>
+              </CollapsibleTrigger>
+            </div>
             <CollapsibleContent className="divide-y divide-border/50 border-t border-border/50">
               {section.issues.map((issue) => (
                 <JiraIssueRow
@@ -336,13 +351,13 @@ export function TaskPageJiraIssueList({
                   onOpenWorkspace={onOpenWorkspace}
                   columns={columns}
                   key={`${issue.siteId ?? 'site'}:${issue.id || issue.key}`}
-                  formatUpdatedAt={formatUpdatedAt}
                   getStatusTone={getStatusTone}
                   issue={issue}
                   onOpenIssue={onOpenIssue}
                   onStartWorkspace={onStartWorkspace}
                   selected={isSelectedIssue(issue, selectedIssue)}
                   showSiteContext={showSiteContext}
+                  hasReachableBot={hasReachableBot}
                 />
               ))}
             </CollapsibleContent>

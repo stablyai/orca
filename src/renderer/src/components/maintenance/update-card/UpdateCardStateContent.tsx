@@ -1,19 +1,39 @@
+import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import type {
   ChangelogData,
+  DelayedUpdate,
   LinuxPackageInstallRecovery,
   UpdateStatus
-} from '../../../../../shared/updater/update-status-types'
-import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
+} from '#shared/updater/update-status-types'
+import { isDelayedUpdatePending } from '#shared/updater/update-delay'
+import { getReleaseNotesUrlForVersion } from '#shared/updater/release-channel'
 import { UpdateErrorCardContent, type UpdateErrorCardModel } from './UpdateErrorCardContent'
 import { LinuxPackageInstallRecoveryCard } from './LinuxPackageInstallRecoveryCard'
-import { useTranslate } from '@/i18n/use-translate'
+import { formatUpdateDelayDate } from '../../settings/updates/update-delay-copy'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { UpdateCheckFeedback } from './UpdateCheckFeedback'
-import {
-  UpdateAvailableRichContent,
-  UpdateAvailableSimpleContent
-} from './UpdateAvailableCardContent'
+import { UpdateAvailableContent } from './UpdateAvailableCardContent'
 import { UpdateDownloadingContent, UpdateReadyToInstallContent } from './UpdateDownloadCardContent'
+import { RequiredUpdateRestartContent } from './RequiredUpdateRestartContent'
+
+function DelayedUpdateFeedback({
+  delayedUpdate
+}: {
+  delayedUpdate: DelayedUpdate
+}): React.JSX.Element {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  const [checkedAt] = useState(Date.now)
+  const { version, availableAt } = delayedUpdate
+  const text = isDelayedUpdatePending(delayedUpdate, checkedAt)
+    ? t('settings.about.status.heldUntil', '{{version}} on hold until {{date}}', {
+        version,
+        date: formatUpdateDelayDate(Date.parse(availableAt), intlLocale)
+      })
+    : t('settings.about.status.available', '{{version}} available', { version })
+  return <UpdateCheckFeedback icon="check" text={text} wrap />
+}
 
 export function UpdateCardStateContent({
   status,
@@ -22,6 +42,7 @@ export function UpdateCardStateContent({
   linuxPackageRecovery,
   isLocalBuild,
   hasStartedDownload,
+  localCliBusy,
   prefersReducedMotion,
   mediaFailed,
   mediaLoaded,
@@ -29,6 +50,7 @@ export function UpdateCardStateContent({
   onMediaLoad,
   onUpdate,
   onInstallRetry,
+  onReadyRestart,
   onDismiss,
   onCollapse
 }: {
@@ -41,6 +63,7 @@ export function UpdateCardStateContent({
   } | null
   isLocalBuild: boolean
   hasStartedDownload: boolean
+  localCliBusy: boolean
   prefersReducedMotion: boolean
   mediaFailed: boolean
   mediaLoaded: boolean
@@ -48,6 +71,7 @@ export function UpdateCardStateContent({
   onMediaLoad: () => void
   onUpdate: () => void
   onInstallRetry: () => void
+  onReadyRestart: () => void
   onDismiss: () => void
   onCollapse: () => void
 }): React.JSX.Element | null {
@@ -61,7 +85,10 @@ export function UpdateCardStateContent({
     )
   }
   if (status.state === 'not-available') {
-    const unsupported = status.unsupportedSystemUpdate
+    const { unsupportedSystemUpdate: unsupported, delayedUpdate } = status
+    if (delayedUpdate && !unsupported) {
+      return <DelayedUpdateFeedback delayedUpdate={delayedUpdate} />
+    }
     return (
       <UpdateCheckFeedback
         icon="check"
@@ -74,6 +101,7 @@ export function UpdateCardStateContent({
               )
             : t('auto.components.UpdateCard.ea2a41adbe', "You're on the latest version.")
         }
+        wrap={Boolean(unsupported)}
       />
     )
   }
@@ -114,14 +142,31 @@ export function UpdateCardStateContent({
         </div>
       )
     }
-    return hasStartedDownload && !status.automaticDownload ? (
+    if (status.teamRestart) {
+      return (
+        <RequiredUpdateRestartContent
+          version={status.version}
+          restart={status.teamRestart}
+          requiredByOrca={status.requiredByOrca}
+          onRestart={onInstallRetry}
+        />
+      )
+    }
+    return hasStartedDownload &&
+      !status.automaticDownload &&
+      !status.requiredByTeam &&
+      !localCliBusy ? (
       <div className="p-4">
         <p className="text-sm">{t('auto.components.UpdateCard.09a55c39b5', 'Installing...')}</p>
       </div>
     ) : (
       <UpdateReadyToInstallContent
         version={status.version}
-        onRestart={onInstallRetry}
+        requiredByTeam={status.requiredByTeam}
+        requiredByOrca={status.requiredByOrca}
+        automaticInstallHeld={status.automaticInstallHeld}
+        localCliBusy={localCliBusy}
+        onRestart={onReadyRestart}
         onClose={onCollapse}
       />
     )
@@ -148,23 +193,16 @@ export function UpdateCardStateContent({
   const releaseUrl = isLocalBuild
     ? undefined
     : (status.releaseUrl ?? getReleaseNotesUrlForVersion(status.version))
-  return changelog?.release ? (
-    <UpdateAvailableRichContent
-      release={changelog.release}
-      releasesBehind={changelog.releasesBehind}
+  return (
+    <UpdateAvailableContent
+      version={status.version}
+      releaseUrl={releaseUrl}
+      changelog={changelog}
       prefersReducedMotion={prefersReducedMotion}
       mediaFailed={mediaFailed}
       mediaLoaded={mediaLoaded}
       onMediaError={onMediaError}
       onMediaLoad={onMediaLoad}
-      onUpdate={onUpdate}
-      onClose={onDismiss}
-      externallyManaged={status.externallyManaged}
-    />
-  ) : (
-    <UpdateAvailableSimpleContent
-      version={status.version}
-      releaseUrl={releaseUrl}
       onUpdate={onUpdate}
       onClose={onDismiss}
       externallyManaged={status.externallyManaged}

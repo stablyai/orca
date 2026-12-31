@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import type { BrowserUserAgentMode } from '../../../shared/browser/identity/browser-user-agent-mode'
+import type { BrowserUserAgentMode } from '#shared/browser/identity/browser-user-agent-mode'
 
 export type BrowserProcessUserAgentIdentity = Readonly<{
   mode: BrowserUserAgentMode
@@ -48,6 +48,10 @@ export function initializeBrowserProcessUserAgent(
     mode === 'clean' ? cleanElectronUserAgent(electronUserAgent) : electronUserAgent
   identity = Object.freeze({ mode, userAgent: app.userAgentFallback, electronUserAgent })
   return identity
+}
+
+export function isBrowserProcessUserAgentInitialized(): boolean {
+  return identity !== null
 }
 
 export function getBrowserProcessUserAgentIdentity(): BrowserProcessUserAgentIdentity {

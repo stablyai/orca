@@ -1,18 +1,18 @@
-import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
 import { getJournalInputOrder } from '../input-order/journal-input-order-registry'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { readAgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import { journalRenderItem } from '../projection/journal-render-item'
 import { statedOrDerivedTurnScope, upsertJournalItem } from '../projection/journal-item-fold'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import type { JournalRow } from '../durable-rows/journal-row-schema'
 import { journalDispatchRowApplies } from '../projection/journal-dispatch-settlement'
 import { DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED } from '../projection/journal-dispatch-doubt-reasons'
-import { dispatchWasWithdrawn } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { dispatchWasWithdrawn } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import {
   journalInputSourceBody,
   journalInputSourceSequence
@@ -57,9 +57,11 @@ export function journalSubmissionFromRow(
       ? { queuedMessageId: row.queuedMessageId }
       : {}),
     ...(row.origin === 'client' || row.origin === 'host' ? { origin: row.origin } : {}),
+    ...(row.usageLimitContinuation ? { usageLimitContinuation: row.usageLimitContinuation } : {}),
     // Preserve source presence: unknown/unreadable kinds must not become legacy user sends.
     ...(row.source !== undefined ? { source: { kind: storedSourceKind(row.source) } } : {}),
-    ...(options ? { options } : {})
+    ...(options ? { options } : {}),
+    ...(row.targetSelection ? { targetSelection: row.targetSelection } : {})
   }
 }
 

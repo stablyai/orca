@@ -1,5 +1,5 @@
 // @protected-copy: copy consumed by destructive automation confirmations.
-import type { ExternalAutomationManager } from '../../../../../shared/automations/external/external-automation'
+import type { ExternalAutomationManager } from '#shared/automations/external/external-automation'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -11,7 +11,8 @@ export function formatExternalDate(
   value: string | null,
   now: number,
   t?: Translate,
-  intlLocale?: string
+  intlLocale?: string,
+  format = formatAutomationDateTimeWithRelative
 ): string {
   if (!value) {
     return formatAutomationDateTime(null, t, intlLocale)
@@ -20,7 +21,7 @@ export function formatExternalDate(
   if (!Number.isFinite(parsed)) {
     return value
   }
-  return formatAutomationDateTimeWithRelative(parsed, now, t, intlLocale)
+  return format(parsed, now, t, intlLocale)
 }
 
 export function getExternalProviderLabel(_manager: ExternalAutomationManager): string {

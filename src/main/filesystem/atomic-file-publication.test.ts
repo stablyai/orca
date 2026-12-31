@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import type * as NodeFs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -141,34 +150,6 @@ describe('writeFileAtomically', () => {
     }
   })
 
-  it('keeps one copy when the same conflict repeats', () => {
-    setup()
-    try {
-      const target = join(dir, 'config.toml')
-      const conflict = (): void => {
-        writeFileSync(`${target}.orca-guarded`, 'model = "o5"\n')
-        writeFileSync(target, 'approval = "never"\n')
-        expect(writeFileAtomicallyIfUnchanged(target, 'approval = "never"\n', 'next')).toBe(true)
-      }
-      const kept = (): string[] =>
-        readdirSync(dir)
-          .filter((name) => name.includes('.orca-kept-'))
-          .map((name) => readFileSync(join(dir, name), 'utf-8'))
-          .sort()
-      conflict()
-      conflict()
-      expect(kept()).toEqual(['model = "o5"\n'])
-      // Edited since it was kept, the copy no longer holds those bytes.
-      const keptName = readdirSync(dir).find((name) => name.includes('.orca-kept-'))!
-      writeFileSync(join(dir, keptName), 'model = "edited"\n')
-      conflict()
-      conflict()
-      expect(kept()).toEqual(['model = "edited"\n', 'model = "o5"\n'])
-    } finally {
-      cleanup()
-    }
-  })
-
   it('gives the held file back when it cannot be kept aside', () => {
     setup()
     try {
@@ -195,25 +176,6 @@ describe('writeFileAtomically', () => {
     }
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'gives back a held file it cannot read instead of keeping a copy per conflict',
-    () => {
-      setup()
-      try {
-        const target = join(dir, 'config.toml')
-        const heldPath = `${target}.orca-guarded`
-        writeFileSync(target, 'approval = "never"\n')
-        writeFileSync(heldPath, 'model = "o5"\n', { mode: 0o000 })
-
-        expect(() => recoverInterruptedGuardedFileOperation(target)).toThrow()
-        expect(() => recoverInterruptedGuardedFileOperation(target)).toThrow()
-        expect(readdirSync(dir).sort()).toEqual(['config.toml', 'config.toml.orca-guarded'])
-      } finally {
-        cleanup()
-      }
-    }
-  )
-
   it('never replaces a file another program saves under the kept name meanwhile', () => {
     setup()
     try {
@@ -239,27 +201,6 @@ describe('writeFileAtomically', () => {
     }
   })
 
-  it('puts the user file back even when the temp file cannot be deleted', () => {
-    setup()
-    try {
-      const target = join(dir, 'config.toml')
-      writeFileSync(target, 'user edit\n')
-      const rm = fsMock.rmSync.getMockImplementation()!
-      fsMock.rmSync.mockImplementation((path: string, options?: NodeFs.RmOptions) => {
-        if (path.endsWith('.tmp')) {
-          throw Object.assign(new Error('busy'), { code: 'EBUSY' })
-        }
-        return rm(path, options)
-      })
-
-      expect(() => writeFileAtomicallyIfUnchanged(target, 'stale\n', 'mirror\n')).toThrow('busy')
-      fsMock.rmSync.mockImplementation(rm)
-      expect(readFileSync(target, 'utf-8')).toBe('user edit\n')
-    } finally {
-      cleanup()
-    }
-  })
-
   it('restores the user file even when giving the held file back by link fails too', () => {
     setup()
     try {
@@ -276,28 +217,6 @@ describe('writeFileAtomically', () => {
 
       expect(() => recoverInterruptedGuardedFileOperation(target)).toThrow('no space')
       fsMock.linkSync.mockImplementation(link)
-      expect(writeFileAtomicallyIfUnchanged(target, null, 'fresh\n')).toBe(false)
-      expect(readFileSync(target, 'utf-8')).toBe('user edit\n')
-    } finally {
-      cleanup()
-    }
-  })
-
-  it('restores the user file on the next write after a failed restore', () => {
-    setup()
-    try {
-      const target = join(dir, 'config.toml')
-      writeFileSync(target, 'user edit\n')
-      const undo = onFirstCallTo(
-        fsMock.linkSync,
-        (destination) => destination === target,
-        () => {
-          throw Object.assign(new Error('io'), { code: 'EIO' })
-        }
-      )
-
-      expect(() => writeFileAtomicallyIfUnchanged(target, 'stale\n', 'mirror\n')).toThrow('io')
-      undo()
       expect(writeFileAtomicallyIfUnchanged(target, null, 'fresh\n')).toBe(false)
       expect(readFileSync(target, 'utf-8')).toBe('user edit\n')
     } finally {
@@ -336,6 +255,64 @@ describe('writeFileAtomically', () => {
       undo()
       expect(readFileSync(target, 'utf-8')).toBe('concurrent')
     } finally {
+      cleanup()
+    }
+  })
+
+  it('updates only over the expected bytes on a filesystem with no hard links (STA-16341)', () => {
+    setup()
+    const link = fsMock.linkSync.getMockImplementation()!
+    try {
+      const target = join(dir, 'config.toml')
+      writeFileSync(target, 'user edit\n')
+      fsMock.linkSync.mockImplementation(() => {
+        throw Object.assign(new Error('operation not supported'), { code: 'ENOTSUP' })
+      })
+
+      expect(writeFileAtomicallyIfUnchanged(target, 'stale\n', 'mirror\n')).toBe(false)
+      expect(readFileSync(target, 'utf-8')).toBe('user edit\n')
+      expect(writeFileAtomicallyIfUnchanged(target, 'user edit\n', 'mirror\n')).toBe(true)
+      expect(readFileSync(target, 'utf-8')).toBe('mirror\n')
+      expect(writeFileAtomicallyIfUnchanged(target, null, 'fresh\n')).toBe(false)
+      expect(readFileSync(target, 'utf-8')).toBe('mirror\n')
+      rmSync(target)
+      expect(writeFileAtomicallyIfUnchanged(target, null, 'fresh\n')).toBe(true)
+      expect(readFileSync(target, 'utf-8')).toBe('fresh\n')
+      expect(readdirSync(dir)).toEqual(['config.toml'])
+      if (process.platform !== 'win32') {
+        const dangling = join(dir, 'linked.toml')
+        symlinkSync(join(dir, 'missing.toml'), dangling)
+        expect(writeFileAtomicallyIfUnchanged(dangling, null, 'fresh\n')).toBe(false)
+        expect(lstatSync(dangling).isSymbolicLink()).toBe(true)
+      }
+    } finally {
+      fsMock.linkSync.mockImplementation(link)
+      cleanup()
+    }
+  })
+
+  it('keeps a newer edit saved while the file is held on a filesystem with no hard links', () => {
+    setup()
+    const link = fsMock.linkSync.getMockImplementation()!
+    try {
+      const target = join(dir, 'config.toml')
+      writeFileSync(target, 'user edit\n')
+      fsMock.linkSync.mockImplementation(() => {
+        throw Object.assign(new Error('operation not supported'), { code: 'ENOTSUP' })
+      })
+      const undo = onFirstCallTo(fsMock.renameSync, isHeld, (source, destination) => {
+        fsMock.renameSync.getMockImplementation()!(source, destination)
+        writeFileSync(target, 'newer edit\n')
+      })
+
+      expect(writeFileAtomicallyIfUnchanged(target, 'user edit\n', 'mirror\n')).toBe(false)
+      undo()
+      expect(readFileSync(target, 'utf-8')).toBe('newer edit\n')
+      const kept = readdirSync(dir).filter((name) => name.includes('.orca-kept-'))
+      expect(kept).toHaveLength(1)
+      expect(readFileSync(join(dir, kept[0]), 'utf-8')).toBe('user edit\n')
+    } finally {
+      fsMock.linkSync.mockImplementation(link)
       cleanup()
     }
   })

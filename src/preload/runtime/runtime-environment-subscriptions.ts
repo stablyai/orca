@@ -1,11 +1,4 @@
-import {
-  isCrewSetupFact,
-  type CrewSubscriptionAttemptArgs,
-  type CrewSubscriptionAttemptCallbacks,
-  type CrewSubscriptionSetupResult
-} from '../../shared/remote-runtime/host-catalog/runtime-environment-subscription-setup'
-
-import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 type RuntimeEnvironmentSubscribeArgs = {
   subscriptionId?: string
@@ -15,6 +8,9 @@ type RuntimeEnvironmentSubscribeArgs = {
   timeoutMs?: number
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
+  background?: boolean
+  wake?: boolean
+  personAsked?: boolean
 }
 
 type RuntimeEnvironmentSubscriptionCallbacks = {
@@ -22,21 +18,22 @@ type RuntimeEnvironmentSubscriptionCallbacks = {
   onBinary?: (bytes: Uint8Array<ArrayBufferLike>) => void
   onError?: (error: { code: string; message: string }) => void
   onClose?: () => void
-  crewAttempt?: true
 }
 
 export type RuntimeEnvironmentSubscriptionHandle = {
   unsubscribe: () => void
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => void
+  /** Sends a binary control frame and reports whether the transport accepted it. */
+  trySendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => Promise<boolean>
 }
 
-type RuntimeEnvironmentSubscriptionEvent =
+export type RuntimeEnvironmentSubscriptionEvent =
   | { subscriptionId: string; type: 'response'; response: RuntimeRpcResponse<unknown> }
   | { subscriptionId: string; type: 'binary'; bytes: Uint8Array<ArrayBufferLike> }
   | { subscriptionId: string; type: 'error'; code: string; message: string }
   | { subscriptionId: string; type: 'close' }
 
-type RuntimeEnvironmentSubscriptionIpc = {
+export type RuntimeEnvironmentSubscriptionIpc = {
   invoke: (channel: string, args: unknown) => Promise<unknown>
   send: (channel: string, args: unknown) => void
   on: (
@@ -118,6 +115,23 @@ function getOrCreateDispatcher(
   return dispatcher
 }
 
+export function closeRuntimeEnvironmentSubscriptions(ipc: RuntimeEnvironmentSubscriptionIpc): void {
+  const dispatcher = subscriptionDispatchers.get(ipc)
+  if (!dispatcher) {
+    return
+  }
+  const active = Array.from(dispatcher.callbacks.values())
+  dispatcher.callbacks.clear()
+  releaseIdleDispatcher(ipc, dispatcher.callbacks, dispatcher.listener)
+  for (const callbacks of active) {
+    try {
+      callbacks.onClose?.()
+    } catch {
+      // A throwing subscriber must not strand the other streams.
+    }
+  }
+}
+
 function createRuntimeEnvironmentSubscriptionId(): string {
   const randomUuid = globalThis.crypto?.randomUUID
   if (typeof randomUuid === 'function') {
@@ -165,91 +179,19 @@ export async function subscribeRuntimeEnvironmentFromPreload(
     },
     sendBinary: (bytes) => {
       ipc.send('runtimeEnvironments:subscriptionBinary', { subscriptionId, bytes })
-    }
+    },
+    trySendBinary: (bytes) =>
+      ipc
+        .invoke('runtimeEnvironments:sendSubscriptionBinary', { subscriptionId, bytes })
+        .then((sent) => sent === true)
+        .catch(() => false)
   }
 }
 
-/** Cancel only the opt-in local registration; ordinary finite subscribers keep their contract. */
+/** Cancel a pending runtime environment subscription. */
 export function cancelRuntimeEnvironmentSubscriptionFromPreload(
   ipc: RuntimeEnvironmentSubscriptionIpc,
   subscriptionId: string
 ): Promise<void> {
-  const dispatcher = subscriptionDispatchers.get(ipc)
-  if (dispatcher?.callbacks.get(subscriptionId)?.crewAttempt) {
-    releaseSubscription(ipc, dispatcher, subscriptionId)
-  }
   return ipc.invoke('runtimeEnvironments:unsubscribe', { subscriptionId }).then(() => undefined)
-}
-
-export async function subscribeCrewAttemptFromPreload(
-  ipc: RuntimeEnvironmentSubscriptionIpc,
-  args: CrewSubscriptionAttemptArgs,
-  callbacks: CrewSubscriptionAttemptCallbacks
-): Promise<CrewSubscriptionSetupResult> {
-  const { subscriptionId } = args
-  const dispatcher = getOrCreateDispatcher(ipc)
-  if (dispatcher.callbacks.has(subscriptionId)) {
-    return {
-      subscriptionId,
-      ok: false,
-      failure: {
-        message: 'Runtime environment subscription id already exists',
-        fact: { kind: 'input' }
-      }
-    }
-  }
-  const registration: RuntimeEnvironmentSubscriptionCallbacks = { ...callbacks, crewAttempt: true }
-  dispatcher.callbacks.set(subscriptionId, registration)
-  const release = (): void => {
-    if (dispatcher.callbacks.get(subscriptionId) === registration) {
-      releaseSubscription(ipc, dispatcher, subscriptionId)
-    }
-  }
-  try {
-    const result: unknown = await ipc.invoke('runtimeEnvironments:subscribe', {
-      ...args,
-      setupResult: 'crew'
-    })
-    if (!isCrewSubscriptionSetupResult(result) || result.subscriptionId !== subscriptionId) {
-      throw new Error('Invalid crew subscription setup result')
-    }
-    if (!result.ok) {
-      release()
-    }
-    return result
-  } catch (error) {
-    release()
-    throw error
-  }
-}
-
-function isCrewSubscriptionSetupResult(value: unknown): value is CrewSubscriptionSetupResult {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    !('subscriptionId' in value) ||
-    typeof value.subscriptionId !== 'string' ||
-    !('ok' in value)
-  ) {
-    return false
-  }
-  if (value.ok === true) {
-    return true
-  }
-  if (
-    value.ok !== false ||
-    !('failure' in value) ||
-    typeof value.failure !== 'object' ||
-    value.failure === null
-  ) {
-    return false
-  }
-  const failure = value.failure
-  return (
-    'message' in failure &&
-    typeof failure.message === 'string' &&
-    (!('code' in failure) || typeof failure.code === 'string') &&
-    'fact' in failure &&
-    isCrewSetupFact(failure.fact)
-  )
 }

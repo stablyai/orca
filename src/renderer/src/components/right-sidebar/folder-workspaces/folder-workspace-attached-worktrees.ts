@@ -1,25 +1,17 @@
-import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import {
-  parseWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import type {
-  WorkspaceLineage,
-  WorktreeLineage
-} from '../../../../../shared/worktree/lineage-types'
-import { getFolderWorkspaceHostIdentity } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import { getProjectedWorktreeLineage } from '../../../../../shared/worktree/lineage/workspace-lineage-graph'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorkspaceLineage, WorktreeLineage } from '#shared/worktree/lineage-types'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { getProjectedWorktreeLineage } from '#shared/worktree/lineage/workspace-lineage-graph'
 import {
   getFolderWorkspaceChildWorktrees,
   type FolderWorkspaceChildWorktrees
-} from '../../../../../shared/folder-workspace-child-worktrees'
+} from '#shared/folder-workspace-child-worktrees'
 
 export type AttachedWorktreeOwner = {
   worktreeId: string
@@ -33,7 +25,7 @@ export function attachedWorktreeOwnerKey(owner: AttachedWorktreeOwner): string {
   return `${owner.executionHostId}::${owner.worktreeId}::${owner.worktree.instanceId ?? ''}`
 }
 
-export type AttachedWorktreeResolution = {
+type AttachedWorktreeResolution = {
   folderWorkspace: FolderWorkspace | null
   /** Every listed workspace, by when it was attached, for Source Control. */
   owners: AttachedWorktreeOwner[]
@@ -60,7 +52,9 @@ export function getAttachedWorktreesForFolderWorkspace({
   workspaceLineageByChildKey = {},
   worktreeLineageById = {}
 }: AttachedWorktreeResolverArgs): AttachedWorktreeResolution {
-  const activeScope = parseWorkspaceKey(activeWorkspaceKey ?? activeWorktreeId ?? '')
+  const activeScope = parseWorkspaceKey(
+    physicalWorkspaceOf(activeWorkspaceKey ?? activeWorktreeId ?? '')
+  )
   const folderWorkspace =
     activeScope?.type === 'folder'
       ? (folderWorkspaces.find(

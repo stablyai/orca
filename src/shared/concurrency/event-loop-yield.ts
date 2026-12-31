@@ -10,6 +10,12 @@ function isVitestEnvironment(): boolean {
   return typeof process !== 'undefined' && process.env?.VITEST === 'true'
 }
 
+function isNonRendererProcess(): boolean {
+  return (
+    typeof process !== 'undefined' && process.type !== 'renderer' && typeof document === 'undefined'
+  )
+}
+
 function getRendererYieldChannel(): MessageChannel {
   if (!rendererYieldChannel) {
     rendererYieldChannel = new globalThis.MessageChannel()
@@ -26,11 +32,6 @@ function getRendererYieldChannel(): MessageChannel {
   return rendererYieldChannel
 }
 
-/** @internal */
-export function getPendingRendererYieldCountForTesting(): number {
-  return pendingRendererYields.size
-}
-
 /** Yields to another runnable task without a timer clamp when supported. */
 export function yieldToEventLoop(): Promise<void> {
   return new Promise((resolve) => {
@@ -41,7 +42,7 @@ export function yieldToEventLoop(): Promise<void> {
     }
 
     const setImmediate = (globalThis as ImmediateGlobal).setImmediate
-    if (typeof window === 'undefined' && setImmediate) {
+    if (isNonRendererProcess() && typeof setImmediate === 'function') {
       setImmediate(resolve)
       return
     }

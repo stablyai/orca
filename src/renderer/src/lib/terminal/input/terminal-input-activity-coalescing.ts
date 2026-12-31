@@ -1,13 +1,13 @@
 // Per-key Zustand writes wake every subscriber, but hibernation uses >=60s idle windows. Write the burst’s first key immediately, coalesce the rest into trailing flush, and merge pending stamps for fresh imperative reads.
 
-export const TERMINAL_INPUT_ACTIVITY_WRITE_INTERVAL_MS = 500
+const TERMINAL_INPUT_ACTIVITY_WRITE_INTERVAL_MS = 500
 
 // Why: the gate map only needs panes typed into within the window; prune above this size.
 const GATE_PRUNE_SIZE = 256
 
-export type TerminalInputActivityEntries = readonly (readonly [string, number])[]
+type TerminalInputActivityEntries = readonly (readonly [string, number])[]
 
-export type TerminalInputActivityCommit = {
+type TerminalInputActivityCommit = {
   /** Leading-edge write; may create the pane key. */
   insert: (paneKey: string, timestamp: number) => void
   /** Trailing flush; must only advance pane keys the store still has. */
@@ -67,7 +67,7 @@ export function recordTerminalInputActivity(args: {
 }
 
 /** Lands every coalesced stamp now. Safe to call from teardown paths. */
-export function flushTerminalInputActivity(): void {
+function flushTerminalInputActivity(): void {
   if (flushTimer !== null) {
     clearTimeout(flushTimer)
     flushTimer = null
@@ -117,18 +117,4 @@ export function mergePendingTerminalInputActivity<T extends Record<string, numbe
     next[paneKey] = pendingAt
   }
   return (next as T | null) ?? stored
-}
-
-export function resetTerminalInputActivityCoalescingForTests(): void {
-  if (flushTimer !== null) {
-    clearTimeout(flushTimer)
-    flushTimer = null
-  }
-  pendingByPaneKey.clear()
-  lastWrittenByPaneKey.clear()
-  pendingCommit = null
-}
-
-export function getPendingTerminalInputActivityCountForTests(): number {
-  return pendingByPaneKey.size
 }

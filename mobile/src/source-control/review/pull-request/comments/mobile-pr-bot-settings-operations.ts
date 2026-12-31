@@ -1,9 +1,9 @@
+import { connectionHostSettingsRead } from '../../../../query/host-settings-query'
 import {
   bindDeferredRpcOperation,
   defineRpcOperation
 } from '../../../../transport/rpc/rpc-operation'
 import type { RpcCompatibleReader } from '../../../../transport/rpc/rpc-operation-contract'
-import '../../../../../../src/shared/source-control/listing/source-control-group-order'
 import { settingsMember, settingsField } from '../../../../settings/mobile-settings-projection'
 
 const botOverridesReader: RpcCompatibleReader<unknown, 'bot-logins', string[]> = (raw) => {
@@ -20,7 +20,7 @@ const botOverridesReader: RpcCompatibleReader<unknown, 'bot-logins', string[]> =
   }
 }
 
-export const botOverridesRead = bindDeferredRpcOperation(
+const rawBotOverridesRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'settings.bot-logins-or-skip',
     method: 'settings.get',
@@ -29,3 +29,4 @@ export const botOverridesRead = bindDeferredRpcOperation(
     read: botOverridesReader
   })
 )
+export const botOverridesRead = connectionHostSettingsRead(rawBotOverridesRead, 'in-flight')

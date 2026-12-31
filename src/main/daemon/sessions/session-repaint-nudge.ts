@@ -1,4 +1,4 @@
-import { TERMINAL_VIEWPORT_MIN_ROWS } from '../../../shared/terminal/viewport/terminal-viewport'
+import { TERMINAL_VIEWPORT_MIN_ROWS } from '#shared/terminal/viewport/terminal-viewport'
 
 // Why: long enough for the program to read the shorter size before the grid comes back.
 const REPAINT_RESTORE_MS = 250
@@ -23,8 +23,7 @@ export class SessionRepaintNudge {
     isLive: () => boolean
   ): void {
     const grid = readGrid()
-    // Why not Windows: ConPTY answers a resize by replaying its own viewport, not the program's paint.
-    if (process.platform === 'win32' || this.inFlight || !grid || grid.cols < 1 || grid.rows < 1) {
+    if (this.inFlight || !grid || grid.cols < 1 || grid.rows < 1) {
       return
     }
     const { cols, rows } = grid

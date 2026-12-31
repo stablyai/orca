@@ -1,3 +1,5 @@
+import { onRefusedServerAccepted } from '@/runtime/rpc/compatibility/too-old-servers'
+
 // VPN/Tailscale routes can recover without online events; a ready control socket proves reachability and revives latched panes like Reconnect.
 const controlReadyRevivers = new Map<string, Set<() => boolean>>()
 
@@ -20,10 +22,6 @@ export function registerRemoteRuntimePtyControlReadyReviver(
   }
 }
 
-export function getControlReadyReviverCountForTests(environmentId: string): number {
-  return controlReadyRevivers.get(environmentId)?.size ?? 0
-}
-
 export function reviveRemoteRuntimePtyRecoveriesForEnvironment(environmentId: string): number {
   let revived = 0
   for (const revive of Array.from(controlReadyRevivers.get(environmentId) ?? [])) {
@@ -33,3 +31,5 @@ export function reviveRemoteRuntimePtyRecoveriesForEnvironment(environmentId: st
   }
   return revived
 }
+
+onRefusedServerAccepted(reviveRemoteRuntimePtyRecoveriesForEnvironment)

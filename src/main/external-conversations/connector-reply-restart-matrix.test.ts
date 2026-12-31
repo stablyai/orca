@@ -1,261 +1,34 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
-  AgentJournalConnectorClaim,
-  AgentJournalConnectorDelivery
-} from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
-import type {
-  AgentJournalMessageItem,
-  AgentJournalRenderItem,
-  AgentJournalSubmission,
-  AgentJournalTurnLifecycleState
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
+  AgentJournalItemBody,
+  AgentJournalMessageItem
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { JournalSqlScope } from '../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
+import { recordJournalConnectorReplies } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
+import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch'
 import {
-  cutJournalConnectorReplies,
-  fillJournalConnectorReplies,
-  readJournalConnectorReplies,
-  recutJournalConnectorReplies,
-  releaseJournalConnectorClaim,
-  sentJournalConnectorReplies
-} from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
-import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/journal-domain-dispatch-placement'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
-import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
-import Database from '../sqlite/sync-database'
-import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
+  readJournalDomainOperationWindow,
+  type JournalOperationWindowAnchors
+} from '../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
 import { conversationReplyFill } from './external-conversation-reply-fill'
-import { usageLimitReplyPause } from './external-conversation-reply-pause'
-import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
 
-// Phase 1 restart matrix, desktop side: a real journal file reopened on every "restart", the real
+import {
+  NOW,
+  installReplyMatrix,
+  admit,
+  asked,
+  stampOf,
+  start,
+  submissionOf,
+  target
+} from './connector-reply-matrix.test-fixture'
+
+// Restart matrix, desktop side: a real journal file reopened on every "restart", the real
 // admission writer, recovery and fill, a fake clock. Each case asserts the rows' durable outcome.
 
-const NOW = 1_800_000_000_000
-const LIMIT = { category: 'usage_limit' as const, usageLimit: { resetsAt: NOW + 3_600_000 } }
-const SLACK = { source: 'slack', externalId: 'slack:T1:C1:1.2' }
-const target = { sessionId: 'chat-1', epoch: 'e' }
-const facts = {
-  identity: {
-    sessionId: 'chat-1',
-    workspaceId: 'workspace',
-    hostId: 'host',
-    agent: 'claude' as const,
-    providerHandle: null
-  }
-}
-
-let dir = ''
-beforeEach(() => {
-  vi.useFakeTimers()
-  dir = mkdtempSync(join(tmpdir(), 'orca-reply-matrix-'))
-})
-afterEach(() => {
-  vi.useRealTimers()
-  rmSync(dir, { recursive: true, force: true })
-})
-
-function openJournal() {
-  const db = new Database(join(dir, 'journal.db'))
-  migrateJournalDomainSchema(db)
-  ensureAgentSessionAttachmentClaimTables(db)
-  db.prepare(
-    `INSERT OR IGNORE INTO journal_chat_state(workspace_id,session_id,epoch,last_sequence,highest_fence)
-     VALUES('workspace','chat-1','e',10,1)`
-  ).run()
-  const journal: ConnectorReplyCutJournal = {
-    read: async (sessionId) =>
-      readJournalConnectorReplies(db).filter(
-        (row) => sessionId === undefined || row.sessionId === sessionId
-      ),
-    fillOutcomes: async (fills) => fillJournalConnectorReplies(db, fills, NOW) > 0,
-    sent: async (keys) => sentJournalConnectorReplies(db, keys, NOW),
-    cut: async (rows) => cutJournalConnectorReplies(db, rows) > 0,
-    recut: async (claim, cut, failure) => recutJournalConnectorReplies(db, claim, cut, failure) > 0,
-    releaseClaim: async (claim) => releaseJournalConnectorClaim(db, claim) > 0
-  }
-  return { db, journal }
-}
-
-/** The journal writer's admission of one message, in its own transaction. */
-function admit(db: Database.Database, messageId: string, body: AgentJournalMessageItem): void {
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    applyJournalDomainSubmission(
-      db,
-      dir,
-      target,
-      {
-        kind: 'submission',
-        input: {
-          clientMessageId: messageId,
-          body,
-          payloadFingerprint: agentSessionSendBodyFingerprint('chat-1', body),
-          fence: 1,
-          handoverRecorded: true,
-          origin: 'client',
-          source: { kind: 'user' }
-        }
-      },
-      facts,
-      NOW
-    )
-    db.exec('COMMIT')
-  } catch (error) {
-    db.exec('ROLLBACK')
-    throw error
-  }
-}
-
-const asked = (deliveryId: string, carried?: string[]): AgentJournalMessageItem => ({
-  kind: 'message',
-  role: 'user',
-  blocks: [{ type: 'text', text: 'fix it' }],
-  connectorDelivery: {
-    account: 'account-a',
-    conversation: SLACK,
-    deliveryId,
-    ...(carried ? { carried } : {})
-  }
-})
-
-/** One process: the journal reopened, its recovery over the items the test says the chat holds. */
-function start(
-  options: {
-    continuationsSettled?: Promise<unknown>
-    usageLimitDisposition?: (sessionId: string, turnItemId: string) => Promise<string>
-  } = {}
-) {
-  const { db, journal } = openJournal()
-  let items: AgentJournalRenderItem[] = []
-  let submissions: AgentJournalSubmission[] = []
-  const observers: (() => void)[] = []
-  const chat = {
-    conversation: async () => ({}),
-    journalReads: async () => ({
-      operationWindow: async () => ({
-        snapshot: { sessionId: 'chat-1', cursor: { epoch: 'e', sequence: 99 }, items, submissions },
-        complete: true
-      }),
-      canonicalItemIds: async (ids: readonly string[]) =>
-        ids.map((itemId) => ({ itemId, canonicalItemId: itemId }))
-    }),
-    observeJournalPublications: (_sessionId: string, observer: () => void) => {
-      observers.push(observer)
-      return () => observers.splice(observers.indexOf(observer), 1)
-    }
-  }
-  const fill = conversationReplyFill(
-    () => journal,
-    () => {},
-    usageLimitReplyPause(() => journal, options.usageLimitDisposition ?? (async () => 'ended'))
-  )
-  const recovery = new ConnectorReplyRecovery({
-    journal: () => journal,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery calls only these chat members.
-    chat: () => chat as never,
-    hasSession: () => true,
-    isBot: () => false,
-    agentOf: () => 'claude',
-    fillTurn: fill,
-    filled: () => {},
-    ...options
-  })
-  const message = (messageId: string) =>
-    readJournalDomainDispatchItem(db, target, agentJournalSubmissionKey(messageId))!.item
-  // A provider turn the message opened, with what it said, as the journal shows it.
-  const turn = (
-    key: string,
-    openerId: string,
-    // `failed`: completed with a failure, as a usage limit ends a turn.
-    ended: AgentJournalTurnLifecycleState | 'failed',
-    prose?: string
-  ): AgentJournalRenderItem[] => {
-    const opener = message(openerId)
-    const at = Math.max(opener.sequence, ...items.map((item) => item.sequence)) + 1
-    return [
-      ...(prose
-        ? [
-            {
-              itemId: `said-${key}`,
-              revision: 1,
-              sequence: at,
-              observedAt: at,
-              body: {
-                kind: 'message' as const,
-                role: 'assistant' as const,
-                blocks: [{ type: 'text' as const, text: prose }]
-              },
-              turnScope: { kind: 'turn' as const, turnItemId: key }
-            }
-          ]
-        : []),
-      {
-        itemId: key,
-        revision: 1,
-        sequence: at + 1,
-        observedAt: at + 1,
-        body: {
-          kind: 'turn',
-          turnId: `provider-${key}`,
-          state: ended === 'failed' ? ('completed' as const) : ended,
-          ...(ended === 'completed' ? { outcome: 'success' as const } : {}),
-          ...(ended === 'failed' ? { outcome: 'failure' as const } : {}),
-          userItemId: opener.itemId
-        }
-      }
-    ]
-  }
-  const show = (next: AgentJournalRenderItem[], nextSubmissions: AgentJournalSubmission[] = []) => {
-    items = next
-    submissions = nextSubmissions
-  }
-  const outcomes = () =>
-    Object.fromEntries(
-      readJournalConnectorReplies(db).map((row) => [
-        row.deliveryId,
-        {
-          outcome: row.fill?.outcome ?? null,
-          ...(row.fill?.prose ? { prose: row.fill.prose } : {}),
-          ...(row.fill?.answerDeliveryId ? { head: row.fill.answerDeliveryId } : {}),
-          ...(row.fill?.failure ? { category: row.fill.failure.category } : {})
-        }
-      ])
-    )
-  const publish = async () => {
-    observers.forEach((observer) => observer())
-    await vi.advanceTimersByTimeAsync(2_000)
-  }
-  // A live end of a turn the usage limit stopped, as the turn-end watch fills it.
-  const limited = (turnItemId: string, openerId: string, stamps: AgentJournalConnectorDelivery[]) =>
-    fill({
-      sessionId: 'chat-1',
-      turnItemId,
-      stamps,
-      openerItemId: agentJournalSubmissionKey(openerId),
-      outcome: 'failure',
-      prose: '',
-      bot: false,
-      links: [],
-      failure: LIMIT
-    })
-  return {
-    db,
-    journal,
-    recovery,
-    message,
-    turn,
-    show,
-    outcomes,
-    publish,
-    limited,
-    items: () => items
-  }
-}
+installReplyMatrix()
 
 describe('a restart cut, continued at launch', () => {
   it('answers the cut request and its carried send under the original head with the continuation’s words', async () => {
@@ -286,44 +59,6 @@ describe('a restart cut, continued at launch', () => {
       d1: { outcome: 'answered', prose: 'All fixed.', head: 'd1' },
       d2: { outcome: 'answered', prose: 'All fixed.', head: 'd1' }
     })
-  })
-
-  it('claims a request whose send was cut before its turn was seen (a send’s cut)', async () => {
-    const launch = Promise.withResolvers<void>()
-    const p = start({ continuationsSettled: launch.promise })
-    admit(p.db, 'm1', asked('d1'))
-    p.show([p.message('m1')], [submissionOf('m1', { dispatchState: 'unknown' })])
-    const claim = await p.recovery.claimFor('chat-1', { turnId: 'm1', kind: 'restart' })
-    expect(claim?.origin.map((stamp) => stamp.deliveryId)).toEqual(['d1'])
-    admit(p.db, 'c1', {
-      kind: 'message',
-      role: 'user',
-      blocks: [{ type: 'text', text: 'Continue.' }],
-      connectorClaim: claim!
-    })
-    p.show([
-      ...p.items(),
-      p.message('c1'),
-      ...p.turn('item:t2', 'c1', 'completed', 'Done after the restart.')
-    ])
-    launch.resolve()
-    await p.recovery.boot()
-    expect(p.outcomes()).toEqual({
-      d1: { outcome: 'answered', prose: 'Done after the restart.', head: 'd1' }
-    })
-  })
-
-  it('leaves a cut owed until this launch settled, then closes what nothing continued as interrupted', async () => {
-    const launch = Promise.withResolvers<void>()
-    const p = start({ continuationsSettled: launch.promise })
-    admit(p.db, 'm1', asked('d1'))
-    p.show([p.message('m1'), ...p.turn('item:t1', 'm1', 'interrupted')])
-    await p.recovery.boot()
-    // A crash cut this launch adopts later reads "no offer" now: nothing closes before it settles.
-    expect(p.outcomes()).toEqual({ d1: { outcome: null } })
-    launch.resolve()
-    await vi.advanceTimersByTimeAsync(2_000)
-    expect(p.outcomes()).toEqual({ d1: { outcome: 'interrupted', head: 'd1' } })
   })
 
   it('never lets the cut turn’s own late end fill a row its continuation claimed', async () => {
@@ -357,61 +92,6 @@ describe('a restart cut, continued at launch', () => {
     expect(p.outcomes()).toEqual({ d1: { outcome: null } })
   })
 
-  it('tells an unconfirmed end when the claiming continuation never became a turn', async () => {
-    const p = start({ continuationsSettled: Promise.resolve() })
-    admit(p.db, 'm1', asked('d1'))
-    p.show([p.message('m1'), ...p.turn('item:t1', 'm1', 'interrupted')])
-    const claim = await p.recovery.claimFor('chat-1', {
-      turnId: 'provider-item:t1',
-      kind: 'restart'
-    })
-    admit(p.db, 'c1', {
-      kind: 'message',
-      role: 'user',
-      blocks: [{ type: 'text', text: 'Continue.' }],
-      connectorClaim: claim!
-    })
-    p.show(
-      [...p.items(), p.message('c1')],
-      [submissionOf('c1', { dispatchState: 'unknown', recovered: true })]
-    )
-    await p.recovery.boot()
-    expect(p.outcomes()).toEqual({
-      d1: { outcome: 'interrupted', head: 'd1', category: 'unconfirmed' }
-    })
-  })
-
-  it('answers through a second continuation after the first one’s turn was cut too', async () => {
-    const p = start({ continuationsSettled: Promise.resolve() })
-    admit(p.db, 'm1', asked('d1'))
-    p.show([p.message('m1'), ...p.turn('item:t1', 'm1', 'interrupted')])
-    const first = await p.recovery.claimFor('chat-1', {
-      turnId: 'provider-item:t1',
-      kind: 'restart'
-    })
-    admit(p.db, 'c1', {
-      kind: 'message',
-      role: 'user',
-      blocks: [{ type: 'text', text: 'Continue.' }],
-      connectorClaim: first!
-    })
-    p.show([...p.items(), p.message('c1'), ...p.turn('item:t2', 'c1', 'interrupted')])
-    const second = await p.recovery.claimFor('chat-1', {
-      turnId: 'provider-item:t2',
-      kind: 'restart'
-    })
-    expect(second?.origin.map((stamp) => stamp.deliveryId)).toEqual(['d1'])
-    admit(p.db, 'c2', {
-      kind: 'message',
-      role: 'user',
-      blocks: [{ type: 'text', text: 'Continue.' }],
-      connectorClaim: second!
-    })
-    p.show([...p.items(), p.message('c2'), ...p.turn('item:t3', 'c2', 'completed', 'Finally.')])
-    await p.recovery.boot()
-    expect(p.outcomes()).toEqual({ d1: { outcome: 'answered', prose: 'Finally.', head: 'd1' } })
-  })
-
   it('answers through a second continuation when a restart cut the first before its turn opened', async () => {
     const p = start({ continuationsSettled: Promise.resolve() })
     admit(p.db, 'm1', asked('d1'))
@@ -442,104 +122,77 @@ describe('a restart cut, continued at launch', () => {
   })
 })
 
-describe('a usage-limit pause', () => {
-  const continueBody = (claim: AgentJournalConnectorClaim): AgentJournalMessageItem => ({
-    kind: 'message',
-    role: 'user',
-    blocks: [{ type: 'text', text: 'Continue.' }],
-    connectorClaim: claim
+describe('a claimed reply whose own request is not in this journal', () => {
+  const claimed = () => {
+    const p = start({ continuationsSettled: Promise.resolve() })
+    const earlier = { sessionId: target.sessionId, epoch: 'earlier' }
+    recordJournalConnectorReplies(p.db, earlier, 'm1', false, asked('d1'))
+    admit(p.db, 'c1', {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Continue.' }],
+      connectorClaim: { cutTurnId: 't1', cutKind: 'restart', origin: [stampOf('d1')] }
+    })
+    return p
+  }
+
+  it('takes the words of the continuation that claimed it', async () => {
+    const p = claimed()
+    p.show([p.message('c1'), ...p.turn('item:t2', 'c1', 'completed', 'All fixed.')])
+    await p.recovery.boot()
+    expect(p.outcomes()).toMatchObject({ d1: { outcome: 'answered', prose: 'All fixed.' } })
   })
 
-  it('pauses the request while its continue is pending, and the continue answers it', async () => {
-    const p = start({
-      continuationsSettled: Promise.resolve(),
-      usageLimitDisposition: async () => 'pending'
-    })
-    admit(p.db, 'm1', asked('d1'))
-    p.show([p.message('m1'), ...p.turn('item:t1', 'm1', 'failed')])
-    const ended = await p.limited('item:t1', 'm1', [stampOf('d1')])
-    expect(ended.paused).toBe(true)
+  it('fails when that continuation was refused', async () => {
+    const p = claimed()
+    p.db.exec('BEGIN IMMEDIATE')
+    applyJournalDomainDispatch(
+      p.db,
+      target,
+      {
+        kind: 'dispatch',
+        input: {
+          clientMessageId: 'c1',
+          fence: 1,
+          state: 'rejected',
+          ...agentSessionFailureWords({ kind: 'writeFailed' }, { surface: 'rejection' })
+        }
+      },
+      NOW
+    )
+    p.db.exec('COMMIT')
+    // The real window, so the ids it is asked for decide what recovery sees.
+    const operationWindow = async (anchors: JournalOperationWindowAnchors) =>
+      readJournalDomainOperationWindow(
+        new JournalSqlScope(p.db, target.sessionId, target.epoch),
+        anchors
+      )
+    const reads = await p.chat.journalReads()
+    p.chat.journalReads = async () => ({ ...reads, operationWindow })
     await p.recovery.boot()
-    expect(p.outcomes()).toEqual({ d1: { outcome: null } })
-    const claim = await p.recovery.claimFor('chat-1', { turnId: 'item:t1', kind: 'usage_limit' })
-    expect(claim?.origin.map((stamp) => stamp.deliveryId)).toEqual(['d1'])
-    admit(p.db, 'c1', continueBody(claim!))
-    p.show([...p.items(), p.message('c1'), ...p.turn('item:t2', 'c1', 'completed', 'Back on it.')])
-    await p.recovery.boot()
-    expect(p.outcomes()).toEqual({ d1: { outcome: 'answered', prose: 'Back on it.', head: 'd1' } })
-  })
-
-  it('fails the request with the limit it hit once no continue will come', async () => {
-    let disposition = 'pending'
-    const p = start({
-      continuationsSettled: Promise.resolve(),
-      usageLimitDisposition: async () => disposition
-    })
-    admit(p.db, 'm1', asked('d1'))
-    p.show([p.message('m1'), ...p.turn('item:t1', 'm1', 'failed')])
-    await p.limited('item:t1', 'm1', [stampOf('d1')])
-    await p.recovery.boot()
-    expect(p.outcomes()).toEqual({ d1: { outcome: null } })
-    // The person cancelled the automatic continue: no journal change, only the chat's status.
-    disposition = 'ended'
-    p.recovery.statusChanged('chat-1')
-    await vi.advanceTimersByTimeAsync(2_000)
-    expect(p.outcomes()).toEqual({
-      d1: { outcome: 'failed', head: 'd1', category: 'usage_limit' }
-    })
-  })
-
-  it('fails the request when the continue’s send went unconfirmed and it never claimed (U4)', async () => {
-    const p = start({
-      continuationsSettled: Promise.resolve(),
-      usageLimitDisposition: async () => 'ambiguous'
-    })
-    admit(p.db, 'm1', asked('d1'))
-    p.show([p.message('m1'), ...p.turn('item:t1', 'm1', 'failed')])
-    await p.journal.cut({
-      keys: [{ account: 'account-a', deliveryId: 'd1' }],
-      cut: { turnId: 'item:t1', kind: 'usage_limit' },
-      failure: LIMIT
-    })
-    await p.recovery.boot()
-    expect(p.outcomes()).toEqual({
-      d1: { outcome: 'failed', head: 'd1', category: 'usage_limit' }
-    })
-  })
-
-  it('cuts a restart continuation’s claim again when its own turn hits the limit (A12)', async () => {
-    const p = start({
-      continuationsSettled: Promise.resolve(),
-      usageLimitDisposition: async () => 'pending'
-    })
-    admit(p.db, 'm1', asked('d1'))
-    p.show([p.message('m1'), ...p.turn('item:t1', 'm1', 'interrupted')])
-    const restart = await p.recovery.claimFor('chat-1', {
-      turnId: 'provider-item:t1',
-      kind: 'restart'
-    })
-    admit(p.db, 'c1', continueBody(restart!))
-    p.show([...p.items(), p.message('c1'), ...p.turn('item:t2', 'c1', 'failed')])
-    await p.limited('item:t2', 'c1', restart!.origin)
-    const resume = await p.recovery.claimFor('chat-1', { turnId: 'item:t2', kind: 'usage_limit' })
-    expect(resume).toMatchObject({ cutKind: 'usage_limit', origin: [{ deliveryId: 'd1' }] })
-    admit(p.db, 'c2', continueBody(resume!))
-    p.show([...p.items(), p.message('c2'), ...p.turn('item:t3', 'c2', 'completed', 'Resumed.')])
-    await p.recovery.boot()
-    expect(p.outcomes()).toEqual({ d1: { outcome: 'answered', prose: 'Resumed.', head: 'd1' } })
+    expect(p.outcomes()).toMatchObject({ d1: { outcome: 'failed' } })
   })
 })
 
-describe('no positional "answered together"', () => {
-  it('tells an unconfirmed end for a delivered send no turn proves it took, never unattributed', async () => {
+describe('no positional "answered together" across a restart', () => {
+  const unrelated: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'unrelated' }]
+  }
+
+  it('tells an unconfirmed end for a send an earlier process accepted that no turn proves it took', async () => {
+    vi.setSystemTime(NOW)
+    const before = start()
+    admit(before.db, 'm1', asked('d1'))
+    before.db.close()
+    vi.setSystemTime(NOW + 60_000)
     const p = start({ continuationsSettled: Promise.resolve() })
-    admit(p.db, 'm1', asked('d1'))
-    admit(p.db, 'other', {
-      kind: 'message',
-      role: 'user',
-      blocks: [{ type: 'text', text: 'unrelated' }]
-    })
-    p.show([p.message('m1'), ...p.turn('item:t1', 'other', 'completed', 'Unrelated answer.')])
+    admit(p.db, 'other', unrelated)
+    p.show(
+      [p.message('m1'), ...p.turn('item:t1', 'other', 'completed', 'Unrelated answer.')],
+      [submissionOf('m1', { submittedAt: NOW })]
+    )
     await p.recovery.boot()
     expect(p.outcomes()).toEqual({
       d1: { outcome: 'interrupted', head: 'd1', category: 'unconfirmed' }
@@ -547,23 +200,55 @@ describe('no positional "answered together"', () => {
   })
 })
 
-function stampOf(deliveryId: string): AgentJournalConnectorDelivery {
-  return { account: 'account-a', conversation: SLACK, deliveryId }
-}
+describe('a question a bot asked without waiting, before a tool', () => {
+  const question = 'Which color should I use?'
 
-function submissionOf(
-  messageId: string,
-  fields: Partial<AgentJournalSubmission> = {}
-): AgentJournalSubmission {
-  return {
-    clientMessageId: messageId,
-    fence: 1,
-    payloadFingerprint: messageId,
-    dispatchState: 'accepted',
-    providerItemId: null,
-    reason: null,
-    submittedAt: 1,
-    resolvedAt: 2,
-    ...fields
-  }
-}
+  it('is answered once: not again after a restart, nor with the next turn', async () => {
+    const first = start({ bot: true, continuationsSettled: Promise.resolve() })
+    admit(first.db, 'm1', asked('d1'))
+    const [said, turn] = first.turn('item:t1', 'm1', 'completed', 'NO_REPLY')
+    const row = (itemId: string, sequence: number, body: AgentJournalItemBody) => ({
+      ...said!,
+      itemId,
+      sequence,
+      body
+    })
+    const at = said!.sequence
+    const chat = [
+      first.message('m1'),
+      row('ask', at, {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [
+          { type: 'text', text: question },
+          {
+            type: 'tool-call',
+            name: 'request_user_input_async',
+            callId: 'ask',
+            input: { questions: [{ title: question }] }
+          }
+        ]
+      }),
+      row('read', at + 1, { kind: 'tool-call', name: 'Read', input: {}, state: 'completed' }),
+      { ...said!, sequence: at + 2 },
+      { ...turn!, sequence: at + 3 }
+    ]
+    first.show(chat)
+    await first.recovery.boot()
+    await first.publish()
+    const d1 = { outcome: 'answered', prose: question, head: 'd1' }
+    expect(first.outcomes()).toEqual({ d1 })
+    first.db.close()
+
+    const next = start({ bot: true, continuationsSettled: Promise.resolve() })
+    admit(next.db, 'm2', asked('d2'))
+    next.show([...chat, { ...next.message('m2'), sequence: at + 4 }])
+    next.show([...next.items(), ...next.turn('item:t2', 'm2', 'completed', 'Used blue.')])
+    await next.recovery.boot()
+    await next.publish()
+    expect(next.outcomes()).toEqual({
+      d1,
+      d2: { outcome: 'answered', prose: 'Used blue.', head: 'd2' }
+    })
+  })
+})

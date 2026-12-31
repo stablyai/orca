@@ -1,10 +1,10 @@
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useState, type ReactNode } from 'react'
-import { View, Text } from 'react-native'
-import { colors, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Platform, Pressable, Text, View, type HostInstance, type ViewStyle } from 'react-native'
+import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
+import { RevealInDrawerContext } from '../bottom-drawer/bottom-drawer-modal-host-scope'
 import {
   LIST_LEADING_INSET,
   LIST_ROW_PADDING,
@@ -13,6 +13,9 @@ import {
   SectionHeader
 } from '../list/ListGroup'
 import { MobileSearchField } from '../controls/MobileSearchField'
+import { SheetHeader } from '../nav-bar/SheetHeader'
+import { filterPickerOptions } from './picker-option-search'
+import { WaitSpinner } from '../feedback/WaitSpinner'
 
 export type PickerOption<T extends string = string> = {
   value: T
@@ -20,6 +23,8 @@ export type PickerOption<T extends string = string> = {
   subtitle?: string
   disabled?: boolean
   renderIcon?: (selected: boolean) => ReactNode
+  /** Draws the label in the face it stands for. */
+  fontFamily?: string
   /** Options sharing a section are grouped under its header, in the order they appear. */
   section?: string
 }
@@ -36,11 +41,32 @@ type Props<T extends string = string> = {
   onAfterClose?: () => void
   zIndex?: number
   searchable?: boolean
+  /** What the search is for, e.g. "Search branches". */
+  searchPlaceholder?: string
+  /** Rewrites the typed text before it is matched, for names that cannot hold every character. */
+  toSearchQuery?: (typed: string) => string
+  /** True while options load; an empty list would otherwise look like a blank sheet. */
+  loading?: boolean
+  /** Set when loading failed; shown with Retry when `onRetry` is given. */
+  error?: string | null
+  onRetry?: () => void
 }
 
 type PickerModalContentProps<T extends string = string> = Pick<
   Props<T>,
-  'options' | 'selected' | 'onSelect' | 'onLongSelect' | 'onClose' | 'searchable'
+  | 'title'
+  | 'subtitle'
+  | 'options'
+  | 'selected'
+  | 'onSelect'
+  | 'onLongSelect'
+  | 'onClose'
+  | 'searchable'
+  | 'searchPlaceholder'
+  | 'toSearchQuery'
+  | 'loading'
+  | 'error'
+  | 'onRetry'
 >
 
 export function PickerModal<T extends string = string>({
@@ -54,45 +80,65 @@ export function PickerModal<T extends string = string>({
   onClose,
   onAfterClose,
   zIndex,
-  searchable
+  searchable,
+  searchPlaceholder,
+  toSearchQuery,
+  loading,
+  error,
+  onRetry
 }: Props<T>) {
-  useMobileColorScheme()
   return (
     <BottomDrawer visible={visible} onClose={onClose} onAfterClose={onAfterClose} zIndex={zIndex}>
-      <View style={styles.header}>
-        <Text style={styles.title}>{title}</Text>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-      </View>
-
       <PickerModalContent
+        title={title}
+        subtitle={subtitle}
         options={options}
         selected={selected}
         onSelect={onSelect}
         onLongSelect={onLongSelect}
         onClose={onClose}
         searchable={searchable}
+        searchPlaceholder={searchPlaceholder}
+        toSearchQuery={toSearchQuery}
+        loading={loading}
+        error={error}
+        onRetry={onRetry}
       />
     </BottomDrawer>
   )
 }
 
 function PickerModalContent<T extends string = string>({
+  title,
+  subtitle,
   options,
   selected,
   onSelect,
   onLongSelect,
   onClose,
-  searchable
+  searchable,
+  searchPlaceholder,
+  toSearchQuery,
+  loading,
+  error,
+  onRetry
 }: PickerModalContentProps<T>) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const [query, setQuery] = useState('')
+  // Opens with the chosen row in view, unless that would scroll the search away.
+  const reveal = useContext(RevealInDrawerContext)
+  const chosenRow = useRef<HostInstance>(null)
+  const header = useRef<HostInstance>(null)
+  const revealed = useRef(!!searchable && !HEADER_STAYS)
+  useEffect(() => {
+    if (chosenRow.current && !revealed.current) {
+      revealed.current = true
+      reveal(chosenRow.current, HEADER_STAYS ? header.current : null)
+    }
+  })
   const visibleOptions = searchable
-    ? options.filter((option) =>
-        `${option.label} ${option.subtitle ?? ''}`
-          .toLocaleLowerCase()
-          .includes(query.trim().toLocaleLowerCase())
-      )
+    ? filterPickerOptions(options, toSearchQuery?.(query) ?? query)
     : options
   // Put option rows in shown child; closed BottomDrawer returns null, avoiding hidden-content rebuilds on parent renders.
   const hasIcons = visibleOptions.some((opt) => opt.renderIcon !== undefined)
@@ -107,12 +153,36 @@ function PickerModalContent<T extends string = string>({
   }
   return (
     <View style={styles.content}>
-      {searchable ? (
-        <MobileSearchField
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t('automations.mobile.searchOptions', 'Search options')}
-        />
+      <View ref={header} style={styles.header}>
+        <SheetHeader title={title} subtitle={subtitle || undefined} />
+        {searchable ? (
+          <MobileSearchField
+            value={query}
+            onChangeText={(text) => {
+              setQuery(text)
+              reveal(null)
+            }}
+            placeholder={
+              searchPlaceholder ?? t('automations.mobile.searchOptions', 'Search options')
+            }
+          />
+        ) : null}
+      </View>
+      {loading ? <WaitSpinner style={styles.status} /> : null}
+      {/* A transport drop can carry an empty message; it is still a failure, so test for null. */}
+      {!loading && error != null ? (
+        <View style={styles.errorBlock}>
+          <Text style={styles.errorText}>{error}</Text>
+          {onRetry ? (
+            <Pressable
+              style={({ pressed }) => [styles.retryButton, pressed && pressedStyle]}
+              accessibilityRole="button"
+              onPress={onRetry}
+            >
+              <Text style={styles.retryText}>{t('common.retry', 'Retry')}</Text>
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
       {sections.map((section, index) => (
         <View key={section.options[0]?.value}>
@@ -123,27 +193,33 @@ function PickerModalContent<T extends string = string>({
             {section.options.map((opt) => {
               const isSelected = opt.value === selected
               return (
-                <ListRow
-                  key={opt.value}
-                  title={opt.label}
-                  subtitle={opt.subtitle}
-                  leading={opt.renderIcon?.(isSelected)}
-                  selected={isSelected}
-                  disabled={opt.disabled}
-                  accessibilityRole="button"
-                  onPress={() => {
-                    onSelect(opt.value)
-                    onClose()
-                  }}
-                  onLongPress={
-                    onLongSelect
-                      ? () => {
-                          onLongSelect(opt.value)
-                          onClose()
-                        }
-                      : undefined
-                  }
-                />
+                <View key={opt.value} ref={isSelected ? chosenRow : undefined} collapsable={false}>
+                  <ListRow
+                    title={opt.label}
+                    titleContent={
+                      opt.fontFamily === undefined ? undefined : (
+                        <Text style={{ fontFamily: opt.fontFamily }}>{opt.label}</Text>
+                      )
+                    }
+                    subtitle={opt.subtitle}
+                    leading={opt.renderIcon?.(isSelected)}
+                    selected={isSelected}
+                    disabled={opt.disabled}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      onSelect(opt.value)
+                      onClose()
+                    }}
+                    onLongPress={
+                      onLongSelect
+                        ? () => {
+                            onLongSelect(opt.value)
+                            onClose()
+                          }
+                        : undefined
+                    }
+                  />
+                </View>
               )
             })}
           </ListGroup>
@@ -153,22 +229,32 @@ function PickerModalContent<T extends string = string>({
   )
 }
 
-const styles = themedStyleSheet(() => ({
-  header: {
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingBottom: spacing.sm
-  },
-  title: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: colors.textSecondary
-  },
-  subtitle: {
-    fontSize: typography.metaSize,
-    color: colors.textMuted,
-    marginTop: 2
-  },
+// React Native itself has no sticky position.
+const HEADER_STAYS = Platform.OS === 'web'
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  // A long list opens part way down, so its title and search stay over it.
+  header: HEADER_STAYS
+    ? {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RN Web renders CSS sticky; this branch never reaches native.
+        position: 'sticky' as ViewStyle['position'],
+        top: 0,
+        zIndex: 1,
+        backgroundColor: colors.sheetSurface
+      }
+    : {},
   content: {
     gap: spacing.sm
-  }
+  },
+  status: { paddingVertical: spacing.lg },
+  errorBlock: { alignItems: 'flex-start', paddingHorizontal: spacing.lg },
+  errorText: { color: colors.textMuted, fontSize: typography.metaSize },
+  retryButton: {
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.control,
+    backgroundColor: colors.bgRaised
+  },
+  retryText: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' }
 }))

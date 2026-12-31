@@ -1,4 +1,3 @@
-import '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   providerDiagnostic,
@@ -10,6 +9,19 @@ import {
   type CodexAppServerRequestError
 } from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import {
+  codexThreadStuckOnOrcaServer,
+  waitForCodexThreadClosings,
+  waitForCodexWriterRelease
+} from '../../app-server/codex-thread-closings'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { forgetArchivedWorkerThread } from '../../history/archive/codex-archived-worker-threads'
+import {
+  cancelCodexThreadArchive,
+  isCodexThreadArchived,
+  reindexRestoredCodexThread,
+  restoreCodexThread
+} from '../../history/archive/codex-thread-archive'
 import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 import {
@@ -28,6 +40,9 @@ export type CodexOpenedThread = {
   /** Present, including null, only when this app-server reports the effective tier. */
   serviceTier?: string | null
   sandbox?: CodexSandboxPolicy
+  /** Absent when an older app-server resumes the thread. */
+  collaborationMode?: unknown
+  ephemeral?: true
 }
 
 function nonEmptyString(value: unknown): string | null {
@@ -60,6 +75,31 @@ function isCodexArchivedThreadError(
   )
 }
 
+function isCodexActiveWriterError(
+  error: unknown,
+  threadId: string
+): error is CodexAppServerRequestError {
+  return (
+    isCodexAppServerRequestError(error) &&
+    error.method === 'thread/resume' &&
+    error.code === -32600 &&
+    /\bthread\s+(\S+)\s+already has an active writer\b/i.exec(error.message)?.[1] === threadId
+  )
+}
+
+/** Codex 0.174 keeps a thread's writer when saving fails at close, so this server can't reopen it. */
+function isCodexStuckWriterError(
+  error: unknown,
+  threadId: string
+): error is CodexAppServerRequestError {
+  return (
+    isCodexAppServerRequestError(error) &&
+    error.method === 'thread/resume' &&
+    error.code === -32603 &&
+    /\bthread\s+(\S+)\s+already has a live local writer\b/i.exec(error.message)?.[1] === threadId
+  )
+}
+
 /** Set keys merge after Codex's inheritance filter, preserving Orca identity under inherit = core. */
 function shellEnvironmentSetConfig(
   env: Record<string, string> | undefined
@@ -69,10 +109,15 @@ function shellEnvironmentSetConfig(
   )
 }
 
+/** What the opens of one start learned about the saved thread they resume. */
+export type CodexResumeEvidence = { archived: boolean }
+
 export async function openCodexThread(
-  connection: Pick<CodexAppServerConnection, 'request'>,
+  connection: Pick<CodexAppServerConnection, 'request' | 'markOutdated'>,
   launch: {
     cwd: string
+    /** null is the user's own home. */
+    codexHome?: string | null
     resumeThreadId: string | null
     supersedeIfUnsaved?: boolean
     permissionPolicy?: CodexStructuredPermissionPolicy
@@ -81,6 +126,8 @@ export async function openCodexThread(
     threadConfig?: Record<string, unknown>
     commandEnv?: Record<string, string>
     developerInstructions?: string
+    ephemeral?: boolean
+    resumeEvidence?: CodexResumeEvidence
   },
   /** null: no deadline; the start that opens the thread bounds it (`signal`). */
   timeoutMs: number | null | undefined,
@@ -91,7 +138,9 @@ export async function openCodexThread(
   const threadSettings = {
     cwd: launch.cwd,
     ...launch.permissionPolicy,
-    ...(Object.keys(config).length > 0 ? { config } : {})
+    ...(Object.keys(config).length > 0 ? { config } : {}),
+    // On resume too: Codex doesn't save these, and a compaction rebuilds the context without them.
+    ...(launch.developerInstructions ? { developerInstructions: launch.developerInstructions } : {})
   }
   const startThread = (): Promise<unknown> => {
     throwIfSignalAborted(signal)
@@ -99,11 +148,10 @@ export async function openCodexThread(
       'thread/start',
       {
         ...threadSettings,
-        ...(launch.model ? { model: launch.model } : {}),
-        // A resumed thread keeps the instructions it started with; Codex ignores new ones.
-        ...(launch.developerInstructions
-          ? { developerInstructions: launch.developerInstructions }
-          : {})
+        // Codex shows a server's form in Full Access only on a user thread.
+        threadSource: 'user',
+        ...(launch.ephemeral ? { ephemeral: true } : {}),
+        ...(launch.model ? { model: launch.model } : {})
       },
       { timeoutMs }
     )
@@ -118,7 +166,7 @@ export async function openCodexThread(
       threadId: resumeThreadId,
       ...threadSettings
     }
-    const resume = (): Promise<unknown> => {
+    const requestResume = (): Promise<unknown> => {
       throwIfSignalAborted(signal)
       return connection.request(
         'thread/resume',
@@ -126,18 +174,53 @@ export async function openCodexThread(
         { timeoutMs }
       )
     }
-    // An archived thread was saved, so it is never replaced by a new one.
-    let archived = false
+    let retriedClosing = false
+    let retriedWriter = false
+    const resume = (): Promise<unknown> =>
+      requestResume().catch(async (error: unknown) => {
+        if (
+          !retriedClosing &&
+          isCodexAppServerRequestError(error) &&
+          error.method === 'thread/resume' &&
+          error.code === -32600 &&
+          /\bthread\s+(\S+)\s+is closing\b/i.exec(error.message)?.[1] === resumeThreadId
+        ) {
+          retriedClosing = true
+          await waitForCodexThreadClosings(resumeThreadId, signal)
+          return resume()
+        }
+        if (!retriedWriter && isCodexActiveWriterError(error, resumeThreadId)) {
+          retriedWriter = true
+          await waitForCodexWriterRelease(resumeThreadId, signal)
+          return resume()
+        }
+        throw error
+      })
+    // A retry without a refused MCP server must still protect an archived conversation.
+    const evidence = launch.resumeEvidence ?? { archived: false }
+    const codexHome = launch.codexHome === null ? getSystemCodexHomePath() : launch.codexHome
     try {
+      await cancelCodexThreadArchive(resumeThreadId)
       opened = await resume().catch(async (error: unknown) => {
         if (!isCodexArchivedThreadError(error, resumeThreadId)) {
+          // An account home that never saw the archive only finds the rollout gone.
+          if (
+            codexHome &&
+            isCodexNoRolloutError(error, resumeThreadId) &&
+            (await isCodexThreadArchived(resumeThreadId, codexHome))
+          ) {
+            evidence.archived = true
+            if (await restoreCodexThread(resumeThreadId, codexHome)) {
+              return resume()
+            }
+          }
           throw error
         }
-        archived = true
+        evidence.archived = true
         throwIfSignalAborted(signal)
         await connection
           .request('thread/unarchive', { threadId: resumeThreadId }, { timeoutMs })
-          .catch((unarchiveError: unknown) => {
+          .catch(async (unarchiveError: unknown) => {
             // Something else already unarchived it; the retry below reopens it.
             if (
               !isCodexAppServerRequestError(unarchiveError) ||
@@ -145,21 +228,29 @@ export async function openCodexThread(
             ) {
               throw Object.assign(error, { cause: unarchiveError })
             }
+            if (codexHome) {
+              await reindexRestoredCodexThread(resumeThreadId, codexHome)
+            }
           })
-        return resume()
+        const reopened = await resume()
+        await forgetArchivedWorkerThread(resumeThreadId)
+        return reopened
       })
     } catch (error) {
       throwIfSignalAborted(signal)
-      if (
-        isCodexAppServerRequestError(error) &&
-        error.method === 'thread/resume' &&
-        error.code === -32600 &&
-        /\bthread\s+(\S+)\s+already has an active writer\b/i.exec(error.message)?.[1] ===
-          resumeThreadId
-      ) {
+      const stuckWriter = isCodexStuckWriterError(error, resumeThreadId)
+      if (stuckWriter) {
+        connection.markOutdated?.(resumeThreadId)
+      }
+      if (stuckWriter || isCodexActiveWriterError(error, resumeThreadId)) {
         throw withProviderDiagnostic(
           Object.assign(
-            new AgentSessionAcquisitionRefusal(error.message, 'conversationOpenElsewhere'),
+            new AgentSessionAcquisitionRefusal(
+              error.message,
+              stuckWriter || codexThreadStuckOnOrcaServer(resumeThreadId)
+                ? 'conversationHeldByOrcaServer'
+                : 'conversationOpenElsewhere'
+            ),
             { cause: error }
           ),
           providerDiagnostic(error.providerDiagnostic?.text ?? error.message, 'log')
@@ -168,7 +259,7 @@ export async function openCodexThread(
       if (!isCodexNoRolloutError(error, resumeThreadId)) {
         throw error
       }
-      if (!launch.supersedeIfUnsaved || archived) {
+      if (!launch.supersedeIfUnsaved || evidence.archived) {
         throw withProviderDiagnostic(
           Object.assign(
             new AgentSessionAcquisitionRefusal(error.message, 'savedConversationMissing'),
@@ -198,17 +289,22 @@ export async function openCodexThread(
   const serviceTierKnown = Object.hasOwn(result, 'serviceTier')
   const serviceTier = nonEmptyString(result.serviceTier)
   const sandbox = readCodexSandboxPolicy(result.sandbox)
+  const started = !resumeThreadId || supersededThreadId !== undefined
+  const ephemeral = thread.ephemeral === true || (launch.ephemeral === true && started)
+  const collaborationMode = started ? { mode: 'default' } : result.collaborationMode
   return {
     threadId,
     reportedPermissionMode: reportedCodexPermissionMode(result),
     ...(supersededThreadId === undefined ? {} : { supersededThreadId }),
     thread,
+    ...(ephemeral ? { ephemeral: true as const } : {}),
     ...(thread.historyMode === 'legacy' || thread.historyMode === 'paginated'
       ? { historyMode: thread.historyMode }
       : {}),
     ...(model ? { model } : {}),
     ...(effort || result.reasoningEffort === null ? { effort } : {}),
     ...(sandbox ? { sandbox } : {}),
+    ...(collaborationMode ? { collaborationMode } : {}),
     ...(serviceTierKnown ? { serviceTier } : {})
   }
 }
@@ -229,23 +325,12 @@ export function reportedCodexPermissionMode(reply: Record<string, unknown>): str
   if (approval === 'on-request' && reviewer === 'auto_review' && workspace) {
     return 'auto'
   }
-  if (approval === 'never' && reviewer === 'user' && full) {
-    return 'full-access'
-  }
-  if (sandboxType === 'readOnly' || sandboxType === 'read-only') {
+  if (readOnly) {
     return 'read-only'
   }
-  if (
-    (sandboxType === 'dangerFullAccess' || sandboxType === 'danger-full-access') &&
-    approval === 'never'
-  ) {
+  if (full && approval === 'never') {
     return 'full-access'
   }
-  if (
-    (sandboxType === 'workspaceWrite' || sandboxType === 'workspace-write') &&
-    approval === 'on-request'
-  ) {
-    return reviewer === 'auto_review' ? 'auto' : reviewer === 'user' ? 'ask' : null
-  }
+  // Orca's Ask is read-only, so a writable workspace is never named Ask: it edits without asking.
   return null
 }

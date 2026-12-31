@@ -1,21 +1,35 @@
-import { haveSameDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { haveSameDisabledTuiAgents } from '#shared/agent-launch/catalog/tui-agent-selection'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
-import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
+import {
+  localAgentInventoryContextKey,
+  localAgentInventoryHostScopeKey
+} from '@/runtime/hosts/preflight/local-preflight-context-key'
+import {
+  clearLocalAgentLifecycle,
+  deleteLocalAgentLifecycleContexts,
+  dropEnabledLocalAgentInventories
+} from './local-agent-inventory-invalidation'
 import * as contextEviction from './local-agent-context-eviction'
 import { getLegacyLoadingPatch } from './local-agent-legacy-loading'
-import { markLocalAgentRefusal, refreshLocalAgentInventory } from './local-agent-inventory-refresh'
-import type { LocalAgentInventoryLifecycle } from './local-agent-inventory-refresh'
-import { createEmptyLocalDetectedAgentState } from './local-detected-agent-store-state'
-import type {
-  LocalAgentRefreshOptions,
-  LocalDetectedAgentState
+import {
+  isWslPreflightContext,
+  markLocalAgentRefusal,
+  refreshLocalAgentInventory
+} from './local-agent-inventory-refresh'
+import { refreshStaleLocalAgentInventory } from './local-agent-inventory-stale-refresh'
+import {
+  createEmptyLocalDetectedAgentState,
+  createLocalAgentLifecycle,
+  type DetectedAgentWake,
+  type LocalAgentRefreshOptions,
+  type LocalDetectedAgentState
 } from './local-detected-agent-store-state'
 import { readLocalAgentInventoryOutcome } from './local-agent-inventory-outcome'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 function haveSameCommandOverrides(
   a: Partial<Record<string, string>> | undefined,
@@ -32,20 +46,7 @@ type LocalDetectedAgentStateCreator = StateCreator<AppState, [], [], LocalDetect
 
 export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (set, get, store) => {
   let nativeInventoryRequested = false
-  const lifecycle: LocalAgentInventoryLifecycle = {
-    detectPromises: new Map(),
-    refreshPromises: new Map(),
-    wakeRefreshes: new WeakSet(),
-    explicitRefreshes: new WeakSet(),
-    wakeDetects: new WeakSet(),
-    refusedContextKeys: new Set(),
-    keptThroughFailure: new WeakSet(),
-    failedDetectContextKeys: new Set(),
-    detectedContextKey: null,
-    legacyDetectContextKey: null,
-    legacyRefreshContextKey: null,
-    localDetectionGeneration: 0
-  }
+  const lifecycle = createLocalAgentLifecycle()
 
   const actions = {
     ...createEmptyLocalDetectedAgentState(),
@@ -59,39 +60,50 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
       ),
     ensureNativeDetectedAgents: (): Promise<TuiAgent[]> => {
       nativeInventoryRequested = true
-      return actions.ensureDetectedAgents(undefined, true)
+      return actions.ensureDetectedAgents(undefined, { nativeHost: true })
     },
     refreshNativeDetectedAgents: (): Promise<TuiAgent[]> => {
       nativeInventoryRequested = true
       return refreshLocalAgentInventory(set, get, lifecycle, undefined, false, {}, true)
     },
-    ensureAllDetectedAgents: (worktreeId?: string | null): Promise<TuiAgent[]> =>
-      actions.ensureDetectedAgents(worktreeId, false, true),
-    isLocalAgentInventoryRefused: (worktreeId?: string | null): boolean =>
-      lifecycle.refusedContextKeys.has(
-        localAgentInventoryContextKey(
-          getLocalAgentPreflightContext(get(), undefined, undefined, worktreeId)
-        )
-      ),
-    ensureDetectedAgentsForPicker: (worktreeId?: string | null): Promise<TuiAgent[]> =>
-      actions.ensureDetectedAgents(worktreeId, false, false, { wakeWslDistro: true }),
+    ensureAllDetectedAgents: (
+      worktreeId?: string | null,
+      nativeHost = false
+    ): Promise<TuiAgent[]> =>
+      actions.ensureDetectedAgents(worktreeId, { nativeHost, includeDisabled: true }),
+    readLocalAgentInventoryRefusal: (worktreeId?: string | null) => {
+      const key = localAgentInventoryContextKey(
+        getLocalAgentPreflightContext(get(), undefined, undefined, worktreeId)
+      )
+      if (!lifecycle.refusedContextKeys.has(key)) {
+        return null
+      }
+      return lifecycle.stoppedContextKeys.has(key) ? 'stopped' : 'unverifiable'
+    },
     ensureDetectedAgents: (
       worktreeId?: string | null,
-      nativeHost = false,
-      includeDisabled = false,
-      options: LocalAgentRefreshOptions = {}
+      {
+        nativeHost = false,
+        includeDisabled = false,
+        wakeWslDistro
+      }: DetectedAgentWake & { nativeHost?: boolean; includeDisabled?: boolean } = {}
     ): Promise<TuiAgent[]> => {
-      const wake = options.wakeWslDistro === true
       const isolatedInventory =
         includeDisabled || nativeHost || worktreeId === FLOATING_TERMINAL_WORKTREE_ID
       const context = nativeHost
         ? undefined
         : getLocalAgentPreflightContext(get(), undefined, undefined, worktreeId)
       const contextKey = localAgentInventoryContextKey(context, includeDisabled)
+      const hostScopeKey = localAgentInventoryHostScopeKey(context, includeDisabled)
       const existing = get().localDetectedAgentIdsByContext[contextKey]
+      const usable = existing?.length && !lifecycle.failedDetectContextKeys.has(contextKey)
+      // A click never rides a check main may refuse, nor settles for the empty list one left.
+      if (wakeWslDistro && !usable && isWslPreflightContext(context)) {
+        const wake = { wakeWslDistro }
+        return refreshLocalAgentInventory(set, get, lifecycle, worktreeId, includeDisabled, wake)
+      }
       const inflightRefresh = lifecycle.refreshPromises.get(contextKey)
-      // A picker's wake must not ride a background probe that a stopped WSL distro refuses.
-      if (inflightRefresh && (!wake || lifecycle.wakeRefreshes.has(inflightRefresh))) {
+      if (inflightRefresh) {
         if (!isolatedInventory) {
           lifecycle.legacyRefreshContextKey = contextKey
         }
@@ -126,13 +138,14 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         }
       }
       const inflight = lifecycle.detectPromises.get(contextKey)
-      if (inflight && (!wake || lifecycle.wakeDetects.has(inflight))) {
+      if (inflight) {
         exposeInflightToLegacy()
         return inflight
       }
       if (!isolatedInventory) {
         lifecycle.legacyDetectContextKey = contextKey
       }
+      lifecycle.contextProbeSeq.set(contextKey, ++lifecycle.probeSequence)
       set((state) => ({
         ...(isolatedInventory
           ? {}
@@ -148,15 +161,19 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         }
       }))
       const detectArgs = includeDisabled ? context : { ...context, enabledOnly: true }
+      // Background detection: main refuses a stopped WSL distro rather than start it.
       const pending = window.api.preflight
-        .detectAgents(wake ? { ...detectArgs, wakeWslDistro: true } : detectArgs)
+        .detectAgents(detectArgs)
         .then((ids) => {
           const typed = ids.filter(isTuiAgent)
           if (
             requestGeneration === lifecycle.localDetectionGeneration &&
             lifecycle.detectPromises.get(contextKey) === pending
           ) {
+            lifecycle.lastFreshAtByContext.set(contextKey, Date.now())
+            lifecycle.hostScopeByContextKey.set(contextKey, hostScopeKey)
             lifecycle.refusedContextKeys.delete(contextKey)
+            lifecycle.stoppedContextKeys.delete(contextKey)
             lifecycle.failedDetectContextKeys.delete(contextKey)
             const exposeToLegacy = lifecycle.legacyDetectContextKey === contextKey
             if (exposeToLegacy) {
@@ -207,9 +224,6 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
             lifecycle.detectPromises.delete(contextKey)
           }
         })
-      if (wake) {
-        lifecycle.wakeDetects.add(pending)
-      }
       lifecycle.detectPromises.set(contextKey, pending)
       return pending
     },
@@ -222,6 +236,9 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
     refreshDetectedAgents: (worktreeId?: string | null, options?: LocalAgentRefreshOptions) =>
       refreshLocalAgentInventory(set, get, lifecycle, worktreeId, false, options),
 
+    refreshDetectedAgentsIfStale: (worktreeId?: string | null, includeDisabled = false) =>
+      refreshStaleLocalAgentInventory(set, get, lifecycle, worktreeId, includeDisabled),
+
     clearLocalDetectedAgentContextsForProjects: (projectIds: readonly string[]) => {
       const eviction = contextEviction.getLocalAgentContextEviction({
         projectIds,
@@ -229,6 +246,9 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         internalContextKeys: [
           ...lifecycle.detectPromises.keys(),
           ...lifecycle.refreshPromises.keys(),
+          ...lifecycle.lastFreshAtByContext.keys(),
+          ...lifecycle.contextProbeSeq.keys(),
+          ...lifecycle.hostScopeByContextKey.keys(),
           ...lifecycle.failedDetectContextKeys,
           ...lifecycle.refusedContextKeys
         ],
@@ -239,12 +259,7 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
       if (!eviction) {
         return
       }
-      for (const contextKey of eviction.removedContextKeys) {
-        lifecycle.detectPromises.delete(contextKey)
-        lifecycle.refreshPromises.delete(contextKey)
-        lifecycle.failedDetectContextKeys.delete(contextKey)
-        lifecycle.refusedContextKeys.delete(contextKey)
-      }
+      deleteLocalAgentLifecycleContexts(lifecycle, eviction.removedContextKeys)
       lifecycle.detectedContextKey = eviction.detectedContextKey
       lifecycle.legacyDetectContextKey = eviction.legacyDetectContextKey
       lifecycle.legacyRefreshContextKey = eviction.legacyRefreshContextKey
@@ -253,16 +268,28 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
 
     clearLocalDetectedAgents: () => {
       nativeInventoryRequested = false
-      lifecycle.localDetectionGeneration += 1
-      lifecycle.detectPromises.clear()
-      lifecycle.refreshPromises.clear()
-      lifecycle.failedDetectContextKeys.clear()
-      lifecycle.refusedContextKeys.clear()
-      lifecycle.detectedContextKey = null
-      lifecycle.legacyDetectContextKey = null
-      lifecycle.legacyRefreshContextKey = null
+      clearLocalAgentLifecycle(lifecycle)
       set(createEmptyLocalDetectedAgentState())
     }
+  }
+  let lastSearch = Promise.resolve()
+  let searchQueued = false
+  /** One search at a time; switches changed during it share the next one. */
+  const searchEnabledAgents = (): void => {
+    if (searchQueued) {
+      return
+    }
+    searchQueued = true
+    const search = async (): Promise<void> => {
+      searchQueued = false
+      const native = nativeInventoryRequested && actions.ensureNativeDetectedAgents()
+      // A settings change is no reason to run anything in a WSL distro.
+      const inDistro = isWslPreflightContext(getLocalAgentPreflightContext(get()))
+      await Promise.all([native, !inDistro && actions.ensureDetectedAgents()])
+    }
+    lastSearch = lastSearch
+      .then(search)
+      .catch((error) => console.warn('[agents] search after a switch failed', error))
   }
   store.subscribe((state, previous) => {
     // Settings hydration is not an edit; detection already ran with the persisted overrides.
@@ -286,6 +313,11 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         previous.settings?.disabledTuiAgents
       )
     ) {
+      if (!overridesChanged) {
+        dropEnabledLocalAgentInventories(set, get, lifecycle)
+        searchEnabledAgents()
+        return
+      }
       const reacquireNativeInventory = nativeInventoryRequested
       actions.clearLocalDetectedAgents()
       // Native consumers can remain mounted while workspace consumers reacquire only WSL.

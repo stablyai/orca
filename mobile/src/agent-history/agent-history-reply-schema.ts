@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 
 // Schemas cover history/status and resume metadata from runtime RPC status, ai-vault, repo, folder-workspace and worktree-catalog methods; rows use shared AiVault types.
 
@@ -25,4 +25,10 @@ export const resumeMetadataListSchema = z.looseObject({})
 // Project scope reads only which project each repo belongs to; an unreadable row drops alone.
 export const agentHistoryProjectSetupsSchema = z.looseObject({
   setups: salvagingArray(z.object({ projectId: z.string(), repoId: z.string(), path: z.string() }))
+})
+
+// Either prompt may be missing: no text to hand over, or no saved transcript for Full transcript.
+export const aiVaultSessionHandoffPromptSchema = z.looseObject({
+  focused: salvagedOptional('focused', z.string()),
+  full: salvagedOptional('full', z.string())
 })

@@ -1,7 +1,7 @@
-import { concentricRadius, colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { concentricRadius, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
-export const mobileTasksComposerActionStyles = themedStyleSheet(() => ({
+export const mobileTasksComposerActionStylesSheet = themedStyleSheet((colors) => ({
   createForm: {
     gap: spacing.sm
   },
@@ -164,11 +164,6 @@ export const mobileTasksComposerActionStyles = themedStyleSheet(() => ({
     color: colors.bgBase,
     fontSize: typography.bodySize,
     fontWeight: '700'
-  },
-  inlineDeleteText: {
-    color: colors.statusRed,
-    fontSize: 12,
-    fontWeight: '600'
   },
   createButton: {
     marginTop: spacing.sm,

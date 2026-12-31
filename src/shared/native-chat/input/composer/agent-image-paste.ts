@@ -4,6 +4,7 @@ import {
 } from '../../../terminal/input/image-paste-following-text'
 import { isWindowsAbsolutePathLike } from '../../../file-access/cross-platform-path'
 import { filesystemPathToFileUri } from '../../../file-links/file-uri-path'
+import { isModuleAliasReference } from './module-alias-reference'
 
 // Whether raw-path paste is verified to create an attachment; others use file references.
 export type AgentImageHandling = 'attachment' | 'unsupported'
@@ -28,9 +29,16 @@ export function getAgentImageHandling(agent: string | null | undefined): AgentIm
 export const NATIVE_CHAT_QUOTED_FILE_REFERENCE = /@"(?:\\"|[^"])*"|@'[^']*'/
 
 export function formatNativeChatFileReference(filePath: string): string {
-  if (!/[\s@]/.test(filePath)) {
-    return `@${filePath}`
+  const bare = `@${filePath}`
+  // A name that starts with a quote would otherwise read as a quoted reference.
+  if (!/[\s@]/.test(filePath) && !/^["']/.test(filePath) && !isModuleAliasReference(bare)) {
+    return bare
   }
+  return quoteNativeChatFileReference(filePath)
+}
+
+/** Quoted even without need, so text written against it is not read as part of the path. */
+export function quoteNativeChatFileReference(filePath: string): string {
   if (!filePath.includes('"')) {
     return `@"${filePath}"`
   }

@@ -1,84 +1,179 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import {
+  isAgentSessionQuestionAnswered,
   isValidAgentSessionQuestionAnswers,
   legacyAgentSessionQuestionAnswers
 } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { AgentJournalQuestion } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS } from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
+import {
+  MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS,
+  MAX_JOURNAL_PROMPT_OPTIONS
+} from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import { pendingAcpResolution, type AcpRequestPresentation } from '../acp-dialects/acp-dialect'
 import { AcpRpcError } from '../transport/acp-errors'
+import {
+  OTHER_CHOICE,
+  choiceList,
+  fieldChoices,
+  listedChoiceCount,
+  propertySchema,
+  unsupportedForm,
+  type Choice,
+  type Property
+} from './acp-form-field-choices'
 
 export const ACP_FORM_ELICITATION_METHOD = 'elicitation/create'
 const OTHER_SUFFIXES = ['__other', '_custom', '_other'] as const
 const NOT_SHOWN_ANSWER = `Not shown to the user: Orca shows at most ${MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS} questions at once. Ask again.`
 
-const choiceSchema = z.looseObject({
-  const: z.string(),
-  title: z.string().optional(),
-  description: z.string().optional()
-})
-const propertySchema = z.looseObject({
-  type: z.enum(['string', 'boolean', 'array']),
-  title: z.string().optional(),
-  description: z.string().optional(),
-  format: z.string().optional(),
-  default: z.unknown().optional(),
-  enum: z.array(z.string()).optional(),
-  oneOf: z.array(choiceSchema).optional(),
-  items: z
-    .looseObject({ enum: z.array(z.string()).optional(), anyOf: z.array(choiceSchema).optional() })
-    .optional()
-})
-const formSchema = z.object({
-  mode: z.literal('form'),
-  message: z.string(),
-  requestedSchema: z.looseObject({
-    properties: z.record(z.string(), propertySchema),
-    required: z.array(z.string()).optional()
+const formSchema = lazyZodSchema(() =>
+  z.object({
+    mode: z.literal('form'),
+    message: z.string(),
+    requestedSchema: z.looseObject({
+      properties: z.record(z.string(), propertySchema),
+      required: z.array(z.string()).optional()
+    })
   })
-})
+)
 
-type Choice = { value: string; label: string; description?: string }
-type Field = { key: string; otherKey?: string; choices?: Choice[]; question: AgentJournalQuestion }
-
-const unsupportedForm = () => new AcpRpcError(-32602, 'Unsupported ACP elicitation form')
-
-// A form field with no choices becomes a text answer; enums and arrays become pickable options.
-function fieldChoices(
-  property: z.infer<typeof propertySchema>,
-  hasOther: boolean
-): Choice[] | undefined {
-  if (property.type === 'boolean') {
-    return [
-      { value: 'true', label: 'Yes' },
-      { value: 'false', label: 'No' }
-    ]
-  }
-  const oneOf = property.type === 'array' ? property.items?.anyOf : property.oneOf
-  const values = property.type === 'array' ? property.items?.enum : property.enum
-  const choices =
-    oneOf?.map((choice) => ({
-      value: choice.const,
-      label: choice.title || choice.const,
-      ...(choice.description ? { description: choice.description } : {})
-    })) ?? values?.map((value) => ({ value, label: value }))
-  if ((choices?.length === 0 && !hasOther) || (property.type === 'array' && !choices)) {
-    throw unsupportedForm()
-  }
-  return choices
+type Field = {
+  key: string
+  otherKey?: string
+  choices?: Choice[]
+  writeIn: boolean
+  question: AgentJournalQuestion
 }
 
-/** Keeps form field identity while presenting choices and text on the existing question card. */
-export function acpFormElicitationPresentation(params: unknown): AcpRequestPresentation {
-  const parsed = formSchema.safeParse(params)
-  if (!parsed.success) {
-    throw unsupportedForm()
+// An agent can ask again only if the hidden field accepts the note as text.
+function acceptsNotShownAnswer(property: Property | undefined): boolean {
+  return (
+    property?.type === 'string' &&
+    !property.enum &&
+    !property.oneOf &&
+    property.format === undefined &&
+    property.pattern === undefined &&
+    property.const === undefined &&
+    (property.minLength ?? 0) <= NOT_SHOWN_ANSWER.length &&
+    (typeof property.maxLength !== 'number' || property.maxLength >= NOT_SHOWN_ANSWER.length)
+  )
+}
+
+function isNumberField(property: Property): boolean {
+  return property.type === 'number' || property.type === 'integer'
+}
+
+// Number() also accepts hexadecimal, binary and octal literals. Only decimal answers belong here.
+const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
+
+// Conversion can round a fractional answer to an integer, including underflow to zero.
+function hasFractionalDigits(text: string): boolean {
+  const [coefficient = '', exponent = '0'] = text.split(/e/i)
+  const places = (coefficient.split('.')[1]?.length ?? 0) - Number(exponent)
+  return places > 0 && /[1-9]/.test(coefficient.replace('.', '').slice(-places))
+}
+
+function parseNumberField(property: Property, input: string): number | undefined {
+  const text = input.trim()
+  if (!DECIMAL.test(text)) {
+    return undefined
   }
-  const { message, requestedSchema } = parsed.data
-  const properties = requestedSchema.properties
-  const required = new Set(requestedSchema.required)
+  const value = Number(text)
+  if (
+    (property.type === 'integer' ? !Number.isSafeInteger(value) : !Number.isFinite(value)) ||
+    ((property.type === 'integer' || value === 0) && hasFractionalDigits(text)) ||
+    (typeof property.minimum === 'number' && value < property.minimum) ||
+    (typeof property.maximum === 'number' && value > property.maximum)
+  ) {
+    return undefined
+  }
+  return value
+}
+
+function hasNumberAnswer({ type, minimum, maximum }: Property): boolean {
+  const integer = type === 'integer'
+  const limit = integer ? Number.MAX_SAFE_INTEGER : Number.MAX_VALUE
+  const low = Math.max(typeof minimum === 'number' ? minimum : -limit, -limit)
+  const high = Math.min(typeof maximum === 'number' ? maximum : limit, limit)
+  return integer ? Math.ceil(low) <= Math.floor(high) : low <= high
+}
+
+function textFieldValue(property: Property, text: string): number | string {
+  if (!isNumberField(property)) {
+    return text
+  }
+  const value = parseNumberField(property, text)
+  if (value === undefined) {
+    throw new AcpRpcError(-32602, `Expected a valid ${property.type} within the requested bounds`)
+  }
+  return value
+}
+
+// A boolean default names its Yes/No choice and an array default every choice it lists.
+function defaultChoiceValues(property: Property): Set<unknown> {
+  return new Set(
+    [property.default].flat().map((value) => (typeof value === 'boolean' ? String(value) : value))
+  )
+}
+
+function defaultText(property: Property): { multiline?: true; initialValue?: string } {
+  const value = property.default
+  if (isNumberField(property) && (typeof value === 'number' || typeof value === 'string')) {
+    const initialValue = String(value)
+    return parseNumberField(property, initialValue) === undefined ? {} : { initialValue }
+  }
+  return typeof value === 'string' ? { multiline: true, initialValue: value } : {}
+}
+
+/** The card shows a few fields. An MCP server reads the answer as data, so a form with a field
+ *  the card cut off can't be answered: a required one would go incomplete, and an optional text
+ *  one would carry the "ask again" note the person never wrote. */
+export function acpFormShowsEveryField(
+  params: unknown,
+  presentation: AcpRequestPresentation
+): boolean {
+  const parsed = formSchema.safeParse(params)
+  if (!parsed.success || presentation.body.kind !== 'question') {
+    return false
+  }
+  const { properties, required } = parsed.data.requestedSchema
+  if (required?.some((key) => !Object.hasOwn(properties, key))) {
+    return false
+  }
+  const questions = presentation.body.questions ?? []
+  const fits = questions.every((q) => q.options.length <= MAX_JOURNAL_PROMPT_OPTIONS)
+  return fits && questions.length === pairFormFields(properties, new Set(required)).keys.length
+}
+
+/** Each field that gets its own question (`keys`), and the "other" text box that rides on a choice
+ *  field's question instead (`otherKeys`; `otherChoiceKeys` when the choice lists "other"). */
+function pairFormFields(
+  properties: Record<string, Property>,
+  required: ReadonlySet<string>
+): { keys: string[]; otherKeys: Map<string, string>; otherChoiceKeys: Set<string> } {
+  const isTextCompanion = (candidate: string): boolean => {
+    const other = properties[candidate]
+    return (
+      other?.type === 'string' &&
+      !other.enum &&
+      !other.oneOf &&
+      other.format === undefined &&
+      !required.has(candidate)
+    )
+  }
   const otherKeys = new Map<string, string>()
+  const otherChoiceKeys = new Set<string>()
   for (const [key, property] of Object.entries(properties)) {
+    // Pairs even a required field: its text box stands in for the listed "other" choice.
+    if (
+      choiceList(property)?.some((choice) => choice.const === OTHER_CHOICE) &&
+      isTextCompanion(`${key}_other`)
+    ) {
+      otherKeys.set(key, `${key}_other`)
+      otherChoiceKeys.add(key)
+      continue
+    }
     if (
       required.has(key) ||
       (property.type !== 'string' && property.type !== 'array') ||
@@ -86,30 +181,57 @@ export function acpFormElicitationPresentation(params: unknown): AcpRequestPrese
     ) {
       continue
     }
-    const otherKey = OTHER_SUFFIXES.map((suffix) => key + suffix).find((candidate) => {
-      const other = properties[candidate]
-      return (
-        other?.type === 'string' &&
-        !other.enum &&
-        !other.oneOf &&
-        other.format === undefined &&
-        !required.has(candidate)
-      )
-    })
+    const otherKey = OTHER_SUFFIXES.map((suffix) => key + suffix).find(isTextCompanion)
     if (otherKey) {
       otherKeys.set(key, otherKey)
     }
   }
   const companions = new Set(otherKeys.values())
   const keys = Object.keys(properties).filter((key) => !companions.has(key))
-  if (keys.length === 0) {
+  return { keys, otherKeys, otherChoiceKeys }
+}
+
+/** Keeps form field identity while presenting choices and text on the existing question card.
+ *  With `writeIns`, a choice field without a text companion also takes typed text as its value
+ *  (added to an array's). */
+export function acpFormElicitationPresentation(
+  params: unknown,
+  { writeIns = false }: { writeIns?: boolean } = {}
+): AcpRequestPresentation {
+  const parsed = formSchema.safeParse(params)
+  if (!parsed.success) {
     throw unsupportedForm()
   }
-  const fields: Field[] = keys.slice(0, MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS).map((key, index) => {
+  const { message, requestedSchema } = parsed.data
+  const properties = requestedSchema.properties
+  const required = new Set(requestedSchema.required)
+  const { keys, otherKeys, otherChoiceKeys } = pairFormFields(properties, required)
+  const shown = keys.slice(0, MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS)
+  const noteKey = (key: string): string | undefined => {
+    const field = otherKeys.get(key) ?? key
+    return acceptsNotShownAnswer(properties[field]) ? field : undefined
+  }
+  if (
+    shown.length === 0 ||
+    requestedSchema.required?.some((key) => !shown.includes(key) && noteKey(key) === undefined)
+  ) {
+    throw unsupportedForm()
+  }
+  const fields: Field[] = shown.map((key, index) => {
     const property = properties[key]!
     const otherKey = otherKeys.get(key)
-    const choices = fieldChoices(property, otherKey !== undefined)
+    // A choice the card cuts off can't be picked, or typed without a text box.
+    if (!writeIns && !otherKey && listedChoiceCount(property) > MAX_JOURNAL_PROMPT_OPTIONS) {
+      throw unsupportedForm()
+    }
+    const choices = fieldChoices(property, otherKey !== undefined, otherChoiceKeys.has(key))
+    if (required.has(key) && !choices && isNumberField(property) && !hasNumberAnswer(property)) {
+      throw unsupportedForm()
+    }
+    // A text companion already carries typed text, which the choice field's schema would reject.
+    const writeIn = writeIns && !otherKey && property.type !== 'boolean'
     const id = `q${index + 1}`
+    const defaults = defaultChoiceValues(property)
     const ownText = [property.title, property.description].filter(Boolean)
     // The form message is shared context, so it opens only the first card (or stands in for a bare field).
     const shared = message && (index === 0 || ownText.length === 0) ? [message] : []
@@ -120,23 +242,28 @@ export function acpFormElicitationPresentation(params: unknown): AcpRequestPrese
       multiSelect: property.type === 'array',
       options: (choices ?? []).map((choice, choiceIndex) => ({
         id: `o${choiceIndex + 1}`,
-        label: choice.value === property.default ? `${choice.label} (Recommended)` : choice.label,
+        label: defaults.has(choice.value) ? `${choice.label} (Recommended)` : choice.label,
         ...(choice.description ? { description: choice.description } : {})
       })),
-      ...(!choices || otherKey ? { freeTextQuestionId: id } : {}),
+      ...(!choices || otherKey || writeIn ? { freeTextQuestionId: id } : {}),
+      // The form's schema lets an optional field be left out; a required one must be answered.
+      ...(required.has(key) ? {} : { skippable: true as const }),
       ...(!choices
         ? {
             freeTextInput: {
-              allowEmpty: true,
-              ...(typeof property.default === 'string'
-                ? { multiline: true, initialValue: property.default }
-                : {}),
-              ...(property.description ? { placeholder: property.description } : {})
+              ...(isNumberField(property) || (required.has(key) && (property.minLength ?? 0) >= 1)
+                ? {}
+                : { allowEmpty: true }),
+              ...defaultText(property),
+              ...(property.description ? { placeholder: property.description } : {}),
+              ...(isNumberField(property) || property.format !== undefined
+                ? { typedValue: true as const }
+                : {})
             }
           }
         : {})
     }
-    return { key, otherKey, choices, question }
+    return { key, otherKey, choices, writeIn, question }
   })
   const questions = fields.map((field) => field.question)
   // Clients without `questions` read the top-level fields, which can carry only one single-choice question.
@@ -161,18 +288,28 @@ export function acpFormElicitationPresentation(params: unknown): AcpRequestPrese
           ? response.answers
           : legacyAgentSessionQuestionAnswers(body, response.optionId)
       if (!answers || !isValidAgentSessionQuestionAnswers(questions, answers)) {
-        throw new AcpRpcError(-32602, 'Question answer must answer every offered question')
+        throw new AcpRpcError(-32602, 'Question answer does not match the offered questions')
       }
-      const content: Record<string, string | boolean | string[]> = {}
-      for (const { key, otherKey, choices, question } of fields) {
+      const content: Record<string, string | number | boolean | string[]> = {}
+      for (const { key, otherKey, choices, writeIn, question } of fields) {
         const answer = answers.find((entry) => entry.questionId === question.id)!
+        // Validation admits a skip only for an optional field, which the form content leaves out.
+        if (!isAgentSessionQuestionAnswered(question, answer)) {
+          continue
+        }
         if (!choices) {
-          content[key] = answer.other ?? ''
+          content[key] = textFieldValue(properties[key]!, answer.other ?? '')
           continue
         }
         const values = answer.optionIds.map(
           (id) => choices[question.options.findIndex((option) => option.id === id)]!.value
         )
+        if (otherChoiceKeys.has(key) && answer.other?.trim()) {
+          values.push(OTHER_CHOICE)
+        }
+        if (writeIn && answer.other?.trim()) {
+          values.push(answer.other)
+        }
         if (question.multiSelect) {
           content[key] = values
         } else if (values[0] !== undefined) {
@@ -183,15 +320,13 @@ export function acpFormElicitationPresentation(params: unknown): AcpRequestPrese
         }
       }
       for (const key of keys.slice(MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS)) {
-        const otherKey = otherKeys.get(key)
-        if (otherKey) {
-          content[otherKey] = NOT_SHOWN_ANSWER
-        } else if (
-          properties[key]!.type === 'string' &&
-          !properties[key]!.enum &&
-          !properties[key]!.oneOf
-        ) {
-          content[key] = NOT_SHOWN_ANSWER
+        const field = noteKey(key)
+        if (field === undefined) {
+          continue
+        }
+        content[field] = NOT_SHOWN_ANSWER
+        if (otherChoiceKeys.has(key)) {
+          content[key] = properties[key]!.type === 'array' ? [OTHER_CHOICE] : OTHER_CHOICE
         }
       }
       return { action: 'accept', content }

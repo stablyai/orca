@@ -1,12 +1,9 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { FolderOpen, Plus } from 'lucide-react'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import type {
-  SshConnectionState,
-  SshTarget
-} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionState, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { RemoteFileBrowser } from '../../host-path-browser/RemoteFileBrowser'
 import { SshTargetRow } from '../../host-admission/ssh/SshTargetRow'
 import { AddServerSshHostDialog } from '../../host-admission/ssh/AddServerSshHostDialog'
@@ -46,6 +43,7 @@ export function RemoteStep({
   server
 }: RemoteStepProps): React.JSX.Element {
   const t = useTranslate()
+  const hostPathFieldId = useId()
   const [browsing, setBrowsing] = useState(false)
   const [addingServerHost, setAddingServerHost] = useState(false)
   const targetRows = useBoundedHostRows(
@@ -150,11 +148,15 @@ export function RemoteStep({
         </div>
 
         <div className="space-y-1">
-          <label className="text-[11px] font-medium text-muted-foreground">
+          <label
+            htmlFor={hostPathFieldId}
+            className="text-[11px] font-medium text-muted-foreground"
+          >
             {t('auto.components.sidebar.AddRepoRemoteStep.ef410aa881', 'Host path')}
           </label>
           <div className="flex gap-2">
             <Input
+              id={hostPathFieldId}
               value={remotePath}
               onChange={(event) => onRemotePathChange(event.target.value)}
               onKeyDown={(event) => {
@@ -177,6 +179,10 @@ export function RemoteStep({
               size="sm"
               className="h-8 px-2 shrink-0"
               onClick={() => setBrowsing(true)}
+              aria-label={t(
+                'auto.components.sidebar.AddRepoRemoteStep.dd3ff65486',
+                'Browse remote filesystem'
+              )}
               disabled={!selectedTargetId || !selectedTargetConnected || isAddingRemote}
             >
               <FolderOpen className="size-3.5" />
@@ -184,7 +190,9 @@ export function RemoteStep({
           </div>
         </div>
 
-        {remoteError ? <p className="text-[11px] text-destructive">{remoteError}</p> : null}
+        {remoteError ? (
+          <p className="text-[11px] text-destructive [overflow-wrap:anywhere]">{remoteError}</p>
+        ) : null}
 
         <Button
           onClick={onAdd}

@@ -2,10 +2,8 @@ import { resolveBrowserLinkSession } from './browser-link-session'
 import { createBrowserLinkHostMatcher } from './browser-link-owner'
 import { captureLinkOpenIntent } from '../../links/placement/link-open-intent'
 import { getWorkspaceClientCreationActionPolicy } from '../../workspace/creation/surface-policy/client-creation-action-policy'
-import {
-  getFloatingWorkspaceOperationRoute,
-  resolveWorktreeOperationRoute
-} from '../../workspace/ownership/worktree-operation-route'
+import { resolveWorktreeOperationRoute } from '../../workspace/ownership/worktree-operation-route'
+import { getFixedWorkspaceOperationRoute } from '../../workspace/ownership/fixed-workspace-operation-route'
 import {
   isExpectedRuntimeBrowserRoute,
   isSshDeploymentClientBrowserRoute,
@@ -15,7 +13,7 @@ import { selectBrowserLinkDestination } from './browser-link-destination'
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { AppState } from '@/store/types'
 import type { HttpLinkGroupActionRequest } from './http-link-routing'
 
@@ -28,7 +26,7 @@ export function canOfferHttpLinkGroupAction(
     'managed-browser'
   ]
   const route =
-    getFloatingWorkspaceOperationRoute(request.workspaceId) ??
+    getFixedWorkspaceOperationRoute(request.workspaceId, state) ??
     resolveWorktreeOperationRoute(state, request.workspaceId)
   const intent = captureLinkOpenIntent(state, request.workspaceId, request.sourceTabId, {
     explicitSourceGroup: true
@@ -49,13 +47,16 @@ export function canOfferHttpLinkGroupAction(
   if (owner?.kind === 'unknown') {
     return false
   }
+  // Match openHttpLink: links that open in Orca may use a "This device" SSH host's desktop tab.
+  const allowSshDeviceBrowser = state.settings?.openLinksInApp === true
   if (owner?.kind === 'ssh') {
     return isExpectedSshBrowserRoute(
       state,
       availability,
       route,
       request.workspaceId,
-      owner.connectionId
+      owner.connectionId,
+      allowSshDeviceBrowser
     )
   }
   if (owner?.kind !== 'runtime') {
@@ -67,7 +68,8 @@ export function canOfferHttpLinkGroupAction(
       availability,
       route,
       request.workspaceId,
-      owner.runtimeEnvironmentId
+      owner.runtimeEnvironmentId,
+      allowSshDeviceBrowser
     )
   ) {
     return true

@@ -4,22 +4,19 @@ import type {
   Automation,
   AutomationCreateInput,
   AutomationUpdateInput
-} from '../../../../../shared/automations/automation-definition'
-import type {
-  AutomationRun,
-  AutomationRunsPage
-} from '../../../../../shared/automations/history/automation-run'
+} from '#shared/automations/automation-definition'
+import type { AutomationRun, AutomationRunsPage } from '#shared/automations/history/automation-run'
 import {
   automationOwnerConflictMessage,
   matchAutomationOwnerConflict,
   stripAutomationOwnerConflictCode,
   type AutomationOwnerConflictCode
-} from '../../../../../shared/automations/ownership/automation-owner-conflict'
+} from '#shared/automations/ownership/automation-owner-conflict'
 import type {
   AutomationAuthorityRef,
   AutomationOwnerRef
-} from '../../../../../shared/automations/ownership/automation-owner-ref'
-import type { AutomationDestination } from '../../../../../shared/automations/ownership/automation-owner-precondition'
+} from '#shared/automations/ownership/automation-owner-ref'
+import type { AutomationDestination } from '#shared/automations/ownership/automation-owner-precondition'
 import { translate } from '@/i18n/i18n'
 import type {
   AutomationActionAvailability,
@@ -37,6 +34,7 @@ import {
   listScopedAutomations,
   listOrphanAutomationRuns,
   listOrphanAutomationRunsPage,
+  rerunAutomationForOwner,
   runAutomationNowForOwner,
   updateAutomationForOwner,
   updateOrphanAutomation
@@ -191,6 +189,14 @@ export async function runOwnedAutomationNow(
   return await attempt(availability, (owner) => runAutomationNowForOwner(owner, id))
 }
 
+export async function rerunOwnedAutomation(
+  availability: AutomationActionAvailability,
+  id: string,
+  runId: string
+): Promise<AutomationActionResult<AutomationRun>> {
+  return await attempt(availability, (owner) => rerunAutomationForOwner(owner, id, runId))
+}
+
 /** Re-read edit data within its captured scope so a moved row cannot silently become another authority’s same-ID record. */
 export async function showOwnedAutomation(
   availability: AutomationActionAvailability,
@@ -228,7 +234,7 @@ export async function listOwnedAutomationRunsPage(
   availability: AutomationActionAvailability,
   authority: AutomationAuthorityRef,
   automationId: string,
-  options: { limit?: number; cursor?: string }
+  options: { limit?: number; cursor?: string; omitOutput?: boolean }
 ): Promise<AutomationActionResult<AutomationRunsPage>> {
   return await attempt(
     availability,

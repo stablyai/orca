@@ -2,8 +2,8 @@ import * as z from 'zod'
 import type {
   MobilePushRegisterResult,
   MobilePushTestResult
-} from '../../../../src/shared/notifications/mobile-push-contract'
-import { hostUnionArms, salvagedOptional } from '../../../../src/shared/validation/zod-salvage'
+} from '#shared/notifications/mobile-push-contract'
+import { hostUnionArms, salvagedOptional } from '#shared/validation/zod-salvage'
 
 // Keep notification replies nullish/optional where callers use optional access; tightening them would replace existing fallback copy with incompatible-reply errors.
 
@@ -11,7 +11,7 @@ import { hostUnionArms, salvagedOptional } from '../../../../src/shared/validati
 export const notificationUnreadReplySchema = z.unknown()
 
 // Pin refusal arms to host unions so host additions/removals fail typecheck instead of silently degrading.
-export const PUSH_TEST_REFUSAL_REASONS = hostUnionArms<
+const PUSH_TEST_REFUSAL_REASONS = hostUnionArms<
   Extract<MobilePushTestResult, { accepted: false }>['reason']
 >({
   not_registered: true,
@@ -19,7 +19,7 @@ export const PUSH_TEST_REFUSAL_REASONS = hostUnionArms<
   rate_limited: true,
   rejected: true
 })
-export const PUSH_REGISTER_REFUSAL_REASONS = hostUnionArms<
+const PUSH_REGISTER_REFUSAL_REASONS = hostUnionArms<
   Extract<MobilePushRegisterResult, { registered: false }>['reason']
 >({
   gateway_unreachable: true,
@@ -33,7 +33,8 @@ export const PUSH_REGISTER_REFUSAL_REASONS = hostUnionArms<
 export const pushDeliveryTestResultSchema = z
   .looseObject({
     accepted: salvagedOptional('accepted', z.boolean()),
-    reason: salvagedOptional('reason', z.enum(PUSH_TEST_REFUSAL_REASONS))
+    reason: salvagedOptional('reason', z.enum(PUSH_TEST_REFUSAL_REASONS)),
+    clockSkewSeconds: salvagedOptional('clockSkewSeconds', z.number().finite())
   })
   .nullish()
   .catch(undefined)
@@ -42,6 +43,7 @@ export const pushDeliveryTestResultSchema = z
 export const pushRouteRegistrationSchema = z
   .looseObject({
     registered: salvagedOptional('registered', z.boolean()),
+    hasActivePushRoute: salvagedOptional('hasActivePushRoute', z.boolean()),
     registrationId: salvagedOptional('registrationId', z.string()),
     reason: salvagedOptional('reason', z.enum(PUSH_REGISTER_REFUSAL_REASONS))
   })

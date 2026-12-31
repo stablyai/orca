@@ -4,8 +4,8 @@ import { translate } from '@/i18n/i18n'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
-} from '../../../../../shared/agent-accounts/managed-account-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-accounts/managed-account-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   renameClaudeProviderAccount,
   renameCodexProviderAccount
@@ -45,7 +45,7 @@ export function withRenamedAccount<
 
 export type AccountRenameContext = {
   accountOwner: RuntimeClientTarget
-  hostLabel: string
+  hostLabel: string | null
   isCurrentAccountOwner: () => boolean
   isRemoteAccountScope: boolean
   setClaudeAccounts: Dispatch<SetStateAction<ClaudeRateLimitAccountsState>>

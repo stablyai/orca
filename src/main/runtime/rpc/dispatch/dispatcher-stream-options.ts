@@ -9,9 +9,12 @@ export type RpcDispatchStreamingOptions = Pick<
   RpcContext,
   | 'authenticatedCallerFingerprint'
   | 'connectionId'
+  | 'windowKey'
   | 'signal'
   | 'clientId'
   | 'pairedDeviceId'
+  | 'pairedDeviceHeldByOneClient'
+  | 'pairedDeviceSince'
   | 'pairedDeviceParentId'
   | 'caller'
   | 'plugin'
@@ -20,11 +23,15 @@ export type RpcDispatchStreamingOptions = Pick<
   | 'capabilitySource'
   | 'updateClientCapabilities'
   | 'pairing'
-  | 'pairingOffers'
+  | 'pairingDirectEndpoints'
+  | 'pairingAdmin'
   | 'deviceSelf'
+  | 'renewPhonePass'
   | 'mobileRelayHosts'
   | 'peerDesktops'
   | 'delegatedMobileDevices'
+  | 'delegatedPhoneServerOffers'
+  | 'pairedDesktopMobileOffers'
   | 'sendBinary'
   | 'registerBinaryStreamHandler'
   | 'registerBinaryMessageHandler'
@@ -52,21 +59,24 @@ export function rpcContextFromTransport(
     signal: options?.signal,
     requestId: request.id,
     connectionId: options?.connectionId,
+    windowKey: options?.windowKey,
     // Session tabs always need this fence. COMPAT(terminal request-addressed unsubscribe): terminal only for phones without `requestId`.
     // Capture before middleware yields to a replacement subscribe on the same connection.
     subscriptionRegistrationVersion: isRegistrationFencedUnsubscribe(request.method)
-      ? runtime.getSubscriptionRegistrationVersion()
+      ? runtime.parts.events.subscriptions.getRegistrationVersion()
       : undefined,
     structuredAgentCliSourceEvidence:
       request.method === 'agentSession.create'
         ? captureStructuredAgentCliSource(
-            () => runtime.getAgentProviderSessionRows(),
+            () => runtime.parts.agents.getAgentProviderSessionRows(),
             cliSourceCoordinates(params),
-            (source) => runtime.getStructuredAgentCliSourceRoute(source)
+            (source) => runtime.parts.chatHost.getStructuredAgentCliSourceRoute(source)
           )
         : undefined,
     clientId: options?.clientId,
     pairedDeviceId: options?.pairedDeviceId,
+    pairedDeviceHeldByOneClient: options?.pairedDeviceHeldByOneClient,
+    pairedDeviceSince: options?.pairedDeviceSince,
     pairedDeviceParentId: options?.pairedDeviceParentId,
     caller: resolveRpcCallerIdentity(options),
     plugin: options?.plugin,
@@ -77,11 +87,15 @@ export function rpcContextFromTransport(
     updateClientCapabilities: options?.updateClientCapabilities,
     authenticatedCallerFingerprint: options?.authenticatedCallerFingerprint,
     pairing: options?.pairing,
-    pairingOffers: options?.pairingOffers,
+    pairingDirectEndpoints: options?.pairingDirectEndpoints,
+    pairingAdmin: options?.pairingAdmin,
     deviceSelf: options?.deviceSelf,
+    renewPhonePass: options?.renewPhonePass,
     mobileRelayHosts: options?.mobileRelayHosts,
     peerDesktops: options?.peerDesktops,
     delegatedMobileDevices: options?.delegatedMobileDevices,
+    delegatedPhoneServerOffers: options?.delegatedPhoneServerOffers,
+    pairedDesktopMobileOffers: options?.pairedDesktopMobileOffers,
     sendBinary: options?.sendBinary,
     registerBinaryStreamHandler: options?.registerBinaryStreamHandler,
     registerBinaryMessageHandler: options?.registerBinaryMessageHandler,

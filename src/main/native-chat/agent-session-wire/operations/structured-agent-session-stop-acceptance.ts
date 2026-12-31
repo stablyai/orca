@@ -1,15 +1,16 @@
 // Commit Stop receipt/effects before interrupting; failed acceptance acts on nothing and retries never retarget.
 
-import { agentSessionFailureSentence } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { connectorStopCovers } from '../../agent-session-journal/connector-replies/journal-connector-stop-coverage'
+import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   refuse,
   isAgentSessionRefusalError,
   type AgentSessionWireRefusal
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionCancelResult } from '../../../../shared/agent-session/agent-session-wire'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../shared/agent-session/failures/agent-session-write-notice-copy'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionCancelResult } from '#shared/agent-session/agent-session-wire'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { AGENT_SESSION_WRITE_NOTICE_COPY } from '#shared/agent-session/failures/agent-session-write-notice-copy'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { CommandReceiptExistsError } from '../../agent-session-journal/writing/command-receipt-transaction'
 import {
   classifyJournalOpenFailure,
@@ -78,7 +79,7 @@ export async function acceptStopTarget(ctx: AgentSessionTurnContext): Promise<Ac
 }
 
 /** Atomically commit withdrawals, event and receipt; null turnId means the turn could not be read. */
-export async function acceptChatStop(
+async function acceptChatStop(
   ctx: AgentSessionTurnContext,
   input: Omit<JournalStopAcceptanceInput, 'liveTurnId'>
 ): Promise<Accepted<{ turnId: string | null; withdrawn?: string[] }>> {
@@ -88,7 +89,8 @@ export async function acceptChatStop(
     const accepted = await ctx.journal.acceptStop(
       {
         ...input,
-        liveTurnId: (await contextStructuredAgentSessionCurrentWork(ctx)).activeTurnId()
+        liveTurnId: (await contextStructuredAgentSessionCurrentWork(ctx)).activeTurnId(),
+        ...(connectorStopCovers() ? { coversConnectorFollowUps: true as const } : {})
       },
       committedBefore ? undefined : receipt
     )

@@ -9,8 +9,8 @@
  */
 
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { AutomationAuthorityRef } from '#shared/automations/ownership/automation-owner-ref'
 import {
   capturedAutomationOwner,
   capturedAutomationOwnerKey,
@@ -24,17 +24,17 @@ import {
 } from '../hosts/automation-row-action-dispatch'
 import {
   getAutomationAuthorityTarget,
-  getAutomationTargetFromHostId,
+  getAutomationListedTargetFromHostId,
   listAutomationRunsForTarget,
   type AutomationHostTarget
 } from '../hosts/automation-host-client'
 import { useAppStore } from '@/store/index'
 import { automationRuntimePairingRevision } from '../hosts/automation-authority-identity'
 import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-types'
-import { isSameStableAutomationHost } from '../../../../../shared/automations/ownership/automation-owner-key'
+import { isSameStableAutomationHost } from '#shared/automations/ownership/automation-owner-key'
 import { subscribeAutomationHostInvalidation } from '../hosts/automation-host-invalidation-window-events'
 
-export type SelectedAutomationRunNavigation = {
+type SelectedAutomationRunNavigation = {
   automationId: string
   runId?: string | null
   hostId?: string | null
@@ -50,7 +50,7 @@ export type SelectedAutomationRunHistoryOutcome = {
   capturedOwner?: AutomationCapturedOwner
   navigation: SelectedAutomationRunNavigation
   reloadToken: number
-  runs: AutomationRun[]
+  runs: readonly AutomationRun[]
   /**
    * Non-null when the host refused or failed the read. The runs are then unknown
    * rather than absent, and the caller must say so instead of showing zero runs.
@@ -58,7 +58,7 @@ export type SelectedAutomationRunHistoryOutcome = {
   notice: AutomationActionNotice | null
 }
 
-export type SelectedAutomationRunHistoryInput = {
+type SelectedAutomationRunHistoryInput = {
   selected: AutomationListRow | null
   selection?: { automationId: string | null; rowKey: string | null }
   retained?: SelectedAutomationRunHistoryOutcome
@@ -77,6 +77,11 @@ function navigationHostId(
   automationId: string
 ): string | null {
   return navigation?.automationId === automationId ? (navigation.hostId ?? null) : null
+}
+
+// Why module scope: a store read inside the hook body trips the React Compiler.
+function listedTargetForHost(hostId: string): AutomationHostTarget {
+  return getAutomationListedTargetFromHostId(hostId, useAppStore.getState())
 }
 
 export function useSelectedAutomationRunHistory(input: SelectedAutomationRunHistoryInput): void {
@@ -102,7 +107,7 @@ export function useSelectedAutomationRunHistory(input: SelectedAutomationRunHist
     const target = captured.owner
       ? getAutomationAuthorityTarget(captured.owner.authority)
       : navigationHost
-        ? getAutomationTargetFromHostId(navigationHost)
+        ? listedTargetForHost(navigationHost)
         : (input.legacyTarget(selected) ?? { kind: 'local' as const })
     const authority: AutomationAuthorityRef =
       captured.owner?.authority ??

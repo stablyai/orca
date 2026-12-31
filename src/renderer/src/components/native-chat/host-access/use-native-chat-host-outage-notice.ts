@@ -1,31 +1,72 @@
-import { useState } from 'react'
-import { connectRuntimeHostAndReloadProjects } from '@/components/status-bar/host-connections/runtime-environment-explicit-connect'
-import { useNativeChatPaneMountedRef } from '../pane/ownership/native-chat-pane-lifetime'
-import { useTranslate } from '@/i18n/use-translate'
+import { useMemo } from 'react'
+import { connectRuntimeHostAndReloadProjects } from '@/runtime/hosts/connections/runtime-environment-explicit-connect'
+import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { retryOrcaNow, useOrcaAway, useOrcaAwayGap } from '@/runtime/orca-away/orca-away-status'
+import {
+  openWslHostSetAsideDialog,
+  useWslHostToSetAside
+} from '@/runtime/hosts/wsl/wsl-host-set-aside'
+import {
+  getSetAsideButtonLabel,
+  getSetAsideNeededLabel
+} from '@/runtime/hosts/wsl/wsl-host-set-aside-copy'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import type { NativeChatComposerNotice } from '../composer/controls/native-chat-composer-notice'
+import { nativeChatHostOfflineNoticeContent } from '../attachments/uploads/native-chat-upload-refusal-copy'
 import type { NativeChatHostOutage } from './use-native-chat-host-outage'
+
+function orcaAwayNotice(t: Translate): NativeChatComposerNotice {
+  return {
+    key: 'host-outage',
+    kind: 'host',
+    tone: 'muted',
+    text: t('components.native-chat.hostOutage.reconnecting', '{{hostName}} is reconnecting…', {
+      hostName: 'Orca'
+    }),
+    action: {
+      label: t('auto.startup.webHostUnreachable.retry', 'Retry now'),
+      onClick: retryOrcaNow
+    }
+  }
+}
 
 export function useNativeChatHostOutageNotice(
   outage: NativeChatHostOutage | null
 ): NativeChatComposerNotice | null {
   const t = useTranslate()
-  const [connecting, setConnecting] = useState(false)
-  const mountedRef = useNativeChatPaneMountedRef()
+  // Kept with the chat tab: a view released mid-reconnect returns still connecting.
+  const [connecting, setConnecting] = useNativeChatViewGuard('host-reconnect', false)
   const reconnect = (environmentId: string, start: boolean): void => {
     setConnecting(true)
     void (
       start
         ? startWslHostAndReloadProjects(environmentId)
         : connectRuntimeHostAndReloadProjects(environmentId)
-    ).finally(() => {
-      if (mountedRef.current) {
-        setConnecting(false)
-      }
-    })
+    ).finally(() => setConnecting(false))
   }
+  const distroToSetAside = useWslHostToSetAside(
+    outage?.kind === 'orca-away' ? undefined : outage?.environmentId
+  )
   if (!outage) {
     return null
+  }
+  if (outage.kind === 'orca-away') {
+    return orcaAwayNotice(t)
+  }
+  if (outage.kind === 'offline' && distroToSetAside) {
+    const { environmentId } = outage
+    return {
+      key: 'host-outage',
+      kind: 'host',
+      tone: 'warning',
+      text: getSetAsideNeededLabel(distroToSetAside, t),
+      action: {
+        label: getSetAsideButtonLabel(t),
+        onClick: () => openWslHostSetAsideDialog({ environmentId, distro: distroToSetAside }),
+        disabled: connecting
+      }
+    }
   }
   if (outage.kind === 'stopped') {
     return {
@@ -43,17 +84,19 @@ export function useNativeChatHostOutageNotice(
     }
   }
   const offline = outage.kind === 'offline'
+  const text = offline
+    ? t('components.native-chat.hostOutage.offline', '{{hostName}} is offline', {
+        hostName: outage.hostLabel
+      })
+    : t('components.native-chat.hostOutage.reconnecting', '{{hostName}} is reconnecting…', {
+        hostName: outage.hostLabel
+      })
   return {
     key: 'host-outage',
     kind: 'host',
     tone: offline ? 'warning' : 'muted',
-    text: offline
-      ? t('components.native-chat.hostOutage.offline', '{{hostName}} is offline', {
-          hostName: outage.hostLabel
-        })
-      : t('components.native-chat.hostOutage.reconnecting', '{{hostName}} is reconnecting…', {
-          hostName: outage.hostLabel
-        }),
+    text,
+    ...(offline ? { content: nativeChatHostOfflineNoticeContent(text, outage.hostLabel) } : {}),
     ...(outage.canReconnect
       ? {
           action: {
@@ -64,4 +107,22 @@ export function useNativeChatHostOutageNotice(
         }
       : {})
   }
+}
+
+/** A terminal's chat has no host transport, so its composer takes the same row and Send hold here. */
+export function useTerminalChatOrcaAway(ptyId: string | null) {
+  const t = useTranslate()
+  const away = useOrcaAway() && ptyId !== null
+  const shown = useOrcaAwayGap() !== null && away
+  return useMemo(() => {
+    if (!away) {
+      return null
+    }
+    const notice = orcaAwayNotice(t)
+    return {
+      notice: shown ? notice : null,
+      sendHold: { mentionHold: true, mentionHoldReason: notice.text },
+      submitHold: { held: true, heldReason: notice.text }
+    }
+  }, [away, shown, t])
 }

@@ -1,20 +1,22 @@
+import { noteWorkspaceRemovedInOrca } from '../workspaces/removal/workspaces-removed-in-orca'
 import {
   createRepoRowExecutionHostLookup,
   type RepoRowExecutionHostLookup
-} from '../../shared/execution-host/worktree-execution-host-resolution'
+} from '#shared/execution-host/worktree-execution-host-resolution'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import { isLocalOnlyWorktreeMetaId } from '../../shared/worktree/metadata/local-only-worktree-meta-ids'
-import type { Repo } from '../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../shared/worktree/meta-types'
-import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import { isLocalOnlyWorktreeMetaId } from '#shared/worktree/metadata/local-only-worktree-meta-ids'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { WORKTREE_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   hostWorktreeTarget,
   type HostWorktreeTarget
-} from '../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 
 /** Partial listing stores may lack host accessors; real Stores always provide them. */
 export type HostQualifiedWorktreeMetaStore = {
@@ -23,7 +25,10 @@ export type HostQualifiedWorktreeMetaStore = {
     worktreeId: string,
     executionHostId: ExecutionHostId
   ) => WorktreeMeta | undefined
-  getAllWorktreeMetaForHost?: (executionHostId: ExecutionHostId) => Record<string, WorktreeMeta>
+  getAllWorktreeMetaForHost?: (
+    executionHostId: ExecutionHostId,
+    repoId?: string
+  ) => Record<string, WorktreeMeta>
 }
 
 export function readAllWorktreeMetaForHost<
@@ -31,16 +36,29 @@ export function readAllWorktreeMetaForHost<
 >(
   store: {
     getAllWorktreeMeta: () => Record<string, TMeta>
-    getAllWorktreeMetaForHost?: (executionHostId: ExecutionHostId) => Record<string, TMeta>
+    getAllWorktreeMetaForHost?: (
+      executionHostId: ExecutionHostId,
+      repoId?: string
+    ) => Record<string, TMeta>
   },
-  executionHostId: ExecutionHostId
+  executionHostId: ExecutionHostId,
+  repoId?: string
 ): Record<string, TMeta> {
-  const qualified = store.getAllWorktreeMetaForHost?.(executionHostId)
+  const qualified = store.getAllWorktreeMetaForHost?.(executionHostId, repoId)
   if (qualified) {
     return qualified
   }
   const projected: Record<string, TMeta> = {}
-  for (const [worktreeId, meta] of Object.entries(store.getAllWorktreeMeta())) {
+  const allMeta = store.getAllWorktreeMeta()
+  const repoPrefix = repoId !== undefined ? `${repoId}${WORKTREE_ID_SEPARATOR}` : undefined
+  for (const worktreeId in allMeta) {
+    if (
+      !Object.hasOwn(allMeta, worktreeId) ||
+      (repoId !== undefined && !worktreeId.startsWith(repoPrefix!) && worktreeId !== repoId)
+    ) {
+      continue
+    }
+    const meta = allMeta[worktreeId]!
     if (!meta.hostId || meta.hostId === executionHostId) {
       projected[worktreeId] = meta
     }
@@ -59,9 +77,9 @@ export function readWorktreeMetaForHost(
 
 export function readAllWorktreeMetaForRepo(
   store: Pick<HostQualifiedWorktreeMetaStore, 'getAllWorktreeMeta' | 'getAllWorktreeMetaForHost'>,
-  repo: Pick<Repo, 'connectionId' | 'executionHostId'>
+  repo: Pick<Repo, 'connectionId' | 'executionHostId'> & { id?: string }
 ): Record<string, WorktreeMeta> {
-  return readAllWorktreeMetaForHost(store, getRepoExecutionHostId(repo))
+  return readAllWorktreeMetaForHost(store, getRepoExecutionHostId(repo), repo.id)
 }
 
 export function readWorktreeMetaForRepo(
@@ -70,6 +88,15 @@ export function readWorktreeMetaForRepo(
   repo: Pick<Repo, 'connectionId' | 'executionHostId'>
 ): WorktreeMeta | undefined {
   return readWorktreeMetaForHost(store, worktreeId, getRepoExecutionHostId(repo))
+}
+
+/** The same row without `readWorktreeMetaForRepo`'s upgrade of legacy metadata, which saves. */
+export function peekWorktreeMetaForRepo(
+  store: { peekWorktreeMetaForHost?: HostQualifiedWorktreeMetaStore['getWorktreeMetaForHost'] },
+  worktreeId: string,
+  repo: Pick<Repo, 'connectionId' | 'executionHostId'>
+): WorktreeMeta | undefined {
+  return store.peekWorktreeMetaForHost?.(worktreeId, getRepoExecutionHostId(repo))
 }
 
 /** Resolve stamped or sole-repo ownership; ambiguous same-id hosts remain undefined. */
@@ -119,6 +146,7 @@ export function removeWorktreeMetaRow(
   hostId: ExecutionHostId | undefined
 ): void {
   const owner = hostId ?? store.getWorktreeMeta(worktreeId)?.hostId
+  noteWorkspaceRemovedInOrca(worktreeId, owner)
   if (owner) {
     store.removeWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId: owner }))
   } else {

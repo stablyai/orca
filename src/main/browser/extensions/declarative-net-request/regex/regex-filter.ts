@@ -8,9 +8,9 @@ import { translateRe2 } from './regex-translation'
 // The translation emits only syntax V8's linear-time engine runs, which main startup turns on
 // for runaway backtracking (enableLinearRegexpFallback).
 
-export type DnrRegexOptions = { caseSensitive: boolean; requireCapturing: boolean }
+type DnrRegexOptions = { caseSensitive: boolean; requireCapturing: boolean }
 
-export type DnrRegexTranslation =
+type DnrRegexTranslation =
   | {
       ok: true
       regex: RegExp
@@ -68,7 +68,7 @@ export function isDnrRegexSupported(options: {
   requireCapturing?: boolean
 }): { isSupported: true } | { isSupported: false; reason: 'syntaxError' | 'memoryLimitExceeded' } {
   const result = translateDnrRegex(options.regex, {
-    caseSensitive: options.isCaseSensitive ?? false,
+    caseSensitive: options.isCaseSensitive ?? true,
     requireCapturing: options.requireCapturing ?? false
   })
   return result.ok ? { isSupported: true } : { isSupported: false, reason: result.reason }

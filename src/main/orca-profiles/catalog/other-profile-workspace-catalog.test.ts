@@ -1,72 +1,47 @@
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import '../../../shared/workspace/identity/workspace-scope'
-import '../../persistence/profile-state/documents/profile-state-documents'
-import { getOrcaProfileStateDatabaseFile } from '../profile-storage-paths'
-import { getOtherProfileWorktreeIdsForHistoryGc } from './other-profile-workspace-catalog'
+import {
+  createDefaultLocalOrcaProfile,
+  ORCA_PROFILE_INDEX_SCHEMA_VERSION,
+  type OrcaProfileIndex
+} from '#shared/orca-profiles/orca-profiles'
+import { getOrcaProfileDataFile, getOrcaProfileIndexPath } from '../profile-storage-paths'
+import { readOtherProfileWorkspaceCatalog } from './other-profile-workspace-catalog'
 
-const roots: string[] = []
+const temporaryDirectories: string[] = []
 
 afterEach(() => {
-  for (const root of roots.splice(0)) {
-    rmSync(root, { recursive: true, force: true })
+  for (const directory of temporaryDirectories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true })
   }
 })
 
-function userDataWithProfiles(
-  activeProfileId: string,
-  profiles: { id: string; state?: unknown; raw?: string }[]
-): string {
-  const root = mkdtempSync(join(tmpdir(), 'orca-gc-profiles-'))
-  roots.push(root)
-  mkdirSync(join(root, 'profiles'), { recursive: true })
-  writeFileSync(
-    join(root, 'orca-profile-index.json'),
-    JSON.stringify({
-      activeProfileId,
-      profiles: profiles.map(({ id }) => ({
-        id,
-        name: id,
-        kind: 'local',
-        createdAt: 0,
-        updatedAt: 0,
-        lastOpenedAt: 0,
-        avatar: { kind: 'initials', initials: id.slice(0, 2), color: 'neutral' }
-      }))
-    })
-  )
-  for (const profile of profiles) {
-    mkdirSync(join(root, 'profiles', profile.id), { recursive: true })
-    if (profile.raw !== undefined) {
-      writeFileSync(join(root, 'profiles', profile.id, 'orca-data.json'), profile.raw)
-    } else if (profile.state !== undefined) {
-      writeFileSync(
-        join(root, 'profiles', profile.id, 'orca-data.json'),
-        JSON.stringify(profile.state)
-      )
+describe('other profile workspace catalog', () => {
+  it('keeps malformed inactive profile state unreadable for history GC', () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-profile-catalog-'))
+    temporaryDirectories.push(userDataPath)
+    const active = createDefaultLocalOrcaProfile(1)
+    const inactive = { ...createDefaultLocalOrcaProfile(2), id: 'inactive-profile' }
+    const index: OrcaProfileIndex = {
+      schemaVersion: ORCA_PROFILE_INDEX_SCHEMA_VERSION,
+      activeProfileId: active.id,
+      profiles: [active, inactive]
     }
-  }
-  return root
-}
+    writeFileSync(getOrcaProfileIndexPath(userDataPath), JSON.stringify(index), 'utf8')
+    const inactiveDirectory = join(userDataPath, 'profiles', inactive.id)
+    mkdirSync(inactiveDirectory, { recursive: true })
+    writeFileSync(
+      getOrcaProfileDataFile(inactive.id, userDataPath),
+      JSON.stringify({ worktreeMeta: [] }),
+      'utf8'
+    )
 
-describe('getOtherProfileWorktreeIdsForHistoryGc', () => {
-  // The live Store owns active-profile IDs; rereading its file could race writes.
-
-  it('does not fall back to JSON when an existing database is corrupt', () => {
-    const root = userDataWithProfiles('active', [
-      { id: 'active', state: {} },
-      { id: 'other', state: { worktreeMeta: { 'repo::/json': {} } } }
-    ])
-    writeFileSync(getOrcaProfileStateDatabaseFile('other', root), 'not a sqlite database')
-
-    expect(getOtherProfileWorktreeIdsForHistoryGc(root)).toEqual({
-      unreadableProfiles: 1,
+    expect(readOtherProfileWorkspaceCatalog(userDataPath)).toEqual({
       ids: new Set(),
-      repoIds: new Set()
+      repoIds: new Set(),
+      unreadableProfiles: 1
     })
   })
-
-  // No index is a valid pre-profiles installation.
 })

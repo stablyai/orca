@@ -4,20 +4,18 @@ import type {
   GitLabMRInlineCommentInput,
   GitLabMRReviewersUpdateResult,
   MRComment
-} from '../../../shared/gitlab/gitlab-types'
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+} from '#shared/gitlab/gitlab-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import { acquire, release } from '../requests/glab-request-admission'
 import { classifyGlabError } from '../requests/glab-error-classification'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import { withProjectRef } from './merge-request-project-resolution'
-import {
-  codeHostFailure,
-  classifiedFailure
-} from '../../../shared/source-control/code-host-failure-copy'
+import { codeHostFailure, classifiedFailure } from '#shared/source-control/code-host-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 
 export async function addMRComment(
   repoPath: string,
@@ -39,14 +37,14 @@ export async function addMRComment(
         const { stdout } = await glabExecFileAsync(
           [
             'api',
-            ...glabHostnameArgs(projectRef, connectionId),
+            ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
             '-X',
             'POST',
             `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/notes`,
             '-f',
             `body=${body}`
           ],
-          glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+          glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
         )
         const data = JSON.parse(stdout) as {
           id?: number
@@ -67,7 +65,7 @@ export async function addMRComment(
           }
         }
       } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : String(err) }
+        return { ok: false, error: errorMessage(err) }
       } finally {
         release()
       }
@@ -98,32 +96,28 @@ export async function addMRInlineComment(
       }
       await acquire()
       try {
-        const oldPath = input.oldPath ?? input.path
+        // Why: glab sends POST fields as JSON and rejects bracketed names there, so the position goes in the query.
+        const position = new URLSearchParams({
+          'position[position_type]': 'text',
+          'position[base_sha]': input.baseSha,
+          'position[start_sha]': input.startSha,
+          'position[head_sha]': input.headSha,
+          'position[old_path]': input.oldPath ?? input.path,
+          'position[new_path]': input.path,
+          'position[new_line]': String(input.line),
+          ...(input.oldLine !== undefined ? { 'position[old_line]': String(input.oldLine) } : {})
+        })
         const { stdout } = await glabExecFileAsync(
           [
             'api',
-            ...glabHostnameArgs(projectRef, connectionId),
+            ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
             '-X',
             'POST',
-            `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/discussions`,
+            `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/discussions?${position}`,
             '-f',
-            `body=${body}`,
-            '-f',
-            'position[position_type]=text',
-            '-f',
-            `position[base_sha]=${input.baseSha}`,
-            '-f',
-            `position[start_sha]=${input.startSha}`,
-            '-f',
-            `position[head_sha]=${input.headSha}`,
-            '-f',
-            `position[old_path]=${oldPath}`,
-            '-f',
-            `position[new_path]=${input.path}`,
-            '-f',
-            `position[new_line]=${input.line}`
+            `body=${body}`
           ],
-          glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+          glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
         )
         const data = JSON.parse(stdout) as {
           id?: string
@@ -153,7 +147,7 @@ export async function addMRInlineComment(
           }
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
+        const msg = errorMessage(err)
         return classifiedFailure(classifyGlabError(msg))
       } finally {
         release()
@@ -190,18 +184,18 @@ export async function resolveMRDiscussion(
         await glabExecFileAsync(
           [
             'api',
-            ...glabHostnameArgs(projectRef, connectionId),
+            ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
             '-X',
             'PUT',
             `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/discussions/${encodeURIComponent(trimmedDiscussionId)}`,
             '-f',
             `resolved=${resolved ? 'true' : 'false'}`
           ],
-          glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+          glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
         )
         return { ok: true }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
+        const msg = errorMessage(err)
         return classifiedFailure(classifyGlabError(msg))
       } finally {
         release()
@@ -248,20 +242,17 @@ export async function updateMRReviewers(
     async (projectRef) => {
       await acquire()
       try {
-        const fields =
-          reviewerIds.length > 0
-            ? reviewerIds.flatMap((id) => ['-f', `reviewer_ids[]=${id}`])
-            : ['-f', 'reviewer_ids=']
         const { stdout } = await glabExecFileAsync(
           [
             'api',
-            ...glabHostnameArgs(projectRef, connectionId),
+            ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
             '-X',
             'PUT',
             `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`,
-            ...fields
+            '-f',
+            `reviewer_ids=${reviewerIds.join(',')}`
           ],
-          glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+          glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
         )
         const data = JSON.parse(stdout) as { reviewers?: Parameters<typeof mapGitLabReviewer>[0][] }
         return {
@@ -271,7 +262,7 @@ export async function updateMRReviewers(
             .filter((u): u is GitLabAssignableUser => !!u)
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
+        const msg = errorMessage(err)
         return classifiedFailure(classifyGlabError(msg))
       } finally {
         release()

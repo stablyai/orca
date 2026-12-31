@@ -17,9 +17,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
 import { botShareCheckSummary } from './bot-share-flags'
+import { allMemory, pickedOf } from '#shared/bots/sharing/bot-share-pick-lists'
+import { unpackableSkills } from '#shared/bots/sharing/bot-share-skill-picks'
 import {
-  allMemory,
-  pickedOf,
+  pickedSkills,
   type BotShareContext,
   type BotShareList,
   type BotSharePage
@@ -68,8 +69,10 @@ function PartRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const opens = Boolean(onOpen) && !empty
+  const shown = empty ? t('bots.share.none', 'None') : value
   return (
     <div
+      data-inset-row=""
       data-row-icon=""
       role={opens ? 'button' : undefined}
       tabIndex={opens ? 0 : undefined}
@@ -98,7 +101,7 @@ function PartRow({
       </span>
       <span
         className={cn(
-          'flex min-w-0 flex-1 items-center justify-end gap-1.5 truncate text-xs',
+          'flex min-w-0 flex-1 items-center justify-end gap-1.5 overflow-hidden text-xs',
           tone === 'secret'
             ? 'text-destructive'
             : tone === 'warning'
@@ -106,7 +109,13 @@ function PartRow({
               : 'text-muted-foreground'
         )}
       >
-        {empty ? t('bots.share.none', 'None') : value}
+        {typeof shown === 'string' ? (
+          <span dir="auto" className="truncate">
+            {shown}
+          </span>
+        ) : (
+          shown
+        )}
       </span>
       {trailing ? (
         // A switch on the row acts on its own; it never opens the page.
@@ -134,7 +143,7 @@ function partValue(
   t: ReturnType<typeof useTranslate>
 ): string {
   return picked.length === all && all > 0
-    ? picked.join(', ')
+    ? [...new Set(picked)].join(', ')
     : t('bots.share.countOf', '{{picked}} of {{all}}', { picked: picked.length, all })
 }
 
@@ -143,10 +152,7 @@ export function BotShareOverview({ ctx }: { ctx: BotShareContext }): React.JSX.E
   const { candidate, selection } = ctx
   const { available, leftOut } = candidate
   const list = (name: BotShareList) => () => ctx.open({ kind: 'list', list: name })
-  const skills = pickedOf(
-    selection.skills,
-    available.skills.map((s) => s.name)
-  )
+  const skills = pickedSkills(selection, available.skills)
   const events = available.eventSuggestions.filter(
     (entry, index, all) => all.findIndex((e) => e.automationId === entry.automationId) === index
   )
@@ -158,6 +164,7 @@ export function BotShareOverview({ ctx }: { ctx: BotShareContext }): React.JSX.E
       .filter((e) => pickedOf(selection.eventSuggestions, [e.automationId]).length > 0)
       .map((e) => e.name)
   ]
+  const skillsLeftOut = unpackableSkills(leftOut).length
   const webhooks = leftOut.filter((entry) => entry.kind === 'automation').length
   const automations = available.schedules.length + events.length
   const tools = pickedOf(
@@ -195,8 +202,13 @@ export function BotShareOverview({ ctx }: { ctx: BotShareContext }): React.JSX.E
         <PartRow
           icon={<BookOpen />}
           title={t('bots.share.skills', 'Skills')}
-          empty={available.skills.length === 0}
-          value={partValue(skills, available.skills.length, t)}
+          // Opens to show skills that can't be shared, but only shareable ones count.
+          empty={available.skills.length + skillsLeftOut === 0}
+          value={
+            available.skills.length === 0
+              ? t('bots.share.none', 'None')
+              : partValue(skills, available.skills.length, t)
+          }
           onOpen={list('skills')}
         />
         <PartRow
@@ -268,7 +280,7 @@ export function BotShareOverview({ ctx }: { ctx: BotShareContext }): React.JSX.E
               ) : (
                 <Check className="size-3 shrink-0" />
               )}
-              {botShareCheckSummary(ctx.spots)}
+              <span className="truncate">{botShareCheckSummary(ctx.spots)}</span>
             </>
           }
           onOpen={ctx.spots.length > 0 ? list('check') : undefined}

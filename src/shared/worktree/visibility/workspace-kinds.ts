@@ -18,14 +18,20 @@ type WorkspaceKindFields = Pick<
 
 /** Keeps provisioned roots visible because they are the recipe-created workspace, not a source-repo row. */
 export function isDefaultBranchWorkspace(
-  worktree: Pick<WorkspaceKindFields, 'isMainWorktree' | 'branch' | 'ephemeralVmCheckoutMode'>,
+  worktree: Pick<
+    WorkspaceKindFields,
+    'isMainWorktree' | 'branch' | 'head' | 'ephemeralVmCheckoutMode'
+  >,
   repo: Pick<Repo, 'kind'> | undefined
 ): boolean {
   if (!worktree.isMainWorktree || worktree.ephemeralVmCheckoutMode === 'provisioned-root') {
     return false
   }
-  // Folder roots have no default branch; an empty git branch is detached or offline.
-  return worktree.branch.trim() !== '' && (repo === undefined || !isFolderRepo(repo))
+  // Folder roots have no default branch; a detached main is still the main checkout, a blank offline row is not.
+  return (
+    (worktree.branch.trim() !== '' || isDetachedHeadWorkspace(worktree)) &&
+    (repo === undefined || !isFolderRepo(repo))
+  )
 }
 
 export function isAutomationGeneratedWorkspace(
@@ -65,7 +71,7 @@ export const WORKSPACE_KIND_SWITCH = {
 export type WorkspaceKindSwitches = Record<(typeof WORKSPACE_KIND_SWITCH)[WorkspaceKind], boolean>
 
 /** Query only kinds whose hiding switch is on. */
-export function isHiddenByKindSwitch(
+function isHiddenByKindSwitch(
   switches: WorkspaceKindSwitches,
   isKind: (kind: WorkspaceKind) => boolean
 ): boolean {

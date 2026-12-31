@@ -3,6 +3,7 @@ import { readAgentLaunchPreferencesForWorkspace } from '@/runtime/agent-launch-s
 import type { AgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 import { agentLaunchCommandErrorMessage } from '@/lib/workspace/creation/work-item/launch-work-item-direct-messages'
 import { toast } from 'sonner'
+import { notifyAgentExitedBeforeLaunchPrompt } from '@/lib/agent-session/launch/prompt/launch-agent-paste-timeout-notice'
 import {
   deliverLaunchPromptToAgentTab,
   seedNativeChatLaunchDraftForAgentTab
@@ -13,10 +14,10 @@ import {
 } from '@/lib/workspace/creation/work-item/launch-work-item-direct-agent'
 import { acquireAgentLaunchChoices } from '../../../agent-session/launch/inventory/host-chat-program-acquisition'
 import { useAppStore } from '@/store/index'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '@/store/types'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { resolveDefaultAgentForWorkspace } from '../../../agent-session/launch/shortcuts/agent-tab-shortcuts'
 import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { agentChoiceMayOpenAsChat } from '@/lib/agent-session/launch/inventory/host-chat-program'
@@ -75,7 +76,9 @@ export async function resolveDirectWorkItemAgent(args: {
   // Why: the new workspace's own host answers; a paired server's project must not probe this client.
   const workspace = worktreeLaunchWorkspace(args.worktreeId)
   const ids = (
-    await ensureDetectedAgentsForNewWorktree(args.latestStore, args.worktreeId, args.repoHost)
+    await ensureDetectedAgentsForNewWorktree(args.latestStore, args.worktreeId, args.repoHost, {
+      wakeWslDistro: true
+    })
   ).filter(isTuiAgent)
   const current = useAppStore.getState()
   const wanted =
@@ -205,7 +208,8 @@ export function finishDirectWorkItemPrompt(args: {
       content: draftContent,
       submit,
       forcePaste: submit,
-      onTimeout: () => notifyDirectWorkItemAgentStartTimeout(agent, submit)
+      onTimeout: () => notifyDirectWorkItemAgentStartTimeout(agent, submit),
+      onAgentExited: () => notifyAgentExitedBeforeLaunchPrompt(agent, draftContent)
     })
   }
   return true

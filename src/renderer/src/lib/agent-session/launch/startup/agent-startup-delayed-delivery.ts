@@ -1,9 +1,8 @@
 import { useAppStore } from '@/store/index'
-import type { AgentStartupPlan } from '../../../../../../shared/agent-launch/startup/tui-agent-startup'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import type { AgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   agentStartupDeliveryKey as deliveryKey,
-  clearConsumedAgentStartupDeliveriesForTests,
   isAgentStartupDeliveryConsumed,
   markAgentStartupDeliveryConsumed,
   releaseAgentStartupDeliveryConsumed
@@ -16,7 +15,8 @@ type PendingAgentStartupDelivery = {
   tabId: string
   launchToken: string
   startup: AgentStartupPlan
-  deliver: (tabId: string, ptyId: string, startup: AgentStartupPlan) => Promise<void>
+  deliver: (tabId: string, ptyId: string, startup: AgentStartupPlan) => Promise<boolean>
+  resolve: (delivered: boolean) => void
 }
 
 const pendingAgentStartupDeliveries = new Map<string, PendingAgentStartupDelivery>()
@@ -128,22 +128,13 @@ function stopPendingAgentStartupSubscriptionIfIdle(): void {
 export function queuePendingAgentStartupDelivery(delivery: PendingAgentStartupDelivery): void {
   const key = deliveryKey(delivery)
   if (isAgentStartupDeliveryConsumed(key)) {
+    delivery.resolve(false)
     return
   }
+  pendingAgentStartupDeliveries.get(key)?.resolve(false)
   pendingAgentStartupDeliveries.set(key, delivery)
   ensurePendingAgentStartupSubscription()
   flushPendingAgentStartupDeliveries()
-}
-
-export function resetAgentStartupDelayedDeliveryForTests(): void {
-  pendingAgentStartupDeliveries.clear()
-  clearConsumedAgentStartupDeliveriesForTests()
-  for (const timer of staleStartupRecheckTimers.values()) {
-    globalThis.clearTimeout(timer)
-  }
-  staleStartupRecheckTimers.clear()
-  unsubscribePendingAgentStartupDeliveries?.()
-  unsubscribePendingAgentStartupDeliveries = null
 }
 
 export function beginAgentStartupDeliveryAttempt(args: {
@@ -154,6 +145,10 @@ export function beginAgentStartupDeliveryAttempt(args: {
   const key = deliveryKey(args)
   if (isAgentStartupDeliveryConsumed(key)) {
     return false
+  }
+  const pending = pendingAgentStartupDeliveries.get(key)
+  if (pending && pending !== args) {
+    pending.resolve(false)
   }
   markAgentStartupDeliveryConsumed(key)
   pendingAgentStartupDeliveries.delete(key)
@@ -175,12 +170,14 @@ function flushPendingAgentStartupDeliveries(): void {
     const { tabId, launchToken } = delivery
     if (!worktreeStillOwnsStartupTab(state, delivery.worktreeId, tabId)) {
       pendingAgentStartupDeliveries.delete(key)
+      delivery.resolve(false)
       continue
     }
     const queuedLaunchToken = getPendingStartupLaunchToken(state, tabId)
     const launchRegistered = hasRegisteredStartupLaunch(state, tabId, launchToken)
     if (queuedLaunchToken !== launchToken && !launchRegistered && queuedLaunchToken !== undefined) {
       pendingAgentStartupDeliveries.delete(key)
+      delivery.resolve(false)
       clearStaleStartupRecheck(key)
       continue
     }
@@ -194,7 +191,8 @@ function flushPendingAgentStartupDeliveries(): void {
     }
     // Consume before awaiting bounded readiness/paste so store churn cannot deliver the linked-work-item draft twice.
     if (beginAgentStartupDeliveryAttempt(delivery)) {
-      void delivery.deliver(tabId, ptyId, delivery.startup).catch((error) => {
+      void delivery.deliver(tabId, ptyId, delivery.startup).then(delivery.resolve, (error) => {
+        delivery.resolve(false)
         console.warn('Queued agent startup delivery failed', error)
       })
     }
@@ -222,6 +220,7 @@ function scheduleStaleStartupRecheck(key: string): void {
         !hasRegisteredStartupLaunch(state, delivery.tabId, delivery.launchToken)
       ) {
         pendingAgentStartupDeliveries.delete(key)
+        delivery.resolve(false)
       } else {
         flushPendingAgentStartupDeliveries()
       }

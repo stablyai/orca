@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { nativeChatTurnStatusCopy } from '../../transcript/messages/native-chat-turn-status-copy'
-import { translate, type Translate } from '../../../../i18n/mobile-i18n'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 
 export function useMobileNativeChatInputLease(args: {
@@ -75,27 +75,27 @@ export function useMobileNativeChatInputLease(args: {
 
 const INPUT_LOCK_SETTLE_MS = 600
 
-// Settle subscribed/end together so dead PTYs cannot flash the composer enabled.
+// A reason shows once it has lasted: a dead PTY's subscribed/end cannot flash the composer enabled, and a
+// chat that is back within the settle never says it waits.
 export function useSettledMobileNativeChatInputLock(
   reason: MobileNativeChatInputLockReason | null | undefined
 ): MobileNativeChatInputLockReason | null {
-  const rawLockReason = reason ?? null
-  const rawLockHeld = rawLockReason !== null
-  const [lockHeld, setLockHeld] = useState(false)
+  const raw = reason ?? null
+  const [settled, setSettled] = useState<MobileNativeChatInputLockReason | null>(null)
   useEffect(() => {
-    if (rawLockHeld === lockHeld) {
+    if (raw === settled) {
       return
     }
-    const timer = setTimeout(() => setLockHeld(rawLockHeld), INPUT_LOCK_SETTLE_MS)
+    const timer = setTimeout(() => setSettled(raw), INPUT_LOCK_SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [lockHeld, rawLockHeld])
-  return lockHeld ? (rawLockReason ?? 'waiting') : null
+  }, [raw, settled])
+  return settled
 }
 
 export function mobileNativeChatComposerPlaceholder(
   lockReason: MobileNativeChatInputLockReason | null,
-  afterStop?: 'queue' | 'send',
-  t: Translate = translate
+  t: Translate,
+  afterStop?: 'queue' | 'send'
 ): string {
   // Offline still takes typing: Send queues, so the usual prompt stays.
   if (lockReason === 'waiting') {
@@ -106,5 +106,5 @@ export function mobileNativeChatComposerPlaceholder(
       ? nativeChatTurnStatusCopy(t).queueAfterStop
       : nativeChatTurnStatusCopy(t).sendAfterStop
   }
-  return t('chat.composerPlaceholder.prompt', 'Ask anything, @ to mention files, / for commands')
+  return t('chat.composer.askAnything', 'Ask anything')
 }

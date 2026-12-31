@@ -1,95 +1,102 @@
-import type { terminalInputSend } from '../host-operations/mobile-terminal-operations'
-import { MobileTerminalInputSender } from '../input-delivery/mobile-terminal-input-sender'
-import '../input-delivery/mobile-terminal-input-owner'
-import type { TerminalInputEnqueueOptions } from '../input-delivery/mobile-terminal-input-owner'
-import { TERMINAL_ORDERED_INPUT_CAPABILITY } from '../../../../src/shared/terminal/input/terminal-ordered-input'
-import { useRouteCapability } from '../../worktree/execution-hosts/use-workspace-client'
+import type { MobileSessionGroups } from '../../session/mobile-session-groups'
+import { useAppActive } from '../../hooks/use-now'
 import { pendingSelectionWantsHandle } from '../../session/tabs/pending-session-selection'
 import { useEffect, useCallback, useRef } from 'react'
 import type { TerminalWebViewHandle } from '../webview/terminal-webview-contract'
 import type { TerminalFrame } from '../webview/terminal-webview-messages'
-import type { MobileSessionTabSwitchingModel } from '../../session/tabs/use-mobile-session-tab-switching'
+import { noteExplicitTerminalOpen } from './streaming/mobile-terminal-stream-subscribe'
+import { useReconcileVisibleTerminalSubscriptions } from './streaming/use-reconcile-visible-terminal-subscriptions'
+import { useMobileSessionTerminalInputSenders } from './use-mobile-session-terminal-input-senders'
+import { useTerminalLastRows } from './use-terminal-last-rows'
 
-export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitchingModel) {
+export function useMobileSessionTerminalWebview(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'tabState'
+    | 'terminalState'
+    | 'terminalPreferences'
+    | 'documents'
+    | 'connectionRefs'
+    | 'panes'
+    | 'visiblePanes'
+    | 'streams'
+    | 'gestureQueues'
+    | 'selection'
+    | 'liveInput'
+    | 'nativeChat'
+    | 'subscriptions'
+    | 'terminalSubscriber'
+    | 'streamDisplay'
+    | 'tabApplication'
+    | 'tabReconciliation'
+    | 'documentReaders'
+    | 'keyboardState'
+    | 'tabSwitching'
+    | 'hostSettings'
+  >
+) {
+  const { markdownDocs, fileDocs } = scope.documents
+  const { orphanedMarkdownTabIds, orphanedMarkdownTabIdsRef } = scope.tabApplication
   const {
-    markdownDocs,
-    client,
-    hostId,
-    worktreeId,
-    fileDocs,
     terminalGestureInputBucketsRef,
     terminalGestureInputQueuesRef,
-    terminalGestureInputInFlightRef,
+    terminalGestureInputInFlightRef
+  } = scope.gestureQueues
+  const {
     terminalRefs,
     terminalUnsubsRef,
     initializedHandlesRef,
-    terminalResume,
     terminalDiagnosticsRef,
-    webReadyHandlesRef,
-    activeHandleRef,
-    activeHandle,
-    terminals,
+    webReadyHandlesRef
+  } = scope.streams
+  const { terminalResume, unsubscribeTerminal } = scope.subscriptions
+  const { activeHandleRef, pendingSelectionRef, activeSessionTab, activeSessionTabTypeRef } =
+    scope.selection
+  const { activeHandle } = scope.tabState
+  const { terminals } = scope.terminalState
+  const {
     setSplitTerminalHandles,
-    visibleTerminalHandles,
     visibleTerminalHandlesRef,
     getTerminalPaneViewport,
     terminalPaneViewportsRef,
-    connState,
-    terminalTextScale,
-    showNativeChat,
-    switchTab,
-    handleTerminalTap: focusTerminalTap,
-    pendingSelectionRef,
-    activeSessionTab,
-    unsubscribeTerminal,
-    subscribeToTerminal,
-    nativeChatStream,
-    readMarkdownTab,
-    readFileTab,
-    terminalFrameRef,
-    notifyTerminalFrameHeight,
-    notifyTerminalFrameWidth
-  } = scope
-  const orderedInputSupported = useRouteCapability(TERMINAL_ORDERED_INPUT_CAPABILITY)
-  const inputSender = useRef(new MobileTerminalInputSender()).current
+    terminalFrameRef
+  } = scope.panes
+  const { visibleTerminalHandles } = scope.visiblePanes
+  const { terminalTextScale } = scope.terminalPreferences
+  const { showNativeChat } = scope.nativeChat
+  const { switchTab } = scope.tabSwitching
+  const { focusTerminalTap } = scope.liveInput
+  const { subscribeToTerminal } = scope.terminalSubscriber
+  const { nativeChatStream } = scope.streamDisplay
+  const { readMarkdownTab, readFileTab } = scope.documentReaders
+  const { notifyTerminalFrameHeight, notifyTerminalFrameWidth } = scope.keyboardState
+  const appActive = useAppActive()
+  const visibleHandle =
+    appActive && !showNativeChat && activeHandle && visibleTerminalHandles.includes(activeHandle)
+      ? activeHandle
+      : null
+  const {
+    sendTerminalOrderedInput,
+    sendTerminalUserInput,
+    sendTerminalUserInputChunks,
+    cancelPendingScroll
+  } = useMobileSessionTerminalInputSenders(scope, visibleHandle)
+  const stopTerminalScroll = useCallback(
+    (handle = activeHandleRef.current) => {
+      if (handle) {
+        terminalRefs.current.get(handle)?.stopScroll()
+        cancelPendingScroll(handle)
+      }
+    },
+    [activeHandleRef, terminalRefs, cancelPendingScroll]
+  )
   useEffect(() => {
-    const unsubscribe = client?.onStateChange((state) => {
-      if (state !== 'connected') {
-        inputSender.cancelAll()
-      }
-    })
-    const unpath = client?.onConnectionPathChange?.(() => inputSender.cancelAll())
-    return () => {
-      unsubscribe?.()
-      unpath?.()
-      inputSender.cancelAll()
+    if (visibleHandle) {
+      return () => stopTerminalScroll(visibleHandle)
     }
-  }, [client, hostId, worktreeId, inputSender])
-  const sendTerminalOrderedInput = useCallback(
-    (
-      rpc: Parameters<typeof terminalInputSend.request>[0],
-      params: Parameters<typeof terminalInputSend.request>[1],
-      options?: Parameters<typeof terminalInputSend.request>[2],
-      enqueue?: TerminalInputEnqueueOptions
-    ) => {
-      if (!client || rpc !== client) {
-        return Promise.resolve({
-          id: 'retired-input',
-          ok: true as const,
-          result: { send: { accepted: false } }
-        })
-      }
-      return inputSender.request(client, params, options, orderedInputSupported, enqueue)
-    },
-    [client, inputSender, orderedInputSupported]
-  )
-  const sendTerminalUserInput = useCallback<typeof terminalInputSend.request>(
-    (client, params, options) => {
-      terminalRefs.current.get(params.terminal)?.scrollToBottom()
-      return sendTerminalOrderedInput(client, params, options)
-    },
-    [terminalRefs, sendTerminalOrderedInput]
-  )
+  }, [visibleHandle, stopTerminalScroll])
   // Store the ref but subscribe only after web-ready so init cannot precede xterm loading.
   const setTerminalWebViewRef = useCallback((handle: string, ref: TerminalWebViewHandle | null) => {
     terminalDiagnosticsRef.current.webViewRef(handle, ref != null)
@@ -117,10 +124,14 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     }
   }, [terminals, terminalPaneViewportsRef])
 
+  const { keepTerminalLastRows, drawTerminalLastRows } = useTerminalLastRows(scope)
   const handleTerminalWebReady = useCallback(
     (handle: string) => {
       const wasAlreadyReady = webReadyHandlesRef.current.has(handle)
       webReadyHandlesRef.current.add(handle)
+      if (!wasAlreadyReady) {
+        drawTerminalLastRows(handle)
+      }
       nativeChatStream.notifyWebReady(handle, wasAlreadyReady)
       terminalDiagnosticsRef.current.webViewReady(
         handle,
@@ -132,16 +143,17 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
         initializedHandlesRef.current.has(handle) || terminalResume.isCatchingUp(handle)
       if (wasAlreadyReady && showedOutput) {
         // Reload loses the xterm buffer; request fresh scrollback.
+        const preserveExplicit = scope.streams.explicitOpenHandlesRef.current.has(handle)
         unsubscribeTerminal(handle)
-        terminalResume.forget(handle)
+        terminalResume.documentEmptied(handle)
         if (visibleTerminalHandlesRef.current.includes(handle)) {
-          subscribeToTerminal(handle)
+          subscribeToTerminal(handle, preserveExplicit ? { intent: 'user' } : undefined)
         }
         return
       }
       if (wasAlreadyReady) {
         // A hidden document that reloaded lost its buffer too.
-        terminalResume.forget(handle)
+        terminalResume.documentReloaded(handle)
       }
       // Lagging snapshots can clear a new tab’s active handle; its pending marker still authorizes ready subscribe.
       const isIntendedActive =
@@ -151,7 +163,13 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
         subscribeToTerminal(handle)
       }
     },
-    [nativeChatStream, subscribeToTerminal, terminalResume, unsubscribeTerminal]
+    [
+      drawTerminalLastRows,
+      nativeChatStream,
+      subscribeToTerminal,
+      terminalResume,
+      unsubscribeTerminal
+    ]
   )
 
   const notifyTerminalFrame = useCallback(
@@ -172,11 +190,15 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       if (!previous || previous.width !== frame.width || previous.height !== frame.height) {
         state.viewportMeasuredRef.current = false
         if (visibleTerminalHandlesRef.current.includes(handle)) {
-          if (!terminalUnsubsRef.current.has(handle)) {
-            subscribeToTerminal(handle)
-          }
+          const alreadySubscribed = terminalUnsubsRef.current.has(handle)
           notifyTerminalFrameHeight(Math.round(frame.height))
           if (previous && previous.width !== frame.width) {
+            notifyTerminalFrameWidth()
+          }
+          if (!alreadySubscribed) {
+            subscribeToTerminal(handle)
+          } else if (!previous) {
+            // Handle was already subscribed before its first layout; refit in-place now that we have its frame.
             notifyTerminalFrameWidth()
           }
         }
@@ -202,16 +224,25 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     }
     const companion = terminals.find((terminal) => terminal.handle !== activeHandle)
     if (activeHandle && companion) {
+      if (terminalUnsubsRef.current.has(companion.handle)) {
+        scope.subscriptions.unsubscribeTerminalRef.current(companion.handle)
+        terminalResume.forget(companion.handle)
+      }
+      noteExplicitTerminalOpen(scope, companion.handle, { intent: 'user' })
       setSplitTerminalHandles([activeHandle, companion.handle])
     }
-  }, [activeHandle, terminalSplitActive, setSplitTerminalHandles, terminals])
+  }, [activeHandle, terminalSplitActive, setSplitTerminalHandles, terminalResume, terminals])
 
   const focusFrameRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null)
+  const terminalInteractionSeqRef = useRef(0)
+  const getTerminalInteractionGeneration = useCallback(() => terminalInteractionSeqRef.current, [])
   const handleTerminalInteraction = useCallback(
     (handle: string) => {
       if (!visibleTerminalHandlesRef.current.includes(handle)) {
         return
       }
+      cancelPendingScroll(handle)
+      terminalInteractionSeqRef.current += 1
       if (focusFrameRef.current !== null) {
         cancelAnimationFrame(focusFrameRef.current)
         focusFrameRef.current = null
@@ -220,14 +251,19 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
         switchTab(handle)
       }
     },
-    [switchTab]
+    [cancelPendingScroll, switchTab]
   )
   const handleTerminalTap = useCallback(
     (handle: string) => {
       if (!visibleTerminalHandlesRef.current.includes(handle)) {
         return
       }
+      const alreadyActive = activeHandleRef.current === handle
       handleTerminalInteraction(handle)
+      if (alreadyActive) {
+        focusTerminalTap(handle)
+        return
+      }
       focusFrameRef.current = requestAnimationFrame(() => {
         focusFrameRef.current = null
         if (activeHandleRef.current === handle) {
@@ -246,24 +282,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     []
   )
 
-  const visibleKey = visibleTerminalHandles.join('\0')
-  const connStateSeenRef = useRef(connState)
-  useEffect(() => {
-    const visible = visibleTerminalHandlesRef.current
-    // Cancel resumable streams on a lost connection, or the shell replays them as snapshots; connected resubscribes each from where its xterm stopped.
-    const lostConnection = connStateSeenRef.current === 'connected' && connState !== 'connected'
-    connStateSeenRef.current = connState
-    for (const handle of terminalUnsubsRef.current.keys()) {
-      if (!visible.includes(handle) || (lostConnection && terminalResume.canResume(handle))) {
-        unsubscribeTerminal(handle)
-      }
-    }
-    if (connState === 'connected') {
-      for (const handle of visible) {
-        subscribeToTerminal(handle)
-      }
-    }
-  }, [visibleKey, connState, subscribeToTerminal, terminalResume, unsubscribeTerminal])
+  useReconcileVisibleTerminalSubscriptions(scope)
 
   // Hidden xterms reflow to a new text size on their own, so the host's record of their screens no longer fits them.
   useEffect(() => {
@@ -271,14 +290,24 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
   }, [terminalResume, terminalTextScale])
 
   useEffect(() => {
-    if (activeSessionTab?.type !== 'markdown') {
+    if (activeSessionTab?.type !== 'markdown' || activeSessionTabTypeRef.current !== 'markdown') {
+      return
+    }
+    if (orphanedMarkdownTabIdsRef?.current.has(activeSessionTab.id)) {
       return
     }
     const doc = markdownDocs.get(activeSessionTab.id)
     if (!doc) {
       void readMarkdownTab(activeSessionTab)
     }
-  }, [activeSessionTab, markdownDocs, readMarkdownTab])
+  }, [
+    activeSessionTab,
+    activeSessionTabTypeRef,
+    markdownDocs,
+    orphanedMarkdownTabIds,
+    orphanedMarkdownTabIdsRef,
+    readMarkdownTab
+  ])
 
   useEffect(() => {
     if (activeSessionTab?.type !== 'file') {
@@ -291,18 +320,19 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
   }, [activeSessionTab, fileDocs, readFileTab])
   return {
     sendTerminalUserInput,
+    sendTerminalUserInputChunks,
     sendTerminalOrderedInput,
+    stopTerminalScroll,
     setTerminalWebViewRef,
+    keepTerminalLastRows,
     handleTerminalWebReady,
     notifyTerminalFrame,
     notifyTerminalPaneFrame,
     canSplitTerminals,
     terminalSplitActive,
     toggleTerminalSplit,
+    getTerminalInteractionGeneration,
     handleTerminalInteraction,
     handleTerminalTap
   }
 }
-
-export type MobileSessionTerminalWebviewModel = MobileSessionTabSwitchingModel &
-  ReturnType<typeof useMobileSessionTerminalWebview>

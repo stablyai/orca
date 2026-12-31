@@ -1,38 +1,54 @@
 // Keep mounted for fading; hidden state is inert and excluded from assistive technology.
-// No rim: a raised fill and the shadow separate the pill; the transparent border keeps a forced-colors edge.
-// The label leans past its token (no stronger one exists) so a dim Match Terminal palette still reads 4.5:1.
+// Icon-only glass circle: a translucent blurred panel fill and the composer's hairline keep it light over busy text.
+// Over a worker pill or its open card it rides 8px above them (--native-chat-worker-jump-lift);
+// in a pane too short for both it steps aside while the card is open.
 
 import { ArrowDown } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-
-/** Keeps focus where the reader was typing: a pointer press never moves it here. */
-function keepFocus(event: React.MouseEvent): void {
-  event.preventDefault()
-}
+import { cn } from '@/lib/class-names'
+import { keepFocusOnPress, NATIVE_CHAT_FLOATING_BUTTON_CLASS } from './native-chat-floating-button'
 
 export function NativeChatJumpToLatest({
   visible,
   onJump,
-  label
+  label,
+  beside
 }: {
   visible: boolean
   onJump: () => void
-  /** Jump to latest by default. */
+  /** Jump to latest by default; names the button and its tooltip. */
   label?: string
+  /** Another floating button sharing its row, before it. */
+  beside?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const name = label ?? t('components.native-chat.jumpToLatest', 'Jump to latest')
   return (
-    <button
-      type="button"
-      data-shown={visible}
-      inert={!visible}
-      aria-hidden={!visible || undefined}
-      onMouseDown={keepFocus}
-      onClick={onJump}
-      className="absolute bottom-3 left-1/2 flex h-8 -translate-x-1/2 items-center gap-1.5 rounded-full border border-transparent bg-[color-mix(in_srgb,var(--secondary-foreground)_5%,var(--secondary))] px-3 text-xs font-medium text-[color-mix(in_srgb,var(--secondary-foreground)_75%,black)] shadow-floating transition-[opacity,translate,background-color,color] duration-150 ease-out hover:bg-[color-mix(in_srgb,var(--secondary-foreground)_10%,var(--secondary))] dark:bg-accent dark:text-[color-mix(in_srgb,var(--accent-foreground)_75%,white)] dark:hover:bg-[color-mix(in_srgb,var(--accent-foreground)_8%,var(--accent))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none data-[shown=false]:pointer-events-none data-[shown=false]:translate-y-1 data-[shown=false]:opacity-0"
+    <div
+      data-native-chat-jump-latest=""
+      className="pointer-events-none absolute inset-x-0 bottom-[max(calc(var(--spacing)*3),var(--native-chat-worker-jump-lift,0px))] flex items-end justify-center gap-2 px-12 @max-lg:px-3"
     >
-      <ArrowDown className="size-3.5" />
-      <span>{label ?? t('components.native-chat.jumpToLatest', 'Jump to latest')}</span>
-    </button>
+      {beside}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-label={name}
+            data-shown={visible}
+            inert={!visible}
+            aria-hidden={!visible || undefined}
+            onMouseDown={keepFocusOnPress}
+            onClick={onJump}
+            className={cn(NATIVE_CHAT_FLOATING_BUTTON_CLASS, 'w-8 shrink-0')}
+          >
+            <ArrowDown className="size-4" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {name}
+        </TooltipContent>
+      </Tooltip>
+    </div>
   )
 }

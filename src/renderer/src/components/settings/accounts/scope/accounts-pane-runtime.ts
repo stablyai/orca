@@ -1,10 +1,10 @@
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState,
   CodexSystemDefaultIdentity
-} from '../../../../../../shared/agent-accounts/managed-account-types'
-import { resolveLocalAccountRuntimeTarget } from '../../../../../../shared/agent-accounts/local-account-runtime'
+} from '#shared/agent-accounts/managed-account-types'
+import { resolveLocalAccountRuntimeTarget } from '#shared/agent-accounts/local-account-runtime'
 import { getRendererAppPlatform } from '../../../../app-shell/platform/renderer-app-platform'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -19,20 +19,37 @@ export const EMPTY_WSL_DISTROS: string[] = []
 export function getCodexSystemDefaultSubtitle(
   identity: CodexSystemDefaultIdentity | undefined,
   runtimeSentenceLabel: string,
-  t: Translate = translate
+  t: Translate = translate,
+  includesWsl = false
 ): string {
+  // Keep the identity and note that the click also resets the remote WSL lanes it clears.
+  const withWsl = (subtitle: string): string =>
+    includesWsl
+      ? t('accounts.selection.systemDefaultIncludingWsl', '{{value0}} · including WSL', {
+          value0: subtitle
+        })
+      : subtitle
   if (identity?.authKind === 'oauth' && identity.email) {
-    return identity.email
+    return withWsl(identity.email)
   }
   if (identity?.authKind === 'api-key') {
+    return withWsl(
+      t(
+        'auto.components.settings.AccountsPane.codexSystemDefaultCustomProvider',
+        'Custom provider — no usage tracked.'
+      )
+    )
+  }
+  if (includesWsl) {
     return t(
-      'auto.components.settings.AccountsPane.codexSystemDefaultCustomProvider',
-      'Custom provider — no usage tracked.'
+      'accounts.selection.codexSystemDefaultIncludingWsl',
+      'Use the Codex login on {{value0}}, including WSL.',
+      { value0: runtimeSentenceLabel }
     )
   }
   return t(
     'auto.components.settings.AccountsPane.fcc4093fc1',
-    'Use your current {{value0}} Codex login.',
+    'Use the Codex login on {{value0}}.',
     { value0: runtimeSentenceLabel }
   )
 }
@@ -107,7 +124,31 @@ export function formatAccountTimestamp(
   })
 }
 
+export function formatLastSignedIn(
+  timestamp: number,
+  t: Translate,
+  intlLocale?: string
+): string | undefined {
+  return timestamp
+    ? t('accounts.lastSignedInTooltip', 'Last signed in: {{value0}}', {
+        value0: formatAccountTimestamp(timestamp, intlLocale)
+      })
+    : undefined
+}
+
 /** One secondary line from whichever account details are known. */
 export function joinAccountDetails(parts: readonly (string | null | undefined)[]): string {
   return parts.filter(Boolean).join(' · ')
+}
+
+/** What stands under an account's address: who it belongs to and its plan, each said once. */
+export function accountFacts(parts: readonly (string | null | undefined)[]): string[] {
+  const facts = new Map<string, string>()
+  for (const part of parts) {
+    const key = part?.trim().toLowerCase()
+    if (part && key && !facts.has(key)) {
+      facts.set(key, part)
+    }
+  }
+  return [...facts.values()]
 }

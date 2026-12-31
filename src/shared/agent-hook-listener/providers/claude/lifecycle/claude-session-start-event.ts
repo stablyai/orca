@@ -21,7 +21,7 @@ export function normalizeClaudeSessionStart(
   }
   // New sessions must not inherit old child/task/cron gates.
   state.claudeSubagentRosterByPaneKey.delete(paneKey)
-  state.claudeRunningNonAgentTaskPaneKeys.delete(paneKey)
+  state.claudeRunningNonAgentTasksByPaneKey.delete(paneKey)
   state.claudeActiveSessionCronPaneKeys.delete(paneKey)
   state.claudeLaunchedBackgroundTasksByPaneKey.delete(paneKey)
   // New sessions start a new main-agent clock.
@@ -33,6 +33,8 @@ export function normalizeClaudeSessionStart(
   return buildClaudeStatusPayload(state, eventName, promptText, paneKey, hookPayload, {
     stateName: 'done',
     updateToolSnapshot: true,
-    sessionBoundary: true
+    sessionBoundary: true,
+    // An unused `fork` may have no transcript to reopen.
+    hasEarlierTurns: sessionStartSource === 'resume'
   })
 }

@@ -33,7 +33,10 @@ export function bindOrcadIdleShutdown(request: OrcadShutdownTrigger): void {
 }
 
 type OrcadIdleExitRuntimePorts = {
-  rpc: { readClientActivity(): RuntimeRpcClientActivity }
+  rpc: {
+    readClientActivity(): RuntimeRpcClientActivity
+    fenceForIdleStop(terminalsGone: boolean): void
+  }
   agentStates: () => readonly { state: string }[]
   hasStagedMigration: () => boolean
   automationsBusy: () => boolean
@@ -70,14 +73,14 @@ async function startOrcadManagedIdleExit(
     version: string
   }
 ): Promise<void> {
-  const { getLocalPtyProvider } = await import('../../../ipc/pty/provider/registry')
+  const { getLocalPtyProvider } = await import('../../../providers/pty/registry')
   const { getCurrentDaemonPid, getDaemonEndpointFacts, isDaemonTerminalAdmissionClosed } =
     await import('../../../daemon/providers/lifecycle/daemon-provider-state')
   const { countLiveOrcadDaemonSessions, retireOrcadDaemonIfIdle } =
     await import('../../daemon/orcad-daemon-retirement')
   const idleRecord = createIdleStopRecordOwnership(input.userDataPath)
   const hasChatProviders = (): boolean =>
-    getStructuredAgentSessionHost()?.hasLoadedProviders() ?? false
+    (getStructuredAgentSessionHost()?.chatSessionCount() ?? 0) > 0
   const ports: OrcadManagedIdleExitPorts = {
     readClientActivity: () => input.rpc.readClientActivity(),
     listTerminals: () => getLocalPtyProvider().listProcesses(),
@@ -137,7 +140,7 @@ async function startOrcadManagedIdleExit(
         if (daemon === 'serving' || (await hasNonTerminalWork())) {
           return false
         }
-        idleRecord.requestShutdown(requestIdleShutdown)
+        commitIdleStop(input.rpc, idleRecord, outcome.retirement === 'retired')
         return true
       }
       if (idleStopMayReleaseWslHolder(process.env, outcome)) {
@@ -147,7 +150,8 @@ async function startOrcadManagedIdleExit(
           console.error('[orcad] could not release the WSL distro holder:', error)
         }
       }
-      idleRecord.requestShutdown(requestIdleShutdown)
+      // Same turn as the check above: no request can slip in between and be lost to the exit.
+      commitIdleStop(input.rpc, idleRecord, outcome.retirement === 'retired')
       return true
     }
   })
@@ -157,9 +161,21 @@ async function startOrcadManagedIdleExit(
   })
 }
 
+/** Stop, then fence admission in the same turn (cleanup starts a microtask later), only when
+ *  this idle stop owns the stop: a SIGTERM stop already under way is no idle stop. */
+function commitIdleStop(
+  rpc: OrcadIdleExitRuntimePorts['rpc'],
+  idleRecord: ReturnType<typeof createIdleStopRecordOwnership>,
+  terminalsGone: boolean
+): void {
+  if (idleRecord.requestShutdown(requestIdleShutdown)) {
+    rpc.fenceForIdleStop(terminalsGone)
+  }
+}
+
 /** Discard failed, overdue and externally superseded idle stops, including cleanup before request completion. */
 export function createIdleStopRecordOwnership(userDataPath: string): {
-  requestShutdown(request: OrcadShutdownTrigger | null): void
+  requestShutdown(request: OrcadShutdownTrigger | null): boolean
   onShutdown(): void
 } {
   let idleOwnsStop = false
@@ -176,6 +192,7 @@ export function createIdleStopRecordOwnership(userDataPath: string): {
         idleOwnsStop = false
         discard()
       }
+      return idleOwnsStop
     },
     onShutdown: () => {
       if (!idleOwnsStop) {

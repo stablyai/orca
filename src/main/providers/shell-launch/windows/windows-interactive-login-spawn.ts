@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, win32 } from 'node:path'
+import { join } from 'node:path'
 import {
   getSpawnArgsForWindows,
   wrapWindowsStartWait
-} from '../../../../shared/shell/launch/windows-batch-spawn'
+} from '#shared/shell/launch/windows-batch-spawn'
+import { getSystem32ExePath } from '../../../windows/windows-command-paths'
 
 export type WindowsHostInteractiveLoginSpawn = {
   command: string
@@ -18,7 +19,7 @@ export type WindowsHostInteractiveLoginSpawn = {
   getTerminationPid: () => number | null
   waitForTerminationPid: () => Promise<number | null>
   /** The login's own exit code; `start /wait` always exits 0, so read this instead. */
-  readExitCode: () => Promise<number | null>
+  readExitCode: () => Promise<number | null | 'cli_missing' | 'cli_unrunnable'>
 }
 
 const PID_RELAY_WAIT_TIMEOUT_MS = 2_000
@@ -42,10 +43,11 @@ function buildPidRelayScript(
     `$Command = Read-OrcaValue '${encodeUtf8(command)}'`,
     `$Arguments = @(${encodedArgs})`,
     `[IO.File]::WriteAllText((Read-OrcaValue '${encodeUtf8(pidFilePath)}'), [string]$PID)`,
+    // A try block here would stop a .ps1 shim at its first failed inner command.
     '& $Command @Arguments',
-    '$OrcaExitCode = if ($null -eq $LASTEXITCODE) { 0 } else { $LASTEXITCODE }',
+    "$OrcaExitCode = if ($null -ne $LASTEXITCODE) { $LASTEXITCODE } elseif ($Error[0].Exception -is [System.Management.Automation.CommandNotFoundException] -and $Error[0].Exception.CommandName -eq $Command) { 'cli_missing' } else { 'cli_unrunnable' }",
     `[IO.File]::WriteAllText((Read-OrcaValue '${encodeUtf8(exitCodeFilePath)}'), [string]$OrcaExitCode)`,
-    'exit $OrcaExitCode'
+    "if ($OrcaExitCode -eq 'cli_missing') { exit 127 }; if ($null -eq $LASTEXITCODE) { exit 1 }; exit $LASTEXITCODE"
   ].join('; ')
 }
 
@@ -63,8 +65,8 @@ function readPidFile(pidFilePath: string): number | null {
   }
 }
 
-function readRelayInteger(filePath: string): Promise<number | null> {
-  return readFile(filePath, 'utf8').then(parseRelayInteger, () => null)
+function parseExit(text: string) {
+  return text === 'cli_missing' || text === 'cli_unrunnable' ? text : parseRelayInteger(text)
 }
 
 async function removeRelayFiles(filePaths: string[]): Promise<void> {
@@ -98,13 +100,7 @@ export function buildWindowsHostInteractiveLoginSpawn(
   const relayId = randomUUID()
   const pidFilePath = join(tmpdir(), `orca-interactive-login-${relayId}.pid`)
   const exitCodeFilePath = join(tmpdir(), `orca-interactive-login-${relayId}.exit`)
-  const powershell = win32.join(
-    process.env.SystemRoot ?? 'C:\\Windows',
-    'System32',
-    'WindowsPowerShell',
-    'v1.0',
-    'powershell.exe'
-  )
+  const powershell = getSystem32ExePath('WindowsPowerShell\\v1.0\\powershell.exe')
   const script = buildPidRelayScript(spawnCmd, spawnArgs, pidFilePath, exitCodeFilePath)
   // EncodedCommand needs no execution-policy override, so omit noisy no-op Bypass. Keep base64: start reparses via cmd, whose guard rejects the raw script’s metacharacters.
   const wrapped = wrapWindowsStartWait(powershell, [
@@ -121,6 +117,6 @@ export function buildWindowsHostInteractiveLoginSpawn(
     cleanup: () => removeRelayFiles([pidFilePath, exitCodeFilePath]),
     getTerminationPid: () => readPidFile(pidFilePath),
     waitForTerminationPid: () => waitForPidFile(pidFilePath),
-    readExitCode: () => readRelayInteger(exitCodeFilePath)
+    readExitCode: () => readFile(exitCodeFilePath, 'utf8').then(parseExit, () => null)
   }
 }

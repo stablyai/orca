@@ -1,15 +1,15 @@
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { GitPushTarget } from '../../../../../shared/worktree/types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import {
   type TaskSourceContext,
   getTaskSourceCacheScope
-} from '../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 
-import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
+import { getLinkedWorkItemWorkspaceName } from '#shared/workspace/naming/workspace-name'
 import type { LinkedWorkItemSummary } from '../../workspace/creation/new-workspace'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
-import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+import { findGitHubIssueOrPRLinkInText } from '#shared/github/repositories/links'
+import { resolveGitHubWorkItemIdentity } from '#shared/new-workspace/github-work-item-identity'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 
 export type SmartGitHubSubmitIntent =
   | {
@@ -37,16 +37,19 @@ export type SmartGitHubSubmitResolution = {
   branchNameOverride?: string
 }
 
-export type SmartGitHubSubmitLookup = {
+type SmartGitHubSubmitLookup = {
   repoId: string
   repoPath: string
   sourceContext?: TaskSourceContext | null
   intent: SmartGitHubSubmitIntent
+  /** A submit or pasted link may start a stopped WSL distro; typing never does. */
+  wakeWslDistro?: boolean
   workItem: (args: {
     repoPath: string
     repoId: string
     sourceContext?: TaskSourceContext | null
     number: number
+    wakeWslDistro?: boolean
   }) => Promise<GitHubWorkItem | null>
   workItemByOwnerRepo: (args: {
     repoPath: string
@@ -57,17 +60,18 @@ export type SmartGitHubSubmitLookup = {
     host?: string
     number: number
     type: 'issue' | 'pr'
+    wakeWslDistro?: boolean
   }) => Promise<GitHubWorkItem | null>
 }
 
 const SMART_GITHUB_SUBMIT_LOOKUP_TTL_MS = 60_000
 const SMART_GITHUB_SUBMIT_LOOKUP_CACHE_MAX_ENTRIES = 128
-const GITHUB_ITEM_URL_RE = /https?:\/\/[^\s/]+\/\S+/i
-const TRAILING_GITHUB_ITEM_URL_PUNCTUATION_RE = /[),.;\]}]+$/
 
 type SmartGitHubSubmitLookupCacheEntry = {
   expiresAt: number
   promise: Promise<GitHubWorkItem | null>
+  /** A passive read still in flight, which a stopped distro may refuse. */
+  passivePending?: boolean
 }
 
 const smartGitHubSubmitLookupCache = new Map<string, SmartGitHubSubmitLookupCacheEntry>()
@@ -93,7 +97,7 @@ export function getSmartGitHubSubmitIntent(input: string): SmartGitHubSubmitInte
     return null
   }
 
-  const link = parseGitHubIssueOrPRLink(trimmed) ?? parseGitHubIssueOrPRLinkFromText(trimmed)
+  const link = findGitHubIssueOrPRLinkInText(trimmed)
   if (link) {
     return {
       kind: 'link',
@@ -106,22 +110,16 @@ export function getSmartGitHubSubmitIntent(input: string): SmartGitHubSubmitInte
   }
 
   if (/^#\d+$/.test(trimmed)) {
-    return {
-      kind: 'hash-number',
-      number: Number.parseInt(trimmed.slice(1), 10)
+    const number = Number.parseInt(trimmed.slice(1), 10)
+    if (number > 0) {
+      return {
+        kind: 'hash-number',
+        number
+      }
     }
   }
 
   return null
-}
-
-function parseGitHubIssueOrPRLinkFromText(
-  input: string
-): ReturnType<typeof parseGitHubIssueOrPRLink> {
-  const match = GITHUB_ITEM_URL_RE.exec(input)
-  return match
-    ? parseGitHubIssueOrPRLink(match[0].replace(TRAILING_GITHUB_ITEM_URL_PUNCTUATION_RE, ''))
-    : null
 }
 
 function getSmartGitHubSubmitLookupCacheKey({
@@ -148,14 +146,17 @@ export function lookupSmartGitHubSubmitItem({
   repoPath,
   sourceContext,
   intent,
+  wakeWslDistro,
   workItem,
   workItemByOwnerRepo
 }: SmartGitHubSubmitLookup): Promise<GitHubWorkItem | null> {
   const key = getSmartGitHubSubmitLookupCacheKey({ repoId, repoPath, sourceContext, intent })
+  const wake = wakeWslDistro ? { wakeWslDistro: true } : {}
   const now = Date.now()
   pruneSmartGitHubSubmitLookupCache(now)
   const cached = smartGitHubSubmitLookupCache.get(key)
-  if (cached && cached.expiresAt > now) {
+  // A waking read reuses any answer but never joins a passive read still in flight.
+  if (cached && cached.expiresAt > now && !(wakeWslDistro && cached.passivePending)) {
     return cached.promise
   }
 
@@ -169,19 +170,29 @@ export function lookupSmartGitHubSubmitItem({
           repo: intent.repo,
           ...(intent.host ? { host: intent.host } : {}),
           number: intent.number,
-          type: intent.type
+          type: intent.type,
+          ...wake
         })
       : workItem({
           repoPath,
           repoId,
           sourceContext,
-          number: intent.number
+          number: intent.number,
+          ...wake
         })
   const stampedPromise = promise.then((item) => (item ? { ...item, repoId } : null))
-  smartGitHubSubmitLookupCache.set(key, {
+  const entry: SmartGitHubSubmitLookupCacheEntry = {
     promise: stampedPromise,
-    expiresAt: now + SMART_GITHUB_SUBMIT_LOOKUP_TTL_MS
-  })
+    expiresAt: now + SMART_GITHUB_SUBMIT_LOOKUP_TTL_MS,
+    passivePending: !wakeWslDistro
+  }
+  smartGitHubSubmitLookupCache.set(key, entry)
+  void stampedPromise.then(
+    () => {
+      entry.passivePending = false
+    },
+    () => {}
+  )
   pruneSmartGitHubSubmitLookupCache(now)
   // Deduplicate transient failures only in flight; do not poison immediate retries for the cache TTL.
   void stampedPromise.catch(() => {
@@ -192,22 +203,12 @@ export function lookupSmartGitHubSubmitItem({
   return stampedPromise
 }
 
-export function clearSmartGitHubSubmitLookupCacheForTests(): void {
-  smartGitHubSubmitLookupCache.clear()
-}
-
-export function getSmartGitHubSubmitLookupCacheSizeForTests(): number {
-  return smartGitHubSubmitLookupCache.size
-}
-
 export function getSmartGitHubSubmitResolution(
   item: Pick<GitHubWorkItem, 'number' | 'title' | 'type' | 'url'>
 ): SmartGitHubSubmitResolution {
   const identity = resolveGitHubWorkItemIdentity(item)
   const normalizedItem = { ...item, type: identity.type, number: identity.number }
-  const fallbackName = `${identity.type}-${identity.number}`
-  const titleName = getLinkedWorkItemWorkspaceName(normalizedItem)
-  const workspaceName = titleName?.seedName || fallbackName
+  const { seedName: workspaceName, displayName } = getLinkedWorkItemWorkspaceName(normalizedItem)
   const linkedWorkItem: LinkedWorkItemSummary = {
     type: identity.type,
     number: identity.number,
@@ -217,7 +218,7 @@ export function getSmartGitHubSubmitResolution(
 
   return {
     workspaceName,
-    displayName: titleName?.displayName ?? fallbackName,
+    displayName,
     linkedWorkItem,
     linkedIssueNumber: identity.type === 'issue' ? identity.number : null,
     linkedPR: identity.type === 'pr' ? identity.number : null

@@ -1,33 +1,36 @@
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { joinPath } from '@/lib/path'
-import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
-import type { StagedRuntimeUploadFileIdentity } from '../../../../../shared/file-import/runtime-upload-staging-contract'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
+import type { StagedRuntimeUploadFileIdentity } from '#shared/file-import/runtime-upload-staging-contract'
 import {
   DROP_STAGING_GITIGNORE_CONTENT,
   DROP_STAGING_RELATIVE_DIR
-} from '../../../../../shared/file-import/drop-staging-ignore'
+} from '#shared/file-import/drop-staging-ignore'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
+import { readRuntimeHostContact } from '../../hosts/connections/runtime-host-contact-regained'
 import {
   callRuntimeFileImportMutation,
   type RuntimeFileImportSession
 } from '../mutations/runtime-file-mutation-rpc'
+import { removeRuntimeTempFile } from '../mutations/runtime-temp-file-removal'
 import {
   getRemoteFileArgs,
   joinRuntimeRelativePath,
   withSshMutationExpectation
 } from '../runtime-file-routing'
+import { runtimeSiblingTempPath } from '../runtime-sibling-temp-path'
 import { runtimePathExists } from '../metadata/runtime-file-metadata-client'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
 /** Locates a staged file on the client so main can stream it without the renderer reading it. */
-export type RuntimeUploadSource = {
+type RuntimeUploadSource = {
   sourceRootPath: string
   entryRelativePath: string
   /** What staging observed; main refuses the upload if the source no longer matches. */
   expected: StagedRuntimeUploadFileIdentity
 }
 
-/** Stream one staged file to a temp path, then commit it; the temp path is always cleaned up. */
+/** Stream one staged file to a temp path, then commit it; the temp path never outlives the call. */
 export async function uploadRuntimeFileWithoutClobber(
   session: RuntimeFileImportSession,
   worktreeId: string,
@@ -37,7 +40,9 @@ export async function uploadRuntimeFileWithoutClobber(
   expectedSshTargetId?: string,
   expectedExecutionHostId?: 'local' | `ssh:${string}`
 ): Promise<void> {
-  const tempRelativePath = makeRuntimeUploadTempPath(relativePath)
+  const tempRelativePath = runtimeSiblingTempPath(relativePath, 'upload')
+  const contactAtStart = readRuntimeHostContact(session.target.environmentId)
+  let hostRemovedTemp = false
   try {
     session.assertCurrent()
     // Main owns file/socket handles and streams slices; renderer never loads the whole body.
@@ -72,31 +77,23 @@ export async function uploadRuntimeFileWithoutClobber(
       },
       30_000
     )
+    // The commit removes the temp file; older servers could fail to over SSH without saying so.
+    hostRemovedTemp = !expectedSshTargetId
   } finally {
-    await callRuntimeFileImportMutation(
-      session,
-      'files.delete',
-      {
-        worktree: toRuntimeWorktreeSelector(worktreeId),
-        relativePath: tempRelativePath,
-        recursive: false,
-        expectedSshTargetId,
-        expectedSshConnectionGeneration,
-        expectedExecutionHostId
-      },
-      15_000
-    ).catch(() => {})
+    const temp = {
+      worktree: toRuntimeWorktreeSelector(worktreeId),
+      relativePath: tempRelativePath,
+      recursive: false,
+      expectedSshTargetId,
+      expectedSshConnectionGeneration,
+      expectedExecutionHostId
+    }
+    if (!hostRemovedTemp) {
+      await removeRuntimeTempFile(session, temp, contactAtStart, () =>
+        callRuntimeFileImportMutation(session, 'files.delete', temp, 15_000, { background: true })
+      )
+    }
   }
-}
-
-/** Hidden sibling of the destination, so a failed upload never leaves a plausible-looking file. */
-function makeRuntimeUploadTempPath(relativePath: string): string {
-  const normalized = normalizeRelativePath(relativePath)
-  const slashIndex = normalized.lastIndexOf('/')
-  const dir = slashIndex === -1 ? '' : normalized.slice(0, slashIndex + 1)
-  const leaf = slashIndex === -1 ? normalized : normalized.slice(slashIndex + 1)
-  const nonce = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-  return `${dir}.${leaf}.orca-upload-${nonce}`
 }
 
 export async function ensureRuntimeDirectory(
@@ -108,12 +105,12 @@ export async function ensureRuntimeDirectory(
   if (!destinationArgs) {
     return
   }
-  const parts = normalizeRelativePath(destinationArgs.relativePath)
+  const parts = normalizeRelativePath(destinationArgs.relativePath, context.worktreePath)
     .split('/')
     .filter((part) => part.length > 0)
   let current = ''
   for (const part of parts) {
-    current = joinRuntimeRelativePath(current, part)
+    current = joinRuntimeRelativePath(current, part, context.worktreePath)
     const absolutePath = joinPath(context.worktreePath ?? '', current)
     session.assertCurrent()
     if (
@@ -143,13 +140,20 @@ export async function ensureRuntimeDropStagingIgnored(
   session: RuntimeFileImportSession
 ): Promise<void> {
   const destinationArgs = getRemoteFileArgs(context, destinationDir)
+  const destination =
+    destinationArgs && normalizeRelativePath(destinationArgs.relativePath, context.worktreePath)
   if (
     !destinationArgs ||
-    normalizeRelativePath(destinationArgs.relativePath) !== DROP_STAGING_RELATIVE_DIR
+    (destination !== DROP_STAGING_RELATIVE_DIR &&
+      !destination?.startsWith(`${DROP_STAGING_RELATIVE_DIR}/`))
   ) {
     return
   }
-  const ignoreRelativePath = joinRuntimeRelativePath(DROP_STAGING_RELATIVE_DIR, '.gitignore')
+  const ignoreRelativePath = joinRuntimeRelativePath(
+    DROP_STAGING_RELATIVE_DIR,
+    '.gitignore',
+    context.worktreePath
+  )
   try {
     session.assertCurrent()
     // A user-edited ignore file is theirs to keep; a concurrent drop can only rewrite the same content.

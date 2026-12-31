@@ -2,17 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import { View, Text, Pressable, StyleSheet } from 'react-native'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError } from '../../platform/haptics/haptics'
-import { Check, Copy, Pencil, Play, Trash2 } from 'lucide-react-native'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { Check, Copy, Pencil, Play } from 'lucide-react-native'
+import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
-import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import { getQuickCommandDisplayPreview } from './quick-commands'
 import {
   getTerminalQuickCommandBody,
   isTerminalAgentQuickCommand as isAgentQuickCommand
-} from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
-import { themedStyleSheet } from '../../theme/themed-styles'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
 type QuickCommandRowProps = {
@@ -20,7 +20,6 @@ type QuickCommandRowProps = {
   first: boolean
   onLaunch: (command: TerminalQuickCommand) => void
   onEdit: (command: TerminalQuickCommand) => void
-  onDelete: (command: TerminalQuickCommand) => void
   disabled: boolean
 }
 
@@ -34,10 +33,10 @@ export function QuickCommandRow({
   first,
   onLaunch,
   onEdit,
-  onDelete,
   disabled
 }: QuickCommandRowProps) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const isAgent = isAgentQuickCommand(command)
@@ -164,28 +163,19 @@ export function QuickCommandRow({
         style={({ pressed }) => [styles.rowAction, pressed && !disabled && styles.pressed]}
         disabled={disabled}
         onPress={() => onEdit(command)}
+        accessibilityRole="button"
         accessibilityLabel={t('session.quickCommandRow.editCommand', 'Edit {{label}}', {
           label: command.label
         })}
       >
         <Pencil size={15} color={colors.textSecondary} />
       </Pressable>
-      <Pressable
-        style={({ pressed }) => [styles.rowAction, pressed && !disabled && styles.pressed]}
-        disabled={disabled}
-        onPress={() => onDelete(command)}
-        accessibilityLabel={t('session.quickCommandRow.deleteCommand', 'Delete {{label}}', {
-          label: command.label
-        })}
-      >
-        <Trash2 size={15} color={colors.statusRed} />
-      </Pressable>
     </View>
   )
 }
 
-const styles = themedStyleSheet(() => ({
-  pressed: { backgroundColor: colors.borderSubtle },
+const stylesSheet = themedStyleSheet((colors) => ({
+  pressed: { backgroundColor: colors.translucentFill },
   disabled: { opacity: 0.45 },
   row: { flexDirection: 'row', alignItems: 'center' },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSubtle },

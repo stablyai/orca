@@ -1,33 +1,29 @@
 import {
   subscribeDedicatedWebRuntime,
-  observeCrewSubscriptionSetup,
-  enrollWebRuntimeSubscription,
-  type WebRuntimeCrewSetupOutcome
+  enrollWebRuntimeSubscription
 } from './web-runtime-dedicated-subscription'
-import type { PairedRuntimeConnection } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type { PairedE2EEClientHandshake } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
-import { throwIfSignalAborted } from '../../../../../shared/concurrency/abort-signal-reason'
-import type { RuntimeEnvironmentSetupFailure } from '../../../../../shared/remote-runtime/host-catalog/runtime-environment-subscription-setup'
-import { RuntimeHostStatusOwner } from '../../../../../shared/remote-runtime/host-status/runtime-host-status-owner'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
+import { RuntimeHostStatusOwner } from '#shared/remote-runtime/host-status/runtime-host-status-owner'
 import type {
   RuntimeHostStatusSnapshot,
   RuntimeHostStatusResponse
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
 import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from './web-runtime-request-registry'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { WebRuntimeConnectionTransport } from './web-runtime-connection-transport'
 import type { WebRuntimeCredentialSource } from '../security/web-runtime-credential-source'
 import { subscribeWebRuntimeFileWatch } from './web-runtime-file-watch-subscription'
 import type { WebRuntimeConnectionState } from './web-runtime-connection-frame-router'
 import {
   pinWebRuntimeSubscription,
+  sharedRequestSubscriptionOptions,
   type WebRuntimeSubscribeOptions,
   type WebRuntimeSubscriptionCallbacks,
   type WebRuntimeTransportSubscription,
   type WebRuntimeTransportSubscriptionHandle
 } from './web-runtime-subscription-contract'
-
-const SHARED_CONNECTION_SUBSCRIPTION_METHODS = new Set(['files.watch'])
+import { pairedRuntimeConnectionToken } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 
 export class WebRuntimeClient {
   private readonly transport: WebRuntimeConnectionTransport
@@ -45,7 +41,6 @@ export class WebRuntimeClient {
       // Absent: the connection's token over legacy framing, as before device keys.
       credential?: WebRuntimeCredentialSource
       allowKeyMigration?: boolean
-      crewAttempt?: true
       assertCurrent?: () => void
       status?: {
         environmentId: string
@@ -66,7 +61,6 @@ export class WebRuntimeClient {
         reconnect: options.reconnect,
         credential: options.credential,
         allowKeyMigration: options.allowKeyMigration,
-        crewAttempt: options.crewAttempt,
         assertCurrent: options.assertCurrent,
         onStateChanged: (state) => {
           if (state === 'auth-failed') {
@@ -126,68 +120,41 @@ export class WebRuntimeClient {
   ): Promise<WebRuntimeTransportSubscriptionHandle> {
     try {
       throwIfSignalAborted(options?.signal)
-      return SHARED_CONNECTION_SUBSCRIPTION_METHODS.has(method)
-        ? this.subscribeFileWatch(params, callbacks, options)
-        : this.subscribeDedicated(method, params, callbacks, options)
+      const sharedRequest = sharedRequestSubscriptionOptions(method, options)
+      return method === 'files.watch'
+        ? subscribeWebRuntimeFileWatch({
+            params,
+            callbacks,
+            subscribe: (wrapped) =>
+              this.subscribeOnCurrentConnection('files.watch', params, wrapped, options),
+            call: (callMethod, callParams, callOptions) =>
+              this.call(callMethod, callParams, callOptions),
+            teardownRetries: this.fileWatchTeardownRetries
+          })
+        : sharedRequest
+          ? this.subscribeOnCurrentConnection(method, params, callbacks, sharedRequest)
+          : this.subscribeDedicated(method, params, callbacks, options)
     } catch (error) {
       return Promise.reject(error)
     }
-  }
-
-  private async subscribeFileWatch(
-    params: unknown,
-    callbacks: WebRuntimeSubscriptionCallbacks,
-    options?: WebRuntimeSubscribeOptions
-  ): Promise<WebRuntimeTransportSubscriptionHandle> {
-    return subscribeWebRuntimeFileWatch({
-      params,
-      callbacks,
-      subscribe: (wrappedCallbacks) =>
-        this.subscribeOnCurrentConnection('files.watch', params, wrappedCallbacks, options),
-      call: (callMethod, callParams, callOptions) => this.call(callMethod, callParams, callOptions),
-      teardownRetries: this.fileWatchTeardownRetries
-    })
-  }
-
-  subscribeCrewAttempt(
-    params: unknown,
-    callbacks: WebRuntimeSubscriptionCallbacks,
-    options?: WebRuntimeSubscribeOptions
-  ): Promise<WebRuntimeCrewSetupOutcome<WebRuntimeTransportSubscriptionHandle>> {
-    return observeCrewSubscriptionSetup((observe) => {
-      throwIfSignalAborted(options?.signal)
-      return this.subscribeDedicated(
-        'orchestration.crewSubscribe',
-        params,
-        callbacks,
-        options,
-        observe
-      )
-    })
   }
 
   private subscribeDedicated(
     method: string,
     params: unknown,
     callbacks: WebRuntimeSubscriptionCallbacks,
-    options?: WebRuntimeSubscribeOptions,
-    observeFailure?: (failure: RuntimeEnvironmentSetupFailure) => void
+    options?: WebRuntimeSubscribeOptions
   ): Promise<WebRuntimeTransportSubscriptionHandle> {
     return subscribeDedicatedWebRuntime({
       createClient: () =>
         new WebRuntimeClient(this.connection, {
-          credential: this.credential,
-          ...(observeFailure
-            ? { reconnect: false, crewAttempt: true, assertCurrent: options?.assertCurrent }
-            : {})
+          credential: this.credential
         }),
       children: this.childClients,
       subscribe: (client, wrapped) =>
         client.subscribeOnCurrentConnection(method, params, wrapped, options),
-      getSetupFailure: (client) => client.transport.setupFailure,
       callbacks,
-      options,
-      observeFailure
+      options
     })
   }
 
@@ -234,7 +201,7 @@ export class WebRuntimeClient {
       subscriptions: this.subscriptions,
       sendEncrypted: (message) => this.sendEncrypted(message),
       sendBinary: (bytes) => this.sendEncryptedBinary(bytes),
-      deviceToken: this.connection.credential.deviceToken
+      deviceToken: pairedRuntimeConnectionToken(this.connection)
     })
   }
 
@@ -246,76 +213,12 @@ export class WebRuntimeClient {
     return typeof document === 'undefined' || document.visibilityState !== 'hidden'
   }
 
-  protected get ws(): WebSocket | null {
-    return this.transport.ws
-  }
-
-  protected set ws(socket: WebSocket | null) {
-    this.transport.ws = socket
-  }
-
-  protected get handshake(): PairedE2EEClientHandshake | null {
-    return this.transport.handshake
-  }
-
-  protected set handshake(handshake: PairedE2EEClientHandshake | null) {
-    this.transport.handshake = handshake
-  }
-
   protected get state(): WebRuntimeConnectionState {
     return this.transport.state
   }
 
-  protected set state(state: WebRuntimeConnectionState) {
-    this.transport.state = state
-  }
-
   private get subscriptions(): Map<string, WebRuntimeTransportSubscription> {
     return this.transport.subscriptions
-  }
-
-  protected get lastInboundFrameAt(): number {
-    return this.transport.heartbeat.lastInboundFrameAt
-  }
-
-  protected set lastInboundFrameAt(value: number) {
-    this.transport.heartbeat.lastInboundFrameAt = value
-  }
-
-  protected get lastHeartbeatTickAt(): number {
-    return this.transport.heartbeat.lastHeartbeatTickAt
-  }
-
-  protected set lastHeartbeatTickAt(value: number) {
-    this.transport.heartbeat.lastHeartbeatTickAt = value
-  }
-
-  protected get heartbeatProbeSentAt(): number | null {
-    return this.transport.heartbeat.heartbeatProbeSentAt
-  }
-
-  protected set heartbeatProbeSentAt(value: number | null) {
-    this.transport.heartbeat.heartbeatProbeSentAt = value
-  }
-
-  protected startHeartbeat(): void {
-    this.transport.heartbeat.start()
-  }
-
-  protected runHeartbeatTick(): void {
-    this.transport.heartbeat.runTick()
-  }
-
-  protected handleSocketMessage(rawData: unknown, sourceWs?: WebSocket): Promise<void> {
-    return this.transport.handleSocketMessage(rawData, sourceWs)
-  }
-
-  protected handleSocketClosed(socket: WebSocket): void {
-    this.transport.handleSocketClosed(socket)
-  }
-
-  protected setState(state: WebRuntimeConnectionState): void {
-    this.transport.setState(state)
   }
 
   private waitForConnected(timeoutMs?: number, signal?: AbortSignal): Promise<void> {

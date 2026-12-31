@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/oxlint/configuration_schema.json",
-  "plugins": ["import", "jsx-a11y", "react-hooks", "vitest"],
+  "plugins": ["import", "jsx-a11y", "react-hooks", "typescript", "vitest"],
   "categories": {
     "correctness": "off",
     "suspicious": "off",
@@ -17,25 +17,39 @@
     "import/no-cycle": ["warn", { "ignoreTypes": true }],
     "import/no-duplicates": "warn",
     "import/no-empty-named-blocks": "warn",
-    "import/no-self-import": "warn"
+    "import/no-self-import": "warn",
+    "typescript/ban-ts-comment": [
+      "warn",
+      { "ts-nocheck": true, "ts-check": false, "ts-expect-error": false, "ts-ignore": false }
+    ]
   },
   "overrides": [
     {
-      "files": ["src/renderer/src/**/*.{ts,tsx}"],
+      "files": ["**/src/renderer/src/**/*.{ts,tsx}"],
       "rules": {
         "jsx-a11y/alt-text": "warn",
         "jsx-a11y/anchor-has-content": "warn",
+        "jsx-a11y/aria-proptypes": "warn",
         "jsx-a11y/aria-props": "warn",
         "jsx-a11y/aria-role": "warn",
-        "jsx-a11y/click-events-have-key-events": "warn"
+        "jsx-a11y/aria-unsupported-elements": "warn",
+        "jsx-a11y/autocomplete-valid": "warn",
+        "jsx-a11y/heading-has-content": "warn",
+        "jsx-a11y/iframe-has-title": "warn",
+        "jsx-a11y/mouse-events-have-key-events": "warn",
+        "jsx-a11y/no-aria-hidden-on-focusable": "warn",
+        "jsx-a11y/scope": "warn",
+        "jsx-a11y/tabindex-no-positive": "warn"
       }
     },
     {
-      "files": ["**/*.{test,spec}.{ts,tsx}", "tests/**/*.{ts,tsx}"],
+      "files": ["**/*.{test,spec}.{ts,tsx}", "**/tests/**/*.{ts,tsx}"],
       "rules": {
+        "vitest/hoisted-apis-on-top": "warn",
         "vitest/no-conditional-tests": "warn",
         "vitest/no-focused-tests": "warn",
-        "vitest/no-identical-title": "warn"
+        "vitest/no-identical-title": "warn",
+        "vitest/require-awaited-expect-poll": "warn"
       }
     },
     {

@@ -4,14 +4,14 @@ import {
   WEBHOOK_ADAPTERS,
   WEBHOOK_CALL_STATES,
   WEBHOOK_WHERE_OPS
-} from '../../../../src/shared/connector-webhook-contract'
-import type { RpcMethodName } from '../../../../src/shared/rpc-contract/rpc-params-catalog.generated'
-import { salvagingArray } from '../../../../src/shared/validation/zod-salvage'
+} from '#shared/connector-webhook-contract'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import { salvagingArray } from '#shared/validation/zod-salvage'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
 const ResultsToSchema = z.union([
-  z.enum(['chat', 'none', 'thread']),
+  z.enum(['chat', 'none', 'thread', 'owner']),
   z.looseObject({ channel: z.string(), label: z.string().optional() }),
   z.looseObject({ linearIssue: z.string(), label: z.string().optional() })
 ])
@@ -46,6 +46,9 @@ const WebhookSummarySchema = z.looseObject({
   pendingCalls: z.number(),
   keyGeneration: z.number()
 })
+
+/** Owner writes fail at once while the phone can't reach the host, instead of waiting for it. */
+export const WEBHOOK_WRITE = { failWhenDisconnected: true } as const
 
 export type PhoneWebhook = z.infer<typeof WebhookSummarySchema>
 

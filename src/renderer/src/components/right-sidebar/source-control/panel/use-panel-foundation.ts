@@ -3,7 +3,10 @@ import { useAppStore } from '@/store'
 import { useSourceControlAi } from '../ai/use-ai'
 import { useSourceControlFileListing } from '../listing/use-file-listing'
 import { useSourceControlReviewContext } from '../review/use-review-context'
+import { changeScopeKey } from './change-scope'
+import { useFileListScrollMemory } from './use-file-list-scroll-memory'
 import { useSourceControlPanelState } from './use-panel-state'
+import { isEmbeddedSourceControlCard } from './worktree-scope'
 
 /** Keep data foundation separate from action hooks so flows cannot become dependencies of the state they mutate. */
 export function useSourceControlPanelFoundation() {
@@ -22,19 +25,25 @@ export function useSourceControlPanelFoundation() {
     activeRepoTarget,
     activeSourceControlLaunchPlatform,
     activeWorktreeId,
+    activeWorktreeInstanceId,
+    activeGitStatusHead,
     branchEntries,
     branchName,
     branchSummary,
+    changeScope,
+    changeScopeMenuOpen,
     collapsedSections,
+    commitScopeFiles,
     collapsedTreeDirs,
     commitError,
-    commitMessage,
+    commitErrorDraft,
     conflictOperation,
     entries,
+    fileListScrollElement,
     filterQuery,
+    gitStatusLoaded,
     isBranchVisible,
     isFolder,
-    isGitHistoryExpanded,
     isMac,
     openSettingsPage,
     openSettingsTarget,
@@ -42,14 +51,39 @@ export function useSourceControlPanelFoundation() {
     remoteActionError,
     repositoryHuge,
     rightSidebarTab,
+    scope,
     sourceControlGroupOrder,
     sourceControlRef,
     sourceControlViewMode,
+    statusReadError,
     updateRepo,
-    updateSettings,
     worktreeMap,
     worktreePath
   } = panelState
+
+  const committedRowsPending =
+    changeScope.kind === 'all' &&
+    (branchSummary
+      ? branchSummary.status === 'loading'
+      : !isFolder &&
+        isBranchVisible &&
+        (reviewContext.compareBaseRef !== null || reviewContext.defaultBaseRef === undefined))
+  useFileListScrollMemory({
+    scroller: isEmbeddedSourceControlCard(scope) ? null : fileListScrollElement,
+    listKey: JSON.stringify([
+      activeRepoTarget,
+      activeConnectionId,
+      activeWorktreeInstanceId,
+      activeWorktreeId,
+      changeScopeKey(changeScope)
+    ]),
+    filtering: filterQuery.trim() !== '',
+    settled:
+      changeScope.kind === 'commit'
+        ? commitScopeFiles?.commitId === changeScope.commit.id &&
+          (commitScopeFiles.status === 'ready' || commitScopeFiles.status === 'error')
+        : (gitStatusLoaded || statusReadError !== undefined) && !committedRowsPending
+  })
 
   const listing = useSourceControlFileListing({
     activeRemoteActionSequence,
@@ -58,14 +92,18 @@ export function useSourceControlPanelFoundation() {
     branchEntries,
     branchName,
     branchSummary,
+    changeScope,
     collapsedSections,
     collapsedTreeDirs,
+    commitScopeFiles,
     compareBaseRef: reviewContext.compareBaseRef,
     entries,
     filterQuery,
+    headOid: gitStatusLoaded ? (activeGitStatusHead ?? null) : undefined,
     isBranchVisible,
     isFolder,
-    isGitHistoryExpanded,
+    // History feeds only the scope menu and a picked commit's existence check.
+    isGitHistoryNeeded: changeScopeMenuOpen || changeScope.kind === 'commit',
     isMac,
     refreshActiveGitStatusAfterMutation,
     remoteActionError,
@@ -89,10 +127,9 @@ export function useSourceControlPanelFoundation() {
     unresolvedConflicts: listing.unresolvedConflicts,
     stagedEntries: listing.grouped.staged,
     worktreePath,
-    commitMessage,
+    commitMessage: commitErrorDraft,
     commitError,
     pushRecoveryPrompt: listing.pushRecovery?.prompt ?? null,
-    updateSettings,
     updateSettingsOrThrow,
     updateRepo,
     openSettingsTarget,

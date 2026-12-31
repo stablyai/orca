@@ -1,3 +1,5 @@
+import { PASSWORD_VALUE_MASK } from '../snapshots/password-ax-mask'
+
 // Page functions for Runtime.callFunctionOn; `this` is the element the agent's ref resolved to.
 // A returned string is the reason the element cannot take the action.
 
@@ -55,6 +57,8 @@ export const FILL_ELEMENT_FUNCTION = `function (value) {
 }`
 
 export const FOCUS_ELEMENT_FUNCTION = `function () {
+  // Focus would stay where it was and send the next typed text to that field.
+  if (this.matches(':disabled')) return 'it is disabled';
   this.focus();
   return null;
 }`
@@ -80,6 +84,35 @@ export const SELECT_OPTION_TARGET_FUNCTION = `function () {
   return this.matches(':disabled') ? 'it is disabled' : null;
 }`
 
+// Scrolls the panel a mouse wheel in the middle of the view would reach. Returns false where the page
+// itself can scroll, or no panel is there.
+export const SCROLL_PANEL_FUNCTION = `function (distance) {
+  const doc = this.ownerDocument;
+  const view = doc.defaultView;
+  const overflow = (node) => view.getComputedStyle(node).overflowY;
+  const page = doc.scrollingElement ?? this;
+  const pageOverflow = overflow(this) === 'visible' && doc.body ? overflow(doc.body) : overflow(this);
+  if (page.scrollHeight - page.clientHeight > 1 && !/hidden|clip/.test(pageOverflow)) return false;
+  const x = view.innerWidth / 2;
+  const y = view.innerHeight / 2;
+  let node = doc.elementFromPoint(x, y);
+  for (let inner; (inner = node?.shadowRoot?.elementFromPoint(x, y)) && inner !== node; ) node = inner;
+  let hasPanel = false;
+  for (; node && node !== page; node = node.assignedSlot ?? node.parentElement ?? node.getRootNode().host) {
+    const style = view.getComputedStyle(node);
+    if (/auto|scroll/.test(style.overflowY) && node.scrollHeight - node.clientHeight > 1) {
+      // Also at its end: the page locked behind a dialog must not move instead.
+      hasPanel = true;
+      const before = node.scrollTop;
+      node.scrollBy({ top: distance, behavior: 'instant' });
+      if (node.scrollTop !== before || /contain|none/.test(style.overscrollBehaviorY)) break;
+    }
+    // A fixed dialog does not scroll with the panel it sits in.
+    if (style.position === 'fixed') break;
+  }
+  return hasPanel;
+}`
+
 // Returns true for a file input; anything else is clicked so the picker it opens can be caught.
 export const FILE_UPLOAD_TARGET_FUNCTION = `function () {
   if (this.matches(':disabled')) return 'it is disabled';
@@ -92,4 +125,13 @@ export const FILE_UPLOAD_TARGET_FUNCTION = `function () {
 
 export const FILE_INPUT_FRAME_URL_FUNCTION = `function () {
   return this.ownerDocument.URL;
+}`
+
+// Returns `{ value }` (object, not string) so callElementFunction does not treat the value as an error.
+export const READ_ELEMENT_VALUE_FUNCTION = `function () {
+  const value = typeof this.value === 'string' ? this.value : '';
+  if (this.localName?.toLowerCase() === 'input' && this.type === 'password') {
+    return { value: value.length > 0 ? ${JSON.stringify(PASSWORD_VALUE_MASK)} : '' };
+  }
+  return { value };
 }`

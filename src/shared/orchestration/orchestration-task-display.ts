@@ -1,7 +1,11 @@
-export const ORCHESTRATION_TASK_TITLE_MAX_LENGTH = 80
-export const ORCHESTRATION_DISPLAY_NAME_MAX_LENGTH = 160
+import { firstMarkdownPlainLine } from '../markdown/markdown-plain-line'
 
-export type OrchestrationTaskDisplayMetadata = {
+const ORCHESTRATION_TASK_TITLE_MAX_LENGTH = 80
+const ORCHESTRATION_DISPLAY_NAME_MAX_LENGTH = 160
+// Bounds the Markdown pass on one huge spec line; a heading's link fits well within it.
+const SPEC_LINE_SCAN_LIMIT = 4_000
+
+type OrchestrationTaskDisplayMetadata = {
   taskTitle: string
   displayName: string
 }
@@ -20,13 +24,10 @@ export function buildOrchestrationTaskDisplayMetadata(input: {
 }
 
 function deriveTaskTitleFromSpec(spec: string): string {
-  for (const line of spec.split(/\r?\n/)) {
-    const title = normalizeSingleLine(line, ORCHESTRATION_TASK_TITLE_MAX_LENGTH)
-    if (title) {
-      return title
-    }
-  }
-  return normalizeSingleLine(spec, ORCHESTRATION_TASK_TITLE_MAX_LENGTH)
+  return normalizeSingleLine(
+    firstMarkdownPlainLine(spec, { lineLimit: SPEC_LINE_SCAN_LIMIT }) || spec,
+    ORCHESTRATION_TASK_TITLE_MAX_LENGTH
+  )
 }
 
 function normalizeSingleLine(value: string | null | undefined, maxLength: number): string {

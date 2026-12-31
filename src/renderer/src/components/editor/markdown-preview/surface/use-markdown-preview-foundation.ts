@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
@@ -7,10 +7,11 @@ import {
   type MarkdownReviewNote
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
-import { createMarkdownDocumentIndex } from '../../markdown/documents/markdown-doc-links'
+import { getMarkdownDocumentIndex } from '../../markdown/documents/markdown-doc-links'
 import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
-import { previewHasAnnotationBlockKey } from '../review/markdown-preview-annotation-shortcut'
+import type { MarkdownPreviewOpenNote } from '../review/use-markdown-preview-open-note'
 import { selectMarkdownTableOfContents } from '../../markdown/navigation/markdown-toc-visibility-gate'
+import { buildMarkdownPreviewTableOfContents } from '../../markdown/navigation/markdown-preview-table-of-contents'
 import type { NotesSendMenuScope } from '../../review-note-delivery/NotesSendMenu'
 import { useMarkdownPreviewSourceFoundation } from './use-markdown-preview-source-foundation'
 
@@ -46,7 +47,6 @@ export function useMarkdownPreviewFoundation({
     prewarmImages: !largePreview
   })
   const {
-    rootRef,
     renderedContent,
     frontmatterVisibleByFile,
     sourceWorktree,
@@ -58,33 +58,19 @@ export function useMarkdownPreviewFoundation({
     () =>
       selectMarkdownTableOfContents(
         showTableOfContents && !exceedsMarkdownRichModeSizeLimit(renderedContent),
-        renderedContent
+        renderedContent,
+        buildMarkdownPreviewTableOfContents
       ),
     [renderedContent, showTableOfContents]
   )
   const markdownDocumentIndex = useMemo(
-    () => createMarkdownDocumentIndex(markdownDocuments),
+    () => getMarkdownDocumentIndex(markdownDocuments),
     [markdownDocuments]
   )
   const toggleableSourceFileId: string | null = sourceFileId ?? null
   const frontmatterVisible = toggleableSourceFileId
     ? (frontmatterVisibleByFile[toggleableSourceFileId] ?? true)
     : true
-  const [activeAnnotationBlockKey, setActiveAnnotationBlockKey] = useState<string | null>(null)
-  const activeAnnotationBlockKeyRef = useRef(activeAnnotationBlockKey)
-  useEffect(() => {
-    activeAnnotationBlockKeyRef.current = activeAnnotationBlockKey
-  }, [activeAnnotationBlockKey])
-  useEffect(() => {
-    if (!activeAnnotationBlockKey) {
-      return
-    }
-    const root = rootRef.current
-    if (!root || previewHasAnnotationBlockKey(root, activeAnnotationBlockKey)) {
-      return
-    }
-    setActiveAnnotationBlockKey(null)
-  }, [activeAnnotationBlockKey, renderedContent, rootRef])
   const [reviewNotesCopied, setReviewNotesCopied] = useState(false)
   const [copiedReviewNoteId, setCopiedReviewNoteId] = useState<string | null>(null)
   const reviewNotesCopiedResetTimerRef = useRef<number | null>(null)
@@ -125,9 +111,6 @@ export function useMarkdownPreviewFoundation({
     tableOfContentsItems,
     markdownDocumentIndex,
     frontmatterVisible,
-    activeAnnotationBlockKey,
-    setActiveAnnotationBlockKey,
-    activeAnnotationBlockKeyRef,
     reviewNotesCopied,
     setReviewNotesCopied,
     copiedReviewNoteId,
@@ -149,4 +132,5 @@ export function useMarkdownPreviewFoundation({
   }
 }
 
-export type MarkdownPreviewFoundation = ReturnType<typeof useMarkdownPreviewFoundation>
+export type MarkdownPreviewFoundation = ReturnType<typeof useMarkdownPreviewFoundation> &
+  MarkdownPreviewOpenNote

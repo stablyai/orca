@@ -2,15 +2,14 @@ import {
   isTerminalLeafId,
   makePaneKey,
   parsePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/stable-pane-id'
 import type {
   RuntimeTerminalListHostScope,
-  RuntimeTerminalListResult,
-  RuntimeTerminalSummary
-} from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
+  RuntimeTerminalListResultWithoutPreview,
+  RuntimeTerminalSummaryWithoutPreview
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 /** The exact surface the execution host records as owning a live PTY. */
 export type LiveTerminalSurfaceOwner = {
@@ -20,7 +19,7 @@ export type LiveTerminalSurfaceOwner = {
 }
 
 /** Host-observed live PTY with no surface. recorded names its former pane, which this renderer may retain despite its absence from the mounted/live host graph. */
-export type UnownedLiveTerminal = { unowned: true; recorded: LiveTerminalSurfaceOwner | null }
+type UnownedLiveTerminal = { unowned: true; recorded: LiveTerminalSurfaceOwner | null }
 
 /** Host PTY ownership is authoritative; renderer projections can be empty during hydration, multiwindow or client-created tabs. Only UnownedLiveTerminal proves a live unowned PTY; null/missing entries are unverifiable, and earlier inventories may name retired PTYs. */
 type LiveTerminalSurfaceOwnership = LiveTerminalSurfaceOwner | UnownedLiveTerminal | null
@@ -31,7 +30,7 @@ const OWNER_LISTING_LIMIT = 200
 /** A host that predates `hostScope` cannot say what it answered for, so it cannot be read. */
 function isScopedTerminalListResult(
   value: unknown
-): value is RuntimeTerminalListResult & { hostScope: RuntimeTerminalListHostScope } {
+): value is RuntimeTerminalListResultWithoutPreview & { hostScope: RuntimeTerminalListHostScope } {
   if (
     !value ||
     typeof value !== 'object' ||
@@ -48,7 +47,9 @@ function isScopedTerminalListResult(
   )
 }
 
-function toSurfaceOwner(terminal: RuntimeTerminalSummary): LiveTerminalSurfaceOwner | null {
+function toSurfaceOwner(
+  terminal: RuntimeTerminalSummaryWithoutPreview
+): LiveTerminalSurfaceOwner | null {
   if (!terminal.ptyId || !terminal.tabId || terminal.tabId.includes(':')) {
     return null
   }
@@ -61,7 +62,9 @@ function toSurfaceOwner(terminal: RuntimeTerminalSummary): LiveTerminalSurfaceOw
     : null
 }
 
-function toRecordedSurface(terminal: RuntimeTerminalSummary): LiveTerminalSurfaceOwner | null {
+function toRecordedSurface(
+  terminal: RuntimeTerminalSummaryWithoutPreview
+): LiveTerminalSurfaceOwner | null {
   const pane = parsePaneKey(terminal.recordedPaneKey ?? '')
   return terminal.ptyId && pane
     ? { paneKey: makePaneKey(pane.tabId, pane.leafId), ptyId: terminal.ptyId, tabId: pane.tabId }
@@ -75,8 +78,8 @@ function ownershipPaneKey(ownership: LiveTerminalSurfaceOwnership | undefined): 
   return 'unowned' in ownership ? 'unowned' : ownership.paneKey
 }
 
-export function indexLiveTerminalSurfaceOwners(
-  terminals: readonly RuntimeTerminalSummary[],
+function indexLiveTerminalSurfaceOwners(
+  terminals: readonly RuntimeTerminalSummaryWithoutPreview[],
   worktreeId: string
 ): Map<string, LiveTerminalSurfaceOwnership> {
   const owners = new Map<string, LiveTerminalSurfaceOwnership>()
@@ -119,8 +122,9 @@ export async function readWorktreeLiveTerminalSurfaceOwners(
       limit: OWNER_LISTING_LIMIT,
       requireFreshPtyLiveness: true,
       includeVisualLayouts: false,
+      includePreview: false,
       // Main places unshown live terminals before listing; this sweep only reads its panes.
-      ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { placeUnshownLiveTerminals: true } : {})
+      placeUnshownLiveTerminals: true
     }
   })
   if (!response.ok || !isScopedTerminalListResult(response.result)) {

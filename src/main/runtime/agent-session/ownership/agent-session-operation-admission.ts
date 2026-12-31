@@ -4,7 +4,7 @@ import {
   requireWritableAgentSessionRecord,
   type AgentSessionStoreState
 } from '../records/agent-session-store-state'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   agentSessionOperationKey,
   agentSessionOperationExpiry,
@@ -18,14 +18,15 @@ import {
   type AgentSessionOperationDecision,
   type AgentSessionOperationOutcome,
   type AgentSessionOperationRow
-} from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+} from '#shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import {
   admitAgentSessionMutation,
   agentSessionLedgerRefusal,
   type AgentSessionMutationAdmission
-} from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
-import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
-import { AgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import type { AgentSessionMutationEnvelope } from '#shared/agent-session/agent-session-wire'
+import { AGENT_SESSION_OPERATION_FUTURE_SKEW_MS } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 
 export type AgentSessionOperationAdmission = {
   callerKey: string
@@ -66,9 +67,14 @@ export function insertAcceptedAgentSessionOperationInto(
     exists = true
   }
   if (!exists) {
+    const row = pendingAgentSessionOperationRow(args)
     state.operations.set(agentSessionOperationKey(args.callerKey, args.operationId), {
-      ...pendingAgentSessionOperationRow(args),
-      expiresAt: agentSessionOperationExpiry(args.now, args.now),
+      ...row,
+      // Receipt ids skip the future limit: cover every id admission would take, and let none past it pin the row.
+      expiresAt: agentSessionOperationExpiry(
+        Math.min(row.operationTimestamp, args.now + AGENT_SESSION_OPERATION_FUTURE_SKEW_MS),
+        args.now
+      ),
       outcome: args.outcome
     })
   }
@@ -92,7 +98,7 @@ export type AgentSessionMutationOperationDecision = {
 
 type EvaluatedOperationRows = { rows: OperationRows; decision: AgentSessionOperationDecision }
 
-export function evaluateAgentSessionOperationRow(
+function evaluateAgentSessionOperationRow(
   rows: OperationRows,
   args: AgentSessionOperationAdmission
 ): EvaluatedOperationRows {
@@ -101,7 +107,7 @@ export function evaluateAgentSessionOperationRow(
 }
 
 /** Send ids retain delivery identity across authenticated caller changes. */
-export function evaluateAgentSessionGlobalOperationRow(
+function evaluateAgentSessionGlobalOperationRow(
   rows: OperationRows,
   args: AgentSessionOperationAdmission
 ): EvaluatedOperationRows {
@@ -132,14 +138,14 @@ function placeAdmittedAgentSessionOperationRow(
   return evaluated
 }
 
-export function admitAgentSessionOperationRow(
+function admitAgentSessionOperationRow(
   rows: OperationRows,
   args: AgentSessionOperationAdmission
 ): EvaluatedOperationRows {
   return placeAdmittedAgentSessionOperationRow(evaluateAgentSessionOperationRow(rows, args), args)
 }
 
-export function admitAgentSessionGlobalOperationRow(
+function admitAgentSessionGlobalOperationRow(
   rows: OperationRows,
   args: AgentSessionOperationAdmission
 ): EvaluatedOperationRows {
@@ -235,7 +241,7 @@ export function claimAgentSessionOperationInto(
 }
 
 /** Whether an admission left the right to run open, so the same transaction should claim it. */
-export type ClaimAfterAdmission = (decision: AgentSessionOperationDecision) => boolean
+type ClaimAfterAdmission = (decision: AgentSessionOperationDecision) => boolean
 
 /** Combine admission and optional claim into one durable write before the effect. */
 export function admitAndClaimAgentSessionOperationInto(

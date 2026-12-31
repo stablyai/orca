@@ -1,131 +1,190 @@
-import { Fragment, useCallback, type ReactNode } from 'react'
-import { DetailCardFocusBoundary } from '../components/detail-cards/detail-card-host'
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type HostInstance,
-  type StyleProp,
-  type TextStyle
-} from 'react-native'
-import type { SessionTitleCard } from './tabs/use-session-title-card'
+import type { ReactNode, Ref } from 'react'
+import { Pressable, Text, View, type HostInstance } from 'react-native'
+import Animated from 'react-native-reanimated'
+import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
+import type { MobileBotAvatarSource } from '../bots/host-bot-row-facts'
+import { TailClippedText } from '../components/list/TailClippedText'
 import { StatusDot } from '../components/feedback/StatusDot'
 import type { ConnectionState } from '../transport/connection/connection-state'
-import { styles } from './mobile-session-styles'
+import type { ConnectionVerdict } from '../transport/connection/connection-health'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { pressedStyle } from '../theme/mobile-theme'
-import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
+import { pressedStyle, type } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { MobileForkMarkedName } from './fork/MobileForkMarkedName'
+import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
+import {
+  isForkedChatTab,
+  isPathTitle,
+  type MobileSessionTabSummary
+} from './tabs/mobile-session-tab-rows'
+import type { MobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
 
-/** The session's title and status line. A tap opens a card with the full name, where it lives
- *  and its host, as desktop's tab card does, because a sideways phone cuts the title short. */
-export function MobileSessionTitleBlock({
-  title,
-  leading,
-  connState,
-  details,
-  meta,
-  centered = false,
-  showConnectionRetry,
-  onRetry
-}: {
-  title: string
-  /** Before the title, as a bot's avatar is. */
-  leading?: ReactNode
-  connState: ConnectionState
-  details: SessionTitleCard
-  meta: string
-  /** Sits in NavBar's centre slot rather than beside the tabs. */
-  centered?: boolean
-  showConnectionRetry: boolean
-  onRetry: () => void
-}): React.JSX.Element {
-  const t = useMobileTranslation()
-  const titleText = (extra?: StyleProp<TextStyle>) => (
-    <Text
-      ref={details.titleRef}
-      onLayout={details.onAnchorLayout}
-      onPress={Platform.OS === 'web' ? details.toggle : undefined}
-      style={[styles.sessionTitle, centered && centeredStyles.title, extra]}
-      numberOfLines={1}
-    >
-      {title}
-    </Text>
-  )
-  // Why: opening the card must keep a focused field's keyboard. 'always' because the whole block
-  // is one button; 'handled' would let its own text through.
-  const titleKeepsKeyboard = useKeyboardPersistingTaps('always')
-  const { openerRef } = details
-  const attachOpener = useCallback(
-    (view: HostInstance | null) => {
-      openerRef.current = view
-      titleKeepsKeyboard(view)
-    },
-    [openerRef, titleKeepsKeyboard]
-  )
-  return (
-    <>
-      <DetailCardFocusBoundary refs={details.boundaryRefs} index={0} active={details.active} />
-      <Fragment key="title">
-        <Pressable
-          style={({ pressed }) => [
-            centered
-              ? centeredStyles.block
-              : [
-                  styles.sessionTitleBlock,
-                  details.besideTabs && styles.sessionTitleBlockBesideTabs
-                ],
-            pressed && pressedStyle
-          ]}
-          ref={attachOpener}
-          onLayout={details.onAnchorLayout}
-          onPress={details.toggle}
-          aria-expanded={details.requestedOpen}
-          accessibilityRole="button"
-          accessibilityHint={t(
-            'session.header.workspaceDetailsHint',
-            'Shows the full workspace name and where it is'
-          )}
-        >
-          {leading ? (
-            <View style={styles.sessionBotTitleRow}>
-              {leading}
-              {titleText(styles.sessionBotTitle)}
-            </View>
-          ) : (
-            titleText()
-          )}
-          <Pressable
-            style={({ pressed }) => [styles.sessionMetaRow, pressed && pressedStyle]}
-            disabled={!showConnectionRetry}
-            onPress={onRetry}
-            accessibilityRole={showConnectionRetry ? 'button' : undefined}
-            accessibilityLabel={
-              showConnectionRetry
-                ? t('session.header.reconnectToDesktop', 'Reconnect to desktop')
-                : undefined
-            }
-          >
-            <StatusDot state={connState} />
-            <Text style={styles.sessionMetaText} numberOfLines={1}>
-              {meta}
-            </Text>
-          </Pressable>
-        </Pressable>
-      </Fragment>
-      <DetailCardFocusBoundary refs={details.boundaryRefs} index={1} active={details.active} />
-    </>
+/** Keep this header choice off the shared row. Its botAvatar also protects Home from closing. */
+export function sessionTitleTabMark(
+  row: MobileSessionTabSummary,
+  botAvatar?: MobileBotAvatarSource
+) {
+  return botAvatar && row.tab.type === 'agent-session' ? (
+    <MobileBotAvatar avatar={botAvatar} size={16} />
+  ) : (
+    <MobileSessionTabMark row={row} size={16} />
   )
 }
 
-const centeredStyles = StyleSheet.create({
-  block: {
-    maxWidth: '100%',
-    alignItems: 'center'
+/** The top bar's title: the open tab with its mark, and the workspace (or what's wrong with the connection) under it. */
+export function MobileSessionTitleBlock({
+  ref,
+  title,
+  forked = false,
+  leading,
+  swipeBotAvatar,
+  subtitle,
+  status,
+  accessibilityLabel,
+  onPress,
+  showConnectionRetry,
+  onRetry,
+  swipe
+}: {
+  ref?: Ref<HostInstance>
+  title: string
+  /** The title names a forked chat, drawn after the fork mark. */
+  forked?: boolean
+  /** Before the title: the tab's mark, or a bot's avatar. */
+  leading?: ReactNode
+  swipeBotAvatar?: MobileBotAvatarSource
+  subtitle: string
+  /** The connection's dot, shown only while something is wrong with it. */
+  status: { state: ConnectionState; verdict?: ConnectionVerdict } | null
+  accessibilityLabel: string
+  /** Opens the open tab's actions; absent with no tab open. */
+  onPress?: () => void
+  showConnectionRetry: boolean
+  onRetry: () => void
+  swipe?: MobileSessionTabSwipe
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const subtitleRow = (
+    <>
+      {status ? <StatusDot state={status.state} verdict={status.verdict} /> : null}
+      {/* An outage is said here only, so here it is read out. */}
+      <Text
+        style={styles.subtitle}
+        numberOfLines={1}
+        accessibilityLiveRegion={status ? 'polite' : 'none'}
+      >
+        {subtitle}
+      </Text>
+    </>
+  )
+  const side = (row: MobileSessionTabSummary | undefined) =>
+    row && {
+      title: row.title,
+      forked: isForkedChatTab(row.tab),
+      leading: sessionTitleTabMark(row, swipeBotAvatar)
+    }
+  const layers = [side(swipe?.previous), { title, forked, leading }, side(swipe?.next)]
+  // A button's label replaces the text in it, so whichever holds the outage names it too.
+  // Reconnect is a sibling of the title action: screen readers drop a control nested in another.
+  return (
+    <View ref={ref} style={styles.block}>
+      <Pressable
+        style={({ pressed }) => [
+          styles.titleAction,
+          !showConnectionRetry && styles.titleActionFull,
+          pressed && onPress && !swipe?.dragging && pressedStyle
+        ]}
+        onPress={onPress}
+        disabled={!onPress}
+        accessibilityRole={onPress ? 'button' : 'header'}
+        accessibilityLabel={
+          status && !showConnectionRetry ? `${accessibilityLabel}, ${subtitle}` : accessibilityLabel
+        }
+        accessibilityHint={
+          onPress ? t('session.tabBar.actionsHint', 'Shows actions for this tab') : undefined
+        }
+      >
+        <View style={swipe ? styles.track : styles.fit} onLayout={swipe?.onTrackLayout}>
+          {layers.map((layer, slot) =>
+            layer ? (
+              <Animated.View
+                key={slot}
+                style={[styles.titleRow, slot !== 1 && styles.sideLayer, swipe?.layerStyles[slot]]}
+                importantForAccessibility={slot === 1 ? 'auto' : 'no-hide-descendants'}
+                accessibilityElementsHidden={slot !== 1}
+              >
+                {layer.leading ? <View style={styles.leading}>{layer.leading}</View> : null}
+                {layer.forked ? (
+                  <Text style={styles.title} numberOfLines={1}>
+                    <MobileForkMarkedName name={layer.title} />
+                  </Text>
+                ) : isPathTitle(layer.title) ? (
+                  <View style={styles.pathTitle}>
+                    <TailClippedText style={styles.title}>{layer.title}</TailClippedText>
+                  </View>
+                ) : (
+                  <Text style={styles.title} numberOfLines={1}>
+                    {layer.title}
+                  </Text>
+                )}
+              </Animated.View>
+            ) : null
+          )}
+        </View>
+        {showConnectionRetry ? null : <View style={styles.subtitleRow}>{subtitleRow}</View>}
+      </Pressable>
+      {showConnectionRetry ? (
+        <Pressable
+          style={({ pressed }) => [styles.subtitleRow, styles.retryRow, pressed && pressedStyle]}
+          onPress={onRetry}
+          accessibilityRole="button"
+          accessibilityLabel={`${t('common.offline.reconnect', 'Reconnect')}, ${subtitle}`}
+        >
+          {subtitleRow}
+        </Pressable>
+      ) : null}
+    </View>
+  )
+}
+
+// NavBar's title and subtitle, so the session bar reads like every other screen's.
+const stylesSheet = themedStyleSheet((colors) => ({
+  block: { maxWidth: '100%', minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  titleAction: { maxWidth: '100%', alignItems: 'center' },
+  // Without a reconnect row the title action keeps the whole 44 pt bar.
+  titleActionFull: { minHeight: 44, justifyContent: 'center' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' },
+  // Asks for all the room NavBar's centre allows, as a long title does, so a neighbour's title has it too.
+  track: { width: 9999, maxWidth: '100%', alignItems: 'center', overflow: 'hidden' },
+  fit: { maxWidth: '100%' },
+  sideLayer: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    justifyContent: 'center'
   },
-  // NavBar's title size, so the session bar reads like every other screen's.
+  // Keeps web SVGs from shrinking before the title ellipsizes.
+  leading: { flexShrink: 0 },
   title: {
-    fontSize: 16
-  }
-})
+    ...type.navTitle,
+    flexShrink: 1,
+    minWidth: 0,
+    color: colors.textPrimary
+  },
+  pathTitle: { flexShrink: 1, minWidth: 0 },
+  // Keeps its line while blank, so the title never moves when the place arrives.
+  subtitleRow: {
+    minHeight: type.navSubtitle.lineHeight,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minWidth: 0,
+    maxWidth: '100%'
+  },
+  // A finger's height around the one line, without moving it.
+  retryRow: { paddingTop: 6, marginTop: -6, paddingBottom: 14, marginBottom: -14 },
+  subtitle: { ...type.navSubtitle, flexShrink: 1, color: colors.textSecondary }
+}))

@@ -1,5 +1,5 @@
 /** Route main’s drop markers outside transport data: empty chunks are ambiguous after OSC stripping, and remote-runtime streams never use main’s gate. */
-import type { PtyModelRestoreNeededEvent } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
+import type { PtyModelRestoreNeededEvent } from '#shared/terminal/replay/pty-model-restore-marker'
 
 const ptyModelRestoreNeededHandlers = new Map<string, (event: PtyModelRestoreNeededEvent) => void>()
 let modelRestoreNeededChannelAttached = false
@@ -83,7 +83,9 @@ export function deliverPulledPtyModelRestoreMarkers(
   }
 }
 
-/** Test seam: deliver a marker as if it arrived on the channel. */
-export function _dispatchPtyModelRestoreNeededForTest(event: PtyModelRestoreNeededEvent): void {
-  dispatchPtyModelRestoreNeeded(event)
+// The retired port can lose queued bytes even when the backend sequence keeps advancing.
+export function restorePtyModelsAfterPortReplacement(): void {
+  for (const id of Array.from(ptyModelRestoreNeededHandlers.keys())) {
+    dispatchPtyModelRestoreNeeded({ id, reason: 'delivery-heal' })
+  }
 }

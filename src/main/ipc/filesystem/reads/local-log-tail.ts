@@ -1,14 +1,15 @@
-import { ipcMain, type WebContents } from 'electron'
+import type { WebContents } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { watch, type FSWatcher } from 'node:fs'
 import type {
   LocalLogTailChangedPayload,
   LocalLogTailReadArgs,
   LocalLogTailReadResult,
   LocalLogTailWatchArgs
-} from '../../../../shared/file-content/local-log-tail-types'
-import { readLocalLogTailRange } from '../../../ai-vault/transcripts/local-log-tail-reader'
+} from '#shared/file-content/local-log-tail-types'
+import { readLocalLogTailRange } from '../../../filesystem/local-file-io/local-log-tail-reader'
 import type { Store } from '../../../persistence/loading-store/store'
-import { resolveUserNamedRegularFile } from '../access/local-file-access-resolution'
+import { resolveUserNamedRegularFile } from '../../../filesystem/access/local-file-access-resolution'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
 
 type TailSenderOwner = {
@@ -143,20 +144,25 @@ async function startWatch(
   }
 }
 
-export function registerLocalLogTailHandlers(store: Store): void {
-  ipcMain.handle(
+export function registerLocalLogTailHandlers(store: Store, ipc: IpcHandleRegistrar): void {
+  ipc.handle(
     'fs:readLocalLogTail',
     async (_event, args: LocalLogTailReadArgs): Promise<LocalLogTailReadResult> => {
       const filePath = await resolveUserNamedRegularFile(args.filePath, store)
-      return readLocalLogTailRange(filePath, args.fromByteOffset, args.expectedIdentity)
+      return readLocalLogTailRange(
+        filePath,
+        args.fromByteOffset,
+        args.expectedIdentity,
+        args.expectedTail
+      )
     }
   )
 
-  ipcMain.handle('fs:startLocalLogTail', (event, args: LocalLogTailWatchArgs): Promise<void> =>
+  ipc.handle('fs:startLocalLogTail', (event, args: LocalLogTailWatchArgs): Promise<void> =>
     startWatch(event.sender, args, store)
   )
 
-  ipcMain.handle('fs:stopLocalLogTail', (event, args: { subscriptionId: string }): void => {
+  ipc.handle('fs:stopLocalLogTail', (event, args: { subscriptionId: string }): void => {
     const key = watchKey(event.sender.id, validateSubscriptionId(args.subscriptionId))
     const owner = senderOwners.get(event.sender.id)
     owner?.pending.delete(key)
@@ -171,9 +177,4 @@ export function closeAllLocalLogTailWatchers(): void {
   for (const owner of senderOwners.values()) {
     closeSenderWatches(owner)
   }
-}
-
-/** Test-only: verifies tab/window teardown does not retain native watchers. */
-export function getActiveLocalLogTailWatcherCount(): number {
-  return tailWatches.size
 }

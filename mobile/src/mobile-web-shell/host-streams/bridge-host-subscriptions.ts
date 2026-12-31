@@ -1,5 +1,5 @@
 import { utf8ByteLength } from '../bridge/protocol/bridge-caps'
-import { MOBILE_BRIDGE_MAX_FRAME_BYTES as BRIDGE_MAX_MESSAGE_BYTES } from '../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
+import { MOBILE_BRIDGE_MAX_FRAME_BYTES as BRIDGE_MAX_MESSAGE_BYTES } from '#shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { BRIDGE_PROTOCOL_VERSION } from '../bridge/protocol/bridge-frame-fields'
 import type { BridgeHostMessage } from '../bridge/protocol/bridge-envelope'
 import {
@@ -19,12 +19,13 @@ import type { BridgeBinaryEvent } from '../bridge/screencast/bridge-screencast-b
 import type { BrowserScreencastFrame } from '../../browser/screencast/browser-screencast-protocol'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcEnvelopeFields } from '../../transport/rpc/rpc-envelope-fields'
+import { openBridgeHostSubscription } from './bridge-shared-client-events'
 
-export type BridgeEndReason = Extract<BridgeHostMessage, { type: 'end' }>['reason']
+type BridgeEndReason = Extract<BridgeHostMessage, { type: 'end' }>['reason']
 
 // Native enqueue proves no delivery; bound unacknowledged frames so a stalled reader cannot grow the native queue until process death.
-export const BRIDGE_MAX_UNACKED_FRAMES = 256
-export const BRIDGE_MAX_UNACKED_BYTES = 4 * 1024 * 1024
+const BRIDGE_MAX_UNACKED_FRAMES = 256
+const BRIDGE_MAX_UNACKED_BYTES = 4 * 1024 * 1024
 
 type UnackedFrame = { seq: number; bytes: number }
 
@@ -37,7 +38,7 @@ type OpenSubscription = {
   backlog: BridgeTerminalOutputBacklog | null
 }
 
-export type BridgeTerminalBacklogReport = {
+type BridgeTerminalBacklogReport = {
   id: string
   coalescedFrames: number
   deliveredFrames: number
@@ -45,7 +46,7 @@ export type BridgeTerminalBacklogReport = {
   ended: TerminalBacklogEnd | null
 }
 
-export type BridgeDroppedBinaryFrame = {
+type BridgeDroppedBinaryFrame = {
   id: string
   bytes: number
   droppedOnStream: number
@@ -58,6 +59,7 @@ export class BridgeHostSubscriptions {
 
   constructor(
     private readonly options: {
+      hostId: string
       client: RpcClient
       post: (json: string) => void
       onBinaryFrameDropped: (dropped: BridgeDroppedBinaryFrame) => void
@@ -107,21 +109,20 @@ export class BridgeHostSubscriptions {
     const onBinaryFrame = wantsBinary
       ? (frame: BrowserScreencastFrame) => this.deliverBinaryFrame(id, frame)
       : undefined
-    const { holdReplay } = this.options
     let unsubscribe: () => void
     try {
-      unsubscribe = this.options.client.subscribe(
+      unsubscribe = openBridgeHostSubscription({
+        id,
+        hostId: this.options.hostId,
         method,
         params,
-        (payload) => this.deliver(id, payload),
-        onBinaryFrame === undefined && envelope === undefined && holdReplay === undefined
-          ? undefined
-          : {
-              onBinaryFrame,
-              envelope,
-              holdReplay: holdReplay && ((resend) => holdReplay(id, resend))
-            }
-      )
+        client: this.options.client,
+        isOpen: () => this.open.get(id) === record,
+        deliver: (payload) => this.deliver(id, payload),
+        onBinaryFrame,
+        envelope,
+        holdReplay: this.options.holdReplay
+      })
     } catch (error) {
       this.open.delete(id)
       record.backlog?.dispose()
@@ -223,7 +224,8 @@ export class BridgeHostSubscriptions {
       record,
       seq,
       this.binaryEventJson(id, seq, encodeBridgeScreencastFrame(frame)),
-      true
+      true,
+      bytes
     )
   }
 
@@ -239,7 +241,7 @@ export class BridgeHostSubscriptions {
   }
 
   private drainBacklog(id: string, record: OpenSubscription): void {
-    if (record.backlog === null) {
+    if (!record.backlog?.held) {
       return
     }
     drainTerminalBacklog({
@@ -316,10 +318,11 @@ export class BridgeHostSubscriptions {
     record: OpenSubscription,
     seq: number,
     json: string,
-    binary: boolean
+    binary: boolean,
+    precomputedBytes?: number
   ): void {
-    const bytes = utf8ByteLength(json)
-    // Every event must fit one frame. Held terminals bypass only the byte window for a single oversized chunk, never the frame cap (C0.3).
+    const bytes = precomputedBytes ?? utf8ByteLength(json)
+    // Every event must fit one frame. Held terminals bypass only the byte window for a single oversized chunk, never the frame cap.
     const heldStream = record.backlog !== null
     if (heldStream ? bytes > BRIDGE_MAX_MESSAGE_BYTES : !this.canCarry(record, bytes)) {
       if (binary) {

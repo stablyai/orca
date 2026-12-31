@@ -1,11 +1,6 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import {
-  selectDetectedWorktreesByRepo,
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
 import { subscribeTranslationResourceVersion } from '@/i18n/translation-resource-version'
 import {
   getStructuredChatTabNames,
@@ -13,16 +8,30 @@ import {
 } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { buildActivityEvents } from '../events/activity-event-builder'
-import { freshActivityLiveAgentState } from '../events/activity-event-state'
+import { hasFreshActivityLiveAgent } from '../events/activity-event-state'
 import {
   createActivityEventBuildCache,
   resetActivityEventBuildCache
 } from '../events/activity-event-build-cache'
 import { standaloneActivityWorktreeScope } from '../events/activity-standalone-worktree'
-import { buildAgentPaneThreads, createAgentPaneThreadReuseCache } from './activity-thread-builder'
-import type { AgentPaneThread } from './activity-thread-types'
+import { activityPaneRefresh } from '../events/activity-event-incremental-pass'
 import {
+  buildAgentPaneThreads,
+  createAgentPaneThreadReuseCache,
+  refreshAgentPaneThreads
+} from './activity-thread-builder'
+import type { AgentPaneThread } from './activity-thread-types'
+import { publishActivityThreadChanges } from './activity-thread-change-feed'
+import {
+  releaseInboxOverflowThreads,
+  withInboxOverflowThreads
+} from './activity-inbox-overflow-threads'
+import { activityCatalogConnections } from '../events/activity-orphaned-chat'
+import {
+  subscribeActivityProjectionStore,
+  activityEventsArgsFromStoreData,
   releaseActivityTabProjection,
+  sameActivityProjectionStoreInputs,
   selectAllAgentPaneThreadStoreData,
   type AllAgentPaneThreadsStoreData
 } from './use-agent-pane-thread-store-data'
@@ -68,7 +77,12 @@ function createThreadProjection(): ThreadProjection {
 }
 
 // One owner per window: Activity, the sidebar and the phone publisher read the same build.
-const listeners: Record<ActivityThreadMode, Set<() => void>> = { all: new Set(), live: new Set() }
+type Reader = ActivityThreadMode | 'history'
+const listeners: Record<Reader, Set<() => void>> = {
+  all: new Set(),
+  live: new Set(),
+  history: new Set()
+}
 const threadProjections: Record<ActivityThreadMode, ThreadProjection> = {
   all: createThreadProjection(),
   live: createThreadProjection()
@@ -92,10 +106,13 @@ const releaseTimers: Record<ActivityThreadMode, ReturnType<typeof setTimeout> | 
 }
 
 function listenerCount(): number {
-  return listeners.all.size + listeners.live.size
+  return listeners.all.size + listeners.live.size + listeners.history.size
 }
 
 function notify(): void {
+  for (const listener of listeners.history) {
+    listener()
+  }
   for (const mode of MODES) {
     for (const listener of listeners[mode]) {
       listener()
@@ -114,7 +131,9 @@ function releaseAll(): void {
   for (const mode of MODES) {
     threadProjections[mode] = createThreadProjection()
     snapshots[mode] = null
+    publishActivityThreadChanges(mode, null)
   }
+  releaseInboxOverflowThreads()
   currentInputs = null
   currentState = null
   currentNames = null
@@ -125,7 +144,7 @@ function releaseAll(): void {
 function attach(): () => void {
   chatNames = getStructuredChatTabNames()
   const stops = [
-    useAppStore.subscribe(notify),
+    subscribeActivityProjectionStore(() => currentInputs?.storeData, notify),
     subscribeStructuredChatTabNames(() => {
       chatNames = getStructuredChatTabNames()
       notify()
@@ -138,6 +157,10 @@ function attach(): () => void {
 function releaseMode(mode: ActivityThreadMode): void {
   threadProjections[mode] = createThreadProjection()
   snapshots[mode] = null
+  if (mode === 'all') {
+    releaseInboxOverflowThreads()
+  }
+  publishActivityThreadChanges(mode, null)
   if (listenerCount() === 0) {
     releaseAll()
     return
@@ -176,7 +199,15 @@ function readInputs(): ActivityThreadInputs {
   const names = chatNames ?? getStructuredChatTabNames()
   const scope = standaloneActivityWorktreeScope()
   const previous = currentInputs
-  if (previous && currentState === state && currentNames === names && currentScope === scope) {
+  if (
+    previous &&
+    currentState !== null &&
+    (currentState === state || sameActivityProjectionStoreInputs(currentState, state)) &&
+    previous.storeData.catalogConnections === activityCatalogConnections(state) &&
+    currentNames === names &&
+    currentScope === scope
+  ) {
+    currentState = state
     return previous
   }
   currentState = state
@@ -206,59 +237,26 @@ function projectActivityEvents(inputs: ActivityThreadInputs): ActivityEventsBuil
   if (eventsProjection && sameBuildInputs(eventsProjection.inputs, inputs)) {
     return eventsProjection.build
   }
-  const { storeData } = inputs
-  const unifiedTabsByWorktree = storeData.activityTabs
-  // Global history caps affect live-thread unread and search state.
+  // Global history caps affect live-thread unread and search state; agentStatusEpoch rebuilds on freshness expiry.
   const build = buildActivityEvents(
-    {
-      chatNames: inputs.chatNames,
-      agentStatusByPaneKey: storeData.agentStatusByPaneKey,
-      runtimeAgentOrchestrationByPaneKey: storeData.runtimeAgentOrchestrationByPaneKey,
-      migrationUnsupportedByPtyId: storeData.migrationUnsupportedByPtyId,
-      tabsByWorktree: storeData.tabsByWorktree,
-      ptyIdsByTabId: storeData.ptyIdsByTabId,
-      unifiedTabsByWorktree,
-      structuredTabs: storeData.structuredTabs,
-      worktreeMap: storeData.worktreeMap,
-      repoMap: storeData.repoMap,
-      repos: storeData.repos,
-      resolveWorktree: storeData.getKnownWorktreeById,
-      resolveWorktreeInputs: [
-        selectWorktreesByRepo(storeData),
-        selectFolderWorkspaces(storeData),
-        storeData.projectGroups,
-        storeData.repos,
-        selectDetectedWorktreesByRepo(storeData),
-        storeData.floatingWorkspacePath
-      ],
-      acknowledgedAgentsByPaneKey: storeData.acknowledgedAgentsByPaneKey,
-      activityClearedAtByPaneKey: storeData.activityClearedAtByPaneKey,
-      // Read at build time; agentStatusEpoch in the inputs rebuilds when a freshness boundary passes.
-      now: Date.now()
-    },
+    activityEventsArgsFromStoreData(inputs.storeData, inputs.chatNames, Date.now()),
     eventBuildCache
   )
   eventsProjection = { inputs, build }
   return build
 }
 
-function hasLiveActivity({ storeData }: ActivityThreadInputs): boolean {
-  if (Object.keys(storeData.migrationUnsupportedByPtyId).length > 0) {
-    return true
-  }
-  const now = Date.now()
-  for (const entry of storeData.agentStatusByPaneKey.values()) {
-    if (freshActivityLiveAgentState(entry, now)) {
-      return true
-    }
-  }
-  return false
-}
-
 function projectThreads(inputs: ActivityThreadInputs, mode: ActivityThreadMode): AgentPaneThread[] {
-  if (mode === 'live' && !hasLiveActivity(inputs)) {
+  if (
+    mode === 'live' &&
+    !hasFreshActivityLiveAgent(
+      inputs.storeData.agentStatusByPaneKey,
+      inputs.storeData.migrationUnsupportedByPtyId
+    )
+  ) {
     if (threadProjections.live.build !== null) {
       threadProjections.live = createThreadProjection()
+      publishActivityThreadChanges('live', null)
     }
     // An empty badge alone keeps nothing; with a full reader mounted the shared build stays warm.
     if (listeners.all.size === 0) {
@@ -272,29 +270,37 @@ function projectThreads(inputs: ActivityThreadInputs, mode: ActivityThreadMode):
   if (projection.build === build && projection.generatedTitlesEnabled === generatedTitlesEnabled) {
     return projection.threads
   }
-  projection.threads = buildAgentPaneThreads(
-    {
-      events:
-        mode === 'live'
-          ? build.events.filter((event) => build.liveAgentByPaneKey[event.entry.paneKey])
-          : build.events,
-      liveAgentByPaneKey: build.liveAgentByPaneKey,
-      paneEntryByPaneKey: build.paneEntryByPaneKey,
-      generatedTitlesEnabled
-    },
-    projection.cache
-  )
+  const fresh = projection.build === null
+  const refresh =
+    projection.build && projection.generatedTitlesEnabled === generatedTitlesEnabled
+      ? activityPaneRefresh(projection.build, build)
+      : undefined
+  projection.threads =
+    (refresh && refreshAgentPaneThreads(projection.cache, build, refresh)) ??
+    buildAgentPaneThreads(
+      {
+        events:
+          mode === 'live'
+            ? build.events.filter((event) => build.liveAgentByPaneKey[event.entry.paneKey])
+            : build.events,
+        liveAgentByPaneKey: build.liveAgentByPaneKey,
+        paneEntryByPaneKey: build.paneEntryByPaneKey,
+        generatedTitlesEnabled
+      },
+      projection.cache
+    )
   projection.build = build
   projection.generatedTitlesEnabled = generatedTitlesEnabled
+  publishActivityThreadChanges(mode, projection.cache, fresh)
   return projection.threads
 }
 
 /** useSyncExternalStore's snapshot: only selects inputs, so a burst of store writes in one task costs
  *  no builds; the build runs once when a reader renders. */
-export function getActivityThreadInputs(mode: ActivityThreadMode): ActivityThreadInputs {
+export function getActivityThreadInputs(mode: Reader): ActivityThreadInputs {
   const inputs = readInputs()
   if (listeners[mode].size === 0) {
-    scheduleRelease(mode)
+    scheduleRelease(mode === 'history' ? 'all' : mode)
   }
   return inputs
 }
@@ -317,12 +323,26 @@ export function readActivityThreadSnapshot(
   return current.snapshot
 }
 
+/** The `all` snapshot plus threads for read panes past the history budget, which only the inbox lists. */
+export function readActivityInboxThreadSnapshot(
+  inputs: ActivityThreadInputs
+): ActivityThreadSnapshot {
+  if (!listeners.all.size) {
+    scheduleRelease('all')
+  }
+  const base = readActivityThreadSnapshot('all', inputs)
+  return withInboxOverflowThreads(
+    base,
+    threadProjections.all.build,
+    threadProjections.all.cache.previousByPaneKey
+  )
+}
+
 /** Observe the projection; the first reader attaches it, and caches go shortly after the last one leaves. */
-export function subscribeActivityThreads(
-  mode: ActivityThreadMode,
-  listener: () => void
-): () => void {
-  cancelRelease(mode)
+export function subscribeActivityThreads(mode: Reader, listener: () => void): () => void {
+  if (mode !== 'history') {
+    cancelRelease(mode)
+  }
   listeners[mode].add(listener)
   detach ??= attach()
   return () => {
@@ -334,7 +354,7 @@ export function subscribeActivityThreads(
     }
     if (listeners[mode].size === 0) {
       // The grace keeps the shared events build warm while the sidebar switches between list and badge.
-      scheduleRelease(mode)
+      scheduleRelease(mode === 'history' ? 'all' : mode)
     }
   }
 }

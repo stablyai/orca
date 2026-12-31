@@ -1,88 +1,91 @@
-import { describe, expect, it, vi } from 'vitest'
-import type {
-  PluginLockEntry,
-  PluginLockfile
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
-import { PluginAutoUpdater } from './plugin-auto-updater'
+import { afterEach, expect, it, vi } from 'vitest'
+import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
 
-const CATALOG_URL = 'https://github.com/stablyai/orca-community-plugins.git'
+const KEY = 'samples.chat'
 
-function lockEntry(pluginKey: string, source: PluginLockEntry['source']): PluginLockEntry {
-  return {
-    pluginKey,
-    version: '1.0.0',
-    source,
-    resolvedCommit: null,
-    contentHash: 'a'.repeat(64),
-    consentFingerprint: 'fingerprint',
-    installedAt: 0
-  }
-}
+afterEach(() => vi.unstubAllGlobals())
 
-function makeUpdater(readInstallLockfile: () => Promise<PluginLockfile>) {
-  const refreshCatalogs = vi.fn(async () => undefined)
+/** One automatic pass over an approved plugin whose official catalog lists 1.1.0. */
+async function pass(contributes: object, wentBack = false) {
+  vi.resetModules()
+  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
+  const { PluginAutoUpdater } = await import('./plugin-auto-updater')
+  const { testPluginManifest } = await import('../plugin-service.test-fixture')
+  const plugin = (version: string) => ({
+    pluginKey: KEY,
+    rootDir: `/plugins/${KEY}/${version}`,
+    manifest: testPluginManifest({
+      id: 'chat',
+      main: 'worker.js',
+      engines: { orca: `>=${PLUGIN_CHAT_APPS_SINCE}` },
+      version,
+      contributes
+    }),
+    contentHash: `hash-${version}`,
+    consentFingerprint: `consent-${version}`,
+    isDev: false
+  })
+  const next = plugin('1.1.0')
+  let current = plugin('1.0.0')
+  const release = { version: '1.1.0', commit: 'commit', contentHash: next.contentHash }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pass reads only these members.
+  const installer = {
+    readInstallLockfile: async () => ({ version: 1, plugins: {} }),
+    findInstalledUpdateListing: async () => ({
+      listing: { marketplaceSourceId: 'official', release },
+      officialCatalog: true
+    }),
+    previewInstalledUpdate: async () => ({
+      ...next,
+      marketplaceSourceId: 'official',
+      resolvedCommit: release.commit
+    }),
+    install: async (_preview: unknown, options: { expectedInstalledContentHash?: string }) => {
+      if (options.expectedInstalledContentHash !== current.contentHash) {
+        return { ok: false, error: 'plugin changed' }
+      }
+      current = next
+      return { ...next, ok: true, version: '1.1.0', resolvedCommit: release.commit }
+    }
+  } as unknown as ConstructorParameters<typeof PluginAutoUpdater>[0]['installer']
   const updater = new PluginAutoUpdater({
     pluginService: {
       options: {
+        userDataPath: '/nowhere',
         isPluginSystemEnabled: () => true,
-        getPluginConsents: () => ({}),
         getDisabledPlugins: () => [],
-        getPluginKillListEntry: () => null
+        getPluginConsents: () => ({ [KEY]: 'consent-1.0.0' })
       },
-      getDiscovered: () => [],
-      findValidPlugin: () => null,
-      refresh: async () => undefined
+      getDiscovered: () => [current],
+      findValidPlugin: () => current,
+      isBeingRemoved: () => false,
+      refresh: async () => undefined,
+      replaceVersion: (_key, replace) => replace()
     },
-    installer: {
-      readInstallLockfile,
-      findInstalledUpdateListing: async () => null,
-      previewInstalledUpdate: async () => {
-        throw new Error('unexpected preview')
-      },
-      install: async () => {
-        throw new Error('unexpected install')
-      }
-    },
+    installer,
     firstSeen: { firstSeen: async () => 0 },
     isEnabled: () => true,
-    refreshCatalogs,
-    refreshKillList: async () => undefined,
+    refreshCatalogs: async () => undefined,
+    refreshKillList: async () => {
+      if (wentBack) {
+        current = plugin('0.9.0')
+      }
+    },
     approve: async () => undefined,
     onChanged: () => undefined
   })
-  return { updater, refreshCatalogs }
+  await updater.run()
+  return { version: current.manifest.version, held: updater.getHeldForReview() }
 }
 
-describe('PluginAutoUpdater catalog refresh', () => {
-  it('does not clone catalogs when no plugin was installed from one', async () => {
-    const { updater, refreshCatalogs } = makeUpdater(async () => ({
-      version: 1,
-      plugins: { 'acme.local': lockEntry('acme.local', { kind: 'local-path', path: '/x' }) }
-    }))
-    await updater.run()
-    expect(refreshCatalogs).not.toHaveBeenCalled()
+// New code that runs unasked could write and approve in the owner's name.
+it('never installs an update of a chat app plugin on its own, also when it wants nothing new', async () => {
+  const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 'trial-2' }]
+  expect(await pass({ chatApps })).toEqual({
+    version: '1.0.0',
+    held: { [KEY]: { version: '1.1.0', reason: 'chat-app' } }
   })
-
-  it('refreshes catalogs when a marketplace install exists', async () => {
-    const { updater, refreshCatalogs } = makeUpdater(async () => ({
-      version: 1,
-      plugins: {
-        'acme.theme': lockEntry('acme.theme', {
-          kind: 'marketplace',
-          marketplace: { url: CATALOG_URL, ref: 'main', resolvedCommit: 'b'.repeat(40) },
-          plugin: { url: CATALOG_URL, ref: 'main' }
-        })
-      }
-    }))
-    await updater.run()
-    expect(refreshCatalogs).toHaveBeenCalledTimes(1)
-  })
-
-  it('refreshes catalogs when the lockfile cannot be read', async () => {
-    const { updater, refreshCatalogs } = makeUpdater(async () => {
-      throw new Error('EACCES')
-    })
-    await updater.run()
-    expect(refreshCatalogs).toHaveBeenCalledTimes(1)
-  })
+  expect(await pass({})).toEqual({ version: '1.1.0', held: {} })
+  // What was compared is not what it would replace any more.
+  expect(await pass({}, true)).toEqual({ version: '0.9.0', held: {} })
 })

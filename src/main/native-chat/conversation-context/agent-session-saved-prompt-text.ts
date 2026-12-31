@@ -1,16 +1,17 @@
 import type {
   AgentJournalRenderItem,
   AgentJournalQuestionItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalItemRowOrigin } from '../../../shared/agent-session/journal/agent-session-journal-position'
-import { agentJournalLinkageFields } from '../../../shared/agent-session/journal/agent-session-journal-producer'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemRowOrigin } from '#shared/agent-session/journal/agent-session-journal-position'
+import { agentJournalLinkageFields } from '#shared/agent-session/journal/agent-session-journal-producer'
 import {
   agentSessionPromptQuestions,
+  isAgentSessionQuestionAnswered,
   legacyAgentSessionQuestionAnswers
-} from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import { nativeChatReceiptAnswers } from '../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
-import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
-import { projectStructuredItemToNativeChat } from '../../../shared/agent-session/view/structured-agent-session-projection'
+} from '#shared/agent-session/requests/prompts/agent-session-question-answer'
+import { nativeChatReceiptAnswers } from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { projectStructuredItemToNativeChat } from '#shared/agent-session/view/structured-agent-session-projection'
 
 function questionInterpretation(body: AgentJournalQuestionItem): string[] {
   if (body.resolution.state !== 'resolved') {
@@ -22,8 +23,11 @@ function questionInterpretation(body: AgentJournalQuestionItem): string[] {
   return agentSessionPromptQuestions(body).flatMap((question) => {
     const heading = `Question ${JSON.stringify(question.id)}${question.header ? ` (${question.header})` : ''}`
     const answer = answers?.find((entry) => entry.questionId === question.id)
-    if (!answer || (answer.optionIds.length === 0 && answer.other === undefined)) {
+    if (!answer) {
       return [heading, 'Submitted answer: unavailable']
+    }
+    if (!isAgentSessionQuestionAnswered(question, answer)) {
+      return [heading, 'Skipped: the user submitted no answer to this question']
     }
     return [
       heading,

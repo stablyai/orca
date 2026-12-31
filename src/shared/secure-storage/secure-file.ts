@@ -6,11 +6,11 @@ import {
   fsyncSync,
   mkdirSync,
   openSync,
-  renameSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
 import { dirname } from 'node:path'
+import { renameFileWithWindowsRetry } from '../file-write/windows-retry-file-operations'
 import {
   DEFAULT_HARDENING_CACHE_BOUNDS,
   SecurePathHardeningCache,
@@ -32,7 +32,14 @@ import {
   type HardenedPathCacheEntry
 } from './secure-path-metadata-snapshot'
 
-const UNSUPPORTED_DIRECTORY_FSYNC_CODES = new Set(['EINVAL', 'ENOTSUP', 'EOPNOTSUPP'])
+const UNSUPPORTED_FSYNC_CODES = new Set(['EINVAL', 'ENOTSUP', 'EOPNOTSUPP'])
+
+export type SecureFileDurability = boolean | 'compatible'
+
+export function isUnsupportedFsyncError(error: unknown): boolean {
+  const code = error instanceof Error && 'code' in error ? error.code : undefined
+  return typeof code === 'string' && UNSUPPORTED_FSYNC_CODES.has(code)
+}
 
 // Why: read paths poll (~2/s, #4901); a metadata-keyed cache keeps an unchanged file from being re-verified and re-logged.
 let hardenedPathsThisProcess = new SecurePathHardeningCache<HardenedPathCacheEntry>(
@@ -45,7 +52,7 @@ let hardenedDirectoryPathsThisProcess = new SecurePathHardeningCache<true>(
   DEFAULT_HARDENING_CACHE_BOUNDS
 )
 
-function hardenWindowsDirectoryOnce(dirPath: string): void {
+export function hardenWindowsDirectoryOnce(dirPath: string): void {
   // Why the floor: read paths poll at ~2/s (#4901); retrying every failure there would storm.
   if (hardenedDirectoryPathsThisProcess.get(dirPath) || !mayAttemptHardening(dirPath)) {
     return
@@ -107,7 +114,11 @@ function hardenExistingWindowsFile(targetPath: string): boolean {
 export function writeSecureJsonFile(
   targetPath: string,
   value: unknown,
-  options: { shouldPublish?: () => boolean } = {}
+  options: {
+    durable?: SecureFileDurability
+    shouldPublish?: () => boolean
+    onPublished?: () => void
+  } = {}
 ): boolean {
   return writeSecureFile(targetPath, JSON.stringify(value, null, 2), options)
 }
@@ -116,7 +127,7 @@ export function writeSecureJsonFile(
 export function writeDurableSecureJsonFile(
   targetPath: string,
   value: unknown,
-  options: { shouldPublish?: () => boolean } = {}
+  options: { shouldPublish?: () => boolean; onPublished?: () => void } = {}
 ): boolean {
   return writeSecureFile(targetPath, JSON.stringify(value, null, 2), { ...options, durable: true })
 }
@@ -129,7 +140,7 @@ export function writeSecureFile(
   contents: string,
   // ownerOnly: publish only a file owner-only permissions hold for, else nothing and false.
   options: {
-    durable?: boolean
+    durable?: SecureFileDurability
     shouldPublish?: () => boolean
     onPublished?: () => void
     ownerOnly?: boolean
@@ -154,15 +165,13 @@ export function writeSecureFile(
       return false
     }
     if (options.durable) {
-      fsyncFileSync(tmpFile)
+      fsyncFileSync(tmpFile, { allowUnsupported: options.durable === 'compatible' })
     }
-    // Recheck after hardening; the check and rename are separate, non-atomic operations.
-    if (options.shouldPublish && !options.shouldPublish()) {
+    // Recheck after hardening and before each Windows retry; the check and rename are separate operations.
+    if (!renameFileWithWindowsRetry(tmpFile, targetPath, options.shouldPublish)) {
       rmSync(tmpFile, { force: true })
       return false
     }
-    // The rename publishes the staged inode, so its DACL or mode is already the published file's.
-    renameSync(tmpFile, targetPath)
     options.onPublished?.()
     // Cache only on confirmed success so failures retry; a success also clears the read path's backoff.
     if (restricted) {
@@ -170,12 +179,20 @@ export function writeSecureFile(
       recordHardeningOutcome(targetPath, true)
     }
     if (options.durable) {
-      bestEffortFsyncDirectorySync(dir)
+      bestEffortFsyncDirectorySync(dir, { diagnoseOnly: options.durable === 'compatible' })
     }
     return restricted
   } catch (error) {
     rmSync(tmpFile, { force: true })
     throw error
+  }
+}
+
+export function recordPublishedSecureFile(targetPath: string, restricted: boolean): void {
+  // Cache only on confirmed success so failures retry; a success also clears the read path's backoff.
+  if (restricted) {
+    rememberHardenedPath(targetPath, false)
+    recordHardeningOutcome(targetPath, true)
   }
 }
 
@@ -186,31 +203,46 @@ function writeModeRestrictedFile(tmpFile: string, contents: string): boolean {
   return true
 }
 
-function fsyncPathSync(path: string, flags: 'r' | 'r+'): void {
+function fsyncPathSync(path: string, flags: 'r' | 'r+', allowUnsupported = false): void {
   const descriptor = openSync(path, flags)
   try {
-    fsyncSync(descriptor)
+    try {
+      fsyncSync(descriptor)
+    } catch (error) {
+      if (allowUnsupported && isUnsupportedFsyncError(error)) {
+        console.warn(
+          `[secure-file] File sync unsupported for ${path}; continuing without flush:`,
+          error
+        )
+        return
+      }
+      throw error
+    }
   } finally {
     closeSync(descriptor)
   }
 }
 
-export function fsyncFileSync(path: string): void {
+export function fsyncFileSync(path: string, options: { allowUnsupported?: boolean } = {}): void {
   // FlushFileBuffers requires a write-capable handle on Windows.
-  fsyncPathSync(path, process.platform === 'win32' ? 'r+' : 'r')
+  fsyncPathSync(path, process.platform === 'win32' ? 'r+' : 'r', options.allowUnsupported)
 }
 
-export function bestEffortFsyncDirectorySync(directory: string): void {
+export function bestEffortFsyncDirectorySync(
+  directory: string,
+  options: { diagnoseOnly?: boolean } = {}
+): void {
   if (process.platform === 'win32') {
     return
   }
   try {
     fsyncPathSync(directory, 'r')
   } catch (error) {
-    if (
-      error instanceof Error &&
-      UNSUPPORTED_DIRECTORY_FSYNC_CODES.has((error as NodeJS.ErrnoException).code ?? '')
-    ) {
+    if (isUnsupportedFsyncError(error)) {
+      return
+    }
+    if (options.diagnoseOnly) {
+      console.warn(`[secure-file] Directory sync failed after publishing to ${directory}:`, error)
       return
     }
     throw error
@@ -270,14 +302,4 @@ export function __resetSecureFileHardenedPathsForTests(
   hardenedPathsThisProcess = new SecurePathHardeningCache(bounds)
   hardenedDirectoryPathsThisProcess = new SecurePathHardeningCache(bounds)
   configureHardeningRetryBudget(bounds)
-}
-
-export function __getSecureFileHardeningCacheStateForTests(): {
-  paths: ReturnType<SecurePathHardeningCache<HardenedPathCacheEntry>['state']>
-  directories: ReturnType<SecurePathHardeningCache<true>['state']>
-} {
-  return {
-    paths: hardenedPathsThisProcess.state(),
-    directories: hardenedDirectoryPathsThisProcess.state()
-  }
 }

@@ -1,6 +1,6 @@
 // Slack's install link for one setup attempt, and when it stops working.
 import { useEffect, useState } from 'react'
-import type { ConnectorBotSlackAppResponse } from '../../../../../shared/connector-bot-slack-contract'
+import type { ConnectorBotSlackAppResponse } from '#shared/connector-bot-slack-contract'
 
 /** `expiresAt` (ms) from a cloud that says when the link stops working; null from an older one. */
 export type SlackInstallLink = { authorizeUrl: string; expiresAt: number | null }
@@ -35,9 +35,4 @@ export function slackInstallState(authorizeUrl: string): string | null {
   } catch {
     return null
   }
-}
-
-/** Slack's own link to an app's direct messages in its workspace: it opens the Slack app there. */
-export function slackAppMessagesUrl(appId: string, teamId: string): string {
-  return `https://slack.com/app_redirect?${new URLSearchParams({ app: appId, team: teamId }).toString()}`
 }

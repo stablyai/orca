@@ -1,11 +1,16 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
+  parseSshHostInput,
+  getDefaultSshTargetLabel,
   getEditingTargetFromSshConfigHost,
   getSshTargetDraftConnectionFields,
+  getSshTargetDraftIdentityFile,
   hasAdvancedConnectionValues,
   type EditingTarget
 } from '../../../ssh-host-form/ssh-target-draft'
+import { readPastedSshCommand } from '../../../ssh-host-form/pasted-ssh-command'
+import { formatSshErrorOrFallback } from '../../../settings/ssh/targets/ssh-user-facing-error'
 import {
   SSH_CONFIG_HOST_RESULT_LIMIT,
   type SshConfigHostSummary,
@@ -16,9 +21,9 @@ import {
   type SshTarget,
   type SshTargetAddResult,
   type SshTargetCreateInput
-} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 
-import { isDuplicateSshTargetAlias } from './ssh-target-duplicate'
+import { isDuplicateSshTarget, type SshTargetIdentity } from './ssh-target-duplicate'
 
 type SshApi = {
   listTargets: () => Promise<SshTarget[]>
@@ -31,11 +36,11 @@ type SshApi = {
   }>
 }
 
-type SavedSshHost = Pick<SshTarget, 'configHost' | 'label' | 'host'>
+export type SshFieldError = { field: 'host' | 'port'; message: string }
 
 /** `ssh` is this client's own API or a paired server's (whose hosts never touch local metadata). */
-export async function saveNewSshHostFromForm<T extends SavedSshHost>({
-  form,
+export async function saveNewSshHostFromForm<T extends SshTargetIdentity>({
+  form: draft,
   ssh,
   recordSshRepoReadoptions,
   setSshTargetsMetadata,
@@ -51,35 +56,39 @@ export async function saveNewSshHostFromForm<T extends SavedSshHost>({
   recordSshRepoReadoptions: (readoptions: readonly SshRepoReadoption[]) => void
   setSshTargetsMetadata: (targets: T[]) => void
   recordFeatureInteraction: (feature: 'ssh') => void
-}): Promise<'saved' | 'validation-failed' | 'failed'> {
+}): Promise<'saved' | SshFieldError | 'failed'> {
+  const form = readPastedSshCommand(draft)
   const { host, configHost, username, port } = getSshTargetDraftConnectionFields(form)
   if (!host) {
-    toast.error(
-      translate(
+    return {
+      field: 'host',
+      message: translate(
         'auto.components.sidebar.AddRemoteHostDialog.sshHostRequired',
         'Host or SSH config alias is required.'
       )
-    )
-    return 'validation-failed'
+    }
   }
   if (Number.isNaN(port) || port < 1 || port > 65535) {
-    toast.error(
-      translate(
+    return {
+      field: parseSshHostInput(form.host)?.invalidPort ? 'host' : 'port',
+      message: translate(
         'auto.components.sidebar.AddRemoteHostDialog.sshPortInvalid',
         'Port must be between 1 and 65535.'
       )
-    )
-    return 'validation-failed'
+    }
   }
-  const identityFile = form.identityFile.trim() || undefined
+  const identityFile = getSshTargetDraftIdentityFile(form)
   const proxyCommand = form.proxyCommand.trim() || undefined
   const jumpHost = form.jumpHost.trim() || undefined
   const systemSshConnectionReuse = form.systemSshConnectionReuse ? undefined : false
   const systemSshProxyConnectionReuse = form.systemSshProxyConnectionReuse ? true : undefined
-  const target = {
-    label: form.label.trim() || (username ? `${username}@${host}` : configHost || host),
+  const hostChangedFromConfig =
+    form.configHostname !== undefined && host !== parseSshHostInput(form.configHostname)?.host
+  const target: SshTargetCreateInput = {
+    label: form.label.trim() || getDefaultSshTargetLabel({ host, configHost, username, port }),
     configHost,
     host,
+    ...(hostChangedFromConfig ? { hostPinned: true } : {}),
     port,
     username,
     ...(form.gssapiAuthentication ? { gssapiAuthentication: true } : {}),
@@ -93,22 +102,14 @@ export async function saveNewSshHostFromForm<T extends SavedSshHost>({
   }
 
   try {
-    const existingTargets = await ssh.listTargets()
-    if (
-      isDuplicateSshTargetAlias({
-        existingTargets,
-        configHost: target.configHost,
-        label: target.label,
-        host: target.host
-      })
-    ) {
-      toast.error(
-        translate(
+    if (isDuplicateSshTarget(await ssh.listTargets(), target)) {
+      return {
+        field: 'host',
+        message: translate(
           'auto.components.sidebar.AddRemoteHostDialog.sshAlreadyExists',
           'That SSH host is already in Orca.'
         )
-      )
-      return 'validation-failed'
+      }
     }
 
     const result = await ssh.addTarget({ target })
@@ -121,12 +122,13 @@ export async function saveNewSshHostFromForm<T extends SavedSshHost>({
     return 'saved'
   } catch (error) {
     toast.error(
-      error instanceof Error
-        ? error.message
-        : translate(
-            'auto.components.sidebar.AddRemoteHostDialog.sshSaveFailed',
-            'Failed to add SSH host.'
-          )
+      formatSshErrorOrFallback(
+        error,
+        translate(
+          'auto.components.sidebar.AddRemoteHostDialog.sshSaveFailed',
+          'Failed to add SSH host.'
+        )
+      )
     )
     return 'failed'
   }
@@ -194,12 +196,13 @@ export async function addAllSshConfigHostsToOrca({
     return { kind: 'added', count: result.targets.length }
   } catch (error) {
     toast.error(
-      error instanceof Error
-        ? error.message
-        : translate(
-            'auto.components.sidebar.AddRemoteHostDialog.sshImportFailed',
-            'Failed to import SSH config.'
-          )
+      formatSshErrorOrFallback(
+        error,
+        translate(
+          'auto.components.sidebar.AddRemoteHostDialog.sshImportFailed',
+          'Failed to import SSH config.'
+        )
+      )
     )
     return { kind: 'failed' }
   }
@@ -224,13 +227,13 @@ export async function loadSshConfigHostsForPicker(
   } catch (error) {
     return {
       ok: false,
-      error:
-        error instanceof Error
-          ? error.message
-          : translate(
-              'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerLoadFailed',
-              'Failed to read ~/.ssh/config.'
-            )
+      error: formatSshErrorOrFallback(
+        error,
+        translate(
+          'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerLoadFailed',
+          'Failed to read ~/.ssh/config.'
+        )
+      )
     }
   }
 }

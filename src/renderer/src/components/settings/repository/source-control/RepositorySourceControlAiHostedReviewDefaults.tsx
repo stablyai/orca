@@ -2,7 +2,7 @@ import type React from 'react'
 import type {
   RepoSourceControlAiOverrides,
   SourceControlAiSettings
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+} from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import { Label } from '../../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { triStateValue } from './repository-source-control-ai-draft'
@@ -78,9 +78,9 @@ export function RepositorySourceControlAiHostedReviewDefaults({
           return (
             <div
               key={row.key}
-              className="flex items-center justify-between gap-4 rounded-md border border-border px-3 py-2"
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md border border-border px-3 py-2"
             >
-              <span className="min-w-0 space-y-0.5">
+              <span className="min-w-0 grow basis-36 space-y-0.5">
                 <span className="block text-xs text-foreground">{row.label}</span>
                 <span className="block text-[11px] text-muted-foreground">
                   {t(
@@ -94,7 +94,11 @@ export function RepositorySourceControlAiHostedReviewDefaults({
                 value={triStateValue(value?.[row.key])}
                 onValueChange={(nextValue) => onChange(row.key, nextValue)}
               >
-                <SelectTrigger size="sm" className="h-8 w-[120px] text-xs">
+                <SelectTrigger
+                  aria-label={row.label}
+                  size="sm"
+                  className="h-auto! min-h-8 max-w-full text-left whitespace-normal min-w-[120px]"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

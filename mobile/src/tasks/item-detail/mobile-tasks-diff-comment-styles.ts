@@ -1,60 +1,8 @@
-import { StyleSheet } from 'react-native'
 import { themedStyleSheet } from '../../theme/themed-styles'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 
-export const mobileTasksDiffCommentStyles = themedStyleSheet(() => ({
-  filePreview: {
-    gap: spacing.xs,
-    marginTop: spacing.xs
-  },
-  fileDiff: {
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    overflow: 'hidden'
-  },
-  diffLineBlock: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
-    borderLeftWidth: 2,
-    borderLeftColor: colors.borderSubtle,
-    paddingHorizontal: spacing.xs,
-    paddingVertical: spacing.xs,
-    gap: spacing.xs
-  },
-  diffLineAdded: {
-    borderLeftColor: colors.statusGreen
-  },
-  diffLineRemoved: {
-    borderLeftColor: colors.statusRed
-  },
-  diffCodeRow: {
-    flexDirection: 'row',
-    gap: spacing.xs,
-    alignItems: 'flex-start'
-  },
-  diffLineNumbers: {
-    width: 76,
-    flexShrink: 0,
-    fontFamily: typography.monoFamily,
-    fontSize: 10,
-    lineHeight: 16,
-    color: colors.textMuted
-  },
-  codeLine: {
-    flex: 1,
-    fontFamily: typography.monoFamily,
-    fontSize: 11,
-    lineHeight: 16,
-    color: colors.textSecondary
-  },
-  diffCodeAdded: {
-    color: colors.statusGreen
-  },
-  diffCodeRemoved: {
-    color: colors.statusRed
-  },
+export const mobileTasksDiffCommentStylesSheet = themedStyleSheet((colors) => ({
   detailMuted: {
     fontSize: 12,
     color: colors.textSecondary
@@ -76,6 +24,7 @@ export const mobileTasksDiffCommentStyles = themedStyleSheet(() => ({
   commentResolvedBlock: {
     opacity: 0.6
   },
+  commentSending: { opacity: 0.6 },
   resolvedCommentSummary: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -100,13 +49,13 @@ export const mobileTasksDiffCommentStyles = themedStyleSheet(() => ({
     marginBottom: 2
   },
   commentMeta: {
-    fontSize: 11,
-    color: colors.textMuted,
+    fontSize: 13,
+    color: colors.textSecondary,
     marginBottom: 2
   },
-  commentControls: {
-    gap: spacing.xs,
-    marginTop: spacing.sm
+  commentAuthor: {
+    fontWeight: '600',
+    color: colors.textPrimary
   },
   reactionRow: {
     flexDirection: 'row',
@@ -125,29 +74,6 @@ export const mobileTasksDiffCommentStyles = themedStyleSheet(() => ({
   reactionText: {
     fontSize: 11,
     color: colors.textSecondary
-  },
-  inlineActionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: spacing.xs
-  },
-  actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md + 2,
-    paddingVertical: spacing.md
-  },
-  actionText: {
-    flex: 1,
-    fontSize: typography.bodySize,
-    color: colors.textPrimary
-  },
-  actionSeparator: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle,
-    marginHorizontal: spacing.md
   },
   setupPromptBox: {
     backgroundColor: colors.sheetGroup,

@@ -1,26 +1,4 @@
-/** Renderer requests the SSH application serves; the desktop adapter registers each one. */
-export const SSH_APPLICATION_REQUESTS = [
-  'ssh:listTargets',
-  'ssh:listRemovedTargetLabels',
-  'ssh:addTarget',
-  'ssh:updateTarget',
-  'ssh:removeTarget',
-  'ssh:importConfig',
-  'ssh:listConfigHosts',
-  'ssh:resolveConfigHost',
-  'ssh:connect',
-  'ssh:disconnect',
-  'ssh:getState',
-  'ssh:needsPassphrasePrompt',
-  'ssh:testConnection',
-  'ssh:addPortForward',
-  'ssh:updatePortForward',
-  'ssh:removePortForward',
-  'ssh:listPortForwards',
-  'ssh:listUnrestoredPortForwards',
-  'ssh:removeSavedPortForward',
-  'ssh:listDetectedPorts'
-] as const
+import type { SSH_APPLICATION_REQUESTS } from '#shared/backend/backend-ssh-ipc-channels'
 
 export type SshApplicationRequest = (typeof SSH_APPLICATION_REQUESTS)[number]
 

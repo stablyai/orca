@@ -4,7 +4,7 @@ import {
   EVENT_ONLY_SCHEDULE,
   type AutomationConnectorEventTrigger,
   type AutomationEventTrigger
-} from '../../../../../shared/automation-event-triggers'
+} from '#shared/automation-event-triggers'
 import { AutomationBotEventsField } from './AutomationBotEventsField'
 
 const THREAD = 'slack:T0ACME:C0DEPLOYS:1793590000.000100'
@@ -116,6 +116,72 @@ export const fromMe = defineFixture({
   render: () => (
     <div className="p-4">
       <AutomationBotEventsField triggers={own} onEditInChat={() => {}} />
+    </div>
+  )
+})
+
+// except=: a shared service account left out, alone and beside from=, and saved before names.
+const except: AutomationEventTrigger[] = [
+  {
+    id: 'except-1',
+    source: 'linear',
+    event: 'issue_moved',
+    in: ['ENG'],
+    exceptFrom: ['u-svc'],
+    names: { 'u-svc': 'Release Service' }
+  },
+  {
+    id: 'except-2',
+    source: 'linear',
+    event: 'issue_created',
+    in: ['ENG'],
+    from: ['u-nora', 'u-svc'],
+    exceptFrom: ['u-svc'],
+    names: { 'u-nora': 'Nora', 'u-svc': 'Release Service' }
+  },
+  { id: 'except-3', source: 'linear', event: 'assigned', exceptFrom: ['u-svc', 'u-ci'] }
+]
+
+export const exceptPeople = defineFixture({
+  width: 560,
+  render: () => (
+    <div className="p-4">
+      <AutomationBotEventsField triggers={except} onEditInChat={() => {}} />
+    </div>
+  )
+})
+
+// project=: one project by name, two, and saved before names.
+const projects: AutomationEventTrigger[] = [
+  {
+    id: 'project-1',
+    source: 'linear',
+    event: 'issue_created',
+    in: ['ENG'],
+    project: ['linear:org-1:project:p-web'],
+    names: { 'linear:org-1:project:p-web': 'Web App' }
+  },
+  {
+    id: 'project-2',
+    source: 'linear',
+    event: 'mentioned',
+    project: ['linear:org-1:project:p-web', 'linear:org-1:project:p-api'],
+    names: { 'linear:org-1:project:p-web': 'Web App', 'linear:org-1:project:p-api': 'API' },
+    exceptFrom: ['u-svc']
+  },
+  {
+    id: 'project-3',
+    source: 'linear',
+    event: 'issue_moved',
+    project: ['linear:org-1:project:p-web']
+  }
+]
+
+export const linearProjects = defineFixture({
+  width: 560,
+  render: () => (
+    <div className="p-4">
+      <AutomationBotEventsField triggers={projects} onEditInChat={() => {}} />
     </div>
   )
 })

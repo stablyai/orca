@@ -2,9 +2,9 @@ import type { PRCommentGroupActionState } from '@/lib/source-control/review/comm
 import { cn } from '@/lib/class-names'
 
 /** PR comment sidebar typography and layout variants. */
-export type PRCommentPresentationVariant = 'flat' | 'cards' | 'focus'
+type PRCommentPresentationVariant = 'flat' | 'cards' | 'focus'
 
-export const DEFAULT_PR_COMMENT_PRESENTATION_VARIANT: PRCommentPresentationVariant = 'cards'
+const DEFAULT_PR_COMMENT_PRESENTATION_VARIANT: PRCommentPresentationVariant = 'cards'
 
 const STORAGE_KEY = 'orca:pr-comment-presentation'
 
@@ -73,9 +73,10 @@ export function getPRCommentGroupSurfaceClasses(
 
 // Restore block flow locally; other compact-markdown consumers retain dense inline layout.
 const MARKDOWN_BASE = cn(
-  'break-words',
-  // Space all top-level blocks; details/div elements between paragraphs would break adjacent-paragraph spacing.
-  '[&_.comment-md-p]:block [&_.comment-md-p+.comment-md-p]:mt-2 [&>*+*]:mt-2 [&_details]:my-2',
+  'break-words space-y-2',
+  // Space all top-level blocks without universal `> * + *`; details/div elements between paragraphs would break adjacent-paragraph spacing.
+  '[&_.comment-md-p]:block [&_.comment-md-p+.comment-md-p]:mt-2 [&>.comment-md-p]:mt-2 [&>.comment-md-p:first-child]:mt-0',
+  '[&>:is(pre,ul,ol,blockquote,hr,div,table,dl):not(:first-child)]:mt-2 [&_details]:my-2',
   '[&_.comment-md-h]:mt-4 [&_.comment-md-h]:mb-1 [&_.comment-md-h]:block [&_.comment-md-h]:leading-tight [&_.comment-md-h:first-child]:mt-0',
   // Match document headings at 18/16/15px over the 13px body so heading hierarchy stays visible.
   '[&_.comment-md-h1]:text-[18px] [&_.comment-md-h2]:text-[16px] [&_.comment-md-h3]:text-[15px]',
@@ -127,7 +128,7 @@ function isVariant(value: string | null): value is PRCommentPresentationVariant 
 }
 
 /** Dev override: localStorage.setItem('orca:pr-comment-presentation', 'cards' | 'flat' | 'focus'). */
-export function resolvePRCommentPresentationVariant(): PRCommentPresentationVariant {
+function resolvePRCommentPresentationVariant(): PRCommentPresentationVariant {
   if (typeof window === 'undefined') {
     return DEFAULT_PR_COMMENT_PRESENTATION_VARIANT
   }

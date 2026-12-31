@@ -1,4 +1,5 @@
-import { type BrowserWindow, ipcMain } from 'electron'
+import type { BrowserWindow } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import type { Store } from '../../persistence/loading-store/store'
@@ -6,24 +7,27 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
 import type { ProjectGroupImportResult } from '../../../shared/project/groups/project-group-types'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
+import { getNextProjectGroupOrder } from '../../../shared/project/groups/project-groups'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
-import { isGitRepoAsync } from '../../git/repositories/discovery/repo-detection'
+import { inspectGitRepoAccessAsync } from '../../git/repositories/discovery/repo-detection'
 import { getRepoName } from '../../git/repositories/repository-name'
 import {
   createNestedProjectGroupResolver,
   resolveNestedRepoSelection
 } from '../../project-groups/nested-repo-import'
+import { admitNestedImport } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { createNestedRepoImportTargetResolver } from '../../project-groups/nested-repo-import-target'
+import { importNestedAsMultiRepoProject } from '../../project-groups/nested-multi-repo-project-import'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
-import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { emitRepoAdded } from './repo-added-telemetry'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import { ProjectGroupImportNestedArgs, parseProjectGroupIpcArgs } from './repo-ipc-arg-schemas'
 import { getCompletedNestedRepoScan, scanNestedReposForIpc } from './nested-repo-scan-ipc'
 
@@ -33,18 +37,21 @@ function sanitizeNestedRepoImportError(context: string, error: unknown): string 
 }
 
 export function registerNestedRepoImportHandler(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   store: Store,
-  enqueueMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata']
+  enqueueMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata'],
+  ipc: IpcHandleRegistrar
 ): void {
-  ipcMain.handle(
+  ipc.handle(
     'projectGroups:importNested',
     async (_event, rawArgs: unknown): Promise<ProjectGroupImportResult> => {
-      const args = parseProjectGroupIpcArgs(
+      const requested = parseProjectGroupIpcArgs(
         ProjectGroupImportNestedArgs,
         rawArgs,
         'invalid_project_group_import_nested_args'
       )
+      const admitted = await admitNestedImport(store, requested)
+      const { args } = admitted
       const requestedPaths = args.projectPaths
       const completedScan = getCompletedNestedRepoScan(args)
       const scan =
@@ -55,13 +62,35 @@ export function registerNestedRepoImportHandler(
           options: { timeoutMs: 15_000 }
         }))
       const selection = resolveNestedRepoSelection({ scan, projectPaths: requestedPaths })
+      if (args.mode === 'project') {
+        const { result, addedRepos } = await importNestedAsMultiRepoProject({
+          store,
+          parentPath: scan.selectedPath,
+          projectName: args.groupName ?? '',
+          selectedPaths: selection.selectedPaths,
+          rejectedPaths: selection.rejectedPaths,
+          connectionId: args.connectionId,
+          savedThroughWsl: admitted.savedThroughWsl
+        })
+        if (addedRepos.length > 0) {
+          enqueueMetadata(addedRepos)
+          emitRepoAdded('folder_picker', false, true)
+        }
+        invalidateAuthorizedRootsCache()
+        notifyReposChanged(mainWindow)
+        return result
+      }
       const groupResolver = createNestedProjectGroupResolver({
         parentPath: scan.selectedPath,
         groupName: args.groupName ?? '',
         mode: args.mode,
         connectionId: args.connectionId ?? null,
         repoPaths: selection.selectedPaths,
-        createGroup: (input) => store.createProjectGroup(input)
+        existingGroups: store.getProjectGroups(),
+        existingRepos: store.getRepos(),
+        createGroup: (input) => store.createProjectGroup(input),
+        renameGroup: (groupId, name) => store.updateProjectGroup(groupId, { name }),
+        reparentGroups: (moves) => store.setProjectGroupParents(moves)
       })
       const results: ProjectGroupImportResult['projects'] = selection.rejectedPaths.map(
         (repoPath) => ({
@@ -75,7 +104,7 @@ export function registerNestedRepoImportHandler(
       const importTargetResolver = createNestedRepoImportTargetResolver()
 
       const acceptedRepos: Repo[] = []
-      for (const [projectGroupOrder, repoPath] of selection.selectedPaths.entries()) {
+      for (const repoPath of selection.selectedPaths) {
         try {
           // This process cannot validate SSH paths with local Git.
           if (args.connectionId) {
@@ -88,7 +117,12 @@ export function registerNestedRepoImportHandler(
             continue
           }
           await awaitWindowsHostGitEnvironmentReady({ cwd: repoPath })
-          if (!(await isGitRepoAsync(repoPath))) {
+          const gitAccess = await inspectGitRepoAccessAsync(repoPath)
+          if (gitAccess.ownershipError) {
+            results.push({ path: repoPath, status: 'failed', error: gitAccess.ownershipError })
+            continue
+          }
+          if (!gitAccess.isRepo) {
             results.push({
               path: repoPath,
               status: 'failed',
@@ -115,19 +149,21 @@ export function registerNestedRepoImportHandler(
             })
             continue
           }
-          const existing = store.getRepos().find(
-            (repo) =>
-              (repo.connectionId ?? null) === (args.connectionId ?? null) &&
-              (normalizeRuntimePathForComparison(repo.path) === normalizedImportRepoPath ||
-                // The resolved spelling names this machine's folder, so only local rows may match it.
-                (resolvedImportRepoPath !== null &&
-                  getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-                  normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
-          )
+          const existing =
+            store.getRepos().find(
+              (repo) =>
+                (repo.connectionId ?? null) === (args.connectionId ?? null) &&
+                (normalizeRuntimePathForComparison(repo.path) === normalizedImportRepoPath ||
+                  // The resolved spelling names this machine's folder, so only local rows may match it.
+                  (resolvedImportRepoPath !== null &&
+                    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+                    normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
+            ) ?? admitted.savedThroughWsl(importRepoPath)
           const group = groupResolver.getGroupForRepo(repoPath)
           if (existing) {
-            if (group) {
-              store.moveProjectToGroup(existing, group.id, projectGroupOrder)
+            // A rescan can reuse the group, so keep its members' order and append the rest.
+            if (group && existing.projectGroupId !== group.id) {
+              store.moveProjectToGroup(existing, group.id)
             }
             importedProjectIdsByRepoPath.set(normalizedImportRepoPath, existing.id)
             results.push({ path: repoPath, projectId: existing.id, status: 'already-known' })
@@ -151,7 +187,7 @@ export function registerNestedRepoImportHandler(
             ...(group
               ? {
                   projectGroupId: group.id,
-                  projectGroupOrder
+                  projectGroupOrder: getNextProjectGroupOrder(store.getRepos(), group.id)
                 }
               : {})
           }
@@ -179,6 +215,8 @@ export function registerNestedRepoImportHandler(
         for (const group of groupResolver.getCreatedGroups().toReversed()) {
           store.deleteProjectGroup(group.id)
         }
+      } else {
+        groupResolver.applyReusedGroupChanges()
       }
       invalidateAuthorizedRootsCache()
       notifyReposChanged(mainWindow)

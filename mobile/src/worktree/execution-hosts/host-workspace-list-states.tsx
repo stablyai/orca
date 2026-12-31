@@ -1,10 +1,11 @@
 import { Text, View } from 'react-native'
 import { CircleAlert, FolderTree, WifiOff } from 'lucide-react-native'
 import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
-import { colors, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { MobilePairingRefusedState } from '../../components/host-connection/MobilePairingRefusedState'
+import { spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
+  isComputerOff,
   isConnectionOutage,
   verdictDisplayLabel
 } from '../../transport/connection/connection-health'
@@ -16,16 +17,32 @@ import {
 
 export function HostWorkspaceListStates(
   props: HostWorkspaceListStateInput & {
+    hostId: string
     search: string
     activeFilterCount: number
     bottomInset: number
+    /** A search's paused bots the Bot options hide, when nothing else matched. */
+    pausedBotMatches?: number
+    onShowPausedBots?: () => void
     onClearSearch: () => void
-    onReconnect: (() => void) | null
+    onReconnect: () => void
+    redialing: boolean
+    /** A workspace can start here, from the bar's +. */
+    canCreate: boolean
+    /** The computer has no project to start one in. */
+    noProjects: boolean
+    /** Null when the computer can't take one from a phone. */
+    onAddProject: (() => void) | null
+    onClearFilters: () => void
+    onRetryLoad: () => void
   }
 ) {
   const t = useMobileTranslation()
   const { bottomInset } = props
   const state = selectHostWorkspaceListState(props)
+  if (state === 'auth-failed') {
+    return <MobilePairingRefusedState hostId={props.hostId} bottomInset={bottomInset} />
+  }
   if (state === 'loading') {
     return (
       <MobileStateView
@@ -40,7 +57,11 @@ export function HostWorkspaceListStates(
     return (
       <MobileStateView
         icon={WifiOff}
-        title={verdictDisplayLabel(connectionVerdict)}
+        title={
+          isComputerOff(connectionVerdict)
+            ? t('worktree.hostWorkspaceListStates.computerOffline', 'This computer is offline')
+            : verdictDisplayLabel(connectionVerdict, t)
+        }
         message={
           (isConnectionOutage(connectionVerdict) ? connectionVerdict.detail : undefined) ??
           t(
@@ -48,11 +69,13 @@ export function HostWorkspaceListStates(
             'Check that your computer is awake and Orca is running'
           )
         }
-        action={
-          props.onReconnect
-            ? { label: t('common.offline.reconnect', 'Reconnect'), onPress: props.onReconnect }
-            : null
-        }
+        action={{
+          label: props.redialing
+            ? t('connection.connectionHealth.connecting', 'Connecting…')
+            : t('common.offline.reconnect', 'Reconnect'),
+          onPress: props.onReconnect,
+          disabled: props.redialing
+        }}
         bottomInset={bottomInset}
       />
     )
@@ -61,26 +84,46 @@ export function HostWorkspaceListStates(
     return (
       <MobileStateView
         icon={CircleAlert}
-        title={t(
-          'worktree.hostWorkspaceListStates.loadFailed',
-          'Could not load workspaces from this host'
-        )}
-        message={t(
-          'worktree.hostWorkspaceListStates.retryingAutomatically',
-          'Retrying automatically.'
-        )}
+        title={t('worktree.hostWorkspaceListStates.loadFailed', 'Couldn’t load workspaces')}
         details={props.catalogError}
+        action={{ label: t('common.retry', 'Retry'), onPress: props.onRetryLoad }}
         bottomInset={bottomInset}
       />
     )
   }
   if (state === 'empty') {
+    const paused = props.pausedBotMatches ?? 0
+    if (props.noProjects && props.canCreate && !props.search && props.activeFilterCount === 0) {
+      return (
+        <MobileStateView
+          icon={FolderTree}
+          title={t('components.newWorktreeFormSheet.noProjectsYet', 'No projects yet')}
+          action={
+            props.onAddProject
+              ? {
+                  label: t('projectAdmission.addProject', 'Add project'),
+                  onPress: props.onAddProject
+                }
+              : null
+          }
+          bottomInset={bottomInset}
+        />
+      )
+    }
     return props.search ? (
-      <MobileNoMatchState
-        message={t('worktree.hostWorkspaceListStates.noMatches', 'No matching workspaces')}
-        onClear={props.onClearSearch}
-        bottomInset={bottomInset}
-      />
+      paused > 0 && props.onShowPausedBots ? (
+        <MobileNoMatchState
+          message={t('bots.search.pausedMatches', '{{count}} paused matches', {
+            count: paused,
+            defaultValue_one: '{{count}} paused match'
+          })}
+          onClear={props.onShowPausedBots}
+          clearLabel={t('bots.search.showPausedAction', 'Show paused')}
+          bottomInset={bottomInset}
+        />
+      ) : (
+        <MobileNoMatchState onClear={props.onClearSearch} bottomInset={bottomInset} />
+      )
     ) : (
       <MobileStateView
         icon={FolderTree}
@@ -88,6 +131,20 @@ export function HostWorkspaceListStates(
           props.activeFilterCount > 0
             ? t('worktree.hostWorkspaceListStates.noFilterMatches', 'No workspaces match filters')
             : t('worktree.hostWorkspaceListStates.empty', 'No workspaces')
+        }
+        // The bar's + is the one way in, so the body points at it instead of repeating it.
+        message={
+          props.activeFilterCount === 0 && props.canCreate
+            ? t('worktree.hostWorkspaceListStates.tapPlusToStart', 'Tap + to start one')
+            : undefined
+        }
+        action={
+          props.activeFilterCount > 0
+            ? {
+                label: t('worktree.hostWorkspaceListStates.clearFilters', 'Clear filters'),
+                onPress: props.onClearFilters
+              }
+            : null
         }
         bottomInset={bottomInset}
       />
@@ -99,7 +156,7 @@ export function HostWorkspaceListStates(
 /** A list this page cannot build; shown above the rows it already holds, so it never blanks. */
 export function HostWorkspaceListReopen({ aboveRows }: { aboveRows: boolean }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   return (
     <View style={aboveRows ? styles.aboveRows : styles.centered}>
       <Text style={styles.emptyText}>
@@ -115,7 +172,7 @@ export function HostWorkspaceListReopen({ aboveRows }: { aboveRows: boolean }) {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   centered: {
     flex: 1,
     alignItems: 'center',

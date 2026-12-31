@@ -1,6 +1,6 @@
 import {
   assembleMobileBrowserScreencastRequest,
-  MOBILE_VIEW_DEVICE_SCALE_FACTOR,
+  shouldSizeDesktopBrowserToPane,
   type BrowserStreamLayout,
   type MobileBrowserScreencastRequest,
   type MobileBrowserViewMode
@@ -10,12 +10,9 @@ import {
 export function buildMobileBrowserScreencastRequest(
   layout: BrowserStreamLayout | null,
   pixelRatio: number,
-  viewMode: MobileBrowserViewMode = 'web'
+  viewMode: MobileBrowserViewMode = 'web',
+  windowSize: BrowserStreamLayout | null = null
 ): MobileBrowserScreencastRequest | null {
-  return assembleMobileBrowserScreencastRequest(
-    layout,
-    pixelRatio,
-    viewMode,
-    MOBILE_VIEW_DEVICE_SCALE_FACTOR
-  )
+  const sizeDesktopToPane = viewMode === 'web' && shouldSizeDesktopBrowserToPane(layout, windowSize)
+  return assembleMobileBrowserScreencastRequest(layout, pixelRatio, viewMode, { sizeDesktopToPane })
 }

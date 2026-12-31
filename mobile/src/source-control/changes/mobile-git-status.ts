@@ -1,27 +1,26 @@
 import type {
   GitFileStatus as MobileGitFileStatus,
   GitStagingArea as MobileGitStagingArea
-} from '../../../../src/shared/git/status/git-status-types'
+} from '#shared/git/status/git-status-types'
 
-import { translate } from '../../i18n/mobile-i18n'
-import { colors } from '../../theme/mobile-theme'
-
+import type { Translate } from '../../i18n/mobile-i18n'
+import type { MobilePalette } from '../../theme/mobile-theme'
 import {
   buildSourceControlDisplaySections,
   groupSourceControlEntries,
   resolveSourceControlGroupOrder,
   type SourceControlDisplaySectionArea,
   type SourceControlDisplaySectionId
-} from '../../../../src/shared/source-control/listing/source-control-section-order'
-import { getUnstageAllPaths } from '../../../../src/shared/source-control/listing/source-control-discard-all-sequence'
+} from '#shared/source-control/listing/source-control-section-order'
+import { getUnstageAllPaths } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import {
   canDiscardStatusEntry,
   canStageStatusEntry,
   canUnstageStatusEntry,
   getConflictResolutions,
   type ConflictResolution
-} from '../../../../src/shared/source-control/listing/source-control-entry-actions'
-import type { SourceControlGroupOrder } from '../../../../src/shared/ui-chrome/ui-chrome-types'
+} from '#shared/source-control/listing/source-control-entry-actions'
+import type { SourceControlGroupOrder } from '#shared/ui-chrome/ui-chrome-types'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { MobileGitStatusEntry } from '../git/git-status-reply-schema'
 
@@ -34,28 +33,28 @@ function hasKnownArea<TEntry extends MobileGitStatusEntry>(
   return entry.area !== undefined
 }
 
-export type MobileSourceControlSection<TEntry extends MobileGitStatusEntry = MobileGitStatusEntry> =
-  {
-    id: SourceControlDisplaySectionId
-    area: SourceControlDisplaySectionArea
-    title: string
-    data: TEntry[]
-  }
+type MobileSourceControlSection<TEntry extends MobileGitStatusEntry = MobileGitStatusEntry> = {
+  id: SourceControlDisplaySectionId
+  area: SourceControlDisplaySectionArea
+  title: string
+  data: TEntry[]
+}
 
-function sectionTitles(): Record<SourceControlDisplaySectionId, string> {
+function sectionTitles(t: Translate): Record<SourceControlDisplaySectionId, string> {
   return {
-    conflicts: translate('sourceControl.gitStatus.conflicts', 'Conflicts'),
-    unstaged: translate('sourceControl.gitStatus.uncommitted', 'Uncommitted'),
-    staged: translate('sourceControl.gitStatus.staged', 'Staged')
+    conflicts: t('sourceControl.gitStatus.conflicts', 'Conflicts'),
+    unstaged: t('sourceControl.gitStatus.uncommitted', 'Uncommitted'),
+    staged: t('sourceControl.gitStatus.staged', 'Staged')
   }
 }
 
 // Desktop's sections: conflicts pinned on top, then the user's group order, sorted like desktop.
 export function buildMobileSourceControlSections<TEntry extends MobileGitStatusEntry>(
   entries: readonly TEntry[],
-  groupOrder: SourceControlGroupOrder
+  groupOrder: SourceControlGroupOrder,
+  t: Translate
 ): MobileSourceControlSection<TEntry>[] {
-  const titles = sectionTitles()
+  const titles = sectionTitles(t)
   return buildSourceControlDisplaySections(
     groupSourceControlEntries(entries.filter(hasKnownArea)),
     resolveSourceControlGroupOrder(groupOrder)
@@ -65,10 +64,6 @@ export function buildMobileSourceControlSections<TEntry extends MobileGitStatusE
     title: titles[section.id],
     data: section.items
   }))
-}
-
-export function countStagedEntries(entries: readonly MobileGitStatusEntry[]): number {
-  return entries.filter((entry) => entry.area === 'staged').length
 }
 
 export function countUnstagedEntries(entries: readonly MobileGitStatusEntry[]): number {
@@ -132,7 +127,7 @@ export function isMobileGitTransientRefreshError(
   return code === 'request_aborted' || normalized === 'aborting' || normalized === 'request_aborted'
 }
 
-export function statusColor(status: MobileGitFileStatus): string {
+export function statusColor(status: MobileGitFileStatus, colors: MobilePalette): string {
   switch (status) {
     case 'added':
     case 'copied':

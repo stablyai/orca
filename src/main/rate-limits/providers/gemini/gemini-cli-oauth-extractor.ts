@@ -179,8 +179,13 @@ async function findGeminiPackageRoot(realGeminiPath: string): Promise<string | n
     if (await fileExists(pkgJson)) {
       try {
         const raw = await readFile(pkgJson, 'utf-8')
-        const pkg = JSON.parse(raw) as { name?: string }
-        if (pkg.name === '@google/gemini-cli') {
+        const pkg: unknown = JSON.parse(raw)
+        if (
+          typeof pkg === 'object' &&
+          pkg !== null &&
+          'name' in pkg &&
+          pkg.name === '@google/gemini-cli'
+        ) {
           return current
         }
       } catch {
@@ -223,10 +228,23 @@ async function findGeminiPackageRoot(realGeminiPath: string): Promise<string | n
   return null
 }
 
-export async function extractOAuthClientCredentials(): Promise<{
-  clientId: string
-  clientSecret: string
-} | null> {
+type OAuthClientCredentials = { clientId: string; clientSecret: string }
+
+// Gemini CLI ships one fixed OAuth client, so the first one found serves every later poll; a miss
+// is retried after a while, so installing or updating the CLI is still picked up.
+const MISS_RETRY_MS = 10 * 60_000
+let clientCredentialsLookup: { found: OAuthClientCredentials | null; at: number } | null = null
+
+export async function extractOAuthClientCredentials(): Promise<OAuthClientCredentials | null> {
+  const last = clientCredentialsLookup
+  if (last && (last.found || Date.now() - last.at < MISS_RETRY_MS)) {
+    return last.found
+  }
+  clientCredentialsLookup = { found: await findOAuthClientCredentials(), at: Date.now() }
+  return clientCredentialsLookup.found
+}
+
+async function findOAuthClientCredentials(): Promise<OAuthClientCredentials | null> {
   const geminiPath = await resolveGeminiBinary()
   if (!geminiPath) {
     return null

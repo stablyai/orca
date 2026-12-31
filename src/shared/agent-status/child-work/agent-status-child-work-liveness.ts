@@ -15,21 +15,24 @@ export type AgentChildWorkLivenessCandidate = {
   operation?: { input?: string } | null
 }
 
-export type AgentChildWorkLivenessEvidence = {
+type AgentChildWorkLivenessEvidence = {
   /** A live child of any kind is waiting on a human before it can go on. */
   hasWaitingChildWork: boolean
   hasLiveAgentWork: boolean
   hasLiveNonAgentWork: boolean
 }
 
-/** Classify each new kind here. Workflows are not agent work: their agents announce upstream, leaving shell/workflow rows. */
+/** The child is itself an agent. A workflow only runs agents, so it is agent work but not an agent. */
 export function isAgentChildWorkKind(kind: AgentChildWorkKind): boolean {
   return kind === 'agent'
 }
 
-function isAgentChildWork(child: AgentChildWorkLivenessCandidate): boolean {
+/** Classify each new kind here. A workflow counts because its agents may send no records of their own. */
+export function isAgentChildWork(child: AgentChildWorkLivenessCandidate): boolean {
   return (
-    isAgentChildWorkKind(child.kind) || child.operation?.input === ORCA_ORCHESTRATION_WAIT_COMMAND
+    isAgentChildWorkKind(child.kind) ||
+    child.kind === 'workflow' ||
+    child.operation?.input === ORCA_ORCHESTRATION_WAIT_COMMAND
   )
 }
 
@@ -78,7 +81,7 @@ export function agentChildWorkLiveness(
 }
 
 /** One child in the ownership tree: its id, the id of the child that owns it, its membership. */
-export type AgentChildWorkOwnershipNode = {
+type AgentChildWorkOwnershipNode = {
   id: string
   ownerId?: string
   membership: AgentChildWorkMembership

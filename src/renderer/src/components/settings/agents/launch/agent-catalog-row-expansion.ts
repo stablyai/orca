@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { AgentCatalogRowProps } from './AgentCatalogRow'
 import { stringifyAgentDefaultEnvDraft } from '../../../agent/launch-settings/agent-default-env-draft'
-import { resolveTuiAgentPermissionMode } from '../../../../../../shared/agent-launch/permissions/tui-agent-permissions'
+import { resolveTuiAgentPermissionMode } from '#shared/agent-launch/permissions/tui-agent-permissions'
 import { scheduleSettingsListReveal } from '../../section-layout/settings-list-scroll'
 
 export function agentCatalogRowInitiallyExpanded(row: AgentCatalogRowProps): boolean {
@@ -36,10 +36,9 @@ export function useAgentCatalogRowExpansion(cmdOpen: boolean, setCmdOpen: (open:
     if (revealFrame.current !== null) {
       cancelAnimationFrame(revealFrame.current)
     }
-    const scroller = rowRef.current?.closest('[data-settings-scroll-list]')
     revealFrame.current = scheduleSettingsListReveal(() => {
       const panel = panelRef.current
-      if (!panel || (scroller && panel.closest('[data-settings-scroll-list]') !== scroller)) {
+      if (!panel) {
         return null
       }
       if (focusPermission) {
@@ -50,7 +49,8 @@ export function useAgentCatalogRowExpansion(cmdOpen: boolean, setCmdOpen: (open:
         button?.focus({ preventScroll: true })
         return button ?? panel
       }
-      return panel
+      // The whole row, so a tall panel scrolls its header to the top instead of past it.
+      return rowRef.current ?? panel
     })
   }
   const openPermission = (): void => {

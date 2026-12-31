@@ -1,4 +1,5 @@
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../../task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { ChevronLeft, SlidersHorizontal, List, ArrowDownUp, Eye } from 'lucide-react'
@@ -20,35 +21,45 @@ import type {
   LinearOrderBy
 } from '../../../../../../shared/linear/issue-view-resume-state'
 export function TaskPageLinearIssueToolbar({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    | 'listOptions'
+    | 'linearView'
+    | 'linearProject'
+    | 'linearCustomViews'
+    | 'activeLinearList'
+    | 'linearListPage'
+    | 'linearPresentation'
+    | 'linearBoard'
+  >
 }): React.JSX.Element | null {
   const t = useTranslate()
   const {
-    setTaskResumeState,
     linearViewOptions,
     linearGroupOptions,
     linearOrderOptions,
-    linearDisplayPropertyOptions,
+    linearDisplayPropertyOptions
+  } = groups.listOptions
+  const {
     linearMode,
     linearViewMode,
     setLinearViewMode,
     linearGroupBy,
     setLinearGroupBy,
     linearOrderBy,
-    setLinearOrderBy,
-    selectedLinearProject,
-    setLinearProjectTab,
-    setSelectedLinearCustomView,
-    setLinearProjectParentView,
-    activeLinearIssueContextLabel,
-    pagedLinearIssues,
-    effectiveLinearDisplayProperties,
-    toggleLinearDisplayProperty
-  } = model
+    setLinearOrderBy
+  } = groups.linearView
+  const { selectedLinearProject, setLinearProjectTab } = groups.linearProject
+  const { setSelectedLinearCustomView, setLinearProjectParentView } = groups.linearCustomViews
+  const { activeLinearIssueContextLabel } = groups.activeLinearList
+  const { pagedLinearIssues } = groups.linearListPage
+  const { effectiveLinearDisplayProperties } = groups.linearPresentation
+  const { toggleLinearDisplayProperty } = groups.linearBoard
+  const { setTaskResumeState } = appStoreActions
   return (
-    <div className="flex h-10 flex-none items-center justify-between gap-3 border-b border-border/50 bg-muted/35 px-3">
+    <div className="flex h-10 flex-none items-center justify-between gap-3 border-b border-border/50 bg-muted/35 rail-page-row-gutter">
       <div className="flex min-w-0 items-center gap-2">
         {activeLinearIssueContextLabel ? (
           <Button
@@ -119,13 +130,13 @@ export function TaskPageLinearIssueToolbar({
               className="gap-1 border-border/50 bg-background/70 text-[11px]"
             >
               <SlidersHorizontal className="size-3.5" />
-              {t('auto.components.TaskPage.9c57663908', 'View')}
+              {t('auto.components.TaskPage.viewNoun', 'View')}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuLabel className="flex items-center gap-2">
               <List className="size-3.5" />
-              {t('auto.components.TaskPage.9c57663908', 'View')}
+              {t('auto.components.TaskPage.viewNoun', 'View')}
             </DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={linearViewMode}

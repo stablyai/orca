@@ -1,10 +1,10 @@
 // Every state of the one Share dialog, against a stubbed runtime: not shared, shared, busy, refused.
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotShareCandidateSummary } from '../../../../../shared/bots/bot-package'
-import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/bot-share-errors'
-import { ORCA_CONNECTED } from '../orca-sign-in.test-fixture'
-import { signedOutStore } from '../orca-cloud-sign-in-host-fixture'
+import type { Bot } from '#shared/bot-types'
+import type { BotShareCandidateSummary } from '#shared/bots/sharing/bot-package'
+import { BOT_SHARE_ERRORS } from '#shared/bots/sharing/bot-share-errors'
+import { ORCA_CONNECTED } from '../connectors/orca-sign-in.test-fixture'
+import { signedOutStore } from '../connectors/orca-cloud-sign-in-host-fixture'
 import { BotShareFlow } from './BotShareFlow'
 import type { BotShareLink } from './use-bot-share-link'
 
@@ -372,4 +372,91 @@ export const skillsPage = defineFixture({
     }),
   render: flow(builder, null),
   interact: () => click('Skills')
+})
+/** Skills left out: a same-named copy, and ones the packager can't read. */
+export const skillsLeftOut = defineFixture({
+  ...base,
+  setup: () =>
+    stub({
+      prepare: async () =>
+        ok({
+          candidate: candidate({
+            leftOut: [
+              { kind: 'skill', name: 'orca', why: 'duplicate', from: 'team-skills' },
+              { kind: 'skill', name: 'deploy', why: 'link' },
+              { kind: 'skill', name: 'datasets', why: 'size' }
+            ]
+          })
+        })
+    }),
+  render: flow(builder, null),
+  interact: () => click('Skills')
+})
+/** Only skills that can't be shared: the Skills row reads None but still opens. */
+export const skillsAllLeftOut = defineFixture({
+  ...base,
+  setup: () =>
+    stub({
+      prepare: async () => {
+        const base = candidate()
+        return ok({
+          candidate: candidate({
+            bot: { ...base.bot, skills: [] },
+            available: { ...base.available, skills: [] },
+            leftOut: [{ kind: 'skill', name: 'deploy', why: 'link' }]
+          })
+        })
+      }
+    }),
+  render: flow(builder, null)
+})
+/** A skill a linked project links in from outside itself: listed with the project, unticked. */
+const linkedIn = {
+  name: 'electron',
+  description: 'Drive the desktop app: open windows, click through flows and capture screenshots',
+  homePath: null,
+  optInFrom: 'team-skills',
+  optInKey: 'team-skills-electron'
+}
+export const skillsLinkedIn = defineFixture({
+  ...base,
+  setup: () =>
+    stub({
+      prepare: async () => {
+        const { available } = candidate()
+        const skills = [{ ...available.skills[0], homePath: null }, linkedIn]
+        return ok({ candidate: candidate({ available: { ...available, skills } }) })
+      }
+    }),
+  render: flow(builder, null),
+  interact: () => click('Skills')
+})
+/** Values too long for their row are cut at the end: many skills, and a note without spaces. */
+export const longValues = defineFixture({
+  ...base,
+  setup: () =>
+    stub({
+      prepare: async () => {
+        const { available } = candidate()
+        const skills = [
+          'orca',
+          'website',
+          'release-notes',
+          'changelog-style',
+          'incident-review',
+          'customer-replies',
+          'weekly-metrics',
+          'design-tokens'
+        ].map((name) => ({ name, description: '', homePath: `skills/${name}` }))
+        return ok({
+          candidate: candidate({ available: { ...available, skills } }),
+          last: {
+            selection: {},
+            setupNote:
+              '最初にリポジトリのパスを設定してください。次にブラウザで課題管理サービスへログインし、通知先のチャンネルを選んでから毎週の予定を有効にします。'
+          }
+        })
+      }
+    }),
+  render: flow(builder, shared('digest-then'))
 })

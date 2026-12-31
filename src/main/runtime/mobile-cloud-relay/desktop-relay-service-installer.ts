@@ -1,22 +1,23 @@
 import type { MobileRelayPairingProvider } from '../rpc/server/runtime-rpc-pairing-types'
 import type { DesktopRelayService } from './desktop-relay-service'
+import { errorMessage } from '#shared/errors/error-message'
 
 type RelayProviderHost = {
   setMobileRelayPairingProvider(provider: MobileRelayPairingProvider | null): void
 }
 
-export type DesktopRelayServiceInstallerOptions = {
+type DesktopRelayServiceInstallerOptions = {
   runtimeRpc: RelayProviderHost
   // App-owned fetchers must not run ahead of the persisted proxy.
   whenNetworkReady: Promise<unknown>
   // Quit/relaunch fencing: a fenced host never installs a new service.
   isFenced: () => boolean
   // Returns null when this build has no cloud auth; throws on a failed construction.
-  create: () => DesktopRelayService | null
+  create: () => Promise<DesktopRelayService | null> | DesktopRelayService | null
   onInstalled: (service: DesktopRelayService) => void
 }
 
-export type DesktopRelayServiceInstaller = {
+type DesktopRelayServiceInstaller = {
   ensure(): Promise<boolean>
   // Sign-out: refuse installs, including one already waiting, until the next auth change.
   suspend(): void
@@ -46,9 +47,14 @@ export function createDesktopRelayServiceInstaller(
       return installed !== null
     }
     try {
-      const service = options.create()
+      const service = await options.create()
       if (!service) {
         return false
+      }
+      if (installed || suspended || options.isFenced()) {
+        // Construction already subscribed it to system wakes.
+        service.stop()
+        return installed !== null
       }
       installed = service
       options.onInstalled(service)
@@ -56,10 +62,7 @@ export function createDesktopRelayServiceInstaller(
       service.start()
       return true
     } catch (error) {
-      console.warn(
-        '[relay] Desktop relay startup unavailable:',
-        error instanceof Error ? error.message : String(error)
-      )
+      console.warn('[relay] Desktop relay startup unavailable:', errorMessage(error))
       return false
     }
   }

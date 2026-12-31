@@ -17,6 +17,8 @@ export type DropdownActionContext = {
   isPullRequestOperationActive: boolean
   canPushLinkedReviewWithoutUpstream: boolean
   rebaseBaseRef: string | null | undefined
+  rebaseBehindCount: number | null
+  rebaseBlockedByDirtyTree: boolean
   hasDirtyLocalChanges: boolean
   upstreamLoading: boolean
   hasUpstream: boolean
@@ -27,6 +29,7 @@ export type DropdownActionContext = {
   publishBlockedByPRLoading: boolean
   publishBlockedByOpenHostedReview: boolean
   publishBlockedByDetachedHead: boolean
+  publishBlockedByNoCommits: boolean
   ahead: number
   behind: number
   shouldForcePushWithLease: boolean
@@ -51,8 +54,11 @@ export function deriveDropdownActionContext(inputs: DropdownActionInputs): Dropd
     conflictOperation = 'unknown',
     branchCommitsAhead,
     hasCurrentBranch = true,
+    hasCommits = true,
     canPushLinkedReviewWithoutUpstream = false,
     rebaseBaseRef,
+    rebaseBehindCount = null,
+    rebaseBlockedByDirtyTree = false,
     isPullRequestOperationActive = false
   } = inputs
 
@@ -75,6 +81,7 @@ export function deriveDropdownActionContext(inputs: DropdownActionInputs): Dropd
   const publishBlockedByPRLoading = !hasUpstream && !!isPRStateLoading
   const publishBlockedByOpenHostedReview = !hasUpstream && hasOpenHostedReview
   const publishBlockedByDetachedHead = !hasUpstream && !hasCurrentBranch
+  const publishBlockedByNoCommits = !hasUpstream && !hasCommits
   const ahead = upstreamStatus?.ahead ?? 0
   const behind = upstreamStatus?.behind ?? 0
   const shouldForcePushWithLease = shouldForcePushWithLeaseForUpstream(upstreamStatus)
@@ -115,6 +122,8 @@ export function deriveDropdownActionContext(inputs: DropdownActionInputs): Dropd
     isPullRequestOperationActive,
     canPushLinkedReviewWithoutUpstream,
     rebaseBaseRef,
+    rebaseBehindCount,
+    rebaseBlockedByDirtyTree,
     hasDirtyLocalChanges,
     upstreamLoading,
     hasUpstream,
@@ -125,6 +134,7 @@ export function deriveDropdownActionContext(inputs: DropdownActionInputs): Dropd
     publishBlockedByPRLoading,
     publishBlockedByOpenHostedReview,
     publishBlockedByDetachedHead,
+    publishBlockedByNoCommits,
     ahead,
     behind,
     shouldForcePushWithLease,

@@ -6,14 +6,14 @@ import {
   resolveWorktreeHostConnection,
   type WorktreeHostConnection
 } from '@/lib/workspace/ownership/worktree-host-connection-phase'
-import { isNativeChatTranscriptLocalReadable } from '../../../../../shared/native-chat/transcript/messages/native-chat-transcript-readability'
+import { isNativeChatTranscriptLocalReadable } from '#shared/native-chat/transcript/messages/native-chat-transcript-readability'
 import {
   selectRuntimeAwareSshError,
   selectRuntimeAwareSshTargetLabel,
   selectRuntimeAwareSshTargetRemoved
 } from '@/store/slices/ssh/runtime-environment-ssh-selectors'
 
-export type TerminalPaneHostState = {
+type TerminalPaneHostState = {
   nativeChatTranscriptIsLocalReadable: boolean
   sshReconnectEnvironmentId: string | null
   /** The failure detail behind the status; the overlay shows only a canned sentence without it. */
@@ -122,11 +122,4 @@ export function selectTerminalPaneHostState(
   const result = previous && isSameHostState(previous, next) ? previous : next
   cachedByWorktreeId.set(worktreeId, result)
   return result
-}
-
-export function resetTerminalPaneHostStateMemoForTests(): void {
-  cachedState = null
-  cachedStatuses = null
-  cachedByWorktreeId = new Map()
-  previousByWorktreeId = new Map()
 }

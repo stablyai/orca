@@ -1,54 +1,120 @@
+import type { RefObject } from 'react'
 import { X } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
-import { NativeChatQuestionText } from './NativeChatQuestionText'
+import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import { NativeChatPromptCollapseToggle } from './NativeChatPromptCollapse'
 
-/** The question card's question with its collapse and cancel controls. */
+/** The card's accessible name: on a multi-step card, which step it is before the question. */
+export function nativeChatQuestionCardLabel(
+  t: Translate,
+  question: AskPrompt['questions'][number],
+  index: number,
+  total: number
+): string {
+  if (total <= 1) {
+    return question.question
+  }
+  return t(
+    'components.native-chat.question.questionStepLabel',
+    '{{value0}}, {{value1}} of {{value2}}',
+    {
+      value0: question.question,
+      value1: index + 1,
+      value2: total
+    }
+  )
+}
+
+const HEADER_FOCUS_CLASSES =
+  '[&_button:focus-visible]:border-transparent [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ring [&_button:focus-visible]:ring-inset'
+
+/** The card's header: who it waits on, the step count and fold/cancel, then the question on its own line. */
 export function NativeChatQuestionCardHeader({
+  index,
+  total,
   question,
-  isSubmitting,
-  isCancelling,
+  disabled,
+  cancelDisabled,
   onCollapse,
   onCancel,
-  renderQuestion
+  headerRef
 }: {
-  question: string
-  isSubmitting: boolean
-  isCancelling: boolean
-  onCollapse: (() => void) | undefined
+  index: number
+  total: number
+  question: React.ReactNode
+  disabled: boolean
+  cancelDisabled: boolean
+  onCollapse?: () => void
   /** Without it (nothing to dismiss) there is no ×. */
-  onCancel: (() => void) | undefined
-  /** Draws the question's words in place of the plain heading (an item clamps a long ask). */
-  renderQuestion?: (content: string) => React.ReactNode
+  onCancel?: () => void
+  headerRef?: RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
+  const actions =
+    onCollapse || onCancel ? (
+      <div className="flex shrink-0 items-center gap-0.5 text-muted-foreground [&_svg]:size-4!">
+        {onCollapse ? (
+          <NativeChatPromptCollapseToggle expanded disabled={disabled} onToggle={onCollapse} />
+        ) : null}
+        {onCancel ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            onClick={onCancel}
+            disabled={cancelDisabled}
+            aria-label={t('components.native-chat.question.cancel', 'Cancel')}
+          >
+            <X className="size-4" />
+          </Button>
+        ) : null}
+      </div>
+    ) : null
+
   return (
-    <div className="flex items-start gap-2 px-3.5 py-2.5">
-      {renderQuestion ? (
-        <div className="min-w-0 flex-1" data-testid="native-chat-question-card-title">
-          {renderQuestion(question)}
+    <div
+      ref={headerRef}
+      data-native-chat-dock-pinned
+      className={cn('@container shrink-0', HEADER_FOCUS_CLASSES)}
+    >
+      <div className="native-chat-question-card-label flex min-h-6 items-center gap-2 pt-4 pr-3.5 pl-5 text-xs">
+        <span className="flex min-w-4 items-center gap-1.5 font-medium text-muted-foreground">
+          <AgentQuestionIcon
+            className="size-4 shrink-0 text-(--needs-you-text)"
+            strokeWidth={1.75}
+          />
+          <span className="truncate @max-[15rem]:sr-only">
+            {t('bots.hover.asksQuestion', 'Waiting for your answer')}
+          </span>
+        </span>
+        {total > 1 ? (
+          <span
+            dir="ltr"
+            data-native-chat-question-count
+            className="whitespace-nowrap text-muted-foreground tabular-nums"
+          >
+            <span aria-hidden="true">{`${index + 1} / ${total}`}</span>
+            <span className="sr-only">
+              {t('components.native-chat.question.stepOf', '{{value0}} of {{value1}}', {
+                value0: index + 1,
+                value1: total
+              })}
+            </span>
+          </span>
+        ) : null}
+        {actions ? <div className="ml-auto">{actions}</div> : null}
+      </div>
+      <div
+        data-native-chat-dock-floor-lines={2}
+        className="native-chat-question-card-question min-h-[1lh] min-w-0 px-5 pt-3 pb-3 text-sm text-foreground"
+      >
+        <div data-native-chat-dock-content data-testid="native-chat-question-card-title">
+          {question}
         </div>
-      ) : (
-        <NativeChatQuestionText
-          data-testid="native-chat-question-card-title"
-          content={question}
-          className="min-w-0 flex-1 break-words text-sm font-medium text-foreground [&_p]:my-0 [&_p+p]:mt-2"
-        />
-      )}
-      {onCollapse ? (
-        <NativeChatPromptCollapseToggle expanded disabled={isSubmitting} onToggle={onCollapse} />
-      ) : null}
-      {onCancel ? (
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={isCancelling}
-          aria-label={t('components.native-chat.question.cancel', 'Cancel')}
-          className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <X className="size-4" />
-        </button>
-      ) : null}
+      </div>
     </div>
   )
 }

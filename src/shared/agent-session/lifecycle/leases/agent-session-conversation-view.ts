@@ -1,10 +1,27 @@
+import { agentSessionLeaseNeverAcquired } from './agent-session-lease-adjudication'
 import type { AgentSessionLease, AgentSessionRecord } from '../agent-session-record'
 
-export type AgentSessionConversationView = Readonly<ReturnType<typeof agentSessionConversationView>>
+export type AgentSessionConversationView = Readonly<
+  ReturnType<typeof agentSessionConversationView>
+> & {
+  readonly chatMove?: { readonly state: 'locked' | 'moved'; readonly label: string }
+}
 export type AgentSessionOwnerObservation = AgentSessionConversationView['ownerObservation']
 
+export function chatMoveNotice(
+  move: NonNullable<AgentSessionConversationView['chatMove']>
+): string {
+  return move.state === 'locked'
+    ? `This chat is being moved to ${move.label}.`
+    : `This chat continues on ${move.label}.`
+}
+
 type ConversationFacts = Omit<AgentSessionRecord, 'lease'> & {
-  lease: Omit<AgentSessionLease, 'minimumNextFence'> & { minimumNextFence?: unknown }
+  lease: AgentSessionObservedLease
+}
+
+export type AgentSessionObservedLease = Omit<AgentSessionLease, 'minimumNextFence'> & {
+  minimumNextFence?: unknown
 }
 
 export const AGENT_SESSION_FOUNDING_FENCE = 1
@@ -42,6 +59,7 @@ export function agentSessionConversationView(record: ConversationFacts) {
     ...conversation,
     currentFence: lease.runtimeFence,
     neverStarted: agentSessionNeverStarted(record),
+    leaseNeverAcquired: agentSessionLeaseNeverAcquired(lease),
     ownerObservation: {
       claimStatus,
       handoffStage,

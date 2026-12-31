@@ -2,14 +2,17 @@ import {
   agentSessionFailureFact,
   providerDiagnostic,
   readProviderRetry
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 
 export const CLAUDE_API_RETRY_FRAME_KIND = 'message:system:api_retry'
 
-export function claudeApiRetryRowBody(message: Record<string, unknown>): AgentJournalStatusItem {
+export function claudeApiRetryRowBody(
+  message: Record<string, unknown>,
+  options?: { liveRetryShown?: boolean }
+): AgentJournalStatusItem {
   const retry = readProviderRetry({
     error: message.error,
     status: message.error_status,
@@ -23,7 +26,12 @@ export function claudeApiRetryRowBody(message: Record<string, unknown>): AgentJo
     }),
     { surface: 'row', agentName: TUI_AGENT_DISPLAY_NAMES.claude }
   )
-  return { kind: 'status', tone: 'warning', ...words }
+  return {
+    kind: 'status',
+    tone: 'warning',
+    ...words,
+    ...(options?.liveRetryShown ? { liveRetryShown: true as const } : {})
+  }
 }
 
 // Missing or non-increasing attempt numbers start a new retry run.

@@ -11,7 +11,7 @@ export type BridgeRpcClientDiagnostic =
   | { kind: 'state-out-of-order' }
   | { kind: 'binary-frame-dropped' }
   | { kind: 'unknown-id' }
-  // Catch page-listener failures locally: iOS callAsyncJavaScript would otherwise reject native post even though the frame arrived. Report without retrying the same failing listener (ruling 34).
+  // Catch page-listener failures locally: iOS callAsyncJavaScript would otherwise reject native post even though the frame arrived. Report without retrying the same failing listener.
   | { kind: 'inbound-listener-threw'; error: unknown }
   // Claims and presses race; return an unclaimed Back as navigate-back so it still navigates. This diagnostic records the wasted round trip.
   | { kind: 'back-unclaimed' }

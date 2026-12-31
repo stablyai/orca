@@ -1,5 +1,6 @@
 import React from 'react'
 import {
+  AlertTriangle,
   ChevronDown,
   ChevronRight,
   CircleCheck,
@@ -9,6 +10,7 @@ import {
   LoaderCircle
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
@@ -16,21 +18,30 @@ import { useTranslate } from '@/i18n/use-translate'
 import { CHECK_COLOR, CHECK_ICON, checkPresentationKey } from './check-presentation'
 import { CheckRunDetails } from './check-run-details'
 import { CheckRunTime } from './check-run-time'
+import { ChecksListLoading } from './checks-list-loading'
 import { getCheckStatusLabel } from '@/components/github/pr-check-presentation'
 import { type ChecksListProps, useChecksListState } from '../refresh/use-checks-list-state'
 import {
   openAppHttpLink,
   openAppHttpLinkFromAnchor
 } from '@/lib/browser/navigation/app-http-link-open'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 
-export function ChecksList(props: ChecksListProps): React.JSX.Element {
+export function ChecksList(
+  props: ChecksListProps & {
+    loadingSkeleton?: boolean
+    /** False until a read settles: an unread list must not claim no checks are configured. */
+    checksRead?: boolean
+  }
+): React.JSX.Element {
   const t = useTranslate()
   const {
     checks,
     pipelineCheck,
     checksError,
     checksLoading,
+    loadingSkeleton,
+    checksRead = true,
     checkDetailsContextKey,
     detailsStickySurface = 'sidebar',
     getGitLabProjectRef,
@@ -49,11 +60,13 @@ export function ChecksList(props: ChecksListProps): React.JSX.Element {
     passingCount,
     failingCount,
     cancelledCount,
+    needsActionCount,
     pendingCount,
     neutralCount,
     toggleCheckExpanded,
-    requestCheckDetails
+    retryCheckDetails
   } = useChecksListState(props)
+  const emptyLoading = checks.length === 0 && !checksError && (loadingSkeleton ?? checksLoading)
   return (
     <>
       {pipelineCheck && <PipelineCheckRow check={pipelineCheck} />}
@@ -64,82 +77,99 @@ export function ChecksList(props: ChecksListProps): React.JSX.Element {
           onClick={() => setChecksExpanded((expanded) => !expanded)}
           aria-expanded={checksExpanded}
         >
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+            {passingCount > 0 && (
+              <span className="flex items-center gap-1">
+                <CircleCheck className={cn('size-3', CHECK_COLOR.success)} />
+                {t(
+                  'auto.components.right.sidebar.checks.panel.content.passingCount',
+                  '{{count}} passing',
+                  { count: passingCount, defaultValue_one: '{{count}} passing' }
+                )}
+              </span>
+            )}
+            {failingCount > 0 && (
+              <span className="flex items-center gap-1">
+                <CircleX className={cn('size-3', CHECK_COLOR.failure)} />
+                {t(
+                  'auto.components.right.sidebar.checks.panel.content.failingCount',
+                  '{{count}} failing',
+                  { count: failingCount, defaultValue_one: '{{count}} failing' }
+                )}
+              </span>
+            )}
+            {cancelledCount > 0 && (
+              <span className="flex items-center gap-1 text-muted-foreground">
+                <CircleDashed className="size-3" />
+                {cancelledCount}{' '}
+                {t('auto.components.editor.CheckRunDetailsPanel.91a4c7e2b0', 'Cancelled')}
+              </span>
+            )}
+            {needsActionCount > 0 && (
+              <span className="flex items-center gap-1">
+                <AlertTriangle className={cn('size-3', CHECK_COLOR.action_required)} />
+                {t(
+                  'auto.components.pr-check-counts.needsActionChip',
+                  '{{value0}} action required',
+                  {
+                    value0: needsActionCount
+                  }
+                )}
+              </span>
+            )}
+            {pendingCount > 0 && (
+              <span className="flex items-center gap-1">
+                <LoaderCircle className={cn('size-3', CHECK_COLOR.pending)} />
+                {t(
+                  'auto.components.right.sidebar.checks.panel.content.pendingCount',
+                  '{{count}} pending',
+                  { count: pendingCount, defaultValue_one: '{{count}} pending' }
+                )}
+              </span>
+            )}
+            {/* Name unresolved counts so an all-neutral list still explains its grey pill. */}
+            {neutralCount > 0 && (
+              <span className="flex items-center gap-1">
+                <CircleDashed className="size-3 text-muted-foreground" />
+                {t(
+                  'auto.components.right.sidebar.checks.panel.content.unresolvedCount',
+                  '{{count}} unresolved',
+                  { count: neutralCount, defaultValue_one: '{{count}} unresolved' }
+                )}
+              </span>
+            )}
+          </span>
+          {checksLoading && <LoaderCircle className="size-3 animate-spin text-muted-foreground" />}
           <ChevronDown
             className={cn('size-3 shrink-0 transition-transform', !checksExpanded && '-rotate-90')}
           />
-          {passingCount > 0 && (
-            <span className="flex items-center gap-1">
-              <CircleCheck className="size-3 text-emerald-500" />
-              {t(
-                'auto.components.right.sidebar.checks.panel.content.passingCount',
-                '{{count}} passing',
-                { count: passingCount, defaultValue_one: '{{count}} passing' }
-              )}
-            </span>
-          )}
-          {failingCount > 0 && (
-            <span className="flex items-center gap-1">
-              <CircleX className="size-3 text-rose-500" />
-              {t(
-                'auto.components.right.sidebar.checks.panel.content.failingCount',
-                '{{count}} failing',
-                { count: failingCount, defaultValue_one: '{{count}} failing' }
-              )}
-            </span>
-          )}
-          {cancelledCount > 0 && (
-            <span className="flex items-center gap-1 text-muted-foreground">
-              <CircleDashed className="size-3" />
-              {cancelledCount}{' '}
-              {t('auto.components.editor.CheckRunDetailsPanel.91a4c7e2b0', 'Cancelled')}
-            </span>
-          )}
-          {pendingCount > 0 && (
-            <span className="flex items-center gap-1">
-              <LoaderCircle className="size-3 text-amber-500" />
-              {t(
-                'auto.components.right.sidebar.checks.panel.content.pendingCount',
-                '{{count}} pending',
-                { count: pendingCount, defaultValue_one: '{{count}} pending' }
-              )}
-            </span>
-          )}
-          {/* Name unresolved counts so an all-neutral list still explains its grey pill. */}
-          {neutralCount > 0 && (
-            <span className="flex items-center gap-1">
-              <CircleDashed className="size-3 text-muted-foreground" />
-              {t(
-                'auto.components.right.sidebar.checks.panel.content.unresolvedCount',
-                '{{count}} unresolved',
-                { count: neutralCount, defaultValue_one: '{{count}} unresolved' }
-              )}
-            </span>
-          )}
-          <span className="flex-1" />
-          {checksLoading && <LoaderCircle className="size-3 animate-spin text-muted-foreground" />}
         </button>
       )}
 
       {/* A kept parent stands in for an empty job list, but a failed read still reports itself. */}
-      {pipelineCheck && checks.length === 0 && !checksError ? null : checksLoading &&
-        checks.length === 0 &&
-        !pipelineCheck ? (
-        <div className="flex items-center justify-center py-8">
-          <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
-        </div>
+      {pipelineCheck && checks.length === 0 && !checksError ? null : emptyLoading ? (
+        loadingSkeleton ? (
+          <ChecksListLoading expanded={checksExpanded} detailsHeight={detailsHeight} />
+        ) : (
+          <div className="flex items-center justify-center py-8">
+            <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
+          </div>
+        )
       ) : checks.length === 0 && checksError ? (
         <div role="alert" className="px-4 py-8 text-[11px] break-words text-destructive">
           {checksError}
         </div>
       ) : checks.length === 0 ? (
-        <div className="px-4 py-8 text-[11px] text-muted-foreground">
-          {t(
-            'auto.components.right.sidebar.checks.panel.content.991f50c7e4',
-            'No checks configured'
-          )}
-        </div>
-      ) : !checksExpanded ? null : (
-        <>
+        checksRead && (
+          <div className="px-4 py-8 text-[11px] text-muted-foreground">
+            {t(
+              'auto.components.right.sidebar.checks.panel.content.991f50c7e4',
+              'No checks configured'
+            )}
+          </div>
+        )
+      ) : (
+        <Collapse open={checksExpanded}>
           <div
             className={cn('py-1', shouldConstrainCheckList && 'overflow-y-auto scrollbar-sleek')}
             style={shouldConstrainCheckList ? { maxHeight: detailsHeight } : undefined}
@@ -155,14 +185,23 @@ export function ChecksList(props: ChecksListProps): React.JSX.Element {
                       'group/check-row @container flex min-w-0 cursor-pointer items-center gap-2 px-3 py-1.5 transition-colors hover:bg-accent/40',
                       expanded && 'bg-accent/25'
                     )}
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={expanded}
                     onClick={() => toggleCheckExpanded(row)}
+                    onKeyDown={(event) => {
+                      // Only the row's own keys: its link button keeps Enter and Space.
+                      if (
+                        event.target === event.currentTarget &&
+                        (event.key === 'Enter' || event.key === ' ')
+                      ) {
+                        event.preventDefault()
+                        if (!event.repeat) {
+                          toggleCheckExpanded(row)
+                        }
+                      }
+                    }}
                   >
-                    <ChevronRight
-                      className={cn(
-                        'size-3 shrink-0 text-muted-foreground transition-transform',
-                        expanded && 'rotate-90'
-                      )}
-                    />
                     <CheckStatusIcon check={check} />
                     <span className="flex-1 truncate @[19rem]:min-w-9 text-[12px] text-foreground">
                       {check.name}
@@ -197,9 +236,15 @@ export function ChecksList(props: ChecksListProps): React.JSX.Element {
                           </TooltipContent>
                         </Tooltip>
                       )}
+                      <ChevronRight
+                        className={cn(
+                          'size-3 shrink-0 text-muted-foreground transition-transform',
+                          expanded && 'rotate-90'
+                        )}
+                      />
                     </span>
                   </div>
-                  {expanded && (
+                  <Collapse open={expanded}>
                     <CheckRunDetails
                       check={check}
                       state={detailsByCheckKey[row.key]}
@@ -208,9 +253,9 @@ export function ChecksList(props: ChecksListProps): React.JSX.Element {
                       detailsStickySurface={detailsStickySurface}
                       getGitLabProjectRef={getGitLabProjectRef}
                       githubRepository={githubRepository}
-                      onRetry={() => requestCheckDetails(row)}
+                      onRetry={() => retryCheckDetails(row)}
                     />
-                  )}
+                  </Collapse>
                 </div>
               )
             })}
@@ -229,15 +274,7 @@ export function ChecksList(props: ChecksListProps): React.JSX.Element {
               <div className="h-px w-full bg-transparent transition-colors group-hover:bg-ring/40" />
             </div>
           )}
-          {checks.length >= 100 && (
-            <div className="border-b border-border px-3 py-1.5 text-[10px] text-muted-foreground">
-              {t(
-                'auto.components.right.sidebar.checks.panel.content.cbcc4ab3db',
-                'Showing first 100 checks'
-              )}
-            </div>
-          )}
-        </>
+        </Collapse>
       )}
     </>
   )

@@ -1,4 +1,8 @@
 import type { DiscoveredSkill } from '../../../skills/discovery/skills'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../quick-open/quick-open-path-search'
 import { formatNativeChatFileReference } from './agent-image-paste'
 import { skillDirectoryName } from './native-chat-reported-skill'
 import type { NativeChatAgentProfile } from '../commands/native-chat-agent-profiles'
@@ -9,6 +13,7 @@ import type {
 import {
   buildNativeChatPickerItems,
   type NativeChatPickerItem,
+  type ScannedPickerSkill,
   type NativeChatSkillDiscoverySnapshot
 } from './native-chat-picker-items'
 import {
@@ -65,7 +70,8 @@ export function deriveComposerAutocomplete(
   discovery: NativeChatSkillDiscoverySnapshot = { ...EMPTY_DISCOVERY, skills },
   dismissedTriggerKey: string | null = null,
   sessionSkills?: readonly NativeChatSessionSkill[],
-  commandAvailable?: (name: string) => boolean
+  acceptsCommandText?: (text: string) => boolean,
+  mentionNameMatches?: (query: string) => boolean
 ): ComposerAutocomplete {
   const before = draft.slice(0, caret)
   const leadingMatch = before.match(LEADING_SLASH_TRIGGER)
@@ -79,38 +85,52 @@ export function deriveComposerAutocomplete(
       discovery,
       dismissedTriggerKey,
       sessionSkills,
-      commandAvailable
+      acceptsCommandText
     )
-  }
-  const mentionMatch = before.match(/(?:^|\s)@(\S*)$/)
-  if (mentionMatch) {
-    const triggerKey = `@:${before.length - mentionMatch[1].length - 1}`
-    return dismissedTriggerKey === triggerKey
-      ? { mode: 'none' }
-      : { mode: 'mention', query: mentionMatch[1], triggerKey }
   }
   // Mid-prompt slash tokens use the command menu without dispatch; dollar tokens open the agent’s skills-only menu.
   const sigilQuery = profile?.skillPrefix === '$' ? matchSkillSigil(before) : null
-  const query =
+  const midQuery =
     sigilQuery ??
     (profile || (sessionSkills?.length ?? 0) > 0
       ? before.match(MID_PROMPT_SLASH_TRIGGER)?.[1]
       : undefined)
-  if (query === undefined) {
-    return { mode: 'none' }
+  const midPrefix = sigilQuery !== null ? '$' : '/'
+  const midPosition = before.length - (midQuery?.length ?? 0) - 1
+  const midPrompt = (): ComposerAutocomplete =>
+    midQuery === undefined
+      ? { mode: 'none' }
+      : deriveSlashAutocomplete(
+          midPrefix,
+          midQuery,
+          midPosition,
+          midPrefix === '$' ? [] : agentCommands,
+          profile,
+          discovery,
+          dismissedTriggerKey,
+          sessionSkills,
+          acceptsCommandText
+        )
+  const mention = matchMentionTrigger(before, mentionNameMatches)
+  if (mention) {
+    // A new `/` or `$` token after a spaced name opens its own menu when this agent has one;
+    // otherwise it stays part of the name (`@costs $` still finds "Costs $ team").
+    if (/\s[/$]\S*$/.test(mention.query) && midQuery !== undefined) {
+      // Escape on that menu closes autocomplete; it doesn't bring the mention list back.
+      if (dismissedTriggerKey === `${midPrefix}:${String(midPosition)}`) {
+        return { mode: 'none' }
+      }
+      const menu = midPrompt()
+      if (menu.mode !== 'none') {
+        return menu
+      }
+    }
+    const triggerKey = `@:${mention.start}`
+    return dismissedTriggerKey === triggerKey
+      ? { mode: 'none' }
+      : { mode: 'mention', query: mention.query, triggerKey }
   }
-  const isSigil = sigilQuery !== null
-  return deriveSlashAutocomplete(
-    isSigil ? '$' : '/',
-    query,
-    before.length - query.length - 1,
-    isSigil ? [] : agentCommands,
-    profile,
-    discovery,
-    dismissedTriggerKey,
-    sessionSkills,
-    commandAvailable
-  )
+  return midPrompt()
 }
 
 function deriveSlashAutocomplete(
@@ -122,7 +142,7 @@ function deriveSlashAutocomplete(
   discovery: NativeChatSkillDiscoverySnapshot,
   dismissedTriggerKey: string | null,
   sessionSkills: readonly NativeChatSessionSkill[] | undefined,
-  commandAvailable?: (name: string) => boolean
+  acceptsCommandText?: (text: string) => boolean
 ): ComposerAutocomplete {
   const triggerKey = `${prefix}:${triggerPosition}`
   if (dismissedTriggerKey === triggerKey) {
@@ -135,10 +155,10 @@ function deriveSlashAutocomplete(
     nativeChatPickerScannedSkills(profile, discovery.skills),
     query,
     profile?.skillPrefix ?? '/',
-    sessionSkills,
+    triggerPosition === 0 ? sessionSkills : sessionSkills?.filter((skill) => !skill.mcp),
     undefined,
     prefix,
-    commandAvailable
+    acceptsCommandText
   )
   return {
     mode: 'slash',
@@ -162,17 +182,20 @@ function deriveSlashAutocomplete(
   }
 }
 
-/** Scanned names take the agent's prefix so they match the names its session reports. */
+/** Match the invocation names used in the agent's session report. */
 export function nativeChatPickerScannedSkills(
   profile: NativeChatAgentProfile | null,
   skills: readonly DiscoveredSkill[]
-): readonly DiscoveredSkill[] {
+): readonly ScannedPickerSkill[] {
   if (!profile) {
     return []
   }
   const namePrefix = profile.skillNamePrefix ?? ''
   return skills.map((skill) => {
-    const name = `${namePrefix}${pluginSkillName(skill) ?? skill.name}`
+    const name = `${namePrefix}${skill.invocationName ?? pluginSkillName(skill) ?? skill.name}`
+    if (skill.invocationName && profile.skillIdFromDirectory) {
+      return { ...skill, name, displayName: skill.name }
+    }
     return name === skill.name ? skill : { ...skill, name }
   })
 }
@@ -218,19 +241,150 @@ export function editReplacesTriggerToken(
   return commonPrefix < tokenEnd && previous.length - commonSuffix > triggerPosition
 }
 
+// Room member names are short; a longer run after `@` is prose.
+const MAX_SPACED_MENTION = 64
+
+// CJK prose often has no spaces. Keep word-internal @ in emails, package versions and paths literal.
+// The CJK punctuation is escaped because the server bundle allows only ASCII in a regex.
+const MENTION_TRIGGER =
+  /(?<![^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u30fc\uff0c\u3002\uff01\uff1f\u3001\uff1a\uff1b\uff08\uff09\u3010\u3011\u300a\u300b\u300c\u300d\u300e\u300f\u201c\u201d\u2018\u2019\u2026\u2014])@/gu
+const MENTION_TRIGGER_AT = new RegExp(MENTION_TRIGGER.source, 'uy')
+
+export function isMentionTriggerAt(value: string, at: number): boolean {
+  MENTION_TRIGGER_AT.lastIndex = at
+  // A sticky regex reads a negative or NaN lastIndex as 0.
+  return value[at] === '@' && MENTION_TRIGGER_AT.test(value)
+}
+
+const LAST_WHITESPACE = /\s\S*$/
+const RUN_SCAN_CHUNK = 256
+
+// Scans back in chunks so a keystroke reads only the trailing whitespace-free run, not the draft.
+function runStartBefore(text: string, end: number): number {
+  for (let to = end; to > 0; to -= RUN_SCAN_CHUNK) {
+    const from = Math.max(0, to - RUN_SCAN_CHUNK)
+    const space = LAST_WHITESPACE.exec(text.slice(from, to))
+    if (space) {
+      return from + space.index + 1
+    }
+  }
+  return 0
+}
+
+// Later `@`s in the same unspaced run belong to the first one's query, e.g. @assets/图标@2x.
+function firstMentionTriggerInRun(text: string, end: number): number {
+  MENTION_TRIGGER.lastIndex = runStartBefore(text, end)
+  const trigger = MENTION_TRIGGER.exec(text)
+  return trigger && trigger.index < end ? trigger.index : -1
+}
+
+/** The `@` token before the caret: one word, or several while `nameMatches` says a pickable room
+ *  member's name still matches them (`@eng n`). A space after a completed name ends the suggestion. */
+export function matchMentionTrigger(
+  before: string,
+  nameMatches?: (query: string) => boolean
+): { query: string; start: number } | null {
+  const single = firstMentionTriggerInRun(before, before.length)
+  if (single !== -1) {
+    return { query: before.slice(single + 1), start: single }
+  }
+  if (!nameMatches) {
+    return null
+  }
+  const lastAt = before.lastIndexOf('@')
+  const start = lastAt === -1 ? -1 : firstMentionTriggerInRun(before, lastAt + 1)
+  const query = before.slice(start + 1)
+  if (
+    start === -1 ||
+    query.length > MAX_SPACED_MENTION ||
+    !/^[^\s][^\n]*$/.test(query) ||
+    !nameMatches(query)
+  ) {
+    return null
+  }
+  return { query, start }
+}
+
+/** Agents only read `@path` after whitespace, so a reference picked right after a word (unspaced
+ *  CJK prose) gets a space before it. */
+export function mentionLead(draft: string, from: number): string {
+  return from > 0 && !/\s/.test(draft[from - 1]) ? ' ' : ''
+}
+
+export function spacedMention(token: string): string {
+  return token.endsWith('\t') ? token : `${token} `
+}
+
+function mentionReplaceEnd(draft: string, to: number, token: string): number {
+  return draft[to] === ' ' || (token.endsWith('\t') && draft[to] === '\t') ? to + 1 : to
+}
+
+// The rest of a typed name, without the punctuation that ends it.
+const TYPED_NAME_REST = /^[^\s,;:，。、；：！？）】》」』”’]*[\p{L}\p{M}\p{N}_/\\]/u
+const NAME_GOES_ON = /^(?:[/\\]|[.,[(@-]*\w)/
+
+// The file list also reads `\` as `/`. `İ` would lowercase to two characters and shift offsets.
+const comparableName = (name: string): string =>
+  name.replaceAll('İ', 'i').toLowerCase().replaceAll('\\', '/')
+
+/** Past `to` when the caret sat inside a name the picked one contains whole, as the `/` menu does. */
+function typedNameEnd(draft: string, from: number, to: number, picked: readonly string[]): number {
+  const query = comparableName(draft.slice(from + 1, to)).replace(/^\.\//, '')
+  if (!query) {
+    return to
+  }
+  const names = picked.map(comparableName)
+  // Bounds a huge unspaced draft; a decomposed (NFD) name is up to four times as long.
+  const after = draft.slice(to, to + 4 * Math.max(...names.map((name) => name.length)) + 1)
+  const typedAfter = comparableName(after)
+  // Typed to its very end, a name may hold spaces and punctuation or run into CJK prose.
+  for (const name of names) {
+    for (let at = name.indexOf(query); at !== -1; at = name.indexOf(query, at + 1)) {
+      const tail = name.slice(at + query.length)
+      if (
+        /^\S/.test(tail) &&
+        typedAfter.startsWith(tail) &&
+        !NAME_GOES_ON.test(after.slice(tail.length))
+      ) {
+        return to + tail.length
+      }
+    }
+  }
+  const rest = TYPED_NAME_REST.exec(after)?.[0] ?? ''
+  const typedName = toComposedSearchQuery(`${query}${comparableName(rest)}`)
+  return !NAME_GOES_ON.test(after.slice(rest.length)) &&
+    names.some((name) => includesComposedSearchText(name, typedName))
+    ? to + rest.length
+    : to
+}
+
+/** Puts a picked reference over `draft[from, to)` and the rest of its typed name, after its
+ *  `mentionLead`. */
+export function replaceMentionRange(
+  draft: string,
+  from: number,
+  to: number,
+  token: string,
+  path: string
+): { draft: string; caret: number; replacedEnd: number } {
+  const before = `${draft.slice(0, from)}${mentionLead(draft, from)}${spacedMention(token)}`
+  // Only the name in a bot's `[Bot: Name](id)` or an agent's `@Name (Orca agent id)` is typed.
+  const [name] = token
+    .trimEnd()
+    .replace(/^\[Bot: /, '')
+    .split(/\]\(| \(Orca agent /, 1)
+  const nameEnd = typedNameEnd(draft, from, to, [path, name.replace(/\\([[\]\\])/g, '$1')])
+  const replacedEnd = mentionReplaceEnd(draft, nameEnd, token)
+  return { draft: before + draft.slice(replacedEnd), caret: before.length, replacedEnd }
+}
+
 export function applyMentionSuggestion(
   draft: string,
   caret: number,
   path: string,
-  token = formatNativeChatFileReference(path)
+  token = formatNativeChatFileReference(path),
+  mentionNameMatches?: (query: string) => boolean
 ): { draft: string; caret: number } {
-  const before = draft.slice(0, caret)
-  const after = draft.slice(caret)
-  const match = before.match(/(^|\s)@(\S*)$/)
-  if (!match) {
-    return { draft, caret }
-  }
-  const tokenStart = before.length - match[2].length - 1
-  const nextBefore = `${before.slice(0, tokenStart)}${token} `
-  return { draft: nextBefore + after.replace(/^ /, ''), caret: nextBefore.length }
+  const match = matchMentionTrigger(draft.slice(0, caret), mentionNameMatches)
+  return match ? replaceMentionRange(draft, match.start, caret, token, path) : { draft, caret }
 }

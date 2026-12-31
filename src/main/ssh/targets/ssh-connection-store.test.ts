@@ -1,62 +1,54 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import type * as NodeOs from 'node:os'
+import { join } from 'node:path'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { Store } from '../../persistence/loading-store/store'
+import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
+import { loadUserSshConfig } from '../config/ssh-config-parser'
 import { SshConnectionStore } from './ssh-connection-store'
-import { createMockStore } from './testing/ssh-connection-store-test-fixture'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 
-const { loadUserSshConfigMock, sshConfigHostsToTargetsMock } = vi.hoisted(() => ({
-  loadUserSshConfigMock: vi.fn(),
-  sshConfigHostsToTargetsMock: vi.fn()
-}))
+const home = vi.hoisted(() => ({ path: '' }))
+vi.mock('node:os', async (importOriginal) => {
+  const os = await importOriginal<typeof NodeOs>()
+  return { ...os, homedir: () => home.path || os.homedir() }
+})
 
-vi.mock('../config/ssh-config-parser', () => ({
-  loadUserSshConfig: loadUserSshConfigMock,
-  loadUserSshConfigWithText: () => {
-    const hosts = loadUserSshConfigMock()
-    return { hosts, text: JSON.stringify(hosts ?? []) }
-  },
-  sshConfigHostsToTargets: sshConfigHostsToTargetsMock
-}))
-
-describe('SshConnectionStore', () => {
-  let mockStore: ReturnType<typeof createMockStore>
-  let sshStore: SshConnectionStore
-
-  beforeEach(() => {
-    mockStore = createMockStore()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements the Store methods SshConnectionStore calls.
-    sshStore = new SshConnectionStore(mockStore as never, { config: async () => null })
-    loadUserSshConfigMock.mockReset()
-    sshConfigHostsToTargetsMock.mockReset()
+it('preserves saved removals for SSH aliases a restore did not bring back', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-restore-'))
+  home.path = dir
+  onTestFinished(async () => {
+    await closeTestStores()
+    home.path = ''
+    rmSync(dir, { recursive: true, force: true })
   })
+  const config = join(dir, '.ssh', 'config')
+  mkdirSync(join(dir, '.ssh'))
+  writeFileSync(config, 'Host build\n  HostName build.example.invalid\nHost backup\n')
+  const options = { dataFile: join(dir, 'profile', 'data.json') }
+  const store = createSqliteTestStore(Store, options)
+  store.parts.sshTargets.addDeletedSshConfigAlias('Build')
+  store.parts.sshTargets.addDeletedSshConfigAlias('backup')
+  const targets = new SshConnectionStore(store)
+  expect(loadUserSshConfig().map(({ host }) => host)).toEqual(['build', 'backup'])
 
-  describe('importFromSshConfig', () => {
-    function candidate(overrides: Partial<SshTarget> & { configHost: string }): SshTarget {
-      return {
-        id: `tmp-${overrides.configHost}`,
-        label: overrides.configHost,
-        host: `${overrides.configHost}.example.com`,
-        port: 22,
-        username: '',
-        ...overrides
-      }
-    }
+  // The config stops being readable between listing the aliases and confirming Restore.
+  rmSync(config)
+  mkdirSync(config)
+  expect((await targets.importFromSshConfig({ reAdopt: true })).targets).toEqual([])
+  await store.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const reopened = new SshConnectionStore(createSqliteTestStore(Store, options))
+  expect(reopened.listSuppressedSshConfigAliases()).toEqual(['Build', 'backup'])
 
-    it('keeps a case-only alias variant suppressed after the host was deleted', async () => {
-      const added = sshStore.addTarget({
-        label: 'Prod',
-        configHost: 'Prod',
-        host: 'prod.example.com',
-        port: 22,
-        username: 'me'
-      })
-      sshStore.removeTarget(added.id)
-      loadUserSshConfigMock.mockReturnValue([{ host: 'prod' }])
-      sshConfigHostsToTargetsMock.mockReturnValue([candidate({ configHost: 'prod' })])
+  rmSync(config, { recursive: true })
+  writeFileSync(config, 'Host build\n  HostName build.example.invalid\n')
+  expect((await reopened.importFromSshConfig({ reAdopt: true })).targets).toMatchObject([
+    { configHost: 'build', source: 'ssh-config' }
+  ])
+  expect(reopened.listSuppressedSshConfigAliases()).toEqual(['backup'])
 
-      const result = (await sshStore.importFromSshConfig()).targets
-
-      expect(result).toEqual([])
-      expect(mockStore.addSshTarget).toHaveBeenCalledTimes(1)
-    })
-  })
+  writeFileSync(config, 'Host build\n  HostName build.example.invalid\nHost backup\n')
+  expect((await reopened.importFromSshConfig()).targets).toEqual([])
+  expect(reopened.listTargets().map(({ configHost }) => configHost)).toEqual(['build'])
 })

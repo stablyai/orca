@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { applyCodexSharedSqliteHome } from '../../configuration/toml/config-toml-shared-sqlite-home'
 
 async function readConfig(configPath: string): Promise<string> {
@@ -13,6 +13,15 @@ async function readConfig(configPath: string): Promise<string> {
     }
     throw error
   }
+}
+
+/** Whether the home's config already points sqlite_home as required without any rewrite. */
+export async function hasExpectedSharedSqliteHome(
+  accountHome: string,
+  sqliteHome: string | null
+): Promise<boolean> {
+  const current = await readConfig(join(accountHome, 'config.toml'))
+  return applyCodexSharedSqliteHome(current, sqliteHome) === current
 }
 
 /** Orca's sqlite_home line in the home's own config; never the user's ~/.codex config. */

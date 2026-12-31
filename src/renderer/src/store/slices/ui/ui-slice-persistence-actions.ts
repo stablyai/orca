@@ -1,6 +1,7 @@
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
-export function createUiPersistenceActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
+export function createUiPersistenceActions(set: AppStoreSet, _get: AppStoreGet): Partial<UISlice> {
   return {
     persistedUIReady: false,
     persistedUIWriteBaseline: null,
@@ -41,6 +42,8 @@ export function createUiPersistenceActions(set: UISliceSet, _get: UISliceGet): P
     uiZoomLevel: 0,
     setUIZoomLevel: (level) => set({ uiZoomLevel: level }),
     editorFontZoomLevel: 0,
-    setEditorFontZoomLevel: (level) => set({ editorFontZoomLevel: level })
+    setEditorFontZoomLevel: (level) => set({ editorFontZoomLevel: level }),
+    nativeChatFontSize: null,
+    setNativeChatFontSize: (size) => set({ nativeChatFontSize: size })
   }
 }

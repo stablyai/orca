@@ -1,10 +1,10 @@
-import { resolveAgentRowState } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
+import { resolveAgentRowState } from '#shared/agent-status/presentation/agent-row-decay-state'
 
 import type {
   AgentStatusEntry,
   AgentStatusState,
   AgentStatusState as ActivityEventState
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-status/contracts/agent-status-types'
 
 import type {
   ActivityHookLiveAgentState,
@@ -40,6 +40,23 @@ export function freshActivityLiveAgentState(
   now: number
 ): ActivityLiveAgentState | null {
   return activityLiveAgentState(entry, now, false)
+}
+
+/** Whether any pane has a fresh live turn or a blocked migration; the sidebar badge builds only then. */
+export function hasFreshActivityLiveAgent(
+  statuses: ReadonlyMap<string, AgentStatusEntry>,
+  migrationUnsupportedByPtyId: Readonly<Record<string, unknown>>
+): boolean {
+  if (Object.keys(migrationUnsupportedByPtyId).length > 0) {
+    return true
+  }
+  const now = Date.now()
+  for (const entry of statuses.values()) {
+    if (freshActivityLiveAgentState(entry, now)) {
+      return true
+    }
+  }
+  return false
 }
 
 /** Unverifiable rows stay listed but are not running work. */

@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { automationsPageLocationKey } from '../../store/slices/ui/automations-page-location'
 import type { AutomationsPageLocation } from './automation-page-state'
 import type { AutomationsPageNavigation } from './automations-page-navigation'
 import { requestAutomationRunReveal } from './runs/automations-reveal-run'
+import { appStoreActions } from '@/store/actions'
 
 /** Record each settled sub-page in app history and apply back/forward replays. */
 export function useAutomationsPageHistory({
@@ -14,9 +16,9 @@ export function useAutomationsPageHistory({
   location: AutomationsPageLocation | null
   navigation: Pick<AutomationsPageNavigation, 'goToLocation'>
 }): void {
-  const request = useAppStore((s) => s.automationsPageLocationRequest)
-  const setRequest = useAppStore((s) => s.setAutomationsPageLocationRequest)
-  const record = useAppStore((s) => s.recordAutomationsPageVisit)
+  const request = useAppStoreKey('automationsPageLocationRequest')
+  const setRequest = appStoreActions.setAutomationsPageLocationRequest
+  const record = appStoreActions.recordAutomationsPageVisit
 
   const key = location ? automationsPageLocationKey(location) : null
   const keyRef = useRef(key)
@@ -71,6 +73,10 @@ export type AutomationsPageFocusTarget = {
   returnRunId?: string
   /** That run qualified by its automation row, for tables that list several hosts. */
   returnRunKey?: string
+  /** The page's search may hide the row being returned to, so its absence is final. */
+  searchActive?: boolean
+  /** True once this page's loaded runs show that its filter or row limit hides the returned run. */
+  isReturnRunHidden?: (runId: string, runKey?: string) => boolean
   page: string
 }
 
@@ -93,6 +99,12 @@ function revealReturnedRow(element: HTMLElement): void {
 
 // A page's title, or on the list and Runs pages (which have none) their named search field.
 const PAGE_FOCUS_TARGET = '[data-automations-page-title], [data-automations-page-search]'
+
+function resolvePageFocusTarget(container: HTMLElement): HTMLElement | undefined {
+  return Array.from(container.querySelectorAll<HTMLElement>(PAGE_FOCUS_TARGET)).find(
+    (element) => element.getClientRects().length > 0
+  )
+}
 
 const RETURN_HIGHLIGHT_MS = 1500
 // How long a returned-to row keeps focus through a list that is still re-rendering.
@@ -158,6 +170,11 @@ export function useAutomationsPageFocus(
   const returnSelector = target?.returnSelector ?? null
   const returnRunId = target?.returnRunId
   const returnRunKey = target?.returnRunKey
+  const searchActive = target?.searchActive ?? false
+  const isReturnRunHiddenRef = useRef(target?.isReturnRunHidden)
+  useEffect(() => {
+    isReturnRunHiddenRef.current = target?.isReturnRunHidden
+  })
   useLayoutEffect(() => {
     // Why: resolving states (loading, deep link) have no target; keep the last real page.
     if (key === null || page === null) {
@@ -182,6 +199,9 @@ export function useAutomationsPageFocus(
     }
     const returning = previous?.returnSelector && previous.parents.includes(page) ? previous : null
     const selector = returning?.returnSelector ?? null
+    const isReturnRowHidden = (): boolean =>
+      returning?.returnRunId !== undefined &&
+      (isReturnRunHiddenRef.current?.(returning.returnRunId, returning.returnRunKey) ?? false)
     const giveUpAt = performance.now() + FOCUS_RETRY_MS
     const focusedAtStart = document.activeElement
     let handle = 0
@@ -218,6 +238,9 @@ export function useAutomationsPageFocus(
         const replacement = container.querySelector<HTMLElement>(selector)
         if (replacement) {
           focusRow(replacement)
+        } else if (isReturnRowHidden()) {
+          resolvePageFocusTarget(container)?.focus({ preventScroll: false })
+          return
         } else if (returning?.returnRunId) {
           requestAutomationRunReveal(returning.returnRunId, returning.returnRunKey)
         }
@@ -229,7 +252,7 @@ export function useAutomationsPageFocus(
       // Why: the row never came back (the refetch dropped it); land on the page's own target
       // rather than leaving focus on the body.
       if (!stillOurs && !container.querySelector(selector)) {
-        container.querySelector<HTMLElement>(PAGE_FOCUS_TARGET)?.focus({ preventScroll: false })
+        resolvePageFocusTarget(container)?.focus({ preventScroll: false })
       }
     }
     const attempt = (): void => {
@@ -244,9 +267,9 @@ export function useAutomationsPageFocus(
       }
       const element =
         (selector ? container.querySelector<HTMLElement>(selector) : null) ??
-        (selector && performance.now() < giveUpAt
+        (selector && !searchActive && performance.now() < giveUpAt && !isReturnRowHidden()
           ? null
-          : container.querySelector<HTMLElement>(PAGE_FOCUS_TARGET))
+          : resolvePageFocusTarget(container))
       if (element) {
         if (selector && element.matches(selector)) {
           // Why: focus set from code after a pointer click draws no ring, so mark the row
@@ -271,5 +294,5 @@ export function useAutomationsPageFocus(
       cancelAnimationFrame(handle)
       document.removeEventListener('focusin', onFocusIn, true)
     }
-  }, [key, page, parents, returnSelector, returnRunId, returnRunKey, containerRef])
+  }, [key, page, parents, returnSelector, returnRunId, returnRunKey, searchActive, containerRef])
 }

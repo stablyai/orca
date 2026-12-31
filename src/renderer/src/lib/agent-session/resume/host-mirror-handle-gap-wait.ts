@@ -2,13 +2,13 @@ import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { WEB_SESSION_TAB_RPC_TIMEOUT_MS } from '@/runtime/web-session-tabs-sync/actions/web-session-tab-rpc-timeout'
-import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   isDisconnectedRuntimeHostState,
   runtimeHostConnectionStateForEntry
 } from '@/runtime/hosts/connections/runtime-host-connection-state'
 
-/** Published rows can precede PTY handles; missing handles remain unverifiable, never exited (#19735, ssh-execution-boundary.md). Replay on handle/retraction/deadline without authorizing local replacement. Reconnects/outages invalidate the budget; sustained churn may legitimately keep recovery parked. */
+/** Published rows can precede PTY handles; missing handles remain unverifiable, never exited (#19735, docs/agents-md-refs/ssh-execution-boundary.md). Replay on handle/retraction/deadline without authorizing local replacement. Reconnects/outages invalidate the budget; sustained churn may legitimately keep recovery parked. */
 
 type HandleGapWaiter = {
   worktreeId: string
@@ -258,10 +258,6 @@ export function parkUntilHostMirrorHandleLands(
   startStoreSubscription()
 }
 
-export function countParkedHostMirrorHandleGapPanesForTests(): number {
-  return waitersByPane.size
-}
-
 /** Teardown clears verdicts but preserves bounded recovery waiters, as clearHostSessionMirrorHydration does; re-pair replaces evidence without canceling owed replay. */
 export function clearHostMirrorHandleGapVerdictsForEnvironment(environmentId: string): void {
   const prefix = `${environmentId}\0`
@@ -272,18 +268,4 @@ export function clearHostMirrorHandleGapVerdictsForEnvironment(environmentId: st
   }
   // The landed-handle drain may have been the only thing holding the subscription open.
   stopStoreSubscriptionIfIdle()
-}
-
-export function countHostMirrorHandleGapVerdictsForTests(): number {
-  return expiredGenerationByPane.size
-}
-
-export function resetHostMirrorHandleGapWaitsForTests(): void {
-  for (const waiter of waitersByPane.values()) {
-    clearTimeout(waiter.deadline)
-  }
-  waitersByPane.clear()
-  expiredGenerationByPane.clear()
-  unsubscribeStore?.()
-  unsubscribeStore = null
 }

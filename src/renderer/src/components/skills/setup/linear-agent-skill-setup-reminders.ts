@@ -1,5 +1,5 @@
 export const LINEAR_AGENT_SKILL_SETUP_TOAST_LIMIT = 3
-export const MAX_LINEAR_AGENT_SKILL_SETUP_REMINDER_RUNTIME_KEYS = 256
+const MAX_LINEAR_AGENT_SKILL_SETUP_REMINDER_RUNTIME_KEYS = 256
 
 type LinearAgentSkillSetupReminderState = {
   modalShown: boolean
@@ -59,19 +59,4 @@ export function getExistingLinearAgentSkillSetupReminderState(
   localDismissStorageKey: string
 ): LinearAgentSkillSetupReminderState | undefined {
   return reminderStateByRuntimeKey.get(localDismissStorageKey)
-}
-
-export function resetLinearAgentSkillSetupReminderState(): void {
-  reminderStateByRuntimeKey.clear()
-  nextActivationId = 0
-}
-
-export function getLinearAgentSkillSetupReminderStateCountForTests(): number {
-  return reminderStateByRuntimeKey.size
-}
-
-export function hasLinearAgentSkillSetupReminderStateForTests(
-  localDismissStorageKey: string
-): boolean {
-  return reminderStateByRuntimeKey.has(localDismissStorageKey)
 }

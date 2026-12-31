@@ -1,10 +1,10 @@
 /** IPC for a host an older build changed after conversion: move its newer projects, or keep the server's. */
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   OrcadDeltaMovePreview,
   OrcadDeltaMoveResult
-} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { requireManagedOrcadInfrastructure } from '../../../managed-server/lifecycle/orcad-managed-runtime-context'
 import { ensureOrcadManagedTunnel } from '../../../managed-server/lifecycle/orcad-managed-tunnel'
 import {
@@ -19,11 +19,14 @@ import {
 } from '../../../managed-server/lifecycle/orcad-runtime-conversion-wiring'
 import { enableMovedOrcadAutomationsForTarget } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-moved-automations'
 import { requiredString } from './orcad-runtime-lifecycle-handlers'
-import { publishResolvedChangedHostStatus } from './runtime-environment-managed-tunnel'
-import { runTargetLifecycle } from '../../ssh/ssh-target-lifecycle-queue'
+import { publishResolvedChangedHostStatus } from '../../../runtime/environments/managed-orcad/runtime-environment-managed-tunnel'
+import { runTargetLifecycle } from '../../../ssh/targets/ssh-target-lifecycle-queue'
 
-export function registerOrcadDeltaMoveHandlers(getUserDataPath: () => string): void {
-  ipcMain.handle(
+export function registerOrcadDeltaMoveHandlers(
+  getUserDataPath: () => string,
+  ipc: IpcHandleRegistrar
+): void {
+  ipc.handle(
     'runtimeEnvironments:previewOrcadDeltaMove',
     (_event, args: { sshTargetId: string }): OrcadDeltaMovePreview => {
       const { store, target } = requireChangedHost(args)
@@ -32,7 +35,7 @@ export function registerOrcadDeltaMoveHandlers(getUserDataPath: () => string): v
       return { sshTargetId, environmentId, added, notReflected, blockers }
     }
   )
-  ipcMain.handle(
+  ipc.handle(
     'runtimeEnvironments:moveOrcadDelta',
     async (_event, args: { sshTargetId: string }): Promise<OrcadDeltaMoveResult> => {
       const userDataPath = getUserDataPath()
@@ -67,14 +70,14 @@ export function registerOrcadDeltaMoveHandlers(getUserDataPath: () => string): v
           orcadServerAutomationEnablerFor(paired ?? environment)
         ).catch((error: unknown) => {
           console.warn('[ssh] Could not re-enable moved automations:', error)
-          return 0
+          return []
         })
         publishResolvedChangedHostStatus(target, environment.id, automationsLeftDisabled)
       }
       return result
     }
   )
-  ipcMain.handle(
+  ipc.handle(
     'runtimeEnvironments:keepOrcadServerVersion',
     async (_event, args: { sshTargetId: string }): Promise<void> => {
       const { store, claims, target, environmentId } = requireChangedHost(args)

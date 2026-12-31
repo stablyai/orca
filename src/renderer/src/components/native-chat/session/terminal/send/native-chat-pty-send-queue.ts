@@ -7,17 +7,19 @@ export type NativeChatPtySubmissionOutcome = 'not-submitted' | 'uncertain' | 'su
 // Option commands (model switch) cancel/await this queue first so a delayed chat
 // Enter cannot land on Claude's model confirmation dialog.
 
-export type NativeChatPtySendQueueHandle = {
+type NativeChatPtySendQueueHandle = {
   /** `keepInput` skips the unsubmitted-input clear, e.g. while a dialog owns the agent's input. */
   cancel: (keepInput?: boolean) => void
   settleAfterMs: number
   settled: Promise<void>
   outcome: Promise<NativeChatPtySubmissionOutcome>
   bodyStarted: () => boolean
+  /** Enter left for the agent, though its acknowledgment may still be out. */
+  enterSent: () => boolean
   finished: () => boolean
 }
 
-export type EnqueueNativeChatPtySendOptions = {
+type EnqueueNativeChatPtySendOptions = {
   /** Clear leftover TUI input only if cancellation follows start but precedes submission. */
   onCancelUnsubmitted?: () => void
 }
@@ -38,15 +40,6 @@ function getOrCreateState(ptyId: string): PtyQueueState {
     ptyQueues.set(ptyId, state)
   }
   return state
-}
-
-export function resetNativeChatPtySendQueuesForTests(): void {
-  for (const state of ptyQueues.values()) {
-    for (const handle of state.handles) {
-      handle.cancel()
-    }
-  }
-  ptyQueues.clear()
 }
 
 export function cancelNativeChatPtySends(ptyId: string): void {
@@ -76,6 +69,7 @@ export function enqueueNativeChatPtySend(
     delay: (ms: number, fn: () => void) => void
     /** Call when Enter (or the terminal write that completes the send) fires. */
     markWriteStarted: () => void
+    markEnterSent: () => void
     markSubmitted: (outcome?: NativeChatPtySubmissionOutcome) => void
   }) => void,
   options?: EnqueueNativeChatPtySendOptions
@@ -92,6 +86,7 @@ export function enqueueNativeChatPtySend(
   let finished = false
   let submitted = false
   let writeStarted = false
+  let enterSent = false
   let result: NativeChatPtySubmissionOutcome | undefined
   let resolveOutcome!: (result: NativeChatPtySubmissionOutcome) => void
   const outcome = new Promise<NativeChatPtySubmissionOutcome>((resolve) => {
@@ -141,6 +136,9 @@ export function enqueueNativeChatPtySend(
         markSubmitted,
         markWriteStarted: () => {
           writeStarted = true
+        },
+        markEnterSent: () => {
+          enterSent = true
         }
       })
       if (durationMs <= 0) {
@@ -191,6 +189,7 @@ export function enqueueNativeChatPtySend(
     settled,
     outcome,
     bodyStarted: () => bodyStarted,
+    enterSent: () => enterSent || result === 'submitted',
     finished: () => finished
   }
   state.handles.add(handle)

@@ -1,9 +1,11 @@
 import { execFile, type ChildProcess } from 'node:child_process'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
+import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 export const LOGIN_PROCESS_POSIX_GRACE_MS = 5_000
 export const LOGIN_PROCESS_CLOSE_FALLBACK_MS = 1_000
-export const WINDOWS_LOGIN_TREE_KILL_TIMEOUT_MS = 5_000
+const WINDOWS_LOGIN_TREE_KILL_TIMEOUT_MS = 5_000
 
 type WindowsTreeKiller = (rootPid: number) => Promise<void>
 
@@ -46,7 +48,7 @@ function killDirectChild(child: ChildProcess, signal?: NodeJS.Signals): void {
   }
 }
 
-export function terminateWindowsLoginProcessTree(
+function terminateWindowsLoginProcessTree(
   rootPid: number,
   execFileImpl: typeof execFile = execFile
 ): Promise<void> {
@@ -64,7 +66,7 @@ export function terminateWindowsLoginProcessTree(
 }
 
 /** Wait for close before credential cleanup, bounded so a broken child cannot hang Ctrl-C. */
-export async function terminateInteractiveLoginProcess(
+async function terminateInteractiveLoginProcess(
   child: ChildProcess,
   signal: NodeJS.Signals,
   deps: TerminationDependencies = {}
@@ -84,7 +86,7 @@ export async function terminateInteractiveLoginProcess(
   const closeFallbackMs = deps.closeFallbackMs ?? LOGIN_PROCESS_CLOSE_FALLBACK_MS
   try {
     if (platform === 'win32') {
-      if (child.pid) {
+      if (child.pid && !childProcessHasExited(child)) {
         const killTree = deps.killWindowsTree ?? terminateWindowsLoginProcessTree
         await killTree(child.pid).catch(() => {})
         if (closed || (await waitForClose(closePromise, closeFallbackMs))) {
@@ -138,7 +140,7 @@ export async function withInteractiveLoginCleanup<T>(
     }
     if (session.registering) {
       console.warn(
-        '[account] Interrupted after sign-in completed; the account may still have been registered. Run `orca account list` to check.'
+        `[account] Interrupted after sign-in completed; the account may still have been registered. Run \`${resolveInvokedCliCommand()} account list\` to check.`
       )
     }
     void cleanupOnce()

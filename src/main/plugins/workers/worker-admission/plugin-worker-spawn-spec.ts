@@ -1,6 +1,7 @@
-import type { PluginCapabilityKind } from '../../../../shared/plugins/capabilities/plugin-capabilities'
+import type { PluginCapabilityKind } from '#shared/plugins/capabilities/plugin-capabilities'
 import type { ValidDiscoveredPlugin } from '../../discovery/plugin-discovery'
 import type { PluginWorkerSpawnSpec } from '../worker-supervision/plugin-worker-startup'
+import { pluginHoldsConnection } from './plugin-chat-app-connection'
 import { pluginNeedsResidentWorker } from './plugin-resident-worker'
 
 export function buildPluginWorkerSpawnSpec(
@@ -16,9 +17,11 @@ export function buildPluginWorkerSpawnSpec(
     mainEntry: plugin.manifest.main,
     // Dev roots survive manifest changes; include revision to prevent stale worker reuse.
     manifestRevision: JSON.stringify(plugin.manifest),
-    reviewedContentHash: plugin.contentHash ?? plugin.consentContentHash ?? null,
+    // Why not a dev folder's consent hash: that names only its manifest and recipes, not its code.
+    reviewedContentHash: plugin.contentHash,
     ...(plugin.isDev ? { devRevision: plugin.devRevision ?? null, allowProposed: true } : {}),
     ...(pluginNeedsResidentWorker(plugin.manifest) ? { keepWarm: true as const } : {}),
+    ...(pluginHoldsConnection(plugin.manifest) ? { holdsConnection: true as const } : {}),
     grantedCapabilities
   }
 }

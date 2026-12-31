@@ -1,18 +1,17 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
-import {
-  browseSshDirectory,
-  type RemoteBrowseResult
-} from '../../ssh/filesystem/ssh-remote-directory-browse'
+import type { RemoteBrowseResult } from '../../ssh/filesystem/ssh-remote-directory-browse'
 
 export function registerSshBrowseHandler(
+  ipc: IpcHandleRegistrar,
   getConnectionManager: () => SshConnectionManager | null
 ): void {
-  ipcMain.removeHandler('ssh:browseDir')
-
-  ipcMain.handle(
+  ipc.handle(
     'ssh:browseDir',
-    (_event, args: { targetId: string; dirPath: string }): Promise<RemoteBrowseResult> =>
-      browseSshDirectory(getConnectionManager(), args.targetId, args.dirPath)
+    async (_event, args: { targetId: string; dirPath: string }): Promise<RemoteBrowseResult> => {
+      const { browseSshDirectory } =
+        await import('../../ssh/filesystem/ssh-remote-directory-browse')
+      return browseSshDirectory(getConnectionManager(), args.targetId, args.dirPath)
+    }
   )
 }

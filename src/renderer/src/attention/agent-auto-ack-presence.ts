@@ -1,4 +1,4 @@
-import { DESKTOP_AWAY_SECONDS } from '../../../shared/app-lifecycle/presence/desktop-away-threshold'
+import { DESKTOP_AWAY_SECONDS } from '#shared/app-lifecycle/presence/desktop-away-threshold'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 // Only trusted renderer input stamps presence; main’s below-idle-threshold answer applies to that scan and must not extend the presence window again.
@@ -68,8 +68,8 @@ export function subscribeAutoAckPresenceSignals(
   }
   document.addEventListener('visibilitychange', onRescan)
   window.addEventListener('focus', onRescan)
-  window.addEventListener('pointerdown', input)
-  window.addEventListener('pointermove', input)
+  window.addEventListener('pointerdown', input, { passive: true })
+  window.addEventListener('pointermove', input, { passive: true })
   window.addEventListener('wheel', input, { passive: true })
   // Why capture: xterm stops the keydowns it handles before they bubble to the window.
   addAppKeyListener('keydown', input)

@@ -1,7 +1,7 @@
 import type { LibprocProcessRow } from './libproc-addon'
 
 export const SIDL = 1
-const SSTOP = 4
+export const SSTOP = 4
 export const SZOMB = 5
 const P_CONTROLT = 0x2
 const P_PPWAIT = 0x10
@@ -77,7 +77,7 @@ const COLUMN_ALIASES: Readonly<Record<string, Column>> = {
 
 type Column = 'pid' | 'ppid' | 'pgid' | 'tpgid' | 'stat' | 'tdev' | 'tty' | 'lstart' | 'command'
 
-export type PsQuery = {
+type PsQuery = {
   columns: Column[]
   pids: number[] | null
   tty: string | null

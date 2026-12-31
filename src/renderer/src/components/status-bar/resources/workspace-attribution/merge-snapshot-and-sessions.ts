@@ -1,282 +1,312 @@
 /** Merge local/paired-host samples and daemon sessions by project/workspace; unsampled metrics are null and paired rows are read-only. */
 
 import type {
+  ChatAgentMemory,
   MemorySnapshot,
   WorktreeMemory
-} from '../../../../../../shared/diagnostics/process-stats-types'
-import { parsePtySessionId } from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+} from '#shared/diagnostics/process-stats-types'
+import { workspaceOfPtyId } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type {
   MergeContext,
+  RuntimeHostResourceSample,
   UnifiedProjectGroup,
   UnifiedSessionRow,
   UnifiedWorktreeRow
 } from './resource-usage-merge-types'
-import type { PtyListedSession as DaemonSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
-import { buildResourceSessionBindingIndex } from './resource-session-bindings'
+import type { PtyListedSession as DaemonSession } from '#shared/terminal/pty/lifecycle/pty-listed-session'
+import {
+  buildResourceSessionBindingIndex,
+  type ResourceSessionBindingIndex
+} from './resource-session-bindings'
 import {
   resolveResourceFolderWorkspace,
   resolveResourceWorkspaceHost
 } from './resource-workspace-host'
 import {
+  daemonSessionLiveTitleTabId,
   deriveWorktreeNameFromWorktreeId,
   resolveDaemonSessionLabel,
   resolveSnapshotSessionLabel
 } from './resource-session-labels'
+import {
+  localSamplePlacement,
+  pairedSamplePlacement,
+  placementInputs,
+  type SamplePlacement
+} from './resource-sample-placement'
+import {
+  buildChatRowGroups,
+  chatRowGroupsFor,
+  priorChatRowGroups,
+  reuseChats,
+  type ResourceMergeCache,
+  type SampleChatRows
+} from './resource-chat-row-groups'
+import { ProjectGroupAssembly } from './resource-project-group-assembly'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
 export const UNATTRIBUTED_REPO_ID = '__unattributed__'
+
+const LOCAL_SAMPLE = 'local'
+const NO_RUNTIME_PANE_TITLES = { runtimePaneTitlesByTabId: {} }
 function getUnattributedRepoName(t: Translate = translate): string {
   return t('auto.components.status.bar.mergeSnapshotAndSessions.unattributed', 'Unattributed')
+}
+
+/** What the steps of one merge share. */
+type MergeRun = {
+  ctx: MergeContext
+  t: Translate | undefined
+  cache: ResourceMergeCache | undefined
+  inputs: readonly unknown[]
+  groups: ProjectGroupAssembly
+  index: ResourceSessionBindingIndex
+  daemonSessionsById: ReadonlyMap<string, DaemonSession>
+  seenSessionIds: Set<string>
 }
 
 export function mergeSnapshotAndSessions(
   snapshot: MemorySnapshot | null,
   daemonSessions: readonly DaemonSession[],
   ctx: MergeContext,
-  t?: Translate
+  t?: Translate,
+  cache?: ResourceMergeCache
 ): UnifiedProjectGroup[] {
-  const repos = new Map<string, UnifiedProjectGroup>()
-  const worktreeRowsByRepo = new Map<string, Map<string, UnifiedWorktreeRow>>()
-  const seenSessionIds = new Set<string>()
-  // Include deferred wake hints so inactive restored sessions cannot become reclaimable orphans before their panes mount.
-  const index = buildResourceSessionBindingIndex(ctx)
-  const boundPtyIds = index.boundPtyIds
-  // Only the daemon inventory supplies ownership and incarnation evidence.
-  const daemonSessionsById = new Map(daemonSessions.map((session) => [session.id, session]))
-
-  function ensureRepo(repoId: string, repoName: string): UnifiedProjectGroup {
-    const existing = repos.get(repoId)
-    if (existing) {
-      return existing
-    }
-    const next: UnifiedProjectGroup = {
-      repoId,
-      repoName,
-      cpu: null,
-      memory: null,
-      hasRemoteChildren: false,
-      worktrees: []
-    }
-    repos.set(repoId, next)
-    worktreeRowsByRepo.set(repoId, new Map())
-    return next
+  const run: MergeRun = {
+    ctx,
+    t,
+    cache,
+    inputs: placementInputs(ctx),
+    groups: new ProjectGroupAssembly(),
+    // Include deferred wake hints so inactive restored sessions cannot become reclaimable orphans before their panes mount.
+    index: buildResourceSessionBindingIndex(ctx),
+    // Only the daemon inventory supplies ownership and incarnation evidence.
+    daemonSessionsById: new Map(daemonSessions.map((session) => [session.id, session])),
+    seenSessionIds: new Set()
   }
-
-  function findWorktreeRow(
-    repo: UnifiedProjectGroup,
-    worktreeId: string
-  ): UnifiedWorktreeRow | undefined {
-    return worktreeRowsByRepo.get(repo.repoId)?.get(worktreeId)
-  }
-
-  function appendWorktreeRow(repo: UnifiedProjectGroup, row: UnifiedWorktreeRow): void {
-    repo.worktrees.push(row)
-    repo.hasRemoteChildren ||= row.isRemote
-    const rows = worktreeRowsByRepo.get(repo.repoId)!
-    if (!rows.has(row.worktreeId)) {
-      rows.set(row.worktreeId, row)
-    }
-  }
-
-  function ingestSampledWorktree(
-    wt: WorktreeMemory,
-    row: Pick<UnifiedWorktreeRow, 'worktreeId' | 'repoId' | 'repoName' | 'isRemote'> & {
-      worktreeName: string
-      hostLabel?: string
-      readOnly?: true
-    }
-  ): void {
-    const repo = ensureRepo(row.repoId, row.repoName)
-    const sessions: UnifiedSessionRow[] = wt.sessions.map((s) => {
-      seenSessionIds.add(s.sessionId)
-      const tabId = index.ptyIdToTabId.get(s.sessionId) ?? null
-      const daemonSession = daemonSessionsById.get(s.sessionId)
-      return {
-        sessionId: s.sessionId,
-        incarnationId: daemonSession?.incarnationId,
-        paneKey: s.paneKey,
-        pid: s.pid,
-        label: resolveSnapshotSessionLabel(s, row.worktreeId, index),
-        bound: ctx.workspaceSessionReady && boundPtyIds.has(s.sessionId),
-        agentOwnership: daemonSession?.agentOwnership ?? 'unknown',
-        tabId,
-        cpu: s.cpu,
-        memory: s.memory,
-        hasLocalSamples: true,
-        ...(row.readOnly ? { readOnly: true } : {})
-      }
-    })
-    appendWorktreeRow(repo, {
-      worktreeId: row.worktreeId,
-      worktreeName: row.worktreeName,
-      repoId: row.repoId,
-      repoName: row.repoName,
-      cpu: wt.cpu,
-      memory: wt.memory,
-      history: wt.history,
-      hasLocalSamples: true,
-      isRemote: row.isRemote,
-      ...(row.hostLabel ? { hostLabel: row.hostLabel } : {}),
-      sessions,
-      browsers: []
-    })
-  }
-
-  // ── Step 1: ingest snapshot worktrees as the local-truth foundation.
+  const nextSamples = new Map<string, SampleChatRows>()
   if (snapshot) {
-    for (const wt of snapshot.worktrees as readonly WorktreeMemory[]) {
-      const worktree = resolveResourceFolderWorkspace(ctx, wt.worktreeId)
-      const repoId = worktree?.repoId ?? wt.repoId
-      const { isRemote, runtimeHostId } = resolveResourceWorkspaceHost(ctx, wt.worktreeId, repoId)
-      // Reject local samples for runtime-hosted workspaces to prevent cross-host attribution.
-      if (runtimeHostId) {
+    nextSamples.set(LOCAL_SAMPLE, addLocalSample(run, snapshot.worktrees))
+  }
+  for (const host of ctx.runtimeHostResources ?? []) {
+    nextSamples.set(host.hostId, addPairedHostSample(run, host))
+  }
+  if (cache) {
+    cache.bySample = nextSamples
+  }
+  for (const session of daemonSessions) {
+    if (!run.seenSessionIds.has(session.id)) {
+      run.seenSessionIds.add(session.id)
+      addUnsampledSession(run, session)
+    }
+  }
+  addBrowserTabs(run)
+  return run.groups.finish()
+}
+
+/** Terminal rows are rebuilt; chat-only rows are grouped once per sample. Returns the sample's next cache entry. */
+function addLocalSample(run: MergeRun, source: readonly WorktreeMemory[]): SampleChatRows {
+  const cached = chatRowGroupsFor(run.cache, LOCAL_SAMPLE, source, run.inputs)
+  // A changed sample is classified in this one pass. Its terminal rows are listed once it has chats,
+  // so a later merge of the same sample never visits its chat rows.
+  const chatOnly: WorktreeMemory[] = []
+  let terminalSamples: WorktreeMemory[] | undefined
+  // A terminal row's chats keep their earlier list while they render the same, so its chat rows don't redraw.
+  const priorMixedChats = run.cache?.bySample.get(LOCAL_SAMPLE)?.mixedChats
+  let mixedChats: Map<string, readonly ChatAgentMemory[]> | undefined
+  const ingestSource = cached ? (cached.terminalSamples ?? source) : source
+  for (let i = 0; i < ingestSource.length; i++) {
+    const wt = ingestSource[i]
+    if (!cached) {
+      if (wt.sessions.length === 0) {
+        terminalSamples ??= source.slice(0, i)
+        chatOnly.push(wt)
         continue
       }
-      ingestSampledWorktree(wt, {
-        worktreeId: wt.worktreeId,
-        worktreeName: worktree?.displayName?.trim() || wt.worktreeName,
-        repoId,
-        repoName: (worktree && ctx.repoDisplayNameById.get(repoId)) || wt.repoName,
-        isRemote
-      })
+      terminalSamples?.push(wt)
     }
-  }
-
-  for (const host of ctx.runtimeHostResources ?? []) {
-    for (const wt of host.worktrees) {
-      const worktree = resolveResourceFolderWorkspace(ctx, wt.worktreeId)
-      const repoId = worktree?.repoId ?? wt.repoId
-      const owned =
-        resolveResourceWorkspaceHost(ctx, wt.worktreeId, repoId).runtimeHostId === host.hostId
-      // Keep foreign/unplaced server load host-qualified so same-ID workspaces elsewhere cannot absorb it.
-      ingestSampledWorktree(wt, {
-        worktreeId: owned ? wt.worktreeId : `${host.hostId}|${wt.worktreeId}`,
-        worktreeName: (owned && worktree?.displayName?.trim()) || wt.worktreeName,
-        repoId: owned ? repoId : `${host.hostId}|${wt.repoId}`,
-        repoName: (owned && ctx.repoDisplayNameById.get(repoId)) || wt.repoName,
-        isRemote: true,
-        hostLabel: host.hostLabel,
-        readOnly: true
-      })
-    }
-  }
-
-  for (const session of daemonSessions) {
-    if (seenSessionIds.has(session.id)) {
+    const placement = localSamplePlacement(run.ctx, wt)
+    if (!placement) {
       continue
     }
-    seenSessionIds.add(session.id)
-
-    const tabId = index.ptyIdToTabId.get(session.id) ?? null
-    let worktreeId = tabId ? (index.tabIdToWorktreeId.get(tabId) ?? null) : null
-
-    // Prefer daemon metadata; older publishers may only encode the workspace in the session id.
-    if (!worktreeId) {
-      worktreeId = session.worktreeId || parsePtySessionId(session.id).worktreeId
+    const chats = wt.chats && reuseChats(priorMixedChats?.get(wt.worktreeId), wt.chats)
+    if (chats) {
+      ;(mixedChats ??= new Map()).set(wt.worktreeId, chats)
     }
-
-    const isUnattributed = !worktreeId
-    const finalWorktreeId = worktreeId ?? `${UNATTRIBUTED_REPO_ID}::${session.id}`
-    const worktree = resolveResourceFolderWorkspace(ctx, finalWorktreeId)
-    const finalRepoId = isUnattributed
-      ? UNATTRIBUTED_REPO_ID
-      : (worktree?.repoId ?? getRepoIdFromWorktreeId(finalWorktreeId))
-    const finalRepoName = isUnattributed
-      ? getUnattributedRepoName(t)
-      : ctx.repoDisplayNameById.get(finalRepoId) || finalRepoId
-    const finalWorktreeName = isUnattributed
-      ? session.title || session.id.slice(0, 12)
-      : worktree?.displayName?.trim() || deriveWorktreeNameFromWorktreeId(finalWorktreeId)
-
-    // Local/SSH daemon inventory cannot grant kill actions for paired-host PTYs.
-    const { isRemote, runtimeHostId } = resolveResourceWorkspaceHost(
-      ctx,
-      finalWorktreeId,
-      finalRepoId
+    addSampledRow(run, wt, placement, chats)
+  }
+  const groups =
+    cached?.groups ??
+    buildChatRowGroups(
+      chatOnly,
+      (wt) => localSamplePlacement(run.ctx, wt),
+      priorChatRowGroups(run.cache, LOCAL_SAMPLE, run.inputs)
     )
-    if (runtimeHostId) {
-      continue
-    }
-
-    const repo = ensureRepo(finalRepoId, finalRepoName)
-
-    let row = findWorktreeRow(repo, finalWorktreeId)
-    if (!row) {
-      row = {
-        worktreeId: finalWorktreeId,
-        worktreeName: finalWorktreeName,
-        repoId: finalRepoId,
-        repoName: finalRepoName,
-        cpu: null,
-        memory: null,
-        history: [],
-        hasLocalSamples: false,
-        isRemote,
-        sessions: [],
-        browsers: []
-      }
-      appendWorktreeRow(repo, row)
-    }
-
-    row.sessions.push({
-      sessionId: session.id,
-      incarnationId: session.incarnationId,
-      paneKey: null,
-      pid: 0,
-      label: resolveDaemonSessionLabel(session, worktreeId, tabId, ctx, index),
-      bound: ctx.workspaceSessionReady && boundPtyIds.has(session.id),
-      agentOwnership: session.agentOwnership,
-      tabId,
-      cpu: null,
-      memory: null,
-      hasLocalSamples: false
-    })
+  for (const part of groups) {
+    run.groups.addChatRowGroup(part)
   }
+  return cached
+    ? { ...cached, mixedChats }
+    : { source, inputs: run.inputs, groups, terminalSamples, mixedChats }
+}
 
+/** Rows only its own server can end. Returns the sample's next cache entry. */
+function addPairedHostSample(run: MergeRun, host: RuntimeHostResourceSample): SampleChatRows {
+  const { hostId, worktrees } = host
+  const place = (wt: WorktreeMemory) => pairedSamplePlacement(run.ctx, host, wt)
+  const cached = chatRowGroupsFor(run.cache, hostId, worktrees, run.inputs)
+  const terminalSamples =
+    cached?.terminalSamples ?? worktrees.filter((wt) => wt.sessions.length > 0)
+  const priorMixedChats = run.cache?.bySample.get(hostId)?.mixedChats
+  const mixedChats = new Map<string, readonly ChatAgentMemory[]>()
+  for (const wt of terminalSamples) {
+    const chats = wt.chats && reuseChats(priorMixedChats?.get(wt.worktreeId), wt.chats)
+    if (chats) {
+      mixedChats.set(wt.worktreeId, chats)
+    }
+    addSampledRow(run, wt, place(wt), chats)
+  }
+  const groups =
+    cached?.groups ??
+    buildChatRowGroups(
+      worktrees.filter((wt) => wt.sessions.length === 0),
+      place,
+      priorChatRowGroups(run.cache, hostId, run.inputs)
+    )
+  for (const part of groups) {
+    run.groups.addChatRowGroup(part)
+  }
+  return { source: worktrees, inputs: run.inputs, groups, terminalSamples, mixedChats }
+}
+
+function addSampledRow(
+  { ctx, groups, index, daemonSessionsById, seenSessionIds }: MergeRun,
+  wt: WorktreeMemory,
+  placement: SamplePlacement,
+  chats: readonly ChatAgentMemory[] | undefined
+): void {
+  const { readOnly, ...rowPlacement } = placement
+  const sessions: UnifiedSessionRow[] = wt.sessions.map((s) => {
+    seenSessionIds.add(s.sessionId)
+    const tabId = index.ptyIdToTabId.get(s.sessionId) ?? null
+    const daemonSession = daemonSessionsById.get(s.sessionId)
+    return {
+      sessionId: s.sessionId,
+      incarnationId: daemonSession?.incarnationId,
+      paneKey: readOnly ? s.paneKey : (index.paneKeyByPtyId.get(s.sessionId) ?? s.paneKey),
+      pid: s.pid,
+      label: resolveSnapshotSessionLabel(s, placement.worktreeId, index, tabId),
+      bound: ctx.workspaceSessionReady && index.boundPtyIds.has(s.sessionId),
+      agentOwnership: daemonSession?.agentOwnership ?? 'unknown',
+      tabId,
+      cpu: s.cpu,
+      memory: s.memory,
+      hasLocalSamples: true,
+      ...(readOnly || daemonSession?.heldByOtherWindow ? { readOnly: true } : {})
+    }
+  })
+  groups.appendNewRow({
+    ...rowPlacement,
+    cpu: wt.cpu,
+    memory: wt.memory,
+    history: wt.history,
+    hasLocalSamples: true,
+    sessions,
+    chats,
+    browsers: []
+  })
+}
+
+/** A listed session that no sample showed, such as an SSH terminal. */
+function addUnsampledSession(run: MergeRun, session: DaemonSession): void {
+  const { ctx, groups, index } = run
+  const tabId = index.ptyIdToTabId.get(session.id) ?? null
+  // Prefer daemon metadata; older publishers may only encode the workspace in the session id.
+  const worktreeId =
+    (tabId && index.tabIdToWorktreeId.get(tabId)) ||
+    session.worktreeId ||
+    workspaceOfPtyId(session.id)
+  const placement = worktreeId
+    ? workspacePlacement(ctx, worktreeId)
+    : {
+        worktreeId: `${UNATTRIBUTED_REPO_ID}::${session.id}`,
+        worktreeName: session.title || session.id.slice(0, 12),
+        repoId: UNATTRIBUTED_REPO_ID,
+        repoName: getUnattributedRepoName(run.t)
+      }
+  // Local/SSH daemon inventory cannot grant kill actions for paired-host PTYs.
+  const { isRemote, runtimeHostId } = resolveResourceWorkspaceHost(
+    ctx,
+    placement.worktreeId,
+    placement.repoId
+  )
+  if (runtimeHostId) {
+    return
+  }
+  const row =
+    groups.rowToUpdate(placement.repoId, placement.worktreeId) ??
+    groups.appendNewRow(unsampledRow(placement, isRemote))
+  row.sessions.push({
+    sessionId: session.id,
+    incarnationId: session.incarnationId,
+    paneKey: index.paneKeyByPtyId.get(session.id) ?? null,
+    pid: 0,
+    label: resolveDaemonSessionLabel(session, worktreeId, tabId, NO_RUNTIME_PANE_TITLES, index),
+    liveTitleTabId: daemonSessionLiveTitleTabId(worktreeId, tabId, index),
+    bound: ctx.workspaceSessionReady && index.boundPtyIds.has(session.id),
+    agentOwnership: session.agentOwnership,
+    tabId,
+    cpu: null,
+    memory: null,
+    hasLocalSamples: false,
+    ...(session.heldByOtherWindow ? { readOnly: true } : {})
+  })
+}
+
+function addBrowserTabs({ ctx, groups }: MergeRun): void {
   for (const [worktreeId, browsers] of Object.entries(ctx.browserTabsByWorktree ?? {})) {
     const worktree = ctx.worktreeById?.get(worktreeId)
     if (!worktree || browsers.length === 0) {
       continue
     }
-    const repoName = ctx.repoDisplayNameById.get(worktree.repoId) || worktree.repoId
-    const repo = ensureRepo(worktree.repoId, repoName)
-    let row = findWorktreeRow(repo, worktreeId)
-    if (!row) {
-      row = {
-        worktreeId,
-        worktreeName: worktree.displayName,
-        repoId: worktree.repoId,
-        repoName,
-        cpu: null,
-        memory: null,
-        history: [],
-        hasLocalSamples: false,
-        isRemote: resolveResourceWorkspaceHost(ctx, worktreeId, worktree.repoId).isRemote,
-        sessions: [],
-        browsers: []
-      }
-      appendWorktreeRow(repo, row)
-    }
+    const { repoId, displayName: worktreeName } = worktree
+    const repoName = ctx.repoDisplayNameById.get(repoId) || repoId
+    const row =
+      groups.rowToUpdate(repoId, worktreeId) ??
+      groups.appendNewRow(
+        unsampledRow(
+          { worktreeId, worktreeName, repoId, repoName },
+          resolveResourceWorkspaceHost(ctx, worktreeId, repoId).isRemote
+        )
+      )
     row.browsers = browsers
   }
+}
 
-  // Only sampled rows contribute to project totals.
-  for (const repo of repos.values()) {
-    let cpuSum = 0
-    let memSum = 0
-    let anyLocal = false
-    for (const wt of repo.worktrees) {
-      if (wt.cpu !== null && wt.memory !== null) {
-        cpuSum += wt.cpu
-        memSum += wt.memory
-        anyLocal = true
-      }
-    }
-    repo.cpu = anyLocal ? cpuSum : null
-    repo.memory = anyLocal ? memSum : null
+type RowPlacement = Pick<UnifiedWorktreeRow, 'worktreeId' | 'worktreeName' | 'repoId' | 'repoName'>
+
+function workspacePlacement(ctx: MergeContext, worktreeId: string): RowPlacement {
+  const worktree = resolveResourceFolderWorkspace(ctx, worktreeId)
+  const repoId = worktree?.repoId ?? getRepoIdFromWorktreeId(worktreeId)
+  return {
+    worktreeId,
+    worktreeName: worktree?.displayName?.trim() || deriveWorktreeNameFromWorktreeId(worktreeId),
+    repoId,
+    repoName: ctx.repoDisplayNameById.get(repoId) || repoId
   }
+}
 
-  return [...repos.values()]
+function unsampledRow(placement: RowPlacement, isRemote: boolean): UnifiedWorktreeRow {
+  return {
+    ...placement,
+    cpu: null,
+    memory: null,
+    history: [],
+    hasLocalSamples: false,
+    isRemote,
+    sessions: [],
+    browsers: []
+  }
 }

@@ -1,6 +1,6 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 
 /**
  * Live picker entries for one (inventory key, open) generation. Catalog and seed reads land one
@@ -55,9 +55,16 @@ export type AgentPickerAcquisitionReads = {
   catalog: (
     entry: AgentPickerEntry,
     waitForListing: boolean,
-    signal: AbortSignal
+    signal: AbortSignal,
+    /** The host lists this agent's models again before answering. */
+    relist?: boolean,
+    /** Model whose per-model efforts should be discovered on demand. */
+    selectedModel?: string
   ) => Promise<AgentPickerEntry['catalog'] | undefined>
+  /** The last settled answer, still good for this host and account. */
+  saved?: (entry: AgentPickerEntry) => AgentPickerEntry['catalog'] | undefined
   refreshOnInvalidation?: (entry: AgentPickerEntry) => boolean
   subscribeInvalidation?: (listener: () => void) => () => void
+  canDiscoverEfforts?: boolean
   support: (entry: AgentPickerEntry) => Promise<AgentPickerEntry['structured'] | undefined>
 }

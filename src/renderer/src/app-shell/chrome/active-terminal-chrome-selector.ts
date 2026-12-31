@@ -9,7 +9,7 @@ type ActiveTerminalChromeSelectorState = Pick<
   | 'expandedPaneByTabId'
 >
 
-export type ActiveTerminalChromeState = {
+type ActiveTerminalChromeState = {
   activeWorktreeId: string | null
   activeTabId: string | null
   tabCount: number
@@ -59,8 +59,4 @@ export function selectActiveTerminalChromeState(
   }
   activeTerminalChromeCache = selected
   return selected
-}
-
-export function resetActiveTerminalChromeStateSelectorCacheForTest(): void {
-  activeTerminalChromeCache = null
 }

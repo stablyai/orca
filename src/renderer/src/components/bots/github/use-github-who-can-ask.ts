@@ -1,33 +1,40 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useBotGitHubRead } from '@/lib/bot-github-state'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { botMembersFrom, gitHubMembersOf } from '../../../../../shared/bot-types'
-import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
+import { gitHubMembersOf, type Bot } from '#shared/bot-types'
+import { gitHubLinkedAccounts, gitHubUserFor } from '#shared/connector-bot-github-contract'
+import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
+import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { botGitHubErrorMessage } from './bot-github-copy'
 
 /** A bot's GitHub row › People with access: the GitHub users the owner lets ask it, saved by numeric id.
  *  `linked`: linked and installed, so the bot is reachable on GitHub. `installationId`: one org's row. */
 export function useGitHubWhoCanAsk(
-  hostId: ExecutionHostId,
+  bot: Bot,
   linked: boolean,
   installationId?: string
 ): BotWhoCanAskService {
   const t = useTranslate()
+  const { hostId, name } = bot
   const hostName = useBotHostLabel(hostId)
   const view = useBotGitHubRead(hostId)
-  const account = view.status === 'ready' ? view.github.account : undefined
-  const ownerId = account?.userId ?? null
-  const ownerName = account?.login ?? null
+  const github = view.status === 'ready' ? view.github : null
+  // Each linked login is the owner; an org's row names the one that sees it.
+  const shown = github ? gitHubUserFor(github, installationId) : null
+  const ownerId = shown?.userId ?? null
+  const ownerName = shown?.login ?? null
+  const otherOwnerIds = useMemo(
+    () =>
+      (github ? gitHubLinkedAccounts(github) : [])
+        .filter((entry) => entry.userId !== ownerId)
+        .map((entry) => entry.userId),
+    [github, ownerId]
+  )
   return useMemo(
     (): BotWhoCanAskService => ({
-      listed: (members) =>
-        installationId === undefined
-          ? botMembersFrom(members, 'github')
-          : gitHubMembersOf(members, installationId),
+      listed: (members) => gitHubMembersOf(members, installationId),
       stamp:
         installationId === undefined
           ? { source: 'github' }
@@ -48,14 +55,16 @@ export function useGitHubWhoCanAsk(
         detail: t('bots.github.whoCanAsk.exactOnly', 'GitHub finds people by their exact username.')
       },
       ownerId,
+      otherOwnerIds,
       ownerName,
       kind: 'github',
       connector: 'GitHub',
       workspace: null,
       outsiders: linked
         ? t(
-            'bots.github.whoCanAsk.outsiders',
-            'Everyone else on GitHub gets a public reply to ask you.'
+            'bots.whoCanAsk.outsidersPublic',
+            'Anyone else who mentions {{name}} is told, publicly, to ask you first.',
+            { name }
           )
         : null,
       notYet: t(
@@ -63,6 +72,6 @@ export function useGitHubWhoCanAsk(
         'Finish setup to link your GitHub account, then pick people here.'
       )
     }),
-    [hostId, hostName, linked, installationId, ownerId, ownerName, t]
+    [hostId, name, hostName, linked, installationId, ownerId, otherOwnerIds, ownerName, t]
   )
 }

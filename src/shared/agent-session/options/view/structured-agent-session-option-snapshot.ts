@@ -1,3 +1,4 @@
+import { nativeChatListlessModellessOptions } from '../../../native-chat/input/session-options/native-chat-session-option-values-without-model'
 import type {
   AgentSessionOptionCatalog,
   CatalogModel,
@@ -29,18 +30,11 @@ import { listedModelDescribing } from '../model-catalog/structured-agent-session
 import { structuredAgentSessionPermissionDescriptor } from '../permissions/structured-agent-session-permission-option'
 import { structuredAgentSessionInteractionDescriptor } from '../permissions/agent-session-interaction-mode'
 import type { StructuredAgentSessionOptionState } from '../structured-agent-session-options'
-
-/** Unpickable placeholder cannot become a launch selection before a real model answer. */
-const PROVIDER_DEFAULT_MODEL_PLACEHOLDER: SessionOptionDescriptor = {
-  id: 'model',
-  label: 'Model',
-  category: 'model',
-  kind: { type: 'select', choices: [] },
-  valueSource: 'unknown',
-  transport: 'agent-session',
-  settable: false,
-  disabledReason: 'available-after-session-start'
-}
+import { modelPlaceholder } from './structured-agent-session-model-placeholder'
+import {
+  ULTRACODE_EFFORT,
+  ULTRACODE_EFFORT_LEVEL
+} from '../../../native-chat/input/session-options/native-chat-effort-levels'
 
 /** A session that lists no models picks one itself; display-only, so Send never captures it. */
 const AGENT_CHOSEN_MODEL: SessionOptionDescriptor = {
@@ -195,7 +189,22 @@ function drawnModelControls(state: StructuredAgentSessionOptionState) {
       values = { ...values, effort: { ...requested, value: effort } }
     }
   }
-  return { catalog, models, ...shown, controls, values }
+  return { catalog, models, ...shown, controls, values: withOwnUltracode(controls, values) }
+}
+
+/** A chat saved before Ultracode was a setting of its own holds it as an effort. */
+function withOwnUltracode(
+  controls: readonly CatalogOption[],
+  values: Readonly<Record<string, TrackedNativeChatSessionOption>>
+): Readonly<Record<string, TrackedNativeChatSessionOption>> {
+  const { effort } = values
+  return effort?.value === ULTRACODE_EFFORT && controls.some(({ id }) => id === 'ultracode')
+    ? {
+        ...values,
+        effort: { ...effort, value: ULTRACODE_EFFORT_LEVEL },
+        ultracode: values.ultracode ?? { ...effort, value: true }
+      }
+    : values
 }
 
 /** Without model evidence, a saved speed some model lists stays shown so Standard can turn it off. */
@@ -223,27 +232,25 @@ function modelOptionSnapshot(state: StructuredAgentSessionOptionState): SessionO
   const drawn = drawnModelControls(state)
   // Wait for host labels instead of flashing built-in names the answer may replace.
   if (!drawn) {
-    return [PROVIDER_DEFAULT_MODEL_PLACEHOLDER]
+    return [modelPlaceholder(state)]
   }
   const { catalog, models, shown, controlsModelId, isCliDefault, controls, values } = drawn
-  const snapshot =
-    models.length === 0
-      ? []
-      : nativeChatSessionOptionDescriptors({
-          agent: state.record.agent,
-          catalog,
-          models,
-          legacyInventory: catalog.models,
-          mode: 'live',
-          modelLabel: 'Model',
-          liveTransport: 'agent-session',
-          model: shown,
-          controls,
-          values,
-          modelIsCliDefault: isCliDefault
-        })
+  const snapshot = nativeChatSessionOptionDescriptors({
+    agent: state.record.agent,
+    catalog,
+    models,
+    legacyInventory: catalog.models,
+    mode: 'live',
+    modelLabel: 'Model',
+    liveTransport: 'agent-session',
+    model: shown,
+    controlsModelId,
+    controls: models.length === 0 ? nativeChatListlessModellessOptions(catalog) : controls,
+    values,
+    modelIsCliDefault: isCliDefault
+  })
   if (snapshot.length === 0 && state.catalogSource !== 'live') {
-    return [PROVIDER_DEFAULT_MODEL_PLACEHOLDER]
+    return [modelPlaceholder(state)]
   }
   const shownSnapshot = withUnlistedEffort(
     catalog,
@@ -253,7 +260,9 @@ function modelOptionSnapshot(state: StructuredAgentSessionOptionState): SessionO
     snapshot,
     state.record.agent
   )
-  return snapshot.length === 0 ? [AGENT_CHOSEN_MODEL, ...shownSnapshot] : shownSnapshot
+  return snapshot.length === 0 || models.length === 0
+    ? [AGENT_CHOSEN_MODEL, ...shownSnapshot]
+    : shownSnapshot
 }
 
 /** The pill and the checked row name the fallback; an unlisted one is named like the agent's listed rows. */
@@ -263,6 +272,21 @@ function withFallbackModel(
   agent: string
 ): SessionOptionDescriptor {
   const { kind } = option
+  if (agent === 'omp') {
+    if (kind.type !== 'select' || model === kind.currentValue) {
+      return option
+    }
+    const selected = kind.choices.find((choice) => choice.value === kind.currentValue)
+    const label =
+      kind.choices.find((choice) => choice.value === model)?.label ??
+      unlistedModelLabel(agent, model)
+    return selected
+      ? {
+          ...option,
+          answeringModelLabel: label === selected.label ? model : label
+        }
+      : option
+  }
   if (kind.type !== 'select' || kind.choices.some((choice) => choice.value === model)) {
     return { ...option, fallbackModel: model }
   }
@@ -291,7 +315,7 @@ export function lockedStructuredAgentSessionOptionSnapshot(
   capabilitiesOnly = false
 ): SessionOptionDescriptor[] {
   return snapshot.map((descriptor) =>
-    capabilitiesOnly && !['effort', 'serviceTier', 'fastMode'].includes(descriptor.id)
+    capabilitiesOnly && !['effort', 'ultracode', 'serviceTier', 'fastMode'].includes(descriptor.id)
       ? descriptor
       : { ...descriptor, settable: false, disabledReason: 'available-after-session-start' }
   )
@@ -322,6 +346,6 @@ export function canSetStructuredAgentSessionOption(
     (['model', 'effort', 'serviceTier', 'personality'].includes(id) &&
       typeof value === 'string' &&
       value.length > 0) ||
-    (id === 'fastMode' && typeof value === 'boolean')
+    ((id === 'fastMode' || id === 'ultracode') && typeof value === 'boolean')
   )
 }

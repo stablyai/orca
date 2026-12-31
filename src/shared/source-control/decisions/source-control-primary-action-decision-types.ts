@@ -22,7 +22,7 @@ export type SourceControlRemoteOpKind =
   | 'publish'
   | 'rebase'
 
-export type SourceControlPrimaryActionTitleIntent =
+type SourceControlPrimaryActionTitleIntent =
   | 'commit_in_progress'
   | 'force_push_in_progress'
   | 'action_in_progress'
@@ -41,11 +41,13 @@ export type SourceControlPrimaryActionTitleIntent =
   | 'push_linked_review'
   | 'linked_review_target_unavailable'
   | 'force_push_with_lease'
+  | 'force_push_replaces'
   | 'sync_counts'
   | 'pull_count'
   | 'push_count'
   | 'create_review'
   | 'nothing_to_commit_up_to_date'
+  | 'nothing_to_commit'
   | 'checking_review_creation'
 
 export type SourceControlPrimaryActionDecision = {
@@ -69,9 +71,14 @@ export type SourceControlCommitAreaPrimaryActionDecision = Omit<
     SourceControlPrimaryActionDecision['labelIntent'],
     'create_pr_intent' | 'create_pr'
   >
+  // nothing_to_commit and force_push_replaces need inputs only the desktop panel sets.
   titleIntent: Exclude<
     SourceControlPrimaryActionTitleIntent,
-    'prepare_review' | 'create_review' | 'checking_review_creation'
+    | 'prepare_review'
+    | 'create_review'
+    | 'checking_review_creation'
+    | 'nothing_to_commit'
+    | 'force_push_replaces'
   >
 }
 
@@ -91,7 +98,15 @@ export type SourceControlPrimaryActionDecisionInputs = {
   hostedReviewCreation?: HostedReviewCreationEligibility | null
   branchCommitsAhead?: number
   hasCurrentBranch?: boolean
+  // False only before a repository's first commit, when there is nothing to push or publish.
+  hasCommits?: boolean
   canPushLinkedReviewWithoutUpstream?: boolean
   isPrIntentInFlight?: boolean
   isHostedReviewCreationLoading?: boolean
+  // Orca rebased this branch: hide Pull/Sync faces; never promotes a force path.
+  suppressPullAfterRebase?: boolean
+  // Desktop only: whitespace-twin divergence where Sync stops; Force Push only after Orca's own rebase.
+  divergedTwinsNextStep?: DivergedTwinsNextStep
 }
+
+export type DivergedTwinsNextStep = 'pull' | 'force_push'

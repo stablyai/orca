@@ -2,19 +2,23 @@
  *  once every PermissionRequest hook returns (probe 2026-11-19, 2.1.326), so while Orca holds it the
  *  worker's terminal shows nothing: Orca holds it only where someone in Orca can answer or see it, and
  *  sends its card at once, since no stop of the lead's names it. */
-import type { AgentHookEventPayload } from '../../../../../shared/agent-hook-listener/listener-event'
-import { claudeSubagentTranscriptPath } from '../../../../../shared/agent-hook-listener/providers/claude/transcripts/claude-subagent-transcript-path'
-import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import { claudeSubagentTranscriptPath } from '#shared/agent-hook-listener/providers/claude/transcripts/claude-subagent-transcript-path'
+import type { WorkerApprovalPayload } from '#shared/orchestration/approvals/worker-approval-payload'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
-import { isDeliberateRest, sendWorkerReport } from '../turn-stops/worker-turn-stop-report'
-import { approvalReportId } from '../turn-stops/worker-presence-report'
+import {
+  approvalReportId,
+  isDeliberateRest,
+  sendWorkerReport
+} from '../turn-stops/worker-turn-stop-report'
 import {
   holdPayload,
   type TerminalWorkerApprovalHold,
   type TerminalWorkerApprovalHoldsDeps
 } from './terminal-worker-approval-hold'
+import { redactApprovalSummaryFields } from './worker-approval'
 
 /** Where Claude records this prompt's call: a helper's only in its own transcript. */
 export function promptTranscriptPath(event: AgentHookEventPayload): string | null | undefined {
@@ -35,18 +39,25 @@ export function orcaMayHoldHelper(
   )
 }
 
-export function promptSummary(event: AgentHookEventPayload): WorkerApprovalPayload['summary'] {
+export function readClaudePromptSummary(event: AgentHookEventPayload): {
+  summary: WorkerApprovalPayload['summary']
+  wrapped: boolean
+} {
   const { toolName, toolInput } = event.payload
   const helper =
     event.toolAgentId === undefined
       ? ''
       : ` · from the worker's ${event.toolAgentType ? `${event.toolAgentType} ` : ''}helper`
-  return {
+  return redactApprovalSummaryFields({
     title: `Allow ${toolName ?? 'this tool call'}?${helper}`,
     ...(toolName ? { tool: toolName } : {}),
     detail: toolInput ?? null,
     reason: null
-  }
+  })
+}
+
+export function promptSummary(event: AgentHookEventPayload): WorkerApprovalPayload['summary'] {
+  return readClaudePromptSummary(event).summary
 }
 
 /** The helper prompt's own card; true once it is in the coordinator's mail. */

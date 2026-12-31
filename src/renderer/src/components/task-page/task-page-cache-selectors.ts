@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { workItemsCacheKey } from '@/store/github/cache/cache-identity'
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -19,7 +19,7 @@ import {
   taskPageWorkItemPaginationBoundary
 } from './task-page-work-item-signatures'
 
-export type TaskPageRepoCacheInput = {
+type TaskPageRepoCacheInput = {
   id: string
   path: string
   executionHostId?: string | null
@@ -42,13 +42,13 @@ export type TaskPageRepoSourceState = {
   error: WorkItemsCacheError | null
 }
 
-export type TaskPageWorkItemsFetchOptions = {
+type TaskPageWorkItemsFetchOptions = {
   force: boolean
   noCache: boolean
 }
 
 type WorkItemsCache = Record<string, CacheEntry<readonly GitHubWorkItem[]>>
-export type TaskPageWorkItemPages = readonly (GitHubWorkItem[] | null)[]
+type TaskPageWorkItemPages = readonly (GitHubWorkItem[] | null)[]
 
 export function deriveTaskPageGitHubWorkItemsFetchOptions(
   forcedFetch: boolean,
@@ -69,7 +69,7 @@ function taskPageRepoSourceKey(repo: TaskPageRepoCacheInput): string {
   return `${repo.id}::${taskPageRepoCacheScope(repo)}${repo.candidateOwner ? `::${repo.candidateOwner}` : ''}`
 }
 
-export type TaskPageRepoCacheRow = { sourceKey: string; cacheKey: string; binding?: string }
+type TaskPageRepoCacheRow = { sourceKey: string; cacheKey: string; binding?: string }
 
 export function getTaskPageRepoCacheRows(
   repos: readonly TaskPageRepoCacheRowInput[],
@@ -84,15 +84,6 @@ export function getTaskPageRepoCacheRows(
       cacheKey: workItemsCacheKey(repo.id, limit, query, taskPageRepoCacheScope(repo), binding)
     }
   })
-}
-
-export function selectTaskPageWorkItemsCacheEntries(
-  workItemsCache: WorkItemsCache,
-  repos: readonly TaskPageRepoCacheRowInput[],
-  limit: number,
-  query: string
-): (CacheEntry<readonly GitHubWorkItem[]> | undefined)[] {
-  return getTaskPageRepoCacheRows(repos, limit, query).map((row) => workItemsCache[row.cacheKey])
 }
 
 type TaskPageWorkItemsCacheSelection = {
@@ -239,7 +230,7 @@ export function shouldReplaceTaskPageItemsAfterRefresh(
   return false
 }
 
-export function reconcileTaskPageItemsAfterLandingRefresh(
+function reconcileTaskPageItemsAfterLandingRefresh(
   currentItems: readonly GitHubWorkItem[],
   refreshedItems: readonly GitHubWorkItem[]
 ): GitHubWorkItem[] {

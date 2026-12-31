@@ -1,6 +1,7 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
-export const STAR_NAG_OUTCOMES = [
+const STAR_NAG_OUTCOMES = [
   'shown',
   'star_clicked',
   'direct_star_succeeded',
@@ -17,7 +18,7 @@ export const STAR_NAG_OUTCOMES = [
   'already_starred_suppressed'
 ] as const
 
-export const STAR_NAG_PROMPT_SOURCES = [
+const STAR_NAG_PROMPT_SOURCES = [
   'threshold',
   'force_show',
   'agent_value_moment',
@@ -26,18 +27,18 @@ export const STAR_NAG_PROMPT_SOURCES = [
   'settings',
   'legacy_threshold'
 ] as const
-export const STAR_NAG_PROMPT_MODES = ['gh', 'web'] as const
-export const STAR_NAG_AGENT_BUCKETS = ['0-34', '35-69', '70-139', '140-279', '280+'] as const
+const STAR_NAG_PROMPT_MODES = ['gh', 'web'] as const
+const STAR_NAG_AGENT_BUCKETS = ['0-34', '35-69', '70-139', '140-279', '280+'] as const
 
-export const starNagOutcomeSchema = z.enum(STAR_NAG_OUTCOMES)
-export const starNagPromptSourceSchema = z.enum(STAR_NAG_PROMPT_SOURCES)
-export const starNagPromptModeSchema = z.enum(STAR_NAG_PROMPT_MODES)
-export const starNagAgentBucketSchema = z.enum(STAR_NAG_AGENT_BUCKETS)
+export const starNagOutcomeSchema = lazyZodSchema(() => z.enum(STAR_NAG_OUTCOMES))
+export const starNagPromptSourceSchema = lazyZodSchema(() => z.enum(STAR_NAG_PROMPT_SOURCES))
+export const starNagPromptModeSchema = lazyZodSchema(() => z.enum(STAR_NAG_PROMPT_MODES))
+export const starNagAgentBucketSchema = lazyZodSchema(() => z.enum(STAR_NAG_AGENT_BUCKETS))
 
 export type StarNagOutcome = z.infer<typeof starNagOutcomeSchema>
 export type StarNagPromptSource = z.infer<typeof starNagPromptSourceSchema>
 export type StarNagPromptMode = z.infer<typeof starNagPromptModeSchema>
-export type StarNagAgentBucket = z.infer<typeof starNagAgentBucketSchema>
+type StarNagAgentBucket = z.infer<typeof starNagAgentBucketSchema>
 
 export function bucketStarNagAgentsSinceBaseline(agentsSinceBaseline: number): StarNagAgentBucket {
   if (agentsSinceBaseline < 35) {

@@ -3,13 +3,12 @@ import {
   durableDraftRow,
   durableDraftRowKey,
   pageDraftRowBackend,
-  resetDurableDraftRowsForTests,
   type DurableDraftRow
 } from '../drafts/durable-draft-rows'
 import type { AutomationDraft } from './automation-draft'
 
 // Only the fields the user changed are kept, so a field edited elsewhere since then is not reverted.
-export type AutomationDraftEdits = Partial<AutomationDraft>
+type AutomationDraftEdits = Partial<AutomationDraft>
 
 const editsSchema = z
   .object({
@@ -136,9 +135,4 @@ export function discardAutomationEditorDraft(key: string): void {
 
 export function dropAutomationEditorDraft(executionHost?: string, automationId?: string): void {
   discardAutomationEditorDraft(automationEditorDraftKey(executionHost, automationId))
-}
-
-export function resetAutomationEditorDraftsForTests(): void {
-  slots.clear()
-  resetDurableDraftRowsForTests()
 }

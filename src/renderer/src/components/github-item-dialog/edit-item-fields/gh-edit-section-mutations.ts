@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import type { useImmediateMutation } from '@/hooks/useImmediateMutation'
+import { withPick, type QueuedPick } from '@/hooks/useQueuedPicks'
 import {
   buildTaskPageGitHubCloseUpdate,
   type TaskPageGitHubCloseAction
@@ -8,18 +9,21 @@ import {
 import { beginEdit, isTrackedEdit } from './gh-edit-task-record'
 import { assertTaskPageGitHubDialogStateAuthority } from '@/components/task-page/github/mutations/task-page-github-dialog-state-authority'
 import { runIssueUpdate } from '@/components/github/github-work-item-edit-mutations'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { setGitHubLabelColor } from '#shared/github/work-items/label-colors'
+import { parseGitHubItemRepository } from '#shared/github/work-items/work-item-target'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-item-dialog-types'
 
-export type GHEditProjectRowPatch = {
+type GHEditProjectRowPatch = {
   state?: GitHubWorkItem['state']
   labels?: string[]
+  labelColors?: Record<string, string>
   assignees?: string[]
 }
 
-export type GHEditMutationRun = ReturnType<typeof useImmediateMutation>['run']
+type GHEditMutationRun = ReturnType<typeof useImmediateMutation>['run']
 
 type GHEditMutationBase = {
   item: GitHubWorkItem
@@ -29,7 +33,6 @@ type GHEditMutationBase = {
   sourceContext?: TaskSourceContext | null
   projectOrigin: GitHubItemDialogProjectOrigin | undefined
   issueRepo?: GitHubOwnerRepo | null
-  run: GHEditMutationRun
   patchProjectRowIfNeeded: (patch: GHEditProjectRowPatch) => void
   onMutated: () => void
 }
@@ -50,6 +53,7 @@ export function runGHEditStateChange({
   patchProjectRowIfNeeded,
   onMutated
 }: GHEditMutationBase & {
+  run: GHEditMutationRun
   newState: 'open' | 'closed'
   closeAction?: TaskPageGitHubCloseAction
   localState: GitHubWorkItem['state']
@@ -61,7 +65,10 @@ export function runGHEditStateChange({
   }
   // The record publishes Tasks copies; the dialog patches only its own state and Project origin row.
   const before = { ...item, state: localState }
-  const change = { state: newState }
+  const change = {
+    state: newState,
+    stateReason: newState === 'closed' ? (closeAction?.stateReason ?? null) : null
+  }
   // Set only for an edit a record owns from the start; it settles through that owner.
   let owner: ((success: boolean) => GitHubWorkItem) | undefined
   void run('state', {
@@ -101,7 +108,7 @@ export function runGHEditStateChange({
           itemId: item.id,
           state: newState,
           sourceContext,
-          ownerRepo: projectOrigin ?? issueRepo
+          ownerRepo: projectOrigin ?? parseGitHubItemRepository(item.url)
         })
       }
       // An edit that began untracked is admitted now: a record that can own it (after a reconnect or
@@ -115,11 +122,10 @@ export function runGHEditStateChange({
   })
 }
 
-export { closeGHEditAsDuplicate } from './gh-edit-close-as-duplicate'
-
 export function runGHEditLabelToggle({
   item,
   label,
+  labelColor,
   localLabels,
   itemNumber,
   itemRepoId,
@@ -127,21 +133,26 @@ export function runGHEditLabelToggle({
   sourceContext,
   projectOrigin,
   issueRepo,
-  run,
+  pick,
   onLabelsChange,
   patchProjectRowIfNeeded,
   onMutated
 }: GHEditMutationBase & {
+  pick: QueuedPick<string[]>
   label: string
+  labelColor?: string
   localLabels: string[]
   onLabelsChange: (labels: string[]) => void
 }): void {
   const isAdding = !localLabels.includes(label)
   let settle: (success: boolean) => GitHubWorkItem = () => item
-  const prevLabels = localLabels
-  const newLabels = isAdding ? [...prevLabels, label] : prevLabels.filter((l) => l !== label)
+  let labelColorsPatch: Record<string, string> | undefined
+  if (isAdding && labelColor) {
+    labelColorsPatch = {}
+    setGitHubLabelColor(labelColorsPatch, label, labelColor)
+  }
 
-  void run('labels', {
+  pick(localLabels, (labels) => withPick(labels, label, isAdding), {
     mutate: () =>
       runIssueUpdate({
         repoId: itemRepoId,
@@ -152,23 +163,27 @@ export function runGHEditLabelToggle({
         number: itemNumber,
         updates: isAdding ? { addLabels: [label] } : { removeLabels: [label] }
       }),
-    onOptimistic: () => {
-      settle = beginEdit({ ...item, labels: localLabels }, sourceContext, {
-        labels: { [label]: isAdding }
+    onOptimistic: (labels) => {
+      settle = beginEdit(item, sourceContext, {
+        labels: { [label]: isAdding },
+        ...(labelColorsPatch ? { labelColors: labelColorsPatch } : {})
       })
-      onLabelsChange(newLabels)
-      patchProjectRowIfNeeded({ labels: newLabels })
+      onLabelsChange(labels)
+      patchProjectRowIfNeeded({
+        labels,
+        ...(labelColorsPatch ? { labelColors: labelColorsPatch } : {})
+      })
     },
-    onRevert: () => {
-      const current = settle(false)
-      onLabelsChange(current.labels)
-      patchProjectRowIfNeeded({ labels: current.labels })
+    onRevert: (labels) => {
+      settle(false)
+      onLabelsChange(labels)
+      patchProjectRowIfNeeded({ labels })
     },
     onSuccess: () => {
       settle(true)
       useAppStore.getState().recordFeatureInteraction('github-tasks')
-      onMutated()
     },
+    onSaved: onMutated,
     onError: (err) => toast.error(err)
   })
 }
@@ -183,26 +198,19 @@ export function runGHEditAssigneeToggle({
   sourceContext,
   projectOrigin,
   issueRepo,
-  run,
+  pick,
   setLocalAssignees,
   patchProjectRowIfNeeded,
   onMutated
 }: GHEditMutationBase & {
+  pick: QueuedPick<string[]>
   login: string
   localAssignees: string[]
   setLocalAssignees: (value: string[]) => void
 }): void {
   const isAssigned = localAssignees.includes(login)
-  const prevAssignees = localAssignees
-  const newAssignees = isAssigned
-    ? prevAssignees.filter((l) => l !== login)
-    : [...prevAssignees, login]
-
-  const change = {
-    assignees: { [login.toLowerCase()]: isAssigned ? null : { login, name: null, avatarUrl: '' } }
-  }
   let settle: (success: boolean) => GitHubWorkItem = () => item
-  void run('assignees', {
+  pick(localAssignees, (assignees) => withPick(assignees, login, !isAssigned), {
     mutate: () =>
       runIssueUpdate({
         repoId: itemRepoId,
@@ -213,36 +221,25 @@ export function runGHEditAssigneeToggle({
         number: itemNumber,
         updates: isAssigned ? { removeAssignees: [login] } : { addAssignees: [login] }
       }),
-    onOptimistic: () => {
-      settle = beginEdit(
-        {
-          ...item,
-          assignees: localAssignees.map(
-            (login) =>
-              item.assignees?.find((user) => user.login.toLowerCase() === login.toLowerCase()) ?? {
-                login,
-                name: null,
-                avatarUrl: ''
-              }
-          )
-        },
-        sourceContext,
-        change
-      )
-      setLocalAssignees(newAssignees)
-      patchProjectRowIfNeeded({ assignees: newAssignees })
+    onOptimistic: (assignees) => {
+      settle = beginEdit(item, sourceContext, {
+        assignees: {
+          [login.toLowerCase()]: isAssigned ? null : { login, name: null, avatarUrl: '' }
+        }
+      })
+      setLocalAssignees(assignees)
+      patchProjectRowIfNeeded({ assignees })
     },
-    onRevert: () => {
-      const accepted = settle(false)
-      const current = accepted.assignees?.map((user) => user.login) ?? prevAssignees
-      setLocalAssignees(current)
-      patchProjectRowIfNeeded({ assignees: current })
+    onRevert: (assignees) => {
+      settle(false)
+      setLocalAssignees(assignees)
+      patchProjectRowIfNeeded({ assignees })
     },
     onSuccess: () => {
       settle(true)
       useAppStore.getState().recordFeatureInteraction('github-tasks')
-      onMutated()
     },
+    onSaved: onMutated,
     onError: (err) => toast.error(err)
   })
 }

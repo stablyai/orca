@@ -1,5 +1,5 @@
-import { ownerKey } from '../../../../../shared/automations/ownership/automation-owner-key'
-import type { StableAutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import { ownerKey } from '#shared/automations/ownership/automation-owner-key'
+import type { StableAutomationAuthorityRef } from '#shared/automations/ownership/automation-owner-ref'
 import {
   automationAuthorityCatalogKey,
   type AutomationHostCatalog,
@@ -8,14 +8,14 @@ import {
 
 /** Advance per authority only for membership/incarnation changes, never connection health. Preserve last-known query support offline: inventing legacy-unscoped would strip owners and mimic re-adoption. */
 
-export type AutomationCatalogGenerationSync = {
+type AutomationCatalogGenerationSync = {
   /** Authority keys whose catalog generation advanced. */
   advancedAuthorityKeys: readonly string[]
   /** Stable keys whose captured owner changed; same-ID re-adoption/re-pair needs an explicit stale-row signal. */
   reincarnatedStableKeys: readonly string[]
 }
 
-export type AutomationCatalogGenerationRegistry = {
+type AutomationCatalogGenerationRegistry = {
   get: (authority: StableAutomationAuthorityRef) => number
   /** Applies a rebuilt catalog and reports what the caller has to invalidate. */
   sync: (catalog: AutomationHostCatalog) => AutomationCatalogGenerationSync
@@ -44,7 +44,7 @@ function fingerprintByAuthority(catalog: AutomationHostCatalog): Map<string, str
   return new Map([...parts].map(([key, values]) => [key, values.join('\n')]))
 }
 
-export function createAutomationCatalogGenerationRegistry(): AutomationCatalogGenerationRegistry {
+function createAutomationCatalogGenerationRegistry(): AutomationCatalogGenerationRegistry {
   const generationByAuthorityKey = new Map<string, number>()
   const fingerprintByAuthorityKey = new Map<string, string>()
   const ownerKeyByStableKey = new Map<string, string>()
@@ -142,8 +142,4 @@ export function syncAutomationHostCatalogGenerations(
   catalog: AutomationHostCatalog
 ): AutomationCatalogGenerationSync {
   return registry.sync(catalog)
-}
-
-export function resetAutomationHostCatalogGenerationsForTests(): void {
-  registry.reset()
 }

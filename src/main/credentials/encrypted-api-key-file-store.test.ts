@@ -1,79 +1,100 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import type * as Os from 'node:os'
-import type * as CredentialFileIo from './credential-file-io'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { setSecretStore } from '../../shared/secure-storage/secret-store'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
+
+const homeState = vi.hoisted(() => ({ dir: '' }))
+
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof Os>()
+  return {
+    ...actual,
+    homedir: () => homeState.dir
+  }
+})
+
 import { createEncryptedApiKeyFileStore } from './encrypted-api-key-file-store'
 
-const state = vi.hoisted(() => ({
-  home: '',
-  entered: () => {},
-  resume: Promise.resolve(),
-  pause: true
-}))
-
-vi.mock('node:os', async (original) => ({
-  ...(await original<typeof Os>()),
-  homedir: () => state.home
-}))
-vi.mock('./credential-file-io', async (original) => ({
-  ...(await original<typeof CredentialFileIo>()),
-  stageCredentialFile: async (path: string, data: string) => {
-    if (state.pause) {
-      state.pause = false
-      state.entered()
-      await state.resume
-    }
-    mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, data)
-    return true
-  }
-}))
-
-beforeEach(() => {
-  state.home = mkdtempSync(join(tmpdir(), 'orca-key-order-'))
-  state.pause = true
-  setSecretStore({
-    isEncryptionAvailable: () => true,
-    encryptString: (value) => Buffer.from(value),
-    decryptString: (value) => value.toString(),
-    describeProtectionGap: () => null
+function createStoreInstance() {
+  return createEncryptedApiKeyFileStore({
+    fileName: 'deepseek-api-key.enc',
+    envelopePrefix: 'orca-deepseek-api-key:v1:',
+    providerLabel: 'DeepSeek',
+    logScope: 'deepseek'
   })
-})
-afterEach(() => rmSync(state.home, { recursive: true, force: true }))
+}
 
-it.each(['save', 'clear'] as const)('orders a pending save before a later %s', async (action) => {
-  const store = createEncryptedApiKeyFileStore({
-    fileName: 'key.enc',
-    envelopePrefix: 'fixture:v1:',
-    providerLabel: 'Fixture',
-    logScope: 'fixture'
-  })
-  let entered!: () => void
-  let resume!: () => void
-  const started = new Promise<void>((resolve) => {
-    entered = resolve
-  })
-  state.entered = entered
-  state.resume = new Promise<void>((resolve) => {
-    resume = resolve
-  })
-  const first = store.save('first')
-  await started
-  const next = action === 'save' ? store.save('second') : store.clear()
-  await Promise.resolve()
-  resume()
-  await Promise.all([first, next])
+describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
+  let decryptCalls = 0
 
-  if (action === 'save') {
-    expect(await store.read()).toBe('second')
-    expect(readFileSync(join(state.home, '.orca', 'key.enc'), 'utf8')).toBe(
-      'fixture:v1:encrypted:c2Vjb25k'
+  beforeEach(() => {
+    homeState.dir = mkdtempSync(join(tmpdir(), 'orca-key-store-'))
+    decryptCalls = 0
+    setSecretStore({
+      isEncryptionAvailable: () => true,
+      encryptString: (plaintext) => Buffer.from(`sealed:${plaintext}`, 'utf8'),
+      decryptString: (ciphertext) => {
+        decryptCalls += 1
+        const text = ciphertext.toString('utf8')
+        if (!text.startsWith('sealed:')) {
+          throw new Error('foreign ciphertext')
+        }
+        return text.slice('sealed:'.length)
+      },
+      describeProtectionGap: () => null
+    })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    _resetSecretStoreForTests()
+    vi.restoreAllMocks()
+    rmSync(homeState.dir, { recursive: true, force: true })
+  })
+
+  it('invalidates cached plaintext on cross-process forget, rotation, and foreign reseal while caching unchanged reads', async () => {
+    const processA = createStoreInstance()
+    const processB = createStoreInstance()
+
+    await processB.save('sk-initial-001')
+    expect(await processA.read()).toBe('sk-initial-001')
+    expect(decryptCalls).toBe(1)
+
+    // Unchanged disk file hits the stat-validated cache without re-decrypting.
+    expect(await processA.read()).toBe('sk-initial-001')
+    expect(decryptCalls).toBe(1)
+
+    // Cross-process Forget: Process B deletes the shared file; Process A returns null immediately.
+    await processB.clear()
+    expect(await processA.read()).toBeNull()
+
+    // Cross-process Rotation: Process A caches key-1, Process B rotates to key-2 (same length).
+    await processB.save('sk-rotated-001')
+    expect(await processA.read()).toBe('sk-rotated-001')
+    const decryptsAfterFirstRotationRead = decryptCalls
+    expect(await processA.read()).toBe('sk-rotated-001')
+    expect(decryptCalls).toBe(decryptsAfterFirstRotationRead)
+
+    await processB.save('sk-rotated-002')
+    expect(await processA.read()).toBe('sk-rotated-002')
+    expect(decryptCalls).toBe(decryptsAfterFirstRotationRead + 1)
+
+    // Cross-process Forget + Re-save with same-length key.
+    await processB.clear()
+    await processB.save('sk-rotated-003')
+    expect(await processA.read()).toBe('sk-rotated-003')
+
+    // Cross-process replacement with foreign ciphertext must reject rather than returning the old cached key.
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    writeFileSync(
+      processA.envelopeFile().path,
+      `orca-deepseek-api-key:v1:encrypted:${Buffer.from('other-app-seal', 'utf8').toString('base64')}`,
+      'utf8'
     )
-  } else {
-    expect(await store.has()).toBe(false)
-    expect(await store.read()).toBeNull()
-  }
+    await expect(processA.read()).rejects.toThrow('DeepSeek API key could not be decrypted')
+    await expect(processA.read()).rejects.toThrow('DeepSeek API key could not be decrypted')
+    errorSpy.mockRestore()
+  })
 })

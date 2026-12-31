@@ -1,4 +1,4 @@
-export type ServeSimKeyboardType = 'down' | 'up'
+type ServeSimKeyboardType = 'down' | 'up'
 
 export type ServeSimKeyboardFrame = {
   type: ServeSimKeyboardType
@@ -16,7 +16,7 @@ type ServeSimKeyboardModifiers = {
   shift?: boolean
 }
 
-export const SERVE_SIM_KEYBOARD_MESSAGE_TAG = 0x06
+const SERVE_SIM_KEYBOARD_MESSAGE_TAG = 0x06
 
 const SHIFT_USAGE = 225
 const ALT_USAGE = 226
@@ -166,6 +166,23 @@ export function buildServeSimKeyboardFramesForKey(
   return namedUsage === undefined
     ? null
     : buildKeyUsageFrames({ shift: false, usage: namedUsage }, modifiers)
+}
+
+/**
+ * The HID usage of `code` when pressing it with `shift` types `key` on a US layout, else null. A
+ * device whose layout is US then types exactly what the host keyboard produced.
+ */
+export function usKeyboardUsageForKey(code: string, key: string, shift: boolean): number | null {
+  const usage = PHYSICAL_KEY_USAGES.get(code)
+  if (usage === undefined) {
+    return null
+  }
+  const textKey = key === 'Enter' ? '\n' : key === 'Tab' ? '\t' : key
+  if (Object.hasOwn(ASCII_KEY_USAGES, textKey)) {
+    const us = ASCII_KEY_USAGES[textKey]
+    return us.usage === usage && us.shift === shift ? usage : null
+  }
+  return Object.hasOwn(NAMED_KEY_USAGES, key) && NAMED_KEY_USAGES[key] === usage ? usage : null
 }
 
 /** Whether every character has a US keyboard key, so typing it as key events loses nothing. */

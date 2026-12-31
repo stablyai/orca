@@ -1,18 +1,13 @@
 import type { RpcContext } from '../../core'
 
 /** Enough for a client to keep the pipe full without letting one phone own the disk. */
-export const MAX_CONCURRENT_MOBILE_WEB_BUNDLE_READS = 4
+const MAX_CONCURRENT_MOBILE_WEB_BUNDLE_READS = 4
 
 const activeReads = new Map<string, number>()
 
 /** Tests own the process, so they own the counters; nothing in the app may call this. */
 export function resetMobileWebBundleReadAdmissionForTests(): void {
   activeReads.clear()
-}
-
-/** Expose bucket count only for tests proving no per-socket token retention. */
-export function mobileWebBundleReadBucketCountForTests(): number {
-  return activeReads.size
 }
 
 /** Prefer E2EE connectionId, then device token for plain-WebSocket phones; in-process callers have neither. */

@@ -1,24 +1,25 @@
-import { colors, radii, spacing } from '../../../theme/mobile-theme'
+import { radii, spacing } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 import { LIST_ROW_PADDING } from '../../../components/list/ListGroup'
+import { FIELD_TEXT_INSET } from '../../launcher/launcher-styles'
 
-export const newWorktreeFormStyles = themedStyleSheet(() => ({
+export const newWorktreeFormStylesSheet = themedStyleSheet((colors) => ({
   header: {
     marginTop: -spacing.xs
   },
-  // About the loaded form's height, so the sheet slides up once instead of growing when projects arrive.
   formPlaceholder: {
-    minHeight: 440
+    minHeight: 180
   },
   emptyText: {
     color: colors.textSecondary,
     fontSize: 15
   },
-  // A field's own label inside a section, lined up with the field's text.
+  // A field's own label, set like a SectionHeader so it lines up with the field's text.
   fieldLabel: {
     fontSize: 13,
+    fontWeight: '500',
     color: colors.textSecondary,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: LIST_ROW_PADDING,
     marginBottom: 6
   },
   options: {
@@ -102,9 +103,11 @@ export const newWorktreeFormStyles = themedStyleSheet(() => ({
     color: colors.statusRed,
     fontSize: 12
   },
+  // In line with the launcher's text.
+  underTask: { paddingHorizontal: FIELD_TEXT_INSET },
   notice: {
     fontSize: 13,
-    color: colors.statusAmber,
+    color: colors.statusAmberText,
     paddingHorizontal: LIST_ROW_PADDING,
     marginTop: spacing.sm
   },
@@ -114,6 +117,9 @@ export const newWorktreeFormStyles = themedStyleSheet(() => ({
     paddingHorizontal: LIST_ROW_PADDING,
     marginTop: spacing.lg
   },
+  startError: { marginTop: spacing.lg, gap: spacing.xs },
+  startErrorText: { color: colors.statusRed, fontSize: 13 },
+  startErrorDetails: { maxWidth: undefined, textAlign: 'left' },
   footer: {
     marginTop: spacing.xl
   },
