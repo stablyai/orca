@@ -97,7 +97,9 @@ export function FallbackAgentListEditor({
   const changeByAdding = (next: FallbackAgentEntry[]): void =>
     change(
       next,
-      next.length + hidden >= FALLBACK_AGENTS_MAX ? { index: next.length - 1, control: 'model' } : 'add'
+      next.length + hidden >= FALLBACK_AGENTS_MAX
+        ? { index: next.length - 1, control: 'model' }
+        : 'add'
     )
 
   return (
