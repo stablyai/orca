@@ -521,6 +521,7 @@ it('requires a fresh Enter to submit a damaged line after another reconnect', as
     expect(hold('fresh', '\r', 'press')).toBe(true)
     const ssh = 'ssh:box@@relay-1'
     ptyApi.refuseUnboundInput?.(ssh, 'd')
+    expect(hold(ssh, '\x1b[200~ef\x1b[201~', 'bracketed')).toBe(true)
     expect(hold(ssh, 'first chunk')).toBe(true)
     await vi.advanceTimersByTimeAsync(1000)
     expect(hold(ssh, 'run\r', 'submit')).toBe(false)

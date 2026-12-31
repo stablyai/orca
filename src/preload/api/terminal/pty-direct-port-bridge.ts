@@ -103,7 +103,7 @@ const refuseLineSuffix: NonNullable<PtyApi['refuseLineSuffix']> = (id, data, sou
   }
   const automatic = source === 'submit' || source === 'paste' || source === 'bracketed'
   if (parseAppSshPtyId(id)) {
-    return portOpen && !automatic && refuseBurst(id, data)
+    return portOpen && source !== 'submit' && refuseBurst(id, data)
   }
   if (!portOpen) {
     if (automatic) {
