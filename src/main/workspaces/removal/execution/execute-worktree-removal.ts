@@ -10,6 +10,7 @@ import type { LocalProjectWorktreeGitOptions } from '../../execution-host/projec
 import { getWorktreeRemovalGitOptions } from '../worktree-removal-git-options'
 import { listWorktreesStrict as listGitWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { resolveWorktreeRemovalMetadata } from '../worktree-removal-repo-owner'
+import { shouldDeleteWorkspaceBranch } from '../should-delete-workspace-branch'
 import {
   authorizeUnregisteredWindowsRemoval,
   usesNativeWindowsRemoval
@@ -117,7 +118,7 @@ export async function executeWorktreeRemoval(
       localWorktreeGitOptions
     })
   }
-  const deleteBranch = removedMeta?.preserveBranchOnDelete !== true
+  const deleteBranch = shouldDeleteWorkspaceBranch(removedMeta)
 
   assertPreflightUnlocked(registeredWorktree, args.force ?? false)
 

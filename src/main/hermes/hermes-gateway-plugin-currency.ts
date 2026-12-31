@@ -25,7 +25,7 @@ const IDENTIFY_TIMEOUT_MS = 2_000
 export const HERMES_SESSION_ENV_MINIMUM = '0.23.1'
 const MAX_RESPONSE_BYTES = 512 * 1024
 
-export type HermesGatewayPluginState = 'current' | 'noGateway' | 'stale'
+type HermesGatewayPluginState = 'current' | 'noGateway' | 'stale'
 
 const checks = new Map<string, Promise<HermesGatewayPluginState>>()
 /** Each profile's gateway already sent a reload of this build's plugin this run: one that still

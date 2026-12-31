@@ -91,15 +91,19 @@ export async function finishCodexHistoryPasses(): Promise<void> {
   }
 }
 
-export function makeCodex(store: ReturnType<typeof createStore>) {
+export function makeCodex(
+  store: ReturnType<typeof createStore>,
+  resets: Partial<Pick<RateLimitService, 'getState' | 'consumeCodexRateLimitResetCredit'>> = {}
+) {
   const rateLimits = {
+    ...resets,
     refreshForCodexAccountChange: vi.fn(async () => createEmptyRateLimitState()),
     evictInactiveCodexCache: vi.fn(),
     deleteAccountReadings: vi.fn()
   }
   const runtimeHome = new CodexRuntimeHomeService(store)
   codexRuntimeHomes.push(runtimeHome)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: CodexAccountService only calls these three stubbed methods during selection/add/remove; RateLimitService is a class.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: CodexAccountService only calls these stubbed methods during selection/add/remove and resets; RateLimitService is a class.
   const typedRateLimits = rateLimits as unknown as RateLimitService
   return { service: new CodexAccountService(store, typedRateLimits, runtimeHome), runtimeHome }
 }

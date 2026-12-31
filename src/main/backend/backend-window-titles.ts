@@ -17,13 +17,13 @@ export type BackendWindowTitlesStore = {
   ): () => void
 }
 
-export type BackendWindowTitlesDeps = {
+type BackendWindowTitlesDeps = {
   readonly runtime: OrcaRuntimeService
   readonly store?: BackendWindowTitlesStore
   readonly send: (action: BackendWindowHostAction) => void
 }
 
-export type BackendWindowTitlesPublisher = {
+type BackendWindowTitlesPublisher = {
   translateLabel(key: 'mainWindow' | 'floatingTerminal'): string
   formatClaimsOverflow(count: number): string
   onVisibility(nextLabels?: BackendWindowLabels, reconnected?: boolean): void

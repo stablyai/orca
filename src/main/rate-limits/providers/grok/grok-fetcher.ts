@@ -240,6 +240,7 @@ export async function fetchGrokRateLimits(
   }
   let session = readResult.session
   let loginSession = session
+  let planRefused = false
   const cursorSession = readResult.cursorIssued ? readResult.session : readResult.freshCursorSession
   if (cursorSession) {
     const cliUsage = await fetchGrokCliUsage(cursorSession, options)
@@ -249,13 +250,14 @@ export async function fetchGrokRateLimits(
     if (cliUsage.kind === 'error') {
       return result('error', cliUsage.message, { source: 'cli' })
     }
+    planRefused = cliUsage.reason === 'plan'
     if (readResult.cursorIssued) {
       return result('unavailable', 'Grok usage is not available yet for Grok Build 2.0 sign-ins', {
         unsupportedUsage: true
       })
     }
   }
-  if (!isGrokAccessTokenFresh(session)) {
+  if (!planRefused && !isGrokAccessTokenFresh(session)) {
     // Ask Grok CLI to silently refresh its expired xAI token once before surfacing delegated-refresh guidance (#36679).
     const refreshedCli = await refreshGrokCliSession(session, options)
     if (options.signal?.aborted) {
@@ -286,7 +288,8 @@ export async function fetchGrokRateLimits(
       {
         failureKind: 'delegated-refresh-required',
         source: 'oauth',
-        loginIdentity: grokLoginIdentity(loginSession)
+        loginIdentity: grokLoginIdentity(loginSession),
+        ...(planRefused && { grokPlanRefused: true })
       }
     )
   }

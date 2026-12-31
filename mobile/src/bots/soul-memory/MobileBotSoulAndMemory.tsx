@@ -155,7 +155,7 @@ export function MobileBotMemoryPage(
 ) {
   const { client, bot } = props
   const memory = useBotHomeFile(client, bot.folderWorkspaceId, MEMORY_FILE, props.reads)
-  const topics = useBotMemoryTopics(client, bot.folderWorkspaceId, props.topicNames)
+  const topics = useBotMemoryTopics(client, bot.folderWorkspaceId, props.topicNames, props.reads)
   return <MemoryEditor {...props} memory={memory} topics={topics} />
 }
 

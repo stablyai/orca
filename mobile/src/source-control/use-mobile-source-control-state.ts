@@ -66,8 +66,11 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const [showBranchPicker, setShowBranchPicker] = useState(false)
   const [localBranches, setLocalBranches] = useState<RuntimeGitLocalBranches | null>(null)
   const [localBranchesError, setLocalBranchesError] = useState<string | null>(null)
-  const [createdPrUrl, setCreatedPrUrl] = useState<string | null>(null)
-  const [createdPrWarning, setCreatedPrWarning] = useState<string | null>(null)
+  const [createdPr, setCreatedPr] = useState<{
+    url: string
+    warning: string | null
+    existing: boolean
+  } | null>(null)
   const [discardTarget, setDiscardTarget] = useState<MobileGitStatusEntry | null>(null)
   const [showActionSheet, setShowActionSheet] = useState(false)
   const [workflowError, setWorkflowError] = useActionError(connState === 'connected')
@@ -276,10 +279,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     setShowBranchPicker,
     localBranches,
     localBranchesError,
-    createdPrUrl,
-    setCreatedPrUrl,
-    createdPrWarning,
-    setCreatedPrWarning,
+    createdPr,
+    setCreatedPr,
     discardTarget,
     setDiscardTarget,
     showActionSheet,

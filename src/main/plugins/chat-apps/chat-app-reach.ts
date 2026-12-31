@@ -25,7 +25,7 @@ export type ChatAppLive = {
   bot: Bot
   connection: PluginChatConnection
 }
-export type ChatAppPersonDest = {
+type ChatAppPersonDest = {
   kind: 'person'
   live: ChatAppLive
   label: string
@@ -33,7 +33,7 @@ export type ChatAppPersonDest = {
   person: Person
   isOwner: boolean
 }
-export type ChatAppGroupDest = {
+type ChatAppGroupDest = {
   kind: 'group'
   live: ChatAppLive
   label: string
@@ -45,7 +45,7 @@ export type ChatAppDest = ChatAppPersonDest | ChatAppGroupDest
  *  were not there. */
 export type ChatAppClosed = { refusal: 'refused' | 'no_permission' | 'failed'; message: string }
 
-export type ChatAppReachDeps = {
+type ChatAppReachDeps = {
   state: ChatAppStateStore
   bot: (botId: string) => Bot | undefined
   connectionOf: (account: string) => PluginChatConnection | undefined

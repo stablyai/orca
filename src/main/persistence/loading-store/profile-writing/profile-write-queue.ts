@@ -22,7 +22,7 @@ export type QueuedDurableMutationBatch = {
 }
 
 /** What a queued snapshot write must cover; flushes that join it before it starts widen it. */
-export type SnapshotCapture = {
+type SnapshotCapture = {
   skipIfClean: boolean
   /** Save every domain, not just tracked ones. */
   allDomains: boolean
