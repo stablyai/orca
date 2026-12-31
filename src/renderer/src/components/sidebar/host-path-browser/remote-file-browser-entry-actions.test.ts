@@ -65,11 +65,13 @@ describe('typedBrowsePath', () => {
   })
 
   it('reads a Windows path pasted with "Copy as path" quotes, on a Windows host only', () => {
-    expect(typedBrowsePath('"C:\\Program Files\\App"', null, 'win32')).toBe(
+    expect(typedBrowsePath(' "C:\\Program Files\\App" ', null, 'win32')).toBe(
       'C:\\Program Files\\App'
     )
     expect(typedBrowsePath('"C:/me"', '/srv', 'posix')).toBe('/srv/"C:/me"')
-    expect(typedBrowsePath('"C:\\me', 'D:\\', 'win32')).toBe('D:\\"C:\\me')
+    // The preview is kept while the closing quote is edited, so the opening one reads the same.
+    expect(typedBrowsePath('"C:\\me', 'D:\\', 'win32')).toBe('C:\\me')
+    expect(typedBrowsePath('"me\\app"', 'D:\\', 'win32')).toBe('D:\\"me\\app"')
     expect(typedBrowsePath('C:\\me\\Program ', null, 'win32')).toBe('C:\\me\\Program /')
   })
 
