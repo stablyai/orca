@@ -32322,6 +32322,7 @@
     "eventsWontFire": "Exécution planifiée uniquement. Accès requis : {{connectors}}",
     "webhooksOff": "Ne s'exécutera pas : Orca Cloud ne prend pas encore en charge les webhooks",
     "webhooksOffScheduled": "S'exécute uniquement selon sa planification : Orca Cloud ne prend pas encore en charge les webhooks",
+    "omittedRules": "Ne s’exécutera pas lors de ces événements : son hôte a plus de règles d’événement que ce qu’Orca Cloud autorise. Mettez en pause ou supprimez les règles inutilisées pour libérer de la place.",
     "openConnectors": "Ouvrir les connecteurs",
     "hostUnreachable": "Impossible de joindre {{host}}. Réessayez une fois la connexion rétablie.",
     "once": "Une fois",

@@ -31599,6 +31599,7 @@
     "eventsWontFire": "仅按计划运行：需要 {{connectors}} 连接器",
     "webhooksOff": "无法运行：Orca Cloud 尚不支持 Webhook",
     "webhooksOffScheduled": "仅按计划运行：Orca Cloud 尚不支持 Webhook",
+    "omittedRules": "发生这些事件时不会运行：其主机的事件规则数量超过了 Orca Cloud 允许的上限。请暂停或移除未使用的规则，以腾出名额。",
     "openConnectors": "打开连接器",
     "hostUnreachable": "无法连接到 {{host}}，待其恢复后请重试",
     "once": "一次",

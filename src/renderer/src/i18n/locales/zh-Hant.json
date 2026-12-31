@@ -31638,6 +31638,7 @@
     "eventsWontFire": "僅依排程執行：需要 {{connectors}} 連接器",
     "webhooksOff": "不會執行：Orca Cloud 尚不支援 Webhook",
     "webhooksOffScheduled": "僅依排程執行：Orca Cloud 尚不支援 Webhook",
+    "omittedRules": "發生這些事件時不會執行：其主機的事件規則數量超過 Orca Cloud 允許的上限。請暫停或移除未使用的規則，以騰出名額。",
     "openConnectors": "開啟連接器",
     "hostUnreachable": "無法連線至 {{host}}。待其恢復後請再試一次。",
     "once": "一次",

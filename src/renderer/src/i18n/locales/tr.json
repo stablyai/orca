@@ -31541,6 +31541,7 @@
     "eventsWontFire": "Yalnızca zamanlamaya göre çalışır: Olaylar için {{connectors}} bağlantısı gerekiyor",
     "webhooksOff": "Çalışmayacak: Orca Cloud henüz webhook’ları desteklemiyor",
     "webhooksOffScheduled": "Yalnızca zamanlamaya göre çalışır: Orca Cloud henüz webhook’ları desteklemiyor",
+    "omittedRules": "Bu olaylarda çalışmayacak: otomasyonun ana makinesinde Orca Cloud’un izin verdiğinden fazla olay kuralı var. Yer açmak için kullanılmayan kuralları duraklatın veya kaldırın.",
     "openConnectors": "Bağlayıcıları aç",
     "hostUnreachable": "{{host}} sunucusuna ulaşılamadı. Yeniden bağlandığında tekrar deneyin.",
     "once": "Bir kez",
