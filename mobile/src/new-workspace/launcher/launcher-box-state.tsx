@@ -174,6 +174,7 @@ export function launcherBoxState(args: LauncherBoxArgs): {
   const box: LauncherBoxModel = {
     text: prompt,
     onTextChange: setPrompt,
+    onPasteImages: attachments.onPasteImages,
     takesText,
     dictation: args.dictation,
     placeholder: recipient

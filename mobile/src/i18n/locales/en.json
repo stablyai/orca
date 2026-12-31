@@ -6310,6 +6310,8 @@
       "gitlab": "GitLab issues and MRs",
       "branches": "Branches",
       "attachmentHostChanged": "These files are on another computer. Switch back or remove and reattach them.",
+      "pasteImage": "Paste image",
+      "noClipboardImage": "No image on the clipboard",
       "filesStayed": "The files are still on {{name}}.",
       "machine": "Computer: {{name}}",
       "agent": "Agent and model: {{name}}",

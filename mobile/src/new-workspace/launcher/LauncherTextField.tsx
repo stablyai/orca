@@ -1,9 +1,21 @@
-import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject
+} from 'react'
 import { View, type HostInstance, type TextInputInstance } from 'react-native'
 import { MobileEdgeFade } from '../../components/list/MobileEdgeFade'
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { readMobileDictationAnchor } from '../../dictation/mobile-dictation-text-insertion'
 import { useTextInputScrollEdges } from '../../platform/text-input/text-input-scroll-edges'
+import {
+  mobileNativeChatComposerPasteHandler,
+  type MobilePastedImages
+} from '../../session/native-chat/composer/attachments/mobile-native-chat-composer-paste'
 import { MobileNativeChatComposerMic } from '../../session/native-chat/composer/dictation/MobileNativeChatComposerMic'
 import { MobileNativeChatDictationLeading } from '../../session/native-chat/composer/dictation/MobileNativeChatDictationLeading'
 import { useMobileNativeChatComposerDictation } from '../../session/native-chat/composer/dictation/use-mobile-native-chat-composer-dictation'
@@ -19,6 +31,7 @@ export function LauncherTextField(props: {
   inputRef: RefObject<TextInputInstance | null>
   text: string
   onTextChange: (text: string) => void
+  onPasteImages?: (paste: MobilePastedImages) => void
   placeholder: string
   takesText: boolean
   lines: { min: number; max: number }
@@ -48,6 +61,23 @@ export function LauncherTextField(props: {
     dictation.failed ||
     (!props.waitingForProjects && Boolean(mic.onMicPress) && takesText)
   const { edges, onScroll } = useTextInputScrollEdges(props.inputRef, value)
+  const paste = useEffectEvent(
+    mobileNativeChatComposerPasteHandler({
+      disabled: !takesText || locked,
+      onPasteImages: props.onPasteImages,
+      onAttachPastedText: undefined
+    })
+  )
+  const { inputRef } = props
+  useEffect(() => {
+    // React Native Web's TextInput doesn't forward paste events.
+    const field: unknown = inputRef.current
+    if (typeof HTMLTextAreaElement === 'undefined' || !(field instanceof HTMLTextAreaElement)) {
+      return
+    }
+    field.addEventListener('paste', paste)
+    return () => field.removeEventListener('paste', paste)
+  }, [inputRef])
   return (
     <MessageBox
       inputRef={props.inputRef}
