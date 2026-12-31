@@ -11,7 +11,10 @@ import {
   launchReleasesPending,
   managedAgentCommand
 } from '../../managed-agent-cli/managed-agent-cli-registry'
-import { resolveAgainAfterRefreshOnMissingProgram } from '../../native-chat/agent-launch/structured-agent-command-resolution'
+import {
+  bareCommandAbsentFromSpawnPath,
+  resolveAgainAfterRefreshOnMissingProgram
+} from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import { refreshHostAgentBaseEnvironmentAfterMiss } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import {
   isUnderWindowsDriveMount,
@@ -67,4 +70,23 @@ export async function recoverAccountCommand(
     !isUnderWindowsDriveMount(path, await readGuestWindowsDriveMountsAsync())
     ? { command: path, env: result.env ?? initial }
     : null
+}
+
+/** Whether starting `command` would still find the program where no lookup does: a relative or empty
+ *  PATH entry, or a PowerShell script on Windows. */
+export async function startFindsAccountCommand(
+  agent: AccountAgent,
+  command: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  if (command !== agent) {
+    return false
+  }
+  const path = process.env.PATH ?? process.env.Path
+  for (const name of process.platform === 'win32' ? [agent, `${agent}.ps1`] : [agent]) {
+    if (!(await bareCommandAbsentFromSpawnPath(name, path, process.cwd(), signal))) {
+      return true
+    }
+  }
+  return false
 }

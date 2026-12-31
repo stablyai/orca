@@ -2,7 +2,7 @@ import type * as ProcessHost from '@orca/process-host'
 import { EventEmitter } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CLAUDE_CLI_NOT_FOUND_MESSAGE,
@@ -320,6 +320,30 @@ describe('Claude host sign-in network', () => {
             })
         })
         expect(result).toBe('auth login http://corp:1 /corp.pem')
+      } finally {
+        rmSync(home, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'still starts a Claude only a relative PATH entry finds',
+    async () => {
+      noteLaunchReleasesRecorded()
+      const home = mkdtempSync(join(tmpdir(), 'relative-claude-'))
+      const folder = relative(process.cwd(), home)
+      try {
+        writeFileSync(join(home, 'claude'), '#!/bin/sh\nprintf started\n', { mode: 0o755 })
+        vi.stubEnv('PATH', `${folder}:/usr/bin:/bin`)
+        resolveClaudeCommand.mockReturnValue('claude')
+        spawnProcess.mockImplementationOnce(host.spawnProcess)
+        const login = runClaudeCommandProcess(
+          ['auth', 'login'],
+          { windowsPath: home, linuxPath: null, wslDistro: null },
+          60000,
+          { resolveBaseEnvironment: async () => ({ HOME: home, PATH: '/usr/bin:/bin' }) }
+        )
+        await expect(login).resolves.toBe('started')
       } finally {
         rmSync(home, { recursive: true, force: true })
       }

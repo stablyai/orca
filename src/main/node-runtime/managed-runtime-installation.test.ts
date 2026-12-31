@@ -342,6 +342,8 @@ it('names a network failure or the space a full disk needs, so clients can trans
     return (await settled(subject)).operation?.failure
   }
   expect(await failure(installation(refuse()))).toEqual({ code: 'network' })
+  const proxyPage = serve(Buffer.from('<html>sign in</html>'))
+  expect(await failure(installation(proxyPage))).toEqual({ code: 'network' })
   const offline = runtime({ refreshPin: () => Promise.reject(new Error('fetch failed')) })
   expect(await failure(installation(serve(), { runtime: offline }))).toEqual({ code: 'network' })
   const huge = { ...PINNED.pin, archiveBytes: 2 ** 60 }
@@ -349,6 +351,8 @@ it('names a network failure or the space a full disk needs, so clients can trans
     code: 'disk',
     neededBytes: expect.any(Number)
   })
+  const noBuild = runtime({ refreshPin: () => Promise.reject(new Error('no matching build')) })
+  expect(await failure(installation(serve(), { runtime: noBuild }))).toBeUndefined()
   const wrong = serve(Buffer.alloc(PINNED.bytes.length))
   expect(await failure(installation(wrong))).toBeUndefined()
 })
