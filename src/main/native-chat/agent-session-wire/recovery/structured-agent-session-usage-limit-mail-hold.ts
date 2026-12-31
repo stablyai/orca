@@ -1,4 +1,5 @@
 import { wakeStructuredMailQueue } from '../../../runtime/orchestration/mailbox/structured-pointer/restored-mail-admission'
+import { mailOnlyReleasedTurn } from '../../agent-session-journal/queued-messages/journal-domain-queue-pauses'
 import { groupWaitOver } from './structured-agent-session-usage-limit-published'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { AUTO_CONTINUE_GRACE_MS } from '#shared/bots/core/bot-usage-limit-stop'
@@ -31,7 +32,9 @@ export function createUsageLimitMailHold(
     const binding = holds.attributionBinding(id)
     const key = attemptIdentity(cut)
     const manualDeps = { host: context.deps, now: context.now }
+    let mailOnly = false
     const current = (sweep = false) => {
+      mailOnly = false
       const now = context.now()
       const record = store.getRecord(id)
       const live = attempts.get(id)
@@ -94,10 +97,10 @@ export function createUsageLimitMailHold(
       if (groupWaitOver(id, wait, holds, now)) {
         return true
       }
+      const manual = Boolean(waitingForManualContinue(manualDeps, holds, id, cut))
       const eligible =
         (continueEnded ||
-          (auto?.isAutomaticAccountSwitchingOn?.(record?.provider) !== true &&
-            waitingForManualContinue(manualDeps, holds, id, cut))) &&
+          (auto?.isAutomaticAccountSwitchingOn?.(record?.provider) !== true && manual)) &&
         guardsClear()
       if (!eligible) {
         return false
@@ -105,7 +108,18 @@ export function createUsageLimitMailHold(
       if (sweep) {
         holds.askForRelaunchRoom(id, cut, now)
       }
+      mailOnly = manual
       return holds.ready(id, wait, now)
+    }
+    const release = () => {
+      if (!current(true)) {
+        return undefined
+      }
+      const only = mailOnly
+      return {
+        turnItemId: only ? mailOnlyReleasedTurn(cut.turnItemId) : cut.turnItemId,
+        current: () => current() && mailOnly === only
+      }
     }
     const wake = async (): Promise<boolean> => {
       try {
@@ -129,7 +143,7 @@ export function createUsageLimitMailHold(
         }
         const queue = liveSession.journal.queuedMessages
         const previous = queue.releasedMailTurn
-        queue.mailRelease = current(true) ? { turnItemId: cut.turnItemId, current } : undefined
+        queue.mailRelease = release()
         if (previous !== queue.mailRelease?.turnItemId && queue.waitingCount() !== 0) {
           host.queued.refresh(id)
           // The limit's end is the only news that comes for mail a restart holds behind it.
@@ -162,15 +176,16 @@ export function createUsageLimitMailHold(
       }
       const queue = session.journal.queuedMessages
       const previous = queue.releasedMailTurn
-      if (!current(true)) {
+      const next = release()
+      if (!next) {
         queue.mailRelease = undefined
         if (previous !== undefined && queue.waitingCount() !== 0) {
           host.queued.refresh(id)
         }
         return undefined
       }
-      if (previous === cut.turnItemId || queue.waitingCount() === 0) {
-        queue.mailRelease = { turnItemId: cut.turnItemId, current }
+      if (previous === next.turnItemId || queue.waitingCount() === 0) {
+        queue.mailRelease = next
         return undefined
       }
       return { resetsAt, wake }

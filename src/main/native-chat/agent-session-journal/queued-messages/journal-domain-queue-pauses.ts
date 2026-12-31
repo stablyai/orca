@@ -142,6 +142,15 @@ export function readJournalDomainQueuePauseContext(
   )
 }
 
+const MAIL_ONLY = '\0mail'
+export const mailOnlyReleasedTurn = (turnItemId: string): string => `${turnItemId}${MAIL_ONLY}`
+const releasesSend = (
+  releasedMailTurn: string | undefined,
+  body: { from?: AgentMessageSource; origin?: string }
+) =>
+  isOrchestrationMessage(body.from) ||
+  (body.origin === 'automation-run' && !releasedMailTurn?.endsWith(MAIL_ONLY))
+
 /** A failed turn holds mail at its own usage limit. Auto-continue skips command turns and resumes the
  *  chat's cut, so a command turn that hit a usage limit holds mail only while the chat's cut stands. */
 function failedTurnLimitFacts(
@@ -152,6 +161,7 @@ function failedTurnLimitFacts(
   releasedMailTurn?: string
 ): Pick<QueuePauseFacts, 'failedAtUsageLimit' | 'limitAwaitsContinue' | 'limitCarriesOn'> & {
   released?: true
+  eventsRun?: true
 } {
   const status = new JournalSqlStatusContext(
     new JournalSqlScope(db, target.sessionId, target.epoch)
@@ -162,15 +172,17 @@ function failedTurnLimitFacts(
   }
   const seat = isBotGroupMemberSession(target.sessionId)
   const cut = commandTurn || seat ? readJournalSqlUsageLimitCut(status) : null
+  const mailOnly = releasedMailTurn?.endsWith(MAIL_ONLY) === true
+  const turn = mailOnly ? releasedMailTurn!.slice(0, -MAIL_ONLY.length) : releasedMailTurn
   // A command may have hit a later limit than the request the host released.
   const released = commandTurn
-    ? !!cut && cut.turnItemId === releasedMailTurn && cut.resetsAt === limit.resetsAt
-    : turnItemId === releasedMailTurn
+    ? !!cut && cut.turnItemId === turn && cut.resetsAt === limit.resetsAt
+    : turnItemId === turn
   return {
     failedAtUsageLimit: true,
     limitAwaitsContinue: !released && (!commandTurn || !!cut),
     limitCarriesOn: cut?.resetsAt !== undefined || (seat && hasPendingJournalSubmission(status, 0)),
-    ...(released ? { released: true } : {})
+    ...(released ? { released: true, ...(!mailOnly ? { eventsRun: true } : {}) } : {})
   }
 }
 
@@ -180,9 +192,9 @@ export function protectDraftsOnOrchestrationRelease(
   target: Target,
   sequence: number,
   { releasedMailTurn }: { releasedMailTurn?: string },
-  source: AgentMessageSource | undefined
+  body: { from?: AgentMessageSource; origin?: string }
 ): void {
-  if (!releasedMailTurn || !isOrchestrationMessage(source)) {
+  if (!releasedMailTurn || !releasesSend(releasedMailTurn, body)) {
     return
   }
   const { failedAt, turnItemId, commandTurn } = readJournalDomainQueueFailure(db, target)
@@ -238,9 +250,11 @@ export function journalFailureHoldsSend(
   db: Database.Database,
   target: Target,
   facts: { reopenFloor?: JournalReopenFloor | null; releasedMailTurn?: string },
-  from: AgentMessageSource | undefined
+  body: { from?: AgentMessageSource; origin?: string }
 ): boolean {
-  const released = isOrchestrationMessage(from) ? facts : { reopenFloor: facts.reopenFloor }
+  const released = releasesSend(facts.releasedMailTurn, body)
+    ? facts
+    : { reopenFloor: facts.reopenFloor }
   return journalFailureHoldsMail(db, target, released)
 }
 

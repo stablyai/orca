@@ -108,7 +108,7 @@ describe('report turn continuation keeps its connector thread link', () => {
     }
   )
 
-  async function startLocal(mode: string) {
+  async function startLocal(mode: string, runStatus: { value: string } = { value: 'dispatched' }) {
     const r = rig!
     const body: AgentJournalMessageItem = {
       kind: 'message',
@@ -137,7 +137,14 @@ describe('report turn continuation keeps its connector thread link', () => {
       }
       Object.assign(r.store, {
         getAutomationRunsSnapshot: () => [
-          { id: 'run', chatSessionId: SESSION_ID, resultsTo: 'thread', trigger: 'event', event }
+          {
+            id: 'run',
+            status: runStatus.value,
+            chatSessionId: SESSION_ID,
+            resultsTo: 'thread',
+            trigger: 'event',
+            event
+          }
         ]
       })
       r.seam().adoptRun(
@@ -229,7 +236,8 @@ describe('report turn continuation keeps its connector thread link', () => {
     )
   )('settles a held $mode turn on $action', async ({ mode, action }) => {
     const r = rig!
-    const opener = await startLocal(mode)
+    const runStatus = { value: 'dispatched' }
+    const opener = await startLocal(mode, runStatus)
     if (action.startsWith('steered')) {
       r.admitMessage(
         'steer',
@@ -253,6 +261,9 @@ describe('report turn continuation keeps its connector thread link', () => {
       })
       if (notice === 'held') {
         expect(r.postedThreadReplies().turnEndedEvents).toEqual([])
+      }
+      if (mode === 'event' && action === 'manual') {
+        runStatus.value = 'dispatch_failed'
       }
       if (action.startsWith('quit')) {
         r.seam().flushSlackHolds()

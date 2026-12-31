@@ -8,7 +8,7 @@ export type LimitContinuationHost = Pick<
   'journalReads' | 'usageLimitContinue'
 >
 
-export type LimitFollowKind = 'wait' | 'switch'
+export type LimitFollowKind = 'wait' | 'switch' | 'manual'
 
 export function createLimitFollower(host: LimitContinuationHost, sessionId: string) {
   const turns: string[] = []
@@ -37,12 +37,15 @@ export function createLimitFollower(host: LimitContinuationHost, sessionId: stri
       const owed = await host.usageLimitContinue.disposition(sessionId, last)
       const reads = await host.journalReads(sessionId)
       const sent = await reads.turnContinuation(turns)
-      if (switching || sent?.usageLimitContinuation?.resetFromSwitch) {
+      const next = sent && sent.clientMessageId !== sentAs ? sent : null
+      if (next?.origin === 'client') {
+        followed = 'manual'
+      } else if (switching || sent?.usageLimitContinuation?.resetFromSwitch) {
         followed ??= 'switch'
-      } else if (owed === 'pending' || sent) {
+      } else if (owed === 'pending' || next) {
         followed = 'wait'
       }
-      return sent && sent.clientMessageId !== sentAs ? sent : owed === 'pending' ? 'waiting' : null
+      return next ?? (owed === 'pending' ? 'waiting' : null)
     }
   }
 }

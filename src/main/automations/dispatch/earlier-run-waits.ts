@@ -1,7 +1,10 @@
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { botHome } from '#shared/bots/chats/bot-home-of'
-import { queuePauseHolding } from '../../native-chat/agent-session-journal/queued-messages/queued-message-pause'
+import {
+  failureHoldsMail,
+  queuePauseHolding
+} from '../../native-chat/agent-session-journal/queued-messages/queued-message-pause'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { Store } from '../../persistence/loading-store/store'
 import { resolveLineageRunningSession } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -60,7 +63,10 @@ export async function earlierRunWaitsInChat(
     const { queuedMessages } = (await host.conversation(sessionId)).journal
     const card = await queuedMessages.get(messageId)
     if (card?.state === 'waiting') {
-      return card.holdReason === null && !queuePauseHolding(await queuedMessages.pauses(), card)
+      const pauses = (await queuedMessages.pauses()).filter(
+        (pause) => !failureHoldsMail(pause) && !(pause.released && !pause.eventsRun)
+      )
+      return card.holdReason === null && !queuePauseHolding(pauses, card)
     }
     const sentAs = card?.consumedAs ?? messageId
     const rows = await host.reads.automationRun(sessionId, messageId, [sentAs])

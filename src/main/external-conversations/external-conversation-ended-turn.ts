@@ -96,19 +96,24 @@ async function continuedMessages(
 ) {
   const reads = await journal
   const seen = new Set<string>()
+  let manual = false
   while (true) {
     const send = await reads.acceptedSendOfRow(opener.itemId)
     const parent = send?.continuesTurnItemId
-    if (send?.origin !== 'host' || !parent || seen.has(parent)) {
+    if (!parent || seen.has(parent) || (send?.origin !== 'host' && send?.origin !== 'client')) {
       return
     }
+    manual ||= send.origin === 'client'
     seen.add(parent)
     const turn = await reads.turnAttribution(parent, cursor.sequence)
     if (turn.cursor.epoch !== cursor.epoch || !turn.opener || !turn.messages) {
       return
     }
     if (!isNativeChatUsageLimitContinue(turn.opener.body)) {
-      return turn.messages
+      return manual &&
+        (turn.opener.body.kind !== 'message' || turn.opener.body.origin !== 'automation-run')
+        ? undefined
+        : turn.messages
     }
     if (turn.messages.length !== 1) {
       return

@@ -81,7 +81,7 @@ describe('a lost conversation hold', () => {
     )
 
   it.each([
-    ['mail', ['own', 'connector', 'internal', 'automation']],
+    ['mail', ['own', 'connector', 'internal']],
     ['close', ['own', 'connector', 'internal', 'automation', 'mail']],
     ['restart', ['own', 'connector', 'internal', 'automation', 'mail']]
   ] as const)('keeps every card an earlier %s hold covers', (cause, held) => {

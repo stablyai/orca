@@ -438,7 +438,7 @@ export const automaticAccountSwitchEventSchemas = {
         provider: automaticAccountSwitchProviderSchema,
         run: z.enum(['chat', 'bot']),
         result: z.enum(['completed', 'failed', 'not_delivered', 'timed_out']),
-        way: z.enum(['wait', 'switch'])
+        way: z.enum(['wait', 'switch', 'manual'])
       })
       .strict()
   ),

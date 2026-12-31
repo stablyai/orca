@@ -3,10 +3,22 @@
 // it no longer the owner's; a send only scoped to the turn, which the provider never took, does not.
 import { describe, expect, it } from 'vitest'
 import type {
+  AgentJournalMessageItem,
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { usageLimitContinueMutation } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
+import { createReportContinuationRig } from './external-conversation-report-continuation-rig.test-fixture'
+import {
+  LINK,
+  NOW as REPORT_NOW,
+  RESETS_AT,
+  SESSION_ID,
+  THREAD,
+  WORKTREE_ID
+} from './external-conversation-report-continuation.test-fixture'
 import { endedTurn, endedTurnAttribution } from './external-conversation-ended-turn'
 import { resolveOriginTurnEnd } from './external-conversation-origin-turn-end'
 import { chatTurnFor } from './external-conversation-turn-state'
@@ -195,4 +207,102 @@ describe('a background follow-up whose connector origin accepted a steer', () =>
       expect(cleanEnd.endFields.answerDeliveryId).toBe('del-origin')
     }
   })
+})
+
+describe('Slack-adopted automation event after manual Continue', () => {
+  it.each(['dispatched', 'completed', 'dispatch_failed'] as const)(
+    'posts when the run is %s and refuses only an already-failed run',
+    async (status) => {
+      const r = createReportContinuationRig()
+      const event = {
+        source: 'slack' as const,
+        event: 'message',
+        occurredAt: REPORT_NOW,
+        conversation: THREAD
+      }
+      const runRow = {
+        id: 'run',
+        status: 'dispatched',
+        chatSessionId: SESSION_ID,
+        resultsTo: 'thread',
+        trigger: 'event',
+        event
+      }
+      const body: AgentJournalMessageItem = {
+        kind: 'message',
+        role: 'user',
+        origin: 'automation-run',
+        blocks: [{ type: 'text', text: 'hello' }],
+        automationRun: {
+          runId: 'run',
+          trigger: 'event',
+          instructionsLength: 5,
+          automation: {
+            id: 'auto',
+            name: 'Watch',
+            enabled: true,
+            updatedAt: REPORT_NOW,
+            nextRunAt: REPORT_NOW,
+            dtstart: REPORT_NOW,
+            rrule: '',
+            workspaceId: WORKTREE_ID,
+            bot: { botId: 'agent-example' }
+          },
+          event
+        }
+      }
+      Object.assign(r.store, { getAutomationRunsSnapshot: () => [runRow] })
+      r.seam().adoptRun(
+        THREAD,
+        { worktreeId: WORKTREE_ID, sessionId: SESSION_ID, agent: 'antigravity', bot: LINK.bot },
+        'Watch'
+      )
+      const opener = r.admitMessage('owner', body)
+      r.startTurn(opener, REPORT_NOW)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the pause notice is read.
+      setStructuredAgentSessionHost({
+        usageLimitContinue: { noticeAt: async () => RESETS_AT }
+      } as never)
+      try {
+        await r.endTurn({
+          turnItemId: 't1',
+          opener,
+          outcome: 'failure',
+          at: REPORT_NOW + 1000,
+          usageLimit: true
+        })
+        const c = await usageLimitContinueMutation({
+          sessionId: SESSION_ID,
+          cut: { turnItemId: 't1', resetsAt: RESETS_AT },
+          at: REPORT_NOW + 1100,
+          expectedRuntimeFence: 1
+        })
+        const next = r.admitMessage(c.envelope.clientOperationId, c.body, {
+          origin: 'client',
+          continuesTurnItemId: c.usageLimitContinuationOfTurnItemId
+        })
+        r.startTurn(next, REPORT_NOW + 1200)
+        runRow.status = status
+        await r.endTurn({
+          turnItemId: 't2',
+          opener: next,
+          outcome: 'success',
+          at: REPORT_NOW + 1500,
+          assistantText: 'answer'
+        })
+        if (status === 'dispatch_failed') {
+          expect(r.postedThreadReplies().turnEndedMessages).toEqual([])
+        } else {
+          expect(r.postedThreadReplies().turnEndedEvents).toMatchObject([
+            { stopReason: 'failure', resumes: true },
+            { stopReason: 'success', lastAssistantMessage: 'answer' }
+          ])
+          expect(r.postedThreadReplies().turnEndedMessages).toEqual(['answer'])
+        }
+      } finally {
+        setStructuredAgentSessionHost(null)
+        r.cleanup()
+      }
+    }
+  )
 })
