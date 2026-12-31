@@ -5,8 +5,10 @@ import {
   parseExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { getProjectHostIds } from '#shared/project/catalog/project-compatibility-host-merge'
+import { getProjectSetupExecutionSurface } from '#shared/project/grouping/project-grouping-settings'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -52,6 +54,30 @@ export function BotProjectBindingGroup({
     [bot.hostId, bot.projectId, projectHostSetups, projects, repos]
   )
   const boundProject = projects.find((entry) => entry.id === bot.projectId) ?? null
+  const projectPaths = useMemo(() => {
+    if (!boundProject) {
+      return []
+    }
+    const { setups } = getProjectHostSetupProjectionFromState({
+      repos,
+      projects,
+      projectHostSetups
+    })
+    const paths = new Set<string>()
+    for (const setup of setups) {
+      if (
+        setup.projectId === boundProject.id &&
+        // A paired host can also own a checkout on a nested SSH target.
+        setup.hostId === bot.hostId &&
+        getProjectSetupExecutionSurface(setup) === bot.hostId &&
+        setup.setupState === 'ready' &&
+        setup.path
+      ) {
+        paths.add(setup.path)
+      }
+    }
+    return [...paths]
+  }, [boundProject, bot.hostId, repos, projects, projectHostSetups])
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
 
@@ -76,6 +102,19 @@ export function BotProjectBindingGroup({
       <SettingsInsetRow
         icon={<FolderKanban />}
         title={t('bots.settingsView.project', 'Project')}
+        detail={
+          projectPaths.length > 0
+            ? projectPaths.map((path) => (
+                <span
+                  key={path}
+                  className="block select-text whitespace-pre-wrap [overflow-wrap:anywhere]"
+                >
+                  {path}
+                </span>
+              ))
+            : null
+        }
+        wrapDetail
         wrapEnd="select"
         end={
           <Select
