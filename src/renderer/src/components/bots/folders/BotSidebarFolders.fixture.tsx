@@ -1,3 +1,4 @@
+import { setRendererUiLanguage } from '@/i18n/i18n'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
@@ -11,7 +12,7 @@ import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmat
 import { SidebarBotsSection } from '../sidebar/SidebarBotsSection'
 import { BOT_FOLDER_KEY, notifyBotFolders } from './bot-folder-preference'
 import { botSidebarEntryKey } from '../hosts/bot-sidebar-entry-keys'
-import type { BotFolder } from './bot-sidebar-folders'
+import { dividerKey, type BotFolder, type FolderLayout } from './bot-sidebar-folders'
 
 const NOW = Date.now()
 const bot = (id: string, name: string, avatar: Parameters<typeof mascotAvatar>[0], order: number) =>
@@ -41,13 +42,29 @@ const folder = (name: string, emoji: string, folded: boolean, ids: string[]): Bo
   folded,
   keys: ids.map(keyOf)
 })
-const layout = {
+const layout: FolderLayout = {
   folders: [
     folder('Product and design', '🧑‍🎨', true, ['design']),
     folder('Engineering', '🔨', true, ['triage']),
     folder('Marketing', '📣', false, ['launch', 'brand', 'community'])
   ],
   loose: []
+}
+const dividersLayout: FolderLayout = {
+  folders: [],
+  loose: [
+    keyOf('chief'),
+    keyOf('assistant'),
+    dividerKey('eng'),
+    keyOf('speed'),
+    keyOf('design'),
+    keyOf('triage'),
+    dividerKey('plain'),
+    keyOf('launch'),
+    keyOf('brand'),
+    keyOf('community')
+  ],
+  dividers: [{ id: 'eng', label: 'Engineering' }, { id: 'plain' }]
 }
 const counts = { chief: 10, assistant: 9, speed: 1, design: 3, triage: 140, brand: 1 }
 
@@ -72,7 +89,11 @@ const statuses = [
   status('community', 'working', 1, 'I’ll check the current time')
 ]
 
-const sidebar = (width: number, foldersOn = true) =>
+const sidebar = (
+  width: number,
+  storedLayout: FolderLayout | null = layout,
+  interact?: Parameters<typeof defineFixture>[0]['interact']
+) =>
   defineFixture({
     width,
     store: {
@@ -88,8 +109,8 @@ const sidebar = (width: number, foldersOn = true) =>
       agentStatusByPaneKey: acceptedAgentStatuses(statuses.map((entry) => [entry.paneKey, entry]))
     },
     setup: () => {
-      if (foldersOn) {
-        localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
+      if (storedLayout) {
+        localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(storedLayout))
       } else {
         localStorage.removeItem(BOT_FOLDER_KEY)
       }
@@ -100,6 +121,10 @@ const sidebar = (width: number, foldersOn = true) =>
           'bots.upNext.unseen': { unseen: { assistant: 4, speed: 5, launch: 1 } }
         }
       })
+    },
+    interact: async (frame) => {
+      await setRendererUiLanguage('en')
+      await interact?.(frame)
     },
     render: () => (
       <ConfirmationDialogProvider>
@@ -112,4 +137,23 @@ const sidebar = (width: number, foldersOn = true) =>
 
 export const grouped = sidebar(240)
 export const groupedWide = sidebar(320)
-export const ungrouped = sidebar(240, false)
+export const ungrouped = sidebar(240, null)
+export const withDividers = sidebar(240, dividersLayout)
+export const withDividersMenuOpen = sidebar(240, dividersLayout, (frame) => {
+  const trigger = frame.querySelector<HTMLElement>(
+    '[data-bot-divider="eng"] button[aria-haspopup="menu"]'
+  )
+  trigger?.dispatchEvent(
+    new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+  )
+})
+export const withDividersEditing = sidebar(240, dividersLayout, (frame) => {
+  const bar = frame.querySelector<HTMLElement>('[data-bot-divider="eng"] [data-bot-divider-bar]')
+  bar?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+})
+export const withDividersNewMenu = sidebar(240, dividersLayout, (frame) => {
+  const trigger = frame.querySelector<HTMLElement>('[data-bot-new-menu]')
+  trigger?.dispatchEvent(
+    new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+  )
+})

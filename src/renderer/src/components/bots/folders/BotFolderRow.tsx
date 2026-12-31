@@ -7,6 +7,7 @@ import {
   Palette,
   Pencil,
   Plus,
+  SeparatorHorizontal,
   Trash2
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -49,7 +50,7 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
     return null
   }
   const { folder } = row
-  const { pins, manualOrder, edit, newBot } = menu
+  const { pins, manualOrder, edit, newBot, addDivider } = menu
   const pinned = pins?.own?.has(row.id) === true
   // Pinned and unpinned folders each move among their own kind.
   const rootIds = pinned ? pins.listed : menu.rootIds.filter((id) => !pins?.own?.has(id))
@@ -94,6 +95,12 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
         <ArrowDown />
         {t('bots.folders.down', 'Move down')}
       </Item>
+      {!pinned && addDivider && !isSecondaryAppWindow() && (
+        <Item onSelect={() => addDivider(row.id)}>
+          <SeparatorHorizontal />
+          {t('bots.dividers.addBelow', 'Add divider below')}
+        </Item>
+      )}
       {/* It would also break up the members this window does not show. */}
       {!isSecondaryAppWindow() && (
         <>

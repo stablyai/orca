@@ -31,6 +31,7 @@ import type { BotListDrag } from '../ordering/use-bot-multi-drag'
 import { findBotsRevealElement } from '../bots-sidebar-reveal-dom'
 
 const ESTIMATED_ENTRY_HEIGHT = 48
+const ESTIMATED_DIVIDER_HEIGHT = 24
 const PINNED_GAP = 12
 
 function sidebarList(node: HTMLDivElement | null): HTMLDivElement | null {
@@ -106,7 +107,7 @@ function VirtualEntry<Entry>({
 }
 
 export function BotSidebarVirtualRows<
-  Entry extends { id: string; kind?: 'bot' | 'group' | 'folder' }
+  Entry extends { id: string; kind?: 'bot' | 'group' | 'folder' | 'divider' }
 >({
   entries,
   getPendingEntry,
@@ -149,7 +150,9 @@ export function BotSidebarVirtualRows<
     count: entries.length,
     getScrollElement: getList,
     getItemKey,
-    estimateSize: (index) => lifted.get(entries[index]!.id) ?? ESTIMATED_ENTRY_HEIGHT,
+    estimateSize: (index) =>
+      lifted.get(entries[index]!.id) ??
+      (entries[index]!.kind === 'divider' ? ESTIMATED_DIVIDER_HEIGHT : ESTIMATED_ENTRY_HEIGHT),
     initialRect: { width: 0, height: ESTIMATED_ENTRY_HEIGHT },
     overscan: 6,
     rangeExtractor,

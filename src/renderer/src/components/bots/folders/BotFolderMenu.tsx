@@ -76,6 +76,7 @@ import {
   ArrowUp,
   Pin,
   PinOff,
+  SeparatorHorizontal,
   type LucideIcon
 } from 'lucide-react'
 import type React from 'react'
@@ -213,6 +214,7 @@ export const FolderMenuContext = createContext<{
   manualOrder?: readonly string[]
   edit: (action: FolderAction) => void
   move: (keys: readonly string[], id: string | null) => void
+  addDivider?: (relativeTo?: string) => void
   newBot?: (folderId: string) => void
   pins: PinMenu | null
 } | null>(null)
@@ -256,10 +258,13 @@ export function movePinByKey(event: React.KeyboardEvent, pins: PinMenu | null, i
 
 /** One row's pin and folder items. A selection has no pin items. */
 export function MoveToBotFolder({ keys }: { keys: readonly string[] }) {
-  const pins = useContext(FolderMenuContext)?.pins
+  const menu = useContext(FolderMenuContext)
+  const pins = menu?.pins
   const t = useTranslate()
   const id = keys.length === 1 ? keys[0]! : ''
   const at = pins?.listed.indexOf(id) ?? -1
+  const inFolder = id ? menu?.layout.folders.some((f) => f.keys.includes(id)) === true : false
+  const canAddDivider = Boolean(id && menu?.addDivider && at === -1 && !inFolder)
   const alt = getShortcutPlatform() === 'darwin' ? '⌥' : 'Alt+'
   const move = (step: number, icon: React.ReactNode, label: string, arrow: string) => (
     <ContextMenuItem disabled={!pins?.listed[at + step]} onSelect={() => pins?.shift(id, step)}>
@@ -274,6 +279,12 @@ export function MoveToBotFolder({ keys }: { keys: readonly string[] }) {
       {at !== -1 && move(-1, <ArrowUp />, t('bots.folders.up', 'Move up'), '↑')}
       {at !== -1 && move(1, <ArrowDown />, t('bots.folders.down', 'Move down'), '↓')}
       <FolderSubmenu keys={keys} />
+      {canAddDivider && (
+        <ContextMenuItem onSelect={() => menu?.addDivider?.(id)}>
+          <SeparatorHorizontal />
+          {t('bots.dividers.addBelow', 'Add divider below')}
+        </ContextMenuItem>
+      )}
     </>
   )
 }

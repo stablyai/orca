@@ -134,6 +134,11 @@ export function BotSidebarSectionHeader({
               onNewFolder={
                 folders && !windowScoped ? () => folders.edit({ kind: 'new', keys: [] }) : undefined
               }
+              onNewDivider={
+                folders?.addDivider && !windowScoped && hasEntries
+                  ? () => folders.addDivider?.()
+                  : undefined
+              }
             />
           </>
         )

@@ -1,5 +1,6 @@
 import { botFolderFoldKey } from '#shared/bots/folders/bot-folder-mirror'
 import {
+  isDividerKey,
   isFolderKey,
   rootOrder,
   withFolderSlots,
@@ -17,7 +18,7 @@ export function folderLayoutHere(
   const folders = layout.folders
     .filter((folder) => folder.keys.some((key) => here.has(key)))
     .map((folder) => ({ ...folder, folded: collapsedGroups.has(botFolderFoldKey(folder.id)) }))
-  return withFoldersShown(layout, folders)
+  return withFoldersShown(layout, folders, false)
 }
 
 /** The layout without the folders whose every listed member is in another window. Never saved. */
@@ -31,12 +32,21 @@ export function withoutFoldersElsewhere(
     const members = keys.filter((key) => listed.has(key))
     return !members.length || members.some((key) => !elsewhere.has(key))
   })
-  return withFoldersShown(layout, folders)
+  return withFoldersShown(layout, folders, true)
 }
 
-function withFoldersShown({ loose }: FolderLayout, folders: BotFolder[]): FolderLayout {
+function withFoldersShown(
+  { loose, dividers }: FolderLayout,
+  folders: BotFolder[],
+  keepDividers: boolean
+): FolderLayout {
   const shown = new Set(folders.map(({ id }) => `folder:${id}`))
-  return { folders, loose: loose.filter((key) => !isFolderKey(key) || shown.has(key)) }
+  const nextLoose = loose.filter(
+    (key) => (!isFolderKey(key) || shown.has(key)) && (keepDividers || !isDividerKey(key))
+  )
+  return keepDividers && dividers?.length
+    ? { folders, loose: nextLoose, dividers }
+    : { folders, loose: nextLoose }
 }
 
 /** `snapshotVisibleOrder` for a window that shows only some rows and folders: those are put in
@@ -64,6 +74,7 @@ export function snapshotPartialOrder(
   const folders = root.filter(isFolderKey).map((key) => byKey.get(key)!)
   return withFolderSlots(
     folders.map((folder) => ({ ...folder, keys: inPlace(folder.keys) })),
-    root
+    root,
+    layout.dividers
   )
 }

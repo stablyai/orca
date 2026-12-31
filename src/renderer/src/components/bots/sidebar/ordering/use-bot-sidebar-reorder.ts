@@ -1,3 +1,4 @@
+import { dividerKey, isDividerKey } from '../../folders/bot-sidebar-folders'
 import {
   dropInBotFolders,
   saveFolderDrop,
@@ -57,13 +58,15 @@ export function useBotSidebarReorder(
     return new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, loose]])
   }, [entries, pins])
   const folders = groupedDrag?.layout.folders
+  const dividers = groupedDrag?.layout.dividers
   const folderDrag = canReorder ? groupedDrag : undefined
   const listedEntries = groupedDrag?.visibleEntries
   const dragItemById = useMemo(() => {
     const folderIds = folders?.map(({ id }) => `folder:${id}`) ?? []
-    const ids = [...entries.map(({ id }) => id), ...folderIds]
+    const dividerIds = manual ? (dividers?.map(({ id }) => dividerKey(id)) ?? []) : []
+    const ids = [...entries.map(({ id }) => id), ...folderIds, ...dividerIds]
     return new Map(ids.map((id) => [id, { parentGroupId: null }]))
-  }, [entries, folders])
+  }, [entries, folders, dividers, manual])
   const draggedIdRef = useRef<string | null>(null)
   const restingHeightRef = useRef(0)
   const startRef = useRef<DragStart>({ y: 0, scrollTop: 0, scrolled: 0 })
@@ -188,7 +191,8 @@ export function useBotSidebarReorder(
       folderDrag || pins.length || window.api?.ownership?.dropTarget
         ? (event, id) => {
             if (folderDrag || pins.includes(id)) {
-              const drop = window.api?.ownership?.dropTarget && outside(event, id)
+              const drop =
+                !isDividerKey(id) && window.api?.ownership?.dropTarget && outside(event, id)
               if (drop) {
                 return drop
               }

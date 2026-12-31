@@ -1,4 +1,4 @@
-import type { FolderLayout, FolderPlacement } from './bot-sidebar-folders'
+import { isDividerKey, type FolderLayout, type FolderPlacement } from './bot-sidebar-folders'
 
 export function folderOf(layout: FolderLayout, key: string): string | null {
   return layout.folders.find((folder) => folder.keys.includes(key))?.id ?? null
@@ -14,7 +14,9 @@ export function movingKeys(
   const filed = new Set((dest ? [dest] : layout.folders).flatMap((f) => f.keys))
   return new Set(
     keys.filter(
-      (key) => place.relativeTo !== undefined || (dest ? !filed.has(key) : filed.has(key))
+      (key) =>
+        (!dest || !isDividerKey(key)) &&
+        (place.relativeTo !== undefined || (dest ? !filed.has(key) : filed.has(key)))
     )
   )
 }

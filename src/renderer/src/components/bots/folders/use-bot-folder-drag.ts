@@ -7,7 +7,7 @@ import {
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { saveFolders } from './bot-folder-storage'
 import { isBotPin, moveBotPin, stillDrops, type PinRelease } from '../sidebar/ordering/bot-pins'
-import { moveToFolder, type FolderLayout } from './bot-sidebar-folders'
+import { dividerKey, isDividerKey, moveToFolder, type FolderLayout } from './bot-sidebar-folders'
 import { applyFolderReorderDrop, manualDropBase, type DropOrder } from './bot-folder-reorder-drop'
 import { planFolderDrop } from './bot-folder-drop-plan'
 import {
@@ -31,19 +31,31 @@ function targetAt(list: HTMLElement, point: PointerEvent, dragId: string, manual
     '[data-sidebar-section-header="bots"],[data-bot-no-folder]'
   )
   const folderDrag = dragId.startsWith('folder:')
-  if (rootTarget && !folderDrag) {
+  const dividerDrag = isDividerKey(dragId)
+  const rootOnlyDrag = folderDrag || dividerDrag
+  if (rootTarget && !rootOnlyDrag) {
     return { element: rootTarget, folder: null }
   }
   const pinned = isBotPin(dragId)
-  // A pin passes a pinned folder whole, as a dragged folder passes any.
-  const whole = folderDrag || pinned
+  // A pin passes a pinned folder whole, as a dragged folder or divider passes any.
+  const whole = rootOnlyDrag || pinned
   const element = el?.closest<HTMLElement>(
     whole
-      ? '[data-bot-folder],[data-bot-parent-folder],[data-bot-sidebar-entry]'
-      : '[data-bot-folder],[data-bot-sidebar-entry]'
+      ? '[data-bot-folder],[data-bot-parent-folder],[data-bot-sidebar-entry],[data-bot-divider]'
+      : '[data-bot-folder],[data-bot-sidebar-entry],[data-bot-divider]'
   )
   if (!element || !list.contains(element)) {
     return null
+  }
+  const divider = element.dataset.botDivider
+  if (divider) {
+    const relativeTo = dividerKey(divider)
+    if (relativeTo === dragId || pinned || !manual) {
+      return null
+    }
+    const rect = element.getBoundingClientRect()
+    const after = (point.clientY - rect.top) / rect.height > 0.5
+    return { element, relativeTo, after }
   }
   const folder = element.dataset.botFolder
   const header = folder ? element.querySelector<HTMLElement>('[data-bot-folder-header]') : null
@@ -60,13 +72,14 @@ function targetAt(list: HTMLElement, point: PointerEvent, dragId: string, manual
   if (targetFolder && (whole || folder)) {
     const relativeTo = `folder:${targetFolder}`
     // The members of a pin's own folder are no place for it.
-    const row = !folderDrag && parent && source && source.querySelector('[data-bot-sidebar-entry]')
+    const row =
+      !rootOnlyDrag && parent && source && source.querySelector('[data-bot-sidebar-entry]')
     if (relativeTo === dragId || (row && row.getAttribute('data-bot-filed-in') === parent)) {
       return null
     }
     const beside = isBotPin(relativeTo) === pinned
     const files = !manual || center || fraction > 1 || (!beside && !pinned)
-    if (!folderDrag && folder && files) {
+    if (!rootOnlyDrag && folder && files) {
       return { element, folder: targetFolder }
     }
     if (!beside) {
@@ -169,7 +182,10 @@ export function useBotFolderDrag(
   }, [id, listRef, manual, sessionRef])
 }
 
-function restoreFolderLayout(before: FolderLayout, after: FolderLayout): () => Promise<boolean> {
+export function restoreFolderLayout(
+  before: FolderLayout,
+  after: FolderLayout
+): () => Promise<boolean> {
   const afterSignature = JSON.stringify(after)
   return async () => {
     let skipped = false
@@ -217,6 +233,18 @@ export function dropInBotFolders(
     return
   }
   if (!drag) {
+    return
+  }
+  if (isDividerKey(id)) {
+    const { relativeTo, after } = target
+    if (relativeTo && after !== undefined) {
+      void saveFolders((layout) => {
+        if (isBotPin(relativeTo)) {
+          return layout
+        }
+        return moveToFolder(layout, [id], { folder: null, relativeTo, after }, drag.order)
+      })
+    }
     return
   }
   if (id.startsWith('folder:')) {
