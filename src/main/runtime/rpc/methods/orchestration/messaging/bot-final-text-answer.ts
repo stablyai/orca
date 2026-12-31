@@ -6,7 +6,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { isQuietBotResult } from '#shared/bot-quiet-result'
 import { readAgentJournalTurnOutcome } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
-import { requireStructuredHost } from '../../../../../bots/hosts/bot-structured-host'
+import { requireStructuredHostUnlessShuttingDown } from '../../../../../bots/hosts/bot-structured-host'
 import { mailIdsOf } from '../../../../../bots/turns/bot-turn-window'
 import { generateId } from '../../../../orchestration/db/generated-id'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -31,7 +31,9 @@ export async function readFinalTextAnswer(
   ) {
     return null
   }
-  const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
+  const reads = await (
+    await requireStructuredHostUnlessShuttingDown(runtime)
+  ).journalReads(sessionId)
   const { snapshot } = await reads.operationWindow({
     operationIds: [operationId],
     throughAnchoredTurns: true,
