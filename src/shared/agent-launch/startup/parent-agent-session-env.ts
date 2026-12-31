@@ -156,28 +156,6 @@ export function removeOrcaVirtualDisplayEnv(
   }
 }
 
-/** Keys to delete from a surviving daemon's env when Orca is running on its own virtual display. */
-export function envToDeleteForOrcaVirtualDisplay(
-  envToDelete: readonly string[] | undefined,
-  explicitEnv?: Readonly<Record<string, string | undefined>>
-): readonly string[] | undefined {
-  if (!adoptedVirtualDisplay) {
-    return envToDelete
-  }
-  const extra: string[] = []
-  if (explicitEnv?.DISPLAY === undefined && !envToDelete?.includes('DISPLAY')) {
-    extra.push('DISPLAY')
-  }
-  if (
-    adoptedVirtualDisplay.xauthority !== null &&
-    explicitEnv?.XAUTHORITY === undefined &&
-    !envToDelete?.includes('XAUTHORITY')
-  ) {
-    extra.push('XAUTHORITY')
-  }
-  return extra.length === 0 ? envToDelete : [...(envToDelete ?? []), ...extra]
-}
-
 /** Orca's own environment as an independent child's base, without the agent session that launched Orca. */
 export function processEnvWithoutAgentSession(
   platform: NodeJS.Platform = process.platform
