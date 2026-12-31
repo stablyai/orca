@@ -24,6 +24,14 @@ import { normalizeTerminalChunk, PENDING_CURSOR_JUMP } from './terminal-ansi-nor
 type OutputChunk = PublishedTerminalOutput & { ptyId: string; at: number }
 type NormalizedChunk = ReturnType<typeof normalizeTerminalChunk>
 
+/** The escape the live output is inside of. While saved text covers it, the stored lines can end in another. */
+function livePendingAnsi(
+  { tailSeed, tailPendingAnsi }: RuntimePtyWorktreeRecord,
+  { seq, rawLength }: Pick<OutputChunk, 'seq' | 'rawLength'>
+): string {
+  return tailSeed && tailSeed.through > seq - rawLength ? tailSeed.livePendingAnsi : tailPendingAnsi
+}
+
 /** Appends each chunk to the last lines kept for a terminal, and to those of the panes showing it. */
 export class TerminalChunkTails {
   constructor(
@@ -39,8 +47,7 @@ export class TerminalChunkTails {
     const { ptyId, data } = chunk
     const pty = registry().ensurePtyRecord(ptyId)
     const leaves = records.getLeavesForPty(ptyId)
-    // What the live output is read from; the stored lines can end in another state while a seed covers it.
-    const pendingAnsiBefore = pty?.tailSeed?.livePendingAnsi ?? pty?.tailPendingAnsi ?? null
+    const pendingAnsiBefore = pty && livePendingAnsi(pty, chunk)
     // Compared before the PTY's tail moves on.
     const mirrorsPty = pty && leaves.length > 0 ? prepareLeafTailMirrorMatches(pty, leaves) : null
     const normalized = pty ? this.appendToPty(pty, chunk) : null
@@ -92,8 +99,7 @@ export class TerminalChunkTails {
     pty.lastOutputAt = at
     const seed = pty.tailSeed
     const covered = (seed?.through ?? 0) - (seq - rawLength)
-    const live = seed && covered > 0 ? seed.livePendingAnsi : pty.tailPendingAnsi
-    const normalized = normalizeTerminalChunk(data, live)
+    const normalized = normalizeTerminalChunk(data, livePendingAnsi(pty, { seq, rawLength }))
     if (seed) {
       seed.livePendingAnsi = normalized.pendingAnsi
     }
