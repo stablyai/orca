@@ -79,6 +79,7 @@ export function applyJournalSqlOpenCommand(
   if (command.operation.agent === 'dsh' && openedThrough.sequence > 1) {
     attempt('dsh-tasks', () => recoverImportedDshTasks(db, target, savedAt))
   }
+  let returnedCard = false
   for (const kind of recover
     ? (['pending-unknown', 'hold-unsent'] as const)
     : (['hold-unsent'] as const)) {
@@ -93,6 +94,7 @@ export function applyJournalSqlOpenCommand(
         savedAt
       )
     )
+    returnedCard ||= kind === 'hold-unsent' && !!result?.cards.length
     recovery.cutSends[kind === 'hold-unsent' ? 'returned' : 'in_doubt'] +=
       result?.promptDispatches?.length ?? 0
     if (result && 'failure' in result.value) {
@@ -102,7 +104,8 @@ export function applyJournalSqlOpenCommand(
   attempt('withdraw-derived', () =>
     withdrawOpeningDerivedQueue(db, stateDirectory, target, openedThrough, savedAt)
   )
-  if (recover) {
+  // A Stop or close made while Orca was gone never reached it, so a returned card waits for the person.
+  if (recover || returnedCard) {
     attempt('queue-reopen', () => {
       if (journalDomainQueueAwaitsReopen(db, target)) {
         const head = db
