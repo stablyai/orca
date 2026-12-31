@@ -7,7 +7,7 @@ import { ArrowUpRight, CircleAlert, Copy } from 'lucide-react-native'
 import {
   isHostAccountSignInPage,
   type HostAccountSignInProvider
-} from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
+} from '#shared/agent-accounts/host-account-sign-in-types'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { TextField } from '../../components/composer-input/TextField'
 import { groupFieldStylesSheet } from '../../components/composer-input/composer-input-styles'
@@ -82,6 +82,7 @@ export function MobileHostAccountSignInSheet(props: {
       ) : !url || !status ? (
         <MobileStateView
           loading
+          onRetry={null}
           title={t('accounts.hostSignIn.starting', 'Starting sign-in on {{host}}…', {
             host: props.hostName
           })}

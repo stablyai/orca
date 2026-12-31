@@ -9,7 +9,7 @@ import {
   type PairedHookTrustPairing
 } from './remote-orca-hook-trust'
 
-export const HOOK_SKIPPED_WARNING_TOAST_MS = 15_000
+const HOOK_SKIPPED_WARNING_TOAST_MS = 15_000
 
 // Serialize the singleton modal callback so overlapping worktree actions cannot replace it.
 let trustPromptChain: Promise<unknown> = Promise.resolve()

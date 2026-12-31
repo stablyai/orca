@@ -2,7 +2,7 @@ import {
   AUTOMATION_RUN_FAILURE_COPY as EN,
   automationRunBlockedPrompt,
   type AutomationRunFailureCode
-} from '../../../src/shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 import type { Translate } from '../i18n/mobile-i18n'
 import { blockedAgentText } from './automation-blocked-agent-text'
 import {
@@ -62,6 +62,10 @@ export function runMatchesOutcome(run: MobileAutomationRun, outcome: string): bo
     return ['pending', 'dispatching', 'dispatched'].includes(run.status)
   }
   return run.status === outcome
+}
+
+export function automationRunStartedAt(run: MobileAutomationRun): number | null {
+  return run.trigger === 'scheduled' && runMatchesOutcome(run, 'skipped') ? null : run.startedAt
 }
 
 // One whole sentence per non-ready setup state; unknown states keep the stored English.

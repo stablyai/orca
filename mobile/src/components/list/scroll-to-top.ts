@@ -1,9 +1,7 @@
-import type { SectionList } from 'react-native'
-
-/** What a FlatList, SectionList and ScrollView share. */
-type ScrollableList = Pick<SectionList, 'getScrollResponder'>
+import { readReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import type { ScrollableList } from './list-place'
 
 /** For a second tap on the open tab. */
 export function scrollListToTop(list: ScrollableList | null): void {
-  list?.getScrollResponder()?.scrollTo({ y: 0, animated: true })
+  list?.getScrollResponder()?.scrollTo({ y: 0, animated: !readReduceMotion() })
 }

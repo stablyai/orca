@@ -1,6 +1,6 @@
 import type * as z from 'zod'
-import { collectSalvageDrops } from '../../../../src/shared/validation/zod-salvage'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+import { collectSalvageDrops } from '#shared/validation/zod-salvage'
+import { errorMessage } from '#shared/errors/error-message'
 import type { RpcCompatibleReader, RpcDecodeIssue } from './rpc-operation-contract'
 
 const MAX_REPORTED_DECODE_ISSUES = 20

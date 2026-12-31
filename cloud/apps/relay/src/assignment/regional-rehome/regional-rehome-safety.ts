@@ -1,4 +1,4 @@
-import type { RegionalRehomeSafetySnapshot } from '../../observability/relay-observability.js'
+import type { RegionalRehomeSafetySnapshot } from '../../observability/relay-runtime-observer.js'
 
 // Healthy-fleet peaks: 2 waiters/~1ms pool wait; ~80 reconnects per two-window row (2026-08-28).
 export const REGIONAL_REHOME_RECONNECTS_PER_CELL_LIMIT = 250

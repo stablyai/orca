@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
-import { ARCHIVE_HOOK_FAILED_REMOVAL_CODE } from '../../../../src/shared/worktree/removal/archive-hook-removal-gate'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { ARCHIVE_HOOK_FAILED_REMOVAL_CODE } from '#shared/worktree/removal/archive-hook-removal-gate'
 import { translate } from '../../i18n/mobile-i18n'
 
 export function removeHostErrorMessage(unavailable: boolean): string {
@@ -44,7 +44,7 @@ function sameConnectionCheck(client: RpcClient): () => boolean {
 
 function unreachableError(): Error {
   return new Error(
-    translate('common.loadError.unreachable', "Couldn't reach the desktop. Try again.")
+    translate('common.loadError.unreachable', "Couldn't reach your computer. Try again.")
   )
 }
 

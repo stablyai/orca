@@ -28,6 +28,11 @@ export const QUOTED_FORWARD_SLASH_WSL_PATH_SOURCE =
 export const UNQUOTED_FORWARD_SLASH_WSL_PATH_SOURCE =
   /(?<![A-Za-z0-9._/-])\/\/wsl(?:\$|\.localhost)?[\\/](?:\\ |[^\s"'`<>)])*/.source
 
+// Extra words of a profile name must start with a capital or caseless letter, so prose after a path stays.
+export const SPACED_PROFILE_PATH_SOURCE =
+  /(?:(?<![A-Za-z0-9])[A-Za-z]:|(?<![A-Za-z0-9./])(?=\/))([\\/])[Uu]sers\1[^\s\\/:,;!?"'`<>)]+(?: [\p{Lu}\p{Lo}][^\s\\/:,;!?"'`<>)=]*){1,3}\1[^\s"'`<>)]*/u
+    .source
+
 const SERVER_PATH_PATTERNS = [
   /(["'`])file:\/\/(?:(?!\1)[^<>\n\r])+\1/gi,
   /file:\/\/(?:\\ |[^\s"'`<>)])+/gi,
@@ -37,8 +42,7 @@ const SERVER_PATH_PATTERNS = [
   /(["'`])\\\\[^\\\s"'`<>\n\r)]+\\(?:(?!\1)[^<>\n\r])+\1/gi,
   new RegExp(UNQUOTED_FORWARD_SLASH_WSL_PATH_SOURCE, 'gi'),
   /(?<![A-Za-z0-9._/-])~[\\/](?:\\ |[^\s"'`<>)])+/g,
-  // Extra words of a profile name must start with a capital or caseless letter, so prose after a path stays.
-  /(?:(?<![A-Za-z0-9])[A-Za-z]:|(?<![A-Za-z0-9./])(?=\/))([\\/])[Uu]sers\1[^\s\\/:,;!?"'`<>)]+(?: [\p{Lu}\p{Lo}][^\s\\/:,;!?"'`<>)=]*){1,3}\1[^\s"'`<>)]*/gu,
+  new RegExp(SPACED_PROFILE_PATH_SOURCE, 'gu'),
   /(?<![A-Za-z0-9./])\/[A-Za-z0-9._-]+\/(?:\\ |[^\s"'`<>)]*)/g,
   /(?<![A-Za-z0-9])[A-Za-z]:[\\/](?:\\ |[^\s"'`<>\n\r)]*)/gi,
   /\\\\[^\\\s"'`<>\n\r)]+\\(?:\\ |[^\s"'`<>\n\r)]*)/gi,
