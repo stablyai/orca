@@ -7,6 +7,7 @@ import { openExternalLink } from '../../platform/external-links/external-link'
 import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { readTaskDetailAhead } from '../item-detail/task-detail-read-ahead'
 import type { TaskItem, TaskListEntry } from '../mobile-tasks-project-workspace-types'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { renderMobileTasksListState } from './mobile-tasks-list-state'
@@ -247,6 +248,11 @@ function TaskRows({
     },
     [setActionItem]
   )
+  const { client } = model
+  const readItemAhead = useCallback(
+    (item: TaskItem) => client && readTaskDetailAhead(client, item),
+    [client]
+  )
   const extraData = useMemo(
     () => [colorScheme, workspaceFor, openItem],
     [colorScheme, workspaceFor, openItem]
@@ -260,10 +266,11 @@ function TaskRows({
           item={entry.item}
           section={entry.section}
           workspace={workspaceFor(entry.item)}
+          readAhead={readItemAhead}
           onPress={openItem}
         />
       ),
-    [openItem, workspaceFor]
+    [openItem, readItemAhead, workspaceFor]
   )
   const canLoadMoreGitHub =
     listsGitHub &&

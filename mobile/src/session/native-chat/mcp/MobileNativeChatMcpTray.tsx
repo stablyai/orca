@@ -1,14 +1,14 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useWindowDimensions } from 'react-native'
-import type { AgentSessionMcpServer } from '../../../../../src/shared/agent-session/options/protocol/agent-session-mcp'
-import type { BotToolProblem } from '../../../../../src/shared/bot-tools'
-import { createAgentSessionMcpPanelHook } from '../../../../../src/shared/agent-session/view/use-agent-session-mcp-panel'
+import type { AgentSessionMcpServer } from '#shared/agent-session/options/protocol/agent-session-mcp'
+import type { BotToolProblem } from '#shared/bot-tools'
+import { createAgentSessionMcpPanelHook } from '#shared/agent-session/view/use-agent-session-mcp-panel'
 import {
   newMcpProblemsRequestId,
   ORCA_MCP_SOURCE,
   uncheckedOrcaMcpServerIds,
   withOrcaMcpProblems
-} from '../../../../../src/shared/agent-session/view/agent-session-mcp-server-presentation'
+} from '#shared/agent-session/view/agent-session-mcp-server-presentation'
 import {
   MobileMcpSignInSheet,
   type McpSignInTarget

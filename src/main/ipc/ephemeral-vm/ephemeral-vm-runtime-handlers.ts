@@ -51,7 +51,7 @@ function broadcastEphemeralVmRuntimesChanged(): void {
   })
 }
 
-export type EphemeralVmCleanupCommandResult = {
+type EphemeralVmCleanupCommandResult = {
   runtimeId: string
   command: string | null
   payloadJson: string

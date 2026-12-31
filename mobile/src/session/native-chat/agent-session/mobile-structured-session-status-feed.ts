@@ -5,12 +5,12 @@ import {
   foldAgentSessionStatusEvent,
   revokeAgentSessionStatusLive,
   type AgentSessionStatusSnapshot
-} from '../../../../../src/shared/agent-session/view/agent-session-status-snapshot-fold'
-import type { AgentSessionStatusEvent } from '../../../../../src/shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/view/agent-session-status-snapshot-fold'
+import type { AgentSessionStatusEvent } from '#shared/agent-session/agent-session-wire'
 import {
   foldAgentSessionConversationNames,
   type AgentSessionConversationNames
-} from '../../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-names'
+} from '#shared/agent-session/conversation-naming/agent-session-conversation-names'
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 

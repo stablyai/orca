@@ -58,6 +58,12 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
           await import('../filesystem/access/local-file-access-resolution')
         return resolveDesktopAuthorizedPath(req.args.path, store)
       }
+      if (req.call === 'prestageBunAotRuntime') {
+        const { prestageBunAotRuntimeForUpdate } =
+          await import('../bun-runtime/bun-aot-runtime-lifecycle')
+        void prestageBunAotRuntimeForUpdate(req.args.version)
+        return true
+      }
       if (req.call === 'trustFloatingDirectory') {
         const { trustFloatingWorkspaceDirectory } =
           await import('../workspaces/paths/floating-workspace-directory')

@@ -18,7 +18,7 @@ export type OfflineSkillProject = { id: string; name: string; drive: boolean }
 
 type OfflineSkillsNote = { id: string; body: AgentJournalPlainStatusItem }
 
-export function offlineSkillsNote(
+function offlineSkillsNote(
   bot: string,
   projects: readonly OfflineSkillProject[]
 ): OfflineSkillsNote | null {

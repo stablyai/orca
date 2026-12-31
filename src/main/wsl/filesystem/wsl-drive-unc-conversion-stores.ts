@@ -25,7 +25,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import { moveHistoryFolders, type HistoryFolderMove } from './history-folder-move'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type WslDriveUncConversionStorePaths = {
+type WslDriveUncConversionStorePaths = {
   /** The daemon's `terminal-history`: one folder per terminal session, named by its id. */
   daemonHistoryDir: string
   /** Shell history folders keyed by the worktree id's hash, native and per distro. */
