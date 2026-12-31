@@ -30,6 +30,7 @@ const OWNERSHIP_REFUSALS = new Set([
 ])
 
 export type ContinuationSubmission = {
+  clientMessageId?: string
   handedOverAt?: number
   handoverRecorded?: true
   dispatchState?: string
@@ -47,6 +48,7 @@ export function refusedBy(
     sessionId,
     ...(retryableStart(submission, refusal) ? { transientStart: true as const } : {}),
     outcome: 'refused',
+    ...(submission.clientMessageId ? { rejectedMessageId: submission.clientMessageId } : {}),
     reason: refusal?.code ?? submission.reason ?? 'agent_session_dispatch_rejected',
     ...(refusal ? { refusal } : {})
   }
@@ -276,6 +278,9 @@ export async function noteContinuationOutcome(
     })
   }
   if (result.outcome === 'refused' && result.transientStart && deps.deferRefusedNote?.()) {
+    return
+  }
+  if (result.rejectedMessageId && deps.startFailureSaved(sessionId, result.rejectedMessageId)) {
     return
   }
   if (result.outcome === 'continued') {
