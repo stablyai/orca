@@ -154,7 +154,7 @@ const EMPTY_DISPLAY_ROOTS: ReadonlyMap<string, never> = new Map<string, never>()
  * Sparse map of visible descendants to their top visible lineage root.
  * Rows that are their own display root are omitted so callers fall back to the row itself.
  */
-function getVisibleLineageAncestorRoots<Row>(
+export function getVisibleLineageAncestorRoots<Row>(
   visibleRows: readonly Row[],
   childrenByParentIdentity: ReadonlyMap<string, readonly Row[]>,
   identityOf: (row: Row) => string

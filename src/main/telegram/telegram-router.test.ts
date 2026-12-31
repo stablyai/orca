@@ -339,7 +339,7 @@ describe('TelegramRouter', () => {
     expect(await quotedFrom(otherBot, -700)).toEqual([{ ...quoted, name: 'Pip', noAccess: true }])
   })
 
-  it('hears another bot only when it is listed and names this one, at most 6 times until a person speaks', async () => {
+  it('hears another bot only when it is listed and names this one, at most 20 times until a person speaks', async () => {
     const scoutId = SCOUT_CRED.telegramBotId
     const inScout = { source: 'telegram' as const, workspaceId: scoutId }
     const bot = makeBot('bot-scout', 'Scout', [
@@ -380,11 +380,11 @@ describe('TelegramRouter', () => {
     const underAnswer = { reply_to_message: { message_id: 90, chat, from: scout, date } }
     expect((await say(pip, 'Working on it.', underAnswer)).kind).toBe('ignore')
     const again = []
-    for (let i = 0; i < 8; i += 1) {
+    for (let i = 0; i < 22; i += 1) {
       // Half of them start a reply chain of their own.
       again.push((await say(pip, `${name} and now?`, i % 2 ? {} : underAnswer)).kind)
     }
-    expect(again.filter((kind) => kind === 'message')).toHaveLength(5)
+    expect(again.filter((kind) => kind === 'message')).toHaveLength(19)
     expect((await say(maya, 'go on', underAnswer)).kind).toBe('message')
     expect((await say(pip, `${name} and now?`, underAnswer)).kind).toBe('message')
 
@@ -501,12 +501,12 @@ describe('TelegramRouter', () => {
   it('neither counts nor restarts the requests of bots in a row for what it only overhears', async () => {
     const { name, pip, rex, say, seen } = withOtherBots()
     const kinds: string[] = []
-    for (let i = 0; i < 7; i += 1) {
+    for (let i = 0; i < 21; i += 1) {
       await say(rex, `${name} status?`)
       await say(pip, 'Working on it.')
       kinds.push((await say(pip, `${name} and now?`)).kind)
     }
-    expect(kinds.join()).toBe(`${'message,'.repeat(6)}ignore`)
+    expect(kinds.join()).toBe(`${'message,'.repeat(20)}ignore`)
     expect((await seen()).slice(-3)).toEqual([
       `no_access Rex (bot): ${name} status?`,
       'earlier Pip (bot): Working on it.',
