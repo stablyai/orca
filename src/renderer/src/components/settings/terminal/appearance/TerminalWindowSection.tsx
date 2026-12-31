@@ -222,6 +222,35 @@ export function TerminalWindowSection({
       </SearchableSetting>
 
       <SearchableSetting
+        title={t('auto.components.settings.TerminalWindowSection.b144245c38', 'Prompt color')}
+        description={t(
+          'auto.components.settings.TerminalWindowSection.821d818ded',
+          "Color each prompt you send to an agent in the terminal. Leave empty to keep the agent's colors."
+        )}
+        keywords={searchKeywords(
+          [
+            ['auto.components.settings.terminal.search.prompt', 'prompt'],
+            ['auto.components.settings.terminal.search.agent', 'agent'],
+            ['auto.components.settings.terminal.search.674b7c8436', 'color']
+          ],
+          t
+        )}
+      >
+        <ColorField
+          label={t('auto.components.settings.TerminalWindowSection.b144245c38', 'Prompt color')}
+          description={t(
+            'auto.components.settings.TerminalWindowSection.821d818ded',
+            "Color each prompt you send to an agent in the terminal. Leave empty to keep the agent's colors."
+          )}
+          value={settings.terminalUserPromptColor ?? ''}
+          fallback="#22c55e"
+          onChange={(value) =>
+            updateSettings({ terminalUserPromptColor: value.trim() || undefined })
+          }
+        />
+      </SearchableSetting>
+
+      <SearchableSetting
         title={t('auto.components.settings.TerminalWindowSection.c9d73aee44', 'Color overrides')}
         description={t(
           'auto.components.settings.TerminalWindowSection.e86e09b5c7',
