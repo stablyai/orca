@@ -88,16 +88,17 @@ export class DeviceRegistry {
 
   /** Pure read-only async webhook authorization check against disk without mutating DeviceRegistryStore state. */
   async readWebhookAuthSnapshotAsync(): Promise<WebhookDeviceAuthSnapshot> {
-    if (!this.store.isReadable() || !this.store.provesAbsence()) {
+    if (!this.store.isReadable()) {
       return { statusFor: () => 'indeterminate' }
     }
     const disk = await readDeviceRegistryFileAsync(this.registryPath)
-    if (disk.unreadable || disk.corruptFilePending || disk.lostRows || disk.doubtful) {
+    if (disk.unreadable || disk.corruptFilePending || disk.lostRows) {
       return { statusFor: () => 'indeterminate' }
     }
+    const provesAbsence = this.store.provesAbsence() && !disk.doubtful
     return {
       statusFor: (deviceId: string): WebhookDeviceAuthStatus =>
-        evaluateWebhookDeviceStatus(deviceId, disk.devices, true)
+        evaluateWebhookDeviceStatus(deviceId, disk.devices, provesAbsence)
     }
   }
 
@@ -345,12 +346,18 @@ function evaluateWebhookDeviceStatus(
   if (matches.length === 0) {
     return provesAbsence ? 'revoked' : 'indeterminate'
   }
-  const authorized = matches.every(
+  const explicitlyDisallowed = matches.some(
     (device) =>
-      device.scope === 'runtime' &&
-      device.ticket !== true &&
-      hasPairedAncestors(device, devices) &&
-      (device.grants?.includes('outbound-webhooks') ?? false)
+      device.scope !== 'runtime' ||
+      device.ticket === true ||
+      !(device.grants?.includes('outbound-webhooks') ?? false)
   )
-  return authorized ? 'authorized' : 'revoked'
+  if (explicitlyDisallowed) {
+    return 'revoked'
+  }
+  // A missing ancestor cannot prove revocation when a retained quarantine backup makes absence uncertain.
+  if (!matches.every((device) => hasPairedAncestors(device, devices))) {
+    return provesAbsence ? 'revoked' : 'indeterminate'
+  }
+  return 'authorized'
 }

@@ -214,10 +214,91 @@ export function planRevokedSubscriptions(args: {
   return { revokedIds, nextSnapshot }
 }
 
+export function preserveRecoveredCredentials(
+  nextSnapshot: ReadonlyMap<string, CommittedWebhookRecord>,
+  liveSnapshot: ReadonlyMap<string, CommittedWebhookRecord>
+): ReadonlyMap<string, CommittedWebhookRecord> {
+  let merged: Map<string, CommittedWebhookRecord> | null = null
+  for (const [id, record] of nextSnapshot) {
+    const live = liveSnapshot.get(id)
+    if (
+      !live ||
+      live.rawUrlField.kind !== record.rawUrlField.kind ||
+      live.rawUrlField.value !== record.rawUrlField.value ||
+      live.rawSecretField.kind !== record.rawSecretField.kind ||
+      live.rawSecretField.value !== record.rawSecretField.value
+    ) {
+      continue
+    }
+    const url = record.url ?? live.url
+    const secret = record.secret ?? live.secret
+    if (url !== record.url || secret !== record.secret) {
+      merged ??= new Map(nextSnapshot)
+      merged.set(id, { ...record, url, secret })
+    }
+  }
+  return merged ?? nextSnapshot
+}
+
+export function createCommitAuthHooks(args: {
+  requiredDeviceIds: readonly string[]
+  expectedAuthRevision: number
+  isDisposed: () => boolean
+  getAuthRevision: () => number
+  getProviderRevision: () => number
+  peekStatus: (deviceId: string) => DeliveryDeviceAuthOutcome
+  readFreshSnapshot: () => Promise<{
+    generation: number
+    statusFor: (deviceId: string) => DeliveryDeviceAuthOutcome
+  }>
+  onRevoked: () => void
+}): { beforePublish?: () => Promise<boolean>; shouldPublish: () => boolean } {
+  const { requiredDeviceIds, expectedAuthRevision } = args
+  return {
+    beforePublish:
+      requiredDeviceIds.length === 0
+        ? undefined
+        : async () => {
+            if (args.isDisposed()) {
+              return false
+            }
+            const fresh = await args.readFreshSnapshot()
+            for (const id of requiredDeviceIds) {
+              const outcome = fresh.statusFor(id)
+              if (outcome !== 'authorized') {
+                if (outcome === 'revoked') {
+                  args.onRevoked()
+                }
+                throw commitAuthRejectionError(requiredDeviceIds, () => outcome, outcome)
+              }
+            }
+            return Math.max(args.getAuthRevision(), fresh.generation) === expectedAuthRevision
+          },
+    shouldPublish: () =>
+      !args.isDisposed() &&
+      (requiredDeviceIds.length === 0 ||
+        (Math.max(args.getAuthRevision(), args.getProviderRevision()) === expectedAuthRevision &&
+          requiredDeviceIds.every((id) => args.peekStatus(id) === 'authorized')))
+  }
+}
+
 export function commitAuthRejectionError(
   requiredDeviceIds: readonly string[],
-  peekStatus: (deviceId: string) => DeliveryDeviceAuthOutcome
+  peekStatus: (deviceId: string) => DeliveryDeviceAuthOutcome,
+  freshOutcome?: DeliveryDeviceAuthOutcome | null
 ): OutboundWebhookError {
+  if (freshOutcome === 'revoked') {
+    return new OutboundWebhookError(
+      'device_revoked',
+      'Paired device is not authorized for outbound webhooks'
+    )
+  }
+  if (freshOutcome === 'indeterminate') {
+    return new OutboundWebhookError(
+      'pairing_unavailable',
+      'Paired device authorization could not be verified'
+    )
+  }
   for (const id of requiredDeviceIds) {
     const live = peekStatus(id)
     if (live === 'revoked') {

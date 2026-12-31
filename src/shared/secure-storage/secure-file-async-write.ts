@@ -14,6 +14,7 @@ import { restrictWindowsFileAsync, writeRestrictedWindowsFile } from './secure-p
 
 type SecureWriteAsyncOptions = {
   durable?: SecureFileDurability
+  beforePublish?: () => Promise<boolean>
   shouldPublish?: () => boolean
   onPublished?: () => void
 }
@@ -85,6 +86,10 @@ async function writeStagedFile(
     } finally {
       await handle.close()
     }
+    if (options.beforePublish && !(await options.beforePublish())) {
+      await rm(tmpFile, { force: true })
+      return false
+    }
     if (options.shouldPublish && !options.shouldPublish()) {
       await rm(tmpFile, { force: true })
       return false
@@ -122,6 +127,10 @@ async function writeWindowsStagedFileAsync(
       await syncHandle(handle, tmpFile, true)
     } finally {
       await handle.close()
+    }
+    if (options.beforePublish && !(await options.beforePublish())) {
+      await rm(tmpFile, { force: true })
+      return false
     }
     const published = await retryWindowsRenameWithBackoff(() => {
       if (options.shouldPublish && !options.shouldPublish()) {

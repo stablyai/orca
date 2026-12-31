@@ -28,6 +28,7 @@ import {
   sealElectronSyncSecret,
   unsealElectronSyncSecret
 } from '../../../credentials/electron-sync-secret-sealing'
+import { preserveRecoveredCredentials } from './outbound-webhook-records'
 import { maskWebhookUrl } from './outbound-webhook-url-guard'
 
 export const MAX_OUTBOUND_WEBHOOK_SUBSCRIPTIONS = 64
@@ -442,11 +443,15 @@ export class OutboundWebhookStore {
   /** Atomically publishes an immutable snapshot to disk before swapping in-memory state. */
   async commitSnapshot(
     nextSnapshot: ReadonlyMap<string, CommittedWebhookRecord>,
-    hooks?: { shouldPublish?: () => boolean; onPublished?: () => void }
+    hooks?: {
+      beforePublish?: () => Promise<boolean>
+      shouldPublish?: () => boolean
+      onPublished?: () => void
+    }
   ): Promise<boolean> {
     this.assertWritable()
     const apply = (): void => {
-      this.snapshot = nextSnapshot
+      this.snapshot = preserveRecoveredCredentials(nextSnapshot, this.snapshot)
       for (const record of nextSnapshot.values()) {
         if (record.generation > this.generationCounter) {
           this.generationCounter = record.generation
@@ -455,6 +460,9 @@ export class OutboundWebhookStore {
       hooks?.onPublished?.()
     }
     if (!this.filePath) {
+      if (hooks?.beforePublish && !(await hooks.beforePublish())) {
+        return false
+      }
       if (hooks?.shouldPublish && !hooks.shouldPublish()) {
         return false
       }
@@ -489,6 +497,7 @@ export class OutboundWebhookStore {
         JSON.stringify(payload, null, 2),
         {
           durable: 'compatible',
+          beforePublish: hooks?.beforePublish,
           shouldPublish: hooks?.shouldPublish,
           onPublished: () => {
             published = true

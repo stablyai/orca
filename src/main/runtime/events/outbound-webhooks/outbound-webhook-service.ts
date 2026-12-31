@@ -28,6 +28,7 @@ import {
 import {
   OutboundWebhookDiagnosticsTracker,
   commitAuthRejectionError,
+  createCommitAuthHooks,
   toOutboundWebhookView
 } from './outbound-webhook-records'
 import { OutboundWebhookStore, type CommittedWebhookRecord } from './outbound-webhook-store'
@@ -64,7 +65,8 @@ export type OutboundWebhookServiceOptions = {
 
 type PendingUnsealEvent = {
   event: OutboundAgentEvent
-  targetIds: Set<string>
+  /** Maps subscription id -> generation observed when buffered so disabled/updated subscriptions never receive stale events. */
+  targets: Map<string, number>
 }
 
 /** Manages outbound webhook subscriptions, authorization enforcement and non-blocking event delivery. */
@@ -363,12 +365,18 @@ export class OutboundWebhookService {
     }
   }
 
-  private enqueueMatching(event: OutboundAgentEvent, onlyIds?: ReadonlySet<string>): void {
+  private enqueueMatching(
+    event: OutboundAgentEvent,
+    pinnedTargets?: ReadonlyMap<string, number>
+  ): void {
     const rawBody = JSON.stringify(event)
-    const missingUnsealIds = new Set<string>()
+    const missingUnsealTargets = new Map<string, number>()
     for (const r of this.store.getSnapshot().values()) {
-      if (onlyIds && !onlyIds.has(r.id)) {
-        continue
+      if (pinnedTargets) {
+        const expectedGeneration = pinnedTargets.get(r.id)
+        if (expectedGeneration === undefined || r.generation !== expectedGeneration) {
+          continue
+        }
       }
       if (!r.enabled || r.revoked || this.revokedFenceIds.has(r.id)) {
         continue
@@ -377,19 +385,19 @@ export class OutboundWebhookService {
         continue
       }
       if (r.url === null || r.secret === null) {
-        if (!onlyIds) {
-          missingUnsealIds.add(r.id)
+        if (!pinnedTargets) {
+          missingUnsealTargets.set(r.id, r.generation)
         }
         continue
       }
       this.delivery.enqueue(r.id, r.generation, event.eventId, rawBody)
     }
-    if (missingUnsealIds.size > 0) {
-      this.scheduleUnsealRecovery(event, missingUnsealIds)
+    if (missingUnsealTargets.size > 0) {
+      this.scheduleUnsealRecovery(event, missingUnsealTargets)
     }
   }
 
-  private scheduleUnsealRecovery(event: OutboundAgentEvent, targetIds: Set<string>): void {
+  private scheduleUnsealRecovery(event: OutboundAgentEvent, targets: Map<string, number>): void {
     if (
       this.unsealRecoveryPromise === null &&
       this.now() - this.lastUnsealRecoveryAt < RECOVERY_RETRY_COOLDOWN_MS
@@ -399,7 +407,7 @@ export class OutboundWebhookService {
     if (this.unsealBuffer.length >= MAX_STARTUP_PENDING_EVENTS) {
       this.unsealBuffer.shift()
     }
-    this.unsealBuffer.push({ event, targetIds })
+    this.unsealBuffer.push({ event, targets })
     if (this.unsealRecoveryPromise) {
       return
     }
@@ -427,7 +435,7 @@ export class OutboundWebhookService {
           !this.store.isAclDegraded()
         ) {
           for (const item of pending) {
-            this.enqueueMatching(item.event, item.targetIds)
+            this.enqueueMatching(item.event, item.targets)
           }
         }
       })
@@ -442,15 +450,8 @@ export class OutboundWebhookService {
     }
     if (outcome === 'revoked') {
       this.triggerReconcile()
-      throw new OutboundWebhookError(
-        'device_revoked',
-        'Paired device is not authorized for outbound webhooks'
-      )
     }
-    throw new OutboundWebhookError(
-      'pairing_unavailable',
-      'Could not verify paired device authorization right now'
-    )
+    throw commitAuthRejectionError([deviceId], () => outcome, outcome)
   }
 
   private async commit(
@@ -459,14 +460,17 @@ export class OutboundWebhookService {
     expectedAuthRevision: number,
     onPublished?: () => void
   ): Promise<void> {
-    const published = await this.store.commitSnapshot(nextSnapshot, {
-      shouldPublish: () =>
-        !this.disposed &&
-        (requiredDeviceIds.length === 0 ||
-          (Math.max(this.authRevision, this.authProvider.getRevision()) === expectedAuthRevision &&
-            requiredDeviceIds.every((id) => this.authProvider.peekStatus(id) === 'authorized'))),
-      onPublished
+    const authHooks = createCommitAuthHooks({
+      requiredDeviceIds,
+      expectedAuthRevision,
+      isDisposed: () => this.disposed,
+      getAuthRevision: () => this.authRevision,
+      getProviderRevision: () => this.authProvider.getRevision(),
+      peekStatus: (id) => this.authProvider.peekStatus(id),
+      readFreshSnapshot: () => this.authProvider.readFreshSnapshot(),
+      onRevoked: () => this.triggerReconcile()
     })
+    const published = await this.store.commitSnapshot(nextSnapshot, { ...authHooks, onPublished })
     if (!published) {
       this.assertNotDisposed()
       throw commitAuthRejectionError(requiredDeviceIds, (id) => this.authProvider.peekStatus(id))
