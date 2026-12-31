@@ -1,11 +1,9 @@
 import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
 import type { DictationCleanupResult } from '#shared/speech/dictation/dictation-cleanup'
 import { ipcRenderer } from 'electron'
-import { BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD } from '#shared/backend/backend-document-ipc'
-import { coreIpc, subscribeCore } from '../core-ipc'
+import { coreIpc, invokeDocument, subscribeCore } from '../core-ipc'
 import {
   backendUsageTransport,
-  callDocument,
   onStream,
   dispatchStream,
   documentIpcEnabled,
@@ -106,13 +104,9 @@ export const speechApi = {
       }
       recordings.set(sessionId, run)
       try {
-        const result = await callDocument(
-          BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-          {
-            channel: 'speech:startDictation',
-            args: [modelId, context, sessionId]
-          },
-          undefined,
+        const result = await invokeDocument(
+          'speech:startDictation',
+          [modelId, context, sessionId],
           port2
         )
         if (recordings.get(sessionId) !== run) {

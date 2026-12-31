@@ -293,7 +293,7 @@ function registerDictationHandlers(
               case 'error':
                 sender.send('speech:error', { error: msg.error ?? '', sessionId })
                 void getSpeechSttService(store)
-                  .stopDictation(owner)
+                  .stopDictation(owner, { discard: backend })
                   .catch(() => undefined)
                   .finally(cleanupSessionListener)
                 break
