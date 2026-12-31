@@ -43,7 +43,7 @@ import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugi
 import type { PluginGitSourceResolution } from '../../../shared/plugins/installation/plugin-git-resolution'
 
 import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
-import type { PluginPanelBadges } from '../../../shared/plugins/contributions/plugin-panel-badge'
+import type { PluginPanelBadges } from '#shared/plugins/contributions/plugin-panel-badge'
 import type { PluginStatusBarOverrides } from '../../../shared/plugins/contributions/plugin-status-bar-state'
 import type { PluginDeclaredSettingsSnapshot } from '../../../shared/plugins/contributions/plugin-settings-values'
 import type { PluginJsonValue } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'

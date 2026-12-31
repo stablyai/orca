@@ -8,7 +8,7 @@ import type {
 import type { PluginHostCallOutcome } from '../../../shared/plugins/frames/plugin-protocol'
 import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
 import type { PluginChangeEvent } from '../../../shared/plugins/events/plugin-change-event'
-import type { PluginPanelBadges } from '../../../shared/plugins/contributions/plugin-panel-badge'
+import type { PluginPanelBadges } from '#shared/plugins/contributions/plugin-panel-badge'
 import {
   PLUGIN_PANEL_BADGES_CHANGED_CHANNEL,
   PLUGIN_STATUS_BAR_CHANGED_CHANNEL,
