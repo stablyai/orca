@@ -2000,10 +2000,10 @@
     "codexResetCreditAction": {
       "activeAccountHint": "Etkin Codex hesabı için kazanılmış bir sıfırlama hakkı kullanır",
       "earnedReset": "Kazanılmış Codex hız sınırı sıfırlama hakkı",
-      "resetting": "Sıfırlanıyor…",
+      "resetting": "Sürüyor…",
       "resettingLabel": "Codex hız sınırları sıfırlanıyor",
       "scopedHint": "{{scopeLabel}} için kazanılmış bir sıfırlama hakkı kullanır",
-      "useReset": "Sıfırlama hakkını kullan",
+      "useReset": "Kullan",
       "useResetLabel": "Codex hız sınırı sıfırlama hakkını kullan"
     },
     "customKeyModal": {
@@ -2078,7 +2078,6 @@
       "sendUnsentNotes": "Gönderilmemiş Notları Gönder",
       "statusUnreadable": "Bu sunucunun durumu okunamadı. Yeniden deneniyor…",
       "terminal": "Terminal",
-      "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "{{count}} gönderilmemiş not",
       "unsentNotes_other": "{{count}} gönderilmemiş not",
       "viewedFiles_one": "{{count}} dosya görüntülendi",
@@ -5222,7 +5221,7 @@
     },
     "presentation": {
       "loadingTabs": "Sekmeler yükleniyor",
-      "tapToRetry": "{{status}} · Yeniden dene"
+      "tapToRetry": "{{status}} · Bağlan"
     },
     "documentReaders": {
       "markdownFailed": "Markdown yüklenemedi",
@@ -7682,7 +7681,7 @@
         "slackRefusedReason": "Slack uygulamanın kurulmasına izin vermedi: {{reason}}",
         "unknownBot": "Bu bot henüz Orca Cloud’da görünmüyor. Bir dakika sonra yeniden deneyin.",
         "wrongWorkspace": "Bu botun Slack uygulaması başka bir çalışma alanında. Önce uygulamayı Slack’ten kaldırın.",
-        "workspaceLimit": "Bu bot zaten {{count}} Slack çalışma alanında; en fazla bu kadar çalışma alanında olabilir. Birinden kaldırıp yeniden deneyin.",
+        "workspaceLimit": "Bu bot, henüz kurulu olmadığı çalışma alanları da dahil, {{count}} Slack çalışma alanı sınırına ulaştı. Botu çalışma alanlarından teker teker kaldırın ve her seferinde yeniden deneyin.",
         "notInstalled": "Önce bu botu Slack’e ekleyin.",
         "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
         "appLimit": "Bu Slack çalışma alanı uygulama sınırına ulaştı. Slack’te uygulama kaldırarak yer açın veya Slack planını yükseltin, ardından tekrar deneyin.",

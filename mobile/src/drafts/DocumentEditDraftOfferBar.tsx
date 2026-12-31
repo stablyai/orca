@@ -90,12 +90,12 @@ export function DocumentEditDraftOfferBar({
       primary={
         offer.baseMatches
           ? {
-              id: 'restore',
+              id: `restore:${offer.savedAt}`,
               label: t('files.unsavedEditsOffer.restore', 'Restore'),
               onPress: onRestore
             }
           : {
-              id: 'copy',
+              id: `copy:${offer.savedAt}`,
               label: t('files.unsavedEditsOffer.copyMyEdits', 'Copy my edits'),
               onPress: onCopy
             }
@@ -122,7 +122,8 @@ export function DocumentFloatingBar({
   statusColor?: string
   statusLiveRegion?: 'none' | 'polite' | 'assertive'
   quiet: DocumentFloatingBarAction
-  primary: DocumentFloatingBarAction & { id: 'restore' | 'copy' | 'overwrite' }
+  /** `id` names what it acts on too, where the next draft's bar looks the same. */
+  primary: DocumentFloatingBarAction & { id: string }
 }) {
   const styles = useThemedStyles(mobileSessionReviewCommentStylesSheet)
   const once = usePressOnce(primary.id)
