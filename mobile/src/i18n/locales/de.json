@@ -241,6 +241,7 @@
       "notificationSettingsFailed": "Die Benachrichtigungseinstellungen konnten nicht aktualisiert werden. Erneut versuchen.",
       "progress": "Einrichtungsfortschritt",
       "saveChoiceFailed": "Die Auswahl konnte nicht gespeichert werden. Erneut versuchen.",
+      "saveChoiceUnconfirmed": "Orca konnte nicht bestätigen, dass die Auswahl gespeichert wurde.",
       "stepProgress": "Schritt {{step}} von {{total}}"
     },
     "notifications": {
@@ -3700,6 +3701,7 @@
       "markRead": "Als gelesen markieren",
       "markUnread": "Als ungelesen markieren",
       "muteNotifications": "Benachrichtigungen stummschalten",
+      "muteUnconfirmed": "Orca konnte nicht bestätigen, dass deine Änderung an den Benachrichtigungen gespeichert wurde.",
       "unmuteNotifications": "Benachrichtigungen aktivieren",
       "status": "Status",
       "handOff": "Übergeben",
@@ -9521,7 +9523,13 @@
       "composioKeyNeedsPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung. Er benötigt {{permission}}.",
       "composioKeyMissingPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung, die Orca benötigt.",
       "agentDisabledWithAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Verfügbare Agenten auf diesem Host: {{agents}}.",
-      "agentDisabledNoAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Auf diesem Host sind derzeit keine ausführbaren Bot-Agenten verfügbar."
+      "agentDisabledNoAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Auf diesem Host sind derzeit keine ausführbaren Bot-Agenten verfügbar.",
+      "deleteChatsUnavailable": "Orca kann die Chats dieses Bots gerade nicht öffnen. Es wurde nichts gelöscht.",
+      "deleteWorkerRunning": "In seinem Ordner läuft noch ein Worker, den er nicht gestartet hat. Stoppe ihn und lösche dann den Bot.",
+      "deleteSharedWorkspace": "Ein anderer Bot nutzt den Arbeitsbereich dieses Bots, deshalb kann er nicht gelöscht werden.",
+      "deleteTrashFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
+      "deleteRecycleBinFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
+      "deleteUnfinished": "Einer der Chats dieses Bots konnte nicht gelöscht werden. Lösche den Bot noch einmal, um es abzuschließen."
     },
     "automations": {
       "couldNotFinish": "Fehlgeschlagen",
