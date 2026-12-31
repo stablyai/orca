@@ -27430,6 +27430,7 @@
         "continuesOn": "Continua em {{computer}}",
         "connect": "Conectar",
         "tryAgain": "Tentar novamente",
+        "continueInCopy": "Continuar em uma cópia",
         "keepHere": "Manter aqui",
         "notThere": "O chat não está em {{computer}}.",
         "cannotReach": "Não foi possível acessar {{computer}}. O chat talvez já esteja lá.",

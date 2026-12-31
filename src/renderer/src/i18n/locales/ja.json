@@ -24779,6 +24779,7 @@
         "continuesOn": "{{computer}} で続いています",
         "connect": "接続",
         "tryAgain": "再試行",
+        "continueInCopy": "コピーで続ける",
         "keepHere": "ここに残す",
         "notThere": "チャットは {{computer}} にありません。",
         "cannotReach": "{{computer}} に接続できません。チャットはすでにそちらにある可能性があります。",
