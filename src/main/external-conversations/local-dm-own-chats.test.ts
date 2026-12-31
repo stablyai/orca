@@ -360,16 +360,24 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       expect(h.clears).toEqual([])
       const unsaid = vi
         .spyOn(disconnectReplies, 'enqueueLocalFilledReply')
-        .mockResolvedValueOnce(false)
-      expect(await send('d1')).toMatchObject({ outcome: 'refused' })
+        .mockRejectedValueOnce(new Error('disk'))
+      expect(await send('d1')).toMatchObject({ outcome: 'accepted', cleared: true })
       unsaid.mockRestore()
       const { sessionId, bot } = linkOf()
       expect([bot?.kind, sessionId === HOME_CHAT_ID]).toEqual(['bot', false])
-      expect(await send('d1')).toMatchObject({ cleared: true })
-      expect(h.clears).toEqual([sessionId])
-      expect(await said()).toEqual(['Context cleared'])
       await send('d2')
+      h.runOrcaTypedTurn(sessionId, 'newer words', 'Noted')
+      expect(await send('d1')).toMatchObject({ cleared: true })
       expect(h.clears).toEqual([sessionId, sessionId])
+      expect(await said()).toEqual(['Context cleared'])
+      // A plugin's inbox sends one that Orca quit in again under another id.
+      const plugin = { source: 'plugin' as const, externalId: 'chat:a1:c1:direct' }
+      const message = { asker: ownerSays('!new'), reply: { account: 'plugin:a1' } }
+      const target = { kind: 'bot' as const, botId: 'bot-scout' }
+      const input = { ...message, agent: 'claude' as const, target, prompt: '!new' }
+      await h.seam.start(h.host, plugin, 'c1/m1', input)
+      await h.seam.send(h.host, plugin, 'c1/m1/2', { ...message, text: '!new' })
+      expect(h.clears).toHaveLength(3)
     })
 
     it('opens the first chat of a direct message, and is an ordinary message anywhere else', async () => {

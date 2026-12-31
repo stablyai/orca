@@ -404,9 +404,11 @@ export class ExternalConversationSeam {
     prose: string,
     cleared = false
   ): Promise<Delivery> {
-    const said = await sayInOrcasWords(key, sessionId, { ...reply!, deliveryId }, prose)
+    const line = { ...reply!, deliveryId }
+    const said = await sayInOrcasWords(key, sessionId, line, prose).catch(() => false)
     this.deps.repliesFilled()
-    return said
+    // Once cleared it is taken, said or not: a second delivery could clear newer words.
+    return said || cleared
       ? { outcome: 'accepted', answered: true, ...(cleared ? { cleared } : {}) }
       : refused('agent_not_reachable')
   }
