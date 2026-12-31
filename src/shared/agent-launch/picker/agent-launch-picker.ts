@@ -103,10 +103,14 @@ export type AgentPickerDraft = {
 export function agentPickerComposerLaunchDraft(
   entry: Pick<AgentPickerEntry, 'defaultSurface'>,
   draft: AgentPickerDraft,
-  surface: AgentPickerSurface,
+  surface: AgentPickerSurface | undefined,
   namedSurface: boolean
 ): AgentPickerDraft {
-  return { ...draft, surface, surfaceImplicit: !namedSurface && surface === entry.defaultSurface }
+  return {
+    ...draft,
+    surface: namedSurface ? (surface ?? entry.defaultSurface) : entry.defaultSurface,
+    surfaceImplicit: !namedSurface
+  }
 }
 
 export function agentPickerDraft(

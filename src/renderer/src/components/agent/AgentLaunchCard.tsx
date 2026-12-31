@@ -186,7 +186,7 @@ export function AgentLaunchCard({
       <div
         onKeyDownCapture={(event) => {
           if (enterAction(event) === 'send') {
-            surface.current = entry.defaultSurface
+            surface.current = null
             namedSurface.current = false
           }
         }}
@@ -200,24 +200,29 @@ export function AgentLaunchCard({
             onUploadingChange={setUploading}
             captureLaunch={() => {
               const current = getDraft()
-              const chosen = surface.current ?? entry.defaultSurface
               const launchDraft =
                 current &&
                 agentPickerComposerLaunchDraft(
                   entry,
                   acceptAgentPickerArguments(entry, current),
-                  chosen,
+                  namedSurface.current ? (surface.current ?? undefined) : undefined,
                   namedSurface.current
                 )
               surface.current = null
               namedSurface.current = false
-              return (prompt) =>
-                launchDraft && !blocked(chosen) && agentPickerLaunchDraftReady(entry, launchDraft)
-                  ? onUse({
-                      ...launchDraft,
-                      ...(prompt ? { prompt } : {})
-                    })
-                  : false
+              const isLaunchReady = () =>
+                Boolean(
+                  launchDraft &&
+                  !blocked(launchDraft.surface) &&
+                  agentPickerLaunchDraftReady(entry, launchDraft)
+                )
+              return Object.assign(
+                (prompt: string) =>
+                  launchDraft && isLaunchReady()
+                    ? onUse({ ...launchDraft, ...(prompt ? { prompt } : {}) })
+                    : false,
+                { isLaunchReady }
+              )
             }}
           />
         </Suspense>

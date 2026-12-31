@@ -32,6 +32,7 @@ import type { SessionOptionsSurface } from '#shared/native-chat/input/native-cha
 import type { NativeChatLaunchToolbar } from '../native-chat/composer/native-chat-composer-types'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 import { terminalPendingLabel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
+import { runLaunchPromptWhenReady } from './launch-prompt-send-gate'
 
 const NO_OPTIONS_SURFACE: SessionOptionsSurface = {
   getSnapshot: () => [],
@@ -65,10 +66,10 @@ type LaunchPromptProps = {
   onUploadFailed?: () => void
   /** Fixes what the launch runs and where it opens, so an upload cannot change either.
    *  Images come only to a page's box; `[Image #N]` in the prompt is the Nth of them. */
-  captureLaunch: () => (
+  captureLaunch: () => ((
     prompt: string,
     images: readonly NativeChatComposerDraftImage[]
-  ) => boolean | void | Promise<boolean>
+  ) => boolean | void | Promise<boolean>) & { isLaunchReady?: () => boolean }
 }
 
 /** The chat composer as a launch's first prompt: sending it is the launch, so nothing reaches a session. */
@@ -153,56 +154,64 @@ export function LaunchPromptComposer({
           : text
         const input = { text: prompt, attachments }
         const launchCaptured = captureLaunch()
-        const launch = (prepared: typeof input) => {
-          const result = onPage
-            ? launchCaptured(
-                prepared.text,
-                prepared.attachments.map(({ id, path, connectionId }) => ({
-                  id,
-                  path,
-                  ...(connectionId ? { connectionId } : {})
-                }))
-              )
-            : launchCaptured(launchPromptText(prepared), [])
-          keptByPage.current = onPage && result === false
-          return result instanceof Promise ? result : result !== false
-        }
-        if (!remote && !attachmentUnsupported) {
-          return launch(input)
-        }
-        const staged = new Set(getNativeChatStagedFilePaths(currentDraftScope(scopeKey)))
-        for (const attachment of input.attachments) {
-          if (!attachment.connectionId && attachment.path) {
-            staged.add(attachment.path)
+        return runLaunchPromptWhenReady(
+          launchCaptured,
+          () => {
+            const launch = (prepared: typeof input) => {
+              const result = onPage
+                ? launchCaptured(
+                    prepared.text,
+                    prepared.attachments.map(({ id, path, connectionId }) => ({
+                      id,
+                      path,
+                      ...(connectionId ? { connectionId } : {})
+                    }))
+                  )
+                : launchCaptured(launchPromptText(prepared), [])
+              keptByPage.current = onPage && result === false
+              return result instanceof Promise ? result : result !== false
+            }
+            if (!remote && !attachmentUnsupported) {
+              return launch(input)
+            }
+            const staged = new Set(getNativeChatStagedFilePaths(currentDraftScope(scopeKey)))
+            for (const attachment of input.attachments) {
+              if (!attachment.connectionId && attachment.path) {
+                staged.add(attachment.path)
+              }
+            }
+            if (!staged.size) {
+              return launch(input)
+            }
+            const paths = stagedInputPaths(staged, input)
+            if (!paths.length) {
+              return launch(input)
+            }
+            if (attachmentUnsupported) {
+              return Promise.reject(new Error(nativeChatLocalAttachmentUnsupportedNotice()))
+            }
+            const showUploading = (next: boolean): void => {
+              setUploading(next)
+              onUploadingChange?.(next)
+            }
+            showUploading(true)
+            return uploadLaunchPromptFiles(
+              input,
+              paths,
+              worktreeId,
+              runtimeEnvironmentId,
+              () => active.current === destination
+            )
+              .then(launch, (error: unknown) => {
+                onUploadFailed?.()
+                throw error
+              })
+              .finally(() => showUploading(false))
+          },
+          () => {
+            keptByPage.current = true
           }
-        }
-        if (!staged.size) {
-          return launch(input)
-        }
-        const paths = stagedInputPaths(staged, input)
-        if (!paths.length) {
-          return launch(input)
-        }
-        if (attachmentUnsupported) {
-          return Promise.reject(new Error(nativeChatLocalAttachmentUnsupportedNotice()))
-        }
-        const showUploading = (next: boolean): void => {
-          setUploading(next)
-          onUploadingChange?.(next)
-        }
-        showUploading(true)
-        return uploadLaunchPromptFiles(
-          input,
-          paths,
-          worktreeId,
-          runtimeEnvironmentId,
-          () => active.current === destination
         )
-          .then(launch, (error: unknown) => {
-            onUploadFailed?.()
-            throw error
-          })
-          .finally(() => showUploading(false))
       },
       optionsSurface: NO_OPTIONS_SURFACE,
       optionSnapshot: [],
@@ -212,7 +221,7 @@ export function LaunchPromptComposer({
       ...(worktreeId ? { worktreeId } : {}),
       ...(skillHostId ? { skillHostId } : {}),
       ...(skillRepoId ? { skillRepoId } : {}),
-      keepDraftUntilAccepted: remote || attachmentUnsupported,
+      keepDraftUntilAccepted: remote || attachmentUnsupported || pendingDefaultSurface === true,
       ...(pageHoldsFiles
         ? { attachmentStagingScope: currentDraftScope(scopeKey) }
         : attachmentUnsupported
@@ -237,6 +246,7 @@ export function LaunchPromptComposer({
       uploading,
       destination,
       remote,
+      pendingDefaultSurface,
       pageHoldsFiles,
       attachmentUnsupported,
       captureLaunch,

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { runLaunchPromptWhenReady } from '../../agent/launch-prompt-send-gate'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
 import { classifyTabEntryQuery, getTabEntryOptions } from './tab-create-entry-classifier'
 import { ensureListedDomainParserLoaded } from './tab-create-entry-url-classification'
@@ -104,6 +105,28 @@ it('keeps composer default intent pending and named surface buttons explicit', (
       configuredAgentPickerLaunchOption(buildAgentPickerLaunchOptions([settled])[0], composer)
     )
   ).toBe(false)
+})
+
+it('resolves deferred implicit composer Send from the current host default', () => {
+  const captured = { agent: 'claude' as const, surface: 'terminal' as const, choices: {} }
+  const current = { defaultSurface: 'chat' as const }
+  expect(agentPickerComposerLaunchDraft(current, captured, undefined, false)).toMatchObject({
+    surface: 'chat',
+    surfaceImplicit: true
+  })
+  expect(agentPickerComposerLaunchDraft(current, captured, 'terminal', true)).toMatchObject({
+    surface: 'terminal',
+    surfaceImplicit: false
+  })
+})
+
+it('refuses pending composer Send before uploading attachments', () => {
+  const upload = vi.fn(() => 'uploaded')
+  const pending = vi.fn()
+  expect(runLaunchPromptWhenReady({ isLaunchReady: () => false }, upload, pending)).toBe(false)
+  expect(upload).not.toHaveBeenCalled()
+  expect(pending).toHaveBeenCalledOnce()
+  expect(runLaunchPromptWhenReady({ isLaunchReady: () => true }, upload, pending)).toBe('uploaded')
 })
 
 it('keeps custom explicit surface options launchable while the host default is pending', () => {
