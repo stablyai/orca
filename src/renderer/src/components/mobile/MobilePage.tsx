@@ -294,7 +294,7 @@ export default function MobilePage(): React.JSX.Element {
   usePairingOfferExpiry(pairingCodeShown ? pairExpiresAt : null, () => void generatePairing(false))
 
   // Clear prior QR state on entry so expired codes cannot flash during the fresh visit.
-  const beginPairingVisit = (): void => {
+  const beginPairingVisit = useCallback((): void => {
     pairingRequestIdRef.current += 1
     setPairLoading(false)
     setPairingFlowVisit((visit) => visit + 1)
@@ -304,7 +304,10 @@ export default function MobilePage(): React.JSX.Element {
     setPairingUrl(null)
     setPairingQrError(false)
     setRelayMintFailure(null)
-  }
+  }, [])
+
+  // A restarted core no longer honors the old code, so mint again like a fresh visit.
+  useEffect(() => window.api.agentStatus?.onBackendReady?.(beginPairingVisit), [beginPairingVisit])
 
   const enterFlow = (): void => {
     beginPairingVisit()

@@ -65,6 +65,6 @@ export class SnapshotRefPages {
 }
 
 // agent-browser reads `@e3`, `ref=e3` and bare `e3` as snapshot refs.
-function isSnapshotRef(element: string): boolean {
+export function isSnapshotRef(element: string): boolean {
   return /^(?:@|ref=)?e\d+$/.test(element)
 }

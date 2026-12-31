@@ -1,7 +1,10 @@
 import type { WebSocket } from 'ws'
 import { sharedHostOneLinkOn } from '../../../bots/team-share/shared-host-one-link-switch'
 import { MobileSocketWiring, type AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
-import { UnpairedDeviceAuthThrottle } from '../mobile/unpaired-device-auth-throttle'
+import {
+  UnpairedDeviceAuthThrottle,
+  type UnpairedDeviceAuthNotice
+} from '../mobile/unpaired-device-auth-throttle'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
 import type { ClientAdmission } from './client-admission'
 import type { ClientSocketEvents } from './client-socket-events'
@@ -32,7 +35,7 @@ export class ClientSockets {
   private connectionLog: RuntimeClientConnectionLog | null = null
   private authFailures: UnpairedDeviceAuthThrottle | null = null
   // Why: only the desktop shell can surface UI; headless serve leaves this unset.
-  private onUnpairedDeviceAuthFailure: (() => void) | null = null
+  private onUnpairedDeviceAuthFailure: UnpairedDeviceAuthNotice | null = null
 
   constructor(private readonly host: ClientSocketsHost) {}
 
@@ -40,7 +43,7 @@ export class ClientSockets {
     return this.wiring
   }
 
-  setOnUnpairedDeviceAuthFailure(callback: (() => void) | null): void {
+  setOnUnpairedDeviceAuthFailure(callback: UnpairedDeviceAuthNotice | null): void {
     this.onUnpairedDeviceAuthFailure = callback
   }
 
