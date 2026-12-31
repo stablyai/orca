@@ -8,7 +8,6 @@ import { openManageProjectsSettings } from '@/components/new-workspace/type-ahea
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
-import { isRepoSearchQueryTooLarge, searchRepos } from '@/lib/workspace/catalog/repo-search'
 import { cn } from '@/lib/class-names'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
@@ -17,8 +16,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { Bot } from '#shared/bot-types'
 import {
   filterAutomationProjectBots,
-  foldPickerSearchText,
-  splitBySpelling
+  filterAutomationProjectGroups
 } from './automation-picker-search'
 import {
   getAutomationProjectGroupForRepo,
@@ -101,27 +99,10 @@ export default function AutomationProjectCombobox({
         .map((group) => group.repo.displayName)
     )
   }, [groups])
-  const filteredGroups = useMemo(() => {
-    if (isRepoSearchQueryTooLarge(query)) {
-      return { typed: [], accentOnly: [] }
-    }
-    const trimmed = query.trim()
-    if (!trimmed) {
-      return { typed: groups, accentOnly: [] }
-    }
-    const foldedSources = (sources: readonly Repo[]): Repo[] =>
-      sources.map((source) => ({
-        ...source,
-        displayName: foldPickerSearchText(source.displayName),
-        path: foldPickerSearchText(source.path)
-      }))
-    const foldedQuery = foldPickerSearchText(trimmed)
-    return splitBySpelling(
-      groups,
-      (group) => searchRepos(group.sources, trimmed).length > 0,
-      (group) => searchRepos(foldedSources(group.sources), foldedQuery).length > 0
-    )
-  }, [groups, query])
+  const filteredGroups = useMemo(
+    () => filterAutomationProjectGroups(groups, query),
+    [groups, query]
+  )
   const filteredBots = useMemo(() => filterAutomationProjectBots(bots, query), [bots, query])
   const filteredRecorded = filterAutomationProjectBots(
     recordedChoice ? [{ id: recordedChoice.id, name: recordedChoice.label }] : [],

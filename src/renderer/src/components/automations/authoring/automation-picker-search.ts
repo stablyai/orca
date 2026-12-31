@@ -1,15 +1,17 @@
 import { defaultFilter } from 'cmdk'
+import { isRepoSearchQueryTooLarge, searchRepos } from '@/lib/workspace/catalog/repo-search'
 import { resolveWorktreeBranchLabel } from '@/lib/workspace/display/worktree-default-display-name'
 import {
   composeQuickOpenText,
   includesComposedSearchText,
   toComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
+import type { Repo } from '#shared/repository/repo-types'
 import { foldLatinAccents } from '#shared/text/latin-accent-folding'
 
 type WorkspaceOption = { displayName: string; branch?: string; project?: string }
 
-export function foldPickerSearchText(value: string): string {
+function foldPickerSearchText(value: string): string {
   return foldLatinAccents(value.toLowerCase())
 }
 
@@ -121,7 +123,7 @@ export function filterWorkspaceComboboxOptions<T extends WorkspaceOption>(
 type SpellingMatches<T> = { typed: readonly T[]; accentOnly: readonly T[] }
 
 /** Splits items matching as typed from those matching only without accents; each group keeps its order. */
-export function splitBySpelling<T>(
+function splitBySpelling<T>(
   items: readonly T[],
   matchesTyped: (item: T) => boolean,
   matchesFolded: (item: T) => boolean
@@ -153,4 +155,29 @@ export function filterAutomationProjectBots<T extends { name: string }>(
         (bot) => includesComposedSearchText(foldPickerSearchText(bot.name), foldedQuery)
       )
     : { typed: bots, accentOnly: [] }
+}
+
+export function filterAutomationProjectGroups<T extends { sources: readonly Repo[] }>(
+  groups: readonly T[],
+  rawQuery: string
+): SpellingMatches<T> {
+  if (isRepoSearchQueryTooLarge(rawQuery)) {
+    return { typed: [], accentOnly: [] }
+  }
+  const query = rawQuery.trim()
+  if (!query) {
+    return { typed: groups, accentOnly: [] }
+  }
+  const foldedQuery = foldPickerSearchText(query)
+  const foldedSources = (sources: readonly Repo[]): Repo[] =>
+    sources.map((source) => ({
+      ...source,
+      displayName: foldPickerSearchText(source.displayName),
+      path: foldPickerSearchText(source.path)
+    }))
+  return splitBySpelling(
+    groups,
+    (group) => searchRepos(group.sources, query).length > 0,
+    (group) => searchRepos(foldedSources(group.sources), foldedQuery).length > 0
+  )
 }
