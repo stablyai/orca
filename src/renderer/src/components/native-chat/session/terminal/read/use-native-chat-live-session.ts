@@ -38,7 +38,7 @@ import {
 } from './native-chat-row-updates'
 
 // New transcripts may take minutes to flush (#8401); explicit host-pending frames override this guessed retry window.
-export const NOTFOUND_RETRY_WINDOW_MS = 60_000
+const NOTFOUND_RETRY_WINDOW_MS = 60_000
 
 /** Read/tail the owning host’s transcript; pagination replaces the base while separate live appends survive rereads. */
 export function useNativeChatLiveSession(

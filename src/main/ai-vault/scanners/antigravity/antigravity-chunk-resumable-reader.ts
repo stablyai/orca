@@ -29,7 +29,7 @@ import {
   validateChunkSeriesResume
 } from './antigravity-chunk-resume-validation'
 
-export type ChunkTranscriptReadArgs = {
+type ChunkTranscriptReadArgs = {
   candidate: SessionFileCandidate
   platform: NodeJS.Platform
   resume: SessionParseResumePoint | null
@@ -40,7 +40,7 @@ export type ChunkTranscriptReadArgs = {
   sessionForConsumers?: (session: AiVaultSession | null) => Promise<AiVaultSession | null>
 }
 
-export type ChunkTranscriptReadResult = {
+type ChunkTranscriptReadResult = {
   session: AiVaultSession | null
   resume: SessionParseResumePoint | null
 }

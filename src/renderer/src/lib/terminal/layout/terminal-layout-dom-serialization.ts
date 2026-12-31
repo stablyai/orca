@@ -6,7 +6,7 @@ import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
 import { readSplitRatio } from '@/lib/pane-manager/pane-layout/pane-split-ratio'
 import { SPLIT_RATIO_TOLERANCE } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
-export function getLayoutChildNodes(split: HTMLElement): HTMLElement[] {
+function getLayoutChildNodes(split: HTMLElement): HTMLElement[] {
   return Array.from(split.children).filter(
     (child): child is HTMLElement =>
       child instanceof HTMLElement &&

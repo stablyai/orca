@@ -68,7 +68,7 @@ function syncPairedHosts(statuses: RuntimeStatuses): void {
 }
 
 /** Read registered agents when structured chat is in use and host capabilities arrive; paired runtime changes re-read. Local Chat | CLI choice and capability changes retry early unknown reads. Returns unsubscribe. */
-export function installHostStructuredAgentsSync(): () => void {
+function installHostStructuredAgentsSync(): () => void {
   const initial = useAppStore.getState()
   const hostStatuses = runtimeStatusSubscriptionsFor(useAppStore)
   void syncLocalHost(initial.settings)

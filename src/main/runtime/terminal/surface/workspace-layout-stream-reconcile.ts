@@ -34,7 +34,7 @@ export function freshStreamLayouts(
   )
 }
 
-export function reconcileWorkspaceLayoutStream(args: {
+function reconcileWorkspaceLayoutStream(args: {
   reproject: boolean
   hasStateWatcher: boolean
   liveRefs: ReadonlySet<string>
@@ -184,7 +184,7 @@ export function buildLocalLayoutSubscription(args: {
   }
 }
 
-export type LayoutStreamStore = ProjectionStore &
+type LayoutStreamStore = ProjectionStore &
   Pick<
     RuntimeStore,
     'onWorkspaceSessionWritten' | 'onWorkspaceSessionOperationEnded' | 'onStateWritten'

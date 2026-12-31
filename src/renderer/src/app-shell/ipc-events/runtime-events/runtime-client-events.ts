@@ -190,6 +190,7 @@ function isRuntimeClientEvent(
     message.type === 'activityMarksChanged' ||
     message.type === 'peerMailReturned' ||
     message.type === 'mcpServersChanged' ||
+    message.type === 'threadsChanged' ||
     message.type === 'codexHistorySizeChanged' ||
     message.type === 'workspaceCleanupRunFinished' ||
     // A host's agent finished or needs input: a hidden window resumes that host's parked mirror.

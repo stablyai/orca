@@ -1,12 +1,12 @@
-export type LinearApiKeyDialogConnectState = 'idle' | 'connecting' | 'error'
+type LinearApiKeyDialogConnectState = 'idle' | 'connecting' | 'error'
 
-export type LinearApiKeyDialogState = {
+type LinearApiKeyDialogState = {
   apiKeyDraft: string
   connectState: LinearApiKeyDialogConnectState
   connectError: string | null
 }
 
-export const CLOSED_LINEAR_API_KEY_DIALOG_STATE: LinearApiKeyDialogState = Object.freeze({
+const CLOSED_LINEAR_API_KEY_DIALOG_STATE: LinearApiKeyDialogState = Object.freeze({
   apiKeyDraft: '',
   connectState: 'idle',
   connectError: null

@@ -2,7 +2,7 @@ import { Mail } from 'lucide-react-native'
 import { useState, type ReactNode } from 'react'
 import { Pressable, Text, useWindowDimensions, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
-import { useRouter } from 'expo-router'
+import { useRouteHandoff } from '../../navigation/route-handoff'
 import { MobileConnectorLogo } from '../../bots/connectors/MobileConnectorSourceIcon'
 import { OrcaLogo } from '../../components/icons/OrcaLogo'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -13,6 +13,7 @@ import { phoneAccount, type SignInMethod, type SignInResult } from '../phone-acc
 import { AccountButton, appleInk } from './AccountButton'
 import { AccountError } from './AccountError'
 import { AccountPageFrame } from './AccountPageFrame'
+import { AccountSignedIn } from './AccountSignedIn'
 import { accountTextStylesSheet } from './account-text-styles'
 import { signInProblem } from './sign-in-problem'
 import { useSignInScreen } from './use-leave-for-home'
@@ -23,7 +24,7 @@ const PROBLEM_HEIGHT = 62
 
 export function AccountSignInScreen() {
   const t = useMobileTranslation()
-  const router = useRouter()
+  const router = useRouteHandoff()
   const colors = useMobileColors()
   const scheme = useMobileColorScheme()
   const text = useThemedStyles(accountTextStylesSheet)
@@ -35,6 +36,9 @@ export function AccountSignInScreen() {
   const [ended, setEnded] = useState<SignInResult | null>()
   if (!on) {
     return null
+  }
+  if (on.account) {
+    return <AccountSignedIn />
   }
 
   const signIn = async (method: Exclude<SignInMethod, 'company'>) => {

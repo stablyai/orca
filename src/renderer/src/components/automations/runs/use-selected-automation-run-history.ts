@@ -34,7 +34,7 @@ import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-
 import { isSameStableAutomationHost } from '#shared/automations/ownership/automation-owner-key'
 import { subscribeAutomationHostInvalidation } from '../hosts/automation-host-invalidation-window-events'
 
-export type SelectedAutomationRunNavigation = {
+type SelectedAutomationRunNavigation = {
   automationId: string
   runId?: string | null
   hostId?: string | null
@@ -58,7 +58,7 @@ export type SelectedAutomationRunHistoryOutcome = {
   notice: AutomationActionNotice | null
 }
 
-export type SelectedAutomationRunHistoryInput = {
+type SelectedAutomationRunHistoryInput = {
   selected: AutomationListRow | null
   selection?: { automationId: string | null; rowKey: string | null }
   retained?: SelectedAutomationRunHistoryOutcome

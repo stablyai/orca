@@ -1,15 +1,15 @@
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { Translate } from '@/i18n/use-translate'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import {
   GitHubWorkItemTargetError,
   matchesGitHubWorkItemTarget,
   requireGitHubWorkItemTargetDetails,
   type GitHubWorkItemTarget
-} from '../../../../../shared/github/work-items/work-item-target'
-import { keepLoadedDescription } from '../../../../../shared/github/work-items/keep-loaded-description'
+} from '#shared/github/work-items/work-item-target'
+import { keepLoadedDescription } from '#shared/github/work-items/keep-loaded-description'
 import {
   githubTaskRpcOptions,
   type GitHubTaskTarget
@@ -17,7 +17,7 @@ import {
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-items/work-item-types'
+} from '#shared/github/work-items/work-item-types'
 import type { GitHubTaskRecordCache } from '@/store/github/task-records/task-record-cache'
 import type { TaskBinding } from '@/store/github/task-records/task-record-model'
 import { lookupGitHubWorkItemDetailsForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
@@ -113,11 +113,13 @@ export async function settleWorkItemDetailsFetch(
   let result: GitHubWorkItemDetails | null = null
   let error: string | undefined
   let targetError = false
+  let emptyAnswer = false
   try {
     result = await inflight
   } catch (err) {
     error = readIpcErrorDetail(err) ?? 'Failed to load details'
     targetError = err instanceof GitHubWorkItemTargetError
+    emptyAnswer = err instanceof GitHubWorkItemTargetError && err.emptyAnswer
   }
   const prev = workItemDetailsCache.get(detailsCacheKey)
   if (prev?.pending !== inflight) {
@@ -138,14 +140,21 @@ export async function settleWorkItemDetailsFetch(
   } catch (err) {
     error = readIpcErrorDetail(err) ?? 'Failed to load details'
     targetError = err instanceof GitHubWorkItemTargetError
+    emptyAnswer = err instanceof GitHubWorkItemTargetError && err.emptyAnswer
     result = null
+  }
+  // Offline and gone answer alike, so a loaded item stays shown.
+  if (emptyAnswer && args.target && matchesGitHubWorkItemTarget(prev.details?.item, args.target)) {
+    targetError = false
+    error = undefined
   }
   if (error || result === null) {
     // An ordinary unavailable response keeps existing detail without introducing an error.
     touchWorkItemDetailsCache(detailsCacheKey, {
       ...prev,
       pending: undefined,
-      ...(targetError ? { details: null, fetchedAt: 0 } : {}),
+      fetchedAt: 0,
+      ...(targetError ? { details: null } : {}),
       ...(args.userAction
         ? {}
         : error

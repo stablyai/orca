@@ -1,15 +1,15 @@
 import type {
   GitHubPRRefreshCandidate,
   PRRefreshOutcome
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { PRInfo } from '../../../../shared/github/pull-requests/pull-request-types'
-import { prChecksDone } from '../../../../shared/github/pull-requests/refresh/pr-quiet-refresh'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { prChecksDone } from '#shared/github/pull-requests/refresh/pr-quiet-refresh'
 import {
   getPRAutoRefreshCadence,
   reviewRefreshIntervalMs,
   scaleReviewRefreshInterval,
   type PRAutoRefreshCadence
-} from '../../../../shared/source-control/hosted-review/review-refresh-policy'
+} from '#shared/source-control/hosted-review/review-refresh-policy'
 import type { PRRefreshQueue, PRRefreshQueueEntry } from './pr-refresh-queue'
 import type { PRRefreshRetryState } from './pr-refresh-retry-state'
 

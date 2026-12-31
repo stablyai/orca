@@ -5,7 +5,7 @@ import { isHiddenHostedBrowserTab } from '#shared/browser/client-hosting/browser
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 
-export type BrowserTabFacts = {
+type BrowserTabFacts = {
   browserTabs: Readonly<Record<string, Readonly<Record<string, unknown>>>>
 }
 

@@ -5,7 +5,7 @@ import { isAbsolute, join, relative, sep } from 'node:path'
 import { openDirectory } from '#shared/open-directory'
 import { compareCodeUnits } from '#shared/text/compare-code-units'
 
-export type SkillBundleFileIdentity = {
+type SkillBundleFileIdentity = {
   path: string
   size: number
   executable: boolean
@@ -138,7 +138,7 @@ export function describeObservedSkillFile(
   }
 }
 
-export function skillPackageDigest(files: readonly SkillBundleFileIdentity[]): string {
+function skillPackageDigest(files: readonly SkillBundleFileIdentity[]): string {
   return sha256(
     Buffer.from(
       JSON.stringify(

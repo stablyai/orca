@@ -6,7 +6,8 @@ import type { HostOrcaUpdate } from './host-orca-update'
 export function hostOrcaUpdateRowValue(
   { entry, snapshot, busy }: HostOrcaUpdate,
   t: Translate,
-  colors: MobilePalette
+  colors: MobilePalette,
+  waiting = false
 ): { value: string; valueColor: string } {
   const quiet = (value: string) => ({ value, valueColor: colors.textSecondary })
   const percent = (progress: number) =>
@@ -17,6 +18,9 @@ export function hostOrcaUpdateRowValue(
   if (!entry && snapshot?.status.state === 'downloading') {
     return percent(snapshot.status.percent)
   }
+  if (waiting) {
+    return quiet(t('host.updates.waitingToRestart', 'Waiting to restart'))
+  }
   if (busy) {
     return quiet(t('host.updates.updating', 'Updating…'))
   }
@@ -25,6 +29,9 @@ export function hostOrcaUpdateRowValue(
       value: t('host.updates.couldntUpdate', 'Couldn’t update'),
       valueColor: colors.statusRed
     }
+  }
+  if (entry?.phase === 'downloaded') {
+    return { value: t('host.updates.readyToRestart', 'Restart'), valueColor: colors.accentBlue }
   }
   return { value: t('host.updates.update', 'Update'), valueColor: colors.accentBlue }
 }

@@ -44,7 +44,7 @@ const failures: [RegExp, SignInReason][] = [
   [/Port 127\.0\.0\.1:\d+ is already in use|\bEADDRINUSE\b/i, 'callback_busy'],
   [NETWORK, 'network'],
   [/\berror sending request for url \(https?:\/\//i, 'network'],
-  [/ChatGPT login is disabled\. Use API key login instead\./, 'config_blocked'],
+  [/ChatGPT login is disabled\. Use API key login instead\./, 'policy_blocked'],
   [UNSUPPORTED, 'unsupported_cli']
 ]
 

@@ -70,7 +70,7 @@ export type TabCreateEntryArgs = {
   fileList: RuntimeFileListState
 }
 
-export type TabEntryOperations = {
+type TabEntryOperations = {
   createRuntimePath: typeof createRuntimePath
   openWorkspaceBrowserTab: typeof openWorkspaceBrowserTab
   openHtmlFilePreview: typeof openHtmlFilePreview
@@ -134,7 +134,7 @@ async function openExistingFile(args: {
   )
 }
 
-export async function openTabEntryWithOperations({
+async function openTabEntryWithOperations({
   allowAbsolutePaths,
   classification: selectedClassification,
   explicitSelection,
