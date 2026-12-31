@@ -190,7 +190,7 @@ export class RuntimeClientSettingsController {
     ).nativeChatDefaults
     return {
       ...projectAgentLaunchSettings(settings, process.platform),
-      ...(nativeChatDefaults ? { nativeChatDefaults } : {})
+      nativeChatDefaults
     }
   }
 
@@ -214,7 +214,7 @@ export class RuntimeClientSettingsController {
         value: {
           settings: {
             ...projectAgentLaunchSettings(applied, process.platform),
-            ...(nativeChatDefaults ? { nativeChatDefaults } : {})
+            nativeChatDefaults
           },
           reconcileHooks:
             updates.disabledTuiAgents !== undefined &&

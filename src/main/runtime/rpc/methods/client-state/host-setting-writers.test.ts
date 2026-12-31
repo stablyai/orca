@@ -14,6 +14,7 @@ import {
 } from '../../../../persistence/persistence-test-harness'
 import { SkillCloudService } from '../../../../skills/cloud/skill-cloud-package-service'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import { RuntimeClientSettingsController } from '../../../client/settings/runtime-client-settings'
 import { RpcDispatcher } from '../../dispatcher'
 import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
 import { CLIENT_UI_METHODS } from './client-ui'
@@ -312,5 +313,23 @@ it('publishes the server default surface to paired desktops in settings replies'
     result: {
       settings: { nativeChatDefaults: { agentDefaultSurface: 'chat', nativeChatProviders: {} } }
     }
+  })
+})
+
+it('keeps an explicit null surface alongside other launch settings', async () => {
+  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state-null.json') })
+  store.updateSettings({ disabledTuiAgents: ['codex'] })
+  const controller = new RuntimeClientSettingsController(store, undefined, undefined, () => true)
+
+  expect(controller.getAgentLaunch()).toMatchObject({
+    disabledTuiAgents: ['codex'],
+    nativeChatDefaults: null
+  })
+
+  await expect(
+    controller.mutateAgentLaunch({ type: 'default', agent: 'claude' })
+  ).resolves.toMatchObject({
+    defaultTuiAgent: 'claude',
+    nativeChatDefaults: null
   })
 })

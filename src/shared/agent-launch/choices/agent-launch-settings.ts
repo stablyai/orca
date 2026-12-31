@@ -60,7 +60,7 @@ export type AgentLaunchSettingsSource = Partial<
     | 'customCliAgents'
   >
 > & {
-  nativeChatDefaults?: AgentLaunchSettings['nativeChatDefaults']
+  nativeChatDefaults?: NativeChatDefaultSettings | null
 }
 
 export type AgentLaunchSettings = {
@@ -82,8 +82,27 @@ export type AgentLaunchSettings = {
     overrides: Partial<Record<TuiAgent, AgentPermissionChoice>>
     userArgs: Partial<Record<TuiAgent, string>>
   }
-  /** This host's own Chat/CLI defaults. Absent from hosts that predate surface preferences. */
-  nativeChatDefaults?: NativeChatDefaultSettings
+  /** Absent on older hosts; null means supported but no explicit choice. */
+  nativeChatDefaults?: NativeChatDefaultSettings | null
+}
+
+export type HostAgentSurfacePreference =
+  | { state: 'pending' }
+  | { state: 'value'; value: NativeChatDefaultSettings }
+  | { state: 'no-choice' }
+  | { state: 'unavailable' }
+
+export function projectHostAgentSurfacePreference(
+  value: NativeChatDefaultSettings | null | undefined,
+  present: boolean
+): HostAgentSurfacePreference {
+  if (!present) {
+    return { state: 'pending' }
+  }
+  if (value === null) {
+    return { state: 'no-choice' }
+  }
+  return value ? { state: 'value', value } : { state: 'pending' }
 }
 
 export type AgentLaunchSettingsMutation =

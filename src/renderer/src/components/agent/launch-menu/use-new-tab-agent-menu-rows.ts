@@ -321,7 +321,7 @@ export function menuObservationSettings<
   }
 >(
   hostSettings: T | null,
-  hostSurface: NativeChatDefaultSettings | undefined,
+  hostSurface: NativeChatDefaultSettings | null | undefined,
   useHostSurface: boolean
 ): T | null {
   if (!useHostSurface || !hostSurface) {

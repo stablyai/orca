@@ -30,7 +30,7 @@ export type AgentLaunchPreferences = Readonly<{
   agentPermissionOverrides?: GlobalSettings['agentPermissionOverrides']
   customCliAgents?: GlobalSettings['customCliAgents']
   /** The target host's own Chat/CLI defaults. Undefined when the host predates them. */
-  nativeChatDefaults?: NativeChatDefaultSettings
+  nativeChatDefaults?: NativeChatDefaultSettings | null
 }>
 export type Snapshot = AgentLaunchPreferences | 'inherited'
 type Resource = {
