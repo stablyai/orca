@@ -1,7 +1,7 @@
 import type { FileHandle } from 'node:fs/promises'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
-import type { DownloadDestinationVersion } from './downloads/filesystem-download-promotion'
+import type { DownloadDestinationVersion } from '../../filesystem/downloads/filesystem-download-promotion'
 import type { SenderScopedRequestCancellations } from '../renderer-requests/sender-scoped-request-cancellation'
 
 export type DownloadSession = {
@@ -52,13 +52,14 @@ export function createDownloadSessionContext(): DownloadSessionContext {
       // Why: close can report a lost write (e.g. EIO on network mounts); never promote that file.
       if (!cleanupTemp) {
         const { cleanupLocalTransferPath } =
-          await import('./downloads/filesystem-download-promotion')
+          await import('../../filesystem/downloads/filesystem-download-promotion')
         await cleanupLocalTransferPath(session.tempPath)
         throw error
       }
     }
     if (cleanupTemp) {
-      const { cleanupLocalTransferPath } = await import('./downloads/filesystem-download-promotion')
+      const { cleanupLocalTransferPath } =
+        await import('../../filesystem/downloads/filesystem-download-promotion')
       await cleanupLocalTransferPath(session.tempPath)
     }
     return session

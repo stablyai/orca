@@ -1,14 +1,14 @@
 // Writes a tidy-up's draft or ops: checked against the MEMORY.md the run read, then written onto the
 // files as they are now, memory/ first, so a line MEMORY.md loses is always kept somewhere.
 import { dirname, join } from 'node:path'
-import { botFailure, botFailureEnglish } from '../../../shared/bots/core/bot-failure-copy'
+import { botFailure, botFailureEnglish } from '#shared/bots/core/bot-failure-copy'
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
   type BotMemoryChange,
   type BotMemoryLine,
   countBotMemoryLines
-} from '../../../shared/bot-memory-lines'
-import { redactSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
+} from '#shared/bot-memory-lines'
+import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { withLimit } from '../automations/bot-background-run'
 import type { BotMemoryRecord } from './bot-memory-record'

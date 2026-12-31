@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import * as z from 'zod'
-import type { ManagedRuntimeInstallState } from '../../../../../src/shared/agent-launch/installation/managed-runtime-install'
-import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
+import type { ManagedRuntimeInstallState } from '#shared/agent-launch/installation/managed-runtime-install'
+import { createListenerSet } from '#shared/collections/listener-set'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 
 export type MobileManagedInstall = Pick<

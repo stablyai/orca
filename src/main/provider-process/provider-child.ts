@@ -34,7 +34,7 @@ export type ProviderChild = Pick<
       placement?: 'direct' | 'relayed'
     ) => Promise<void> | undefined
     ready?: Promise<void>
-    /** The systemd scope's launcher ended before the owner reported in, so the CLI never ran. */
+    /** The scope failed before the gate opened, so the CLI never ran. */
     readonly scopeFailed?: boolean
     /** Group observation is independent of the real leader's outcome. */
     readonly groupVerdict?: DescendantTreeVerdict

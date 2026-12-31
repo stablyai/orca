@@ -1,6 +1,6 @@
 import type { JiraCreateField, JiraCreateFieldAllowedValue, JiraTransition } from './jira-types'
 
-export type JiraTransitionRequirement =
+type JiraTransitionRequirement =
   | { kind: 'none' }
   | {
       kind: 'form'
@@ -20,7 +20,7 @@ function isCommentField(field: JiraCreateField): boolean {
   return field.key === 'comment' && !field.schema?.custom
 }
 
-export function requiredTransitionFields(transition: JiraTransition): JiraCreateField[] {
+function requiredTransitionFields(transition: JiraTransition): JiraCreateField[] {
   return (transition.fields ?? []).filter((field) => field.required)
 }
 

@@ -10,7 +10,7 @@ import {
   type PhoneShareSelection
 } from './bot-share-operations'
 
-export type PhoneShareCandidateState = {
+type PhoneShareCandidateState = {
   candidate: PhoneShareCandidate | null
   selection: PhoneShareSelection
   /** The setup note on screen; it starts as the one the bot was last published with. */
@@ -31,7 +31,7 @@ export type PhoneShareCandidateState = {
 
 /** `last`: a bot with a live link starts from the picks and note it was last published with;
  *  `defaults`: one without starts with memory off; `local`: the link isn't read yet. */
-export type PhoneShareCandidateSource = 'last' | 'defaults' | 'local'
+type PhoneShareCandidateSource = 'last' | 'defaults' | 'local'
 
 export function usePhoneBotShareCandidate(
   client: RpcClient | null,

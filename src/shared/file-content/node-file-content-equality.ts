@@ -1,7 +1,7 @@
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 
-export const NODE_FILE_CONTENT_COMPARE_CHUNK_BYTES = 64 * 1024
+const NODE_FILE_CONTENT_COMPARE_CHUNK_BYTES = 64 * 1024
 
 function expectedBytes(contents: string | Buffer): Buffer {
   return typeof contents === 'string' ? Buffer.from(contents, 'utf8') : contents

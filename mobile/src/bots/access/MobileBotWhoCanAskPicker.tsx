@@ -1,14 +1,22 @@
-// Who can ask › Add people: the desktop's BotWhoCanAskPicker as a page. Tick people found in one
-// connector's workspace, then Add them together; whoever can already ask is left out.
+// Who can ask › Add people: the desktop's BotWhoCanAskPicker as a page. Who can ask already comes first,
+// ticked; ticking adds and unticking takes out, once saved.
 import { useEffect, useState } from 'react'
-import { BOT_MAX_MEMBERS, type BotMember } from '../../../../src/shared/bot-types'
+import type { BotMember } from '#shared/bot-types'
 import {
   foundAsMember,
   tellNamesakesApart,
   type BotPeopleFound,
   type BotPersonFound
-} from '../../../../src/shared/bots/access/bot-people-found'
-import { memberSearchText } from '../../../../src/shared/bots/access/bot-member-search-text'
+} from '#shared/bots/access/bot-people-found'
+import {
+  memberTickChanges,
+  memberTickRoom,
+  memberTickRows,
+  openMemberTicks,
+  type BotMemberChanges,
+  type BotMemberTicks
+} from '#shared/bots/access/bot-member-ticks'
+import { memberSearchText } from '#shared/bots/access/bot-member-search-text'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
@@ -73,99 +81,96 @@ export function MobileBotWhoCanAskPicker(props: {
   /** Everyone who can ask the agent, on every connector. */
   members: readonly BotMember[]
   /** Kept from a Give access the owner backed out of. */
-  initialPicked: BotMember[]
+  initialTicks: BotMemberTicks
   onCancel: () => void
-  onPicked: (picked: BotMember[]) => void
+  onSave: (changes: BotMemberChanges, ticks: BotMemberTicks) => void
 }) {
   const t = useMobileTranslation()
   const { connector } = props
   const [query, setQuery] = useState('')
-  const [ticked, setTicked] = useState<BotMember[]>(props.initialPicked)
+  const [pressed, setPressed] = useState<BotMemberTicks>(props.initialTicks)
   const needle = memberSearchText(query).toLowerCase()
   const idle = needle === '' ? connector.idleHint : undefined
   const { search, seen, retry } = useMemberSearch(connector, query, idle !== undefined)
-  const listed = connector.listed
-  const added = new Set(listed.map((member) => member.id))
+  const { listed } = connector
+  const [opened] = useState(listed)
+  const ticks = openMemberTicks(pressed, listed)
+  useEffect(() => {
+    if (ticks !== pressed) {
+      setPressed(ticks)
+    }
+  }, [ticks, pressed])
+  const changes = memberTickChanges(listed, ticks)
   // Against everyone seen so far, so a name told apart once stays so until it is saved.
-  const everyone = [...seen.values(), ...listed, ...ticked]
-  const picked = tellNamesakesApart(ticked, everyone)
-  const full =
-    props.members.length + picked.length >= BOT_MAX_MEMBERS ||
-    added.size + picked.length >= connector.max
-  const isPicked = (id: string): boolean => picked.some((entry) => entry.id === id)
-  const toggle = (member: BotMember): void =>
-    setTicked((current) =>
-      isPicked(member.id) ? current.filter((entry) => entry.id !== member.id) : [...current, member]
-    )
+  const everyone = [...seen.values(), ...listed, ...changes.added]
+  const { cap, full } = memberTickRoom(props.members.length, listed.length, connector.max, changes)
 
   const found =
     search.status === 'ready' && !idle ? tellNamesakesApart(search.found.members, everyone) : []
-  const isOwner = (id: string): boolean => connector.ownerIds.includes(id)
-  const addable = found.filter((person) => !added.has(person.id) && !isOwner(person.id))
-  const roles = addable.filter((entry) => entry.role)
-  const groups = addable.filter((entry) => entry.group)
-  const individuals = addable.filter((entry) => !entry.role && !entry.group)
-  const handleLine = (name: string, handle: string | undefined) =>
-    handle && handle !== name ? handle : undefined
+  const handles = new Map(found.map((person) => [person.id, person.handle]))
+  const rows = memberTickRows({
+    opened,
+    listed,
+    ticks,
+    found,
+    isOwner: (id) => connector.ownerIds.includes(id),
+    matches: (member) =>
+      whoCanAskName(member).toLowerCase().normalize('NFC').includes(needle.normalize('NFC'))
+  })
+  const shown = [
+    ...rows.first,
+    ...rows.found.map((person) => foundAsMember(person, connector.stamp))
+  ]
+  const roles = connector.rolesHeading ? shown.filter((entry) => entry.kind === 'role') : []
+  const groups = connector.groupsHeading ? shown.filter((entry) => entry.kind === 'group') : []
+  const individuals = shown.filter((entry) => !roles.includes(entry) && !groups.includes(entry))
 
-  const pickRow = (member: BotMember, handle?: string) => {
-    const on = isPicked(member.id)
+  const pickRow = (member: BotMember) => {
+    const on = ticks.get(member.id)?.on ?? listed.some((entry) => entry.id === member.id)
+    const handle = handles.get(member.id)
     return (
       <ListRow
         key={member.id}
         leading={<MobileWhoCanAskMemberFace member={member} />}
         title={whoCanAskName(member)}
         wrapTitle={member.source === 'lark'}
-        subtitle={handleLine(member.name, handle)}
+        subtitle={handle !== member.name ? handle : undefined}
         selected={on}
         accessibilityRole="checkbox"
         disabled={full && !on}
-        onPress={() => toggle(member)}
+        onPress={() => setPressed((now) => new Map(now).set(member.id, { member, on: !on }))}
       />
     )
   }
-  const pickGroup = (heading: string, rows: readonly BotPersonFound[]) =>
-    rows.length > 0 ? (
+  const pickGroup = (members: readonly BotMember[], heading = connector.peopleHeading) =>
+    members.length > 0 ? (
       <>
         <SectionHeader title={heading} />
-        <ListGroup separatorInset={WHO_FACE_INSET}>
-          {rows.map((entry) =>
-            pickRow(foundAsMember(entry, connector.stamp), handleLine(entry.name, entry.handle))
-          )}
-        </ListGroup>
+        <ListGroup separatorInset={WHO_FACE_INSET}>{members.map(pickRow)}</ListGroup>
       </>
     ) : null
-  // Ticked people the current search no longer shows stay on top, so what's added is on screen.
-  const offScreen = picked.filter((member) => !addable.some((person) => person.id === member.id))
 
   const findsColleagues = search.status === 'ready' && search.found.findsColleagues === true
   const partFailed = search.status === 'ready' && search.found.searchFailed === true
   const searchError =
     search.status === 'failed' ? search.error : partFailed ? connector.errorMessage('') : null
-  const failedView = searchError ? (
-    <MobileStateView
-      title={searchError}
-      action={{ label: t('bots.whoCanAsk.retry', 'Try again'), onPress: retry }}
-    />
-  ) : null
   const people = idle ? (
     <MobileStateView title={idle.title} message={idle.detail} />
   ) : search.status === 'loading' ? (
     <MobileStateView loading title={t('bots.whoCanAsk.searching', 'Searching…')} />
-  ) : addable.length > 0 ? (
-    <>
-      {connector.rolesHeading ? pickGroup(connector.rolesHeading, roles) : null}
-      {connector.groupsHeading ? pickGroup(connector.groupsHeading, groups) : null}
-      {pickGroup(connector.peopleHeading, individuals)}
-      {failedView}
-    </>
-  ) : failedView ? (
-    failedView
-  ) : needle === '' && connector.emptyHint && !findsColleagues ? (
+  ) : searchError ? (
+    <MobileStateView
+      title={searchError}
+      action={{ label: t('bots.whoCanAsk.retry', 'Try again'), onPress: retry }}
+    />
+  ) : needle === '' && rows.found.length === 0 && connector.emptyHint && !findsColleagues ? (
     <NoMatch {...connector.emptyHint} />
-  ) : found.length > 0 ? (
+  ) : shown.length === 0 && found.length > 0 ? (
+    // Only the owner was found, who isn't in the list.
     <MobileStateView title={t('bots.whoCanAsk.allAdded', 'They can already ask')} />
-  ) : needle === '' ? null : (
+  ) : needle === '' ||
+    // One that finds only exact usernames says so, whoever else a part of a name fits.
+    (shown.length > 0 && (found.length > 0 || !connector.idleHint)) ? null : (
     <NoMatch
       {...connector.noMatch(query.trim())}
       // Its advice is for an app that knows only who it met.
@@ -174,24 +179,35 @@ export function MobileBotWhoCanAskPicker(props: {
   )
   // One line under the list: why rows stopped taking ticks, or that the list is cut short.
   const note = full
-    ? t('bots.whoCanAsk.cap', '{{count}} people is the most here.', {
-        count: Math.min(connector.max, BOT_MAX_MEMBERS - props.members.length + added.size)
-      })
+    ? t('bots.whoCanAsk.cap', '{{count}} people is the most here.', { count: cap })
     : search.status === 'ready' && !idle && !partFailed && !search.found.complete
       ? t('bots.whoCanAsk.incomplete', 'Not everyone is listed. Search by name to find someone.')
       : null
+  const differs = changes.added.length + changes.removed.length > 0
 
   return (
     <>
       <SheetHeader
         title={t('bots.whoCanAsk.addPeople', 'Add people')}
         subtitle={connector.title}
-        leading={{ label: t('bots.whoCanAsk.cancel', 'Cancel'), onPress: props.onCancel }}
-        trailing={{
-          label: t('bots.whoCanAsk.add', 'Add'),
-          disabled: picked.length === 0,
-          onPress: () => props.onPicked(picked)
+        leading={{
+          label: t('bots.whoCanAsk.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onCancel
         }}
+        trailing={
+          differs
+            ? {
+                label: t('common.save', 'Save'),
+                symbol: 'check',
+                onPress: () =>
+                  props.onSave(
+                    { ...changes, added: tellNamesakesApart(changes.added, everyone) },
+                    ticks
+                  )
+              }
+            : undefined
+        }
       />
       <MobileSearchField
         value={query}
@@ -199,14 +215,9 @@ export function MobileBotWhoCanAskPicker(props: {
         placeholder={connector.searchPlaceholder}
         autoFocus
       />
-      {offScreen.length > 0 ? (
-        <>
-          <SectionHeader title={t('bots.whoCanAsk.selectedHeading', 'Selected')} />
-          <ListGroup separatorInset={WHO_FACE_INSET}>
-            {offScreen.map((member) => pickRow(member))}
-          </ListGroup>
-        </>
-      ) : null}
+      {pickGroup(roles, connector.rolesHeading)}
+      {pickGroup(groups, connector.groupsHeading)}
+      {pickGroup(individuals)}
       {people}
       {note ? <SettingsNote>{note}</SettingsNote> : null}
     </>

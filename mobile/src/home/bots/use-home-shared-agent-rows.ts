@@ -7,8 +7,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
-import type { SharedBotHostView } from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
+} from '#shared/execution-host/execution-host'
+import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import { followSharedAgents, sharedAgentClient, watchSharedAgents } from './home-shared-agents'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { hostBotsKey } from '../../bots/core/host-bots-read'
@@ -19,7 +19,7 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { HomeBotRow, HomeRowBase } from './home-bot-row-views'
-import type { BotRowStatus } from '../../../../src/shared/bots/sidebar/bot-row-status'
+import type { BotRowStatus } from '#shared/bots/sidebar/bot-row-status'
 import type { MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 
 export type HomeSharedAgentRow = HomeRowBase & {
@@ -34,7 +34,7 @@ export type HomeSharedAgentRow = HomeRowBase & {
 type Host = { hostId: string; client: RpcClient | null }
 
 /** The row of one shared agent: its host's read of it where there is one. */
-export function homeSharedAgentRow(
+function homeSharedAgentRow(
   pairedHostId: string,
   view: SharedBotHostView,
   bot: PhoneBot | undefined,

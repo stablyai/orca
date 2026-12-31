@@ -1,5 +1,5 @@
 import { track } from '@/diagnostics/telemetry/telemetry'
-import type { EventProps } from '../../../../../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import type { WorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 
 export type WorktreeCardStyleChangeSource = EventProps<'worktree_card_style_changed'>['source']

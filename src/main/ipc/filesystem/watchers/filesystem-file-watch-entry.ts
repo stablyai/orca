@@ -10,7 +10,7 @@ import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absenc
 const MISSING_FILE_POLL_MS = 5_000
 
 /** One window's view of a path; `onClosed` runs when the watch ends under it. */
-export type FileWatchListener = {
+type FileWatchListener = {
   sender: WebContents
   filePath: string
   ids: Set<string>

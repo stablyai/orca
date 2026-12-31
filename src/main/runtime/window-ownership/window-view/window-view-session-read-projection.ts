@@ -1,6 +1,7 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId
+  normalizeExecutionHostId,
+  type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY, type WindowOwnershipView } from '#shared/window-ownership/window-claims'
 import {
@@ -25,25 +26,40 @@ import { projectScopedWorkspacesForRead } from './window-view-session-scoped-rea
 import type { WorkspaceShareLookup } from './window-view-split-fence'
 import { projectSplitsInFront } from './window-view-shared-split'
 
-function filterRecordByEntries<T>(
-  record: Readonly<Record<string, T>> | undefined,
-  keep: (key: string, value: T) => boolean
-): Record<string, T> | undefined {
-  if (!record) {
-    return undefined
-  }
-  const filtered: Record<string, T> = {}
-  for (const [key, value] of Object.entries(record)) {
-    if (keep(key, value)) {
-      Object.defineProperty(filtered, key, {
-        value,
-        enumerable: true,
-        configurable: true,
-        writable: true
-      })
+const WORKSPACE_KEYED_FIELDS = [
+  'openFilesByWorktree',
+  'activeFileIdByWorktree',
+  'activeBrowserTabIdByWorktree',
+  'clientHostedBrowserPagesByWorktree',
+  'activeTabTypeByWorktree',
+  'activeTabIdByWorktree',
+  'unifiedTabs',
+  'tabGroups',
+  'tabGroupLayouts',
+  'defaultTerminalTabsAppliedByWorktreeId'
+] as const
+
+const TAB_KEYED_FIELDS = ['localOnlyScrollbackByTabId', 'remoteSessionIdsByTabId'] as const
+
+type OwnedRecordField =
+  | (typeof WORKSPACE_KEYED_FIELDS)[number]
+  | (typeof TAB_KEYED_FIELDS)[number]
+  | 'browserPagesByWorkspace'
+
+/** The given records with only their owned keys; an absent record stays absent. */
+function ownedRecords(
+  stored: WorkspaceSessionState,
+  fields: readonly OwnedRecordField[],
+  owns: (key: string) => boolean
+): Partial<WorkspaceSessionState> {
+  const owned: Partial<WorkspaceSessionState> = {}
+  for (const field of fields) {
+    const record: Readonly<Record<string, unknown>> | undefined = stored[field]
+    if (record !== undefined) {
+      Object.assign(owned, { [field]: filterRecordByKeys(record, owns) })
     }
   }
-  return filtered
+  return owned
 }
 
 function projectWorkspaceTabRowsByShare<T extends { readonly id: string }>(
@@ -78,6 +94,97 @@ function projectWorkspaceTabRowsByShare<T extends { readonly id: string }>(
   return projected
 }
 
+type ActivePlace = Pick<
+  WorkspaceSessionState,
+  | 'activeRepoId'
+  | 'activeWorkspaceKey'
+  | 'activeWorkspaceExecutionHostId'
+  | 'activeWorktreeId'
+  | 'activeTabId'
+>
+
+const NO_ACTIVE_WORKSPACE = {
+  activeWorkspaceKey: null,
+  activeWorkspaceExecutionHostId: null,
+  activeWorktreeId: null,
+  activeTabId: null
+}
+
+/** A secondary window opens where its own view was, if it still owns that workspace. */
+function secondaryWindowPlace(
+  stored: WorkspaceSessionState,
+  view: WindowOwnershipView | undefined,
+  ownsOnHost: (hostId: ExecutionHostId, ws: string) => boolean
+): ActivePlace {
+  const activeRepoId = view?.activeRepoId ?? null
+  const active = view?.activeWorkspace
+  if (!active || !ownsOnHost(active.hostId, active.workspaceKey)) {
+    return { activeRepoId, ...NO_ACTIVE_WORKSPACE }
+  }
+  return {
+    activeRepoId,
+    activeWorkspaceKey: workspaceKeyOfRow(active.workspaceKey),
+    activeWorkspaceExecutionHostId: active.hostId,
+    activeWorktreeId: active.workspaceKey,
+    activeTabId: stored.activeTabIdByWorktree?.[active.workspaceKey] ?? null
+  }
+}
+
+/** The main window keeps the stored place, minus a workspace or tab another window owns. */
+function mainWindowPlace(
+  stored: WorkspaceSessionState,
+  partition: ExecutionHostId,
+  ownsOnHost: (hostId: ExecutionHostId, ws: string) => boolean,
+  ownsTab: (tabId: string) => boolean
+): ActivePlace {
+  const { activeRepoId, activeWorkspaceKey, activeWorkspaceExecutionHostId } = stored
+  const { activeWorktreeId, activeTabId } = stored
+  const activeWorkspaceId = getActiveSidebarWorkspaceId(
+    activeWorkspaceKey ?? null,
+    activeWorktreeId ?? null
+  )
+  const activeHost = normalizeExecutionHostId(activeWorkspaceExecutionHostId) ?? partition
+  if (activeWorkspaceId && !ownsOnHost(activeHost, activeWorkspaceId)) {
+    return { activeRepoId, ...NO_ACTIVE_WORKSPACE }
+  }
+  return {
+    activeRepoId,
+    activeWorkspaceKey,
+    activeWorkspaceExecutionHostId,
+    activeWorktreeId,
+    activeTabId: activeTabId && !ownsTab(activeTabId) ? null : activeTabId
+  }
+}
+
+/** Records that only a secondary window reads filtered; main reads every window's. */
+function secondaryWindowRecords(
+  stored: WorkspaceSessionState,
+  ownsWorkspace: (ws: string) => boolean,
+  classifyFiles: () => ReturnType<typeof createMarkdownFileOwnershipClassifier>
+): Partial<WorkspaceSessionState> {
+  const { sleepingAgentSessionsByPaneKey: sleeping, markdownFrontmatterVisible: frontmatter } =
+    stored
+  let classify: ReturnType<typeof classifyFiles> | undefined
+  return {
+    // Main keeps all of these, so paired-server saves and workspace move-backs never drop pop-out records.
+    ...(sleeping !== undefined
+      ? {
+          sleepingAgentSessionsByPaneKey: filterRecordByKeys(sleeping, (paneKey) =>
+            ownsWorkspace(sleeping[paneKey]!.worktreeId)
+          )
+        }
+      : {}),
+    ...(frontmatter !== undefined
+      ? {
+          markdownFrontmatterVisible: filterRecordByKeys(frontmatter, (fileId) => {
+            classify ??= classifyFiles()
+            return classify(fileId) !== 'foreign'
+          })
+        }
+      : {})
+  }
+}
+
 /**
  * Project a stored WorkspaceSessionState to only the workspaces owned by `senderWindowKey`
  * so main and restored secondary windows never hydrate each other's layouts or open files.
@@ -93,8 +200,9 @@ export function projectWindowSessionForRead(
   onlyWorkspaceKeys?: ReadonlySet<string>
 ): WorkspaceSessionState {
   const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
-  const ownsWorkspace = (ws: string): boolean =>
-    isOwnedBySender(ownerOf, senderWindowKey, partition, ws)
+  const ownsOnHost = (host: ExecutionHostId, ws: string): boolean =>
+    isOwnedBySender(ownerOf, senderWindowKey, host, ws)
+  const ownsWorkspace = (ws: string): boolean => ownsOnHost(partition, ws)
   const splitShare = shareOf ? { senderWindowKey, partition, shareOf } : undefined
   if (onlyWorkspaceKeys) {
     return projectScopedWorkspacesForRead(
@@ -105,7 +213,8 @@ export function projectWindowSessionForRead(
       splitShare
     )
   }
-  if (!hasSecondaryClaims && senderWindowKey === MAIN_WINDOW_KEY) {
+  const isMainSender = senderWindowKey === MAIN_WINDOW_KEY
+  if (!hasSecondaryClaims && isMainSender) {
     return stored
   }
   const ownsBrowserWorkspace = createBrowserWorkspaceOwnershipPredicate(
@@ -124,87 +233,22 @@ export function projectWindowSessionForRead(
     shareOf
   )
   const ownsTab = (tabId: string): boolean => ownedTabIds.has(tabId)
-  const isMainSender = senderWindowKey === MAIN_WINDOW_KEY
-  const markdownFrontmatterVisible =
-    !isMainSender && stored.markdownFrontmatterVisible !== undefined
-      ? Object.keys(stored.markdownFrontmatterVisible).length > 0
-        ? filterRecordByKeys(
-            stored.markdownFrontmatterVisible,
-            (() => {
-              const classify = createMarkdownFileOwnershipClassifier(
-                stored,
-                {},
-                ownerOf,
-                senderWindowKey,
-                partition
-              )
-              return (fileId: string) => classify(fileId) !== 'foreign'
-            })()
-          )
-        : {}
-      : stored.markdownFrontmatterVisible
-
-  let activeWorktreeId = stored.activeWorktreeId
-  let activeWorkspaceKey = stored.activeWorkspaceKey
-  let activeWorkspaceExecutionHostId = stored.activeWorkspaceExecutionHostId
-  let activeRepoId = stored.activeRepoId
-  let activeTabId = stored.activeTabId
-
-  if (senderWindowKey !== MAIN_WINDOW_KEY) {
-    const viewWs = windowView?.activeWorkspace
-    if (viewWs && isOwnedBySender(ownerOf, senderWindowKey, viewWs.hostId, viewWs.workspaceKey)) {
-      activeWorktreeId = viewWs.workspaceKey
-      activeWorkspaceKey = workspaceKeyOfRow(viewWs.workspaceKey)
-      activeWorkspaceExecutionHostId = viewWs.hostId
-      activeRepoId = windowView?.activeRepoId ?? null
-      activeTabId = stored.activeTabIdByWorktree?.[viewWs.workspaceKey] ?? null
-    } else {
-      activeWorktreeId = null
-      activeWorkspaceKey = null
-      activeWorkspaceExecutionHostId = null
-      activeRepoId = windowView?.activeRepoId ?? null
-      activeTabId = null
-    }
-  } else {
-    const activeId = getActiveSidebarWorkspaceId(
-      stored.activeWorkspaceKey ?? null,
-      stored.activeWorktreeId ?? null
-    )
-    const activeHost = normalizeExecutionHostId(stored.activeWorkspaceExecutionHostId) ?? partition
-    if (activeId && !isOwnedBySender(ownerOf, senderWindowKey, activeHost, activeId)) {
-      activeWorktreeId = null
-      activeWorkspaceKey = null
-      activeWorkspaceExecutionHostId = null
-      activeTabId = null
-    } else if (activeTabId && !ownsTab(activeTabId)) {
-      activeTabId = null
-    }
-  }
+  const activePlace = isMainSender
+    ? mainWindowPlace(stored, partition, ownsOnHost, ownsTab)
+    : secondaryWindowPlace(stored, windowView, ownsOnHost)
 
   return {
     ...stored,
-    activeRepoId,
-    activeWorkspaceKey,
-    activeWorkspaceExecutionHostId,
-    activeWorktreeId,
-    activeTabId,
+    ...activePlace,
     tabsByWorktree:
       projectWorkspaceTabRowsByShare(stored.tabsByWorktree, ownsWorkspace, ownsTab, splitShare) ??
       {},
     terminalLayoutsByTabId: filterRecordByKeys(stored.terminalLayoutsByTabId, ownsTab) ?? {},
-    ...(stored.localOnlyScrollbackByTabId !== undefined
-      ? {
-          localOnlyScrollbackByTabId: filterRecordByKeys(stored.localOnlyScrollbackByTabId, ownsTab)
-        }
-      : {}),
+    ...ownedRecords(stored, WORKSPACE_KEYED_FIELDS, ownsWorkspace),
+    ...ownedRecords(stored, TAB_KEYED_FIELDS, ownsTab),
+    ...ownedRecords(stored, ['browserPagesByWorkspace'], ownsBrowserWorkspace),
     ...(stored.activeWorktreeIdsOnShutdown !== undefined
       ? { activeWorktreeIdsOnShutdown: stored.activeWorktreeIdsOnShutdown.filter(ownsWorkspace) }
-      : {}),
-    ...(stored.openFilesByWorktree !== undefined
-      ? { openFilesByWorktree: filterRecordByKeys(stored.openFilesByWorktree, ownsWorkspace) }
-      : {}),
-    ...(stored.activeFileIdByWorktree !== undefined
-      ? { activeFileIdByWorktree: filterRecordByKeys(stored.activeFileIdByWorktree, ownsWorkspace) }
       : {}),
     ...(stored.browserTabsByWorktree !== undefined
       ? {
@@ -216,47 +260,6 @@ export function projectWindowSessionForRead(
           )
         }
       : {}),
-    ...(stored.browserPagesByWorkspace !== undefined
-      ? {
-          browserPagesByWorkspace: filterRecordByKeys(
-            stored.browserPagesByWorkspace,
-            ownsBrowserWorkspace
-          )
-        }
-      : {}),
-    ...(stored.activeBrowserTabIdByWorktree !== undefined
-      ? {
-          activeBrowserTabIdByWorktree: filterRecordByKeys(
-            stored.activeBrowserTabIdByWorktree,
-            ownsWorkspace
-          )
-        }
-      : {}),
-    ...(stored.clientHostedBrowserPagesByWorktree !== undefined
-      ? {
-          clientHostedBrowserPagesByWorktree: filterRecordByKeys(
-            stored.clientHostedBrowserPagesByWorktree,
-            ownsWorkspace
-          )
-        }
-      : {}),
-    ...(stored.activeTabTypeByWorktree !== undefined
-      ? {
-          activeTabTypeByWorktree: filterRecordByKeys(stored.activeTabTypeByWorktree, ownsWorkspace)
-        }
-      : {}),
-    ...(stored.activeTabIdByWorktree !== undefined
-      ? { activeTabIdByWorktree: filterRecordByKeys(stored.activeTabIdByWorktree, ownsWorkspace) }
-      : {}),
-    ...(stored.unifiedTabs !== undefined
-      ? { unifiedTabs: filterRecordByKeys(stored.unifiedTabs, ownsWorkspace) }
-      : {}),
-    ...(stored.tabGroups !== undefined
-      ? { tabGroups: filterRecordByKeys(stored.tabGroups, ownsWorkspace) }
-      : {}),
-    ...(stored.tabGroupLayouts !== undefined
-      ? { tabGroupLayouts: filterRecordByKeys(stored.tabGroupLayouts, ownsWorkspace) }
-      : {}),
     activeGroupIdByWorktree: projectSplitsInFront(
       stored.activeGroupIdByWorktree,
       windowView,
@@ -264,26 +267,10 @@ export function projectWindowSessionForRead(
       ownsWorkspace,
       splitShare
     ),
-    ...(stored.remoteSessionIdsByTabId !== undefined
-      ? { remoteSessionIdsByTabId: filterRecordByKeys(stored.remoteSessionIdsByTabId, ownsTab) }
-      : {}),
-    // Keep main's read unfiltered so paired-server saves and workspace move-backs never drop pop-out records.
-    ...(!isMainSender && stored.sleepingAgentSessionsByPaneKey !== undefined
-      ? {
-          sleepingAgentSessionsByPaneKey: filterRecordByEntries(
-            stored.sleepingAgentSessionsByPaneKey,
-            (_paneKey, record) => ownsWorkspace(record.worktreeId)
-          )
-        }
-      : {}),
-    ...(markdownFrontmatterVisible !== undefined ? { markdownFrontmatterVisible } : {}),
-    ...(stored.defaultTerminalTabsAppliedByWorktreeId !== undefined
-      ? {
-          defaultTerminalTabsAppliedByWorktreeId: filterRecordByKeys(
-            stored.defaultTerminalTabsAppliedByWorktreeId,
-            ownsWorkspace
-          )
-        }
-      : {})
+    ...(isMainSender
+      ? {}
+      : secondaryWindowRecords(stored, ownsWorkspace, () =>
+          createMarkdownFileOwnershipClassifier(stored, {}, ownerOf, senderWindowKey, partition)
+        ))
   }
 }

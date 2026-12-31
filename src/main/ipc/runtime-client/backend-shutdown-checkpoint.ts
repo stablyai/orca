@@ -136,11 +136,22 @@ export function createBackendShutdownCheckpointService(
   }
 }
 
+export function flushBackendOnSessionEnd(backend: BackendSupervisor | null): void {
+  if (backend?.getConnectionState().connected) {
+    void createBackendDesktopCoreCalls(backend)
+      .settleCloudSessions()
+      .catch((error: unknown) => console.warn('[quit] Session end flush failed:', error))
+  }
+}
+
 /** Drains backend shutdown checkpoints at quit and logs unconfirmed saves before stopping backend. */
 export async function drainBackendShutdownCheckpoint(
   awaitPending: (() => Promise<ShutdownCheckpointResult>) | null,
   deadlineMs: number,
-  backend?: Pick<BackendSupervisor, 'getConnectionState' | 'callRuntimeControl'> | null
+  backend?: Pick<
+    BackendSupervisor,
+    'getConnectionState' | 'callRuntimeControl' | 'readRuntimeControl'
+  > | null
 ): Promise<void> {
   if (!awaitPending) {
     return

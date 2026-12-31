@@ -1,7 +1,12 @@
-import { parseSync, Visitor } from 'rolldown/utils'
+import { createRequire } from 'node:module'
+
+let rolldownUtils
+function getRolldownUtils() {
+  return (rolldownUtils ??= createRequire(import.meta.url)('rolldown/utils'))
+}
 
 function parseSource(text, file) {
-  const parsed = parseSync(file, text)
+  const parsed = getRolldownUtils().parseSync(file, text)
   if (parsed.errors.length > 0) {
     throw new Error(`Cannot parse ${file}, so its comments cannot be told from code.`)
   }
@@ -23,6 +28,7 @@ export function stripCommentsAndLiteralText(text, file) {
   const { comments, program } = parseSource(text, file)
   const spans = [...comments]
   const add = (node) => spans.push(node)
+  const { Visitor } = getRolldownUtils()
   new Visitor({ TemplateElement: add, JSXText: add }).visit(program)
   return cutSpans(
     text,

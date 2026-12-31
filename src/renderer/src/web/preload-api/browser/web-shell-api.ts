@@ -66,7 +66,12 @@ export function createShellApi(): NonNullable<Partial<PreloadApi>['shell']> {
     // Tokens for the picked files, which the chat upload reads; a browser has no file paths.
     pickAttachments: async () =>
       holdBrowserAttachmentFiles(await pickBrowserFiles({ multiple: true })),
-    pickImage: () => Promise.resolve(null),
+    // The picture types the desktop picker offers.
+    pickImage: async () => {
+      const accept = '.png,.jpg,.jpeg,.gif,.webp,.svg,.bmp,.ico'
+      const picked = await pickBrowserFiles({ multiple: false, accept })
+      return holdBrowserAttachmentFiles(picked)[0] ?? null
+    },
     pickRepoIconImage,
     pickAudio: () => Promise.resolve(null),
     pickDirectory: () => Promise.resolve(null)

@@ -1,8 +1,8 @@
-import { AGENT_SESSION_FAILURE_COPY } from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
+import { AGENT_SESSION_FAILURE_COPY } from '#shared/agent-session/failures/agent-session-failure-copy'
 import type {
   AgentSessionFailureCopyId,
   AgentSessionFailureCopyValues
-} from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
+} from '#shared/agent-session/failures/agent-session-failure-copy'
 import type { Translate } from '../../../i18n/mobile-i18n'
 
 export function sendFailureCopy(t: Translate) {
@@ -67,6 +67,18 @@ export function sendFailureCopy(t: Translate) {
       t(
         'session.failure.providerSafetyStopped',
         AGENT_SESSION_FAILURE_COPY.providerSafetyStopped,
+        values
+      ),
+    providerSafetyStoppedInChat: (values) =>
+      t(
+        'session.failure.providerSafetyStoppedInChat',
+        AGENT_SESSION_FAILURE_COPY.providerSafetyStoppedInChat,
+        values
+      ),
+    providerSafetyStoppedInGroup: (values) =>
+      t(
+        'session.failure.providerSafetyStoppedInGroup',
+        AGENT_SESSION_FAILURE_COPY.providerSafetyStoppedInGroup,
         values
       ),
     permissionCheckUnavailable: (values) =>

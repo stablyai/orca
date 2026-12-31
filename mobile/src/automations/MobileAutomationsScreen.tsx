@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { useLocalSearchParams } from 'expo-router'
 import { View } from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
-import { normalizeExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { firstParam } from '../navigation/route-param-reader'
 import { HostUpdateServerContext } from '../host-update-notice/HostUpdateNotice'
@@ -58,7 +58,6 @@ export function MobileAutomationsScreen() {
     hostCapabilities,
     authority
   })
-  const selected = automationServer.server
   const selectedClient = authority === 'paired' ? client : automationServer.client
   const router = useRouteHandoff()
   const insets = useSafeAreaInsets()
@@ -81,35 +80,32 @@ export function MobileAutomationsScreen() {
     <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       {/* A selected server is named in its update notices; its computer updates it. */}
       <HostUpdateServerContext.Provider
-        value={authority === 'paired' ? undefined : selected?.label}
+        value={authority === 'paired' ? undefined : automationServer.name}
       >
         <AutomationManager
           key={`${hostId}:${authority}`}
           hostId={hostId}
           client={selectedClient}
+          hostName={hostLabel ?? ''}
+          serverDown={automationServer.down}
           reopened={reopened}
           startInEditor={creating}
           startOnAutomation={opening}
           startOnRun={(opening && firstParam(params.run)) || undefined}
           leaveGuard={leaveGuard}
           startOnRuns={runs}
-          rooted={
-            rooted && hostId
-              ? {
-                  leave: () => router.back(),
-                  // Pushed, not navigated: navigating to this same screen would only update its params.
-                  openRuns: (automation) =>
-                    router.push(
-                      hostStackRouteHref(
-                        automationsPageRoute(hostId, {
-                          runs: true,
-                          automation,
-                          ...(authority === 'paired' ? {} : { server: authority })
-                        })
-                      )
-                    )
-                }
-              : undefined
+          leave={rooted ? () => router.back() : undefined}
+          onOpenRuns={(automation) =>
+            // Pushed, not navigated: navigating to this same screen would only update its params.
+            router.push(
+              hostStackRouteHref(
+                automationsPageRoute(hostId, {
+                  runs: true,
+                  automation,
+                  ...(authority === 'paired' ? {} : { server: authority })
+                })
+              )
+            )
           }
           executionHost={
             authority === 'paired' ? undefined : (normalizeExecutionHostId(authority) ?? undefined)

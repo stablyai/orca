@@ -1,20 +1,18 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { DesktopRuntimeSenderLifecycle } from '../window/desktop-runtime-sender-lifecycle'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD } from '#shared/backend/backend-runtime-contract'
 import { app, ipcMain, type IpcMainEvent, type UtilityProcess, type WebContents } from 'electron'
-import type {
-  BackendPortRpc,
-  BackendPortRpcCallOptions
-} from '../../shared/backend/backend-port-rpc'
+import type { BackendPortRpc, BackendPortRpcCallOptions } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_PORT_REQUEST,
   BACKEND_STALL_REPORT,
   type AutomationUsageClient,
   type BackendConnectionState,
   type BackendSupervisorRole
-} from '../../shared/backend/backend-service-contract'
-import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
+} from '#shared/backend/backend-service-contract'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { ManagedOrcadEventWindow } from '../managed-server/lifecycle/orcad-managed-event-window'
 import { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop/orcad-stop-deadlines'
 import {
@@ -27,6 +25,7 @@ import { BackendDocumentPortBroker } from './backend-document-port-broker'
 import {
   backendRoleMessages,
   createConnectionStateTracker,
+  isBackendUnavailable,
   type BackendSupervisorOptions
 } from './backend-supervisor-state'
 import { onAppWindowsChanged } from '../window/app-window-registry'
@@ -46,7 +45,12 @@ export class BackendSupervisor {
   private ready: Promise<void> | null = null
   private disposeFailedStartup?: () => boolean
   private desiredRunning = true
-  private stopChild: ((deadlineMs: number) => Promise<void>) | null = null
+  private firstStart = true
+  private startsWithoutReady = 0
+  private readonly waitingReads = new Set<(retry: boolean) => void>()
+  private stopChild:
+    | ((deadlineMs: number, reason: AgentSessionResumeTrigger) => Promise<void>)
+    | null = null
   private restartTimer: ReturnType<typeof setTimeout> | undefined
   private readonly failures = new ManagedOrcadEventWindow(5 * 60_000, Date.now)
   private incarnation: string | undefined
@@ -175,6 +179,59 @@ export class BackendSupervisor {
     }
   }
 
+  readRuntimeControl = async (
+    method: string,
+    params: unknown,
+    signal: AbortSignal,
+    options?: BackendPortRpcCallOptions
+  ): Promise<unknown> => {
+    let attempts = 0
+    for (;;) {
+      signal.throwIfAborted()
+      const control = this.control
+      try {
+        if (this.ready && !this.incarnation) {
+          await waitForPromiseWithSignal(this.ready, signal)
+          continue
+        }
+        // A read can take down every healthy replacement without ever failing startup.
+        if (this.incarnation) {
+          attempts++
+        }
+        return await this.callRuntimeControl(method, params, signal, options)
+      } catch (error) {
+        // Error replies carry a code, even if their text matches a transport failure.
+        if (
+          !isBackendUnavailable(error) ||
+          'code' in error ||
+          !this.desiredRunning ||
+          attempts >= 3 ||
+          this.startsWithoutReady >= 3 ||
+          signal.aborted
+        ) {
+          throw error
+        }
+        // A stalled port closes before the child exits and its connection state changes.
+        if (!this.control || this.control === control) {
+          await new Promise<void>((resolve, reject) => {
+            const abort = (): void => finish(false)
+            const finish = (retry: boolean): void => {
+              this.waitingReads.delete(finish)
+              signal.removeEventListener('abort', abort)
+              if (retry) {
+                resolve()
+              } else {
+                reject(error)
+              }
+            }
+            this.waitingReads.add(finish)
+            signal.addEventListener('abort', abort, { once: true })
+          })
+        }
+      }
+    }
+  }
+
   /** Forwards a runtime call without starting the backend. */
   callRuntimeControl = async (
     method: string,
@@ -264,9 +321,10 @@ export class BackendSupervisor {
     })
   }
 
-  stop(): Promise<void> {
+  stop(reason: AgentSessionResumeTrigger = 'quit'): Promise<void> {
     this.stopping ??= (async () => {
       this.desiredRunning = false
+      this.waitingReads.forEach((finish) => finish(false))
       this.idleStop.clear()
       app.off('render-process-gone', this.retireRenderer)
       this.unsubscribeWindowRegistry?.()
@@ -281,7 +339,7 @@ export class BackendSupervisor {
         ipcMain.off?.(BACKEND_STALL_REPORT, this.onStallReport)
       }
       ipcMain.removeHandler(BACKEND_PORT_REQUEST)
-      await stopChild?.(ORCAD_SHUTDOWN_DEADLINE_MS + 1_000)
+      await stopChild?.(ORCAD_SHUTDOWN_DEADLINE_MS + 1_000, reason)
     })()
     return this.stopping
   }
@@ -311,7 +369,7 @@ export class BackendSupervisor {
   }
 
   private async ensureReady(explicit: boolean): Promise<void> {
-    if (!this.desiredRunning) {
+    if (!this.desiredRunning || (!this.ready && this.options?.deferRestart?.())) {
       throw new Error('Orca is shutting down.')
     }
     if (explicit && this.disposeFailedStartup && !this.disposeFailedStartup()) {
@@ -346,6 +404,7 @@ export class BackendSupervisor {
     this.control = spawned.control
     this.ready = spawned.ready
     this.stopChild = spawned.stop
+    this.waitingReads.forEach((finish) => finish(true))
     if (
       this.role === 'usage' &&
       ['stopped', 'unavailable'].includes(this.connectionTracker.current.phase)
@@ -359,7 +418,10 @@ export class BackendSupervisor {
   }
 
   private spawnChild() {
+    const windowRestoresTerminals = this.role === 'runtime' && this.firstStart
+    this.firstStart = false
     return spawnBackendChild({
+      windowRestoresTerminals,
       role: this.role,
       store: this.store,
       options: this.options,
@@ -376,6 +438,7 @@ export class BackendSupervisor {
       },
       onReady: (candidate, incarnation) => {
         if (this.child === candidate) {
+          this.startsWithoutReady = 0
           this.incarnation = incarnation
           this.connectionTracker.update(
             { connected: true, unavailable: false, phase: 'ready', incarnation },
@@ -391,14 +454,18 @@ export class BackendSupervisor {
     if (this.child !== candidate) {
       return
     }
+    const wasReady = this.incarnation !== undefined
     this.control?.close()
     this.clearChildState()
-    this.handleFailure()
+    this.handleFailure(wasReady)
   }
 
-  private handleFailure(): void {
+  private handleFailure(wasReady = false): void {
     if (!this.desiredRunning) {
       return
+    }
+    if (this.role === 'runtime' && !wasReady && ++this.startsWithoutReady === 3) {
+      this.waitingReads.forEach((finish) => finish(false))
     }
     this.failures.record('backend')
     const count = this.failures.recent('backend').length
