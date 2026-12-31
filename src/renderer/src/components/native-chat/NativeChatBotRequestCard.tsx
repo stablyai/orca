@@ -55,7 +55,7 @@ const lastReadings = new BoundedMap<string, BotRequestCardReading>({
 })
 
 /** Well past the lines a cut answer shows, and cheap to parse as each card mounts. */
-const ANSWER_PREVIEW_MAX_CHARS = 1_500
+const ANSWER_PREVIEW_MAX_CHARS = 1_000
 
 function answerPreview(answer: string): string | null {
   if (answer.length <= ANSWER_PREVIEW_MAX_CHARS) {
@@ -168,10 +168,12 @@ function KnownBotRequestCard({
   // Bot chats fold reply mail into this card; project chats already show the reply separately.
   const showAnswer = view.answer !== null && (reading.mailIds?.length ?? 0) > 0
   const preview = view.sent && view.answer ? answerPreview(view.answer) : null
-  const answerMarkdown = (content: string) => (
+  // A preview may end mid-block, so it draws as text still arriving.
+  const answerMarkdown = (content: string, streaming = false) => (
     <NativeChatMarkdown
       rowKey={cardId}
       content={content}
+      streaming={streaming}
       variant="document"
       className="text-sm"
       renderCodeBlock={NativeChatCodeBlock}
@@ -185,7 +187,7 @@ function KnownBotRequestCard({
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
       defaultOpen={showAnswer}
-      detailsPreview={preview === null ? undefined : answerMarkdown(preview)}
+      detailsPreview={preview === null ? undefined : answerMarkdown(preview, true)}
       details={
         view.sent ? (
           view.answer ? (
