@@ -24,7 +24,7 @@ export const WORK_ITEM_DETAILS_FRESH_MS = 30_000
 export const WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE = 'Unable to load details for this GitHub item.'
 export type WorkItemDetailsCacheEntry = {
   details: GitHubWorkItemDetails | null
-  /** 0 after a failed read, until one succeeds: the next open reads again. */
+  /** 0 when the next open must read again, e.g. after a failed read or a posted comment. */
   fetchedAt: number
   pending?: Promise<GitHubWorkItemDetails | null> & { isCurrent?: () => boolean }
   error?: string

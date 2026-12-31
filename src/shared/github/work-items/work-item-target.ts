@@ -44,7 +44,7 @@ export function matchesGitHubWorkItemTarget(
 export class GitHubWorkItemTargetError extends Error {
   constructor(
     target: GitHubWorkItemTarget,
-    /** Nothing came back, which a host that is offline answers too. */
+    /** Nothing came back, which a host that cannot reach GitHub answers too. */
     readonly emptyAnswer = false
   ) {
     const { owner, repo } = target.repository
