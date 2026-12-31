@@ -442,6 +442,7 @@
   "app": {
     "mobileOnboarding": {
       "saveChoiceFailed": "Your choice could not be saved. Try again.",
+      "saveChoiceUnconfirmed": "Orca couldn’t confirm that your choice was saved.",
       "notificationSettingsFailed": "Notification settings could not be updated. Try again.",
       "progress": "Onboarding progress",
       "stepProgress": "Step {{step}} of {{total}}"
@@ -1182,10 +1183,21 @@
         "openSite": "Wants to open {{site}}",
         "useTool": "Wants to use {{tool}}"
       },
-      "moreWaiting": "{{count}} more waiting"
+      "moreWaiting": "{{count}} more waiting",
+      "previousAsk": "Previous one that needs you",
+      "nextAsk": "Next one that needs you",
+      "askPosition": "{{at}} of {{count}}"
     },
     "bottomBar": {
       "new": "New"
+    },
+    "beside": {
+      "opensFullScreen": "This opens full screen",
+      "nothingOpen": "Nothing open",
+      "pickFromList": "Pick something from the list to open it here.",
+      "foldList": "Fold the list away",
+      "allClear": "All clear. What’s next?",
+      "whatsNext": "What’s next?"
     }
   },
   "hooks": {
@@ -1256,6 +1268,7 @@
       "markRead": "Mark as read",
       "markUnread": "Mark as unread",
       "muteNotifications": "Mute notifications",
+      "muteUnconfirmed": "Orca couldn’t confirm that your notification change was saved.",
       "unmuteNotifications": "Unmute notifications",
       "status": "Status",
       "handOff": "Hand off",
@@ -1276,6 +1289,7 @@
       "checksPassing": "Checks: Passing",
       "checksFailing": "Checks: Failing",
       "checksPending": "Checks: Pending",
+      "checksCancelled": "Checks: Cancelled",
       "createdFromCli": "Created from Orca CLI",
       "createdByNamedAutomation": "Created by automation “{{name}}”",
       "createdByAutomation": "Created by automation",
@@ -1373,6 +1387,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Failed to trust archive script.",
+      "archiveUnreadable": "Archive script didn't run: orca.yaml can't be read. The workspace was kept. Fix the file, or delete again to delete without the script.",
       "keptUnconfirmed": "Couldn't check with Git, so Orca kept the workspace.",
       "keptListed": "Git lists a checkout at this path, so Orca kept the workspace.",
       "archiveScriptChanged": "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script."
@@ -3206,7 +3221,8 @@
       "quickCommands": "Quick commands",
       "sourceControl": "Source control",
       "itemsNeedYou": "Items, {{count}} need you",
-      "items": "Items"
+      "items": "Items",
+      "tabsAndFiles": "Tabs and files"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent history",
@@ -5977,6 +5993,10 @@
       "confirmRebaseTitle": "Abort the rebase?",
       "confirmMergeTitle": "Abort the merge?",
       "confirmMessage": "The branch goes back to where it was, and the resolved files are lost."
+    },
+    "forcePushConfirm": {
+      "title": "Force push {{branch}}?",
+      "message": "This replaces the branch on the remote with your commits. Commits others pushed there can be lost."
     },
     "hubTab": {
       "changes": "Changes",
@@ -9595,7 +9615,13 @@
       "groupRemoteUnreachableRetry": "Couldn't reach {{host}}. {{detail}} Post again to retry.",
       "composioKeyCantCreateSessions": "This Composio key can’t create sessions. It needs {{permission}}.",
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
-      "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs."
+      "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs.",
+      "deleteChatsUnavailable": "Orca can't open this bot's chats right now, so nothing was deleted.",
+      "deleteWorkerRunning": "A worker it didn't start is still running in its folder. Stop it, then delete the bot.",
+      "deleteSharedWorkspace": "Another bot uses this bot's workspace, so it can't be deleted.",
+      "deleteTrashFailed": "Couldn't move its files to the Trash, so nothing was deleted.",
+      "deleteRecycleBinFailed": "Couldn't move its files to the Recycle Bin, so nothing was deleted.",
+      "deleteUnfinished": "One of this bot's chats couldn't be deleted. Delete the bot again to finish."
     },
     "usageLimit": {
       "continuesAt": "Continues at {{time}}",

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useOptionPager } from '../components/bottom-drawer/BottomDrawer'
+import { useListBeside, type Unasked } from '../layout/list-beside'
 import { useBackClaim } from '../navigation/use-back-claim'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunScope } from './use-automation-runs'
@@ -9,8 +10,10 @@ type OpenedAutomationRun = { run: MobileAutomationRun; scope: AutomationRunScope
 type StackView = 'list' | 'detail' | 'run-over-list' | 'run-over-detail'
 
 /** Automations' pages pushed like MCP's: list → automation → run, each keeping its own scroll.
- *  With `onLeave`, Back from the automation leaves the screen instead of showing the list. */
+ *  With `onLeave`, Back from the automation leaves the screen instead of showing the list. While the list
+ *  stands beside them, another of its rows takes the open one's place. */
 export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () => void) {
+  const own = useListBeside(!onLeave)
   const pager = useOptionPager<'detail' | 'run'>()
   const runPager = useOptionPager<'run'>()
   // Kept while a page slides away, so it leaves with what it showed.
@@ -27,7 +30,9 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
   const view = useRef<StackView>('list')
   const version = useRef(0)
 
+  const unasked = useRef<Unasked>(null)
   function openDetail(selected: MobileAutomationRow, slide = true) {
+    unasked.current = null
     const outerIsDetail = view.current === 'detail' || view.current === 'run-over-detail'
     version.current++
     view.current = 'detail'
@@ -42,14 +47,28 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
       return
     }
     setListCovered(true)
-    if (slide) {
+    if (slide && !own.beside) {
       pager.open('detail')
     } else {
       pager.show('detail')
     }
   }
+  /** The open page goes at once, without a slide. */
+  function clear() {
+    version.current++
+    view.current = 'list'
+    setListCovered(false)
+    setOpened(null)
+    setOpenedRun(null)
+    runPager.forget()
+    pager.forget()
+  }
   function closeDetail() {
     if (view.current === 'list') {
+      return
+    }
+    if (own.beside) {
+      clear()
       return
     }
     const closingAt = ++version.current
@@ -64,14 +83,12 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
       runPager.forget()
     })
   }
-  function leaveDetail() {
-    if (!onLeave) {
-      closeDetail()
-      return
-    }
-    setListCovered(false)
-    onLeave()
-  }
+  const leaveScreen =
+    onLeave &&
+    (() => {
+      setListCovered(false)
+      onLeave()
+    })
   /** The open automation was deleted: its page goes, or with the run over it once that is left. */
   function dropDetail() {
     setDropped(opened?.automation.id ?? null)
@@ -84,15 +101,16 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
   const showOverList = pager.show
   const openFromDetail = runPager.open
   function openRun(run: MobileAutomationRun, scope: AutomationRunScope, rooted = false) {
-    if (view.current !== 'list') {
+    if (view.current !== 'list' && !(own.beside && view.current === 'run-over-list')) {
       return
     }
+    unasked.current = null
     version.current++
     view.current = 'run-over-list'
     setOpenedRun({ run, scope })
     setListCovered(true)
     setRunRooted(rooted)
-    if (rooted) {
+    if (rooted || own.beside) {
       showOverList('run')
     } else {
       openFromList('run')
@@ -144,14 +162,15 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
   // Back closes the top page. With none open, or on the page a rooted screen opened on, nothing
   // claims it, so the screen's own Back and swipe leave.
   const rootPage = onLeave !== undefined && !runPager.page && (pager.page === 'detail' || runRooted)
+  const overDetail = !runOverList && runPager.page !== null
+  /** Back from a page the list opened: none beside it, and the list again where it was folded away. */
+  const fromList = (close: () => void) => (own.beside ? null : (own.showList ?? close))
+  const leaveRun = overDetail ? closeRun : fromList(closeRun)
+  const topBack = overDetail || runOverList ? leaveRun : fromList(closeDetail)
   useBackClaim(
-    pager.page && !rootPage
+    pager.page && !rootPage && topBack
       ? () => {
-          if (runOverList || runPager.page) {
-            closeRun()
-          } else {
-            closeDetail()
-          }
+          topBack()
           return true
         }
       : null
@@ -162,35 +181,38 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
     opened,
     setOpened,
     openedRun: runVisible ? openedRun : null,
-    listCovered,
+    own,
+    unasked,
+    listCovered: listCovered && !own.beside,
+    pageBeside: listCovered && own.beside,
+    pageOpen: listCovered,
     detailCovered,
     detailVisit,
     openDetail,
-    leaveDetail,
+    clear,
+    /** Another tab's list starts with nothing open beside it. */
+    clearBeside: own.beside ? clear : () => {},
+    leaveDetail: leaveScreen ?? fromList(closeDetail),
+    /** The open automation is no more; beside the list its row's absence says so, and another may be open by then. */
+    leaveRemoved: leaveScreen ?? (own.beside ? () => {} : closeDetail),
     dropDetail,
     dropped,
     openRun,
     openDetailRun,
-    leaveRun: runRooted && onLeave ? onLeave : closeRun
+    leaveRun: runRooted && onLeave ? onLeave : leaveRun
   }
 }
 
 /** The open automation as the list has it now. One deleted here or elsewhere takes its page with it. */
 export function useOpenAutomation(
-  {
-    opened,
-    listCovered,
-    dropped,
-    dropDetail,
-    openDetail
-  }: ReturnType<typeof useAutomationPageStack>,
+  { opened, pageOpen, dropped, dropDetail, openDetail }: ReturnType<typeof useAutomationPageStack>,
   { rows, loaded }: { rows: MobileAutomationRow[]; loaded: boolean },
   rooted: boolean
 ): MobileAutomationRow | null {
   const id = opened?.automation.id ?? dropped
   const listed = rows.find((row) => row.automation.id === id)
   useEffect(() => {
-    if (opened && listCovered && loaded && !listed) {
+    if (opened && pageOpen && loaded && !listed) {
       dropDetail()
     } else if (rooted && !opened && listed) {
       // A project on the move hides its automations for a while, and here no row opens one that is back.
