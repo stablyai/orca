@@ -173,10 +173,7 @@ function createDelayReport(
   }
 }
 
-/**
- * Main and orcad trace event-loop stall summaries so local logs show freezes;
- * the per-second histogram file stays opt-in for perf runs and keeps a fixed tick.
- */
+/** The opt-in histogram uses a fixed tick. Server sampling ends with the watchdog. */
 export function startEventLoopDelayProbe(
   source: 'main' | OrcadEventLoopWatchdog,
   userDataPath: string,
@@ -213,29 +210,28 @@ export function startEventLoopDelayProbe(
     delayReport?.(now)
     return delay
   }
-  let timer: NodeJS.Timeout | undefined
-  let unsubPower: (() => void) | undefined
+  setSlowRpcEventLoopGapReader(stallSummary.overlap)
+  const flush = (): void => {
+    setSlowRpcEventLoopGapReader(null)
+    stallSummary.flush(performance.now(), mainThreadCpuMs(), Date.now())
+  }
   if (source === 'main') {
     recordSyncCallsOnThisThread(true)
-    unsubPower = subscribeSystemPowerLifecycle({
+    const unsubPower = subscribeSystemPowerLifecycle({
       onSuspend: stallSummary.pause,
       onResume: () => stallSummary.resume(performance.now(), mainThreadCpuMs(), Date.now())
     })
+    let timer: NodeJS.Timeout
     const schedule = (ms: number): void => {
       timer = setTimeout(() => schedule(tick()), ms).unref()
     }
     schedule(TICK_MS)
+    setBeforeObservabilityShutdown(() => {
+      clearTimeout(timer)
+      unsubPower()
+      flush()
+    })
   } else {
-    source.onBeat = tick
+    source.probe = { tick, flush }
   }
-  setSlowRpcEventLoopGapReader(stallSummary.overlap)
-  setBeforeObservabilityShutdown(() => {
-    if (source !== 'main') {
-      source.onBeat = undefined
-    }
-    clearTimeout(timer)
-    unsubPower?.()
-    setSlowRpcEventLoopGapReader(null)
-    stallSummary.flush(performance.now(), mainThreadCpuMs(), Date.now())
-  })
 }
