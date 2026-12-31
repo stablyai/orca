@@ -72,7 +72,7 @@ export async function readKimiWireSessionWorkDir(wirePath: string): Promise<stri
 }
 
 /** Kimi's append-only session index records each session's work directory and absolute folder. */
-export type KimiSessionIndexEntry = { workDir: string; sessionDir: string | null }
+type KimiSessionIndexEntry = { workDir: string; sessionDir: string | null }
 
 // Share parsed indexes by path and file identity; one home can hold many sessions.
 const sessionIndexCacheByPath = new KimiSessionIndexCache<Map<string, KimiSessionIndexEntry>>()

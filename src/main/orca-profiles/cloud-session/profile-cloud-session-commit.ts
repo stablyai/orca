@@ -161,7 +161,7 @@ async function installExchangedSession(
     }
     const previous = attributed(replaced, previousCloud)
     const undo = key ? captureSessionBeforeSignIn(profileId, userDataPath) : undefined
-    signInCloudSession(profileId, userDataPath, exchange, {
+    const persistence = signInCloudSession(profileId, userDataPath, exchange, {
       requireSealed: guards.requireSealedStorage
     })
     const save = key && pendingSessionSave(key)
@@ -169,7 +169,8 @@ async function installExchangedSession(
       restoreCloudSession(profileId, userDataPath, previous)
       return key && pendingSessionSave(key)
     }
-    if (key && save) {
+    // Link synchronously before the queued memory write can run. A failed link supersedes it.
+    if (key && save && persistence !== 'memory-only') {
       await save
       if (currentDesktopSession(key)?.refreshToken !== exchange.refreshToken) {
         return { status: 'cancelled' }
@@ -213,6 +214,9 @@ async function installExchangedSession(
     }
     committed = true
     markCloudConnectAttemptLinked(attempt)
+    if (save && persistence === 'memory-only') {
+      await save
+    }
     if (replaced.status === 'found' && replaced.session.refreshToken !== exchange.refreshToken) {
       revokeInBackground(
         config,
