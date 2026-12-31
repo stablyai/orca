@@ -21,6 +21,8 @@ import { homeListStylesSheet } from './home-list-styles'
 export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
   leading: ReactNode
   title: string
+  /** Its workspace or project, when the title alone doesn't tell it from another row. */
+  detail?: string | null
   /** Named when another row has the same title. */
   computer: HostProfile | null
   ask: string
@@ -40,7 +42,11 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
   const list = useThemedStyles(homeListStylesSheet)
   const { agent, handlers } = props
   const computer = useHostDisplay(props.computer).title
-  const ask = props.computer ? `${computer} · ${props.ask}` : props.ask
+  const place = props.computer ? null : props.detail
+  // The computer leads, so a long project can't push it out.
+  const ask = props.computer
+    ? [computer, props.detail, props.ask].filter(Boolean).join(' · ')
+    : props.ask
   const more = props.more > 0 ? `+${props.more}` : null
   const swipe = agent && handlers ? agentRowSwipeActions(agent, handlers, colors, t) : {}
   const longPress =
@@ -71,6 +77,7 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
           accessibilityLabel={[
             props.title,
             unread ? t('agents.list.unread', 'Unread') : null,
+            place,
             ask,
             more,
             props.age
@@ -105,8 +112,13 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
                   {props.title}
                 </Text>
                 <View style={styles.askLine}>
+                  {place ? (
+                    <Text style={styles.place} numberOfLines={1}>
+                      {place}
+                    </Text>
+                  ) : null}
                   <Text style={styles.ask} numberOfLines={1}>
-                    {ask}
+                    {place ? `· ${ask}` : ask}
                   </Text>
                   {more ? <Text style={styles.more}>{more}</Text> : null}
                   <Text style={styles.age}>{props.age}</Text>
@@ -133,7 +145,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   title: { ...type.rowTitle, fontWeight: '500', color: colors.textPrimary },
   askLine: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
-  ask: { ...type.rowSubtitle, flexShrink: 1, maxWidth: '80%', color: colors.textMuted },
+  // Shrinks before the place, which only gives way to keep the age on screen.
+  ask: { ...type.rowSubtitle, flexShrink: 1000, maxWidth: '80%', color: colors.textMuted },
+  // A long name gives way, so what it asks stays readable.
+  place: {
+    ...type.rowSubtitle,
+    flexShrink: 1,
+    maxWidth: '40%',
+    marginRight: -spacing.xs,
+    color: colors.textMuted
+  },
   more: { ...type.rowSubtitle, flexShrink: 0, color: colors.textMuted },
   age: { ...type.meta, flexShrink: 0, marginLeft: 'auto', color: colors.textMuted }
 }))
