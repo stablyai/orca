@@ -92,10 +92,14 @@ export function SheetHeader({
   const bar = useContext(SheetPageBarContext)
   const hasTextAction = Boolean(leading || trailing)
   const largeText = useLargeSystemText()
-  // Two words leave a large title no room between them.
-  const canStack = Boolean(leading && trailing) && !titleLeading && !onTitlePress
-  const [crowded, setCrowded] = useState(false)
-  const titleAbove = titleAboveActions || (canStack && (largeText || crowded))
+  const { crowded, ruler } = useCrowdedActions({
+    title,
+    leading,
+    trailing,
+    fixed: Boolean(titleAboveActions || titleLeading || onTitlePress),
+    largeText
+  })
+  const titleAbove = titleAboveActions || crowded
   const titleLines = largeText ? 2 : 1
   // Sides as narrow as one round button when that's all either holds, so the title gets the room.
   const narrow =
@@ -138,14 +142,7 @@ export function SheetHeader({
         ) : null}
         {titleAbove ? belowTitle : null}
         <View style={styles.header}>
-          {leading && trailing && title && canStack && !largeText && !titleAboveActions ? (
-            <HeaderRuler
-              title={title}
-              leading={leading.label}
-              trailing={trailing.label}
-              onCrowdedChange={setCrowded}
-            />
-          ) : null}
+          {ruler}
           <View style={side}>
             {leading ? (
               <TextAction action={leading} emphasis={false} />
@@ -229,6 +226,37 @@ export function SheetHeader({
       </View>
     </NavBarButtonOnSheetContext>
   )
+}
+
+/** Whether two text actions leave the title no room between them, with the ruler that finds out. */
+function useCrowdedActions({
+  title,
+  leading,
+  trailing,
+  fixed,
+  largeText
+}: Pick<SheetHeaderProps, 'title' | 'leading' | 'trailing'> & {
+  fixed: boolean
+  largeText: boolean
+}): { crowded: boolean; ruler: ReactNode } {
+  const [crowded, setCrowded] = useState(false)
+  if (fixed || !leading || !trailing) {
+    return { crowded: false, ruler: null }
+  }
+  if (largeText || !title) {
+    return { crowded: largeText, ruler: null }
+  }
+  return {
+    crowded,
+    ruler: (
+      <HeaderRuler
+        title={title}
+        leading={leading.label}
+        trailing={trailing.label}
+        onCrowdedChange={setCrowded}
+      />
+    )
+  }
 }
 
 /** Hidden copies at their natural width, so the answer never depends on the layout it picks. */
