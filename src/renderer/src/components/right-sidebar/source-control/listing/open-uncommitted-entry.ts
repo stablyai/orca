@@ -1,7 +1,7 @@
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import { stagedRenameSource } from '../../../../../../shared/git/status/git-status-staged-rename-source'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import { stagedRenameSource } from '#shared/git/status/git-status-staged-rename-source'
 import type { AppState } from '@/store/types'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { joinGitFilePath } from '@/lib/path'
 
 export function openUncommittedEntry(

@@ -19,25 +19,28 @@ export function questionAnswerWaitPrefix(dispatchId: string): string {
 }
 
 /** A waiting ask listens on its question, not its Dispatch mailbox, so other mail still wakes the worker. */
-function questionAnswerWaitHandle(question: { dispatch_id: string; message_id: string }): string {
+export function questionAnswerWaitHandle(question: {
+  dispatch_id: string
+  message_id: string
+}): string {
   return `${questionAnswerWaitPrefix(question.dispatch_id)}${question.message_id}`
 }
 
-/** A waiting ask takes its own answer; otherwise the answer is Dispatch mail that wakes the worker.
- *  True when a waiter took it: the ask, or a `check --wait` on the Dispatch mailbox. */
+/** A waiting ask takes its own answer; otherwise the answer is mail that wakes the worker.
+ *  Names the waiter that took it: the ask, or a `check --wait` on that mailbox. */
 export function deliverQuestionAnswer(
   runtime: Pick<OrcaRuntimeService, 'notifyMessageWaiters'> & {
     parts: { mail: Pick<AgentMailPart, 'notifyMessageArrived' | 'hasMessageWaiterFor'> }
   },
-  question: { message_id: string; dispatch_id: string }
-): boolean {
+  question: { message_id: string; dispatch_id: string },
+  mailbox = `dispatch:${question.dispatch_id}`
+): 'ask' | 'check' | null {
   if (runtime.notifyMessageWaiters(questionAnswerWaitHandle(question))) {
-    return true
+    return 'ask'
   }
-  const dispatchMailbox = `dispatch:${question.dispatch_id}`
-  const dispatchWaiting = runtime.parts.mail.hasMessageWaiterFor(dispatchMailbox, 'status')
-  runtime.parts.mail.notifyMessageArrived(dispatchMailbox, 'status')
-  return dispatchWaiting
+  const checkWaiting = runtime.parts.mail.hasMessageWaiterFor(mailbox, 'status')
+  runtime.parts.mail.notifyMessageArrived(mailbox, 'status')
+  return checkWaiting ? 'check' : null
 }
 
 const ASKED_QUESTION_NEXT = 'End your turn; Orca wakes you with the answer.'

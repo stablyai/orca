@@ -147,7 +147,7 @@ export function nativeZoomCommandMatchesKeybindings(
   )
 }
 
-export type WindowShortcutResolveOptions = KeybindingMatchOptions & {
+type WindowShortcutResolveOptions = KeybindingMatchOptions & {
   /** Absent = inactive: the chord then resolves to whatever else owns it, or passes through. */
   floatingWorkspaceShortcutsActive?: boolean
 }

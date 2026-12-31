@@ -2,8 +2,8 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { ChecksList } from './checks-list'
 import { PRCommentsList } from '../comments/comments-list'
 import { ChecksPanelLoadingAnnouncement } from './checks-panel-loading-announcement'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
-import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 
 // Synthetic data only: invented check names, authors and paths.
 // Why: an empty avatar URL falls back to github.com/<login>.png, which can fetch a real account's picture;

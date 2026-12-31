@@ -1,3 +1,4 @@
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
 import { rewordClientError } from '../../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../../runtime/connection/types'
@@ -27,17 +28,21 @@ export function orchestrationMutationRecoveryError(
     method?: string
   } = {}
 ): unknown {
-  if (!(error instanceof RuntimeClientError) || !isUnknownMutationOutcomeCode(error.code)) {
+  if (!(error instanceof RuntimeClientError)) {
     return error
   }
   const data = objectRecord(error.data)
+  const unsentTo = unsentStartServer(data, flags, method)
+  const idleStart = unsentTo && error.code === RUNTIME_IDLE_STOPPED_ERROR_CODE
+  if (!idleStart && !isUnknownMutationOutcomeCode(error.code)) {
+    return error
+  }
   const requestId = data?.orchestrationRequestId
   if (typeof requestId !== 'string' || requestId.length === 0) {
     return error
   }
   // The same mail is still being admitted on the paired server; only the same request id joins it.
   const inProgress = error.code === 'delivery_in_progress'
-  const unsentTo = unsentStartServer(data, flags, method)
   const notSent = unsent || unsentTo
   const dispatchId = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
   const parsedOriginalCommand = commandParts(data?.originalCommand)

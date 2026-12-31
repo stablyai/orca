@@ -171,6 +171,7 @@ beforeEach(async () => {
         publicKey: server.getE2EEPublicKey() ?? ''
       }),
       onComputerReady: () => () => {},
+      keyTold: async () => {},
       passes,
       teammates: new TeammatePhones({
         passes,

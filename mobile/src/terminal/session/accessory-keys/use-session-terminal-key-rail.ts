@@ -26,6 +26,7 @@ export type SessionTerminalKeyRailController = Pick<
   | 'streamDisplay'
   | 'terminalSend'
   | 'dockKeys'
+  | 'presentation'
 > &
   SessionCommandDockVisibilityState
 
@@ -42,7 +43,9 @@ export function useSessionTerminalKeyRail(controller: SessionTerminalKeyRailCont
   const { activeHandle } = controller.tabState
   const { activeSessionTab } = controller.selection
   const { terminalModes } = controller.terminalState
-  const { canSend } = controller.liveInput
+  // A tab on its way stands over this terminal, so its keys wait too.
+  const covered = controller.presentation.pendingTabCovers
+  const canSend = controller.liveInput.canSend && !covered
   const { directionPadEnabled } = controller.keyPreferences
   const { dockKeys } = controller
   const [moreKeysVisible, setMoreKeysVisible] = useState(false)
@@ -73,7 +76,7 @@ export function useSessionTerminalKeyRail(controller: SessionTerminalKeyRailCont
     railShown,
     (id: BridgeTerminalKeyId) => {
       // A press queued for a terminal that is no longer active must not land on the new one.
-      if (!railShown || controller.selection.activeHandleRef.current !== activeHandle) {
+      if (!railShown || covered || controller.selection.activeHandleRef.current !== activeHandle) {
         return
       }
       if (id === 'toggleKeyboard') {

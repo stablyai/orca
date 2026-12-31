@@ -2,9 +2,9 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isQualifiedPluginKey } from '../manifest/plugin-manifest'
 
-export const PLUGIN_KILL_LIST_ENTRY_LIMIT = 4_096
+const PLUGIN_KILL_LIST_ENTRY_LIMIT = 4_096
 /** Publisher clocks and client clocks disagree by minutes, never by days. */
-export const PLUGIN_KILL_LIST_FUTURE_SKEW_MS = 24 * 60 * 60 * 1000
+const PLUGIN_KILL_LIST_FUTURE_SKEW_MS = 24 * 60 * 60 * 1000
 
 const advisoryUrlSchema = lazyZodSchema(() =>
   z
@@ -18,7 +18,7 @@ const advisoryUrlSchema = lazyZodSchema(() =>
 // narrowing field over-kills, which is the safe direction. Builds before this parse the list
 // strictly, so `kill-list.json` v1 gains no fields while they are supported: publish new data in a
 // new file instead.
-export const pluginKillListEntrySchema = lazyZodSchema(() =>
+const pluginKillListEntrySchema = lazyZodSchema(() =>
   z.object({
     pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
     reason: z.string().min(1).max(1_024),

@@ -1,18 +1,15 @@
-import type { QualifiedFolderHostState } from '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
+import type { QualifiedFolderHostState } from '#shared/folder-workspaces/folder-workspace-execution-host'
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId,
   type ParsedExecutionHost
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   findIndexedFolderWorkspaceOwner,
   findIndexedProjectGroupOwner
@@ -57,11 +54,12 @@ function getPreferredFolderExecutionHostId(
 /** A folder id repeats across hosts, so a host-less read takes the copy the user selected; a git id names one host. */
 export function getSelectedFolderTwinHostId(
   state: FolderSelectionState,
-  workspaceId: string | null | undefined
+  workspaceId: string | null | undefined,
+  executionHostId?: ExecutionHostId
 ): ExecutionHostId | undefined {
   const scope = workspaceId ? parseWorkspaceKey(workspaceId) : null
   return scope?.type === 'folder'
-    ? getPreferredFolderExecutionHostId(state, scope.folderWorkspaceId)
+    ? getPreferredFolderExecutionHostId(state, scope.folderWorkspaceId, executionHostId)
     : undefined
 }
 

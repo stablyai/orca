@@ -112,7 +112,14 @@ function threads(
       seedWorkspaces(projectSeeds, now)
       useUnifiedThreads.setState({
         ...NO_UNIFIED_THREADS,
-        actions: { open: () => {}, archive: () => {}, restore: () => {}, remove: () => {} },
+        actions: {
+          open: () => {},
+          archive: () => {},
+          restore: () => {},
+          remove: () => {},
+          snooze: async () => true,
+          wake: () => {}
+        },
         terminalsByWorkspace: new Map(
           worktrees
             .filter(({ id }) => tabs[id].some(({ contentType }) => contentType === 'terminal'))

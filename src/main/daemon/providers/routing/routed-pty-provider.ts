@@ -3,8 +3,8 @@ import type {
   PtyProviderBufferSnapshot,
   PtyProviderBufferSnapshotOptions
 } from '../../../providers/pty/provider-contract'
-import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
-import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
+import type { WriteSettlement } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 /** Forwards each per-terminal call to the provider that owns the terminal. */
 export abstract class RoutedPtyProvider implements Partial<IPtyProvider> {
@@ -18,8 +18,8 @@ export abstract class RoutedPtyProvider implements Partial<IPtyProvider> {
     return this.providerFor(id).write(id, data)
   }
 
-  async writeWithSettlement(id: string, data: string): Promise<WriteSettlement> {
-    return await this.providerFor(id).writeWithSettlement(id, data)
+  async writeWithSettlement(id: string, data: string, policy?: 'typing'): Promise<WriteSettlement> {
+    return await this.providerFor(id).writeWithSettlement(id, data, policy)
   }
 
   resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void {

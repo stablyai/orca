@@ -1,9 +1,11 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import type React from 'react'
+import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { getUncommittedAreaPathKey } from '../resolve-changes/combined-diff-entries'
 import { buildCombinedGitStatusSignature } from '../resolve-changes/combined-diff-git-status-signature'
 import { combinedDiffSectionsMatchEntryMetadata } from '../resolve-changes/combined-diff-section-cache-match'
 import { isCombinedDiffSectionViewed } from '../browse-files/combined-diff-file-tree-filter'
@@ -30,6 +32,19 @@ export type CombinedDiffViewRestore = {
   memoryLeaseRef: React.RefObject<CombinedDiffViewLease | null>
   scrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
   scrollOffsetRef: React.RefObject<number>
+}
+
+// A file without a status row was committed or reverted. Only an all-changes tab can reopen on newer commits.
+function readSectionChangeCheck(
+  worktreeId: string,
+  isAllMode: boolean
+): (section: DiffSection) => boolean {
+  const liveStatus = useAppStore.getState().gitStatusByWorktree[worktreeId]
+  const changedKeys = liveStatus && new Set(liveStatus.map(getUncommittedAreaPathKey))
+  return ({ area, path }) =>
+    area === undefined
+      ? isAllMode
+      : !changedKeys || changedKeys.has(getUncommittedAreaPathKey({ area, path }))
 }
 
 export function useCombinedDiffViewRestore({
@@ -75,6 +90,7 @@ export function useCombinedDiffViewRestore({
     entries,
     entrySignature,
     hasUncommittedEntriesSnapshot,
+    isAllMode,
     shouldAutoReloadFromGitStatus,
     treeMode
   } = entrySet
@@ -111,11 +127,19 @@ export function useCombinedDiffViewRestore({
             scopeId: successionScopeId,
             isScopeOpen: isSuccessionScopeOpen
           }
-        : undefined
+        : undefined,
+      readSectionChangeCheck(worktreeId, isAllMode)
     )
     memoryLeaseRef.current = lease
     return () => releaseCombinedDiffView(lease)
-  }, [isSuccessionScopeOpen, successionContentKey, successionScopeId, viewStateKey, worktreeId])
+  }, [
+    isAllMode,
+    isSuccessionScopeOpen,
+    successionContentKey,
+    successionScopeId,
+    viewStateKey,
+    worktreeId
+  ])
 
   // Cache sections and scroll by pane so remount restores them before repaint.
   const initializedEntryStateRef = useRef<{

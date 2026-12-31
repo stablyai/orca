@@ -1,26 +1,29 @@
-import { isContextualTourAllowedForModal } from '@/lib/contextual-tours/contextual-tour-gate'
-import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
+import { selectStartPageShown, shownStartPage } from '@/store/slices/ui/start-page-state'
 import type { AppState } from '@/store/types'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import {
-  getContextualTour,
-  type ContextualTourId
-} from '#shared/feature-education/contextual-tours/contextual-tours'
+import type { ContextualTourId } from '#shared/feature-education/contextual-tours/contextual-tours'
 
-/** The start page stands in for the create dialog, so while it is shown it holds back the same tours. */
+/** A new user meets the sidebar there; otherwise only the setup guide walks through its own start page. */
 export function isTourHeldByStartPage(
-  id: ContextualTourId,
-  state: Pick<AppState, 'activeView' | 'startPages'>
+  state: Pick<AppState, 'activeView' | 'startPages'>,
+  id?: ContextualTourId | null,
+  source?: string | null
 ): boolean {
-  return (
-    selectStartPageShown(state) &&
-    !isContextualTourAllowedForModal(getContextualTour(id), 'new-workspace-composer')
+  if (id === 'unified-sidebar' || !selectStartPageShown(state)) {
+    return false
+  }
+  return !(
+    id === 'workspace-creation' &&
+    source === 'setup_guide_parallel_work' &&
+    shownStartPage(state.startPages)?.data.contextualTourSource === source
   )
 }
 
-export function useTourHeldByStartPage(id: ContextualTourId | null): boolean {
-  return useAppStoreFields(
-    ['activeView', 'startPages'],
-    (state) => id !== null && isTourHeldByStartPage(id, state)
+export function useTourHeldByStartPage(
+  id?: ContextualTourId | null,
+  source?: string | null
+): boolean {
+  return useAppStoreFields(['activeView', 'startPages'], (state) =>
+    isTourHeldByStartPage(state, id, source)
   )
 }

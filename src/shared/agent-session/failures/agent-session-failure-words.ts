@@ -27,6 +27,7 @@ import { namingAgent, SETUP_REFUSAL_SENTENCES } from './agent-session-setup-refu
 import { HOST_STOP_SENTENCES } from './agent-session-host-stop-words'
 import { wslOfflineSentence } from './agent-session-wsl-offline'
 import { mcpServerFailureLead } from './agent-session-mcp-server-failure'
+import { startProblemSentences } from './agent-session-start-problem-words'
 import * as dispatch from '../requests/structured-agent-session-dispatch-rejection'
 
 // Build legacy text/reason/error and newer typed facts together. Quote provider text only when authored for a person; shared sentence pieces let desktop translate the same fact.
@@ -75,6 +76,8 @@ export type AgentSessionFailureWordsContext = {
   messageSubmitted?: boolean
   /** The chat runs on this WSL distro's host; desktop-only, since the host can't name itself so. */
   wslDistro?: string
+  /** The view saying this, when what helps differs: a group room has no /clear. The host leaves it out. */
+  view?: 'chat' | 'group'
   /** Where the chat runs as this reader names it ("this computer", a server's name); desktop-only. */
   hostName?: string
   /** How this reader says a usage limit's reset; without it the words name no time. */
@@ -160,7 +163,16 @@ function couldNot(verb: 'couldNotStart' | 'couldNotRestart'): Sentence {
     return joinSentences(
       code && !START_REFUSAL_RESUMABLE[code]
         ? [failed, say('startNewChat')]
-        : [...mcpServerFailureLead(fact, say, failed), ...startRetry(say, context)]
+        : [
+            ...mcpServerFailureLead(fact, say, failed),
+            ...startProblemSentences(
+              fact,
+              say,
+              agent(say, context),
+              startRetry(say, context),
+              !context.retryControl && !context.command && context.messageSubmitted !== false
+            )
+          ]
     )
   }
 }
@@ -173,6 +185,10 @@ const CLAUDE_COMPACTION_REASONS = new Map<string, AgentSessionFailureCopyId>([
   ['aborted', 'compactionFailed'],
   ['error', 'compactionFailed']
 ])
+
+export function isClaudeCompactionReason(text: string): boolean {
+  return CLAUDE_COMPACTION_REASONS.has(text)
+}
 
 const quoteStopRefusal = quotingForAgent('stopRefused', 'stopRefusedQuoted')
 const quoteRetry = quotingForAgent('providerRetrying', 'providerRetryingQuoted')
@@ -222,7 +238,15 @@ const FAILURE_SENTENCES = {
   modelUnavailable: modelUnavailableSentence,
   modelNotSelected: (context, _fact, _surface, say) => say('modelNotSelected', agent(say, context)),
   providerUnavailable: namingAgent('providerUnavailable'),
-  providerSafetyStopped: namingAgent('providerSafetyStopped'),
+  providerSafetyStopped: (context, _fact, _surface, say) =>
+    say(
+      context.view === 'chat'
+        ? 'providerSafetyStoppedInChat'
+        : context.view === 'group'
+          ? 'providerSafetyStoppedInGroup'
+          : 'providerSafetyStopped',
+      agent(say, context)
+    ),
   providerResponseFailed: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
   permissionCheckUnavailable: namingAgent('permissionCheckUnavailable'),
   contextFull: (_context, fact, _surface, say) =>

@@ -1,7 +1,7 @@
 import { shallow } from '@/store/shallow'
 import type { AppState } from '@/store/types'
-import { isAgentStatusFresh } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 
 export const agentStatusWaits = (entry: AgentStatusEntry): boolean =>
   !entry.sessionBoundary && (entry.state === 'blocked' || entry.state === 'waiting')

@@ -29,6 +29,26 @@ it.each([
   expect(destinations(markdown)).toEqual([url])
 })
 
+it('keeps the line number, title and following text separate on Windows route links', () => {
+  const markdown = String.raw`[page](C:\My Repo\app\(auth)\login\page\).tsx:12 "Login") here`
+  expect(chat.parse(markdown).children).toMatchObject([
+    {
+      children: [
+        { type: 'link', url: String.raw`C:\My Repo\app\(auth)\login\page).tsx:12`, title: 'Login' },
+        { type: 'text', value: ' here' }
+      ]
+    }
+  ])
+})
+
+it('keeps route separators distinct from escaped parentheses in filenames', () => {
+  const raw = String.raw`![a](C:\repo\(auth)/a\(1\).png) [b](C:\\app\\(auth)\\a\).png)`
+  expect(destinations(raw)).toEqual([
+    String.raw`C:\repo\(auth)/a(1).png`,
+    String.raw`C:\app\(auth)\a).png`
+  ])
+})
+
 it.each([
   ['![a](/docs/a(b).png "hello)world")', ['/docs/a(b).png (hello)world)']],
   ['[a](/x/y and [b](/z/w.png))', ['/z/w.png']],

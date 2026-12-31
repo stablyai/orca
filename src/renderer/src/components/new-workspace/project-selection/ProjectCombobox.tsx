@@ -39,7 +39,7 @@ type ProjectComboboxProps = {
     chatSelected: boolean
   }
   onAddProject?: () => void
-  onManageProjects?: () => void
+  onManageProjects: () => void
   addProjectMenu?: ProjectComboboxAddProjectMenu
   placeholder?: string
   triggerClassName?: string
@@ -90,8 +90,6 @@ export default function ProjectCombobox({
   // The field's own arrow keys arm a row from the closed list, so its order must already match.
   const defaultRecentIds = useRecentProjectIds(!searchInMenu)
   const recentIds = menuTrigger?.recentIds ?? defaultRecentIds
-  const hasAddProjectRow = Boolean(onAddProject || addProjectMenu)
-  const hasManageProjectsRow = Boolean(onManageProjects)
   const sectionsFor = useCallback(
     (query: string) =>
       projectComboboxSections(
@@ -107,10 +105,10 @@ export default function ProjectCombobox({
     (query: string): string[] => [
       ...(onChat && !query ? [CHAT_KEY] : []),
       ...sectionsFor(query).flatMap((section) => section.items.map((match) => match.option.id)),
-      ...(hasAddProjectRow ? [ADD_PROJECT_KEY] : []),
-      ...(hasManageProjectsRow ? [MANAGE_PROJECTS_KEY] : [])
+      ADD_PROJECT_KEY,
+      MANAGE_PROJECTS_KEY
     ],
-    [hasAddProjectRow, hasManageProjectsRow, onChat, sectionsFor]
+    [onChat, sectionsFor]
   )
   const {
     query,
@@ -172,7 +170,7 @@ export default function ProjectCombobox({
         return
       }
       if (key === MANAGE_PROJECTS_KEY) {
-        onManageProjects?.()
+        onManageProjects()
         return
       }
       onValueChange(key)
@@ -292,11 +290,15 @@ export default function ProjectCombobox({
       }}
       onKeyDown={handleKeyDown}
       className={cn(
-        'w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted-foreground',
+        'w-full min-w-0 bg-transparent outline-none placeholder:text-muted-foreground',
+        searchInMenu ? 'text-[13px]' : 'text-sm',
         committed && !searchInMenu && 'text-transparent caret-foreground'
       )}
     />
   )
+
+  // Chat above and Add project below already say there are no projects.
+  const isPlainEmptyMenu = Boolean(onChat) && !query && options.length === 0
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
@@ -434,10 +436,10 @@ export default function ProjectCombobox({
                   onChoose={() => commit(CHAT_KEY)}
                 />
               ) : null}
-              {sections.every((section) => section.items.length === 0) ? (
+              {sections.every((section) => section.items.length === 0) && !isPlainEmptyMenu ? (
                 // Match row height so empty results stay visually neutral.
-                <p className="flex h-8 items-center justify-center px-2.5 text-[13px] leading-4 text-muted-foreground">
-                  {options.length === 0
+                <p className="flex h-8 items-center px-2.5 text-[13px] leading-4 text-muted-foreground">
+                  {options.length === 0 && !query
                     ? t(
                         'auto.components.new.workspace.ProjectCombobox.noProjects',
                         'No projects yet.'
@@ -497,8 +499,6 @@ export default function ProjectCombobox({
               cascadeOpen={cascadeOpen}
               cascadeAutoFocus={cascadeAutoFocus}
               addProjectMenu={addProjectMenu}
-              onAddProject={onAddProject}
-              onManageProjects={onManageProjects}
               onArm={() => arm(ADD_PROJECT_KEY)}
               onArmManage={() => {
                 setCascadeOpen(false)
