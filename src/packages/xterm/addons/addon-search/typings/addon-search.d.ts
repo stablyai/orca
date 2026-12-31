@@ -88,6 +88,9 @@ declare module '@xterm/addon-search' {
      * The total number of search results found.
      */
     resultCount: number;
+
+    // Orca: set when the highlight limit left matches out of resultCount.
+    hasMoreResults?: boolean;
   }
 
   /**

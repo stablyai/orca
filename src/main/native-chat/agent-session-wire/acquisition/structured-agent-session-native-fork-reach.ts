@@ -12,8 +12,14 @@ export function nativeForkCopyReaches(
     return true
   }
   const replyAgent = reply.provider === 'legacy' ? reply.agent : reply.provider
+  const codexThreadId =
+    reply.provider === 'codex'
+      ? reply.threadId
+      : reply.provider === 'legacy' && reply.agent === 'codex'
+        ? reply.sessionId
+        : null
   return (
     agentSessionProviderHandleBelongsTo(head, replyAgent) &&
-    (reply.provider !== 'codex' || reply.threadId === head.nativeId)
+    (codexThreadId === null || codexThreadId === head.nativeId)
   )
 }

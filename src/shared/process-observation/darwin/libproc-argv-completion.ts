@@ -38,7 +38,7 @@ function descendsFromUsersTerminal(
 }
 
 /** Which rows the caller asked ps for: `-p` pids, one `-t` terminal, or the whole table. */
-export type CommandSelection = 'pids' | 'tty' | 'all'
+type CommandSelection = 'pids' | 'tty' | 'all'
 
 function needsRecovery(
   row: LibprocProcessRow,

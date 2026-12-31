@@ -32,6 +32,15 @@ const enum Constants {
   MERGE_RETRY_LIMIT = 32
 }
 
+// Orca: a phrase is one Indic word with its punctuation and the space after it. Symbols such as | keep their cells.
+const PHRASE_PUNCTUATION = /^[\p{P} ]/u;
+// Orca: blinking and concealed text get their own phrase, as a hidden glyph has no width to fit.
+const PHRASE_BLINK = 0x4000000;
+const PHRASE_CONCEALED = 0x10000000;
+// Orca: a default color means the theme background, or the theme foreground when inverse.
+const PHRASE_INVERSE = 0x8000000;
+const PHRASE_COLOR_MASK = Attributes.CM_MASK | Attributes.RGB_MASK;
+
 export class WebglRenderer extends Disposable implements IRenderer {
   private _renderLayers: IRenderLayer[];
   private _cursorBlinkStateManager: CursorBlinkStateManager;
@@ -456,6 +465,11 @@ export class WebglRenderer extends Disposable implements IRenderer {
     let lastCharX: number;
     let range: [number, number];
     let isCursorRow: boolean;
+    let firstCharCode: number;
+    let isIndic: boolean;
+    let inPhrase = false;
+    let isPhraseSpace = false;
+    let phraseBg = 0;
     let chars: string;
     let code: number;
     let width: number;
@@ -600,8 +614,30 @@ export class WebglRenderer extends Disposable implements IRenderer {
           lineLength = x + 1;
         }
 
+        // Orca: an Indic phrase is placed cell by cell and then fitted to its cells as a whole. It ends
+        // after a space, so words stay on the cells that clicks and selections use. Other text, a new
+        // background (also from a selection or search match), blinking or concealed text and the cursor
+        // end it too.
+        firstCharCode = chars.charCodeAt(0);
+        isIndic = firstCharCode >= 0x0900 && firstCharCode < 0x0E00;
+        if (isIndic || inPhrase && cell.getWidth() > 0) {
+          // The resolved colors include highlights. The painted background is the foreground color when inverse.
+          const { fg: paintedFg, bg: paintedBg } = this._cellColorResolver.result;
+          const color = paintedFg & FgFlags.INVERSE ? (paintedFg & PHRASE_COLOR_MASK) | PHRASE_INVERSE : paintedBg & PHRASE_COLOR_MASK;
+          const bg = showCursor && isCursorRow && x === cursorX ? NaN :
+            color | (cell.isBlink() ? PHRASE_BLINK : 0) | (cell.isInvisible() ? PHRASE_CONCEALED : 0);
+          if (inPhrase && (bg !== phraseBg || isPhraseSpace || !isIndic && !PHRASE_PUNCTUATION.test(chars))) {
+            this._glyphRenderer.value!.fitPhrase();
+            inPhrase = false;
+          }
+          inPhrase ||= isIndic;
+          isPhraseSpace = chars === ' ';
+          phraseBg = bg;
+        }
+
         // Nothing has changed, no updates needed
-        if (this._model.cells[i] === code &&
+        if (!inPhrase &&
+            this._model.cells[i] === code &&
             this._model.cells[i + RenderModelConstants.BG_OFFSET] === this._cellColorResolver.result.bg &&
             this._model.cells[i + RenderModelConstants.FG_OFFSET] === this._cellColorResolver.result.fg &&
             this._model.cells[i + RenderModelConstants.EXT_OFFSET] === this._cellColorResolver.result.ext) {
@@ -615,14 +651,17 @@ export class WebglRenderer extends Disposable implements IRenderer {
           code |= COMBINED_CHAR_BIT_MASK;
         }
 
-        // Cache the results in the model
-        this._model.cells[i] = code;
+        // Cache the results in the model. Orca: the bit mask keeps a moved glyph from being reused.
+        this._model.cells[i] = inPhrase ? code | COMBINED_CHAR_BIT_MASK : code;
         this._model.cells[i + RenderModelConstants.BG_OFFSET] = this._cellColorResolver.result.bg;
         this._model.cells[i + RenderModelConstants.FG_OFFSET] = this._cellColorResolver.result.fg;
         this._model.cells[i + RenderModelConstants.EXT_OFFSET] = this._cellColorResolver.result.ext;
 
         width = cell.getWidth();
         this._glyphRenderer.value!.updateCell(x, y, code, this._cellColorResolver.result.bg, this._cellColorResolver.result.fg, this._cellColorResolver.result.ext, chars, width, lastBg);
+        if (inPhrase && width > 0) {
+          this._glyphRenderer.value!.addToPhrase(x, y, width, isPhraseSpace);
+        }
 
         if (isJoined) {
           // Restore work cell
@@ -637,6 +676,10 @@ export class WebglRenderer extends Disposable implements IRenderer {
           }
           x--; // Go back to the previous update cell for next iteration
         }
+      }
+      if (inPhrase) {
+        this._glyphRenderer.value!.fitPhrase();
+        inPhrase = false;
       }
       if (rowUpdated) {
         // A change in packed row lengths can move an otherwise untouched interval.

@@ -7,9 +7,9 @@ import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { RelativeTimeLabel } from '@/components/relative-time-label'
-import type { LinearComment, LinearIssue } from '../../../../../../shared/linear/issue-types'
-import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { LinearComment, LinearIssue } from '#shared/linear/issue-types'
+import { avatarInitialFor } from '#shared/text/avatar-initial'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
 function LinearIssueAvatar({
   avatarUrl,

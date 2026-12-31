@@ -7,7 +7,7 @@ import {
   selectExecutionHostDisplayLabel
 } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export function ProjectGroupMoveTargetName({
   name,

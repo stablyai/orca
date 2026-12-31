@@ -3,8 +3,9 @@ import type {
   LinearCollectionMeta,
   LinearIssueSummary,
   LinearSearchIssueSummary
-} from '../../../../shared/linear/agent-result-types'
-import { linearPriorityLabel } from '../../../../shared/linear/priority-label'
+} from '#shared/linear/agent-result-types'
+import { linearPriorityLabel } from '#shared/linear/priority-label'
+import { COMMENT_AUTHOR_FIELDS, type RawCommentActors } from '../linear-comment-author'
 
 export type RawIssueResponse = {
   issue?: RawIssue | null
@@ -53,14 +54,13 @@ export type RawPageInfo = {
 export type RawCommentsResponse = {
   issue?: {
     comments?: {
-      nodes?: {
+      nodes?: (RawCommentActors & {
         id: string
         body?: string | null
         createdAt?: string | null
         updatedAt?: string | null
         parent?: { id?: string | null } | null
-        user?: RawUser | null
-      }[]
+      })[]
       pageInfo?: RawPageInfo
     } | null
   } | null
@@ -160,6 +160,7 @@ export const ISSUE_QUERY = `
         ${ISSUE_AGENT_FIELDS}
       }
       project @include(if: $includeDrawerFields) { url }
+      state @include(if: $includeDrawerFields) { position }
       children(first: ${LINEAR_ISSUE_API_PAGE_SIZE_MAX}) @include(if: $includeDrawerFields) {
         ${DRAWER_CHILDREN_FIELDS}
       }
@@ -198,7 +199,7 @@ export const COMMENTS_QUERY = `
           createdAt
           updatedAt
           parent { id }
-          user { id displayName avatarUrl }
+          ${COMMENT_AUTHOR_FIELDS}
         }
         pageInfo { hasNextPage endCursor }
       }

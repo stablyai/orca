@@ -29,7 +29,10 @@ import type { BeforeCallerStop } from '../workspaces/removal/reply-before-caller
 
 export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   runHooks?: boolean
+  approvedArchiveHash?: string
   allowFailedArchiveHook?: boolean
+  /** The group being deleted with this workspace; one worker, unsaved text or WSL project move anywhere in it refuses before anything is removed. */
+  deletingGroupId?: string
   /** Bot homes are torn down by the bot's own delete, which checks for unsaved drafts only before it starts. */
   discardUnsavedDrafts?: boolean
   /** The texts the user confirmed discarding; any other text still refuses. */
@@ -54,7 +57,7 @@ function hasUnsavedDraft(
     )
 }
 
-/** For the bot delete, before it starts: refuses when its listed home's session holds unsaved editor text. */
+/** For a bot or group delete, before it starts: refuses when a listed workspace's session holds unsaved editor text. */
 export function refuseUnsavedFolderDrafts(
   store: NonNullable<ReturnType<RuntimeProjectGroupDependencies['getStore']>>,
   folderWorkspaceId: string
@@ -137,6 +140,7 @@ export async function deleteFolderWorkspaceRow(
           displayName: workspace.name,
           workspacePath: workspace.folderPath,
           runArchive: options.runHooks === true,
+          approvedArchiveHash: options.approvedArchiveHash,
           allowFailure: options.allowFailedArchiveHook === true,
           runtimeTarget: () => undefined
         })
@@ -172,6 +176,10 @@ export async function deleteFolderWorkspaceRow(
         options,
         'Its terminals may already be stopped; nothing else was changed.'
       )
+      // Its terminals could still start a worker until the teardown ended.
+      if (!options.allowBotHome) {
+        deps.assertNoLiveChildWorker(worktreeId)
+      }
       refuseUnsavedDrafts()
       // Fired here (timing unchanged) but awaited at the end: the delete may
       // only resolve after the purge has landed. `folder:<uuid>` ids parse to

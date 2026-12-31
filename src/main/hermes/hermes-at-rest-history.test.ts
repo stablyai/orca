@@ -291,6 +291,54 @@ async function adoptedChat(sessionId: string, saved: readonly (readonly [string,
 }
 
 describe('Hermes at-rest history refresh', () => {
+  it('keeps a newer subagent transcript out of an adopted chat after compression', async () => {
+    const chat = await adoptedChat('compressed', [['1', 'Before compression']])
+    const { db, providerSessionId } = chat
+    db.exec('ALTER TABLE sessions ADD COLUMN created_source TEXT')
+    db.prepare("UPDATE sessions SET end_reason = 'compression', ended_at = ? WHERE id = ?").run(
+      BASE_TS + 2,
+      providerSessionId
+    )
+    const child = db.prepare(
+      `INSERT INTO sessions (id, source, created_source, parent_session_id, started_at)
+       VALUES (?, 'tui', ?, ?, ?)`
+    )
+    child.run('continuation', 'tui', providerSessionId, BASE_TS + 3)
+    child.run('worker', 'subagent', providerSessionId, BASE_TS + 5)
+    const reply = db.prepare(
+      "INSERT INTO messages (session_id, role, content, timestamp) VALUES (?, 'assistant', ?, ?)"
+    )
+    reply.run(providerSessionId, 'Before compression', BASE_TS + 1)
+    reply.run('continuation', 'Actual continuation', BASE_TS + 4)
+    reply.run('worker', 'Worker reply', BASE_TS + 6)
+
+    await chat.refresh()
+
+    expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
+      'Before compression',
+      'Actual continuation'
+    ])
+  })
+
+  it('keeps the original tool output when a later compaction archives its shortened copy', async () => {
+    const chat = await adoptedChat('tool-carry', [['1', 'message 1']])
+    insertRow(chat.db, chat.providerSessionId, 1)
+    const tool = chat.db.prepare(
+      `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp,
+                             display_order, message_uid, active, compacted)
+       VALUES (?, 'tool', ?, 'check', ?, ?, 'result', ?, ?)`
+    )
+    tool.run(chat.providerSessionId, 'All checks passed', BASE_TS + 2, 2, 0, 1)
+    tool.run(chat.providerSessionId, 'Shortened', BASE_TS + 2, 3, 0, 1)
+    tool.run(chat.providerSessionId, 'Shortened again', BASE_TS + 2, 4, 1, 0)
+
+    await chat.refresh()
+    const bodies = await listAllJournalBodies(chat.opened.journal)
+    expect(bodies.filter((body) => body.kind === 'message' && body.role === 'tool')).toMatchObject([
+      { blocks: [{ type: 'tool-result', callId: 'check', output: 'All checks passed' }] }
+    ])
+  })
+
   // Rows 3 and 4 are stored again as 5 and 6, then as 7 and 8; a journal may hold any of them.
   it.each([
     [3, 4],

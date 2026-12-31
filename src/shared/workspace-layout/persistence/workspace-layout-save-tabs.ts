@@ -22,7 +22,7 @@ const SHARED_OPTIONAL_FIELDS = [
   'viewMode'
 ] as const
 
-export type WorkspaceSaveScope = {
+type WorkspaceSaveScope = {
   workspaceKey: string
   worktreeId: string
   hostId: ExecutionHostId
@@ -113,7 +113,7 @@ export function saveTabBarEntry(
   }
 }
 
-/** A focused or expanded pane that no longer exists falls back as today's writer does. */
+/** A focused pane that no longer exists falls back to the first one; an expanded one to none. */
 export function saveTerminalLayout(
   tab: Pick<LayoutTerminalTab, 'entityId' | 'panes'>,
   scope: {

@@ -6,7 +6,7 @@ import { isGeneratedId } from '../../../../orchestration/db/generated-id'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { FederationRelayItemRow } from '../../../../orchestration/db/orchestration-records'
 import { withDeliveryHoldWarning } from '../messaging/send-delivery-hold'
-import { deliverPeerMailToBot } from './peer-mail-bot-delivery'
+import { deliverPeerMailToBot, teammateMailAsker } from './peer-mail-bot-delivery'
 import { workspaceTeammateOf } from '../../../../../bots/team-share/agent-workspace-tracker'
 import { storePeerMailForAgent } from './peer-mail-agent-store'
 import {
@@ -24,7 +24,7 @@ import {
   PeerMailAckParams,
   PeerMailDeliverParams,
   PeerMailPullParams
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+} from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import {
   clientEnvironmentId,
   isClientEnvironment
@@ -126,6 +126,14 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           NOTHING_DELIVERED
         )
       }
+      // The sending Orca forgets a request it learns never arrived, so a refusal says so.
+      const refused = (error: unknown): never => {
+        throw error instanceof OrchestrationError &&
+          error.data === undefined &&
+          !db.inbox.getMessageById(params.messageId)
+          ? new OrchestrationError(error.code, error.message, NOTHING_DELIVERED)
+          : error
+      }
       // A retry after a lost answer is acknowledged even if the recipient has since gone.
       const delivered = async (): Promise<{ message: { id: string; to: string } } | null> => {
         const message = db.peerMail.getPeerMailMessage(params.messageId)
@@ -169,14 +177,21 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
         peerFingerprint,
         senderSnapshot,
         teammate
-      )
+      ).catch(refused)
       if (routed === 'delivered') {
         return { message: { id: params.messageId, to: params.to } }
       }
       const { to, body = params.body } = routed
       const landed = await storePeerMailForAgent(
         runtime,
-        { ...params, to, body, peerFingerprint, senderSnapshot },
+        {
+          ...params,
+          to,
+          body,
+          peerFingerprint,
+          senderSnapshot,
+          ...(teammate ? { teammateAsker: teammateMailAsker(runtime, teammate) } : {})
+        },
         delivered,
         // An older sending Orca ignores the warnings; the sender learns the mail waits unread.
         (stored, takenByWaiter) =>
@@ -187,7 +202,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
             stored,
             takenByWaiter
           )
-      )
+      ).catch(refused)
       if (landed) {
         return landed
       }

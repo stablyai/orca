@@ -20,6 +20,7 @@ import { useBots } from '@/lib/bot-catalog'
 import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import {
   workspaceAttachmentLabel,
   workspaceAttachmentProviderLabel
@@ -88,7 +89,10 @@ export function SendTaskToBotFlow({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && closeSendTaskToBot()}>
-      <DialogContent className="max-w-md sm:max-w-md">
+      <DialogContent
+        className="max-w-md sm:max-w-md"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => note.trim() !== '')}
+      >
         <DialogHeader>
           <DialogTitle>{t('bots.sendTask.title', 'Send to bot in a new chat')}</DialogTitle>
           <DialogDescription>

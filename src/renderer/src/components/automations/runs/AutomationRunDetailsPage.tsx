@@ -9,7 +9,10 @@ import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isRowActivationKey } from '@/lib/list-interaction/list-row-interaction'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import {
+  getAutomationRunOccurrenceAt,
+  type AutomationRun
+} from '../../../../../shared/automations/history/automation-run'
 import { automationRunEventSourceKey } from '../../../../../shared/automations/automation-run-row-words'
 import { sayAutomationRun } from '../../native-chat/automation-run/automation-run-wording'
 import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
@@ -154,7 +157,7 @@ export function AutomationRunDetailsPage({
   }
 
   return (
-    <AutomationsPageFrame nav={nav}>
+    <AutomationsPageFrame nav={nav} scrollTopKey={listedRun.id}>
       <div className="flex flex-col gap-4 pt-5">
         <header className="@container/run-header min-w-0">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -217,7 +220,14 @@ export function AutomationRunDetailsPage({
               </>
             ) : (
               <span>
-                {formatAutomationDateTimeWithRelative(run.scheduledFor, relativeNow, t, intlLocale)}
+                {formatAutomationDateTimeWithRelative(
+                  run.status.startsWith('skipped')
+                    ? getAutomationRunOccurrenceAt(run)
+                    : run.scheduledFor,
+                  relativeNow,
+                  t,
+                  intlLocale
+                )}
                 {dot}
               </span>
             )}
@@ -355,7 +365,7 @@ export function AutomationRunDetailsPage({
         <section className="min-w-0 rounded-lg border border-border/60">
           <h3
             className={cn(
-              'border-b border-border/60 px-4 py-2.5 text-muted-foreground',
+              'border-b border-border/60 px-4 py-2.5',
               AUTOMATION_EDITOR_SECTION_LABEL_CLASS
             )}
           >

@@ -100,7 +100,7 @@ describe('relayed WSL host calls', () => {
     disconnected.add('windows')
     expect(await callRelayedWslHost('/data', target, { method: 'repo.list' })).toMatchObject({
       ok: false,
-      error: { code: 'runtime_manually_disconnected' }
+      error: { code: 'runtime_manually_disconnected', data: { requestSent: false } }
     })
     disconnected.clear()
     await listRelayedWslHosts('/data')

@@ -1,11 +1,11 @@
-import { aiVaultScopePathsForWslDistro } from '../../../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
+import { aiVaultScopePathsForWslDistro } from '#shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import {
   recordSessionScanIssue,
   scanIssueTextFromError
 } from '../../../parsing/session-scan-issues'
-import type * as AiVault from '../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { throwIfSignalAborted } from '../../../../../shared/concurrency/abort-signal-reason'
-import { openCodeTranscriptPageLimit } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-transcript-page-limit'
+import type * as AiVault from '#shared/ai-vault/contracts/ai-vault-types'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
+import { openCodeTranscriptPageLimit } from '#shared/agent-session/lifecycle/provider-handles/opencode-transcript-page-limit'
 import type { SessionFileCandidate } from '../../../session-scanner-types'
 import type {
   OpenCodeNativeChatReadRequest,
@@ -16,7 +16,7 @@ import { getNativeOpenCodeSqliteClient } from './session-scanner-opencode-sqlite
 import {
   buildOpenCodeSqliteCandidatePath,
   splitOpenCodeSqliteCandidate
-} from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+} from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import {
   mapOpenCodeWslSession,
   openCodeWslClient,

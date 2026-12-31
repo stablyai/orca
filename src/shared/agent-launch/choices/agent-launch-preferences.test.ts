@@ -39,6 +39,47 @@ describe('toTerminalSessionOptionValues', () => {
   })
 })
 
+// Why: an agent set to Ask on purpose must not gain full access when the all-agents default changes.
+it('keeps an explicit Ask that matched the previous all-agents permission', () => {
+  const stored: AgentLaunchSettingsSource = {
+    agentPermissionDefault: 'ask',
+    agentPermissionOverrides: {},
+    agentLaunchChoices: {},
+    agentDefaultArgs: { codex: '--search' }
+  }
+  const withExplicitAsk = {
+    ...stored,
+    ...agentLaunchSettingsMutationUpdates(
+      stored,
+      { type: 'launch-choices', agent: 'codex', patch: { permissionMode: 'ask' } },
+      'linux'
+    )
+  }
+  const settings = {
+    ...withExplicitAsk,
+    ...agentLaunchSettingsMutationUpdates(
+      withExplicitAsk,
+      { type: 'permission', choice: 'full-access' },
+      'linux'
+    )
+  }
+
+  expect(resolveTuiAgentLaunchArgs('codex', settings)).toBe(
+    '-a on-request -s read-only -c approvals_reviewer=user --search'
+  )
+})
+
+// Why: pinning it would keep Codex without its Ask flags after all agents change to Ask.
+it('does not pin a permission the agent lacks when it matches the all-agents one', () => {
+  const updates = agentLaunchSettingsMutationUpdates(
+    { agentPermissionDefault: 'accept-edits', agentPermissionOverrides: {} },
+    { type: 'launch-choices', agent: 'codex', patch: { permissionMode: 'accept-edits' } },
+    'linux'
+  )
+
+  expect(updates.agentPermissionOverrides?.codex).toBeUndefined()
+})
+
 describe('a chosen permission over a flag left in stored Arguments', () => {
   const stored: AgentLaunchSettingsSource = {
     agentPermissionDefault: 'ask',
