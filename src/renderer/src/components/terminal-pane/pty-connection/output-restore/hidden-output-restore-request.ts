@@ -250,6 +250,7 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         const drainOutcome = session.drainPendingLiveChunksAfterSnapshot(shownSeq)
         if (drainOutcome === 'drained' && !needsFreshSnapshot) {
           session.hiddenRestore.complete()
+          session.restoreFlood.outranRestore = false
           requestInlineImageRedraw(session)
           return
         }
@@ -258,14 +259,18 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
           session.hiddenRestore.oweAgain()
           return
         }
-        // A round that lost more output is progress: each one replaces output the pane never had to parse.
-        if (
-          session.hiddenRestoreQueue.lossCount === lossesBefore ||
-          !session.hiddenRestoreQueue.lostOutputAfter(shownSeq) ||
-          showsNothing
-        ) {
-          restoreIterations += 1
+        const isOutrun =
+          session.hiddenRestoreQueue.lossCount > lossesBefore &&
+          session.hiddenRestoreQueue.lostOutputAfter(shownSeq) &&
+          !showsNothing
+        if (isOutrun && session.restoreFlood.outranRestore) {
+          // A long flood outruns every image, so live output goes on and the repaint after it closes the gap.
+          session.noteHiddenOutputRestoreFloodBackpressure()
+          session.abandonHiddenOutputRestoreAndDrainPendingForeground(currentPtyId, { quiet: true })
+          return
         }
+        session.restoreFlood.outranRestore ||= isOutrun
+        restoreIterations += 1
         if (restoreIterations >= HIDDEN_OUTPUT_RESTORE_MAX_LOOP_ITERATIONS) {
           // Backstop: re-looping this many times means the stream is winning the race.
           warnTerminalLifecycleAnomaly('hidden output restore hit its iteration cap', {

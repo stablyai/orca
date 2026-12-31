@@ -9,6 +9,8 @@ export class RestoreFloodCooldown {
   private afterLastOutput = false
   private repaintTimer: ReturnType<typeof setTimeout> | null = null
   private cancelPark: (() => void) | null = null
+  /** The last image already missed output that the queue could not hold. */
+  outranRestore = false
 
   get active(): boolean {
     return Date.now() < this.suppressedUntil
@@ -73,6 +75,7 @@ export class RestoreFloodCooldown {
 
   reset(): void {
     this.suppressedUntil = 0
+    this.outranRestore = false
     this.cancelRepaint()
   }
 

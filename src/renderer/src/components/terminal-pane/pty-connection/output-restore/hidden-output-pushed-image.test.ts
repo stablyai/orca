@@ -56,7 +56,7 @@ it.each([
 // Each 'busy' answer or image comes while another full queue of output passes.
 it.each([
   ['the host is too busy to answer at first', ['busy', 'busy', 10]],
-  ['output outruns more repaints than one restore may take', [1, 2, 3, 4, 16]]
+  ['output outruns the first repaint', [1, 7]]
 ])('loses no queued output when %s', async (_name, answers) => {
   const { session, writes } = createRemotePane(async () => null)
   const requests: ((outcome: unknown) => void)[] = []
@@ -101,6 +101,34 @@ it.each([
   expect(writes).not.toContain('gap-reset')
   expect(shown).toHaveLength(Math.max(0, (block - last) * 200_000))
   expect(shown.replace(/(.)\1*/g, '$1')).toBe('abcdefghijklmnopqrstuvwxyz'.slice(last, block))
+})
+
+it('shows live output while a long flood outruns every image, and closes the gap after it', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  let block = 0
+  const deliver = (count: number): void => {
+    for (const end = block + count; block < end; block += 1) {
+      session.dataCallback(String.fromCharCode(97 + block).repeat(200_000), {
+        seq: (block + 1) * 200_000,
+        rawLength: 200_000
+      })
+    }
+  }
+  session.markHiddenOutputRestoreNeeded()
+  deliver(4)
+  for (const request of [0, 1]) {
+    answer(request, { seq: (request + 1) * 200_000 })
+    deliver(3)
+    await vi.advanceTimersByTimeAsync(60)
+  }
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(2)
+  expect(writes.at(-1)).toContain('j')
+  await vi.advanceTimersByTimeAsync(2_000)
+  answer(2, { seq: block * 200_000 })
+  await vi.advanceTimersByTimeAsync(60)
+  expect(writes.at(-1)).toBe('frame')
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(3)
 })
 
 // The host refuses a repaint, or can no longer answer because the shell ended.
