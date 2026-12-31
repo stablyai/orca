@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import {
   CALM_STATUS_IDLE,
   stepCalmStatusReveal,
@@ -59,6 +59,20 @@ export function stepCalmConnectionState(
   }
 }
 
+// Every count running now, so a screen opened during a drop counts on from when another saw it start.
+const counting = new Set<RefObject<{ lastConnectedAt: number | null; reveal: CalmStatusReveal }>>()
+
+/** When the connection made at `lastConnectedAt` dropped. Where nobody saw it, that is as early as it can
+ *  have been: erring early exposes real outages promptly. */
+function droppedSince(lastConnectedAt: number | null): number | null {
+  const seen = [...counting].flatMap(({ current }) =>
+    current.lastConnectedAt === lastConnectedAt && current.reveal.downSince !== null
+      ? [current.reveal.downSince]
+      : []
+  )
+  return seen.length > 0 ? Math.max(...seen) : lastConnectedAt
+}
+
 /** `hostId` where the computer can change under the hook: the drop of one says nothing of the next. */
 export function useCalmConnectionState(
   state: ConnectionState,
@@ -75,10 +89,10 @@ export function useCalmConnectionState(
       background: isAppInBackground(),
       resumedAt: getLastBackgroundResumeAt()
     })
+  const [since] = useState(() => droppedSince(lastConnectedAt))
   const [shown, setShown] = useState(() => ({
     hostId,
-    // Use last connect for unseen mount-time drops; erring early exposes real outages promptly.
-    presented: step(CALM_STATUS_IDLE, lastConnectedAt).presented
+    presented: step(CALM_STATUS_IDLE, since).presented
   }))
   let { presented } = shown
   if (shown.hostId !== hostId) {
@@ -87,17 +101,33 @@ export function useCalmConnectionState(
     setShown({ hostId, presented })
   }
   const [wake, setWake] = useState(0)
-  const runRef = useRef({ hostId, reveal: CALM_STATUS_IDLE, observed: false, presented })
+  const runRef = useRef({
+    hostId,
+    lastConnectedAt,
+    reveal: CALM_STATUS_IDLE,
+    observed: false,
+    presented
+  })
+  useEffect(() => {
+    counting.add(runRef)
+    return () => void counting.delete(runRef)
+  }, [])
 
   useEffect(() => subscribeAppBackgroundState(() => setWake((count) => count + 1)), [])
 
   useEffect(() => {
-    if (runRef.current.hostId !== hostId) {
-      runRef.current = { hostId, reveal: CALM_STATUS_IDLE, observed: true, presented }
+    const run =
+      runRef.current.hostId === hostId
+        ? runRef.current
+        : { reveal: CALM_STATUS_IDLE, observed: true, presented }
+    const next = step(run.reveal, run.observed ? null : since, run.presented)
+    runRef.current = {
+      hostId,
+      lastConnectedAt,
+      reveal: next.next,
+      observed: true,
+      presented: next.presented
     }
-    const run = runRef.current
-    const next = step(run.reveal, run.observed ? null : lastConnectedAt, run.presented)
-    runRef.current = { hostId, reveal: next.next, observed: true, presented: next.presented }
     setShown((last) =>
       last.presented === next.presented && last.hostId === hostId
         ? last
@@ -108,7 +138,7 @@ export function useCalmConnectionState(
     }
     const timer = setTimeout(() => setWake((count) => count + 1), Math.max(0, next.recheckInMs))
     return () => clearTimeout(timer)
-  }, [state, lastConnectedAt, wake, hostId])
+  }, [state, lastConnectedAt, since, wake, hostId])
   return presented
 }
 
