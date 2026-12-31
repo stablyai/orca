@@ -20,10 +20,19 @@ const DEFAULT_KEY_PATHS = DEFAULT_KEY_NAMES.map((name) => `~/.ssh/${name}`)
 const DEFAULT_IDENTITY_PATHS = [...DEFAULT_KEY_NAMES, ...DEFAULT_SECURITY_KEY_NAMES].map(
   (name) => `~/.ssh/${name}`
 )
+// Newer `ssh -G` defaults that ssh2 cannot parse, so Orca never probes for them.
+const UNPROBED_DEFAULT_IDENTITY_PATHS = [
+  'id_ecdsa384_sk',
+  'id_mldsa44_ed25519',
+  'id_mldsa87_p384'
+].map((name) => `~/.ssh/${name}`)
 const WINDOWS_OPENSSH_AGENT_PIPE = '\\\\.\\pipe\\openssh-ssh-agent'
 
 // IdentityFile paths were already expanded; compare expanded defaults too.
-const EXPANDED_DEFAULT_KEY_PATHS = DEFAULT_IDENTITY_PATHS.map(resolveSshConfigHomePath)
+const EXPANDED_DEFAULT_KEY_PATHS = [
+  ...DEFAULT_IDENTITY_PATHS,
+  ...UNPROBED_DEFAULT_IDENTITY_PATHS
+].map(resolveSshConfigHomePath)
 // ssh -G prints its defaults (which vary by OpenSSH version) only when no IdentityFile is set.
 const ALWAYS_IMPLICIT_IDENTITY_PATHS = ['id_rsa', 'id_ecdsa', 'id_ed25519'].map((name) =>
   resolveSshConfigHomePath(`~/.ssh/${name}`)
