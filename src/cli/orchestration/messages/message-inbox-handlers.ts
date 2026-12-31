@@ -143,7 +143,10 @@ function inboxRowView(view: MessageView): MessageView {
     payload && typeof payload === 'object'
       ? Object.entries(payload).flatMap(([key, value]) => {
           if (key === 'options' && view.type === 'question' && Array.isArray(value)) {
-            return [[key, value.map((option) => previewBody(String(option)))]]
+            const words = value.map((option) =>
+              previewBody(typeof option === 'string' ? option : JSON.stringify(option))
+            )
+            return [[key, words]]
           }
           const short = isShortId(value) || (Array.isArray(value) && value.every(isShortId))
           return short && (/Ids?$/.test(key) || key === 'outcome') ? [[key, value]] : []
