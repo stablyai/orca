@@ -293,7 +293,8 @@
       "denied": "Your computer didn’t give Orca permission for this.",
       "exists": "Something with this name already exists.",
       "missing": "This is no longer on your computer.",
-      "diskFull": "Your computer’s disk is full."
+      "diskFull": "Your computer’s disk is full.",
+      "needsUpdate": "Update Orca on your computer to use this."
     },
     "offline": {
       "waitingFor": "Waiting for {{host}}",
@@ -504,6 +505,7 @@
       "keyRow": "Key row",
       "leaveAppFooter": "When terminals go back to your computer’s size. “Never” keeps the phone size.",
       "leaveAppSaveFailed": "Your choice for {{name}} wasn’t saved. Try again.",
+      "leaveAppNeedsNewerOrca": "Changing this needs a newer version.",
       "noComputers": "No computers paired yet.",
       "pinchFooter": "Pinch in a terminal to change the size.",
       "reorderKeys": "Reorder keys",
@@ -6040,7 +6042,7 @@
       "agentCannotGenerateBranchName": "Agent \"{{agent}}\" does not support Source Control AI branch names. Supported agents: {{agents}}, or Custom command.",
       "agentCannotGenerateChatName": "Agent \"{{agent}}\" does not support chat names. Supported agents: {{agents}}, or Custom command.",
       "noModelForAgent": "No model is available for {{label}}.",
-      "planCustomCommandEmpty": "Custom command is empty. Add one in Settings → Git → AI Commit Messages.",
+      "planCustomCommandEmpty": "Custom command is empty. Add one in Settings → Git & review → Source Control AI defaults.",
       "planAgentUnsupported": "Agent \"{{agent}}\" does not support AI commit messages.",
       "planModelUnavailable": "Model \"{{model}}\" is not available for {{label}}.",
       "planModelWithoutThinking": "Model \"{{model}}\" does not support a thinking effort level.",
@@ -6175,6 +6177,7 @@
     "sent": {
       "ready": "Ready",
       "unconfirmed": "Couldn’t confirm the workspace",
+      "unconfirmedStart": "Couldn’t confirm it started",
       "title": "New workspaces",
       "creatingSeveral_one": "Creating {{count}} workspace…",
       "creatingSeveral_other": "Creating {{count}} workspaces…",
@@ -6340,12 +6343,6 @@
       "items": "Items",
       "noField": "No {{field}}",
       "currentIteration": "Current",
-      "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
-      "issueSubtitle": "Issue · {{repository}}{{number}}",
-      "itemSubtitle": "Project item · {{repository}}{{number}}",
-      "emptyField": "Empty",
-      "moreFields_one": "+{{count}} field",
-      "moreFields_other": "+{{count}} fields",
       "loading": "Loading project…",
       "noMatches": "No project items match.",
       "linkedPullRequestsOverflow": "+{{count}} more"
@@ -6451,42 +6448,17 @@
       "newest": "Newest",
       "pullRequests": "Pull requests"
     },
-    "projectComments": {
-      "comments_one": "{{count}} comment",
-      "comments_other": "{{count}} comments",
-      "discussion": "Discussion",
-      "noComments": "No comments.",
-      "resolvedThreadBy": "Resolved thread by {{author}}",
-      "resolvedCommentBy": "Resolved comment by {{author}}",
-      "show": "Show"
-    },
     "projectDetailDrawer": {
       "repositoryNotInOrca": "Repository not in Orca",
       "addRepositoryFromDesktop": "{{repository}} is not added to Orca. Add this repository from the desktop app, then refresh mobile Tasks.",
       "openInGitHub": "Open in GitHub",
       "copyRepository": "Copy repository",
-      "projectSubtitle": "GitHub Project · {{repository}}{{itemNumber}}",
-      "type": "Type",
       "pullRequest": "Pull request",
       "issue": "Issue",
       "draftIssue": "Draft issue",
-      "projectItem": "Project item",
-      "status": "Status",
-      "createWorkspace": "Create Workspace",
-      "workspaceCreationRequirement": "Workspaces can only be created from GitHub issues and pull requests.",
-      "copyGitHubLink": "Copy GitHub link",
-      "reopenItem": "Reopen item",
-      "closeItem": "Close item",
-      "mergePullRequest": "Merge pull request",
-      "mergeRepositoryRequirement": "Merge requires this repository in Orca.",
       "notInOrca": "Not in Orca",
       "cloneTo": "Clone to {{host}}",
       "chooseItsFolder": "Choose its folder…"
-    },
-    "projectMetadataEditors": {
-      "title": "Title",
-      "description": "Description",
-      "noDescription": "No description."
     },
     "providerPickers": {
       "allRepositories": "All repositories",
@@ -6635,6 +6607,7 @@
       "orderBy": "Order by",
       "title": "Filter & display",
       "done": "Done",
+      "reset": "Reset",
       "repositories": "Repositories",
       "sort": "Sort",
       "project": "Project",
@@ -6771,13 +6744,9 @@
       "addProjectFailed": "Failed to add project.",
       "addRepoBeforeCreateWorkspace": "Add the project item repository to Orca before creating a workspace.",
       "expectedProjectUrlOrOwnerNumber": "Expected a project URL or owner/number.",
-      "itemNotEditableOnMobile": "This project item cannot be edited from mobile.",
       "loadProjectViewFailed": "Failed to load project view",
-      "mergePullRequestFailed": "Failed to merge pull request",
       "noSupportedViews": "This project has no supported views.",
       "selectProjectFailed": "Failed to select project",
-      "updateGitHubItemFailed": "Failed to update GitHub item",
-      "updateItemFailed": "Failed to update item",
       "updateStatusFailed": "Failed to update status"
     },
     "workspaceCreationErrors": {
@@ -9533,7 +9502,7 @@
       "groupBotGone": "A selected bot is no longer available.",
       "groupLocalOnly": "Groups currently support bots on this local execution host only.",
       "groupChanged": "The group changed. Reopen this dialog and try again.",
-      "groupReplierGone": "Choose a current member in Room replies.",
+      "groupReplierGone": "Choose a current member under “Replies:”.",
       "groupEmptyBeforeThread": "Every bot has left this group. Add a bot before starting a thread.",
       "groupNeedsLocalBot": "This group needs at least one bot on this computer.",
       "groupNameTaken": "{{name}} is already in this group. Members need different names so mentions stay unambiguous.",
@@ -9585,7 +9554,6 @@
       "backToBots": "Back to bots",
       "newChat": "New chat",
       "yourChats": "Your chats",
-      "backLabel": "Bots",
       "reconnecting": "Reconnecting to {{owner}}’s computer…"
     },
     "upcoming": {

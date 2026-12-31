@@ -11,7 +11,6 @@ import { useDirectPairingInstallations } from '../../host-descriptors/direct-pai
 import { useKeptByKey } from '../../hooks/use-kept-by-key'
 import { hostObserverOptions } from '../../query/host-query'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
-import { hostConnectionEpoch } from '../../query/host-status-query'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
@@ -66,8 +65,11 @@ export function useHomeBots(args: {
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
   now: number
   subscribed: boolean
+  /** Whether a read from then still says how its computer is; any older one is kept, not live. */
+  isLive: (hostId: string, readAt: number) => boolean
 }) {
-  const { homeHosts, hosts, hostStates, unreachableHosts, worktreeInfo, now, subscribed } = args
+  const { homeHosts, hosts, hostStates, unreachableHosts, worktreeInfo, now, subscribed, isLive } =
+    args
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const queries = useMemo(
@@ -89,6 +91,9 @@ export function useHomeBots(args: {
           for (const { answer } of state.data.answers) {
             if (answer.kind === 'bots' && answer.needsYouChangeInMs !== undefined) {
               delay = Math.min(delay, answer.needsYouChangeInMs)
+            } else if (answer.kind === 'unreadable') {
+              // No notice says when it can be read: soon at launch, then once a minute.
+              delay = Math.min(delay, 60_000, 2000 * 2 ** state.dataUpdateCount)
             }
           }
           return Number.isFinite(delay)
@@ -128,24 +133,18 @@ export function useHomeBots(args: {
       ),
     [homeHosts, ownWorkResults]
   )
-  // A read is live only on the connection it came over; one from before a reconnect is kept, not live.
   const { rawReads, fresh } = useMemo(() => {
     const byHost: Record<string, HomeComputerBots | undefined> = {}
     const current = new Set<string>()
     homeHosts.forEach(({ hostId, client }, at) => {
       const read = results[at]
       byHost[hostId] = read
-      if (
-        read &&
-        client &&
-        hostStates[hostId] === 'connected' &&
-        read.epoch === hostConnectionEpoch(client)
-      ) {
+      if (read && client && hostStates[hostId] === 'connected' && isLive(hostId, read.readAt)) {
         current.add(hostId)
       }
     })
     return { rawReads: byHost, fresh: current }
-  }, [homeHosts, results, hostStates])
+  }, [homeHosts, results, hostStates, isLive])
   const hostIds = useMemo(() => hosts.map((host) => host.id), [hosts])
   const records = useSyncExternalStore(subscribeKeptHomeComputers, keptHomeComputers)
   // Each computer's device copy is read once per generation; a dropped record is read again.
