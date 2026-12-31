@@ -21889,7 +21889,7 @@
           },
           "accounts": {
             "signInHostOnly": "Agregar una cuenta o volver a iniciar sesión en ella solo está disponible en la app de escritorio del equipo que ejecuta Orca.",
-            "claudeWslDefaultUnavailable": "Volver a cambiar una cuenta WSL al inicio de sesión de Claude CLI solo está disponible en la app de escritorio."
+            "claudeWslDefaultUnavailable": "Solo puedes volver a usar el inicio de sesión de Claude CLI en un entorno WSL desde la aplicación de escritorio."
           },
           "copilotAccounts": {
             "hostOnly": "Los detalles de inicio de sesión de Copilot CLI solo se pueden leer en el equipo que ejecuta Orca."
