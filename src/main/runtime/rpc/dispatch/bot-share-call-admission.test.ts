@@ -610,7 +610,9 @@ describe('the share guard', () => {
     const status: object | null = response.ok ? Object(response.result) : null
     expect(status).toMatchObject({
       runtimeId: runtime.parts.host.getRuntimeId(),
-      capabilities: runtime.parts.host.getStatus().capabilities,
+      capabilities: runtime.parts.host
+        .getStatus()
+        .capabilities?.filter((name) => name !== 'notifications.desktop-presence.v1'),
       authoritativeWindowId: null,
       liveTabCount: 0,
       liveLeafCount: 0
@@ -665,6 +667,14 @@ describe('the share guard', () => {
         'agentSessionAttachment.uploadCommit',
         'agentSessionAttachment.uploadStart',
         'agentSessionAttachment.uploadStream',
+        'automation.cancelRun',
+        'automation.delete',
+        'automation.list',
+        'automation.rerun',
+        'automation.runNow',
+        'automation.runs',
+        'automation.show',
+        'automation.update',
         'bots.agentChoices',
         'bots.avatar.read',
         'bots.chat.open',
