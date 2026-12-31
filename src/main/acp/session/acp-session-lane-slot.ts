@@ -75,6 +75,9 @@ export class AcpSessionLaneSlot {
     }
   }
 
+  helperBackgroundCommand = (): { running: boolean; endedAt?: number } | undefined =>
+    this.childObserver?.helperBackgroundCommand?.()
+
   open(input: {
     setActivity?: ProviderTimelineSink['setActivity']
     pid?: number
@@ -112,6 +115,7 @@ export class AcpSessionLaneSlot {
         },
         now: input.now,
         isParentTurnOpen: () => input.lane.openTurnId !== null,
+        parentTurnId: () => input.lane.openTurnId,
         onBackgroundCommandsStopped: (stoppedAt) => {
           if (this.lane !== input.lane || this.reattaching) {
             return

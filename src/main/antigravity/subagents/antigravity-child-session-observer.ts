@@ -146,6 +146,9 @@ export function createAntigravityChildSessionObserver(
   let pendingActivate = false
   let active = false
   let pendingUntil = 0
+  let lastTurnId: string | null | undefined
+  let commandRunning = false
+  let commandEndedAt: number | undefined
   let activePoll: Promise<void> | null = null
   const timer = createPollTimer(() => void runPoll('full'))
   const commands = createCommandWatch(parentTranscriptPath, () => {
@@ -184,6 +187,52 @@ export function createAntigravityChildSessionObserver(
   }
 
   const inbox = createParentInbox(directiveCtx, input.isParentTurnOpen)
+
+  const syncTurn = (): string | null | undefined => {
+    const turnId = input.parentTurnId?.()
+    if (turnId !== undefined && lastTurnId !== undefined && lastTurnId !== turnId) {
+      for (const child of roster.values()) {
+        child.dependents.openIds.clear()
+      }
+    }
+    if (turnId !== undefined) {
+      lastTurnId = turnId
+    }
+    return turnId
+  }
+
+  const hasHelperCommand = (): boolean => {
+    const turnId = syncTurn()
+    if (
+      disposed ||
+      (turnId !== undefined ? turnId === null : input.isParentTurnOpen?.() !== true)
+    ) {
+      return false
+    }
+    for (const child of roster.values()) {
+      if (child.state !== 'working') {
+        continue
+      }
+      const prefix = `${child.id}/task-`
+      for (const id of child.dependents.openIds) {
+        if (id.startsWith(prefix)) {
+          return true
+        }
+      }
+    }
+    return false
+  }
+
+  const syncHelperCommand = (): { running: boolean; endedAt?: number } => {
+    const running = hasHelperCommand()
+    if (running) {
+      commandEndedAt = undefined
+    } else if (commandRunning) {
+      commandEndedAt = now()
+    }
+    commandRunning = running
+    return { running, endedAt: commandEndedAt }
+  }
 
   const schedule = (): void => {
     if (disposed || !active || !started || paused) {
@@ -239,6 +288,7 @@ export function createAntigravityChildSessionObserver(
           return
         }
         if (mode === 'full') {
+          syncTurn()
           commands.beforeRead()
         }
         await (mode === 'kill-watch'
@@ -257,6 +307,7 @@ export function createAntigravityChildSessionObserver(
         // A file can vanish or refuse a read between stat and open; the next tick retries.
         commands.invalidate()
       } finally {
+        syncHelperCommand()
         activePoll = null
         if (!disposed && !paused && started && resumeRequested && active) {
           resumeRequested = false
@@ -351,6 +402,7 @@ export function createAntigravityChildSessionObserver(
         activate()
       }
     },
+    helperBackgroundCommand: () => syncHelperCommand(),
     start: () => {
       if (disposed || started) {
         return
@@ -365,6 +417,8 @@ export function createAntigravityChildSessionObserver(
     resume,
     dispose: () => {
       disposed = true
+      commandRunning = false
+      commandEndedAt = undefined
       paused = active = resumeRequested = killWatchRequested = false
       timer.clear()
       inbox.close()
