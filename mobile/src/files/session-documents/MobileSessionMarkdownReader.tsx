@@ -334,7 +334,7 @@ function noteBar(
   const reason = status
     ? {
         text: status,
-        color: doc.saveError ? colors.statusRed : doc.conflict ? colors.statusAmber : undefined
+        color: doc.saveError ? colors.statusRed : doc.conflict ? colors.statusAmberText : undefined
       }
     : undefined
   if (doc.isDirty || doc.saving) {
@@ -381,7 +381,7 @@ function offerBar(
   return {
     reason: {
       text: documentEditDraftOfferText(offer, t, intlLocale),
-      color: offer.baseMatches ? undefined : colors.statusAmber
+      color: offer.baseMatches ? undefined : colors.statusAmberText
     },
     quiet: { label: t('files.unsavedEditsOffer.discard', 'Discard'), onPress: actions.onDiscard },
     primary: offer.baseMatches
