@@ -182,6 +182,8 @@ export type PtyApi = PtyPaneAttachApi &
     refuseUnboundInput?: (id: string, data: string | { endsLine: boolean }) => boolean
     bindInterruptedLine?: (previous: string, id: string) => void
     reportLostPreviewInput?: (id: string) => void
+    /** Runs once typing reaches terminals again; at once when it already does. */
+    whenInputReturns?: (run: () => void) => void
     onLostPreviewInput?: (listener: (id: string) => void) => () => void
     onDroppedReconnectInput?: (listener: (ptyIds: string[]) => void) => () => void
     onReconnected?: (listener: () => void) => () => void

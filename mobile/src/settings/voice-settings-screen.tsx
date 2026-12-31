@@ -1,18 +1,15 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
-import { ActivityIndicator, View } from 'react-native'
+import { View } from 'react-native'
 import type { VoiceSettingsOperations } from './voice-settings-operations'
+import { voiceSettingsErrorMessage, type VoiceSettingsError } from './voice-settings-error'
 import { describeLoadError } from '../components/feedback/load-error-description'
-import { MOTION_ROLES } from '../components/motion/motion-roles'
 import { Presence } from '../components/motion/AutoHeight'
-import { useShownAfter } from '../components/motion/use-shown-after'
 import { triggerError } from '../platform/haptics/haptics'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { PickerModal } from '../components/sheets/PickerModal'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { ListRow } from '../components/list/ListGroup'
@@ -21,7 +18,6 @@ import { useDictationSetupPoller } from '../dictation/use-dictation-setup-poller
 import {
   DictationHostUpdateError,
   dictationModelLabel,
-  dictationSetupErrorMessage,
   isModelInFlight,
   modelPolling,
   type MobileSpeechModel,
@@ -31,44 +27,16 @@ import { MobileSwitch } from '../components/controls/MobileSwitch'
 import {
   dictationShortcutMode,
   dictationShortcutModeSettings
-} from '../../../src/shared/speech/dictation/dictation-shortcut-mode'
+} from '#shared/speech/dictation/dictation-shortcut-mode'
 import { SettingsNote, SettingsScreen, SettingsSection } from './settings-screen-frame'
 import { VoiceComputersUnreachable, VoiceSettingsReadFailure } from './voice-settings-unavailable'
 import { VoiceTranscribeOnSection } from './voice-transcribe-on-section'
 import { dictationModes, isDictationShortcutMode } from './voice-dictation-modes'
+import { WaitSpinner } from '../components/feedback/WaitSpinner'
 
 const POLL_INTERVAL_MS = 1500
 
 type ModelBusyAction = { modelId: string; type: 'download' | 'select' | 'delete' }
-type VoiceSettingsError =
-  | { message: string }
-  | 'loadFailed'
-  | 'updateFailed'
-  | 'selectModelFailed'
-  | 'downloadFailed'
-  | 'deleteFailed'
-
-function voiceSettingsErrorMessage(t: Translate, error: VoiceSettingsError | null): string | null {
-  if (error === null) {
-    return null
-  }
-  if (typeof error === 'object') {
-    return dictationSetupErrorMessage(error.message, t)
-  }
-  switch (error) {
-    case 'loadFailed':
-      return t('settings.voiceSettingsScreen.loadFailed', 'Failed to load voice settings')
-    case 'updateFailed':
-      return t('settings.voiceSettingsScreen.updateFailed', 'Could not update')
-    case 'selectModelFailed':
-      return t('settings.voiceSettingsScreen.selectModelFailed', 'Could not select model')
-    case 'downloadFailed':
-      return t('settings.voiceSettingsScreen.downloadFailed', 'Download failed')
-    case 'deleteFailed':
-      return t('settings.voiceSettingsScreen.deleteFailed', 'Delete failed')
-  }
-}
-
 export default function VoiceSettingsScreen({
   operations,
   hostId,
@@ -109,6 +77,8 @@ export default function VoiceSettingsScreen({
   } | null>(null)
   // What the computer last said, to put a refused change back to.
   const confirmedSetup = useRef<MobileSpeechSetup | null>(null)
+  // The connection the last failure came from; null for one made while the computer was away.
+  const failedOn = useRef<VoiceSettingsOperations | null>(null)
   const requestEpoch = useRef(0)
   const pendingChanges = useRef(0)
   const rereadWhenSettled = useRef(false)
@@ -137,6 +107,11 @@ export default function VoiceSettingsScreen({
       adoptSetup(next)
       setLoadError(null)
       setHostTooOld(false)
+      // Back from an outage, the rows are true again and what failed meanwhile has nothing left to say.
+      if (failedOn.current !== operations) {
+        setError(null)
+        setModelFailure(null)
+      }
       return modelPolling(next.models)
     } catch (err) {
       if (epoch === requestEpoch.current) {
@@ -188,6 +163,9 @@ export default function VoiceSettingsScreen({
   const configure = useCallback(
     async (params: Parameters<VoiceSettingsOperations['configure']>[0]) => {
       if (!operations) {
+        triggerError()
+        failedOn.current = null
+        setError('unreachable')
         return
       }
       setError(null)
@@ -217,6 +195,7 @@ export default function VoiceSettingsScreen({
       } else {
         triggerError()
         setSetup(confirmedSetup.current)
+        failedOn.current = operations
         setError(result.error instanceof Error ? { message: result.error.message } : 'updateFailed')
       }
     },
@@ -225,6 +204,7 @@ export default function VoiceSettingsScreen({
 
   const failModel = (modelId: string, error: unknown, fallback: VoiceSettingsError) => {
     triggerError()
+    failedOn.current = operations
     setModelFailure({
       modelId,
       error: error instanceof Error ? { message: error.message } : fallback
@@ -234,6 +214,7 @@ export default function VoiceSettingsScreen({
   const handleUseModel = useCallback(
     async (model: MobileSpeechModel) => {
       if (!operations) {
+        failModel(model.id, null, 'unreachable')
         return
       }
       setBusyAction({ modelId: model.id, type: 'select' })
@@ -256,6 +237,7 @@ export default function VoiceSettingsScreen({
   const handleDownload = useCallback(
     async (model: MobileSpeechModel) => {
       if (!operations) {
+        failModel(model.id, null, 'unreachable')
         return
       }
       requestEpoch.current += 1
@@ -277,6 +259,7 @@ export default function VoiceSettingsScreen({
   const handleDelete = useCallback(
     async (model: MobileSpeechModel) => {
       if (!operations) {
+        failModel(model.id, null, 'unreachable')
         return
       }
       const deletedSelectedModel = setup?.selectedModelId === model.id
@@ -306,7 +289,11 @@ export default function VoiceSettingsScreen({
   const unreachable = operations === null && !connecting
   const readFailure =
     setup === null && loadError
-      ? describeLoadError(voiceSettingsErrorMessage(t, loadError), t)
+      ? {
+          message: voiceSettingsErrorMessage(t, loadError) ?? '',
+          details:
+            typeof loadError === 'object' ? describeLoadError(loadError.message, t).details : null
+        }
       : null
   // A read that fails under rows already drawn, or a model after its sheet closed, still has to be said.
   const shownError = voiceSettingsErrorMessage(
@@ -440,8 +427,6 @@ function DictationSwitchSection({
   onChange: (enabled: boolean) => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const waited = useShownAfter(enabled === undefined, MOTION_ROLES.contentSwap.spinnerDelayMs)
   const title = t('settings.voiceSettingsScreen.dictation', 'Dictation')
   return (
     <>
@@ -463,9 +448,9 @@ function DictationSwitchSection({
                 disabled={disabled}
                 onValueChange={onChange}
               />
-            ) : waited ? (
-              <ActivityIndicator size="small" color={colors.textSecondary} />
-            ) : undefined
+            ) : (
+              <WaitSpinner />
+            )
           }
         />
       </SettingsSection>

@@ -67,6 +67,8 @@ export type TerminalDocumentHost = Partial<TerminalDocumentHostSeams>
 
 export type TerminalDocument = {
   send: (message: Record<string, unknown>) => void
+  // The terminal on screen; a replacement still loading behind it is not it yet.
+  shownTerminal: () => TerminalDocumentTerminal | null
   stop: () => void
 }
 

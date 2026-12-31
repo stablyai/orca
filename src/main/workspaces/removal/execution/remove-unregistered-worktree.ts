@@ -33,6 +33,7 @@ import {
   type ProvenOrphanCheckoutGuard
 } from '../worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../worktree-removal-table'
+import { shouldDeleteWorkspaceBranch } from '../should-delete-workspace-branch'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 import { notifyWorktreesChanged } from '../../catalog/worktree-change-notifications'
 import { invalidateAuthorizedRootsCache } from '../../authorized-roots/registered-worktree-roots-cache'
@@ -128,7 +129,7 @@ export async function removeUnregisteredWorktree({
     await cleanupStoredWorktreeCompanions(context.store, args.worktreeId, worktreePath, {
       discardSubmoduleWork: args.allowUnverifiedPtyStop,
       force: args.force,
-      deleteBranch: removedMeta?.preserveBranchOnDelete !== true,
+      deleteBranch: shouldDeleteWorkspaceBranch(removedMeta),
       hostId: removalHostId,
       isRetry: true
     })

@@ -4,11 +4,11 @@ import {
   resolveTerminalPaneHandles,
   type TerminalPaneViewport
 } from './pane-layout/mobile-terminal-pane-layout'
+import type { SwitchSessionTabOptions } from '../../session/tabs/mobile-session-tab-switching-scope'
 import type { PendingSessionSelection } from '../../session/tabs/pending-session-selection'
 import { hostOs } from '../../platform/host-os'
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useSyncExternalStore } from 'react'
 import type { TerminalFrame } from '../webview/terminal-webview-messages'
-import type { Keyboard } from 'react-native'
 import type { MobileTextInputHandle } from '../../platform/text-input/text-input-handle'
 import { useFocusEffect } from 'expo-router'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -22,6 +22,7 @@ import { useTerminalLiveInputCommit } from '../live-input/use-terminal-live-inpu
 import { resolveMobileTerminalInputGate } from '../input-delivery/terminal-input-connection-gate'
 import { createInitialSessionAutoCreateState } from './creation/use-initial-session-terminal-autocreate'
 import { TerminalViewportResubscribeBudget } from './streaming/mobile-terminal-viewport-resubscribe'
+import { TerminalResumeState } from './streaming/terminal-stream-resume'
 import { MobileTerminalDiagnostics } from './mobile-terminal-diagnostics'
 import { useMobileTerminalInventoryRecoveryBridge } from './inventory/use-mobile-terminal-inventory-recovery'
 import type { MobileSessionTab, MobileSessionTabType } from '../../session/tabs/mobile-session-tabs'
@@ -79,10 +80,6 @@ export function useMobileSessionTerminalRuntime(
   const handleLiveInputSendFailure = useCallback((failure: TerminalLiveInputFailure) => {
     onLiveInputSendFailureRef.current(failure)
   }, [])
-  const sessionTabActionSheetKeyboardHideSubRef = useRef<ReturnType<
-    typeof Keyboard.addListener
-  > | null>(null)
-  const sessionTabActionSheetRequestSeqRef = useRef(0)
   // The terminal a dictation started in, so its words land there after a switch.
   const dictationRouteContextRef = useRef<{ readonly handle: string } | null>(null)
   const terminalUnsubsRef = useRef<Map<string, () => void>>(new Map())
@@ -99,7 +96,9 @@ export function useMobileSessionTerminalRuntime(
   const activeSessionTabTypeRef = useRef<MobileSessionTabType | null>(null)
   const pendingSelectionRef = useRef<PendingSessionSelection | null>(null)
   const pendingBrowserFocusPageIdRef = useRef<string | null>(null)
-  const switchSessionTabRef = useRef<((tab: MobileSessionTab) => void) | null>(null)
+  const switchSessionTabRef = useRef<
+    ((tab: MobileSessionTab, options?: SwitchSessionTabOptions) => void) | null
+  >(null)
   const pendingTerminalActivationAttemptRef = useRef<string | null>(null)
   const handleCreateBrowserRef = useRef<
     | ((
@@ -120,7 +119,7 @@ export function useMobileSessionTerminalRuntime(
 
   const initialSessionAutoCreateRef = useRef(createInitialSessionAutoCreateState())
   const markdownSaveSeqRef = useRef<Map<string, number>>(new Map())
-  const markdownSaveInFlightRef = useRef<Set<string>>(new Set())
+  const markdownSaveInFlightRef = useRef<Map<string, Promise<boolean>>>(new Map())
   const subscribeSeqRef = useRef<Map<string, number>>(new Map())
   const delayedActionTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
   // Reject stale layout sequences; large gaps reset the mark for fresh subscriptions/server restarts.
@@ -168,7 +167,12 @@ export function useMobileSessionTerminalRuntime(
     activeSessionTabType: activeSessionTab?.type
   })
   const canCompose = inputGate.canCompose
-  const canSend = inputGate.canSend && clientId !== null
+  const [terminalResume] = useState(() => new TerminalResumeState())
+  const showsLastRows = useSyncExternalStore(
+    terminalResume.subscribe,
+    useCallback(() => terminalResume.showsLastRows(activeHandle), [terminalResume, activeHandle])
+  )
+  const canSend = inputGate.canSend && clientId !== null && !showsLastRows
   const {
     focusLiveInput,
     handleTerminalTap: focusTerminalTap,
@@ -226,7 +230,9 @@ export function useMobileSessionTerminalRuntime(
       viewportResubscribeBudgetRef,
       webReadyHandlesRef,
       subscribeSeqRef,
-      layoutSeqRef
+      layoutSeqRef,
+      terminalResume,
+      showsLastRows
     },
     gestureQueues: {
       terminalGestureInputBucketsRef,
@@ -277,8 +283,6 @@ export function useMobileSessionTerminalRuntime(
       markdownSaveInFlightRef
     },
     deferredActions: {
-      sessionTabActionSheetKeyboardHideSubRef,
-      sessionTabActionSheetRequestSeqRef,
       delayedActionTimersRef
     }
   }

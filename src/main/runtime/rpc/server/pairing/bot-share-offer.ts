@@ -13,7 +13,7 @@ import type { BotShareDevice, BotShareDeviceStore, BotShareGrant } from './bot-s
  *  `accountPhone`: a phone's own sign-in accepted, as its pass proves it, with no computer behind it.
  *  `acceptedShareId`: the share that was accepted.
  *  `phone`: the teammate's computer that asked for a phone's key, and the share it is under. */
-export type BotShareOfferAsk = BotShareGrant & {
+type BotShareOfferAsk = BotShareGrant & {
   devicePublicKey: string
   acceptedShareId?: string
   accountPhone?: AccountPhone

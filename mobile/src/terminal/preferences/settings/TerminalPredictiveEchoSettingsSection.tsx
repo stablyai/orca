@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type {
   PredictiveEchoMode,
   PredictiveEchoStyle
-} from '../../../../../src/shared/terminal/predictive-echo/contracts'
+} from '#shared/terminal/predictive-echo/contracts'
 import { ListRow } from '../../../components/list/ListGroup'
 import { PickerModal, type PickerOption } from '../../../components/sheets/PickerModal'
 import type { Translate } from '../../../i18n/mobile-i18n'

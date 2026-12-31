@@ -1,11 +1,11 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { HOST_GROUP_ROUTE, type HostStackRouteTarget } from '../../navigation/host-stack-navigation'
-import { chatPaneKeySessionId } from '../../../../src/shared/agent-session/view/chat-pane-address'
-import { shareIdOfSharedHostEnvironment } from '../../../../src/shared/workspace/identity/shared-folder-workspace-id'
-import { botGroupIdOfRoomPaneKey } from '../../../../src/shared/bots/chats/bot-notification-pane-keys'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import { shareIdOfSharedHostEnvironment } from '#shared/workspace/identity/shared-folder-workspace-id'
+import { botGroupIdOfRoomPaneKey } from '#shared/bots/chats/bot-notification-pane-keys'
 import { mobileSessionRouteTarget } from '../../session/mobile-session-route'
 import { mobileSessionAccessTarget } from '../../session/mobile-session-item-target'
 import type { HostCredentialStatus } from '../../host-catalog/host-profile'

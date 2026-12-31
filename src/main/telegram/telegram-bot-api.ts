@@ -213,6 +213,15 @@ export class TelegramBotApiClient {
     )
   }
 
+  editForumTopic(p: {
+    chatId: number | string
+    messageThreadId: number
+    name: string
+  }): Promise<boolean> {
+    const body = { chat_id: p.chatId, message_thread_id: p.messageThreadId, name: p.name }
+    return this.transport.callJson('editForumTopic', body)
+  }
+
   answerCallbackQuery(params: {
     callbackQueryId: string
     text?: string

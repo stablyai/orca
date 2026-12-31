@@ -13,6 +13,8 @@ export class TerminalResumeState {
   private readonly catchingUp = new Set<string>()
   private readonly drawn = new Set<string>()
   private readonly firstOutputs = new Map<string, FirstOutputWait>()
+  // Their xterm shows the rows kept from an earlier visit, which nobody may type into.
+  private readonly lastRows = new Set<string>()
   // Live streams whose position would be kept if they stopped now.
   private readonly resumable = new Set<string>()
   private readonly listeners = new Set<() => void>()
@@ -40,6 +42,7 @@ export class TerminalResumeState {
   documentReloaded(handle: string): void {
     this.forget(handle)
     this.drawn.delete(handle)
+    this.setShowsLastRows(handle, false)
   }
 
   /** The xterm itself is gone or empty, so its next stream is a first load again. */
@@ -48,6 +51,7 @@ export class TerminalResumeState {
       this.forget()
       this.drawn.clear()
       this.firstOutputs.clear()
+      this.lastRows.clear()
     } else {
       this.documentReloaded(handle)
       this.firstOutputs.delete(handle)
@@ -64,6 +68,26 @@ export class TerminalResumeState {
       this.firstOutputs.set(handle, wait)
       this.notify()
     }
+  }
+
+  hasDrawn(handle: string): boolean {
+    return this.drawn.has(handle)
+  }
+
+  showsLastRows(handle: string | null): boolean {
+    return handle !== null && this.lastRows.has(handle)
+  }
+
+  setShowsLastRows(handle: string, shows: boolean): void {
+    if (shows === this.lastRows.has(handle)) {
+      return
+    }
+    if (shows) {
+      this.lastRows.add(handle)
+    } else {
+      this.lastRows.delete(handle)
+    }
+    this.notify()
   }
 
   outputDrawn(handle: string): void {

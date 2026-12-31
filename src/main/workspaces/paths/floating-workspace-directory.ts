@@ -212,11 +212,11 @@ export function floatingCreateCwd(
 export async function trustFloatingWorkspaceDirectory(
   store: Pick<Store, 'getSettings' | 'updateSettings'>,
   dirPath: string
-): Promise<void> {
+): Promise<boolean> {
   const resolvedDir = resolveFloatingWorkspaceInput(dirPath)
   const canonicalDir = await canonicalizeAccessibleDirectory(resolvedDir)
   if (!canonicalDir) {
-    return
+    return false
   }
   // Why spelling only for existing entries: re-resolving them would re-point a trusted folder since swapped for a link.
   const trustedDirectories = getTrustedFloatingWorkspaceDirectories(store.getSettings())
@@ -224,6 +224,7 @@ export async function trustFloatingWorkspaceDirectory(
   store.updateSettings({
     floatingTerminalTrustedCwds: [...trustedDirectories]
   })
+  return true
 }
 
 export async function sanitizeFloatingWorkspaceDirectorySetting(

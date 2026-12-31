@@ -2,8 +2,8 @@
 // Publish link, or its live link and what Update link would send. The desktop's BotShareFlow.
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { CloudOff, Link2, ShieldAlert } from 'lucide-react-native'
-import { BOT_SHARE_ERRORS } from '../../../../src/shared/bots/sharing/bot-share-errors'
-import { candidateFlagSpots } from '../../../../src/shared/bots/sharing/bot-share-flag-spots'
+import { BOT_SHARE_ERRORS } from '#shared/bots/sharing/bot-share-errors'
+import { candidateFlagSpots } from '#shared/bots/sharing/bot-share-flag-spots'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -43,6 +43,7 @@ import {
   type SharePage
 } from './mobile-share-pages'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
+import { failToast } from '../../components/feedback/fail-toast'
 
 type ShareFlowProps = {
   client: RpcClient | null
@@ -103,7 +104,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
       await clipboard.writeText(url)
       props.showToast(t('bots.share.linkCopied', 'Link copied'))
     } catch {
-      props.showToast(t('bots.share.copyFailed', 'Couldn’t copy the link'))
+      failToast(props.showToast, t('bots.share.copyFailed', 'Couldn’t copy the link'))
     }
   }
 

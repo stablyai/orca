@@ -24,21 +24,21 @@ const MAX_RETRY_AFTER_MS = 5 * 60_000
 // A wake's poll holds briefly; every other poll here (safety, follow-up, catch-up) returns at once.
 const WAKE_POLL_HOLD_MS = Math.min(2_000, CONNECTOR_WAKE_MAX_HOLD_MS)
 
-export type ConnectorWakePoll = { holdMs: number }
+type ConnectorWakePoll = { holdMs: number }
 
 /** Where to dial; a channel that is never polled (the invite wake) has no safety poll. */
-export type ConnectorWakeChannelOffer = Pick<ConnectorWakeOffer, 'wakeUrl'> &
+type ConnectorWakeChannelOffer = Pick<ConnectorWakeOffer, 'wakeUrl'> &
   Partial<Pick<ConnectorWakeOffer, 'safetyPollMs'>>
 
 /** What a socket did, for an owner that reacts to it rather than polling through `nextPoll`. */
-export type ConnectorWakeEvents = {
+type ConnectorWakeEvents = {
   opened?(): void
   wake?(): void
   ended?(end: ConnectorWakeSocketEnd): void
   sharesChanged?(): void
 }
 
-export type ConnectorWakeChannelDeps = {
+type ConnectorWakeChannelDeps = {
   /** The wake token, renewed first when `renew` (a 401) or when it has under a minute left. */
   token: (renew: boolean) => Promise<ConnectorWakeTokenResult>
   random: () => number

@@ -11,7 +11,7 @@ import {
   resolveWorktreeStartupDraftAgent
 } from './runtime-worktree-agent-startup'
 
-export type WorktreeStartupPlansHost = {
+type WorktreeStartupPlansHost = {
   getStore(): RuntimeStore | null
   resolveLaunchRuntime(
     repo: Repo,

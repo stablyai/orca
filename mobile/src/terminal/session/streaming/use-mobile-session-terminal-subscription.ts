@@ -1,7 +1,7 @@
 import type { MobileSessionTerminalSubscriptionScope } from './mobile-session-terminal-subscription-scope'
 import { useCallback } from 'react'
 import { releaseCreatedTabOnExit } from '../../../session/tabs/unlisted-created-tab'
-import { isTerminalOscLinkRanges } from '../../../../../src/shared/terminal/links/terminal-osc-link-ranges'
+import { isTerminalOscLinkRanges } from '#shared/terminal/links/terminal-osc-link-ranges'
 import * as nativeChatTerminalStream from '../../../session/native-chat/conversation/mobile-native-chat-terminal-stream'
 import {
   armMobileTerminalSubscription,
@@ -45,6 +45,14 @@ export function useMobileSessionTerminalSubscription(
   const { signalTerminalInventoryRecovery } = scope.inventoryRecovery
   const subscribeToTerminal = useCallback(
     (handle: string, options?: MobileTerminalSubscribeOptions): boolean => {
+      if (
+        terminalResume.showsLastRows(handle) &&
+        scope.tabState.appliedSnapshotMarkerRef.current.version === -1 &&
+        scope.selection.pendingSelectionRef.current === null
+      ) {
+        // Opened from the phone's copy: the computer's first list says which terminal this really is.
+        return false
+      }
       noteExplicitTerminalOpen(scope, handle, options, subscribeToTerminal)
       const { viewportRef, viewportMeasuredRef, terminalFrameRef } = getTerminalPaneViewport(handle)
       const diagnostics = terminalDiagnosticsRef.current
@@ -125,6 +133,8 @@ export function useMobileSessionTerminalSubscription(
         terminalResume.awaitFirstOutput(handle, 'streaming')
       }
 
+      // The kept rows stay locked until a live screen is drawn over them.
+      const liveScreenShown = () => terminalResume.setShowsLastRows(handle, false)
       // A path switch replays this listener on a new stream whose snapshot covers output the old one never delivered.
       let snapshotStreamId: unknown
 
@@ -211,7 +221,16 @@ export function useMobileSessionTerminalSubscription(
             }
             const frame = terminalFrameRef.current
             const kittyFlags = data.kittyKeyboardFlags
-            ref.init({ cols, rows, initialData, preserveScroll: true, oscLinks, kittyFlags, frame })
+            ref.init({
+              cols,
+              rows,
+              initialData,
+              preserveScroll: true,
+              oscLinks,
+              kittyFlags,
+              frame,
+              onShown: liveScreenShown
+            })
             initializedHandlesRef.current.add(handle)
             snapshotStreamId = data.streamId
             resume.snapshotApplied(data.streamId)
@@ -274,7 +293,8 @@ export function useMobileSessionTerminalSubscription(
                 preserveScroll: true,
                 oscLinks,
                 kittyFlags: data.kittyKeyboardFlags,
-                frame: terminalFrameRef.current
+                frame: terminalFrameRef.current,
+                onShown: liveScreenShown
               })
             } else {
               getTerminalRef(handle)?.resize(cols, rows, terminalFrameRef.current)

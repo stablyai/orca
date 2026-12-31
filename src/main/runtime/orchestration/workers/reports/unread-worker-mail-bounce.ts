@@ -24,8 +24,8 @@ const BOUNCE_SUBJECT = {
 } as const
 
 export const STRANDED_WORKER_MAIL_BOUNCE_MS = 5 * 60_000
-export type UnreadWorkerMailBounceKind = keyof typeof BOUNCE_SUBJECT
-export type StrandedWorkerMailRuntime = RuntimeKey & {
+type UnreadWorkerMailBounceKind = keyof typeof BOUNCE_SUBJECT
+type StrandedWorkerMailRuntime = RuntimeKey & {
   parts: {
     orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
     mail: Pick<AgentMailPart, 'notifyMessageArrived'>
