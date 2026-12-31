@@ -188,12 +188,7 @@ export function SessionThreadsPanel({
           >
             <SideRailButtonContext value={{ size: button.width, gap: 0 }}>
               <NavBarButtonGroup rail>
-                <NavBarButton
-                  icon={ThreadsIcon}
-                  active
-                  accessibilityLabel={close}
-                  onPress={onClose}
-                />
+                <NavBarButton icon={ThreadsIcon} accessibilityLabel={close} onPress={onClose} />
               </NavBarButtonGroup>
             </SideRailButtonContext>
           </MotionView>
@@ -204,9 +199,13 @@ export function SessionThreadsPanel({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   fill: { position: 'absolute', inset: 0 },
-  backdrop: { position: 'absolute', inset: 0, backgroundColor: 'rgba(0, 0, 0, 0.5)' },
+  backdrop: {
+    position: 'absolute',
+    inset: 0,
+    backgroundColor: scheme === 'dark' ? 'rgba(0, 0, 0, 0.5)' : 'rgba(0, 0, 0, 0.2)'
+  },
   clip: { flexShrink: 1, borderRadius: radii.menu, overflow: 'hidden' },
   list: { flexShrink: 1 },
   rows: { paddingTop: spacing.md, paddingBottom: spacing.xs },

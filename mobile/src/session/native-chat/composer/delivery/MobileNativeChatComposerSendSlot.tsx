@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react'
-import { View } from 'react-native'
+import { useContext, type ReactNode } from 'react'
 import { mobileNativeChatComposerStylesSheet as stylesSheet } from '../field/mobile-native-chat-composer-styles'
 import type { NativeChatSendFollowUp } from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { MobileNativeChatStopButton } from '../../input/MobileNativeChatStopButton'
 import { NavRailButton } from '../../../../components/nav-bar/NavRailButton'
 import type { MobileNativeChatComposerRail } from '../field/use-mobile-native-chat-composer-rail'
+import { ComposerBackContext } from '../MobileNativeChatComposerSlot'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import { ControlSwap } from '../../../../components/motion/ControlSwap'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import { mobileNativeChatComposerShowsStop } from '../field/mobile-native-chat-composer-layout'
@@ -63,6 +64,7 @@ export function MobileNativeChatComposerSendSlot({
   const styles = useThemedStyles(stylesSheet)
   const guardStop = useMobileStopAfterSendGuard(sending, draftScopeKey)
   const dictationFailed = useMobileNativeChatDictationFailed()
+  const wasBack = useContext(ComposerBackContext)
   const showsStop = mobileNativeChatComposerShowsStop({
     canStop: stop !== null && !micLive && !rail.stop,
     sendBlocked: sendDisabled,
@@ -91,19 +93,27 @@ export function MobileNativeChatComposerSendSlot({
     />
   )
   return (
-    <View
+    <ReadFirst
       style={[styles.trailingControls, rail.message && styles.trailingControlsBesideRail]}
       onLayout={(event) => onWidth(event.nativeEvent.layout.width)}
     >
       {/* Always first, so a held mic is never remounted when Send, Stop or a preview comes or goes mid-hold. */}
       {mic}
-      {rail.stop && stopButton ? <NavRailButton slot="stop">{stopButton}</NavRailButton> : null}
+      {rail.stop && stopButton ? (
+        <NavRailButton slot="stop">
+          <ReadFirst>{stopButton}</ReadFirst>
+        </NavRailButton>
+      ) : null}
       {preview && steerChord.preview ? (
         // As desktop, the preview takes Send's slot at once, with no ease.
         <MobileNativeChatSteerPreviewButton
           preview={steerChord.preview}
           interrupts={steerHead?.interrupts === true}
-          onPress={steerChord.runPreview}
+          onPress={() => {
+            if (wasBack()) {
+              steerChord.runPreview()
+            }
+          }}
         />
       ) : control ? (
         <ControlSwap swapKey={control}>
@@ -115,12 +125,16 @@ export function MobileNativeChatComposerSendSlot({
               sending={sending}
               sendFollowUp={followUp}
               steerInterrupts={steerHead?.interrupts === true}
-              onSend={onSend}
+              onSend={(intent) => {
+                if (wasBack()) {
+                  onSend(intent)
+                }
+              }}
               rail={rail.message}
             />
           )}
         </ControlSwap>
       ) : null}
-    </View>
+    </ReadFirst>
   )
 }

@@ -16,7 +16,7 @@ import { useWaitingChatRequest } from '../../bots/items/waiting-chat-current-req
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { PullDownMenuPanel } from '../../components/nav-bar/PullDownMenuPanel'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { RAIL_BOTTOM_GAP, type SideRailStrip } from '../../layout/side-rail-strip'
+import { RAIL_BOTTOM_GAP, sideRailLayout, type SideRailStrip } from '../../layout/side-rail-strip'
 import { pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -68,9 +68,9 @@ export function SessionWaitingCard({
     const timer = setTimeout(() => setWaited(true), OPTIONS_WAIT_MS)
     return () => clearTimeout(timer)
   }, [])
-  const [pageWidth, setPageWidth] = useState(0)
   const onRight = strip.side === 'right'
-  const width = Math.min(WIDTH, pageWidth - EDGE)
+  const { marginLeft, marginRight } = sideRailLayout(strip).margins
+  const width = Math.min(WIDTH, window.width - strip.width - EDGE)
   const thread = sessionThreadTitle(row)
   const title = !resolved
     ? sessionThreadLine(row, t)
@@ -78,21 +78,27 @@ export function SessionWaitingCard({
       ? resolved.line
       : t('chat.permission.runCommandTitle', 'Run this command?')
   return (
+    // Beside the button it rises from, up to the page's edge.
     <View
       pointerEvents="box-none"
-      style={styles.layer}
-      onLayout={({ nativeEvent }) => setPageWidth(nativeEvent.layout.width)}
+      style={[
+        styles.layer,
+        { width },
+        onRight
+          ? { right: '100%', marginRight: marginLeft }
+          : { left: '100%', marginLeft: marginRight }
+      ]}
     >
-      {pageWidth > 0 && (resolved || waited) ? (
+      {resolved || waited ? (
         <PullDownMenuPanel
           nodeRef={panelRef}
           anchorRef={noAnchor}
           visible={visible}
           placement={{
-            left: onRight ? pageWidth - width : 0,
+            left: 0,
             width,
             covers: null,
-            bottom: RAIL_BOTTOM_GAP,
+            bottom: 0,
             maxHeight: Math.min(MAX_HEIGHT, window.height - RAIL_BOTTOM_GAP - EDGE)
           }}
           align={onRight ? 'end' : 'start'}
@@ -166,8 +172,7 @@ export function SessionWaitingCard({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  // Over the chat, which stays there to be read and scrolled around the card.
-  layer: { position: 'absolute', inset: 0, zIndex: 2 },
+  layer: { position: 'absolute', bottom: 0 },
   clip: { flexShrink: 1, borderRadius: radii.menu, overflow: 'hidden' },
   head: {
     flexDirection: 'row',

@@ -1,8 +1,9 @@
-import { HOME_TAB_ICONS } from '../../home/tabs/home-tab-icons'
+import Svg, { Path } from 'react-native-svg'
+import { CHAT_SOLID } from '../../home/tabs/threads-solid-shape'
 
-const HomeThreadsIcon = HOME_TAB_ICONS.agents
-
-/** Home's Threads mark, as a bar button's icon. */
+/** Home's Threads mark, without the rest of Home's icons. */
 export const ThreadsIcon = ({ color = '' }: { color?: string }) => (
-  <HomeThreadsIcon size={26} color={color} active />
+  <Svg width={26} height={26} viewBox="0 0 24 24">
+    <Path d={CHAT_SOLID} fill={color} fillRule="evenodd" />
+  </Svg>
 )

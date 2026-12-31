@@ -6,6 +6,7 @@ import type {
   NativeChatSendFollowUp
 } from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { NativeChatSteerChordPreview } from '#shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import { NavRailButton } from '../../../../components/nav-bar/NavRailButton'
 import { ActionSheetModal } from '../../../../components/sheets/ActionSheetModal'
 import { ComposerSendButton } from '../../../../components/composer-input/ComposerSendButton'
@@ -71,7 +72,13 @@ export function MobileNativeChatSendButton({
   )
   return (
     <>
-      {rail ? <NavRailButton slot="send">{button}</NavRailButton> : button}
+      {rail ? (
+        <NavRailButton slot="send">
+          <ReadFirst>{button}</ReadFirst>
+        </NavRailButton>
+      ) : (
+        button
+      )}
       <ActionSheetModal
         visible={open}
         onClose={() => setOpen(false)}

@@ -7,6 +7,7 @@ import { approvalBlockedPathToShow } from '../../../../src/shared/agent-session/
 import { approvalDetailPreview } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
 import { readShellApprovalDetail } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import { nativeChatQuestionOptionLabel } from '../../../../src/shared/native-chat/input/questions/native-chat-question-option-label'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -222,8 +223,10 @@ export function NeedsYouDecisionButtons({
   const allows = choices.filter((choice) => choice.role !== 'decline' && choice.role !== 'more')
   const paired = declines.length === 1 && allows.length === 1
   const ordered = paired ? [...declines, ...allows] : [...allows, ...declines]
+  // Below a long command they scroll into view well after the card came up.
+  const Buttons = large ? ReadFirst : View
   return (
-    <View style={styles.actions}>
+    <Buttons style={styles.actions}>
       <View style={[styles.buttons, !paired && styles.stacked]}>
         {ordered.map((choice) => {
           const primary = choice.role === 'primary'
@@ -298,7 +301,7 @@ export function NeedsYouDecisionButtons({
           />
         </>
       ) : null}
-    </View>
+    </Buttons>
   )
 }
 

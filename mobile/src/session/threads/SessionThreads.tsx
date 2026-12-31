@@ -10,10 +10,9 @@ import {
 } from '../../bots/items/needs-you-held-answers'
 import { CountBadge } from '../../components/feedback/CountBadge'
 import { MOTION_ROLES } from '../../components/motion/motion-roles'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
-import { NavRailButton } from '../../components/nav-bar/NavRailButton'
+import { NavBarButton, NavBarButtonGroup } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useNavRailRoomOverKeyboard } from '../../layout/nav-rail'
+import { NavRailSlot, useNavRailRoomOverKeyboard } from '../../layout/nav-rail'
 import { useSideRailStrip } from '../../layout/side-rail'
 import { useOpenHomeTab } from '../../navigation/home-tab-request'
 import { useRouteHandoff } from '../../navigation/route-handoff'
@@ -133,16 +132,33 @@ export function SessionThreads({
     <>
       {/* Over the keyboard the message being typed has the strip. */}
       {overKeyboard ? null : (
-        <NavRailButton slot="main">
-          <NavBarButton
-            ref={buttonRef}
-            icon={ThreadsIcon}
-            // The panel's own copy of the button lies over it.
-            badge={open ? undefined : <CountBadge count={count} />}
-            accessibilityLabel={count > 0 ? `${label}, ${needYouLabel}` : label}
-            onPress={() => setOpen(true)}
-          />
-        </NavRailButton>
+        <NavRailSlot slot="main">
+          <NavBarButtonGroup rail>
+            <NavBarButton
+              ref={buttonRef}
+              icon={ThreadsIcon}
+              // The panel's own copy of the button lies over it.
+              badge={open ? undefined : <CountBadge count={count} />}
+              accessibilityLabel={count > 0 ? `${label}, ${needYouLabel}` : label}
+              onPress={() => setOpen(true)}
+            />
+          </NavBarButtonGroup>
+          {lastCard ? (
+            <SessionWaitingCard
+              key={waitKey(lastCard)}
+              row={lastCard}
+              visible={card !== undefined}
+              answer={answer(waitKey(lastCard))}
+              client={relayed ? null : client}
+              strip={strip}
+              onNotNow={dismiss}
+              onOpen={() => {
+                dismiss()
+                openThread(lastCard)
+              }}
+            />
+          ) : null}
+        </NavRailSlot>
       )}
       <SessionThreadsPanel
         visible={open}
@@ -177,21 +193,6 @@ export function SessionThreads({
         }}
         onClose={() => setOpen(false)}
       />
-      {lastCard ? (
-        <SessionWaitingCard
-          key={waitKey(lastCard)}
-          row={lastCard}
-          visible={card !== undefined}
-          answer={answer(waitKey(lastCard))}
-          client={relayed ? null : client}
-          strip={strip}
-          onNotNow={dismiss}
-          onOpen={() => {
-            dismiss()
-            openThread(lastCard)
-          }}
-        />
-      ) : null}
     </>
   )
 }
