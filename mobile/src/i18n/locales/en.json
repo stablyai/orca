@@ -4156,6 +4156,7 @@
       "inputLabel": "Terminal input"
     },
     "terminalInput": {
+      "notSentAsking": "Not sent, the agent has a question",
       "notSentReconnecting": "Not sent, reconnecting"
     }
   },

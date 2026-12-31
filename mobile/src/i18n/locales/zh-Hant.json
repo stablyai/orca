@@ -5353,6 +5353,7 @@
       "inputLabel": "終端機輸入"
     },
     "terminalInput": {
+      "notSentAsking": "未傳送，代理程式有問題要問你",
       "notSentReconnecting": "未傳送，正在重新連線"
     }
   },

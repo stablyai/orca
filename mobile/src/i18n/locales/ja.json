@@ -5422,6 +5422,7 @@
       "selectAll": "すべて選択"
     },
     "terminalInput": {
+      "notSentAsking": "送信されませんでした。Agent から質問があります",
       "notSentReconnecting": "送信されませんでした。再接続中です"
     }
   },

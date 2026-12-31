@@ -8,6 +8,7 @@ import { SelectionIcon } from '../source-selection/presentation/SmartWorkspaceSo
 import type { LauncherTag } from './LauncherBox'
 import { launcherStylesSheet, TAG_ICON_SIZE } from './launcher-styles'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 
 const SHOWN_FILES = 3
 
@@ -62,7 +63,7 @@ function Tag({
     </>
   )
   return (
-    <View style={styles.tag}>
+    <ReadFirst alike style={styles.tag}>
       {tag.onPress ? (
         <Pressable
           onPress={leaving(tag.onPress)}
@@ -88,7 +89,7 @@ function Tag({
           <X size={TAG_ICON_SIZE} color={colors.textSecondary} strokeWidth={2.2} />
         </Pressable>
       ) : null}
-    </View>
+    </ReadFirst>
   )
 }
 

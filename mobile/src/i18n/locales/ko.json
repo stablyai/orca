@@ -5428,6 +5428,7 @@
       "selectAll": "모두 선택"
     },
     "terminalInput": {
+      "notSentAsking": "전송되지 않음, 에이전트가 질문했습니다",
       "notSentReconnecting": "전송되지 않음, 다시 연결하는 중"
     }
   },

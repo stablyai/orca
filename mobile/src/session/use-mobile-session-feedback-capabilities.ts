@@ -7,6 +7,7 @@ import { reconcileMobileSessionCreateWarningState } from './tabs/mobile-session-
 import { NO_MOBILE_BROWSER_HOST_SUPPORT } from '../browser/mobile-browser-host-support'
 import type { StructuredAgentSessionHostSupport } from './native-chat/agent-session/mobile-structured-agent-session-host-support'
 import { failToast } from '../components/feedback/fail-toast'
+import { terminalQuestionSeen } from '../terminal/input-delivery/terminal-question'
 
 // As long as toasts stay elsewhere on the phone.
 const TOAST_MS = 3_000
@@ -34,7 +35,7 @@ export function useMobileSessionFeedbackCapabilities(
   const { createWarningState, setCreateWarningState } = scope.creation
   const { setToast, toastHideTimerRef } = scope.toastState
   const { clientRef, connStateRef } = scope.connectionRefs
-  const { activeSessionTabTypeRef, activeSessionTab } = scope.selection
+  const { activeHandleRef, activeSessionTabTypeRef, activeSessionTab } = scope.selection
   const { delayedActionTimersRef } = scope.deferredActions
   const { onLiveInputSendFailureRef } = scope.liveInput
   const [browserScreencastSupported, setBrowserScreencastSupported] = useState<boolean | null>(null)
@@ -128,6 +129,17 @@ export function useMobileSessionFeedbackCapabilities(
       showToast(translate('session.terminalInput.notSentReconnecting', 'Not sent, reconnecting')),
     [showToast]
   )
+  /** For what was pressed before the agent's question could be read, which it might answer. */
+  const refusesUnreadAnswer = useCallback(() => {
+    const { current: terminal } = activeHandleRef
+    if (terminal === null || terminalQuestionSeen(terminal)) {
+      return false
+    }
+    showToast(
+      translate('session.terminalInput.notSentAsking', 'Not sent, the agent has a question')
+    )
+    return true
+  }, [activeHandleRef, showToast])
   const refusesInputWhileReconnecting = useCallback(() => {
     if (connStateRef.current === 'connected') {
       return false
@@ -135,10 +147,17 @@ export function useMobileSessionFeedbackCapabilities(
     showNotSent()
     return true
   }, [connStateRef, showNotSent])
+  const refusesTerminalInput = useCallback(
+    () => refusesInputWhileReconnecting() || refusesUnreadAnswer(),
+    [refusesInputWhileReconnecting, refusesUnreadAnswer]
+  )
   useEffect(() => {
     onLiveInputSendFailureRef.current = (failure) => {
       if (failure === 'not-connected') {
         showNotSent()
+        return
+      }
+      if (failure === 'delivery-unconfirmed' && refusesUnreadAnswer()) {
         return
       }
       failToast(
@@ -158,7 +177,7 @@ export function useMobileSessionFeedbackCapabilities(
     return () => {
       onLiveInputSendFailureRef.current = () => {}
     }
-  }, [onLiveInputSendFailureRef, showNotSent, showToast])
+  }, [onLiveInputSendFailureRef, refusesUnreadAnswer, showNotSent, showToast])
   return {
     hostFeatures: {
       browserScreencastSupported,
@@ -182,7 +201,8 @@ export function useMobileSessionFeedbackCapabilities(
       scheduleDelayedAction,
       clearToastHideTimer,
       showToast,
-      refusesInputWhileReconnecting
+      refusesInputWhileReconnecting,
+      refusesTerminalInput
     }
   }
 }

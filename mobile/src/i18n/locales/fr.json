@@ -5559,6 +5559,7 @@
       "selectAll": "Tout sélectionner"
     },
     "terminalInput": {
+      "notSentAsking": "Non envoyé, l'agent a une question",
       "notSentReconnecting": "Non envoyé, reconnexion en cours"
     }
   },
