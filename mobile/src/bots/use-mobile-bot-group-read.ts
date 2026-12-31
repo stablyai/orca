@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
 import { botGroupTurnHasSavedEnd } from '#shared/bots/groups/bot-group-turn-end'
-import { useAppActive } from '../hooks/use-now'
 import { worktreeReadStateWrite } from '../host-screen/workspace-actions/workspace-row-menu-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 
@@ -13,7 +12,7 @@ export function useMobileBotGroupRead(
   messages: readonly BotGroupMessage[] | undefined,
   shown: boolean
 ): void {
-  const front = useAppActive() && shown && messages !== undefined
+  const front = shown && messages !== undefined
   // A reply lands under the newest post or as a line of its own.
   const last = messages?.at(-1)
   const newest = JSON.stringify([
