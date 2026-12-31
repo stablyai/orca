@@ -1,3 +1,4 @@
+import type { TerminalViewAttributes } from '../terminal/protocol/queries/terminal-view-attributes'
 import type { OrcaRootTrace } from '../agent-hook-listener/configuration/orca-root-trace-read'
 import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
@@ -105,6 +106,7 @@ export type BackendBootstrap = {
   isPackaged: boolean
   desktopPid?: number
   systemPrefersDark?: boolean
+  terminalViewAttributes?: TerminalViewAttributes
   windowRestoresTerminals?: boolean
   agentHookEndpointNamespace?: string
   orcaRootTrace?: OrcaRootTrace
