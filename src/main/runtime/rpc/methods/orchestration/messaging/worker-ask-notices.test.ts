@@ -310,7 +310,6 @@ async function recordTurn(
   id: string,
   state: 'running' | 'completed'
 ): Promise<void> {
-  await rig.settleAccepted(id, id)
   await rig.journal().appendItem(
     { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: `turn-of-${id}`, ordinal: 0 },
     {
@@ -322,6 +321,8 @@ async function recordTurn(
     },
     { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
+  // The agent echoes a send only after its turn started, so no idle moment shows in between.
+  await rig.settleAccepted(id, id)
 }
 
 it.each(['answers', 'skips it', 'closes the chat'] as const)(
