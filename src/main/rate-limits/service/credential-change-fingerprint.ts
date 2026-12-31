@@ -5,6 +5,8 @@ import {
   hostCredentialWatchPaths,
   type CredentialWatchedProvider
 } from './credential-watch-paths'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import {
   claudeWindowsLoginFingerprint,
   type ClaudeWindowsLoginLocation
@@ -111,12 +113,27 @@ export function readCredentialPathsFingerprint(
   })
 }
 
+const pendingClaudeEntries = new Map<string, Promise<string | undefined>>()
+
 /** The entry Claude keeps the login in, or the file where that is the login; undefined with neither. */
 async function readLoginFingerprint(
   { paths, claudeLogin }: Pick<CredentialFingerprintEntry, 'paths' | 'claudeLogin'>,
   signal?: AbortSignal
 ): Promise<string | undefined> {
-  const entry = claudeLogin && (await claudeWindowsLoginFingerprint(claudeLogin))
+  let entry: string | undefined
+  if (claudeLogin && process.platform === 'win32') {
+    // One limit covers the entry and the file.
+    const limit = AbortSignal.timeout(CREDENTIAL_STAT_TIMEOUT_MS)
+    signal = signal ? AbortSignal.any([signal, limit]) : limit
+    const { credentialsFileConfigDir, keychainConfigDir } = claudeLogin
+    const key = JSON.stringify([credentialsFileConfigDir, keychainConfigDir])
+    entry = await waitForPromiseWithSignal(
+      dedupeInFlightRun(pendingClaudeEntries, key, () =>
+        claudeWindowsLoginFingerprint(claudeLogin)
+      ),
+      signal
+    ).catch(() => 'unreadable')
+  }
   if (paths.length === 0 || (entry && entry !== 'missing')) {
     return entry
   }

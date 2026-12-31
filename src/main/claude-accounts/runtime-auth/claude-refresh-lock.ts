@@ -21,7 +21,7 @@ const CHAT_WAIT_MS = 40_000
 const STARTING_MS = 10_000
 
 export function bindClaudeRefreshWait(child: ProviderChild, spec: ProviderSpawnSpec): void {
-  const oneShot = spec.lifetime === 'one-shot' && /^claude(?:\.exe)?$/i.test(basename(spec.command))
+  const oneShot = spec.lifetime === 'one-shot' && basename(spec.command) === 'claude'
   if (!(isOrcaClaudeChat(spec.env) || (spec.supervised && oneShot))) {
     return
   }

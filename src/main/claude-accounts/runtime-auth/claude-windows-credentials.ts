@@ -43,7 +43,7 @@ export type ClaudeWindowsEntry =
   | { kind: 'off' }
   | { kind: 'found'; contents: string }
   | { kind: 'none' }
-  /** Windows refuses the store to Claude too, which then uses the file. */
+  /** Windows refuses the store to Claude too, which then uses the file, as with the switch off. */
   | { kind: 'refused' }
   /** Claude's switch could not be read. */
   | { kind: 'unknown' }
@@ -58,29 +58,42 @@ function factFromFile<T>(
   pick: (contents: Record<string, unknown>) => T
 ): (file: string) => Promise<T | undefined> {
   const facts = new BoundedMap<string, { signature: string; value: T }>({ maxEntries: 64 })
-  return async (file) => {
+  const missing = Symbol()
+  async function look(file: string): Promise<T | typeof missing | undefined> {
     const known = facts.get(file)
     let signature: string
     try {
       signature = fileStatSignature(await stat(file, { bigint: true }))
     } catch (error) {
-      if (!isDefinitiveAbsence(error)) {
-        return known?.value
-      }
-      facts.delete(file)
-      return absent
+      return isDefinitiveAbsence(error) ? missing : known?.value
     }
     if (known?.signature === signature) {
       return known.value
     }
     const read = await readClaudeStateObjectAsync(file)
     if (read.kind !== 'parsed') {
-      return read.kind === 'absent' ? absent : known?.value
+      return read.kind === 'absent' ? missing : known?.value
     }
     // A file that does not parse may be one Claude is halfway through writing.
     const value = read.value ? pick(read.value) : known ? known.value : absent
     facts.set(file, { signature, value })
     return value
+  }
+  return async (file) => {
+    let seen = await look(file)
+    // Replacing a file by rename can make it look missing for a moment.
+    for (const waitMs of facts.has(file) ? REWRITE_RETRY_DELAYS_MS : []) {
+      if (seen !== missing) {
+        break
+      }
+      await delay(waitMs)
+      seen = await look(file)
+    }
+    if (seen !== missing) {
+      return seen
+    }
+    facts.delete(file)
+    return absent
   }
 }
 

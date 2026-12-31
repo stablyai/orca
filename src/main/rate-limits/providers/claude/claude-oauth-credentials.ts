@@ -220,7 +220,7 @@ export async function readClaudeWindowsCredentials(
 ): Promise<ClaudeOAuthCredentialReadResult | undefined> {
   const none = emptyClaudeOAuthCredentialReadResult()
   let entry = await readClaudeWindowsEntry(options)
-  if (entry.kind === 'off') {
+  if (entry.kind === 'off' || entry.kind === 'refused') {
     return undefined
   }
   let file = none
@@ -237,14 +237,14 @@ export async function readClaudeWindowsCredentials(
     const login = parseClaudeOAuthCredentialsJson(entry.contents, 'windows-credential-manager')
     return login.unavailable ? { ...login, renewalUnknown: true } : login
   }
-  if (entry.kind === 'none' || entry.kind === 'off') {
+  if (entry.kind === 'none' || entry.kind === 'off' || entry.kind === 'refused') {
     return file
   }
   const holdsLogin = Boolean(file.token || file.hasRefreshableCredentials)
   return {
     ...file,
     unavailable: true,
-    ...(entry.kind !== 'refused' && !holdsLogin ? { renewalUnknown: true } : {})
+    ...(holdsLogin ? {} : { renewalUnknown: true })
   }
 }
 export async function readClaudeOAuthCredentials(

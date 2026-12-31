@@ -124,6 +124,7 @@ it.each([
     const suffix = createHash('sha256').update(configDir).digest('hex').slice(0, 8)
     const target = own ?? `Claude Code-credentials-${suffix}/claude-code-user`
     let entry = '{"claudeAiOauth":{"accessToken":"old"}}'
+    vi.useFakeTimers({ toFake: ['Date'], now: START })
     vi.stubEnv('CLAUDE_CONFIG_DIR', undefined)
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
     setWindowsSecurityForTests({
@@ -133,6 +134,7 @@ it.each([
     const service = new RateLimitService()
     onTestFinished(async () => {
       service.stop()
+      vi.useRealTimers()
       vi.unstubAllEnvs()
       vi.restoreAllMocks()
       resetWindowsSecurityLoadForTests()
@@ -152,7 +154,7 @@ it.each([
       provider: 'claude',
       session: null,
       weekly: null,
-      updatedAt: Date.now(),
+      updatedAt: START,
       error: 'Claude usage updates the next time Claude runs.',
       status: 'error',
       usageMetadata: { failureKind: 'stale-token', authProvenance: provenance }
