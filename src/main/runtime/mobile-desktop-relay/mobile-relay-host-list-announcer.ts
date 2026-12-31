@@ -4,7 +4,7 @@ import type { MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import type { RelayPhoneReader } from './mobile-relay-host-rows-announcer'
 
 // A phone holding the list reads it at least every 60 s (its backstop); three missed reads means none is left.
-export const PHONE_LIST_IDLE_MS = 3 * 60_000
+const PHONE_LIST_IDLE_MS = 3 * 60_000
 
 export type RelayHostListAnnouncerSources = {
   onClientEvent: (listener: (event: RuntimeClientEvent) => void) => () => void

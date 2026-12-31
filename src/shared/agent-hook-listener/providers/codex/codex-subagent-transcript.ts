@@ -5,7 +5,6 @@ import {
   rolloutCursorReadDeferred,
   rolloutReadsPrefetched
 } from './codex-rollout-prefetch-scope'
-
 import {
   childTurnState,
   mergeCodexRolloutRateLimits,
@@ -17,8 +16,11 @@ import {
   type CodexTranscriptTurn,
   type CodexTurnEnd
 } from './codex-turn-transcript'
-import { normalizedTranscriptPath, resolveChildTranscript } from './codex-rollout-paths'
-
+import {
+  normalizedTranscriptPath,
+  resolveChildTranscript,
+  sameRollout
+} from './codex-rollout-paths'
 import {
   isCodexParentStatusTranscriptLine,
   isCodexStatusTranscriptLine
@@ -62,7 +64,7 @@ export type TrackedTranscriptSubagent = JsonlCursor & {
   hiddenSince?: number
 }
 
-export type CodexTrackedTurnEnd = Omit<CodexTurnEnd, 'turnId'>
+type CodexTrackedTurnEnd = Omit<CodexTurnEnd, 'turnId'>
 
 export type CodexSubagentTranscriptState = {
   parent: JsonlCursor
@@ -123,7 +125,7 @@ function beginCodexTranscriptReconcile(
   if (!normalizedPath) {
     return undefined
   }
-  if (state.parent.filePath === normalizedPath) {
+  if (sameRollout(state.parent.filePath, normalizedPath)) {
     return { path: normalizedPath, changed: false }
   }
   for (const id of state.subagents.keys()) {
@@ -149,6 +151,10 @@ export function applyCodexParentTranscript(
   parentRecords: JsonRecord[] | undefined
 ): boolean {
   let changed = parentRecords === undefined && state.approvalsReviewer !== undefined
+  if (changed) {
+    // The next readable alias must recover the reviewer even if no lines were appended.
+    state.parent = { filePath: state.parent.filePath, offset: 0, carry: '' }
+  }
   reconcileCodexTranscriptTurn(state.rootTurn, parentRecords ?? [])
   reconcileCodexOpenQuestion(state.openQuestion, parentRecords ?? [])
   // A stale reviewer must never turn an unreadable rollout into a hidden prompt.
@@ -295,6 +301,7 @@ export function reconcileCodexSubagentTranscript(
   if (!begun) {
     return false
   }
+  state.parent.filePath = begun.path
   let changed = begun.changed
   if (rolloutCursorReadDeferred(state.parent)) {
     markParentReadDeferred()

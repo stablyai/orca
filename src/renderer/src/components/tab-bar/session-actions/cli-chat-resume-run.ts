@@ -10,15 +10,15 @@ import { siblingPaneHasUnsettledWorkerDispatch } from '@/lib/agent-session/resum
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { adoptAgentSessionLaunchVerdict } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { StructuredAgentSessionCreateGate } from '@/lib/agent-session/launch/structured-agent-session-launch-errors'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
 import { supportsStructuredAgentSessionCliSource } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
-import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
-import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { CLI_CONVERSATION_ADOPTING_AGENTS } from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 import { cliChatResumeTabColor, nameChatAfterCliConversation } from './cli-chat-resume-identity'
 import {
   isCliChatResumePaneSettling,
@@ -33,7 +33,7 @@ import {
   reportCliChatResumeTerminalChanged
 } from './cli-chat-resume-feedback'
 import { adoptingAgentOnHost } from '@/lib/agent-session/resume/history/ai-vault-session-resume-in-chat-launch'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 const pending = new Map<string, { controller: AbortController; source: CliChatResumeSource }>()
 const listeners = createListenerSet()

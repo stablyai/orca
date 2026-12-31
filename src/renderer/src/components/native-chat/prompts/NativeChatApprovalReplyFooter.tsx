@@ -7,10 +7,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   nativeChatEnterAction,
   nativeChatSendShortcut
-} from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
+} from '#shared/native-chat/input/composer/native-chat-send-shortcut'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
-import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-decline'
-import { replacesComposerMidDraft } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
+import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '#shared/agent-session/requests/prompts/agent-session-approval-decline'
+import {
+  replacesComposerMidDraft,
+  tookOverPastDraft
+} from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-decline-words'
 
 /** An approval card's footer: a reply field across the card, above the answers.
@@ -42,7 +45,7 @@ export function NativeChatApprovalReplyFooter({
       const { target } = event
       const modified = event.ctrlKey || event.metaKey || event.altKey || event.isComposing
       const inField = target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement
-      if (/^\S$/.test(event.key) && !modified && !inField) {
+      if (/^\S$/.test(event.key) && !modified && !inField && !tookOverPastDraft(card)) {
         focusAtEnd(inputRef.current)
       }
     }

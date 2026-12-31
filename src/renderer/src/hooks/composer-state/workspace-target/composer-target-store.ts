@@ -1,9 +1,13 @@
-import { useMemo } from 'react'
-import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useAppStore } from '@/store/index'
+import { useMemo, useSyncExternalStore } from 'react'
+import {
+  relayedWslHostsSnapshot,
+  subscribeRelayedWslHosts
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useRuntimeStatusesView } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
-import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
+import { getNewWorkspaceDialogEligibleRepos } from '#shared/new-workspace/new-workspace-dialog-repo'
 import { resolveComposerSeedRepoId } from '@/lib/workspace/creation/new-workspace-composer-repo'
 import { findProjectWindowRepo } from '@/lib/workspace/creation/project-window-create-target'
 import { useCurrentWindowProjectClaim } from '@/lib/workspace/ownership/window-ownership-client'
@@ -12,28 +16,37 @@ import {
   buildComposerHosts,
   resolveComposerHostScope
 } from '@/lib/workspace/creation/new-workspace-composer-hosts'
-import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
-import { indexExecutionHostsById } from '../../../../../shared/execution-host/managed-orcad-execution-host'
-import { executionHostRouteId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
-import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
+import { normalizeDefaultWorktreeHostId } from '#shared/execution-host/default-worktree-host'
+import { indexExecutionHostsById } from '#shared/execution-host/managed-orcad-execution-host'
+import { executionHostRouteId } from '#shared/remote-runtime/relay/relayed-wsl-direct-copies'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { WorkspaceStatus } from '#shared/worktree/types'
+import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '#shared/workspace/creation/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { appStoreActions } from '@/store/actions'
+import type { ComposerChoices } from '../composer-choices'
+import { useComposerProjectOptions, useStartPageProjects } from './use-composer-project-options'
 
 /** 'parent-branch' yields to the project default on the same branch; 'chosen' is kept as is. */
 export type BaseBranchStartPoint = 'parent-branch' | 'chosen'
 
+/** Why the form is done: its workspace is on its way or there, or one that exists answers it. On the start
+ *  page `sending` comes first where what was sent can still fail, then `created` or `unsent`. */
+export type ComposerSubmitOutcome = 'creating' | 'created' | 'elsewhere' | 'sending' | 'unsent'
+
 export type ComposerStateInput = {
+  preferRecentProject?: boolean
   initialRepoId?: string
+  /** A saved workspace draft chose a host before it chose a project. */
+  awaitingProjectChoice?: boolean
   initialEphemeralVmRecipeId?: string
   initialProjectGroupId?: string
   initialName?: string
   initialNote?: string
+  initialNoteIsAuto?: boolean
   initialLinkedWorkItem?: LinkedWorkItemSummary | null
   initialGitHubWorkItem?: GitHubWorkItem | null
   initialTaskSourceContext?: TaskSourceContext | null
@@ -42,8 +55,17 @@ export type ComposerStateInput = {
   initialBaseBranch?: string
   initialBaseBranchStartPoint?: BaseBranchStartPoint
   initialParentWorktreeId?: string
-  onCreated?: () => void
+  /** A saved draft's own choices, which stand in for the form's defaults. */
+  initialChoices?: ComposerChoices
+  /** The form stays open after a create, so its Run setup answer outlives a new look at the script. */
+  preparingWorkspace?: boolean
+  keepsSetupChoice?: boolean
+  onCreated?: (outcome: ComposerSubmitOutcome) => void
   isSubmissionCancelled?: () => boolean
+  /** Set by the start page, which can be left while it creates; the dialog holds the view until then. */
+  isInFront?: () => boolean
+  /** Set by the start page too, whose picks of repos are its own. */
+  draftScopeKey?: string
   telemetrySource?: WorkspaceCreateTelemetrySource
   enableIssueAutomation?: boolean
 }
@@ -66,6 +88,7 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     initialEphemeralVmRecipeId,
     initialName = '',
     initialNote = '',
+    initialNoteIsAuto,
     initialLinkedWorkItem = null,
     initialGitHubWorkItem = null,
     initialTaskSourceContext = null,
@@ -74,8 +97,12 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     initialBaseBranch,
     initialBaseBranchStartPoint,
     initialParentWorktreeId,
+    initialChoices,
+    keepsSetupChoice = false,
     onCreated,
     isSubmissionCancelled = NEVER_CANCEL_COMPOSER_SUBMIT,
+    isInFront,
+    draftScopeKey = null,
     telemetrySource,
     enableIssueAutomation = true,
     initialProjectGroupId
@@ -97,10 +124,11 @@ export function useComposerTargetStore(options: ComposerStateInput) {
 
   const rawDefaultWorktreeHostId = normalizeDefaultWorktreeHostId(settings?.defaultWorktreeHostId)
 
-  const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
-
   // Every paired host's columns too, so a host-only lane's + keeps its status; submit scopes it to the target.
-  const workspaceStatuses = useAppStore(useShallow(selectAllKnownWorkspaceStatuses))
+  const workspaceStatuses = useAppStoreFields(
+    ['workspaceStatuses', 'hostWorkspaceStatuses'],
+    useShallow(selectAllKnownWorkspaceStatuses)
+  )
 
   const sshConnectionStates = useAppStoreKey('sshConnectionStates')
 
@@ -110,15 +138,24 @@ export function useComposerTargetStore(options: ComposerStateInput) {
 
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
 
-  const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
+  const runtimeStatusByEnvironmentId = useRuntimeStatusesView()
+
+  // A distro can stop or appear without a status update from the paired machine.
+  const relayedWslHosts = useSyncExternalStore(
+    subscribeRelayedWslHosts,
+    relayedWslHostsSnapshot,
+    relayedWslHostsSnapshot
+  )
 
   const eligibleRepos = useMemo(() => getNewWorkspaceDialogEligibleRepos(repos), [repos])
 
   const hostOptions = useMemo(
     () =>
-      buildComposerHosts(
-        { repos, settings, sshTargetLabels, sshConnectionStates, runtimeEnvironments },
-        runtimeStatusByEnvironmentId
+      recomputeOn([relayedWslHosts], () =>
+        buildComposerHosts(
+          { repos, settings, sshTargetLabels, sshConnectionStates, runtimeEnvironments },
+          runtimeStatusByEnvironmentId
+        )
       ),
     [
       repos,
@@ -126,7 +163,8 @@ export function useComposerTargetStore(options: ComposerStateInput) {
       sshConnectionStates,
       sshTargetLabels,
       runtimeEnvironments,
-      runtimeStatusByEnvironmentId
+      runtimeStatusByEnvironmentId,
+      relayedWslHosts
     ]
   )
 
@@ -158,6 +196,20 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     [repos, eligibleRepos, effectiveActiveRepoId, runtimeEnvironments]
   )
 
+  const projectPicker = useComposerProjectOptions({
+    projects,
+    projectHostSetups,
+    eligibleRepos,
+    projectGroups,
+    hosts: hostOptions,
+    settings
+  })
+  const projectChips = useStartPageProjects(
+    Boolean(draftScopeKey),
+    projectPicker.listed,
+    seedActiveRepoId
+  )
+
   const resolvedInitialWorkspaceTarget = useMemo(() => {
     if (initialWorkspaceTarget || initialRepoId || !projectWindowClaim) {
       return initialWorkspaceTarget
@@ -173,10 +225,15 @@ export function useComposerTargetStore(options: ComposerStateInput) {
   }, [initialWorkspaceTarget, initialRepoId, projectWindowClaim, repos, projectHostSetups])
 
   return {
+    projectPicker,
+    projectChips,
+    preferRecentProject: options.preferRecentProject && !resolvedInitialWorkspaceTarget,
     initialRepoId,
+    awaitingProjectChoice: options.awaitingProjectChoice,
     initialEphemeralVmRecipeId,
     initialName,
     initialNote,
+    initialNoteIsAuto,
     initialLinkedWorkItem,
     initialGitHubWorkItem,
     initialTaskSourceContext,
@@ -185,8 +242,13 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     initialBaseBranch,
     initialBaseBranchStartPoint,
     initialParentWorktreeId,
+    initialChoices,
+    preparingWorkspace: options.preparingWorkspace ?? true,
+    keepsSetupChoice,
     onCreated,
     isSubmissionCancelled,
+    isInFront,
+    draftScopeKey,
     telemetrySource,
     enableIssueAutomation,
     initialProjectGroupId,
@@ -199,7 +261,6 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     activeWorkspaceExecutionHostId,
     defaultWorktreeHostId,
     settings,
-    worktreesByRepo,
     workspaceStatuses,
     sshConnectionStates,
     sshConnectedGeneration,

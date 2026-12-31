@@ -12,6 +12,7 @@ import { sharedControlConnections } from '../../runtime/environments/connections
 import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { persistedStore } from '../../ssh/application/ssh-application-context'
 import { isDesktopBrowserBridgeHostStopped } from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 const UNROUTED_STATUS_TIMEOUT_MS = 10_000
 
@@ -120,7 +121,7 @@ export function syncDesktopBrowserBridgeUnroutedStatuses(
         (response) => {
           if (response && !response.ok) {
             setFallbackState(
-              response.error.code === 'method_not_found' ? 'unsupported' : 'uncertain'
+              isMethodMissing(response.error, HOSTS_BEFORE.v1_4_314) ? 'unsupported' : 'uncertain'
             )
           }
         },

@@ -1,12 +1,12 @@
-import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
-import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   sendAgentTurn,
   type StructuredAgentTurnHost,
   type StructuredSessionTurnOutcome
 } from '../../runtime/orchestration/turn-delivery/send-agent-turn'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
-import type { TookOverNotice } from '../../../shared/native-chat/took-over-notice'
+import type { TookOverNotice } from '#shared/native-chat/took-over-notice'
 import {
   assertBotRunWanted,
   botMessageBody,

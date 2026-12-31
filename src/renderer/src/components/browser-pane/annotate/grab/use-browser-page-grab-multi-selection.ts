@@ -1,12 +1,12 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import type { BrowserDomNavDirection } from '../../../../../../shared/browser/element-grab/browser-dom-navigation'
+import type { BrowserDomNavDirection } from '#shared/browser/element-grab/browser-dom-navigation'
 import {
   isBrowserAnnotationPageFull,
   type BrowserGrabPayload,
   type GrabIntent
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import { browserAnnotationLimitMessage } from '../delivery/browser-annotation-limit-message'
 import {
   forgetBrowserOverlayTarget,

@@ -9,6 +9,7 @@ import type {
   RuntimeBrowserIdentity
 } from '../runtime/browser/installation/runtime-browser-commands-factory'
 import { setManagedBrowserProfileDeleter } from '../runtime/browser-host/profiles/managed-browser-profile-removal'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_BROWSER_ANSWER,
@@ -176,8 +177,17 @@ export function backendBrowserCommands(
           args: [data],
           caller: currentRpcCallRecord()
         }
+        const streamSignal = stream.signal ? AbortSignal.any([shutdown, stream.signal]) : shutdown
         if (host) {
-          request.snapshot = await readBrowserHostSnapshot(host, command, data, livePages)
+          throwIfSignalAborted(streamSignal)
+          request.snapshot = await readBrowserHostSnapshot(
+            host,
+            command,
+            data,
+            livePages,
+            streamSignal
+          )
+          throwIfSignalAborted(streamSignal)
         }
         return startBackendBrowserScreencast(control, shutdown, request, stream)
       }
@@ -190,15 +200,13 @@ export function backendBrowserCommands(
         ? BACKEND_BROWSER_ANSWER
         : BACKEND_BROWSER_COMMAND
     const request: BrowserCommandRequest = { command, args, caller: currentRpcCallRecord() }
+    const lifetime = signal ? AbortSignal.any([shutdown, signal]) : shutdown
     if (host) {
-      request.snapshot = await readBrowserHostSnapshot(host, command, args[0], livePages)
+      throwIfSignalAborted(lifetime)
+      request.snapshot = await readBrowserHostSnapshot(host, command, args[0], livePages, lifetime)
+      throwIfSignalAborted(lifetime)
     }
-    return sendBrowserCommand(
-      control,
-      method,
-      request,
-      signal ? AbortSignal.any([shutdown, signal]) : shutdown
-    )
+    return sendBrowserCommand(control, method, request, lifetime)
   }
 
   const target: RuntimeBrowserCommands = Object.create(null)

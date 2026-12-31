@@ -2,21 +2,21 @@ import {
   SKILL_INSTALL_PROVIDERS,
   type SkillInstallProviderDefinition,
   type SkillInstallProviderId
-} from '../../../../../shared/skills/installation/skill-install-providers'
+} from '#shared/skills/installation/skill-install-providers'
 
-export type SkillInstallProviderChoice = {
+type SkillInstallProviderChoice = {
   provider: SkillInstallProviderDefinition
   /** Where this agent reads skills from, relative to the chosen scope. */
   directory: string
 }
 
-export type SkillInstallProviderGroups = {
+type SkillInstallProviderGroups = {
   /** Canonical-root consumers receive every install and have no per-agent checkbox. */
   canonical: SkillInstallProviderDefinition[]
   selectable: SkillInstallProviderChoice[]
 }
 
-export function skillProviderDirectoryLabel(
+function skillProviderDirectoryLabel(
   segments: readonly string[],
   scope: 'global' | 'workspace'
 ): string {

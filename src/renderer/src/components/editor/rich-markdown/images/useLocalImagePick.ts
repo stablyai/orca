@@ -2,7 +2,6 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { Editor } from '@tiptap/react'
 import { toast } from 'sonner'
 import { insertRichMarkdownImageFromPath } from './rich-markdown-image-insert'
-import { showRichMarkdownImageInsertionCanceled } from './rich-markdown-image-insertion-feedback'
 import {
   captureRichMarkdownImageInsertionTarget,
   type RichMarkdownImageInsertionTarget
@@ -40,10 +39,6 @@ export function useLocalImagePick(
         try {
           const srcPath = await window.api.shell.pickImage()
           if (!srcPath) {
-            return
-          }
-          if (!target.getRange()) {
-            showRichMarkdownImageInsertionCanceled()
             return
           }
           await insertRichMarkdownImageFromPath({

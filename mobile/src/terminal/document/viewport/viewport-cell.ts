@@ -3,8 +3,8 @@ import type { TerminalDocumentScope } from '../document-scope'
 
 // Subtract the host origin before grid mapping; embedded terminals sit below headers while native windows start at zero.
 export function viewportPoint(scope: TerminalDocumentScope, clientX: number, clientY: number) {
-  const frame = scope.viewportRect()
-  return { x: clientX - frame.left, y: clientY - frame.top }
+  const { left, top, scale = 1 } = scope.viewportRect()
+  return { x: (clientX - left) / scale, y: (clientY - top) / scale }
 }
 
 export function viewportToCell(scope: TerminalDocumentScope, clientX: number, clientY: number) {

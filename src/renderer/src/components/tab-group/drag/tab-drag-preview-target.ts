@@ -1,6 +1,6 @@
 import { isPaneDropData, isTabDragData, type TabDragItemData } from './tab-drag-data'
 
-export type DragPreviewTabTarget = {
+type DragPreviewTabTarget = {
   groupId: string
   tabId: string | null
 }

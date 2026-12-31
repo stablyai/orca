@@ -6,7 +6,7 @@ import {
   scanMode2031ReplyDecision,
   INITIAL_MODE_2031_REPLY_SCAN_STATE,
   type TerminalColorSchemeMode
-} from '../../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
+} from '#shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 import {
   lastKnownMode2031ByPtyId,
   maybePushMode2031Flip

@@ -6,6 +6,8 @@ import {
   syncSystemCodexResourcesIntoManagedHome
 } from '../../../codex/configuration/homes/codex-home-paths'
 import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
+import { isRemovedCodexHome } from '../../../codex/trust/project-trust/codex-project-trust-worker-client'
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { CodexCredentialAbsenceGrace } from '../../credentials/codex-credential-absence-grace'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../managed-homes/host-codex-managed-home-ownership'
 import type { SharedMirrorBaseline } from '../credentials/shared-mirror-baseline'
@@ -55,6 +57,9 @@ export class ManagedHomeLaunch {
         return null
       }
       // Allow auth rotation to settle; Codex re-reads the file after launch.
+    }
+    if (isRemovedCodexHome(perAccountHome)) {
+      throw launchAccountFencedError()
     }
     // Materialize resources and config in this home; the launch caller installs hooks and trust.
     this.baseline.adoptSelfContainedAccount(account.id)

@@ -1,3 +1,5 @@
+import { botMentionsAt } from '#shared/bots/turns/bot-mention-context'
+import { isPendingCreationInFront } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -114,6 +116,7 @@ export async function launchStructuredWorktreeSession(
   const launchInput = { ...promptInput, text: agentText(promptInput.text) }
   const needsChat = (): boolean =>
     Boolean(
+      botMentionsAt(launchInput.text).length > 0 ||
       handoff?.hasPendingChatInput ||
       promptAttachments?.length ||
       promptSkills?.length ||
@@ -176,7 +179,7 @@ export async function launchStructuredWorktreeSession(
   const unsubscribe = handoff
     ? () => {}
     : useAppStore.subscribe((state) => {
-        if (state.activeView !== 'terminal' || state.activePendingCreationId !== args.creationId) {
+        if (state.activeView !== 'terminal' || !isPendingCreationInFront(state, args.creationId)) {
           revealAbandoned.abort()
         }
         if (!state.pendingWorktreeCreations[args.creationId]) {
@@ -260,14 +263,10 @@ export async function launchStructuredWorktreeSession(
         chatOpened ||
         (!layoutRefused && launch.tab === null && (await launch.settlement).kind === 'terminal')
     }
-    const stillVisible = (): boolean => {
-      const state = useAppStore.getState()
-      return (
-        !activation &&
-        state.activeView === 'terminal' &&
-        state.activePendingCreationId === args.creationId
-      )
-    }
+    const stillVisible = (): boolean =>
+      !activation &&
+      useAppStore.getState().activeView === 'terminal' &&
+      isPendingCreationInFront(useAppStore.getState(), args.creationId)
     if (
       launch &&
       args.shouldActivateOnCompletion &&

@@ -97,8 +97,8 @@ export function attachRuntimeBrowserHost(runtime: OrcaRuntimeService): void {
         console.warn('[browser] could not show a page popup to its client:', error)
       })
     })
-    browserSessionRegistry.onProfilesChanged = () =>
-      runtime.parts.browser.notifyBrowserProfilesChanged()
+    browserSessionRegistry.onProfilesChanged = (change) =>
+      runtime.parts.browser.notifyBrowserProfilesChanged(change)
   })
 }
 

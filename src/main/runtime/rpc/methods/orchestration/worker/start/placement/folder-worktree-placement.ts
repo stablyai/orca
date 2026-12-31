@@ -1,4 +1,4 @@
-import { isFolderRepo } from '../../../../../../../../shared/repository/repo-kind'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { ResolvedWorktree } from '../../../../../../workspaces/catalog/runtime-worktree-path-identity'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'

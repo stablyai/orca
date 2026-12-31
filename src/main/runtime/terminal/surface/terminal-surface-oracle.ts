@@ -14,7 +14,7 @@ import { mobileSnapshotUnchanged } from '../../session-tabs/publication/mobile-s
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from './layout-cache-oracle-gate'
+} from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
 import {
   projectedWorkspacesByWorktree,
@@ -240,7 +240,7 @@ export function verifyMainOwnedSessionRowsState(args: {
 }
 
 /** Verify cached republish state matches freshly projected surfaces. */
-export function verifyInstalledMainSurfaces(
+function verifyInstalledMainSurfaces(
   installed: MainTerminalSurfaces,
   fresh: MainTerminalSurfaces,
   context: string

@@ -7,7 +7,7 @@ import {
 } from '../../ai-vault/scanners/hermes/hermes-state-db-schema'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import { tableExists } from '../../opencode-usage/schema-helpers'
+import { tableExists } from '../../sqlite/sqlite-schema-probes'
 import SyncDatabase from '../../sqlite/sync-database'
 import type {
   HermesSubagentMessageDelta,
@@ -317,6 +317,7 @@ export function readHermesSubagents(query: HermesSubagentsQuery): HermesSubagent
         segmentIds,
         startedAt,
         ...(endedAt !== undefined ? { endedAt } : {}),
+        ...(tip.last_activity_at !== null ? { lastActivityAt: tip.last_activity_at } : {}),
         state,
         ...(label ? { label } : {}),
         ...(error ? { error } : {}),

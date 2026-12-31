@@ -1,14 +1,14 @@
 // A transcript shows one scope: the conversation, or one subagent's own rows. Subagents open in their own view, never inline.
 
-import { compareAgentJournalPositions } from '../../../../../shared/agent-session/journal/agent-session-journal-position'
-import type { StructuredAgentSubagentRoster } from '../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
+import { compareAgentJournalPositions } from '#shared/agent-session/journal/agent-session-journal-position'
+import type { StructuredAgentSubagentRoster } from '#shared/agent-session/view/structured-agent-session-subagent-roster'
 import {
   isSubagentGroupBlock,
   type NativeChatMessage,
   type NativeChatSubagentEntry
-} from '../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatSubagentRow } from '../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
-import { compareNativeChatDisplayMessages as compareMessages } from '../../../../../shared/native-chat/transcript/messages/native-chat-message-order'
+} from '#shared/native-chat/native-chat-types'
+import type { NativeChatSubagentRow } from '#shared/native-chat/transcript/native-chat-transcript-projection'
+import { compareNativeChatDisplayMessages as compareMessages } from '#shared/native-chat/transcript/messages/native-chat-message-order'
 
 const NO_HEADS: readonly NativeChatSubagentHead[] = []
 

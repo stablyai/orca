@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 export const BROWSER_USE_ENABLED_STORAGE_KEY = 'orca.browserUse.enabled'
 export const BROWSER_USE_ENABLED_MIGRATED_STORAGE_KEY = 'orca.browserUse.enabled.migratedToSettings'

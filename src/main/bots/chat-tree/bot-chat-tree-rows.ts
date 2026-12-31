@@ -3,21 +3,30 @@
 import {
   isWindowlessAgentCleared,
   isWindowlessAgentUnread
-} from '../../../shared/agent-status/presentation/agent-turn-unread'
+} from '#shared/agent-status/presentation/agent-turn-unread'
 import type { RuntimeEvents } from '../../runtime/events/runtime-events-contract'
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { getAutomationRunLastRunAt } from '../../../shared/automations/history/automation-run'
-import { getToneForAutomationRunStatus } from '../../../shared/automation-last-run'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { automationRunDot } from '../../../shared/bots/work/bot-activity-model'
-import type { BotChatFacts } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentBackgroundWait } from '#shared/agent-status/lifecycle/agent-background-wait'
+import { getAutomationRunLastRunAt } from '#shared/automations/history/automation-run'
+import { getToneForAutomationRunStatus } from '#shared/automation-last-run'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { automationRunDot } from '#shared/bots/work/bot-activity-model'
+import type { BotChatFacts } from '#shared/bots/chat-tree/bot-chat-tree-model'
 
-export function chatLive(row: AgentStatusIpcPayload | undefined): BotChatFacts['live'] {
+export function chatLive(
+  row: AgentStatusIpcPayload | undefined,
+  fallback: 'idle' | 'replying' = 'idle'
+): Pick<BotChatFacts, 'live' | 'waitsOnBackground'> {
   if (row?.state === 'blocked' || row?.state === 'waiting') {
-    return 'needs-you'
+    return { live: 'needs-you' }
   }
-  return row?.state === 'working' ? 'replying' : 'idle'
+  if (row?.state !== 'working') {
+    return { live: fallback }
+  }
+  return agentBackgroundWait(row)
+    ? { live: 'replying', waitsOnBackground: true }
+    : { live: 'replying' }
 }
 
 export type BotChatUnread = (paneKey: string, status?: AgentStatusIpcPayload) => boolean
@@ -50,13 +59,13 @@ export function terminalRunChats(
       return []
     }
     const running = automationRunDot(run.status) === 'working'
-    const pane = run.terminalPaneKey ? chatLive(rowByPaneKey.get(run.terminalPaneKey)) : 'idle'
+    const pane = running && run.terminalPaneKey ? rowByPaneKey.get(run.terminalPaneKey) : undefined
     return [
       {
         chatId: terminalRunChatId(run.id),
         title: automation.name,
         origin: 'automation',
-        live: running ? (pane === 'needs-you' ? 'needs-you' : 'replying') : 'idle',
+        ...chatLive(pane, running ? 'replying' : 'idle'),
         lastActiveAt: getAutomationRunLastRunAt(run),
         unread: false,
         closed: false,

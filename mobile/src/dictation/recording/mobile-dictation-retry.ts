@@ -34,9 +34,12 @@ export async function retryMobileDictationOnHost(
   const generation = run.generation.current + 1
   run.generation.current = generation
   const dictationId = createMobileDictationId()
+  run.keptTranscript.replayAs(dictationId)
   run.activeId.current = dictationId
   run.stopWhenStarted.current = true
   run.applyStatus('processing', true)
   run.showEngine('computer')
-  await replayMobileDictationToHost(run, client, dictationId, generation)
+  await replayMobileDictationToHost(run, client, dictationId, generation, (err) => {
+    run.reportError(err, true)
+  })
 }

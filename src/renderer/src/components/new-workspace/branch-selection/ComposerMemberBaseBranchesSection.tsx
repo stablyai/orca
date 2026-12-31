@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { ChevronRight, GitBranch } from 'lucide-react'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import type { ProjectMember } from '../../../../../shared/project/project-types'
@@ -18,14 +18,16 @@ import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
-  clearComposerMemberBaseBranches,
   getComposerMemberDraft,
+  offeredGitMembers,
   setComposerMemberBaseBranch,
   setComposerGitMembers,
   subscribeComposerMemberBaseBranches
 } from '@/lib/workspace/creation/composer-member-base-branches-draft'
 
 type ComposerMemberBaseBranchesSectionProps = {
+  /** The start page's draft scope; null in the dialog. */
+  form: string | null
   projectId: string | null | undefined
   repoId: string
   executionHostId?: string | null
@@ -42,6 +44,7 @@ function defaultPlaceholderForMember(member: ProjectMember, defaultLabel: string
 }
 
 export function ComposerMemberBaseBranchesSection({
+  form,
   projectId,
   repoId,
   executionHostId,
@@ -78,11 +81,10 @@ export function ComposerMemberBaseBranchesSection({
     if (!resolvedProject?.members) {
       return { gitMembers: [], anchor: undefined }
     }
-    const folderAnchor = anchorRepo ? isFolderRepo(anchorRepo) : false
-    if (!folderAnchor && resolvedProject.members.length <= 1) {
-      return { gitMembers: [], anchor: undefined }
-    }
-    const members = resolvedProject.members.filter((member) => member.kind === 'git')
+    const members = offeredGitMembers(
+      resolvedProject.members,
+      Boolean(anchorRepo && isFolderRepo(anchorRepo))
+    )
     const anchorPath = anchorRepo && normalizeRuntimePathForComparison(anchorRepo.path)
     const anchor =
       members.find((member) => member.repoId === repoId) ??
@@ -100,11 +102,10 @@ export function ComposerMemberBaseBranchesSection({
   const [expanded, setExpanded] = useState(false)
   const drafts = useSyncExternalStore(
     subscribeComposerMemberBaseBranches,
-    () => getComposerMemberDraft(activeProjectId),
-    () => getComposerMemberDraft(null)
+    () => getComposerMemberDraft(form, activeProjectId),
+    () => getComposerMemberDraft(form, null)
   )
   const defaultPlaceholder = t('settings.project.members.defaultBasePlaceholder', 'Default')
-  useEffect(() => () => clearComposerMemberBaseBranches(activeProjectId), [activeProjectId])
 
   const host = anchorRepo ? parseRoutableExecutionHostId(getRepoExecutionHostId(anchorRepo)) : null
   const offersSelection = !isVm && !isWebClientLocation() && gitMembers.length > 1
@@ -189,6 +190,7 @@ export function ComposerMemberBaseBranchesSection({
                           next.delete(member.id)
                         }
                         setComposerGitMembers(
+                          form,
                           activeProjectId,
                           gitMembers.filter((entry) => next.has(entry.id)).map((entry) => entry.id)
                         )
@@ -210,7 +212,12 @@ export function ComposerMemberBaseBranchesSection({
                   spellCheck={false}
                   value={drafts.memberBaseBranches?.[member.id] ?? ''}
                   onChange={(event) =>
-                    setComposerMemberBaseBranch(activeProjectId, member.id, event.target.value)
+                    setComposerMemberBaseBranch(
+                      form,
+                      activeProjectId,
+                      member.id,
+                      event.target.value
+                    )
                   }
                   placeholder={defaultPlaceholderForMember(member, defaultPlaceholder)}
                   className="w-2/5 max-w-48"

@@ -5,15 +5,15 @@ import {
   FILE_WRITE_UNCHANGED,
   type FileWriteDiskPrecondition,
   type FileWriteResult
-} from '../../../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import { assertRemoteWriteFitsOneRequest } from '../mutations/runtime-file-mutation-client'
+import { assertRemoteWriteFitsOneRequest } from '../mutations/remote-write-request-limit'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
-} from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import {
   isRenewableGrantError,
   pinTerminalArtifactGrantTarget,
@@ -99,7 +99,8 @@ export async function writeRuntimeTerminalArtifactFile(
     grantId: string
     content: string
     precondition?: FileWriteDiskPrecondition
-    beforeSend?: () => void
+    beforeSend?: (provenRuntimeId?: string) => void
+    expectedEnvironmentRuntimeId?: string
     /** The tab keeps the renewed grant so later reads and saves skip renewal. */
     onGrantRenewed?: (grantId: string) => void
   }
@@ -128,8 +129,8 @@ export async function writeRuntimeTerminalArtifactFile(
   const send = async (grantId: string): Promise<FileWriteResult> => {
     let sent = false
     try {
-      await sendOnce(grantId, () => {
-        args.beforeSend?.()
+      await sendOnce(grantId, (provenRuntimeId) => {
+        args.beforeSend?.(provenRuntimeId)
         sent = true
       })
     } catch (error) {
@@ -140,7 +141,10 @@ export async function writeRuntimeTerminalArtifactFile(
     }
     return FILE_WRITE_OK
   }
-  const sendOnce = async (grantId: string, beforeSend: () => void): Promise<void> => {
+  const sendOnce = async (
+    grantId: string,
+    beforeSend: (provenRuntimeId?: string) => void
+  ): Promise<void> => {
     await callRuntimeRpc(
       args.target,
       'files.writeTerminalArtifact',
@@ -154,7 +158,9 @@ export async function writeRuntimeTerminalArtifactFile(
       {
         timeoutMs: 15_000,
         beforeSend,
-        expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
+        expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
+        expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
+        pinCompatibilityRuntimeId: true
       }
     )
   }

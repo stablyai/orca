@@ -3,6 +3,7 @@ import { createProfileStateStoreForStartup } from '../../persistence/profile-sta
 import type { ProfileStateStoreFactoryResult } from '../../persistence/profile-state/startup/profile-state-store-factory'
 import { ensureActiveOrcaProfile } from '../../orca-profiles/profile-index-store'
 import { initializeTeamCapabilities } from '../../orca-profiles/cloud-auth/initialize-team-capabilities'
+import { recordSharingAtLaunch } from '../../telemetry/consent'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
 import { initSshHostKeyStoreFile } from '../../ssh/host-keys/ssh-host-key-store'
 import { initOrcadHeldFenceTokenFile } from '../../managed-server/activation/orcad-held-fence-tokens'
@@ -40,7 +41,6 @@ export function setDesktopCoreWslStartup(steps: ProfileStateWslStartup | undefin
 
 type OrcadProfileStateStartup = {
   store: ProfileStateStoreFactoryResult['store']
-  teamCapabilitiesKnown: boolean
   authority: {
     backend: ProfileStateStoreFactoryResult['backend']
     classification: ProfileStateStoreFactoryResult['classification']
@@ -54,18 +54,13 @@ export async function createOrcadProfileStateStartup(
   userDataPath: string,
   {
     onPersistenceSaveDelayChanged,
-    initializeHomeWorkspace = false,
     desktopProfile = false
-  }: Pick<
-    BackendCoreHost,
-    'onPersistenceSaveDelayChanged' | 'initializeHomeWorkspace' | 'desktopProfile'
-  > = {}
+  }: Pick<BackendCoreHost, 'onPersistenceSaveDelayChanged' | 'desktopProfile'> = {}
 ): Promise<OrcadProfileStateStartup> {
   const wsl = desktopCoreWslStartup
   initOrcaProfilePaths()
   const profile = ensureActiveOrcaProfile(userDataPath)
-  const teamCapabilitiesKnown =
-    (await initializeTeamCapabilities(userDataPath, profile.profile)) === 'known'
+  await initializeTeamCapabilities(userDataPath, profile.profile)
   await wsl?.beforeDriveAnswers(profile.profile.id)
   // As main does: install the access gate's mapped-drive checks, then seed saved drive answers,
   // before the store loads, so a backend or orcad core gates a WSL-mapped project like main.
@@ -88,8 +83,8 @@ export async function createOrcadProfileStateStartup(
     profileId: profile.profile.id,
     runtime: 'orcad',
     storageAuthority: 'runtime',
-    initializeHomeWorkspace,
     leaveUsageSharingUnset: !desktopProfile,
+    serverProfile: !desktopProfile,
     writerIdleStopMs: orcadProfileWriterIdleStopMs(),
     ...(onPersistenceSaveDelayChanged ? { onPersistenceSaveDelayChanged } : {})
   })
@@ -101,6 +96,10 @@ export async function createOrcadProfileStateStartup(
     migrated: result.migrated
   }
   try {
+    // A paired client can change the desktop's pending sidebar choices while sharing is off.
+    if (!desktopProfile && result.store.getSettings().telemetry?.sidebarChoices) {
+      recordSharingAtLaunch(result.store)
+    }
     // Before any scan, sweep or restore reads a project's drive: only a known WSL letter is gated.
     await classifyProjectDrives(result.store)
     await wsl?.afterDrives(result.store)
@@ -110,7 +109,7 @@ export async function createOrcadProfileStateStartup(
     recordOrcadServedProfile(profile.profile.id)
     // Restart recovery reads an existing orchestration database synchronously during construction.
     await loadOrchestrationDbClassIfPresent(result.store, userDataPath)
-    return { store: result.store, authority, teamCapabilitiesKnown }
+    return { store: result.store, authority }
   } catch (error) {
     try {
       await result.store.freezeWritesAsync()

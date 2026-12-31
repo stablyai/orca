@@ -209,6 +209,11 @@ export function resolveRunBackgroundWork(
       if (joined && (entry === sent || outcome !== 'success')) {
         continue
       }
+      // A silent follow-up must not turn an earlier failure's partial answer into a report.
+      const failure = failureOf(entry)
+      if (failure) {
+        return failure
+      }
       const text = replyOf(entry.itemId, 'success')
       if (text.trim()) {
         return { outcome: 'success' as const, message: text }

@@ -5,7 +5,7 @@ import {
 } from '@/store/terminals/retirement/terminal-tab-retirement'
 import { locateTerminalTab } from '@/store/terminals/ownership/terminal-tab-location'
 import { resolveTerminalHostOwnership } from '@/lib/workspace/ownership/terminal-worktree-route'
-import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 

@@ -1,4 +1,5 @@
 import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
@@ -7,16 +8,18 @@ import type { RuntimeClient } from '../runtime/client'
 export const AUTOMATION_RUNS_PAGE_SIZE = 25
 const REPLY_TOO_LARGE = 'reply_too_large'
 
-type RunsReply = { runs: AutomationRun[]; nextCursor?: string | null }
+type RunsReply = { runs: readonly AutomationRun[]; nextCursor?: string | null }
 
 type RunsQuery = { automationId?: string; limit: number; cursor?: string }
 
-export type AutomationRunsRpc = (
-  params: Partial<RunsQuery>
-) => Promise<RuntimeRpcSuccess<RunsReply>>
+type AutomationRunsRpc = (params: Partial<RunsQuery>) => Promise<RuntimeRpcSuccess<RunsReply>>
 
 export function automationRunsRpc(client: Pick<RuntimeClient, 'call'>): AutomationRunsRpc {
-  return (params) => client.call<RunsReply>('automation.runs', params)
+  return (params) =>
+    client.call<Extract<RpcResultByMethod['automation.runs'], { runs: unknown }>>(
+      'automation.runs',
+      params
+    )
 }
 
 function callRunsPage(rpc: AutomationRunsRpc, query: RunsQuery) {
