@@ -149,11 +149,7 @@ export function BranchPrefixSetting({
         />
       )}
       {showInput && (
-        <BranchPrefixFeedback
-          rawPrefix={inputValue}
-          issue={prefixIssue}
-          errorId={errorId}
-        />
+        <BranchPrefixFeedback rawPrefix={inputValue} issue={prefixIssue} errorId={errorId} />
       )}
     </SearchableSetting>
   )
