@@ -339,6 +339,14 @@ export class BrowserManager {
     return this.parts.navigations.getInFlightNavigationUrl(guest)
   }
 
+  noteCommandedNavigation(guest: Electron.WebContents, url: string): void {
+    this.parts.navigations.noteCommanded(guest, url)
+  }
+
+  awaitedOrigin(guest: Electron.WebContents): string | null {
+    return this.parts.navigations.awaitedOrigin(guest)
+  }
+
   readGuestDestination(guest: Electron.WebContents): string | null {
     return this.parts.navigations.readGuestDestination(guest)
   }

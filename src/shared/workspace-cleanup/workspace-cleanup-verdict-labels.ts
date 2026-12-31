@@ -39,7 +39,7 @@ const WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS: Record<WorkspaceCleanupKeepCause, str
   'git-unknown': 'Git status unknown',
   'wsl-stopped': "WSL distro isn't running",
   'archive-unavailable': 'archive not available',
-  'archive-script': 'has an archive script',
+  'archive-script': 'may have an archive script',
   removing: 'already being removed',
   'folder-workspace-sibling': 'another repository in this workspace is still in use'
 }
