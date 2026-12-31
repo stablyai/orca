@@ -182,7 +182,7 @@ export function MobileBotPanel(props: {
     bot,
     showToast
   )
-  const deleteChat = useMobileBotChatDelete(props, automations.present, showToast)
+  const deleteActions = useMobileBotChatDelete(props, automations.present, showToast)
   const { asks, count: needsYou } = usePhonePanelNeedsYouAsks({
     client: listShown && pager.page !== 'settings' ? props.client : null,
     panel: { ...props, accessRequests },
@@ -318,7 +318,7 @@ export function MobileBotPanel(props: {
         client={props.client}
         tree={tree}
         // Its worker opens through the page, whose toast says when it can't be found.
-        treeActions={{ ...treeActions, ...(deleteChat ? { deleteChat } : {}) }}
+        treeActions={{ ...treeActions, ...deleteActions }}
         online={props.online}
         hostName={props.hostName}
         scrollProps={dividers.chats.scrollProps}
