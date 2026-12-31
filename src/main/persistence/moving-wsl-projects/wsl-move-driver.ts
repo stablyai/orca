@@ -292,7 +292,7 @@ async function moveQuiesced(
   })
   await sendWslMoveBlobs(host, staged, blobs)
   stopIfCancelled()
-  await saveWindowsBeforeCommit(deps, prepared, migrationId)
+  await saveWindowsBeforeCommit(migrationId)
   // Still short of `blobs-transferred`: no commit can exist yet, so a refusal here always resets.
   await proveStillExited(deps, quiesced, prepared)
   stopIfCancelled()

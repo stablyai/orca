@@ -1,7 +1,6 @@
 // Record each store only after durable rewrite so crashes retry the unfinished stores.
 import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import { WSL_MOVE_RENDERER_REWRITE_STORE_IDS } from '#shared/wsl-move/wsl-move-renderer-rewrite-types'
-import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { OrcadMigrationPathRewriter } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
 
 export type WslMoveDesktopRewriteContext = {
@@ -26,17 +25,14 @@ type WslMoveMainRewriteStore = {
       run: (context: WslMoveDesktopRewriteContext) => Promise<void> | void
     }
   | {
-      /** Rewrites state open windows also save, so they lock and save into this session before it runs. */
-      windowState: () => Pick<WorkspaceSessionState, 'openFilesByWorktree'>
+      /** Rewrites state open windows also save, so they lock and save before it runs. */
+      windowState: true
       /** Synchronous, so no window can open on part of a late rewrite. */
       run: (context: WslMoveDesktopRewriteContext) => void
     }
 )
 
-export type WslMoveWindowStateStore = Extract<
-  WslMoveMainRewriteStore,
-  { windowState: () => unknown }
->
+export type WslMoveWindowStateStore = Extract<WslMoveMainRewriteStore, { windowState: true }>
 
 type WslMoveRendererRewriteStore = {
   id: string

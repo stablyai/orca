@@ -8,7 +8,6 @@ import {
 } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { registerPureClientOverlayFlush } from '@/runtime/workspace-layout/server/pure-client-overlay-flush'
-import { setPureClientPartitionFrozen } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { useAppStore } from '@/store'
 import { followWslMoveTypingLock } from './wsl-move-typing-lock'
 
@@ -63,10 +62,8 @@ it('stops input until unlocked, and saves text an editor had not handed over yet
   expect(typeInto(input)).toBe(true)
 })
 
-it('waits for text of a WSL project only while main may not have it on disk', async () => {
-  const set = async (_state: unknown, hostId?: string) => ({
-    status: hostId?.startsWith('runtime:') ? 'skipped' : 'applied'
-  })
+it('gives main the text of this moment for each unsaved file, and the host that holds it', async () => {
+  const set = async () => ({ status: 'skipped' })
   vi.stubGlobal('api', { session: { set, flush: async () => {} } })
   const repo = { path: '/r', displayName: 'r', badgeColor: '', addedAt: 0 }
   const executionHostId = 'runtime:wsl%3Aubuntu' as const
@@ -78,25 +75,23 @@ it('waits for text of a WSL project only while main may not have it on disk', as
     hydrationSucceeded: true,
     repos: ['repo-1', 'repo-2'].map((id) => ({ ...repo, id, executionHostId })),
     openFiles: [other, moved],
-    editorDrafts: { [other.id]: 'typed there', moved: 'typed here' }
+    editorDrafts: { [other.id]: 'older', moved: 'typed here' }
   })
-  setPureClientPartitionFrozen('wsl:ubuntu', true)
-  let arrives = true
-  const stop = registerPureClientOverlayFlush(async () => arrives)
-  const lock = async () => {
-    const respond = vi.fn()
-    await followWslMoveTypingLock(
-      { phase: 'lock', requestId: 'r1', reason: 'late-rewrite' },
-      respond
-    )
-    return respond.mock.calls[0][0].unsavedFiles
-  }
-  const own = expect.objectContaining({ inSession: true, text: 'typed here' })
-  expect(await lock()).toEqual([expect.objectContaining({ inSession: true, onHost: true }), own])
-  arrives = false
-  expect(await lock()).toEqual([expect.objectContaining({ inSession: false }), own])
-  stop()
-  setPureClientPartitionFrozen('wsl:ubuntu', false)
+  // Reports success without sending, as before the server's layout is live.
+  const stopFlush = registerPureClientOverlayFlush(async () => true)
+  const stopEditor = registerPendingEditorFlush(other.id, () =>
+    useAppStore.getState().setEditorDraft(other.id, 'newer')
+  )
+  const respond = vi.fn()
+  await followWslMoveTypingLock({ phase: 'lock', requestId: 'r1', reason: 'late-rewrite' }, respond)
+  stopEditor()
+  stopFlush()
+  const { unsavedFiles } = respond.mock.calls[0][0]
+  expect(unsavedFiles).toMatchObject([
+    { text: 'newer', hostId: executionHostId },
+    { text: 'typed here' }
+  ])
+  expect(unsavedFiles[1]).not.toHaveProperty('hostId')
 })
 
 it('reports a save main did not store as failed', async () => {
