@@ -58,10 +58,8 @@ export default function WebConnect({
     pairingLinkProblem && describePairingProblem(pairingLinkProblem, t)
   )
   const [connecting, setConnecting] = useState(false)
-  const parsedOffer = useMemo(
-    () => parseWebPairingInput(cleanPastedPairingCode(pairingCode)),
-    [pairingCode]
-  )
+  const cleanedPairingCode = cleanPastedPairingCode(pairingCode)
+  const parsedOffer = useMemo(() => parseWebPairingInput(cleanedPairingCode), [cleanedPairingCode])
   const autoConnectAttempted = useRef(false)
   const pendingClient = useRef<WebRuntimeClient | null>(null)
   const sessionGuidance = webSessionPairingGuidance(readWebDeviceKeySupport(), t)
@@ -76,7 +74,7 @@ export default function WebConnect({
   const connect = async (): Promise<void> => {
     setError(null)
     if (!parsedOffer) {
-      setError(describePairingProblem(pairingInputProblem(pairingCode), t))
+      setError(describePairingProblem(pairingInputProblem(cleanedPairingCode), t))
       return
     }
     if (parsedOffer.scope === 'mobile') {
