@@ -192,7 +192,14 @@ function paneWithErrors(tabId: string) {
   session.deps.onPaneStartedRef = {
     current: (id) => (errors = clearPaneAccountRefusal(errors, id))
   }
-  session.settlePaneAttachAttempt = () => {}
+  Object.assign(session, {
+    settlePaneAttachAttempt: () => {},
+    createProcessExitState: () => ({}),
+    reportRemoteRendererSerializerReady: () => {},
+    syncHiddenRendererPtyDelivery: () => {},
+    catchUpMode2031: () => {}
+  })
+  session.pane.terminal.onRender = () => ({ dispose: () => {} })
   installTerminalLaunchInputAttempt(session)
   bindCaptureTransportOutputCallbacks(session)
   return {
@@ -414,6 +421,59 @@ it.each(['offline, known', 'offline, late', 'local, answered', 'local, published
     expect(starts).toBe(11)
     expect(attached).toBe(1)
     expect(shown()).toBeNull()
+  }
+)
+
+it.each(['its retry', 'another window', 'a reconnect'])(
+  'ends a refused paired start with its retry once the pane connects by %s',
+  async (way) => {
+    showTab('tab-paired', 'pty-old')
+    const { session, started, shown } = paneWithErrors('tab-paired')
+    session.runtimeEnvironmentId = 'env-1'
+    session.transport.getRuntimeEnvironmentId = () => 'env-1'
+    const recovered: unknown[] = []
+    session.transport.retryRecovery = (askedByUser) => recovered.push(askedByUser) > 0
+    const publish = (start?: TerminalPaneStart): void =>
+      useAppStore.setState({
+        terminalPaneStartsByPaneKey: start ? { [session.cacheKey]: start } : {}
+      })
+    const refuse = (): void => publish({ status: 'failed', reason: UNREADABLE })
+    let onStart = refuse
+    Object.assign(window.api, {
+      runtime: {
+        call: async () => {
+          onStart()
+          return { ok: true, result: { ok: true, frameSeq: 0, result: {} } }
+        }
+      }
+    })
+    const stream = session.captureTransportOutputCallbacks(() => {}, null).callbacks
+    refuse()
+    defersToMainPaneStart(session, way === 'a reconnect' ? () => {} : started)
+    for (let click = 0; click < 2; click++) {
+      expect(await session.transport.retryPaneOwner?.()).toBe('held')
+      expect(offersPaneOwnerRetry(session.transport)).toBe(true)
+    }
+
+    if (way === 'its retry') {
+      onStart = () => publish()
+      expect(await session.transport.retryPaneOwner?.()).toBe(true)
+    } else {
+      publish()
+      if (way === 'a reconnect') {
+        stream.onConnect()
+      }
+    }
+    expect(shown()).toBeNull()
+
+    // As the error card's Retry asks: the pane's own retry first, else the transport's recovery.
+    await (session.transport.retryPaneOwner?.() ?? session.transport.retryRecovery?.(true))
+    expect.soft(recovered).toEqual([true])
+
+    refuse()
+    reattachRoutedPaneAfterStart(session, 'pty-old')
+    expect(shown()?.refusal).toBe('unreadable')
+    expect.soft(offersPaneOwnerRetry(session.transport)).toBe(false)
   }
 )
 

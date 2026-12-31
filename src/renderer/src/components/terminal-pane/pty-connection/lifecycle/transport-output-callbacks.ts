@@ -42,6 +42,7 @@ export type TransportOutputCallbacksSession = PaneSessionBase &
   PanePtyIdentity &
   Pick<
     ConnectPanePtySession,
+    | 'runtimeEnvironmentId'
     | 'pendingHiddenSnapshotFit'
     | 'pendingReattachFit'
     | 'transportStreamGeneration'
@@ -67,6 +68,12 @@ export function bindCaptureTransportOutputCallbacks(
   session: TransportOutputCallbacksSession
 ): void {
   const ownerErrors = new Set<string>()
+  // A local retry ends with its stream generation; a paired one belongs to a start with no stream yet.
+  const endPairedStartRetry = (): void => {
+    if (session.runtimeEnvironmentId) {
+      session.transport.retryPaneOwner = undefined
+    }
+  }
   session.captureTransportOutputCallbacks = (
     onError: (message: string) => void,
     startup: PtyPaneStartup,
@@ -74,6 +81,7 @@ export function bindCaptureTransportOutputCallbacks(
   ) => {
     const launchContext = captureTerminalLaunchContext(session, savedStartup)
     withdrawStartRetry(session.deps.tabId)
+    endPairedStartRetry()
     // New stream generations drop old replay fit continuations and release live-data waiters.
     session.pendingHiddenSnapshotFit?.cancel()
     session.pendingHiddenSnapshotFit = null
@@ -120,6 +128,7 @@ export function bindCaptureTransportOutputCallbacks(
         },
         onConnect: (): void => {
           if (isCurrent()) {
+            endPairedStartRetry()
             session.predictiveEcho?.reset()
             for (const message of ownerErrors) {
               session.deps.onPtyErrorClearedRef?.current?.(session.pane.id, message)
