@@ -5,7 +5,7 @@
  */
 
 /** How long a WSL host's first agent launch waits for the desktop's first account push. */
-export const FIRST_HOST_LAUNCH_ENV_WAIT_MS = 5_000
+const FIRST_HOST_LAUNCH_ENV_WAIT_MS = 5_000
 
 export class FirstHostLaunchEnvGate {
   private pending: { promise: Promise<void>; settle: () => void } | null = null

@@ -1,4 +1,4 @@
-import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { dropPendingTab } from '../../../session/tabs/pending-new-tab'
 import { unlistedCreatedTab } from '../../../session/tabs/unlisted-created-tab'
 import { terminalCreateCopy } from './mobile-session-terminal-create-copy'

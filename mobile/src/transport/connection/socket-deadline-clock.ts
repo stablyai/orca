@@ -1,4 +1,4 @@
-import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 type SocketDeadlineClockReading = { wallMs: number; monotonicMs: number }
 
