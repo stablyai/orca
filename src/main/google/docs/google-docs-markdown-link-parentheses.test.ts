@@ -36,6 +36,25 @@ it('links an address written in angle brackets and keeps malformed ones literal'
   })
 })
 
+it('links a bare address in angle brackets without the brackets, but not code, sums or tags', async () => {
+  expect(
+    await markdownToDocText(
+      'See <https://example.test/a_b?x=1&amp;y=2> or `<https://x.test>` **now**'
+    )
+  ).toMatchObject({
+    text: 'See https://example.test/a_b?x=1&y=2 or <https://x.test> now',
+    spans: [
+      { start: 4, end: 36, link: 'https://example.test/a_b?x=1&y=2' },
+      { start: 40, end: 56, code: true },
+      { start: 57, end: 60, bold: true }
+    ]
+  })
+  expect(await markdownToDocText('a < b > c, <div> **end**')).toMatchObject({
+    text: 'a < b > c, <div> end',
+    spans: [{ start: 17, end: 20, bold: true }]
+  })
+})
+
 it('keeps title delimiters and escapes out of the linked text and URL', async () => {
   const result = await markdownToDocText(
     "[Map](https://example.test/a 'Ada\\'s trip') [API](<https://example.test/b> (Guide))"
