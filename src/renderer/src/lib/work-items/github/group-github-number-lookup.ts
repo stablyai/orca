@@ -27,9 +27,9 @@ function itemKey(item: GitHubWorkItem): string {
   return link ? `${githubRepoIdentityKey(link.slug)}#${link.number}` : item.url
 }
 
-/** Whether the host said the repo has no GitHub it knows, so there is nothing left unchecked. */
-export function hasNoGitHubToAsk(error: unknown): boolean {
-  return error instanceof Error && error.message.includes('GitHub lookup failed: not_github')
+/** Whether the host said the repo has no GitHub it knows, or the issue was deleted. */
+export function hasNothingLeftToCheck(error: unknown): boolean {
+  return error instanceof Error && /GitHub lookup failed: (?:not_github|gone)\b/.test(error.message)
 }
 
 /** One entry per issue or PR, latest first, and the repos that could still hide another one. */
@@ -37,7 +37,7 @@ export function readGroupGitHubLookups(
   repos: readonly Repo[],
   lookups: readonly PromiseSettledResult<GitHubWorkItem | null>[]
 ): { items: GitHubWorkItem[]; uncheckedRepos: Repo[] } {
-  const items = new Map<string, GitHubWorkItem>()
+  const found: GitHubWorkItem[] = []
   const checkedRemotes = new Set<string>()
   for (const [index, lookup] of lookups.entries()) {
     if (lookup.status === 'rejected') {
@@ -47,12 +47,15 @@ export function readGroupGitHubLookups(
     if (remote) {
       checkedRemotes.add(remote)
     }
-    if (lookup.value && !items.has(itemKey(lookup.value))) {
-      items.set(itemKey(lookup.value), lookup.value)
+    if (lookup.value) {
+      found.push(lookup.value)
     }
   }
+  found.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+  const keys = found.map(itemKey)
   return {
-    items: [...items.values()].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)),
+    // Two forks can answer with one upstream item, one of them from an older cache.
+    items: found.filter((_, index) => keys.indexOf(keys[index]) === index),
     uncheckedRepos: repos.filter(
       (repo, index) =>
         lookups[index].status === 'rejected' &&

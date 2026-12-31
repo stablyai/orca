@@ -29,9 +29,9 @@ import {
 import { fetchWorkItemPreview } from './work-item-preview'
 
 function classifyLookupFailure(stderr: string): string {
-  // A deleted issue answers 410, and so may every number where Issues are off.
+  // A deleted issue. No fallback: a fork's PR with its number is another item.
   if (/http 410/i.test(stderr)) {
-    return 'not_found'
+    return 'gone'
   }
   // gh's words for a repo with no remote, or none on a host it is signed in to.
   return /known GitHub host|no git remotes found/i.test(stderr)
@@ -150,7 +150,7 @@ export async function getWorkItemWithRepository(
       } catch (err) {
         // Only genuine issue 404s permit trying a same-number PR; preserve transient failures.
         const stderr = errorMessage(err)
-        if (classifyLookupFailure(stderr) !== 'not_found') {
+        if (classifyGhError(stderr).type !== 'not_found') {
           throw err
         }
       }

@@ -1,5 +1,5 @@
 import type { ComposerGroups } from '../composer-groups'
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { resolveGitHubWorkItemIdentity } from '#shared/new-workspace/github-work-item-identity'
 import { getWorkspaceSourceProvider } from '#shared/new-workspace/workspace-source'
 import { resolveGitHubPrStartPointForRepo } from '@/lib/source-control/review/github-pr-start-point'
@@ -21,7 +21,7 @@ import {
 } from '@/lib/work-items/github/github-work-item-source-lookup'
 import {
   GitHubNumberChoiceNeeded,
-  hasNoGitHubToAsk,
+  hasNothingLeftToCheck,
   readGroupGitHubLookups,
   type GitHubNumberChoice
 } from '@/lib/work-items/github/group-github-number-lookup'
@@ -33,7 +33,7 @@ import {
 import { resolveGitLabMrSubmit } from './gitlab-submit-resolution'
 import { getUnresolvedSmartGitHubSubmitMessage } from './github-submit-unresolved-message'
 
-/** Asks every repo of a group; one without any GitHub counts as asked. */
+/** Asks every repo of a group; one without any GitHub, or whose issue is gone, counts as asked. */
 async function lookupGroupGitHubItems(
   repos: readonly Repo[],
   intent: SmartGitHubSubmitIntent
@@ -52,7 +52,7 @@ async function lookupGroupGitHubItems(
       workItem: lookupGitHubWorkItemForSource,
       workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
     }).catch((error: unknown) => {
-      if (hasNoGitHubToAsk(error)) {
+      if (hasNothingLeftToCheck(error)) {
         return null
       }
       throw error
@@ -99,8 +99,13 @@ export function useGitHubSubmitResolution(
 
   const [numberChoice, setNumberChoice] = useState<GitHubNumberChoice | null>(null)
   const folderRepoIds = folderSourceRepos.map((repo) => repo.id).join('\n')
+  const pickedNumberItem = useMemo(() => {
+    const item = linkedWorkItem && numberChoice?.items.find(({ url }) => url === linkedWorkItem.url)
+    return item ? getSmartGitHubSubmitResolution(item).linkedWorkItem : null
+  }, [linkedWorkItem, numberChoice])
   if (
     numberChoice &&
+    !pickedNumberItem &&
     (linkedWorkItem || numberChoice.query !== name || numberChoice.repoIds !== folderRepoIds)
   ) {
     setNumberChoice(null)
@@ -328,7 +333,9 @@ export function useGitHubSubmitResolution(
     ])
 
   return {
-    numberChoice,
+    numberChoice: pickedNumberItem ? null : numberChoice,
+    /** The answer to the question, as Create saves a number that needs none. */
+    pickedNumberItem,
     resolvePendingSmartGitHubSubmit
   }
 }
