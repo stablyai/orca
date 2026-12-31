@@ -19556,6 +19556,14 @@
           "pairedDescription": "重新配對之前，它無法連線。",
           "removed": "手機已移除",
           "notRemoved": "無法移除手機"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca 無法連線到 Relay 服務。請檢查網路連線或 DNS，或使用區域網路。",
+          "timeout": "Relay 服務未及時回應。請檢查網路連線，或使用區域網路。",
+          "proxy": "Orca 無法套用你的代理伺服器設定，因此未連線到 Relay。請檢查代理伺服器設定，或使用區域網路。",
+          "serverError": "Relay 服務傳回錯誤（HTTP {{status}}）。請稍後再試，或使用區域網路。",
+          "connectionClosed": "Orca 與 Relay 服務的連線已關閉。請稍後再試，或使用區域網路。",
+          "unknown": "Orca Relay 目前未連線。請稍後再試，或使用區域網路。"
         }
       },
       "gitlab": {
