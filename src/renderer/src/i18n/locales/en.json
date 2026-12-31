@@ -17100,7 +17100,7 @@
           "worktreeRemoved": "When a workspace is removed",
           "agentStatusChanged": "When an agent’s status changes",
           "detail": "Background code runs",
-          "workspaceChanged": "When you switch workspace, tab or pane, or its terminals change",
+          "workspaceChanged": "When you switch workspace, tab or pane, its terminals change, or the agent in front gets a new session",
           "editorTypographyChanged": "When the editor font or zoom changes"
         },
         "pluginInstallAction": {

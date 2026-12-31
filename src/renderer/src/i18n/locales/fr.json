@@ -15451,7 +15451,7 @@
           "worktreeRemoved": "Quand un espace de travail est supprimé",
           "agentStatusChanged": "Quand l’état d’un Agent change",
           "detail": "Du code s’exécute en arrière-plan",
-          "workspaceChanged": "Lorsque vous changez d'espace de travail, d'onglet ou de volet, ou que ses terminaux changent",
+          "workspaceChanged": "Lorsque vous changez d'espace de travail, d'onglet ou de volet, que ses terminaux changent ou que l’Agent au premier plan obtient une nouvelle session",
           "editorTypographyChanged": "Lorsque la police ou le zoom de l'éditeur change"
         },
         "pluginInstallAction": {

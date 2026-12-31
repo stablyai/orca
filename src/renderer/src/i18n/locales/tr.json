@@ -17174,7 +17174,7 @@
           "worktreeRemoved": "Bir çalışma alanı kaldırıldığında",
           "agentStatusChanged": "Bir ajanın durumu değiştiğinde",
           "detail": "Arka plan kodu çalışır",
-          "workspaceChanged": "Çalışma alanını, sekmeyi veya bölmeyi değiştirdiğinizde ya da bu alandaki terminaller değiştiğinde",
+          "workspaceChanged": "Çalışma alanını, sekmeyi veya bölmeyi değiştirdiğinizde, bu alandaki terminaller değiştiğinde ya da öndeki ajan yeni bir oturum aldığında",
           "editorTypographyChanged": "Düzenleyicide yazı tipi veya yakınlaştırma düzeyi değiştiğinde"
         },
         "PluginChips": {

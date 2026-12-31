@@ -199,3 +199,41 @@ it('holds nothing for a subscriber that failed its first send', () => {
   expect(filter.admit('worker', contextA, contextA)).toBe(false)
   expect(filter.admit('worker', contextB, contextA)).toBe(true)
 })
+
+it('remembers a read of a context whose send then fails, so the old context is sent again', () => {
+  const filter = new PluginWorkspaceChangeFilter()
+  filter.sent('worker', contextA)
+  expect(filter.admit('worker', contextB, contextA)).toBe(true)
+  // A new handler starts from its own read of B while the send of B is on its way.
+  filter.read('worker', contextB)
+  filter.undelivered('worker', filter.latestSend('worker')!)
+
+  // That handler holds B and the others hold A, so a switch back to A must reach them all.
+  expect(filter.admit('worker', contextA, contextB)).toBe(true)
+})
+
+it('puts back no context whose own send also failed', () => {
+  const filter = new PluginWorkspaceChangeFilter()
+  filter.sent('worker', contextA)
+  filter.admit('worker', contextB, contextA)
+  const sendOfB = filter.latestSend('worker')!
+  filter.admit('worker', contextC, contextB)
+  filter.undelivered('worker', sendOfB)
+  filter.undelivered('worker', filter.latestSend('worker')!)
+
+  // B never arrived and the worker still holds A, so a switch to B must reach it.
+  expect(filter.admit('worker', contextB, contextC)).toBe(true)
+})
+
+it('still counts an older failed send after a newer one failed first', () => {
+  const filter = new PluginWorkspaceChangeFilter()
+  filter.sent('worker', contextA)
+  filter.admit('worker', contextB, contextA)
+  const sendOfB = filter.latestSend('worker')!
+  filter.admit('worker', contextC, contextB)
+  filter.undelivered('worker', filter.latestSend('worker')!)
+  filter.undelivered('worker', sendOfB)
+
+  // Neither B nor C arrived, so B must still reach the worker.
+  expect(filter.admit('worker', contextB, contextC)).toBe(true)
+})

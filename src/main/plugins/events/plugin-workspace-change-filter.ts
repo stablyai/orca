@@ -15,10 +15,7 @@ export class PluginWorkspaceChangeFilter {
   // may hold different ones. No entry: Orca has told it nothing and it has read nothing.
   private readonly held = new Map<string, string | null>()
   // Each subscriber's newest send and what it held before it, put back when that send fails.
-  private readonly lastSend = new Map<
-    string,
-    { id: number; signature: string; before: string | null | undefined }
-  >()
+  private readonly lastSend = new Map<string, PendingSend>()
   private sends = 0
 
   /**
@@ -55,6 +52,13 @@ export class PluginWorkspaceChangeFilter {
       this.held.set(subscriber, signature)
     } else if (held !== signature) {
       this.held.set(subscriber, null)
+    } else {
+      // Why: the read matches a send that may still fail. That handler holds it for sure, so a
+      // failed send leaves the handlers with different contexts, not all with the old one.
+      const send = this.lastSend.get(subscriber)
+      if (send?.signature === signature) {
+        send.read = true
+      }
     }
   }
 
@@ -70,15 +74,35 @@ export class PluginWorkspaceChangeFilter {
    */
   undelivered(subscriber: string, sendId: number): void {
     const send = this.lastSend.get(subscriber)
-    if (send?.id !== sendId || this.held.get(subscriber) !== send.signature) {
+    if (!send) {
       return
     }
-    if (send.before === undefined) {
+    if (send.id !== sendId) {
+      // Why: the newest send would put back this older one's context, which never arrived.
+      // What the handlers hold before the newest send is now unknown.
+      if (send.beforeId === sendId) {
+        send.before = null
+        send.beforeId = undefined
+      }
+      return
+    }
+    if (this.held.get(subscriber) !== send.signature) {
+      return
+    }
+    // A handler that read this context holds it, while the others kept what they held before.
+    const restored = send.read ? (send.before === undefined ? send.signature : null) : send.before
+    if (restored === undefined) {
       this.held.delete(subscriber)
     } else {
-      this.held.set(subscriber, send.before)
+      this.held.set(subscriber, restored)
     }
-    this.lastSend.delete(subscriber)
+    // Why: the restored context came from an earlier send that can still fail, and its own
+    // failure must then still count. What preceded it is unknown, so that failure leaves null.
+    if (!send.read && send.beforeId !== undefined && typeof send.before === 'string') {
+      this.lastSend.set(subscriber, { id: send.beforeId, signature: send.before, before: null })
+    } else {
+      this.lastSend.delete(subscriber)
+    }
   }
 
   /** `subscriber` holds nothing now, such as a worker that stopped. */
@@ -88,13 +112,28 @@ export class PluginWorkspaceChangeFilter {
   }
 
   private record(subscriber: string, signature: string): void {
+    const before = this.held.get(subscriber)
+    const previous = this.lastSend.get(subscriber)
     this.lastSend.set(subscriber, {
       id: ++this.sends,
       signature,
-      before: this.held.get(subscriber)
+      before,
+      // Set when what the subscriber holds came from a send that has not failed so far.
+      beforeId: previous && previous.signature === before ? previous.id : undefined
     })
     this.held.set(subscriber, signature)
   }
+}
+
+type PendingSend = {
+  id: number
+  signature: string
+  // What every handler held before this send; null when they may hold different ones.
+  before: string | null | undefined
+  // The earlier send that `before` came from, while that send may still fail.
+  beforeId?: number
+  // A handler read this context while the send was on its way.
+  read?: boolean
 }
 
 /**

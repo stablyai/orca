@@ -196,9 +196,12 @@ function activeAgentSessionId(
     if (row.worktreeId !== worktreeId || row.providerSessionOnly === true) {
       continue
     }
+    // Why: a listed terminal in front takes only the rows agents.list gives that terminal, so the
+    // two fields never disagree; the pane key decides only for a pane no listed terminal is.
     const shown =
-      row.paneKey === paneKey ||
-      (activeTerminalId !== undefined && terminalForPane(terminals, row)?.id === activeTerminalId)
+      activeTerminalId !== undefined
+        ? terminalForPane(terminals, row)?.id === activeTerminalId
+        : row.paneKey === paneKey
     const sessionId = shown ? pluginAgentSessionId(row.providerSession) : undefined
     if (sessionId && (!newest || row.stateStartedAt > newest.at)) {
       newest = { at: row.stateStartedAt, sessionId }

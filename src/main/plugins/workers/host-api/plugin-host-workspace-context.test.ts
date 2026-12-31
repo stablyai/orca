@@ -64,7 +64,10 @@ const rows: PluginAgentStatusRow[] = [
   }
 ]
 
-function services(front: 'right-pane' | 'chat'): PluginHostServices {
+function services(
+  front: 'right-pane' | 'chat',
+  agentRows: PluginAgentStatusRow[]
+): PluginHostServices {
   return {
     resolveActiveWorktreeContext: async () => ({
       worktreeId: 'wt',
@@ -76,7 +79,7 @@ function services(front: 'right-pane' | 'chat'): PluginHostServices {
       { id: 'term-right', paneKey: `split:${RIGHT}` }
     ],
     readActiveTab: () => pluginActiveTab(snapshot(front)),
-    listAgentStatuses: () => rows,
+    listAgentStatuses: () => agentRows,
     sendTerminalText: async () => ({ accepted: false }),
     dispatchPluginNotification: async () => ({ delivered: false }),
     storage: { get: () => undefined, set: () => ({ ok: true }), delete: () => {}, keys: () => [] },
@@ -92,7 +95,8 @@ function services(front: 'right-pane' | 'chat'): PluginHostServices {
 
 async function readContext(
   front: 'right-pane' | 'chat',
-  grantedCapabilities: PluginCapabilityKind[]
+  grantedCapabilities: PluginCapabilityKind[],
+  agentRows = rows
 ): Promise<unknown> {
   const outcome = await executePluginHostCall({
     pluginId: 'test.plugin',
@@ -100,7 +104,7 @@ async function readContext(
     params: {},
     surface: 'worker',
     grantedCapabilities,
-    services: services(front)
+    services: services(front, agentRows)
   })
   return outcome.ok ? outcome.value : outcome
 }
@@ -131,4 +135,14 @@ it('reports a native chat in front by the session agents.list gives it, with no 
     activeSessionId: 'claude-in-chat'
   })
   expect(await readContext('chat', ['workspace:read'])).toEqual(workspace)
+})
+
+it('reports no session in front from an agent whose status names another terminal', async () => {
+  // A pane move can give the left terminal's agent the right pane's key between the reads of the
+  // terminal list and the agent rows; agents.list still ties the agent to the left terminal.
+  const moved: PluginAgentStatusRow[] = [{ ...rows[0], terminalHandle: 'term-left' }]
+  expect(await readContext('right-pane', ['workspace:read', 'agent:read'], moved)).toEqual({
+    ...workspace,
+    activeTerminalId: 'term-right'
+  })
 })

@@ -14450,7 +14450,7 @@
           "worktreeRemoved": "ワークスペースが削除されたとき",
           "agentStatusChanged": "Agent のステータスが変わったとき",
           "detail": "バックグラウンドでコードが実行されます",
-          "workspaceChanged": "ワークスペース、タブ、ペインを切り替えたとき、またはそのターミナルが変わったとき",
+          "workspaceChanged": "ワークスペース、タブ、ペインを切り替えたとき、そのターミナルが変わったとき、または前面の Agent に新しいセッションが付いたとき",
           "editorTypographyChanged": "エディターのフォントまたはズームが変わったとき"
         },
         "pluginInstallAction": {
