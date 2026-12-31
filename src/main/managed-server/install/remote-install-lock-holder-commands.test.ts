@@ -182,18 +182,18 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
     const lock = lockOwnedBy('t-first')
     const fakeBin = mkdtempSync(join(tmpdir(), 'orca-fake-flock-'))
     roots.push(fakeBin)
+    const callsFile = join(fakeBin, 'calls')
     writeFileSync(
       join(fakeBin, 'flock'),
-      '#!/bin/sh\necho "flock: operation not supported" >&2\nexit 1\n'
+      `#!/bin/sh\necho call >> '${callsFile}'\necho "flock: operation not supported" >&2\nexit 1\n`
     )
     chmodSync(join(fakeBin, 'flock'), 0o755)
-    const startedAt = Date.now()
     const result = sh(installLockHolderCommand(lock, first), {
       ...process.env,
       PATH: `${fakeBin}:${process.env.PATH ?? '/usr/bin:/bin'}`
     })
     expect(result).toEqual({ code: 0, stdout: '' })
-    expect(Date.now() - startedAt).toBeLessThan(2_000)
+    expect(readFileSync(callsFile, 'utf8').trim().split('\n')).toHaveLength(1)
     expect(readFileSync(join(lock, INSTALL_LOCK_HOLDER_FILENAME), 'utf8')).toBe('')
   })
 
@@ -242,10 +242,9 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
     expect(parseOrcadSnapshotCapture(copy.stdout)).toBe('captured')
     holder.stdin.end()
     await exited(holder)
-    const startedAt = Date.now()
-    expect(sh(installLockReleaseGate(lock, first))).toEqual({ code: 0, stdout: '' })
-    expect(Date.now() - startedAt).toBeLessThan(2_000)
+    // Non-blocking exclusive probe succeeds immediately only when no child kept fd 7.
     expect(parseInstallLockHolderExit(probe(lock))).not.toBeNull()
+    expect(sh(installLockReleaseGate(lock, first))).toEqual({ code: 0, stdout: '' })
   })
 
   it.each(['nohup', 'setsid'] as const)(

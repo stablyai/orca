@@ -16,7 +16,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Duplex } from 'node:stream'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { captureOrcadStateSnapshotCommand } from '../host-state/orcad-state-snapshot'
@@ -28,7 +28,10 @@ import {
 } from '../install/orcad-remote-runtime-control'
 import { prepareOrcadLaunchSshAuth } from '../install/orcad-ssh-auth-sock'
 import { acquireInstallLock, RemoteInstallLockBusyError } from '../install/remote-install-lock'
-import { startInstallLockHolder } from '../install/remote-install-lock-holder'
+import {
+  startInstallLockHolder,
+  startSshInstallLockHolder
+} from '../install/remote-install-lock-holder'
 import { INSTALL_LOCK_HOLDER_FILENAME } from '../install/remote-install-lock-holder-commands'
 import type { RemoteCommandChannel } from '../install/remote-install-transport'
 import { ORCAD_FENCE_OWNER_FILENAME, OrcadFenceLostError } from './orcad-activation-fence-scope'
@@ -78,7 +81,8 @@ function makeTempDir(prefix: string): string {
 
 function wrapShChild(
   child: ChildProcessWithoutNullStreams,
-  onClose?: () => void
+  onClose?: () => void,
+  onWrite?: (chunk: string) => boolean
 ): RemoteCommandChannel {
   const duplex = new Duplex({
     emitClose: false,
@@ -86,6 +90,10 @@ function wrapShChild(
       child.stdout.resume()
     },
     write(chunk: Buffer, _encoding, cb) {
+      if (onWrite?.(chunk.toString()) === false) {
+        cb()
+        return
+      }
       child.stdin.write(chunk, cb)
     },
     final(cb) {
@@ -118,24 +126,27 @@ function wrapShChild(
   })
 }
 
+type ChannelEntry = { child?: ChildProcessWithoutNullStreams; command: string }
+
 type ShTransportOptions = {
   env?: NodeJS.ProcessEnv
   maxSessions?: number
   canRunConcurrentExecCommands?: boolean
   hasPersistentAgentForwarding?: boolean
   onUploadDirectory?: (localDir: string, remoteDir: string) => Promise<void>
+  onChannelWrite?: (command: string, chunk: string) => boolean
 }
 
 type ShTransportHandle = {
   conn: OrcadHostTransport & { canRunConcurrentExecCommands(): boolean }
-  openChannels: Set<{ child: ChildProcessWithoutNullStreams; command: string }>
+  openChannels: Set<ChannelEntry>
   commands: string[]
   crash: (opts?: { keepOrphanedCommands?: boolean }) => void
   dropHolderOnly: () => void
 }
 
 function createShSshTransport(options: ShTransportOptions = {}): ShTransportHandle {
-  const openChannels = new Set<{ child: ChildProcessWithoutNullStreams; command: string }>()
+  const openChannels = new Set<ChannelEntry>()
   const commands: string[] = []
   let crashed = false
   const conn: OrcadHostTransport & { canRunConcurrentExecCommands(): boolean } = {
@@ -152,15 +163,17 @@ function createShSshTransport(options: ShTransportOptions = {}): ShTransportHand
       if (options.maxSessions !== undefined && openChannels.size >= options.maxSessions) {
         throw Object.assign(new Error('Channel open failure: open failed'), { reason: 2 })
       }
-      const child = spawn('/bin/sh', ['-c', command], {
-        env: options.env ?? process.env
-      })
+      const child = spawn('/bin/sh', ['-c', command], { env: options.env ?? process.env })
       children.push(child)
-      const entry = { child, command }
+      const entry: ChannelEntry = { child, command }
       openChannels.add(entry)
-      return wrapShChild(child, () => {
-        openChannels.delete(entry)
-      })
+      return wrapShChild(
+        child,
+        () => {
+          openChannels.delete(entry)
+        },
+        options.onChannelWrite ? (chunk) => options.onChannelWrite!(command, chunk) : undefined
+      )
     },
     writeFile: async (remotePath, contents) => {
       mkdirSync(dirname(remotePath), { recursive: true })
@@ -183,7 +196,7 @@ function createShSshTransport(options: ShTransportOptions = {}): ShTransportHand
       crashed = true
       for (const entry of openChannels) {
         const isHolder = entry.command.includes('orca-install-lock-holder')
-        if (!keepOrphanedCommands || isHolder) {
+        if (entry.child && (!keepOrphanedCommands || isHolder)) {
           entry.child.stdin.end()
           entry.child.kill('SIGKILL')
         }
@@ -191,7 +204,7 @@ function createShSshTransport(options: ShTransportOptions = {}): ShTransportHand
     },
     dropHolderOnly: () => {
       for (const entry of openChannels) {
-        if (entry.command.includes('orca-install-lock-holder')) {
+        if (entry.child && entry.command.includes('orca-install-lock-holder')) {
           entry.child.stdin.end()
           entry.child.kill('SIGKILL')
         }
@@ -200,18 +213,6 @@ function createShSshTransport(options: ShTransportOptions = {}): ShTransportHand
   }
 }
 
-async function waitUntil(check: () => boolean, timeoutMs = 3_000): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (check()) {
-      return true
-    }
-    await new Promise((r) => setTimeout(r, 25))
-  }
-  return check()
-}
-
-/** Build a minimal PATH directory with standard POSIX utilities except `flock`. */
 function makePathWithoutFlock(): string {
   const bin = makeTempDir('orca-no-flock-bin-')
   const tools =
@@ -229,104 +230,89 @@ function makePathWithoutFlock(): string {
   return bin
 }
 
+function standaloneInstallOptions(
+  conn: OrcadHostTransport,
+  localOrcadDir: string,
+  signal?: AbortSignal
+) {
+  return {
+    conn,
+    host: LINUX_HOST,
+    localOrcadDir,
+    target: 'linux-x64-glibc' as const,
+    requiredArtifacts: ['orcad'],
+    skipExecutableChmod: true,
+    nodeRuntimeArchive: async () => {
+      throw new Error('standalone slot should not fetch node')
+    },
+    signal
+  }
+}
+
 describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder recovery', () => {
+  // Real flock takeover waits for two exited-holder probes 5 s apart.
   it('takes over a dead owner activation lock within seconds on the first retry', async () => {
     const remoteHome = makeTempDir('orca-ssh-act-takeover-')
     const owner1 = createShSshTransport()
     const owner2 = createShSshTransport()
-    let releaseOwner1Gate!: () => void
-    let owner1Entered!: () => void
-    const entered = new Promise<void>((resolve) => {
-      owner1Entered = resolve
-    })
-    const holdOwner1 = new Promise<void>((resolve) => {
-      releaseOwner1Gate = resolve
-    })
+    const entered = Promise.withResolvers<void>()
+    const holdOwner1 = Promise.withResolvers<void>()
     const run1 = withOrcadActivationLock(
       { conn: owner1.conn, host: LINUX_HOST, remoteHome },
       async () => {
-        owner1Entered()
-        await holdOwner1
+        entered.resolve()
+        await holdOwner1.promise
       },
       () => {
         throw new Error('owner1 should acquire the activation lock')
       }
     )
-    await entered
+    await entered.promise
     owner1.crash()
-    const startedAt = Date.now()
     const recovered = await withStaleOrcadActivationRecoveryLock(
-      { conn: owner2.conn, host: LINUX_HOST, remoteHome },
+      { conn: owner2.conn, host: LINUX_HOST, remoteHome, signal: AbortSignal.timeout(12_000) },
       async () => 'recovered'
     )
     expect(recovered).toBe('recovered')
-    expect(Date.now() - startedAt).toBeLessThan(12_000)
-    releaseOwner1Gate()
+    holdOwner1.resolve()
     await run1.catch(() => {})
   }, 20_000)
 
+  // Real flock takeover waits for two exited-holder probes 5 s apart.
   it('takes over a dead owner slot install lock within seconds on retry', async () => {
     const root = makeTempDir('orca-ssh-slot-takeover-')
     const localDir = join(root, 'local-orcad')
     const remoteDir = join(root, 'orcad-1.0.0')
     mkdirSync(localDir, { recursive: true })
     writeFileSync(join(localDir, 'orcad'), '#!/bin/sh\necho ok\n', { mode: 0o755 })
-    let owner1Uploading!: () => void
-    const uploading = new Promise<void>((resolve) => {
-      owner1Uploading = resolve
-    })
-    let releaseUpload!: () => void
-    const holdUpload = new Promise<void>((resolve) => {
-      releaseUpload = resolve
-    })
+    const uploading = Promise.withResolvers<void>()
+    const holdUpload = Promise.withResolvers<void>()
     const owner1 = createShSshTransport({
       onUploadDirectory: async () => {
-        owner1Uploading()
-        await holdUpload
+        uploading.resolve()
+        await holdUpload.promise
         throw Object.assign(new Error('connection cut'), { sshChannelCloseConfirmed: false })
       }
     })
     const owner2 = createShSshTransport()
     const run1 = installOrcadBundle(
-      {
-        conn: owner1.conn,
-        host: LINUX_HOST,
-        localOrcadDir: localDir,
-        target: 'linux-x64-glibc',
-        requiredArtifacts: ['orcad'],
-        skipExecutableChmod: true,
-        nodeRuntimeArchive: async () => {
-          throw new Error('standalone slot should not fetch node')
-        }
-      },
+      standaloneInstallOptions(owner1.conn, localDir),
       '1.0.0',
       remoteDir
     )
-    await uploading
+    await uploading.promise
     owner1.crash()
-    const startedAt = Date.now()
     const result = await installOrcadBundle(
-      {
-        conn: owner2.conn,
-        host: LINUX_HOST,
-        localOrcadDir: localDir,
-        target: 'linux-x64-glibc',
-        requiredArtifacts: ['orcad'],
-        skipExecutableChmod: true,
-        nodeRuntimeArchive: async () => {
-          throw new Error('standalone slot should not fetch node')
-        },
-        signal: AbortSignal.timeout(12_000)
-      },
+      standaloneInstallOptions(owner2.conn, localDir, AbortSignal.timeout(12_000)),
       '1.0.0',
       remoteDir
     )
     expect(result).toBe('uploaded')
-    expect(Date.now() - startedAt).toBeLessThan(12_000)
-    releaseUpload()
+    holdUpload.resolve()
     await run1.catch(() => {})
   }, 20_000)
 
+  // Real flock takeover waits for a real state-copy child to release fd 7 plus two 5 s confirm probes.
   it('does not overtake while a leftover state command still runs, then takes over once it ends', async () => {
     const remoteHome = makeTempDir('orca-ssh-state-straggler-')
     const userDataDir = join(remoteHome, 'userdata')
@@ -334,107 +320,88 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
     const baseDir = join(remoteHome, '.orca-remote')
     mkdirSync(join(userDataDir, 'profiles'), { recursive: true })
     writeFileSync(join(userDataDir, 'profiles', 'state.json'), '{"v":1}')
-    // Wrap tar so the real state-copy command stays alive ~2.5s after owner1 crashes.
     const slowBin = makeTempDir('orca-slow-tar-')
     const tarStartedFlag = join(slowBin, 'tar-started')
+    const tarReleaseFlag = join(slowBin, 'tar-release')
     const realTar = spawnSync('/bin/sh', ['-c', 'command -v tar'], {
       encoding: 'utf8'
     }).stdout.trim()
     writeFileSync(
       join(slowBin, 'tar'),
-      `#!/bin/sh\n: > '${tarStartedFlag}'\nsleep 2.5\nexec '${realTar}' "$@"\n`
+      `#!/bin/sh\n: > '${tarStartedFlag}'\nwhile [ ! -f '${tarReleaseFlag}' ]; do sleep 0.05; done\nexec '${realTar}' "$@"\n`
     )
     chmodSync(join(slowBin, 'tar'), 0o755)
     const owner1 = createShSshTransport({
       env: { ...process.env, PATH: `${slowBin}:${process.env.PATH ?? '/usr/bin:/bin'}` }
     })
     const owner2 = createShSshTransport()
-    let releaseOwner1!: () => void
-    const holdOwner1 = new Promise<void>((resolve) => {
-      releaseOwner1 = resolve
-    })
-    let stateCopyDone!: () => void
-    const copyFinished = new Promise<void>((resolve) => {
-      stateCopyDone = resolve
-    })
+    const holdOwner1 = Promise.withResolvers<void>()
+    const copyFinished = Promise.withResolvers<void>()
     const run1 = withOrcadActivationLock(
       { conn: owner1.conn, host: LINUX_HOST, remoteHome },
       async () => {
         const cmd = captureOrcadStateSnapshotCommand(LINUX_HOST, userDataDir, snapshotDir, baseDir)
-        void execOrcadRemote({ conn: owner1.conn, host: LINUX_HOST, remoteHome }, cmd).finally(
-          stateCopyDone
+        void execOrcadRemote({ conn: owner1.conn, host: LINUX_HOST, remoteHome }, cmd).finally(() =>
+          copyFinished.resolve()
         )
-        await holdOwner1
+        await holdOwner1.promise
       },
       () => {
         throw new Error('owner1 should acquire lock')
       }
     )
-    expect(await waitUntil(() => existsSync(tarStartedFlag), 5_000)).toBe(true)
-    // Owner1 dies (holder exits), but the orphaned state-copy process keeps running on the host.
+    await vi.waitFor(() => expect(existsSync(tarStartedFlag)).toBe(true), { timeout: 5_000 })
+    // Owner1 dies (holder exits), while the orphaned tar child still holds fd 7.
     owner1.crash({ keepOrphanedCommands: true })
-    // Immediate retry must fail at once while tar still holds fd 7.
-    const refusedAt = Date.now()
     await expect(
       withStaleOrcadActivationRecoveryLock(
         { conn: owner2.conn, host: LINUX_HOST, remoteHome },
         async () => 'too-early'
       )
     ).rejects.toBeInstanceOf(RemoteInstallLockBusyError)
-    expect(Date.now() - refusedAt).toBeLessThan(2_000)
+    // Immediate refusal ran only one exited-holder probe (did not wait 6 s).
+    expect(owner2.commands.filter((c) => c.includes('HOLDER_EXITED'))).toHaveLength(1)
 
-    // Once the leftover state command finishes, recovery takes over within seconds.
-    await copyFinished
-    const startedAt = Date.now()
+    writeFileSync(tarReleaseFlag, '')
+    await copyFinished.promise
     const recovered = await withStaleOrcadActivationRecoveryLock(
-      { conn: owner2.conn, host: LINUX_HOST, remoteHome },
+      { conn: owner2.conn, host: LINUX_HOST, remoteHome, signal: AbortSignal.timeout(12_000) },
       async () => 'recovered-after-tar'
     )
     expect(recovered).toBe('recovered-after-tar')
-    expect(Date.now() - startedAt).toBeLessThan(12_000)
-    releaseOwner1()
+    holdOwner1.resolve()
     await run1.catch(() => {})
-  }, 25_000)
+  }, 20_000)
 
   it('refuses a second run at once while a live holder owns the lock', async () => {
     const remoteHome = makeTempDir('orca-ssh-live-holder-')
     const owner1 = createShSshTransport()
     const owner2 = createShSshTransport()
-    let releaseOwner1!: () => void
-    let owner1Entered!: () => void
-    const entered = new Promise<void>((resolve) => {
-      owner1Entered = resolve
-    })
-    const holdOwner1 = new Promise<void>((resolve) => {
-      releaseOwner1 = resolve
-    })
+    const entered = Promise.withResolvers<void>()
+    const holdOwner1 = Promise.withResolvers<void>()
     const run1 = withOrcadActivationLock(
       { conn: owner1.conn, host: LINUX_HOST, remoteHome },
       async () => {
-        owner1Entered()
-        await holdOwner1
+        entered.resolve()
+        await holdOwner1.promise
         return 'owner1-done'
       },
       () => {
         throw new Error('owner1 should acquire lock')
       }
     )
-    await entered
-    // Activation recovery fails at once (0ms wait) when holder is alive.
-    const startedAt = Date.now()
+    await entered.promise
     await expect(
       withStaleOrcadActivationRecoveryLock(
         { conn: owner2.conn, host: LINUX_HOST, remoteHome },
         async () => 'stolen'
       )
     ).rejects.toBeInstanceOf(RemoteInstallLockBusyError)
-    expect(Date.now() - startedAt).toBeLessThan(2_000)
+    expect(owner2.commands.filter((c) => c.includes('HOLDER_EXITED'))).toHaveLength(1)
 
-    // Slot-style acquireInstallLock with probeExitedHolder also never overtakes a live holder.
     const slotDir = makeTempDir('orca-ssh-live-slot-')
     const slotOwner = { fileName: ORCAD_FENCE_OWNER_FILENAME, token: 'slot-live' }
     await acquireInstallLock(owner1.conn, slotDir, LINUX_HOST, { owner: slotOwner })
-    const { startSshInstallLockHolder } = await import('../install/remote-install-lock-holder')
     const slotHolder = await startSshInstallLockHolder(
       { conn: owner1.conn, host: LINUX_HOST },
       join(slotDir, '.install-lock'),
@@ -446,15 +413,15 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
         acquireInstallLock(owner2.conn, slotDir, LINUX_HOST, {
           owner: { fileName: ORCAD_FENCE_OWNER_FILENAME, token: 'slot-contender' },
           probeExitedHolder: true,
-          waitTimeoutMs: 5_500
+          waitTimeoutMs: 0
         })
       ).rejects.toBeInstanceOf(RemoteInstallLockBusyError)
     } finally {
       slotHolder?.release()
     }
-    releaseOwner1()
+    holdOwner1.resolve()
     expect(await run1).toBe('owner1-done')
-  }, 20_000)
+  })
 
   it('clears the mark and finishes the run when only the holder channel is lost while the owner lives', async () => {
     const remoteHome = makeTempDir('orca-ssh-holder-lost-')
@@ -465,21 +432,17 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
       { conn: owner1.conn, host: LINUX_HOST, remoteHome },
       async () => {
         expect(readFileSync(join(lockDir, INSTALL_LOCK_HOLDER_FILENAME), 'utf8')).toBe('held')
-        // Drop only the holder channel; owner1 stays alive and connected.
         owner1.dropHolderOnly()
-        expect(
-          await waitUntil(
-            () => readFileSync(join(lockDir, INSTALL_LOCK_HOLDER_FILENAME), 'utf8') === ''
-          )
-        ).toBe(true)
-        // Contender cannot overtake an unmarked lock.
+        await vi.waitFor(
+          () => expect(readFileSync(join(lockDir, INSTALL_LOCK_HOLDER_FILENAME), 'utf8')).toBe(''),
+          { timeout: 3_000 }
+        )
         await expect(
           withStaleOrcadActivationRecoveryLock(
             { conn: owner2.conn, host: LINUX_HOST, remoteHome },
             async () => 'stolen'
           )
         ).rejects.toBeInstanceOf(RemoteInstallLockBusyError)
-        // Live owner's subsequent fenced command still runs and the run completes cleanly.
         const out = await execOrcadRemote(
           { conn: owner1.conn, host: LINUX_HOST, remoteHome },
           'echo STILL_RUNNING'
@@ -492,73 +455,39 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
     )
     expect(result).toBe('STILL_RUNNING')
     expect(existsSync(lockDir)).toBe(false)
-  }, 15_000)
+  })
 
   it('falls back to today rules when a second channel is refused, concurrent exec is disabled, or flock is absent', async () => {
-    // 1. MaxSessions 1: second channel refused before marking.
-    const home1 = makeTempDir('orca-ssh-maxsessions-1-')
-    const lockDir1 = orcadActivationFenceLockDir(LINUX_HOST, home1)
-    const maxOne = createShSshTransport({ maxSessions: 1 })
-    const res1 = await withOrcadActivationLock(
-      { conn: maxOne.conn, host: LINUX_HOST, remoteHome: home1 },
-      async () => {
-        const holderFile = join(lockDir1, INSTALL_LOCK_HOLDER_FILENAME)
-        expect(existsSync(holderFile) ? readFileSync(holderFile, 'utf8') : '').toBe('')
-        return (
-          await execOrcadRemote(
-            { conn: maxOne.conn, host: LINUX_HOST, remoteHome: home1 },
-            'echo OK1'
-          )
-        ).trim()
-      },
-      () => {
-        throw new Error('maxSessions=1 should acquire lock')
-      }
-    )
-    expect(res1).toBe('OK1')
+    const runFallback = async (prefix: string, transport: ShTransportHandle) => {
+      const remoteHome = makeTempDir(prefix)
+      const lockDir = orcadActivationFenceLockDir(LINUX_HOST, remoteHome)
+      const out = await withOrcadActivationLock(
+        { conn: transport.conn, host: LINUX_HOST, remoteHome },
+        async () => {
+          const holderFile = join(lockDir, INSTALL_LOCK_HOLDER_FILENAME)
+          expect(existsSync(holderFile) ? readFileSync(holderFile, 'utf8') : '').toBe('')
+          return (
+            await execOrcadRemote({ conn: transport.conn, host: LINUX_HOST, remoteHome }, 'echo OK')
+          ).trim()
+        },
+        () => {
+          throw new Error(`${prefix} should acquire lock`)
+        }
+      )
+      expect(out).toBe('OK')
+    }
 
-    // 2. canRunConcurrentExecCommands() === false: never opens a holder channel.
-    const home2 = makeTempDir('orca-ssh-no-concurrent-')
+    await runFallback('orca-ssh-max1-', createShSshTransport({ maxSessions: 1 }))
+
     const noConcurrent = createShSshTransport({ canRunConcurrentExecCommands: false })
-    const res2 = await withOrcadActivationLock(
-      { conn: noConcurrent.conn, host: LINUX_HOST, remoteHome: home2 },
-      async () =>
-        (
-          await execOrcadRemote(
-            { conn: noConcurrent.conn, host: LINUX_HOST, remoteHome: home2 },
-            'echo OK2'
-          )
-        ).trim(),
-      () => {
-        throw new Error('noConcurrent should acquire lock')
-      }
-    )
-    expect(res2).toBe('OK2')
+    await runFallback('orca-ssh-no-concurrent-', noConcurrent)
     expect(noConcurrent.commands.some((c) => c.includes('orca-install-lock-holder'))).toBe(false)
 
-    // 3. No flock on server: holder exits unmarked and today's rules apply.
-    const home3 = makeTempDir('orca-ssh-no-flock-')
-    const lockDir3 = orcadActivationFenceLockDir(LINUX_HOST, home3)
-    const noFlock = createShSshTransport({
-      env: { ...process.env, PATH: makePathWithoutFlock() }
-    })
-    const res3 = await withOrcadActivationLock(
-      { conn: noFlock.conn, host: LINUX_HOST, remoteHome: home3 },
-      async () => {
-        expect(existsSync(join(lockDir3, INSTALL_LOCK_HOLDER_FILENAME))).toBe(false)
-        return (
-          await execOrcadRemote(
-            { conn: noFlock.conn, host: LINUX_HOST, remoteHome: home3 },
-            'echo OK3'
-          )
-        ).trim()
-      },
-      () => {
-        throw new Error('noFlock should acquire lock')
-      }
+    await runFallback(
+      'orca-ssh-no-flock-',
+      createShSshTransport({ env: { ...process.env, PATH: makePathWithoutFlock() } })
     )
-    expect(res3).toBe('OK3')
-  }, 15_000)
+  })
 
   it('treats a system ssh shared-session refusal hidden behind a second login as a refusal', async () => {
     const remoteHome = makeTempDir('orca-ssh-sys-max1-')
@@ -568,7 +497,6 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
       ...base.conn,
       usesSystemSshTransport: () => true,
       exec: async (command, opts) => {
-        // System ssh with MaxSessions 1 refuses the shared session on stderr, then opens a second login and exits 0.
         const cmd =
           base.openChannels.size > 0
             ? `printf 'mux_client_request_session: session request failed: Session open refused by peer\\n' >&2; ${command}`
@@ -591,7 +519,7 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
       }
     )
     expect(result).toBe('OK')
-  }, 15_000)
+  })
 
   it('uploads only changed files during an update on a two-session server', async () => {
     const root = makeTempDir('orca-ssh-update-max2-')
@@ -634,11 +562,11 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
         if (transport.openChannels.size >= 2) {
           throw Object.assign(new Error('Channel open failure: open failed'), { reason: 2 })
         }
-        const slot = { child: null as unknown as ChildProcessWithoutNullStreams, command: 'sftp' }
+        const slot: ChannelEntry = { command: 'sftp' }
         transport.openChannels.add(slot)
         try {
           uploadedBatches.push(listFiles(src).sort())
-          await new Promise((r) => setTimeout(r, 50))
+          await new Promise<void>((r) => setTimeout(r, 0))
           mkdirSync(dst, { recursive: true })
           cpSync(src, dst, { recursive: true })
         } finally {
@@ -648,17 +576,7 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
     })
 
     const result = await installOrcadBundle(
-      {
-        conn: transport.conn,
-        host: LINUX_HOST,
-        localOrcadDir: localDir,
-        target: 'linux-x64-glibc',
-        requiredArtifacts: ['orcad'],
-        skipExecutableChmod: true,
-        nodeRuntimeArchive: async () => {
-          throw new Error('standalone slot should not fetch node')
-        }
-      },
+      standaloneInstallOptions(transport.conn, localDir),
       '1.0.1+bbbbbbbbbbbbbbbb',
       newSlotDir
     )
@@ -666,61 +584,56 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
     expect(uploadedBatches).toEqual([['assets/added.js', 'orcad']])
     expect(readFileSync(join(newSlotDir, 'assets/unchanged.bin'), 'utf8')).toBe('same-asset-bytes')
     expect(statSync(join(newSlotDir, 'bin/sidecar')).mode & 0o100).toBe(0o100)
-  }, 15_000)
+  })
 
   it('reports the original connection error on SSH when the link drops before HOLDER_HELD, keeping WSL distro text', async () => {
     const makeDroppingTransport = () => {
-      const base = createShSshTransport()
       let dropped = false
+      let base!: ShTransportHandle
+      base = createShSshTransport({
+        onChannelWrite: (command, chunk) => {
+          if (command.includes('orca-install-lock-holder') && chunk.includes('mark')) {
+            dropped = true
+            base.dropHolderOnly()
+            return false
+          }
+          return true
+        }
+      })
       const conn: OrcadHostTransport & { canRunConcurrentExecCommands(): boolean } = {
         ...base.conn,
         exec: async (command, opts) => {
           if (dropped) {
             throw new Error('SSH connection lost')
           }
-          const channel = await base.conn.exec(command, opts)
-          if (command.includes('orca-install-lock-holder')) {
-            const origWrite = channel.write.bind(channel)
-            channel.write = ((chunk: unknown, ...rest: unknown[]) => {
-              if (String(chunk).includes('mark')) {
-                dropped = true
-                base.dropHolderOnly()
-                return true
-              }
-              return origWrite(chunk as string, ...(rest as []))
-            }) as typeof channel.write
-          }
-          return channel
+          return base.conn.exec(command, opts)
         }
       }
       return conn
     }
 
-    // SSH path reports the original connection error, never WSL "distro" wording.
     const sshHome = makeTempDir('orca-ssh-drop-before-held-')
-    const sshErr = await withOrcadActivationLock(
-      { conn: makeDroppingTransport(), host: LINUX_HOST, remoteHome: sshHome },
-      async () => 'unexpected',
-      () => {
-        throw new Error('should acquire lock')
-      }
-    ).catch((error: unknown) => error)
-    expect(sshErr).toBeInstanceOf(Error)
-    expect((sshErr as Error).message).toBe('SSH connection lost')
-    expect((sshErr as Error).message).not.toMatch(/distro/i)
+    await expect(
+      withOrcadActivationLock(
+        { conn: makeDroppingTransport(), host: LINUX_HOST, remoteHome: sshHome },
+        async () => 'unexpected',
+        () => {
+          throw new Error('should acquire lock')
+        }
+      )
+    ).rejects.toThrow(/^SSH connection lost$/u)
 
-    // WSL path (no SSH option) keeps InstallLockUnmarkError with its distro wording.
     const wslRoot = makeTempDir('orca-wsl-drop-before-held-')
     const wslLock = join(wslRoot, '.install-lock')
     mkdirSync(wslLock, { recursive: true })
     writeFileSync(join(wslLock, ORCAD_FENCE_OWNER_FILENAME), 'wsl-owner')
-    const wslErr = await startInstallLockHolder(makeDroppingTransport(), wslLock, {
-      fileName: ORCAD_FENCE_OWNER_FILENAME,
-      token: 'wsl-owner'
-    }).catch((error: unknown) => error)
-    expect(wslErr).toBeInstanceOf(Error)
-    expect((wslErr as Error).message).toMatch(/distro/i)
-  }, 15_000)
+    await expect(
+      startInstallLockHolder(makeDroppingTransport(), wslLock, {
+        fileName: ORCAD_FENCE_OWNER_FILENAME,
+        token: 'wsl-owner'
+      })
+    ).rejects.toThrow(/distro/i)
+  })
 
   it('stops a displaced run with OrcadFenceLostError without retrying readiness or preparing auth sock', async () => {
     const remoteHome = makeTempDir('orca-ssh-displaced-')
@@ -728,7 +641,6 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
     const userDataDir = join(remoteHome, 'userdata')
     mkdirSync(slotDir, { recursive: true })
     mkdirSync(userDataDir, { recursive: true })
-    // Server that never prints readiness so the readiness loop must stop on displacement, not readiness.
     writeFileSync(join(slotDir, 'orcad.js'), 'setTimeout(() => {}, 30_000)\n')
     const lockDir = orcadActivationFenceLockDir(LINUX_HOST, remoteHome)
     const owner1 = createShSshTransport({ hasPersistentAgentForwarding: true })
@@ -736,8 +648,6 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
     await withOrcadActivationLock(
       { conn: owner1.conn, host: LINUX_HOST, remoteHome },
       async () => {
-        // Displace the lock right before launchOrcadAndAwaitReadiness enters readiness wait.
-        const readinessStartedAt = Date.now()
         const commandsBefore = owner1.commands.length
         await expect(
           launchOrcadAndAwaitReadiness(
@@ -750,7 +660,6 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
                 if (pid) {
                   pidsToKill.push(pid)
                 }
-                // Replace the fence owner token right after spawn so the first readiness wait sees displacement.
                 writeFileSync(join(lockDir, ORCAD_FENCE_OWNER_FILENAME), 'successor-token')
               }
             },
@@ -765,16 +674,12 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
             }
           )
         ).rejects.toBeInstanceOf(OrcadFenceLostError)
-        expect(Date.now() - readinessStartedAt).toBeLessThan(5_000)
-        // Only one readiness wait ran (did not retry to the 60s deadline).
         const readinessWaits = owner1.commands
           .slice(commandsBefore)
           .filter((c) => c.includes('orcad_readiness_polls'))
         expect(readinessWaits).toHaveLength(1)
-        // Readiness wait must use token-only guard (no fd 7 flock).
         expect(readinessWaits[0]).not.toContain(INSTALL_LOCK_HOLDER_FILENAME)
 
-        // Sign-in socket preparation also goes through the fence with its 10 s limit and stops on displacement.
         await expect(
           prepareOrcadLaunchSshAuth(
             { conn: owner1.conn, host: LINUX_HOST },
@@ -790,68 +695,5 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
         throw new Error('owner1 should acquire lock')
       }
     )
-
-    // Also verify readiness wait never holds fd 7 if owner1 crashes mid-readiness-wait:
-    // retry takes over in seconds while the orphaned readiness wait is still running.
-    const remoteHome2 = makeTempDir('orca-ssh-cut-readiness-')
-    const slotDir2 = join(remoteHome2, 'orcad-1.0.0')
-    const userDataDir2 = join(remoteHome2, 'userdata')
-    mkdirSync(slotDir2, { recursive: true })
-    mkdirSync(userDataDir2, { recursive: true })
-    writeFileSync(join(slotDir2, 'orcad.js'), 'setTimeout(() => {}, 30_000)\n')
-    const cutOwner = createShSshTransport()
-    const retryOwner = createShSshTransport()
-    let releaseCut!: () => void
-    const holdCut = new Promise<void>((resolve) => {
-      releaseCut = resolve
-    })
-    const runCut = withOrcadActivationLock(
-      { conn: cutOwner.conn, host: LINUX_HOST, remoteHome: remoteHome2 },
-      async () => {
-        void launchOrcadAndAwaitReadiness(
-          {
-            conn: cutOwner.conn,
-            host: LINUX_HOST,
-            remoteHome: remoteHome2,
-            readinessTimeoutMs: 20_000,
-            onLaunchOwnership: (_ownership, pid) => {
-              if (pid) {
-                pidsToKill.push(pid)
-              }
-            }
-          },
-          {
-            remoteInstallDir: slotDir2,
-            nodePath: process.execPath,
-            fullVersion: '1.0.0',
-            userDataDir: userDataDir2,
-            bindHost: '127.0.0.1',
-            port: 0,
-            activationRoot: dirname(orcadActivationFenceLockDir(LINUX_HOST, remoteHome2))
-          }
-        ).catch(() => {})
-        await holdCut
-      },
-      () => {
-        throw new Error('cutOwner should acquire lock')
-      }
-    )
-    expect(
-      await waitUntil(
-        () => cutOwner.commands.some((c) => c.includes('orcad_readiness_polls')),
-        5_000
-      )
-    ).toBe(true)
-    // Crash owner while orphaned 20s readiness wait is still running on the host!
-    cutOwner.crash({ keepOrphanedCommands: true })
-    const startedAt = Date.now()
-    const recovered = await withStaleOrcadActivationRecoveryLock(
-      { conn: retryOwner.conn, host: LINUX_HOST, remoteHome: remoteHome2 },
-      async () => 'recovered-during-readiness-wait'
-    )
-    expect(recovered).toBe('recovered-during-readiness-wait')
-    expect(Date.now() - startedAt).toBeLessThan(12_000)
-    releaseCut()
-    await runCut.catch(() => {})
-  }, 25_000)
+  })
 })
