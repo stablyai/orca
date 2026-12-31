@@ -358,10 +358,14 @@ function createResolver(ts, read) {
   return { collectObjectEntries, collectStringArray, evalPrimitive, requireExport }
 }
 
-export function resolveEventSchemaKeys(read) {
-  const resolver = createResolver(getTypeScript(), read)
-  const exported = resolver.requireExport(REGISTRY_PATH, 'eventSchemas')
+function resolveExportedObjectKeys(ts, read, filePath, exportName) {
+  const resolver = createResolver(ts, read)
+  const exported = resolver.requireExport(filePath, exportName)
   return new Set(resolver.collectObjectEntries(exported.filePath, exported.expr).keys())
+}
+
+export function resolveEventSchemaKeys(read) {
+  return resolveExportedObjectKeys(getTypeScript(), read, REGISTRY_PATH, 'eventSchemas')
 }
 
 function validateRuleEntry(resolver, key, ref, summaryCounters) {
@@ -414,6 +418,11 @@ export function checkEventDeliveryRules(root, base) {
   const summaryCounters = resolver.collectStringArray(countersExp.filePath, countersExp.expr)
   const rulesExp = resolver.requireExport(DELIVERY_RULES_PATH, 'eventDeliveryRules')
   const rulesMap = resolver.collectObjectEntries(rulesExp.filePath, rulesExp.expr)
+  const baseRuleKeys = !hasChanges
+    ? new Set(rulesMap.keys())
+    : baseRead(DELIVERY_RULES_PATH) === undefined
+      ? new Set()
+      : resolveExportedObjectKeys(ts, baseRead, DELIVERY_RULES_PATH, 'eventDeliveryRules')
 
   const violations = []
   for (const [key, ref] of rulesMap) {
@@ -433,6 +442,15 @@ export function checkEventDeliveryRules(root, base) {
       violations.push(`${key}: new event key is missing a delivery rule in ${DELIVERY_RULES_PATH}`)
     }
   }
+
+  const removedRuleKeys = [...baseRuleKeys]
+    .filter((key) => baseKeys.has(key) && currentKeys.has(key) && !rulesMap.has(key))
+    .sort()
+  for (const key of removedRuleKeys) {
+    violations.push(
+      `${key}: delivery rule cannot be removed from ${DELIVERY_RULES_PATH} while event key remains in ${REGISTRY_PATH}`
+    )
+  }
   return { addedKeys, violations }
 }
 
@@ -449,7 +467,7 @@ export function main(root = process.cwd(), requestedBase) {
     console.error(`::error::${violation}`)
   }
   console.error(
-    `\nEvery new key added to eventSchemas must declare a typed rule in ${DELIVERY_RULES_PATH}:\n` +
+    `\nEvery new or ruled key in eventSchemas must keep a typed rule in ${DELIVERY_RULES_PATH}:\n` +
       `  { mode: 'daily', counter: '<registered summary counter>' }\n` +
       `  { mode: 'single', maxPerDay: <positive integer> }`
   )

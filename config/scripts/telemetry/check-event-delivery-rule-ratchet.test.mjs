@@ -21,6 +21,21 @@ const write = (file, lines) => {
 
 const git = (...args) => execFileSync('git', args, { cwd: root })
 
+const commitAll = (message) => {
+  git('add', '.')
+  git(
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@example.com',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-qm',
+    message
+  )
+}
+
 describe('check-event-delivery-rule-ratchet', () => {
   beforeEach(() => {
     root = mkdtempSync(path.join(tmpdir(), 'event-delivery-rule-ratchet-'))
@@ -39,18 +54,7 @@ describe('check-event-delivery-rule-ratchet', () => {
     ])
     write(DELIVERY_RULES_PATH, ['export const eventDeliveryRules = {}'])
     git('init', '-q')
-    git('add', '.')
-    git(
-      '-c',
-      'user.name=t',
-      '-c',
-      'user.email=t@example.com',
-      '-c',
-      'commit.gpgsign=false',
-      'commit',
-      '-qm',
-      'base'
-    )
+    commitAll('base')
   })
 
   afterEach(() => rmSync(root, { recursive: true, force: true }))
@@ -153,6 +157,43 @@ describe('check-event-delivery-rule-ratchet', () => {
     expect(checkEventDeliveryRules(root, 'HEAD')).toEqual({
       addedKeys: ['new_single_event', 'new_spread_daily'],
       violations: []
+    })
+  })
+
+  it('rejects removing a delivery rule from an existing ruled key while keeping the key', () => {
+    write(REGISTRY_PATH, [
+      "import { existingSubSchemas as aliasedSub } from './schemas/sub-schemas'",
+      'export const eventSchemas = {',
+      '  legacy_direct_event: {},',
+      '  ruled_event: {},',
+      '  retired_event: {},',
+      '  ...aliasedSub',
+      '} as const'
+    ])
+    write(DELIVERY_RULES_PATH, [
+      'export const eventDeliveryRules = {',
+      "  ruled_event: { mode: 'single', maxPerDay: 5 },",
+      "  retired_event: { mode: 'daily', counter: 'workspaces_created' }",
+      '}'
+    ])
+    commitAll('add ruled events')
+
+    write(REGISTRY_PATH, [
+      "import { existingSubSchemas as aliasedSub } from './schemas/sub-schemas'",
+      'export const eventSchemas = {',
+      '  legacy_direct_event: {},',
+      '  ruled_event: {},',
+      '  ...aliasedSub',
+      '} as const'
+    ])
+    write(DELIVERY_RULES_PATH, ['export const eventDeliveryRules = {}'])
+    commitAll('drop ruled_event rule while retiring retired_event')
+
+    expect(checkEventDeliveryRules(root, 'HEAD~1')).toEqual({
+      addedKeys: [],
+      violations: [
+        `ruled_event: delivery rule cannot be removed from ${DELIVERY_RULES_PATH} while event key remains in ${REGISTRY_PATH}`
+      ]
     })
   })
 })
