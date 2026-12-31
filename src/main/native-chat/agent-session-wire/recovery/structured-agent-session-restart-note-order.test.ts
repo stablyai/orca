@@ -16,6 +16,7 @@ import {
 import { createStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { recordStructuredAgentSessionShutdownCut } from '../termination/structured-agent-session-orca-stop-row'
 import { eventually } from '../host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { appendFailedTurn } from '../host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
@@ -156,3 +157,132 @@ it('keeps no callback for a continuation whose start failed', async () => {
     set.mockRestore()
   }
 })
+
+const updated = Promise.resolve({ ok: true as const, version: '2.1.280' })
+
+async function chatWithRefusedModel(agent: 'claude' | 'codex' = 'claude') {
+  const current = (rig = await createQueuedMessageTestRig({
+    ...(agent === 'claude' ? { agent } : {}),
+    restartable: true,
+    probeOwner: async () => ({ outcome: 'pid-absent' })
+  }))
+  await current.host.tabs.setSessionTabVisibility(SESSION, true)
+  const sent = await current.workingSend()
+  await current.settleAccepted(sent, 'refused')
+  await appendFailedTurn(
+    current.journal(),
+    {
+      fence: current.store.requireWritableRecord(SESSION).lease.runtimeFence,
+      name: 'refused',
+      userItemId: agentJournalSubmissionKey(sent)
+    },
+    agentSessionFailureFact('modelUnavailable', {
+      cliTooOld: { model: 'Opus 5.5', agent, minVersion: '2.1.280' }
+    })
+  )
+  return {
+    current,
+    before: await rowTexts(current),
+    dispatched: current.dispatch.mock.calls.length
+  }
+}
+
+it.each([
+  ['accepted', 'The agent was asked to continue.'],
+  ['rejected', "This chat couldn't continue. Send a message to continue it."],
+  [
+    'unknown',
+    "This agent was asked to continue after the update, but there's no confirmation that it did. Check its latest reply before sending another message."
+  ]
+] as const)('after an update, saves only the %s line, above the reply', async (state, note) => {
+  const { current, before } = await chatWithRefusedModel()
+  current.dispatch.mockImplementationOnce(async () => {
+    expect(await rowTexts(current)).toEqual(before)
+    await current.journal().appendItem(
+      { provider: 'claude', sessionId: threadId, uuid: 'reply' },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'first output' }] },
+      {
+        fence: current.store.requireWritableRecord(SESSION).lease.runtimeFence,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      }
+    )
+    return state === 'accepted'
+      ? { state, providerIdentity: { provider: 'claude', sessionId: threadId, uuid: 'asked' } }
+      : state === 'rejected'
+        ? { state, ...refusal }
+        : { state, reason: 'the reply was lost' }
+  })
+  await current.host.restartResume.continueAfterClaudeUpdate(SESSION, updated)
+  expect(await rowTexts(current)).toEqual([...before, note, 'first output'])
+})
+
+it('adds no failure when the person stops the request to go on after an update', async () => {
+  const { current, before } = await chatWithRefusedModel()
+  let stopped: ReturnType<typeof current.stop> | undefined
+  current.dispatch.mockImplementationOnce(async () => {
+    stopped = current.stop()
+    return {
+      state: 'rejected',
+      ...agentSessionFailureWords(agentSessionFailureFact('cancelled'), { surface: 'rejection' })
+    }
+  })
+  await current.host.restartResume.continueAfterClaudeUpdate(SESSION, updated)
+  expect(await stopped).toMatchObject({ ok: true })
+  const { submissions } = await readTestJournalSnapshot(current.journal())
+  expect(submissions.at(-1)?.reason).toBe('provider_cancelled_before_start')
+  expect(await rowTexts(current)).toEqual([...before, 'Cancellation requested.'])
+})
+
+it('claims nothing after an update when Orca died before handing the request over', async () => {
+  const { current, before } = await chatWithRefusedModel()
+  const handingOver = Promise.withResolvers<void>()
+  current.dispatch.mockImplementationOnce(() => {
+    handingOver.resolve()
+    return new Promise(() => {})
+  })
+  void current.host.restartResume.continueAfterClaudeUpdate(SESSION, updated)
+  await handingOver.promise
+  await current.crashRestartHostFromDisk()
+  await current.host.conversation(SESSION)
+  expect(await rowTexts(current)).toEqual(before)
+})
+
+it('leaves only the reason when the updated Claude cannot start', async () => {
+  const { current, before } = await chatWithRefusedModel()
+  await current.crashRestartHostFromDisk()
+  await current.host.conversation(SESSION)
+  current.failNextStart(new Error('the agent could not start'))
+  await current.host.restartResume.continueAfterClaudeUpdate(SESSION, updated)
+  const { items } = await readTestJournalSnapshot(current.journal())
+  expect(
+    items.filter(({ itemId }) => isStructuredAgentSessionStartFailureRow(itemId))
+  ).toHaveLength(1)
+  expect(await rowTexts(current)).toHaveLength(before.length + 1)
+})
+
+it.each(['a Codex chat', 'a Claude chat whose command still runs'])(
+  'does not go on after a Claude update in %s',
+  async (chat) => {
+    const { current, before, dispatched } = await chatWithRefusedModel(
+      chat === 'a Codex chat' ? 'codex' : 'claude'
+    )
+    if (chat !== 'a Codex chat') {
+      current.host.publishChildWorkEvidence(SESSION, [
+        {
+          type: 'live',
+          observedAt: 1,
+          child: {
+            handle: { idKind: 'task_id', id: 'command' },
+            kind: 'command',
+            residency: 'background',
+            state: 'working',
+            stoppable: true
+          }
+        }
+      ])
+    }
+    await current.host.restartResume.continueAfterClaudeUpdate(SESSION, updated)
+    expect(current.dispatch.mock.calls).toHaveLength(dispatched)
+    expect(await rowTexts(current)).toEqual(before)
+  }
+)

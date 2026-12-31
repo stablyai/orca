@@ -13,6 +13,7 @@ import {
   AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE,
   AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE
 } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { DISPATCH_REJECTED_CANCELLED } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type {
   StructuredAgentSessionContinuationDeps,
@@ -283,6 +284,9 @@ export async function noteContinuationOutcome(
     })
   }
   if (result.outcome === 'refused' && result.transientStart && deps.deferRefusedNote?.()) {
+    return
+  }
+  if (deps.quietWhenStopped && result.reason === DISPATCH_REJECTED_CANCELLED) {
     return
   }
   if (result.rejectedMessageId && deps.startFailureSaved(sessionId, result.rejectedMessageId)) {
