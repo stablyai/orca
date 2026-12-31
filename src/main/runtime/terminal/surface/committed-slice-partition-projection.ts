@@ -198,7 +198,7 @@ function projectBrowserTabs(
   return browserTabs
 }
 
-/** Undefined without drafts; null when the full load must sort out a preview tab. */
+/** Undefined without drafts; null when a preview tab is open beside a file that is not a preview. */
 function projectEditorDrafts(
   files: readonly PersistedOpenFile[],
   tabs: readonly LayoutTab[]
