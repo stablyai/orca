@@ -3833,6 +3833,8 @@
       "gitlab": "GitLab 議題與 MR",
       "branches": "分支",
       "attachmentHostChanged": "這些檔案在另一台電腦上。請切回原來的電腦，或移除附件後重新加入。",
+      "pasteImage": "貼上圖片",
+      "noClipboardImage": "剪貼簿中沒有圖片",
       "filesStayed": "檔案仍在 {{name}} 上。",
       "machine": "電腦：{{name}}",
       "agent": "代理程式和模型：{{name}}",

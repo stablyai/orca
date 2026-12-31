@@ -3902,6 +3902,8 @@
       "gitlab": "GitLab Issue と MR",
       "branches": "ブランチ",
       "attachmentHostChanged": "ファイルは別のコンピュータにあります。元に戻すか、削除して再度添付してください。",
+      "pasteImage": "画像を貼り付け",
+      "noClipboardImage": "クリップボードに画像がありません。",
       "filesStayed": "ファイルは{{name}}に残っています。",
       "machine": "コンピューター: {{name}}",
       "agent": "Agent とモデル: {{name}}",

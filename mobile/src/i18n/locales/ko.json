@@ -3908,6 +3908,8 @@
       "gitlab": "GitLab 이슈 및 MR",
       "branches": "브랜치",
       "attachmentHostChanged": "다른 컴퓨터에 있는 파일입니다. 이전 컴퓨터로 전환하거나 첨부를 해제하고 다시 첨부하세요.",
+      "pasteImage": "이미지 붙여넣기",
+      "noClipboardImage": "클립보드에 이미지가 없습니다.",
       "filesStayed": "파일은 {{name}}에 그대로 있습니다.",
       "machine": "컴퓨터: {{name}}",
       "agent": "에이전트 및 모델: {{name}}",

@@ -4002,6 +4002,8 @@
       "gitlab": "Issues et MRs GitLab",
       "branches": "Branches",
       "attachmentHostChanged": "Ces fichiers sont sur un autre ordinateur. Revenez au précédent ou retirez-les et joignez-les à nouveau.",
+      "pasteImage": "Coller une image",
+      "noClipboardImage": "Aucune image dans le presse-papiers",
       "filesStayed": "Les fichiers sont toujours sur {{name}}.",
       "machine": "Ordinateur : {{name}}",
       "agent": "Agent et modèle : {{name}}",

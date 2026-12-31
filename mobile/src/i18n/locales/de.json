@@ -3909,6 +3909,8 @@
       "gitlab": "GitLab-Issues und -MRs",
       "branches": "Branches",
       "attachmentHostChanged": "Diese Dateien liegen auf einem anderen Computer. Wechsle zurück oder entferne sie und hänge sie erneut an.",
+      "pasteImage": "Bild einfügen",
+      "noClipboardImage": "Kein Bild in der Zwischenablage",
       "filesStayed": "Die Dateien sind noch auf {{name}}.",
       "machine": "Computer: {{name}}",
       "agent": "Agent und Modell: {{name}}",

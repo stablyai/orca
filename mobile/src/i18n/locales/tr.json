@@ -3837,6 +3837,8 @@
       "gitlab": "GitLab issue'ları ve MR'ları",
       "branches": "Branch'ler",
       "attachmentHostChanged": "Bu dosyalar başka bir bilgisayarda. Önceki bilgisayara dönün veya ekleri kaldırıp yeniden ekleyin.",
+      "pasteImage": "Görsel yapıştır",
+      "noClipboardImage": "Panoda görsel yok",
       "filesStayed": "Dosyalar hâlâ {{name}} üzerinde.",
       "machine": "Bilgisayar: {{name}}",
       "agent": "Ajan ve model: {{name}}",

@@ -4002,6 +4002,8 @@
       "gitlab": "Issues y MRs de GitLab",
       "branches": "Ramas",
       "attachmentHostChanged": "Estos archivos están en otro equipo. Vuelve al anterior o quítalos y vuelve a adjuntarlos.",
+      "pasteImage": "Pegar imagen",
+      "noClipboardImage": "No hay ninguna imagen en el portapapeles",
       "filesStayed": "Los archivos siguen en {{name}}.",
       "machine": "Ordenador: {{name}}",
       "agent": "Agente y modelo: {{name}}",
