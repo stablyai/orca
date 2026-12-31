@@ -3148,7 +3148,7 @@
       "fileChanged": "檔案已在電腦上變更。儲存前請重新載入預覽",
       "fileNotFound": "找不到檔案",
       "fileTooLarge": "檔案過大，無法在行動版預覽",
-      "filesystemUnreachable": "無法存取電腦的檔案系統",
+      "filesystemUnreachable": "無法存取電腦上的檔案",
       "kilobytes": "{{size}} KB",
       "loadFailed": "無法載入預覽",
       "megabytes": "{{size}} MB",
