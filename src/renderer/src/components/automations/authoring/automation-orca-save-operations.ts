@@ -217,8 +217,10 @@ export async function moveAutomationToDestination(
     confirmed: null
   }
   attempts.set(operationKey, attempt)
-  // Before the create, whose own reply may be lost after it stored this revision.
-  attempt.sent.push(definition)
+  // Its reply may be lost after it stored this revision. With a known copy it stores nothing.
+  if (!attempt.seen) {
+    attempt.sent.push(definition)
+  }
   let saved = toDispatchResult(
     await createAutomationAtDestination(
       target.authority,
@@ -234,6 +236,7 @@ export async function moveAutomationToDestination(
   // A replayed create returns the previous copy, so bring it up to date before deleting the source.
   const revised = previous && revisedAutomationMoveFields(attempt, definition, saved.value)
   if (revised?.size) {
+    attempt.sent.push(definition)
     saved = toDispatchResult(
       await updateAutomationAtDestination(
         owner,

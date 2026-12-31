@@ -476,17 +476,18 @@ function rejectNextCreate() {
   })
 }
 
-it('keeps an edit made on the copy after a later form’s create failed', async () => {
+it('keeps edits made on the copy, even one equal to what a later form’s failed create sent', async () => {
   const harness = await sessionHarness()
   harness.updateCopy({ ...fullAccess, prompt: 'EDITED ON COPY', enabled: false })
   harness.faults.rejectDelete = false
   rejectNextCreate()
-  expect(await harness.saveSession(unedited)).not.toEqual([])
+  const revise = (draft: AutomationDraft) => ({ ...draft, prompt: 'Delete stale branches.' })
+  expect(await harness.saveSession(revise)).not.toEqual([])
   expect(harness.sourceRows()).toHaveLength(1)
-  harness.updateCopy({ baseBranch: 'release' })
+  harness.updateCopy({ baseBranch: 'release', prompt: 'Delete stale branches.' })
   await harness.saveSession(unedited)
   expectMoved(harness, {
-    prompt: 'EDITED ON COPY',
+    prompt: 'Delete stale branches.',
     enabled: false,
     baseBranch: 'release',
     launchSetup: { launchPreferences: { permissionMode: 'full-access' } }
