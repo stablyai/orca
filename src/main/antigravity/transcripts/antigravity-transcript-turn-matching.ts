@@ -33,18 +33,23 @@ export type DecodedAntigravityStep = {
   contextStripped?: true
   altFullText?: string
   observedAt?: number
-  /** True when this model step ended with status ERROR and a later SYSTEM ERROR_MESSAGE can discard it. */
-  failedAttempt?: true
   /** True when this assistant step followed a SYSTEM_MESSAGE wakeup and must not join the user's owner turn. */
   afterSystemMessage?: true
+  /** True when agy threw this failed step away to try again. */
+  discarded?: true
 }
 
-export type AntigravityTranscriptTurn = {
-  user: DecodedAntigravityStep | null
-  assistants: DecodedAntigravityStep[]
+export type AntigravityAssistantText = {
   hasAssistText: boolean
   fullAssistDigest: string | null
   boundedAssistDigest: string | null
+}
+
+export type AntigravityTranscriptTurn = AntigravityAssistantText & {
+  user: DecodedAntigravityStep | null
+  assistants: DecodedAntigravityStep[]
+  /** Set when agy discarded steps, which the turn's own text still counts: a chat that streamed them saved them. */
+  discards?: { steps: readonly DecodedAntigravityStep[]; keptText: AntigravityAssistantText }
 }
 
 export type PositionedJournalItem = Pick<AgentJournalRenderItem, 'sequence' | 'sequenceIndex'>
@@ -145,6 +150,19 @@ export function antigravityUserPromptsMatch(
 export function antigravityAssistantsMatch(
   journalTurn: AntigravityJournalTurn,
   transcriptTurn: AntigravityTranscriptTurn
+): boolean {
+  const { discards } = transcriptTurn
+  // An imported turn never streamed, so a discarded step it holds is drift.
+  return (
+    (discards !== undefined && assistantTextMatches(journalTurn, discards.keptText)) ||
+    ((discards === undefined || !journalTurn.importedOnly) &&
+      assistantTextMatches(journalTurn, transcriptTurn))
+  )
+}
+
+function assistantTextMatches(
+  journalTurn: AntigravityJournalTurn,
+  transcriptTurn: AntigravityAssistantText
 ): boolean {
   return (
     journalTurn.hasAssistText === transcriptTurn.hasAssistText &&

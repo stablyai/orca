@@ -5,6 +5,7 @@ import {
   normalizeAntigravityText
 } from './antigravity-transcript-prompt-digests'
 import type {
+  AntigravityAssistantText,
   AntigravityTranscriptTurn,
   DecodedAntigravityStep
 } from './antigravity-transcript-turn-matching'
@@ -13,8 +14,6 @@ type RawTurn = {
   user: DecodedAntigravityStep | null
   assistants: DecodedAntigravityStep[]
   sawSystemMessage?: true
-  /** Only failed assistant steps were recorded and a SYSTEM/ERROR_MESSAGE discarded them all. */
-  dropped?: true
   finalized?: AntigravityTranscriptTurn
 }
 type SeenLoc = { turnIndex: number; assistantIndex?: number }
@@ -29,6 +28,8 @@ type TranscriptCounters = {
 export type TranscriptReadState = TranscriptCounters & {
   rawTurns: RawTurn[]
   seenRecordIds: Map<string, SeenLoc>
+  /** The latest model step, if it failed: a discard that comes next means this one. */
+  failedStep?: DecodedAntigravityStep
 }
 
 /** Delta over `base` so failed or unterminated reads leave a cached checkpoint untouched. */
@@ -37,6 +38,7 @@ export type TranscriptReadOverlay = TranscriptCounters & {
   patchedTurns: Map<number, RawTurn>
   appendedTurns: RawTurn[]
   addedRecordIds: Map<string, SeenLoc>
+  failedStep?: DecodedAntigravityStep
 }
 
 export function createTranscriptOverlay(base?: TranscriptReadState): TranscriptReadOverlay {
@@ -53,6 +55,7 @@ export function createTranscriptOverlay(base?: TranscriptReadState): TranscriptR
     patchedTurns: new Map(),
     appendedTurns: [],
     addedRecordIds: new Map(),
+    failedStep: state.failedStep,
     retainedBytes: state.retainedBytes,
     heapBytes: state.heapBytes,
     rawBytes: state.rawBytes,
@@ -72,8 +75,7 @@ function mutableOverlayTurn(overlay: TranscriptReadOverlay, index: number): RawT
     patched = {
       user: orig.user,
       assistants: [...orig.assistants],
-      ...(orig.sawSystemMessage ? { sawSystemMessage: true as const } : {}),
-      ...(orig.dropped ? { dropped: true as const } : {})
+      ...(orig.sawSystemMessage ? { sawSystemMessage: true as const } : {})
     }
     patchedTurns.set(index, patched)
   }
@@ -101,35 +103,12 @@ export function recordTranscriptSystemMessage(overlay: TranscriptReadOverlay): v
   }
 }
 
-/** Drops the failed model step(s) an explicit SYSTEM/ERROR_MESSAGE says the provider discarded. */
-export function recordTranscriptAttemptDiscard(overlay: TranscriptReadOverlay): void {
-  const { base, appendedTurns, addedRecordIds } = overlay
-  const baseCount = base.rawTurns.length
-  const total = baseCount + appendedTurns.length
-  if (total === 0) {
-    return
-  }
-  const tailIndex = total - 1
-  const current = mutableOverlayTurn(overlay, tailIndex)
-  if (!current) {
-    return
-  }
-  let dropped = false
-  while (current.assistants.at(-1)?.failedAttempt) {
-    const step = current.assistants.pop()!
-    addedRecordIds.delete(step.recordId)
-    dropped = true
-  }
-  if (!dropped) {
-    return
-  }
-  current.finalized = undefined
-  if (current.user === null && current.assistants.length === 0) {
-    current.dropped = true
-    // An assistant-only turn that lost its only steps must not remain as an empty turn.
-    if (tailIndex >= baseCount) {
-      appendedTurns.pop()
-    }
+/** Marks the step instead of removing it, so the places of later steps stay valid. */
+export function recordTranscriptDiscard(overlay: TranscriptReadOverlay): void {
+  const { failedStep } = overlay
+  overlay.failedStep = undefined
+  if (failedStep) {
+    recordTranscriptStep(overlay, { ...failedStep, discarded: true })
   }
 }
 
@@ -193,7 +172,20 @@ export function commitTranscriptOverlay(overlay: TranscriptReadOverlay): Transcr
   base.heapBytes = overlay.heapBytes
   base.rawBytes = overlay.rawBytes
   base.rawLines = overlay.rawLines
+  base.failedStep = overlay.failedStep
   return base
+}
+
+function assistantText(steps: readonly DecodedAntigravityStep[]): AntigravityAssistantText {
+  const join = (pick: (e: DecodedAntigravityStep) => string) =>
+    normalizeAntigravityText(steps.map(pick).filter(Boolean).join('\n'))
+  const fullAssist = join((e) => e.fullText)
+  const boundedAssist = join((e) => e.boundedText)
+  return {
+    hasAssistText: fullAssist.length > 0 || boundedAssist.length > 0,
+    fullAssistDigest: fullAssist.length > 0 ? digestAntigravityText(fullAssist) : null,
+    boundedAssistDigest: boundedAssist.length > 0 ? digestAntigravityText(boundedAssist) : null
+  }
 }
 
 export function materializeTranscriptTurns(
@@ -206,21 +198,23 @@ export function materializeTranscriptTurns(
     const turn =
       i < baseCount ? (patchedTurns.get(i) ?? base.rawTurns[i]!) : appendedTurns[i - baseCount]!
     // Orca journals `/compact` as a command turn excluded from journal turns; drop matching transcript steps so they cannot shift alignment.
-    if (turn.dropped || turn.user?.fullText === '/compact') {
+    if (turn.user?.fullText === '/compact') {
       continue
     }
     if (!turn.finalized) {
-      const join = (pick: (e: DecodedAntigravityStep) => string) =>
-        normalizeAntigravityText(turn.assistants.map(pick).filter(Boolean).join('\n'))
-      const fullAssist = join((e) => e.fullText)
-      const boundedAssist = join((e) => e.boundedText)
+      const kept = turn.assistants.filter((step) => !step.discarded)
+      const discarded = turn.assistants.filter((step) => step.discarded)
       turn.finalized = {
         user: turn.user,
-        assistants: [...turn.assistants],
-        hasAssistText: fullAssist.length > 0 || boundedAssist.length > 0,
-        fullAssistDigest: fullAssist.length > 0 ? digestAntigravityText(fullAssist) : null,
-        boundedAssistDigest: boundedAssist.length > 0 ? digestAntigravityText(boundedAssist) : null
+        assistants: kept,
+        ...assistantText(turn.assistants),
+        ...(discarded.length > 0
+          ? { discards: { steps: discarded, keptText: assistantText(kept) } }
+          : {})
       }
+    }
+    if (!turn.user && turn.finalized.discards && turn.finalized.assistants.length === 0) {
+      continue
     }
     // Detach the returned turn and assistants array so callers cannot mutate cached state.
     turns.push({ ...turn.finalized, assistants: [...turn.finalized.assistants] })

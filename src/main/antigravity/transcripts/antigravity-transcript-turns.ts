@@ -277,9 +277,12 @@ function applyTranscriptLine(
   if (!parsedRecord || isDamagedConversationRecord(parsedRecord)) {
     return { ok: false, reason: 'malformed' }
   }
-  if (antigravityDecoder.isAntigravityAttemptDiscardRecord(parsedRecord)) {
-    turnOverlay.recordTranscriptAttemptDiscard(overlay)
+  if (antigravityDecoder.isAntigravityDiscardedAttemptRecord(parsedRecord)) {
+    turnOverlay.recordTranscriptDiscard(overlay)
     return null
+  }
+  if (antigravityDecoder.startsNextAntigravityAttempt(parsedRecord)) {
+    overlay.failedStep = undefined
   }
   if (antigravityDecoder.isAntigravitySystemMessageRecord(parsedRecord)) {
     turnOverlay.recordTranscriptSystemMessage(overlay)
@@ -313,7 +316,6 @@ function applyTranscriptLine(
     boundedText: extractAntigravityBoundedMessageText(body, LEGACY_IMPORT_BLOCK_LIMITS),
     ...(rawBoundedText !== undefined ? { rawBoundedText } : {}),
     ...(trimmedBoundedText !== undefined ? { trimmedBoundedText } : {}),
-    ...(decoded.failedAttempt ? { failedAttempt: true as const } : {}),
     ...(contextStripped ? { contextStripped: true as const } : {}),
     ...(altFullText !== undefined ? { altFullText } : {}),
     ...(decoded.message.timestamp != null ? { observedAt: decoded.message.timestamp } : {})
@@ -332,5 +334,8 @@ function applyTranscriptLine(
     (altFullText?.length ?? 0)
   overlay.heapBytes += serializedBytes + 2 * (textLen + step.recordId.length) + 256
   turnOverlay.recordTranscriptStep(overlay, step)
+  if (decoded.failed) {
+    overlay.failedStep = step
+  }
   return null
 }

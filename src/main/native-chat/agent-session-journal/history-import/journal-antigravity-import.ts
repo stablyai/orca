@@ -4,8 +4,9 @@ import { antigravityConversationIdFromTranscriptPath } from '../../../ai-vault/s
 import { createAntigravityImportCollector } from '../../../antigravity/transcripts/antigravity-imported-turn-record'
 import {
   decodeAntigravityTranscriptRecord,
-  isAntigravityAttemptDiscardRecord,
-  isAntigravitySystemMessageRecord
+  isAntigravityDiscardedAttemptRecord,
+  isAntigravitySystemMessageRecord,
+  startsNextAntigravityAttempt
 } from '../../transcript-decoding/transcript-line-decoders-antigravity'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
@@ -72,30 +73,11 @@ export async function prepareAntigravityImport(
   try {
     const collector = createAntigravityImportCollector(sessionId, retainedBytes)
     let decoded = 0
-    type DecodedEntry = NonNullable<ReturnType<typeof decodeAntigravityTranscriptRecord>>
-    let pendingFailed: DecodedEntry | null = null
-    const emit = (entry: DecodedEntry): void => {
+    // A failed step waits here, since the next record may discard it.
+    let failedStep: JournalReplacementItem | null = null
+    const recordItem = (item: JournalReplacementItem) => {
       decoded++
-      collector.recordItem(
-        replacementItem(
-          entry.message,
-          {
-            provider: 'legacy',
-            agent: 'antigravity',
-            sessionId,
-            recordId: entry.recordId
-          },
-          limits
-        )
-      )
-    }
-    const flushPendingFailed = (): void => {
-      if (!pendingFailed) {
-        return
-      }
-      const entry = pendingFailed
-      pendingFailed = null
-      emit(entry)
+      collector.recordItem(item)
     }
     const { consumedBytes, salvaged } = await readLegacyImportTranscript(
       { filePath, codex: false, signal },
@@ -105,12 +87,15 @@ export async function prepareAntigravityImport(
         if (!record) {
           return null
         }
-        if (isAntigravityAttemptDiscardRecord(record)) {
-          pendingFailed = null
+        if (isAntigravityDiscardedAttemptRecord(record)) {
+          failedStep = null
           return null
         }
+        if (failedStep && startsNextAntigravityAttempt(record)) {
+          recordItem(failedStep)
+          failedStep = null
+        }
         if (isAntigravitySystemMessageRecord(record)) {
-          flushPendingFailed()
           collector.recordSystemMessage()
           return null
         }
@@ -118,17 +103,27 @@ export async function prepareAntigravityImport(
         if (!entry) {
           return null
         }
-        if (entry.failedAttempt) {
-          flushPendingFailed()
-          pendingFailed = entry
-          return null
+        const item = replacementItem(
+          entry.message,
+          {
+            provider: 'legacy',
+            agent: 'antigravity',
+            sessionId,
+            recordId: entry.recordId
+          },
+          limits
+        )
+        if (entry.failed) {
+          failedStep = item
+        } else {
+          recordItem(item)
         }
-        flushPendingFailed()
-        emit(entry)
         return null
       }
     )
-    flushPendingFailed()
+    if (failedStep) {
+      recordItem(failedStep)
+    }
     prepared = {
       ok: true,
       items: collector.items(),

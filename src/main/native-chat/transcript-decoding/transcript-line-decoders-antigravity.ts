@@ -8,23 +8,29 @@ export function isAntigravitySystemMessageRecord(record: Record<string, unknown>
   return extractString(record.type) === 'SYSTEM_MESSAGE'
 }
 
-/** A PLANNER_RESPONSE step that failed; a following SYSTEM/ERROR_MESSAGE may explicitly discard it. */
-export function isAntigravityFailedAttemptRecord(record: Record<string, unknown>): boolean {
+/** agy says it threw away the model step before this record and will try again. */
+export function isAntigravityDiscardedAttemptRecord(record: Record<string, unknown>): boolean {
   return (
-    extractString(record.source) === 'MODEL' &&
-    extractString(record.type) === 'PLANNER_RESPONSE' &&
-    extractString(record.status)?.toUpperCase() === 'ERROR'
+    extractString(record.source) === 'SYSTEM' &&
+    extractString(record.type) === 'ERROR_MESSAGE' &&
+    extractString(record.error)?.startsWith('A response attempt was discarded') === true
   )
 }
 
-/** agy writes SYSTEM/ERROR_MESSAGE to say the failed attempt before it was discarded and not kept. */
-export function isAntigravityAttemptDiscardRecord(record: Record<string, unknown>): boolean {
-  return extractString(record.source) === 'SYSTEM' && extractString(record.type) === 'ERROR_MESSAGE'
+/** After one of these, a discard no longer means an earlier model step. */
+export function startsNextAntigravityAttempt(record: Record<string, unknown>): boolean {
+  const type = extractString(record.type)
+  return (
+    type === 'PLANNER_RESPONSE' ||
+    type === 'USER_INPUT' ||
+    type === 'REQUEST' ||
+    type === 'SYSTEM_MESSAGE'
+  )
 }
 
 export function decodeAntigravityTranscriptRecord(
   record: Record<string, unknown>
-): { recordId: string; message: NativeChatMessage; failedAttempt?: true } | null {
+): { recordId: string; message: NativeChatMessage; failed?: true } | null {
   // Some agy builds write the step index as a string.
   const step = typeof record.step_index === 'number' ? String(record.step_index) : record.step_index
   if (typeof step !== 'string' || !/^\d+$/.test(step)) {
@@ -69,7 +75,7 @@ export function decodeAntigravityTranscriptRecord(
         source: 'transcript',
         ...(model ? { model } : {})
       },
-      ...(isAntigravityFailedAttemptRecord(record) ? { failedAttempt: true as const } : {})
+      ...(extractString(record.status) === 'ERROR' ? { failed: true as const } : {})
     }
   }
   return null
