@@ -43,7 +43,13 @@ export function decodeAntigravityTranscriptRecord(
         }
       : null
   }
-  if (source === 'MODEL' && type === 'PLANNER_RESPONSE' && content.trim()) {
+  // agy marks a discarded attempt `status: ERROR`; its text is a draft, never a reply.
+  if (
+    source === 'MODEL' &&
+    type === 'PLANNER_RESPONSE' &&
+    record.status !== 'ERROR' &&
+    content.trim()
+  ) {
     const model = extractString(record.model)
     return {
       recordId,
