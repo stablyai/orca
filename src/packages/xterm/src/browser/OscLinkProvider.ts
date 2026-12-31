@@ -29,39 +29,23 @@ export class OscLinkProvider implements ILinkProvider {
 
     const result: ILink[] = [];
     const linkHandler = this._optionsService.rawOptions.linkHandler;
-    const cell = this._workCell;
     const lineLength = line.getTrimmedLength();
-    let currentLinkId = -1;
-    let currentStart = -1;
-    let finishLink = false;
-    for (let x = 0; x < lineLength; x++) {
-      // Minor optimization, only check for content if there isn't a link in case the link ends with
-      // a null cell
-      if (currentStart === -1 && !line.hasContent(x)) {
+    let currentLinkId = 0;
+    let currentStart = 0;
+    // Orca: finish the last run even when a link starts in the final column.
+    for (let x = 0; x <= lineLength; x++) {
+      if (!currentLinkId && (x === lineLength || !line.hasContent(x))) {
         continue;
       }
-
-      line.loadCell(x, cell);
-      if (cell.hasExtendedAttrs() && cell.extended.urlId) {
-        if (currentStart === -1) {
-          currentStart = x;
-          currentLinkId = cell.extended.urlId;
-          continue;
-        } else {
-          finishLink = cell.extended.urlId !== currentLinkId;
-        }
-      } else {
-        if (currentStart !== -1) {
-          finishLink = true;
-        }
+      const id = x < lineLength ? line.getExtended(x).urlId : 0;
+      if (id === currentLinkId) {
+        continue;
       }
-
-      if (finishLink || (currentStart !== -1 && x === lineLength - 1)) {
-        const linkData = this._oscLinkService.getLinkData(currentLinkId);
-        const text = linkData?.uri;
-        if (text) {
-          const endX = x + (!finishLink && x === lineLength - 1 ? 1 : 0);
-          const range = this._getRangeWithLineWrap(y, currentStart, endX, currentLinkId);
+      if (currentLinkId) {
+        const linkData = this._oscLinkService.getLinkData(currentLinkId) ?? line.getExtended(currentStart).urlData;
+        if (linkData?.uri) {
+          const text = linkData.uri;
+          const range = this._getRangeWithLineWrap(y, currentStart, x, currentLinkId);
           let ignoreLink = false;
           if (!linkHandler?.allowNonHttpProtocols) {
             try {
@@ -87,17 +71,9 @@ export class OscLinkProvider implements ILinkProvider {
             });
           }
         }
-        finishLink = false;
-
-        // Clear link or start a new link if one starts immediately
-        if (cell.hasExtendedAttrs() && cell.extended.urlId) {
-          currentStart = x;
-          currentLinkId = cell.extended.urlId;
-        } else {
-          currentStart = -1;
-          currentLinkId = -1;
-        }
       }
+      currentStart = x;
+      currentLinkId = id;
     }
 
     callback(result);
@@ -113,7 +89,7 @@ export class OscLinkProvider implements ILinkProvider {
     let finalEndX = endX;
 
     // Expand upward only when this segment starts at column 0 and the current line is wrapped.
-    while (finalStartX === 0) {
+    while (finalStartX === 0 && startY > 1) {
       const currentLine = this._bufferService.buffer.lines.get(startY - 1);
       if (!currentLine?.isWrapped) {
         break;
@@ -135,7 +111,7 @@ export class OscLinkProvider implements ILinkProvider {
     }
 
     // Expand downward only when this segment reaches trimmed EOL and the next line is wrapped.
-    while (true) {
+    while (endY < this._bufferService.buffer.lines.length) {
       const currentLine = this._bufferService.buffer.lines.get(endY - 1);
       if (!currentLine) {
         break;
@@ -211,7 +187,7 @@ export class OscLinkProvider implements ILinkProvider {
   private _isSameLink(line: IBufferLine, x: number, linkData: IOscLinkData): boolean {
     const cell = this._workCell;
     line.loadCell(x, cell);
-    const cellData = cell.hasExtendedAttrs() ? this._oscLinkService.getLinkData(cell.extended.urlId) : undefined;
+    const cellData = cell.hasExtendedAttrs() ? (this._oscLinkService.getLinkData(cell.extended.urlId) ?? cell.extended.urlData) : undefined;
     return cellData?.uri === linkData.uri && cellData.id === linkData.id;
   }
 

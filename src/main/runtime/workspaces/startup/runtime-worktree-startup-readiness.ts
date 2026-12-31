@@ -1,21 +1,21 @@
 import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { assertAgentPromptRequestActive } from '../../terminal/input/agent-prompt-signals'
 import type { TerminalReadinessCreation } from '../../terminal/wait/launched-agent-composer-readiness'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
-import { isAgentForegroundProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import { isAgentForegroundProcess } from '#shared/agent-status/process/agent-process-recognition'
 import {
   createDraftPasteReadyScanner,
   resolvePasteReadySignal
-} from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
-import { resolveDraftPasteReadyTimeoutMs } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
+} from '#shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
+import { resolveDraftPasteReadyTimeoutMs } from '#shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
 import {
   createSetupWaitGate,
   SETUP_WAIT_GATE_MAX_MS,
   type SetupWaitPhase
-} from '../../../../shared/agent-launch/startup/setup-wait-output-gate'
-import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+} from '#shared/agent-launch/startup/setup-wait-output-gate'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import type { WorktreeStartupFollowup } from './runtime-worktree-agent-startup'
 import {
   deliverTerminalAgentLaunchPrompt,
@@ -135,7 +135,8 @@ export async function waitForWorktreeStartupFollowup(
       if (
         isAgentForegroundProcess(foregroundProcess, agent) ||
         (attempt >= 4 &&
-          !isShellProcess(foregroundProcess ?? '') &&
+          foregroundProcess?.trim() &&
+          !isShellProcess(foregroundProcess) &&
           ((await host.hasChildProcesses?.(ptyId).catch(() => false)) ?? false))
       ) {
         return ptyId
@@ -147,7 +148,7 @@ export async function waitForWorktreeStartupFollowup(
   return fail(!!lastForeground?.trim() && isShellProcess(lastForeground))
 }
 
-export type StartupDraftReadinessOptions = {
+type StartupDraftReadinessOptions = {
   timeoutMs?: number
   requireComposerMarker?: boolean
   signal?: AbortSignal

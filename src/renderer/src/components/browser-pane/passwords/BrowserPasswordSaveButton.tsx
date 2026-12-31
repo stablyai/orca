@@ -8,7 +8,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type {
   BrowserPasswordSavePrompt,
   BrowserPasswordSavePromptAction
-} from '../../../../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-passwords-types'
 import {
   clearBrowserPasswordSavePrompt,
   useBrowserPasswordPageState
@@ -87,7 +87,15 @@ function BrowserPasswordSavePopover({
         // Why: the offer opens by itself after a page load; typing on that page must stay there.
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <div className="space-y-3 p-3">
+        <form
+          className="space-y-3 p-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            // The address bar around this popover is a form too, and would navigate.
+            event.stopPropagation()
+            respond('save')
+          }}
+        >
           <div className="space-y-1">
             <div className="text-sm font-medium text-foreground">
               {isUpdate
@@ -134,14 +142,14 @@ function BrowserPasswordSavePopover({
               >
                 {t('browser.passwords.savePrompt.notNow', 'Not now')}
               </Button>
-              <Button type="button" size="xs" onClick={() => respond('save')}>
+              <Button type="submit" size="xs">
                 {isUpdate
                   ? t('browser.passwords.savePrompt.update', 'Update')
                   : t('browser.passwords.savePrompt.save', 'Save')}
               </Button>
             </div>
           </div>
-        </div>
+        </form>
       </PopoverContent>
     </Popover>
   )

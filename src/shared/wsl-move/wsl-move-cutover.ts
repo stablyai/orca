@@ -24,13 +24,13 @@ import {
 const isExecutionHostId = (value: string): value is ExecutionHostId =>
   parseExecutionHostId(value) !== null
 
-export const WSL_MOVE_CUTOVER_VERSION = 1
+const WSL_MOVE_CUTOVER_VERSION = 1
 /**
  * A move that took mapped-drive projects. Builds before it accept only version 1, so they read
  * such a record as unreadable and fence every WSL project rather than recover it without the
  * mapping (their parser would drop `mappedDrives` and treat `W:\` rows as outside the move).
  */
-export const WSL_MOVE_MAPPED_DRIVE_CUTOVER_VERSION = 2
+const WSL_MOVE_MAPPED_DRIVE_CUTOVER_VERSION = 2
 
 /** In order; each crash point resumes from the last one written (design, section 4.4). */
 export const WSL_MOVE_CUTOVER_PHASES = [

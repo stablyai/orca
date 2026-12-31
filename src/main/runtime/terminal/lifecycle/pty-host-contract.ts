@@ -100,7 +100,10 @@ export type PtyHostDeps = {
     'headlessReplacement' | 'headlessRetention' | 'headlessTerminals' | 'prefersProviderSnapshot'
   >
   agents: Late<PaneAgents, 'ptyForegroundAgent' | 'readLaunchedAgentForeground'>
-  tabs: Late<SessionTabLists, 'getMobileTerminalPaneKey' | 'mobileSessionTabsByWorktree'>
+  tabs: Late<
+    SessionTabLists,
+    'getMobileTerminalPaneKey' | 'mobileSessionTabsByWorktree' | 'touchMobileSessionSnapshotsForPty'
+  >
   queries: Late<TerminalQueries, 'restoredTerminals'>
   startupPrompts: Late<StartupPrompts, 'watchLaunchComposer'>
   workers: Late<AgentWorkers, 'recheckHookAgentPresenceForPty' | 'workerExitProof'>
@@ -111,23 +114,3 @@ export type PtyHostDeps = {
     'recordPtyWorktree' | 'refreshFloatingWorkspacePtyLiveness' | 'refreshRecordsWithInventory'
   >
 }
-
-/** What the runtime service offers its callers from here. */
-export const PTY_HOST_API = [
-  'acquireWorktreeTerminalSpawn',
-  'clearPtyStopRequest',
-  'getPtyLivenessVerdict',
-  'getTerminalSize',
-  'hasLocalAgentPty',
-  'inspectTerminalProcessIncarnationLiveness',
-  'isPtyStopRequested',
-  'markPtyLivenessLive',
-  'markPtyLivenessUnverifiable',
-  'markPtyStopRequested',
-  'recordInProcessPtyExit',
-  'setLocalPtyProviderStartupAwaiter',
-  'setPtyController',
-  'subscribeToPtyExit',
-  'terminalUpdateAdmission',
-  'waitForPtyExitRecord'
-] as const

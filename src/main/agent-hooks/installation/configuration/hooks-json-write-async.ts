@@ -19,7 +19,7 @@ import {
 } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import {
   assertGuardedFileCurrent,
   ConcurrentFileEditError
@@ -27,7 +27,7 @@ import {
 import { observeFilePublication } from '../../../filesystem/file-content-observation'
 import { fileIdentityKey } from '../../../filesystem/file-identity-key'
 import { isReplaceableReadOnlyBackup } from '../../../filesystem/rolling-file-backup'
-import { isBlankFileContent } from '../../../../shared/file-content/blank-file-content'
+import { isBlankFileContent } from '#shared/file-content/blank-file-content'
 
 const WINDOWS_RENAME_ATTEMPTS = 6
 const pathWriteQueues = new Map<string, Promise<void>>()

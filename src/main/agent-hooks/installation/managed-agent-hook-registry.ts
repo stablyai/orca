@@ -1,4 +1,4 @@
-import { isAgentHookInstallFailure } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAgentHookInstallFailure } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import { reportAgentHookFailure } from './agent-hook-failure-sink'
 import { errorStatus } from './managed-agent-hook-status-report'
 import { placeWindowsHookPostProgram } from './scripts/windows-hook-post-program'
@@ -8,13 +8,16 @@ import { qoderCnHookService, qoderHookService } from '../../qoder/hook-service'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { HookInstallAgent } from '../../../shared/telemetry/schemas/telemetry-daemon-event-schemas'
-import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { HookInstallAgent } from '#shared/telemetry/schemas/telemetry-daemon-event-schemas'
+import type { AgentLaunchProfileSettings } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
 import { ampHookService } from '../../amp/hook-service'
 import { antigravityHookService } from '../../antigravity/hooks/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
+import { claudeHasPermissionGuardSkip } from '../../claude/cli-capabilities/claude-hook-event-versions'
+import { hostSkipsClaudePermissionGuard } from '../../claude/hooks/claude-permission-hook-placement'
+import { setClaudeApprovalHookRetired } from '../server/program-status/claude-approval-hook-state'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
 import { commandCodeHookService } from '../../command-code/hook-service'
 import { copilotHookService } from '../../copilot/hook-service'
@@ -72,11 +75,19 @@ export type ManagedAgentHookStatusReader = readonly [
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
   [
     'claude',
-    (options) =>
-      claudeHookService.install({
+    async (options) => {
+      const skipsPermissionGuard = await hostSkipsClaudePermissionGuard(options?.launchSettings)
+      // An unknown version leaves settings as they are, so an earlier install may have dropped the hook.
+      setClaudeApprovalHookRetired(
+        skipsPermissionGuard &&
+          (!options?.cliVersion || claudeHasPermissionGuardSkip(options.cliVersion))
+      )
+      return claudeHookService.install({
         claudeVersion: options?.cliVersion,
-        shouldContinue: options?.shouldContinue
+        shouldContinue: options?.shouldContinue,
+        skipsPermissionGuard
       })
+    }
   ],
   ['openclaude', () => openClaudeHookService.install()],
   ['codex', () => codexHookService.reconcileHooks()],

@@ -14,8 +14,8 @@ import { limitPushDatabaseConcurrency } from '../database/push-background-databa
 export { DELIVERY_LEASE_MS, type QueuedPushDelivery }
 
 const RETENTION_MS = 24 * 60 * 60_000
-export const PRUNE_BATCH_ROWS = 2_000
-export const PRUNE_MAX_BATCHES = 50
+const PRUNE_BATCH_ROWS = 2_000
+const PRUNE_MAX_BATCHES = 50
 // `saturated` means the batch budget ran out with rows still matching, so a backlog remains.
 export type PushPruneSweep = { deleted: number; saturated: boolean }
 

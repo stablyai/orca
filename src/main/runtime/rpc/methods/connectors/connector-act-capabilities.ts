@@ -6,16 +6,18 @@ import {
   CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE,
   CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE,
   CONNECTOR_CLOUD_SLACK_TOOLS_FEATURE,
+  CONNECTOR_CLOUD_TEAMS_FEATURE,
+  listsTeams,
   type ConnectorCloudFeature
 } from '#shared/connector-cloud-features'
 import type { ConnectorActErrorCode } from '#shared/connector-action-contract'
-import { isChatAppSource } from '#shared/connectors/chat-app-registry'
+import { explicitRefSourceOf, isChatAppSource } from '#shared/connectors/chat-app-registry'
 import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import type { ConnectorAct } from '#shared/rpc-contract/connectors/connector-params'
 import type { z } from 'zod'
 import { ConnectorActError } from './connector-act-error'
 
-type ActRequest = Pick<z.infer<typeof ConnectorAct>, 'source' | 'verb' | 'args'>
+type ActRequest = Pick<z.infer<typeof ConnectorAct>, 'source' | 'verb' | 'ref' | 'args'>
 
 type CapabilityRule = {
   feature: string
@@ -47,8 +49,19 @@ const REPLY_CARD: CapabilityRule = {
   message: "Orca Cloud can't post cards yet; nothing was posted. Put it in --text instead."
 }
 
+/** Off for the account, not even the words of a post leave this computer. */
+const TEAMS: CapabilityRule = {
+  feature: CONNECTOR_CLOUD_TEAMS_FEATURE,
+  neededBy: ({ source, ref }) =>
+    source === 'teams' || (ref !== undefined && explicitRefSourceOf(ref) === 'teams'),
+  code: 'connector_not_connected',
+  message:
+    "This bot isn't connected to Microsoft Teams. Nothing was sent. Run `orca bot connectors` to see where it is."
+}
+
 /** Checked in order: a request that needs several missing features is refused for the first. */
 const CAPABILITY_RULES: readonly CapabilityRule[] = [
+  TEAMS,
   {
     feature: 'places' satisfies ConnectorCloudFeature,
     neededBy: ({ verb }) => verb === 'places',
@@ -154,11 +167,15 @@ export function requireCloudCapabilities(request: ActRequest, features: Readonly
   enforceRules(CAPABILITY_RULES, request, features)
 }
 
-/** Asked again right before sending: a scheduled or card post must never go to a cloud that has
- *  stopped saying it takes them. */
+/** Before a repeat of the same request: Teams may have been switched off while it waited. */
+export const stillTaken = (request: ActRequest, features: ReadonlySet<string> | null): boolean =>
+  !TEAMS.neededBy(request) || listsTeams(features)
+
+/** Asked again right before sending: a scheduled or card post, or anything for Teams, must never go
+ *  to a cloud that has stopped saying it takes them. */
 export function requireStillPostable(
   request: ActRequest,
   features: ReadonlySet<string> | null
 ): void {
-  enforceRules([SCHEDULED_POST, POST_CARD, REPLY_CARD], request, features)
+  enforceRules([TEAMS, SCHEDULED_POST, POST_CARD, REPLY_CARD], request, features)
 }

@@ -152,3 +152,22 @@ it('sends nothing when Stop recorded reset 0 before the reset time filled in', a
   await host.usageLimitContinue.tick()
   expect(await continuations()).toEqual([])
 })
+
+it('cancels through usageLimitContinue.cancel with reset 0 before the reset time fills in', async () => {
+  const { host, journal, fence, cut, continuations } = await dueChat(null)
+  await host.usageLimitContinue.cancel({
+    sessionId: SESSION,
+    turnItemId: cut.turnItemId,
+    resetsAt: 0
+  })
+  const fact = agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: RESET } })
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: 'usage-limited-limit' },
+    { kind: 'status', ...agentSessionFailureWords(fact, { surface: 'row' }) },
+    { fence, turnScope: { kind: 'turn', turnItemId: cut.turnItemId } }
+  )
+  expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'cancelled' })
+  expect(await host.usageLimitContinue.disposition(SESSION, cut.turnItemId)).toBe('ended')
+  await host.usageLimitContinue.tick()
+  expect(await continuations()).toEqual([])
+})

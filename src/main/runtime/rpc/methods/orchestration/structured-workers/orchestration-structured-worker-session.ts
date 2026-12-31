@@ -18,6 +18,7 @@ import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui
 import { antigravityListedFamilySelection } from '../../../../../acp/acp-dialects/antigravity-dialect'
 import type { AgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { mintAgentSessionOperationId } from '../../../../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { structuredPointerCallerKey } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
@@ -49,7 +50,7 @@ const handlesBySessionId = new Map<string, string>()
 /** Every stop/release/abandon must drop identity and parked mail across the worker's /clear lineage, even after restart lost its binding. */
 export function releaseStructuredWorkerSession(
   workerSessionId: string | null | undefined,
-  runtime?: Pick<OrcaRuntimeService, 'forgetStructuredSessionMail'>
+  mail: Pick<AgentMailPart, 'forgetStructuredSessionMail'>
 ): void {
   if (!workerSessionId) {
     return
@@ -59,11 +60,8 @@ export function releaseStructuredWorkerSession(
     handlesBySessionId.delete(workerSessionId)
     structuredWorkerIdentities.forget(handle)
   }
-  if (!runtime?.forgetStructuredSessionMail) {
-    return
-  }
   for (const sessionId of structuredWorkerSession({ sessionId: workerSessionId }).lineage) {
-    runtime.forgetStructuredSessionMail(sessionId)
+    mail.forgetStructuredSessionMail(sessionId)
   }
 }
 
@@ -120,9 +118,11 @@ async function stampWorkerChat(
   sessionId: string,
   dispatchId: string
 ): Promise<void> {
-  const dispatch = runtime.getOrchestrationDb().dispatches.getDispatchContextById(dispatchId)
+  const dispatch = runtime.parts.orchestration
+    .getOrchestrationDb()
+    .dispatches.getDispatchContextById(dispatchId)
   if (dispatch) {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     stampWorkerChatActsFor(runtime, worktreeId, sessionId, dispatch.starter_person ?? 'owner')
   }
 }
@@ -161,7 +161,7 @@ export async function createStructuredWorkerSession(args: {
     created = await createStructuredAgentSessionForWorktreeLazily({
       runtime: args.runtime,
       ensureHost: async () => {
-        await args.runtime.ensureStructuredAgentSessionHost()
+        await args.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
         return requireInstalledHost()
       },
       caller: { callerKey: structuredPointerCallerKey(args.dispatchId) },

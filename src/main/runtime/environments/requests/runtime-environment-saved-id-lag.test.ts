@@ -53,7 +53,7 @@ async function startHost(userDataPath: string, wsPort: number) {
   })
   await server.start()
   cleanups.push(() => server.stop().catch(() => {}))
-  return { server, received, runtimeId: runtime.getRuntimeId() }
+  return { server, received, runtimeId: runtime.parts.host.getRuntimeId() }
 }
 
 it('sends a pinned upload to the verified host when its saved id lags, and to no other host', async () => {

@@ -1,9 +1,9 @@
 // A teammate's connection that names another teammate's workspace (`teammateView` on its auth): each
 // call runs as the owner's window view of that workspace runs (teammate-view-channel.ts), on a device
 // of its own beside the viewer's, the viewer acting.
-import type { Bot } from '../../../shared/bot-types'
-import type { TeammateViewAuth } from '../../../shared/remote-runtime/pairing/teammate-view-auth'
-import type { PersonWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import type { Bot } from '#shared/bot-types'
+import type { TeammateViewAuth } from '#shared/remote-runtime/pairing/teammate-view-auth'
+import type { PersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { RpcRequest } from '../../runtime/rpc/core'
 import { viewCallParamsToHome } from '../../runtime/environments/teammate-view/teammate-view-call-fingerprint'
@@ -13,7 +13,7 @@ import {
   peerTeammateViewCaller,
   peerViewDeviceOfSocket
 } from './teammate-view-caller'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import type { SessionTabListsPart } from '../../runtime/session-tabs/publication/session-tab-lists-part'
 import { botSharedWithAccount } from './bot-share-access'
 
@@ -109,12 +109,15 @@ export function peerViewEnded(
 
 /** A view of another teammate's workspace keeps no picks past its socket, as the owner's doesn't. */
 export function forgetPeerViewPicks(
-  runtime: Pick<OrcaRuntimeService, 'bots'> & {
-    parts: { tabs: Pick<SessionTabListsPart, 'forgetClientNavigationState'> }
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'records'>
+      tabs: Pick<SessionTabListsPart, 'forgetClientNavigationState'>
+    }
   },
   device: Parameters<typeof peerViewDeviceOfSocket>[0]
 ): void {
-  const view = peerViewDeviceOfSocket(device, runtime.bots.list())
+  const view = peerViewDeviceOfSocket(device, runtime.parts.bots.records.list())
   if (view) {
     runtime.parts.tabs.forgetClientNavigationState(view)
   }

@@ -140,7 +140,7 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     gap: spacing.xs,
     paddingHorizontal: spacing.sm,
-    borderRadius: radii.control
+    borderRadius: radii.button
   },
   card: {
     minHeight: MIN_TOUCH_TARGET
@@ -218,7 +218,9 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: spacing.xs
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm
   },
   captionReturned: {
     color: colors.statusRed
@@ -263,6 +265,6 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
   },
   // The lit row's Send fills like the composer's primary (orca #40820).
   litAction: {
-    backgroundColor: colors.surfaceBright
+    backgroundColor: colors.accentBlue
   }
 }))

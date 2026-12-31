@@ -1,8 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import { gitLabRepoKey } from './gitlab-task-repo-selector'
 
 type ListResult = PromiseSettledResult<{

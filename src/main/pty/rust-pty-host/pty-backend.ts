@@ -1,5 +1,5 @@
 import type * as pty from 'node-pty'
-import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
 import { registerWslConsolePtyBackend } from '../../wsl/discovery/wsl-console-running-distros'
 import {
   adoptDetachedRustPtyHost,
@@ -15,7 +15,7 @@ import {
 import type { DetachedRustPtyHostOptions, RustPtyHostEndpoint } from './rust-pty-host-endpoint'
 import type { RustPtyHostClient, RustPtySpawnOptions } from './rust-pty-host-client'
 import * as launchStatus from './rust-pty-launch-status'
-import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
+import type { RustNativeDaemonLaunchDetail } from '#shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 
 export type { DetachedRustPtyHostOptions }
 export type { RustPtyHostLaunchReason, RustPtyHostLaunchStatus } from './rust-pty-launch-status'

@@ -1,12 +1,12 @@
 /** A host lacking the WSL-source capability: an older Orca, or a server started outside WSL hosts. */
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { ORCAD_MIGRATION_SOURCE_NOT_THIS_HOST } from '../../../../shared/orcad-migration/orcad-migration-source-kind'
+import { ORCAD_MIGRATION_SOURCE_NOT_THIS_HOST } from '#shared/orcad-migration/orcad-migration-source-kind'
 import {
   WSL_MOVE_HOST_DISTRO_ID_UNPROVEN_DETAIL,
   WSL_MOVE_HOST_LAUNCH_UNPROVEN_DETAIL,
   WSL_MOVE_HOST_NOT_WSL_LAUNCHED_DETAIL
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 
 export function wslMoveHostUpdateRequiredMessage(
   detail: string | undefined,

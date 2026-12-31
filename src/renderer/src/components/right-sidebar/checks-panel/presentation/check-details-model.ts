@@ -1,8 +1,5 @@
-import type {
-  PRCheckDetail,
-  PRCheckRunDetails
-} from '../../../../../../shared/github/checks/check-types'
-import { getCheckConclusion } from '../../../../../../shared/source-control/checks/pr-check-status-label'
+import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
+import { getCheckConclusion } from '#shared/source-control/checks/pr-check-status-label'
 
 export type CheckDetailsLoadState = {
   requestId?: number

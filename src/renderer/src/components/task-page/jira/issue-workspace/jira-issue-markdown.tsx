@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo } from 'react'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { jiraImageReference } from '../../../../../../shared/jira/jira-attachment-image'
+import { remarkJiraTableCode } from '#shared/jira/jira-table-code'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { jiraImageReference } from '#shared/jira/jira-attachment-image'
 import CommentMarkdown from '../../../comment-markdown/CommentMarkdown'
 import { selectCommentMarkdownComponents } from '../../../comment-markdown/comment-markdown-element-renderers'
 import { JiraAttachmentImage } from './jira-attachment-image'
@@ -30,8 +31,9 @@ function JiraMarkdownImage(props: React.ComponentProps<'img'>): React.JSX.Elemen
   return BaseImage ? <BaseImage src={props.src} alt={props.alt} /> : null
 }
 
-const imageExtension = {
-  remarkPlugins: [],
+const jiraExtension = {
+  remarkPlugins: [remarkJiraTableCode],
+  extraFlowSyntaxMarkers: [],
   sanitizeAttributes: {},
   components: { img: JiraMarkdownImage }
 }
@@ -61,7 +63,7 @@ export function JiraIssueMarkdown({
         content={content}
         variant={compact ? 'compact' : 'document'}
         expandImages
-        extension={imageExtension}
+        extension={jiraExtension}
         className={className}
       />
     </JiraMarkdownContext.Provider>

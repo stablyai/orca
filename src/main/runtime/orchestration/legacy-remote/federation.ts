@@ -89,11 +89,14 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         terminal: params.terminal,
         repoSelector: createsWorktree
           ? params.repo
-          : (await runtime.showManagedTerminalWorkspace(params.worktree).catch(() => undefined))
-              ?.repoId
+          : (
+              await runtime.parts.catalog
+                .showManagedTerminalWorkspace(params.worktree)
+                .catch(() => undefined)
+            )?.repoId
       })
 
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       // Synchronous through the insert, so a racing start on the same terminal is refused before any wait.
       const releaseTerminalClaim = claimTerminalForRemoteAttach(db, params.terminal, runtime, {
         dispatchId: params.dispatchId,
@@ -106,7 +109,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           taskId: params.taskId,
           homePeerFingerprint: orchestrationMutation.callerFingerprint,
           protocolVersion: params.protocolVersion,
-          runtimeEpoch: runtime.getRuntimeId(),
+          runtimeEpoch: runtime.parts.host.getRuntimeId(),
           depth: params.depth,
           mutationReceipt: orchestrationMutation
         })
@@ -150,12 +153,14 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         if (createsWorktree) {
           ;({ worktree, terminalHandle, terminalCreation, warning } = await launchAgent())
         } else {
-          worktree = await runtime.showManagedTerminalWorkspace(params.worktree).catch(() => {
-            throw new OrchestrationError(
-              'worktree_not_found_on_server',
-              `Worktree ${params.worktree} was not found on the selected worker server.`
-            )
-          })
+          worktree = await runtime.parts.catalog
+            .showManagedTerminalWorkspace(params.worktree)
+            .catch(() => {
+              throw new OrchestrationError(
+                'worktree_not_found_on_server',
+                `Worktree ${params.worktree} was not found on the selected worker server.`
+              )
+            })
           effects.push(
             { kind: 'worktree', action: 'reused', id: worktree.id },
             { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
@@ -174,7 +179,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
                 `Terminal ${terminalHandle} is not running a recognized agent.`
               )
             }
-            launch.receipt = reusedWorkerLaunchReceipt(runtime, launch.receipt, {
+            launch.receipt = reusedWorkerLaunchReceipt(runtime.parts.mail, launch.receipt, {
               address: terminalHandle,
               terminalHandle,
               orcaSessionId: null
@@ -259,7 +264,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           dispatchId: params.dispatchId,
           state: attachment.state,
           stage: attachment.stage,
-          runtimeEpoch: runtime.getRuntimeId(),
+          runtimeEpoch: runtime.parts.host.getRuntimeId(),
           worktreeId: worktree.id,
           terminalHandle,
           setup,
@@ -273,7 +278,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         return failFederatedAttachmentWithReceipt({
           db,
           dispatchId: params.dispatchId,
-          runtimeEpoch: runtime.getRuntimeId(),
+          runtimeEpoch: runtime.parts.host.getRuntimeId(),
           failedStage,
           error,
           setup,

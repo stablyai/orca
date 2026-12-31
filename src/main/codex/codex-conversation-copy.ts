@@ -1,4 +1,4 @@
-import { TEXT_GENERATION_FAILURE_COPY } from '../../shared/text-generation/text-generation-failure-copy'
+import { TEXT_GENERATION_FAILURE_COPY } from '#shared/text-generation/text-generation-failure-copy'
 import { codexForkHistory } from './codex-fork-history'
 import { codexForkModelOverrides } from './codex-fork-model-overrides'
 import {
@@ -7,7 +7,7 @@ import {
   AgentConversationCopyStartError,
   agentConversationCopyRefusal
 } from '../native-chat/conversation-adoption/agent-conversation-copy-error'
-import { isAgentSessionRefusalError } from '../../shared/agent-session/failures/agent-session-wire-refusals'
+import { isAgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
@@ -16,8 +16,8 @@ import {
   LINKED_MANAGED_HOME_MARKER,
   MANAGED_HOME_MARKER
 } from '../codex-accounts/managed-homes/host-codex-managed-home-ownership'
-import { requireLegacyAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { parseAgentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { requireLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { asRecord } from '../ai-vault/parsing/session-record-fields'
 import type { StructuredAgentSessionAdapter } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'

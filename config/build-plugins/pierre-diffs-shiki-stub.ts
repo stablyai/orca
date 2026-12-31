@@ -62,51 +62,57 @@ export function createPierreDiffsShikiStubPlugin(): Plugin {
   return {
     name: 'orca-pierre-diffs-shiki-stub',
     enforce: 'pre',
-    resolveId(source, importer) {
-      const normalizedImporter = importer?.replaceAll('\\', '/')
-      if (!normalizedImporter?.includes('/@pierre/diffs/')) {
+    resolveId: {
+      filter: { id: /shiki|@pierre\/theming/ },
+      handler(source, importer) {
+        const normalizedImporter = importer?.replaceAll('\\', '/')
+        if (!normalizedImporter?.includes('/@pierre/diffs/')) {
+          return null
+        }
+
+        const bareSource = stripQueryAndHash(source)
+        if (
+          bareSource === './backends/shiki.js' ||
+          (WORKER_SHIKI_CHUNK_RE.test(bareSource) &&
+            normalizedImporter.includes('/@pierre/diffs/dist/worker/'))
+        ) {
+          return SHIKI_BACKEND_STUB_ID
+        }
+
+        if (bareSource === 'shiki/langs') {
+          return SHIKI_LANGS_STUB_ID
+        }
+        if (bareSource === 'shiki/core') {
+          return SHIKI_CORE_STUB_ID
+        }
+        if (bareSource === 'shiki/textmate') {
+          return SHIKI_TEXTMATE_STUB_ID
+        }
+        if (bareSource === 'shiki/engine/oniguruma') {
+          return SHIKI_ONIGURUMA_STUB_ID
+        }
+        if (bareSource === 'shiki/engine/javascript') {
+          return SHIKI_JAVASCRIPT_STUB_ID
+        }
+        if (bareSource === '@pierre/theming/themes') {
+          return PIERRE_THEMING_THEMES_STUB_ID
+        }
+        if (
+          bareSource === 'shiki' ||
+          bareSource.startsWith('shiki/') ||
+          bareSource.startsWith('@shikijs/')
+        ) {
+          return SHIKI_EMPTY_STUB_ID
+        }
+
         return null
       }
-
-      const bareSource = stripQueryAndHash(source)
-      if (
-        bareSource === './backends/shiki.js' ||
-        (WORKER_SHIKI_CHUNK_RE.test(bareSource) &&
-          normalizedImporter.includes('/@pierre/diffs/dist/worker/'))
-      ) {
-        return SHIKI_BACKEND_STUB_ID
-      }
-
-      if (bareSource === 'shiki/langs') {
-        return SHIKI_LANGS_STUB_ID
-      }
-      if (bareSource === 'shiki/core') {
-        return SHIKI_CORE_STUB_ID
-      }
-      if (bareSource === 'shiki/textmate') {
-        return SHIKI_TEXTMATE_STUB_ID
-      }
-      if (bareSource === 'shiki/engine/oniguruma') {
-        return SHIKI_ONIGURUMA_STUB_ID
-      }
-      if (bareSource === 'shiki/engine/javascript') {
-        return SHIKI_JAVASCRIPT_STUB_ID
-      }
-      if (bareSource === '@pierre/theming/themes') {
-        return PIERRE_THEMING_THEMES_STUB_ID
-      }
-      if (
-        bareSource === 'shiki' ||
-        bareSource.startsWith('shiki/') ||
-        bareSource.startsWith('@shikijs/')
-      ) {
-        return SHIKI_EMPTY_STUB_ID
-      }
-
-      return null
     },
-    load(id) {
-      return STUB_MODULES[id] ?? null
+    load: {
+      filter: { id: /orca-pierre-diffs-/ },
+      handler(id) {
+        return STUB_MODULES[id] ?? null
+      }
     }
   }
 }

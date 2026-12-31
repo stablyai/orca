@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addressesOther, isBotAddressed } from './telegram-addressing'
+import { addressesOther, isBotAddressed, stripMention } from './telegram-addressing'
 
 const message = (text?: string) => ({
   message_id: 1,
@@ -28,6 +28,23 @@ describe('isBotAddressed', () => {
     expect(addressed('/ask@scout_bot status')).toBe(true)
     expect(addressed('run /ask@scout_bot now')).toBe(true)
     expect(addressed('/ask@scout_bot_backup')).toBe(false)
+  })
+})
+
+describe('stripMention', () => {
+  it('strips the bot Telegram writes onto a command Orca acts on', () => {
+    expect(stripMention('/compact@scout_bot keep it', 'scout_bot')).toBe('/compact keep it')
+    expect(stripMention('see /compact@scout_bot', 'scout_bot')).toBe('see /compact@scout_bot')
+  })
+
+  it('removes punctuation-wrapped mentions that address the bot', () => {
+    expect(stripMention('(@scout_bot) check this', 'scout_bot')).toBe('() check this')
+  })
+
+  it('keeps the bot name inside a link', () => {
+    expect(stripMention('@scout_bot see https://e.com/?q=@scout_bot', 'scout_bot')).toBe(
+      'see https://e.com/?q=@scout_bot'
+    )
   })
 })
 

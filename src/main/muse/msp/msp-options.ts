@@ -1,12 +1,19 @@
 // Model catalog mapping, reasoning effort conversion, and live option mutations for Muse MSP.
 
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
+import { errorMessage } from '#shared/errors/error-message'
+import * as failures from '#shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
+import type { StructuredAgentSessionDispatchInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { MspConnection } from './msp-connection'
 import { museApprovalModeForPermission } from './msp-launch'
 import {
+  MspRpcError,
+  isMspAuthError,
   isMspRecord,
   mspModelListResultSchema,
   parseMspApprovalMode,
@@ -61,14 +68,40 @@ function effortChoice(effort: string, description?: string | null): AgentSession
   }
 }
 
+function mergeEffortChoices(
+  variants: readonly string[],
+  described: NonNullable<MspModelCatalogEntry['reasoningEffortVariants']>
+): AgentSessionOptionChoice[] {
+  if (described.length === 0) {
+    return variants.filter((tier) => VALID_EFFORTS.has(tier)).map((tier) => effortChoice(tier))
+  }
+  const describedByEffort = new Map<string, (typeof described)[number]>()
+  for (const variant of described) {
+    if (!describedByEffort.has(variant.effort)) {
+      describedByEffort.set(variant.effort, variant)
+    }
+  }
+  const seen = new Set<string>()
+  const efforts: AgentSessionOptionChoice[] = []
+  for (const tier of variants) {
+    if (!VALID_EFFORTS.has(tier) || seen.has(tier)) {
+      continue
+    }
+    seen.add(tier)
+    efforts.push(effortChoice(tier, describedByEffort.get(tier)?.description))
+  }
+  for (const variant of described) {
+    if (seen.has(variant.effort)) {
+      continue
+    }
+    seen.add(variant.effort)
+    efforts.push(effortChoice(variant.effort, variant.description))
+  }
+  return efforts
+}
+
 export function mapMuseModelCatalogEntry(entry: MspModelCatalogEntry): AgentSessionModelOption {
-  const described = entry.reasoningEffortVariants ?? []
-  const efforts: AgentSessionOptionChoice[] =
-    described.length > 0
-      ? described.map((variant) => effortChoice(variant.effort, variant.description))
-      : (entry.variants ?? [])
-          .filter((tier) => VALID_EFFORTS.has(tier))
-          .map((tier) => effortChoice(tier))
+  const efforts = mergeEffortChoices(entry.variants ?? [], entry.reasoningEffortVariants ?? [])
   return {
     id: entry.modelId,
     label: entry.displayLabel || entry.modelId,
@@ -160,6 +193,39 @@ export async function applyMuseMspOption(input: {
     return { effort: value }
   }
   throw new Error(`Unsupported Muse session option: ${key}`)
+}
+
+export async function applyMuseDispatchOptions(ctx: {
+  input: StructuredAgentSessionDispatchInput
+  connection: MspConnection
+  getCurrentOptions: () => Readonly<Record<string, string>>
+  applyOption: (key: string, value: string, signal?: AbortSignal) => Promise<unknown>
+  assertProcessMatches: () => void
+}): Promise<boolean> {
+  for (const key of ['model', 'effort'] as const) {
+    const value = ctx.input.executionOptions?.[key]
+    if (value && value !== ctx.getCurrentOptions()[key]) {
+      try {
+        await ctx.applyOption(key, value, ctx.input.signal)
+      } catch (error) {
+        throwIfSignalAborted(ctx.input.signal)
+        if (ctx.connection.closed || (ctx.input.isCurrent && !ctx.input.isCurrent())) {
+          return false
+        }
+        if (!(error instanceof MspRpcError)) {
+          throw new AgentSessionOptionRejectedError(error)
+        }
+        const detail = failures.providerDiagnostic(errorMessage(error), 'person')
+        if (isMspAuthError(error)) {
+          const fact = failures.agentSessionFailureFact('notSignedIn', { detail })
+          throw new AgentSessionOptionRejectedError(error, 'optionRejected', fact)
+        }
+        throw failures.withProviderDiagnostic(new AgentSessionOptionRejectedError(error), detail)
+      }
+      ctx.assertProcessMatches()
+    }
+  }
+  return true
 }
 
 function verifyMuseApprovalModeResult(result: unknown, requested: MspApprovalMode): void {

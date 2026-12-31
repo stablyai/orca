@@ -1,6 +1,6 @@
 // What each runtime host's project list, saved or live, has told this store.
 import type { AppState } from '../types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { HostRepoCatalogSnapshotRepo } from '#shared/execution-host/host-repo-catalog-snapshot'
 

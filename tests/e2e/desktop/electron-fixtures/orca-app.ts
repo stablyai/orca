@@ -11,6 +11,7 @@ import {
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { watchReactLoops } from './react-loops'
 import { closeElectronAppForE2E } from './electron-process-shutdown'
 import { recordElectronShutdownTiming } from './electron-shutdown-timing'
 import { getOrcaElectronLaunchArgs } from './electron-launch-args'
@@ -154,8 +155,12 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
     if (dismissOnboarding) {
       // Seed completed onboarding; an empty profile implies an existing-user cohort and can show a telemetry overlay.
       const profile = getE2ECompletedOnboardingProfile()
-      // The sidebar intro can cover workspace rows in small windows.
-      const settings = { ...profile.settings, sidebarSectionsIntro: 'dismissed' }
+      // The sidebar intros can cover workspace rows in small windows.
+      const settings = {
+        ...profile.settings,
+        sidebarSectionsIntro: 'dismissed',
+        unifiedSidebarIntro: 'dismissed'
+      }
       writeFileSync(
         path.join(userDataDir, 'orca-data.json'),
         `${JSON.stringify({ ...profile, settings }, null, 2)}\n`
@@ -189,6 +194,7 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
         ...(headful ? { ORCA_E2E_HEADFUL: '1' } : { ORCA_E2E_HEADLESS: '1' })
       }
     })
+    const loops = watchReactLoops(app.context())
     forwardElectronProcessLogs(app, testInfo)
     try {
       const resolvedHome = await retryTransientMainEvaluate(() =>
@@ -204,6 +210,9 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
     // Await process-tree shutdown; Playwright close may settle before Electron/PTy descendants exit.
     await closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: userDataDir })
     await removeUserDataDirAfterShutdown(userDataDir)
+    playwrightExpect([...loops], 'React update loops, including boundary-caught failures').toEqual(
+      []
+    )
   },
 
   dismissOnboarding: [true, { option: true }],

@@ -184,6 +184,7 @@ export function readAgySwitchBackups(
 }
 
 type AgySwitchCutLike = {
+  spentHost?: () => boolean
   id: string
   record?: Pick<AgentSessionRecord, 'launchedAccount' | 'providerHandleChain' | 'accountHome'>
   subject?: { kind: 'terminal'; model?: string }
@@ -221,7 +222,7 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
     cut.chain !== 0 ||
     cut.turnEndedAt <= after ||
     cut.turnEndedAt > now ||
-    (!onward && !cut.switchOnly && cutCooldownResetAt(cut, now) <= now) ||
+    (!onward && !cut.switchOnly && cutCooldownResetAt(cut, now) <= now && !trigger.spentHost) ||
     !handledOk ||
     !deps.source ||
     !deps.sameHome ||

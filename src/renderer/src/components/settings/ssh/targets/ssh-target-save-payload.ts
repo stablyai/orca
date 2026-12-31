@@ -1,14 +1,16 @@
 import type {
   SshTargetCreateInput,
   SshTargetUpdateInput
-} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import {
   parseSshHostInput,
   getDefaultSshTargetLabel,
   getSshTargetDraftConnectionFields,
+  getSshTargetDraftIdentityFile,
   isSshTargetConnectionDirty,
   type EditingTarget
 } from '../../../ssh-host-form/ssh-target-draft'
+import { readPastedSshCommand } from '../../../ssh-host-form/pasted-ssh-command'
 import { translate } from '../../../../i18n/i18n'
 
 export type SshTargetSavePayload = {
@@ -21,9 +23,10 @@ type SshTargetSavePayloadResult =
   | { ok: false; field: 'host' | 'port'; error: string }
 
 export function buildSshTargetSavePayload(
-  form: EditingTarget,
+  draft: EditingTarget,
   openedForm?: EditingTarget
 ): SshTargetSavePayloadResult {
+  const form = readPastedSshCommand(draft)
   const { host, configHost, username, port } = getSshTargetDraftConnectionFields(form)
   if (!host) {
     return {
@@ -47,7 +50,7 @@ export function buildSshTargetSavePayload(
     }
   }
 
-  const identityFile = form.identityFile.trim() || undefined
+  const identityFile = getSshTargetDraftIdentityFile(form)
   const proxyCommand = form.proxyCommand.trim() || undefined
   const jumpHost = form.jumpHost.trim() || undefined
   const systemSshConnectionReuse = form.systemSshConnectionReuse ? undefined : false
@@ -82,6 +85,10 @@ export function buildSshTargetSavePayload(
     }
     if (form.allowRemoteCliControl !== openedForm.allowRemoteCliControl) {
       updates.allowRemoteCliControl = form.allowRemoteCliControl
+    }
+    // A host saved with Explorer's quotes around its key path loses them when it is saved again.
+    if (identityFile !== (openedForm.identityFile || undefined)) {
+      updates.identityFile = identityFile
     }
     return { ok: true, payload: { target, updates } }
   }
