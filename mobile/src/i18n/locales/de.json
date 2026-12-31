@@ -309,6 +309,7 @@
       "keyRow": "Tastenleiste",
       "leaveAppFooter": "Wann Terminals wieder die Größe deines Computers annehmen. Bei „Nie“ bleibt die Smartphone-Größe.",
       "leaveAppSaveFailed": "Deine Auswahl für {{name}} wurde nicht gespeichert. Versuche es erneut.",
+      "leaveAppNeedsNewerOrca": "Um dies zu ändern, ist eine neuere Version erforderlich.",
       "noComputers": "Noch keine Computer gekoppelt.",
       "pinchFooter": "In einem Terminal mit zwei Fingern auf- oder zuziehen, um die Größe zu ändern.",
       "reorderKeys": "Tasten neu anordnen",
@@ -3790,6 +3791,7 @@
     "sent": {
       "ready": "Bereit",
       "unconfirmed": "Arbeitsbereich konnte nicht bestätigt werden",
+      "unconfirmedStart": "Start konnte nicht bestätigt werden",
       "title": "Neue Arbeitsbereiche",
       "creatingSeveral_one": "{{count}} Arbeitsbereich wird erstellt…",
       "creatingSeveral_other": "{{count}} Arbeitsbereiche werden erstellt…",

@@ -316,6 +316,7 @@
       "keyRow": "Fileira de teclas",
       "leaveAppFooter": "Quando os terminais voltam ao tamanho do computador. “Nunca” mantém o tamanho do celular.",
       "leaveAppSaveFailed": "Sua escolha para {{name}} não foi salva. Tente novamente.",
+      "leaveAppNeedsNewerOrca": "Alterar isto requer uma versão mais recente.",
       "noComputers": "Nenhum computador pareado ainda.",
       "pinchFooter": "Use o gesto de pinça em um terminal para alterar o tamanho.",
       "reorderKeys": "Reordenar teclas",
@@ -3878,6 +3879,7 @@
     "sent": {
       "ready": "Pronto",
       "unconfirmed": "Não foi possível confirmar o espaço de trabalho",
+      "unconfirmedStart": "Não foi possível confirmar o início",
       "title": "Novos espaços de trabalho",
       "creatingSeveral_one": "Criando {{count}} espaço de trabalho…",
       "creatingSeveral_other": "Criando {{count}} espaços de trabalho…",

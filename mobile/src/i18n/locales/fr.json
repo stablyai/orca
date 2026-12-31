@@ -316,6 +316,7 @@
       "keyRow": "Rangée de touches",
       "leaveAppFooter": "Quand les terminaux reprennent la taille de votre ordinateur. Avec « Jamais », la taille du téléphone reste.",
       "leaveAppSaveFailed": "Votre choix pour {{name}} n’a pas été enregistré. Réessayez.",
+      "leaveAppNeedsNewerOrca": "Modifier ce réglage nécessite une version plus récente.",
       "noComputers": "Aucun ordinateur appairé pour l’instant.",
       "pinchFooter": "Pincez dans un terminal pour changer la taille.",
       "reorderKeys": "Réordonner les touches",
@@ -3878,6 +3879,7 @@
     "sent": {
       "ready": "Prêt",
       "unconfirmed": "Impossible de confirmer l'espace de travail",
+      "unconfirmedStart": "Impossible de confirmer le démarrage",
       "title": "Nouveaux espaces de travail",
       "creatingSeveral_one": "Création de {{count}} espace de travail…",
       "creatingSeveral_other": "Création de {{count}} espaces de travail…",
