@@ -152,17 +152,22 @@ function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
 }
 
+function isRunCount(value: unknown): value is number {
+  return isCount(value) && Number.isInteger(value)
+}
+
 function parseBucket(value: unknown): PromptCacheBucket | null {
   if (!isRecord(value)) {
     return null
   }
   const { runs, promptTokens, cacheReadTokens, cacheWriteTokens } = value
-  // Cache reads and writes are parts of the prompt, so more than the prompt is a broken summary.
-  return isCount(runs) &&
+  // Cache reads and writes are parts of the prompt, and only runs send one: more is a broken summary.
+  return isRunCount(runs) &&
     isCount(promptTokens) &&
     isCount(cacheReadTokens) &&
     isCount(cacheWriteTokens) &&
-    cacheReadTokens + cacheWriteTokens <= promptTokens
+    cacheReadTokens + cacheWriteTokens <= promptTokens &&
+    (runs > 0 || promptTokens === 0)
     ? { runs, promptTokens, cacheReadTokens, cacheWriteTokens }
     : null
 }
@@ -176,7 +181,7 @@ export function parsePromptCacheSummary(value: unknown): PromptCacheSummary | nu
   const resumed = parseBucket(value.resumed)
   const short = parseBucket(value.short)
   const { unknownRuns } = value
-  return first && resumed && short && isCount(unknownRuns)
+  return first && resumed && short && isRunCount(unknownRuns)
     ? { first, resumed, short, unknownRuns }
     : null
 }

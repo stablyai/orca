@@ -34,9 +34,12 @@ function automationPromptCacheRuns(
   agentId: string | null
 ): { provider: string | null; run: PromptCacheRun }[] {
   const finished = runs
-    // A skipped or failed run without usage ran no agent to measure.
+    // A skipped or failed run without usage ran no agent to measure, and one a bot handled in its
+    // conversation turn is that turn's.
     .filter(
-      (run) => isFinalAutomationRunStatus(run.status) && (run.usage || run.status === 'completed')
+      (run) =>
+        isFinalAutomationRunStatus(run.status) &&
+        (run.usage || (run.status === 'completed' && !run.handledInTurn))
     )
     .sort((a, b) => (a.startedAt ?? a.createdAt) - (b.startedAt ?? b.createdAt))
   const seenSessions = new Set<string>()

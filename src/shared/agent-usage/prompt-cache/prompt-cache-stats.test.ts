@@ -182,6 +182,7 @@ describe('resumed runs after retention', () => {
 describe('prompt cache breakdown from another host', () => {
   it('drops a malformed or impossible summary and keeps the rest', () => {
     const empty = { runs: 0, promptTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }
+    const noRuns = { ...empty, promptTokens: 50_000, cacheReadTokens: 40_000 }
     const summary = (cacheReadTokens: number) => ({
       first: { runs: 1, promptTokens: 50_000, cacheReadTokens, cacheWriteTokens: 0 },
       resumed: empty,
@@ -194,6 +195,9 @@ describe('prompt cache breakdown from another host', () => {
         { source: 'workers', agent: 'claude', summary: { first: { runs: -1 } } },
         // Cache reads beyond the prompt would show as a 200% hit rate.
         { source: 'bots', agent: 'codex', summary: summary(100_000) },
+        // Tokens without a run to have sent them, and a fraction of a run.
+        { source: 'bots', agent: 'grok', summary: { ...summary(0), resumed: noRuns } },
+        { source: 'bots', agent: 'claude', summary: { ...summary(1), unknownRuns: 0.5 } },
         { source: 'elsewhere', agent: 'codex', summary: summary(1) },
         { source: 'automations', agent: 'claude', summary: summary(40_000) }
       ],
@@ -234,5 +238,10 @@ describe('automation prompt cache breakdown', () => {
     expect(automationUsagePending([{ ...runs[1], handledInTurn: true as const }], 1_000)).toBe(
       false
     )
+    // Nor does it count as an unknown run: the turn it was handled in counts it.
+    expect(
+      summarizeAutomationPromptCache([{ ...runs[1], handledInTurn: true as const }, runs[1]])
+        .unknownRuns
+    ).toBe(1)
   })
 })
