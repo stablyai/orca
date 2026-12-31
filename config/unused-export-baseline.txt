@@ -1,7 +1,6 @@
 # Exports in src/ and mobile/ that nothing reads, as "<file name> <export>" so a folder move changes nothing.
 # RATCHET: this list may only SHRINK. Compile-time proofs have no reader by design; the rest wait for a decision.
 # Prune after deleting or wiring one: pnpm check:unused-export-ratchet --prune
-NativeChatSignInRow.tsx useSavedHostSignIn
 acp-kept-agent-state.ts acpKeptSessionIds
 acp-kept-temp-folders.ts acpSharedRelayAttemptId
 acp-kept-temp-folders.ts adoptAcpKeptTempFolderForRelay
