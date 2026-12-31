@@ -17,6 +17,7 @@ import {
 } from './diff-comment-add-button-overlay'
 import { installDiffCommentAddNoteShortcut } from './diff-comment-add-note-shortcut'
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
+import { findDiffCommentLine } from './diff-comment-excerpt'
 import { getRenderSignature, renderDiffCommentZoneCard } from './diff-comment-zone-card'
 import type { DecoratedDiffComment } from './decorated-diff-comment'
 import { NotesViewTabContext } from '../editor/review-note-delivery/notes-placement-workspace'
@@ -285,11 +286,17 @@ export function useDiffCommentDecorator({
     // Unmounting a root inside changeViewZones races Monaco's zone bookkeeping; collect roots and unmount after the batch.
     const rootsToUnmount: Root[] = []
 
+    const findNoteLine = (comment: DecoratedDiffComment): number =>
+      findDiffCommentLine(editor.getModel()?.getLinesContent() ?? [], comment)
+
     const resizeZone = (commentId: string): void => {
       const entry = zones.get(commentId)
-      if (!entry) {
+      const comment = relevantMap.get(commentId)
+      if (!entry || !comment) {
         return
       }
+      // Monaco reads the line again on a resize, and the code may have moved since the card was made.
+      entry.delegate.afterLineNumber = findNoteLine(comment)
       resizeDiffCommentZone(editor, entry)
     }
 
@@ -314,8 +321,9 @@ export function useDiffCommentDecorator({
     }
     scrollToZoneRef.current = scrollToZone
 
-    const renderCard = (root: Root, comment: DecoratedDiffComment): void => {
+    const renderCard = (root: Root, comment: DecoratedDiffComment, line: number): void => {
       renderDiffCommentZoneCard(root, comment, {
+        moved: line !== comment.lineNumber,
         owner: commentOwner,
         worktreeId,
         filePath,
@@ -360,8 +368,9 @@ export function useDiffCommentDecorator({
 
         // Let card DOM receive mouse events instead of routing them to Monaco.
         const commentId = c.id
+        const line = findNoteLine(c)
         const delegate: monacoEditor.IViewZone = {
-          afterLineNumber: c.lineNumber,
+          afterLineNumber: line,
           ordinal: NOTE_ZONE_ORDINAL,
           heightInPx,
           domNode: dom,
@@ -389,7 +398,7 @@ export function useDiffCommentDecorator({
           lastRenderSignature: getRenderSignature(c, formatCommentPrompt),
           laidOut: false
         })
-        renderCard(root, c)
+        renderCard(root, c, line)
       }
 
       for (const c of relevantComments) {
@@ -402,7 +411,7 @@ export function useDiffCommentDecorator({
           continue
         }
         entry.lastRenderSignature = renderSignature
-        renderCard(entry.root, c)
+        renderCard(entry.root, c, entry.delegate.afterLineNumber)
       }
     })
 
