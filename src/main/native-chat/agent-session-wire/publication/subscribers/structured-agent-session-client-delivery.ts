@@ -98,6 +98,7 @@ export class StructuredAgentSessionClientDelivery {
     this.turnCompletionFeed = new StructuredAgentSessionTurnCompletionFeed({
       sessions,
       now,
+      reobserve: (id) => void this.reobserveTurnEnd(id),
       readStatusState: async (id, j) => (await this.journalProjection(id, j))?.state ?? null,
       readChildWork: (id) => this.statusFeed.readChildWork(id),
       readAsyncQuestionsSkippedThrough: (id) =>
