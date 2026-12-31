@@ -40,7 +40,7 @@ const selectTriggerVariants = cva('', {
     },
     /** Shows a long value on several lines; pass the one-line height as min-h-*. */
     wrap: {
-      true: 'h-auto! py-1 text-left whitespace-normal'
+      true: 'h-auto! py-0.5 text-left whitespace-normal'
     }
   },
   defaultVariants: { density: 'default' }
