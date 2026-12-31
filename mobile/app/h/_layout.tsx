@@ -5,7 +5,7 @@ import { useGlobalSearchParams, usePathname } from 'expo-router'
 import { themedStyleSheet, useThemedStyles } from '../../src/theme/themed-styles'
 import { useResponsiveLayout } from '../../src/layout/responsive-layout'
 import { StackSideArea, useStackSideInsets } from '../../src/layout/screen-side-area'
-import { OutsideNavRail } from '../../src/layout/nav-rail'
+import { OutsideNavRail } from '../../src/layout/nav-rail-scope'
 import { useFoldSplit } from '../../src/layout/use-fold-split'
 import {
   HOST_SIDEBAR_DEFAULT_WIDTH,

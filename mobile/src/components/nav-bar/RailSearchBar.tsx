@@ -1,6 +1,7 @@
 import { useEffect, useState, type ComponentType } from 'react'
 import { Search } from 'lucide-react-native'
 import { NavRailSlot } from '../../layout/nav-rail'
+import { CountBadge } from '../feedback/CountBadge'
 import type { BottomSearchBarProps, SearchBarProps } from './BottomSearchBar'
 import { NavBarButton, NavBarButtonGroup } from './NavBarButton'
 
@@ -22,7 +23,12 @@ export function RailSearchBar({
     <>
       {hidden ? null : (
         <NavRailSlot slot="tools">
-          {leading ? <NavBarButton {...leading} /> : null}
+          {leading ? (
+            <NavBarButton
+              {...leading}
+              badge={leading.badge ? <CountBadge count={leading.badge} /> : undefined}
+            />
+          ) : null}
           <NavBarButton
             icon={Search}
             accessibilityLabel={props.accessibilityLabel ?? props.placeholder}
@@ -35,7 +41,7 @@ export function RailSearchBar({
       {primary && !hidden ? (
         <NavRailSlot slot="main">
           <NavBarButtonGroup rail main>
-            <NavBarButton {...primary} />
+            <NavBarButton {...primary} badge={undefined} />
           </NavBarButtonGroup>
         </NavRailSlot>
       ) : null}
