@@ -33,6 +33,8 @@ export function createBackendSavedBrowserTabs(core: {
 }): SavedBrowserTabsSource & { connectionChanged(connected: boolean): void; dispose(): void } {
   let connected = false
   let ready: Promise<void> | undefined
+  let retryDelay = 1_000
+  let retry: ReturnType<typeof setTimeout> | undefined
   let syncing = false
   let lastSeq = 0
   let resyncing = false
@@ -40,17 +42,24 @@ export function createBackendSavedBrowserTabs(core: {
   let hosts = new Map<string, HostState>()
   const sessions = new Map<Electron.Session, Set<string>>()
 
+  function cancelRetry(): void {
+    clearTimeout(retry)
+    retry = undefined
+  }
+
   function sync(): void {
     const watching = sessions.size > 0
-    if (syncing || !connected || Boolean(ready) === watching) {
+    if (syncing || !connected || (!retry && Boolean(ready) === watching)) {
       return
     }
+    cancelRetry()
     syncing = true
     try {
       const request = core.watchSavedBrowserTabs(watching)
       void request.catch(() => {
         if (ready === request) {
-          ready = undefined
+          retry = setTimeout(sync, retryDelay)
+          retryDelay = Math.min(30_000, retryDelay * 2)
           resyncing = false
         }
         console.warn('[browser-extensions] Could not sync saved tabs')
@@ -73,7 +82,10 @@ export function createBackendSavedBrowserTabs(core: {
     const ids = sessions.get(session)
     if (ids?.delete(id) && ids.size === 0) {
       sessions.delete(session)
-      sync()
+      if (!sessions.size) {
+        retryDelay = 1_000
+        sync()
+      }
     }
   }
 
@@ -92,6 +104,9 @@ export function createBackendSavedBrowserTabs(core: {
     lastSeq = snapshot.seq
     resyncing = false
     if (snapshot.full) {
+      retryDelay = 1_000
+      ready = retry ? Promise.resolve() : ready
+      cancelRetry()
       hosts = new Map()
     } else if (snapshot.hostIds) {
       hosts = new Map(
@@ -128,6 +143,8 @@ export function createBackendSavedBrowserTabs(core: {
       }
     },
     connectionChanged(next) {
+      cancelRetry()
+      retryDelay = 1_000
       connected = next
       ready = undefined
       lastSeq = 0
@@ -137,6 +154,8 @@ export function createBackendSavedBrowserTabs(core: {
     dispose() {
       endLoad = undefined
       sessions.clear()
+      sync()
+      connected = false
       accept = undefined
       beginLoad = undefined
     }

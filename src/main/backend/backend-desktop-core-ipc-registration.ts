@@ -161,15 +161,7 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
           }
           const watch = watchSavedBrowserTabs(store, deps.notifyHost)
           stopWatching = watch.stop
-          try {
-            await watch.ready
-          } catch (error) {
-            if (stopWatching === watch.stop) {
-              stopWatching()
-              stopWatching = undefined
-            }
-            throw error
-          }
+          await watch.ready
         }
         return true
       }

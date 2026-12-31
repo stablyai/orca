@@ -53,12 +53,13 @@ export function watchSavedBrowserTabs(
 
   let previous: HostCache[] | undefined
   let seq = 0
-  let deliveryFailed = false
+  let startFailed = false
+  let retryDelay = 1_000
+  let retry: ReturnType<typeof setTimeout> | undefined
 
   function unchanged(hostIds: readonly ExecutionHostId[]): boolean {
     return (
       previous !== undefined &&
-      !deliveryFailed &&
       previous.length === hostIds.length &&
       previous.every((last, i) => {
         const s = store.getWorkspaceSession(last.hostId)
@@ -76,7 +77,7 @@ export function watchSavedBrowserTabs(
     if (unchanged(hostIds)) {
       return
     }
-    const prevHosts = deliveryFailed ? undefined : previous
+    const prevHosts = previous
     const full = !prevHosts
     const prevByHost = prevHosts ? new Map(prevHosts.map((h) => [h.hostId, h])) : undefined
     const hostOrderChanged =
@@ -134,7 +135,6 @@ export function watchSavedBrowserTabs(
     }
 
     previous = nextCache
-    deliveryFailed = false
     if (!full && !hostOrderChanged && !hosts.length) {
       return
     }
@@ -151,22 +151,49 @@ export function watchSavedBrowserTabs(
     })
     try {
       await delivery
+      if (full) {
+        acknowledgeFullList()
+      }
     } finally {
       if (pending.get(host) === revision) {
         pending.delete(host)
       }
     }
   }
-  const ready = publish(null)
-  const unsubscribe = store.onWorkspaceSessionWritten((written) => {
-    void publish(written).catch(() => {
-      deliveryFailed = true
-    })
+
+  function acknowledgeFullList(): void {
+    startFailed = false
+    retryDelay = 1_000
+    // Another send may have failed before this full list was acknowledged.
+    if (!previous && pendingByStore.get(store) === pending) {
+      update(null)
+    }
+  }
+
+  // The desktop retries a failed start. Later failures have no caller waiting for the list.
+  const ready = publish(null).catch((error: unknown) => {
+    startFailed = true
+    clearTimeout(retry)
+    previous = undefined
+    throw error
   })
+  function update(written: string | null): void {
+    clearTimeout(retry)
+    retry = undefined
+    void publish(written).catch(() => {
+      previous = undefined
+      if (!startFailed && !retry && pendingByStore.get(store) === pending) {
+        retry = setTimeout(update, retryDelay, null)
+        retryDelay = Math.min(30_000, retryDelay * 2)
+      }
+    })
+  }
+  const unsubscribe = store.onWorkspaceSessionWritten(update)
   pendingByStore.set(store, pending)
   return {
     ready,
     stop() {
+      clearTimeout(retry)
       unsubscribe()
       if (pendingByStore.get(store) === pending) {
         pendingByStore.delete(store)

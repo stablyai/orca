@@ -67,7 +67,7 @@ export async function loadBrowserExtensionIntoSession(
   let result: Electron.Extension
   try {
     if (watch) {
-      await watch
+      await watch.catch(() => {})
       throwIfBrowserExtensionLoadCancelled(load)
     }
     registered =
