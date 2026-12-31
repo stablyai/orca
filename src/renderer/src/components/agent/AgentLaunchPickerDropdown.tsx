@@ -268,6 +268,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const rail: AgentPickerAgentRailProps = {
     entries: props.loadingAgents ? [] : railEntries,
     pane: terminalPane ? null : paneId,
+    unselected: blankTerminal?.checked === false && !switched && !tab,
     chatTabs,
     blankTerminal,
     defaultAgent: props.defaultAgent,

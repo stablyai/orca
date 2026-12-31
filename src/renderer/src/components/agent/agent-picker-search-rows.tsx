@@ -408,7 +408,11 @@ export function AgentPickerChoiceRows({
               ? {}
               : { role: 'menuitemcheckbox', 'aria-checked': choice.checked })}
           >
-            {choice.icon}
+            {choice.icon ? (
+              <span className="flex size-4 shrink-0 items-center justify-center">
+                {choice.iconAt?.(16) ?? choice.icon}
+              </span>
+            ) : null}
             <span className="min-w-0 truncate">{choice.label}</span>
             {choiceCheck(choice.checked)}
           </DropdownMenuItem>

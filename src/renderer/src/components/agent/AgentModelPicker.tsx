@@ -217,6 +217,7 @@ export function AgentModelPicker({
       : []
   const sections = customChatSections({
     baseSections,
+    openedOn: groups?.openedOn,
     customChoices,
     search: query,
     expanded,

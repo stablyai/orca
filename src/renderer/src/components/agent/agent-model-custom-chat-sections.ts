@@ -4,6 +4,7 @@ import type {
   AgentModelPickerSectionContent as Section
 } from './AgentModelPickerSection'
 import { choiceMatches, type AgentPickerChoice } from './agent-picker-search-rows'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentPickerModel } from '#shared/agent-launch/picker/agent-launch-picker'
 import { splitAgentPickerGroupModels } from '#shared/agent-launch/picker/agent-launch-picker-groups'
 import { AGENT_PICKER_SEARCH_LIMIT } from '#shared/agent-launch/picker/agent-launch-picker-search'
@@ -23,9 +24,10 @@ export function splitCustomChatChoices(choices: readonly AgentPickerChoice[]): {
   }
 }
 
-/** Model rows for custom ACP chat choices, placed near the top of the home list and at search end. */
+/** Model rows for custom ACP chat choices, placed under the agent in use on the home list and at search end. */
 export function customChatSections({
   baseSections,
+  openedOn,
   customChoices,
   search,
   expanded,
@@ -34,6 +36,8 @@ export function customChatSections({
   t
 }: {
   baseSections: readonly Section[]
+  /** The agent in use when the menu opened, so a later pick never moves these rows. */
+  openedOn: TuiAgent | null | undefined
   customChoices: readonly AgentPickerChoice[]
   search: string
   expanded: ReadonlySet<string>
@@ -140,7 +144,8 @@ export function customChatSections({
   if (query) {
     return [...baseSections, ...sections]
   }
-  return baseSections.length > 0
-    ? [...baseSections.slice(0, 1), ...sections, ...baseSections.slice(1)]
-    : sections
+  const held = baseSections.findIndex((section) =>
+    section.jumps?.some((jump) => jump.icon === openedOn)
+  )
+  return baseSections.toSpliced(Math.max(0, held) + 1, 0, ...sections)
 }
