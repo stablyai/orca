@@ -316,6 +316,7 @@
       "keyRow": "Fileira de teclas",
       "leaveAppFooter": "Quando os terminais voltam ao tamanho do computador. “Nunca” mantém o tamanho do celular.",
       "leaveAppSaveFailed": "Sua escolha para {{name}} não foi salva. Tente novamente.",
+      "leaveAppNeedsNewerOrca": "Alterar isto requer uma versão mais recente.",
       "noComputers": "Nenhum computador pareado ainda.",
       "pinchFooter": "Use o gesto de pinça em um terminal para alterar o tamanho.",
       "reorderKeys": "Reordenar teclas",
@@ -2027,13 +2028,15 @@
       "denied": "Seu computador não deu permissão ao Orca para isso.",
       "exists": "Já existe algo com este nome.",
       "missing": "Isso não está mais no seu computador.",
-      "diskFull": "O disco do seu computador está cheio."
+      "diskFull": "O disco do seu computador está cheio.",
+      "needsUpdate": "Atualize o Orca no seu computador para usar isto."
     },
     "offline": {
       "waitingFor": "Esperando por {{host}}",
       "waiting": "Aguardando seu computador",
       "reconnect": "Reconectar",
-      "nothingChanged": "Não foi possível conectar ao seu computador. Nada foi alterado."
+      "nothingChanged": "Não foi possível conectar ao seu computador. Nada foi alterado.",
+      "mayHaveGoneThrough": "A conexão caiu. A ação pode ter sido concluída, então verifique antes de tentar de novo."
     },
     "noMatch": {
       "title": "Nenhuma correspondência",
@@ -3877,6 +3880,7 @@
     "sent": {
       "ready": "Pronto",
       "unconfirmed": "Não foi possível confirmar o espaço de trabalho",
+      "unconfirmedStart": "Não foi possível confirmar o início",
       "title": "Novos espaços de trabalho",
       "creatingSeveral_one": "Criando {{count}} espaço de trabalho…",
       "creatingSeveral_other": "Criando {{count}} espaços de trabalho…",
@@ -6391,22 +6395,15 @@
       "teams_many": "{{count}} equipes",
       "teams_one": "{{count}} equipe",
       "teams_other": "{{count}} equipes",
-      "statesFailed": "Não foi possível carregar os estados. Reabra para tentar novamente."
+      "statesFailed": "Não foi possível carregar os estados."
     },
     "githubProjectList": {
       "browseProjects": "Navegar pelos projetos",
       "chooseProject": "Selecione um projeto do GitHub",
       "currentIteration": "Atual",
-      "emptyField": "Vazio",
-      "issueSubtitle": "Issue · {{repository}}{{number}}",
-      "itemSubtitle": "Item do projeto · {{repository}}{{number}}",
       "items": "Itens",
-      "moreFields_many": "+{{count}} campos",
-      "moreFields_one": "+{{count}} campo",
-      "moreFields_other": "+{{count}} campos",
       "noField": "Sem {{field}}",
       "noItems": "Nenhum item no projeto",
-      "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} mais",
       "loading": "Carregando projeto…",
       "noMatches": "Nenhum item do projeto corresponde."
@@ -6548,43 +6545,17 @@
       "viewNumber": "Visualização #{{number}}",
       "viewOrder": "Ordem da visualização"
     },
-    "projectComments": {
-      "comments_many": "{{count}} comentários",
-      "comments_one": "{{count}} comentário",
-      "comments_other": "{{count}} comentários",
-      "discussion": "Discussão",
-      "noComments": "Nenhum comentário.",
-      "resolvedCommentBy": "Comentário de {{author}} resolvido",
-      "resolvedThreadBy": "Thread de {{author}} resolvida",
-      "show": "Mostrar"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} não foi adicionado ao Orca. Adicione este repositório pelo app desktop e depois atualize Tarefas no celular.",
-      "closeItem": "Fechar item",
-      "copyGitHubLink": "Copiar link do GitHub",
       "copyRepository": "Copiar repositório",
-      "createWorkspace": "Criar Espaço de Trabalho",
       "draftIssue": "Rascunho de issue",
       "issue": "Issue",
-      "mergePullRequest": "Fazer merge do pull request",
-      "mergeRepositoryRequirement": "Para fazer merge, este repositório precisa estar no Orca.",
       "openInGitHub": "Abrir no GitHub",
-      "projectItem": "Item do projeto",
-      "projectSubtitle": "Projeto do GitHub · {{repository}}{{itemNumber}}",
       "pullRequest": "Pull request",
-      "reopenItem": "Reabrir item",
       "repositoryNotInOrca": "Repositório não está no Orca",
-      "status": "Status",
-      "type": "Tipo",
-      "workspaceCreationRequirement": "Espaços de trabalho só podem ser criados a partir de issues e pull requests do GitHub.",
       "notInOrca": "Não está no Orca",
       "cloneTo": "Clonar em {{host}}",
       "chooseItsFolder": "Escolher a pasta…"
-    },
-    "projectMetadataEditors": {
-      "description": "Descrição",
-      "noDescription": "Sem descrição.",
-      "title": "Título"
     },
     "providerPickers": {
       "allRepositories": "Todos os repositórios",
@@ -6741,6 +6712,7 @@
       "orderBy": "Ordenar por",
       "title": "Filtrar e exibir",
       "done": "Concluído",
+      "reset": "Redefinir",
       "repositories": "Repositórios",
       "sort": "Ordenar",
       "project": "Projeto",
@@ -6877,13 +6849,9 @@
       "addProjectFailed": "Falha ao adicionar projeto.",
       "addRepoBeforeCreateWorkspace": "Adicione o repositório do item do projeto ao Orca antes de criar um espaço de trabalho.",
       "expectedProjectUrlOrOwnerNumber": "Informe uma URL de projeto ou proprietário/número.",
-      "itemNotEditableOnMobile": "Este item do projeto não pode ser editado no celular.",
       "loadProjectViewFailed": "Falha ao carregar visualização do projeto",
-      "mergePullRequestFailed": "Falha ao fazer merge do pull request",
       "noSupportedViews": "Este projeto não possui visualizações suportadas.",
       "selectProjectFailed": "Falha ao selecionar projeto",
-      "updateGitHubItemFailed": "Falha ao atualizar item do GitHub",
-      "updateItemFailed": "Falha ao atualizar item",
       "updateStatusFailed": "Falha ao atualizar status"
     },
     "workspaceCreationErrors": {
@@ -10590,7 +10558,6 @@
       "backToBots": "Voltar para bots",
       "newChat": "Novo chat",
       "yourChats": "Seus chats",
-      "backLabel": "Bots",
       "reconnecting": "Reconectando ao computador de {{owner}}…"
     },
     "newAgentChatUnavailable": "Indisponível",

@@ -70,7 +70,7 @@ export async function remoteAlreadyMatchesUrl(
 }
 
 // Deferred materialization still needs upstream; resolve local HEAD because collision-renamed branches differ from the PR head.
-export async function resolveCheckedOutBranchName(
+async function resolveCheckedOutBranchName(
   execGit: GitRemoteExec,
   repoPath: string
 ): Promise<string | null> {
@@ -92,7 +92,7 @@ function parseRemoteNamesFromVerbose(remotesVerbose: string): Set<string> | unde
   return names.size ? names : undefined
 }
 
-export async function ensureUniqueRemoteName(
+async function ensureUniqueRemoteName(
   execGit: GitRemoteExec,
   repoPath: string,
   preferred: string,

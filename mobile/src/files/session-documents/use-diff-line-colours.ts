@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useReducer, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
+import { recomputeOn } from '../../hooks/recompute-on'
 import type { MobileDiffLine } from '../../source-control/review/diff-state/mobile-diff-lines'
 import {
   createPreviewHighlightScheduler,
@@ -21,7 +22,7 @@ export function useDiffLineColours(
   lines: readonly DiffLine[],
   rows: readonly (LineRow | { kind: 'fold' | 'thread' })[]
 ) {
-  // Counts up as rows gain colour, for a list that must be told.
+  // Counts up as rows gain colour.
   const [revision, repaint] = useReducer((count: number) => count + 1, 0)
   const visible = useRef<{ startBlock: number; endBlock: number } | null>(null)
   const schedulerRef = useRef<PreviewHighlightScheduler | null>(null)
@@ -86,5 +87,14 @@ export function useDiffLineColours(
     },
     []
   )
-  return { coloured: colouredLines.get(lines), revision, onViewableItemsChanged }
+  // The colours are kept outside React, so each repaint hands the list a new reader of them.
+  const colourOf = useMemo(
+    () =>
+      recomputeOn(
+        [revision],
+        () => (lineIndex: number) => colouredLines.get(lines)?.get(lineIndex)
+      ),
+    [lines, revision]
+  )
+  return { colourOf, onViewableItemsChanged }
 }

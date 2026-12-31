@@ -289,7 +289,7 @@ function unopenedConnection(
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  pair: { alignItems: 'center', minHeight: 46 },
+  pair: { alignItems: 'center', minHeight: 56 },
   // The row centres its one line, so the lane drops the title offset two-line rows need.
   pairLane: { marginTop: 0 },
   pressed: { backgroundColor: colors.translucentFill },

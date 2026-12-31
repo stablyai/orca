@@ -83,7 +83,9 @@ function createWakeSelector() {
       if (!candidate) {
         continue
       }
-      const asks = needsUserSince(present(candidate.thread), candidate.record)
+      const asks =
+        !candidate.record.snoozeFromHost &&
+        needsUserSince(present(candidate.thread), candidate.record)
       if (asks !== next.has(key)) {
         if (next === asking) {
           next = new Set(asking)
@@ -141,7 +143,7 @@ export function useSnoozedThreads({
     for (const [key, candidate] of byPane) {
       const { record } = candidate
       const pending = waiting?.get(key)
-      if (!pending && !record.snoozedWorkers) {
+      if (record.snoozeFromHost || (!pending && !record.snoozedWorkers)) {
         continue
       }
       const next = reconcileWorkerRequests(

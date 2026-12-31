@@ -13,7 +13,7 @@ import { parseSharedFolderWorkspaceId } from '#shared/workspace/identity/shared-
 import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
 
 /** Null before the host's offer: until then there is nothing to dial or sign in to. */
-export function sharedHostOfEntry(
+function sharedHostOfEntry(
   store: SharedBotHostStore,
   entry: SharedBotHostEntry
 ): SharedHost | null {

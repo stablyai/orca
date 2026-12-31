@@ -2,11 +2,19 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { projectRemovalTargets } from '../../workspace-actions/deletion/removal-unsaved-files'
+import {
+  blockRemovalForUnsavedFilesInAnyWindow,
+  projectRemovalTargets
+} from '../../workspace-actions/deletion/removal-unsaved-files'
+import { deleteFolderWorkspaceUnlessUnsaved } from '../../workspace-actions/deletion/folder-workspace-delete'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { translate } from '@/i18n/i18n'
 import { projectRemovalMayDestroyRecipeVm } from '@/store/repos/recipe-vm-project-removal'
-import { selectProjectGroupRemovalTargets } from '@/store/project-groups/project-group-removal-targets'
+import {
+  selectProjectGroupRemovalTargets,
+  selectProjectGroupRemovalWorkspaces
+} from '@/store/project-groups/project-group-removal-targets'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
@@ -81,6 +89,37 @@ function reportProjectGroupDeleteFailures(result: {
       }
     )
   }
+}
+
+const GROUP_DELETE_FAILED = {
+  status: 'group-delete-failed',
+  failedProjectRemovals: [],
+  requestedProjectIds: []
+}
+
+/** Deleting the group only drops their rows; each workspace's own delete also stops its terminals and agents. Null when refused, with the reason shown. */
+async function deleteGroupWorkspaces(
+  { groupId, groupName }: ProjectGroupDeleteDialogState,
+  workspaces: readonly { id: string; hostId: ExecutionHostId }[]
+): Promise<boolean | null> {
+  const getState = useAppStore.getState
+  const targets = workspaces.map(({ id, hostId }) => ({ id: folderWorkspaceKey(id), hostId }))
+  // Checked together first, so none is gone when another is refused.
+  if (
+    targets.length > 0 &&
+    (await blockRemovalForUnsavedFilesInAnyWindow(getState, targets, groupName))
+  ) {
+    return null
+  }
+  for (const { id, hostId } of workspaces) {
+    const deleted = await deleteFolderWorkspaceUnlessUnsaved(getState, id, hostId, {
+      deletingGroupId: groupId
+    })
+    if (!deleted) {
+      return deleted
+    }
+  }
+  return true
 }
 
 export function useProjectGroupDialogs(args: {
@@ -218,6 +257,19 @@ export function useProjectGroupDialogs(args: {
       deleteDialog.hostId
     )
   }, [deleteDialog, projectGroups, repos])
+  const folderWorkspaces = useAppStoreKey('folderWorkspaces')
+  const deleteWorkspaces = useMemo(
+    () =>
+      deleteTargets
+        ? selectProjectGroupRemovalWorkspaces(
+            projectGroups,
+            folderWorkspaces,
+            deleteTargets,
+            deleteDialog?.hostId
+          )
+        : [],
+    [deleteDialog, deleteTargets, folderWorkspaces, projectGroups]
+  )
   const deleteProjectCount = deleteTargets?.projectIds.length ?? 0
   const deleteProjectNames = useMemo(
     () =>
@@ -273,12 +325,18 @@ export function useProjectGroupDialogs(args: {
     const confirmedDiscards = confirmUnsavedDiscard(useAppStore.getState, deleteUnsavedTargets)
     await runWithFinally(
       async () => {
+        const deleted = await deleteGroupWorkspaces(deleteDialog, deleteWorkspaces)
+        if (deleted === null) {
+          return
+        }
         reportProjectGroupDeleteFailures(
-          await deleteProjectGroupWithContainedProjects(deleteDialog.groupId, {
-            removeContainedProjects,
-            hostId: deleteDialog.hostId,
-            confirmedDiscards
-          })
+          deleted
+            ? await deleteProjectGroupWithContainedProjects(deleteDialog.groupId, {
+                removeContainedProjects,
+                hostId: deleteDialog.hostId,
+                confirmedDiscards
+              })
+            : GROUP_DELETE_FAILED
         )
       },
       // Why: deleting contained projects can unmount this dialog before its close handler runs, so the parent owns cleanup.
@@ -288,7 +346,8 @@ export function useProjectGroupDialogs(args: {
     deleteProjectGroupWithContainedProjects,
     removeContainedProjects,
     deleteDialog,
-    deleteUnsavedTargets
+    deleteUnsavedTargets,
+    deleteWorkspaces
   ])
 
   return {

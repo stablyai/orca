@@ -10,7 +10,7 @@ import type {
   AgentJournalUrlApprovalSubject
 } from '../../journal/agent-session-journal-approval-subject'
 
-/** Schema-independent readers share this supported-kind set; a test keeps it aligned with the schema. */
+/** Schema-independent readers share this supported-kind set; keep it aligned with the schema. */
 const DRAWN_APPROVAL_SUBJECT_KINDS: ReadonlySet<string> = new Set(['plan', 'url'])
 
 /** The options a URL approval offers. Choosing `open` means the person opened the page. */
