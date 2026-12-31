@@ -50,7 +50,7 @@ export async function runInAgentTab(tabs: AgentOwnTabs, call: AgentTabCall): Pro
 
   if (method === 'browser.tabList') {
     const result = await call.invoke(call.params)
-    return markRows(tabs, result, agent, tabs.tabIn(agent, workspace))
+    return markRows(tabs, result, agent, own)
   }
   if (method === 'browser.tabCurrent') {
     const tab = await own.find()
@@ -83,8 +83,16 @@ class OwnTab {
     private readonly worktree: string | undefined
   ) {}
 
-  async find(): Promise<AgentTab | null> {
+  async find(listed?: TabRow[]): Promise<AgentTab | null> {
     const tab = this.tabs.tabIn(this.agent, this.workspace)
+    if (
+      tab?.opener &&
+      listed &&
+      (listed.some((row) => row.browserPageId === tab.page) ||
+        !listed.some((row) => row.browserPageId === tab.opener))
+    ) {
+      return tab
+    }
     // A closed popup hands the agent back to the tab that opened it.
     if (tab?.opener && !(await this.isOpen(tab.page))) {
       const opener: AgentTab = {
@@ -92,7 +100,9 @@ class OwnTab {
         workspace: tab.workspace,
         order: tab.order
       }
-      this.tabs.choose(this.agent, opener)
+      if (!listed) {
+        this.tabs.choose(this.agent, opener)
+      }
       return opener
     }
     return tab
@@ -245,21 +255,23 @@ function tabsOpenedByPage(result: unknown): string[] {
     : []
 }
 
-function markRows(
+async function markRows(
   tabs: AgentOwnTabs,
   result: unknown,
   agent: string | null,
-  own: AgentTab | null
-): unknown {
+  own: OwnTab | null
+): Promise<unknown> {
   if (!isPlainRecord(result) || !Array.isArray(result.tabs)) {
     return result
   }
+  const rows = rowsOf(result)
+  const tab = await own?.find(rows)
   return {
     ...result,
-    tabs: rowsOf(result).map((row) => ({
+    tabs: rows.map((row) => ({
       ...row,
       ...openedBy(tabs, text(row.browserPageId), agent),
-      ...(own ? { active: row.browserPageId === own.page } : {})
+      ...(tab ? { active: row.browserPageId === tab.page } : {})
     }))
   }
 }
