@@ -2,9 +2,9 @@ import {
   agentSessionMcpWebUrl,
   type AgentSessionMcpResult,
   type AgentSessionMcpServer
-} from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
-import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/options/protocol/agent-session-mcp'
+import { requireLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   resolveCodexHomeProcessLockKey,
   withCodexHomeProcessLock
@@ -27,7 +27,7 @@ import {
   type CodexProviderInvocationDeps
 } from './codex-provider-session-rename'
 import type { CodexSession } from './codex-structured-session-state'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const COLD_MCP_TIMEOUT_MS = 60_000
 // Codex's own default login window; its callback listener closes after it.
@@ -43,7 +43,7 @@ type PendingSignIn = {
   timer: ReturnType<typeof setTimeout>
 }
 
-export type CodexSessionMcpManager = NonNullable<StructuredAgentSessionAdapter['manageMcp']> & {
+type CodexSessionMcpManager = NonNullable<StructuredAgentSessionAdapter['manageMcp']> & {
   forget: (sessionId: string) => void
 }
 

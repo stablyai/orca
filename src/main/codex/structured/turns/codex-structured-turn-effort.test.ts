@@ -5,16 +5,18 @@ import {
   pickAgentSessionOption,
   recordAgentSessionRanOptions
 } from '../../../runtime/agent-session/records/agent-session-record-options'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import {
   compileCodexMessageOptions,
   structuredMessageSteeringOptionsDiffer
-} from '../../../../shared/agent-session/options/codex-message-compiler'
+} from '#shared/agent-session/options/codex-message-compiler'
 import { CodexAppliedSettings } from '../catalog/codex-structured-applied-settings'
 import { installCodexRequestedSettings } from '../catalog/codex-structured-requested-settings'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
+import { changeCodexThreadGoalWithSettings } from '../threads/codex-structured-thread-goal'
+import { translateCodexNotification } from '../session-lifecycle/codex-structured-provider-events'
 import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import { dispatchCodexTurn, startCodexTurn } from './codex-structured-turn-start'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
@@ -284,6 +286,150 @@ it('installs the model default for work that starts without a turn, and remember
   ])
   expect(session.appliedTurnOptions.effort).toBe('medium')
   expect(session.appliedTurnInputOptions.effort).toBe('minimal')
+})
+
+it.each([
+  { chat: 'left Plan', picked: 'default', reported: 'plan', effort: 'high', sends: true },
+  {
+    chat: 'left Plan with an effort its model lacks',
+    picked: 'default',
+    reported: 'plan',
+    effort: 'minimal',
+    sends: true
+  },
+  {
+    chat: 'was never in Plan',
+    picked: 'default',
+    reported: 'default',
+    effort: 'high',
+    sends: false
+  },
+  { chat: 'just picked Plan', picked: 'plan', reported: 'default', effort: 'high', sends: false },
+  {
+    chat: 'resumed on a Codex that does not name its mode',
+    picked: 'default',
+    reported: undefined,
+    effort: 'high',
+    sends: false
+  }
+] as const)('sends a goal the mode when its chat $chat: $sends', async (chat) => {
+  const { picked, reported, effort, sends } = chat
+  const saved = { model: MODEL, effort, interactionMode: picked } as const
+  const { host, sent } = await codexHost(row(LEVELS), saved, 'high')
+  const appliedSettings = new CodexAppliedSettings()
+  const settings = { model: MODEL, effort: 'high' }
+  appliedSettings.observe({
+    ...settings,
+    ...(reported ? { collaborationMode: { mode: reported } } : {})
+  })
+  const request = host.connection.request
+  host.connection.request = async (method, params) => {
+    if (method === 'thread/settings/update') {
+      appliedSettings.observe({ ...settings, collaborationMode: params?.collaborationMode })
+    }
+    return request(method, params)
+  }
+
+  const changed = await changeCodexThreadGoalWithSettings(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a goal change reads only these session fields.
+    { ...host, fence: 1, appliedSettings } as unknown as Parameters<
+      typeof changeCodexThreadGoalWithSettings
+    >[0],
+    {
+      sessionId: 'chat',
+      fence: 1,
+      change: { kind: 'status', status: 'active' },
+      replacesGoal: false,
+      executionOptions: saved
+    },
+    1000,
+    () => true
+  )
+
+  expect(changed).toEqual({ ok: true })
+  const update = {
+    method: 'thread/settings/update',
+    params: {
+      threadId: 'thread',
+      model: MODEL,
+      ...(effort === 'high' ? { effort } : {}),
+      collaborationMode: {
+        mode: 'default',
+        settings: {
+          model: MODEL,
+          reasoning_effort: effort === 'high' ? 'high' : null,
+          developer_instructions: null
+        }
+      }
+    }
+  }
+  expect(sent).toEqual([
+    ...(sends ? [update] : []),
+    {
+      method: 'thread/goal/set',
+      params: { threadId: 'thread', origin: 'user', status: 'active' }
+    }
+  ])
+})
+
+it('keeps a running Plan turn in Plan when a goal is set in Build, and the goal turn in Build', async () => {
+  const build = { model: MODEL, effort: 'high', interactionMode: 'default' } as const
+  const plan = { ...build, interactionMode: 'plan' } as const
+  const { host } = await codexHost(row(LEVELS), plan, 'high')
+  const settings = { model: MODEL, effort: 'high' }
+  const appliedSettings = new CodexAppliedSettings()
+  appliedSettings.observe({ ...settings, collaborationMode: { mode: 'plan' } })
+  const request = host.connection.request
+  const connection = {
+    request: async (method: string, params?: Record<string, unknown>) => {
+      if (method === 'thread/settings/update') {
+        appliedSettings.observe({ ...settings, collaborationMode: params?.collaborationMode })
+      }
+      return request(method, params)
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a goal change and a turn boundary read only these session fields.
+  const session = {
+    ...host,
+    connection,
+    fence: 1,
+    appliedSettings,
+    activeTurnIds: new Set<string>()
+  } as unknown as Parameters<typeof changeCodexThreadGoalWithSettings>[0]
+  const notify = (method: string, params: Record<string, unknown>) =>
+    translateCodexNotification({
+      sessionId: 'chat',
+      session,
+      method,
+      params: { threadId: 'thread', ...params },
+      emit: () => ({ accepted: true })
+    })
+  const waitsForOwnTurn = (message: typeof build | typeof plan) =>
+    structuredMessageSteeringOptionsDiffer(
+      { kind: 'codex', compiler: captureCodexMessageCompilerInputs(session) },
+      message
+    )
+
+  notify('turn/started', { turn: { id: 'plan-turn' } })
+  await changeCodexThreadGoalWithSettings(
+    session,
+    {
+      sessionId: 'chat',
+      fence: 1,
+      change: { kind: 'set', objective: 'ship it' },
+      replacesGoal: false,
+      executionOptions: build
+    },
+    1000,
+    () => true
+  )
+  expect(waitsForOwnTurn(build)).toBe(true)
+  expect(waitsForOwnTurn(plan)).toBe(false)
+
+  notify('turn/completed', { turn: { id: 'plan-turn' } })
+  notify('turn/started', { turn: { id: 'goal-turn' } })
+  expect(waitsForOwnTurn(build)).toBe(false)
+  expect(waitsForOwnTurn(plan)).toBe(true)
 })
 
 async function coldBotKickoff(listModels: (activeTurnIds: Set<string>) => unknown) {

@@ -221,7 +221,7 @@ export class RuntimeLinearCommandBase {
   }
 }
 
-export type LinearLinkedIssueUpdatedEvent = Extract<
+type LinearLinkedIssueUpdatedEvent = Extract<
   RuntimeClientEvent,
   { type: 'linearLinkedIssueUpdated' }
 >

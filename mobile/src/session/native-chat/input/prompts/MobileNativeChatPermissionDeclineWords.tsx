@@ -11,8 +11,8 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-decline'
-import { isPlanApprovalSubject } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
+import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '#shared/agent-session/requests/prompts/agent-session-approval-decline'
+import { isPlanApprovalSubject } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import type { MobileChatPermission } from './mobile-native-chat-permission'
 import {
   dropMobileNativeChatPromptDraft,

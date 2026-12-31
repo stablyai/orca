@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mirroredPaneResumeHint, type MirroredPane } from './mirrored-pane-resume-hint'
-import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 
 const RECORD: SleepingAgentSessionRecord = {
   paneKey: 'web-terminal-x:leaf-1',

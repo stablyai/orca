@@ -10,13 +10,13 @@ import type { WorkerApprovalOutcome } from '#shared/orchestration/approvals/work
 import { isRecord } from '#shared/validation/record'
 import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
-export type ClaudeToolResult = { isError: boolean; text: string }
+type ClaudeToolResult = { isError: boolean; text: string }
 /** What the transcript holds for one call so far: the hook decision Claude took, then its result. */
 export type ClaudeToolRecord = {
   hookDecision: 'allow' | 'deny' | null
   result: ClaudeToolResult | null
 }
-export type ClaudeToolClose = 'hook-denied' | 'user-denied' | 'auto-denied' | 'ran' | 'other'
+type ClaudeToolClose = 'hook-denied' | 'user-denied' | 'auto-denied' | 'ran' | 'other'
 
 // Why a tail: the newest tool call's result is at the end of a transcript that can be many MB.
 const TAIL_BYTES = 512 * 1024
@@ -84,7 +84,7 @@ function textOf(content: unknown): string {
 
 /** `ourDeny`: the message Orca's hook sent, so only that text, bare or behind Code Mode's prefix, is
  *  credited to Orca. */
-export function claudeToolClose(result: ClaudeToolResult, ourDeny: string | null): ClaudeToolClose {
+function claudeToolClose(result: ClaudeToolResult, ourDeny: string | null): ClaudeToolClose {
   if (!result.isError) {
     return 'ran'
   }

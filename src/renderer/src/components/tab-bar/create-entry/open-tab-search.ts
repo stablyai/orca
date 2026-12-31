@@ -1,19 +1,19 @@
 // Rank Cmd+J engine results together for the new-tab omnibox.
 
 import { capPaletteSection } from '../../cmd-j/palette-section-render-cap'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
-import type { PaletteDocumentRank } from '../../../../../shared/palette-match/palette-document'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import type { PaletteDocumentRank } from '#shared/palette-match/palette-document'
 import {
   comparePaletteEntityRanks,
   createPaletteSearchContext,
   encodePaletteIdentity,
   type PaletteActivityRank,
   type PaletteSearchContext
-} from '../../../../../shared/palette-match/palette-ranking'
+} from '#shared/palette-match/palette-ranking'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   searchBrowserPages,
   type BrowserPaletteSearchResult,
@@ -33,12 +33,12 @@ import type {
 import type { WorkspaceTabPaletteSearchResult } from '@/lib/workspace/search/tabs/workspace-tab-palette-results'
 import type { Translate } from '@/i18n/use-translate'
 
-export const OPEN_TAB_SEARCH_RESULT_LIMIT = 4
+const OPEN_TAB_SEARCH_RESULT_LIMIT = 4
 
 // Why its own guard: searchWorkspaceTabs has no size limit of its own.
-export const OPEN_TAB_SEARCH_QUERY_MAX_BYTES = 2 * 1024
+const OPEN_TAB_SEARCH_QUERY_MAX_BYTES = 2 * 1024
 
-export type OpenTabSearchSource = 'workspace' | 'browser' | 'simulator'
+type OpenTabSearchSource = 'workspace' | 'browser' | 'simulator'
 
 type OpenTabSearchResultBase = {
   executionHostId: ExecutionHostId
@@ -77,7 +77,7 @@ export type OpenTabSearchResult =
       groupId: string
     })
 
-export type OpenTabSearchInput = {
+type OpenTabSearchInput = {
   workspaceTabs: readonly SearchableWorkspaceTab[]
   browserPages: readonly SearchableBrowserPage[]
   simulatorTabs: readonly SearchableSimulatorTab[]

@@ -4,14 +4,14 @@ import { useMemo } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatWaitTime } from '@/components/bots/automations/bot-wait-copy'
 import { formatUiAutomationScheduleDescriptor } from '@/components/automations/details/automation-schedule-label'
-import { botAutomationWhenParts } from '../../../../../shared/bots/automations/bot-automation-when'
-import type { BotAutomationFacts } from '../../../../../shared/bots/automations/bot-automation-rows'
+import { botAutomationWhenParts } from '#shared/bots/automations/bot-automation-when'
+import type { BotAutomationFacts } from '#shared/bots/automations/bot-automation-rows'
 import {
   AUTOMATION_RUN_COPY,
   type AutomationRunCopyKey,
   type AutomationRunWording,
   type SayAutomationRun
-} from '../../../../../shared/automations/automation-run-row-words'
+} from '#shared/automations/automation-run-row-words'
 
 // Literal keys, so localization extraction keeps each.
 const KEYS: Record<AutomationRunCopyKey, string> = {

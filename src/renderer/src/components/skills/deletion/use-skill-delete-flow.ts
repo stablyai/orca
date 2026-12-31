@@ -29,7 +29,7 @@ import {
 } from './skill-delete-copy'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
-export type SkillDeleteFlow = {
+type SkillDeleteFlow = {
   /** False while the target is unresolved. */
   supported: boolean
   /** Null when deletion is available. */

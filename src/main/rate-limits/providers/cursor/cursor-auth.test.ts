@@ -10,8 +10,8 @@ import type * as Keychain from '../../../macos-keychain/generic-password'
 import {
   resetWindowsSecurityLoadForTests,
   setWindowsSecurityForTests
-} from '../../../../shared/secure-storage/windows-security-addon'
-import { createFakeWindowsSecurity } from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
+} from '#shared/secure-storage/windows-security-addon'
+import { createFakeWindowsSecurity } from '#shared/secure-storage/windows-security-addon.test-fixture'
 import { readCursorAuthSession } from './cursor-auth'
 import { CursorKeychainPrompt } from './cursor-keychain-prompt'
 import { clearRejectedCursorTokens } from './cursor-session-token'

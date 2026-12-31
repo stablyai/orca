@@ -40,7 +40,6 @@ import {
   normalizeMobilePairingCustomAddresses
 } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-custom-address'
 import {
-  hydrateOwnerWorktreeVisibilityDefaults,
   loadWorktreeVisibilityDefaults,
   type WorktreeVisibilityDefaultsByHost
 } from './worktree-visibility-owner-settings'
@@ -283,6 +282,8 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
       return remove()
     }
 
+    // Clearing the default supersedes a switch still being checked.
+    ownerHydration.createDefaultHostChangeFence()
     const shouldPublish = ownerHydration.createSettingsPublicationFence(true)
     const local =
       decision === 'default'
@@ -311,47 +312,43 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
 
   setActiveRuntimeEnvironmentPreference: async (environmentId) => {
     const nextId = normalizeRuntimeEnvironmentId(environmentId)
+    const isLatestChoice = ownerHydration.createDefaultHostChangeFence()
+    await ownerHydration.awaitDefaultHostWrite()
     const previousId = normalizeRuntimeEnvironmentId(get().settings?.activeRuntimeEnvironmentId)
     if (previousId === nextId) {
       return true
     }
-    const shouldPublish = ownerHydration.createSettingsPublicationFence(true)
     try {
       clearRuntimeCompatibilityCache(nextId)
       await verifyRuntimeEnvironmentReachable(nextId)
-      if (!shouldPublish()) {
-        return true
+      if (!isLatestChoice()) {
+        return false
       }
       const railVersion = appRailRefreshVersion(get)
-      const nextSettings = await window.api.settings.setActiveRuntimeEnvironmentPreference({
-        environmentId: nextId
-      })
+      const nextSettings = await ownerHydration.trackDefaultHostWrite(
+        window.api.settings.setActiveRuntimeEnvironmentPreference({ environmentId: nextId })
+      )
       bumpProviderRuntimeSessionGeneration()
       // Why: this is a focus change, so keep other host state while hydrating only the new owner's default.
       const focusedSettings =
         (nextSettings as GlobalSettings | undefined) ??
         (get().settings ? { ...get().settings!, activeRuntimeEnvironmentId: nextId } : null)
       if (focusedSettings) {
-        const atStart = get().worktreeVisibilityDefaultsByHost
-        const hydrated = await hydrateOwnerWorktreeVisibilityDefaults(focusedSettings, atStart)
-        if (!shouldPublish()) {
-          return true
-        }
-        set((state) => ({
-          settings:
-            state.settings && railVersion !== appRailRefreshVersion(get)
-              ? mergeAppRailSettings(hydrated.settings, state.settings)
-              : hydrated.settings,
-          worktreeVisibilityDefaultsByHost: ownerHydration.mergeHydratedOwnerDefaults(
-            state.worktreeVisibilityDefaultsByHost,
-            atStart,
-            hydrated.defaultsByHost
-          ),
-          worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId:
-            hydrated.supportedRuntimeEnvironmentId,
-          worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId:
-            hydrated.sourceDefaultsSupportedRuntimeEnvironmentId
-        }))
+        const current = get().settings
+        const settings =
+          current && railVersion !== appRailRefreshVersion(get)
+            ? mergeAppRailSettings(focusedSettings, current)
+            : focusedSettings
+        // Publish the saved choice before the slow owner read, so saves made meanwhile build on it.
+        const { worktreeVisibilityDefaults: _local, ...withoutDefaults } = settings
+        set({ settings: nextId ? withoutDefaults : settings })
+        await ownerHydration.startOwnerWorktreeVisibilityDefaultsHydration({
+          settings,
+          deferPublication: false,
+          shouldPublish: ownerHydration.createOwnerSettingsHydrationFence(),
+          set,
+          get
+        })
       } else {
         set({ settings: null })
       }
@@ -360,7 +357,7 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
       await get().fetchAllWorktrees()
       await get().fetchWorktreeLineage()
       await get().fetchBrowserSessionProfiles()
-      return true
+      return isLatestChoice()
     } catch (err) {
       console.error('Failed to switch runtime environment:', err)
       toast.error(translate('auto.store.slices.settings.e12dab333b', 'Failed to switch servers'), {

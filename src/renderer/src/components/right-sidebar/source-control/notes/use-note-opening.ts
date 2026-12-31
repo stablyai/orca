@@ -21,7 +21,7 @@ import {
   requestSourceControlEditorRevealFrame
 } from './editor-reveal-frames'
 
-export type SourceControlNoteOpening = {
+type SourceControlNoteOpening = {
   handleOpenComment: (comment: DiffComment) => void
   setSourceControlRoot: (node: HTMLDivElement | null) => void
 }

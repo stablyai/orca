@@ -11,7 +11,7 @@ Running multiple Codex accounts to maximize tokens is common. Orca lets you add 
 1. Click **Add Codex account** and finish the Codex sign-in in your browser.
 1. Repeat for each account. Every account Orca adds keeps its own sign-in context, so adding one never signs another out.
 
-Accounts are optional: without any, Orca uses your normal Codex login (**System default**).
+Accounts are optional: without any, Orca uses your normal Codex login (**Codex CLI login**).
 
 ## Swap accounts
 
@@ -23,9 +23,9 @@ To let Orca switch for you when an account reaches a confirmed usage limit, turn
 
 Because each added account has its own isolated home, two Codex terminal sessions can run under different accounts at the same time: start one, switch accounts, start the next. Each terminal session keeps the account it launched with; chats always follow the selected account. Usage still counts against each account's own plan; Orca does not pool quota across accounts.
 
-## System default
+## Codex CLI login
 
-The **System default** row is your current host Codex login under `~/.codex`. Managed accounts added in Orca do not rewrite that login; they run in isolated homes. Select System default when you want launches to match a terminal `codex` outside Orca.
+The **Codex CLI login** row is your current host Codex login under `~/.codex`. Managed accounts added in Orca do not rewrite that login; they run in isolated homes. Select Codex CLI login when you want launches to match a terminal `codex` outside Orca.
 
 ## MCP sign-ins
 

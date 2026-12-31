@@ -12,7 +12,7 @@ import {
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
-import { claudeMessageWithoutSyntheticText } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
+import { claudeMessageWithoutSyntheticText } from '#shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 
 export type ClaudeForkCheckpoint = NonNullable<
   Parameters<NonNullable<StructuredAgentSessionAdapter['copyConversation']>>[0]['checkpoint']

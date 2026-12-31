@@ -15,7 +15,7 @@ import type { BridgeFoldDivision } from '../page-geometry/bridge-fold-division'
 import type { BridgeTerminalKeyRail } from '../native-capabilities/bridge-terminal-key'
 import type { BridgeRpcClient } from '../client-state/bridge-rpc-client-contract'
 import type { BridgeRpcClientDiagnostic } from '../client-state/bridge-client-diagnostics'
-import type { ConnectorLinkSource } from '../../../../../src/shared/connectors/connector-return-link-url'
+import type { ConnectorLinkSource } from '#shared/connectors/connector-return-link-url'
 import type { BridgeChatDismissZone } from '../page-geometry/bridge-chat-dismiss-zone'
 
 export type BridgePortPair<TRpc extends RpcClient = FakeRpcClient> = {

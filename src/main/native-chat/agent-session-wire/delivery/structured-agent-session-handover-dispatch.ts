@@ -70,6 +70,7 @@ export async function dispatchSafely(
       fence: ctx.fence,
       requestedAt,
       onInputPreparation: ctx.recordRanOptions?.prepareInput,
+      onModelCommandAdmitted: ctx.recordRanOptions?.modelCommand,
       onExecutionSnapshot: ctx.recordRanOptions?.checkpoint
     })
     return outcome
@@ -114,7 +115,7 @@ export function dispatchedBody(
 
 /** Where Orca's context ends in `sent`: every prepend keeps the person's own blocks after it, or
  *  merges a words-only message into one text block ending with its words. */
-export function prependedContextOf(
+function prependedContextOf(
   own: AgentJournalMessageItem,
   sent: AgentJournalMessageItem
 ): AgentSessionPrependedContext | undefined {

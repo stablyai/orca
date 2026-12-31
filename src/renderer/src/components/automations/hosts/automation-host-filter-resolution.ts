@@ -13,7 +13,7 @@ import {
 
 /** Retain persisted selection until positive removal evidence: hydrated targets, settled saved runtimes or tombstones. Missing/offline state alone never proves removal. */
 
-export type AutomationHostFilterStatus =
+type AutomationHostFilterStatus =
   | 'all'
   /** The selected host is present and authoritative. */
   | 'ready'
@@ -35,7 +35,7 @@ export type AutomationHostFilterResolution = {
   announceFallback: boolean
 }
 
-export type AutomationHostFilterResolutionInput = {
+type AutomationHostFilterResolutionInput = {
   filter: AutomationHostFilter
   catalog: AutomationHostCatalog
   /** Stable keys still referenced by a stored automation or cached row, tombstones aside. */

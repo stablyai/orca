@@ -20,7 +20,7 @@ import type { AgentStatusChange } from '@/store/slices/agent-status/contracts/ag
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GitStatusRefreshScheduler } from './git-status-refresh-scheduler'
 
-export function isNewTerminalTurnEnd({ previous, current }: AgentStatusChange): boolean {
+function isNewTerminalTurnEnd({ previous, current }: AgentStatusChange): boolean {
   if (
     !current ||
     current.structuredHostOwned ||

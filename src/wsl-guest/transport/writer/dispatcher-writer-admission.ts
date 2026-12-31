@@ -16,7 +16,7 @@ type AdmissionResult =
   | { accepted: true; replaced?: DispatcherWriterEntry }
   | { accepted: false; error?: Error }
 
-export const DISPATCHER_CONTROL_QUEUE_MAX_FRAMES = 256
+const DISPATCHER_CONTROL_QUEUE_MAX_FRAMES = 256
 export const DISPATCHER_CONTROL_QUEUE_MAX_BYTES = 1024 * 1024
 const LIVENESS_QUEUE_MAX_FRAMES = 2
 

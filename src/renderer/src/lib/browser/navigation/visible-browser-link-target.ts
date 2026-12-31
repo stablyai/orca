@@ -2,9 +2,9 @@ import type {
   Tab,
   TabGroup,
   TabGroupLayoutNode
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/workspace-layout/tab-groups/tab-types'
 import { getEffectiveLayoutForWorktree } from '@/store/terminals/mounting/split-group-mount'
-import { collectTabGroupLayoutGroupIds } from '../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
+import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 
 type LinkTab = Pick<Tab, 'id'> &
   Partial<Pick<Tab, 'groupId' | 'contentType' | 'lastFocusedAt' | 'executionHostId'>>

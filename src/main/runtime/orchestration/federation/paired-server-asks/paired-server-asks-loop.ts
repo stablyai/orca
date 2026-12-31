@@ -15,8 +15,8 @@ import {
   pairedServerAsksWanted
 } from '../../db/federation/paired-server-asks-store'
 import { notifyPairedServerCardsChanged } from './paired-server-card-notices'
-import { PAIRED_CLIENT_BOTS_MAX } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
-import type { Bot } from '../../../../../shared/bot-types'
+import { PAIRED_CLIENT_BOTS_MAX } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import type { Bot } from '#shared/bot-types'
 import { onPeerMailQueued } from '../peer-mail/peer-mail-waiters'
 import {
   removedServerRoutes,
@@ -36,7 +36,7 @@ import {
   PAIRED_SERVER_ITEM_KINDS,
   type PulledItem
 } from './paired-server-ask-import'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const Answered = lazyZodSchema(() =>
   z.object({ clientAsks: z.object({ seenAs: z.string() }).optional() })

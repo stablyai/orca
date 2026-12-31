@@ -1,11 +1,8 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { subscribeThroughCall } from '../../../component-fixtures/fixture-runtime-subscribe'
-import type { Bot } from '../../../../../shared/bot-types'
-import type {
-  BotOwnSkillsView,
-  BotSkillProjectView
-} from '../../../../../shared/bots/skills/bot-skill-projects'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Bot } from '#shared/bot-types'
+import type { BotOwnSkillsView, BotSkillProjectView } from '#shared/bots/skills/bot-skill-projects'
+import type { Repo } from '#shared/repository/repo-types'
 import { SettingsSectionStack } from '../section-layout/SettingsSectionStack'
 import { BotSkillsSection } from './BotSkillsSection'
 import { BotToolsSection } from './BotToolsSection'

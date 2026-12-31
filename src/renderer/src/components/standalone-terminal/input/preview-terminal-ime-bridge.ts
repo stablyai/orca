@@ -9,7 +9,7 @@ export type PreviewImeBridge = {
   dispose: () => void
 }
 
-export type PreviewImeBridgeOptions = {
+type PreviewImeBridgeOptions = {
   /** Read the live kitty mirror once per commit; a default zero would send legacy text to TUIs requiring CSI-u. */
   getKittyKeyboardFlags: () => number
 }

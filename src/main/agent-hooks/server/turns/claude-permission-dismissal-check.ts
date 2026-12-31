@@ -10,7 +10,7 @@ import { type EnrichedAgentHookEventPayload, isServerRow } from '../rows/status-
 // Claude's transcript flush can trail OSC 7501 idle by milliseconds; retry briefly, then stop.
 const DISMISSAL_RETRY_DELAYS_MS = [50, 100, 150, 250, 400]
 
-export type ClaudePermissionDismissalHost = {
+type ClaudePermissionDismissalHost = {
   isActive: (paneKey: string) => boolean
   soleLeadPermissionCallId: (paneKey: string) => string | undefined
   onUserStopped: (row: EnrichedAgentHookEventPayload, toolUseId: string) => void

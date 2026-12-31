@@ -16,7 +16,7 @@ import type { PtyHookRows } from '../query/pty-hook-rows'
 import type { TrustedTerminalScreens } from '../output/trusted-terminal-screens'
 import type { AntigravityMailGuard } from './antigravity-mail-guard'
 
-export type TerminalInputHoldsHost = {
+type TerminalInputHoldsHost = {
   getRecipientAgent(ptyId: string): TerminalAgent | null
   /** An approval someone still has to answer, for this pane or, with no key, for any. */
   hasOpenApproval(paneKey?: string): boolean

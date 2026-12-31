@@ -11,7 +11,7 @@ import type {
 
 type TerminalTabLocation = { workspaceKey: string; tab: LayoutTerminalTab }
 
-export function findTerminalTab(
+function findTerminalTab(
   model: WorkspaceLayoutModel,
   terminalTabId: string
 ): TerminalTabLocation | null {

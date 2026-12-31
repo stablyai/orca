@@ -1,4 +1,4 @@
-import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import type { KeybindingActionId } from '#shared/keybindings/types'
 import { useAppStore } from '../../../store/index'
 import {
   ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT,
@@ -82,9 +82,7 @@ export function handleTerminalWorkspaceEditorShortcut({
     const fileId = getEditorCmdSaveFileId(state, floatingWorkspaceFocused)
     const file = fileId ? state.openFiles.find((candidate) => candidate.id === fileId) : undefined
     if (file && canToggleChangesModeForFile(file) && fileHasGitBaseline(state, file)) {
-      // Why: Monaco ignores defaultPrevented, so a chord like Mod+Z would also run its own command.
       event.preventDefault()
-      event.stopPropagation()
       if (!event.repeat) {
         notifyTerminalCapture('editor.toggleChangesView')
         const nextMode = state.editorViewMode[file.id] === 'changes' ? 'edit' : 'changes'

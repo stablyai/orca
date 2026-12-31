@@ -78,10 +78,30 @@ describe('custom-acp-agents', () => {
     ])
   })
 
+  it('drops "Copy as path" quotes from a Windows command path and keeps other quotes', () => {
+    const typed = [
+      '"C:\\Program Files\\Agent\\agent.exe"',
+      '"\\\\server\\share\\agent.exe"',
+      '"agent"',
+      '"/usr/local/bin/agent"'
+    ]
+    const agents = normalizeCustomAcpAgents(
+      typed.map((command, index) => ({ id: `agent-${index}`, name: `Agent ${index}`, command }))
+    )
+
+    expect(agents.map((agent) => agent.command)).toEqual([
+      'C:\\Program Files\\Agent\\agent.exe',
+      '\\\\server\\share\\agent.exe',
+      '"agent"',
+      '"/usr/local/bin/agent"'
+    ])
+  })
+
   it('derives clean non-colliding slugs from display names without custom- prefix', () => {
     expect(customAcpAgentIdFromName('Junie')).toBe('junie')
     expect(customAcpAgentIdFromName('fast-agent')).toBe('fast-agent')
     expect(customAcpAgentIdFromName('Gemini CLI')).toBe('gemini-cli')
+    expect(customAcpAgentIdFromName('Éditeur Größe')).toBe('editeur-grosse')
     // Reserved built-in TuiAgent ids suffix `-acp` instead of shadowing the built-in.
     expect(customAcpAgentIdFromName('Mistral Vibe')).toBe('mistral-vibe-acp')
     expect(customAcpAgentIdFromName('Mistral Vibe', ['mistral-vibe-acp'])).toBe(
@@ -138,6 +158,22 @@ describe('custom-acp-agents', () => {
     expect(parsedEnv.env).toEqual({ API_KEY: 'abc=123', EMPTY: '' })
     expect(parsedEnv.invalidLines).toEqual(['BAD LINE', '1BAD=val'])
     expect(formatCustomAcpEnvText(parsedEnv.env)).toBe('API_KEY=abc=123\nEMPTY=')
+  })
+
+  it('reads an env value pasted from a .env file without its quotes', () => {
+    // Why: the agent got `"sk-abc"`, quotes included, as its key.
+    const pasted = ['API_KEY="sk-abc"', "BASE_URL= 'https://x.test' ", 'PAIR="a" "b"', 'OPEN="a']
+    expect(parseCustomAcpEnvText(pasted.join('\r\n'))).toEqual({
+      env: { API_KEY: 'sk-abc', BASE_URL: 'https://x.test', PAIR: '"a" "b"', OPEN: '"a' },
+      invalidLines: []
+    })
+
+    // A value that has quotes of its own is written inside the other kind, so a save keeps it.
+    const literal = { JSON_TEXT: '"x"', NAME: "'y'", PLAIN: 'a b', MIXED: `"it's"` }
+    expect(formatCustomAcpEnvText(literal)).toBe(
+      `JSON_TEXT='"x"'\nNAME="'y'"\nPLAIN=a b\nMIXED='"it's"'`
+    )
+    expect(parseCustomAcpEnvText(formatCustomAcpEnvText(literal)).env).toEqual(literal)
   })
 
   it('keeps the backslashes of bare paths on a Windows host only', () => {

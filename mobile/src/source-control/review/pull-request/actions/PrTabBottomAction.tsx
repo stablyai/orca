@@ -1,17 +1,19 @@
 import { Text, View } from 'react-native'
 import { GitMerge, GitPullRequest, Sparkles, type LucideIcon } from 'lucide-react-native'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
+import { usePressOnce } from '../../../../components/bottom-drawer/second-tap-guard'
 import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryButton'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { spacing } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { resolveGitHubPRMergeMethods } from '../../../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
-import { resolveGitHubPRMergeState } from '../../../../../../src/shared/github/pull-requests/merge/pull-request-merge-state'
-import { resolveGitLabMRMergeState } from '../../../../../../src/shared/gitlab/gitlab-mr-merge-state'
+import { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
+import { resolveGitHubPRMergeState } from '#shared/github/pull-requests/merge/pull-request-merge-state'
+import { resolveGitLabMRMergeState } from '#shared/gitlab/gitlab-mr-merge-state'
 import {
   GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
   MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY
-} from '../../../../../../src/shared/source-control/runtime/source-control-runtime-capabilities'
+} from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-workspace-client'
 import { buildResolveConflictsPrompt } from '../../agent-launch/pr-ai-triage-prompt'
 import { useMobileLaunchAgentLabel } from '../../../../session/agent-launch/use-mobile-launch-agent-label'
@@ -59,6 +61,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
     return (
       <View style={footerStyle}>
         <ActionButton
+          id="create"
           tone="primary"
           icon={GitPullRequest}
           label={
@@ -100,17 +103,18 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
   }
   if (prState === 'draft') {
     return canMarkReady || errorLine ? (
-      <View style={footerStyle}>
+      <ReadFirst style={footerStyle}>
         {errorLine}
         {canMarkReady ? (
           <ActionButton
+            id="ready"
             tone="secondary"
             label={t('pullRequest.prActionsSection.markReadyButton', 'Ready for review')}
             onPress={actions.markReadyForReview}
             busy={actions.isBusy({ kind: 'state' })}
           />
         ) : null}
-      </View>
+      </ReadFirst>
     ) : null
   }
 
@@ -145,6 +149,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
           errorStyle={styles.errorText}
         />
         <ActionButton
+          id="resolveConflicts"
           tone="primary"
           icon={Sparkles}
           label={t('sourceControl.nextStep.resolveWithAgent', 'Resolve with {{agent}}', {
@@ -181,6 +186,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
   if (merge.enabled) {
     action = (
       <ActionButton
+        id={`merge:${defaultMethod}`}
         tone="merge"
         icon={GitMerge}
         label={merge.label}
@@ -192,6 +198,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
     action = (
       <View style={styles.actionRow}>
         <ActionButton
+          id="willMerge"
           tone="secondary"
           icon={GitMerge}
           label={t('pullRequest.tab.willMergeWhenReady', 'Will merge when ready')}
@@ -199,6 +206,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
           grow
         />
         <ActionButton
+          id="cancelAutoMerge"
           tone="secondary"
           label={t('common.cancel', 'Cancel')}
           onPress={() => actions.setAutoMerge(false)}
@@ -209,6 +217,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
   } else if (githubDecision && githubDecision.autoMergeAction !== null && merge.showAutoMerge) {
     action = (
       <ActionButton
+        id={`mergeWhenReady:${defaultMethod}`}
         tone="secondary"
         icon={GitMerge}
         label={t('pullRequest.tab.mergeWhenReady', 'Merge when ready')}
@@ -217,17 +226,20 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
       />
     )
   } else {
-    action = <ActionButton tone="secondary" icon={GitMerge} label={merge.label} disabled />
+    action = (
+      <ActionButton id="blocked" tone="secondary" icon={GitMerge} label={merge.label} disabled />
+    )
   }
   return (
-    <View style={footerStyle}>
+    <ReadFirst style={footerStyle}>
       {errorLine ?? reason}
       {action}
-    </View>
+    </ReadFirst>
   )
 }
 
 function ActionButton({
+  id,
   tone,
   icon: Icon,
   label,
@@ -236,6 +248,8 @@ function ActionButton({
   busy = false,
   grow = false
 }: {
+  /** What a press does, whatever its label says. */
+  id: string
   tone: Tone
   icon?: LucideIcon
   label: string
@@ -247,13 +261,16 @@ function ActionButton({
 }) {
   const styles = useThemedStyles(prTabStylesSheet)
   const colors = useMobileColors()
+  // Merge when ready takes the place of Ready for review. Keyed too, so a key held on the one can't press the other.
+  const press = usePressOnce(id)(onPress ?? noop)
   if (tone !== 'secondary') {
     return (
       <SheetPrimaryButton
+        key={id}
         tone={tone === 'merge' ? 'merge' : 'default'}
         icon={Icon}
         label={label}
-        onPress={onPress ?? noop}
+        onPress={press}
         busy={busy}
         disabled={disabled || !onPress}
       />
@@ -261,6 +278,7 @@ function ActionButton({
   }
   return (
     <MobilePendingButton
+      key={id}
       label={label}
       icon={Icon ? <Icon size={17} color={colors.textPrimary} strokeWidth={2.2} /> : undefined}
       style={[styles.actionSecondary, grow && styles.actionGrow]}
@@ -268,7 +286,7 @@ function ActionButton({
       spinnerColor={colors.textPrimary}
       pending={busy}
       disabled={disabled || !onPress}
-      onPress={onPress ?? noop}
+      onPress={press}
     />
   )
 }

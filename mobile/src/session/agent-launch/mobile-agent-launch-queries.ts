@@ -18,12 +18,12 @@ import { invalidateHostSettingsCache, readHostSettingsReply } from '../../query/
 import { useHostSettingsChangeSignal } from '../../query/settings-change-signal'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isSyntheticWorkspaceRoute } from '../synthetic-workspace-route'
-import type { NativeChatDefaultSettings } from '../../../../src/shared/agent-launch/choices/structured-native-chat-launch-route'
+import type { NativeChatDefaultSettings } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   normalizeAgentDefaultSurface,
   normalizeNativeChatProviderChoices
-} from '../../../../src/shared/native-chat/settings/native-chat-providers'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/native-chat/settings/native-chat-providers'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   newTabSettingsRead,
   requestServerAgentPolicy,

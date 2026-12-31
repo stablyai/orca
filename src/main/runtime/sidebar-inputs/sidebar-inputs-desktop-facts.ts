@@ -3,11 +3,11 @@ import {
   listRegisteredSshTargets
 } from '../../ssh/targets/ssh-target-registry'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
-import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
-import type { DesktopSidebarFacts } from '../../../shared/sidebar-list/feed-facts/desktop-sidebar-facts'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
+import type { DesktopSidebarFacts } from '#shared/sidebar-list/feed-facts/desktop-sidebar-facts'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { WORKTREE_METADATA_DOMAINS } from '../../persistence/profile-save-domains'
-import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import { readDesktopSidebarFacts } from './catalog/desktop-sidebar-facts'
 
 /** This host's store and connection registries, read the way sidebarInputs.desktopFacts reads them. */

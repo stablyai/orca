@@ -15,7 +15,7 @@ import type { StructuredAgentSessionLogger } from '../../agent-session-wire/host
 
 type JournalRefusalReason = AgentSessionRefusalReason<'agent_session_journal_unreadable'>
 
-export type JournalOpenFailure = Exclude<JournalRefusalReason, 'journalWrittenByNewerOrca'>
+type JournalOpenFailure = Exclude<JournalRefusalReason, 'journalWrittenByNewerOrca'>
 
 export class JournalDamageError extends Error {
   override readonly name = 'JournalDamageError'

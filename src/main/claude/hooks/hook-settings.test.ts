@@ -37,6 +37,12 @@ const FORMS = [
   { name: 'Qwen PowerShell', settings: QWEN_SETTINGS, exe: false, execForm: false }
 ]
 
+// An event the CLI does not know makes it reject the whole settings file, user hooks included.
+it.each([null, '2.1.345'])('leaves PostModelSwitch out for Claude %s', (version) => {
+  const events = getClaudeManagedHookPlan(version).install.map(({ eventName }) => eventName)
+  expect(events).not.toContain('PostModelSwitch')
+})
+
 describe('Windows Claude-compatible hook ownership', () => {
   beforeEach(() => Object.defineProperty(process, 'platform', { value: 'win32' }))
   afterEach(() => hostPlatform && Object.defineProperty(process, 'platform', hostPlatform))

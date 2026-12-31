@@ -4,8 +4,8 @@ import type {
   RateLimitState,
   UsageRateLimitFailureKind,
   UsageRateLimitMetadata
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -14,8 +14,8 @@ import {
   isProviderConfigured,
   isProviderSnapshotPending
 } from '../composition/status-bar-provider-visibility'
-import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { describeOwnerNotSetUp } from '../../../../../shared/agent-usage/status-copy/owner-not-set-up-copy'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
+import { describeOwnerNotSetUp } from '#shared/agent-usage/status-copy/owner-not-set-up-copy'
 import type { OwnerAccountsFailure } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 

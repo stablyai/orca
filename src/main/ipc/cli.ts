@@ -1,9 +1,9 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
-import type { CliInstallStatus } from '../../shared/cli/cli-install-types'
+import type { CliInstallStatus } from '#shared/cli/cli-install-types'
 import { CliInstaller } from '../cli/cli-installer'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
-import { errorMessage } from '../../shared/errors/error-message'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   forgetWslCliRegistration,
   recordWslCliRegistrationInstalled,

@@ -1,32 +1,32 @@
 import { join } from 'node:path'
-import * as order from '../../../shared/agent-accounts/next-account-in-order'
-import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
+import * as order from '#shared/agent-accounts/next-account-in-order'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
 import {
   defaultProviderAccountOrder,
   normalizeProviderAccountOrder,
   type OrderedAccountProvider
-} from '../../../shared/agent-accounts/provider-account-order'
-import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
+} from '#shared/agent-accounts/provider-account-order'
+import { getManagedAccountDisplayName } from '#shared/agent-accounts/managed-account-display-names'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
 import type {
   ClaudeManagedAccount,
   CodexManagedAccount
-} from '../../../shared/agent-accounts/managed-account-types'
-import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+} from '#shared/agent-accounts/managed-account-types'
+import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import {
   hasNoClaudePlan,
   usageLoginRefusedAt
 } from '#shared/agent-usage/rate-limits/usage-sign-out'
-import type { AutomaticAccountSwitchCooldownRoom as CooldownRoom } from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
-import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
+import type { AutomaticAccountSwitchCooldownRoom as CooldownRoom } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { memoizeStringResult } from '#shared/collections/string-result-cache'
+import { switchDestinationBlock } from '#shared/agent-accounts/switch-destination'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { readPausedAccountIds } from '#shared/settings/paused-accounts'
 import {
   DEFAULT_ACCOUNT_COOLDOWN_MS,
   effectiveProviderCooldowns
-} from '../../../shared/settings/account-fallback-cooldowns'
+} from '#shared/settings/account-fallback-cooldowns'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   canonicalPath,
@@ -35,7 +35,7 @@ import {
 } from './account-recovery-history'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
-import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
+import { claudeRecoveryLogin, hasCodexSubscription, type LoginCheck } from './next-account-sign-in'
 import {
   classifyCooldownSkipRoom,
   logNoAccountOnce,
@@ -195,12 +195,16 @@ export async function resolveNextHostAccount(input: {
     paused: false
   }
   const skipped: SkippedAccountCandidate[] = []
-  const skip = (account: { id: string }, reason: SkippedAccountCandidate['reason']) => {
-    skipped.push({ id: account.id, reason })
+  const skip = (
+    account: { id: string },
+    reason: SkippedAccountCandidate['reason'],
+    checkLogin?: LoginCheck
+  ) => {
+    skipped.push({ id: account.id, reason, ...(checkLogin && { checkLogin }) })
     flags[reason] = true
   }
 
-  type Login = { home: string; covered: boolean; checkLogin?: () => Promise<boolean> }
+  type Login = { home: string; covered: boolean; checkLogin: LoginCheck }
   // Unknown usage waits until every account known to have room has been tried.
   const unknown: {
     account: (typeof candidates)[number]
@@ -212,8 +216,9 @@ export async function resolveNextHostAccount(input: {
     login: Login,
     latest: AccountReading
   ): Promise<NextHostAccountResolution | undefined> => {
-    if (usageRejectsLogin(latest, account, now) || (await login.checkLogin?.()) !== true) {
-      skip(account, 'notSignedIn')
+    const signedIn = !usageRejectsLogin(latest, account, now) && (await login.checkLogin())
+    if (!signedIn) {
+      skip(account, signedIn === undefined ? 'couldNotCheck' : 'notSignedIn')
       return undefined
     }
     if (!input.skipHistoryCheck) {
@@ -317,7 +322,8 @@ export async function resolveNextHostAccount(input: {
       ) {
         unread.add(candidateKey)
       }
-      skip(account, 'coolingDown')
+      const signedOut = !withoutPlan && usageRejectsLogin(latest, account, now)
+      skip(account, 'coolingDown', signedOut ? () => Promise.resolve(false) : login.checkLogin)
       coolingDown.push({ payers, reading: usage === 'spent' ? latest : null })
       continue
     }
@@ -351,6 +357,28 @@ export async function resolveNextHostAccount(input: {
       : undefined
   const details = skipped.length ? { skipped, ...(unread.size && { unread }) } : {}
   return { reason, ...details, ...(cooldownRoom ? { cooldownRoom } : {}) }
+}
+
+/** A reset can't help when every cooling-down account is also signed out. Changes the reason only,
+ *  and reads logins until one works, so call it once nothing could be picked. */
+export async function recheckCoolingDownLogins(
+  next: NextHostAccountResolution
+): Promise<NextHostAccountResolution> {
+  if (!('reason' in next) || next.reason !== 'all-cooling-down' || !next.skipped) {
+    return next
+  }
+  const skipped: SkippedAccountCandidate[] = []
+  for (const entry of next.skipped) {
+    if (entry.reason !== 'coolingDown') {
+      skipped.push(entry)
+    } else if ((await entry.checkLogin?.()) === false) {
+      skipped.push({ id: entry.id, reason: 'notSignedIn' })
+    } else {
+      return next
+    }
+  }
+  const flags = Object.fromEntries(skipped.map(({ reason }) => [reason, true]))
+  return { reason: pickAutomaticSwitchSkipReason(flags), skipped }
 }
 
 /** `resolveNextHostAccount`, logging why no account could take over. */

@@ -18,7 +18,7 @@ import { readJournalStoredItem } from './journal-stored-output-rows'
 
 type Target = { sessionId: string; epoch: string }
 
-export type JournalDomainItemRemoval = {
+type JournalDomainItemRemoval = {
   itemId: string
   revision: number
   /** The removed current body, when the item was current; its originals stay on their own rows. */
@@ -154,7 +154,7 @@ function exposeJournalDomainFailureBoundary(
   }
 }
 
-export type JournalDomainTombstoneOperation =
+type JournalDomainTombstoneOperation =
   | { kind: 'tombstone'; identity: AgentJournalItemIdentity; fence: number }
   | {
       kind: 'goal-withdraw'
@@ -164,7 +164,7 @@ export type JournalDomainTombstoneOperation =
       releasedUploads: readonly string[]
     }
 
-export type JournalDomainTombstoneCommit = {
+type JournalDomainTombstoneCommit = {
   cursor: { epoch: string; sequence: number }
   fence: number
   observedAt: number

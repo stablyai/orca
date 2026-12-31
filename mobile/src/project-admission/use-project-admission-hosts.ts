@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   MOBILE_CLONE_CANCEL_RUNTIME_CAPABILITY,
   MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY
-} from '../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { worktreeCreateCapabilityRead } from '../new-workspace/creation/mobile-workspace-create-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 

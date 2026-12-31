@@ -23,7 +23,7 @@ import {
   runtimeVisibleRepos
 } from '../../workspaces/catalog/runtime-visible-catalog'
 
-export type DesktopSidebarFactSources = {
+type DesktopSidebarFactSources = {
   store: Pick<
     RuntimeStore,
     | 'getRepos'

@@ -1,4 +1,4 @@
-export type BoundedGenerationMap = {
+type BoundedGenerationMap = {
   get: (key: string) => number
   advance: (key: string) => void
   reset: () => void

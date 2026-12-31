@@ -1,6 +1,6 @@
 import React from 'react'
 import { SidebarSectionContextMenu } from './SidebarSectionMenus'
-import type { SidebarSection } from '../../../../shared/sidebar-section-order'
+import type { SidebarSection } from '#shared/sidebar-section-order'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useCombinedRefs } from '@dnd-kit/utilities'
 import { cn } from '@/lib/class-names'
@@ -8,7 +8,7 @@ import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { animateSidebarSectionFold, SidebarSectionFoldChevron } from './sidebar-section-fold'
 
-export type SidebarSectionFold = {
+type SidebarSectionFold = {
   collapsed: boolean
   /** Spoken action, e.g. "Collapse Projects". */
   label: string

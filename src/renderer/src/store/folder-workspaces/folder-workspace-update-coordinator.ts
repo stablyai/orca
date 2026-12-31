@@ -7,7 +7,7 @@ export type FolderWorkspaceUpdateTicket<TField extends string> = {
   catalogRevision: number
 }
 
-export class FolderWorkspaceUpdateCoordinator<TField extends string> {
+class FolderWorkspaceUpdateCoordinator<TField extends string> {
   private nextGeneration = 0
   private readonly generationByField = new Map<string, number>()
   private readonly catalogRevisionByWorkspaceId = new Map<string, number>()

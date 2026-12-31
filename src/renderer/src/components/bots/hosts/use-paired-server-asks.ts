@@ -156,7 +156,7 @@ function subscribeHostCards(hostId: ExecutionHostId, listener: () => void): () =
 
 const confirmedDeliveredAsks = new Set<string>()
 
-export type HeldPairedServerAskState = 'unknown' | 'held' | 'delivered'
+type HeldPairedServerAskState = 'unknown' | 'held' | 'delivered'
 
 /** Whether agent host `hostId` holds `messageId` behind a server's prompt, has confirmed
  *  delivering it into its bot mailbox, or hasn't confirmed either yet; null reads nothing. */

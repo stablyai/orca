@@ -22,7 +22,7 @@ type StagedSkillPackage = {
   cleanup(): Promise<void>
 }
 
-export type SkillInstallRequestDependencies = {
+type SkillInstallRequestDependencies = {
   authority: SkillInstallDestinationAuthority
   stateDirectory: string
   allowedDownloadOrigins: readonly string[]

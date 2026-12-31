@@ -18,11 +18,11 @@ import {
   discordMembersOf,
   type Bot,
   type BotDiscordServer
-} from '../../../../../shared/bot-types'
+} from '#shared/bot-types'
 import {
   BOT_DISCORD_GUILD_IN_USE,
   discordGuildDefaultBot
-} from '../../../../../shared/connector-bot-discord-contract'
+} from '#shared/connector-bot-discord-contract'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
@@ -54,7 +54,7 @@ export const notifyDiscordKeptOnOtherComputer = (server: string): void => {
   )
 }
 
-export async function removeDiscordServerFromBot(args: {
+async function removeDiscordServerFromBot(args: {
   bot: Bot
   accountBots: readonly Bot[]
   guildId: string
@@ -133,7 +133,7 @@ export function BotDiscordCard(p: {
         : keepConnected
           ? t(
               'bots.discord.connection.removeSharedNote',
-              'People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared. Your account stays connected in {{server}}; disconnect it in Settings › Discord if no other computer uses it.',
+              'People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared. Your account stays connected in {{server}}; disconnect it in Settings › Bots › Discord if no other computer uses it.',
               vars
             )
           : t(
@@ -168,7 +168,7 @@ export function BotDiscordCard(p: {
         toast.error(
           t(
             'bots.discord.connection.disconnectRetryHint',
-            '{{error}} You can retry disconnecting {{server}} in Settings › Discord.',
+            '{{error}} You can retry disconnecting {{server}} in Settings › Bots › Discord.',
             { error, server: place }
           )
         )

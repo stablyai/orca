@@ -1,7 +1,7 @@
 import type { CodexStatusAccountSettings } from './status-bar-codex-accounts'
 import type { ClaudeAccountSettings } from './status-bar-claude-accounts'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 function sameProviderAccountData(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) {

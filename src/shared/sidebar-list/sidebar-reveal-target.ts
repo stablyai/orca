@@ -201,7 +201,7 @@ export function resolveSidebarWorkspaceOwner(
   }
 }
 
-export type SidebarRevealTargetInputs = SidebarWorkspaceOwnerInputs & {
+type SidebarRevealTargetInputs = SidebarWorkspaceOwnerInputs & {
   activeView: string
   /** The open workspace's sidebar id (`getActiveSidebarWorkspaceId`). */
   activeWorkspaceId: string | null

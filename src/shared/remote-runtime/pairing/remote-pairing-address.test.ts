@@ -36,6 +36,8 @@ describe('a pasted access link', () => {
     for (const pasted of [
       wrapped,
       `"${link}"`,
+      // Why: Notes and Messages turn typed quotes into curly ones.
+      `\u201c${link}\u201d`,
       `<${wrapped}>`,
       `" <${link}> "`,
       wrapped.slice('orca://pair?code='.length)

@@ -110,7 +110,7 @@ export class SavedAccountIndex {
 
 type Slot = 'paths' | 'topology' | 'proofs' | 'orders' | 'scopedProofs' | 'emailProofs'
 const emptyProofs: readonly string[] = []
-export class SavedAccountComparison {
+class SavedAccountComparison {
   private readonly slots = new Map<Slot, Map<string, boolean>>()
   private readonly evidence = new WeakMap<NativeAccountEvidence, Map<string, boolean>>()
   constructor(

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -6,18 +6,17 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { PRCheckJob } from '#shared/github/checks/check-types'
 import type { CheckDetailsReadingOwner } from '@/components/editor/check-details/reading/check-details-reading-owner'
+import { isCheckLogErrorLine } from '#shared/source-control/checks/logs/check-job-log-tail-slice'
 import { resolveStepOutcome } from '#shared/source-control/checks/pr-check-step-status'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { useCopyFeedbackState } from '@/components/right-sidebar/source-control/notes/copy-feedback'
 import { useCheckLogReadingPosition } from './use-check-log-reading-position'
-
-const LOG_EXCERPT_ERROR_LINE_PATTERN =
-  /(?:##\[error\]|::error::|::error\b|\berror:|FAILED|exit code|ENOENT|EACCES|panic:|AssertionError)/i
 
 function getLogExcerptScrollTop(pre: HTMLPreElement, logTail: string): number {
   const lines = logTail.split(/\r?\n/)
   let targetLineIndex = lines.length - 1
   for (let index = 0; index < lines.length; index += 1) {
-    if (LOG_EXCERPT_ERROR_LINE_PATTERN.test(lines[index] ?? '')) {
+    if (isCheckLogErrorLine(lines[index] ?? '')) {
       targetLineIndex = index
     }
   }
@@ -40,27 +39,7 @@ function CopyButton({
   title?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const [copied, setCopied] = useState(false)
-  const copiedResetTimerRef = useRef<number | null>(null)
-  // Clipboard IPC may settle after unmount; do not start a reset timer then.
-  const isMountedRef = useRef(false)
-
-  const clearCopiedResetTimer = useCallback((): void => {
-    if (copiedResetTimerRef.current !== null) {
-      window.clearTimeout(copiedResetTimerRef.current)
-      copiedResetTimerRef.current = null
-    }
-  }, [])
-
-  const setCopyButtonRef = useCallback(
-    (node: HTMLButtonElement | null) => {
-      isMountedRef.current = node !== null
-      if (node === null) {
-        clearCopiedResetTimer()
-      }
-    },
-    [clearCopiedResetTimer]
-  )
+  const [copied, showCopied] = useCopyFeedbackState(false)
 
   const handleCopy = useCallback(
     (e: React.MouseEvent) => {
@@ -69,18 +48,12 @@ function CopyButton({
         text,
         failureMessage: t('auto.components.editor.CheckRunCopyButton.failed', "Couldn't copy")
       }).then((wasCopied) => {
-        if (!wasCopied || !isMountedRef.current) {
-          return
+        if (wasCopied) {
+          showCopied(true)
         }
-        clearCopiedResetTimer()
-        setCopied(true)
-        copiedResetTimerRef.current = window.setTimeout(() => {
-          copiedResetTimerRef.current = null
-          setCopied(false)
-        }, 1500)
       })
     },
-    [clearCopiedResetTimer, t, text]
+    [showCopied, t, text]
   )
 
   return (
@@ -90,7 +63,6 @@ function CopyButton({
           type="button"
           variant="ghost"
           size="icon-xs"
-          ref={setCopyButtonRef}
           aria-label={
             copied ? t('auto.components.editor.CheckRunCopyButton.copied', 'Copied') : title
           }

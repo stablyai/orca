@@ -1,4 +1,4 @@
-import { sourceRefsForTarget } from '../../../../shared/git/branches/git-branch-cleanup-fetch'
+import { sourceRefsForTarget } from '#shared/git/branches/git-branch-cleanup-fetch'
 
 // Narrow fork fetches to known branch prefixes instead of importing every branch.
 // A trailing * permits zero-match fetches after deletion; prefix-sharing sibling branches may also match.

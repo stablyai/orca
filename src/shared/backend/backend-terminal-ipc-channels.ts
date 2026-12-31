@@ -11,6 +11,7 @@ export const BACKEND_TERMINAL_INVOKE_CHANNELS = [
   'pty:inspectProcess',
   'pty:confirmForegroundProcess',
   'pty:confirmMouseTrackingStale',
+  'pty:isPromptEditorOpen',
   'pty:isCodexOnSharedServer',
   'pty:disableCodexSharedServerAutoStart',
   'pty:stopCodexSharedServer',
@@ -60,8 +61,7 @@ export const DAEMON_MANAGEMENT_BACKEND_IPC_CHANNELS = [
   'pty:management:asyncIoHealth'
 ] as const
 
-export const DAEMON_MANAGEMENT_FOLDER_ACCESS_RESET_CHANNEL =
-  'pty:management:resetFolderAccess' as const
+const DAEMON_MANAGEMENT_FOLDER_ACCESS_RESET_CHANNEL = 'pty:management:resetFolderAccess' as const
 
 export const DAEMON_MANAGEMENT_IPC_CHANNELS = [
   ...DAEMON_MANAGEMENT_BACKEND_IPC_CHANNELS,

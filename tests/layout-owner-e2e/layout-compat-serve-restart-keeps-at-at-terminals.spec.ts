@@ -15,7 +15,7 @@ import {
   sessionTabsBaseline
 } from './layout-checks/layout-compat-baseline'
 import { readTerminalAccessibilityText } from '../e2e/terminal/input/terminal-accessibility-tree'
-import type { RuntimeTerminalCreate } from '../../src/shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 
 const PANE = '.pane[data-leaf-id]:visible'
 const TAB = '[data-testid="sortable-tab"]'

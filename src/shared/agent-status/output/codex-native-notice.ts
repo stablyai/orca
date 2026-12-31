@@ -3,7 +3,7 @@ import { createTerminalEscapeScanner } from '../../terminal/protocol/escape/term
 export const CODEX_CAPACITY_MESSAGE = 'Selected model is at capacity. Please try a different model.'
 
 // Matched only behind Codex's \u25A0 error glyph, so quoting the sentence never counts.
-export const CODEX_RECONNECT_FAILED_MESSAGE = 'Automatic reconnect could not restore this session.'
+const CODEX_RECONNECT_FAILED_MESSAGE = 'Automatic reconnect could not restore this session.'
 
 const NOTICE = /^[\u25A0\u26A0]\s+Selected model is at capacity\. Please try a different model\.$/
 const MAX_NOTICE_LENGTH = 160

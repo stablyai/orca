@@ -5,8 +5,8 @@ import { toast } from 'sonner'
 import type {
   ComputerUsePermissionId,
   ComputerUsePermissionState
-} from '../../../../../shared/computer/computer-use-permissions-types'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+} from '#shared/computer/computer-use-permissions-types'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { useAppStore } from '@/store/index'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { Button } from '../../ui/button'

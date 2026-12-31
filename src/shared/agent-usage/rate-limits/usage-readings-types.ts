@@ -84,7 +84,11 @@ export function resolveUsageReadingAccountKey(
 }
 
 /** Compact tuple: [timestampSeconds, integerUsedPercent, resetsAtSeconds | null]. */
-type UsageReadingPoint = readonly [tSec: number, usedPercent: number, resetsAtSec: number | null]
+export type UsageReadingPoint = readonly [
+  tSec: number,
+  usedPercent: number,
+  resetsAtSec: number | null
+]
 
 type UsageReadingSeries = {
   windowMinutes: number

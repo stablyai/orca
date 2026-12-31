@@ -41,6 +41,27 @@ Short version: this folder decides what happens to a chat, `runtime/agent-sessio
 | Deletion                     | `chat-deletion/`               | [`orca-chat-delete.ts`](./chat-deletion/orca-chat-delete.ts)                                                                   |
 | Transcript side              | `transcript-*`                 | [`transcript-watch.ts`](./transcript-watch.ts)                                                                                 |
 
+### Folders of the session engine
+
+All inside `agent-session-wire/`.
+
+| Folder             | Question it answers                                                               | Open first                                                                                                                                |
+| ------------------ | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `acquisition/`     | How is a chat created, forked or attached, and how does it get its agent process? | [`structured-agent-session-attach-flow.ts`](./agent-session-wire/acquisition/structured-agent-session-attach-flow.ts)                     |
+| `command-details/` | Which exact shell command may a chat's status show?                               | [`structured-command-detail-slots.ts`](./agent-session-wire/command-details/structured-command-detail-slots.ts)                           |
+| `delivery/`        | When does a waiting message go to the agent, and what if that fails?              | [`structured-agent-session-delivery-loop.ts`](./agent-session-wire/delivery/structured-agent-session-delivery-loop.ts)                    |
+| `host/`            | What holds the open chats and joins the other folders?                            | [`structured-agent-session-host.ts`](./agent-session-wire/host/structured-agent-session-host.ts)                                          |
+| `journal-ingress/` | How do the agent's events get into the journal in order?                          | [`structured-agent-session-event-sink.ts`](./agent-session-wire/journal-ingress/structured-agent-session-event-sink.ts)                   |
+| `observations/`    | What is the chat doing now, and what does its status row show?                    | [`structured-agent-session-status-feed.ts`](./agent-session-wire/observations/structured-agent-session-status-feed.ts)                    |
+| `operations/`      | What happens when someone sends, stops, answers a prompt or changes an option?    | [`structured-agent-session-host-mutations.ts`](./agent-session-wire/operations/structured-agent-session-host-mutations.ts)                |
+| `options/`         | Which model, effort and permission mode apply, and which can be picked?           | [`structured-agent-session-options-read.ts`](./agent-session-wire/options/structured-agent-session-options-read.ts)                       |
+| `providers/`       | What must an agent's adapter be able to do?                                       | [`structured-agent-session-adapter.ts`](./agent-session-wire/providers/structured-agent-session-adapter.ts)                               |
+| `publication/`     | How do open windows and phones get history and live updates?                      | [`structured-agent-session-client-delivery.ts`](./agent-session-wire/publication/subscribers/structured-agent-session-client-delivery.ts) |
+| `recovery/`        | What goes on by itself after a restart, a crash or a usage limit?                 | [`structured-agent-session-restart-reconcile.ts`](./agent-session-wire/recovery/structured-agent-session-restart-reconcile.ts)            |
+| `rewind/`          | How does a chat go back to an earlier message?                                    | [`structured-agent-session-rewind.ts`](./agent-session-wire/rewind/structured-agent-session-rewind.ts)                                    |
+| `startup/`         | How is an agent started, tried again, or reported as failed?                      | [`structured-agent-session-start-attempts.ts`](./agent-session-wire/startup/structured-agent-session-start-attempts.ts)                   |
+| `termination/`     | How does an agent stop or exit, and how is a chat closed?                         | [`structured-agent-session-conversation-lifetime.ts`](./agent-session-wire/termination/structured-agent-session-conversation-lifetime.ts) |
+
 ## The states, and who may change them
 
 A chat has no single state. Four things have one each.

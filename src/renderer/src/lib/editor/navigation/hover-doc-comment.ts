@@ -1,4 +1,4 @@
-import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import { annotationsStart, previousLineStart } from './hover-annotation-lines'
 import type { LanguageFamilyId } from './language-grammar-registry'
 

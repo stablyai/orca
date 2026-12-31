@@ -1,13 +1,13 @@
 import type { IDisposable } from '@xterm/xterm'
 
-export type TerminalImeCompositionTracker = IDisposable & {
+type TerminalImeCompositionTracker = IDisposable & {
   isActive: () => boolean
   /** Candidate-key ownership spans live composition and a brief trailing release window. */
   isCandidateKeyGuardActive: () => boolean
 }
 
 // Suppressed keys produce no input event to unstick a missed compositionend; expire ownership to avoid permanently dead Space/digits.
-export const TERMINAL_IME_CANDIDATE_GUARD_STALE_COMPOSITION_EXPIRY_MS = 10_000
+const TERMINAL_IME_CANDIDATE_GUARD_STALE_COMPOSITION_EXPIRY_MS = 10_000
 // A narrow post-end window absorbs Sogou/fcitx trailing plain candidate keys without blocking ordinary typing.
 export const TERMINAL_IME_CANDIDATE_GUARD_POST_COMPOSITION_MS = 250
 

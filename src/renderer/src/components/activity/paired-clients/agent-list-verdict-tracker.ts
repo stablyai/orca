@@ -12,14 +12,14 @@ import type { AgentPaneThread } from '../threads/activity-thread-types'
 
 type ListedVerdict = Extract<AgentListVerdict, { listed: true }>
 
-export type AgentListVerdictSources = {
+type AgentListVerdictSources = {
   threads: readonly AgentPaneThread[]
   thread: (paneKey: string) => AgentPaneThread | undefined
   statuses: ReadonlyMap<string, AgentStatusEntry>
   acknowledgedAt: Readonly<Record<string, number>>
 }
 
-export type AgentListVerdictChanges = {
+type AgentListVerdictChanges = {
   changed: Record<string, AgentListVerdict>
   removed: string[]
 }

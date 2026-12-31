@@ -5,7 +5,7 @@ import { wasFoldedRowAdopted } from '#shared/workspace-layout/persistence/worksp
 import type { WorkspaceLayoutModel } from '#shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
-export type CommittedSliceRecord = {
+type CommittedSliceRecord = {
   hostId: WorkspaceSessionPartitionId
   /** Workspaces loaded into the command slice (and present in `model`). */
   sliceKeys: readonly string[]

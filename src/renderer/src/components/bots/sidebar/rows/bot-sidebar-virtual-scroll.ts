@@ -1,6 +1,6 @@
 import type { Range } from '@tanstack/react-virtual'
 import { extractPinnedVirtualRange } from '@/lib/list-interaction/pinned-virtual-range'
-import type { SidebarBotsRevealTarget } from '../../../../../../shared/sidebar-list/sidebar-reveal-target'
+import type { SidebarBotsRevealTarget } from '#shared/sidebar-list/sidebar-reveal-target'
 import { findBotsRevealElement } from '../bots-sidebar-reveal-dom'
 
 // Palette and sidebar reveal share the scroller associated with the mounted Bots list.

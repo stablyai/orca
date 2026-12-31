@@ -8,9 +8,9 @@ import {
   ownerWindowKeyOfWorkspace
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { BotOpenRequest } from '#shared/window-ownership/bot-open-request'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { fetchBotHomeFolders } from '../ipc-events/bot-link-open'
 import { openRoutedGroupRoom } from './routed-group-room-open'
 

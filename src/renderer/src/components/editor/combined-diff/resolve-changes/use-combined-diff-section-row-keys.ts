@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
 
-export type CombinedDiffSectionRowKeys = {
+type CombinedDiffSectionRowKeys = {
   baselineReloads: readonly number[]
   allSectionsCollapsed: boolean
   /** Virtualizer item key per section index, pre-built so `getItemKey` is an array read. */
@@ -18,7 +18,7 @@ type CombinedDiffSectionRowKeyCache = {
   value: CombinedDiffSectionRowKeys
 }
 
-export function buildCombinedDiffSectionRowKey(section: DiffSection, generation: number): string {
+function buildCombinedDiffSectionRowKey(section: DiffSection, generation: number): string {
   // Content refreshes remount the Monaco body, leaving the row’s draft owner alive.
   return `${section.key}:${section.collapsed ? 'collapsed' : 'expanded'}:${generation}`
 }
