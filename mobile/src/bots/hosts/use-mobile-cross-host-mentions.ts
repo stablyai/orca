@@ -241,7 +241,7 @@ export function useMobileCrossHostMentions(p: {
       st.staged.forEach((_v, k) => void (!st.byKey.has(k) && ((imm = true), st.staged.delete(k))))
       st.restoredChecked.forEach((_v, k) => void (!st.byKey.has(k) && st.restoredChecked.delete(k)))
       for (const s of next) {
-        void (!s.offline && st.restoredChecked.delete(s.hostKey))
+        void ((!s.offline || !s.restorableOffline) && st.restoredChecked.delete(s.hostKey))
         const preserved = Boolean(incoming && !incoming.has(s.hostKey))
         const r = h.syncCachedHost(st.staged, s, feed, refs.current.t, preserved)
         imm = imm || r.changed

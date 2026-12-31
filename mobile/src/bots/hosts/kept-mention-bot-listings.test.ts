@@ -71,10 +71,14 @@ import { buildRelayedServerTargets, mobilePairedServerHostStore } from './paired
 import { useMobileCrossHostMentions } from './use-mobile-cross-host-mentions'
 
 const t: Translate = (_k, fb) => fb
-const MAC_EXEC = 'runtime:env-mac' as const
-const MAC_KEY = hostBotsKey('host-linux', MAC_EXEC)
-const MAC_STORE_KEY = mentionListingStoreKey(MAC_EXEC)
-const MAC_SERVER_KEY = `bots.serverListing.v1|${MAC_EXEC}`
+const [MAC_EXEC, MAC_KEY] = [
+  'runtime:env-mac' as const,
+  hostBotsKey('host-linux', 'runtime:env-mac')
+]
+const [MAC_STORE_KEY, MAC_SERVER_KEY] = [
+  mentionListingStoreKey(MAC_EXEC),
+  `bots.serverListing.v1|${MAC_EXEC}`
+]
 const LINUX_PROFILE = { id: 'host-linux', name: 'Linux', endpoint: '', lastConnected: 0 }
 const B = (id: string, name: string, paused = false) => ({ id, name, paused })
 const rec = (bots: readonly ReturnType<typeof B>[], installationId = 'inst-env-mac') => ({
@@ -103,6 +107,8 @@ const readMac = (hostId = 'host-linux') =>
   readKeptMentionBotListings(hostId, [{ exec: MAC_EXEC, installationId: 'inst-env-mac' }])
 const keepMac = (bots: readonly ReturnType<typeof B>[], hostId = 'host-linux') =>
   keepMentionBotListing(hostId, MAC_EXEC, 'inst-env-mac', bots)
+const reconcileMac = (hosts: readonly MobileRelayHost[]) =>
+  reconcileMentionListingsWithRelayHosts('host-linux', hosts)
 
 function makeMemoryPageStore(opts?: { available?: () => boolean }) {
   const rows = new Map<string, string>()
@@ -177,8 +183,10 @@ function makeLinuxRpc(opts: {
   }
   client.sendRequest = async (method, _params, options?: SendRequestOptions) => {
     methods.push(method)
-    const rawExec = options?.envelope?.executionHost
-    const exec = typeof rawExec === 'string' ? rawExec : undefined
+    const exec =
+      typeof options?.envelope?.executionHost === 'string'
+        ? options.envelope.executionHost
+        : undefined
     if (method === 'mobileRelay.hosts.list') {
       return rpcSuccess(method, { hosts: await opts.relays() })
     }
@@ -278,6 +286,9 @@ const offRow = (id: string, name: string, text: string, paused = false) => ({
 describe('durable per-server offline outbound mention listings', () => {
   let mem: ReturnType<typeof makeMemoryPageStore>
   const storedMac = () => decJson(mem.rows.get(MAC_STORE_KEY))
+  const rw = () => [mem.readCalls.length, mem.writeCalls.length]
+  const clr = () => void ((mem.readCalls.length = 0), (mem.writeCalls.length = 0))
+  const botsOk = (bots: unknown[], botsEnabled = true) => ({ botsEnabled, bots })
 
   beforeEach(() => {
     mem = makeMemoryPageStore()
@@ -308,18 +319,17 @@ describe('durable per-server offline outbound mention listings', () => {
     granted = false
     expect(await readMac()).toEqual(unavail)
 
-    const [linuxApp, macApp] = [makeMemoryPageStore(), makeMemoryPageStore()]
-    const noop = () => {}
+    const [linuxApp, macApp, noop] = [makeMemoryPageStore(), makeMemoryPageStore(), () => {}]
     const spy = vi.spyOn(pageComputers, 'readPageComputers').mockReturnValue({
       facts: () => NO_APP_FACTS,
       onFacts: () => noop,
       hold: noop,
       release: noop,
       clientOf: () => null,
-      storeOf: (id) => (id === 'host-linux' ? linuxApp.store : null),
-      openStore: async (id) => (id === 'host-mac' ? macApp.store : null),
       onClients: () => noop,
-      act: async () => ({ done: false })
+      act: async () => ({ done: false }),
+      storeOf: (id) => (id === 'host-linux' ? linuxApp.store : null),
+      openStore: async (id) => (id === 'host-mac' ? macApp.store : null)
     })
     try {
       expect(await webKeptServerBotStore()).toBeNull()
@@ -344,7 +354,7 @@ describe('durable per-server offline outbound mention listings', () => {
     const paused = testBot('bot-paused', 'Paused helper', { paused: true })
     const rpc1 = makeLinuxRpc({
       relays: () => [macRelay({ relay: 'ready' })],
-      botsReply: () => ({ botsEnabled: true, bots: [devex, paused] }),
+      botsReply: () => botsOk([devex, paused]),
       rosterReply: () => ({ bots: [{ id: 'bot-devex', specialty: 'Desktop devex' }] })
     })
     const m1 = await mountMentions({ client: rpc1.client })
@@ -353,13 +363,15 @@ describe('durable per-server offline outbound mention listings', () => {
       ['bot-paused', true, 'env-mac', false]
     ])
     expect(mem.rows.has(MAC_SERVER_KEY)).toBe(false)
-    expect(decJson(mem.rows.get(MAC_STORE_KEY))).toEqual(
+    expect(storedMac()).toEqual(
       rec([B('bot-devex', 'Brennan devex'), B('bot-paused', 'Paused helper', true)])
     )
-    await m1.update({ open: false })
-    rpc1.client.pushState('disconnected')
-    await m1.unmount()
-    void (resetHost(), (mem.readCalls.length = 0), (mem.writeCalls.length = 0))
+    void (
+      await m1.update({ open: false }),
+      rpc1.client.pushState('disconnected'),
+      await m1.unmount()
+    )
+    void (resetHost(), clr())
     const rpc2 = makeLinuxRpc({ relays: () => [macRelay()] })
     const m2 = await mountMentions({ client: rpc2.client })
     expect([mem.readCalls, mem.writeCalls.length, rpc2.methods]).toEqual([
@@ -375,9 +387,8 @@ describe('durable per-server offline outbound mention listings', () => {
       createScopedBotLookup(new Map(), m2.latest().slices)('bot-devex', 'env-mac')?.hostOffline
     ).toBe(true)
     expect([readListedHostBots(MAC_KEY), listedHostBotsMeta(MAC_KEY)]).toEqual([[], undefined])
-    await m2.update({ open: false })
-    await m2.update({ open: true })
-    expect([mem.readCalls.length, mem.writeCalls.length]).toEqual([1, 0])
+    void (await m2.update({ open: false }), await m2.update({ open: true }))
+    expect(rw()).toEqual([1, 0])
     await m2.unmount()
   })
 
@@ -394,12 +405,11 @@ describe('durable per-server offline outbound mention listings', () => {
       const mOn = await mountMentions({
         client: makeLinuxRpc({
           relays: () => [macRelay({ relay: 'ready' })],
-          botsReply: () => ({ botsEnabled, bots: [] })
+          botsReply: () => botsOk([], botsEnabled)
         }).client
       })
       expect([mOn.latest().bots, storedMac()]).toEqual([[], rec([])])
-      await mOn.unmount()
-      void (resetHost(), (mem.readCalls.length = 0))
+      void (await mOn.unmount(), resetHost(), clr())
       expect([await offlineIds(), mem.readCalls], `botsEnabled=${botsEnabled}`).toEqual([
         [],
         [[MAC_STORE_KEY]]
@@ -413,41 +423,33 @@ describe('durable per-server offline outbound mention listings', () => {
       testBot('bot-devex', 'Renamed devex')
     ]
     const warmRpc = makeLinuxRpc({ relays: () => [macRelay({ relay: 'ready' })] })
-    const ep = botListEpoch(warmRpc.client, MAC_EXEC)
     publishHostBots(
       MAC_KEY,
       { bots: [devex], hideBotCreated: false },
       botClientId(warmRpc.client),
       'inst-env-mac',
-      ep
+      botListEpoch(warmRpc.client, MAC_EXEC)
     )
     const mWarm = await mountMentions({ client: warmRpc.client })
     expect([warmRpc.methods.includes('bots.list'), mem.rows.has(MAC_STORE_KEY)]).toEqual([
       false,
       true
     ])
-    await mWarm.unmount()
-    resetHost()
+    void (await mWarm.unmount(), resetHost())
 
     let relays: MobileRelayHost[] = [macRelay({ relay: 'ready' })]
-    let botsReply: { botsEnabled: boolean; bots: unknown[] } = {
-      botsEnabled: true,
-      bots: [renamed, { invalid: true }]
-    }
+    let botsReply = botsOk([renamed, { invalid: true }])
     const rpc = makeLinuxRpc({ relays: () => relays, botsReply: () => botsReply })
     const mLive = await mountMentions({ client: rpc.client })
     expect([listedHostBotsMeta(MAC_KEY)?.incomplete, storedMac()]).toEqual([
       true,
       rec([B('bot-devex', 'Brennan devex')])
     ])
-    botsReply = { botsEnabled: true, bots: [renamed] }
-    await reconnect(rpc.client)
+    void ((botsReply = botsOk([renamed])), await reconnect(rpc.client))
     expect(storedMac()).toEqual(rec([B('bot-devex', 'Renamed devex')]))
-    botsReply = { botsEnabled: false, bots: [renamed] }
-    await reconnect(rpc.client)
+    void ((botsReply = botsOk([renamed], false)), await reconnect(rpc.client))
     expect(storedMac()).toEqual(rec([]))
-    await mLive.unmount()
-    resetHost()
+    void (await mLive.unmount(), resetHost())
 
     for (const nextRelays of [
       [],
@@ -455,17 +457,12 @@ describe('durable per-server offline outbound mention listings', () => {
       [macRelay({ installationId: 'inst-repaired' })]
     ]) {
       relays = [macRelay({ relay: 'ready' })]
-      const rpcTr = makeLinuxRpc({
-        relays: () => relays,
-        botsReply: () => ({ botsEnabled: true, bots: [devex] })
-      })
+      const rpcTr = makeLinuxRpc({ relays: () => relays, botsReply: () => botsOk([devex]) })
       const mTr = await mountMentions({ client: rpcTr.client })
       expect(mem.rows.has(MAC_STORE_KEY)).toBe(true)
-      relays = nextRelays
-      await reconnect(rpcTr.client)
+      void ((relays = nextRelays), await reconnect(rpcTr.client))
       expect([mem.rows.has(MAC_STORE_KEY), mTr.latest().bots]).toEqual([false, []])
-      await mTr.unmount()
-      resetHost()
+      void (await mTr.unmount(), resetHost())
     }
     void (keepMac([devex]), await flushAct())
     keepMac(Array.from({ length: 4000 }, (_, i) => B(`bot-${i}`, `N${i}-${'x'.repeat(120)}`)))
@@ -477,13 +474,11 @@ describe('durable per-server offline outbound mention listings', () => {
     const a = testBot('a', 'a')
     const rpc = makeLinuxRpc({
       relays: () => [macRelay({ relay: 'ready' })],
-      botsReply: () => ({ botsEnabled: true, bots: [a] })
+      botsReply: () => botsOk([a])
     })
     const m = await mountMentions({ client: rpc.client })
     mem.rows.set(MAC_STORE_KEY, encM([B('a', 'a'), B('since-deleted', 'since-deleted')]))
-    await reconnect(rpc.client)
-    await m.unmount()
-    resetHost()
+    void (await reconnect(rpc.client), await m.unmount(), resetHost())
     expect(await offlineIds()).toEqual(['a'])
 
     // Probe F: empty and removal arriving during an in-flight nonempty write after a cold miss.
@@ -491,11 +486,7 @@ describe('durable per-server offline outbound mention listings', () => {
       void (mem.rows.clear(), resetHost(), await readMac())
       const release = mem.holdNextWrite()
       void (keepMac([a]), await flushAct())
-      if (op === 'empty') {
-        keepMac([])
-      } else {
-        reconcileMentionListingsWithRelayHosts('host-linux', [])
-      }
+      void (op === 'empty' ? keepMac([]) : reconcileMac([]))
       void (release(), await flushAct())
       expect(op === 'empty' ? storedMac() : mem.rows.has(MAC_STORE_KEY), op).toEqual(
         op === 'empty' ? rec([]) : false
@@ -506,7 +497,7 @@ describe('durable per-server offline outbound mention listings', () => {
     for (const crossView of [false, true]) {
       void (mem.rows.clear(), resetHost())
       mem.rows.set(MAC_STORE_KEY, encM([B('old', 'Old')], 'inst-old'))
-      void (crossView && reconcileMentionListingsWithRelayHosts('host-linux', [macRelay()]))
+      void (crossView && reconcileMac([macRelay()]))
       const releaseCold = mem.holdNextRead()
       const cold = readMac()
       await flushAct()
@@ -522,9 +513,8 @@ describe('durable per-server offline outbound mention listings', () => {
 
   it('ignores mismatched rows on cold read without deleting a replacement installation', async () => {
     const savedJ = rec([B('j', 'J')], 'inst-j')
-    reconcileMentionListingsWithRelayHosts('host-linux', [macRelay({ installationId: 'inst-i' })])
-    void (await flushAct(), mem.rows.set(MAC_STORE_KEY, encM([B('j', 'J')], 'inst-j')))
-    mem.writeCalls.length = 0
+    void (reconcileMac([macRelay({ installationId: 'inst-i' })]), await flushAct())
+    void (mem.rows.set(MAC_STORE_KEY, encM([B('j', 'J')], 'inst-j')), clr())
     const res = await readKeptMentionBotListings('host-linux', [
       { exec: MAC_EXEC, installationId: 'inst-i' }
     ])
@@ -556,27 +546,18 @@ describe('durable per-server offline outbound mention listings', () => {
       ['env-rev', false]
     ])
 
+    const setRaw = (raw: string) => () =>
+      void mem.rows.set(MAC_STORE_KEY, encodeDeviceStoreValue(raw, 0))
     const negCases: [string, MobileRelayHost, (() => void)?, boolean?][] = [
       ['update-needed', macRelay({ relay: 'update-needed' }), seedValid],
       ['stoppedOnDesktop', macRelay({ stoppedOnDesktop: true }), seedValid],
       ['revoked', macRelay({ installationId: undefined }), seedValid],
       ['re-paired', macRelay({ installationId: 'inst-new' }), () => seedValid('inst-old')],
-      [
-        'malformed',
-        macRelay(),
-        () => void mem.rows.set(MAC_STORE_KEY, encodeDeviceStoreValue('{', 0))
-      ],
+      ['malformed', macRelay(), setRaw('{')],
       [
         'bad-v',
         macRelay(),
-        () =>
-          void mem.rows.set(
-            MAC_STORE_KEY,
-            encodeDeviceStoreValue(
-              JSON.stringify({ v: 2, installationId: 'inst-env-mac', bots: [] }),
-              0
-            )
-          )
+        setRaw(JSON.stringify({ v: 2, installationId: 'inst-env-mac', bots: [] }))
       ],
       ['failed-read', macRelay(), seedValid, true],
       ['no-previous-read', macRelay()]
@@ -597,84 +578,98 @@ describe('durable per-server offline outbound mention listings', () => {
         kept ? 0 : 1
       ])
     }
-    // Audit #3: transient failed read/write on revoked cleanup must retry on next live snapshot.
-    const revRelays = [macRelay({ installationId: undefined })]
-    void (mem.rows.clear(), seedValid(), resetHost())
-    for (const [failR, failW, stillThere] of [
-      [true, false, true],
-      [false, true, true],
-      [false, false, false]
+    // Transient failed read/write on revoked/removed/re-paired cleanup retries on next snapshot without looping.
+    for (const [kind, nextRelays, warm] of [
+      ['revoked', [macRelay({ installationId: undefined })], false],
+      ['removed', [], true],
+      ['re-paired', [macRelay({ installationId: 'inst-new' })], true]
     ] as const) {
-      void (mem.setFailReads(failR), mem.setFailWrites(failW))
-      reconcileMentionListingsWithRelayHosts('host-linux', revRelays)
-      await flushAct()
-      expect(mem.rows.has(MAC_STORE_KEY)).toBe(stillThere)
+      void (mem.rows.clear(), resetHost())
+      void (warm ? (keepMac([B('bot-devex', 'Brennan devex')]), await flushAct()) : seedValid())
+      for (const [failR, failW, stillThere] of [
+        [true, false, true],
+        [false, true, true],
+        [false, false, false]
+      ] as const) {
+        void (clr(), mem.setFailReads(failR), mem.setFailWrites(failW))
+        void (reconcileMac(nextRelays), await flushAct())
+        expect([mem.rows.has(MAC_STORE_KEY), ...rw()], kind).toEqual([stillThere, 1, failR ? 0 : 1])
+      }
+      void (clr(), reconcileMac(nextRelays), await flushAct())
+      expect(rw(), `${kind}-done`).toEqual([0, 0])
     }
-    void ((mem.readCalls.length = 0), (mem.writeCalls.length = 0))
-    reconcileMentionListingsWithRelayHosts('host-linux', revRelays)
+    // Re-pair cleanup seeing a different installation on disk clears storedInst without writing or retrying.
+    const [newRow, newRelay] = [
+      rec([B('new', 'New')], 'inst-new'),
+      [macRelay({ installationId: 'inst-new' })]
+    ]
+    void (mem.rows.clear(), resetHost(), keepMac([B('bot-devex', 'Brennan devex')]))
     await flushAct()
-    expect([mem.readCalls.length, mem.writeCalls.length]).toEqual([0, 0])
+    mem.rows.set(MAC_STORE_KEY, encM([B('new', 'New')], 'inst-new'))
+    void (clr(), reconcileMac(newRelay), await flushAct())
+    expect([...rw(), storedMac()]).toEqual([1, 0, newRow])
+    void (clr(), reconcileMac(newRelay), await flushAct())
+    expect(rw()).toEqual([0, 0])
+    // Losing and regaining restorableOffline while staying offline re-restores cleanly.
+    for (const patch of [{ stoppedOnDesktop: true }, { relay: 'update-needed' }] as const) {
+      void (mem.rows.clear(), seedValid(), resetHost())
+      let offRelays = [macRelay()]
+      const rpcTog = makeLinuxRpc({ relays: () => offRelays })
+      const mTog = await mountMentions({ client: rpcTog.client })
+      expect(mTog.latest().bots.map((b) => b.id)).toEqual(['bot-devex'])
+      void ((offRelays = [macRelay(patch)]), await reconnect(rpcTog.client))
+      expect(mTog.latest().bots).toEqual([])
+      void ((offRelays = [macRelay()]), await reconnect(rpcTog.client))
+      expect(mTog.latest().bots.map((b) => b.id)).toEqual(['bot-devex'])
+      await mTog.unmount()
+    }
+    const revoke = (v: boolean) => setKeptBotsRevoked('host-linux', v)
     for (const authFail of [false, true]) {
       void (seedValid(), resetHost())
       const rpc = makeLinuxRpc({ relays: () => [macRelay()] })
       const m = await mountMentions({ client: rpc.client })
       expect(m.latest().bots).toHaveLength(1)
       await m.update({ open: false })
-      await act(
-        async () =>
-          void (
-            authFail && rpc.client.pushState('auth-failed'),
-            setKeptBotsRevoked('host-linux', true)
-          )
-      )
+      await act(async () => void (authFail && rpc.client.pushState('auth-failed'), revoke(true)))
       await flushAct()
       expect(m.latest().bots).toEqual([])
       await m.update({ open: true })
       expect(m.latest().bots).toEqual([])
-      void (setKeptBotsRevoked('host-linux', false), await m.unmount())
+      void (revoke(false), await m.unmount())
     }
 
     // Live answer wins over late cold restore; open fence + close/scope cancel drop restored rows.
-    seedValid()
-    resetHost()
+    void (seedValid(), resetHost())
     let relays: MobileRelayHost[] = [macRelay()]
     const rpcRace = makeLinuxRpc({
       relays: () => relays,
-      botsReply: () => ({ botsEnabled: true, bots: [testBot('bot-live', 'Live Mac Bot')] })
+      botsReply: () => botsOk([testBot('bot-live', 'Live Mac Bot')])
     })
     const releaseRead = mem.holdNextRead()
     const mRace = await mountMentions({ client: rpcRace.client })
-    relays = [macRelay({ relay: 'ready' })]
-    await reconnect(rpcRace.client)
-    releaseRead()
-    await flushAct()
+    void ((relays = [macRelay({ relay: 'ready' })]), await reconnect(rpcRace.client))
+    void (releaseRead(), await flushAct())
     expect(mRace.latest().bots.map((b) => [b.id, b.hostOffline])).toEqual([['bot-live', false]])
     await mRace.unmount()
 
     for (const action of ['fence', 'close', 'scope'] as const) {
-      seedValid()
-      resetHost()
+      void (seedValid(), resetHost())
       const release = action === 'fence' ? null : mem.holdNextRead()
       const m = await mountOfflineMac()
       if (action === 'fence') {
         expect(m.latest().bots.map((b) => b.id)).toEqual(['bot-devex'])
-        await act(async () => void setKeptBotsRevoked('host-linux', true))
+        await act(async () => void revoke(true))
       } else {
-        await m.update(
-          action === 'close'
-            ? { open: false }
-            : {
-                client: makeLinuxRpc({ relays: () => [] }).client,
-                pairedHostId: 'host-other',
-                hostKey: hostBotsKey('host-other')
-              }
-        )
-        release?.()
+        const other = {
+          client: makeLinuxRpc({ relays: () => [] }).client,
+          pairedHostId: 'host-other',
+          hostKey: hostBotsKey('host-other')
+        }
+        void (await m.update(action === 'close' ? { open: false } : other), release?.())
       }
       await flushAct()
       expect(m.latest().bots, action).toEqual([])
-      setKeptBotsRevoked('host-linux', false)
-      await m.unmount()
+      void (revoke(false), await m.unmount())
     }
   })
 
@@ -691,26 +686,28 @@ describe('durable per-server offline outbound mention listings', () => {
     const hosts10Off = makeHosts(10, false)
     const rpcEmpty = makeLinuxRpc({ relays: () => hosts10Off })
     const mEmpty = await mountMentions({ client: rpcEmpty.client, open: false })
-    expect([mem.readCalls.length, mem.writeCalls.length, rpcEmpty.methods.length]).toEqual([
-      0, 0, 0
-    ])
+    expect([...rw(), rpcEmpty.methods.length]).toEqual([0, 0, 0])
     void (await mEmpty.update({ open: true }), await mEmpty.update({ open: true }))
     expect([mem.readCalls.length, rpcEmpty.methods]).toEqual([1, ['mobileRelay.hosts.list']])
-    mem.readCalls.length = 0
+    clr()
     for (let i = 0; i < 5; i++) {
       void (await mEmpty.update({ open: false }), await mEmpty.update({ open: true }))
     }
     expect(mem.readCalls).toHaveLength(0)
     await mEmpty.unmount()
 
-    mem.rows.clear()
-    for (let i = 0; i < 10; i++) {
-      mem.rows.set(
-        mentionListingStoreKey(`runtime:env-${i}`),
-        encM([B(`bot-${i}`, `Bot ${i}`)], `inst-env-${i}`)
-      )
+    const seedHosts = (count: number, sidebar = false) => {
+      mem.rows.clear()
+      for (let i = 0; i < count; i++) {
+        const exec = `runtime:env-${i}` as const
+        mem.rows.set(
+          mentionListingStoreKey(exec),
+          encM([B(`bot-${i}`, `Bot ${i}`)], `inst-env-${i}`)
+        )
+        void (sidebar && mem.rows.set(`bots.serverListing.v1|${exec}`, 'unused-sidebar-row'))
+      }
     }
-    void (resetHost(), (mem.readCalls.length = 0))
+    void (seedHosts(10), resetHost(), clr())
     const releaseSlow = mem.holdNextRead()
     const rpcSlow = makeLinuxRpc({ relays: () => hosts10Off })
     const mSlow = await mountMentions({ client: rpcSlow.client })
@@ -725,41 +722,30 @@ describe('durable per-server offline outbound mention listings', () => {
     await mSlow.unmount()
 
     for (const count of [10, 100]) {
-      mem.rows.clear()
-      for (let i = 0; i < count; i++) {
-        const [exec, inst] = [`runtime:env-${i}` as const, `inst-env-${i}`]
-        mem.rows.set(mentionListingStoreKey(exec), encM([B(`bot-${i}`, `Bot ${i}`)], inst))
-        mem.rows.set(`bots.serverListing.v1|${exec}`, 'unused-sidebar-row')
-      }
-      void (resetHost(), (mem.readCalls.length = 0), (mem.writeCalls.length = 0))
+      void (seedHosts(count, true), resetHost(), clr())
       const rpcCold = makeLinuxRpc({ relays: () => makeHosts(count, false) })
       const mCold = await mountMentions({ client: rpcCold.client })
       expect([
         mCold.latest().bots.length,
-        mem.readCalls.length,
+        ...rw(),
         mem.readCalls[0]?.length,
-        mem.writeCalls.length,
         mem.readCalls[0]!.every((k) => k.startsWith('bots.mentionListing.v1|')),
         rpcCold.methods
-      ]).toEqual([count, 1, count, 0, true, ['mobileRelay.hosts.list']])
+      ]).toEqual([count, 1, 0, count, true, ['mobileRelay.hosts.list']])
       await mCold.unmount()
     }
 
     // Perf F4 & F7/Probe I: 10 renames (with id) = 0 encodes/writes; 10 reconnects/renames (missing id) = 0 reads/writes.
-    mem.rows.clear()
-    resetHost()
+    void (mem.rows.clear(), resetHost())
     let relays10 = makeHosts(10, true)
     const botsByExec = new Map(
       Array.from({ length: 10 }, (_, i) => [`runtime:env-${i}`, [testBot(`bot-${i}`, `Bot ${i}`)]])
     )
-    const botsReply = (exec?: string) => ({
-      botsEnabled: true,
-      bots: botsByExec.get(exec ?? '') ?? []
-    })
+    const botsReply = (exec?: string) => botsOk(botsByExec.get(exec ?? '') ?? [])
     const rpcOnline = makeLinuxRpc({ relays: () => relays10, botsReply })
     const mOnline = await mountMentions({ client: rpcOnline.client })
     expect(mOnline.latest().bots).toHaveLength(10)
-    void ((mem.writeCalls.length = 0), (encCount.n = 0))
+    void (clr(), (encCount.n = 0))
     const realNow = Date.now.bind(Date)
     let offsetMs = 0
     const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offsetMs)
@@ -767,14 +753,16 @@ describe('durable per-server offline outbound mention listings', () => {
       for (let i = 0; i < 10; i++) {
         offsetMs += 4_000
         relays10 = relays10.map((r, j) => (j === 0 ? { ...r, label: `Renamed ${i}` } : r))
-        await act(async () => void (await relayHostsFeed(rpcOnline.client).readAll()))
-        await flushAct()
+        void (
+          await act(async () => void (await relayHostsFeed(rpcOnline.client).readAll())),
+          await flushAct()
+        )
       }
       expect([encCount.n, mem.writeCalls.length]).toEqual([0, 0])
       await mOnline.unmount()
 
       // Perf F5: Fresh page with identical bots already saved = 0 store.write calls & 0 encodes.
-      void (resetHost(), (mem.writeCalls.length = 0), (encCount.n = 0))
+      void (resetHost(), clr(), (encCount.n = 0))
       const mFresh = await mountMentions({
         client: makeLinuxRpc({ relays: () => relays10, botsReply }).client
       })
@@ -782,21 +770,21 @@ describe('durable per-server offline outbound mention listings', () => {
       await mFresh.unmount()
 
       // Probe I / Perf F7: Ready relays omitting installationId do 0 reads & 0 writes across reconnects/renames.
-      void (mem.rows.clear(), resetHost(), (mem.readCalls.length = 0), (mem.writeCalls.length = 0))
+      void (mem.rows.clear(), resetHost(), clr())
       let noIdRelays = makeHosts(10, true).map((r) => ({ ...r, installationId: undefined }))
       const rpcNoId = makeLinuxRpc({ relays: () => noIdRelays, botsReply })
       const mNoId = await mountMentions({ client: rpcNoId.client })
-      expect([mNoId.latest().bots.length, mem.readCalls.length, mem.writeCalls.length]).toEqual([
-        10, 0, 0
-      ])
+      expect([mNoId.latest().bots.length, ...rw()]).toEqual([10, 0, 0])
       for (let i = 0; i < 10; i++) {
         await reconnect(rpcNoId.client)
         offsetMs += 4_000
         noIdRelays = noIdRelays.map((r, j) => (j === 0 ? { ...r, label: `NoId ${i}` } : r))
-        await act(async () => void (await relayHostsFeed(rpcNoId.client).readAll()))
-        await flushAct()
+        void (
+          await act(async () => void (await relayHostsFeed(rpcNoId.client).readAll())),
+          await flushAct()
+        )
       }
-      expect([mem.readCalls.length, mem.writeCalls.length, mem.rows.size]).toEqual([0, 0, 0])
+      expect([...rw(), mem.rows.size]).toEqual([0, 0, 0])
       await mNoId.unmount()
     } finally {
       nowSpy.mockRestore()

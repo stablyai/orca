@@ -26,7 +26,7 @@ const READ_UNAVAILABLE = { status: 'unavailable' } as const
 const WRITE_UNAVAILABLE = { written: false, refusal: 'unavailable' } as const
 
 export type KeptMentionBot = { id: string; name: string; paused: boolean }
-type DeleteOpts = { onlyIfInstallationId?: string; forRevoked?: true }
+type DeleteOpts = { onlyIfInstallationId?: string; forRevoked?: true; forRemoved?: true }
 type PendingOp =
   | { kind: 'keep'; installationId: string; bots: readonly KeptMentionBot[]; generation: number }
   | ({ kind: 'delete'; generation: number } & DeleteOpts)
@@ -35,7 +35,7 @@ type WriteOp = {
   key: string
   value: string | null
   generation: number
-  forRevoked?: true
+  del?: { generation: number } & DeleteOpts
 }
 
 const mentionRecordSchema = z.object({
@@ -113,15 +113,27 @@ const noteKnown = (pairedHostId: string, generation: number): Set<ExecutionHostI
   return set
 }
 
-const markRevokedCleanedIfIdle = (pairedHostId: string, exec: ExecutionHostId, gen: number) => {
+const finishDelete = (
+  pairedHostId: string,
+  exec: ExecutionHostId,
+  op: { generation: number } & DeleteOpts
+) => {
   const at = keptSlot(pairedHostId, exec)
   if (
-    keptBotsUsable(pairedHostId, gen) &&
-    !pending.get(pairedHostId)?.has(exec) &&
-    !lastKept.has(at) &&
-    !confirmedInst.has(at)
+    !keptBotsUsable(pairedHostId, op.generation) ||
+    pending.get(pairedHostId)?.has(exec) ||
+    lastKept.has(at)
   ) {
-    revokedCleaned.add(at)
+    return
+  }
+  if (op.onlyIfInstallationId !== undefined) {
+    void (storedInst.get(at) === op.onlyIfInstallationId && storedInst.delete(at))
+    return
+  }
+  storedInst.delete(at)
+  if (!confirmedInst.has(at)) {
+    void (op.forRemoved && knownExecs.get(pairedHostId)?.delete(exec))
+    void (op.forRevoked && revokedCleaned.add(at))
   }
 }
 
@@ -178,19 +190,18 @@ function startFlush(pairedHostId: string): Promise<void> {
         }
         const existing = current.values[i] ?? null
         if (op.kind === 'delete') {
-          if (existing === null) {
-            void (op.forRevoked && markRevokedCleanedIfIdle(pairedHostId, exec, op.generation))
-          } else if (
-            op.onlyIfInstallationId === undefined ||
-            parseMentionRecord(existing)?.installationId === op.onlyIfInstallationId
+          const at = keptSlot(pairedHostId, exec)
+          if ((op.forRemoved || op.forRevoked) && confirmedInst.has(at)) {
+            continue
+          }
+          if (
+            existing === null ||
+            (op.onlyIfInstallationId !== undefined &&
+              parseMentionRecord(existing)?.installationId !== op.onlyIfInstallationId)
           ) {
-            writeOps.push({
-              exec,
-              key: keys[i]!,
-              value: null,
-              generation: op.generation,
-              ...(op.forRevoked ? { forRevoked: true } : {})
-            })
+            finishDelete(pairedHostId, exec, op)
+          } else {
+            writeOps.push({ exec, key: keys[i]!, value: null, generation: op.generation, del: op })
           }
           continue
         }
@@ -219,8 +230,8 @@ function startFlush(pairedHostId: string): Promise<void> {
       writeOps.forEach((op) => {
         if (!res.written) {
           lastKept.delete(keptSlot(pairedHostId, op.exec))
-        } else if (op.forRevoked) {
-          markRevokedCleanedIfIdle(pairedHostId, op.exec, op.generation)
+        } else if (op.del) {
+          finishDelete(pairedHostId, op.exec, op.del)
         }
       })
     }
@@ -288,17 +299,16 @@ export function reconcileMentionListingsWithRelayHosts(
     }
   }
   const known = noteKnown(pairedHostId, generation)
-  const dropKey = (exec: ExecutionHostId, at: string, opts?: DeleteOpts) => {
-    storedInst.delete(at)
+  const dropKey = (exec: ExecutionHostId, at: string, opts: DeleteOpts) => {
     lastKept.delete(at)
     enqueueOp(pairedHostId, exec, { kind: 'delete', generation, ...opts })
   }
   for (const exec of known) {
     if (!liveByExec.has(exec)) {
       const at = keptSlot(pairedHostId, exec)
-      known.delete(exec)
-      clearSlot(at)
-      enqueueOp(pairedHostId, exec, { kind: 'delete', generation })
+      confirmedInst.delete(at)
+      revokedCleaned.delete(at)
+      dropKey(exec, at, { forRemoved: true })
     }
   }
   for (const [exec, { inst: liveInst, ready }] of liveByExec) {
