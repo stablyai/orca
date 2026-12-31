@@ -4,7 +4,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId,
   type ExecutionHostScope
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { getRendererStorage } from './ai-vault-view-options-persistence'
 
 export const AI_VAULT_HOST_SCOPE_STORAGE_KEY = 'orca.aiVault.hostScope.v1'

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ExecutionHostScope } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostScope } from '#shared/execution-host/execution-host'
 import {
   AI_VAULT_HOST_SCOPE_STORAGE_KEY,
   nextAiVaultSavedHostScope,
