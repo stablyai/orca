@@ -140,6 +140,8 @@ export type WorkerTurnStopReportDeps = {
   chatTurnEndInferred?: (sessionId: string) => boolean
   /** A chat whose open turn waits on a command it moved to the background. */
   chatRunsInTurnBackgroundCommand?: (sessionId: string) => boolean
+  /** When the chat's latest planned sleep ends, or ended. */
+  chatSleepingUntil?: (sessionId: string) => number | undefined
   /** A person stopped this chat's background work at or after `since`. */
   backgroundStopRequestedSince?: (sessionId: string, since: number) => boolean
   /** Subscribe to live background-stop requests so pending fallback wakes settle durably at once. */

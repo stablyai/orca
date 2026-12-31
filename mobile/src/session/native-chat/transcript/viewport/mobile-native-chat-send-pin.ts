@@ -43,6 +43,8 @@ export type MobileNativeChatSendPin<
   answered: (messageId?: string) => boolean
   /** Each layout before paint; true while an ease owns the scroll, so the place keeper stands aside. */
   layout: (s: S) => boolean
+  /** Only gives the room the size it needs in this view. */
+  fitRoom: (s: S) => void
   /** The reader asked for the latest. */
   easeToEnd: (s: S) => void
   /** Reader input stops any ease where it is; returns which glide was stopped, if any. */
@@ -64,7 +66,7 @@ const bottomPadding = (content: Box): number =>
   Number.parseFloat(getComputedStyle(content).paddingBottom) || 0
 
 /** What the composer covers of the view: the scroller runs on under it by its own padding. */
-const underComposer = (s: MobileNativeChatPinScroller): number =>
+export const underComposer = (s: MobileNativeChatPinScroller): number =>
   s instanceof HTMLElement ? Number.parseFloat(s.style.paddingBottom) || 0 : 0
 
 function sentRoom(
@@ -405,6 +407,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       extent = reach(s)
       return owned
     },
+    fitRoom,
     // Keeps a pending expectation: a send follows the end until its echo draws, then pins it.
     easeToEnd: (s) => {
       endEase()

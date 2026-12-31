@@ -17,6 +17,8 @@ import type {
   HostStatusReply
 } from '#shared/rpc-contract/host-management/status-rpc-results'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY } from '#shared/app-lifecycle/presence/desktop-client-presence'
 import { readHostMachineWithin } from '../../../hosts/platform-probe/runtime-host-machine'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../../../hosts/platform-probe/runtime-machine-name'
 import { botShareScopedView } from '../../../../bots/team-share/bot-share-scoped-view'
@@ -39,6 +41,22 @@ export function receiptStatus(context: RpcContext) {
         'agentCliReceiptToken'
       >)
     : {}
+}
+
+/** The host's status without what a share can't use: a teammate being at a desk says nothing about the owner. */
+function hostStatusFor({
+  runtime,
+  callerScope
+}: Pick<RpcContext, 'runtime' | 'callerScope'>): RuntimeStatus {
+  const status = runtime.parts.host.getStatus()
+  return callerScope?.kind === 'bot-share'
+    ? {
+        ...status,
+        capabilities: status.capabilities?.filter(
+          (capability) => capability !== NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY
+        )
+      }
+    : status
 }
 
 export const STATUS_METHODS = [
@@ -75,7 +93,7 @@ export const STATUS_METHODS = [
           runtime.parts.host.getRuntimeId()
         )
         await ensureBundledMobileWebBundleCheckedAsync()
-        return share({ ...runtime.parts.host.getStatus(), appVersion } satisfies AddedReplyField<
+        return share({ ...hostStatusFor(context), appVersion } satisfies AddedReplyField<
           HostStatusReply,
           'appVersion'
         >)
@@ -111,7 +129,7 @@ export const STATUS_METHODS = [
         ? await readOwnComputerUse(() => runtime.parts.host.requireStore().getSettings())
         : null
       return {
-        ...runtime.parts.host.getStatus(),
+        ...hostStatusFor(context),
         ...hostIncarnationField(),
         ...receiptStatus(context),
         ...(hostDescriptor

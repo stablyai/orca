@@ -5,6 +5,7 @@ import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { stampRuntimeSourceEnv } from '#shared/remote-runtime/host-catalog/runtime-source-env'
 import { SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { expandHomePrefix } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
 import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
@@ -76,8 +77,19 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     : deps.noCodexResumeLaunch(args.preAdopted ? undefined : args.command)
   // Time provenance/hook repair, auth selection and env assembly separately to attribute their different costs.
   args.mark?.('codex_resume')
-  const { codexResumeHome, command: launchCommand } = codexResumeLaunch
-  const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
+  const codexResumeHome = codexResumeLaunch.codexResumeHome
+  const launchCommand = codexResumeLaunch.command
+  const launchEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
+  // A WSL agent has another home folder; ORCA_ values are prompts and commands, not paths.
+  const baseEnv =
+    launchEnv && args.launchAgent && target.runtime !== 'wsl'
+      ? Object.fromEntries(
+          Object.entries(launchEnv).map(([name, value]) => [
+            name,
+            name.startsWith('ORCA_') ? value : expandHomePrefix(value)
+          ])
+        )
+      : launchEnv
   const launchesCodex = args.launchAgent === 'codex'
   const pinnedCodexHome = await resolvePinnedCodexLaunchHome(args, baseEnv)
   const selectLaunchCodexHome = async (): Promise<string | null> =>
