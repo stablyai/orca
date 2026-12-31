@@ -84,15 +84,20 @@ export const SELECT_OPTION_TARGET_FUNCTION = `function () {
   return this.matches(':disabled') ? 'it is disabled' : null;
 }`
 
-// Scrolls the panel a mouse wheel in the middle of the view would reach. Returns false where the page
-// itself can scroll, or no panel is there.
-export const SCROLL_PANEL_FUNCTION = `function (distance) {
+// Scrolls what a mouse wheel in the middle of the view would reach. Returns whether it moved.
+export const SCROLL_VIEW_FUNCTION = `function (distance) {
   const doc = this.ownerDocument;
   const view = doc.defaultView;
+  const by = { top: distance, behavior: 'instant' };
+  const scrollPage = () => {
+    const before = view.scrollY;
+    view.scrollBy(by);
+    return view.scrollY !== before;
+  };
   const overflow = (node) => view.getComputedStyle(node).overflowY;
   const page = doc.scrollingElement ?? this;
   const pageOverflow = overflow(this) === 'visible' && doc.body ? overflow(doc.body) : overflow(this);
-  if (page.scrollHeight - page.clientHeight > 1 && !/hidden|clip/.test(pageOverflow)) return false;
+  if (page.scrollHeight - page.clientHeight > 1 && !/hidden|clip/.test(pageOverflow)) return scrollPage();
   const x = view.innerWidth / 2;
   const y = view.innerHeight / 2;
   let node = doc.elementFromPoint(x, y);
@@ -101,16 +106,17 @@ export const SCROLL_PANEL_FUNCTION = `function (distance) {
   for (; node && node !== page; node = node.assignedSlot ?? node.parentElement ?? node.getRootNode().host) {
     const style = view.getComputedStyle(node);
     if (/auto|scroll/.test(style.overflowY) && node.scrollHeight - node.clientHeight > 1) {
-      // Also at its end: the page locked behind a dialog must not move instead.
       hasPanel = true;
       const before = node.scrollTop;
-      node.scrollBy({ top: distance, behavior: 'instant' });
-      if (node.scrollTop !== before || /contain|none/.test(style.overscrollBehaviorY)) break;
+      node.scrollBy(by);
+      if (node.scrollTop !== before) return true;
+      if (/contain|none/.test(style.overscrollBehaviorY)) break;
     }
     // A fixed dialog does not scroll with the panel it sits in.
     if (style.position === 'fixed') break;
   }
-  return hasPanel;
+  // With a panel at its end, the page locked behind a dialog must not move instead.
+  return !hasPanel && scrollPage();
 }`
 
 // Returns true for a file input; anything else is clicked so the picker it opens can be caught.
