@@ -10,6 +10,9 @@ import {
 export type LinearIssueAttachmentRef = Pick<LinearIssue, 'identifier'> &
   Partial<Pick<LinearIssue, 'workspaceId' | 'url'>>
 
+// Why: main gives every pre-workspace saved key this id, so it does not identify one Linear workspace.
+const LEGACY_LINEAR_WORKSPACE_ID = 'legacy'
+
 type LinearIssueWorkspaceAttachmentIndex = ReadonlyMap<string, readonly Worktree[]>
 
 export function normalizeLinearIdentifier(value: string | null | undefined): string | null {
@@ -34,7 +37,9 @@ function scopeMatchScore(args: {
     return null
   }
 
-  const sameWorkspaceId = Boolean(issueWorkspaceId && worktreeWorkspaceId)
+  const sameWorkspaceId = Boolean(
+    issueWorkspaceId && worktreeWorkspaceId && issueWorkspaceId !== LEGACY_LINEAR_WORKSPACE_ID
+  )
   const issueOrgKey = args.issueOrganizationUrlKey?.trim().toLowerCase() || null
   const worktreeOrgKey = args.worktreeOrganizationUrlKey?.trim().toLowerCase() || null
   if (!sameWorkspaceId && issueOrgKey && worktreeOrgKey && issueOrgKey !== worktreeOrgKey) {
