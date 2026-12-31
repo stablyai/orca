@@ -131,7 +131,14 @@ export function publishCodexTurnOpened(
 export function settleCodexSendsInEndedTurn(
   session: Pick<
     CodexSession,
-    'threadId' | 'dispatchEchoes' | 'account' | 'codexHome' | 'ended' | 'connection' | 'auth'
+    | 'threadId'
+    | 'dispatchEchoes'
+    | 'account'
+    | 'codexHome'
+    | 'ended'
+    | 'connection'
+    | 'auth'
+    | 'unreadMail'
   >,
   frame: { sessionId: string; method: string; params: unknown }
 ): void {
@@ -151,4 +158,8 @@ export function settleCodexSendsInEndedTurn(
     noteCodexSessionTurnSucceeded(session)
   }
   session.dispatchEchoes.endTurn(session.threadId, turnId, end)
+  // Mail still on its way opens the next turn, so only a turn with none after it has read it all.
+  if (end.status === 'completed' && session.dispatchEchoes.size === 0) {
+    session.unreadMail = undefined
+  }
 }

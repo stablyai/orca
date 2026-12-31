@@ -99,6 +99,17 @@ export type AgentJournalMessageItem = {
   completedAt?: number
 } & AgentJournalBotMessageFields
 
+/** A message on its way to the agent, never stored. `beside`: the same message with what Orca adds
+ *  taken out of `blocks`, for an agent that takes that apart from the words. */
+export type OutgoingAgentMessage = AgentJournalMessageItem & {
+  beside?: {
+    blocks: NativeChatBlock[]
+    soul?: string
+    notes?: string
+    mail?: { id: string; text: string }
+  }
+}
+
 export type AgentJournalToolCallState = 'running' | 'completed' | 'failed'
 
 /** How a call that did not finish on its own ended, finer than its `failed` state. Persisted and

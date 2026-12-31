@@ -10,6 +10,9 @@ import type { CodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 
 export type CodexTurnHost = {
   account?: AgentSessionAccountKind
+  launchedCli?: Pick<NonNullable<CodexSession['launchedCli']>, 'runningVersion'>
+  /** Mail Codex was sent that no turn has finished with since, by its first message's id. */
+  unreadMail?: CodexSession['unreadMail']
   skillReport?: Pick<CodexSkillReport, 'hasSkillPath'>
   connection: Pick<CodexAppServerConnection, 'request'>
   threadId: string

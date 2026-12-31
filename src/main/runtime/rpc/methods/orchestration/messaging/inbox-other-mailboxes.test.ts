@@ -83,4 +83,22 @@ describe('orchestration.inbox --terminal names the Run and Dispatch mailboxes ho
       harness.call('orchestration.inbox', { terminal: 'term_nobody' }, ctx)
     ).resolves.toEqual({ messages: [], count: 0 })
   })
+
+  it('finds one message by id past the newest page, and none for an unknown id', async () => {
+    const { db, ctx, activeRunId } = harness.setup(true, null, filename)
+    const send = (subject: string) =>
+      db.messages.insertMessage({ from: 'term_helper', to: `run:${activeRunId}`, subject })
+    const old = send('the one asked for')
+    for (let index = 0; index < 25; index += 1) {
+      send(`later ${index}`)
+    }
+
+    await expect(harness.call('orchestration.inbox', { id: old.id }, ctx)).resolves.toMatchObject({
+      messages: [{ id: old.id, subject: 'the one asked for' }],
+      count: 1
+    })
+    await expect(
+      harness.call('orchestration.inbox', { id: 'msg_000000000000' }, ctx)
+    ).resolves.toEqual({ messages: [], count: 0 })
+  })
 })

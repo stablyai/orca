@@ -6,7 +6,7 @@ import {
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
-import { turnInputFor } from './codex-structured-message-options'
+import { codexTurnParams } from './codex-structured-message-options'
 import { waitForCodexTurnEnd } from './codex-structured-turn-open-wait'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { readRecord } from '../../app-server/codex-item-field-readers'
@@ -52,7 +52,7 @@ export async function steerCodexTurn(
             threadId: host.threadId,
             expectedTurnId,
             clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, input.body, input.mcpAppContext)
+            ...codexTurnParams(host, input.body, input.mcpAppContext)
           },
           { timeoutMs: input.timeoutMs, onReply: input.onReply }
         )
