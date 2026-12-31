@@ -81,6 +81,7 @@ export function MobileNativeChatComposerSendSlot({
   const control = stopping ? 'stop' : mic !== null && micHoldsSlot ? null : 'send'
   return (
     <ReadFirst
+      inBox
       style={styles.trailingControls}
       onLayout={(event) => onWidth(event.nativeEvent.layout.width)}
     >

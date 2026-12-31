@@ -16,6 +16,7 @@ type TerminalLiveAccessoryRawSendArgs = {
   readonly connState: ConnectionState
   readonly bytes: string
   readonly deviceToken: string | null
+  readonly requireInteractivePrompt?: string
 }
 
 export async function sendTerminalLiveAccessoryRawBytes(
@@ -37,7 +38,8 @@ export async function sendTerminalLiveAccessoryRawBytes(
         terminal: rawSendTarget,
         text: args.bytes,
         enter: false,
-        deviceToken: args.deviceToken
+        deviceToken: args.deviceToken,
+        requireInteractivePrompt: args.requireInteractivePrompt
       }),
       TERMINAL_INPUT_SEND_OPTIONS
     )
