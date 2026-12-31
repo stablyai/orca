@@ -1,6 +1,6 @@
 import type { CloudDatabase as PushDatabase } from '@orca-cloud/cloud-database/cloud-database'
 
-export type PushReadinessOptions = {
+type PushReadinessOptions = {
   cacheMs?: number
   now?: () => number
 }

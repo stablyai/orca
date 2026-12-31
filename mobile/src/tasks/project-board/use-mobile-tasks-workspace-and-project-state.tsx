@@ -1,6 +1,6 @@
 import { useRef, useCallback, useState } from 'react'
 import type { RouteAndItemStateModel } from '../screen-state/use-mobile-tasks-route-and-item-state'
-import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { LinearState } from '../mobile-tasks-provider-detail-types'
 import type { RuntimeTaskSettings } from '../mobile-tasks-view-state-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
@@ -43,7 +43,7 @@ export type WorkspaceAndProjectStateModel = ReturnType<
   typeof useMobileTasksWorkspaceAndProjectState
 >
 
-export function useMobileTasksMutation() {
+function useMobileTasksMutation() {
   const inFlight = useRef(false)
   const [mutatingStatus, setMutatingStatus] = useState(false)
   const tryBeginMutation = useCallback(() => {

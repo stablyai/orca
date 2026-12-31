@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
-import { layoutLetterFromKeyEvent } from '../../../../../shared/keybindings/layout-letter'
+import { layoutLetterFromKeyEvent } from '#shared/keybindings/layout-letter'
 import { isDomElement, isDomNode } from '@/lib/dom/blank-window'
 
 const ROW_ATTRIBUTE = 'data-activity-inbox-key'

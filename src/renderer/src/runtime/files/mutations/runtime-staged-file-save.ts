@@ -5,13 +5,13 @@
  * socket that began it.
  */
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
 import {
   FILE_WRITE_OK,
   parseFileWriteResult,
   type FileWriteDiskPrecondition,
   type FileWriteResult
-} from '../../../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
@@ -20,7 +20,7 @@ import {
   STAGED_FILE_SAVE_CHUNK_BYTES,
   STAGED_FILE_SAVE_METHODS,
   STAGED_FILE_SAVE_RUNTIME_CAPABILITY
-} from '../../../../../shared/file-write/staged-file-save'
+} from '#shared/file-write/staged-file-save'
 import {
   fencedRuntimeConnectionGeneration,
   getRuntimeEnvironmentConnectionGeneration

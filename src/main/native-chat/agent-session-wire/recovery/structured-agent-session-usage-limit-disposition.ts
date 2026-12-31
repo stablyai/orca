@@ -12,7 +12,7 @@ import { effectiveCutCooldownResetAt } from '#shared/agent-accounts/account-cool
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import { publishedUsageLimitContinue } from './structured-agent-session-usage-limit-published'
 
 /** Whether the connector requests a usage-limit cut owes still wait for its automatic continue. */
@@ -130,6 +130,8 @@ export function usageLimitCutContinuable(
     (selected || host.usageLimitAutoContinue?.isEnabled(record?.provider) === true) &&
     host.ephemeralSession?.(id) !== true &&
     record !== null &&
+    // Imported turns have no local owner. Only a new limit here can restart a moved chat.
+    !(cut.fence === 0 && 'movedFrom' in record) &&
     !cutPredatesProviderSwitch(record, cut) &&
     record.location.executionHostId === host.store.hostId &&
     !usageLimitAsleep(host.usageLimitAutoContinue, record) &&

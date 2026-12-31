@@ -7,7 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 const TIME_SHELL_CLASS =
   'flex h-9 w-full items-center gap-2 rounded-md border border-input bg-input/30 px-3 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30'
 
-export type AutomationClockParts = {
+type AutomationClockParts = {
   hour12: number
   minute: number
   period: 'AM' | 'PM'
@@ -21,7 +21,7 @@ export function parseAutomationTime(value: string): { hour: number; minute: numb
   }
 }
 
-export function formatAutomationTimeInput(hour: number, minute: number): string {
+function formatAutomationTimeInput(hour: number, minute: number): string {
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
 }
 
@@ -46,7 +46,7 @@ function formatAutomationTimeFromClockParts(parts: AutomationClockParts): string
   return formatAutomationTimeInput(hour24, parts.minute)
 }
 
-export function clampInt(value: number, min: number, max: number): number {
+function clampInt(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) {
     return min
   }
@@ -54,7 +54,7 @@ export function clampInt(value: number, min: number, max: number): number {
 }
 
 /** Resolve typed digits on commit. Empty → min (0 minutes / 1 hour). */
-export function resolveDigitCommit(raw: string, value: number, min: number, max: number): number {
+function resolveDigitCommit(raw: string, value: number, min: number, max: number): number {
   const trimmed = raw.trim()
   if (trimmed === '') {
     return min
@@ -73,7 +73,7 @@ function parseTypedHour24(raw: string): number | null {
 }
 
 /** Step from in-progress text when present, otherwise the committed value. */
-export function resolveDigitStep(
+function resolveDigitStep(
   raw: string,
   value: number,
   min: number,

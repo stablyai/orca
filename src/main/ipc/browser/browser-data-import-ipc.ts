@@ -1,4 +1,5 @@
 import { BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron'
+import type { InstalledImportRun } from '../../browser/import/browser-import-run'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   BrowserDataImportRequest,
@@ -12,7 +13,8 @@ import { isChromeExtensionId } from '#shared/browser/extensions/browser-extensio
 import { parseCookieImportSites } from '#shared/browser/cookies/cookie-import-sites'
 import {
   beginImportChoice,
-  releaseImportSelection
+  releaseImportSelection,
+  retainImportSelection
 } from '../../browser/import/browser-import-selection'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { isPlainRecord } from '#shared/validation/plain-record'
@@ -26,13 +28,51 @@ async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
 
 const running = new WeakMap<Electron.WebContents, Map<string, AbortController>>()
 
-function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
+function importStepError(
+  { runId, sourceStep, browserFamily, categories, extensionIds }: BrowserDataImportRequest,
+  tasks: ReadonlyMap<string, AbortController>
+): string | undefined {
+  if (
+    runId !== undefined &&
+    (typeof runId !== 'string' || !runId || runId.length > 128 || tasks.has(runId))
+  ) {
+    return 'Invalid import ID.'
+  }
+  if (
+    sourceStep !== undefined &&
+    (!runId ||
+      (sourceStep !== 'first' && sourceStep !== 'next' && sourceStep !== 'last') ||
+      browserFamily === 'folder' ||
+      browserFamily === 'file')
+  ) {
+    return 'Invalid browser import step.'
+  }
+  if (
+    extensionIds !== undefined &&
+    (!categories.extensions ||
+      !Array.isArray(extensionIds) ||
+      !extensionIds.length ||
+      !extensionIds.every(isChromeExtensionId))
+  ) {
+    return 'Invalid extension selection.'
+  }
+  return undefined
+}
+
+function registerImportFolderHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'browser:session:chooseImportFolder',
-    async ({ sender }, profileId: unknown, path?: unknown): Promise<BrowserImportFolderChoice> => {
+    async (
+      { sender },
+      profileId: unknown,
+      path?: unknown,
+      requestId?: unknown
+    ): Promise<BrowserImportFolderChoice> => {
       if (
         !isTrustedBrowserRenderer(sender) ||
         typeof profileId !== 'string' ||
+        (requestId !== undefined &&
+          (typeof requestId !== 'string' || !requestId || requestId.length > 128)) ||
         !browserSessionRegistry.getProfile(profileId)
       ) {
         return { status: 'unreadable' }
@@ -44,7 +84,7 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
         ),
         properties: ['openDirectory', 'showHiddenFiles', 'dontAddToRecent']
       }
-      const choice = beginImportChoice(sender)
+      const choice = beginImportChoice(sender, requestId)
       try {
         if (path !== undefined) {
           if (typeof path !== 'string') {
@@ -97,24 +137,73 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
       const folder = await import('../../browser/import/browser-import-folder')
       return mode === 'counts'
         ? folder.previewImportFolderCounts(sender, id)
-        : folder.previewImportFolder(sender, id)
+        : folder.previewImportFolder(sender, id, mode === 'allow-pending' ? mode : 'review')
     }
   )
+}
+
+function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
+  registerImportFolderHandlers(ipc)
   ipc.handle(
     'browser:session:previewImportBrowser',
-    async ({ sender }, family: unknown, directory: unknown) => {
+    async (
+      { sender },
+      family: unknown,
+      directory: unknown,
+      mode?: unknown,
+      requestId?: unknown
+    ) => {
       if (
         !isTrustedBrowserRenderer(sender) ||
         typeof family !== 'string' ||
-        typeof directory !== 'string'
+        typeof directory !== 'string' ||
+        (requestId !== undefined &&
+          (typeof requestId !== 'string' ||
+            !requestId.startsWith('preview:') ||
+            requestId.length > 128))
       ) {
         return {}
       }
-      const { previewImportBrowser } = await import('../../browser/import/browser-import-preview')
-      return previewImportBrowser(family, directory, sender.id)
+      const controller = new AbortController()
+      const release = retainImportSelection(sender, requestId ? [requestId] : [], () =>
+        controller.abort()
+      )
+      try {
+        const { previewImportBrowser } = await import('../../browser/import/browser-import-preview')
+        return await previewImportBrowser(
+          family,
+          directory,
+          sender,
+          mode === 'extensionNames' ? mode : 'preview',
+          controller.signal
+        )
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return {}
+        }
+        throw error
+      } finally {
+        if (!controller.signal.aborted) {
+          release()
+        }
+      }
     }
   )
 
+  ipc.handle('browser:session:canOfferPasswordFile', async ({ sender }, profileId: unknown) => {
+    if (
+      !isTrustedBrowserRenderer(sender) ||
+      typeof profileId !== 'string' ||
+      !browserSessionRegistry.getProfile(profileId)
+    ) {
+      return false
+    }
+    // Check device support here. Choosing a file checks the destination vault and policy again.
+    const { isTeamBrowserPasswordImportBlocked } = await import('../../browser/browser-team-policy')
+    const { browserPasswordProtectionFailure } =
+      await import('../../browser-passwords/browser-password-vault-file')
+    return !isTeamBrowserPasswordImportBlocked() && !browserPasswordProtectionFailure()
+  })
   ipc.handle(
     'browser:session:chooseImportFile',
     async ({ sender }, profileId: unknown, kinds: unknown): Promise<BrowserImportFileChoice> => {
@@ -136,8 +225,12 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
         const allowed = (['passwords', 'cookies'] as const).filter(
           (kind) => kinds.includes(kind) && fileKindAvailable(kind, profileId)
         )
+        const availability =
+          kinds.includes('passwords') && !allowed.includes('passwords')
+            ? { passwordsUnavailable: true }
+            : {}
         if (!allowed.length) {
-          return { status: 'unavailable' }
+          return { status: 'unavailable', ...availability }
         }
         const extensions = allowed.map((kind) => (kind === 'passwords' ? 'csv' : 'json'))
         const options: OpenDialogOptions = {
@@ -155,15 +248,16 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
           sender.isDestroyed() ||
           !isTrustedBrowserRenderer(sender)
         ) {
-          return { status: 'canceled' }
+          return { status: 'canceled', ...availability }
         }
-        return await selectImportFile(
+        const selected = await selectImportFile(
           sender,
           profileId,
           result.filePaths[0],
           allowed,
           choice.signal
         )
+        return { ...selected, ...availability }
       } catch {
         return { status: choice.signal.aborted ? 'canceled' : 'unreadable' }
       } finally {
@@ -184,6 +278,7 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
     ipcMain.removeHandler('browser:session:chooseImportFolder')
     ipcMain.removeHandler('browser:session:previewImportFolder')
     ipcMain.removeHandler('browser:session:previewImportBrowser')
+    ipcMain.removeHandler('browser:session:canOfferPasswordFile')
     ipcMain.removeHandler('browser:session:chooseImportFile')
     ipcMain.removeHandler('browser:session:releaseImportSource')
     ipcMain.removeHandler('browser:session:stopImport')
@@ -195,6 +290,7 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
   ipc.handle('browser:session:stopImport', ({ sender }, runId: unknown) => {
     if (isTrustedBrowserRenderer(sender) && typeof runId === 'string') {
       running.get(sender)?.get(runId)?.abort()
+      releaseImportSelection(sender, `run:${runId}`)
     }
   })
 
@@ -251,22 +347,11 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
         return { ok: false, reason: sites.reason }
       }
 
-      const { runId, extensionIds } = args
+      const { runId, extensionIds, sourceStep } = args
       const tasks = running.get(event.sender) ?? new Map<string, AbortController>()
-      if (
-        runId !== undefined &&
-        (typeof runId !== 'string' || !runId || runId.length > 128 || tasks.has(runId))
-      ) {
-        return { ok: false, reason: 'Invalid import ID.' }
-      }
-      if (
-        extensionIds !== undefined &&
-        (!categories.extensions ||
-          !Array.isArray(extensionIds) ||
-          !extensionIds.length ||
-          !extensionIds.every(isChromeExtensionId))
-      ) {
-        return { ok: false, reason: 'Invalid extension selection.' }
+      const stepError = importStepError(args, tasks)
+      if (stepError) {
+        return { ok: false, reason: stepError }
       }
       const controller = new AbortController()
       if (runId) {
@@ -277,10 +362,24 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
       event.sender.once('did-navigate', abort)
       event.sender.once('destroyed', abort)
       event.sender.once('render-process-gone', abort)
+      let run: InstalledImportRun | undefined
+      const fileStep = args.browserFamily === 'file' && Boolean(runId)
+      let keepRun = fileStep
       try {
         const { importBrowserDataFromBrowser } =
           await import('../../browser/import/import-browser-data')
-        return await importBrowserDataFromBrowser(
+        if (sourceStep || fileStep) {
+          const { installedImportRun, expiredImportSource } =
+            await import('../../browser/import/browser-import-run')
+          if (controller.signal.aborted) {
+            return { ok: false, reason: 'Import was canceled.' }
+          }
+          run = installedImportRun(event.sender, args)
+          if (sourceStep && !run) {
+            return expiredImportSource()
+          }
+        }
+        const result = await importBrowserDataFromBrowser(
           {
             profileId: args.profileId,
             browserFamily: args.browserFamily,
@@ -288,16 +387,25 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
             sshTargetId: args.sshTargetId,
             categories,
             runId,
+            sourceStep,
             extensionIds,
             ...(sites.sites ? { sites: sites.sites } : {})
           },
           {
             renderer: event.sender,
             isRegisteredSshTarget,
+            run,
             signal: controller.signal
           }
         )
+        keepRun = fileStep || (result.ok && sourceStep !== 'last')
+        return result
       } finally {
+        if (keepRun && !controller.signal.aborted) {
+          run?.waitForNextStep()
+        } else {
+          await run?.close()
+        }
         if (runId) {
           tasks.delete(runId)
         }

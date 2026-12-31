@@ -53,7 +53,7 @@ import { PlainSshTerminalPanels } from './components/plain-ssh-terminal/PlainSsh
 import { PluginShotReplayMount } from './components/plugins/view/PluginShotReplayMount'
 import { AddToChatPointMenuHost } from './components/native-chat/selection-quotes/AddToChatPointMenuHost'
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
-import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
+import { isManagedAuthBlocked } from '#shared/orca-profiles/orca-managed-auth-gate'
 import { ManagedSignInGateHost } from './components/orca-profiles/ManagedSignInGateHost'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStoreKey } from '@/store/use-app-store-keys'

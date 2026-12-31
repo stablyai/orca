@@ -1,7 +1,7 @@
 import { canonicalMobileViewportClient } from './terminal-input-delivery'
 import { remoteTerminalViewer } from './terminal-remote-viewer'
 import { defineStreamingMethod } from '../../core'
-import { TerminalSubscribe } from '../../../../../shared/rpc-contract/terminal/terminal-stream-params'
+import { TerminalSubscribe } from '#shared/rpc-contract/terminal/terminal-stream-params'
 import { isTerminalReadPayloadIncomplete } from './terminal-stream-replay'
 import { runTerminalBinarySubscription } from './terminal-subscribe-binary'
 import {

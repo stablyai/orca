@@ -20,7 +20,7 @@ import {
 export type BrowserUseImportReason = 'new-tabs' | 'repo' | 'workspace' | 'fallback'
 
 /** Flat so a shallow-compared selector can return it. */
-export type BrowserUseImportTarget = {
+type BrowserUseImportTarget = {
   /** null while the workspace's own profile is not made yet; it is made on Import. */
   profileId: string | null
   /** Raw profile label; Default's is translated at display time. */

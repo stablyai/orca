@@ -60,14 +60,14 @@ export type PhaseActions = {
 }
 
 // A proven refusal left Undo usable on the host, so the card offers it again.
-export const UNDO_RETRY_REASONS: ReadonlySet<LocalBaseBranchSyncFailure['reason']> = new Set([
+const UNDO_RETRY_REASONS: ReadonlySet<LocalBaseBranchSyncFailure['reason']> = new Set([
   'checked_out',
   'unverifiable',
   'error',
   'busy'
 ])
 
-export type PhaseCard = {
+type PhaseCard = {
   tone: LocalBaseRefCardTone
   title: React.ReactNode
   titleText: string

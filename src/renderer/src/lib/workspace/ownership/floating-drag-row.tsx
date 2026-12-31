@@ -10,7 +10,7 @@ import {
 import {
   floatingDragRowFrameName,
   type FloatingRowOutcome
-} from '../../../../../shared/window-ownership/floating-drag-row-contract'
+} from '#shared/window-ownership/floating-drag-row-contract'
 import type { DropPointerEvent, WindowDrop } from './window-drop-answer'
 import type { WindowOwnershipApi } from '../../../../../preload/api/window-ui/ownership-api'
 

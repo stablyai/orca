@@ -3,16 +3,16 @@ import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-befo
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { BotToolDetails, BotToolInput, BotToolProblem } from '../../../../shared/bot-tools'
-import type { BotToolSignInAttemptView } from '../../../../shared/bot-tool-sign-in'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { BotToolDetails, BotToolInput, BotToolProblem } from '#shared/bot-tools'
+import type { BotToolSignInAttemptView } from '#shared/bot-tool-sign-in'
 import type {
   DiscoveredMcpServer,
   McpAgentFiles,
   McpFileAgent,
   McpServer,
   McpServerWorkspaces
-} from '../../../../shared/mcp-servers/mcp-servers'
+} from '#shared/mcp-servers/mcp-servers'
 import {
   emitMcpServersChangedWindowEvent,
   onMcpServersChanged

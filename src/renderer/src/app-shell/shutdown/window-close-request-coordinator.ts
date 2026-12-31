@@ -5,11 +5,11 @@ import {
   formatShutdownCheckpointFailureReason,
   ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT,
   publishShutdownCheckpointFailureReason
-} from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
+} from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
 
-export type WindowCloseRequestHandler = (data: { isQuitting: boolean }) => void
+type WindowCloseRequestHandler = (data: { isQuitting: boolean }) => void
 
-export type WindowCloseGuard = () => boolean | Promise<boolean>
+type WindowCloseGuard = () => boolean | Promise<boolean>
 
 let activeHandler: WindowCloseRequestHandler | null = null
 // Explicit app quits may degrade durable-session checkpoints to avoid trapping the user (#15352); arbitrary unload remains strict.

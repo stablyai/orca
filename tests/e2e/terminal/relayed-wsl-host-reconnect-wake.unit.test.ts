@@ -1,7 +1,7 @@
 // A pane on another computer's WSL host, through main's real idle gate: only the user starts a host
 // Orca stopped idle, and a Reconnect the host refuses says why instead of retrying.
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
-import { toRemoteRuntimePtyId } from '../../../src/shared/remote-runtime/remote-runtime-pty-id'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   createRemoteRuntimeTransportMocks,
   readyHostSessionInventoryResponse
@@ -38,18 +38,15 @@ vi.mock(
   '../../../src/main/runtime/environments/connectivity/runtime-environment-manual-disconnect',
   () => ({ isRuntimeEnvironmentManuallyDisconnected: () => false })
 )
-vi.mock(
-  '../../../src/shared/remote-runtime/host-store/runtime-environment-store',
-  async (actual) => ({
-    ...(await actual<object>()),
-    resolveEnvironment: async (_path: string, id: string) => ({
-      id,
-      name: 'winpc',
-      pairingRevision: 7
-    })
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', async (actual) => ({
+  ...(await actual<object>()),
+  resolveEnvironment: async (_path: string, id: string) => ({
+    id,
+    name: 'winpc',
+    pairingRevision: 7
   })
-)
-vi.mock('../../../src/shared/remote-runtime/host-catalog/runtime-environments', async (actual) => ({
+}))
+vi.mock('#shared/remote-runtime/host-catalog/runtime-environments', async (actual) => ({
   ...(await actual<object>()),
   getPreferredPairedRuntimeConnection: () => ({})
 }))

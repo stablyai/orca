@@ -9,10 +9,7 @@ import type { LayoutCommand, LayoutRefusalCode } from '../workspace-layout-comma
 import type { WorkspaceLayout } from '../workspace-layout-model'
 
 /** Preserve session.tabs.move error codes for older clients. */
-export type SessionTabMoveErrorCode =
-  | 'tab_not_found'
-  | 'target_group_not_found'
-  | 'invalid_tab_order'
+type SessionTabMoveErrorCode = 'tab_not_found' | 'target_group_not_found' | 'invalid_tab_order'
 
 export type MethodTranslation =
   | { ok: true; commands: LayoutCommand[] }

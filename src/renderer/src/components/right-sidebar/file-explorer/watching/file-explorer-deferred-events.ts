@@ -7,7 +7,7 @@ import {
   type FileWatchEventBuffer
 } from '#shared/file-watch/filesystem-watch-event-buffer'
 
-export const isRemoval = (event: FsChangeEvent): boolean =>
+const isRemoval = (event: FsChangeEvent): boolean =>
   event.kind === 'delete' || (event.kind === 'rename' && Boolean(event.oldAbsolutePath))
 
 /**

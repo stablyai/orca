@@ -1,12 +1,12 @@
 // Persist undelivered closes across disconnect/reload; replay once reachable or authoritative snapshots resurrect optimistically removed tabs.
 
 import type { SessionTabCloseConsent } from '#shared/workspace-layout/client-views/session-tab-close'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   PAIRED_TERMINAL_TAB_CLOSE_INTENT_MAX_AGE_MS,
   pairedTerminalTabCloseIntentKey,
   type PairedTerminalTabCloseIntent
-} from '../../../../../shared/workspace-layout/terminal-surfaces/paired-terminal-tab-close-intent'
+} from '#shared/workspace-layout/terminal-surfaces/paired-terminal-tab-close-intent'
 import {
   isCloseHostAmong,
   type PairedTerminalTabCloseIntentsByEnvironment
@@ -29,7 +29,7 @@ import { redrawAfterKeptClose } from './frame-drawn-user-close'
 export const MAX_WEB_SESSION_CLOSE_REPLAY_ATTEMPTS = 3
 
 /** Passed rather than imported: the store reaches this module, so importing it back closes a cycle. */
-export type PairedTerminalTabCloseIntentStore = {
+type PairedTerminalTabCloseIntentStore = {
   getIntents: () => PairedTerminalTabCloseIntentsByEnvironment | undefined
   record: (environmentId: string, intent: PairedTerminalTabCloseIntent) => void
   clear: (environmentId: string, intentKeys: readonly string[]) => void
