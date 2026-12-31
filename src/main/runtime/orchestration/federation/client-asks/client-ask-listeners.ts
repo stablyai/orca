@@ -5,14 +5,14 @@
 // that crashed or lost its network between pulls stops showing, never hides or blocks a live one, and
 // fails fast as offline before anything is queued.
 import type { z } from 'zod'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeKey } from '../../../construction/runtime-key'
 import { OrchestrationError } from '../../orchestration-error'
-import type { BotRosterClient } from '../../../../../shared/bot-roster'
-import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
+import type { BotRosterClient } from '#shared/bot-roster'
+import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import { systemPowerGeneration } from '../../../../power/system-power-lifecycle'
-import type { PeerMailClientAsksPull } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import type { PeerMailClientAsksPull } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 
-export type ClientAskListener = {
+type ClientAskListener = {
   deviceId: string
   installationId: string
   name: string
@@ -36,7 +36,7 @@ export type ClientAskListener = {
   inFlight: boolean
 }
 
-export type ClientAskPull = {
+type ClientAskPull = {
   key: string
   session: string
   powerGeneration: number
@@ -70,7 +70,7 @@ const isLive = (listener: ClientAskListener, now: number, generation: number): b
     now - listener.seenAt <= CLIENT_ROSTER_LIVE_MS)
 
 /** The runtime whose server the computers listen on; a test's runtimes keep separate listeners. */
-export type ClientAskListenerOwner = Pick<OrcaRuntimeService, 'getOrchestrationDb'>
+type ClientAskListenerOwner = RuntimeKey
 
 const listenersByOwner = new WeakMap<ClientAskListenerOwner, Map<string, ClientAskListener>>()
 // The name each computer last pulled with, so a send while it's away can still name it.

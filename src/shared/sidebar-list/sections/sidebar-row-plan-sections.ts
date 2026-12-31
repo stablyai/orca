@@ -39,7 +39,7 @@ export function buildSidebarOccurrenceSections(args: {
   prGroupOf: SidebarPRGroupReader
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   projectIndex: ProjectGroupingIndex | null
-  placeholderRepoIds: ReadonlySet<string>
+  placeholderRepos: ReadonlyMap<string, Repo>
   importedWorktreesByRepo: ReadonlyMap<string, ImportedWorktreesCardCandidate>
   newExternalWorktreesInboxByRepo: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
   pendingByRepo: ReadonlyMap<string, PendingCreationRef[]>
@@ -47,6 +47,7 @@ export function buildSidebarOccurrenceSections(args: {
   projectOrderBy: ProjectOrderBy
   renderableFolderWorkspaces: readonly RenderableFolderWorkspace[]
   projectGroupPaths: ReturnType<typeof getProjectGroupOccurrencePaths>
+  activityOnlyWorktrees?: readonly Worktree[]
 }): SidebarOccurrenceSection[] {
   const {
     groupBy,
@@ -60,7 +61,7 @@ export function buildSidebarOccurrenceSections(args: {
     prGroupOf,
     workspaceStatuses,
     projectIndex,
-    placeholderRepoIds,
+    placeholderRepos,
     importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo,
     pendingByRepo,
@@ -87,13 +88,14 @@ export function buildSidebarOccurrenceSections(args: {
           doneLaneOrder: args.doneLaneOrder,
           projectIndex,
           displayRootByIdentity: folderBound?.groupingRootByIdentity ?? displayRootByIdentity,
-          placeholderRepoIds,
+          placeholderRepos,
           importedWorktreesByRepo,
           newExternalWorktreesInboxByRepo,
           pendingByRepo,
           repoOrder,
           projectOrderBy,
-          folderWorkspaces: renderableFolderWorkspaces
+          folderWorkspaces: renderableFolderWorkspaces,
+          activityOnlyWorktrees: args.activityOnlyWorktrees
         })
   if (pinned.length > 0) {
     groups.unshift([PINNED_GROUP_KEY, { label: '', items: [...pinned], repoIds: new Set() }])

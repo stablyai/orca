@@ -1,13 +1,13 @@
 import { useMemo, useRef, useState } from 'react'
 import { FlatList, StyleSheet, Text, View } from 'react-native'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
-import type { BotItemLinkRow } from '../../../../src/shared/bots/items/bot-item-link-rows'
+import type { BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
+import type { BotItemLinkRow } from '#shared/bots/items/bot-item-link-rows'
 import {
   BOT_ITEM_LINK_KINDS,
   botItemLinkSearch,
   botItemLinkSearchIndex,
   type BotItemLinkFilter
-} from '../../../../src/shared/bots/items/bot-item-link-search'
+} from '#shared/bots/items/bot-item-link-search'
 import {
   MobileSegmentedControl,
   type MobileSegment
@@ -23,6 +23,8 @@ import {
   MobileBotItemLinkRow,
   type BotItemLinkPress
 } from './MobileBotItemLinkRow'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 export function MobileBotItemLinksPage({
   rows,
@@ -77,7 +79,6 @@ export function MobileBotItemLinksPage({
         </Text>
       )
     }))
-  const scrollToStart = () => list.current?.scrollToOffset({ offset: 0, animated: false })
   return (
     <View style={styles.page}>
       <SheetHeader
@@ -94,17 +95,14 @@ export function MobileBotItemLinksPage({
       <View style={styles.controls}>
         <MobileSearchField
           value={query}
-          onChangeText={(text) => {
-            scrollToStart()
-            setQuery(text)
-          }}
+          onChangeText={setQuery}
           placeholder={t('hostScreen.hostBottomBar.search', 'Search')}
         />
         <MobileSegmentedControl
           segments={segments}
           selected={activeFilter}
           onSelect={(next) => {
-            scrollToStart()
+            list.current?.scrollToOffset({ offset: 0, animated: false })
             setFilter(next)
           }}
           onSheet
@@ -119,7 +117,7 @@ export function MobileBotItemLinksPage({
         keyExtractor={(row) => row.key}
         style={result.rows.length > 0 ? styles.list : styles.emptyList}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        {...dragDismissesKeyboard()}
         showsVerticalScrollIndicator={false}
         ItemSeparatorComponent={Separator}
         ListEmptyComponent={
@@ -135,6 +133,7 @@ export function MobileBotItemLinksPage({
           />
         )}
       />
+      <SearchScroll key={activeFilter} query={query} list={list} />
     </View>
   )
 }
@@ -151,7 +150,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   list: {
     flexGrow: 0,
     flexShrink: 1,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     overflow: 'hidden',
     backgroundColor: colors.sheetGroup,
     marginBottom: spacing.lg
@@ -166,7 +165,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator,
-    marginLeft: LIST_LEADING_INSET
+    marginLeft: LIST_LEADING_INSET,
+    marginRight: spacing.lg
   },
   count: { ...type.footnote, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
   countActive: { color: colors.textPrimary }

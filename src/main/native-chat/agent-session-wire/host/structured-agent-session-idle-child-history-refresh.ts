@@ -1,7 +1,7 @@
-import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { keptRunningProviderRelayPid } from '../../../provider-relay/app-provider-relays'
 import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
 import { structuredAgentSessionHandingOver } from '../delivery/structured-agent-session-handing-over'
@@ -25,7 +25,9 @@ export type StructuredAgentSessionTurnCommit = {
 
 export type DispatchWorkCheck = (
   record: Pick<AgentSessionRecord, 'sessionId' | 'location' | 'conversationCommand'>,
-  settlement?: StructuredAgentSessionTurnCommit
+  settlement?: StructuredAgentSessionTurnCommit,
+  /** Skip tasks whose worker rests and whose coordinator was told. */
+  pastDecidedRests?: boolean
 ) => boolean
 
 /** Read-only check for whether an idle child's external transcript provably advanced. */

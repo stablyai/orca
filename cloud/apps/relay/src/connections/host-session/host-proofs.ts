@@ -6,7 +6,7 @@ import type { RelayTokenClaims } from '../../authentication/relay-token-verifier
 import type {
   HostPreAuthOutcome,
   HostPreAuthPath
-} from '../../observability/relay-observability.js'
+} from '../../observability/relay-runtime-observer.js'
 import { inReserveMode } from './cell-reserve-admission.js'
 import type { ControlActivations } from './control-activations.js'
 import { framePayload, guardSessionTask, readControlFrame, sendFrame } from './control-frames.js'
@@ -242,10 +242,10 @@ export class HostProofs {
     const existing = this.sessions.at(key)
     const rebind = Boolean(
       existing &&
-        hello.controlResumeSecret &&
-        hello.controlResumeSecret === existing.controlResumeSecret &&
-        (existing.state === 'orphaned' || existing.state === 'active') &&
-        sameHostIdentity(existing.identity, identity)
+      hello.controlResumeSecret &&
+      hello.controlResumeSecret === existing.controlResumeSecret &&
+      (existing.state === 'orphaned' || existing.state === 'active') &&
+      sameHostIdentity(existing.identity, identity)
     )
     // Advance beyond remembered generations after map removal; delayed old socket leaves must never erase successor seats.
     const floor = this.sessions.generationFloor(key)

@@ -21,7 +21,9 @@ function objectStore(): { store: ObjectStore; db: DatabaseSync } {
   const store = new ObjectStore(
     sql,
     async (operation) => {
-      if (open) { throw new Error('nested storage transaction') }
+      if (open) {
+        throw new Error('nested storage transaction')
+      }
       open = true
       db.exec('BEGIN')
       try {
@@ -57,10 +59,13 @@ function device(id: string, token: string, extra: Partial<DeviceRow> = {}): Devi
   }
 }
 
-const body = (token: string, kind: VerifyBody['kind'] = 'resume'): VerifyBody => ({ relayHostId: HOST, kind, tokenHash: hashCredential(token) })
+const body = (token: string, kind: VerifyBody['kind'] = 'resume'): VerifyBody => ({
+  relayHostId: HOST,
+  kind,
+  tokenHash: hashCredential(token)
+})
 
 describe('edge verify (director phone credential check)', () => {
-
   it('refuses unknown, revoked and expired credentials', async () => {
     const { store } = objectStore()
     await store.applyAssignment({
@@ -68,7 +73,10 @@ describe('edge verify (director phone credential check)', () => {
       relayHostId: HOST,
       cellId: CELL,
       assignmentEpoch: 1,
-      devices: [device('phone-revoked', GOOD, { revoked_at: Date.now() - 1 }), device('phone-expired', ROTATED, { current_expires_at: Date.now() - 1 })]
+      devices: [
+        device('phone-revoked', GOOD, { revoked_at: Date.now() - 1 }),
+        device('phone-expired', ROTATED, { current_expires_at: Date.now() - 1 })
+      ]
     })
     expect(await verifyCredential(store, CELL, body('B'.repeat(43)))).toEqual({ outcome: 'none' })
     expect(await verifyCredential(store, CELL, body(GOOD))).toEqual({ outcome: 'none' })
@@ -77,26 +85,49 @@ describe('edge verify (director phone credential check)', () => {
 
   it('verifies an invite created on the edge, and only as an invite', async () => {
     const { store } = objectStore()
-    await store.applyAssignment({ userId: USER, relayHostId: HOST, cellId: CELL, assignmentEpoch: 2, devices: [] })
-    const invite = await new RelayCredentialStore(store.database).createInvite({ userId: USER, relayHostId: HOST }, 'phone-new')
+    await store.applyAssignment({
+      userId: USER,
+      relayHostId: HOST,
+      cellId: CELL,
+      assignmentEpoch: 2,
+      devices: []
+    })
+    const invite = await new RelayCredentialStore(store.database).createInvite(
+      { userId: USER, relayHostId: HOST },
+      'phone-new'
+    )
     expect(await verifyCredential(store, CELL, body(invite.inviteToken, 'invite'))).toEqual({
       outcome: 'verified',
       userId: USER,
       relayDeviceId: 'phone-new',
       assignmentEpoch: 2
     })
-    expect(await verifyCredential(store, CELL, body(invite.inviteToken, 'resume'))).toEqual({ outcome: 'none' })
+    expect(await verifyCredential(store, CELL, body(invite.inviteToken, 'resume'))).toEqual({
+      outcome: 'none'
+    })
   })
 
   it('answers not_here when the object does not hold the host here (never placed, moved away, frozen)', async () => {
     const { store } = objectStore()
     expect(await verifyCredential(store, CELL, body(GOOD))).toEqual({ outcome: 'not_here' })
-    await store.applyAssignment({ userId: USER, relayHostId: HOST, cellId: CELL, assignmentEpoch: 1, devices: [device('phone-a', GOOD)] })
-    expect(await verifyCredential(store, CELL, { ...body(GOOD), relayHostId: 'otherhost0000001' })).toEqual({ outcome: 'not_here' })
+    await store.applyAssignment({
+      userId: USER,
+      relayHostId: HOST,
+      cellId: CELL,
+      assignmentEpoch: 1,
+      devices: [device('phone-a', GOOD)]
+    })
+    expect(
+      await verifyCredential(store, CELL, { ...body(GOOD), relayHostId: 'otherhost0000001' })
+    ).toEqual({ outcome: 'not_here' })
     store.freezeForExport()
     expect(await verifyCredential(store, CELL, body(GOOD))).toEqual({ outcome: 'not_here' })
-    await store.applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 2 })
+    await store.applyAssignment({
+      userId: USER,
+      relayHostId: HOST,
+      cellId: 'us-c1',
+      assignmentEpoch: 2
+    })
     expect(await verifyCredential(store, CELL, body(GOOD))).toEqual({ outcome: 'not_here' })
   })
-
 })

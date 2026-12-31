@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type ActivityTerminalPortalTarget = {
   slotId: string

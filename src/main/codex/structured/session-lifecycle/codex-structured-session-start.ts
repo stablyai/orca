@@ -2,6 +2,7 @@ import type { initializeNamedCodexLaunch } from '../acquisition/codex-structured
 import { extractCodexDatedPlainRolloutSuffix } from '../threads/codex-gone-run-rollout'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
+import { settleCodexUnprovenCommands } from '../background-work/codex-background-terminals'
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
 import { reopenKeptCodexState, type KeptCodexHelperLeads } from '../threads/codex-kept-reopen'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
@@ -118,23 +119,18 @@ export async function openCodexStructuredSession(
   start.setPrimaryThreadId(threadId)
   attempt.window.appliedSettings.observe(opened)
   const returnedTurns = Array.isArray(opened.thread?.turns) ? opened.thread.turns : []
+  const resumed = launch.resumeThreadId !== null && !opened.supersededThreadId
   const keptRunning = connection.relay?.reattached === true
   const rebuilt = connection.relay?.rebuilt === true
   const leads: KeptCodexHelperLeads = { spawned: new Map(), working: new Map() }
   const catchUp = codexOpenCatchUps(attempt, openInput.signal, {
+    ...log,
     connection,
-    sessionId,
     subagentExecutions: start.subagentExecutions,
     assertCurrent: current,
-    ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {}),
-    ...(deps.logger ? { logger: deps.logger } : {})
+    ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {})
   })
-  if (
-    !keptRunning &&
-    translator &&
-    input.events &&
-    (returnedTurns.length > 0 || (launch.resumeThreadId !== null && !opened.supersededThreadId))
-  ) {
+  if (!keptRunning && translator && input.events && (returnedTurns.length > 0 || resumed)) {
     await waitForPromiseWithSignal(
       catchUp(input.events, threadId, {
         returnedTurns,
@@ -167,9 +163,9 @@ export async function openCodexStructuredSession(
             catchUp(events, threadId, { liveTurns: true, helper, onSpawn, onTurnIds, timeoutMs })
         }
       : undefined
-  // A replacement thread was just started, so it has no turns; Codex refuses to list them.
+  // Even a kept server can start a new thread. Codex can't list turns before its first message.
   const kept: KeptCodexSnapshot =
-    (keptRunning || rebuilt) && translator && !opened.ephemeral && !opened.supersededThreadId
+    (keptRunning || rebuilt) && translator && !opened.ephemeral && resumed
       ? await waitForPromiseWithSignal(
           reopenKeptCodexState({
             connection,
@@ -274,7 +270,9 @@ export async function openCodexStructuredSession(
     start.subagentExecutions
   )
   runWhileSettlingKeptCodexSession(session, kept.settleUnrebuilt)
-  connection.relay?.releaseOutput()
+  // A command that died while no app was attached sends no frame to prompt this check.
+  const drained = connection.relay?.releaseOutput()
+  void drained?.then(() => settleCodexUnprovenCommands(sessions, sessionId, session, deps))
   current()
   acquisitions.deleteIfCurrent(sessionId, attempt)
   if (keptTurns.length > 0 || kept.spawns.length > 0) {
@@ -297,7 +295,7 @@ export async function openCodexStructuredSession(
       ...(suffix ? { codexRolloutSuffix: suffix } : {}),
       ...(opened.supersededThreadId
         ? { resumed: false, supersedesThreadId: opened.supersededThreadId }
-        : { resumed: launch.resumeThreadId !== null }),
+        : { resumed }),
       fence: input.fence,
       linkId: deps.mintLinkId?.(),
       observedAt: deps.now?.() ?? Date.now()

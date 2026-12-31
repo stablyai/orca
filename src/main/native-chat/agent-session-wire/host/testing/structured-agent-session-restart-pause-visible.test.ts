@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
-import { acpLaunchSpecFor } from '../../../../acp/launch/acp-launch-registry'
+import { AGY_HOST_SELECTION } from '../../../../antigravity/accounts/agy-account-selection'
+import { acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
 import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import {
   HOST_TEST_NOW,
@@ -112,7 +112,7 @@ describe('a queue held across a restart', () => {
       await dispatched(firstId)
 
       select('b')
-      await rig.host.settleLateDispatch({
+      await rig.host.mutations.settleLateDispatch({
         sessionId: SESSION,
         clientMessageId: firstId,
         state: 'rejected',

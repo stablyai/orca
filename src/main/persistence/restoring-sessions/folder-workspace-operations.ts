@@ -1,4 +1,9 @@
-import { FOLDER_WORKSPACE_REMOVAL_DOMAINS, type ProfileSaveDomains } from '../profile-save-domains'
+import {
+  BACKGROUND_WORKSPACE_FIELDS,
+  FOLDER_WORKSPACE_REMOVAL_DOMAINS,
+  setsOnly,
+  type ProfileSaveDomains
+} from '../profile-save-domains'
 import { randomUUID } from 'node:crypto'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -54,6 +59,8 @@ export class FolderWorkspacePersistenceOperations {
   }
 
   createFolderWorkspace(input: {
+    /** Not `id`, so a copied workspace still gets its own. */
+    workspaceId?: string
     projectGroupId: string
     name?: string
     folderPath?: string | null
@@ -88,7 +95,7 @@ export class FolderWorkspacePersistenceOperations {
             linkedTaskSourceContext: sourceContext
           })
     const workspace: FolderWorkspace = {
-      id: randomUUID(),
+      id: input.workspaceId ?? randomUUID(),
       projectGroupId: group.id,
       name: normalizeFolderWorkspaceName(input.name, `${group.name} workspace`),
       folderPath,
@@ -107,7 +114,9 @@ export class FolderWorkspacePersistenceOperations {
       isPinned: false,
       sortOrder: now,
       ...(input.createdWithAgent ? { createdWithAgent: input.createdWithAgent } : {}),
-      ...(input.pendingFirstAgentMessageRename === true && input.createdWithAgent
+      // A host-allocated thread chooses its agent after workspace creation.
+      ...(input.pendingFirstAgentMessageRename === true &&
+      (input.createdWithAgent || input.workspaceId)
         ? { pendingFirstAgentMessageRename: true }
         : {}),
       // Workspace creation establishes its first Recent stamp.
@@ -255,10 +264,10 @@ export class FolderWorkspacePersistenceOperations {
       workspace.botOwner = updates.botOwner
     }
     workspace.updatedAt = Date.now()
-    this.operations.scheduleSave(
-      ['folderWorkspaces'],
-      folderWorkspaceWriteOptions(workspace, updates, { isUnread, isArchived, folderPath })
-    )
+    this.operations.scheduleSave(['folderWorkspaces'], {
+      ...folderWorkspaceWriteOptions(workspace, updates, { isUnread, isArchived, folderPath }),
+      background: setsOnly(BACKGROUND_WORKSPACE_FIELDS, updates)
+    })
     return workspace
   }
 

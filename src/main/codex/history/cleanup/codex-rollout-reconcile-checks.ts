@@ -4,10 +4,10 @@ import { isAbsolute, join, resolve } from 'node:path'
 import type {
   WorkspaceCleanupCodexReconciliationReason as Reason,
   WorkspaceCleanupCodexReconciliationSummary as Summary
-} from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { normalizeRuntimePathForComparison as norm } from '../../../../shared/file-access/cross-platform-path'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { normalizeRuntimePathForComparison as norm } from '#shared/file-access/cross-platform-path'
+import { errorMessage } from '#shared/errors/error-message'
 import { resolveCodexCommandForDelete } from '../../../codex-cli/command'
 import {
   isWindowsOnlyAgentCommand,

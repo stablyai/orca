@@ -1,20 +1,38 @@
-import type { Automation } from '../../../../../shared/automations/automation-definition'
-import { botGroupRoomSeatOfTarget } from '../../../../../shared/bots/bot-group'
+import type { Automation, AutomationBotTarget } from '#shared/automations/automation-definition'
+import { botGroupRoomSeatOfTarget } from '#shared/bots/groups/bot-group'
+import { botGroupRoomChat } from '../../../../bots/groups/bot-group-automation-run'
+import { runtimeBotGroups } from '../../../../bots/groups/bot-group-runtime'
 import {
   lineageLiveSession,
   readAgentSessionRecordStore
 } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
 
-/** The automation with its bot chat titled as the chat is named now; the saved title stands while the
- *  chat can't be read or has no name. A group room seat keeps the room title saved with it. */
-export function withLiveBotChatTitle<A extends Pick<Automation, 'bot'>>(automation: A): A {
+/** The automation with its bot chat titled as the chat, or its group room, is named now; the saved
+ *  title stands while that can't be read or has no name. */
+export function withLiveBotChatTitle<A extends Pick<Automation, 'bot'>>(
+  automation: A,
+  runtime: OrcaRuntimeService
+): A {
   const { bot } = automation
-  const store = bot?.chat && !botGroupRoomSeatOfTarget(bot) ? readAgentSessionRecordStore() : null
-  if (!bot?.chat || !store) {
-    return automation
-  }
-  const title = lineageLiveSession(store, bot.chat.sessionId)?.conversationName
-  return title && title !== bot.chat.title
+  const title = bot && liveChatTitle(bot, runtime)
+  return title && bot.chat && title !== bot.chat.title
     ? { ...automation, bot: { ...bot, chat: { ...bot.chat, title } } }
     : automation
+}
+
+function liveChatTitle(bot: AutomationBotTarget, runtime: OrcaRuntimeService): string | undefined {
+  const seat = botGroupRoomSeatOfTarget(bot)
+  if (seat) {
+    try {
+      return botGroupRoomChat(runtimeBotGroups(runtime), { id: bot.botId }, seat)?.title
+    } catch {
+      // An unreadable room must not fail the list.
+      return undefined
+    }
+  }
+  const store = bot.chat ? readAgentSessionRecordStore() : null
+  return store && bot.chat
+    ? lineageLiveSession(store, bot.chat.sessionId)?.conversationName
+    : undefined
 }

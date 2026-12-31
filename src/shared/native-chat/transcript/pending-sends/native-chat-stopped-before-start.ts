@@ -41,7 +41,7 @@ export function nativeChatBlocksInOwnWords(
 }
 
 /** opensTurn identifies its interrupted turn; position overrides where its own row draws. */
-export type StoppedSendPlace = { opensTurn: boolean; position?: AgentJournalPosition }
+type StoppedSendPlace = { opensTurn: boolean; position?: AgentJournalPosition }
 
 /** Place stopped sends after turns whose openers precede them, using journal order. A send that opened a turn stays its opener,
  * or precedes that turn’s first loaded row when the record is unloaded.

@@ -2,10 +2,11 @@ import {
   isDaemonRestartInFlight,
   LocalPtyProviderChangedError
 } from '../lifecycle/daemon-restart-state'
-import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
+import { isNodeXtermFastPathOn } from '../../emulation/xterm-fast-path-switch'
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import type { CreateOrAttachReply } from './daemon-pty-provider-sequence'
-import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import type { SpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import type {
   HistoryRecoveryContext,
   PendingDaemonSpawnOperation
@@ -18,7 +19,7 @@ import {
   supportsPtyStartupIngress
 } from '../../protocol/daemon-protocol-version'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
-import { NdjsonLineTooLongError } from '../../../../shared/json-stream/main-process-ndjson-framer'
+import { NdjsonLineTooLongError } from '#shared/json-stream/main-process-ndjson-framer'
 import {
   iterateTerminalHistorySeedChunks,
   measureTerminalHistorySeed,
@@ -46,6 +47,8 @@ export type DaemonPtySpawnContext = {
   sessionId: string
   wslDistro: string | undefined
   restoreInfo: ColdRestoreInfo | null
+  /** The old rows on disk of a shell that still runs. */
+  runningShellHistory: ColdRestoreInfo | null
   restoreSkippedForLiveSession: boolean
   effectiveCwd: string | undefined
   effectiveCols: number
@@ -94,6 +97,7 @@ export class DaemonPtySpawnRequest {
       }
       const payload = {
         sessionId: context.sessionId,
+        xtermFastPath: isNodeXtermFastPathOn(),
         cols: context.effectiveCols,
         rows: context.effectiveRows,
         ...(!context.attachOnly && !context.restoreInfo && opts.cell ? { cell: opts.cell } : {}),

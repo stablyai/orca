@@ -1,12 +1,12 @@
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { retryReadyLaunchDrafts } from './native-chat-launch-draft-recovery'
+import { retryReadyLaunchDrafts } from '@/store/native-chat/drafts/native-chat-launch-draft-recovery'
 import { useAppStore } from '../../../store/index'
-import { resolveNativeChatDraftOwner } from './native-chat-draft-owner'
+import { resolveNativeChatDraftOwner } from '@/store/native-chat/drafts/native-chat-draft-owner'
 import {
   hydrateNativeChatComposerDrafts,
   waitForNativeChatComposerDrafts
-} from '@/components/native-chat/drafts/native-chat-composer-draft-load'
-import { setNativeChatComposerDraftOwnerResolver } from '@/components/native-chat/drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-load'
+import { setNativeChatComposerDraftOwnerResolver } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { recheckNativeChatComposerDraftImagesIn } from '@/components/native-chat/drafts/native-chat-composer-draft-image-check'
 
 // Bound startup waiting; a late load still fills drafts the user has not edited.

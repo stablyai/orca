@@ -1,4 +1,4 @@
-import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { getStructuredAgentSessionPendingSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { translate } from '@/i18n/i18n'
 import { conversationHostUnavailableError } from '@/lib/agent-session/resume/history/ai-vault-session-fork-startup'
@@ -10,16 +10,16 @@ import {
   RuntimeRpcCallError
 } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { isRuntimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
-import type { AgentSessionHistoryPage } from '../../../../../shared/agent-session/agent-session-wire'
-import { handedOffQueuedMessageIds } from '../../../../../shared/agent-session/view/structured-agent-session-draft-hand-off'
-import { projectQueuedMessageCards } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
-import { queuedMessageIsWaitingAgentMail } from '../../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
-import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
-import type { ExecutionHostScope } from '../../../../../shared/execution-host/execution-host'
+import type { AgentSessionHistoryPage } from '#shared/agent-session/agent-session-wire'
+import { handedOffQueuedMessageIds } from '#shared/agent-session/view/structured-agent-session-draft-hand-off'
+import { projectQueuedMessageCards } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import { queuedMessageIsWaitingAgentMail } from '#shared/agent-session/view/structured-agent-session-waiting-agent-mail'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { ExecutionHostScope } from '#shared/execution-host/execution-host'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
-} from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
 
 const QUEUED_PROMPTS_READ_TIMEOUT_MS = 10_000
 // Keep recent tail items so a just-admitted prompt stays in page.submissions after its turn opens.

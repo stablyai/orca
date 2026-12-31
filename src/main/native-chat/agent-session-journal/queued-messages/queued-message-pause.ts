@@ -1,12 +1,12 @@
 import {
   isOrchestrationMessage,
   orchestrationMailNotice
-} from '../../../../shared/agent-session/journal/agent-session-message-source'
-import type * as journalTypes from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-message-source'
+import type * as journalTypes from '#shared/agent-session/journal/agent-session-journal-types'
 // Derive pauses from journal state: failed turns, personal Stop, clear and reopen.
 // Later accepted turns/Resume lift pauses; per-card holds still require their own action.
 
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
 import {
   journalQueueLostConversationBoundary,
@@ -16,6 +16,9 @@ import {
   type JournalReopenFloor
 } from './queued-message-pause-marks'
 import { queuedByPersonInOrca } from './queued-message-table'
+
+/** Marks the Stop that pausing a bot makes. */
+export const BOT_PAUSE_CALLER = 'bot-pause'
 
 export type QueuePauseReason = 'stopped' | 'failed' | 'cleared' | 'restarted'
 
@@ -30,6 +33,8 @@ export type DerivedQueuePause = {
   lostConversation?: true
   /** The failed turn itself stopped at a usage limit. */
   usageLimit?: true
+  /** That limit's quota came back with nobody continuing, so the host let mail and Tasks past it. */
+  released?: true
   /** In a group nobody resumes a bot: everything waits only while Orca is about to carry a cut
    *  answer on, new posts included, and goes on past any other pause. */
   room?: 'waits' | 'goes-on'
@@ -46,7 +51,7 @@ export type QueueCard = {
 }
 
 /** Restate clear-lift first, then active Stop/reopen marks so the lift cannot erase them. */
-export type JournalQueuePauseRestatement = {
+type JournalQueuePauseRestatement = {
   lifted: boolean
   failureHeld?: boolean
   liveStop: JournalStopEvent | null
@@ -85,6 +90,11 @@ export function failedQueueTurnSequence(failedAt: number, resumedSequence: numbe
   return failedAt > 0 && failedAt >= resumedSequence ? failedAt : 0
 }
 
+/** Whether a usage-limit cut may stand behind these pauses. A limited command with no cut also lets
+ *  mail past, but was never released, so there is nothing to read. */
+export const pausesAtUsageLimit = (pauses: readonly DerivedQueuePause[]): boolean =>
+  pauses.some((pause) => pause.usageLimit && (!pause.orchestrationRuns || pause.released))
+
 export type QueuePauseFacts = {
   epoch: string
   marks: JournalQueuePauseMarks
@@ -95,6 +105,7 @@ export type QueuePauseFacts = {
   failedAt?: number
   /** Whether the failed turn itself stopped at a usage limit, command turns included. */
   failedAtUsageLimit?: boolean
+  released?: true
   /** Whether the failed turn's usage limit holds other agents' mail for automatic continue: a request
    *  turn's own limit, or a command turn that hit a usage limit only while the chat's cut stands. */
   limitAwaitsContinue?: boolean
@@ -121,7 +132,8 @@ export function createQueuePauseContext(
     marks,
     input.latestPersonAcceptedTurnSequence ?? latestAcceptedTurnSequence
   )
-  if (stop) {
+  // A paused bot's seat waits while the bot is paused, and no room shows a Resume for its queue.
+  if (stop && !(input.roomSeat && stop.event.caller === BOT_PAUSE_CALLER)) {
     pauses.push({ reason: 'stopped', since: { epoch, sequence: stop.sequence } })
   }
   const failed = failedQueueTurnSequence(input.failedAt ?? 0, marks.resumedSequence)
@@ -131,7 +143,8 @@ export function createQueuePauseContext(
       since: { epoch, sequence: failed },
       ...(input.limitAwaitsContinue === false ? { orchestrationRuns: true as const } : {}),
       ...roomPause(input, !!input.limitAwaitsContinue && !!input.limitCarriesOn && !stop),
-      ...(input.failedAtUsageLimit ? { usageLimit: true as const } : {})
+      ...(input.failedAtUsageLimit ? { usageLimit: true as const } : {}),
+      ...(input.released ? { released: true as const } : {})
     })
   }
   const cleared = marks.cleared

@@ -1,11 +1,11 @@
-import { SERVE_SUPERVISOR_HEARTBEAT_MS } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
-import type { ServeBundlePark } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
+import { SERVE_SUPERVISOR_HEARTBEAT_MS } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import type { ServeBundlePark } from '#shared/remote-runtime/serve-supervisor/serve-bundle-park'
 
-export const SERVE_PARK_POLL_MS = 1_000
+const SERVE_PARK_POLL_MS = 1_000
 
 type ServeChild = { pid: number | null; stop: () => void } | null
 
-export type SupervisedParkWatch = {
+type SupervisedParkWatch = {
   /** Between attempts: no server runs, so a pending park is acknowledged at once. True = hold. */
   idle: () => boolean
   /** Runs one attempt; stops its server when the desktop asks to park, and acknowledges after. */

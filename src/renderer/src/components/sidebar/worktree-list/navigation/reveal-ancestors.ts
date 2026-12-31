@@ -1,10 +1,13 @@
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { useAppStore } from '@/store'
+import { selectSidebarProjectsShown } from './sidebar-keyboard-cycle-state'
+import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui/ui-slice-contract-core'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getProjectGroupHeaderKey,
   PROJECTS_SECTION_GROUP_KEY
-} from '../../../../../../shared/sidebar-list/sections/group-keys'
-import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
+} from '#shared/sidebar-list/sections/group-keys'
+import type { ProjectGroupingModel } from '#shared/sidebar-list/sections/project-section-grouping'
 
 function getProjectIdFromHeaderRowKey(rowKey: string): string | null {
   if (!rowKey.startsWith('project:')) {
@@ -93,13 +96,25 @@ export function getSidebarRowRevealAncestorKeys(args: {
   return [...keys]
 }
 
+/** Only a reveal the person asked for opens a section they folded; opening a workspace does not. */
+export function staysInFoldedSection(
+  request: Pick<PendingSidebarWorktreeReveal, 'unfoldSection'>,
+  sectionFolded: boolean
+): boolean {
+  return sectionFolded && !request.unfoldSection
+}
+
 /** A found row lives in the Projects list, so a folded Projects section is its outermost collapsed
  * ancestor: unfold it the same way, and let the reveal rerun with real geometry. True when it toggled. */
 export function unfoldProjectsSectionForReveal(args: {
   collapsedGroups: ReadonlySet<string>
   toggleGroup: (key: string) => void
 }): boolean {
-  if (!args.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)) {
+  // Alone in the sidebar, Projects is open whatever fold is saved, and that fold is kept.
+  if (
+    !args.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY) ||
+    selectSidebarProjectsShown(useAppStore.getState())
+  ) {
     return false
   }
   args.toggleGroup(PROJECTS_SECTION_GROUP_KEY)

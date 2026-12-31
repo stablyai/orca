@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { BotChatTreeRead } from '../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeRead } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   buildBotChatTree,
   HOME_CHAT_TITLE,
@@ -8,10 +8,10 @@ import {
   type BotChatHostFacts,
   type BotChatTreeDispatch
 } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
-import type { BotHomeOf } from '../../../shared/bots/bot-home-of'
+import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import { botChatTreeForViewer } from './bot-chat-tree-viewer'
 import { searchBotChats } from '../chats/bot-chat-search-host'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 
 const ALICE = 'acct-alice'
 const ALICE_TOO = 'acct-alice-2'
@@ -134,6 +134,23 @@ describe('two teammates both named Alice', () => {
         .sort()
     ).toEqual(['alice-home', 'alice2-home'])
   })
+})
+
+it('keeps the start time of a finished server-owned worker, which has no record here', () => {
+  const finished: BotChatTreeDispatch = {
+    ...dispatch('d-server', 'side', 'wt-server'),
+    settled: true,
+    startedAt: 1_000_000,
+    at: 1_600_000,
+    serverEnvironmentId: 'env-server'
+  }
+  const tree = buildBotChatTree({
+    chats: [chat('side')],
+    placed: [{ dispatch: finished, chatId: 'side' }],
+    workers: new Map()
+  })
+  const row = tree.chats.find((entry) => entry.chatId === 'side')?.finished[0]
+  expect(row).toMatchObject({ startedAt: 1_000_000, settledAt: 1_600_000 })
 })
 
 it('keeps owner read marks and tabs out of a teammate search on the same cached tree', async () => {

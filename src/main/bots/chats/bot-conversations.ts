@@ -1,18 +1,15 @@
 // Where a connector conversation for a bot runs: a native chat in the bot's home, while the bot takes conversations.
-import type { Bot } from '../../../shared/bot-types'
-import {
-  CONNECTOR_MAX_WORK_LINKS,
-  ConnectorWorkLink
-} from '../../../shared/connector-work-link-contract'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import { CONNECTOR_MAX_WORK_LINKS, ConnectorWorkLink } from '#shared/connector-work-link-contract'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { ConversationBots } from '../../external-conversations/external-conversation-bots'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { runtimeBotChats, startBotSession } from '../bot-chat-session'
+import { runtimeBotChats, startBotSession } from './bot-chat-session'
 import { botEffectiveLaunchOptions } from './bot-start-options'
-import { handleBotItemAskPress, runtimeBotItemAskPress } from '../bot-item-ask-press'
-import type { BotController } from '../bot-controller'
+import { handleBotItemAskPress, runtimeBotItemAskPress } from '../items/bot-item-ask-press'
+import type { BotController } from '../core/bot-controller'
 import type { BotWorkRecord } from '../work/bot-work-record'
-import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botSessionAgent } from '../turns/bot-preamble'
 import { connectorOpenerActsFor } from '../access/bot-stamped-askers'
@@ -79,15 +76,16 @@ export function botConversations(deps: {
 export function runtimeBotConversations(runtime: OrcaRuntimeService): ConversationBots {
   const chats = runtimeBotChats(runtime)
   return botConversations({
-    bots: runtime.bots,
+    bots: runtime.parts.bots.records,
     ensureChat: (botId) => chats.ensure(botId, 'owner'),
     // Stamped as it is made, so whose its work is never waits on its first message being read.
     startSession: (bot, actsFor) =>
       startBotSession(runtime, bot, { background: true, actsFor: { actsFor } }),
     sessionProvider: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.provider,
-    botWork: runtime.botWork,
-    launchOptions: (bot) => botEffectiveLaunchOptions(runtime.requireStore().getSettings(), bot),
+    botWork: runtime.parts.bots.botWork,
+    launchOptions: (bot) =>
+      botEffectiveLaunchOptions(runtime.parts.host.requireStore().getSettings(), bot),
     pressItemAsk: (input) => handleBotItemAskPress(runtimeBotItemAskPress(runtime), input)
   })
 }

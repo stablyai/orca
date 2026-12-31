@@ -1,4 +1,4 @@
-import { mkdir, realpath, rm } from 'node:fs/promises'
+import { lstat, mkdir, realpath, rm } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
 import {
   PLUGIN_MANIFEST_FILENAME,
@@ -26,6 +26,7 @@ import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
 import { verifyHashAddressedPluginContent } from '../artifacts/plugin-content-integrity'
 import { publishPluginInstall } from './plugin-install-publication'
+import { discardUnpublishedPluginVersion } from './plugin-install-provenance'
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
 import { pluginInstallTrustError } from './plugin-install-trust'
 import { pluginCatalogTakeoverError } from './plugin-catalog-install-guard'
@@ -58,14 +59,20 @@ async function readInstallManifest(
   rootDir: string,
   hostVersion: string
 ): Promise<{ ok: true; manifest: PluginManifest } | { ok: false; error: string }> {
-  let raw: unknown
+  let rawText: string
   try {
-    raw = JSON.parse(await readPluginManifestText(rootDir))
+    rawText = await readPluginManifestText(rootDir)
   } catch (error) {
     return {
       ok: false,
       error: `unreadable ${PLUGIN_MANIFEST_FILENAME}: ${errorMessage(error)}`
     }
+  }
+  let raw: unknown
+  try {
+    raw = JSON.parse(rawText)
+  } catch (error) {
+    return { ok: false, error: `invalid manifest: ${errorMessage(error)}` }
   }
   const parsed = parseHostPluginManifest(raw)
   if (!parsed.ok) {
@@ -207,6 +214,7 @@ export async function installStagedPluginTree(input: {
     rootDir: versionDir,
     contentHash: sourceInspection.contentHash
   })
+  let addedVersion = false
   if (!existing.ok) {
     const stagedVersionDir = `${versionDir}.staging`
     try {
@@ -246,7 +254,13 @@ export async function installStagedPluginTree(input: {
         return { ok: false, error: `copied artifact validation failed: ${copiedArtifacts.error}` }
       }
       // A damaged directory goes only once its replacement is proven to be the bytes it is named for.
-      await rm(versionDir, { recursive: true, force: true })
+      addedVersion = await lstat(versionDir).then(
+        () => false,
+        (error: NodeJS.ErrnoException) => error.code === 'ENOENT'
+      )
+      if (!addedVersion) {
+        await rm(versionDir, { recursive: true, force: true })
+      }
       await renameWithWindowsRetry(stagedVersionDir, versionDir)
     } catch (error) {
       return { ok: false, error: errorMessage(error) }
@@ -289,6 +303,9 @@ export async function installStagedPluginTree(input: {
     await input.beforePublish?.()
     await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry })
   } catch (error) {
+    if (addedVersion) {
+      await discardUnpublishedPluginVersion(pluginDir, entry.contentHash).catch(() => undefined)
+    }
     return { ok: false, error: errorMessage(error) }
   }
   return {

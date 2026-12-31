@@ -6,9 +6,9 @@ import {
   botGroupTurnReplyText,
   type BotGroupMessage,
   type BotGroupTurn
-} from '../../../shared/bots/bot-group'
-import type { BotGroupTurnStretch } from '../../../shared/bots/bot-group-turn-takeovers'
-import { isQuietBotResult, stripQuietBotMarker } from '../../../shared/bot-quiet-result'
+} from '#shared/bots/groups/bot-group'
+import type { BotGroupTurnStretch } from '#shared/bots/groups/bot-group-turn-takeovers'
+import { isQuietBotResult, stripQuietBotMarker } from '#shared/bot-quiet-result'
 import { botChatReads } from '../chats/bot-chat-reads'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -47,9 +47,20 @@ export async function completedGroupReplies(
       .flatMap((message) => message?.turns ?? [])
       .map((turn) => [turn.operationId, turn.answer])
   )
+  // Its own end saves it, below any post sent before that; quoting it here would show it twice.
+  const savedByEnd = new Set(
+    messages.flatMap(({ mailFollowUp, turns }) =>
+      turns.flatMap((turn) => (turn.placed || mailFollowUp ? turn.operationId : []))
+    )
+  )
+  const awaited = (turn: BotGroupTurn) =>
+    savedByEnd.has(turn.operationId) && turn.reply === undefined && !turn.frozenItems
   const replies = new Map<string, string>()
   const completed = new Map<string, string>()
   for (const turn of turns) {
+    if (awaited(turn)) {
+      continue
+    }
     const rawReply =
       turn.reply === undefined
         ? botGroupCompletedText(turn.frozenItems ?? read.get(turn.operationId)?.items ?? [])
@@ -71,23 +82,27 @@ export async function completedGroupReplies(
   // for a turn that ended without one (stopped, failed). Saved on the message as it stands now.
   const settled = new Map<
     string,
-    Pick<BotGroupTurn, 'reply' | 'outcome' | 'durationMs' | 'continuedBy' | 'openerKeepsTurn'>
+    Pick<
+      BotGroupTurn,
+      'reply' | 'outcome' | 'durationMs' | 'endedAt' | 'continuedBy' | 'openerKeepsTurn'
+    >
   >()
   for (const [operationId, { items, continuedBy, openerKeepsTurn }] of read) {
     const row = items.find((item) => item.body.kind === 'turn' && item.body.state !== 'running')
     if (replies.has(operationId) || row) {
-      // The opener keeps this turn's end.
-      const end =
-        row?.body.kind === 'turn' && !openerKeepsTurn ? botGroupTurnEndFields(row.body) : {}
+      const end = row ? botGroupTurnEndFields(row) : {}
       settled.set(operationId, {
         reply: replies.get(operationId) ?? null,
         ...(continuedBy ? { continuedBy } : {}),
-        ...(openerKeepsTurn ? { openerKeepsTurn } : {}),
-        ...end
+        // The opener keeps how this turn ended.
+        ...(openerKeepsTurn ? { openerKeepsTurn, endedAt: end.endedAt } : end)
       })
     }
   }
-  const found = (turn: BotGroupTurn) => turn.reply === undefined && settled.has(turn.operationId)
+  const found = (turn: BotGroupTurn) =>
+    turn.reply === undefined &&
+    settled.has(turn.operationId) &&
+    (!savedByEnd.has(turn.operationId) || settled.get(turn.operationId)?.openerKeepsTurn === true)
   const changedGroups = new Set<string>()
   for (const message of current) {
     if (message?.turns.some(found)) {

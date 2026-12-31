@@ -1,15 +1,15 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { ResumeFailure } from '../tree/native-chat-resume-on-restart-grouping'
-import { isAgentSessionWireRefusalCode } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { readAgentSessionRefusalDetails } from '../../../../../shared/agent-session/failures/agent-session-refusal-details'
+import { isAgentSessionWireRefusalCode } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { readAgentSessionRefusalDetails } from '#shared/agent-session/failures/agent-session-refusal-details'
 
 /** Offer retry only for recoverable refusals; newer chat work or a standing provider refusal requires continuing in the chat.
  * Each text is a one-line reason beside the row's own action buttons, so it names the cause, not the fix. */
 
-export type ResumeFailureAction = 'open' | 'retry' | 'dismiss'
+type ResumeFailureAction = 'open' | 'retry' | 'dismiss'
 
-export type ResumeFailureGuidance = {
+type ResumeFailureGuidance = {
   text: string
   primary: ResumeFailureAction
   secondary: ResumeFailureAction | null

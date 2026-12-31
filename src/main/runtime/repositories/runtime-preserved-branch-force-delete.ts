@@ -1,18 +1,17 @@
-import type { ForceDeleteWorktreeBranchResult } from '../../../shared/worktree/create-types'
-import type { GitPushTarget } from '../../../shared/worktree/types'
-import { preservedBranchCleanupScopeKey } from '../../../shared/git/branches/preserved-branch-cleanup'
+import type { ForceDeleteWorktreeBranchResult } from '#shared/worktree/create-types'
+import type { GitPushTarget } from '#shared/worktree/types'
+import { preservedBranchCleanupScopeKey } from '#shared/git/branches/preserved-branch-cleanup'
 import {
   FOLDER_WORKSPACE_MESSAGE,
   notPendingMessage
-} from '../../../shared/git/branches/preserved-branch-force-delete-refusal'
+} from '#shared/git/branches/preserved-branch-force-delete-refusal'
 import {
   getRepoExecutionHostId,
   getRepoRoutingConnectionId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -31,16 +30,27 @@ export type PreservedBranchCleanupTarget = {
   pushTarget?: GitPushTarget
 }
 
-export async function forceDeletePreservedBranch(
-  targets: Map<string, PreservedBranchCleanupTarget>,
-  store: RuntimeStore,
-  worktreeSelector: string,
-  branchName: string,
-  expectedHead: string,
-  hostId: string | undefined,
-  deleteTarget: (worktreeId: string, hostId?: ExecutionHostId) => void,
+type PreservedBranchForceDelete = {
+  targets: Map<string, PreservedBranchCleanupTarget>
+  store: RuntimeStore
+  worktreeSelector: string
+  branchName: string
+  expectedHead: string
+  hostId: string | undefined
+  deleteTarget: (worktreeId: string, hostId?: ExecutionHostId) => void
   cleanupId?: string
-): Promise<ForceDeleteWorktreeBranchResult> {
+}
+
+export async function forceDeletePreservedBranch({
+  targets,
+  store,
+  worktreeSelector,
+  branchName,
+  expectedHead,
+  hostId,
+  deleteTarget,
+  cleanupId
+}: PreservedBranchForceDelete): Promise<ForceDeleteWorktreeBranchResult> {
   const removalTarget = parseExactWorktreeIdSelector(worktreeSelector)
   const normalizedHostId = parseExecutionHostId(hostId)?.id
   const exactTarget = removalTarget
@@ -90,30 +100,17 @@ export async function forceDeletePreservedBranch(
     throw new SshHostNotServedError(sshTargetId)
   }
   const options = getLocalProjectWorktreeGitOptions(store, repo)
-  const [{ forceDeleteLocalBranch }, { cleanupUnusedWorktreePushTargetRemote }] = await Promise.all(
-    [
-      import('../../git/worktrees/removal/worktree-branch-removal'),
-      import('../../ipc/worktrees/worktree-remote')
-    ]
-  )
-  const isPending = () =>
-    !target.retiring && targets.get(preservedBranchCleanupScopeKey(target)) === target
+  const [branches, { cleanupUnusedWorktreePushTargetRemote }] = await Promise.all([
+    import('../../git/worktrees/removal/worktree-branch-removal'),
+    import('../../git/remotes/worktree-push-target-reconciliation')
+  ])
+  const isCurrent = () => targets.get(preservedBranchCleanupScopeKey(target)) === target
+  const isPending = () => !target.retiring && isCurrent()
   if (!isPending() || target.deleting) {
     throw new Error(notPendingMessage(branchName))
   }
-  target.deleting = forceDeleteLocalBranch(
-    repo.path,
-    target.branchName,
-    target.head,
-    (argv, cwd) =>
-      gitExecFileAsync(argv, {
-        cwd,
-        ...options,
-        terminationBarrier: true,
-        ...(argv[0] === 'update-ref' && argv.includes('-d') ? { canStart: isPending } : {})
-      }),
-    options
-  ).then(async () => {
+  const deletion = branches.forceDeletePendingBranch(repo.path, target, options, isPending)
+  target.deleting = deletion.then(async () => {
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,
       removalTarget.id,
@@ -122,14 +119,18 @@ export async function forceDeletePreservedBranch(
       options,
       getRepoExecutionHostId(repo)
     )
-    if (targets.get(preservedBranchCleanupScopeKey(target)) === target) {
+    if (isCurrent()) {
       deleteTarget(removalTarget.id, target.hostId)
     }
   })
   try {
     await target.deleting
   } catch (error) {
-    if (!isPending()) {
+    if (error instanceof branches.BranchRecoveryError) {
+      if (isCurrent()) {
+        deleteTarget(removalTarget.id, target.hostId)
+      }
+    } else if (!isPending()) {
       throw new Error(notPendingMessage(branchName), { cause: error })
     }
     throw error

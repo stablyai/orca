@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { OPENCODE_ACP_DIALECT } from '../../../../acp/acp-dialects/opencode-dialect'
 import { AcpStructuredLane } from '../../../../acp/journal/acp-structured-lane'
 import { providerTimelineSink } from '../../../../native-chat/agent-session-timeline/provider-timeline-plan'
@@ -17,6 +17,8 @@ import {
   type QueuedMessageTestRig
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { releaseStoredAgentSessionOwnerAfterSurfaceClose } from '../../../agent-session/ownership/agent-session-surface-release-transition'
+import type * as DistroCatalog from '../../../../wsl/discovery/distro-catalog'
+import { resolveRunningWslDistros } from '../../../../wsl/discovery/wsl-running-distro-cache'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { projectWorkerFleet } from '../../../rpc/methods/orchestration/worker/fleet/worker-list-projection'
 import { OrchestrationDb } from '../../db/orchestration-db'
@@ -34,6 +36,7 @@ import {
 } from '../../mailbox/structured-pointer/restored-mail-admission'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import { createStructuredMailboxPointerHost } from '../../mailbox/structured-pointer/structured-mailbox-pointer-host'
+import { structuredWorkerOwesWork } from '../../terminal-authority/structured-sessions/structured-worker-custody'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -41,10 +44,20 @@ import {
   structuredWorkerProcessIncarnation
 } from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { createSessionWorkerLivenessReader } from '../lifecycle/session-worker-liveness'
+import { observeWorker } from './worker-presence-report'
 
 const SESSION = testOrcaSessionId('3a4b5c6d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
 const COORDINATOR_SESSION = '22222222-2222-4222-8222-222222222222'
 const HANDLE = mintStructuredWorkerHandle()
+const IDLE_MS = 30 * 60_000
+const DAY_MS = 24 * 60 * 60_000
+
+const { platform } = process
+const runningDistros = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []))
+vi.mock('../../../../wsl/discovery/distro-catalog', async (importOriginal) => ({
+  ...(await importOriginal<typeof DistroCatalog>()),
+  listRunningWslDistrosAsync: (options: object) => resolveRunningWslDistros(runningDistros, options)
+}))
 
 let db: OrchestrationDb | undefined
 let rig: QueuedMessageTestRig | undefined
@@ -54,16 +67,20 @@ let activeMailboxes: string[] = []
 
 class MailRuntime extends OrcaRuntimeService {
   passSettled(mailbox: string): Promise<void> {
-    return this.orchestrationStructuredMailboxPointerDelivery.afterPass(mailbox, async () => {})
+    return this.parts.mail.orchestrationStructuredMailboxPointerDelivery.afterPass(
+      mailbox,
+      async () => {}
+    )
   }
 
   stopMail(): void {
-    this.mailPointerRepointScheduler.clear()
-    this.stopRestoredMailRedrive()
+    this.parts.mail.mailPointerRepointScheduler.clear()
+    this.parts.mail.stopRestoredMailRedrive()
   }
 }
 
 async function cleanup() {
+  Object.defineProperty(process, 'platform', { value: platform })
   runtime?.stopMail()
   runtime = undefined
   vi.useRealTimers()
@@ -82,7 +99,7 @@ async function cleanup() {
 
 afterEach(cleanup)
 
-async function startWorker(options?: { asleep?: boolean }) {
+async function startWorker(options?: { asleep?: boolean; distro?: string }) {
   await cleanup()
   const database = new OrchestrationDb(':memory:')
   db = database
@@ -116,9 +133,17 @@ async function startWorker(options?: { asleep?: boolean }) {
     .prepare('UPDATE dispatch_contexts SET creator_orca_session_id = ? WHERE id = ?')
     .run(COORDINATOR_SESSION, dispatch.id)
 
+  const clock = { now: NOW }
   const current = await createQueuedMessageTestRig({
     sessionId: SESSION,
     restartable: true,
+    now: () => clock.now,
+    idleSweep: { idleMs: () => IDLE_MS },
+    ...(options?.distro ? { location: { ...HOST_TEST_LOCATION, wslDistro: options.distro } } : {}),
+    hostDeps: {
+      hasOpenDispatch: (record, _settlement, pastDecidedRests) =>
+        structuredWorkerOwesWork(database, record, pastDecidedRests)
+    },
     ...(options?.asleep
       ? {
           usageLimitAutoContinue: {
@@ -183,13 +208,36 @@ async function startWorker(options?: { asleep?: boolean }) {
     await sink.written?.()
   }
 
+  /** The rest its coordinator hears of, unless the worker is still waiting for mail. */
+  const reportRest = (waitingForMail = false) =>
+    observeWorker(
+      database,
+      { kind: 'local', dispatch },
+      {
+        presence: 'at-rest',
+        fence: 'turn:work',
+        legacyStopKey: 'turn:work',
+        rest: { from: HANDLE, reason: 'finished', lastOutput: 'done' }
+      },
+      { getDb: () => database, notify: () => {}, isWaitingForMail: () => waitingForMail }
+    )
+
+  const sweepPastIdleWindow = async () => {
+    clock.now += IDLE_MS + 1
+    await lifetime.idleSweep.tick()
+  }
+
   const readDock = () => {
     const party = `orca_session_id:${COORDINATOR_SESSION}`
     refreshWorkerDockActivity(database, party, {
-      readAgentStatusOfPanes: () => [],
-      readObservedAgentStatusPaneIdentityFn: () => ({ kind: 'unobserved' }),
-      getAgentStatusTerminalHandleForPaneKey: () => undefined,
-      getTerminalProcessIncarnation: () => null
+      parts: {
+        records: { getTerminalProcessIncarnation: () => null },
+        host: { readObservedAgentStatusPaneIdentityFn: () => ({ kind: 'unobserved' }) },
+        agents: {
+          readAgentStatusOfPanes: () => [],
+          getAgentStatusTerminalHandleForPaneKey: () => undefined
+        }
+      }
     })
     return readWorkerDock(database, { party, direction: 'around', currentOnly: true }).rows.find(
       (row) => row.dispatchId === dispatch.id
@@ -301,6 +349,9 @@ async function startWorker(options?: { asleep?: boolean }) {
     lifetime,
     record: () => current.store.requireWritableRecord(SESSION),
     finishTurn,
+    reportRest,
+    sweepPastIdleWindow,
+    agentRunning: () => !!sessions.get(SESSION)?.child,
     readDock,
     project,
     crashMidTurn,
@@ -309,6 +360,63 @@ async function startWorker(options?: { asleep?: boolean }) {
     runBootRedrive
   }
 }
+
+it('idle-stops a worker whose open task is at a reported rest, and mail starts it again', async () => {
+  const rested = await startWorker()
+  await rested.finishTurn('success')
+  expect(rested.reportRest()).toBe(true)
+  // Only the idle window looks past the open task: other releases still count it.
+  await rested.current.host.releaseIdleSession(SESSION, true)
+  expect(rested.agentRunning()).toBe(true)
+  await rested.sweepPastIdleWindow()
+  expect(rested.agentRunning()).toBe(false)
+  expect(structuredWorkerOwesWork(rested.database, rested.record())).toBe(true)
+  // Its dock row leaves a day after the stop, however long ago the worker became ready.
+  const stoppedAt = NOW + IDLE_MS + 1
+  rested.database.db
+    .prepare('UPDATE worker_dock_facts SET changed_at = ? WHERE dispatch_id = ?')
+    .run(stoppedAt - 2 * DAY_MS, rested.dispatch.id)
+  vi.useFakeTimers({ toFake: ['Date'], now: stoppedAt + DAY_MS - 1 })
+  expect(rested.readDock()?.state).toBe('idle')
+  vi.setSystemTime(stoppedAt + DAY_MS)
+  expect(rested.readDock()).toBeUndefined()
+  vi.useRealTimers()
+  expect(rested.project(true).worker).toMatchObject({
+    stage: { dispatch: 'dispatched', activity: 'done' },
+    attention: { requiresAction: false },
+    nextAction: { kind: 'none' }
+  })
+
+  const starts = rested.current.starts.mock.calls.length
+  const dispatches = rested.current.dispatch.mock.calls.length
+  rested.insertMail('One more thing')
+  rested.createDelivery().deliverForHandle(rested.mailbox)
+  await eventually(() => {
+    expect(rested.current.starts.mock.calls.length).toBe(starts + 1)
+    expect(rested.current.dispatch.mock.calls.length).toBe(dispatches + 1)
+  })
+
+  const undecided = await startWorker()
+  await undecided.finishTurn('success')
+  expect(undecided.reportRest(true)).toBe(false)
+  await undecided.sweepPastIdleWindow()
+  expect(undecided.agentRunning()).toBe(true)
+
+  // Stopping it would read as a crash its coordinator must recover.
+  const failed = await startWorker()
+  await failed.finishTurn('failure')
+  expect(failed.reportRest()).toBe(true)
+  await failed.sweepPastIdleWindow()
+  expect(failed.agentRunning()).toBe(true)
+
+  // A recurring or distant schedule dies with the agent, and no mail would replace it.
+  const scheduled = await startWorker()
+  scheduled.current.adapter.awaitsSchedule = (_id, _now, anyTime) => anyTime === true
+  await scheduled.finishTurn('success')
+  expect(scheduled.reportRest()).toBe(true)
+  await scheduled.sweepPastIdleWindow()
+  expect(scheduled.agentRunning()).toBe(true)
+})
 
 it('resumes a cleanly idle-evicted worker at launch to deliver mail accepted during quit (in db or already admitted to journal)', async () => {
   // Case 1: mail accepted in orchestration.db during quit, not yet admitted to the journal.
@@ -403,6 +511,82 @@ it('resumes a cleanly idle-evicted worker at launch to deliver mail accepted dur
   await Promise.all(passesJournal)
   expect(passSettled).toBe(true)
 })
+
+it.each(['in db', 'in journal'])(
+  'keeps mail restored at launch (%s) for a stopped distro, and hands it over once it runs',
+  async (where) => {
+    const distro = `restored-${where.replace(' ', '-')}`
+    const worker = await startWorker({ distro })
+    const { current, mailbox } = worker
+    if (where === 'in journal') {
+      current.adapter.steeringMode = () => 'queue'
+      worker.insertMail('Restored follow up')
+      const accepted = Promise.withResolvers<void>()
+      worker.createDelivery().deliverForHandle(mailbox, undefined, accepted.resolve)
+      await accepted.promise
+      expect((await current.drafts()).map((card) => card.state)).toEqual(['waiting'])
+      current.host.deps.queuedAgentMessageOwed = () => 'unavailable'
+    }
+    await worker.finishTurn('success')
+    await current.host.flushAllStreamedEvents({ trigger: 'quit' })
+    if (where === 'in db') {
+      worker.insertMail('Restored follow up')
+    }
+    await current.crashRestartHostFromDisk()
+    setStructuredAgentSessionHost(current.host)
+    structuredWorkerIdentities.forget(HANDLE)
+    const starts = current.starts.mock.calls.length
+    const dispatches = current.dispatch.mock.calls.length
+
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    const { offered, passes } = worker.runBootRedrive()
+    expect(offered).toEqual([mailbox])
+    await Promise.all(passes)
+    await current.host.queued.refresh.andDeliver(SESSION)
+    expect(current.starts.mock.calls.length).toBe(starts)
+
+    runningDistros.mockResolvedValue([distro])
+    await resolveRunningWslDistros(runningDistros, { startedAfter: performance.now() })
+    await eventually(() => expect(current.dispatch.mock.calls.length).toBe(dispatches + 1))
+    const sent = current.dispatch.mock.calls[dispatches]![0]
+    expect(JSON.stringify(sent.body)).toContain('Restored follow up')
+    await current.settleAccepted(sent.clientMessageId, 'restored')
+    await current.host.queued.refresh.andDeliver(SESSION)
+    expect(current.starts.mock.calls.length).toBe(starts + 1)
+    expect(current.dispatch.mock.calls.length).toBe(dispatches + 1)
+  }
+)
+
+it.each(['the distro runs', 'a person sends it'])(
+  'keeps a card waiting behind a turn when its distro stops, until %s',
+  async (until) => {
+    const distro = `card-until-${until.replaceAll(' ', '-')}`
+    const worker = await startWorker({ distro })
+    const { current } = worker
+    current.adapter.steeringMode = () => 'queue'
+    worker.insertMail('Waiting follow up')
+    const accepted = Promise.withResolvers<void>()
+    worker.createDelivery().deliverForHandle(worker.mailbox, undefined, accepted.resolve)
+    await accepted.promise
+    const [card] = await current.drafts()
+    expect(card?.state).toBe('waiting')
+
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    await worker.finishTurn('success')
+    await current.host.queued.refresh.andDeliver(SESSION)
+    expect(await current.drafts()).toEqual([card])
+    expect(current.dispatch).not.toHaveBeenCalled()
+
+    if (until === 'the distro runs') {
+      runningDistros.mockResolvedValue([distro])
+      await resolveRunningWslDistros(runningDistros, { startedAfter: performance.now() })
+    } else {
+      expect(await current.sendNow(card!.messageId)).toMatchObject({ ok: true })
+    }
+    await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(1))
+    expect(JSON.stringify(current.dispatch.mock.calls[0]![0].body)).toContain('Waiting follow up')
+  }
+)
 
 it('keeps personal, user-stopped, closed, mid-turn, crashed, failed, asleep, and pre-existing records without evictedIdle stopped at launch', async () => {
   const assertRefusedAtLaunch = async (

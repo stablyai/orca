@@ -1,4 +1,4 @@
-import { emulatorCodedMessage } from '../../../shared/emulator/emulator-failure-copy'
+import { emulatorCodedMessage } from '#shared/emulator/emulator-failure-copy'
 import type { AndroidSdkPaths } from '../android/android-sdk-discovery'
 import { emulatorErrorCodedMessage } from '../emulator-errors'
 import type { BackendAvailability, EmulatorDevice } from './emulator-backend'

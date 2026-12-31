@@ -2,7 +2,7 @@
 import { createContext, useContext } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import type { BotSettingsPage } from './bot-settings-place'
+import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 
 /** True while the bot's host is unreachable: rows still open their subpage; their end controls are off. */
 export const SettingsControlsOffContext = createContext(false)
@@ -84,6 +84,8 @@ type SettingsInsetRowProps = {
   wrapEnd?: keyof typeof WRAP_END
   muted?: boolean
   className?: string
+  /** The row, unless it is one button. */
+  ref?: React.Ref<HTMLDivElement>
 }
 
 const ROW =
@@ -157,6 +159,7 @@ export function SettingsInsetRow({
   page,
   wrapEnd,
   className,
+  ref,
   ...text
 }: SettingsInsetRowProps): React.JSX.Element {
   const controlsOff = useContext(SettingsControlsOffContext)
@@ -182,6 +185,7 @@ export function SettingsInsetRow({
   }
   return (
     <div
+      ref={ref}
       data-inset-row=""
       data-row-icon={text.icon ? '' : undefined}
       className={cn(

@@ -2,7 +2,7 @@ import { mkdtemp, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import * as gitRunner from '../../../git/command-runner/git-exec-file'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { createWorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
@@ -60,7 +60,7 @@ async function createFromLocalBase(repoPath: string, worktreePath: string, baseB
     allowLocalBaseFallback: false,
     resolveRemoteTrackingBase: async () => null,
     hasRemoteTrackingRef: async () => false,
-    fetchRemote: async () => {},
+    fetchMissingBase: async () => {},
     refreshRemoteTrackingBase: async () => ({ ok: true }),
     timing: createWorktreeCreateTimingRecorder()
   })

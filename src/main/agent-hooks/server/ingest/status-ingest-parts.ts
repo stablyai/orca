@@ -1,6 +1,7 @@
 import { AgentHookAttributionDiagnostics } from '#shared/agent-hook-listener/state/agent-hook-attribution-diagnostics'
 import type { PaneStatusParts } from '../panes/pane-status-parts'
 import { RetainedLaunches } from '../panes/retained-launches'
+import { OpenDialogRenewals } from '../rows/open-dialog-renewals'
 import type { StatusRowParts } from '../rows/status-row-parts'
 import { TerminalEvidenceRefresh } from '../rows/terminal-evidence-refresh'
 import { RelaySessionGenerations } from '../transport/relay-session-generations'
@@ -86,12 +87,14 @@ export function createStatusIngestParts(rowParts: StatusRowParts, paneParts: Pan
     promptSent,
     cliWriters,
     facets,
+    heldStops: programStatus.heldStops,
     agents,
     terminals,
     exits,
     endings,
     reconciliation,
     pendingReads,
+    helperKills,
     interrupts
   })
   const normalizer = new LocalHookNormalizer({
@@ -133,7 +136,6 @@ export function createStatusIngestParts(rowParts: StatusRowParts, paneParts: Pan
     transcriptPrefetch,
     exits,
     paneGate,
-    observations,
     launchAuthority,
     followUp,
     transcriptPolls,
@@ -151,6 +153,18 @@ export function createStatusIngestParts(rowParts: StatusRowParts, paneParts: Pan
     publisher,
     applier
   })
+  const refresh = new TerminalEvidenceRefresh({
+    rows,
+    watermarks,
+    cliWriters,
+    rowTiming,
+    observedPanes,
+    commits,
+    persistence,
+    publisher,
+    subscribers
+  })
+  const openDialogs = new OpenDialogRenewals({ rows, presence, refresh })
   const terminalStatus = new TerminalStatusIngest({
     rows,
     aliases,
@@ -173,17 +187,7 @@ export function createStatusIngestParts(rowParts: StatusRowParts, paneParts: Pan
     rowTiming,
     programStatus,
     interrupts,
-    refresh: new TerminalEvidenceRefresh({
-      rows,
-      watermarks,
-      cliWriters,
-      rowTiming,
-      observedPanes,
-      commits,
-      persistence,
-      publisher,
-      subscribers
-    }),
+    refresh,
     applier,
     removal,
     commits,
@@ -240,6 +244,7 @@ export function createStatusIngestParts(rowParts: StatusRowParts, paneParts: Pan
     transcriptPrefetch,
     spool,
     launchIdentity,
+    openDialogs,
     terminalStatus,
     structuredStatus,
     structuredChildWork,

@@ -7,8 +7,13 @@ import {
   readLocalRuntimeCapabilitiesOrUnknown
 } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { selectVisibleAgentOrchestration } from '@/runtime/agent-orchestration/visible-agent-orchestration'
-import { selectWorktreeAgentOrchestration } from '@/components/sidebar/workspace-card/activity/worktree-agent-orchestration-index'
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { selectWorktreeAgentOrchestration } from '@/runtime/agent-orchestration/worktree-agent-orchestration-index'
+import {
+  isRestoredLineage,
+  type AgentStatusOrchestrationContext
+} from '../../../../shared/agent-status/contracts/agent-status-types'
+import { toast } from 'sonner'
+import { isRuntimeRequestUnsent } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
@@ -37,7 +42,7 @@ export type WorkerAutoCloseSubject = { paneKey: string } | { sessionId: string }
 const RPC_OPTIONS = { suppressFeatureInteraction: true }
 
 /** The subject as its host names it: a mirrored `web-terminal-` pane goes back to the host's own key. */
-export function hostWorkerSubject(
+function hostWorkerSubject(
   target: RuntimeClientTarget,
   subject: WorkerAutoCloseSubject
 ): WorkerAutoCloseSubject {
@@ -82,7 +87,7 @@ export function readWorkerAutoClose(
     .catch(() => null)
 }
 
-export function setWorkerKeptOpen(
+function setWorkerKeptOpen(
   target: RuntimeClientTarget,
   subject: WorkerAutoCloseSubject,
   keep: boolean
@@ -101,10 +106,32 @@ export function setWorkerKeptOpen(
     })
 }
 
-export function workerAutoCloseKey(
+/** Lets kept workers close again, with one message for all that couldn't be asked. */
+export async function allowWorkersAutoClose(
   target: RuntimeClientTarget,
-  subject: WorkerAutoCloseSubject
-): string {
+  subjects: readonly WorkerAutoCloseSubject[]
+): Promise<void> {
+  const results = await Promise.allSettled(
+    subjects.map((subject) => setWorkerKeptOpen(target, subject, false))
+  )
+  const unsent = results.find(
+    (result) => result.status === 'rejected' && isRuntimeRequestUnsent(result.reason)
+  )
+  if (unsent) {
+    showAutoCloseUnchanged()
+  }
+}
+
+function showAutoCloseUnchanged(): void {
+  toast.error(
+    translate(
+      'components.orchestration.workerAutoClose.changeFailed',
+      "Couldn't change auto-close. Try again."
+    )
+  )
+}
+
+function workerAutoCloseKey(target: RuntimeClientTarget, subject: WorkerAutoCloseSubject): string {
   return JSON.stringify([target, subject])
 }
 
@@ -125,14 +152,16 @@ const subscribeWorkerActivity = (listener: () => void) =>
 // Changes when the pane's Dispatch or agent moves on, so the host is asked right then; null for non-workers.
 function workerActivity(state: ActivityState, paneKey: string, worktreeId?: string): string | null {
   const context = selectVisibleAgentOrchestration(state)[paneKey]
-  if (context) {
+  if (context && !isRestoredLineage(context)) {
     return dispatchActivity(state, paneKey, context)
   }
   if (!worktreeId) {
     return null
   }
   // Any other terminal where a worker runs may be bound to it (its setup or a startup tab); the host knows.
-  const workers = Object.entries(selectWorktreeAgentOrchestration(state, worktreeId))
+  const workers = Object.entries(selectWorktreeAgentOrchestration(state, worktreeId)).filter(
+    ([, worker]) => !isRestoredLineage(worker)
+  )
   return workers.length > 0
     ? workers
         .map(([workerPaneKey, worker]) => dispatchActivity(state, workerPaneKey, worker))
@@ -204,9 +233,13 @@ export function useWorkerAutoClose(
 
   const keepOpen = useCallback(() => {
     publishWorkerAutoClose(key, { kept: true })
-    void setWorkerKeptOpen(target, subject, true).catch(() =>
-      readWorkerAutoClose(target, subject).then((next) => publishWorkerAutoClose(key, next))
-    )
+    void setWorkerKeptOpen(target, subject, true).catch((error: unknown) => {
+      // After a lost reply the host may have kept it open, so only an unsent request is a failure.
+      if (isRuntimeRequestUnsent(error)) {
+        showAutoCloseUnchanged()
+      }
+      return readWorkerAutoClose(target, subject).then((next) => publishWorkerAutoClose(key, next))
+    })
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- key covers target and subject by value.
   }, [key])
 

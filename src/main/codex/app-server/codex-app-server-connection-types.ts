@@ -24,6 +24,7 @@ export type CodexAppServerExit = {
 }
 
 export type CodexAppServerConnectionHandlers = {
+  sharedServer?: boolean
   onNotification?: (method: string, params: unknown) => void
   onServerRequest?: (request: CodexAppServerServerRequest) => void
   onUnhandledFrame?: (kind: string, payload: unknown) => void
@@ -66,6 +67,7 @@ export type CodexAppServerConnection = {
   resumeReading?: () => void
   /** Resolves true only after the child emitted `exit` or `close`; false is unproven. */
   close: () => Promise<boolean>
+  captureBeforeDelete?: () => Promise<void>
   /** Prevents new chats from joining an outdated shared server; no-op on dedicated connections.
    *  `stuckThreadId`: a thread whose file that server holds until it exits. */
   markOutdated?: (stuckThreadId?: string) => void
@@ -87,8 +89,10 @@ export type CodexAppServerConnection = {
     readonly reattached: boolean
     /** The app-server runs for this chat alone, so every thread it loads is one of the chat's. */
     readonly ownServer: boolean
-    /** Lets the kept output through once the chat can route it. */
-    releaseOutput: () => void
+    /** Lets the kept output through once the chat can route it; settles once all is handed on. */
+    releaseOutput: () => Promise<void>
+    /** Kept output isn't all handed on yet, though answers to new requests already pass it. */
+    holdsOutput?: () => boolean
     /** Work the daemon saw end while no app was attached, keyed per marker group. */
     endedWork: () => Record<string, string[][]> | undefined
     /** Work the daemon carried open across the restart, keyed per marker group. */

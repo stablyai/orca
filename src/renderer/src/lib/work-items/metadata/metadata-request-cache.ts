@@ -92,7 +92,7 @@ function pruneMetadataFailures<T>(
   }
 }
 
-export function getRecentMetadataFailure<T>(
+function getRecentMetadataFailure<T>(
   store: MetadataRequestStore<T>,
   key: string,
   now = Date.now()

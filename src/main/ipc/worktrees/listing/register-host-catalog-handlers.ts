@@ -15,7 +15,7 @@ import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { pruneWorkspaceCleanupScanSnapshots } from '../../../workspaces/cleanup/workspace-cleanup-scan-snapshot'
 import { pruneWorkspaceSpaceAnalysisSnapshots } from '../../../workspaces/space-analysis/workspace-space-analysis-snapshot'
-import { findExactRepoOwner } from './worktree-host-ownership'
+import { findExactRepoOwner } from '../../../workspaces/catalog/worktree-host-ownership'
 import {
   buildDisconnectedDetectedWorktrees,
   listFolderRepoWorktrees

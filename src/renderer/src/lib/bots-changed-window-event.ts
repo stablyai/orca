@@ -1,19 +1,19 @@
 import {
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   botChangeConcerns,
   readBotChangeScopeWithItems,
   type BotChangeInterest,
   type BotChangeScope
-} from '../../../shared/bots/bot-change-scope'
+} from '#shared/bots/core/bot-change-scope'
 
 /** Fans a host's `botsChanged` out to whichever bot views are open; `detail.hostId` names the host,
  *  `detail.scope` the bots and kinds of change it covers (absent from an older host: everything). */
 export const BOTS_CHANGED_EVENT = 'orca:bots-changed'
 
-export type BotsChangedDetail = { hostId: ExecutionHostId; scope?: BotChangeScope }
+type BotsChangedDetail = { hostId: ExecutionHostId; scope?: BotChangeScope }
 
 export function emitBotsChangedWindowEvent(hostId: ExecutionHostId, scope?: BotChangeScope): void {
   window.dispatchEvent(

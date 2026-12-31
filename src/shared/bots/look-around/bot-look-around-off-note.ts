@@ -3,7 +3,7 @@ import type {
   AgentJournalItemBody,
   AgentJournalPlainStatusItem
 } from '../../agent-session/journal/agent-session-journal-types'
-import { readBotFailure, type BotFailure } from '../bot-failure-copy'
+import { readBotFailure, type BotFailure } from '../core/bot-failure-copy'
 
 export const LOOK_AROUND_OFF_NOTE_PRESENTATION = 'look-around-off'
 
@@ -16,7 +16,7 @@ export const LOOK_AROUND_OFF_NOTE_COPY = {
     'Look around turned off: the last {{count}} looks failed. Turn it back on in Settings.'
 } as const
 
-export function lookAroundOffNoteText(note: LookAroundOffNote): string {
+function lookAroundOffNoteText(note: LookAroundOffNote): string {
   const copy =
     note.count === 1
       ? LOOK_AROUND_OFF_NOTE_COPY.turnedOffOne
@@ -40,7 +40,7 @@ export function lookAroundOffNoteOf(body: AgentJournalItemBody): LookAroundOffNo
   return 'lookAroundOff' in body ? readLookAroundOffNote(body.lookAroundOff) : null
 }
 
-export function readLookAroundOffNote(value: unknown): LookAroundOffNote | null {
+function readLookAroundOffNote(value: unknown): LookAroundOffNote | null {
   if (typeof value !== 'object' || value === null) {
     return null
   }

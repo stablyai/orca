@@ -7,16 +7,16 @@ import type { McpHttpServerConfig, McpStdioServerConfig } from '@anthropic-ai/cl
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { BotInheritedTool, BotToolServer } from '../../../shared/bot-tools'
+import type { BotInheritedTool, BotToolServer } from '#shared/bot-tools'
 import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison
-} from '../../../shared/file-access/cross-platform-path'
-import { rawOrcaBridgeEntry } from '../../../shared/mcp/agent-mcp-bridge-entry'
+} from '#shared/file-access/cross-platform-path'
+import { rawOrcaBridgeEntry } from '#shared/mcp/agent-mcp-bridge-entry'
 import { toClaudeTrustKey } from '../../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { cmdShimmedCommand } from '../../windows/windows-cmd-shim-command'
-import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 const style = process.platform === 'win32' ? 'win32' : 'posix'
 
@@ -35,7 +35,7 @@ async function readJson(path: string): Promise<Record<string, unknown>> {
 }
 
 /** Claude's global config file for the account whose config dir is `configDir` (null: the default). */
-export function claudeAccountConfigFile(configDir: string | null): Promise<string> {
+function claudeAccountConfigFile(configDir: string | null): Promise<string> {
   return resolveClaudeGlobalConfigFileAsync({
     env: configDir ? { CLAUDE_CONFIG_DIR: configDir } : {},
     homeDir: homedir(),
@@ -107,14 +107,6 @@ export async function readClaudeOwnerTools(
     on === true ? [{ name: key.split('@')[0] ?? key, plugin: true as const }] : []
   )
   return { inherited: [...servers, ...plugins], taken }
-}
-
-/** The owner's enabled servers and plugins that Claude sessions in `folder` inherit. */
-export async function readClaudeInheritedTools(
-  configDir: string | null,
-  folder?: string
-): Promise<BotInheritedTool[]> {
-  return (await readClaudeOwnerTools(configDir, folder)).inherited
 }
 
 /**

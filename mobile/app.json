@@ -2,7 +2,7 @@
   "expo": {
     "name": "Orca",
     "slug": "orca-mobile",
-    "version": "0.0.84",
+    "version": "0.0.89",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -40,7 +40,7 @@
         "NSLocalNetworkUsageDescription": "Orca connects to the desktop app on your LAN.",
         "NSMicrophoneUsageDescription": "Allow Orca to use your microphone for voice dictation, transcribed on this phone or on your paired computer.",
         "NSPhotoLibraryUsageDescription": "Allow Orca to attach photos from your library to a terminal session on your paired desktop.",
-        "NSPhotoLibraryAddUsageDescription": "Allow Orca to save images from your sessions to Photos.",
+        "NSPhotoLibraryAddUsageDescription": "Allow Orca to save images and videos to Photos.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
         },
@@ -92,7 +92,7 @@
         "android.permission.USE_FINGERPRINT"
       ],
       "package": "dev.orca.app",
-      "versionCode": 48,
+      "versionCode": 53,
       "googleServicesFile": "./google-services.json"
     },
     "plugins": [
@@ -115,6 +115,9 @@
       "./plugins/android-respect-rotation-lock.js",
       "./plugins/android-optional-hardware-features.js",
       "./plugins/android-window-density.js",
+      "./plugins/android-launch-link.js",
+      "./plugins/android-transport-job.js",
+      "./plugins/android-websocket-writes.js",
       "./plugins/android-release-signing.js",
       "./plugins/android-dependency-constraints.js",
       "./plugins/android-navigation-bar-theme.js",

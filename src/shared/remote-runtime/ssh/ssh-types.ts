@@ -8,11 +8,11 @@ export const LEGACY_DEFAULT_SSH_RELAY_GRACE_PERIOD_SECONDS = 3 * 60 * 60
 
 /** pinned-node uses uploaded Node/prebuilt addons; opt-in legacy uses host Node/npm native deps. */
 export const SSH_REMOTE_RUNTIMES = ['legacy', 'pinned-node'] as const
-export type SshRemoteRuntime = (typeof SSH_REMOTE_RUNTIMES)[number]
+type SshRemoteRuntime = (typeof SSH_REMOTE_RUNTIMES)[number]
 
 /** Where the Node runtime fallback ladder landed; `legacy` is the opt-in host-npm path outside it. */
 export const SSH_REMOTE_RUNTIME_RUNGS = ['A', 'B', 'C', 'D', 'legacy'] as const
-export type SshRemoteRuntimeRung = (typeof SSH_REMOTE_RUNTIME_RUNGS)[number]
+type SshRemoteRuntimeRung = (typeof SSH_REMOTE_RUNTIME_RUNGS)[number]
 
 /** Main-owned ladder cache; changes to glibc, pinned-runtime hash or Orca major invalidate it. */
 export type SshRemoteRuntimeResolution = {
@@ -37,7 +37,11 @@ export type SshTarget = {
   /** Host alias to resolve through OpenSSH config (ssh -G). */
   configHost?: string
   host: string
+  /** The user changed Host from the alias's HostName, so it outranks that HostName. Unknown on older saves. */
+  hostPinned?: true
   port: number
+  /** Main-owned: an edited port of 22 must not inherit a different Port from ssh_config. */
+  portPinned?: true
   username: string
   /** Path to private key file, if using key-based auth. */
   identityFile?: string
@@ -108,6 +112,7 @@ export type SshTarget = {
 export type SshTargetCreateInput = Omit<
   SshTarget,
   | 'id'
+  | 'portPinned'
   | 'generation'
   | 'pendingWorkspaceCleanup'
   | 'orcadProvisioning'
@@ -118,7 +123,8 @@ export type SshTargetCreateInput = Omit<
   | 'managedServerUpdateFailure'
   | 'managedServerRemoved'
 >
-export type SshTargetUpdateInput = Partial<SshTargetCreateInput>
+/** Main works out `hostPinned` itself when an update changes Host. */
+export type SshTargetUpdateInput = Partial<Omit<SshTargetCreateInput, 'hostPinned'>>
 
 /** Public target identity and observed host metadata safe to mirror to a paired client. */
 export type SshTargetSummary = Pick<SshTarget, 'id' | 'label' | 'generation'> & {
@@ -155,10 +161,7 @@ export type SshTargetAddResult = {
   repoReadoptions: SshRepoReadoption[]
 }
 
-export type SshConfigImportResult = {
-  targets: SshTarget[]
-  repoReadoptions: SshRepoReadoption[]
-}
+export type SshConfigImportResult = { targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] }
 
 /** Concrete Host entry from ~/.ssh/config, for pickers that prefill the add-host form. */
 export type SshConfigHostSummary = {
@@ -183,6 +186,8 @@ export type SshConfigHostListResult = {
   newHostCount: number
   matchCount: number
   hasMore: boolean
+  /** Every removed alias Restore brings back, never cut off or filtered; absent from older hosts. */
+  removedAliases?: string[]
 }
 
 /** `refresh` re-reads ~/.ssh/config; filter keystrokes reuse the cached parse. */
@@ -258,6 +263,8 @@ export type SshConnectionState = {
   hostNodeRuntime?: boolean
   /** Which server this host runs; optional so older clients simply ignore it. */
   managedServer?: SshManagedServerStatus
+  /** The environment of that server while this computer still holds projects of the host no move took. */
+  unmovedProjectsServerId?: string
 }
 
 export const SSH_MANAGED_SERVER_PHASES = [
@@ -274,6 +281,7 @@ export const SSH_MANAGED_SERVER_UPDATE_STATES = [
   'deferred',
   'failed',
   'rolled-back',
+  'start-failed',
   'no-template',
   'migrating',
   'check-failed'
@@ -318,6 +326,8 @@ export type SshManagedServerStatus =
       linked?: SshManagedServerLinkedProject[]
       /** Automations a move took over and this server kept off; each leaves once turned on or deleted. */
       automationsLeftDisabled?: string[]
+      /** A move brought unsaved edits that the main window, open since before it, does not show yet. */
+      unsavedEditsAfterRestart?: true
       /**
        * macOS 15+: the SSH session that started this server proved exited, so its terminals may
        * have lost Local Network access (#25934). Absent when unknown, e.g. an older launch.
@@ -364,7 +374,7 @@ export type SshMutationExpectation = {
   expectedSshConnectionGeneration?: number
 }
 
-export type SshRemotePtyLeaseState = 'attached' | 'detached' | 'terminated' | 'expired'
+type SshRemotePtyLeaseState = 'attached' | 'detached' | 'terminated' | 'expired'
 
 export type SshRemotePtyLease = {
   targetId: string

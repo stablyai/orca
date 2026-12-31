@@ -22,7 +22,7 @@ import {
   unbindLiveBatchTurn
 } from '../providers/structured-agent-session-dispatch-input'
 import { openForWrite } from '../operations/structured-agent-session-send-preparation'
-import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
+import { assertChatTakesSend } from '../termination/structured-agent-session-update-admission'
 import { refusingNewerOrcaJournal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
   mutateStructuredAgentSession,
@@ -33,7 +33,7 @@ import {
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
 import { captureCodexSteeringInputs } from '../options/structured-agent-session-message-options'
-import { structuredQueueHold } from './structured-agent-session-queued-gate'
+import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 
@@ -132,6 +132,12 @@ export function sendAllQueuedStructuredAgentMessages(
           }
         }
       }
+      const limited = switchesAgent
+        ? null
+        : await usageLimitRefusal(context, ctx, context.deps.store.getRecord(ctx.sessionId))
+      if (limited) {
+        return limited
+      }
       bindLiveBatchTurn(ctx.journal, clientMessageId, batch.liveTurnId)
       try {
         await ctx.journal.appendQueueBatch(
@@ -139,7 +145,7 @@ export function sendAllQueuedStructuredAgentMessages(
           clientMessageId,
           ctx.fence,
           (): JournalBatchAuthority => {
-            assertUpdateAllowsSend(context, ctx.sessionId, switchesAgent)
+            assertChatTakesSend(context, ctx.sessionId, switchesAgent)
             if (batch.liveTurnId === undefined) {
               return captureHostStructuredAgentSessionWork(
                 { store: context.deps.store, sessions: context.sessions },

@@ -25,9 +25,9 @@ import {
   acceptPRCheckObservation,
   projectPRCheckOwner,
   completePRCheckOwnerScope
-} from '../../../../../../shared/github/checks/complete-pr-check-owner'
+} from '#shared/github/checks/complete-pr-check-owner'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { deriveTaskPagePRCheckSummary } from '../../task-page-pr-check-summary'
 import { PR_CHECKS_EAGER_PREFETCH_LIMIT } from '../../task-page-source-context'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
@@ -206,6 +206,7 @@ export function useTaskPagePRCheckHydration(
                 ...owner,
                 number: item.number,
                 type: 'pr',
+                omitMergeSettings: true,
                 accepts: contract.current,
                 checkContract: runtimeContract
               })

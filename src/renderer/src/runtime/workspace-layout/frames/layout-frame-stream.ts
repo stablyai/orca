@@ -2,15 +2,16 @@
 
 import type { AppState } from '@/store/types'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WorkspaceLayoutChangeFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
   beginLayoutFramePositions,
   clearLayoutFrameResync,
   endLayoutFramePositions,
   layoutFramePositionKey,
   noteLayoutFrameEpoch,
-  noteLayoutFramePosition
+  noteLayoutFramePosition,
+  setLayoutFrameRedraw
 } from './layout-frame-position'
 import { subscribeRuntimeLayout, type RuntimeLayoutStreamStatus } from './runtime-layout-client'
 import { framesDrawWorkspace } from './workspace-layout-frame-drawn-workspaces'
@@ -49,9 +50,9 @@ export function openLayoutFrameStream(
   const key = source.positionKey ?? layoutFramePositionKey(source.target)
   const local = source.target.kind === 'local' && !source.subscribeParams?.environmentId
   let open = true
-  let resyncStream: ((reason?: string) => void) | undefined
-  const onStall = (reason?: string): void => {
-    resyncStream?.(reason)
+  let resyncStream: (() => void) | undefined
+  const onStall = (): void => {
+    resyncStream?.()
   }
   beginLayoutFramePositions(key, onStall)
   const stream = subscribeRuntimeLayout(
@@ -60,7 +61,8 @@ export function openLayoutFrameStream(
     (frame) => {
       noteLayoutFrameEpoch(
         frame.type === 'snapshot' || frame.type === 'records' ? frame.epoch : undefined,
-        key
+        key,
+        frame.type === 'snapshot' ? frame.sourceRuntimeId : undefined
       )
       receive(source.translate ? source.translate(frame) : frame)
     },
@@ -87,11 +89,12 @@ export function openLayoutFrameStream(
       )
   )
   resyncStream = stream.resync
-    ? (reason = 'layout stream stalled') => stream.resync?.(new Error(reason))
+    ? () => stream.resync?.(new Error('layout stream stalled'))
     : undefined
   if (!resyncStream) {
     clearLayoutFrameResync(key, onStall)
   }
+  setLayoutFrameRedraw(key, stream.redraw)
   return {
     close: () => {
       clearLayoutFrameResync(key, onStall)

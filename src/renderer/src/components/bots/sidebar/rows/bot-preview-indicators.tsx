@@ -3,25 +3,26 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { BotPreviewSignal } from '../../../../../../shared/bots/sidebar/bot-collapsed-preview'
+import type { BotPreviewSignal } from '#shared/bots/sidebar/bot-collapsed-preview'
 
 export function BotPreviewEdge({
   direction,
-  count,
-  attention,
-  signal,
+  signals,
   onPage
 }: {
   direction: -1 | 1
-  count: number
-  attention: number
-  signal: BotPreviewSignal
+  /** The faces hidden past this edge; a quiet pin can come before an unread or working bot. */
+  signals: readonly BotPreviewSignal[]
   onPage: (direction: -1 | 1, keyboard: boolean) => void
 }) {
   const t = useTranslate()
+  const count = signals.length
   if (count === 0) {
     return null
   }
+  const attention = signals.filter((signal) => signal === 'attention').length
+  const signal =
+    (['attention', 'unread', 'working'] as const).find((s) => signals.includes(s)) ?? null
   const action =
     direction === -1
       ? t('bots.section.scrollLeft', 'Scroll left · {{amount}} hidden', { amount: count })
@@ -62,7 +63,10 @@ export function BotPreviewEdge({
 /** Spinning outer border around a working folded bot face, matching the attention ring's geometry. */
 export function BotPreviewWorkingRing() {
   return (
-    <AgentWorkingSpinner className="pointer-events-none absolute -inset-[1.5px] border-[1.5px] motion-reduce:border-dashed" />
+    <AgentWorkingSpinner
+      className="pointer-events-none absolute -inset-[1.5px]"
+      ringClassName="border-[1.5px] motion-reduce:border-dashed"
+    />
   )
 }
 

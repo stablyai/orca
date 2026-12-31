@@ -10,7 +10,7 @@ import { decodeCanonicalBase64 } from './canonical-base64.js'
 import { deriveHostFingerprint } from './host-fingerprint.js'
 import type { CloudDatabase as PushDatabase } from '@orca-cloud/cloud-database/cloud-database'
 
-export type IssuedPushChallenge = {
+type IssuedPushChallenge = {
   challengeId: string
   gatewayEphemeralPublicKeyB64: string
   nonceB64: string
@@ -19,7 +19,7 @@ export type IssuedPushChallenge = {
   hostFingerprint: string
 }
 
-export type PushProofVerification =
+type PushProofVerification =
   | { ok: true; hostFingerprint: string }
   | { ok: false; reason: 'unknown_challenge' | 'already_consumed' | 'expired' | 'proof_mismatch' }
 
@@ -42,7 +42,9 @@ export class PushHostChallengeStore {
 
   async issue(hostPublicKeyB64: string): Promise<IssuedPushChallenge | null> {
     const hostPublicKey = decodeCanonicalBase64(hostPublicKeyB64, 32)
-    if (!hostPublicKey) return null
+    if (!hostPublicKey) {
+      return null
+    }
     const hostFingerprint = deriveHostFingerprint(hostPublicKey)
     const ephemeral = nacl.box.keyPair()
     const challengeNonce = randomBytes(nacl.box.nonceLength)
@@ -101,14 +103,18 @@ export class PushHostChallengeStore {
          FROM push_challenges WHERE challenge_id = ?`,
         [challengeId]
       )
-      if (!row) return { ok: false, reason: 'unknown_challenge' }
+      if (!row) {
+        return { ok: false, reason: 'unknown_challenge' }
+      }
       if (row.consumed_at !== null && row.consumed_at !== undefined) {
         return { ok: false, reason: 'already_consumed' }
       }
       const now = this.now()
       // No skew allowance here: the gateway set expires_at from this same clock.
       // The tolerance belongs to the host, which validates a foreign timestamp.
-      if (now > Number(row.expires_at)) return { ok: false, reason: 'expired' }
+      if (now > Number(row.expires_at)) {
+        return { ok: false, reason: 'expired' }
+      }
       if (!proof || !equalDigest(sha256(proof), String(row.secret_hash))) {
         return { ok: false, reason: 'proof_mismatch' }
       }
@@ -118,7 +124,9 @@ export class PushHostChallengeStore {
         'UPDATE push_challenges SET consumed_at = ? WHERE challenge_id = ? AND consumed_at IS NULL',
         [now, challengeId]
       )
-      if (Number(consumed?.changes ?? 0) !== 1) return { ok: false, reason: 'already_consumed' }
+      if (Number(consumed?.changes ?? 0) !== 1) {
+        return { ok: false, reason: 'already_consumed' }
+      }
       return { ok: true, hostFingerprint: String(row.host_fingerprint) }
     })
   }

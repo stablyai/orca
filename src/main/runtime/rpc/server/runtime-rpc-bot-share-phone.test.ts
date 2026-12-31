@@ -7,14 +7,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { ConnectorCloud } from '../../../connector-cloud/connector-cloud'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import type { BotShareDevice } from './pairing/bot-share-device-store'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
-import { BotShareProvisionedPhone } from '../../../../shared/bots/sharing/bot-share-phone'
+import { BotShareProvisionedPhone } from '#shared/bots/sharing/bot-share-phone'
 import { BotSharePhoneCredentialOutbox } from '../../../bots/team-share/bot-share-phone-credentials'
-import * as secureWrite from '../../../../shared/secure-storage/secure-file-async-write'
+import * as secureWrite from '#shared/secure-storage/secure-file-async-write'
 import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
 
 withTeamSharingOn()
@@ -78,11 +78,11 @@ beforeEach(async () => {
     ]
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the share checks read only a bot's id and shares.
-  vi.spyOn(runtime.bots, 'list').mockImplementation(() => [bot] as unknown as Bot[])
+  vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(() => [bot] as unknown as Bot[])
   cloudCalls = []
   cloudAnswers = true
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the credential calls use only call.
-  vi.spyOn(runtime, 'getConnectorCloud').mockReturnValue({
+  vi.spyOn(runtime.parts.bots, 'getConnectorCloud').mockReturnValue({
     call: fakeCloudCall
   } as unknown as ConnectorCloud)
   server = new PhoneShareServer({ runtime, userDataPath, enableWebSocket: true, wsPort: 0 })

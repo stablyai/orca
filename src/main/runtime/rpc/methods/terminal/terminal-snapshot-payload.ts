@@ -33,6 +33,7 @@ export function buildSnapshotFrameMeta(options: SnapshotFrameOptions): Record<st
     options.alternateScreen !== undefined
       ? { alternateScreen: options.alternateScreen }
       : {}),
+    ...(options.mode2031Subscribed ? { mode2031Subscribed: true } : {}),
     truncated: options.truncated === true,
     truncatedByByteBudget: options.truncatedByByteBudget === true,
     // Older hosts omit this; absence means unknown, not zero rows.

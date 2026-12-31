@@ -1,5 +1,8 @@
 import { createAdaptorServer } from '@hono/node-server'
-import { cellPlacementCeiling, RELAY_ADMISSION_BUDGETS } from '@orca-cloud/relay-contract/admission-budgets'
+import {
+  cellPlacementCeiling,
+  RELAY_ADMISSION_BUDGETS
+} from '@orca-cloud/relay-contract/admission-budgets'
 import { RELAY_DEFAULT_REGION } from '@orca-cloud/relay-contract/relay-regions'
 import { randomUUID } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
@@ -18,7 +21,7 @@ import {
   startCellReserveModeWatch
 } from './cell/reservations/cell-reserve-mode.js'
 import { ShadowDirectoryCompare } from './cell/seats/shadow-directory-compare.js'
-import { type ShadowSeatPoller, startShadowSeatPoller } from './cell/seats/shadow-seat-directory.js'
+import { type ShadowSeatPoller, startShadowSeatPoller } from './cell/seats/shadow-seat-poller.js'
 import type { RelayConfig } from './config.js'
 import { HostSessionRegistry } from './connections/host-session-registry.js'
 import { RelayConnectionLedger } from './connections/relay-connection-ledger.js'
@@ -130,7 +133,8 @@ export function createRelayServer(
           controlReserve: RELAY_ADMISSION_BUDGETS.reservedHostControls
         })
   const connectionLedger =
-    connectionLimits && new RelayConnectionLedger(connectionLimits.hardCap, connectionLimits.controlReserve)
+    connectionLimits &&
+    new RelayConnectionLedger(connectionLimits.hardCap, connectionLimits.controlReserve)
   const admission = new UpgradeAdmission(
     connectionLedger,
     connectionLimits ? connectionLimits.hardCap - connectionLimits.controlReserve : undefined
@@ -152,23 +156,25 @@ export function createRelayServer(
         })
       : undefined
   const queuedBytes = new ProcessQueuedByteBudget()
-  const sessions = new HostSessionRegistry(
+  const sessions = new HostSessionRegistry({
     config,
     verifyRelayToken,
     store,
     assignments,
-    queuedBytes,
-    observability,
+    queuedByteBudget: queuedBytes,
+    observer: observability,
     now,
     random,
     cellIncarnation,
-    new AssignmentLeaseShadow({
+    assignmentLeaseShadow: new AssignmentLeaseShadow({
       enabled: () => cellFlags?.().flags.ticketCheck === 'shadow',
       key: config.assignmentSigningKey,
       cellId: config.cellId
     }),
-    cellReserve && cellReserveAdmission({ config, reserve: cellReserve, databaseShedding, cellFlags })
-  )
+    reserveAdmission:
+      cellReserve &&
+      cellReserveAdmission({ config, reserve: cellReserve, databaseShedding, cellFlags })
+  })
   if (cellReserve) {
     startCellReserveModeWatch({
       cellId: config.cellId,

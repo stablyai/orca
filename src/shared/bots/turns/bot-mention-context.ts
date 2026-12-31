@@ -6,10 +6,13 @@ import {
   BOT_ADDRESS_PREFIX,
   botAddressArgument,
   botSendTarget,
+  pairedBotAddressArgument,
   type BotRosterServer
 } from '../../bot-roster'
-import type { BotChatRow, BotChatUnreachable } from '../bot-chat-row'
-import { isBotGroupMemberSession } from '../bot-group'
+import { stripAnsiEscapeSequences } from '../../terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayLine } from '../../text/display-text-safety'
+import type { BotChatRow, BotChatUnreachable } from '../chats/bot-chat-row'
+import { isBotGroupMemberSession } from '../groups/bot-group'
 
 /** A chat pick's link scheme; an older Orca matches only `bot:`, so it never reads one as the bot alone. */
 export const BOT_CHAT_MENTION_PREFIX = 'bot-chat:'
@@ -106,24 +109,37 @@ export function botMentionTokens(text: string): BotMention[] {
   return splitBotMentions(text).filter((part) => typeof part !== 'string')
 }
 
+type PositionedBotMention = BotMention & { start: number; end: number }
+
+function readBotMention(found: RegExpExecArray): PositionedBotMention | undefined {
+  const [token, escapedName, botId, client, writtenServer, chatBotId, chatId] = found
+  const name = escapedName.replace(/\\(.)/g, '$1')
+  const at = { start: found.index, end: found.index + token.length }
+  if (!botId) {
+    return { name, id: chatBotId, chatId, ...at }
+  }
+  if (client) {
+    return { name, id: botId, client, ...at }
+  }
+  if (!writtenServer) {
+    return { name, id: botId, ...at }
+  }
+  const server = decodeServer(writtenServer)
+  return server === null ? undefined : { name, id: botId, server, ...at }
+}
+
+const MENTION_AT = new RegExp(MENTION.source, 'y')
+
+/** Read just the token at the Markdown cursor, skipping escaped openers elsewhere. */
+export function botMentionAt(text: string, start: number): PositionedBotMention | undefined {
+  MENTION_AT.lastIndex = start
+  const found = MENTION_AT.exec(text)
+  return found ? readBotMention(found) : undefined
+}
+
 /** Each bot token in `text` with where it sits: `start` and `end` offsets into `text`. */
-export function botMentionsAt(text: string): (BotMention & { start: number; end: number })[] {
-  return [...text.matchAll(MENTION)].flatMap((found) => {
-    const [token, escapedName, botId, client, writtenServer, chatBotId, chatId] = found
-    const name = escapedName.replace(/\\(.)/g, '$1')
-    const at = { start: found.index, end: found.index + token.length }
-    if (!botId) {
-      return { name, id: chatBotId, chatId, ...at }
-    }
-    if (client) {
-      return { name, id: botId, client, ...at }
-    }
-    if (!writtenServer) {
-      return { name, id: botId, ...at }
-    }
-    const server = decodeServer(writtenServer)
-    return server === null ? [] : { name, id: botId, server, ...at }
-  })
+export function botMentionsAt(text: string): PositionedBotMention[] {
+  return [...text.matchAll(MENTION)].flatMap((found) => readBotMention(found) ?? [])
 }
 
 /** `text` cut at each bot token, in order: the text between, and each token's name, id and chat. */
@@ -204,9 +220,7 @@ export function mentionedBots<B extends Pick<Bot, 'id' | 'paused'>>(
 
 // Bot-written text stays one line of prose: it can't close the block, open another, or end the line.
 function inert(text: string): string {
-  return text
-    .replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ')
-    .trim()
+  return toSafeDisplayLine(stripAnsiEscapeSequences(text))
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -214,7 +228,7 @@ function inert(text: string): string {
 
 /** Why a picked chat gets no command: the delivery check's reason, a chat that isn't the bot's, or the
  *  chat the message is written in. */
-export type BotMentionChatRefusal = BotChatUnreachable | 'not-its-chat' | 'self'
+type BotMentionChatRefusal = BotChatUnreachable | 'not-its-chat' | 'self'
 
 /** A picked chat as the host checked it: its id and title when it takes mail, else why not. */
 export type BotMentionChat =
@@ -254,9 +268,7 @@ export function botMentionContext(
         ? `${JSON.stringify(inert(client.name))}, a computer paired to this one`
         : 'a computer paired to this one'
       const address =
-        shown === name && !name.includes('`')
-          ? botAddressArgument(name)
-          : `${BOT_ADDRESS_PREFIX}${id}`
+        shown === name ? pairedBotAddressArgument({ id, name }) : `${BOT_ADDRESS_PREFIX}${id}`
       const target = /^[\w-]+$/.test(id) && /^[\w-]+$/.test(client.installationId)
       return target
         ? `${shown} is an agent on ${computer}. To message it, run \`orca orchestration send --on-client ${client.installationId} --to ${address} --type question|handoff --subject … --body-file …\`; if always-allow is off there, the send still goes through and asks the owner. Don't message it unless asked.`
@@ -264,9 +276,11 @@ export function botMentionContext(
     }
     // A name a code span or the block can't hold as typed is addressed by its id instead.
     const address =
-      shown === name && !name.includes('`')
-        ? botAddressArgument(name)
-        : `${BOT_ADDRESS_PREFIX}${id}`
+      shown !== name || name.includes('`')
+        ? `${BOT_ADDRESS_PREFIX}${id}`
+        : server
+          ? pairedBotAddressArgument({ id, name })
+          : botAddressArgument(name)
     const about = purpose ? inert(purpose) : ''
     const where = server ? ` on their computer ${JSON.stringify(inert(server.name))}` : ''
     const who = `${shown} is the user's Orca bot${where}${about ? ` (${JSON.stringify(about)})` : ''}.`

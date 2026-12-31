@@ -1,12 +1,17 @@
 import { OMP_DRAFT_LAUNCH_PREFIX } from './omp-draft-launch'
-import { tokenizeStartupCommand, type AgentStartupShell } from './tui-agent-startup-shell'
+import {
+  quoteStartupArg,
+  tokenizeStartupCommand,
+  type AgentStartupShell
+} from './tui-agent-startup-shell'
 import { startupProgramTokenIndex, withPowerShellCallOperator } from './powershell-call-operator'
 
-export const ORCA_OMP_FRESH_CONFIG_ENV = 'ORCA_OMP_FRESH_CONFIG'
+const ORCA_OMP_FRESH_CONFIG_ENV = 'ORCA_OMP_FRESH_CONFIG'
 export const OMP_FRESH_CONFIG_FILENAME = 'fresh-session.yml'
 export const OMP_FRESH_CONFIG_SOURCE = 'autoResume: false\n'
 
 // Unknown flags may consume values or select a subcommand; leave those commands intact.
+// Session selectors, including --session-id, stay unknown so they bail out.
 const VALUE_FLAGS = new Set([
   '--model',
   '--provider',
@@ -20,11 +25,94 @@ const VALUE_FLAGS = new Set([
   '--tools',
   '--skill',
   '--theme',
-  '--api-key'
+  '--api-key',
+  '--smol',
+  '--slow',
+  '--plan',
+  '--preset',
+  '--goal',
+  '--prewalk-into',
+  '--plan-yolo-into',
+  '--provider-session-id',
+  '--prompt-cache-key',
+  '--system-prompt-template',
+  '--agent-name',
+  '--cwd',
+  '--mode',
+  '--add-dir',
+  '--session-dir',
+  '--models',
+  '--service-tier',
+  '--hook',
+  '--trusted-extension',
+  '--plugin-dir',
+  '--skills',
+  '--only-mcp',
+  '--max-time',
+  '--output-schema',
+  '--output-schema-mode',
+  '--warn-cost',
+  '--max-cost',
+  '--approval-mode',
+  '--spinner-interval',
+  '--max-fps',
+  '--motion',
+  '--prepaint'
 ])
-const SWITCH_FLAGS = new Set(['--no-extensions', '--no-skills', '--no-prompt-templates'])
+const SWITCH_FLAGS = new Set([
+  '--no-extensions',
+  '--no-skills',
+  '--no-prompt-templates',
+  '--prewalk',
+  '--no-prewalk',
+  '--plan-yolo',
+  '--no-session',
+  '--no-tools',
+  '--no-judge',
+  '--no-spotlight',
+  '--offline',
+  '--no-lsp',
+  '--no-pty',
+  '--hide-thinking',
+  '--advisor',
+  '--wait-async',
+  '--external-thinking',
+  '--no-rules',
+  '--no-context-files',
+  '--no-title',
+  '--no-ui',
+  '--print-thoughts',
+  '--auto-approve',
+  '--yolo',
+  '--allow-home'
+])
 // `@` keeps an echo-on prompt from printing the substituted body.
 const CMD_FRESH_CONFIG_FOR = 'for %! in (.) do @'
+
+function freshConfigPath(shell: AgentStartupShell): string {
+  return shell === 'cmd'
+    ? `"%~$${ORCA_OMP_FRESH_CONFIG_ENV}:!"`
+    : shell === 'powershell'
+      ? `"$env:${ORCA_OMP_FRESH_CONFIG_ENV}"`
+      : `"$${ORCA_OMP_FRESH_CONFIG_ENV}"`
+}
+
+export function withFreshOmpExtension(
+  command: string,
+  shell: AgentStartupShell,
+  path: string
+): string {
+  const config =
+    shell === 'cmd' && (command.startsWith('( if exist ') || command.startsWith('if exist '))
+      ? `"%${ORCA_OMP_FRESH_CONFIG_ENV}%"`
+      : freshConfigPath(shell)
+  const arg = quoteStartupArg(path, shell)
+  // Both POSIX definitions are themselves single-quoted arguments to eval.
+  const extension = command.startsWith(OMP_DRAFT_LAUNCH_PREFIX)
+    ? `'${quoteStartupArg(arg, 'posix')}'`
+    : arg
+  return command.replaceAll(` --config ${config}`, (match) => `${match} --extension ${extension}`)
+}
 
 /** Apply fresh intent to one launch command, never the saved resume configuration. */
 export function withFreshOmpLaunch(command: string, shell: AgentStartupShell, suffix = ''): string {
@@ -50,12 +138,7 @@ export function withFreshOmpLaunch(command: string, shell: AgentStartupShell, su
       return command + suffix
     }
   }
-  const path =
-    shell === 'cmd'
-      ? `"%~$${ORCA_OMP_FRESH_CONFIG_ENV}:!"`
-      : shell === 'powershell'
-        ? `"$env:${ORCA_OMP_FRESH_CONFIG_ENV}"`
-        : `"$${ORCA_OMP_FRESH_CONFIG_ENV}"`
+  const path = freshConfigPath(shell)
   // The PowerShell guard below runs this inside a block, where the planner's line-start `&` cannot reach.
   const launch = `${withPowerShellCallOperator(command, shell)} --config ${path}${suffix}`
   const error =

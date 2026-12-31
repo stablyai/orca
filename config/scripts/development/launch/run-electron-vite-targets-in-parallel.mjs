@@ -11,7 +11,8 @@ const targetConfig = fileURLToPath(
 const args = process.argv.slice(2)
 const targetsArg = args.find((arg) => arg.startsWith('--targets='))
 const targets = targetsArg?.split('=')[1].split(',') ?? ['main', 'preload', 'renderer']
-const buildArgs = args.filter((arg) => arg !== targetsArg)
+const serial = args.includes('--serial')
+const buildArgs = args.filter((arg) => arg !== targetsArg && arg !== '--serial')
 
 function buildTarget(target) {
   return new Promise((resolve, reject) => {
@@ -40,7 +41,14 @@ function buildTarget(target) {
   })
 }
 
-const results = await Promise.allSettled(targets.map(buildTarget))
+const results = []
+if (serial) {
+  for (const target of targets) {
+    results.push(...(await Promise.allSettled([buildTarget(target)])))
+  }
+} else {
+  results.push(...(await Promise.allSettled(targets.map(buildTarget))))
+}
 const failures = results.filter((result) => result.status === 'rejected')
 
 if (failures.length > 0) {

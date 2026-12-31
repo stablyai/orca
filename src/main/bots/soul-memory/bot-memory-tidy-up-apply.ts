@@ -1,14 +1,14 @@
 // Writes a tidy-up's draft or ops: checked against the MEMORY.md the run read, then written onto the
 // files as they are now, memory/ first, so a line MEMORY.md loses is always kept somewhere.
 import { dirname, join } from 'node:path'
-import { botFailure, botFailureEnglish } from '../../../shared/bots/bot-failure-copy'
+import { botFailure, botFailureEnglish } from '#shared/bots/core/bot-failure-copy'
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
   type BotMemoryChange,
   type BotMemoryLine,
   countBotMemoryLines
-} from '../../../shared/bot-memory-lines'
-import { redactSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
+} from '#shared/bot-memory-lines'
+import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { withLimit } from '../automations/bot-background-run'
 import type { BotMemoryRecord } from './bot-memory-record'
@@ -36,7 +36,9 @@ type ApplyDeps = {
   /** Told which lines the status move took, once they are in the journal. */
   salvage?: Pick<BotSalvageStore, 'recordMoved'>
 }
-type Applied = { error: string; alerted: false } | (TidyUpApplied & { opsFailed?: string })
+type Applied =
+  | { error: string; alerted: false }
+  | (TidyUpApplied & { opsFailed?: string; moreToAdd?: boolean })
 const SALVAGE_RECORD_LIMIT_MS = 10_000
 const TIDY_UP_UNCHANGED_REPLY = /^MEMORY\.md unchanged\b/i
 
@@ -156,7 +158,8 @@ async function applyTidyUpPlan(
     if (migration) {
       await recordMoved(deps, run, migration, made)
     }
-    return tidyUpSummaryOf(plan, asked, made, written)
+    const summary = tidyUpSummaryOf(plan, asked, made, written)
+    return plan.moreToAdd ? { ...summary, moreToAdd: true } : summary
   } catch (error) {
     if (signal?.aborted) {
       return { error: TIDY_UP_FAILURES.timedOut, alerted: false }

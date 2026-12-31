@@ -1,5 +1,5 @@
-import type { GitHubRepositoryIdentity } from '../../../shared/github/repositories/repository-identity'
-import { githubRepoIdentityKey } from '../../../shared/github/repositories/repository-identity-key'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import {
   resolveGitHubApiRepository,
   resolveGitHubApiRepositoryCandidates

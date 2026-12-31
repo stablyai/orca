@@ -9,11 +9,15 @@ import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-br
 import {
   type GitCommandRunner,
   getGitUpstreamStatusForUpstreamName,
-  resolveEffectiveGitUpstream
+  resolveEffectiveGitUpstream,
+  upstreamNamesBranch
 } from '../../../shared/git/remotes/git-effective-upstream'
-import { resolveConfiguredGitPushTarget } from '../../../shared/git/remotes/git-push-target-resolution'
+import {
+  extractDestinationBranch,
+  resolveConfiguredGitPushTarget
+} from '../../../shared/git/remotes/git-push-target-resolution'
 import { resolveGitDefaultPushRemote } from '../../../shared/git/remotes/preferred-git-remote'
-import type { GitPushTarget } from '../../../shared/worktree/types'
+import type { GitPushLease, GitPushTarget } from '../../../shared/worktree/types'
 
 import {
   type GitRuntimeOptions,
@@ -24,6 +28,12 @@ import {
   withRepoRefMaintenancePaused
 } from '../refs/maintenance/local-repo-ref-maintenance'
 import { validateGitPushTarget } from './push-target-validation'
+import {
+  readUnmappedPushBranch,
+  refreshUnmappedBranch,
+  rememberRecordedBranch,
+  unmappedBranchPushConfigArgs
+} from './unmapped-remote-branch'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { fetchForkRemoteWithStaleRefspecRepair } from '../refs/fork-remotes/fork-remote-stale-branch-refspec'
 import {
@@ -48,6 +58,11 @@ import { probeDivergedUpstream } from '../source-control/upstream/diverged-upstr
 import { nativeAndWslGitUpstreamStatusReadOwner } from '../source-control/upstream/git-upstream-status-read-owner'
 import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
+import { isPullRebaseConfigured } from './pull-rebase-config'
+import {
+  gitWithDanglingCheckpointRefRecovery,
+  withDanglingCheckpointRefRecovery
+} from './dangling-checkpoint-ref-recovery'
 
 async function explicitPushTarget(runGit: GitCommandRunner, target: GitPushTarget) {
   // A full ref would let a detached HEAD create a missing remote branch; Git refuses the short name.
@@ -55,11 +70,25 @@ async function explicitPushTarget(runGit: GitCommandRunner, target: GitPushTarge
   return { remote: target.remoteName, refspec: `HEAD:${prefix}${target.branchName}` }
 }
 
+/** Any fetch moves the tracking ref that a bare lease trusts, so name the commit the user saw. */
+async function displayedRemoteTip(
+  runGit: GitCommandRunner,
+  { upstreamName, upstreamOid }: GitPushLease,
+  remoteName: string,
+  refspec: string
+): Promise<string> {
+  const branch = extractDestinationBranch(refspec, (await getGitCurrentBranchName(runGit)) ?? '')
+  // With a separate push remote, the commit on screen says nothing about the branch being pushed.
+  return upstreamNamesBranch(upstreamName, remoteName, branch)
+    ? `=refs/heads/${branch}:${upstreamOid}`
+    : ''
+}
+
 export async function gitPush(
   worktreePath: string,
   _publish = false,
   pushTarget?: GitPushTarget,
-  options: { forceWithLease?: boolean } & GitRuntimeOptions = {}
+  options: { forceWithLease?: boolean; pushLease?: GitPushLease } & GitRuntimeOptions = {}
 ): Promise<void> {
   // Mid-am HEAD holds only part of the patch series; publishing it would push an incomplete branch.
   if ((await readOperationInProgress(worktreePath, options)) === 'git am') {
@@ -79,50 +108,36 @@ export async function gitPush(
       // The renderer shows only prefixed diagnostic lines; without one it says to check the connection.
       throw new Error(`fatal: ${resolution.message}`)
     }
-    const forceWithLeaseArg = options.forceWithLease
-      ? resolution.kind === 'first-publish' && resolution.requireAbsentRemoteBranch
-        ? `--force-with-lease=refs/heads/${resolution.requireAbsentRemoteBranch}:`
-        : '--force-with-lease'
-      : null
+    const remoteName = resolution.remote ?? (await resolveGitDefaultPushRemote(runGit))
+    const refspec = resolution.kind === 'target' ? resolution.refspec : 'HEAD'
+    const expectedRemoteTip = pushTarget?.formerBranchTip
+      ? `=refs/heads/${pushTarget.branchName}:${pushTarget.formerBranchTip}`
+      : resolution.kind === 'first-publish' && resolution.requireAbsentRemoteBranch
+        ? `=refs/heads/${resolution.requireAbsentRemoteBranch}:`
+        : options.forceWithLease && options.pushLease
+          ? await displayedRemoteTip(runGit, options.pushLease, remoteName, refspec)
+          : ''
+    const unmapped = await readUnmappedPushBranch(runGit, worktreePath, remoteName, refspec)
     const args = [
+      ...(unmapped ? unmappedBranchPushConfigArgs(unmapped) : []),
       'push',
-      ...(forceWithLeaseArg ? [forceWithLeaseArg] : []),
+      ...(options.forceWithLease ? [`--force-with-lease${expectedRemoteTip}`] : []),
       '--set-upstream',
       '--end-of-options',
-      ...(resolution.kind === 'target'
-        ? [resolution.remote, resolution.refspec]
-        : [resolution.remote ?? (await resolveGitDefaultPushRemote(runGit)), 'HEAD'])
+      remoteName,
+      refspec
     ]
     await runGit(args)
+    if (unmapped) {
+      await rememberRecordedBranch(runGit, unmapped)
+    }
   } catch (error) {
     throw new Error(normalizeGitErrorMessage(error, 'push'))
   } finally {
-    statusReadLeaseOwner.invalidate()
     invalidateGitUpstreamStatusReads()
-  }
-}
-
-async function isPullRebaseConfigured(runGit: GitCommandRunner): Promise<boolean> {
-  try {
-    const keys = '^(pull|branch\\..*)\\.rebase$'
-    const { stdout } = await runGit(['config', '--null', '--get-regexp', keys])
-    const branch = stdout.includes('branch.') ? await getGitCurrentBranchName(runGit) : null
-    let global: boolean | undefined
-    let override: boolean | undefined
-    for (const record of stdout.split('\0')) {
-      const [key, value] = record.split('\n')
-      // A bare key is true. Git also accepts non-boolean rebase modes such as merges.
-      const enabled = value === undefined || !/^(?:false|no|off|0+|)$/i.test(value)
-      if (key === 'pull.rebase') {
-        global = enabled
-      }
-      if (branch && key === `branch.${branch}.rebase`) {
-        override = enabled
-      }
-    }
-    return override ?? global ?? false
-  } catch (error) {
-    return !(error && typeof error === 'object' && 'code' in error && error.code === 1)
+    // Git status never names an upstream the clone does not fetch, so a cached "unpublished" would outlive the push.
+    await clearEffectiveUpstreamStatusCachesForWorktree(worktreePath, options)
+    statusReadLeaseOwner.invalidate()
   }
 }
 
@@ -138,23 +153,27 @@ async function runGitFetch(
     if (pushTarget) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
       const runtimeOptions = gitOptionsForWorktree(worktreePath, options)
-      const targetArgs = prune
-        ? [...fetchArgs, '--end-of-options', target.remoteName]
-        : [
-            ...fetchArgs,
-            '--end-of-options',
-            target.remoteName,
-            `+refs/heads/${target.branchName}:refs/remotes/${target.remoteName}/${target.branchName}`
-          ]
+      const fetchTarget = async (refspecs: string[] = []) => {
+        const args = [...fetchArgs, '--end-of-options', target.remoteName, ...refspecs]
+        await gitWithDanglingCheckpointRefRecovery(worktreePath, options, args)
+      }
+      if (!prune) {
+        await fetchTarget([
+          `+refs/heads/${target.branchName}:refs/remotes/${target.remoteName}/${target.branchName}`
+        ])
+        return
+      }
       await fetchForkRemoteWithStaleRefspecRepair(
         (args, cwd) => gitExecFileAsync(args, { ...runtimeOptions, cwd }),
         worktreePath,
         target.remoteName,
-        () => gitExecFileAsync(targetArgs, runtimeOptions).then(() => undefined)
+        fetchTarget
       )
+      await refreshUnmappedBranch(worktreePath, options, target, { prune })
       return
     }
-    await gitExecFileAsync(fetchArgs, gitOptionsForWorktree(worktreePath, options))
+    await gitWithDanglingCheckpointRefRecovery(worktreePath, options, fetchArgs)
+    await refreshUnmappedBranch(worktreePath, options, undefined, { prune })
   } finally {
     // Sync reads upstream status right after fetch; always force a fresh patch-equivalence walk.
     invalidateGitUpstreamStatusReads()
@@ -179,10 +198,13 @@ async function gitPullWithArgs(
   }
   try {
     const execOptions = gitOptionsForWorktree(worktreePath, options)
-    const runGit: GitCommandRunner = (args) => gitExecFileAsync(args, execOptions)
+    const runGit = (args: string[]) => gitExecFileAsync(args, execOptions)
     const target = pushTarget
       ? await validateGitPushTarget(worktreePath, pushTarget, options)
       : undefined
+    if (!afterFetch) {
+      await refreshUnmappedBranch(worktreePath, options, target)
+    }
     let upstream = target ? null : await resolveEffectiveGitUpstream(runGit)
     let effectivePullArgs = pullArgs
     if (
@@ -232,10 +254,11 @@ async function gitPullWithArgs(
     const ref = pullTarget
       ? ['--end-of-options', pullTarget.remoteName, `refs/heads/${pullTarget.branchName}`]
       : []
-    const pullStderr = await runPullWithDivergenceFallback(effectivePullArgs, async (args) => {
-      const { stderr } = await gitExecFileAsync(['pull', ...args, ...ref], execOptions)
-      return stderr
-    })
+    const pullStderr = await withDanglingCheckpointRefRecovery(worktreePath, options, () =>
+      runPullWithDivergenceFallback(effectivePullArgs, (args) =>
+        runGit(['pull', ...args, ...ref]).then(({ stderr }) => stderr)
+      )
+    )
     // An autoStash pull can land yet leave the reapplied edits conflicted, with Git exiting 0.
     // Why stderr only: stdout's diffstat lists file names that could match the message.
     return { autostashConflict: AUTOSTASH_REAPPLY_CONFLICT.test(pullStderr) }

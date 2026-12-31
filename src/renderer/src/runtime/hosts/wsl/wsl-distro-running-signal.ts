@@ -1,9 +1,15 @@
-import { BACKEND_RUNTIME_UNAVAILABLE_CODE } from '../../../../../shared/backend/backend-runtime-contract'
+import {
+  BACKEND_RUNTIME_UNAVAILABLE_CODE,
+  isForwardedCoreDisconnect
+} from '../../../../../shared/backend/backend-document-ipc'
 
 const BACKEND_UNAVAILABLE_MESSAGE = /(?:^|:\s*)backend_unavailable(?:$|:)/
 
 /** True when a forwarded IPC read failed because the backend died before answering. */
-export function isBackendUnavailableError(error: unknown): boolean {
+export function isBackendUnavailableError(error: unknown, forwardedOnly = false): boolean {
+  if (forwardedOnly) {
+    return error instanceof Error && isForwardedCoreDisconnect(error.message)
+  }
   const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
   return (
     code === BACKEND_RUNTIME_UNAVAILABLE_CODE ||
@@ -14,10 +20,11 @@ export function isBackendUnavailableError(error: unknown): boolean {
 const readyListeners = new Set<() => void>()
 let stopSharedReady: (() => void) | null = null
 
-function subscribeBackendReady(listener: () => void): (() => void) | undefined {
+/** Shared listener for `agentStatus:backendReady` so many open views keep one IPC listener. */
+export function subscribeBackendReady(listener: () => void): () => void {
   const onReady = window.api?.agentStatus?.onBackendReady
   if (typeof onReady !== 'function') {
-    return undefined
+    return () => undefined
   }
   if (!stopSharedReady) {
     stopSharedReady = onReady(() => {
@@ -53,6 +60,6 @@ export function subscribeWslDistroRunning(listener: (distro: string | null) => v
   const stopReady = subscribeBackendReady(() => listener(null))
   return () => {
     stopRunning?.()
-    stopReady?.()
+    stopReady()
   }
 }

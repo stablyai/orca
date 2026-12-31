@@ -10,15 +10,18 @@ import {
 import type { ReserveAttempt } from '../../assignment/reserve-placement/reserve-placement.js'
 
 // Batch bookings per cell for 5ms/64 items; unreadable replies mark the whole batch unreachable for one of the request’s three tries.
-export const CELL_RESERVE_FLUSH_MS = 5
-export const CELL_RESERVE_TIMEOUT_MS = 1_000
+const CELL_RESERVE_FLUSH_MS = 5
+const CELL_RESERVE_TIMEOUT_MS = 1_000
 
-export type ReserveTarget = { cellId: string; cellUrl: string }
+type ReserveTarget = { cellId: string; cellUrl: string }
 
 type Pending = { item: ReserveItem; resolve: (attempt: ReserveAttempt) => void }
 
 export class CellReserveClient {
-  private readonly batches = new Map<string, { target: ReserveTarget; dryRun: boolean; items: Pending[] }>()
+  private readonly batches = new Map<
+    string,
+    { target: ReserveTarget; dryRun: boolean; items: Pending[] }
+  >()
 
   constructor(
     private readonly input: {
@@ -41,7 +44,9 @@ export class CellReserveClient {
         timer.unref?.()
       }
       batch.items.push({ item, resolve })
-      if (batch.items.length >= CELL_RESERVE_MAX_ITEMS) this.flush(key)
+      if (batch.items.length >= CELL_RESERVE_MAX_ITEMS) {
+        this.flush(key)
+      }
     })
   }
 
@@ -62,7 +67,9 @@ export class CellReserveClient {
 
   private flush(key: string): void {
     const batch = this.batches.get(key)
-    if (!batch) return
+    if (!batch) {
+      return
+    }
     this.batches.delete(key)
     void this.send(batch.target, batch.dryRun, batch.items)
   }
@@ -78,7 +85,9 @@ export class CellReserveClient {
       })
       if (response.ok) {
         const body = ReserveResponseSchema.safeParse(await response.json().catch(() => null))
-        if (body.success && body.data.results.length === items.length) results = body.data.results
+        if (body.success && body.data.results.length === items.length) {
+          results = body.data.results
+        }
       } else {
         await response.body?.cancel().catch(() => undefined)
       }

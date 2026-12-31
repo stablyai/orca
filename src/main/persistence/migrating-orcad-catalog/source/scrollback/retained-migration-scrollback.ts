@@ -7,6 +7,16 @@ export class RetainedMigrationScrollback {
     return new Set([...this.refsByMigrationId.values()].flatMap((refs) => [...refs]))
   }
 
+  /** Per-chunk probe: `refs` copies every kept file. */
+  has(ref: string): boolean {
+    for (const refs of this.refsByMigrationId.values()) {
+      if (refs.has(ref)) {
+        return true
+      }
+    }
+    return false
+  }
+
   isRetaining(migrationId: string): boolean {
     return this.refsByMigrationId.has(migrationId)
   }

@@ -1,15 +1,16 @@
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { useAppStore } from '@/store/index'
 import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
 import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/initial-surface/initial-terminal'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { notifyBlockedFolderWorkspacePath } from '../paths/folder-workspace-path-status'
-import { blocksFolderWorkspaceActivation } from '../../../../../shared/folder-workspaces/folder-workspace-path-status'
+import { blocksFolderWorkspaceActivation } from '#shared/folder-workspaces/folder-workspace-path-status'
 import {
   findFolderWorkspaceOwner,
   getRuntimeEnvironmentIdForFolderWorkspace
 } from '../ownership/folder-workspace-runtime-owner'
-import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import { ensureFolderWorkspaceInitialTerminal } from '@/lib/workspace/activation/initial-surface/folder-workspace-initial-terminal'
 import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
 import {
@@ -104,7 +105,8 @@ function activateAndRevealFolderWorkspaceInternal(
     !opts?.backendStartupTerminalSpawned &&
     state.activeWorktreeId === workspaceKey &&
     state.activeWorkspaceExecutionHostId === (opts?.executionHostId ?? null) &&
-    state.activeView === 'terminal'
+    state.activeView === 'terminal' &&
+    !selectStartPageShown(state)
   if (
     state.setActiveFolderWorkspace(folderWorkspaceId, opts?.executionHostId, {
       ...(structuredChatTab
@@ -121,7 +123,7 @@ function activateAndRevealFolderWorkspaceInternal(
   ) {
     return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
   }
-  signalWorkspaceActivation()
+  signalWorkspaceActivation(workspaceKey)
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
   }
@@ -131,7 +133,7 @@ function activateAndRevealFolderWorkspaceInternal(
   } else {
     markVisited(state, workspaceKey, previousActive, opts?.executionHostId, opts?.navigationIntent)
     if (!state.isNavigatingHistory) {
-      state.recordWorktreeVisit(workspaceKey)
+      state.recordWorktreeVisit(workspaceKey, opts?.executionHostId)
     }
   }
   // Why: same ordering as the worktree path — gate first, then resume only when not deferring.

@@ -16,7 +16,9 @@ class FakePoolClient extends EventEmitter {
 
   query = vi.fn(async (sql: string) => {
     this.statements.push(sql)
-    if (this.timesOut(sql)) throw readTimeout()
+    if (this.timesOut(sql)) {
+      throw readTimeout()
+    }
     return { rows: [{ one: 1 }], rowCount: 1 }
   })
 
@@ -67,5 +69,4 @@ describe('a lost PostgreSQL reply', () => {
     expect(clients[0]?.statements).toEqual(['BEGIN', 'SELECT 1', 'COMMIT'])
     expect(clients[0]?.released[0]).toEqual(readTimeout())
   })
-
 })

@@ -1,14 +1,13 @@
 // The runtime's items host, wired to its stores, chat records and bots.
 import { onBotItemMail } from './bot-item-comment-mail'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotChangeScope } from '../../../shared/bots/bot-change-scope'
+import type { BotChangeScope } from '../../../shared/bots/core/bot-change-scope'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { allLinks } from '../../external-conversations/external-conversation-links'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { BotItemsHost, warn, type BotItemsHostDeps } from './bot-items-runtime'
-import { installBotItemSlackQuestionCardsReader } from './bot-item-question-origin-card'
 import { BotItemNumbers } from './bot-item-numbers'
 import {
   retireAnsweredBotItemQuestions,
@@ -20,7 +19,7 @@ import {
   fetchLiveBotItemPrState,
   type LivePrCheckResult
 } from './bot-item-close-guard'
-import { botItemsStoreFile } from '../bot-items-input'
+import { botItemsStoreFile } from './bot-items-input'
 import { access } from 'node:fs/promises'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { BotWorkRuntime } from '../work/bot-work-runtime'
@@ -44,10 +43,6 @@ export function runtimeBotItems(runtime: {
   refreshPrState: (ref: string, signal?: AbortSignal) => Promise<LivePrCheckResult | null>
   withdrawReplacedQuestion: (uid: string) => void
 } {
-  const readSlackQuestionCards = () =>
-    runtime.store()?.getSettings?.()?.experimentalSlackQuestionCards === true
-  installBotItemSlackQuestionCardsReader(readSlackQuestionCards)
-  runtime.db.setSlackIntentsEnabledReader(readSlackQuestionCards)
   const rootOf = (sessionId: string) => {
     const records = readAgentSessionRecordStore()
     return records && isOrcaSessionId(sessionId)
@@ -67,7 +62,7 @@ export function runtimeBotItems(runtime: {
     db: runtime.db,
     bots: runtime.bots,
     githubCache: () => runtime.store()?.getGitHubCache() ?? { pr: {}, issue: {} },
-    automations: () => runtime.store()?.listAutomations?.() ?? [],
+    automations: () => runtime.store()?.listAutomations() ?? [],
     chatTitle: (chatId) =>
       readAgentSessionRecordStore()?.getRecord(chatId)?.conversationName ?? null,
     chatExists: (chatId) => {
@@ -85,7 +80,7 @@ export function runtimeBotItems(runtime: {
         : []
     },
     automationRunChat: (chatId) =>
-      (runtime.store()?.listAutomationRuns?.() ?? []).some((run) =>
+      (runtime.store()?.listAutomationRuns() ?? []).some((run) =>
         Boolean(run.chatSessionId && rootOf(run.chatSessionId) === chatId)
       ) ||
       Boolean(
@@ -101,7 +96,7 @@ export function runtimeBotItems(runtime: {
     sendMail: runtime.sendMail
   })
   const stopMailNotices = onBotItemMail(
-    () => runtime.workRuntime.getOrchestrationDb(),
+    () => runtime.workRuntime.parts.orchestration.getOrchestrationDb(),
     runtime.notify
   )
   // Which item numbers an agent's link may name; a profile without an items file has none.

@@ -1,6 +1,6 @@
 import { win32 } from 'node:path'
-import { GROK_CHAT_HISTORY_FILE } from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
-import { GROK_AGENT_TRANSCRIPTS_DIR } from '../../../shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
+import { GROK_CHAT_HISTORY_FILE } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { GROK_AGENT_TRANSCRIPTS_DIR } from '#shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
 import { isClaudeProjectBucketDirectory } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import { isOmpConversationDirectory } from '../../ai-vault/scanners/omp/session-scanner-omp-subagent-transcripts'
 
@@ -13,7 +13,7 @@ export type SessionIdLookupAgent =
   | 'muse'
   | 'omp'
 
-export type SessionFileIdLayout = {
+type SessionFileIdLayout = {
   fileMatchesId: (path: string, sessionId: string) => boolean
   /** depth 0 is a direct root child; false prunes this directory. */
   directoryPredicate?: (name: string, depth: number, wanted: (id: string) => boolean) => boolean

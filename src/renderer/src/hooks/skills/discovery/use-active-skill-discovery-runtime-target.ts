@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { getSingleFocusedRuntimeEnvironmentId } from '@/lib/workspace/ownership/single-runtime-legacy-owner'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 
 /** Use install’s single-focused-runtime resolver so scan and install target the same proven host; ambiguous runtime ownership must not show misleading client-scan negatives (#6789). */
@@ -25,11 +25,17 @@ export function useActiveSkillDiscoveryRuntimeTarget(enabled = true): RuntimeCli
     },
     undefined
   )
-  return useMemo(
-    () =>
-      ownerKey === undefined ? null : runtimeTargetForOwnerEnvironment(parseOwnerKey(ownerKey)),
-    [ownerKey]
-  )
+  return useMemo(() => (ownerKey === undefined ? null : targetForOwnerKey(ownerKey)), [ownerKey])
+}
+
+const targetsByOwnerKey = new Map<string | null, RuntimeClientTarget>()
+
+/** One object per host and pairing, so switching away and back compares equal. */
+function targetForOwnerKey(ownerKey: string | null): RuntimeClientTarget {
+  const target =
+    targetsByOwnerKey.get(ownerKey) ?? runtimeTargetForOwnerEnvironment(parseOwnerKey(ownerKey))
+  targetsByOwnerKey.set(ownerKey, target)
+  return target
 }
 
 // Include pairing revision: a same-ID new peer owns different disk and needs a fresh discovery target.

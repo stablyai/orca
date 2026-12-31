@@ -1,9 +1,9 @@
-import { AGENT_LAUNCH_PANE_REFUSED_CODE } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
+import { AGENT_LAUNCH_PANE_REFUSED_CODE } from '#shared/agent-launch/contracts/agent-launch-pane-verdict'
 import { requireAcceptedSpawn } from '../spawn/spawn-outcome'
 import { runPtySpawn, normalizePtySpawnSessionId } from '../spawn/spawn-operation'
 import { checkPtyIpcLaunchPane, resolveEarlyPaneKey } from './spawn-begin'
 import { stopReplacedPaneOwner } from '../pane/pane-owner-replacement'
-import { keepsAbsentBindingForSwap } from './spawn-absent-binding-swap'
+import { keepsAbsentBindingForSwap } from '../spawn/spawn-absent-binding-swap'
 import { planPaneAgentLaunch } from './spawn-agent-launch'
 import { applyAgentLaunchPluginHook } from '../spawn/spawn-agent-launch-plugin-hook'
 import { endPaneAgentLaunch } from './spawn-agent-launch-end'
@@ -15,16 +15,16 @@ import { attachOnlyViewOf } from '../pane/attach-only-view'
 import { commitPtyIpcSpawn } from './spawn-commit'
 import { createPtyIpcSpawnState } from './spawn-state'
 import { triggerPtySpawnPushTargetMaterialization } from './spawn-push-target-materialization'
-import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
+import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from '../spawn/spawn-types'
 import { refuseClosedPaneSpawn } from './closed-pane-spawn-refusal'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import {
   prepareWindowsCodexAccountRestart,
   rememberWindowsFallbackLockProvenPty
-} from '../host-env/codex-restart-runtime'
-import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { PreparedCodexResumeHome } from '../host-env/codex-resume'
+} from '../../../pty/host-env/codex-restart-runtime'
+import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { PreparedCodexResumeHome } from '../../../pty/host-env/codex-resume'
 
 async function replacePty(
   ctx: ReturnType<typeof createPtyIpcSpawnState>,
@@ -162,12 +162,12 @@ export async function runPtyIpcSpawn(
         ctx,
         settled.kind === 'registration-exited'
           ? { exitedDuringStart: true, terminalStartFailure: settled.terminalStartFailure }
-          : { started: true }
+          : { started: true, ptyId: ctx.result.id, incarnationId: ctx.result.incarnationId }
       ),
     onError: (error) => endPaneAgentLaunch(ctx, { error }),
     releasePreparation: () => {
       if (ctx.agentTeamsLeaderHandle) {
-        deps.runtime?.claudeTeamLeads?.releaseLeader(ctx.agentTeamsLeaderHandle)
+        deps.runtime?.parts.crew.claudeTeamLeads.releaseLeader(ctx.agentTeamsLeaderHandle)
         ctx.agentTeamsLeaderHandle = null
       }
     },

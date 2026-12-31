@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type {
   AutomationCreateInput,
   AutomationUpdateInput
@@ -13,7 +14,6 @@ import {
 } from '../../../../../shared/automations/automation-runtime-capabilities'
 import { getRuntimeEnvironmentStatus } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   EXTRA_AGENT_ARGS_HOST_UPDATE_REQUIRED,
@@ -36,13 +36,13 @@ export class AutomationHostScopeUnsupportedError extends Error {
 
 /** An older host has no `automation.rerun`: ask for the update instead of showing its raw code. */
 export function rethrowRerunError(error: unknown): never {
-  throw hasRuntimeRpcErrorCode(error, 'method_not_found')
+  throw isMethodMissing(error, HOSTS_BEFORE.v1_4_323)
     ? new AutomationHostScopeUnsupportedError(AUTOMATION_RERUN_UPDATE_REQUIRED_MESSAGE)
     : error
 }
 
-export const AUTHORITY_CAPABILITY_CONFIRMATION_TTL_MS = 60_000
-export const AUTHORITY_CAPABILITY_CONFIRMATION_MAX = 32
+const AUTHORITY_CAPABILITY_CONFIRMATION_TTL_MS = 60_000
+const AUTHORITY_CAPABILITY_CONFIRMATION_MAX = 32
 const confirmedAuthorityCapabilities = new Map<
   string,
   { capabilities: Set<string>; confirmedAt: number }
@@ -68,12 +68,6 @@ function rememberAuthorityCapabilities(
     }
     confirmedAuthorityCapabilities.delete(oldest.value)
   }
-}
-
-/** Test seam: capability state is module-level and must not leak between tests. */
-export function resetAutomationCapabilityProbes(): void {
-  confirmedAuthorityCapabilities.clear()
-  inFlightCapabilityProbes.clear()
 }
 
 export async function assertAuthorityCapability(
@@ -172,7 +166,7 @@ function extraAgentArgsHostUpdateRequired(): string {
 }
 
 /** Older hosts strip the field and would run without it, so nonempty extras need the capability. */
-export async function assertExtraAgentArgsSupported(
+async function assertExtraAgentArgsSupported(
   authority: AutomationAuthorityRef,
   extraAgentArgs: string | undefined,
   freshStatus?: CapabilityStatus

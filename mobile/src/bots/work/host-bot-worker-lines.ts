@@ -45,7 +45,7 @@ import {
 
 /** The list's nesting as the phone's resolver places it over every listed store, keyed by host
  * identity: the same parents its project list draws, so each bot branch reads them. */
-export type HostBotLineage = {
+type HostBotLineage = {
   childrenByParentIdentity: ReadonlyMap<string, readonly HostWorktree[]>
   rowByIdentity: ReadonlyMap<string, Worktree>
   stampsFor: ReturnType<typeof createBotWorkerStampsLookup>
@@ -158,6 +158,7 @@ export type HostBotWorkerBranch = {
   id: string
   /** Only whether the bot made it: its chat comes from the host's `workspaceChats`. */
   botOwner: Pick<WorkspaceBotOwner, 'how'> | undefined
+  isPinned: boolean
   lines: WorkspaceListItem[]
 }
 
@@ -181,7 +182,7 @@ export function hostBotWorkerLines(args: {
   allLines: WorkspaceListItem[]
   lines: WorkspaceListItem[]
   /** The shown workers, each with its line and its children's, which a chat lists together. */
-  branches: HostBotWorkerBranch[]
+  chatBranches: (place: (line: WorkspaceListItem) => WorkspaceListItem) => HostBotWorkerBranch[]
 } {
   const { listing, lineage } = args
   const { rowByIdentity, hostOf } = lineage
@@ -255,10 +256,18 @@ export function hostBotWorkerLines(args: {
     ),
     allLines: byRoot.flatMap(({ lines }) => lines),
     lines: shown.flatMap(({ lines }) => lines),
-    branches: shown.flatMap(({ root, lines }) =>
-      root
-        ? [{ id: root.worktreeId, botOwner: root.botOwner && { how: root.botOwner.how }, lines }]
-        : []
-    )
+    chatBranches: (place) =>
+      shown.flatMap(({ root, lines }) => {
+        if (!root) {
+          return []
+        }
+        const botOwner = root.botOwner && { how: root.botOwner.how }
+        return {
+          id: root.worktreeId,
+          botOwner,
+          isPinned: root.isPinned,
+          lines: lines.map(place)
+        }
+      })
   }
 }

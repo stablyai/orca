@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { BOT_KICKOFF_METHODS } from '../../runtime/rpc/methods/bots-kickoff'
+import { BOT_KICKOFF_METHODS } from '../../runtime/rpc/methods/bots/chats/bots-kickoff'
+import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
 vi.mock('electron', () => ({
   BrowserWindow: { fromId: vi.fn(() => null) },
@@ -63,15 +64,15 @@ function makeWindowlessHeadlessRig(workspaceSession?: Partial<WorkspaceSessionSt
     getProjectGroups: () => []
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal profile store stub for headless OrcaRuntimeService.
-  const runtime = new OrcaRuntimeService(storeStub as never)
-  Object.defineProperty(runtime, 'bots', {
+  const runtime = new OrcaRuntimeService(withInMemorySessions(storeStub) as never)
+  Object.defineProperty(runtime.parts.bots, 'records', {
     value: {
       assertEnabled: () => {},
       list: () => [bot],
       setChatSession: vi.fn()
     }
   })
-  runtime.getOrchestrationDb = () => mail
+  runtime.parts.orchestration.getOrchestrationDb = () => mail
   const revision = {}
   const hostFields = {
     deps: {
@@ -86,25 +87,28 @@ function makeWindowlessHeadlessRig(workspaceSession?: Partial<WorkspaceSessionSt
         isSessionTabRetired: (id: string) => id !== HOME || tabId === null
       }
     },
-    getSessionTabId: (id: string) => (id === HOME ? tabId : null),
-    setSessionTabVisibility: vi.fn(
-      async (
-        _sessionId: string,
-        visible: boolean,
-        requestedTabId?: string,
-        options?: { capture?: (id: string | null) => void }
-      ) => {
-        tabId = visible ? (tabId ?? requestedTabId ?? `agent-session:${HOME}`) : null
-        options?.capture?.(tabId)
-      }
-    ),
+    tabs: {
+      getSessionTabId: (id: string) => (id === HOME ? tabId : null),
+      setSessionTabVisibility: vi.fn(
+        async (
+          _sessionId: string,
+          visible: boolean,
+          requestedTabId?: string,
+          options?: { capture?: (id: string | null) => void }
+        ) => {
+          tabId = visible ? (tabId ?? requestedTabId ?? `agent-session:${HOME}`) : null
+          options?.capture?.(tabId)
+        }
+      )
+    },
+
     onSessionsChanged: () => () => {},
     subscribeStatus: () => () => {}
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: structured session host stub modeling persisted visibility after restart.
   const host = hostFields as unknown as StructuredAgentSessionHost
   setStructuredAgentSessionHost(host)
-  runtime.ensureStructuredAgentSessionHost = vi.fn(async () => {})
+  runtime.parts.chatHost.ensureStructuredAgentSessionHost = vi.fn(async () => {})
   return { bot, mail, runtime }
 }
 
@@ -155,7 +159,7 @@ describe('windowless headless bot Home tab publication invariant', () => {
         { runtime: rig.runtime } as never
       )
 
-      const after = await rig.runtime.listMobileSessionTabs(`id:${WORKSPACE_ID}`)
+      const after = await rig.runtime.parts.tabs.listMobileSessionTabs(`id:${WORKSPACE_ID}`)
       expect(after.tabs.map((tab) => tab.type)).toEqual(['agent-session', 'terminal', 'markdown'])
       expect(after.tabs[0]).toEqual(expect.objectContaining({ sessionId: HOME, isPinned: true }))
     } finally {

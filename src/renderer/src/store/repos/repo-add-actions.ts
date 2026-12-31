@@ -1,19 +1,19 @@
 import { toast } from 'sonner'
 import type { AppStoreGet, AppStoreSet } from '../types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { getRepoKind, isGitRepoKind } from '../../../../shared/repository/repo-kind'
-import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoKind, isGitRepoKind } from '#shared/repository/repo-kind'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
 import { defaultCreationHost } from '@/runtime/hosts/selection/default-creation-host'
-import { markOnboardingProjectAdded } from '@/components/onboarding/onboarding-project-checklist'
+import { markOnboardingProjectAdded } from '@/store/onboarding/onboarding-project-checklist'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { RepoSlice } from './repo-state'
 import { ERROR_TOAST_DURATION } from './repo-state'
 import { fetchRuntimeAddProjectPathStatus, getRuntimeEnvironmentDisplayName } from './owner-routing'
@@ -27,8 +27,8 @@ import {
   runExclusiveForRuntimeEnvironment
 } from './pending-runtime-repo-removals'
 import { RuntimeRpcCallError } from '../../runtime/rpc/calls/runtime-rpc-result'
-import { readWslHostWindowsDriveRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { readWslHostWindowsDriveRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import { errorMessage } from '#shared/errors/error-message'
 import { showWslHostWindowsDriveRefusal } from '@/lib/workspace/creation/wsl-host-windows-drive-refusal-toast'
 import { selectWslHostEnvironmentUnavailableReason } from '@/runtime/hosts/wsl/wsl-host-connect-gate'
 import { oneClickAddHost, pickDefaultWslHostFolder } from './pick-default-wsl-host-folder'
@@ -59,6 +59,9 @@ export function createRepoAddActions(
               throw new Error(result.error)
             }
             repo = result.repo
+            if (result.alreadyExisted === false) {
+              options?.onProjectCreated?.()
+            }
           } else {
             const environmentId = target.environmentId
             // Queued behind any replayed removal, so a re-add of the same project is never undone.
@@ -270,7 +273,7 @@ export function createRepoAddActions(
           const {
             resolveDismissedOnboardingFolderAgentLaunch,
             revealOnboardingFolderWithAgentLaunch
-          } = await import('@/components/onboarding/onboarding-folder-agent-launch')
+          } = await import('@/store/onboarding/onboarding-folder-agent-launch')
           // Why: adding the first folder from Landing skips onboarding's completeRepo hook; carry the default agent into the first terminal here.
           const launch = await resolveDismissedOnboardingFolderAgentLaunch({
             worktreeId: folderWorktree.id,

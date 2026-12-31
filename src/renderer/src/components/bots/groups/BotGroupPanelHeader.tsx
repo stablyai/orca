@@ -28,12 +28,12 @@ import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agen
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useAllBotOthersWorkPaneKeys } from '@/lib/bot-own-work'
 import { useAppStore } from '@/store'
-import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { useShallow } from '@/store/shallow'
 import type { AppState } from '@/store/types'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import {
   BOT_GROUP_FACE_SLOT,
   botGroupFaces
@@ -42,7 +42,7 @@ import {
   botGroupUncountedTurns,
   type BotGroupCountedSessions
 } from '../../../../../shared/bots/groups/bot-group-status'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { BotGroupFaces } from './BotGroupFaces'
 import { botQuietLine } from '../panel/BotPanelHeader'
@@ -51,8 +51,8 @@ const LazyBotGroupMembersDialog = lazy(() =>
   import('./BotGroupMembersDialog').then((module) => ({ default: module.BotGroupMembersDialog }))
 )
 import { BotPanelHostLine } from '../panel/BotPanelHostLine'
-import { BotRowLineText, useBotRowLine } from '../BotRowActivityLine'
-import { BotItemsFilterChip } from '../items/BotItemsFilter'
+import { BotRowLineText, useBotRowLine } from '../sidebar/rows/BotRowActivityLine'
+import { BotItemsFilterChip } from '../items/list/BotItemsFilter'
 import { useBotGroupDelete } from './use-bot-group-delete'
 
 /** The header's picture slot, a bot header's `size-9`. */

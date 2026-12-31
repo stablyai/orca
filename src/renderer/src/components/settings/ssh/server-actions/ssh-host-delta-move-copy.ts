@@ -1,13 +1,13 @@
 import type {
   OrcadDeltaMoveResult,
   OrcadDeltaMoveRow
-} from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
   conversionBlockerLabel,
   managedServerOutcomeLabel
-} from '../../runtime-environments/managed-servers/managed-server-copy'
+} from '@/runtime/hosts/updates/managed-server-copy'
 
 export function deltaMoveRowLabel(row: OrcadDeltaMoveRow, t: Translate = translate): string {
   switch (row.kind) {

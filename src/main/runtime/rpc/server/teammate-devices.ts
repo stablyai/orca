@@ -1,5 +1,5 @@
 import type { BotShareDevice, BotShareDeviceStore } from './pairing/bot-share-device-store'
-import { botShareCallerScopeOf, callerScopeOf } from './pairing/device-principal'
+import { callerScopeOf } from './pairing/device-principal'
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
 import type { PhoneAccountAccess } from '../../../phone-account-access/phone-account-access'
@@ -122,8 +122,11 @@ export class TeammateDevices {
   /** See `BotShareDevices.teammateOfDevice`: the scope admission stamps, read for a device id. */
   teammateOf(deviceId: string): { botId: string; accountId: string } | null {
     const share = this.host.store()?.get(deviceId)
-    const device = share ? null : this.host.registry()?.getDevice(deviceId)
-    const scope = share ? botShareCallerScopeOf(share, undefined) : device && callerScopeOf(device)
+    if (share) {
+      return { botId: share.botId, accountId: share.accountId }
+    }
+    const device = this.host.registry()?.getDevice(deviceId)
+    const scope = device && callerScopeOf(device)
     return scope?.kind === 'bot-share' ? { botId: scope.botId, accountId: scope.accountId } : null
   }
 

@@ -1,6 +1,5 @@
-import type { OnboardingAgentSurfaceCohort } from '../../../../shared/telemetry/telemetry-settings-types'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { OnboardingAgentSurfaceCohort } from '#shared/telemetry/telemetry-settings-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import { setMigrationUnsupportedPtyPersistenceListener } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { moveChatReadMarksAtLoad } from '../../restoring-sessions/chat-read-mark-move-at-load'
@@ -8,6 +7,7 @@ import { nameEmptyPersistedTerminalLayoutRoots } from '../../restoring-sessions/
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../../restoring-sessions/invalid-workspace-layout-purge'
 import { restoreMarkdownPreviewsAtLoad } from '../../restoring-sessions/markdown-previews-at-load'
 import { dropOrphanEditorTabsAtLoad } from '../../restoring-sessions/orphan-editor-tabs-at-load'
+import { dropTextlessMissingFilesAtLoad } from '../../restoring-sessions/missing-workspace-unsaved-texts'
 import { foldRepeatedEditorFilesAtLoad } from '../../restoring-sessions/repeated-editor-files-at-load'
 import { repairPersistedTabTerminalPanes } from '../../restoring-sessions/tab-terminal-pane-binding-repair'
 import { normalizePersistedPaneIdentityState } from '../../restoring-sessions/workspace-pane-normalization'
@@ -20,14 +20,12 @@ import type {
 import type { StoreParts } from '../store-parts'
 import type { StoreRuntimeOptions, StoreRuntimeState } from '../store-runtime-state'
 import { trackIndexedWorktreeMetaState } from '../worktree-metadata/worktree-meta-structure-index'
-import { createInitialHomeWorkspaceState } from './initial-home-workspace-state'
 import { LoadedCohortMigrationOperations } from './loaded-cohort-migrations'
 import { LoadedStateAdaptationOperations } from './loaded-state-adaptation'
 import { LoadedStateParsingOperations } from './loaded-state-parsing'
 import { registerLoadedPaneIdentity } from './register-loaded-pane-identity'
 
 export type StoreOptions = StoreRuntimeOptions & {
-  initialHomeProject?: Repo
   assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
   serializedState?: string
   collectUnboundPaneAlias?: (entry: ProfileStateStartupPaneAlias) => void
@@ -108,13 +106,7 @@ export function loadStoreProfile(
     }
   )
   const movedReadMarks = moveChatReadMarksAtLoad(normalized.state)
-  let initialState = movedReadMarks
-  // Only a missing desktop profile document receives initial data; empty saved profiles stay empty.
-  if (options.initialHomeProject && !documentExisted) {
-    initialState = createInitialHomeWorkspaceState(initialState, options.initialHomeProject)
-    runtime.load.requestSave()
-  }
-  runtime.adoptLoadedState(initialState)
+  runtime.adoptLoadedState(movedReadMarks)
   const adaptation = new LoadedStateAdaptationOperations(runtime)
   adaptation.hydrateFolderWorkspaceDiffComments()
   const adaptedProjectGroups = adaptation.adaptLoadedProjectGroups()
@@ -133,7 +125,8 @@ export function loadStoreProfile(
       runtime.state
     )
     const repaired = repairPersistedTabTerminalPanes(runtime.state)
-    runtime.adoptLoadedState(foldRepeatedEditorFilesAtLoad(dropOrphanEditorTabsAtLoad(repaired)))
+    const tabbed = dropOrphanEditorTabsAtLoad(repaired)
+    runtime.adoptLoadedState(foldRepeatedEditorFilesAtLoad(dropTextlessMissingFilesAtLoad(tabbed)))
   }
   runtime.adoptLoadedState(restoreMarkdownPreviewsAtLoad(runtime.state, runtime.heldLayouts))
   // Imported snapshots cannot own the live hook server or write their source file.

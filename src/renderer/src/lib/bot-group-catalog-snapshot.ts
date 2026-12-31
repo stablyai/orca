@@ -1,12 +1,12 @@
 // Each listed host's last group list, held apart from bot-group-catalog so store code can read it without importing the store.
-import type { BotGroup } from '../../../shared/bots/bot-group'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { readBotHostIds } from './bot-catalog-snapshot'
 import { keepBotHostList, readKeptBotHostList } from './bot-host-kept-lists'
-import { createListenerSet } from '../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 const byHost = new Map<ExecutionHostId, readonly BotGroup[]>()
 const livePublishedHosts = new Set<ExecutionHostId>()

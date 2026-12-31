@@ -1,7 +1,7 @@
 import { refreshGitStatusForWorktree } from '../sync/git-status-refresh'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   gitCommitActionsSupported,
@@ -15,7 +15,7 @@ import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-re
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useSourceControlWorktreeContext } from './use-worktree-context'
 import { toastIfOperationRunChanged } from '../sync/operation-run-changed-toast'
-import type { GitCommitAction } from '../../../../../../shared/git/commands/git-commit-action'
+import type { GitCommitAction } from '#shared/git/commands/git-commit-action'
 import { useAppStore } from '@/store/index'
 import {
   resolveWorktreeGitCopyNow,

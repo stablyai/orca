@@ -3,13 +3,9 @@ import { buildMobileQuickCommandLaunch, type MobileQuickCommandLaunch } from './
 
 import { triggerError } from '../../platform/haptics/haptics'
 import { translate } from '../../i18n/mobile-i18n'
-import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import type { MobileNewTabAgentOption } from '../../session/agent-launch/mobile-new-tab-agent-options'
-
-export type MobileSessionQuickCommandLaunchScope = Pick<
-  MobileSessionGroups,
-  'connection' | 'creation' | 'feedback'
->
 
 type launchMobileSessionQuickCommandController = Pick<
   MobileSessionGroups,
@@ -22,18 +18,20 @@ export function launchMobileSessionQuickCommand(
     agent?: MobileNewTabAgentOption['agent'],
     options?: MobileQuickCommandLaunch['options'] & { errorToast?: string }
   ) => Promise<unknown>,
-  command: TerminalQuickCommand
+  command: TerminalQuickCommand,
+  hostPlatform: NodeJS.Platform | undefined,
+  shellFamily?: AgentStartupShell
 ): boolean {
   if (
     !scope.connection.client ||
-    scope.connection.connState !== 'connected' ||
+    scope.feedback.refusesInputWhileReconnecting() ||
     scope.creation.creatingTerminalRef.current ||
     scope.creation.creatingBrowser ||
     scope.creation.creatingMarkdown
   ) {
     return false
   }
-  const launch = buildMobileQuickCommandLaunch(command)
+  const launch = buildMobileQuickCommandLaunch(command, hostPlatform, shellFamily)
   if (!launch) {
     triggerError()
     scope.feedback.showToast(

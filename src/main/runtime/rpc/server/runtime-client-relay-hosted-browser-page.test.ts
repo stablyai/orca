@@ -20,6 +20,7 @@ const pageMethod = (name: string) =>
     name,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: z.looseObject({ page: z.string(), worktree: z.string().optional() }),
     handler: (params) => handler(params)
   })

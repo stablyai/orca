@@ -5,7 +5,7 @@ type Resource = { owner_dispatch_id: string; origin_dispatch_id: string }
 
 export const FOLLOW_UP_MESSAGE_TYPES = ['status', 'dispatch', 'handoff'] as const
 
-export type WorkerLineageFacts<D extends Dispatch, R extends Resource> = {
+type WorkerLineageFacts<D extends Dispatch, R extends Resource> = {
   dispatch: (id: string) => D | undefined
   ownedResource: (id: string) => R | undefined
   formerResource: (id: string) => R | undefined

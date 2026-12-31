@@ -187,7 +187,7 @@ describe('the editor document, from markdown and back', () => {
     const edgeEncoded = currentMarkdown(edited.scope)
     expect(edgeEncoded).toContain('[https://example.test/&lt;br>](https://example.test/)')
     expect(surface(edgeEncoded).html).toBe(
-      '<p>\\\\<strong>y</strong> <strong>.</strong>x__y__ <em><code>x</code></em><em data-emphasis-delimiter="_"><code>y</code>z_</em> <em><code>x</code></em><em data-emphasis-delimiter="_"><code>y</code></em>z \\\\<em><a href="https://example.com">x</a></em> \\!<a href="https://example.com">x</a></p>\n<ul><li><p><a href="https://example.test/">https://example.test/&lt;br&gt;</a></p></li></ul>'
+      '<p>\\\\<strong>y</strong> <strong>.</strong>x__y__ <em><code>x</code></em><em data-emphasis-delimiter="_"><code>y</code>z_</em> <em><code>x</code></em><em data-emphasis-delimiter="_"><code>y</code></em>z \\\\<em><a href="https://example.com">x</a></em> \\!<a href="https://example.com">x</a></p>\n<ul><li><p><a href="https://example.test/">https://example.test/<span data-spelled-angle="&amp;lt;">&lt;</span>br&gt;</a></p></li></ul>'
     )
     expect(surface('[![a](b.png) ![c](d.png)').editor.querySelectorAll('img')).toHaveLength(2)
     expect(surface('- *a<br />`b`*').editor.querySelector('em')?.innerHTML).toBe(

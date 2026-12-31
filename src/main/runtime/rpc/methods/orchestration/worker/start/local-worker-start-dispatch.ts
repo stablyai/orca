@@ -1,10 +1,6 @@
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
-import {
-  reusedWorkerLaunchReceipt,
-  type OrchestrationWorkerLaunchReceipt
-} from './launch/worker-launch-preferences'
-import { resolveDispatchAssigneeParty } from '../../../../../orchestration/addressing/orchestration-party'
+import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
 import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
 import { startingDispatchCreator } from '../../runs/dispatch-creator'
@@ -23,9 +19,12 @@ export function createLocalWorkerStartDispatch(
     coordinator,
     callerSession,
     callerScope,
+    startedFor,
     existingTask,
     orchestrationMutation,
     helperCreator,
+    itemWaitEvent,
+    handoffMessageId,
     followUp,
     chatLineage
   }: Parameters<typeof startLocalWorker>[0],
@@ -64,7 +63,7 @@ export function createLocalWorkerStartDispatch(
   // No await from the native tab and claim checks through the Dispatch insert.
   const retained = followUp?.retainedChat
     ? prepareRetainedWorkerChat(
-        runtime,
+        runtime.parts.chats,
         db,
         followUp.retainedChat,
         resolvedWorktreeId,
@@ -86,6 +85,7 @@ export function createLocalWorkerStartDispatch(
       ]
     : []
   const startOptions = {
+    itemWaitEvent,
     worktree: requestedWorktree,
     mode,
     resolvedWorktreeId: resolvedWorktreeId ?? null,
@@ -94,14 +94,7 @@ export function createLocalWorkerStartDispatch(
     baseBranch: params.baseBranch ?? null,
     terminal: params.terminal ?? null,
     agent: agent ?? null,
-    // Mail from a reuse start that never binds still names the agent already running there.
-    launch: params.terminal
-      ? reusedWorkerLaunchReceipt(
-          runtime,
-          launchReceipt,
-          resolveDispatchAssigneeParty(params.terminal, db)
-        )
-      : launchReceipt,
+    launch: launchReceipt,
     timeoutMs: params.timeoutMs ?? 60_000,
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',
     setupSource: createsWorktree
@@ -111,8 +104,8 @@ export function createLocalWorkerStartDispatch(
       : 'existing_worktree'
   }
   const started = db.workerStarts.createStartingWorkerDispatch({
-    creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope),
-    maxDepth: runtime.getNestedWorkerMaxDepth(),
+    creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope, startedFor),
+    maxDepth: runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     requiredCreatorDispatchId: helperCreator?.id,
     taskId: existingTask?.id,
     taskSpec: params.spec,
@@ -127,12 +120,13 @@ export function createLocalWorkerStartDispatch(
     taskCreatedByTerminalHandle: coordinator?.terminalHandle ?? undefined,
     taskCreatedByPaneKey: coordinator?.paneKey ?? undefined,
     taskCreatedByProcessIncarnation: coordinator?.terminalHandle
-      ? (runtime.getTerminalProcessIncarnation(coordinator.terminalHandle) ?? undefined)
+      ? (runtime.parts.records.getTerminalProcessIncarnation(coordinator.terminalHandle) ??
+        undefined)
       : undefined,
     taskCreatedByRunGeneration: run.consumer_generation,
     retryOf: params.retryOf,
     startOptions,
-    runtimeEpoch: runtime.getRuntimeId(),
+    runtimeEpoch: runtime.parts.host.getRuntimeId(),
     mutationReceipt: orchestrationMutation,
     followUpOf: followUp?.of,
     retainedChat: retained
@@ -147,8 +141,12 @@ export function createLocalWorkerStartDispatch(
       : undefined,
     acceptedBy: followUp?.acceptedBy,
     takesMailOf: followUp?.takesMailOf,
+    answersDispatch: followUp?.answersDispatch,
+    handoffMessageId,
     ...(params.origin ? { originRef: params.origin } : {}),
-    ...(params.forQuestion ? { forMessageId: params.forQuestion } : {}),
+    ...(params.forQuestion
+      ? { forMessageId: params.forQuestion, questionInferred: params.questionInferred }
+      : {}),
     ...(chatLineage ? { chatLineage } : {})
   })
   return { run, started, retained, effects }

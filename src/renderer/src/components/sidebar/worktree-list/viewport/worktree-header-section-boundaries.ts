@@ -3,7 +3,7 @@ import {
   getRootProjectHeaderOccurrenceKey
 } from '../drag/root-project-header-drop'
 import type { RenderRow } from '../listing/render-row'
-import { getHeaderDragRepo } from '../../../../../../shared/sidebar-list/row-types'
+import { getHeaderDragRepo } from '#shared/sidebar-list/row-types'
 
 // Section ends are render row indexes; drag code reads each row's measured start, not an estimate.
 

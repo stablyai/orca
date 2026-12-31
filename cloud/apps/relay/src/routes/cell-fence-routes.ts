@@ -83,9 +83,7 @@ export function registerCellFenceRoutes(
     if (requestTooLarge(context.req.header('content-length'))) {
       return context.json({ error: 'request_too_large' }, 413)
     }
-    const body = AdminCellFenceAttestSchema.safeParse(
-      await context.req.json().catch(() => null)
-    )
+    const body = AdminCellFenceAttestSchema.safeParse(await context.req.json().catch(() => null))
     if (!body.success) {
       return context.json({ error: 'invalid_request' }, 400)
     }
@@ -167,9 +165,7 @@ export function registerCellFenceRoutes(
     if (requestTooLarge(context.req.header('content-length'))) {
       return context.json({ error: 'request_too_large' }, 413)
     }
-    const body = AdminCellFencePlanSchema.safeParse(
-      await context.req.json().catch(() => null)
-    )
+    const body = AdminCellFencePlanSchema.safeParse(await context.req.json().catch(() => null))
     if (!body.success) {
       return context.json({ error: 'invalid_request' }, 400)
     }
@@ -194,9 +190,7 @@ export function registerCellFenceRoutes(
     if (requestTooLarge(context.req.header('content-length'))) {
       return context.json({ error: 'request_too_large' }, 413)
     }
-    const body = AdminCellFenceOperationSchema.safeParse(
-      await context.req.json().catch(() => null)
-    )
+    const body = AdminCellFenceOperationSchema.safeParse(await context.req.json().catch(() => null))
     if (!body.success) {
       return context.json({ error: 'invalid_request' }, 400)
     }

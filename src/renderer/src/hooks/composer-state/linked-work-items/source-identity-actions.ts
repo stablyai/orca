@@ -1,19 +1,40 @@
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { mountedGitLabIssueIdentity } from '#shared/work-items/task-repository-scope'
+import { getTaskRepoProjectKey } from '#shared/work-items/task-repo-selection'
+import { buildTaskSourceContextFromRepo } from '#shared/work-items/task-source-context'
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
-import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import { shouldApplyWorkspaceSourceAutoName } from '../../../../../shared/new-workspace/workspace-source'
-import { isLinearLinkedWorkItem } from '@/lib/work-items/linear/linear-linked-work-item'
-import { resolveComposerManualBranchNameChange } from '../../../../../shared/new-workspace/composer-branch-selection'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import { getLinkedWorkItemWorkspaceName } from '#shared/workspace/naming/workspace-name'
+import { shouldApplyWorkspaceSourceAutoName } from '#shared/new-workspace/workspace-source'
+import { resolveComposerManualBranchNameChange } from '#shared/new-workspace/composer-branch-selection'
+
+function getMountedGitLabIssueContext(repo: Repo | undefined, item: GitLabWorkItem) {
+  if (
+    !repo ||
+    repo.id !== item.repoId ||
+    (item.repoHostId && item.repoHostId !== getRepoExecutionHostId(repo))
+  ) {
+    return null
+  }
+  const providerIdentity = mountedGitLabIssueIdentity(repo, item)
+  return (
+    providerIdentity &&
+    buildTaskSourceContextFromRepo({
+      provider: 'gitlab',
+      repo,
+      projectId: getTaskRepoProjectKey(repo),
+      projectHostSetupId: repo.id,
+      providerIdentity
+    })
+  )
+}
 
 export function useSourceIdentityActions(
   groups: Pick<
     ComposerGroups,
-    | 'sourceContextState'
-    | 'workspaceIdentityState'
-    | 'asyncComposerState'
-    | 'githubSourceApplication'
+    'sourceContextState' | 'workspaceIdentityState' | 'asyncComposerState'
   >
 ) {
   const { linkedWorkItem, name, setLinkedTaskSourceContext, setLinkedWorkItem, setName } =
@@ -35,21 +56,12 @@ export function useSourceIdentityActions(
     setPushTarget,
     setReuseSelectedBranch
   } = groups.workspaceIdentityState
-  const {
-    branchAutoNameRef,
-    lastAutoNameRef,
-    setCreateError,
-    setLinkDebouncedQuery,
-    setLinkDirectItem,
-    setLinkPopoverOpen,
-    setLinkQuery,
-    smartSourceSelectionRef
-  } = groups.asyncComposerState
-  const { applyLinkedWorkItem } = groups.githubSourceApplication
+  const { branchAutoNameRef, lastAutoNameRef, setCreateError, smartSourceSelectionRef } =
+    groups.asyncComposerState
 
   // Clear the other provider’s hidden slots so stale identity cannot win review routing.
   const applyLinkedGitLabWorkItem = useCallback(
-    (item: GitLabWorkItem): void => {
+    (item: GitLabWorkItem, repo?: Repo): void => {
       smartSourceSelectionRef.current = null
       if (item.type === 'issue') {
         setLinkedGitLabIssue(item.number)
@@ -60,7 +72,7 @@ export function useSourceIdentityActions(
       }
       setLinkedIssue('')
       setLinkedPR(null)
-      setLinkedTaskSourceContext(null)
+      setLinkedTaskSourceContext(getMountedGitLabIssueContext(repo, item))
       setLinkedWorkItem({
         type: item.type,
         provider: 'gitlab',
@@ -106,69 +118,6 @@ export function useSourceIdentityActions(
       smartSourceSelectionRef
     ]
   )
-
-  const handleSelectLinkedItem = useCallback(
-    (item: GitHubWorkItem): void => {
-      smartSourceSelectionRef.current = null
-      applyLinkedWorkItem(item)
-      setLinkPopoverOpen(false)
-      setLinkQuery('')
-      setLinkDebouncedQuery('')
-      setLinkDirectItem(null)
-    },
-    [
-      applyLinkedWorkItem,
-      setLinkDebouncedQuery,
-      setLinkDirectItem,
-      setLinkPopoverOpen,
-      setLinkQuery,
-      smartSourceSelectionRef
-    ]
-  )
-
-  const handleLinkPopoverChange = useCallback(
-    (open: boolean): void => {
-      setLinkPopoverOpen(open)
-      if (!open) {
-        setLinkQuery('')
-        setLinkDebouncedQuery('')
-        setLinkDirectItem(null)
-      }
-    },
-    [setLinkDebouncedQuery, setLinkDirectItem, setLinkPopoverOpen, setLinkQuery]
-  )
-
-  const handleRemoveLinkedWorkItem = useCallback((): void => {
-    smartSourceSelectionRef.current = null
-    const removedLinearItem = isLinearLinkedWorkItem(linkedWorkItem)
-    setLinkedWorkItem(null)
-    setLinkedTaskSourceContext(null)
-    setLinkedIssue('')
-    setLinkedPR(null)
-    setForkPushWarning(null)
-    if (name === lastAutoNameRef.current) {
-      lastAutoNameRef.current = ''
-    }
-    if (removedLinearItem) {
-      // Unlinking a Linear issue must also release its source-owned branch override.
-      setBranchNameOverride(undefined)
-      setBranchNameOverridePreservesNameEdits(false)
-      branchAutoNameRef.current = ''
-    }
-  }, [
-    linkedWorkItem,
-    name,
-    branchAutoNameRef,
-    lastAutoNameRef,
-    setBranchNameOverride,
-    setBranchNameOverridePreservesNameEdits,
-    setForkPushWarning,
-    setLinkedIssue,
-    setLinkedPR,
-    setLinkedTaskSourceContext,
-    setLinkedWorkItem,
-    smartSourceSelectionRef
-  ])
 
   const handleNameValueChange = useCallback(
     (nextName: string): void => {
@@ -242,9 +191,6 @@ export function useSourceIdentityActions(
 
   return {
     applyLinkedGitLabWorkItem,
-    handleSelectLinkedItem,
-    handleLinkPopoverChange,
-    handleRemoveLinkedWorkItem,
     handleNameValueChange,
     handleBranchNameOverrideChange
   }

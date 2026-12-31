@@ -1,9 +1,11 @@
+import { leaveStartPage, shownStartPage } from '../../ui/start-page-state'
+import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { projectSnapshot } from '@/store/chunked-snapshot'
 import { cancelActiveWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { projectWorktreeTabModelReconciliation } from '../../tabs/tabs-reconciliation'
-import { moveFocusToRendererBeforeFocusedWebviewHidden } from '../../../../components/browser-pane/host-guest/webview-registry'
-import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import { moveFocusToRendererBeforeFocusedWebviewHidden } from '@/lib/browser/guest/webview-registry'
+import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import {
   markInputQuietSchedulerInput,
   scheduleAfterInputQuiet
@@ -18,8 +20,8 @@ import {
   isWorkspaceKey,
   parseWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../../../shared/workspace/identity/workspace-scope'
-import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/workspace/identity/workspace-scope'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import { agentHomeHostId } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { resolveActivatedWorktreeSurface } from './active-worktree-surface'
@@ -28,11 +30,11 @@ import {
   hasWorktreeSleepIntent
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { isHostTerminalCurrentlySlept } from '@/components/terminal-pane/pty-transport/remote-runtime/attachment/host-slept-terminals'
-import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { paneKeyOf } from '../../../../../../shared/workspace-layout/workspace-layout-model'
-import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { paneKeyOf } from '#shared/workspace-layout/workspace-layout-model'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import {
   isCurrentTabWindowWorkspace,
   routeWorkspaceSelectionToOwner
@@ -147,7 +149,7 @@ export function createSetActiveWorktree(
           activeWorkspaceKey: null,
           activeWorkspaceExecutionHostId: null,
           // Why: clearing/activating a worktree must dismiss the background-creation panel so the user isn't stranded on it.
-          activePendingCreationId: null
+          activePendingCreationId: options?.keepPendingCreation ? s.activePendingCreationId : null
         }
       }
 
@@ -211,6 +213,7 @@ export function createSetActiveWorktree(
         s.activeWorkspaceExecutionHostId !== (executionHostId ?? null) ||
         // Why: a pending-creation panel can show over the prior worktree; a non-null activePendingCreationId counts as a change.
         s.activePendingCreationId !== null ||
+        (!isAutomaticWorkspaceOpen() && shownStartPage(s.startPages) !== undefined) ||
         s.activeFileId !== activeFileId ||
         s.activeBrowserTabId !== activeBrowserTabId ||
         s.activeTabType !== activeTabType ||
@@ -235,6 +238,8 @@ export function createSetActiveWorktree(
         activeWorkspaceKey: nextActiveWorkspaceKey,
         activeWorkspaceExecutionHostId: executionHostId ?? null,
         activePendingCreationId: null,
+        // The user left for this workspace; one Orca picked changes only what lies under the page.
+        startPages: isAutomaticWorkspaceOpen() ? s.startPages : leaveStartPage(s.startPages),
         activeFileId,
         activeBrowserTabId,
         activeTabType,

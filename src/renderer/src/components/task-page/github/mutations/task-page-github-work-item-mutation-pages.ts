@@ -9,8 +9,8 @@ import {
   hasConfirmedAuthorityForItem,
   hasPendingTaskPageGitHubOpsForItem,
   resolveItemSourceScope
-} from './task-page-github-work-item-mutation-registry'
-import { taskPageGitHubItemKey } from './task-page-github-work-item-mutation-keys'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type { TaskPageGitHubPatchWorkItem } from './task-page-github-work-item-mutation-types'
 
 export function patchTaskPageGitHubWorkItemPages(
@@ -48,7 +48,7 @@ export function patchTaskPageGitHubWorkItemPages(
 }
 
 /** Match each item to pending/confirmed authority by repoId + itemId + remembered sourceScope. */
-export function applyPendingTaskPageGitHubMutationsToItems(
+function applyPendingTaskPageGitHubMutationsToItems(
   items: readonly GitHubWorkItem[]
 ): GitHubWorkItem[] {
   return items.map((item) => {

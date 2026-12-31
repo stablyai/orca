@@ -12,7 +12,6 @@ export {
   BROWSER_ANNOTATION_VIEWPORT_MESSAGE_PREFIX,
   BROWSER_GRAB_HOVER_ATTRIBUTE,
   BROWSER_GRAB_SELECTED_ATTRIBUTE,
-  GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT,
   isValidBrowserAnnotationViewportBridgeMarkers,
   isValidBrowserAnnotationViewportBridgeToken,
   type BrowserAnnotationViewportBridgeMarker,

@@ -42,7 +42,7 @@ import { createForegroundExitWatches } from './foreground-agent-identity-check'
 
 import {
   confirmTerminalHostForegroundProcess,
-  confirmTerminalHostShellForeground,
+  confirmTerminalHostShell,
   getSettledTerminalHostSnapshot,
   getTerminalHostAppliedSize,
   getTerminalHostPartialEscapeTail,
@@ -270,9 +270,11 @@ export class TerminalHost {
   }
 
   async confirmShellForeground(sessionId: string): Promise<boolean> {
-    return confirmTerminalHostShellForeground(this.sessions.get(sessionId), () =>
-      this.sessions.get(sessionId)
-    )
+    return confirmTerminalHostShell(this.sessions, sessionId, 'confirmShellForeground')
+  }
+
+  async confirmMouseTrackingStale(sessionId: string): Promise<boolean> {
+    return confirmTerminalHostShell(this.sessions, sessionId, 'confirmMouseTrackingStale')
   }
 
   setLaunchNote(sessionId: string, change: DaemonLaunchNoteChange): void {
@@ -304,7 +306,7 @@ export class TerminalHost {
   takePendingOutput(
     sessionId: string,
     includeSnapshot: boolean,
-    opts: { teardownSnapshot?: boolean } = {}
+    opts: { teardownSnapshot?: boolean; overflowTail?: boolean } = {}
   ): TakePendingOutputResult | null {
     return takeTerminalHostPendingOutput(this.sessions.get(sessionId), includeSnapshot, opts)
   }

@@ -1,12 +1,11 @@
-import { notifyWorkspaceOwnershipGone } from '../../window-ownership-item-gone'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+} from '#shared/execution-host/execution-host'
+import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import {
   readTerminalScrollbackSnapshot,
   statTerminalScrollbackSnapshotSize
@@ -27,7 +26,8 @@ import {
   filterRemovablePartitionOwners,
   groupTargetsBySessionPartition,
   normalizeHostWorkspaceSessionWrite,
-  noteRuntimeTopologyChangesForOwners
+  noteRuntimeTopologyChangesForOwners,
+  notifyOwnershipOfRemovedGone
 } from './session-host-partition-removal'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
 import {
@@ -43,10 +43,10 @@ import {
   isExecutionHostPartition,
   savedSessionPartitionIds,
   type WorkspaceSessionPartitionId
-} from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { cachedSessionRefsForSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
-import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+} from '#shared/workspace-session/teammate-homes-session-partition'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { cachedSessionRefsForSession } from '#shared/workspace-layout/persistence/workspace-layout-load-ties'
+import { noteSlicedSessionPatch } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { resolveHostId } from './session-host-partition-reads'
 
 export {
@@ -137,7 +137,7 @@ export class SessionHostPartitionOperations {
 
   removeWorkspaceSessionStateForWorktrees(
     targets: readonly HostWorktreeTarget[],
-    options: { advanceTerminalTopologyRevision?: boolean } = {}
+    options: WorkspaceSessionOwnerRemovalOptions = {}
   ): void {
     if (targets.length === 0) {
       return
@@ -145,9 +145,7 @@ export class SessionHostPartitionOperations {
     for (const [resolved, ownerKeys] of groupTargetsBySessionPartition(targets)) {
       this.removeWorkspaceSessionOwnersInPartition(resolved, ownerKeys, options)
     }
-    for (const target of targets) {
-      notifyWorkspaceOwnershipGone(target.hostId, target.id)
-    }
+    notifyOwnershipOfRemovedGone(this, targets, options)
   }
 
   /** Candidates for the post-scan cleanup, filtered before any path probe. */
@@ -245,6 +243,7 @@ export class SessionHostPartitionOperations {
     }
     const advanceTerminalTopologyRevision = options.advanceTerminalTopologyRevision ?? true
     const session = removeWorkspaceSessionOwners(current, ownerKeys, {
+      ...options,
       advanceTerminalTopologyRevision
     })
     noteRuntimeTopologyChangesForOwners(

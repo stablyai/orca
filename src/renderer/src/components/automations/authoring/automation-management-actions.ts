@@ -2,15 +2,15 @@ import {
   deleteAutomationForTarget,
   updateAutomationForTarget
 } from '../hosts/automation-host-client'
-import type { AutomationUpdateInput } from '../../../../../shared/automations/automation-definition'
+import type { AutomationUpdateInput } from '#shared/automations/automation-definition'
 import {
   dispatchAutomationDelete,
   dispatchAutomationUpdate
 } from '../hosts/automation-row-action-dispatch'
-import { persistConfirmationSkipPreference } from '@/components/dismiss/confirmation/confirmation-skip-preference'
+import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
 import type { AutomationsPageActionContext } from '../automations-page-action-context'
-import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
+import type { SetupTrustMismatch } from '#shared/worktree/create-types'
 import { reviewAutomationSkippedSetup } from './automation-setup-review'
 
 /** Fenced toggle/delete handlers and the confirmation preference flow. */

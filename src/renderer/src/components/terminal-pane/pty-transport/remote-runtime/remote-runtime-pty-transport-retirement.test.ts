@@ -2,9 +2,13 @@ import {
   decodeTerminalStreamFrame,
   decodeTerminalStreamJson,
   TerminalStreamOpcode
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import { AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { SAVED_RESUME_ORIGIN_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/protocol-version'
+import { TERMINAL_SPAWN_INTENT_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
-import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   createRemoteRuntimeTransportMocks,
   readyHostSessionInventoryResponse
@@ -192,6 +196,106 @@ it('still lets a newer open wake the host after the create it replaced fails', a
   expect(calls.slice(2).filter(([, wakes]) => !wakes)).toEqual([])
 })
 
+it('keeps a live split open when separate stale host listings show only its sibling', async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+  const { transport } = await createPane(wsl, true, 'web-terminal-host-tab-1')
+  onTestFinished(() => transport.destroy?.())
+  const leaf = { type: 'terminal', parentTabId: 'host-tab-1', leafId: 'pane:1' }
+  const sibling = { ...leaf, leafId: 'pane:2', status: 'ready', terminal: 'terminal-2' }
+  const listings = [
+    [sibling],
+    [sibling, { ...leaf, status: 'pending-handle' }],
+    [sibling],
+    [sibling, { ...leaf, status: 'ready', terminal: 'terminal-1' }]
+  ]
+  const answer = bridge.runtimeCall.getMockImplementation()!
+  bridge.runtimeCall.mockImplementation(async (request) => {
+    if (request.method === 'session.tabs.list') {
+      return { ok: true, result: { tabs: listings.shift() } }
+    }
+    return request.method === 'session.tabs.activate'
+      ? { ok: false, error: { code: 'tab_not_found', message: 'tab_not_found' } }
+      : answer(request)
+  })
+  const onError = vi.fn()
+  void transport.connect({ url: '', callbacks: { onError } })
+  await vi.advanceTimersByTimeAsync(5_000)
+
+  expect(onError.mock.calls).toEqual([])
+  expect(transport.getPtyId()).toBe(toRemoteRuntimePtyId('terminal-1', wsl))
+})
+
+it('keeps keys typed in an outage when a late answer had named the terminal this one replaced', async () => {
+  const { transport } = await createPane(wsl, true, 'web-terminal-host-tab-1')
+  onTestFinished(() => transport.destroy?.())
+  const { queueAcceptedWebSessionTerminalSnapshot: publish } =
+    await import('@/runtime/web-session-tabs-sync/terminal-handles/web-session-terminal-handle-events')
+  const listed = (terminal: string): RuntimeMobileSessionTabsResult => ({
+    worktree: 'wt-1',
+    publicationEpoch: 'epoch-1',
+    snapshotVersion: 1,
+    activeGroupId: null,
+    activeTabId: 'host-tab-1::pane:1',
+    activeTabType: 'terminal',
+    tabs: [
+      {
+        type: 'terminal',
+        id: 'host-tab-1::pane:1',
+        parentTabId: 'host-tab-1',
+        leafId: 'pane:1',
+        title: 'Terminal',
+        isActive: true,
+        status: 'ready',
+        terminal,
+        incarnationId: `${terminal}-run`
+      }
+    ]
+  })
+  let current = 'terminal-1'
+  let answerLate: (() => void) | null = null
+  let holdsNextActivation = false
+  bridge.runtimeCall.mockImplementation(async (request) => {
+    const result = listed(current)
+    if (request.method === 'session.tabs.activate' && holdsNextActivation) {
+      holdsNextActivation = false
+      await new Promise<void>((resolve) => (answerLate = resolve))
+    }
+    return request.method.startsWith('session.tabs.')
+      ? { ok: true, result }
+      : { ok: true, result: {} }
+  })
+  const subscribed = async (count: number): Promise<void> => {
+    await vi.waitFor(() => expect(bridge.subscribeFrameCount()).toBe(count), 5_000)
+    const { streamId } = bridge.latestSubscribePayload()
+    callbacks?.onResponse({ ok: true, result: { type: 'subscribed', streamId, capabilities: {} } })
+    bridge.emitSnapshot(streamId, 'prompt$ ')
+    await vi.waitFor(() => expect(transport.getRecoveryState?.().phase).toBe('connected'))
+  }
+  transport.attach({ existingPtyId: toRemoteRuntimePtyId('terminal-1', wsl), callbacks: {} })
+  await subscribed(1)
+
+  holdsNextActivation = true
+  callbacks?.onClose?.()
+  await vi.waitFor(() => expect(answerLate).not.toBeNull())
+  current = 'terminal-2'
+  publish(listed(current), wsl)
+  await vi.waitFor(() => expect(transport.getPtyId()).toBe(toRemoteRuntimePtyId(current, wsl)))
+  answerLate!()
+  await new Promise((resolve) => setTimeout(resolve))
+  await subscribed(2)
+
+  callbacks?.onClose?.()
+  transport.sendInput('typed in the outage', 'driving')
+  await subscribed(3)
+  const sent = () =>
+    bridge.subscriptionSendBinary.mock.calls
+      .map(([bytes]) => decodeTerminalStreamFrame(bytes))
+      .filter((frame) => frame?.opcode === TerminalStreamOpcode.Input)
+      .map((frame) => new TextDecoder().decode(frame!.payload))
+  await vi.waitFor(() => expect(sent()).toEqual(['typed in the outage']))
+})
+
 it('marks an exit check it repeats after the pane is live again as its own', async () => {
   const { transport } = await createPane(wsl, true, 'web-terminal-host-tab-1')
   onTestFinished(() => transport.destroy?.())
@@ -269,6 +373,88 @@ it.each([
     expect(transport.getRecoveryState?.().phase).toBe('disposed')
   }
 )
+
+it.each([
+  { refusal: 'unsent', data: { requestSent: false }, phase: 'disconnected', errors: 0, revived: 1 },
+  { refusal: 'possibly sent', data: undefined, phase: 'offline', errors: 1, revived: 0 }
+])(
+  'repeats a create refused by a manual disconnect only when $refusal, so no second shell starts',
+  async ({ data, phase, errors, revived }) => {
+    const { reviveRemoteRuntimePtyRecoveriesForEnvironment: revive } =
+      await import('./recovery/remote-runtime-pty-control-ready-revivers')
+    const { transport } = await createPane(host.id)
+    onTestFinished(() => transport.destroy?.())
+    const sent: unknown[] = []
+    let refused = true
+    bridge.runtimeCall.mockImplementation(async ({ method, params }) => {
+      if (method === 'terminal.create') {
+        sent.push(params.clientMutationId)
+      }
+      return refused || method !== 'terminal.create'
+        ? { ok: false, error: { code: 'runtime_manually_disconnected', message: 'off', data } }
+        : { ok: true, result: { terminal: { handle: 'terminal-1' } } }
+    })
+    const onError = vi.fn()
+    await transport.connect({ url: '', callbacks: { onError } })
+    expect(transport.getRecoveryState?.().phase).toBe(phase)
+    expect(onError).toHaveBeenCalledTimes(errors)
+    expect(sent).toHaveLength(1)
+
+    refused = false
+    expect(revive(host.id)).toBe(revived)
+    await vi.waitFor(() => expect(sent).toHaveLength(1 + revived))
+    expect(new Set(sent).size).toBe(1)
+  }
+)
+
+it('resumes a saved agent through the host after a refusal, so no second agent joins its session', async () => {
+  const { reviveRemoteRuntimePtyRecoveriesForEnvironment: revive } =
+    await import('./recovery/remote-runtime-pty-control-ready-revivers')
+  const { transport } = await createPane(host.id)
+  onTestFinished(() => transport.destroy?.())
+  const launches: unknown[] = []
+  let refused = true
+  bridge.runtimeCall.mockImplementation(async ({ method, params }) => {
+    if (refused) {
+      const data = { requestSent: false }
+      return { ok: false, error: { code: 'runtime_manually_disconnected', message: 'off', data } }
+    }
+    if (method === 'status.get') {
+      const capabilities = [
+        AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY,
+        TERMINAL_SPAWN_INTENT_RUNTIME_CAPABILITY,
+        SAVED_RESUME_ORIGIN_RUNTIME_CAPABILITY
+      ]
+      return { ok: true, result: { capabilities } }
+    }
+    if (method === 'terminal.create' || method === 'terminal.ensureAgentSession') {
+      const { resumeOrigin, spawnIntent } = params
+      launches.push({ method, resumeOrigin, spawnIntent })
+    }
+    return { ok: true, result: { terminal: { handle: 'terminal-1' } } }
+  })
+  await transport.connect({
+    url: '',
+    command: 'claude --resume abc',
+    launchAgent: 'claude',
+    resumeProviderSession: { key: 'session_id', id: 'abc' },
+    resumeOrigin: 'saved',
+    resumeSpawnIntent: 'automatic-restore',
+    callbacks: {}
+  })
+  expect(transport.getRecoveryState?.().phase).toBe('disconnected')
+
+  refused = false
+  expect(revive(host.id)).toBe(1)
+  await vi.waitFor(() => expect(transport.getPtyId()).not.toBeNull())
+  expect(launches).toEqual([
+    {
+      method: 'terminal.ensureAgentSession',
+      resumeOrigin: 'saved',
+      spawnIntent: 'automatic-restore'
+    }
+  ])
+})
 
 it('never adopts a host retired between hydration and the first connect', async () => {
   const { transport, publish, replaceParent } = await createPane(wsl, false)

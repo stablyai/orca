@@ -2,7 +2,7 @@
 import {
   botChatTreeDispatchIds,
   type BotChatTreeDispatch
-} from '../../../shared/bots/chat-tree/bot-chat-tree-model'
+} from '#shared/bots/chat-tree/bot-chat-tree-model'
 import type { DispatchCreatorLink } from '../../runtime/orchestration/db/dispatch-context/dispatch-links-by-id'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 
@@ -141,6 +141,22 @@ export class BotDispatchPlacement {
 
   has(dispatchId: string): boolean {
     return this.found.has(dispatchId)
+  }
+
+  /** Whether deleting these Dispatches changes this: it placed one, or a later one that reused the
+   *  worker of a deleted one and may now be that worker's first. */
+  losesTo(dispatchIds: ReadonlySet<string>, workerSessionIds: ReadonlySet<string>): boolean {
+    for (const [id, { dispatch }] of this.found) {
+      if (
+        dispatchIds.has(id) ||
+        (dispatch.reassigned &&
+          dispatch.workerSessionId &&
+          workerSessionIds.has(dispatch.workerSessionId))
+      ) {
+        return true
+      }
+    }
+    return false
   }
 
   dispatchIds(): Iterable<string> {

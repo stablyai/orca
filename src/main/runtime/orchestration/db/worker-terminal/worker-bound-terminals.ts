@@ -2,7 +2,7 @@
 // terminals its agent created with `orca terminal create`.
 import type { OrchestrationDb } from '../orchestration-db'
 import { isEquivalentPaneKey, paneKeyMatchSuffix } from '../pane-key-match'
-import type { WorkerAutoCloseState } from '../../../../../shared/orchestration/workers/worker-auto-close'
+import type { WorkerAutoCloseState } from '#shared/orchestration/workers/worker-auto-close'
 
 export const WORKER_BOUND_TERMINAL_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS worker_bound_terminals (
@@ -19,9 +19,9 @@ CREATE INDEX IF NOT EXISTS idx_worker_bound_terminals_dispatch
 `
 
 /** The runtime's live view of a setup terminal; the stored setup_state alone goes stale across a restart. */
-export type SetupTerminalLiveness = { isSetupTerminalRunning(handle: string): boolean }
+type SetupTerminalLiveness = { isSetupTerminalRunning(handle: string): boolean }
 
-export type WorkerBoundTerminalRole = 'setup' | 'configured_tab' | 'created'
+type WorkerBoundTerminalRole = 'setup' | 'configured_tab' | 'created'
 
 export type WorkerBoundTerminalRow = {
   terminal_handle: string
@@ -63,7 +63,7 @@ export function listWorkerBoundTerminals(
 }
 
 /** The binding of the pane shown, matching a reminted tab id by its leaf as worker resources do. */
-export function findWorkerBoundTerminalByPane(
+function findWorkerBoundTerminalByPane(
   db: OrchestrationDb,
   paneKey: string
 ): WorkerBoundTerminalRow | undefined {
@@ -94,7 +94,7 @@ export function paneAutoCloseState(
   db: OrchestrationDb,
   setupTerminals: SetupTerminalLiveness,
   paneKey: string
-): WorkerAutoCloseState | null {
+): WorkerAutoCloseState | null | undefined {
   const own = db.terminalListing.getWorkerAutoCloseState(paneKey)
   const bound = own ? undefined : findWorkerBoundTerminalByPane(db, paneKey)
   if (!bound) {
@@ -102,7 +102,7 @@ export function paneAutoCloseState(
   }
   // A failed or running setup stays open after its worker closes, so it shows no countdown.
   if (setupBindingOutlivesWorker(db, setupTerminals, bound)) {
-    return null
+    return own
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the projection selects exactly these columns.
   const worker = db.db
@@ -131,7 +131,7 @@ export function paneAutoCloseState(
           agent: typeof worker.agent === 'string' ? worker.agent : null
         }
       }
-    : null
+    : own
 }
 
 /** Keep open on a pane: its own worker keeps everything; a bound pane leaves its worker and stays. */

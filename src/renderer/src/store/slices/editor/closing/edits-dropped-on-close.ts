@@ -8,7 +8,7 @@ export function isEditDroppedOnClose(fileId: string): boolean {
   return droppedViewIds.has(fileId)
 }
 
-/** Files a closing window must still ask about. */
+/** Files whose unsaved text the user has not given up. */
 export function filesWithUnsavedEdits(state: Pick<AppState, 'openFiles'>): OpenFile[] {
   return state.openFiles.filter((file) => file.isDirty && !droppedViewIds.has(file.id))
 }

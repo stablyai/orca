@@ -1,7 +1,7 @@
 import { OrchestrationStore } from '../orchestration-store'
 import type { DispatchStatus } from '../orchestration-records'
-import type { WorkerAutoCloseState } from '../../../../../shared/orchestration/workers/worker-auto-close'
-import type { TerminalExitCause } from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { WorkerAutoCloseState } from '#shared/orchestration/workers/worker-auto-close'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
   deriveWorkerTerminalListState,
   type WorkerDispatchListState,
@@ -282,7 +282,7 @@ export class WorkerTerminalListingStore extends OrchestrationStore {
     return allowWorkerTerminalAutoClose(this.orchestration, paneKey, restAt)
   }
 
-  getWorkerAutoCloseState(paneKey: string): WorkerAutoCloseState | null {
+  getWorkerAutoCloseState(paneKey: string): WorkerAutoCloseState | null | undefined {
     return getWorkerAutoCloseState(this.orchestration, paneKey)
   }
 

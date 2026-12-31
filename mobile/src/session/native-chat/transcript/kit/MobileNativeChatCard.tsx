@@ -37,7 +37,7 @@ import {
   useMobileNativeChatNewestCard
 } from './mobile-native-chat-open-cards'
 
-export type MobileNativeChatCardMaybeAction = MobileNativeChatCardAction | null | undefined | false
+type MobileNativeChatCardMaybeAction = MobileNativeChatCardAction | null | undefined | false
 
 /** Why the card is stuck, or why the last press was refused, in place of its line (unless `keepText`). */
 export type MobileNativeChatCardProblem = {
@@ -47,7 +47,7 @@ export type MobileNativeChatCardProblem = {
   keepText?: boolean
 }
 
-export type MobileNativeChatCardLater = {
+type MobileNativeChatCardLater = {
   /** What its line says once closed: "Slack saved for later". */
   label: string
   /** At NOTIFICATION_MARK size; none draws a clock. */
@@ -81,6 +81,8 @@ export type MobileNativeChatCardProps = {
   onOpenHint?: string
   /** The main one first. */
   actions?: readonly MobileNativeChatCardMaybeAction[]
+  /** Which buttons it takes is still being read: their line is kept for them. */
+  actionsUnread?: boolean
   /** No button is what the card waits for. */
   quiet?: boolean
   /** What answering it left, in the card's place. */
@@ -205,6 +207,7 @@ function CardFace({
   onOpen,
   onOpenHint,
   actions,
+  actionsUnread = false,
   quiet,
   filled,
   onClose,
@@ -272,12 +275,16 @@ function CardFace({
         <CardProblem problem={problem} underIcon={Boolean(icon)} fontScale={fontScale} />
       ) : null}
       {children}
-      <MobileNativeChatCardActions
-        actions={actions}
-        filled={filled}
-        quiet={quiet}
-        fontScale={fontScale}
-      />
+      {actionsUnread ? (
+        <View style={styles.actions} />
+      ) : (
+        <MobileNativeChatCardActions
+          actions={actions}
+          filled={filled}
+          quiet={quiet}
+          fontScale={fontScale}
+        />
+      )}
     </View>
   )
 }
@@ -338,8 +345,7 @@ export function MobileNativeChatCardActions({
     return null
   }
   const stacks =
-    actions.length > 2 ||
-    (actions.length === 2 && actions.some(({ label }) => label.length * fontScale > SHARED_LABEL))
+    actions.length !== 2 || actions.some(({ label }) => label.length * fontScale > SHARED_LABEL)
   const buttons = actions.map((action, index) => (
     <MobileNativeChatCardButton
       key={action.label}

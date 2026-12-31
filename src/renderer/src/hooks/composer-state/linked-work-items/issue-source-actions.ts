@@ -11,7 +11,7 @@ import {
 import {
   getLinkedItemDisplayName,
   getSmartNameSelection as getFolderSmartNameSelection
-} from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
+} from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
 import {
   getLinearIssueWorkspaceName,
@@ -22,7 +22,7 @@ import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspa
 import type {
   JiraIssueSelectOptions,
   SmartWorkspaceNameSelection
-} from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 
 export function useIssueSourceActions(
@@ -35,7 +35,7 @@ export function useIssueSourceActions(
   >
 ) {
   const { isProjectGroupTarget } = groups.runtimeTargetSelection
-  const { linkedWorkItem, name, setLinkedTaskSourceContext, setLinkedWorkItem, setName, setNote } =
+  const { linkedWorkItem, name, setLinkedTaskSourceContext, setLinkedWorkItem, setName } =
     groups.sourceContextState
   const {
     baseBranch,
@@ -54,8 +54,13 @@ export function useIssueSourceActions(
     setReuseSelectedBranch,
     setStartFromResetHint
   } = groups.workspaceIdentityState
-  const { branchAutoNameRef, lastAutoNameRef, lastAutoNoteRef, noteRef, smartSourceSelectionRef } =
-    groups.asyncComposerState
+  const {
+    branchAutoNameRef,
+    clearAutoFilledText,
+    lastAutoNameRef,
+    lastAutoNoteRef,
+    smartSourceSelectionRef
+  } = groups.asyncComposerState
 
   const handleSmartLinearIssueSelect = useCallback(
     (issue: LinearIssue): void => {
@@ -87,6 +92,11 @@ export function useIssueSourceActions(
       setLinkedPR(null)
       setLinkedGitLabIssue(null)
       setLinkedGitLabMR(null)
+      if (baseBranchNamesWorkspace) {
+        setBaseBranch(undefined)
+      }
+      setCompareBaseRef(undefined)
+      setPushTarget(undefined)
       setLinkedTaskSourceContext(null)
       const linkedLinearIssue = toLinearLinkedWorkItem(issue)
       setLinkedWorkItem(linkedLinearIssue)
@@ -114,10 +124,13 @@ export function useIssueSourceActions(
       isProjectGroupTarget,
       name,
       linkedWorkItem,
+      baseBranchNamesWorkspace,
       branchAutoNameRef,
       lastAutoNameRef,
+      setBaseBranch,
       setBranchNameOverride,
       setBranchNameOverridePreservesNameEdits,
+      setCompareBaseRef,
       setForkPushWarning,
       setLinkedGitLabIssue,
       setLinkedGitLabMR,
@@ -126,6 +139,7 @@ export function useIssueSourceActions(
       setLinkedTaskSourceContext,
       setLinkedWorkItem,
       setName,
+      setPushTarget,
       smartSourceSelectionRef
     ]
   )
@@ -216,21 +230,15 @@ export function useIssueSourceActions(
     setForkPushWarning(null)
     branchAutoNameRef.current = ''
     setStartFromResetHint(null)
-    if (name === lastAutoNameRef.current) {
-      setName('')
-      lastAutoNameRef.current = ''
-    }
-    if (noteRef.current === lastAutoNoteRef.current) {
-      setNote('')
-      lastAutoNoteRef.current = ''
-    }
+    clearAutoFilledText()
+    lastAutoNameRef.current = ''
+    lastAutoNoteRef.current = ''
   }, [
-    name,
     baseBranchNamesWorkspace,
     branchAutoNameRef,
+    clearAutoFilledText,
     lastAutoNameRef,
     lastAutoNoteRef,
-    noteRef,
     setBaseBranch,
     setBranchNameOverride,
     setBranchNameOverridePreservesNameEdits,
@@ -242,8 +250,6 @@ export function useIssueSourceActions(
     setLinkedPR,
     setLinkedTaskSourceContext,
     setLinkedWorkItem,
-    setName,
-    setNote,
     setPushTarget,
     setReuseEligibleBranch,
     setReuseSelectedBranch,

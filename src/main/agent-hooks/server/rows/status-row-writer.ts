@@ -1,4 +1,5 @@
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import { withReportedComposerDraft } from '#shared/agent-hook-listener/providers/pi-family/reported-composer-draft'
 import { withHeldChildWaitMainAgent } from '../claude/claude-permission-rows'
 import type { StatusPersistence } from '../persistence/status-persistence'
 import type { HookStatusRows } from './hook-status-rows'
@@ -33,8 +34,13 @@ export class StatusRowWriter {
       rowBefore,
       onCommitted,
       fromAgentHook,
-      authorityRestartId
-    }: RowWrite & { fromAgentHook: boolean; authorityRestartId?: string }
+      authorityRestartId,
+      sessionCleared
+    }: RowWrite & {
+      fromAgentHook: boolean
+      authorityRestartId?: string
+      sessionCleared?: boolean
+    }
   ): Row | undefined {
     // Other restored children can still hold the aggregate open; keep liveness reconciliation eligible.
     if (row.restoredUnconfirmed) {
@@ -51,7 +57,15 @@ export class StatusRowWriter {
     if (!row.structuredHost) {
       this.parts.persistence.schedule()
     }
-    this.parts.publisher.publish(authorityRestartId ? { ...row, authorityRestartId } : row)
+    this.parts.publisher.publish(
+      authorityRestartId || sessionCleared
+        ? {
+            ...row,
+            ...(authorityRestartId ? { authorityRestartId } : {}),
+            ...(sessionCleared ? { sessionCleared: true as const } : {})
+          }
+        : row
+    )
     return row
   }
 
@@ -81,6 +95,23 @@ export class StatusRowWriter {
     this.parts.commits.commit(rowBefore, resumed)
     this.parts.persistence.schedule()
     return resumed
+  }
+
+  /** The row keeps its turn and times; the event may still say what Pi's input box holds. */
+  holdTurn(
+    previous: Row | undefined,
+    event: AgentHookEventPayload,
+    rowBefore: Row | undefined
+  ): Row | undefined {
+    const held = previous && withReportedComposerDraft(previous, event)
+    if (held && held !== previous) {
+      if (!this.parts.rows.write(held)) {
+        return undefined
+      }
+      this.parts.persistence.schedule()
+    }
+    this.parts.commits.commit(rowBefore, held)
+    return held
   }
 
   /** An open Claude permission dialog keeps the row; the event may still add main-agent progress. */

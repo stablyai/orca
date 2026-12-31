@@ -1,7 +1,7 @@
 import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { OrcadDeltaMovePreview } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { OrcadDeltaMovePreview } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
@@ -15,7 +15,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../../ui/dialog'
-import { conversionBlockerLabel } from '../../runtime-environments/managed-servers/managed-server-copy'
+import { conversionBlockerLabel } from '@/runtime/hosts/updates/managed-server-copy'
 import { deltaMoveRefusalLabel, deltaMoveRowLabel } from './ssh-host-delta-move-copy'
 
 type SshHostDeltaMoveDialogProps = {

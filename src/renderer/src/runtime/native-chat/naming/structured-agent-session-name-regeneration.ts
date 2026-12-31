@@ -1,5 +1,5 @@
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** Asks the owning host to name the chat again; the status feed carries the outcome. */
 export async function regenerateStructuredAgentSessionName(

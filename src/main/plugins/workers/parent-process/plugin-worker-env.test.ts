@@ -1,5 +1,67 @@
-import { describe, expect, it } from 'vitest'
-import { buildPluginWorkerEnv } from './plugin-worker-env'
+import { afterEach, describe, expect, it } from 'vitest'
+import { delimiter, join } from 'node:path'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import {
+  buildPluginWorkerEnv,
+  pluginWorkerEnv,
+  pluginWorkerLaunchOptions
+} from './plugin-worker-env'
+
+const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
+
+describe('pluginWorkerEnv', () => {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')
+  const resourcesPath = Object.getOwnPropertyDescriptor(process, 'resourcesPath')
+
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, APP_ENV_SLOT)
+    Object.defineProperty(process, 'platform', platform ?? {})
+    if (resourcesPath) {
+      Object.defineProperty(process, 'resourcesPath', resourcesPath)
+    } else {
+      Reflect.deleteProperty(process, 'resourcesPath')
+    }
+  })
+
+  // Else the end of Orca would also end what a plugin moved into a group of its own on purpose.
+  it('lets only a connection holder lead a process group that ends with Orca', () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    const launch = (holdsConnection: boolean) =>
+      pluginWorkerLaunchOptions({}, { electronFork: true, backend: true, holdsConnection })
+    expect(launch(false)).toMatchObject({
+      detached: false,
+      env: { ORCA_PLUGIN_WORKER_PARENT_WATCHDOG: 'backend' }
+    })
+    expect(launch(true)).toMatchObject({
+      detached: true,
+      env: { ORCA_PLUGIN_WORKER_PARENT_WATCHDOG: 'backend-group' }
+    })
+  })
+
+  it.each([
+    ['darwin', 'orca'],
+    ['win32', 'orca.exe']
+  ])("gives a packaged %s worker its own app's CLI, not one on the user PATH", (os, launcher) => {
+    const bin = join('/opt/Orca/resources', 'bin')
+    Object.defineProperty(process, 'platform', { configurable: true, value: os })
+    Object.defineProperty(process, 'resourcesPath', {
+      configurable: true,
+      value: '/opt/Orca/resources'
+    })
+    setAppEnvironment({
+      getPath: () => '/profile',
+      getAppPath: () => '/app',
+      getVersion: () => '0.0.0-test',
+      isPackaged: () => true,
+      onWillQuit: () => {},
+      exit: () => {},
+      getAppMetrics: () => []
+    })
+    const env = pluginWorkerEnv()
+    expect(env.ORCA_CLI_COMMAND).toBe(join(bin, launcher))
+    expect(env.PATH?.split(os === 'win32' ? ';' : delimiter)[0]).toBe(bin)
+  })
+})
 
 describe('buildPluginWorkerEnv', () => {
   const sessionEnv = {

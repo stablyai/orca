@@ -1,6 +1,6 @@
 import type { AgentJournalMessageItem } from '../../agent-session/journal/agent-session-journal-types'
 import { agentSessionCompactCommandArgument } from '../../agent-session/conversation-context/agent-session-conversation-command'
-import type { BotGroupMention } from '../bot-group-mentions'
+import type { BotGroupMention } from './bot-group-mentions'
 
 // What may stand between an address list and its command, full-width punctuation escaped.
 const SEPARATORS = /[\s,:!?\uFF0C\u3001\uFF1A\uFF01\uFF1F]*/uy
@@ -29,7 +29,8 @@ export function botGroupCompactCommand(
     return null
   }
   const instructions = agentSessionCompactCommandArgument(text.slice(at))
-  if (instructions === null || INDENTED_CODE.test(text.slice(0, at + 1))) {
+  // Send trims the post. Only indentation after an address can put the command in code.
+  if (instructions === null || INDENTED_CODE.test(text.slice(0, at + 1).trimStart())) {
     return null
   }
   return { at, command: { name: 'compact', ...(instructions ? { instructions } : {}) } }

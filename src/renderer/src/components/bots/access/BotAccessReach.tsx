@@ -14,12 +14,9 @@ import {
   NATIVE_CHAT_PERMISSION_MODE_ICONS,
   nativeChatPermissionModeDescription,
   nativeChatPermissionModeLabel
-} from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
-import type { Bot } from '../../../../../shared/bot-types'
-import {
-  BOT_ACCESS_COPY,
-  type BotAccessCopyId
-} from '../../../../../shared/bots/access/bot-access-copy'
+} from '@/lib/agent-session/options/native-chat-permission-mode-labels'
+import type { Bot } from '#shared/bot-types'
+import { BOT_ACCESS_COPY, type BotAccessCopyId } from '#shared/bots/access/bot-access-copy'
 import {
   botAccessReach,
   botAccessSummary,
@@ -31,17 +28,17 @@ import {
   CONNECTOR_REACH_COPY,
   GOOGLE_REACH_COPY,
   type GoogleReachArea
-} from '../../../../../shared/bots/access/bot-access-reach'
+} from '#shared/bots/access/bot-access-reach'
 import {
   finalSentenceStop,
   joinSentences,
   sentenceSeparatorAfter
-} from '../../../../../shared/text/sentence-joining'
-import { botAgentLabel } from '../bot-presentation'
+} from '#shared/text/sentence-joining'
+import { botAgentLabel } from '../core/bot-presentation'
 import { useBotGoogleReach } from '../google/google-connect-client'
 import { useBotAccessPlace } from './use-bot-access-place'
 import { useBotNewChatPermission } from '../settings-view/use-bot-new-chat-permission'
-import { useBotConnectorPaged } from '../connectors/bot-connector-page'
+import { useBotConnectorPaged } from '@/lib/bots/settings/bot-connector-page'
 
 const copy = (t: Translate, id: BotAccessCopyId, values: Record<string, unknown> = {}): string =>
   t(`bots.access.${id}`, BOT_ACCESS_COPY[id], values)
@@ -150,8 +147,10 @@ const CONNECTOR_ICON: Record<BotAccessConnector, React.ElementType> = {
   slack: MessageSquare,
   github: GitPullRequest,
   discord: MessageSquare,
+  teams: MessageSquare,
   telegram: MessageSquare,
-  lark: MessageSquare
+  lark: MessageSquare,
+  plugin: MessageSquare
 }
 
 function reachWords(
@@ -180,7 +179,7 @@ function reachWords(
 }
 
 /** What anyone who can ask the bot reaches through it, one line each. */
-export function BotAccessReachList({
+function BotAccessReachList({
   bot,
   connector,
   approvers,

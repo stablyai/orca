@@ -37,8 +37,8 @@ export function OrcaConsoleRow(): React.JSX.Element {
   const t = useTranslate()
   const [busy, setBusy] = useState(false)
   return (
-    <div className="flex flex-wrap items-center gap-4 border-t border-border/60 pt-5">
-      <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+    <div data-settings-row="" className="flex flex-wrap items-center gap-4 py-4">
+      <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
         <Users className="size-5" />
       </div>
       <div className="min-w-0 flex-1 space-y-1">

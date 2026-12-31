@@ -1,12 +1,12 @@
-import type { IpynbCell } from './ipynb-parse'
+import type { IpynbCell } from '@/lib/editor/notebook/ipynb-parse'
 
-export function getIpynbCellKey(cell: IpynbCell, index: number): string {
+export function getIpynbCellKey(cell: Pick<IpynbCell, 'id' | 'kind'>, index: number): string {
   return cell.id ?? `${index}:${cell.kind}`
 }
 
 export type IpynbSourceDraftBase = { source: string; cellKinds: readonly IpynbCell['kind'][] }
 
-export type IpynbSourceDraftRebase = {
+type IpynbSourceDraftRebase = {
   updates: { key: string; index: number; source: string }[]
   /** Drafts whose cell changed or vanished since the draft began. */
   dropped: string[]

@@ -1,9 +1,12 @@
-import { BotFailureError } from '../../../shared/bots/bot-failure-copy'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { StructuredAgentSessionRequestFailure } from '../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
+import { requireStructuredHost } from '../hosts/bot-structured-host'
+import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import {
   isBotGroupMemberSession,
   type BotGroupMessage,
   type BotGroupTurn
-} from '../../../shared/bots/bot-group'
+} from '../../../shared/bots/groups/bot-group'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { UnreadableBotGroupError } from '../../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { assertBotRunWanted, type BotRunFields } from '../runs/bot-run-message-body'
@@ -95,6 +98,32 @@ export async function settleWithdrawnGroupTurns(
   })
 }
 
+/** A refused agent switch: the room keeps the reason, and no card stays, as no room can send one again. */
+export async function settleRefusedGroupSwitch(
+  groups: BotGroupRuntime,
+  failure: StructuredAgentSessionRequestFailure
+): Promise<void> {
+  const refused = (await failure.read())?.submissions.find(
+    (send) =>
+      send.rejection?.kind === 'agentSwitchFailed' &&
+      agentJournalSubmissionKey(send.clientMessageId) === failure.id
+  )
+  const operationId = refused?.queuedMessageId ?? refused?.clientMessageId
+  const found = operationId && groupOperationTurn(groups, failure.sessionId, operationId)
+  // The mail lane sends its own refused mail again.
+  if (!found || found.turn.mailbox) {
+    return
+  }
+  await retryBotGroupWrite(groups, () => {
+    recordTurnError(groups, found.message.id, operationId, refused?.reason)
+    groups.changed(found.message.groupId)
+  })
+  const { journal } = await (
+    await requireStructuredHost(groups.runtime)
+  ).conversation(failure.sessionId)
+  await journal.queuedMessages.withdraw([operationId])
+}
+
 export function assertTurnActive(
   groups: BotGroupRuntime,
   message: BotGroupMessage,
@@ -105,8 +134,8 @@ export function assertTurnActive(
   if (isGroupTurnStopped(groups, message, turn)) {
     throw new BotFailureError('groupTurnInactive')
   }
-  const bot = groups.runtime.bots.list().find((bot) => bot.id === turn.botId)
-  if (!bot || bot.paused || !groups.runtime.bots.enabled()) {
+  const bot = groups.runtime.parts.bots.records.list().find((bot) => bot.id === turn.botId)
+  if (!bot || bot.paused || !groups.runtime.parts.bots.records.enabled()) {
     throw new BotFailureError('groupBotUnavailable')
   }
 }

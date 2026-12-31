@@ -86,7 +86,7 @@ async function open(): Promise<void> {
         relief: journalWalWriterRelief(db, workerData.filename)
       })
     }
-    batch = new JournalSqlBatch(db, checkpoint)
+    batch = new JournalSqlBatch(db, checkpoint, workerData.shuttingDown)
     reply({ type: 'ready', readOnly })
     scheduleIdleShrink()
   } catch (error) {

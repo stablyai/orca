@@ -3,7 +3,7 @@ import { useAppStore } from '@/store/index'
 import {
   getSetAsideButtonLabel,
   getSetAsideNeededLabel
-} from '@/components/wsl-host-set-aside/wsl-host-set-aside-copy'
+} from '@/runtime/hosts/wsl/wsl-host-set-aside-copy'
 import { openWslHostSetAsideDialog, selectWslHostToSetAside } from './wsl-host-set-aside'
 
 /** A failed connect that an earlier server's leftover files explain says so; false for any other. */

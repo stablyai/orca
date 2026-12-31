@@ -2,8 +2,8 @@ import { useRef, useState } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { openOrchestrationCrewAgent } from '@/lib/agent-session/open/open-agent-message-sender'
 import { translate } from '@/i18n/i18n'
-import type { WorkerDockElsewhereEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
-import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WorkerDockElsewhereEntry } from '#shared/orchestration/dock/worker-dock'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorkerDockRowView } from './WorkerDockRow'
 
 export type WorkerDockRowEnding = 'finished' | 'failed' | 'unexpected'
@@ -27,7 +27,7 @@ type StoredDetail = Omit<WorkerDockExpandedDetail, 'onToggleFull' | 'onRetry'>
 /** How the row's worker ended, or null while it may still run. 'saving' is a worker that succeeded
  *  and whose report is still being stored; an unsettled 'unexpected' row is a live worker whose
  *  session dropped, not one that ended. */
-export function workerDockRowEnding(row: WorkerDockRowView): WorkerDockRowEnding | null {
+function workerDockRowEnding(row: WorkerDockRowView): WorkerDockRowEnding | null {
   if (row.state === 'failed') {
     return 'failed'
   }
@@ -41,7 +41,7 @@ export function workerDockRowEnding(row: WorkerDockRowView): WorkerDockRowEnding
  *  ended (finished, failed, or stopped unexpectedly) opens its chat when one is left; when its host
  *  has nothing to open (one that never started, a closed terminal) it calls `onEndedNothingToOpen`
  *  so the row can expand in place. */
-export function openWorkerDockRow(
+function openWorkerDockRow(
   row: WorkerDockRowView,
   target: RuntimeClientTarget,
   onEndedNothingToOpen?: (row: WorkerDockRowView, ending: WorkerDockRowEnding) => void

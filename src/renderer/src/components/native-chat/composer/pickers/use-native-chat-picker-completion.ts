@@ -7,7 +7,7 @@ import {
   isNativeChatCommandPosition,
   isNativeChatPickedSkillDraft
 } from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
-import { emitNativeChatPickerItemAccepted } from '@/components/native-chat/telemetry/native-chat-telemetry'
+import { emitNativeChatPickerItemAccepted } from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import {
   applyNativeChatMention as applyMention,
   writeNativeChatComposerText,
