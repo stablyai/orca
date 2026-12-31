@@ -314,7 +314,10 @@ export async function executeWebhookUpdate(
           ctx.markConfirmedRevoked(subId)
         }
       })
-      return { committed: updated, ownerAuthStatus }
+      return {
+        committed: ctx.store.getSnapshot().get(updated.id) ?? updated,
+        ownerAuthStatus
+      }
     }
   )
 
