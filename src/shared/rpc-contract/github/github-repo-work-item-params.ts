@@ -15,6 +15,7 @@ export const WorkItemsList = lazyZodSchema(() =>
     query: OptionalString,
     page: z.number().int().positive().optional(),
     noCache: z.boolean().optional(),
+    skipExhausted: OptionalBoolean,
     /** A Tasks Refresh, search or single-repo open, which may start a stopped WSL distro; older hosts drop it. */
     wakeWslDistro: OptionalBoolean
   })
@@ -53,7 +54,9 @@ export const WorkItemByOwnerRepo = lazyZodSchema(() =>
     number: z.number().int().positive(),
     type: z.enum(['issue', 'pr']),
     // Older hosts strip it and answer with the full lookup.
-    preview: z.boolean().optional()
+    preview: z.boolean().optional(),
+    speculative: z.boolean().optional(),
+    omitMergeSettings: z.boolean().optional()
   })
 )
 

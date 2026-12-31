@@ -1,4 +1,9 @@
-import type { DomTextSearchScope } from '@/lib/text-search/dom-text-search-highlights'
+import type { FindFoldMode } from '#shared/locale-lowercase-index'
+import {
+  findDomTextSearchRanges,
+  releaseDomTextSearchRanges,
+  type DomTextSearchScope
+} from '@/lib/text-search/dom-text-search-highlights'
 import { nativeChatDockFade } from '../../appearance/native-chat-dock-fade'
 
 // Share visibility rules between picking and revealing so a match deemed visible is never needlessly scrolled.
@@ -122,7 +127,10 @@ const SKIPPED_TEXT_SELECTOR = '.sr-only, [hidden], [data-native-chat-find-skip]'
 /** A streamed reply's text node while its words fade in: each new word is its own element. */
 export const WORD_GROUP_SELECTOR = '[data-word-group]'
 
-export function visibleTextScope(reuse: Range[], foldSearchVariants: boolean): DomTextSearchScope {
+export function visibleTextScope(
+  reuse: Range[],
+  foldSearchVariants: FindFoldMode
+): DomTextSearchScope {
   const rejected = new Map<HTMLElement, boolean>()
   return {
     rejectElement: (element) => {
@@ -136,9 +144,21 @@ export function visibleTextScope(reuse: Range[], foldSearchVariants: boolean): D
       }
       return reject
     },
-    // Highlighted code and fading reply words split text into spans; match across them.
-    joinedTextSelector: `code, ${WORD_GROUP_SELECTOR}`,
+    // A single run can contain highlighted code spans, fading words or detected file links.
+    joinedTextSelector: `code, ${WORD_GROUP_SELECTOR}, [data-native-chat-file-text]`,
     matchOptions: { foldSearchVariants },
     reuse
   }
+}
+
+/** Whether Find counts a match inside this element, by the same rules as its own search. */
+export function showsNativeChatFindHit(
+  element: HTMLElement,
+  { query, foldMode }: { query: string; foldMode: FindFoldMode }
+): boolean {
+  const hits = findDomTextSearchRanges(element, query, visibleTextScope([], foldMode))
+  const geometry = nativeChatFindGeometry(element.closest('[data-native-chat-scroll]') ?? element)
+  const shows = hits.some((hit) => !geometry.clippedAway(hit))
+  releaseDomTextSearchRanges(hits)
+  return shows
 }

@@ -1,11 +1,14 @@
 import React from 'react'
 import { FileText, ListChecks, MessageSquare, RefreshCw } from 'lucide-react'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
+import { loadAfterMonacoUiLocale } from '@/lib/editor/monaco/monaco-ui-locale'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   resolvePullRequestRepo,
   type ItemDialogTab
 } from '@/components/github/github-work-item-identity'
+import { getCheckCounts } from '@/components/github/pr-check-counts'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   GitHubAssignableUser,
@@ -27,9 +30,16 @@ import {
 import { ChecksPanelLoadingAnnouncement } from '@/components/right-sidebar/checks-panel/presentation/checks-panel-loading-announcement'
 import { ConversationTab } from '../conversation/tab'
 import { ChecksTab } from '../checks/tab'
-import { PRFilesCombinedDiffViewer } from '../files/combined-diff-viewer'
 import { PRFilesLoading } from '../files/files-loading'
-import { getBrokenChecks } from '../../../../../shared/source-control/checks/pr-checks-fix-prompt'
+
+// Why: the viewer pulls in Monaco; a static import would make every Tasks open load it.
+const PRFilesCombinedDiffViewer = lazyWithPreload(
+  () =>
+    loadAfterMonacoUiLocale(() => import('../files/combined-diff-viewer')).then((module) => ({
+      default: module.PRFilesCombinedDiffViewer
+    })),
+  { reloadKey: 'pull-request-page-files' }
+)
 
 export function PullRequestPageTabs({
   tab,
@@ -93,7 +103,8 @@ export function PullRequestPageTabs({
   onFixingChecksChange: (fixing: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const brokenChecksCount = getBrokenChecks(checks).length
+  React.useEffect(() => PRFilesCombinedDiffViewer.preload(), [])
+  const failingCount = getCheckCounts(checks).failing
   const hasFiles = files.length > 0
   const prRepo = React.useMemo(
     () => (hasFiles ? resolvePullRequestRepo(workItem, projectOrigin) : null),
@@ -113,7 +124,11 @@ export function PullRequestPageTabs({
       {/* Why: the line variant already underlines the active tab via ::after; a second border would box the trigger. */}
       <div className="flex h-[38px] shrink-0 items-end border-b border-border/60 px-6">
         {/* Why: pull the list left by its own padding so the first tab's box, and its underline, start on the page edge. */}
-        <TabsList variant="line" className="-ml-[3px]">
+        <TabsList
+          variant="line"
+          aria-label={t('pullRequestTab.title', 'Pull Request')}
+          className="-ml-[3px]"
+        >
           <TabsTrigger value="conversation">
             <MessageSquare className="size-3.5" />
             {t('auto.components.PullRequestPage.9e8d45700e', 'Conversation')}
@@ -121,15 +136,15 @@ export function PullRequestPageTabs({
           <TabsTrigger value="checks">
             <ListChecks className="size-3.5" />
             {t('auto.components.PullRequestPage.94d95cf1f7', 'Checks')}
-            {brokenChecksCount > 0 ? (
+            {failingCount > 0 ? (
               <span className="ml-1 rounded-full bg-destructive/15 px-1.5 text-2xs text-destructive">
                 {/* Why: the tint alone says these are failures; spell it out for assistive tech. */}
-                <span aria-hidden="true">{brokenChecksCount}</span>
+                <span aria-hidden="true">{failingCount}</span>
                 <span className="sr-only">
                   {t(
                     'auto.components.PullRequestPage.statusChecksFailing',
                     '{{count}} checks failing',
-                    { count: brokenChecksCount, defaultValue_one: '{{count}} check failing' }
+                    { count: failingCount, defaultValue_one: '{{count}} check failing' }
                   )}
                 </span>
               </span>
@@ -164,6 +179,7 @@ export function PullRequestPageTabs({
             bodyUnavailable={details?.bodyUnavailable}
             bodyImageUrls={bodyImageUrls}
             comments={comments}
+            commentsUnavailable={details?.commentsLoaded === false}
             files={files}
             headSha={details?.headSha}
             baseSha={details?.baseSha}
@@ -173,9 +189,9 @@ export function PullRequestPageTabs({
             participants={details?.participants ?? []}
             projectOrigin={projectOrigin}
             onMutated={invalidateCurrentDetailsCache}
-            onChecksUpdated={(nextChecks) => {
+            onChecksUpdated={(nextChecks, refreshedOwner) => {
               if (detailsCacheKey) {
-                patchCachedPRChecks(detailsCacheKey, nextChecks)
+                patchCachedPRChecks(detailsCacheKey, nextChecks, refreshedOwner)
               }
             }}
             onBodyUpdated={(nextBody, representation) => {
@@ -210,9 +226,9 @@ export function PullRequestPageTabs({
             fixRequested={fixChecksRequested && tab === 'checks'}
             onFixRequestHandled={onFixChecksRequestHandled}
             onFixingChange={onFixingChecksChange}
-            onChecksUpdated={(nextChecks) => {
+            onChecksUpdated={(nextChecks, refreshedOwner) => {
               if (detailsCacheKey) {
-                patchCachedPRChecks(detailsCacheKey, nextChecks)
+                patchCachedPRChecks(detailsCacheKey, nextChecks, refreshedOwner)
               }
             }}
           />
@@ -248,7 +264,8 @@ export function PullRequestPageTabs({
               {t('auto.components.PullRequestPage.6ad2c1ab9c', 'No files changed.')}
             </div>
           ) : (
-            <PRFilesCombinedDiffViewer
+            <PRFilesCombinedDiffViewer.WithFallback
+              fallback={<PRFilesLoading />}
               files={files}
               comments={comments}
               repoPath={repoPath ?? ''}

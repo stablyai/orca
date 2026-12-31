@@ -1,11 +1,11 @@
 // The stand-in host's connector actions and webhooks: what a bot reaches Slack, Linear and GitHub
 // through as itself, and the hooks its automations made.
-import { automationWebhookTrigger } from '../../shared/automation-event-triggers'
-import { hookIdOfRule } from '../../shared/connector-webhook-contract'
-import { botLinearWorkspaces, botSlackApps } from '../../shared/bot-types'
-import { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import { automationWebhookTrigger } from '#shared/automation-event-triggers'
+import { hookIdOfRule } from '#shared/connector-webhook-contract'
+import { botLinearWorkspaces, botSlackApps } from '#shared/bot-types'
+import { ConnectorActionArgs } from '#shared/connector-action-contract'
 import { RuntimeClientError } from '../runtime/connection/types'
-import type { WebhookSummary } from '../../shared/rpc-contract/webhooks-params'
+import type { WebhookSummary } from '#shared/rpc-contract/webhooks-params'
 import type { StandInIo } from '../bot-orchestration-eval/bot-orchestration-eval-orca'
 import type { EvalHostState } from './bot-automation-eval-host'
 import { hasLinear, placeMatches, resolvePlace } from './bot-automation-eval-connector-places'

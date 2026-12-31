@@ -297,21 +297,3 @@ export async function isTrackingCandidateFallbackUsable(
   )
   return probe.status !== 'absent'
 }
-
-export type WorktreeBaseRefPresence = 'present' | 'absent' | 'unknown'
-
-/** Exact ref probes preserve unknown on execution failure; inject the runner to support relay hosts too. */
-export async function probeWorktreeBaseRefPresence(
-  runGit: (args: string[]) => Promise<{ stdout: string }>,
-  qualifiedRef: string
-): Promise<WorktreeBaseRefPresence> {
-  if (!isSafeGitRefName(qualifiedRef)) {
-    return 'unknown'
-  }
-  try {
-    await runGit(['show-ref', '--verify', '--quiet', '--', qualifiedRef])
-    return 'present'
-  } catch (error) {
-    return isShowRefNoMatchError(error) ? 'absent' : 'unknown'
-  }
-}

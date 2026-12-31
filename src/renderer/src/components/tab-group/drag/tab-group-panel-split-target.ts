@@ -1,9 +1,6 @@
 import type { DragEndEvent, DragMoveEvent, DragOverEvent } from '@dnd-kit/core'
-import type {
-  TabGroup,
-  TabGroupLayoutNode
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isPaneColumnSplitDropNoOp } from '../../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
+import type { TabGroup, TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
+import { isPaneColumnSplitDropNoOp } from '#shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
 import { resolvePaneColumnEdgeZone, type PaneColumnSplitTarget } from './tab-drop-zone'
 import {
   canDropTabIntoPaneBody,
@@ -12,7 +9,7 @@ import {
   type TabDragItemData
 } from './tab-drag-data'
 import {
-  isDesktopCreatedTabInFrameDrawnServerWorkspace,
+  isTabUnplacedByServerFrames,
   serverTabCount
 } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 
@@ -182,7 +179,7 @@ function resolvePanelEdgeDrop({
   bodyRect: providedBodyRect
 }: PanelEdgeSplitArgs): PaneColumnEdgeDrop<PaneColumnSplitTarget> | null {
   // A tab this desktop created has no place of its own in the server's groups: no split.
-  if (isDesktopCreatedTabInFrameDrawnServerWorkspace(worktreeId, activeDrag.unifiedTabId)) {
+  if (isTabUnplacedByServerFrames(worktreeId, activeDrag.unifiedTabId)) {
     return null
   }
   const panelRect = providedPanelRect ?? getTabGroupPanelRect(targetGroupId, worktreeId)
@@ -223,17 +220,16 @@ function resolvePanelEdgeDrop({
     return { kind: 'no-op' }
   }
 
-  if (isSourcePane) {
-    if (
-      !canDropTabIntoPaneBody({
-        activeDrag,
-        groupsByWorktree,
-        overGroupId: targetGroupId,
-        worktreeId
-      })
-    ) {
-      return null
-    }
+  if (
+    isSourcePane &&
+    !canDropTabIntoPaneBody({
+      activeDrag,
+      groupsByWorktree,
+      overGroupId: targetGroupId,
+      worktreeId
+    })
+  ) {
+    return null
   }
 
   return { kind: 'split', target: { groupId: targetGroupId, zone } }

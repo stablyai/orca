@@ -1,6 +1,10 @@
-/** Re-admit earlier structured mail cards in oldest-first sequence order. */
+/** Re-admit earlier structured mail cards in the order their mail is queued. */
 
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import {
+  compareMailQueuePosition,
+  type MailQueuePosition
+} from '../../db/messages/message-priority-order'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
 import type * as mailCustody from '../structured-mail/structured-mail-custody'
@@ -13,7 +17,12 @@ import {
   type StructuredMailCardAdmission
 } from './structured-mail-card-admission'
 
-/** Earlier cards made again, each as one card, oldest first by their messages' sequence. */
+const UNKNOWN_POSITION: MailQueuePosition = {
+  priority: 'normal',
+  sequence: Number.MAX_SAFE_INTEGER
+}
+
+/** Earlier cards made again, each as one card, ordered by its first message in the queue. */
 export async function resendStructuredMailCards<TWaiter extends OrchestrationMessageWaiter>(
   base: StructuredMailCardAdmission<TWaiter>,
   db: OrchestrationDb,
@@ -25,27 +34,38 @@ export async function resendStructuredMailCards<TWaiter extends OrchestrationMes
   const ctx = withItemReads(base)
   const admissionCache: StructuredMailAdmissionCache = { provenance: new Map() }
   const mine = resend.filter((again) => again.row.session_id === target.sessionId)
-  // Only the sequences, to order the cards; each card reads its own messages when it is made.
-  const sequences = new Map<string, number>()
+  // Only the queue positions, to order the cards; each card reads its own messages when it is made.
+  const positions = new Map<string, MailQueuePosition>()
   for (let at = 0; at < mine.length; at += 256) {
     const ids = mine.slice(at, at + 256).map(({ row }) => row.message_id)
-    for (const row of db.db
-      .prepare(`SELECT id, sequence FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`)
-      .all(...ids)) {
-      sequences.set(String(row.id), Number(row.sequence))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects exactly the id and the MailQueuePosition columns.
+    const rows = db.db
+      .prepare(
+        `SELECT id, priority, sequence FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`
+      )
+      .all(...ids) as (MailQueuePosition & { id: string })[]
+    for (const row of rows) {
+      positions.set(row.id, row)
     }
   }
-  const cards = new Map<string, { first: number; rows: mailCustody.StructuredMailResend[] }>()
+  const cards = new Map<
+    string,
+    { first: MailQueuePosition; rows: mailCustody.StructuredMailResend[] }
+  >()
   for (const again of mine) {
-    const sequence = sequences.get(again.row.message_id) ?? Number.MAX_SAFE_INTEGER
-    const card = cards.get(again.row.operation_id) ?? { first: sequence, rows: [] }
-    card.first = Math.min(card.first, sequence)
+    const position = positions.get(again.row.message_id) ?? UNKNOWN_POSITION
+    const card = cards.get(again.row.operation_id) ?? { first: position, rows: [] }
+    if (compareMailQueuePosition(position, card.first) < 0) {
+      card.first = position
+    }
     card.rows.push(again)
     cards.set(again.row.operation_id, card)
   }
-  // A retry wave probes with its oldest card; the rest wait for what that one becomes.
+  // A retry wave probes with its first card; the rest wait for what that one becomes.
   let probed = false
-  for (const card of [...cards.values()].toSorted((a, b) => a.first - b.first)) {
+  for (const card of [...cards.values()].toSorted((a, b) =>
+    compareMailQueuePosition(a.first, b.first)
+  )) {
     const probe = card.rows.some((again) => again.probe)
     // Later cards, probes or not, wait behind the one probe, in order.
     if (probe && probed) {

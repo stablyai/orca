@@ -1,15 +1,18 @@
-import { shouldDropHiddenRendererPtyData } from './pty-hidden-delivery-gate'
-import { advanceEscapeBoundary } from './pty-escape-boundary'
-import type { PendingPtyData } from './pty-pending-data-drain-contract'
-import { activeRendererPtys } from './visibility-state'
+import { shouldDropHiddenRendererPtyData } from '../../../pty/delivery/pty-hidden-delivery-gate'
+import { advanceEscapeBoundary } from '../../../pty/delivery/pty-escape-boundary'
+import type { PendingPtyData } from '../../../pty/delivery/pty-pending-data-drain-contract'
+import { activeRendererPtys } from '../../../pty/delivery/visibility-state'
 import {
   PTY_BATCH_DRAIN_CONTINUE_MS,
   PTY_BATCH_FLUSH_CHUNK_CHARS,
   PTY_BATCH_FLUSH_MAX_WRITES,
   PTY_DISPATCHER_READY_WATCHDOG_MS
-} from './constants'
+} from '../../../pty/delivery/constants'
 import { makeDroppedOutputPayload } from './pending'
-import { pendingPtyDataLength, takePendingPtyFlushSlice } from './pending-pty-chunks'
+import {
+  pendingPtyDataLength,
+  takePendingPtyFlushSlice
+} from '../../../pty/delivery/pending-pty-chunks'
 import { makePtyDataPayload, sendModelRestoreNeededMarker, sendPtyDataToRenderer } from './payload'
 import { dropHiddenPendingPtyData } from './hidden-transition'
 import { warnIfDroppingHiddenBytesForVisiblePty } from './debug-snapshot'
@@ -130,15 +133,15 @@ export function flushPendingData(session: PtyIpcSession): void {
       ) {
         session.pendingData.remove(selection)
         session.pendingOverflowMarkedPtys.delete(id)
-        session.updateProducerFlowControl(id)
         const drop = dropHiddenPendingPtyData(session, id, pending)
+        session.updateProducerFlowControl(id)
         warnIfDroppingHiddenBytesForVisiblePty(session, id, pendingPtyDataLength(pending))
         if (drop.shouldEmitRestoreMarker) {
           sendModelRestoreNeededMarker(
             session,
             id,
             'hidden-drop',
-            session.runtime?.getPtyOutputSequence(id),
+            session.runtime?.parts.output.getPtyOutputSequence(id),
             drop.hiddenDropEpisode,
             undefined,
             slot

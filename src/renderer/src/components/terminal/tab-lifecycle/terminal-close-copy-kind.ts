@@ -1,10 +1,7 @@
 import { useAppStore } from '@/store'
-import type { CloseTerminalDialogCopyKind } from '../../terminal-pane/layout/close/CloseTerminalDialog'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
+import type { CloseTerminalDialogCopyKind } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 /** Share agent classification across pane- and PTY-scoped close prompts so identical closes use identical copy. */
 export function resolveLeafCloseCopyKind(

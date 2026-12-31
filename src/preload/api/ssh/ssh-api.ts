@@ -11,10 +11,11 @@ import type {
   SshTargetAddResult,
   SshTargetCreateInput,
   SshTargetUpdateInput
-} from '../../../shared/remote-runtime/ssh/ssh-types'
-import type { FilesystemPathFlavor } from '../../../shared/file-access/filesystem-path-flavor'
+} from '#shared/remote-runtime/ssh/ssh-types'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 
 export type SshApi = {
+  onBackendConnectionChanged?: (callback: (connected: boolean) => void) => () => void
   listTargets: () => Promise<SshTarget[]>
   // Last known labels keyed by removed target ID, for workspaces still pinned to them.
   listRemovedTargetLabels: () => Promise<Record<string, string>>
@@ -27,6 +28,7 @@ export type SshApi = {
     id: string
     projectIds: string[]
     worktreeIds: string[]
+    workspaceDisplayNames?: Record<string, string>
   }) => Promise<{ failedIds: string[]; removeError?: string; cleanupError?: string }>
   importConfig: (args?: { reAdopt?: boolean }) => Promise<SshConfigImportResult>
   listConfigHosts: (args?: SshConfigHostListArgs) => Promise<SshConfigHostListResult>

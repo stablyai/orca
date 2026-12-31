@@ -4,20 +4,26 @@ import {
   getRepoExecutionHostId,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import { projectGroupIdFromRepoId } from '../../shared/folder-workspaces/folder-workspace-worktree'
-import type { Repo } from '../../shared/repository/repo-types'
-import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
+} from '#shared/execution-host/execution-host'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import type { Repo } from '#shared/repository/repo-types'
+import { normalizeTypedName } from '#shared/text/typed-name-normalization'
 import type {
   ProjectWindowClaim,
   WorkspaceWindowClaim
-} from '../../shared/window-ownership/window-claims'
-import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/window-ownership/window-claims'
+import type { RuntimeWorktreeRecord } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { RuntimeClientError } from '../runtime/connection/types'
+import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 
-export function normalizePathKey(rawPath: string): string {
-  const normalized = path.resolve(rawPath).replace(/[/\\]+$/, '')
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+function normalizePathKey(rawPath: string, cwd = process.cwd()): string {
+  const resolved = path.resolve(cwd, rawPath)
+  if (process.platform === 'win32') {
+    return resolved.replace(/[/\\]+$/, '').toLowerCase()
+  }
+  // Projects on Windows hosts are matched here too; elsewhere a trailing backslash is part of the name.
+  return isWindowsAbsolutePathLike(rawPath) ? resolved.replace(/[/\\]+$/, '') : resolved
 }
 
 export function maybeResolveLocalPath(raw: string, cwd: string): string | null {
@@ -31,7 +37,7 @@ export function maybeResolveLocalPath(raw: string, cwd: string): string | null {
     raw.includes('/') ||
     raw.includes('\\')
   ) {
-    return normalizePathKey(path.resolve(cwd, raw))
+    return normalizePathKey(raw, cwd)
   }
   return null
 }
@@ -44,7 +50,7 @@ export function toProjectClaim(repo: Repo): ProjectWindowClaim {
   return { kind: 'project', hostId: getRepoExecutionHostId(repo), repoId: repo.id }
 }
 
-export function toWorkspaceClaim(worktree: RuntimeWorktreeRecord): WorkspaceWindowClaim {
+export function toWorkspaceClaim(worktree: ShownWorktree): WorkspaceWindowClaim {
   const hostId = normalizeExecutionHostId(worktree.hostId) ?? LOCAL_EXECUTION_HOST_ID
   return {
     kind: 'workspace',
@@ -85,7 +91,7 @@ export function matchRepos(
     return candidates.filter((repo) => repo.id === stripped)
   }
   if (selector.startsWith('path:')) {
-    const targetPath = normalizePathKey(path.resolve(cwd, stripped))
+    const targetPath = normalizePathKey(stripped, cwd)
     return candidates.filter((repo) => normalizePathKey(repo.path) === targetPath)
   }
   const byId = candidates.filter((repo) => repo.id === stripped)
@@ -127,7 +133,7 @@ export function matchWorktrees(
     return candidates.filter((wt) => wt.id === id || wt.instanceId === id)
   }
   if (selector.startsWith('path:')) {
-    const targetPath = normalizePathKey(path.resolve(cwd, selector.slice('path:'.length)))
+    const targetPath = normalizePathKey(selector.slice('path:'.length), cwd)
     return candidates.filter((wt) => normalizePathKey(wt.path) === targetPath)
   }
   const byId = candidates.filter((wt) => wt.id === selector || wt.instanceId === selector)

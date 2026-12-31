@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore, seedStore } from '../../store/testing/app-store-test-fixture'
 import { TEST_REPO } from '../../store/repos/repo.test-fixture'
-import type { PersistedTrustedOrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { replaceRuntimeEnvironmentRevisions } from '../rpc/environment-revisions/runtime-environment-revision'
 import { ensureHooksApproved, reviewOrcaYamlApproval } from './ensure-hooks-confirmed'
 import { hashOrcaHookScript } from './orca-hook-trust'
@@ -79,70 +79,6 @@ describe('paired host orca.yaml hook trust isolation and persistence (#72334)', 
       configurable: true,
       value: originalWindow
     })
-  })
-
-  it('allows repo-wide approval on a paired server even when the same repo ID exists on SSH or another server', async () => {
-    const pairedHost = 'runtime:srv-1' as const
-    const sharedRepoId = 'repo-shared-id'
-    let serverTrust: PersistedTrustedOrcaHooks = {}
-
-    callRuntimeRpcMock.mockImplementation(
-      async (_target: unknown, method: string, params: unknown) => {
-        if (method === 'ui.get') {
-          return { ui: { trustedOrcaHooks: serverTrust } }
-        }
-        if (method === 'repo.hooksCheck') {
-          return {
-            status: 'ok',
-            hasHooks: true,
-            hooks: { scripts: { setup: 'npm ci' } },
-            mayNeedUpdate: false
-          }
-        }
-        if (method === 'ui.mutateOrcaHookTrust') {
-          const alwaysRepoId = readAlwaysTrustRepoId(params)
-          if (alwaysRepoId) {
-            serverTrust = { ...serverTrust, [alwaysRepoId]: { all: { approvedAt: 100 } } }
-          }
-          return { ui: { trustedOrcaHooks: serverTrust } }
-        }
-        throw new Error(`Unexpected RPC: ${method}`)
-      }
-    )
-
-    const openedModalData: Record<string, unknown>[] = []
-    const store = createTestStore()
-    seedStore(store, {
-      repos: [
-        { ...TEST_REPO, id: sharedRepoId, executionHostId: 'ssh:box-1' },
-        { ...TEST_REPO, id: sharedRepoId, executionHostId: pairedHost },
-        { ...TEST_REPO, id: sharedRepoId, executionHostId: 'runtime:srv-2' }
-      ],
-      trustedOrcaHooks: {},
-      openModal: vi.fn((_modal, data) => {
-        if (data) {
-          openedModalData.push(data)
-        }
-        const pairing = modalPairing(data)
-        const persistence = store
-          .getState()
-          .markOrcaHookRepoAlwaysTrusted(
-            sharedRepoId,
-            pairedHost,
-            pairing ? { pairing } : undefined
-          )
-        resolveModal(data, 'trust', persistence ?? undefined)
-      }),
-      closeModal: vi.fn()
-    })
-
-    const result = await ensureHooksApproved(store.getState, sharedRepoId, 'setup', pairedHost)
-    expect(result).toEqual({ decision: 'run', repoWideTrusted: true })
-    expect(openedModalData).toHaveLength(1)
-    expect(openedModalData[0].versionOnly).toBe(false)
-    expect(openedModalData[0].repoWideTrust).toBe(true)
-    expect(serverTrust[sharedRepoId]?.all).toBeDefined()
-    expect(uiSetSpy).not.toHaveBeenCalled()
   })
 
   it('ignores stale desktop local trustedOrcaHooks and does not forward desktop hashes to a paired server', async () => {

@@ -1,7 +1,7 @@
 import { Cat } from 'lucide-react'
 import { Fragment, useState, type ReactNode } from 'react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { TerminalThemeSlot } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TerminalThemeSlot } from '#shared/terminal-themes/terminal-color-overrides'
 import {
   matchesSettingsSearch,
   normalizeSettingsSearchQuery,
@@ -37,7 +37,7 @@ import { ClaudeCodeThemeSyncSetting } from '../themes/ClaudeCodeThemeSyncSetting
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
   type SettingsHostScope
-} from '../../host-scope/settings-host-scope'
+} from '@/runtime/hosts/selection/settings-host-scope'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { TerminalWindowSection } from './TerminalWindowSection'
 import { TerminalCursorAppearanceSection } from './TerminalCursorAppearanceSection'
@@ -248,6 +248,10 @@ export function TerminalAppearanceSection({
               )}
               control={
                 <FontAutocomplete
+                  ariaLabel={t(
+                    'auto.components.settings.TerminalAppearanceSection.a157b95a08',
+                    'Font family'
+                  )}
                   value={settings.terminalFontFamily}
                   suggestions={terminalFontSuggestions}
                   onRequestSuggestions={onRequestFontSuggestions}

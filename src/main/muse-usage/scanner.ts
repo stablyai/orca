@@ -155,12 +155,13 @@ export async function scanMuseUsageFiles(
       previous.size === log.size
     )
   }
-  // Register retained ownership before reparsing so other files cannot steal claims.
-  for (const log of logs) {
-    if (isStatUnchanged(log)) {
-      for (const eventKey of previousByPath.get(log.path)?.ownedEventKeys ?? []) {
-        if (!eventOwnerByKey.has(eventKey)) {
-          eventOwnerByKey.set(eventKey, log.path)
+  function registerRetainedOwners(): void {
+    for (const log of logs) {
+      if (isStatUnchanged(log)) {
+        for (const eventKey of previousByPath.get(log.path)?.ownedEventKeys ?? []) {
+          if (!eventOwnerByKey.has(eventKey)) {
+            eventOwnerByKey.set(eventKey, log.path)
+          }
         }
       }
     }
@@ -184,6 +185,10 @@ export async function scanMuseUsageFiles(
       }
     }
 
+    // Seed both passes before the first parse. Reused files never claim keys.
+    if (toParse.length > 0 && parsedCount === 0) {
+      registerRetainedOwners()
+    }
     for (const { log, inheritedCwd } of toParse) {
       try {
         processedByPath.set(

@@ -1,7 +1,7 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { resolveQualifiedWorktreeExecutionOwner } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { useRef, useState } from 'react'
-import { ChevronDown, Folder, House, LoaderCircle, SquarePen } from 'lucide-react'
+import { ChevronDown, Folder, LoaderCircle, SquarePen } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
@@ -16,19 +16,26 @@ import {
 import { composedCommandFilter } from '@/components/ui/command-composed-filter'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import {
+  type ActivityStamps,
+  type WorkspaceActivityStampSlots,
+  withWorkspaceActivityStamps
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { getActivityThreadWorkspaceTitle } from '@/lib/workspace/activity/activity-thread-display'
-import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { findIndexedProjectGroupOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import {
   type ExecutionHostId,
   getRepoExecutionHostId,
   parseRoutableExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { composeWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 import {
   selectWorktreesByRepo,
@@ -76,10 +83,11 @@ export function NewThreadButton({ busy, launch }: Pick<Props, 'busy' | 'launch'>
   )
 }
 
-function matchDestination(_id: string, search: string, keywords: string[] = []) {
+/** Matches words, not scattered letters; the row's name is its first keyword. */
+export function matchDestination(_id: string, search: string, keywords: string[] = []) {
   const [name = '', ...context] = keywords
-  const query = search.trim().normalize().toLowerCase()
-  const normalized = name.normalize().toLowerCase()
+  const query = foldSearchText(search.trim().normalize())
+  const normalized = foldSearchText(name.normalize())
   if (normalized === query) {
     return 1
   }
@@ -92,15 +100,34 @@ function matchDestination(_id: string, search: string, keywords: string[] = []) 
   if (normalized.includes(query)) {
     return 0.8
   }
-  if (context.some((field) => field.normalize().toLowerCase().includes(query))) {
+  if (context.some((field) => foldSearchText(field.normalize()).includes(query))) {
     return 0.6
   }
-  return composedCommandFilter(name, query) * 0.5
+  const rawScore = composedCommandFilter(name, query)
+  // Raw scoring keeps baseline cmdk ranking when folding changes nothing beyond lowercase.
+  const folded = foldSearchText(name)
+  const foldedScore =
+    folded === name.toLowerCase() ? rawScore : composedCommandFilter(folded, query)
+  return Math.max(rawScore, foldedScore) * 0.5
+}
+
+/** The live stamp tables are written in place, so holding the order still takes a copy. */
+function copyActivityStamps(): WorkspaceActivityStampSlots {
+  const { worktreeActivityStamps, folderActivityStamps } = useAppStore.getState()
+  const copy = ({ table }: ActivityStamps): ActivityStamps => ({
+    table: { ...table, byKey: new Map(table.byKey) }
+  })
+  return {
+    worktreeActivityStamps: copy(worktreeActivityStamps),
+    folderActivityStamps: copy(folderActivityStamps)
+  }
 }
 
 export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
+  // Set while open; taken once so background work can't move rows under the pointer.
+  const [stamps, setStamps] = useState<WorkspaceActivityStampSlots | null>(null)
+  const open = stamps !== null
   const label = t('threads.location', 'New thread in…')
   const list = useRef<HTMLDivElement>(null)
   const current = useAppStoreKey('activeWorktreeId')
@@ -115,7 +142,7 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
     title: string
     current: boolean
   }[] = []
-  if (open) {
+  if (stamps) {
     const worktrees = selectWorktreesByRepo(store)
     const folders = selectFolderWorkspaces(store).flatMap((folder) => {
       const group = findIndexedProjectGroupOwner(
@@ -132,7 +159,8 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
           ]
         : []
     })
-    for (const workspace of [...getIndexedAllWorktrees(worktrees), ...folders]) {
+    const workspaces = [...getIndexedAllWorktrees(worktrees), ...folders]
+    for (const workspace of withWorkspaceActivityStamps(workspaces, stamps)) {
       if (
         workspace.isArchived ||
         workspace.isBare ||
@@ -179,7 +207,7 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
     )
   }
   function select(target: ThreadDestination) {
-    setOpen(false)
+    setStamps(null)
     launch(target)
   }
   return (
@@ -187,7 +215,7 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
       open={open}
       onOpenChange={(next) => {
         if (!busy || !next) {
-          setOpen(next)
+          setStamps(next ? copyActivityStamps() : null)
         }
       }}
     >
@@ -233,11 +261,11 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
               {!isWebClientLocation() && (
                 <CommandItem
                   value="home"
-                  keywords={[t('threads.home', 'Home')]}
+                  keywords={[t('threads.home', 'No project')]}
                   onSelect={() => select(null)}
                 >
-                  <House className="size-4" />
-                  {t('threads.home', 'Home')}
+                  <Folder className="size-4" />
+                  {t('threads.home', 'No project')}
                 </CommandItem>
               )}
               {destinations.map(({ workspace, hostId, hostName, repo, title, current }) => {

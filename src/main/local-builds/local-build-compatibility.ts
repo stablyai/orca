@@ -1,8 +1,8 @@
-import { SCHEMA_VERSION } from '../../shared/orca-profiles/constants'
+import { SCHEMA_VERSION } from '#shared/orca-profiles/constants'
 import {
   getLocalBuildCompatibilityError,
   type LocalBuildCompatibility
-} from '../../shared/remote-runtime/orcad-distribution/local-build-compatibility'
+} from '#shared/remote-runtime/orcad-distribution/local-build-compatibility'
 import { DegradedDaemonPtyProvider } from '../daemon/providers/routing/degraded-daemon-pty-provider'
 import {
   ensureDaemonPtyProviderInitialized,
@@ -11,7 +11,7 @@ import {
   withDeferredDaemonEmptyProof
 } from '../daemon/providers/lifecycle/daemon-provider-state'
 import { getAllDaemonAdapters } from '../daemon/providers/lifecycle/daemon-provider-routing'
-import { getLocalPtyProvider } from '../ipc/pty/provider/registry'
+import { getLocalPtyProvider } from '../providers/pty/registry'
 import { LocalPtyProvider } from '../providers/local-pty/local-pty-provider'
 
 export type LocalBuildCompatibilityResult = {

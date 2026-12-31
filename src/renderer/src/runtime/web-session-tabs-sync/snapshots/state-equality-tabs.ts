@@ -2,17 +2,18 @@ import type {
   BrowserCertificateFailure,
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import {
   type RuntimeBrowserPlacement,
   sameRuntimeBrowserPlacement
-} from '../../../../../shared/browser/client-hosting/runtime-browser-placement'
+} from '#shared/browser/client-hosting/runtime-browser-placement'
+import { shallow } from '@/store/shallow'
 import { sameStringArray } from './state-equality-core'
-import { sameAiVaultSessionTitle } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+import { sameAiVaultSessionTitle } from '#shared/ai-vault/contracts/ai-vault-session-title'
 
-export function terminalTabEqual(a: TerminalTab, b: TerminalTab): boolean {
+function terminalTabEqual(a: TerminalTab, b: TerminalTab): boolean {
   return (
     a.id === b.id &&
     a.ptyId === b.ptyId &&
@@ -31,6 +32,7 @@ export function terminalTabEqual(a: TerminalTab, b: TerminalTab): boolean {
     a.generation === b.generation &&
     a.shellOverride === b.shellOverride &&
     a.launchAgent === b.launchAgent &&
+    shallow(a.customCliAgentIdByPty, b.customCliAgentIdByPty) &&
     a.pendingActivationSpawn === b.pendingActivationSpawn
   )
 }
@@ -111,11 +113,12 @@ export function sameBrowserPages(
   return left.every((page, index) => browserPageEqual(page, right[index]!))
 }
 
-export function browserWorkspaceEqual(a: BrowserWorkspace, b: BrowserWorkspace): boolean {
+function browserWorkspaceEqual(a: BrowserWorkspace, b: BrowserWorkspace): boolean {
   return (
     a.id === b.id &&
     a.worktreeId === b.worktreeId &&
     a.label === b.label &&
+    a.isPairedDesktopPage === b.isPairedDesktopPage &&
     a.sessionProfileId === b.sessionProfileId &&
     a.activePageId === b.activePageId &&
     sameStringArray(a.pageIds ?? [], b.pageIds ?? []) &&

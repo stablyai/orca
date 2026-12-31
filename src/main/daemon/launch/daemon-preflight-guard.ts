@@ -7,11 +7,8 @@ import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { isTargetDaemonProcessExited } from './daemon-endpoint-exit-wait'
-import {
-  cleanupFailedChildLease,
-  launchedDaemonHandle,
-  type LaunchedDaemonChild
-} from './daemon-launched-child'
+import { launchedDaemonHandle, type LaunchedDaemonChild } from './daemon-launched-child'
+import { cleanupFailedChildLease } from './daemon-failed-child-lease'
 import type { DaemonProcessHandle } from './daemon-spawner'
 import type { OnIncumbentReplacedCallback } from './daemon-spawner-types'
 
@@ -98,6 +95,16 @@ export function assertNoLiveGuardBeforeSpawn(
       'Daemon replacement aborted: a newer live daemon was observed during startup'
     )
   }
+}
+
+/** Only a staged macOS handover can decline, so any other launch has a child. */
+export function requireLaunchedDaemonChild(
+  spawned: { kind: 'child'; launched: LaunchedDaemonChild } | { kind: 'declined' }
+): LaunchedDaemonChild {
+  if (spawned.kind === 'declined') {
+    throw new Error('A daemon launch was declined outside a staged macOS handover')
+  }
+  return spawned.launched
 }
 
 export async function leaseOrCleanupLaunchedChild(params: {

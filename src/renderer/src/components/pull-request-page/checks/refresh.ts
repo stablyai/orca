@@ -12,10 +12,10 @@ import {
   type GitHubChecksTabState
 } from '@/components/github/github-checks-tab-state'
 import { translate } from '@/i18n/i18n'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
 export async function refreshPullRequestChecks(args: {
   canUseChecksRepoContext: boolean
@@ -41,7 +41,7 @@ export async function refreshPullRequestChecks(args: {
   prRepo: GitHubOwnerRepo | null
   mountedRef: { current: boolean }
   onOwnerUpdated?: (item: GitHubWorkItem) => void
-  onChecksUpdated: (checks: PRCheckDetail[]) => void
+  onChecksUpdated: (checks: PRCheckDetail[], refreshedOwner?: GitHubWorkItem) => void
 }): Promise<PRCheckDetail[] | null> {
   if (!args.canUseChecksRepoContext) {
     toast.error(
@@ -79,7 +79,7 @@ export async function refreshPullRequestChecks(args: {
       args.onOwnerUpdated?.(observation.owner)
     }
     const nextChecks = await (args.runtimeHost
-      ? callRuntimeRpc<PRCheckDetail[]>(
+      ? callRuntimeRpc(
           { kind: 'environment', environmentId: args.runtimeHost.environmentId },
           'github.prChecks',
           {
@@ -117,7 +117,7 @@ export async function refreshPullRequestChecks(args: {
         ? updateGitHubChecksTabLocalChecks(resetGitHubChecksTabForSource(current), nextChecks)
         : current
     )
-    args.onChecksUpdated(nextChecks)
+    args.onChecksUpdated(nextChecks, observation.owner)
     return nextChecks
   } catch (err) {
     if (

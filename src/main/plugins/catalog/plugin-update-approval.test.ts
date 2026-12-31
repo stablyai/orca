@@ -1,10 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
-import { fingerprintPluginConsent } from '../../../shared/plugins/approval/plugin-consent-fingerprint'
-import {
-  pluginManifestSchema,
-  type PluginManifest
-} from '../../../shared/plugins/manifest/plugin-manifest'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { fingerprintPluginConsent } from '#shared/plugins/approval/plugin-consent-fingerprint'
+import { pluginManifestSchema, type PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import { PluginService } from '../plugin-service'
+import { installTestPlugin } from '../plugin-service.test-fixture'
 import { installCatalogReleaseWithApproval } from './plugin-update-approval'
 
 const KEY = 'samples.demo'
@@ -62,6 +64,7 @@ async function runUpdate(options: {
   repositoryMoved?: boolean
   dev?: boolean
   disabledDuringInstall?: boolean
+  disabledDuringWait?: boolean
   enableIfData?: boolean
 }) {
   const previous = discovered(options.before, 'sha-old', options.dev)
@@ -69,6 +72,7 @@ async function runUpdate(options: {
   let current = previous
   const consents: Record<string, string> = {}
   const disabled: string[] = []
+  const steps: string[] = []
   if (options.approved !== false) {
     consents[KEY] = previous.consentFingerprint
   }
@@ -84,11 +88,23 @@ async function runUpdate(options: {
         getDisabledPlugins: () => disabled
       },
       findValidPlugin: () => current,
+      isBeingRemoved: () => false,
       refresh: async () => {
+        steps.push('new version runs')
         current = next
+      },
+      replaceVersion: async (_key, replace) => {
+        steps.push('no post under way')
+        if (options.disabledDuringWait) {
+          disabled.push(KEY)
+        }
+        const result = await replace()
+        steps.push('posts may go')
+        return result
       }
     },
     install: async () => {
+      steps.push('installed')
       if (options.disabledDuringInstall) {
         disabled.push(KEY)
       }
@@ -97,7 +113,7 @@ async function runUpdate(options: {
     approve,
     ...(options.enableIfData ? { enableIfData: {} } : {})
   })
-  return { outcome, approve, consents, next }
+  return { outcome, approve, consents, next, steps }
 
   function installed() {
     return {
@@ -119,6 +135,29 @@ describe('catalog update approval', () => {
     const { outcome, approve } = await runUpdate({ before, after, disabledDuringInstall: true })
     expect(outcome).toMatchObject({ ok: true, needsReview: true })
     expect(approve).not.toHaveBeenCalled()
+  })
+
+  // Any refresh starts what is installed, so a chat post has to be over before that.
+  it('installs and starts the new version only while no chat post is under way', async () => {
+    const before = SAMPLES['trusted-worker']()
+    const { steps } = await runUpdate({ before, after: { ...before, version: '1.1.0' } })
+    expect(steps).toEqual([
+      'no post under way',
+      'installed',
+      'no post under way',
+      'new version runs',
+      'posts may go',
+      'posts may go'
+    ])
+  })
+
+  // The wait for a post can take 30 seconds, and approving the update would turn it on again.
+  it('installs nothing when the plugin was turned off while an update waited', async () => {
+    const before = SAMPLES['trusted-worker']()
+    const after = { ...before, version: '1.1.0' }
+    const { outcome, steps } = await runUpdate({ before, after, disabledDuringWait: true })
+    expect(outcome.ok).toBe(false)
+    expect(steps).not.toContain('installed')
   })
 
   for (const [type, sample] of Object.entries(SAMPLES)) {
@@ -190,48 +229,6 @@ describe('catalog update approval', () => {
     expect(outcome).toMatchObject({ needsReview: false })
   })
 
-  it('keeps approval when only display text of a setting or status bar item changes', async () => {
-    const withItems = (
-      setting: Partial<PluginManifest['contributes']['settings'][number]>,
-      item: Partial<PluginManifest['contributes']['statusBarItems'][number]>
-    ): PluginManifest =>
-      manifest({
-        capabilities: [{ kind: 'settings:own' }],
-        contributes: {
-          panels: [{ id: 'dash', title: 'Dash', entry: 'panel.html' }],
-          commands: [
-            { id: 'demo.open', title: 'Open', action: 'sidebar.left.toggle' },
-            { id: 'demo.close', title: 'Close', action: 'sidebar.right.toggle' }
-          ],
-          settings: [{ key: 'grid', type: 'string', title: 'Grid', enum: ['a', 'b'], ...setting }],
-          statusBarItems: [{ id: 'mode', command: 'demo.open', text: 'Mode', ...item }]
-        }
-      })
-    const before = withItems({}, {})
-    const displayOnly = withItems(
-      { title: 'Grid style', description: 'Shown grid', enumLabels: ['A', 'B'], placeholder: 'a' },
-      {
-        text: 'Display mode',
-        tooltip: 'Mode label',
-        icon: 'bell',
-        tone: 'warning',
-        alignment: 'left'
-      }
-    )
-    expect((await runUpdate({ before, after: displayOnly })).outcome).toMatchObject({
-      needsReview: false
-    })
-    for (const after of [
-      withItems({ type: 'number', enum: undefined }, {}),
-      withItems({ enum: ['a', 'b', 'c'] }, {}),
-      withItems({ key: 'other' }, {}),
-      withItems({}, { command: 'demo.close' }),
-      withItems({}, { id: 'other' })
-    ]) {
-      expect((await runUpdate({ before, after })).outcome).toMatchObject({ needsReview: true })
-    }
-  })
-
   it('always asks again for a moved repository, a development override or no prior approval', async () => {
     const before = SAMPLES['trusted-worker']()
     const after = { ...before, version: '1.1.0' }
@@ -243,5 +240,67 @@ describe('catalog update approval', () => {
         expect(outcome).toMatchObject({ needsReview: true })
       }
     }
+  })
+})
+
+describe('an update of a plugin that is installed for real', () => {
+  /** An approved translation, and `update`, which brings one that works. */
+  async function startOrca(translation: string) {
+    const userDataPath = await mkdtemp(join(tmpdir(), 'orca-plugin-update-'))
+    const install = (version: string, file: string) =>
+      installTestPlugin(
+        userDataPath,
+        {
+          id: 'demo',
+          version,
+          contributes: { languagePacks: [{ locale: 'fr', path: 'fr.json' }] }
+        },
+        { 'fr.json': file }
+      )
+    const old = await install('1.0.0', translation)
+    const consents = { [KEY]: old.consentFingerprint }
+    const service = new PluginService({
+      userDataPath,
+      hostVersion: '1.4.0',
+      isPluginSystemEnabled: () => true,
+      getDisabledPlugins: () => [],
+      getPluginConsents: () => consents,
+      getDevPluginPaths: () => []
+    })
+    onTestFinished(async () => {
+      await service.dispose()
+      await rm(userDataPath, { recursive: true, force: true })
+    })
+    await service.initialize()
+    const update = () =>
+      installCatalogReleaseWithApproval({
+        pluginKey: KEY,
+        pluginService: service,
+        install: async () => {
+          const next = await install('1.1.0', '{"greeting":"Bonjour"}')
+          return { ok: true, ...next, version: '1.1.0', resolvedCommit: null }
+        },
+        approve: async (_key, fingerprint) => {
+          consents[KEY] = fingerprint
+        }
+      })
+    return { service, update }
+  }
+
+  it('repairs a plugin whose content is broken', async () => {
+    const { service, update } = await startOrca('{')
+    expect(service.activationError(KEY)).not.toBeNull()
+    expect(await update()).toMatchObject({ ok: true, needsReview: false })
+    expect(service.findValidPlugin(KEY)?.manifest.version).toBe('1.1.0')
+  })
+
+  it('does not bring back a plugin that is being removed', async () => {
+    const { service, update } = await startOrca('{"greeting":"Salut"}')
+    const files = Promise.withResolvers<void>()
+    const removed = service.removePlugin(KEY, () => files.promise)
+    await vi.waitFor(() => expect(service.isBeingRemoved(KEY)).toBe(true))
+    expect(await update()).toMatchObject({ ok: false })
+    files.resolve()
+    await removed
   })
 })

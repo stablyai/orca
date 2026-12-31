@@ -12,10 +12,15 @@ import {
 import { RefreshCw } from 'lucide-react'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WslHostDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { getWslHostServerFilesMissingLabel } from './wsl-host-row-status'
+import type {
+  WslHostAddResult,
+  WslHostDistro
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { getWslHostServerFilesMissingLabel } from '@/runtime/hosts/wsl/wsl-host-row-status'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWslHostsAcceptNewWork } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
+import { WslHostSetupFailureButtons } from '../../../wsl-move/WslHostSetupFailureButtons'
+import { WslHostSetAsideButton } from '../../../wsl-host-set-aside/WslHostSetAsideButton'
 import {
   useWslMoveOrchestratorStatus,
   wslMoveOrchestratorRecordFor
@@ -34,12 +39,14 @@ export function AddWslHostFormPanel({
   refreshing,
   selectedDistro,
   error,
+  refusal = null,
   adding,
   addingDetail = null,
   serverFilesMissing,
   onSelectDistro,
   onRefresh,
   onSubmit,
+  onSetAside = null,
   onCancel
 }: {
   distros: readonly WslHostDistro[]
@@ -47,6 +54,8 @@ export function AddWslHostFormPanel({
   refreshing: boolean
   selectedDistro: string
   error: string | null
+  /** The refusal behind `error`, for the buttons that help with it. */
+  refusal?: Extract<WslHostAddResult, { ok: false }> | null
   adding: boolean
   /** What the Add waits for, in place of the generic setup hint. */
   addingDetail?: string | null
@@ -56,12 +65,15 @@ export function AddWslHostFormPanel({
   /** Re-reads the registered distros, e.g. after `wsl --import` in another window. */
   onRefresh: () => void
   onSubmit: () => void
+  /** The Add met an earlier server's leftover files; null when it did not. */
+  onSetAside?: (() => void) | null
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [listOpen, setListOpen] = useState(false)
   const footerGuard = useRowClickFooterGuard()
   const autoMovesBridgeProjects = useAppStoreKey('wslMoveAutoMovesBridgeProjects')
+  const bridgeOffline = useAppStoreKey('wslBridgeOffline')
   const optedIn = useWslHostsAcceptNewWork()
   const moveRecords = useWslMoveOrchestratorStatus((s) => s.records)
   const moveChoicesLoaded = useWslMoveOrchestratorStatus((s) => s.choicesLoaded)
@@ -92,10 +104,15 @@ export function AddWslHostFormPanel({
                 'auto.components.sidebar.AddWslHostFormPanel.descriptionAutoMove',
                 'Git, files and terminals run natively in Linux. Your WSL projects move here once their terminals are idle.'
               )
-            : t(
-                'auto.components.sidebar.AddWslHostFormPanel.descriptionMoveFromSidebar',
-                'Git, files and terminals run natively in Linux. Existing WSL projects stay on Windows until you choose Move to … host in their project menu.'
-              )}
+            : bridgeOffline
+              ? t(
+                  'auto.components.sidebar.AddWslHostFormPanel.descriptionOffline',
+                  'Git, files and terminals run natively in Linux. WSL projects opened from Windows are offline until you choose Move to … host in their project menu.'
+                )
+              : t(
+                  'auto.components.sidebar.AddWslHostFormPanel.descriptionMoveFromSidebar',
+                  'Git, files and terminals run natively in Linux. Existing WSL projects stay on Windows until you choose Move to … host in their project menu.'
+                )}
         </DialogDescription>
       </DialogHeader>
 
@@ -230,6 +247,22 @@ export function AddWslHostFormPanel({
           <p role="alert" className="text-xs text-destructive wrap-anywhere">
             {error}
           </p>
+        ) : null}
+        {error && refusal ? (
+          <WslHostSetupFailureButtons
+            refusal={refusal}
+            onLeave={(openSettings) => {
+              onCancel()
+              openSettings()
+            }}
+          />
+        ) : null}
+        {error && onSetAside ? (
+          <WslHostSetAsideButton
+            distro={selectedDistro}
+            disabled={adding || selectedDistro === ''}
+            onClick={onSetAside}
+          />
         ) : null}
       </div>
 

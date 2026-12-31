@@ -1,9 +1,9 @@
 import type Database from '../../../../sqlite/sync-database'
-import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import {
   STRUCTURED_WORKER_HANDLE_PREFIX,
   isStructuredWorkerHandle
-} from '../../../../../shared/orchestration/workers/structured-worker-handle'
+} from '#shared/orchestration/workers/structured-worker-handle'
 import {
   STRUCTURED_WORKER_INCARNATION_PREFIX,
   sessionIdFromStructuredWorkerIncarnation

@@ -11,8 +11,9 @@ import type { AgentJournalItemIdentity } from '../../../shared/agent-session/jou
 import type { ClaudeStreamJsonConnection } from '../claude-stream-json-connection'
 import type { ClaudeJournalTranslator } from '../structured/journal/claude-journal-translator-contract'
 import { baseModelId } from '../../../shared/agent-session/options/model-catalog/model-id-label'
+import { isRecord } from '#shared/validation/record'
 
-export const CLAUDE_CONTEXT_USAGE_TIMEOUT_MS = 5_000
+const CLAUDE_CONTEXT_USAGE_TIMEOUT_MS = 5_000
 
 /** Null targets the newest journal turn when no turn was open at request time. */
 export type ClaudeContextReportTarget = AgentJournalItemIdentity | null
@@ -22,10 +23,6 @@ export type ClaudeContextReportListener = (
   target: ClaudeContextReportTarget,
   askedAt: number
 ) => void
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function count(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
@@ -69,7 +66,7 @@ export function claudeContextWindowHint(model: string): number | null {
 
 export type ClaudeMainThreadModel = { initModel: string | null; responseModel: string | null }
 
-export function claudeMatchingInitModel({
+function claudeMatchingInitModel({
   initModel,
   responseModel
 }: ClaudeMainThreadModel): string | null {
@@ -189,9 +186,9 @@ export type ClaudeContextUsageCaptureOptions = {
   timeoutMs?: number
 }
 
-export type ClaudeContextUsageReader = Pick<ClaudeStreamJsonConnection, 'getContextUsage'>
+type ClaudeContextUsageReader = Pick<ClaudeStreamJsonConnection, 'getContextUsage'>
 
-export type ClaudeContextUsageTarget = Pick<
+type ClaudeContextUsageTarget = Pick<
   ClaudeJournalTranslator,
   'subscribeContextUsageRequests' | 'recordContextReport'
 >

@@ -1,7 +1,5 @@
 import { relative, resolve } from 'node:path'
-import { appendFileSync, readFileSync } from 'node:fs'
 import { writeAssignment } from './ci-shard-assignment.mjs'
-import { auditUnitSelection } from '../unit-selection/ci-unit-selection.mjs'
 
 export const UNIT_PHASE_FILE_LIMIT = 50_000
 const phaseNames = [
@@ -155,24 +153,6 @@ export default class UnitTimingReporter {
         ])
       )
     })
-    try {
-      const plan = JSON.parse(
-        readFileSync(
-          process.env.ORCA_UNIT_SELECTION_PLAN ?? 'ci-shards/unit-selection.json',
-          'utf8'
-        )
-      )
-      const audit = auditUnitSelection(plan, results)
-      writeAssignment('ci-shards/unit-selection-audit.json', audit)
-      if (process.env.GITHUB_STEP_SUMMARY) {
-        appendFileSync(
-          process.env.GITHUB_STEP_SUMMARY,
-          `Unit selection (${audit.mode}): ${audit.candidate}/${audit.discovered} candidate files; ${audit.omittedFailures.length} failures outside selection.\n`
-        )
-      }
-    } catch {
-      // Timing evidence remains useful when selection planning was unavailable.
-    }
     const phaseReport = process.env.ORCA_UNIT_PHASE_REPORT
     const timingReport = process.env.ORCA_UNIT_TIMING_REPORT ?? 'ci-shards/unit-timings.json'
     if (phaseReport && resolve(phaseReport) !== resolve(timingReport)) {

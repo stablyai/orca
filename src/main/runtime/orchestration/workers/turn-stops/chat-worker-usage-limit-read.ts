@@ -4,6 +4,7 @@ import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-ses
 export type ChatWorkerUsageLimit = {
   /** Orca still continues the chat by itself. */
   continues: boolean
+  switchHeld?: true
   resetsAt?: number
   /** When it continues; absent while it waits for its account to show room. */
   continuesAt?: number
@@ -24,10 +25,10 @@ export type UsageLimitFacts = Partial<ChatWorkerUsageLimit> & {
 }
 
 /** Wait for an automatic account switch that may take over this usage-limit turn; null when none runs. */
-export async function awaitChatWorkerLimitSwitch(
+async function awaitChatWorkerLimitSwitch(
   sessionId: string,
   turnItemId: string
-): Promise<'moved' | 'stays' | null> {
+): Promise<'moved' | 'stays' | 'held' | null> {
   const host = getStructuredAgentSessionHost()
   if (!host) {
     return null
@@ -44,8 +45,13 @@ export async function readChatWorkerUsageLimitAfterSwitch(
   sessionId: string,
   turnItemId: string
 ): Promise<ChatWorkerUsageLimit | 'moved' | null> {
-  if ((await awaitChatWorkerLimitSwitch(sessionId, turnItemId)) === 'moved') {
+  const verdict = await awaitChatWorkerLimitSwitch(sessionId, turnItemId)
+  console.info('[orchestration] worker usage-limit switch', { sessionId, verdict })
+  if (verdict === 'moved') {
     return 'moved'
+  }
+  if (verdict === 'held') {
+    return { continues: true, switchHeld: true }
   }
   return readChatWorkerUsageLimit(sessionId, turnItemId)
 }
@@ -70,7 +76,7 @@ export async function readChatWorkerUsageLimit(
       continues,
       ...(known ? { resetsAt: known.resetsAt } : {}),
       ...(continues && known?.state === 'scheduled'
-        ? { continuesAt: known.continueAt ?? known.resetsAt }
+        ? { continuesAt: known.switchResetAt ?? known.continueAt ?? known.resetsAt }
         : {}),
       ...(known?.state === 'cancelled' ? { cancelled: true as const } : {})
     }

@@ -1,4 +1,4 @@
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import { reconcileRetainedUpdateTarget } from './retained-update-target'
 import {
   DEFAULT_BROWSER_PAGE_ZOOM_LEVEL,
@@ -10,7 +10,8 @@ import {
   DEFAULT_BROWSER_EXTENSION_SIDE_PANEL_WIDTH,
   normalizeBrowserExtensionSidePanelWidth
 } from '../../../../../shared/browser/extensions/browser-extension-side-panel-types'
-export function createUiUpdateActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
+import type { AppStoreGet, AppStoreSet } from '../../types'
+export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
     updateStatus: { state: 'idle' },
     retainedUpdateTarget: null,

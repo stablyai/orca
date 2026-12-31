@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { settingScope } from '../../../../../shared/settings/host-owned-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { settingScope } from '#shared/settings/host-owned-settings'
 
 const PickedSettingsHostContext = createContext<string | null>(null)
 
@@ -19,9 +19,13 @@ export function SettingScopeLabel({
 }: {
   setting: keyof GlobalSettings | undefined
 }): React.JSX.Element | null {
+  return setting && settingScope(setting) === 'this-computer' ? <ThisComputerScopeLabel /> : null
+}
+
+/** The same mark for a row that belongs to this computer without being a saved setting. */
+export function ThisComputerScopeLabel(): React.JSX.Element | null {
   const t = useTranslate()
-  const host = useContext(PickedSettingsHostContext)
-  if (!setting || host === null || settingScope(setting) !== 'this-computer') {
+  if (usePickedSettingsHostName() === null) {
     return null
   }
   return (

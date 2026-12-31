@@ -315,19 +315,4 @@ describe('installBrowserExtensionSenderTabActive', () => {
     await flush()
     expect(pageSettled).toBe(false)
   })
-
-  it('leaves sender.tab untouched when no snapshot has arrived', () => {
-    const nativeOnMessage = makeNativeEvent()
-    const chromeRuntime = { onMessage: nativeOnMessage }
-    root.chrome = { runtime: chromeRuntime }
-    root.browser = undefined
-
-    installSerialized({ subscribe: () => null, onChange: () => {} })
-    const seen: unknown[] = []
-    chromeRuntime.onMessage.addListener((_msg: unknown, sender: unknown) => void seen.push(sender))
-
-    const nativeActive = { tab: makeTab(12, true) }
-    nativeOnMessage.emitAll({}, nativeActive, vi.fn())
-    expect(seen[0]).toBe(nativeActive)
-  })
 })

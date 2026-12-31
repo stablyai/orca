@@ -5,6 +5,7 @@ import {
   getAiVaultResumePlatform,
   type AiVaultResumePlatformState
 } from '@/lib/agent-session/resume/history/ai-vault-resume-platform'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   buildAiVaultLocalResumeStartup,
   type AiVaultResumeCommandSession,
@@ -12,9 +13,14 @@ import {
   type AiVaultResumeStartup
 } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import {
+  aiVaultSessionAfterResumePreparation,
+  type AiVaultPrepareSessionResumeResult
+} from '../../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import {
   buildAiVaultRemoteResumeStartup,
   resolveAiVaultResumeHostShell
 } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-host-startup'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type AiVaultResumeWorktreeArgs = {
   state: AiVaultResumePlatformState
@@ -39,14 +45,19 @@ export function buildAiVaultResumeStartupForWorktree(
   return buildAiVaultResumeForWorktree(args, false)
 }
 
-/** Rebuild with the substituted account home; the prebuilt command pins the wrong account. null cwd means no cd; absent cwd is an older payload whose original directory cannot be recovered. */
-export function buildAiVaultDropRepinStartup(args: {
+/** Rebuild with the host's prepared home or command; the prebuilt drag command has neither. null cwd means no cd; absent cwd is an older payload whose original directory cannot be recovered. */
+export function buildAiVaultPreparedDropStartup(args: {
   state: AiVaultResumeWorktreeArgs['state']
   payload: Pick<
     AiVaultSessionDragPayload,
-    'agent' | 'sessionId' | 'sessionCwd' | 'sessionExecutionHostId' | 'sessionFilePath'
+    | 'agent'
+    | 'sessionId'
+    | 'sessionCwd'
+    | 'sessionExecutionHostId'
+    | 'sessionFilePath'
+    | 'codexHome'
   >
-  substituteCodexHome: string
+  prepared: AiVaultPrepareSessionResumeResult
   worktreeId: string
 }): AiVaultResumeStartup | null {
   if (args.payload.sessionCwd === undefined || !args.payload.sessionFilePath) {
@@ -55,15 +66,20 @@ export function buildAiVaultDropRepinStartup(args: {
   return buildAiVaultResumeStartupForWorktree({
     state: args.state,
     worktreeId: args.worktreeId,
-    session: {
-      agent: args.payload.agent,
-      sessionId: args.payload.sessionId,
-      cwd: args.payload.sessionCwd,
-      codexHome: args.substituteCodexHome,
-      executionHostId: args.payload.sessionExecutionHostId,
-      filePath: args.payload.sessionFilePath
-    },
-    commandOverride: args.state.settings?.agentCmdOverrides?.[args.payload.agent]
+    session: aiVaultSessionAfterResumePreparation(
+      {
+        agent: args.payload.agent,
+        sessionId: args.payload.sessionId,
+        cwd: args.payload.sessionCwd,
+        codexHome: args.payload.codexHome ?? null,
+        executionHostId: args.payload.sessionExecutionHostId,
+        filePath: args.payload.sessionFilePath
+      },
+      args.prepared
+    ),
+    commandOverride: isTuiAgent(args.payload.agent)
+      ? args.state.settings?.agentCmdOverrides?.[args.payload.agent]
+      : undefined
   })
 }
 
@@ -74,7 +90,10 @@ function buildAiVaultResumeForWorktree(
   clearEnvNames?: readonly string[]
 ): AiVaultResumeStartup {
   assertAntigravityReferenceTarget(args)
-  const remote = buildAiVaultRemoteResumeStartup(args.session, args.commandOverride)
+  // A session resumes only on its own host, where this client's launch settings never apply.
+  const pairedHost = parseExecutionHostId(args.session.executionHostId)?.kind === 'runtime'
+  const commandOverride = pairedHost ? undefined : args.commandOverride
+  const remote = buildAiVaultRemoteResumeStartup(args.session, commandOverride)
   if (remote) {
     return remote
   }
@@ -82,8 +101,8 @@ function buildAiVaultResumeForWorktree(
   return buildAiVaultLocalResumeStartup({
     session: args.session,
     host,
-    settings: args.state.settings,
-    commandOverride: args.commandOverride,
+    settings: pairedHost ? { agentPermissionDefault: 'own' } : args.state.settings,
+    commandOverride,
     agentArgs: args.agentArgs,
     embedCwd,
     clearEnvNames

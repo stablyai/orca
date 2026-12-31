@@ -6,10 +6,10 @@ import type {
   ListWorkItemsBatchEntry,
   ListWorkItemsBatchResult,
   ListWorkItemsResult
-} from '../../../../shared/github/work-items/work-item-types'
-import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
-import { isGitHubWorkItemsQueryTooLarge } from '../../../../shared/github/work-items/work-items-query-bounds'
-import { parseTaskQuery } from '../../../../shared/work-items/task-query'
+} from '#shared/github/work-items/work-item-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
+import { isGitHubWorkItemsQueryTooLarge } from '#shared/github/work-items/work-items-query-bounds'
+import { parseTaskQuery } from '#shared/work-items/task-query'
 import { acquire, release } from '../../execution/github-operation-slots'
 
 import { resolveIssueGitHubApiRepositorySource } from '../../repositories/github-api-repository'
@@ -17,7 +17,8 @@ import type { MainWorkItem } from './../map/work-item-field-coercion'
 import {
   normalizeWorkItemPage,
   resolvePrWorkItemSource,
-  type PartialWorkItemsResult
+  type PartialWorkItemsResult,
+  type WorkItemRestGate
 } from './work-item-list-request'
 import { listRecentWorkItems, listQueriedWorkItems } from './work-item-pages'
 import { isTaskRepositoryIneligible } from '../../../git/remotes/task-repository-eligibility'
@@ -34,16 +35,27 @@ function formatPartialErrors(
   }
 }
 
-export async function listWorkItems(
-  repoPath: string,
+export async function listWorkItems({
+  repoPath,
   limit = 24,
-  query?: string,
-  page?: number,
-  preference?: IssueSourcePreference,
-  connectionId?: string | null,
-  noCache?: boolean,
-  localGitOptions: LocalGitExecOptions = {}
-): Promise<ListWorkItemsResult<MainWorkItem>> {
+  query,
+  page,
+  preference,
+  connectionId,
+  noCache,
+  skipExhausted,
+  localGitOptions = {}
+}: {
+  repoPath: string
+  limit?: number
+  query?: string
+  page?: number
+  preference?: IssueSourcePreference
+  connectionId?: string | null
+  noCache?: boolean
+  skipExhausted?: boolean
+  localGitOptions?: LocalGitExecOptions
+}): Promise<ListWorkItemsResult<MainWorkItem>> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
     const trimmedQuery = query?.trim() ?? ''
     const requestedPage = normalizeWorkItemPage(page)
@@ -71,28 +83,23 @@ export async function listWorkItems(
     await acquire()
     try {
       // Preserve fetch failures for IPC; an empty fallback would hide per-repo outages.
+      const pageRequest = {
+        repoPath,
+        issueOwnerRepo,
+        prOwnerRepo,
+        limit,
+        page: requestedPage,
+        connectionId,
+        noCache,
+        localGitOptions
+      }
       const partial = !trimmedQuery
-        ? await listRecentWorkItems(
-            repoPath,
-            issueOwnerRepo,
-            prOwnerRepo,
-            limit,
-            requestedPage,
-            connectionId,
-            noCache,
-            localGitOptions
-          )
-        : await listQueriedWorkItems(
-            repoPath,
-            issueOwnerRepo,
-            prOwnerRepo,
-            parseTaskQuery(trimmedQuery),
-            limit,
-            requestedPage,
-            connectionId,
-            localGitOptions,
-            noCache
-          )
+        ? await listRecentWorkItems(pageRequest)
+        : await listQueriedWorkItems({
+            ...pageRequest,
+            query: parseTaskQuery(trimmedQuery),
+            skipExhausted
+          })
 
       const errors = formatPartialErrors(partial)
       return {
@@ -113,16 +120,37 @@ export async function listWorkItems(
   })
 }
 
-export async function listWorkItemQueries(
-  repoPath: string,
-  queries: readonly string[],
+function createSerialGate(): WorkItemRestGate {
+  let tail: Promise<void> = Promise.resolve()
+  return <T>(task: () => Promise<T>): Promise<T> => {
+    const run = tail.then(task)
+    tail = run.then(
+      () => undefined,
+      () => undefined
+    )
+    return run
+  }
+}
+
+export async function listWorkItemQueries({
+  repoPath,
+  queries,
   limit = 24,
-  page?: number,
-  preference?: IssueSourcePreference,
-  connectionId?: string | null,
-  noCache?: boolean,
-  localGitOptions: LocalGitExecOptions = {}
-): Promise<ListWorkItemsBatchResult<MainWorkItem>> {
+  page,
+  preference,
+  connectionId,
+  noCache,
+  localGitOptions = {}
+}: {
+  repoPath: string
+  queries: readonly string[]
+  limit?: number
+  page?: number
+  preference?: IssueSourcePreference
+  connectionId?: string | null
+  noCache?: boolean
+  localGitOptions?: LocalGitExecOptions
+}): Promise<ListWorkItemsBatchResult<MainWorkItem>> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
     const requestedPage = normalizeWorkItemPage(page)
     const trimmedQueries = queries.map((query) => query.trim())
@@ -149,48 +177,34 @@ export async function listWorkItemQueries(
       (await isTaskRepositoryIneligible(repoPath, 'github', connectionId, localGitOptions))
     await acquire()
     try {
-      // Run queries sequentially inside one slot so desktop gh concurrency stays bounded per slot.
-      const settled: PromiseSettledResult<ListWorkItemsBatchEntry<MainWorkItem>>[] = []
-      for (const trimmedQuery of trimmedQueries) {
-        if (isGitHubWorkItemsQueryTooLarge(trimmedQuery)) {
-          settled.push({ status: 'fulfilled', value: { items: [] } })
-          continue
-        }
-        try {
+      // Run queries together so GraphQL searches coalesce into one request while REST fallbacks stay serialized per slot.
+      const runRest = createSerialGate()
+      const settled = await Promise.allSettled(
+        trimmedQueries.map(async (trimmedQuery): Promise<ListWorkItemsBatchEntry<MainWorkItem>> => {
+          if (isGitHubWorkItemsQueryTooLarge(trimmedQuery)) {
+            return { items: [] }
+          }
+          const pageRequest = {
+            repoPath,
+            issueOwnerRepo,
+            prOwnerRepo,
+            limit,
+            page: requestedPage,
+            connectionId,
+            noCache,
+            localGitOptions,
+            runRest
+          }
           const partial = !trimmedQuery
-            ? await listRecentWorkItems(
-                repoPath,
-                issueOwnerRepo,
-                prOwnerRepo,
-                limit,
-                requestedPage,
-                connectionId,
-                noCache,
-                localGitOptions
-              )
-            : await listQueriedWorkItems(
-                repoPath,
-                issueOwnerRepo,
-                prOwnerRepo,
-                parseTaskQuery(trimmedQuery),
-                limit,
-                requestedPage,
-                connectionId,
-                localGitOptions,
-                noCache
-              )
+            ? await listRecentWorkItems(pageRequest)
+            : await listQueriedWorkItems({ ...pageRequest, query: parseTaskQuery(trimmedQuery) })
           const errors = formatPartialErrors(partial)
-          settled.push({
-            status: 'fulfilled',
-            value: {
-              items: partial.items,
-              ...(errors ? { errors } : {})
-            }
-          })
-        } catch (reason) {
-          settled.push({ status: 'rejected', reason })
-        }
-      }
+          return {
+            items: partial.items,
+            ...(errors ? { errors } : {})
+          }
+        })
+      )
       const firstRejection = settled.find((entry) => entry.status === 'rejected')
       if (firstRejection && settled.every((entry) => entry.status === 'rejected')) {
         throw firstRejection.reason

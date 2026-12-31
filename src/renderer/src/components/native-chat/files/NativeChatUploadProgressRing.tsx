@@ -5,7 +5,7 @@ import { cn } from '@/lib/class-names'
 import {
   uploadProgressPercent,
   type NativeChatStagedUploadState
-} from '../drafts/native-chat-staged-uploads'
+} from '@/store/native-chat/drafts/native-chat-staged-uploads'
 
 const THUMBNAIL_DISC = 'size-[26px] rounded-full bg-background/85'
 const RING_FADE_MS = 250

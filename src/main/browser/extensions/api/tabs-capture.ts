@@ -1,10 +1,10 @@
 import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-capture-gate'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { consumeBrowserExtensionCaptureQuota } from '../api-runtime/browser-extension-capture-quota'
-import { parseChromeExtensionUrl } from '../../../../shared/browser/extensions/browser-extension-url'
-import { isChromeWebStoreUrl } from '../../../../shared/browser/extensions/browser-extension-webstore'
+import { parseChromeExtensionUrl } from '#shared/browser/extensions/browser-extension-url'
+import { isChromeWebStoreUrl } from '#shared/browser/extensions/browser-extension-webstore'
 import { hasBrowserExtensionActiveTab } from '../permissions/browser-extension-active-tab'
 import {
   BrowserExtensionApiError,
@@ -92,7 +92,7 @@ async function captureVisibleTab(
     throw new BrowserExtensionApiError(denial)
   }
   consumeBrowserExtensionCaptureQuota(caller)
-  const releasePaint = browserManager.holdPaintForCapture(tab.contents.id)
+  const releasePaint = browserManager.paintHolds.holdPaintForCapture(tab.contents.id)
   let image: Electron.NativeImage
   try {
     // A server page can navigate while its capture waits on a viewport change; judge the page it captures.

@@ -10,21 +10,21 @@ import {
   effortLevelUnderUltracode,
   effortSliderLevels,
   ULTRACODE_EFFORT
-} from '../native-chat/session/options/controls/native-chat-effort-levels'
+} from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import {
   isReadOnlySessionOptionValue,
   type SessionOptionDescriptor,
   type SessionOptionValue
-} from '../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionChoiceLabel,
   nativeChatSessionOptionDisabledReason
-} from '../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+} from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import {
   loneFastTier,
   speedButtonTiers
-} from '../../../../shared/native-chat/input/session-options/native-chat-session-speed-tiers'
-import { TEXT_ACTION_DEFAULT_MODEL } from '../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
+} from '#shared/native-chat/input/session-options/native-chat-session-speed-tiers'
+import { TEXT_ACTION_DEFAULT_MODEL } from '#shared/agent-launch/picker/agent-launch-picker-text-action'
 
 const isEffortLevels = (descriptor: SessionOptionDescriptor): boolean =>
   descriptor.category === 'thought_level' && descriptor.kind.type === 'select' && !descriptor.action
@@ -40,14 +40,20 @@ const ROW =
 /** The picker's effort column: one radio row per level, then Fast and Ultracode as switches. */
 export function AgentLaunchEffortColumn({
   options,
+  unpicked = false,
   onSet
 }: {
   options: readonly SessionOptionDescriptor[]
+  /** The form holds another agent, so no level shows as chosen. */
+  unpicked?: boolean
   onSet: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
 }): React.JSX.Element {
   const effort = options.find(isEffortLevels)
   const speed = options.filter(isSpeed)
-  const rest = options.filter((option) => !isEffortLevels(option) && !isSpeed(option))
+  const ultracode = options.find((option) => option.id === ULTRACODE_EFFORT)
+  const rest = options.filter(
+    (option) => !isEffortLevels(option) && !isSpeed(option) && option !== ultracode
+  )
   const scrollReveal = useScrollRevealScrollbar()
   return (
     <div
@@ -58,10 +64,24 @@ export function AgentLaunchEffortColumn({
         {say('effort')}
       </div>
       {effort ? (
-        <EffortLevels descriptor={effort} onSet={(value) => onSet(effort, value)} />
+        <EffortLevels
+          descriptor={effort}
+          unpicked={unpicked}
+          onSet={(value) => onSet(effort, value)}
+        />
       ) : (
         <p className="px-2 py-1 text-xs leading-5 text-muted-foreground">{say('noEffortLevels')}</p>
       )}
+      {ultracode?.kind.type === 'boolean' ? (
+        <SwitchRow
+          icon={<Workflow className="size-3.5" />}
+          label={say('ultracode')}
+          checked={ultracode.kind.currentValue && !unpicked}
+          disabled={!ultracode.settable}
+          className="mt-1 border-t border-border pt-1"
+          onChange={(on) => onSet(ultracode, on)}
+        />
+      ) : null}
       {speed.length ? (
         <div className="mt-1 flex flex-col gap-px border-t border-border pt-1">
           {speed.map((descriptor) => (
@@ -92,9 +112,11 @@ export function AgentLaunchEffortColumn({
 
 function EffortLevels({
   descriptor,
+  unpicked,
   onSet
 }: {
   descriptor: SessionOptionDescriptor
+  unpicked: boolean
   onSet: (value: string) => void
 }): React.JSX.Element {
   const choices = descriptor.kind.type === 'select' ? descriptor.kind.choices : []
@@ -112,9 +134,10 @@ function EffortLevels({
     : (current ?? stops.find((stop) => stop.value === TEXT_ACTION_DEFAULT_MODEL)?.value)
   const reason = nativeChatSessionOptionDisabledReason(descriptor.disabledReason, say)
   // A value no row offers, e.g. effort set by Arguments, is named rather than left unchecked.
-  const unlisted = ultracodeOn
-    ? undefined
-    : choices.find((choice) => choice.value === current && !stops.includes(choice))
+  const unlisted =
+    ultracodeOn || unpicked
+      ? undefined
+      : choices.find((choice) => choice.value === current && !stops.includes(choice))
   return (
     <>
       {unlisted ? (
@@ -128,7 +151,7 @@ function EffortLevels({
       {stops.length ? (
         <div role="radiogroup" aria-label={say('effort')} className="flex flex-col gap-px">
           {stops.map((stop) => {
-            const checked = stop.value === level && !ultracodeOn
+            const checked = stop.value === level && !ultracodeOn && !unpicked
             return (
               <button
                 key={stop.value}
@@ -137,7 +160,11 @@ function EffortLevels({
                 aria-checked={checked}
                 disabled={off}
                 // Dimmed, not locked: picking a level also leaves Ultracode, as the slider did.
-                className={cn(ROW, checked && 'bg-foreground/8', ultracodeOn && 'opacity-60')}
+                className={cn(
+                  ROW,
+                  checked && 'bg-foreground/8',
+                  ultracodeOn && !unpicked && 'opacity-60'
+                )}
                 onClick={() => onSet(stop.value)}
               >
                 <span className="min-w-0 flex-1 truncate">
@@ -155,7 +182,7 @@ function EffortLevels({
         <SwitchRow
           icon={<Workflow className="size-3.5" />}
           label={nativeChatSessionChoiceLabel(ultracode, say, descriptor.id)}
-          checked={ultracodeOn}
+          checked={ultracodeOn && !unpicked}
           disabled={off}
           className="mt-1 border-t border-border pt-1"
           onChange={(on) => {
@@ -183,7 +210,7 @@ function SpeedRow({
   if (descriptor.kind.type === 'boolean') {
     return (
       <SwitchRow
-        icon={<Zap className="size-3.5" />}
+        icon={<Zap className={cn('size-3.5', descriptor.kind.currentValue && 'fill-current')} />}
         label={say('fast')}
         checked={descriptor.kind.currentValue}
         disabled={off}
@@ -200,7 +227,7 @@ function SpeedRow({
   if (only) {
     return (
       <SwitchRow
-        icon={<Zap className="size-3.5" />}
+        icon={<Zap className={cn('size-3.5', current === only.value && 'fill-current')} />}
         label={nativeChatSessionChoiceLabel(only, say, 'serviceTier')}
         checked={current === only.value}
         disabled={off}

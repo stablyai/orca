@@ -2,11 +2,11 @@ import { useCallback, useContext } from 'react'
 import {
   ConfirmationDialogContext,
   type ConfirmationDialogContextValue
-} from '@/components/dismiss/confirmation/confirmation-dialog-context'
+} from '@/lib/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 
-export async function confirmDiscardUnsavedDraft(
+async function confirmDiscardUnsavedDraft(
   confirm: ConfirmationDialogContextValue | null,
   hasUnsavedDraft: boolean,
   destination: 'projects' | 'hosts' | 'leave'

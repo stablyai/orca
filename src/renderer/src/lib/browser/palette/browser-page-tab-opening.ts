@@ -1,10 +1,10 @@
 import { useAppStore } from '@/store/index'
 import { findPage, findWorkspace } from '@/store/slices/browser/pages/browser-page-records'
-import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { resolveBrowserSourceUnifiedTab } from '../workspace/browser-workspace-source-resolution'
 import type { BrowserLinkPlacement } from '../navigation/visible-browser-link-target'
 import { queueBrowserPageInitialReferrer } from '../navigation/browser-page-initial-referrer'
-import { requestBrowserFocus } from '@/components/browser-pane/host-guest/input/browser-focus'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 
 export function openUrlInTabBesideBrowserPage(args: {
   sourcePageId: string
@@ -13,6 +13,8 @@ export function openUrlInTabBesideBrowserPage(args: {
   activate: boolean
   placement?: BrowserLinkPlacement
   referrerToken?: string
+  /** The new page's id; minted when absent. */
+  openedPageId?: string
 }): string | null {
   const { sourcePageId, worktreeId, url, activate, placement, referrerToken } = args
   const store = useAppStore.getState()
@@ -26,6 +28,7 @@ export function openUrlInTabBesideBrowserPage(args: {
     // Why: a Kagi private-session search URL carries a token; only the stored URL is redacted.
     title: redactKagiSessionToken(url),
     activate,
+    browserPageId: args.openedPageId,
     ...placement,
     ...(sourceUnifiedTab ? { afterTabId: sourceUnifiedTab.id } : {}),
     ...(sourceUnifiedTab?.executionHostId

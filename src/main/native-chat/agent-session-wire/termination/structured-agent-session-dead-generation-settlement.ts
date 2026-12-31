@@ -2,13 +2,13 @@ import { providerTimelineExecutionItems } from '../../agent-session-timeline/pro
 import {
   agentSessionFailureFact,
   type SubmissionRejectionFact
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody,
   type AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { journalPendingSubmissionResolutions } from '../../agent-session-journal/submissions/journal-pending-submission-recovery'
 import {
   journalLifecycleMutationItemId,
@@ -25,7 +25,7 @@ import { lostLiveWorkJournalBody } from '../../agent-session-journal/item-lifecy
 import {
   agentSessionFailureWords,
   type AgentSessionFailureWordsContext
-} from '../../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure-words'
 import { structuredAgentSessionStartFailure } from '../startup/structured-agent-session-failure-text'
 import {
   hasStructuredAgentSessionStartFailureRow,

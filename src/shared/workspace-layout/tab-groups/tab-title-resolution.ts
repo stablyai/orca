@@ -9,7 +9,7 @@ import {
 } from '../../agent-status/presentation/plain-shell-title'
 import { splitWorktreeIdForFilesystem } from '../../worktree/id'
 
-export type TabNameSources = {
+type TabNameSources = {
   /** A name the user typed into the tab. */
   customTitle?: string | null
   quickCommandLabel?: string | null

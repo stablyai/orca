@@ -53,6 +53,8 @@ export type DropdownItem = {
   variant?: 'default' | 'destructive'
 }
 
-export type DropdownSeparator = { kind: 'separator'; id: string }
+export type DropdownStatus = Pick<DropdownItem, 'status' | 'statusTone' | 'idle'>
+
+type DropdownSeparator = { kind: 'separator'; id: string }
 
 export type DropdownEntry = DropdownItem | DropdownSeparator

@@ -1,12 +1,12 @@
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import {
   TerminalStreamOpcode,
   encodeTerminalStreamJson
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
-import type { TerminalOutputCadence } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import type { TerminalOutputCadence } from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import { e2eDisableRemoteTerminalStallRecovery } from '@/app-shell/startup/e2e-config'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { RemoteRuntimeTerminalBinaryController } from '../frames/remote-runtime-terminal-binary-controller'
@@ -98,7 +98,7 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
         }
       })
     }
-    this.streams.set(streamId, state)
+    this.addStream(state)
 
     const stream: RemoteRuntimeMultiplexedTerminal = {
       streamId,
@@ -144,7 +144,7 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
             state,
             translate('auto.runtime.remoteTerminal.streamClosed', 'Remote terminal stream closed.')
           )
-          this.streams.delete(streamId)
+          this.removeStream(state)
           this.closeIfIdle()
         }
       }
@@ -190,7 +190,7 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
     } catch (error) {
       const terminalError = error instanceof Error ? error : new Error(String(error))
       if (this.streams.get(streamId) === state) {
-        this.streams.delete(streamId)
+        this.removeStream(state)
         disposeRemoteTerminalStreamState(state, terminalError.message)
         this.closeIfIdle()
       }

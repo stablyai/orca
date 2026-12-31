@@ -1,13 +1,9 @@
 import { existsSync, statSync } from 'node:fs'
 import { basename, dirname, parse, resolve } from 'node:path'
-import { normalizeRuntimePathSeparators } from '../../../../shared/file-access/cross-platform-path'
-import {
-  isWslUncPath,
-  parseWslUncPath,
-  toWindowsWslPath
-} from '../../../../shared/file-access/wsl-paths'
+import { normalizeRuntimePathSeparators } from '#shared/file-access/cross-platform-path'
+import { isWslUncPath, parseWslUncPath, toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { scanGitMarkerSync } from './repo-git-marker-scan'
-import { resolveRealPathSync } from '../../../../shared/file-access/real-path-sync'
+import { resolveRealPathSync } from '#shared/file-access/real-path-sync'
 import { extractExecError } from '../../command-runner/process-capture/exec-error'
 import { localGitRuntimeDistro } from '../../command-runner/host-routing/local-git-runtime-route'
 import {
@@ -167,6 +163,10 @@ function* inspectGitRepoForRegistrationCommands(
                 ...(yield* readGitRepoDirectories(path))
               }
         if (location.toplevel) {
+          // Why: an untracked folder only sits inside the ancestor repo (often $HOME); never swap it in.
+          if (!(yield* isRepoRootOrTrackedFolder(path))) {
+            return { isRepo: false, rootPath: path, mainRepoPath: null }
+          }
           rootPath = normalizeGitRepoRootForInputPath(path, location.toplevel)
           const mainCheckout = mainRepoPathFromProbe(path, {
             result: 'repo',
@@ -193,6 +193,20 @@ function* inspectGitRepoForRegistrationCommands(
     rootPath = rootPathFromMarker(path)
   }
   return { isRepo, ownershipError: probe.ownershipError, rootPath, mainRepoPath }
+}
+
+/** A tracked subfolder is a monorepo package (#32868); an untracked one is not part of the repo. */
+export function* isRepoRootOrTrackedFolder(path: string): GitRepoCommands<boolean> {
+  // Git reports the prefix from its physical cwd, so symlink aliases need no comparison.
+  if (!readGitPathOutput(yield* gitRepoOutput(['rev-parse', '--show-prefix'], { cwd: path }))) {
+    return true
+  }
+  try {
+    yield* gitRepoOutput(['rev-parse', '--verify', '--quiet', 'HEAD:./'], { cwd: path })
+    return true
+  } catch {
+    return false
+  }
 }
 
 function* getGitRepoRootCommands(

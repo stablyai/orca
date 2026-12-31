@@ -35,12 +35,12 @@ import {
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { resolveSshHostRemoval } from '../../sidebar/host-lifecycle/ssh-host-remove-resolution'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { toSshExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSshAddTargetIntent } from './targets/use-ssh-add-target-intent'
 import { syncSshConfigTargetsPassively } from '../../../runtime/hosts/ssh/ssh-config-passive-sync'
-import type { SshTarget } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { appStoreActions } from '@/store/actions'
 
 type SshPaneProps = { addTargetIntentSignal?: number }
@@ -56,7 +56,8 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
   const [form, setForm] = useState<EditingTarget>(EMPTY_FORM)
   // Guard both clicks and Enter so one draft cannot create duplicate writes.
   const [saving, setSaving] = useState(false)
-  const { testingIds, testOne, testMany, bulkTesting } = useSshTargetTests()
+  const { testingIds, passedIds, passedStatusRegion, testOne, testMany, bulkTesting } =
+    useSshTargetTests(targets)
   // Use the shared workspace-aware removal dialog so users choose whether to delete or keep owned workspaces.
   const [hostRemoveTarget, setHostRemoveTarget] = useState<{
     targetId: string
@@ -261,6 +262,7 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
 
   return (
     <div id={SSH_SETTING_ANCHORS.hosts} className="space-y-3">
+      {passedStatusRegion}
       <SshHostsHeaderPortal>
         <SshHostsHeaderActions
           syncing={syncing}
@@ -307,6 +309,7 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
                 totalBySource={totalBySource}
                 connectionStates={sshConnectionStates}
                 testingIds={testingIds}
+                passedIds={passedIds}
                 busyActionForTarget={busyActionForTarget}
                 selection={selection}
                 onConnect={handleConnect}

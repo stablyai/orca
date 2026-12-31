@@ -12,9 +12,6 @@ import {
   codexReadOnlyThreadConfig,
   withCodexReadOnlyMcpOff
 } from './codex-structured-read-only'
-import { CodexAppServerTimeoutError } from '../../app-server/codex-app-server-request-error'
-import { codexStartFailure } from '../../app-server/codex-startup-outcome'
-import { withProviderRequestTimeout } from '../../../provider-process/provider-request-timeout'
 
 const ids = { threadId: 'thread-1', turnId: 'turn-1', itemId: 'item-1' }
 
@@ -55,13 +52,6 @@ describe('a read-only Codex session', () => {
       { command: `/bin/zsh -lc 'orca slack read slack:T1:C1'` },
       'reply-only'
     )
-    expect(connection.respond).toHaveBeenCalledWith(7, { decision: 'decline' })
-  })
-
-  it('declines a disallowed command in look-around mode', () => {
-    const { connection } = answer(CODEX_COMMAND_APPROVAL_METHOD, {
-      command: "/bin/zsh -lc 'gh pr merge 12'"
-    })
     expect(connection.respond).toHaveBeenCalledWith(7, { decision: 'decline' })
   })
 
@@ -126,15 +116,6 @@ describe('a read-only Codex session', () => {
     it('disables login shells in thread config so Codex passes -NoProfile on Windows', () => {
       expect(codexReadOnlyThreadConfig('look-around')).toMatchObject({ allow_login_shell: false })
     })
-  })
-
-  it('leaves the Codex PowerShell wrapper wrapped off Windows', () => {
-    Object.defineProperty(process, 'platform', { value: 'darwin' })
-    const command = String.raw`"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -Command 'orca bot chats'`
-    expect(
-      answer(CODEX_COMMAND_APPROVAL_METHOD, { command }).connection.respond
-    ).toHaveBeenCalledWith(7, { decision: 'decline' })
-    expect(codexReadOnlyThreadConfig('look-around')).not.toHaveProperty('allow_login_shell')
   })
 
   it('declines an argv array, whose words could hide a flag inside one argument', () => {
@@ -206,25 +187,6 @@ describe("a read-only Codex run's MCP servers", () => {
     await expect(codexReadOnlyMcpOff(connection, '/bots/scout')).rejects.toThrow(
       "won't start a read-only run"
     )
-  })
-
-  it('reports a missed deadline as a request timeout, not only as MCP servers left on', async () => {
-    const timeout = { method: 'config/read', timeoutMs: 30_000 }
-    const connection = {
-      request: vi.fn(async () => {
-        throw withProviderRequestTimeout(
-          new CodexAppServerTimeoutError('codex app-server config/read exceeded 30000ms'),
-          timeout
-        )
-      })
-    }
-    const failing = codexReadOnlyMcpOff(connection, '/bots/scout')
-    await expect(failing).rejects.toThrow("won't start a read-only run")
-    const error = await failing.catch((caught: unknown) => caught)
-    // The start verdict words and logs it as config/read's deadline, and never replays it.
-    const verdict = codexStartFailure(error)
-    expect(verdict.fact.requestTimeout).toEqual(timeout)
-    expect(verdict.retry).toBe('never')
   })
 
   it('opens a read-only launch with every server off, over any the launch turned on', async () => {

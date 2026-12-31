@@ -1,37 +1,29 @@
-import { extractHiddenStartupRendererQueryData } from '../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { extractCompleteRendererQueryData } from '#shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import {
   INITIAL_MODE_2031_REPLY_SCAN_STATE,
   scanMode2031ReplyDecision,
   type Mode2031ReplyScanState
-} from '../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
+} from '#shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 import {
   INITIAL_SYNCHRONIZED_OUTPUT_LATCH_STATE,
   advanceDroppedSynchronizedOutputLatch
-} from '../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
-import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+} from '#shared/terminal/protocol/escape/terminal-synchronized-output-scan'
+import { redactPtyIdForDiagnostics } from '#shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { recordCrashBreadcrumb } from '../../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
-import { terminalOutputBacklogCapChars } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
-import { isHiddenPtyDeliveryGateEnabled } from './pty-hidden-delivery-gate'
-import type { PendingPtyData } from './pty-pending-data-drain-contract'
-import type { PtyEscapeBoundary } from './pty-escape-boundary'
-import { DROPPED_QUERY_SALVAGE_MAX_CHARS } from './constants'
+import { terminalOutputBacklogCapChars } from '#shared/terminal/replay/terminal-scrollback-policy'
+import { isHiddenPtyDeliveryGateEnabled } from '../../../pty/delivery/pty-hidden-delivery-gate'
+import type { PendingPtyData } from '../../../pty/delivery/pty-pending-data-drain-contract'
+import type { PtyEscapeBoundary } from '../../../pty/delivery/pty-escape-boundary'
+import { DROPPED_QUERY_SALVAGE_MAX_CHARS } from '../../../pty/delivery/constants'
 import {
   appendPendingPtyChunkFields,
   pendingPtyDataLength,
   pendingPtyDataText
-} from './pending-pty-chunks'
+} from '../../../pty/delivery/pending-pty-chunks'
 import type { PtyIpcSession } from '../session'
 
 export function pendingDataCapChars(session: PtyIpcSession): number {
   return terminalOutputBacklogCapChars(session.getSettings?.().terminalScrollbackRows)
-}
-
-export function extractDroppedPtyQueryBytes(data: string): string {
-  if (!data.includes('\x1b')) {
-    return ''
-  }
-  const extracted = extractHiddenStartupRendererQueryData(data, '')
-  return extracted.statelessQueryData + extracted.statefulQueryData + extracted.oscColorQueryData
 }
 
 export function scanDroppedMode2031Data(
@@ -118,7 +110,7 @@ export function toDroppedOutputSentinel(pending: PendingPtyData): PendingPtyData
     INITIAL_SYNCHRONIZED_OUTPUT_LATCH_STATE
   )
   return {
-    data: extractDroppedPtyQueryBytes(text).slice(0, DROPPED_QUERY_SALVAGE_MAX_CHARS),
+    data: extractCompleteRendererQueryData(text, DROPPED_QUERY_SALVAGE_MAX_CHARS),
     droppedOutput: true,
     droppedMode2031Data: mode2031.data,
     droppedMode2031ScanState: mode2031.state,
@@ -152,7 +144,7 @@ export function appendPendingPtyData(
       0,
       DROPPED_QUERY_SALVAGE_MAX_CHARS - existing.data.length
     )
-    const salvaged = extractDroppedPtyQueryBytes(data).slice(0, remainingQueryCapacity)
+    const salvaged = extractCompleteRendererQueryData(data, remainingQueryCapacity)
     return {
       ...existing,
       data: existing.data + salvaged,

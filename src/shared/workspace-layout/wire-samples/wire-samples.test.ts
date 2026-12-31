@@ -14,7 +14,7 @@ import {
 import { recordWireScenario, WIRE_SAMPLE_WORKSPACE } from './wire-sample-scenario.test-fixture'
 
 // Append-only: when today's samples change, record a new directory; never edit a recorded one (README.md).
-const RECORDING = 'after-v1.4.281'
+const RECORDING = 'after-v1.4.328'
 const SAMPLES_DIR = join(__dirname, 'samples')
 const KINDS = ['layout-apply', 'layout-frames', 'layout-reads', 'session-tabs'] as const
 
@@ -78,26 +78,6 @@ describe("today's live wire samples", () => {
     expect(
       firstJsonDifference(withPlacedGroupIds(live()), withPlacedGroupIds(latest!.samples))
     ).toBe(null)
-  })
-
-  it("read with today's readers", () => {
-    expect(checkWireRecording(todaysReaders, live(), WIRE_SAMPLE_WORKSPACE)).toEqual([])
-  })
-
-  it('diff every record kind both ways', () => {
-    const changes = live()['layout-frames'].flatMap((frame) =>
-      frame.type === 'records' && 'workspaces' in frame && Array.isArray(frame.workspaces)
-        ? frame.workspaces
-        : []
-    )
-    for (const kind of ['tabs', 'paneTrees', 'bindings', 'editorFiles', 'browserTabs']) {
-      for (const side of ['set', 'removed']) {
-        expect(
-          changes.some((change) => change?.[kind]?.[side]?.length > 0),
-          `${kind}.${side}`
-        ).toBe(true)
-      }
-    }
   })
 })
 

@@ -1,4 +1,4 @@
-import type { IpynbOutputItem } from '../document/ipynb-parse'
+import type { IpynbOutputItem } from '@/lib/editor/notebook/ipynb-parse'
 
 // Why: indentation repeats on every nested line, so deep nesting grows pretty JSON quadratically.
 const MAX_PRETTY_JSON_INDENT_CHARS = 2 * 1024 * 1024

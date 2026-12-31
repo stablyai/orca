@@ -1,7 +1,7 @@
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
-import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/collections/structural-value-equality'
+import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/structural-value-equality'
 import { catalogRowsEqual } from '../../../../lib/catalog-reconciliation/catalog-row-reconciliation'
-import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
+import type { DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
 
 /** True when the rows match in place except for `sortOrder`, which an order save rewrites. */
 export function worktreesDifferOnlyInSortOrder(
@@ -50,6 +50,11 @@ export function areDetectedWorktreeResultsEqual(
     current.failureKind === next.failureKind &&
     current.wslDistroStopped?.distro === next.wslDistroStopped?.distro &&
     current.wslDistroStopped?.state === next.wslDistroStopped?.state &&
+    structuralValuesEqualIgnoringUndefined(current.archivedInOrca, next.archivedInOrca) &&
+    structuralValuesEqualIgnoringUndefined(
+      current.keptWorktreeIdsByHost,
+      next.keptWorktreeIdsByHost
+    ) &&
     catalogRowsEqual(current.worktrees, next.worktrees)
   )
 }
