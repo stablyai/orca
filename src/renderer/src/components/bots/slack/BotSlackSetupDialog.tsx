@@ -4,6 +4,7 @@ import { SlackIcon } from '@/components/icons/SlackIcon'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
 import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
@@ -387,7 +388,9 @@ function BotSlackSetupFlow({
         }
         return (
           <div className="space-y-4">
-            <p className="text-sm text-destructive">{botSlackErrorMessage(step, hostName)}</p>
+            <p className={cn('text-sm', step.detail !== SLACK_APP_LIMIT && 'text-destructive')}>
+              {botSlackErrorMessage(step, hostName)}
+            </p>
             <DialogFooter className={limit ? 'items-center' : undefined}>
               {limit ? (
                 <SlackConnectOnlyButton
