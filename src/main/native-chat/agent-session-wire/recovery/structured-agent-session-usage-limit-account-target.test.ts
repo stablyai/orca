@@ -287,7 +287,7 @@ function keptFixture() {
 
   return { root, accounts, store, recordFor, homes }
 }
-it.each(['desktop', 'paired:web', 'mobile', 'stale', 'changed', 'full', 'twice'])(
+it.each(['desktop', 'paired:web', 'mobile', 'stale', 'changed', 'full', 'repicked', 'twice'])(
   'pins a stopped chat through Continue with Keep on for %s',
   async (mode) => {
     const { root, accounts, store, recordFor, homes } = keptFixture()
@@ -298,13 +298,14 @@ it.each(['desktop', 'paired:web', 'mobile', 'stale', 'changed', 'full', 'twice']
       const getRecord = (id: string) => (id === 'first' ? first : id === 'legacy' ? old : other)
       const raw = { ...CUT, chain: 0, turnEndedAt: ENDED, resetsAt: SWITCHED + 7200000 }
       let current = true
-      let full = mode === 'full'
+      let full = mode === 'full' || mode === 'repicked'
+      let picked = 'b'
       let accepted = false
       const delivered: unknown[] = []
       const holds = new UsageLimitAccountHolds()
       const attempts = new Map()
       const observed = Promise.withResolvers<void>()
-      const terminal = { hostAccount: () => 'b' }
+      const terminal = { hostAccount: () => picked }
       const adapter = { idle: () => true, after: () => Infinity, terminal }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: memory-backed session rows implement the same move command as the record store.
       const host = {
@@ -325,7 +326,9 @@ it.each(['desktop', 'paired:web', 'mobile', 'stale', 'changed', 'full', 'twice']
         launchAccountHome: homes.resolveForRecord.bind(homes),
         usageLimitAutoContinue: {
           isWorkspaceAsleep: () => false,
-          accountWitness: () => 'b',
+          manualSwitchAt: () => SWITCHED,
+          followsPickedAccount: () => true,
+          accountWitness: () => picked,
           automaticSwitchAdapters: new Map([['claude', adapter]]),
           accountUsage: async (_provider: string, home: { path: string }) => ({
             scope: home.path,
@@ -393,8 +396,12 @@ it.each(['desktop', 'paired:web', 'mobile', 'stale', 'changed', 'full', 'twice']
           candidates: ['first'],
           activeCut: (_, cut) => cut,
           noteLimitedCut: () => {},
-          continuable: () => false,
-          eligible: (_id, _cut): _cut is UsageLimitContinueSendCut => false,
+          continuable: () => mode === 'repicked',
+          eligible: (id, cut): cut is UsageLimitContinueSendCut =>
+            mode === 'repicked' &&
+            (!cuts.waitingForManualContinue(deps, holds, id, cut) ||
+              selected.followsPick(id, cut)) &&
+            holds.schedulable(id, cut, deps.now()),
           publishScheduled: async () => {}
         })
       vi.spyOn(support, 'hostCanStartRecord').mockReturnValue(true)
@@ -481,8 +488,26 @@ it.each(['desktop', 'paired:web', 'mobile', 'stale', 'changed', 'full', 'twice']
       if (full) {
         expect(delivered).toEqual([])
         expect(chatAccountId(first)).toBe('b')
+        if (mode === 'repicked') {
+          // Another hand pick keeps the chat on the account it was just moved to.
+          picked = 'c'
+          current = false
+          const saved = accounts.settings.claudeManagedAccounts!
+          accounts.settings.claudeManagedAccounts = [...saved, { ...saved[1], id: 'c' }]
+          accounts.settings.activeClaudeManagedAccountIdsByRuntime = {
+            host: 'c',
+            wsl: {},
+            hostPick: { id: 'c', by: 'person', keep: true }
+          }
+        }
         full = false
+        holds.beginPass(deps.now())
         await sweep()
+        if (mode === 'repicked') {
+          expect(delivered).toEqual([['first', undefined]])
+          expect(await homes.resolveForRecord(structuredClone(first))).toEqual(accounts.homeB)
+          return
+        }
       }
       await sweep()
       expect(delivered).toEqual([['first', 'b']])
@@ -581,6 +606,12 @@ it('keeps the limit on its own account while previewing a move to the selected a
     expect(holds.movedAndDue(a.sessionId, raw, SWITCHED + 20000)).toBe(false)
     await holds.attribute(a.sessionId, host, raw, SWITCHED, true)
     expect(holds.movedAndDue(a.sessionId, raw, SWITCHED + 20000)).toBe(true)
+    // Accepting Move all ends Keep before anything is sent.
+    accounts.settings.activeClaudeManagedAccountIdsByRuntime = {
+      host: 'b',
+      wsl: {},
+      hostPick: { id: 'b', by: 'person' }
+    }
     expect(
       selectedMoveTarget(host)({
         record: a,

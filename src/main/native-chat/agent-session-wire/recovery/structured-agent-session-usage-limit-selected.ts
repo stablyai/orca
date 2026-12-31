@@ -1,3 +1,4 @@
+import { claudeChatAccount } from '../../../claude/structured/launch/claude-chat-account'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { manualAccountMovesEnabled } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
@@ -269,6 +270,10 @@ export function selectedMoveTarget(
       return { kind: 'wait' }
     }
     const accountId = terminal.hostAccount()
+    const kept = provider === 'claude' ? claudeChatAccount(record) : undefined
+    if (kept && kept.accountId !== accountId) {
+      return { kind: 'unchanged' }
+    }
     const revision = terminal.accountRevision?.()
     // Not the witness: starting Claude re-reads the shell environment, which moves it.
     const current = () => {
