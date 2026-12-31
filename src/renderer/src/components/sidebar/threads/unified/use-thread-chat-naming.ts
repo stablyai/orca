@@ -14,9 +14,10 @@ export function useThreadChatNaming({ saved, paneKey, worktree, repo }: SidebarT
   const reachable = useAppStoreKeyWhen(
     pairedHost !== null,
     'runtimeStatusByEnvironmentId',
-    (statuses) =>
-      pairedHost !== null &&
-      runtimeHostConnectionStateForEntry(statuses.get(pairedHost)) === 'connected',
+    (statuses) => {
+      const state = pairedHost && runtimeHostConnectionStateForEntry(statuses.get(pairedHost))
+      return state === 'connected' || state === 'workspace-window-closed'
+    },
     true
   )
   // A closed thread's pane key no longer names its chat.
