@@ -4,6 +4,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import {
+  deriveGitRemoteIdentities,
   deriveGitRemoteIdentity,
   type GitRemoteIdentity
 } from '#shared/git/remotes/git-remote-identity'
@@ -89,6 +90,20 @@ export async function detectGitRemoteIdentity(
 ): Promise<GitRemoteIdentity | null> {
   const probe = await probeGitRemoteIdentity(repoPath, executionHostId, options)
   return probe.status === 'resolved' ? probe.identity : null
+}
+
+/** Every network remote of a checkout on this machine, primary first; empty when it cannot be read. */
+export async function readGitRemoteIdentities(repoPath: string): Promise<GitRemoteIdentity[]> {
+  try {
+    return deriveGitRemoteIdentities(
+      await readCachedRemoteVerbose(repoPath, {
+        timeoutMs: LOCAL_PROBE_TIMEOUT_MS,
+        causeFamily: 'catalog'
+      })
+    )
+  } catch {
+    return []
+  }
 }
 
 export async function readCurrentGitRemoteIdentity(

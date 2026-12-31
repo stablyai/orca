@@ -11,10 +11,13 @@ import {
   hasProjectRemoteIdentity
 } from '#shared/project/host-setup/project-host-setup-projection'
 import type { ProjectHostSetupExistingFolderArgs } from '#shared/project/project-types'
+import { splitGitRemoteKey } from '#shared/git/remotes/git-remote-identity'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
+import { fetchGitHubForkParent } from '../../github/client/fetch/repo-slug-upstream'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { assertWslMoveHostSetupWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { readCurrentGitRemoteIdentity } from './repo-git-remote-identity'
+import { readCurrentGitRemoteIdentity, readGitRemoteIdentities } from './repo-git-remote-identity'
 import { noteProjectRowLinked } from '../../persistence/tracking-repos/project-add-claims'
 
 export type RepositoryMetadataOwner = {
@@ -63,6 +66,30 @@ export async function linkImportedFolderToProject(
     provider && getProjectIdForProviderIdentity(provider) === args.projectId ? provider : undefined
   let repo = currentRow()
   const linkedFolderProjectId = resolveExplicitFolderLink(repo, args, project)
+  if (
+    selectedProvider &&
+    args.kind !== 'folder' &&
+    isFolderRepo(repo) &&
+    getProjectIdentityKey(repo) !== args.projectId
+  ) {
+    // A folder project stores no remote, so ask the checkout that this Git setup named.
+    const remotes = await readGitRemoteIdentities(repo.path)
+    const slug = `${selectedProvider.owner}/${selectedProvider.repo}`.toLowerCase()
+    // Hosts are not compared: an SSH alias or a custom Enterprise host can name the same server.
+    if (!remotes.some((remote) => splitGitRemoteKey(remote.canonicalKey, String)?.tail === slug)) {
+      const parent = await fetchGitHubForkParent(repo.path)
+      if (
+        !parent ||
+        getProjectIdForProviderIdentity({ provider: 'github', ...parent }) !== args.projectId
+      ) {
+        assertImportedFolderRemoteMatchesProject(
+          { gitRemoteIdentity: remotes[0] ?? null },
+          selectedProvider
+        )
+      }
+    }
+    repo = currentRow()
+  }
   // Legacy icon-only matches keep their existing acceptance without a new probe or stamp.
   const legacyMatch =
     getProjectIdentityKey(repo) === args.projectId &&

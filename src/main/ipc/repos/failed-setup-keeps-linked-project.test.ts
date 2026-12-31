@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const github = vi.hoisted(() => ({
+  parentOfOrigin: null as { owner: string; repo: string } | null
+}))
+
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
+vi.mock('../../github/client/fetch/repo-slug-upstream', () => ({
+  fetchGitHubForkParent: async () => github.parentOfOrigin
+}))
 
 import { getProjectIdForProviderIdentity } from '#shared/project/host-setup/project-host-setup-projection'
 import type { ProjectHostSetupExistingFolderArgs } from '#shared/project/project-types'
@@ -36,6 +43,7 @@ beforeEach(async () => {
   store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
   store.updateSettings({ workspaceDir: join(sandbox, 'workspaces') })
   duringMetadata = async () => undefined
+  github.parentOfOrigin = null
 })
 afterEach(async () => {
   await closeTestStores()
@@ -191,3 +199,42 @@ it('a Git setup never takes over the plain folder that a later add saved', async
     expect(store.getRepos()).toMatchObject([{ path: folder, kind: 'folder' }])
   })
 })
+
+it.each([
+  { side: 'desktop', setUp: fromDesktop },
+  { side: 'client', setUp: fromClient }
+])('a Git setup from the $side checks the remote of a saved plain folder', async ({ setUp }) => {
+  await addLocalRepoFromPath(store, folder, 'folder')
+  const [saved] = structuredClone(store.getRepos())
+
+  await expect(setUp('other')).rejects.toThrow('points at acme/app, not acme/other')
+  expect(store.getRepos()).toEqual([saved])
+
+  await setUp('app')
+  expect(store.getRepos()).toMatchObject([{ id: saved.id, kind: 'folder' }])
+  expect(store.getProjects().map((project) => project.id)).toEqual(['github:acme/app'])
+
+  await expect(setUp('other')).rejects.toThrow('points at acme/app, not acme/other')
+  expect(store.getProjects().map((project) => project.id)).toEqual(['github:acme/app'])
+})
+
+it.each([
+  { side: 'desktop', setUp: fromDesktop },
+  { side: 'client', setUp: fromClient }
+])(
+  'a Git setup from the $side links a fork saved as a plain folder to itself or its parent',
+  async (c) => {
+    await addLocalRepoFromPath(store, folder, 'folder')
+    github.parentOfOrigin = { owner: 'acme', repo: 'parent' }
+
+    await expect(c.setUp('other')).rejects.toThrow('points at acme/app, not acme/other')
+    await c.setUp('parent')
+    expect(store.getProjects().map((project) => project.id)).toEqual(['github:acme/parent'])
+
+    const parentUrl = 'https://github.com/acme/parent.git'
+    execFileSync('git', ['-C', folder, 'remote', 'add', 'upstream', parentUrl])
+    await c.setUp('app')
+    expect(store.getProjects().map((project) => project.id)).toEqual(['github:acme/app'])
+    await expect(c.setUp('other')).rejects.toThrow('points at acme/parent, not acme/other')
+  }
+)
