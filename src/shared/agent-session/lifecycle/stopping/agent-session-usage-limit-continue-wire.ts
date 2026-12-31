@@ -18,3 +18,14 @@ export type AgentSessionUsageLimitContinue = {
   limitedAccountMethod?: AntigravityChatAuthConfig['method']
   state: 'scheduled' | 'cancelled' | 'failed' | 'off'
 }
+
+/** The account a person picked for a limited chat, while the host sees no room on it: it is spent,
+ *  or its usage can't be read. Continue still tries it. Older hosts omit this. */
+export type AgentSessionUsageLimitPick = {
+  turnItemId: string
+  /** Absent when the account has no name. */
+  account?: string
+  accountMethod?: AntigravityChatAuthConfig['method']
+  /** When Orca tries by itself; absent when it has no try planned. */
+  autoAt?: number
+}

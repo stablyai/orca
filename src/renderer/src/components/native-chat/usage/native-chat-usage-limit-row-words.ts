@@ -1,8 +1,9 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { NativeChatUsageLimitAutoContinueState } from './native-chat-usage-limit-auto-continue-setting'
 
-/** unknown: no time to wait for. waiting: before Continue applies. ready: Continue applies now. */
-export type UsageLimitPhase = 'unknown' | 'waiting' | 'ready'
+/** unknown: no time to wait for. waiting: before Continue applies. ready: Continue applies now.
+ *  picked: Continue tries an account the person picked, with no known room. */
+export type UsageLimitPhase = 'unknown' | 'waiting' | 'ready' | 'picked'
 
 type UsageLimitRowWordsInput = {
   phase: UsageLimitPhase
@@ -50,7 +51,7 @@ type UsageLimitRowWords = {
   summary: string
 }
 
-function accessibleStatus(input: UsageLimitRowWordsInput, t: Translate): string {
+function accessibleStatus(input: UsageLimitRowWordsInput, t: Translate): string | null {
   const { phase, agent, auto, sameTime } = input
   const manualTimeFor = (key: string): string | null =>
     input.formatManualFullTime
@@ -62,6 +63,15 @@ function accessibleStatus(input: UsageLimitRowWordsInput, t: Translate): string 
       : (input.autoFullTime ?? input.autoTime)
   const hasManual = (input.manualFullTime ?? input.manualTime) !== null
   const hasAuto = (input.autoFullTime ?? input.autoTime) !== null
+  if (phase === 'picked') {
+    return hasAuto
+      ? t(
+          'components.native-chat.usageLimitAutoContinue.scheduled',
+          'Orca will continue this chat at {{time}}.',
+          { time: autoTimeFor('components.native-chat.usageLimitAutoContinue.scheduled') }
+        )
+      : null
+  }
   if (phase === 'unknown') {
     return hasAuto
       ? t(
@@ -213,7 +223,7 @@ function subline(
   if (phase === 'ready') {
     return { text: null, tooltip: null }
   }
-  if (phase === 'unknown') {
+  if (phase === 'unknown' || phase === 'picked') {
     return autoTime
       ? {
           text: autoSubline(autoTime, autoToday, t),
@@ -284,7 +294,7 @@ export function usageLimitRowWords(
   t: Translate
 ): UsageLimitRowWords {
   // A time ending in an abbreviation ("2:30 p. m.") already closes its sentence.
-  const status = accessibleStatus(input, t).replace(/(?<!\.)\.\.(?=\s|$)/g, '.')
+  const status = accessibleStatus(input, t)?.replace(/(?<!\.)\.\.(?=\s|$)/g, '.')
   const shownSubline = subline(input, t)
   return {
     title:
@@ -301,9 +311,11 @@ export function usageLimitRowWords(
             ),
     subline: shownSubline.text,
     sublineTooltip: shownSubline.tooltip,
-    summary: t('components.native-chat.usageLimitActions.srSummary', '{{sentence}} {{status}}', {
-      sentence: input.sentence,
-      status
-    })
+    summary: status
+      ? t('components.native-chat.usageLimitActions.srSummary', '{{sentence}} {{status}}', {
+          sentence: input.sentence,
+          status
+        })
+      : input.sentence
   }
 }

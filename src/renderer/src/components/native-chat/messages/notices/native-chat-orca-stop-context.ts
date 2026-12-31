@@ -27,6 +27,8 @@ export type NativeChatOrcaStopView = {
   queueUsageLimitContinueAt?: number
   /** The account the chat moved to, itself out of quota until `usageLimitContinueAt`. */
   usageLimitLimitedAccount?: string
+  /** The person picked an account with no known room, so the limit card stays and offers Continue. */
+  usageLimitPick?: { account?: string } | null
   usageLimitContinueDisabled?: boolean
   continueUsageLimit: (hadFocus?: boolean) => void
 }

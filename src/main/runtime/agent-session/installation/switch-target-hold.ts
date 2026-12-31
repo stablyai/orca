@@ -15,10 +15,17 @@ import {
   cooldownHolds,
   effectiveProviderCooldowns
 } from '#shared/settings/account-fallback-cooldowns'
+import { ANTIGRAVITY_AUTH_ACCOUNT_IDS } from '../../../antigravity/accounts/agy-usage-limit-accounts'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
+
+/** These bill per use, so there is no quota reading to wait for. */
+const AGY_USAGELESS_SIGN_INS: ReadonlySet<string> = new Set([
+  ANTIGRAVITY_AUTH_ACCOUNT_IDS.geminiApiKey,
+  ANTIGRAVITY_AUTH_ACCOUNT_IDS.agentPlatform
+])
 
 type Observations = ReturnType<RateLimitService['cachedAccountUsage']>
 const readers = new WeakMap<object, (service: RateLimitService) => Observations | undefined>()
@@ -105,16 +112,12 @@ export function switchTargetHold(
         return null
       }
       account = codec.canonicalCooldownPayerId('antigravity', account)
-      const accounts = service?.cachedAntigravityAccounts()
-      if (agy?.accounts !== accounts || agy?.id !== account) {
-        const reading = accounts?.find((a) => a.accountId === account)?.rateLimits ?? null
-        agy = { accounts, id: account, reading }
-      }
+      const reading = agyReading(account)
       if (local && typeof group === 'string') {
-        const held = cooldownHolds(local, provider, `a.${group}`, agy.reading, now)
+        const held = cooldownHolds(local, provider, `a.${group}`, reading, now)
         return held ? local.until : undefined
       }
-      return evalHold(account, agy.reading, effectiveProviderCooldowns(s, provider, service, now))
+      return evalHold(account, reading, effectiveProviderCooldowns(s, provider, service, now))
     }
     const selected = account === undefined ? (launchAccount?.() ?? null) : account
     const { auth, reading } = managedReading(selected, service, s)
@@ -124,6 +127,32 @@ export function switchTargetHold(
       effectiveProviderCooldowns(s, provider, service, now, cached),
       auth
     )
+  }
+  const agyReading = (account: string) => {
+    const accounts = rateLimits()?.cachedAntigravityAccounts()
+    if (agy?.accounts !== accounts || agy?.id !== account) {
+      const reading = accounts?.find((a) => a.accountId === account)?.rateLimits ?? null
+      agy = { accounts, id: account, reading }
+    }
+    return agy.reading
+  }
+  /** Antigravity only: other providers read room from the chat's own home. */
+  const room = (
+    account: string | null | undefined,
+    group: string | dE.AccountQuotaDemand | undefined,
+    now: number
+  ) => {
+    if (!account) {
+      return false
+    }
+    if (AGY_USAGELESS_SIGN_INS.has(account)) {
+      return true
+    }
+    const demand =
+      typeof group === 'object' ? group : dE.deriveAccountQuotaDemand({ provider, group })
+    const reading = agyReading(codec.canonicalCooldownPayerId('antigravity', account))
+    const o = { staleMs: STALE_THRESHOLD_MS, allowOverage: true, retainStale: false }
+    return dE.evaluatePayerDemand(demand, reading, now, o).status === 'room'
   }
   readers.set(hold, observations)
   const liveAccount = (id: string | null | undefined, model: string | undefined, now: number) => {
@@ -148,7 +177,7 @@ export function switchTargetHold(
     }
     return 'unknown' as const
   }
-  return Object.assign(hold, { liveAccount })
+  return Object.assign(hold, { liveAccount, room })
 }
 
 export async function selectedAccountRoom(

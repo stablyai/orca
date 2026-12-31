@@ -1,3 +1,4 @@
+import { getManagedAccountDisplayName } from '#shared/agent-accounts/managed-account-display-names'
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import type { ClaudeHostSelectionChange } from '#shared/agent-accounts/claude/claude-pane-account-folder'
 import type {
@@ -9,6 +10,7 @@ import type {
   AutomaticWorkResumePreview,
   AutomaticWorkStatusOutcome
 } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { hostSelectionId } from '../../providers/accounts/host-account-mutation-queue'
 import { createSupersededRunCheck } from '../../native-chat/agent-session-wire/recovery/superseded-scheduled-automation-sessions'
 import { observeWithheldRestartContinue } from '../orchestration/workers/turn-stops/unconfirmed-worker-start'
 import type {
@@ -83,7 +85,22 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
       isWorkspaceAsleep: (...workspace) => ptyHost.terminalLeases.isSleepHeld(...workspace),
       isSupersededRun: createSupersededRunCheck(() => host.store?.getAutomationRunsSnapshot()),
       automaticSwitchAdapters: adapters,
-      ...accountSources
+      ...accountSources,
+      pickedAccountLabel: (provider, saved) => {
+        if (provider !== 'claude' && provider !== 'codex') {
+          return saved === undefined ? undefined : accountSources.accountLabel(provider, saved)
+        }
+        const settings = host.requireStore().getSettings()
+        const id = hostSelectionId(provider, settings)
+        const accounts =
+          provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts
+        const label =
+          id === null
+            ? undefined
+            : (getManagedAccountDisplayName(settings.managedAccountDisplayNames, provider, id) ??
+              accounts?.find((account) => account.id === id)?.email)
+        return label ? { label } : undefined
+      }
     }
   }
 

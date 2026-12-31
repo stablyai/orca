@@ -262,6 +262,7 @@ export type StructuredAgentSessionHostDeps = {
       provider: AgentSessionRecord['provider'],
       accountId: string
     ) => usageLimitAccounts.UsageLimitAccountLabel | undefined
+    pickedAccountLabel?: usageLimitAccounts.PickedAccountLabel
     /** Called when the provider's selected saved account changed; returns the unsubscribe. */
     subscribeAccounts?: (changed: () => void) => () => void
     /** Called when the set of providers with an open usage-limited chat changes. */

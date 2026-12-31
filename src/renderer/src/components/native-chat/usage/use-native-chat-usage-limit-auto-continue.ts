@@ -21,7 +21,8 @@ import {
   usageLimitLimitedAccountForCut,
   usageLimitLimitedAccountMethodForCut,
   usageLimitContinueResetForCut,
-  usageLimitContinueStateForCut,
+  usageLimitAutoStateForCut,
+  usageLimitPickForTurn,
   usageLimitSwitchResetAtForCut
 } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
 import type { NativeChatUsageLimitAutoContinueState } from './native-chat-usage-limit-auto-continue-setting'
@@ -41,6 +42,8 @@ export function useNativeChatUsageLimitAutoContinue(
   continueAt: number | undefined
   /** The account the chat moved to, out of quota itself until `continueAt`. */
   limitedAccount: string | undefined
+  /** The person picked an account with no known room: Continue tries it now. */
+  pick: { account?: string } | null
   /** This cut's turn while another saved account may take it over (display only). */
   switchHold: boolean
 } {
@@ -69,10 +72,7 @@ export function useNativeChatUsageLimitAutoContinue(
     () =>
       turnItemId === undefined
         ? undefined
-        : usageLimitContinueStateForCut(feed.getSnapshot().get(sessionId)?.usageLimitContinue, {
-            turnItemId,
-            resetsAt
-          }),
+        : usageLimitAutoStateForCut(feed.getSnapshot().get(sessionId), { turnItemId, resetsAt }),
     [feed, sessionId, turnItemId, resetsAt]
   )
   const cutState = useSyncExternalStore(subscribe, readCutState)
@@ -108,6 +108,11 @@ export function useNativeChatUsageLimitAutoContinue(
           resetsAt
         })
   )
+  const pick = useSyncExternalStore(subscribe, () =>
+    turnItemId === undefined
+      ? undefined
+      : usageLimitPickForTurn(feed.getSnapshot().get(sessionId), turnItemId)
+  )
   const switchHold = useSyncExternalStore(
     subscribe,
     () =>
@@ -115,6 +120,11 @@ export function useNativeChatUsageLimitAutoContinue(
       feed.getSnapshot().get(sessionId)?.usageLimitSwitch?.turnItemId === turnItemId
   )
   const turnEndedAt = cut?.turnEndedAt
+  // The feed keeps an unchanged summary's object, but a rename or model change replaces it.
+  const picked = pick !== undefined
+  const pickedAccount =
+    (pick?.accountMethod && antigravityChatAuthMethodLabel(pick.accountMethod, t)) || pick?.account
+  const autoAt = pick?.autoAt ?? continueAt
   // A row on screen when its cut ages out hides the automatic line; the host alone decides sends.
   // The shared minute clock only re-renders; fresh wall time decides, read on every render.
   const schedulable = useSyncExternalStore(
@@ -122,7 +132,7 @@ export function useNativeChatUsageLimitAutoContinue(
     () =>
       turnItemId !== undefined &&
       isNativeChatUsageLimitCutSchedulable(
-        { turnItemId, resetsAt: continueAt, turnEndedAt },
+        { turnItemId, resetsAt: autoAt, turnEndedAt },
         Date.now()
       )
   )
@@ -185,14 +195,14 @@ export function useNativeChatUsageLimitAutoContinue(
             localHost: target.kind === 'local'
           })
         : null
-    if (kind === null || continueAt === undefined) {
+    if (kind === null || autoAt === undefined) {
       return null
     }
     const rearm = cutState !== 'failed' ? { resumeDisabled: resuming, resume } : {}
     return kind === 'scheduled'
       ? {
           kind,
-          resetsAt: switchResetAt ?? continueAt,
+          resetsAt: switchResetAt ?? autoAt,
           cancelDisabled: cancelling,
           cancel,
           ...rearm
@@ -200,7 +210,7 @@ export function useNativeChatUsageLimitAutoContinue(
       : { kind, ...rearm }
   }, [
     capability,
-    continueAt,
+    autoAt,
     switchResetAt,
     cutState,
     schedulable,
@@ -224,8 +234,19 @@ export function useNativeChatUsageLimitAutoContinue(
           limitedAccountMethod &&
           antigravityChatAuthMethodLabel(limitedAccountMethod, t)) ||
         limitedAccount,
+      pick: picked ? { account: pickedAccount } : null,
       switchHold
     }),
-    [auto, unavailable, continueAt, limitedAccount, limitedAccountMethod, t, switchHold]
+    [
+      auto,
+      unavailable,
+      continueAt,
+      limitedAccount,
+      limitedAccountMethod,
+      t,
+      picked,
+      pickedAccount,
+      switchHold
+    ]
   )
 }

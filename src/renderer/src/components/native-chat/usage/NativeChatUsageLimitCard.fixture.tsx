@@ -184,6 +184,21 @@ export const antigravityUnnamedAccountOutOfQuota = fixture({
   limitedAccount: { email: '', resetIn: 190 }
 })
 
+// The person picked an account Orca sees no room on: the limit card stays and Continue tries it.
+export const pickedAccountScheduled = fixture({
+  agent: 'Claude',
+  window: 'weekly',
+  resetIn: 3 * 24 * 60,
+  auto: 'scheduled',
+  picked: { account: 'work@example.com' }
+})
+export const pickedAccountNoTime = fixture({
+  agent: 'Claude',
+  window: 'weekly',
+  resetIn: 3 * 24 * 60,
+  picked: { account: 'work@example.com' }
+})
+
 function FocusRecoveryPane({
   paneId,
   scopeKey

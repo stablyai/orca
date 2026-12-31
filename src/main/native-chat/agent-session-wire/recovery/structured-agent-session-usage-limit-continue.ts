@@ -13,6 +13,7 @@ import {
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import {
+  resolveUsageLimitPick,
   resolveUsageLimitReadState,
   retainUsageLimitShown,
   runUsageLimitContinueSweep,
@@ -273,6 +274,15 @@ export class StructuredAgentSessionUsageLimitContinue {
       eligible: this.eligible
     })
   }
+
+  readPick = (id: string, read: HostUsageLimitCut | null) =>
+    resolveUsageLimitPick({
+      deps: this.deps,
+      holds: this.holds,
+      attempts: this.attempts,
+      id,
+      active: this.activeCut(id, read)
+    })
 
   isSessionCachedOrLoaded = (id: string): boolean => this.deps.sessions.has(id) || this.cold.has(id)
 

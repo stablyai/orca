@@ -40,6 +40,7 @@ export function structuredAgentSessionStatusSummary({
   replyItemEvents,
   starting,
   usageLimitContinue,
+  usageLimitPick,
   runningPermissionMode,
   childWork,
   namingFailure,
@@ -59,6 +60,7 @@ export function structuredAgentSessionStatusSummary({
   state: StructuredAgentSessionStatusState
   starting?: boolean
   usageLimitContinue?: AgentSessionStatusSummary['usageLimitContinue']
+  usageLimitPick?: AgentSessionStatusSummary['usageLimitPick']
   runningPermissionMode?: string
   stopping: boolean
   compacting?: boolean
@@ -88,6 +90,7 @@ export function structuredAgentSessionStatusSummary({
   return {
     sessionId,
     ...(usageLimitContinue ? { usageLimitContinue } : {}),
+    ...(usageLimitPick ? { usageLimitPick } : {}),
     workspaceId: session.params.location.workspaceId,
     agent: session.params.provider,
     ...(session.child || starting

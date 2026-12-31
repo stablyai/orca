@@ -24844,6 +24844,7 @@
         "continue": "Devam et",
         "failed": "Bu sohbete devam edilemedi. Yeniden deneyin veya bir mesaj gönderin.",
         "explanation": "Devam ettiğinizde ajan önce son adımının tamamlanıp tamamlanmadığını kontrol eder.",
+        "continuesWith": "{{account}} ile devam eder",
         "usageLimitExplanation": "Ajandan kaldığı yerden devam etmesini ister. Kullanım sınırı sıfırlandıktan sonra kullanın."
       },
       "claudeSignIn": {

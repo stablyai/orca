@@ -142,6 +142,17 @@ export function usageLimitAsleep(
   )
 }
 
+/** A person picked an account after this cut's turn ended. */
+export function pickedAfterCut(
+  { store, usageLimitAutoContinue: auto }: UsageLimitContinueDeps['host'],
+  id: string,
+  cut: Pick<HostUsageLimitCut, 'turnEndedAt'>
+): boolean {
+  const provider = store.getRecord(id)?.provider
+  const floor = provider && auto?.manualSwitchAt?.(provider)
+  return !!floor && !!cut.turnEndedAt && cut.turnEndedAt <= floor
+}
+
 // A manual pick does not grant consent to run the independent reset timer early.
 export function waitingForManualContinue(
   deps: Pick<UsageLimitContinueDeps, 'host' | 'now'>,
@@ -149,12 +160,8 @@ export function waitingForManualContinue(
   id: string,
   cut: HostUsageLimitCut & SwitchReset
 ) {
-  const record = deps.host.store.getRecord(id)
-  const floor = record && deps.host.usageLimitAutoContinue?.manualSwitchAt?.(record.provider)
   return (
-    floor &&
-    cut.turnEndedAt &&
-    cut.turnEndedAt <= floor &&
+    pickedAfterCut(deps.host, id, cut) &&
     (cut.resetFromSwitch || (cut.resetsAt ?? Infinity) > deps.now()) &&
     holds.isSwitchedMove(id, cut)
   )

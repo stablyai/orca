@@ -8,7 +8,8 @@ import {
   usageLimitContinueAtForCut,
   usageLimitLimitedAccountForCut,
   usageLimitContinueResetForCut,
-  usageLimitContinueStateForCut,
+  usageLimitAutoStateForCut,
+  usageLimitPickForTurn,
   usageLimitSwitchResetAtForCut,
   type NativeChatUsageLimitAutoContinueKind
 } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
@@ -42,6 +43,9 @@ export type MobileNativeChatUsageLimit = {
   switchAt: number | undefined
   /** The account the chat moved to, itself out of quota until `continueAt`. */
   limitedAccount: string | undefined
+  /** The person picked another account with no known room: Continue tries it now, and `autoAt` is
+   *  when the host tries by itself, if it will. */
+  picked: { autoAt: number | undefined } | null
   /** Turns the host's automatic continue for this cut on or off; null when the host takes neither
    *  from a phone now (an older host after a cancel, or a cut it could not schedule). Resolves false
    *  when the host refused or did not answer. */
@@ -150,7 +154,7 @@ export function useMobileNativeChatUsageLimit(
   const readState = useCallback(
     () =>
       feed && sessionId
-        ? usageLimitContinueStateForCut(feed.getSnapshot().get(sessionId)?.usageLimitContinue, cut)
+        ? usageLimitAutoStateForCut(feed.getSnapshot().get(sessionId), cut)
         : undefined,
     [feed, sessionId, cut]
   )
@@ -179,6 +183,16 @@ export function useMobileNativeChatUsageLimit(
     [feed, sessionId, cut]
   )
   const limitedAccount = useSyncExternalStore(subscribe, readLimitedAccount, readLimitedAccount)
+  const readPick = useCallback(
+    () =>
+      feed && sessionId
+        ? usageLimitPickForTurn(feed.getSnapshot().get(sessionId), turnItemId)
+        : undefined,
+    [feed, sessionId, turnItemId]
+  )
+  const pick = useSyncExternalStore(subscribe, readPick, readPick)
+  const isPicked = pick !== undefined
+  const pickedAutoAt = pick?.autoAt
   // The host publishes no state for a cut it can't schedule and republishes one that ages out.
   const kind = nativeChatUsageLimitAutoContinueKind(state, { schedulable: true, localHost: false })
   // The chat's last options answer predates the cut (the host says no until one exists), so ask
@@ -297,6 +311,7 @@ export function useMobileNativeChatUsageLimit(
       waitsUntil: state === undefined ? undefined : continueAt,
       switchAt: state === 'scheduled' ? switchAt : undefined,
       limitedAccount,
+      picked: isPicked ? { autoAt: pickedAutoAt } : null,
       setAutoContinue:
         (state === 'scheduled' && canCancel) || (state === 'cancelled' && canResume)
           ? setAutoContinue
@@ -318,6 +333,8 @@ export function useMobileNativeChatUsageLimit(
     continueAt,
     switchAt,
     limitedAccount,
+    isPicked,
+    pickedAutoAt,
     canCancel,
     canResume,
     setAutoContinue,

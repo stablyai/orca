@@ -7,6 +7,8 @@ type PublishedUsageLimitContinue = AgentSessionStatusSummary['usageLimitContinue
 type NativeChatUsageLimitContinueState = NonNullable<PublishedUsageLimitContinue>['state']
 export type NativeChatUsageLimitAutoContinueKind = 'off' | 'scheduled' | 'cancelled'
 
+type UsageLimitSummary = Pick<AgentSessionStatusSummary, 'usageLimitContinue' | 'usageLimitPick'>
+
 type CutKey = Pick<NativeChatUsageLimitCut, 'turnItemId' | 'resetsAt'> | null | undefined
 
 const publishedForCut = (published: PublishedUsageLimitContinue, cut: CutKey) =>
@@ -67,6 +69,25 @@ export function usageLimitLimitedAccountMethodForCut(
   cut: CutKey
 ): NonNullable<PublishedUsageLimitContinue>['limitedAccountMethod'] {
   return publishedForCut(published, cut)?.limitedAccountMethod
+}
+
+/** The picked account a waiting turn has no known room on; Continue still tries it. */
+export function usageLimitPickForTurn(
+  summary: UsageLimitSummary | undefined,
+  turnItemId: string | null | undefined
+): AgentSessionStatusSummary['usageLimitPick'] {
+  return summary?.usageLimitPick?.turnItemId === turnItemId ? summary?.usageLimitPick : undefined
+}
+
+/** The published state, or `scheduled` while a try on a picked account is planned: the host counts
+ *  that wait as off until the first reset. */
+export function usageLimitAutoStateForCut(
+  summary: UsageLimitSummary | undefined,
+  cut: CutKey
+): NativeChatUsageLimitContinueState | undefined {
+  return usageLimitPickForTurn(summary, cut?.turnItemId)?.autoAt !== undefined
+    ? 'scheduled'
+    : usageLimitContinueStateForCut(summary?.usageLimitContinue, cut)
 }
 
 /** Null hides the line. "Off" only points at this machine's own setting, so other hosts hide it. */

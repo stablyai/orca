@@ -23358,6 +23358,7 @@
         "continue": "继续",
         "failed": "无法继续此聊天，请重试，或发送一条消息",
         "explanation": "继续后，智能体会先检查其上一步是否已完成",
+        "continuesWith": "使用 {{account}} 继续",
         "usageLimitExplanation": "让智能体从中断处继续。请在上限重置后使用"
       },
       "rewind": {

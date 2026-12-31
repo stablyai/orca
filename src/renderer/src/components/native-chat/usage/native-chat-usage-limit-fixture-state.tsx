@@ -29,6 +29,8 @@ export type UsageLimitFixtureState = {
   frame?: boolean
   /** The account a switch moved the chat to, itself out of quota for this many minutes. */
   limitedAccount?: { email: string; resetIn: number }
+  /** The account the person picked, with no room Orca can see. */
+  picked?: { account?: string }
 }
 
 export function usageLimitFixtureBlock(
@@ -129,6 +131,7 @@ export function UsageLimitFixtureProviders({
             usageLimitContinueAt: now + state.limitedAccount.resetIn * MINUTE + OFFSET
           }
         : {}),
+      usageLimitPick: state.picked ?? null,
       continueUsageLimit: () => setStopped(false)
     }),
     [stopped, state, auto, now]

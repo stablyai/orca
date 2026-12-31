@@ -39,6 +39,7 @@ import { triggerError } from '../../../../platform/haptics/haptics'
 /** Which times the card names and acts on; only the current limit's card has `actions`. */
 function useLimitTimes(actions: MobileNativeChatUsageLimit | null, resetsAt: number | undefined) {
   const live = actions !== null
+  const picked = actions?.picked ?? null
   // Continue applies at the cut's own reset, or earlier once the host says the chat moved accounts;
   // a move onto an account itself out of quota waits for that account, even past this reset.
   const movedOutOfQuota = actions?.limitedAccount !== undefined
@@ -54,7 +55,17 @@ function useLimitTimes(actions: MobileNativeChatUsageLimit | null, resetsAt: num
   const sameTime = shownAt === resetAt
   const shownLaterPassed = useUsageLimitTimePassed(sameTime ? undefined : shownAt, live)
   const shownPassed = sameTime ? resetPassed : shownLaterPassed
+  const pickedTryDue = useUsageLimitTimePassed(picked?.autoAt, live)
   const switchPassed = useUsageLimitTimePassed(actions?.switchAt, live)
+  if (picked) {
+    return {
+      resetPassed: true,
+      shownAt: pickedTryDue ? undefined : picked.autoAt,
+      shownPassed: false,
+      switchAt: undefined,
+      movedFree: false
+    }
+  }
   return {
     resetPassed,
     shownAt,
@@ -110,13 +121,7 @@ export function MobileNativeChatUsageLimitCard({
     return null
   }
   const title = nativeChatUsageLimitReached(limit, t)
-  const meta = movedFree
-    ? null
-    : nativeChatUsageLimitMeta(
-        { at: shownAt, passed: shownPassed, limitedAccount: actions?.limitedAccount },
-        t,
-        locale
-      )
+  const picked = actions?.picked ?? null
   // The limit shows at once; its actions wait for the host's answer for this cut, then draw together.
   const answered = actions?.canSwitchAccount !== undefined ? actions : null
   const switchAccount = answered?.antigravityAccounts
@@ -129,7 +134,9 @@ export function MobileNativeChatUsageLimitCard({
   const continueNow = answered !== null && resetPassed ? answered.continueNow : null
   // Past the reset the host may still queue the send for minutes; it can be stopped until it goes.
   const auto =
-    answered?.autoContinue && (waiting || answered.autoContinue === 'scheduled') ? answered : null
+    answered?.autoContinue && ((waiting && !picked) || answered.autoContinue === 'scheduled')
+      ? answered
+      : null
   const autoOn = auto ? (auto.autoContinuePending ?? auto.autoContinue === 'scheduled') : false
   const setAuto = auto?.setAutoContinue ?? null
   const failedText = t(
@@ -153,6 +160,19 @@ export function MobileNativeChatUsageLimitCard({
   const ink = mobileNativeChatToneInk(colors, shownPassed ? 'neutral' : 'amber')
   const clockAt = autoOn ? (switchAt ?? shownAt) : shownAt
   const clock = clockAt === undefined ? null : nativeChatUsageLimitClock(clockAt, locale)
+  const pickedMeta =
+    autoOn && clock
+      ? t('chat.usageLimit.continuesAt', 'Continues at {{time}}', { time: clock })
+      : null
+  const meta = picked
+    ? pickedMeta
+    : movedFree
+      ? null
+      : nativeChatUsageLimitMeta(
+          { at: shownAt, passed: shownPassed, limitedAccount: actions?.limitedAccount },
+          t,
+          locale
+        )
   const continuesItself = autoOn && continueNow === null
   const mark = (size: number) => <Gauge size={size} color={ink} strokeWidth={2} />
   const settable = auto !== null && setAuto !== null && auto.autoContinuePending === null

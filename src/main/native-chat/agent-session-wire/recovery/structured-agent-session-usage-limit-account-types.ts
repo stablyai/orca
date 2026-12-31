@@ -37,6 +37,12 @@ export type UsageLimitAccountLabel = {
   method?: AgentSessionUsageLimitContinue['limitedAccountMethod']
 }
 
+/** Names the account a chat would start on now; `saved` is its id where one home holds several. */
+export type PickedAccountLabel = (
+  provider: string,
+  saved: string | undefined
+) => UsageLimitAccountLabel | undefined
+
 export type UsageLimitAccountVerdict = {
   spentHost?: boolean
   resetsAt: number
