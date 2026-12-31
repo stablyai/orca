@@ -180,6 +180,7 @@ function matchesFieldSubstring(
 function matchTier(
   prepared: PreparedBrowserHistoryEntry,
   query: ComposedSearchQuery,
+  rootQuery: ComposedSearchQuery | null,
   queryHasWww: boolean,
   includeUrlTail: boolean
 ): BrowserHistoryMatchTier | null {
@@ -193,7 +194,10 @@ function matchTier(
   if (
     (hasHost && matchesFieldPrefix(prepared, hostField, query)) ||
     matchesFieldPrefix(prepared, 'lowerUrl', query) ||
-    matchesFieldPrefix(prepared, visibleUrlField, query)
+    matchesFieldPrefix(prepared, visibleUrlField, query) ||
+    (rootQuery !== null &&
+      prepared.webHostname !== '' &&
+      matchesFieldPrefix(prepared, visibleUrlField, rootQuery))
   ) {
     return 'host-prefix'
   }
@@ -225,9 +229,11 @@ export function matchBrowserHistory({
     return NO_MATCHES
   }
   const queryHasWww = foldedQuery.lower.startsWith('www.')
+  const withRoot = foldedQuery.lower.replace(/^([^/?#\s]+)(?=[?#])/, '$1/')
+  const rootQuery = withRoot === foldedQuery.lower ? null : toComposedSearchQuery(withRoot)
   const matches: BrowserHistoryMatch[] = []
   for (const candidate of prepared) {
-    const tier = matchTier(candidate, foldedQuery, queryHasWww, includeUrlTail)
+    const tier = matchTier(candidate, foldedQuery, rootQuery, queryHasWww, includeUrlTail)
     if (tier === null) {
       continue
     }
