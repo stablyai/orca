@@ -61,6 +61,25 @@ function withFallbackPrefixLine(
   return location.line === null ? link : { ...link, ...location }
 }
 
+// Python's configparser pads single-digit line numbers in "While reading from 'path' [line  3]:".
+const CONFIGPARSER_LINE_SUFFIX_REGEX = /(["']) \[line {1,2}(\d+)\]:/y
+
+function withConfigParserLine(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  CONFIGPARSER_LINE_SUFFIX_REGEX.lastIndex = link.endIndex
+  const match = CONFIGPARSER_LINE_SUFFIX_REGEX.exec(lineText)
+  if (!match || !lineText.endsWith(`While reading from ${match[1]}`, link.startIndex)) {
+    return link
+  }
+  const location = parseLineColumn(match[2], undefined)
+  return location.line === null ? link : { ...link, ...location }
+}
+
 function withQuotedLineSuffix(
   link: ParsedTerminalFileLink,
   lineText: string
@@ -422,6 +441,7 @@ export function createTerminalLineSuffixReader(
     resolved = withFortranLine(resolved, lineText)
     resolved = withRSourceReferenceLine(resolved, lineText)
     resolved = withTrailingColumnSuffix(resolved, lineText)
+    resolved = withConfigParserLine(resolved, lineText)
     return withFallbackPrefixLine(resolved, lineText)
   }
 }
