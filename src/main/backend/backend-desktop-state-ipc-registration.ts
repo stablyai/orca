@@ -149,6 +149,7 @@ export async function registerBackendDesktopStateIpcHandlers(
   registrar.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
     const { handleSettingsSet } = await import('../ipc/settings/settings-set-handler')
     const edit = await handleSettingsSet(store, undefined, event, args, pendingRailSaves, {
+      requireDurableSave: true,
       applySideEffects: applyBackendSettingsSideEffects
     })
     await deliverAgentHookSettingsEditNotice(store, event.sender, edit)

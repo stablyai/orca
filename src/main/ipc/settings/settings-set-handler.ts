@@ -35,6 +35,7 @@ import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/d
 import { trackAgentHookMasterSettingUpdate } from '../../telemetry/agent-hook-controls-telemetry'
 
 export type SettingsSetHostEffects = {
+  requireDurableSave?: boolean
   confirmDisablePasswordReauth?: () => Promise<boolean>
   onThemeChanged?: (theme: GlobalSettings['theme']) => void
   applySideEffects?: (args: {
@@ -216,6 +217,7 @@ export async function handleSettingsSet(
       throw new Error('App rail preferences changed while saving')
     }
   } else if (
+    hostEffects?.requireDurableSave ||
     hooks ||
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
