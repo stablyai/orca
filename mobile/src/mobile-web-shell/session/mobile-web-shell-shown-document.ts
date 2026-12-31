@@ -44,8 +44,8 @@ export function onDocumentGates(
   if (verdict.kind === 'wall') {
     return step(session, { gates, state: { kind: 'wall', verdict: verdict.verdict } })
   }
-  if (verdict.kind === 'status-unreadable' && !session.verdicted) {
-    // A page that never talked shows the status failure an entry would, instead of waiting on a verdict that may never come.
+  if (verdict.kind === 'status-unreadable' && !gates.statusRetrying && !session.verdicted) {
+    // An undecodable reply ends the probe, so there is no retry to wait for.
     return reenter(session, gates)
   }
   if (verdict.kind !== 'open') {

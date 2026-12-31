@@ -39,7 +39,7 @@ export type SlashCommandId =
   | 'math-block'
   | 'emoji'
 
-export type SlashCommandIcon =
+type SlashCommandIcon =
   | { kind: 'component'; component: React.ComponentType<{ className?: string }> }
   | { kind: 'text'; value: string }
 

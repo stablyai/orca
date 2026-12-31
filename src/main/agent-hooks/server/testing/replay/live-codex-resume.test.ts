@@ -180,3 +180,27 @@ it('reads the parent approval setting immediately when its old account link disa
   await hook('PermissionRequest', { tool_name: 'shell', transcript_path: system })
   expect(server.getStatusSnapshot()[0].state).toBe('working')
 })
+
+// Codex's recap runs as a second thread of the same process; bound to the pane, it strands the real conversation.
+it.each([{ source: 'startup' }, undefined])(
+  'keeps a recap thread out of a pane without a row (start: %o)',
+  async (start) => {
+    const thread = { session_id: OTHER_SESSION, transcript_path: null }
+    if (start) {
+      await hook('SessionStart', { ...thread, ...start })
+    }
+    await hook('UserPromptSubmit', {
+      ...thread,
+      prompt: 'Write a brief catch-up for a user returning to this task. Return JSON with summary.'
+    })
+    await hook('Stop', { ...thread, last_assistant_message: '{"summary":"Done"}' })
+    expect(server.getStatusSnapshot()).toEqual([])
+
+    const temporary = { transcript_path: null }
+    await hook('SessionStart', { ...temporary, source: 'startup' })
+    await hook('UserPromptSubmit', { ...temporary, prompt: 'Review changes' })
+    expect(server.getStatusSnapshot()).toMatchObject([
+      { state: 'working', prompt: 'Review changes', providerSession: { id: SESSION } }
+    ])
+  }
+)

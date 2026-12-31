@@ -27,7 +27,7 @@ export type DirectWorkItemSetupRequest = {
 }
 
 /** Only the original launch creates/delivers; this slot returns its setup choice. */
-export function requestDirectWorkItemSetup(
+function requestDirectWorkItemSetup(
   repoName: string,
   inspection: DirectWorkItemSetupRequest['inspection'],
   inspect: DirectWorkItemSetupRequest['inspect'],

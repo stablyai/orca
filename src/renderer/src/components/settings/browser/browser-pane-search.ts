@@ -33,7 +33,7 @@ const BROWSER_PANE_SEARCH_ENTRY_INDEX = {
   sshWorkspaceRouting: 9
 } as const
 
-export type BrowserPaneSearchEntryKey = keyof typeof BROWSER_PANE_SEARCH_ENTRY_INDEX
+type BrowserPaneSearchEntryKey = keyof typeof BROWSER_PANE_SEARCH_ENTRY_INDEX
 
 export function getBrowserPaneSettingKeywords(
   key: BrowserPaneSearchEntryKey,

@@ -17,7 +17,7 @@ import {
   removeAbandonedVirtualDisplayAuthFiles,
   removeVirtualDisplayAuthFile
 } from './xvfb-xauthority'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Linux offscreen serve needs X11 before ready; Electron headless/Ozone-headless also crash on page load, so provision Xvfb when absent.
 

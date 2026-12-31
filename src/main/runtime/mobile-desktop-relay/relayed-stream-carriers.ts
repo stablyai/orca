@@ -10,6 +10,7 @@ export const RELAYED_STREAM_CARRIERS: ReadonlyMap<string, RelayedStreamCarrier> 
   ['agentSession.subscribe', 'none'],
   ['agentSession.subscribeStatus', 'none'],
   ['agentSession.subscribeAvailability', 'none'],
+  ['managedRuntime.subscribe', 'none'],
   ['nativeChat.subscribe', 'none'],
   ['session.tabs.subscribe', 'none'],
   ['session.tabs.subscribeAll', 'none']

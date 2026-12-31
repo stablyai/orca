@@ -45,9 +45,7 @@ export function databaseSameSite(raw: number): 'unspecified' | 'no_restriction' 
   }
 }
 
-export function normalizeSameSite(
-  raw: unknown
-): 'unspecified' | 'no_restriction' | 'lax' | 'strict' {
+function normalizeSameSite(raw: unknown): 'unspecified' | 'no_restriction' | 'lax' | 'strict' {
   if (typeof raw === 'number') {
     return databaseSameSite(raw)
   }

@@ -22,7 +22,7 @@ function sortReactions(reactions: GitHubReaction[]): GitHubReaction[] {
   )
 }
 
-export function setCommentReaction(
+function setCommentReaction(
   comment: PRComment,
   content: GitHubReactionContent,
   reacted: boolean

@@ -2,7 +2,7 @@ import type { TerminalIdentitySource } from '../identity/terminal-identity-sourc
 import type { TerminalCwdTracker } from '../output/terminal-cwd-tracker'
 import type { PtyRegistrationClaims } from '../lifecycle/pty-registration-claims'
 
-export type PtyExecutionContextsHost = {
+type PtyExecutionContextsHost = {
   hasScreen(ptyId: string): boolean
   disposeScreen(ptyId: string): void
   /** Rebuilds the headless screen from the provider's snapshot. */

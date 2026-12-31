@@ -26,9 +26,7 @@ import {
 } from './workspace-cleanup-run-store'
 
 /** Failed rows lead once the run is over, so what needs attention is on screen. */
-export function orderWorkspaceCleanupRunRows(
-  run: WorkspaceCleanupRun
-): readonly WorkspaceCleanupRunRow[] {
+function orderWorkspaceCleanupRunRows(run: WorkspaceCleanupRun): readonly WorkspaceCleanupRunRow[] {
   if (getWorkspaceCleanupRunPhase(run) === 'running') {
     return run.rows
   }

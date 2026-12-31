@@ -125,7 +125,12 @@ export async function acquireAcpStructuredSession(input: {
           slot.history?.keep('session/update', update)
         }
         steeringChanged = routeAcpSessionEvent(
-          { lane: slot.lane, options, turns: session?.turns },
+          {
+            lane: slot.lane,
+            options,
+            permissionModes: session?.permissionModes,
+            turns: session?.turns
+          },
           event,
           now(),
           slot.reattaching

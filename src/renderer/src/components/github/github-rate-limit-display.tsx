@@ -53,14 +53,14 @@ const BUCKETS: BucketMeta[] = [
   }
 ]
 
-export function formatGitHubRateLimitReset(resetAt: number, intlLocale?: string): string {
+function formatGitHubRateLimitReset(resetAt: number, intlLocale?: string): string {
   return formatUiNarrowDurationFromSeconds(
     Math.max(0, resetAt - Math.floor(Date.now() / 1000)),
     intlLocale
   )
 }
 
-export function toneForGitHubBucket(remaining: number, limit: number): 'ok' | 'warn' | 'crit' {
+function toneForGitHubBucket(remaining: number, limit: number): 'ok' | 'warn' | 'crit' {
   if (limit <= 0) {
     return 'ok'
   }
@@ -74,7 +74,7 @@ export function toneForGitHubBucket(remaining: number, limit: number): 'ok' | 'w
   return 'ok'
 }
 
-export function useGitHubRateLimitSnapshot(
+function useGitHubRateLimitSnapshot(
   target: RuntimeClientTarget,
   options?: { autoRefresh?: boolean }
 ): {
