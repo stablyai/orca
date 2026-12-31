@@ -1,7 +1,9 @@
 import {
+  buildCustomCliLaunchConfig,
   CUSTOM_CLI_AGENT_ID_ENV,
   type CustomCliAgentConfig
 } from '../../../agent-launch/custom-cli-agents'
+import type { AgentStartupShell } from '../../../agent-launch/startup/tui-agent-startup-shell'
 import { getCustomCliAgentConfig } from '../../../agent-status/process/custom-cli-process-registry'
 import { isResumableTuiAgent, type ResumableTuiAgent } from '../agent-session-resume'
 import type { SleepingAgentLaunchConfig } from './sleeping-agent-launch-config'
@@ -32,4 +34,28 @@ export function customAgentIdOfLaunch(
   launchConfig: Pick<SleepingAgentLaunchConfig, 'agentEnv'> | null | undefined
 ): string | undefined {
   return launchConfig?.agentEnv[CUSTOM_CLI_AGENT_ID_ENV]
+}
+
+type ResumeLaunch = {
+  agentCommand?: string | null
+  agentEnv?: Record<string, string> | null
+  customCliAgents?: readonly CustomCliAgentConfig[]
+}
+
+/** Resumes a custom agent's conversation with its current Settings. Null once it was removed and left no
+ *  command: plain Claude could reopen the conversation on another login. */
+export function withCustomAgentLaunch<T extends ResumeLaunch>(
+  launch: T,
+  shell: AgentStartupShell
+): T | null {
+  const id = launch.agentEnv?.[CUSTOM_CLI_AGENT_ID_ENV]
+  if (!id) {
+    return launch
+  }
+  const config =
+    launch.customCliAgents?.find((entry) => entry.id === id) ?? getCustomCliAgentConfig(id)
+  if (config) {
+    return { ...launch, ...buildCustomCliLaunchConfig(config, shell) }
+  }
+  return launch.agentCommand?.trim() ? launch : null
 }
