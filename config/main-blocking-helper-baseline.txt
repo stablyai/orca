@@ -684,6 +684,7 @@
 1 src/main/native-chat/agent-session-wire/acquisition/imported-agent-session-fork-tip.ts
 1 src/main/native-chat/agent-session-wire/acquisition/structured-agent-session-adopted-import.ts
 2 src/main/native-chat/agent-session-wire/operations/structured-agent-session-command-receipt.ts
+1 src/main/native-chat/chat-deletion/agent-chat-copies.ts # the owned Codex homes, read once per bot the owner deletes
 5 src/main/native-chat/chat-deletion/orca-chat-delete.ts # +2 deleted chats settle for a bot too, once per chat of a bot the owner deletes
 2 src/main/native-chat/session-file-resolver.ts
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
@@ -1619,7 +1620,6 @@
 2 src/main/workspaces/catalog/provisioned-root-ssh-adoption.ts
 2 src/main/workspaces/catalog/repo-worktree-catalog-owner.ts
 5 src/main/workspaces/catalog/repo-worktrees.ts
-1 src/main/workspaces/cleanup/chat-history/deleted-bot-chat-copies.ts # the owned Codex homes, read as the sweep of deleted workspaces does, once per bot the owner deletes
 1 src/main/workspaces/cleanup/chat-history/deleted-workspace-chat-history-host.ts
 1 src/main/workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries.ts
 1 src/main/workspaces/cleanup/scan/workspace-cleanup-bot-orchestration.ts

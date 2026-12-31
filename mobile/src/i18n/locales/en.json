@@ -9672,7 +9672,7 @@
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
       "agentCopies_other": "{{agents}} keep their own copies of the chats.",
       "agentCopiesGo": "The chat copies in {{agents}} are deleted too.",
-      "copiesLeft": "Some chat copies stay in {{agents}}, because they may still be in use."
+      "copiesLeft": "Some chat copies may still be in {{agents}}: they are in use, or Orca couldn't find or delete them."
     }
   },
   "mobileWebShell": {

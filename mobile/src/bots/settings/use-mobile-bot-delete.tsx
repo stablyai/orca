@@ -77,13 +77,13 @@ export function useMobileBotDelete(props: {
           { failWhenDisconnected: true }
         )
       )
-      if (changed) {
-        setDeleting({ plan: changed, again: true })
-        return
-      }
       if (copiesLeft?.length) {
         // The page and its messages close with the bot.
         Alert.alert(bot.name, copiesLeftText(t, copiesLeft, nameAgents))
+      }
+      if (changed) {
+        setDeleting({ plan: changed, again: true })
+        return
       }
       props.home.onDeleted()
     } catch (error) {

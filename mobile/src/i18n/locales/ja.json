@@ -10457,7 +10457,7 @@
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
       "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
       "agentCopiesGo": "{{agents}} にあるチャットのコピーも削除されます。",
-      "copiesLeft": "使用中の可能性があるため、一部のチャットのコピーは {{agents}} に残ります。"
+      "copiesLeft": "一部のチャットのコピーが {{agents}} に残っている可能性があります。使用中か、Orca が見つけられなかったか削除できませんでした。"
     }
   },
   "hostMutation": {

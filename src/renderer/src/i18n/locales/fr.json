@@ -37172,7 +37172,7 @@
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
       "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions.",
       "agentCopiesGo": "Les copies des discussions dans {{agents}} sont aussi supprimées.",
-      "copiesLeft": "Certaines copies des discussions restent dans {{agents}}, car elles sont peut-être encore utilisées."
+      "copiesLeft": "Des copies des discussions sont peut-être encore dans {{agents}} : elles sont utilisées, ou Orca n'a pas pu les trouver ou les supprimer."
     }
   },
   "plugins": {

@@ -34,9 +34,8 @@ export function agentCopiesText(
   plans: readonly Pick<BotDeletePlan, 'agentCopiesGo' | 'agentsKeepingCopies'>[],
   nameAgents: NameAgents
 ): string {
-  const all = (key: 'agentCopiesGo' | 'agentsKeepingCopies') =>
-    [...new Set(plans.flatMap((plan) => plan[key]))].sort()
-  const [go, agents] = [all('agentCopiesGo'), all('agentsKeepingCopies')]
+  const go = [...new Set(plans.flatMap((plan) => plan.agentCopiesGo))].sort()
+  const agents = [...new Set(plans.flatMap((plan) => plan.agentsKeepingCopies))].sort()
   return joinSentences([
     go.length === 0
       ? ''
@@ -60,7 +59,7 @@ export const copiesLeftText = (
 ): string =>
   t(
     'bots.delete.copiesLeft',
-    'Some chat copies stay in {{agents}}, because they may still be in use.',
+    "Some chat copies may still be in {{agents}}: they are in use, or Orca couldn't find or delete them.",
     { agents: nameAgents(agents) }
   )
 
