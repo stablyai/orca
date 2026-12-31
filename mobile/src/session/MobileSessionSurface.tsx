@@ -21,6 +21,7 @@ import {
 } from '../bots/items/bot-item-open'
 import { openBotChatTab, type BotChatTabScope } from './bot-chat-tab-open'
 import { KeyboardYieldingHeader } from '../components/nav-bar/KeyboardYieldingHeader'
+import { useNavRail } from '../layout/nav-rail'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
   MobileSessionSidebar,
@@ -35,6 +36,7 @@ import {
 } from './tabs/use-mobile-session-tab-summaries'
 import { SessionStepStage } from './motion/SessionStepStage'
 import { useSessionPageMotion } from './motion/use-session-page-motion'
+import { SessionThreads, type SessionThreadsController } from './threads/SessionThreads'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 
@@ -50,6 +52,7 @@ type MobileSessionSurfaceController = Pick<
   | 'bot'
   | 'nativeSessions'
 > &
+  SessionThreadsController &
   MobileSessionSidebarController &
   MobileSessionHeaderController &
   MobileWorkerAutoCloseStripController &
@@ -64,6 +67,7 @@ export function MobileSessionSurface({
   const styles = useThemedStyles(stylesSheet)
   const { setMobileSessionRootRef } = controller.accessorySelection
   const layout = useResponsiveLayout()
+  const inRail = useNavRail()
   const { itemsOnPhone, openBotPanel, routeBot, openItemNumber } = controller.bot
   const { rememberChat } = controller.fileActions.chatReturn
   const latestChatTabScope: BotChatTabScope = {
@@ -186,6 +190,7 @@ export function MobileSessionSurface({
           </BotItemOpenContext.Provider>
         </SessionStepStage>
       </MobileSessionSidebarStage>
+      {inRail ? <SessionThreads controller={controller} /> : null}
       <MobileSessionSheets
         controller={controller}
         onShowNote={() => {
