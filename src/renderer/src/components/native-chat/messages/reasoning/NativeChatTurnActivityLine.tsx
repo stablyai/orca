@@ -255,7 +255,7 @@ export function NativeChatTurnActivityLine({
   context?: Pick<NativeChatTranscriptRowContext, 'heldTextSession' | 'savesAsRepliesGrow'>
   /** Thinking sits the small gap below its own turn's rows, the full one below a person's message. */
   above?: NativeChatTranscriptSlot
-  /** Set where the line stands in for the turn's bar, whose clock it then shows. */
+  /** Set where the line stands in for the turn's bar; null until the turn's clock starts. */
   turnStartedAt?: number | null
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -355,7 +355,7 @@ export function NativeChatTurnActivityLine({
           shimmeringLabel
         )}
         {headline ? clock : null}
-        {resolved.source === 'waiting' && turnStartedAt !== undefined ? (
+        {resolved.source === 'waiting' && turnStartedAt != null ? (
           <NativeChatWaitingClock startedAt={turnStartedAt} />
         ) : null}
         {reasoning ? (

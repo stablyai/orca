@@ -114,7 +114,7 @@ export function NativeChatLiveClock(): React.JSX.Element {
 }
 
 /** How long the turn has waited for the agent's first output. */
-export function NativeChatWaitingClock(props: { startedAt: number | null }): React.JSX.Element {
+export function NativeChatWaitingClock(props: { startedAt: number }): React.JSX.Element {
   return <StepSeconds seconds={useNativeChatElapsedSeconds(props.startedAt, true)} />
 }
 
