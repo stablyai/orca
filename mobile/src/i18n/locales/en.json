@@ -2570,6 +2570,10 @@
       "reopenMr": "Reopen merge request"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "One commit",
+      "rebaseDetailNoBase": "Replays each commit",
+      "subtitleNoBase": "Into the pull request's target branch",
+      "subtitleMrNoBase": "Into the merge request's target branch",
       "squashDetail": "One commit on {{base}}",
       "mergeDetail": "Keeps every commit",
       "rebaseDetail": "Replays each commit onto {{base}}",

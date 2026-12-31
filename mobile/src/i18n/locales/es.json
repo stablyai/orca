@@ -4260,6 +4260,10 @@
       "reopenMr": "Reabrir merge request"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "Un solo commit",
+      "rebaseDetailNoBase": "Reaplica cada commit",
+      "subtitleNoBase": "En la rama de destino del pull request",
+      "subtitleMrNoBase": "En la rama de destino de la merge request",
       "squashDetail": "Un solo commit en {{base}}",
       "mergeDetail": "Conserva todos los commits",
       "rebaseDetail": "Reaplica cada commit sobre {{base}}",
