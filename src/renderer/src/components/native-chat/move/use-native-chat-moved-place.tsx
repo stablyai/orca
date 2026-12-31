@@ -295,14 +295,16 @@ export function useNativeChatMovedPlace(
         }
       : undefined
   if (state === 'moved') {
+    const copyButton = copyAction && <NativeChatActionButton {...copyAction} />
     const connect = {
       label: t('components.native-chat.move.connect', 'Connect'),
       disabled: copying,
       onClick: () => void connectRuntimeHostAndReloadProjects(environmentId || ''),
-      status: copyAction && <NativeChatActionButton {...copyAction} />
+      status: copyButton
     }
+    const retry = { ...again(followAgain), disabled: copying, status: copyButton }
     const place = environmentId === null ? 'unpaired' : failure
-    const line = sayMoved(t, name, place, { copy: copyAction, retry: again(followAgain), connect })
+    const line = sayMoved(t, name, place, { copy: copyAction, retry, connect })
     return place || outage || copying ? line : { ...line, notices: [] }
   }
   const keeping = asking === 'keep'

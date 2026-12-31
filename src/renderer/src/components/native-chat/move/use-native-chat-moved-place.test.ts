@@ -396,4 +396,87 @@ describe('useNativeChatMovedPlace', () => {
     })
     expect(mocks.runChatMove).toHaveBeenCalledWith(expect.objectContaining({ action: 'resolve' }))
   })
+
+  it('offers capability-gated Continue in a copy on retry after follow failure and keeps it disabled across reconnect mid-copy', async () => {
+    mocks.naming.set('chat-moved', {
+      movedTo: {
+        installationId: DEST_INSTALL,
+        sessionId: 'dest-1',
+        label: 'Desk Mac',
+        state: 'moved'
+      }
+    })
+    mocks.followMovedChat.mockResolvedValueOnce('failed')
+    setStoreHosts([
+      runtimeStatusEntry(SOURCE_ENV, true, ['chat.move.v1']),
+      runtimeStatusEntry(DEST_ENV, true, ['chat.move.v1'], DEST_INSTALL)
+    ])
+
+    let emitEvent: ((frame: unknown) => void) | undefined
+    mocks.subscribeRuntimeRpc.mockImplementation(async (_target, _method, _params, handlers) => {
+      emitEvent = handlers.onEvent
+      return { unsubscribe: () => {} }
+    })
+
+    const remoteTarget: RuntimeClientTarget = { kind: 'environment', environmentId: SOURCE_ENV }
+    const { result, rerender } = renderHook(() =>
+      useNativeChatMovedPlace(movedPlaceProps('chat-moved', 'tab-1', remoteTarget), null)
+    )
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(result.current?.notices[0]?.action?.label).toBe('Try again')
+    expect(statusButtonProps(result.current)).toBeUndefined()
+
+    act(() => {
+      setStoreHosts([
+        runtimeStatusEntry(SOURCE_ENV, true, ['chat.move.v1', 'chat.move.copy.v1']),
+        runtimeStatusEntry(DEST_ENV, true, ['chat.move.v1'], DEST_INSTALL)
+      ])
+    })
+    expect(result.current?.notices[0]?.action?.label).toBe('Try again')
+    const copyButton = statusButtonProps(result.current)
+    expect(copyButton?.label).toBe('Continue in a copy')
+    expect(copyButton?.disabled).toBe(false)
+    expect(result.current?.notices[0]?.action?.disabled).toBe(false)
+
+    act(() => {
+      copyButton?.onClick?.()
+    })
+    expect(result.current?.notices[0]?.action?.label).toBe('Try again')
+    expect(result.current?.notices[0]?.action?.disabled).toBe(true)
+    expect(statusButtonProps(result.current)?.disabled).toBe(true)
+
+    // Lookup clears on disconnect and destination reconnects before copy settles.
+    act(() => {
+      setStoreHosts([
+        runtimeStatusEntry(SOURCE_ENV, true, ['chat.move.v1', 'chat.move.copy.v1']),
+        runtimeStatusEntry(DEST_ENV, false, ['chat.move.v1'], DEST_INSTALL)
+      ])
+      rerender()
+    })
+    act(() => {
+      setStoreHosts([
+        runtimeStatusEntry(SOURCE_ENV, true, ['chat.move.v1', 'chat.move.copy.v1']),
+        runtimeStatusEntry(DEST_ENV, true, ['chat.move.v1'], DEST_INSTALL)
+      ])
+      rerender()
+    })
+    expect(result.current?.notices).toHaveLength(1)
+    expect(result.current?.notices[0]?.action?.disabled).toBe(true)
+    expect(statusButtonProps(result.current)?.label).toBe('Continue in a copy')
+    expect(statusButtonProps(result.current)?.disabled).toBe(true)
+    expect(mocks.followMovedChat).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      emitEvent?.({ copyId: 'copy-1' })
+      await Promise.resolve()
+    })
+    expect(mocks.followMovedChat).toHaveBeenCalledWith(
+      { sessionId: 'chat-moved' },
+      'copy-1',
+      remoteTarget
+    )
+  })
 })
