@@ -124,7 +124,7 @@ export async function preparePluginPastSession(
     throw new PluginHostCallError(
       'action_failed',
       CHAT_OWNED_CODES.has(detail)
-        ? 'This conversation belongs to an Orca chat, so Orca cannot resume it in a terminal. Resume it from Agent Session History, which opens the chat.'
+        ? 'This conversation belongs to an Orca chat, so Orca cannot resume it in a terminal. Open that chat from Agent Session History instead.'
         : 'Orca could not prepare this session to resume',
       undefined,
       detail,

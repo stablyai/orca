@@ -12,7 +12,7 @@ export const CHAT_OWNED_RESUME_EXPLANATION =
 
 export const CHAT_OWNED_RESUME_RECOVERY = {
   nextSteps: [
-    'To keep the same conversation, continue in its chat. If Agent Session History lists it, Resume there opens that chat again.',
+    'To continue in Orca, open that chat. If you closed it, look for it in Agent Session History and select Resume.',
     'For Claude, `claude --resume <conversation id> --fork-session` starts a copy in the terminal. The copy keeps the history and gets a new conversation ID.'
   ]
 }
