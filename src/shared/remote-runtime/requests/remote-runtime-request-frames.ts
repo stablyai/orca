@@ -34,7 +34,7 @@ export function parseRemoteRuntimeReplyText(content: string): unknown {
   return JSON.parse(content) as unknown
 }
 
-export type ParsedRemoteRuntimeFrame =
+type ParsedRemoteRuntimeFrame =
   | { type: 'keepalive' }
   | { type: 'response'; response: RuntimeRpcResponse<unknown> }
   | { type: 'error'; error: RemoteRuntimeClientError }

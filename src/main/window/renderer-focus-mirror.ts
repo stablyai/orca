@@ -16,7 +16,7 @@ type RendererFocusState = {
   onSandboxedFrameFocusChange?: (focused: boolean) => void
 }
 
-export type RendererFocusMirror = {
+type RendererFocusMirror = {
   isFloatingPanelFocused: () => boolean
   isFloatingTerminalInputFocused: () => boolean
   isMarkdownEditorFocused: () => boolean

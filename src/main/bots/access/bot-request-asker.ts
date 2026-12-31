@@ -1,23 +1,20 @@
 // Who a bot's running turn acts for: whom its conversation acts for (recorded when it started), and any
 // person the cloud stamped on a message the turn took, or another bot's request. Never the model's say-so.
-import type { AutomationRunMessage } from '../../../shared/automations/automation-run-message'
+import type { AutomationRunMessage } from '#shared/automations/automation-run-message'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type {
-  ConnectorSource,
-  SlackPlace
-} from '../../../shared/connectors/external-conversation-link'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { ConnectorSource, SlackPlace } from '#shared/connectors/external-conversation-link'
 import {
   actsForOwner,
   distinctAskers,
   type AutomationTriggeredBy,
   type BotRequestAsker
-} from '../../../shared/bots/access/bot-acts-for'
+} from '#shared/bots/access/bot-acts-for'
 import { isOrcasContinue } from '../turns/bot-orcas-continue'
 import { isOrcasOwnMessage, personSendsOf } from '../turns/bot-typed-in-orca'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { isRootTurnRecord, isRootUserMessage, turnMessages } from '../turns/bot-turn-messages'
 import { readTurnWindow, reportIsFor, turnWriters } from '../turns/bot-turn-window'
 

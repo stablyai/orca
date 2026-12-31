@@ -36,7 +36,8 @@ import {
   captureBotItemAnswer,
   readBotItemAskCardDraft,
   retireBotItemAskCardDraft,
-  saveBotItemAskCardDraft
+  saveBotItemAskCardDraft,
+  useSavedBotItemAskCard
 } from './bot-item-ask-card-drafts'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
 
@@ -49,14 +50,11 @@ const ANSWER_LINES = { min: 2, max: 7 }
 export function MobileBotItemAskStrip({
   prompt
 }: {
-  prompt: MobileNativeChatCollapsedPrompt | null
-}): React.JSX.Element | null {
+  prompt: MobileNativeChatCollapsedPrompt
+}): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stripStylesSheet)
   const t = useMobileTranslation()
-  if (!prompt) {
-    return null
-  }
   return (
     <Pressable
       testID="bot-item-prompt-strip"
@@ -83,7 +81,7 @@ const stripStylesSheet = themedStyleSheet((colors) => ({
     marginTop: spacing.sm,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     backgroundColor: colors.sheetGroup
@@ -227,6 +225,7 @@ export function useMobileBotItemAskSlot({
       setMobileComposerFocused(commentScope, false)
     }
   }, [askShown, commentScope])
+  const restored = useSavedBotItemAskCard(ask && itemKey)
   const hostItem = host?.item ?? null
   const hostEvents = host?.events ?? null
   useEffect(() => {
@@ -235,7 +234,7 @@ export function useMobileBotItemAskSlot({
     if (hostItem && hostEvents) {
       retireBotItemAskCardDraft(itemKey, hostItem, hostEvents, ask)
     }
-  }, [itemKey, hostItem, hostEvents, ask])
+  }, [itemKey, hostItem, hostEvents, ask, restored])
   const fold = (): void => setFolded(key)
   if (!ask) {
     return { card: null, askOpen, askShown, strip: null, fold }
@@ -259,12 +258,15 @@ export function useMobileBotItemAskSlot({
     // Offline it folds, so the comment box says why; its picks stay for when the host is back.
     card: (
       <MobileNativeChatAsk
-        key={ask.askId}
+        key={`${ask.askId}:${restored}`}
         prompt={askPrompt(ask)}
         questionKeys={ask.open.map(String)}
         drafts={{
           editors: botItemAnswerEditors(itemKey, ask.askId),
-          saved: readBotItemAskCardDraft(itemKey, ask.askId),
+          // Read as the card mounts: a card brought back after a restart comes in later than its key.
+          get saved() {
+            return readBotItemAskCardDraft(itemKey, ask.askId)
+          },
           onChange: (questions) => saveBotItemAskCardDraft(itemKey, ask.askId, questions, editor)
         }}
         answerPending={!online}

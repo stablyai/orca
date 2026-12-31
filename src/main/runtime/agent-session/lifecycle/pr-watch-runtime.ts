@@ -137,7 +137,7 @@ export function withPRWatchRecovery<T extends object>(
 }
 
 /** The journal's periodic maintenance pass retries an admitted start that failed; a no-op otherwise. */
-export function resumePRWatchRuntime(): void {
+function resumePRWatchRuntime(): void {
   if (admittedDeps && !running && !starting) {
     void startPRWatchRuntime(admittedDeps)
   }

@@ -3,7 +3,7 @@ import { useId } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { ArrowRight, LoaderCircle, RefreshCw, Save, Send } from 'lucide-react'
 import { JiraIssueMarkdown } from './jira-issue-markdown'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
 import { jiraSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { RelativeTimeLabel } from '@/components/relative-time-label'
-import type { JiraComment, JiraIssue } from '../../../../../../shared/jira/jira-types'
+import type { JiraComment, JiraIssue } from '#shared/jira/jira-types'
 
 export type JiraIssueWorkspaceAction = {
   label: string
@@ -115,6 +115,14 @@ export function JiraIssueWorkspaceContent({
                 id={labelsFieldId}
                 value={labelsDraft}
                 onChange={(event) => setLabelsDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                    event.preventDefault()
+                    if (!pendingFields.has('labels')) {
+                      handleSaveLabels()
+                    }
+                  }
+                }}
                 placeholder={t('auto.components.JiraIssueWorkspace.0f3c07a901', 'backend, bug')}
                 className="h-8 text-xs"
               />

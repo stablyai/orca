@@ -5,21 +5,20 @@ import {
   useActivityBotFilter
 } from '../../activity/activity-bot-filter'
 
-/** Activity's computer and bot filters; Feed's "N more waiting" clears both to all asks. */
-export function useHomeActivityHost(openTab: () => void) {
+/** Activity's computer and bot filters. */
+export function useHomeActivityHost() {
   const [hostId, setHostId] = useState<string | null>(null)
   const botKeys = useActivityBotFilter()
-  const seeAllAsks = useCallback(() => {
+  const clearFilters = useCallback(() => {
     setHostId(null)
     clearActivityBotFilter()
-    openTab()
-  }, [openTab])
+  }, [])
   return {
     hostId,
     setHostId,
     botKeys,
     toggleBot: toggleActivityBotFilter,
     clearBots: clearActivityBotFilter,
-    seeAllAsks
+    clearFilters
   }
 }

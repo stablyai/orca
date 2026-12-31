@@ -8,16 +8,16 @@ import {
   sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage,
   type AgentSessionContextWindow
-} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+} from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalTurnItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { estimateStructuredAgentSessionItemBytes } from '../agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 import type {
   StructuredAgentSessionEventSink,
@@ -137,7 +137,7 @@ function findTurnRow(
   return newest?.body.kind === 'turn' ? { itemId: newest.itemId, body: newest.body } : null
 }
 
-export type AgentJournalTurnRowDelivery = {
+type AgentJournalTurnRowDelivery = {
   /** False when the caller publishes immediately after queueing. */
   publish: boolean
   options?: Omit<StructuredAgentSessionRevisionOptions, 'turnScope'>

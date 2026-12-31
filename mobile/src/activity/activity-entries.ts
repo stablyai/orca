@@ -1,12 +1,8 @@
 // The Activity tab's list: what waits on the owner and the turns that finished, across every computer,
 // built from reads Home already holds plus each asking bot's Needs you items.
-import {
-  botItemActivityAt,
-  isBotItemSnoozed,
-  type BotItem
-} from '../../../src/shared/bots/items/bot-items'
-import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import { botItemActivityAt, isBotItemSnoozed, type BotItem } from '#shared/bots/items/bot-items'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   agentStatusGroup,
   asTopLevel,
@@ -32,14 +28,14 @@ export type ActivityEntry =
       request: ConnectorAccessRequest
     }
 
-export type ActivityList = {
+type ActivityList = {
   /** Newest first; activity-order ranks them for the screen. */
   entries: readonly ActivityEntry[]
   /** Some computer answered, so an empty list means nothing is waiting. */
   anyLive: boolean
 }
 
-export type ActivityListOptions = {
+type ActivityListOptions = {
   hostFilter: string | null
   /** Selected bot row keys; empty keeps every bot. */
   botFilter: readonly string[]
@@ -65,7 +61,13 @@ const newestFirst = (a: ActivityEntry, b: ActivityEntry): number =>
 function isUpdate(row: AgentListRow): boolean {
   // Clearing a coordinator temporarily promotes its workers to roots in the Agents list.
   const verdict = listedAgentVerdict(row.entry.agent)
-  if (!verdict || verdict.childOf || verdict.foldedChild || row.depth > 0) {
+  if (
+    !verdict ||
+    verdict.childOf ||
+    verdict.foldedChild ||
+    row.depth > 0 ||
+    row.place === 'snoozed'
+  ) {
     return false
   }
   const group = agentStatusGroup(row.dotState)

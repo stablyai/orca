@@ -4,7 +4,7 @@ import {
   GitLocalBaseBranchSync,
   GitLocalBaseBranchSyncOperation,
   GitRetryStaleBase
-} from '../../../../../../shared/rpc-contract/source-control/git-params'
+} from '#shared/rpc-contract/source-control/git-params'
 import { defineGitUserActMethod } from './git-user-act-method'
 
 // Why the caller: an operation's status and Undo answer only the client that started it.

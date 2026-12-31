@@ -10,7 +10,7 @@ import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { flushPendingEditorBuffer } from '@/store/slices/editor/buffers/editor-pending-flush'
 
-export type ShareableFileContentType = ArtifactWriteRequest['contentType']
+type ShareableFileContentType = ArtifactWriteRequest['contentType']
 
 /** Use captured file ownership; legacy tabs without routes retain their recorded runtime environment. */
 function editorArtifactOwner(file: OpenFile): FileArtifactOwner {
@@ -40,7 +40,7 @@ export function isShareableHtmlPath(filePath: string): boolean {
   return /\.html?$/i.test(filePath)
 }
 
-export function createEditorArtifactRequest(
+function createEditorArtifactRequest(
   file: OpenFile,
   content: string,
   contentType: ShareableFileContentType

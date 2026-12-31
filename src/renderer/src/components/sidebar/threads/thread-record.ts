@@ -5,12 +5,12 @@ import {
   settledRequest,
   committedTransaction
 } from '@/app-shell/storage/indexeddb-connection'
-import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { RelayedWslCopies } from '../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
+} from '#shared/execution-host/execution-host'
+import type { RelayedWslCopies } from '#shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import {
   choiceRevision,
   messageFields,
@@ -45,6 +45,8 @@ export type SavedThread = {
   archived?: boolean
   done?: boolean
   completionAt?: number
+  /** The `completionAt` of a Done that a week without activity made, and no person. */
+  restedAt?: number
   turn?: number
   /** When a person last sent it a message; its host may not say. */
   sentAt?: number
@@ -65,6 +67,8 @@ export type SavedThread = {
   snoozedPromptIds?: readonly string[]
   snoozedWorkers?: readonly WorkerRequests[]
   snoozedFault?: number | string
+  /** Set on another computer: what already stood there, only its host knows, so news ends it from there. */
+  snoozeFromHost?: boolean
   /** When a snooze ended by itself; kept until the user sees the thread. */
   wokeAt?: number
   key: string
@@ -269,7 +273,7 @@ export function routelessKey({ key, host }: SavedThread): string {
   return key.replace(JSON.stringify(host), '')
 }
 
-const WEEK = 7 * 24 * 60 * 60 * 1000
+export const WEEK = 7 * 24 * 60 * 60 * 1000
 
 function deadline(row: SavedThread, protectedFromCompletion: boolean | undefined) {
   return row.done || row.archived || protectedFromCompletion || row.at <= 0
@@ -286,11 +290,16 @@ export function closedDeadline(row: SavedThread) {
   return deadline(row, !!row.pendingClose && row.protectedFromCompletion)
 }
 
+/** Done by a week without activity. */
+export function settled(row: SavedThread, completionAt: number): SavedThread {
+  return { ...row, ...snoozeOf(), done: true, completionAt, restedAt: completionAt }
+}
+
 export function settleInactive(row: SavedThread, now: number): SavedThread {
   if (now < completionDeadline(row)) {
     return row
   }
-  return { ...row, ...snoozeOf(), done: true, completionAt: now }
+  return settled(row, completionDeadline(row))
 }
 
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
@@ -316,6 +325,7 @@ function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread 
     turn: Math.max(row.turn ?? 0, other.turn ?? 0),
     ...messageFields(latest, latest === row ? other : row),
     completionAt: choice.completionAt,
+    restedAt: choice.restedAt,
     done: choice.done,
     archived: choice.archived,
     reopenedAt: choice.reopenedAt
@@ -400,6 +410,7 @@ export function transferTabChoice(
       ...snoozeAfterMessage(baseline, record),
       done: saved.done,
       completionAt: at,
+      restedAt: saved.restedAt,
       reopenedAt: saved.reopenedAt,
       archived: undefined
     }
@@ -423,6 +434,7 @@ const MERGED_FIELDS = [
   'agent',
   'done',
   'completionAt',
+  'restedAt',
   'turn',
   'sentAt',
   'promptId',
@@ -436,6 +448,7 @@ const MERGED_FIELDS = [
   'snoozedPromptIds',
   'snoozedWorkers',
   'snoozedFault',
+  'snoozeFromHost',
   'wokeAt',
   'protectedFromCompletion'
 ] as const satisfies readonly (keyof SavedThread)[]
@@ -480,6 +493,7 @@ export function mergeThread(
     archived: undefined,
     done,
     completionAt,
+    restedAt: prior?.restedAt,
     turn,
     ...messageFields(row, prior),
     reopenedAt

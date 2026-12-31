@@ -459,16 +459,7 @@ import {
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
 import { ChatMoveCheckParams } from './chat-move/chat-move-check'
-import {
-  ChatMoveCreateParams,
-  ChatMoveDiscardParams,
-  ChatMoveFinishParams,
-  ChatMoveIdentity,
-  ChatMoveLockParams,
-  ChatMovePackParams,
-  ChatMoveReadParams,
-  ChatMoveStageParams
-} from './chat-move/chat-move-params'
+import { ChatMoveTransferParams } from './chat-move/chat-move-transfer'
 import {
   ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,
@@ -483,6 +474,7 @@ import { UiMutateOrcaHookTrust } from './client-ui/client-ui-hook-trust-params'
 import { UiSetWorkspaceNotificationMuted } from './client-ui/client-ui-notification-mute-params'
 import { FeatureInteractionIdParam, UiUpdate } from './client-ui/client-ui-params'
 import { ClientWorkspaceViewParams } from './client-ui/client-workspace-view-params'
+import { MobileAnnouncementsSeenParams } from './client-ui/mobile-announcements-params'
 import { SidebarSessionBeginParams } from './client-ui/sidebar-session-params'
 import { ClientWriteAnswer } from './client-writes/client-write-params'
 import {
@@ -1267,7 +1259,7 @@ import {
   TerminalUnsubscribe,
   TerminalUpdateViewport
 } from './terminal/terminal-viewport-schemas-params'
-import { ThreadsChangeParams, ThreadsListParams } from './threads/threads-params'
+import { ThreadsChangeParams, ThreadsListParams, ThreadsSyncParams } from './threads/threads-params'
 import { UpdaterCheckParams, UpdaterInstallParams } from './updater/updater-params'
 import {
   WebhookCallShow,
@@ -1731,7 +1723,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.slack.forgetGrant': BotSlackTeam,
   'bots.slack.handOff': BotSlackSetUp,
   'bots.slack.members': BotSlackMembers,
-  'bots.slack.ownerSignInOffered': null,
   'bots.slack.remove': BotSlackBot,
   'bots.slack.saveGrant': BotSlackGrant,
   'bots.slack.setPostAs': BotSlackPostAs,
@@ -1928,16 +1919,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.viewport': Viewport,
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
-  'chatMove.cancel': ChatMoveIdentity,
   'chatMove.check': ChatMoveCheckParams,
-  'chatMove.create': ChatMoveCreateParams,
-  'chatMove.decision': ChatMoveIdentity,
-  'chatMove.discard': ChatMoveDiscardParams,
-  'chatMove.finish': ChatMoveFinishParams,
-  'chatMove.lock': ChatMoveLockParams,
-  'chatMove.pack': ChatMovePackParams,
-  'chatMove.readChunk': ChatMoveReadParams,
-  'chatMove.stageChunk': ChatMoveStageParams,
+  'chatMove.transfer': ChatMoveTransferParams,
   'clientWrite.answer': ClientWriteAnswer,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,
@@ -2375,6 +2358,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'mcpServers.signIn.wait': McpServerSignInWait,
   'mcpServers.signOut': McpServerTarget,
   'mcpServers.update': McpServerUpdate,
+  'mobileAnnouncements.seen': MobileAnnouncementsSeenParams,
   'mobileRelay.hosts.list': null,
   'mobileRelay.hosts.unwatchRows': null,
   'mobileRelay.hosts.worktrees': MobileRelayHostWorktreesParamsSchema,
@@ -2731,6 +2715,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.severedStatus': null,
   'threads.change': ThreadsChangeParams,
   'threads.list': ThreadsListParams,
+  'threads.sync': ThreadsSyncParams,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,

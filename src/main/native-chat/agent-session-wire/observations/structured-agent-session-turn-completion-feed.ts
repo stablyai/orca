@@ -30,7 +30,7 @@ import type {
 type CompletionFeedCursor = { epoch: string; sequence: number }
 
 type CompletionFeedSession = {
-  journal: Pick<AgentSessionJournal, 'cursor'>
+  journal: Pick<AgentSessionJournal, 'cursor' | 'isClosed'>
   params: { location: AgentSessionRecord['location'] }
   child?: { phase: 'starting' | 'ready' } | null
 }
@@ -43,6 +43,8 @@ export type StructuredAgentSessionTurnCompletionFeedDeps = {
     sessionId: string,
     journal?: AgentSessionJournal
   ) => Promise<StructuredAgentSessionStatusState | null>
+  /** Observes the chat again, however often it changes meanwhile. */
+  reobserve: (sessionId: string) => void
   readChildWork: (sessionId: string) => readonly AgentChildWorkLivenessCandidate[] | undefined
   /** The person's Skip on the chat's async questions, saved on its record. */
   readAsyncQuestionsSkippedThrough?: (sessionId: string) => string | undefined
@@ -94,10 +96,21 @@ export class StructuredAgentSessionTurnCompletionFeed {
 
   subscribe(subscriber: StructuredAgentSessionTurnCompletionSubscriber): () => void {
     this.subscribers.add(subscriber)
-    subscriber.readsState?.(async (id) =>
-      this.deps.sessions.has(id) ? this.deps.readStatusState(id) : null
-    )
+    subscriber.readsState?.((id) => this.readObservedState(id))
     return () => this.unsubscribe(subscriber.id)
+  }
+
+  private async readObservedState(
+    id: string
+  ): Promise<StructuredAgentSessionStatusState | 'overtaken' | null> {
+    const state = this.deps.sessions.has(id) ? await this.deps.readStatusState(id) : null
+    const session = this.deps.sessions.get(id)
+    // A closed journal's chat closes or reopens, which is told on its own.
+    if (state || !session || session.journal.isClosed) {
+      return state
+    }
+    this.deps.reobserve(id)
+    return 'overtaken'
   }
 
   unsubscribe(id: string): void {
@@ -213,8 +226,12 @@ export class StructuredAgentSessionTurnCompletionFeed {
                   () => this.deps.readAsyncQuestionsSkippedThrough?.(sessionId)
                 )
               : null,
-          broadcastPromptAware: (event, heard) =>
-            this.subscribers.broadcast(event, 'prompt-aware', heard, next.prompts.size === 1),
+          broadcastPromptAware: (event, heard, replyId) => {
+            if (replyId) {
+              next.announcedReplyId = replyId
+            }
+            this.subscribers.broadcast(event, 'prompt-aware', heard, next.prompts.size === 1)
+          },
           broadcastRaisedTogether: (event) => this.subscribers.broadcast(event, 'raised-together')
         })
       }
@@ -266,7 +283,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       raised,
       prompts,
       ...(settled && !settled.held && baseline.settled
-        ? { owed: { ...settled, mark: baseline.settled } }
+        ? { owed: { ...settled, mark: baseline.settled, replyId: state.lastAssistantItemId } }
         : {})
     })
   }

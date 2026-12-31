@@ -1,26 +1,26 @@
 // The bot's model and effort choices: its computer's model lists for its agent in its folder, the read the
 // desktop's Agent and model page makes, through the same shared picker rules.
 import { useEffect, useRef, useState } from 'react'
-import type { AgentSessionModelCatalogResult } from '../../../../src/shared/agent-session/agent-session-wire'
-import type { CatalogOption } from '../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
-import type { AgentPickerModel } from '../../../../src/shared/agent-launch/picker/agent-launch-picker'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+import type { CatalogOption } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import type { AgentPickerModel } from '#shared/agent-launch/picker/agent-launch-picker'
 import {
   agentPickerEntryOptions,
   agentPickerModels
-} from '../../../../src/shared/agent-launch/picker/agent-launch-picker-catalog'
-import { isTuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { keptSetupCatalog } from '../../../../src/shared/agent-launch/picker/agent-launch-kept-setup-catalog'
-import type { BotLaunch } from '../../../../src/shared/bots/chats/bot-launch'
-import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
-import { listedModelDescribing } from '../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
-import type { ModelListDemand } from '../../../../src/shared/native-chat/input/native-chat-session-options'
-import { parseStructuredLaunchSeedOptions } from '../../../../src/shared/native-chat/input/session-options/native-chat-session-option-defaults'
+} from '#shared/agent-launch/picker/agent-launch-picker-catalog'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { keptSetupCatalog } from '#shared/agent-launch/picker/agent-launch-kept-setup-catalog'
+import type { BotLaunch } from '#shared/bots/chats/bot-launch'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { listedModelDescribing } from '#shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
+import type { ModelListDemand } from '#shared/native-chat/input/native-chat-session-options'
+import { parseStructuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import {
   ULTRACODE_EFFORT,
   ULTRACODE_EFFORT_LEVEL
-} from '../../../../src/shared/native-chat/input/session-options/native-chat-effort-levels'
-import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { usesModelSpecificAcpEfforts } from '../../../../src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+} from '#shared/native-chat/input/session-options/native-chat-effort-levels'
+import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { usesModelSpecificAcpEfforts } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -28,7 +28,7 @@ import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-r
 
 type EffortOption = CatalogOption & { kind: { type: 'select' } }
 
-export type BotModelChoices = {
+type BotModelChoices = {
   models: AgentPickerModel[]
   /** The model a new chat starts on: the bot's, else the computer's chat default. Undefined when the
    *  listing names no default and nothing was picked. */
