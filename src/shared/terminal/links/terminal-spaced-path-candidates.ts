@@ -90,10 +90,10 @@ function growSpacedPathRanges(
   if (relative && FILENAME_PATTERN.test(path.text + continuation)) {
     return { ranges, wordEndIndex }
   }
-  // Why: `src/ lib/` and `src/a* lib/` name several paths, and each guess costs a host file check.
-  let mayEndFolder = relative && /[^\\/*?]$/.test(path.text + continuation)
   SPACED_PATH_WORD_REGEX.lastIndex = wordEndIndex
   let match: RegExpExecArray | null
+  // Why: `src/ lib/` and `src/a* lib/` name several paths, and each guess costs a host file check.
+  let mayEndFolder = relative && /[^\\/*?]$/.test(path.text + continuation)
   for (
     let words = 0;
     words < MAX_SPACED_PATH_WORDS &&
