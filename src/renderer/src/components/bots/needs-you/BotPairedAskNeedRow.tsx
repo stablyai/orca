@@ -1,5 +1,5 @@
-import type { Bot } from '../../../../../shared/bot-types'
-import type { PairedServerAskCard } from '../../../../../shared/rpc-contract/paired-server-asks-params'
+import type { Bot } from '#shared/bot-types'
+import type { PairedServerAskCard } from '#shared/rpc-contract/paired-server-asks-params'
 import { openBotChat } from '@/lib/bot-catalog'
 import { openBotSession } from '../chats/bot-session-open'
 import { useTranslate, type Translate } from '@/i18n/use-translate'

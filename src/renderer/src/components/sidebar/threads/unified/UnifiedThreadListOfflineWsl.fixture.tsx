@@ -1,5 +1,6 @@
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { Repo } from '#shared/repository/repo-types'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
@@ -62,31 +63,86 @@ const placed = (thread: SidebarThread): SidebarThread => ({
     thread.worktree
 })
 
+const HOST = 'wsl-host'
+/** `shop` moved to its distro's WSL host, which is stopped. */
+const stoppedHost: Partial<AppState> = {
+  runtimeEnvironments: [
+    {
+      id: HOST,
+      name: 'Ubuntu',
+      createdAt: 0,
+      updatedAt: 0,
+      lastUsedAt: null,
+      runtimeId: null,
+      endpoints: [],
+      preferredEndpointId: 'e',
+      orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 6768, remotePort: 6768 }
+    }
+  ],
+  wslHostStatuses: {
+    [HOST]: { environmentId: HOST, distro: 'Ubuntu', state: 'distro-stopped', detail: null }
+  }
+}
+const repoOnHost = (repo: Repo): Repo =>
+  repo.id === 'shop'
+    ? { ...repo, path: '/home/me/storefront', executionHostId: `runtime:${HOST}` }
+    : repo
+const worktreeOnHost = (worktree: Worktree): Worktree =>
+  worktree.repoId === 'shop'
+    ? {
+        ...worktree,
+        path: `/home/me/storefront/${worktree.displayName}`,
+        hostId: `runtime:${HOST}`
+      }
+    : worktree
+
 function list(
   view: Partial<UnifiedSidebarView>,
-  { threads = false, offline = true, width = 300, sameRemote = false } = {}
+  {
+    threads = false,
+    stopped = false,
+    offline = true,
+    width = 300,
+    sameRemote = false,
+    menu = false
+  } = {}
 ) {
   const open = OPEN_THREADS.filter(({ tab }) =>
     threads ? ['totals', 'cards'].includes(tab.id) : tab.id === 'totals'
-  ).map(placed)
+  )
+    .map(placed)
+    .map((thread) =>
+      stopped
+        ? {
+            ...thread,
+            repo: thread.repo && repoOnHost(thread.repo),
+            worktree: worktreeOnHost(thread.worktree)
+          }
+        : thread
+    )
+  const catalog = sameRemote ? repos.map(inSameProject) : repos
   return defineFixture({
     width,
     setup: () => {
       stubBots([])
       const front = worktreesByRepo.orca[0]
       useAppStore.setState({
-        repos: sameRemote ? repos.map(inSameProject) : repos,
-        worktreesByRepo,
+        ...(stopped ? stoppedHost : {}),
+        repos: stopped ? catalog.map(repoOnHost) : catalog,
+        worktreesByRepo: stopped
+          ? { ...worktreesByRepo, shop: worktreesByRepo.shop.map(worktreeOnHost) }
+          : worktreesByRepo,
         projectGroups: [{ ...FOLDER_GROUP, parentPath: `${WSL}\\billing` }],
         folderWorkspaces: [{ ...FOLDER, folderPath: `${WSL}\\billing` }],
         collapsedGroups: new Set<string>(),
-        wslBridgeOffline: offline,
+        wslBridgeOffline: offline && !stopped,
         activeView: 'terminal',
         activeWorktreeId: front.id,
         activeWorkspaceKey: worktreeWorkspaceKey(front.id),
         settings: {
           ...getDefaultSettings('/home/test'),
           experimentalUnifiedSidebar: true,
+          experimentalWslHosts: true,
           unifiedSidebarView: { workspaces: false, ...view }
         }
       })
@@ -111,8 +167,25 @@ function list(
           const heading = frame.querySelector(`[data-thread-list-row$="repo:${id}"]`)
           return heading && !heading.querySelector('[data-repo-wsl-bridge-offline]')
         })
-      for (let tries = 0; offline && missing() && tries < 50; tries++) {
+      const unmarked = () =>
+        stopped ? !frame.querySelector('[aria-label*="is stopped"]') : offline && missing()
+      for (let tries = 0; unmarked() && tries < 50; tries++) {
         await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      if (menu) {
+        const row = [...frame.querySelectorAll('[data-thread-hover-trigger]')].find((trigger) =>
+          trigger.querySelector('[aria-label*="is stopped"]')
+        )
+        row?.firstElementChild?.dispatchEvent(
+          new MouseEvent('contextmenu', {
+            bubbles: true,
+            cancelable: true,
+            button: 2,
+            clientX: 80,
+            clientY: 120
+          })
+        )
+        await new Promise((resolve) => setTimeout(resolve, 300))
       }
     },
     render: () => (
@@ -128,6 +201,13 @@ function list(
 /** The same GitHub repo on C:, which has the heading, and inside the distro. */
 export const twoCopies = list({}, { threads: true, sameRemote: true })
 export const twoCopiesNoWslThread = list({}, { sameRemote: true })
+export const stoppedTwoCopies = list({}, { threads: true, sameRemote: true, stopped: true })
+export const stoppedByProject = list({}, { threads: true, stopped: true })
+export const stoppedUngrouped = list({ threadGroupBy: 'none' }, { threads: true, stopped: true })
+export const stoppedMenu = list(
+  { threadGroupBy: 'none' },
+  { threads: true, stopped: true, menu: true }
+)
 export const ungrouped = list({ threadGroupBy: 'none' })
 export const ungroupedWithThread = list({ threadGroupBy: 'none' }, { threads: true })
 export const ungroupedOnline = list({ threadGroupBy: 'none' }, { offline: false })

@@ -180,7 +180,8 @@ export async function cleanupDaemonForProtocol(
           tokenPath,
           protocolVersion,
           recordedOwner: beforeProbe?.owner ?? null,
-          requiredLaunchNonce: ownedTimeout ? options?.ownedLaunchNonce : undefined
+          requiredLaunchNonce: ownedTimeout ? options?.ownedLaunchNonce : undefined,
+          isSilentAtRestart: Boolean(ownedTimeout) && !controlAnswered
         },
         isTargetKnownExited,
         killedRelayCount,

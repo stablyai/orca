@@ -7,6 +7,7 @@ import {
 import { getTaskPresetQuery } from '../../../../src/shared/work-items/task-preset-query'
 import { parseJiraIssueUrl } from '../../../../src/shared/jira/jira-issue-url'
 import { parseGitLabIssueOrMRLink } from '../../../../src/shared/new-workspace/gitlab-links'
+import { parseBoundedSmartWorkspaceLinearIssueUrlIntent } from '../../../../src/shared/new-workspace/smart-workspace-linear-intent'
 import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
 import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
 import type { GitLabFilter, GitLabView } from '../mobile-tasks-view-state-types'
@@ -121,6 +122,8 @@ export function taskStreams(input: StreamInput): TaskStream[] {
       sources = sources.filter((source) => source === 'gitlab')
     } else if (parseJiraIssueUrl(query)) {
       sources = sources.filter((source) => source === 'jira')
+    } else if (parseBoundedSmartWorkspaceLinearIssueUrlIntent(query)) {
+      sources = sources.filter((source) => source === 'linear')
     } else {
       return []
     }
@@ -178,7 +181,7 @@ export function taskStreams(input: StreamInput): TaskStream[] {
 
 const EMPTY_GITHUB_REPO_SOURCES: Record<string, GitHubRepoSources> = {}
 
-export type HeldTaskStreams = {
+type HeldTaskStreams = {
   rows: (TaskItem[] | undefined)[]
   githubRepoSources: Record<string, GitHubRepoSources>
   hasMoreByStream: boolean[]

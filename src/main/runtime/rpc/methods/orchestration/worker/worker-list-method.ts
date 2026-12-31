@@ -32,6 +32,13 @@ export const emptyWorkerListPage = (limit: number) => ({
   page: { limit, total: 0, hasMore: false, nextCursor: null }
 })
 
+/** Why: an empty list for a mistyped Run reads as "no workers". */
+export function assertListedRunExists(db: OrchestrationDb, runId: string | undefined): void {
+  if (runId && !db.runs.getRunRaw(runId)) {
+    throw new OrchestrationError('run_not_found', `Run ${runId} was not found.`)
+  }
+}
+
 export const ORCHESTRATION_WORKER_LIST_METHOD = defineOrchestrationMethod({
   name: 'orchestration.workerList',
   access: { kind: 'reads', server: 'on', targets: { run: 'run' }, collection: true },
@@ -40,6 +47,7 @@ export const ORCHESTRATION_WORKER_LIST_METHOD = defineOrchestrationMethod({
   callers: { phone: 'refused', teammate: 'refused' },
   params: WorkerListParams,
   handler: async (params, { runtime }) => {
+    assertListedRunExists(runtime.parts.orchestration.getOrchestrationDb(), params.run)
     const page = await listLocalWorkerPage(runtime, params)
     const paged =
       params.paginate === true || params.limit !== undefined || params.cursor !== undefined

@@ -1,8 +1,8 @@
 // Each bot's new Up next count, for its sidebar count and Activity tab; a look's suggestions and the owner's
 // seeing them both send botsChanged, which reads it again.
 import { useBotPanelFolded } from '@/lib/bots/panel/use-bot-panel-fold'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { readHostBots } from './bot-catalog-snapshot'
 import { createBotHostUnseenCounts } from './bot-host-per-bot-read'
 import { callBotRpc, type BotRef } from './bot-hosts'

@@ -6,7 +6,7 @@ import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import {
   DASHBOARD_BUCKET_ORDER,
   type DashboardBucket
-} from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+} from '#shared/agent-status/presentation/dashboard-snapshot'
 import { useAgentBucketCounts } from '@/components/dashboard/bucket-counts/useAgentBucketCounts'
 import { resolveAgentDashboardMode } from '@/components/dashboard/settings/agent-dashboard-open-mode'
 import { useTranslate } from '@/i18n/use-translate'

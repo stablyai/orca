@@ -1,5 +1,5 @@
 import type { editor, ISelection } from 'monaco-editor'
-import type { PanZoomSize, PanZoomView } from '../../../../../shared/document-preview/pan-zoom-view'
+import type { PanZoomSize, PanZoomView } from '#shared/document-preview/pan-zoom-view'
 
 // Pinned views do not count against the unpinned entry limit.
 const CACHE_MAX_ENTRIES = 64
@@ -153,6 +153,9 @@ export const editorSelectionCache = new EditorViewStateCache<readonly ISelection
 export type RichMarkdownSelection = { anchor: number; head: number; text: string }
 export const richMarkdownSelectionCache = new EditorViewStateCache<RichMarkdownSelection>()
 
+// <details> blocks the reader toggled, kept across Markdown preview remounts.
+export const markdownPreviewDetailsOpenCache = new EditorViewStateCache<boolean>()
+
 // Store pdf.js user-space locations; pixel offsets drift when pane width/zoom rebuilds page layout.
 export type PdfViewPosition = { pageNumber: number; top: number; left: number }
 export const pdfViewPositionCache = new EditorViewStateCache<PdfViewPosition>()
@@ -190,7 +193,7 @@ export function updateEditorViewStatesOfModel(
 }
 
 // Preserve per-pane image pan/zoom transforms across parking remounts until the tab closes.
-export type ImagePanZoomSnapshot = { content: PanZoomSize; view: PanZoomView }
+type ImagePanZoomSnapshot = { content: PanZoomSize; view: PanZoomView }
 export const imagePanZoomCache = new EditorViewStateCache<ImagePanZoomSnapshot>()
 
 // A plugin custom editor's own view (scroll, zoom) as JSON text, handed back when its frame remounts.

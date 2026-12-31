@@ -120,10 +120,15 @@ export async function hostBotAgentChoices(
       )
     ])
   ].filter(isTuiAgent)
+  const customChatAgents = (settings.customAcpAgents ?? []).map((entry) => ({
+    agent: entry.id,
+    displayName: entry.name
+  }))
   const rows = buildNewTabAgentMenuRows({
     settings,
     detectedOnHost: detectedIds,
     chatAgents,
+    customChatAgents,
     hostChatAnswer,
     chatProgram: (agent) => {
       const now = programsNow?.get(agent) ?? 'unknown'

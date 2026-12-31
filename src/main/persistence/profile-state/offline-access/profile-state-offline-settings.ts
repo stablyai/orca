@@ -1,11 +1,11 @@
-import { agentHookMasterPatch } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { parseAgentHookAdmission } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { agentHookMasterPatch } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { parseAgentHookAdmission } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import { normalizeDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '#shared/feature-education/chat-ui-launch-tip-audience'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import { normalizeDisabledTuiAgents } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { profileStateJsonMatchesAcceptance } from '../documents/profile-state-documents'
 import { parseProfileStateRoot } from '../documents/profile-state-document-validation'
 import {
@@ -24,14 +24,14 @@ import { migrateProfileStateToSqlite } from '../startup/profile-state-migration'
 import { ensureProfileStateAuthorityMarker } from '../database/profile-state-authority-marker'
 import {
   isTelemetryOnlyProfile,
-  NEW_OFFLINE_PROFILE_NOTICES,
   NEW_PROFILE_COHORT_SEEDS,
+  NEW_PROFILE_UI_SEEDS,
   newOfflineProfileSeededState,
   ONE_SHOT_MIGRATION_MARKERS,
   seedTelemetryOnlyProfileJson,
   TELEMETRY_ONLY_PROFILE_COHORT_SEEDS
 } from '../../loading-store/profile-loading/new-profile-cohort-seeds'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ProfileStateOfflineLocation = {
   dataFile: string
@@ -195,11 +195,11 @@ export function updateAgentHookSettingsInProfileState(
             revision === 0
               ? {
                   ...defaults.ui,
-                  ...NEW_OFFLINE_PROFILE_NOTICES,
+                  ...NEW_PROFILE_UI_SEEDS,
                   groupBy: defaults.ui.groupBy,
                   ...ONE_SHOT_MIGRATION_MARKERS.ui
                 }
-              : NEW_OFFLINE_PROFILE_NOTICES
+              : NEW_PROFILE_UI_SEEDS
           )
         },
         {

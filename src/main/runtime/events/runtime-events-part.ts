@@ -36,8 +36,8 @@ export class RuntimeEventsPart implements RuntimeEvents {
     new RuntimeWorktreeLifecycleEvents<RuntimeWorktreeLifecycleEvent>()
   readonly subscriptions = new RuntimeSubscriptionRegistry()
   readonly mobileNotifications = new RuntimeMobileNotificationController()
-  readonly promptSettlements = new StructuredPromptSettlements((state) =>
-    this.mobileNotifications.reconcileStructuredPromptAttention(state)
+  readonly promptSettlements = new StructuredPromptSettlements(
+    this.mobileNotifications.reconcileStructuredPromptAttention.bind(this.mobileNotifications)
   )
   readonly agentList = new AgentListVerdictMirror((paneKeys) => this.emitAgentListChanged(paneKeys))
   readonly workspaceNavigation = new RuntimeWorkspaceNavigation({
@@ -150,7 +150,7 @@ export class RuntimeEventsPart implements RuntimeEvents {
     if (!meta?.displayOnly) {
       noteMcpHostListChanged()
     }
-    this.deps.window.notifier?.mcpServersChanged?.()
+    this.deps.window.notifier?.mcpServersChanged()
     this.emitClientEvent({ type: 'mcpServersChanged' })
   }
 

@@ -1,6 +1,6 @@
 import type { AppState } from '@/store/types'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
-import type { WslHostStatus } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WindowOwnershipSnapshot } from '#shared/window-ownership/window-claims'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { defineFixture } from '../../component-fixtures/component-fixture'
@@ -41,7 +41,8 @@ const strip = ({
   hasHost = false,
   secondWindow = false,
   installed = true,
-  open = false
+  open = false,
+  terminal
 }: {
   width?: number
   wsl1?: boolean
@@ -56,12 +57,28 @@ const strip = ({
   secondWindow?: boolean
   installed?: boolean
   open?: boolean
+  terminal?: 'running' | 'gone'
 } = {}) => {
   const store: Partial<AppState> = {
     repos: [{ id: 'r', path, displayName: 'billing-service', badgeColor: '#6366f1', addedAt: 1 }],
     wslBridgeOffline: true,
     wslHostsAcceptNewWork: true,
     wslHostStatuses: statuses,
+    tabsByWorktree: {
+      [`r::${worktreePath}`]: [
+        {
+          id: 't1',
+          ptyId: 'p1',
+          worktreeId: `r::${worktreePath}`,
+          title: 'Terminal',
+          customTitle: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 1
+        }
+      ]
+    },
+    ptyIdsByTabId: terminal ? { t1: ['p1'] } : {},
     ...(hasHost ? { runtimeEnvironments: [WSL_HOST] } : {}),
     ...(serverFilesMissing ? { wslHostServerFiles: 'missing' as const } : {}),
     settings: {
@@ -75,6 +92,7 @@ const strip = ({
     store,
     setup: () => {
       Object.assign(window.api.runtimeEnvironments, { wslHosts: {} })
+      Object.assign(window.api.pty, { hasPty: async () => terminal === 'running' })
       // The page stays warm between fixtures, so the main window resets it.
       Object.assign(window.api, {
         ownership: secondWindow
@@ -107,6 +125,9 @@ const strip = ({
 }
 
 export const move = strip()
+export const terminalStillRuns = strip({ terminal: 'running' })
+export const terminalGone = strip({ terminal: 'gone' })
+export const terminalStillRunsNarrow = strip({ terminal: 'running', width: 320 })
 export const moveSecondWindow = strip({ secondWindow: true })
 export const notInstalled = strip({ installed: false })
 export const moveNarrow = strip({ width: 320 })
@@ -120,6 +141,12 @@ export const wsl1LongNarrow = strip({
   path: `\\\\wsl.localhost\\${LONG}\\home\\me\\app`
 })
 export const hostsTurnedOff = strip({ settingOn: false })
+export const hostsTurnedOffNotInstalled = strip({ settingOn: false, installed: false })
+export const hostsTurnedOffWindowsDrive = strip({
+  settingOn: false,
+  installed: false,
+  path: `\\\\wsl.localhost\\${DISTRO}\\mnt\\c\\src\\app`
+})
 const REMOVAL_PENDING: Record<string, WslHostStatus> = {
   w: {
     environmentId: 'w',
@@ -160,6 +187,12 @@ export const driveProjectWorkspaceHostsOff = strip({
   path: 'C:\\src\\app',
   worktreePath: PATH,
   settingOn: false
+})
+export const driveProjectWorkspaceHostsOffNotInstalled = strip({
+  path: 'C:\\src\\app',
+  worktreePath: PATH,
+  settingOn: false,
+  installed: false
 })
 export const driveProjectWorkspaceRemovalUnfinished = strip({
   path: 'C:\\src\\app',

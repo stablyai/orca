@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { fileTabTextDiffSchema } from '../../../files/session-documents/file-tab-doc-reply-schema'
-import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 import type {
   MobileGitBranchCompareReply as MobileGitBranchCompareResult,
   MobileGitBranchCompareSummary
@@ -77,7 +77,7 @@ function readProjectedCompareStatus(value: unknown): GitBranchCompareStatus {
   return parsed.success ? parsed.data : 'error'
 }
 
-export type MobileReviewWorktreeMetadata = {
+type MobileReviewWorktreeMetadata = {
   diffComments: unknown
   mobileDiffReview: unknown
 }

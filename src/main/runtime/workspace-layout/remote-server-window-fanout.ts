@@ -160,7 +160,8 @@ export class RemoteServerWindowFanout {
             sub.shareFrames,
             sub.shareOf,
             (key) => this.cache.get(key),
-            unheld
+            unheld,
+            this.readOverlay
           )
           if (filtered.length === 0 && sub.drawn.size === 0) {
             continue
@@ -233,7 +234,8 @@ export class RemoteServerWindowFanout {
             sub.shareFrames,
             key,
             share,
-            share.kind === 'none' ? undefined : this.cache.get(key)
+            share.kind === 'none' ? undefined : this.cache.get(key),
+            this.readOverlay
           )
         })
         if (filtered.length > 0) {

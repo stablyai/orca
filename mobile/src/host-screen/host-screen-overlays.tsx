@@ -183,6 +183,7 @@ export function HostScreenOverlays({
             handToBot.sheet(actionTarget, closeActionSheet)
           ) : handOffChoices ? (
             <ActionSheetContent
+              key="handOff"
               title={t('hostScreen.hostScreenOverlays.handOff', 'Hand off')}
               actions={handOffChoices.map((choice) => ({
                 ...choice,

@@ -27,7 +27,11 @@ import {
   readWorktreeCatalogSnapshot,
   type WorktreeCatalogSnapshot
 } from '../../worktree/catalog/worktree-catalog-snapshot-client'
-import { withoutEmptyChatRows } from '../../worktree/row-presentation/worktree-host-row-identity'
+import {
+  emptyChatAgents,
+  withoutEmptyChatRows
+} from '../../worktree/row-presentation/worktree-host-row-identity'
+import { workspaceActivityAt } from '../../worktree/workspace-list/workspace-activity'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import {
   hostRepoCatalogRepos,
@@ -91,7 +95,13 @@ function withoutAgentState(row: Worktree): Worktree {
     lastOutputAt: _lastOutputAt,
     ...rest
   } = row
-  return rest
+  const keptLine =
+    row.agents?.length || emptyChatAgents(row)?.length
+      ? 'agent'
+      : workspaceActivityAt(row) !== null
+        ? 'time'
+        : row.keptLine
+  return keptLine ? { ...rest, keptLine } : rest
 }
 
 export const hostWorktreeCatalogQuery = defineHostQuery<

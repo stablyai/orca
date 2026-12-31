@@ -95,10 +95,15 @@ export function normalizePiCompatibleEvent(
     return null
   }
 
+  const isSessionBoundary = eventName === 'agent_end' && hookPayload.session_boundary === true
   const snapshot = resolveToolState(
     state,
     paneKey,
-    extractToolFields(agentType, eventName, hookPayload),
+    {
+      ...extractToolFields(agentType, eventName, hookPayload),
+      // OMP replaces or clears the conversation in place, so its last reply is gone.
+      clearLastAssistantMessage: agentType === 'omp' && isSessionBoundary
+    },
     { resetOnNewTurn: isNewTurnEvent(agentType, eventName) }
   )
 
@@ -126,9 +131,7 @@ export function normalizePiCompatibleEvent(
         ? failedMainAgentStatus()
         : undefined,
     // Why: the extension ends a run whose session was replaced; that is not a completed turn.
-    ...(eventName === 'agent_end' && hookPayload.session_boundary === true
-      ? { sessionBoundary: true }
-      : {})
+    ...(isSessionBoundary ? { sessionBoundary: true } : {})
   })
 }
 

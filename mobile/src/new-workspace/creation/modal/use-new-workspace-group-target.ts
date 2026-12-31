@@ -5,12 +5,12 @@ import {
   createdWorkspaceWarning,
   type CreatedWorkspaceWarning
 } from '../../../host-new-worktree-session-route'
-import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { triggerError, triggerSuccess } from '../../../platform/haptics/haptics'
@@ -23,12 +23,9 @@ import { phoneNativeChatDefault } from '../../../session/agent-launch/phone-nati
 import { getNewWorkspaceRunTarget } from '../../source-selection/presentation/new-workspace-project-targets'
 import { keepUnsentPrompt } from '../unsent-prompt'
 import { createGroupWorkspace } from '../group-workspace-create'
-import {
-  isNoProject,
-  NO_PROJECT_NEEDS_NEWER_HOST,
-  noProjectGroup,
-  startThreadWithoutProject
-} from '../thread-without-project'
+import { AMBIGUOUS_RECONNECT_WAIT_MS } from '../replay-on-ambiguous-delivery'
+import { NO_PROJECT_NEEDS_NEWER_HOST } from '../create-error-words'
+import { isNoProject, noProjectGroup, startThreadWithoutProject } from '../thread-without-project'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import { uncertainCreateMessage } from '../runtime/new-workspace-create-copy'
 
@@ -203,7 +200,9 @@ export function useGroupWorkspaceCreate(args: {
         ? await startThreadWithoutProject({
             ...launch,
             hostId: args.hostId,
-            hostSettings: args.hostSettings
+            hostSettings: args.hostSettings,
+            // Without a sent card the launcher stays busy until this finishes.
+            reconnectWaitMs: sent ? undefined : AMBIGUOUS_RECONNECT_WAIT_MS
           })
         : await createGroupWorkspace({
             ...launch,
