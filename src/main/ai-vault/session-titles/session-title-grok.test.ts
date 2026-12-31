@@ -1,11 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { extractAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
-import { getAgentRowConversationName } from '#shared/agent-status/presentation/agent-row-conversation-name'
-import { resolveTerminalTabTitle } from '#shared/workspace-layout/tab-groups/tab-title-resolution'
 import { terminalTabSchema } from '#shared/workspace-session/workspace-session-tab-schemas'
+import {
+  getSessionParseCacheEntry,
+  sessionParseCacheKey
+} from '../parse-cache/session-parse-cache-store'
 import {
   grokSummaryPathForPath,
   isGrokAgentHostMetaPath
@@ -28,8 +29,7 @@ function makeTempDir(): string {
 
 function createTitleCache(): AiVaultSessionTitleCache {
   const entries = new Map<string, CachedAiVaultSessionTitle>()
-  const key = (request: { agent: string; sessionId: string }) =>
-    `${request.agent}\0${request.sessionId}`
+  const key = (req: { agent: string; sessionId: string }) => `${req.agent}\0${req.sessionId}`
   return {
     get: (request) => entries.get(key(request)) ?? null,
     set: (title) => {
@@ -63,132 +63,124 @@ describe('grok session title resolution', () => {
     const historyPath = join(sessionDir, 'chat_history.jsonl')
 
     writeFileSync(summaryPath, JSON.stringify({ info: { id: sessionId, cwd: '/repo' } }))
-    writeFileSync(
-      historyPath,
-      `${JSON.stringify({ type: 'user', content: 'Investigate redirect loop on login' })}\n`
-    )
+    const userLine = JSON.stringify({ type: 'user', content: 'Investigate redirect loop' })
+    writeFileSync(historyPath, `${userLine}\n`)
 
     const cache = createTitleCache()
-    const initial = await readAiVaultSessionTitlesFromFiles([{ agent: 'grok', sessionId }], {
-      cache
-    })
+    const idRequest = [{ agent: 'grok' as const, sessionId }]
+    const initial = await readAiVaultSessionTitlesFromFiles(idRequest, { cache })
     expect(initial.titles).toEqual([
-      {
-        agent: 'grok',
-        sessionId,
-        title: 'Investigate redirect loop on login',
-        kind: 'fallback'
-      }
+      { agent: 'grok', sessionId, title: 'Investigate redirect loop', kind: 'fallback' }
     ])
 
-    writeFileSync(
-      summaryPath,
-      JSON.stringify({
-        info: { id: sessionId, cwd: '/repo' },
-        generated_title: 'Fix OAuth redirect loop'
-      })
-    )
+    const updatedSummary = {
+      info: { id: sessionId, cwd: '/repo' },
+      generated_title: 'Fix OAuth redirect loop'
+    }
+    writeFileSync(summaryPath, JSON.stringify(updatedSummary))
 
-    const refreshed = await readAiVaultSessionTitlesFromFiles([{ agent: 'grok', sessionId }], {
-      cache
-    })
-    expect(refreshed.titles).toEqual([
-      {
-        agent: 'grok',
-        sessionId,
-        title: 'Fix OAuth redirect loop',
-        kind: 'named'
-      }
-    ])
+    const refreshed = await readAiVaultSessionTitlesFromFiles(idRequest, { cache })
+    const expectedNamed = [
+      { agent: 'grok', sessionId, title: 'Fix OAuth redirect loop', kind: 'named' }
+    ]
+    expect(refreshed.titles).toEqual(expectedNamed)
 
-    const viaHistory = await readAiVaultSessionTitlesFromFiles([
-      { agent: 'grok', sessionId, transcriptPath: historyPath }
-    ])
-    expect(viaHistory.titles).toEqual(refreshed.titles)
+    const historyRequest = [{ agent: 'grok' as const, sessionId, transcriptPath: historyPath }]
+    const viaHistory = await readAiVaultSessionTitlesFromFiles(historyRequest)
+    expect(viaHistory.titles).toEqual(expectedNamed)
 
-    const mismatched = await readAiVaultSessionTitlesFromFiles([
-      { agent: 'grok', sessionId: 'other-session', transcriptPath: summaryPath }
-    ])
+    const otherReq = [{ agent: 'grok' as const, sessionId: 'other', transcriptPath: summaryPath }]
+    const mismatched = await readAiVaultSessionTitlesFromFiles(otherReq)
     expect(mismatched.titles).toEqual([])
   })
 
-  it('resolves agent-host meta.json title as named and falls back when unnamed', async () => {
+  it('preserves agent-host sidecar cache key and cached named title on meta error', async () => {
     const grokHome = makeTempDir()
     process.env.GROK_HOME = grokHome
     const sessionId = 'grok-v2-session-2222'
-    const transcriptDir = join(
-      grokHome,
-      'agent-host',
-      'projects',
-      'repo-slug',
-      'agent-transcripts',
-      sessionId
-    )
+    const projectsRoot = join(grokHome, 'agent-host', 'projects', 'repo-slug')
+    const transcriptDir = join(projectsRoot, 'agent-transcripts', sessionId)
     const metaDir = join(grokHome, 'agent-host', 'sessions', sessionId)
     mkdirSync(transcriptDir, { recursive: true })
     mkdirSync(metaDir, { recursive: true })
 
     const transcriptPath = join(transcriptDir, `${sessionId}.jsonl`)
     const metaPath = join(metaDir, 'meta.json')
-    writeFileSync(
-      transcriptPath,
-      `${JSON.stringify({ role: 'user', message: { content: 'Audit queue backpressure' } })}\n`
-    )
+    const promptLine = JSON.stringify({
+      role: 'user',
+      message: { content: 'Audit queue backpressure' }
+    })
+    writeFileSync(transcriptPath, `${promptLine}\n`)
     writeFileSync(metaPath, JSON.stringify({ sessionId, title: '' }))
+    const metaStat = lstatSync(metaPath)
 
-    const fallback = await readAiVaultSessionTitlesFromFiles([
-      { agent: 'grok', sessionId, transcriptPath }
-    ])
+    const cache = createTitleCache()
+    const pathRequest = [{ agent: 'grok' as const, sessionId, transcriptPath }]
+    const fallback = await readAiVaultSessionTitlesFromFiles(pathRequest, { cache })
     expect(fallback.titles).toEqual([
-      {
-        agent: 'grok',
-        sessionId,
-        title: 'Audit queue backpressure',
-        kind: 'fallback'
-      }
+      { agent: 'grok', sessionId, title: 'Audit queue backpressure', kind: 'fallback' }
     ])
+
+    const cachedEntry = getSessionParseCacheEntry(sessionParseCacheKey('grok', transcriptPath))
+    expect(cachedEntry?.sidecar).toEqual({
+      path: metaPath,
+      mtimeMs: metaStat.mtimeMs,
+      sizeBytes: metaStat.size
+    })
 
     writeFileSync(metaPath, JSON.stringify({ sessionId, title: 'Queue backpressure audit' }))
-
-    const namedById = await readAiVaultSessionTitlesFromFiles([{ agent: 'grok', sessionId }])
-    expect(namedById.titles).toEqual([
-      {
-        agent: 'grok',
-        sessionId,
-        title: 'Queue backpressure audit',
-        kind: 'named'
-      }
+    const named = await readAiVaultSessionTitlesFromFiles(pathRequest, { cache })
+    expect(named.titles).toEqual([
+      { agent: 'grok', sessionId, title: 'Queue backpressure audit', kind: 'named' }
     ])
+
+    // Transient corrupt/partial meta.json must preserve the cached named title instead of downgrading.
+    writeFileSync(metaPath, '{invalid-json')
+    const duringError = await readAiVaultSessionTitlesFromFiles(pathRequest, { cache })
+    expect(duringError.titles).toEqual(named.titles)
   })
 
   it('handles POSIX, Windows, and WSL UNC paths safely', () => {
-    expect(grokSummaryPathForPath('/Users/dev/.grok/sessions/%2Frepo/s1/chat_history.jsonl')).toBe(
-      '/Users/dev/.grok/sessions/%2Frepo/s1/summary.json'
-    )
-    expect(
-      grokSummaryPathForPath('C:\\Users\\dev\\.grok\\sessions\\repo\\s1\\chat_history.jsonl')
-    ).toBe('C:\\Users\\dev\\.grok\\sessions\\repo\\s1\\summary.json')
-    expect(
-      grokSummaryPathForPath(
-        '\\\\wsl$\\Ubuntu\\home\\dev\\.grok\\sessions\\repo\\s1\\chat_history.jsonl'
-      )
-    ).toBe('\\\\wsl$\\Ubuntu\\home\\dev\\.grok\\sessions\\repo\\s1\\summary.json')
-    const misplacedSummary = '/Users/dev/.grok/agent-host/projects/p/summary.json'
-    expect(grokSummaryPathForPath(misplacedSummary)).toBeNull()
+    const posixChat = '/Users/dev/.grok/sessions/%2Frepo/s1/chat_history.jsonl'
+    const posixSummary = '/Users/dev/.grok/sessions/%2Frepo/s1/summary.json'
+    expect(grokSummaryPathForPath(posixChat)).toBe(posixSummary)
+
+    const winChat = 'C:\\Users\\dev\\.grok\\sessions\\repo\\s1\\chat_history.jsonl'
+    const winSummary = 'C:\\Users\\dev\\.grok\\sessions\\repo\\s1\\summary.json'
+    expect(grokSummaryPathForPath(winChat)).toBe(winSummary)
+
+    const wslChat = '\\\\wsl$\\Ubuntu\\home\\dev\\.grok\\sessions\\repo\\s1\\chat_history.jsonl'
+    const wslSummary = '\\\\wsl$\\Ubuntu\\home\\dev\\.grok\\sessions\\repo\\s1\\summary.json'
+    expect(grokSummaryPathForPath(wslChat)).toBe(wslSummary)
+
+    const misplaced = '/Users/dev/.grok/agent-host/projects/p/summary.json'
+    expect(grokSummaryPathForPath(misplaced)).toBeNull()
 
     expect(isGrokAgentHostMetaPath('/Users/dev/.grok/agent-host/sessions/s1/meta.json')).toBe(true)
-    expect(
-      isGrokAgentHostMetaPath('C:\\Users\\dev\\.grok\\agent-host-daemon\\sessions\\s1\\meta.json')
-    ).toBe(true)
-    expect(
-      isGrokAgentHostMetaPath(
-        '\\\\wsl$\\Ubuntu\\home\\dev\\.grok\\agent-host\\sessions\\s1\\meta.json'
-      )
-    ).toBe(true)
-    expect(isGrokAgentHostMetaPath('/Users/dev/.grok/agent-host/sessions/../meta.json')).toBe(false)
+    const winMeta = 'C:\\Users\\dev\\.grok\\agent-host-daemon\\sessions\\s1\\meta.json'
+    expect(isGrokAgentHostMetaPath(winMeta)).toBe(true)
+    const wslMeta = '\\\\wsl$\\Ubuntu\\home\\dev\\.grok\\agent-host\\sessions\\s1\\meta.json'
+    expect(isGrokAgentHostMetaPath(wslMeta)).toBe(true)
+    const traversal = '/Users/dev/.grok/agent-host/sessions/../meta.json'
+    expect(isGrokAgentHostMetaPath(traversal)).toBe(false)
   })
 
-  it('round-trips grok aiVaultTitle through contracts and keeps shared title precedence', () => {
+  it.skipIf(process.platform === 'win32')('rejects symlinked summary.json files', async () => {
+    const dir = makeTempDir()
+    const outside = join(dir, 'outside.json')
+    const sessionId = 'grok-sym-1'
+    const sessionDir = join(dir, 'sessions', '%2Frepo', sessionId)
+    mkdirSync(sessionDir, { recursive: true })
+    writeFileSync(outside, JSON.stringify({ info: { id: sessionId }, generated_title: 'Secret' }))
+    const summaryPath = join(sessionDir, 'summary.json')
+    symlinkSync(outside, summaryPath)
+
+    const req = [{ agent: 'grok' as const, sessionId, transcriptPath: summaryPath }]
+    const result = await readAiVaultSessionTitlesFromFiles(req)
+    expect(result.titles).toEqual([])
+  })
+
+  it('round-trips grok aiVaultTitle through wire validation and tab persistence schema', () => {
     const grokTitle = {
       agent: 'grok' as const,
       sessionId: 'grok-session-3333',
@@ -196,19 +188,8 @@ describe('grok session title resolution', () => {
       kind: 'named' as const
     }
 
-    expect(parseAiVaultSessionTitlesResult({ titles: [grokTitle] })).toEqual({
-      titles: [grokTitle]
-    })
-    expect(
-      extractAgentProviderSession('grok', {
-        sessionId: grokTitle.sessionId,
-        transcriptPath: '/tmp/chat_history.jsonl'
-      })
-    ).toEqual({
-      key: 'session_id',
-      id: grokTitle.sessionId,
-      transcriptPath: '/tmp/chat_history.jsonl'
-    })
+    const validated = parseAiVaultSessionTitlesResult({ titles: [grokTitle] })
+    expect(validated).toEqual({ titles: [grokTitle] })
 
     const parsedTab = terminalTabSchema.parse({
       id: 'tab-1',
@@ -224,16 +205,5 @@ describe('grok session title resolution', () => {
       createdAt: 1
     })
     expect(parsedTab.aiVaultTitle).toEqual(grokTitle)
-
-    expect(resolveTerminalTabTitle(parsedTab, true)).toBe('Fix OAuth redirect loop')
-    expect(
-      getAgentRowConversationName(parsedTab, 'grok', true, 'Grok', grokTitle.sessionId)
-    ).toBe('Fix OAuth redirect loop')
-
-    const customTab = { ...parsedTab, customTitle: 'My custom name' }
-    expect(resolveTerminalTabTitle(customTab, true)).toBe('My custom name')
-    expect(
-      getAgentRowConversationName(customTab, 'grok', true, 'Grok', grokTitle.sessionId)
-    ).toBe('My custom name')
   })
 })

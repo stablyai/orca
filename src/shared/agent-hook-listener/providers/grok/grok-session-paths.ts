@@ -10,7 +10,7 @@ import { GrokSessionPathLookupQueue } from './grok-session-path-lookup-queue'
 import { openDirectory } from '../../../open-directory'
 
 export const GROK_CHAT_HISTORY_FILE = 'chat_history.jsonl'
-export const GROK_SUMMARY_FILE = 'summary.json'
+const GROK_SUMMARY_FILE = 'summary.json'
 // Grok switches encoded cwd names above 255 bytes to slug+hash groups.
 const GROK_ENCODED_CWD_DIR_MAX_BYTES = 255
 export const GROK_SESSION_ID_MAX_LENGTH = 128
@@ -156,8 +156,13 @@ type GrokSessionDirectoryOpener = (sessionsDir: string) => Promise<GrokSessionDi
 const defaultSessionDirectoryOpener: GrokSessionDirectoryOpener = (sessionsDir) =>
   openDirectory(sessionsDir)
 let sessionDirectoryOpener = defaultSessionDirectoryOpener
-const sessionPathLookupQueue = new GrokSessionPathLookupQueue(scanGrokChatHistoryBySessionId)
-const summaryPathLookupQueue = new GrokSessionPathLookupQueue(scanGrokSummaryBySessionId)
+const sessionPathLookupQueue = new GrokSessionPathLookupQueue(
+  scanGrokSessionFile(GROK_CHAT_HISTORY_FILE)
+)
+// Grok can keep summary-only sessions without chat_history.jsonl.
+const summaryPathLookupQueue = new GrokSessionPathLookupQueue(
+  scanGrokSessionFile(GROK_SUMMARY_FILE)
+)
 
 /** Read a previously resolved path without filesystem work (hook retry path). */
 export function getCachedGrokChatHistoryBySessionId(
@@ -184,15 +189,12 @@ export function findGrokChatHistoryBySessionId(
   return sessionPathLookupQueue.find(sessionsDir, trimmedId, maxGroupEntries)
 }
 
-function scanGrokChatHistoryBySessionId(
-  sessionsDir: string,
-  sessionId: string,
-  maxGroupEntries: number
-): Promise<string | null> {
-  return findInGrokGroupDirs(sessionsDir, maxGroupEntries, async (groupDir) => {
-    const history = join(groupDir, sessionId, GROK_CHAT_HISTORY_FILE)
-    return (await isRealGrokSessionFile(sessionsDir, history)) ? history : null
-  })
+function scanGrokSessionFile(fileName: string) {
+  return (sessionsDir: string, sessionId: string, maxGroupEntries: number) =>
+    findInGrokGroupDirs(sessionsDir, maxGroupEntries, async (groupDir) => {
+      const file = join(groupDir, sessionId, fileName)
+      return (await isRealGrokSessionFile(sessionsDir, file)) ? file : null
+    })
 }
 
 /** Async bounded lookup for legacy Grok `summary.json`, with inflight dedupe and LRU cache. */
@@ -206,17 +208,6 @@ export function findGrokSummaryBySessionId(
     return Promise.resolve(null)
   }
   return summaryPathLookupQueue.find(sessionsDir, trimmedId, maxGroupEntries)
-}
-
-function scanGrokSummaryBySessionId(
-  sessionsDir: string,
-  sessionId: string,
-  maxGroupEntries: number
-): Promise<string | null> {
-  return findInGrokGroupDirs(sessionsDir, maxGroupEntries, async (groupDir) => {
-    const summary = join(groupDir, sessionId, GROK_SUMMARY_FILE)
-    return (await isRealGrokSessionFile(sessionsDir, summary)) ? summary : null
-  })
 }
 
 /** Probe each real group directory under `root`, bounded so corrupt/enormous roots cannot stall callers. */
