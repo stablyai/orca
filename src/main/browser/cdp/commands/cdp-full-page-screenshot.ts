@@ -3,17 +3,17 @@ import type { CapturePaintHold } from '../debugger/guest-paint-hold'
 import type { CaptureRect, CaptureViewport } from './cdp-capture-scale'
 import {
   captureUntilDrawn,
-  measureCaptureViewport,
   SCREENSHOT_TIMEOUT_MESSAGE,
   SCREENSHOT_TIMEOUT_MS
 } from './cdp-screenshot'
+import { measureCaptureViewport } from './cdp-capture-viewport-measurement'
 import { stitchScreenshotTilesViaWorker } from './cdp-screenshot-stitch-client'
 import { MAX_STITCH_EDGE_PX, MAX_STITCH_PIXELS } from './cdp-screenshot-stitch-worker-protocol'
 
-export const MAX_FULL_PAGE_EDGE_PX = MAX_STITCH_EDGE_PX
-export const MAX_FULL_PAGE_PIXELS = MAX_STITCH_PIXELS
+const MAX_FULL_PAGE_EDGE_PX = MAX_STITCH_EDGE_PX
+const MAX_FULL_PAGE_PIXELS = MAX_STITCH_PIXELS
 // Each tile is a capture of its own; keeps a long page in a small pane under the CLI's timeout.
-export const MAX_FULL_PAGE_TILES = 32
+const MAX_FULL_PAGE_TILES = 32
 const MAX_SHRINK_ITERATIONS = 32
 // Stops issuing tiles in time for stitching before the CLI's 60-second request timeout.
 const FULL_PAGE_TIMEOUT_MS = 50_000
@@ -22,9 +22,9 @@ const TILED_VIEWPORT_TIMEOUT_MS = 25_000
 const STITCH_BUDGET_RESERVE_MS = 4_000
 
 /** CSS pixels a tile asks for, and the device pixels it fills in the stitched image. */
-export type Span = { start: number; length: number; offset: number; size: number }
+type Span = { start: number; length: number; offset: number; size: number }
 
-export type FullPageTilePlan = {
+type FullPageTilePlan = {
   originX: number
   originY: number
   scale: number
@@ -65,7 +65,7 @@ function spans(
 }
 
 /** Plans tiles over `rect` so each tile fits inside the drawn surface without wrapping. */
-export function planCaptureTiles(rect: CaptureRect, viewport: CaptureViewport): FullPageTilePlan {
+function planCaptureTiles(rect: CaptureRect, viewport: CaptureViewport): FullPageTilePlan {
   const totalWidth = Math.max(1, Math.ceil(rect.width))
   const totalHeight = Math.max(1, Math.ceil(rect.height))
   const surface =
@@ -131,7 +131,7 @@ export function planCaptureTiles(rect: CaptureRect, viewport: CaptureViewport): 
 }
 
 /** Tiles whose images fit the drawn surface: a webview guest draws only its pane and window, so a larger clip repeats it. */
-export function planFullPageTiles(viewport: CaptureViewport): FullPageTilePlan {
+function planFullPageTiles(viewport: CaptureViewport): FullPageTilePlan {
   return planCaptureTiles(
     { x: 0, y: 0, width: viewport.contentWidth, height: viewport.contentHeight },
     viewport
@@ -251,7 +251,7 @@ export async function captureFullPageScreenshot(
 
   const release = holdPaint()
   try {
-    const viewport = await measureCaptureViewport(webContents)
+    const viewport = await measureCaptureViewport(webContents, SCREENSHOT_TIMEOUT_MS)
     if (!viewport) {
       throw new Error('Unable to determine full-page screenshot bounds')
     }

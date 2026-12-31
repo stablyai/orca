@@ -1,4 +1,4 @@
-import { terminalPendingReason } from '../../agent/launch-menu/new-tab-agent-menu-model'
+import { terminalPendingReason } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { searchAgentPickerSetups } from '../../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import type {
   AgentPickerDraft,
@@ -11,19 +11,17 @@ import {
   rowStatusLabel,
   entrySetupLabel
 } from '../../agent/launch-menu/agent-menu-row-presentation'
-import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import {
-  orderAgentLaunchPickerAgents,
-  type NewTabAgentMenuRow
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { getAgentCatalog, type AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
+import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { normalizeMatchQuery, tokenizeMatchValue } from './query-token-match'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { Translate } from '@/i18n/use-translate'
 import type { ActiveOption } from './tab-create-entry-active-option'
 import type { Bot, BotAgent } from '../../../../../shared/bot-types'
 
 export type TabAgentLaunchOption = {
-  agent: TuiAgent
+  agent: string
   aliases: readonly string[]
   label: string
   disabled?: boolean
@@ -42,28 +40,15 @@ export type TabAgentLaunchOption = {
 export const BOT_CHAT_OPTION_ID_PREFIX = 'bot-chat:'
 
 function normalizeAgentAlias(value: string): string {
-  return value.trim().toLowerCase()
+  return normalizeMatchQuery(value)
 }
 
 function compactAgentAlias(value: string): string {
   return normalizeAgentAlias(value).replace(/[\s_-]+/g, '')
 }
 
-function getCatalogEntry(agent: TuiAgent): {
-  id: TuiAgent
-  label: string
-  cmd: string
-  searchAliases?: readonly string[]
-} | null {
+function getCatalogEntry(agent: TuiAgent): AgentCatalogEntry | null {
   return getAgentCatalog().find((entry) => entry.id === agent) ?? null
-}
-
-export function orderTabLaunchAgents(
-  defaultAgent: TuiAgent | 'blank' | null | undefined,
-  detected: readonly TuiAgent[],
-  disabled?: Iterable<unknown> | null
-): TuiAgent[] {
-  return orderAgentLaunchPickerAgents(defaultAgent, detected, disabled)
 }
 
 export function buildTabAgentLaunchOptions(
@@ -79,9 +64,10 @@ export function buildTabAgentLaunchOptions(
       compactAgentAlias(agent),
       compactAgentAlias(label)
     ])
-    if (entry?.cmd) {
-      aliases.add(normalizeAgentAlias(entry.cmd))
-      aliases.add(compactAgentAlias(entry.cmd))
+    const cmd = entry?.searchCmd ?? entry?.cmd
+    if (cmd) {
+      aliases.add(normalizeAgentAlias(cmd))
+      aliases.add(compactAgentAlias(cmd))
     }
     for (const searchAlias of entry?.searchAliases ?? []) {
       aliases.add(normalizeAgentAlias(searchAlias))
@@ -106,12 +92,26 @@ export function buildTabAgentLaunchOptionsFromRows(
   t?: Translate
 ): TabAgentLaunchOption[] {
   return rows.map((row) => {
-    const base = buildTabAgentLaunchOptions([row.agent], commandOverrides)[0]
+    const base = isTuiAgent(row.agent)
+      ? buildTabAgentLaunchOptions([row.agent], commandOverrides)[0]
+      : undefined
+    const label = rowLabel(row, t)
+    const aliases = new Set<string>(base?.aliases ?? [])
+    for (const token of [row.agent, label]) {
+      const normalized = normalizeAgentAlias(token)
+      const compact = compactAgentAlias(token)
+      if (normalized) {
+        aliases.add(normalized)
+      }
+      if (compact) {
+        aliases.add(compact)
+      }
+    }
     return {
       ...base,
       agent: row.agent,
-      aliases: base?.aliases ?? [],
-      label: rowLabel(row, t),
+      aliases: [...aliases],
+      label,
       disabled: row.kind === 'chat-unavailable',
       reason: rowStatusLabel(row, t),
       row,
@@ -215,18 +215,25 @@ export function matchingAgentPickerLaunchOptions(
   entries: readonly AgentPickerEntry[],
   query: string
 ): TabAgentLaunchOption[] {
-  return searchAgentPickerSetups(entries, query).map((setup) => {
+  return searchAgentPickerSetups(entries, query, { directOnly: true }).map((setup) => {
     const surface = setup.entry.defaultSurface
     return {
       agent: setup.entry.agent,
       label: setup.label,
       aliases: [],
       id: `setup:${setup.entry.agent}:${setup.model.id}:${setup.choices.options?.effort ?? ''}:${surface}`,
-      row: {
-        agent: setup.entry.agent,
-        kind: surface === 'chat' ? 'chat' : 'cli',
-        executionHostId: setup.entry.rows[0]?.executionHostId
-      },
+      row:
+        surface === 'chat'
+          ? {
+              agent: setup.entry.agent,
+              kind: 'chat',
+              executionHostId: setup.entry.rows[0]?.executionHostId
+            }
+          : {
+              agent: setup.entry.agent,
+              kind: 'cli',
+              executionHostId: setup.entry.rows[0]?.executionHostId
+            },
       ...(surface === 'chat' ? { reason: entrySetupLabel(setup.entry) } : {}),
       preset: { model: setup.model.id, effort: setup.choices.options?.effort },
       setup: { agent: setup.entry.agent, surface, choices: setup.choices },
@@ -243,11 +250,18 @@ export function configuredAgentPickerLaunchOption(
   return terminalReadyOption(
     {
       ...option,
-      row: {
-        agent: draft.agent,
-        kind: draft.surface === 'chat' ? 'chat' : 'cli',
-        executionHostId: option.row?.executionHostId
-      },
+      row:
+        draft.surface === 'chat'
+          ? {
+              agent: draft.agent,
+              kind: 'chat',
+              executionHostId: option.row?.executionHostId
+            }
+          : {
+              agent: draft.agent,
+              kind: 'cli',
+              executionHostId: option.row?.executionHostId
+            },
       setup: draft
     },
     terminalPending

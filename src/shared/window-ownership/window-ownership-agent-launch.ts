@@ -10,11 +10,17 @@ import type {
   WorktreeSetupLaunch
 } from '../worktree/creation/launch-types'
 import type { WindowWorkspaceRef } from './window-claims'
+import {
+  adoptsCliConversations,
+  type CliConversationRowAgent
+} from '../agent-session/view/structured-agent-cli-conversation-adoption'
+import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
+import { isPlainRecord } from '../validation/plain-record'
 
 export const OWNERSHIP_LAUNCH_AGENT_CHANNEL = 'ownership:launchAgent'
 export const OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL = 'ownership:launchAgentResult'
 
-export type OwnershipAgentLaunchRoute = 'structured-native-chat' | 'terminal-tui'
+type OwnershipAgentLaunchRoute = 'structured-native-chat' | 'terminal-tui'
 
 export type OwnershipWorkItemDirectLaunchPayload = {
   readonly kind: 'work-item-direct'
@@ -48,7 +54,7 @@ export type OwnershipSessionForkLaunchPayload = {
   readonly launchPlatform?: NodeJS.Platform
 }
 
-export type OwnershipWorktreeCreationComposerDraftImage = {
+type OwnershipWorktreeCreationComposerDraftImage = {
   readonly id: string
   readonly path: string
   readonly connectionId?: string
@@ -74,8 +80,10 @@ export type OwnershipWorktreeCreationLaunchPayload = {
   readonly repoId: string
   readonly agent: TuiAgent | null
   readonly agentLaunchRoute?: OwnershipAgentLaunchRoute
+  readonly requestedSurface?: 'chat' | 'terminal'
   readonly structuredLaunch: boolean
   readonly setup?: WorktreeSetupLaunch
+  readonly terminalCommand?: string
   readonly issueCommand?: { readonly command: string; readonly env?: Record<string, string> }
   readonly defaultTabs?: WorktreeDefaultTabsLaunch
   readonly setupOnly?: boolean
@@ -107,7 +115,13 @@ export type OwnershipWorktreeCreationPreparePayload = {
   readonly repoId: string
 }
 
+export type ForegroundAgentAction =
+  | { action: 'fix-checks'; repoId: string; basePrompt: string }
+  | { action: 'resume'; agent: CliConversationRowAgent; sessionId: string }
+  | { action: 'view-run'; sessionId: string; environmentId: string | null }
+
 export type OwnershipAgentLaunchPayload =
+  | ({ kind: 'foreground' } & ForegroundAgentAction)
   | OwnershipWorkItemDirectLaunchPayload
   | OwnershipSessionForkLaunchPayload
   | OwnershipWorktreeCreationPreparePayload
@@ -153,10 +167,6 @@ export type OwnershipAgentLaunchAck =
       readonly message?: string
     }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isOwnershipAgentLaunchRequest(raw: unknown): raw is OwnershipAgentLaunchRequest {
   if (!isPlainRecord(raw)) {
     return false
@@ -174,11 +184,28 @@ function isOwnershipAgentLaunchRequest(raw: unknown): raw is OwnershipAgentLaunc
   ) {
     return false
   }
-  if (
-    !isPlainRecord(payload) ||
-    typeof payload.repoId !== 'string' ||
-    payload.repoId.length === 0
-  ) {
+  if (!isPlainRecord(payload)) {
+    return false
+  }
+  if (payload.kind === 'foreground') {
+    if (!parseExactHostId(workspace.hostId)) {
+      return false
+    }
+    switch (payload.action) {
+      case 'fix-checks':
+        return isNonEmptyString(payload.repoId) && isNonEmptyString(payload.basePrompt)
+      case 'resume':
+        return adoptsCliConversations(payload.agent) && isNonEmptyString(payload.sessionId)
+      case 'view-run':
+        return (
+          isNonEmptyString(payload.sessionId) &&
+          (payload.environmentId === null || isNonEmptyString(payload.environmentId))
+        )
+      default:
+        return false
+    }
+  }
+  if (!isNonEmptyString(payload.repoId)) {
     return false
   }
   const kind = payload.kind

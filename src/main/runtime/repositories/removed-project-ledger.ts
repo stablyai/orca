@@ -1,12 +1,9 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  getRepoExecutionHostId,
-  isRepoOnCatalogHost
-} from '../../../shared/execution-host/execution-host'
-import { getRepoKind, isFolderRepo } from '../../../shared/repository/repo-kind'
-import type { Repo, RepoKind } from '../../../shared/repository/repo-types'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { getRepoExecutionHostId, isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo, RepoKind } from '#shared/repository/repo-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { assertWslUncPathRunning } from '../../wsl/filesystem/wsl-unc-access-gate'
 
 /** The repo fields the ledger reads, for both the removed and the re-added project. */
@@ -16,7 +13,7 @@ export type LedgerRepo = Pick<
 >
 
 /** Where a removed project lived; a re-add at the same place may claim its chats. */
-export type RemovedProjectLocation = {
+type RemovedProjectLocation = {
   repoId: string
   path: string
   kind: RepoKind
@@ -45,6 +42,20 @@ export function isRemovedProjectAtRepoLocation(
     removed.kind === getRepoKind(repo) &&
     removed.executionHostId === getRepoExecutionHostId(repo) &&
     normalizeRuntimePathForComparison(removed.path) === normalizeRuntimePathForComparison(repo.path)
+  )
+}
+
+/** At the re-added path, or renamed since. Without a birth time a reused inode looks the same, so only the path counts. */
+export function isRemovedCopyOfProject(
+  removed: RemovedProjectTombstone,
+  repo: LedgerRepo,
+  identity: string | null
+): boolean {
+  return (
+    isRemovedProjectAtRepoLocation(removed, repo) ||
+    (removed.identity === identity &&
+      identity.split(':').length === 3 &&
+      isRemovedProjectAtRepoLocation(removed, { ...repo, path: removed.path }))
   )
 }
 
@@ -94,16 +105,28 @@ export function beginProjectRemoval(repo: LedgerRepo): () => void {
   return () => teardown.resolve()
 }
 
-/** Waits for removals at this location to settle, so chats never move while teardown still closes them by the old id. */
-export async function settledRemovedProjects(repo: LedgerRepo): Promise<RemovedProjectTombstone[]> {
+/** Waits for matching removals to settle, so chats never move while teardown still closes them by the old id. */
+export async function settledRemovedProjects(
+  repo: LedgerRepo,
+  identity: string | null = null
+): Promise<RemovedProjectTombstone[]> {
+  const matching = (): RemovedProjectTombstone[] =>
+    [...removedProjects.values()].filter((tombstone) =>
+      isRemovedCopyOfProject(tombstone, repo, identity)
+    )
   await Promise.all(
     [...pendingRemovals]
       .filter((pending) => isRemovedProjectAtRepoLocation(pending.location, repo))
       .map((pending) => pending.settled)
   )
-  return [...removedProjects.values()].filter((tombstone) =>
-    isRemovedProjectAtRepoLocation(tombstone, repo)
+  const matchedIds = new Set(matching().map((tombstone) => tombstone.repoId))
+  await Promise.all(
+    [...pendingRemovals]
+      .filter((pending) => matchedIds.has(pending.location.repoId))
+      .map((pending) => pending.settled)
   )
+  // A removal recorded during that wait may still be tearing down; its chats stay put.
+  return matching().filter((tombstone) => matchedIds.has(tombstone.repoId))
 }
 
 /** Once a removed project's chats were moved, it cannot be claimed again by another re-add. */

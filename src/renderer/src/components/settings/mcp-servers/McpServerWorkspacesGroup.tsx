@@ -7,9 +7,9 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled } from '@/lib/bot-catalog'
-import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { McpServerWorkspaces } from '../../../../../shared/mcp-servers/mcp-servers'
+import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { McpServerWorkspaces } from '#shared/mcp-servers/mcp-servers'
 import {
   setMcpServerWorkspaces,
   type McpServerView
@@ -57,6 +57,7 @@ export function McpServerWorkspacesGroup({
   target,
   server,
   workspaces,
+  closedThreadKeys,
   loading = false,
   retrying = false,
   onRetry
@@ -64,6 +65,7 @@ export function McpServerWorkspacesGroup({
   target: RuntimeClientTarget
   server: McpServerView
   workspaces: readonly McpHostWorkspace[]
+  closedThreadKeys?: readonly string[]
   /** True only while the host's workspace list is still loading. */
   loading?: boolean
   retrying?: boolean
@@ -171,7 +173,7 @@ export function McpServerWorkspacesGroup({
           save(
             withMcpWorkspacesLater(
               chosen,
-              workspaces.map((workspace) => workspace.key),
+              [...workspaces.map((workspace) => workspace.key), ...(closedThreadKeys ?? [])],
               later
             )
           )

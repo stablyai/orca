@@ -1,5 +1,5 @@
 import { getRepoExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import type { ProjectSectionCatalog } from '../workspace-list/workspace-list-sections'
+import type { ProjectSectionCatalog } from './project-section-catalog'
 import type { SectionRepo, Worktree } from '../workspace-list/workspace-list-types'
 
 /** Drops catalog projects whose rows only another section (Bots) lists, so a project with rows is

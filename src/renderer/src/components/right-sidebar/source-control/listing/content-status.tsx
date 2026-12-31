@@ -1,15 +1,15 @@
 import React from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
+import type { GitConflictOperation } from '#shared/git/status/git-status-types'
 import { ConflictSummaryCard } from './conflict-status-cards'
 import { EmptyState } from './empty-state'
 import { StatusRetryButton } from './status-retry-button'
 import { TooManyChangesBanner } from './too-many-changes-banner'
 import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 import { WslHostStoppedNotice } from '../../../wsl-host-stopped/WslHostStoppedNotice'
-import { useSourceControlScope } from '../panel/worktree-scope'
-import { shortRefLabel } from '../../../../../../shared/source-control/short-ref-label'
+import { useIsSourceControlCard } from '../panel/worktree-scope'
+import { shortRefLabel } from '#shared/source-control/short-ref-label'
 
 export function SourceControlContentStatus({
   unresolvedConflictCount,
@@ -59,7 +59,7 @@ export function SourceControlContentStatus({
   // Why: a stopped or still-connecting host can't answer git, so its read error or "clean" result is not the workspace's.
   const stoppedWslHost = useWslHostReadOutage(worktreeId)
   // Folder sections keep to the plain message and Retry; raw Git output stays in the worktree's own panel.
-  const showRawStatusError = useSourceControlScope() === null
+  const showRawStatusError = !useIsSourceControlCard()
   return (
     <>
       {stoppedWslHost && (

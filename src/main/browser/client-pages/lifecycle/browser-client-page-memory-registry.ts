@@ -1,5 +1,3 @@
-import type { BrowserClientPageWakeOutcome } from '../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
-
 /** One paired server's This-device pages, as Memory Saver's discard IPC and notice see them. */
 export type BrowserClientPageMemoryOwner = {
   ownsGuest(browserPageId: string, guestId: number): boolean
@@ -12,19 +10,8 @@ export type BrowserClientPageMemoryOwner = {
   wake(
     browserPageId: string,
     targetRendererWebContentsId?: number,
-    expectedPageHostGeneration?: number,
-    options?: { force?: boolean }
-  ): Promise<BrowserClientPageWakeOutcome> | null
-  cancelRelocationFromSource?(browserPageId: string, sourceRendererId: number): void
-  hasSyncProtectedPageInRenderer?(
-    rendererWebContentsId: number,
-    browserPageIds?: readonly string[]
-  ): boolean
-  hasProtectedPageInRenderer?(
-    rendererWebContentsId: number,
-    browserPageIds?: readonly string[],
-    signal?: AbortSignal
-  ): Promise<boolean>
+    expectedPageHostGeneration?: number
+  ): Promise<boolean> | null
 }
 
 const owners = new Set<BrowserClientPageMemoryOwner>()
@@ -63,101 +50,16 @@ export async function freeBrowserClientPageGuest(
 }
 
 /** Remakes a freed This-device page or relocates a live one into the requesting window. */
-export async function wakeBrowserClientPageOutcome(
+export async function wakeBrowserClientPage(
   browserPageId: string,
   targetRendererWebContentsId?: number,
-  expectedPageHostGeneration?: number,
-  options?: { force?: boolean }
-): Promise<BrowserClientPageWakeOutcome> {
+  expectedPageHostGeneration?: number
+): Promise<boolean> {
   for (const owner of owners) {
-    const woken = owner.wake(
-      browserPageId,
-      targetRendererWebContentsId,
-      expectedPageHostGeneration,
-      options
-    )
+    const woken = owner.wake(browserPageId, targetRendererWebContentsId, expectedPageHostGeneration)
     if (woken) {
       return woken
     }
   }
-  return 'unavailable'
-}
-
-export function cancelClientPageRelocationForSource(
-  browserPageId: string,
-  sourceRendererId: number
-): void {
-  for (const owner of owners) {
-    owner.cancelRelocationFromSource?.(browserPageId, sourceRendererId)
-  }
-}
-
-export function hasSyncProtectedClientPagesInRenderer(
-  rendererWebContentsId: number | undefined,
-  browserPageIds?: readonly string[]
-): boolean {
-  if (!rendererWebContentsId || (browserPageIds && browserPageIds.length === 0)) {
-    return false
-  }
-  for (const owner of owners) {
-    if (owner.hasSyncProtectedPageInRenderer?.(rendererWebContentsId, browserPageIds)) {
-      return true
-    }
-  }
   return false
-}
-
-export async function hasProtectedClientPagesInRenderer(
-  rendererWebContentsId: number | undefined,
-  browserPageIds?: readonly string[],
-  signal?: AbortSignal
-): Promise<boolean> {
-  if (!rendererWebContentsId || (browserPageIds && browserPageIds.length === 0)) {
-    return false
-  }
-  for (const owner of owners) {
-    if (
-      owner.hasProtectedPageInRenderer &&
-      (await owner.hasProtectedPageInRenderer(rendererWebContentsId, browserPageIds, signal))
-    ) {
-      return true
-    }
-  }
-  return false
-}
-
-export function parseWakeClientPageRequest(args?: {
-  browserPageId?: unknown
-  pageHostGeneration?: unknown
-  force?: unknown
-}): { browserPageId: string; pageHostGeneration?: number; force: boolean } | null {
-  const gen = args?.pageHostGeneration
-  if (
-    typeof args?.browserPageId !== 'string' ||
-    (gen !== undefined && (typeof gen !== 'number' || !Number.isSafeInteger(gen) || gen < 1)) ||
-    (args.force !== undefined && typeof args.force !== 'boolean')
-  ) {
-    return null
-  }
-  return {
-    browserPageId: args.browserPageId,
-    ...(gen !== undefined ? { pageHostGeneration: gen } : {}),
-    force: args.force === true
-  }
-}
-
-export async function wakeBrowserClientPage(
-  browserPageId: string,
-  targetRendererWebContentsId?: number,
-  expectedPageHostGeneration?: number,
-  options?: { force?: boolean }
-): Promise<boolean> {
-  return (
-    (await wakeBrowserClientPageOutcome(
-      browserPageId,
-      targetRendererWebContentsId,
-      expectedPageHostGeneration,
-      options
-    )) === 'woken'
-  )
 }

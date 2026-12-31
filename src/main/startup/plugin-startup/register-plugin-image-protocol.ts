@@ -1,4 +1,4 @@
-import { protocol } from 'electron'
+import { app, protocol } from 'electron'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -8,6 +8,7 @@ import type { PluginImageCache } from '../../plugins/media/plugin-image-cache'
 import { PLUGIN_IMAGE_SCHEME } from '../../../shared/plugins/images/plugin-image-url'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { setAgentToolHookTerminalResolver } from '../../agent-hooks/tool-events/agent-tool-call-reader'
+import { bindChatAppPlugins } from '../../plugins/chat-apps/chat-app-plugin-slot'
 import { projectPluginAgentStatusChangedPayload } from '../../plugins/events/plugin-agent-status-event'
 import { setPluginHookRunner } from '../../plugins/hooks/plugin-hook-dispatch'
 import { setPluginFrameGuestLogSink } from '../../plugins/panels/guest-isolation/plugin-frame-guest-diagnostics'
@@ -18,6 +19,8 @@ import {
 } from '../../plugins/runtime/plugin-runtime-binding'
 import { setPluginHostRendererRequest } from '../../plugins/view/plugin-host-renderer-actions'
 import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-binding'
+import { createDesktopPluginWslHosts } from '../../plugins/runtime/plugin-desktop-wsl-hosts'
+import { setPluginWslHosts } from '../../plugins/workers/host-api/plugin-wsl-hosts'
 import { mainWindow } from '../../window/app-window-registry'
 import { mainProcessState as state } from '../main-process-state'
 import { emitPluginWorktreeLifecycle } from '../pty-startup/main-process-pty-startup'
@@ -96,8 +99,10 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
     setPluginFrameGuestLogSink(null)
     setPluginHostRendererRequest(null)
     setPluginViewForRpc(null)
+    setPluginWslHosts(null)
   })
-  bindPluginDesktopViews(state.isServeMode, pluginService, () => mainWindow())
+  bindPluginDesktopViews(state.isServeMode, pluginService, mainWindow, runtime)
+  setPluginWslHosts(state.isServeMode ? null : createDesktopPluginWslHosts(app.getPath('userData')))
   // Filter hook/worktree events server-side by each plugin subscription.
   const forwardAgentStatus = createPluginAgentStatusForwarder(pluginDelegate, pluginService)
   registerRollback(
@@ -116,6 +121,8 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
       onStateWritten: (listener) => store.onStateWritten(listener)
     })
   )
-  registerRollback(runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
+  registerRollback(runtime.parts.events.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
   bindDesktopPluginNotices(pluginService, store)
+  bindChatAppPlugins(pluginService)
+  registerRollback(() => bindChatAppPlugins(null))
 }

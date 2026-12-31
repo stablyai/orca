@@ -1,15 +1,17 @@
+import { hasOtherEditorView } from '../editor-tabs/workspace-layout-editor-tab-file'
 import { removeGroupLayoutLeaf } from '../tab-groups/tab-group-layout-tree'
 import { withoutKey } from '../persistence/stored-record-fields'
 import { layoutContainsLeafId, removeLayoutLeaf } from '../terminal-topology/terminal-pane-tree'
 import type {
+  LayoutTab,
   LayoutTerminalTab,
   WorkspaceLayout,
   WorkspaceLayoutModel
 } from '../workspace-layout-model'
 
-export type TerminalTabLocation = { workspaceKey: string; tab: LayoutTerminalTab }
+type TerminalTabLocation = { workspaceKey: string; tab: LayoutTerminalTab }
 
-export function findTerminalTab(
+function findTerminalTab(
   model: WorkspaceLayoutModel,
   terminalTabId: string
 ): TerminalTabLocation | null {
@@ -19,6 +21,27 @@ export function findTerminalTab(
         return { workspaceKey, tab }
       }
     }
+  }
+  return null
+}
+
+/** Refusal code for an unforced close of a pinned tab or the last view of a dirty editor. */
+export function closeTabRefusal(
+  workspace: WorkspaceLayout,
+  tab: LayoutTab,
+  options: { force?: boolean; refusePinned?: boolean; dirtyTabIds?: readonly string[] }
+): 'tab_pinned' | 'editor_tab_has_unsaved_draft' | null {
+  if (options.force) {
+    return null
+  }
+  if (options.refusePinned && tab.isPinned) {
+    return 'tab_pinned'
+  }
+  if (
+    options.dirtyTabIds?.includes(tab.id) &&
+    !(tab.kind === 'editor' && hasOtherEditorView(workspace, tab.id, tab.entityId))
+  ) {
+    return 'editor_tab_has_unsaved_draft'
   }
   return null
 }
@@ -64,11 +87,12 @@ export function withWorkspace(
 export function retireTerminalPane(
   model: WorkspaceLayoutModel,
   location: TerminalTabLocation,
-  leafId: string
+  leafId: string,
+  equalize = false
 ): WorkspaceLayoutModel {
   const { workspaceKey, tab } = location
   const workspace = model.workspaces[workspaceKey]!
-  const root = removeLayoutLeaf(tab.panes.root, leafId)
+  const root = removeLayoutLeaf(tab.panes.root, leafId, equalize)
   let nextWorkspace: WorkspaceLayout
   if (!root) {
     nextWorkspace = removeTabFromWorkspace(workspace, tab.id)
@@ -114,16 +138,4 @@ export function locateExitedSurface(
     return 'replaced'
   }
   return leaf?.ptyId && leaf.ptyId !== surface.ptyId ? 'replaced' : location
-}
-
-/** Retire the pane unless its terminal/incarnation was replaced; an already-removed pane is a no-op. */
-export function retireExitedSurface(
-  model: WorkspaceLayoutModel,
-  surface: ExitedSurface
-): WorkspaceLayoutModel | null {
-  const location = locateExitedSurface(model, surface)
-  if (location === 'gone') {
-    return model
-  }
-  return location === 'replaced' ? null : retireTerminalPane(model, location, surface.leafId)
 }

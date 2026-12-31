@@ -169,7 +169,11 @@ async function createComputerE2ERuntimeEnv(): Promise<NodeJS.ProcessEnv> {
   void _electronRunAsNode
   const isolation = createElectronHomeIsolation({
     inheritedEnv,
-    launchEnv: {},
+    // Desktop automation reads the real accessibility bus.
+    launchEnv: {
+      DBUS_SESSION_BUS_ADDRESS: inheritedEnv.DBUS_SESSION_BUS_ADDRESS,
+      XDG_RUNTIME_DIR: inheritedEnv.XDG_RUNTIME_DIR
+    },
     extraEnv: {},
     userDataDir
   })

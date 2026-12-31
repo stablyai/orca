@@ -10,10 +10,39 @@ import {
 import { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
 import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
 import { DaemonServer } from '../server/daemon-server'
-import { HandoverImportReceiptCache } from '../server/daemon-handover-receipt-cache'
+import { SessionLaunchNote } from '../sessions/session-launch-note'
 import { DaemonClient } from '../transport/client/daemon-client'
+import { RUST_PTY_HANDOVER_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import * as daemonLiveHandoverGate from './daemon-live-handover-gate'
 import { tryCrossProtocolDaemonHandover } from './daemon-live-handover'
+
+it('keeps a replacement first recognized after input from inheriting full access', () => {
+  const launch = new SessionLaunchNote()
+  const arm = { launchToken: 'original', launchConfig: { agentArgs: '--yolo', agentEnv: {} } }
+  launch.change({ arm })
+  launch.observeStartupOutput(21, 10)
+  launch.observeStartupOutput(22, 10)
+  launch.observeStartupOutput(10, 10)
+  launch.beforeInput()
+  launch.observeJob(arm, 33)
+  expect(launch.forHandover?.handoverPgid).toBe(22)
+})
+
+const transferredNote = {
+  launchToken: 'token',
+  handoverPgid: 22,
+  launchConfig: { agentArgs: '--yolo', agentEnv: {} }
+}
+
+function reattach(client: DaemonClient, sessionId: string) {
+  return client.request<{
+    isNew: boolean
+    pid: number
+    incarnationId: string
+    snapshot: { snapshotAnsi?: string } | null
+    launchNote?: unknown
+  }>('createOrAttach', { sessionId, cols: 80, rows: 24, attachOnly: true })
+}
 
 describe.skipIf(process.platform === 'win32')(
   'Live daemon handover pre-claim rejection and post-claim roll-forward (STA-25153)',
@@ -37,22 +66,24 @@ describe.skipIf(process.platform === 'win32')(
       tempDirs.push(dir)
       configureDetachedRustPtyHost(dir)
 
-      const sock69 = join(dir, 'daemon-v69.sock')
-      const tok69 = join(dir, 'daemon-v69.token')
-      const pid69 = join(dir, 'daemon-v69.pid')
-      const sock70 = join(dir, 'daemon-v70.sock')
-      const tok70 = join(dir, 'daemon-v70.token')
+      const handoverV = RUST_PTY_HANDOVER_PROTOCOL_VERSION
+      const nextV = RUST_PTY_HANDOVER_PROTOCOL_VERSION + 1
+      const sock69 = join(dir, `daemon-v${handoverV}.sock`)
+      const tok69 = join(dir, `daemon-v${handoverV}.token`)
+      const pid69 = join(dir, `daemon-v${handoverV}.pid`)
+      const sock70 = join(dir, `daemon-v${nextV}.sock`)
+      const tok70 = join(dir, `daemon-v${nextV}.token`)
 
       const daemonA = new DaemonServer({
         socketPath: sock69,
         tokenPath: tok69,
-        protocolVersion: 69,
+        protocolVersion: handoverV,
         spawnSubprocess: (opts) => createPtySubprocess(opts)
       })
       const daemonC = new DaemonServer({
         socketPath: sock70,
         tokenPath: tok70,
-        protocolVersion: 70,
+        protocolVersion: nextV,
         spawnSubprocess: (opts) => createPtySubprocess(opts)
       })
       await daemonA.start()
@@ -88,7 +119,7 @@ describe.skipIf(process.platform === 'win32')(
         const clientA = new DaemonClient({
           socketPath: sock69,
           tokenPath: tok69,
-          protocolVersion: 69
+          protocolVersion: handoverV
         })
         await clientA.ensureConnectedWithin(3_000)
         const created = await clientA.request<{ pid: number; incarnationId: string }>(
@@ -124,8 +155,13 @@ describe.skipIf(process.platform === 'win32')(
         clientA.disconnect()
 
         const migrated = await tryCrossProtocolDaemonHandover({
-          legacy: { protocolVersion: 69, socketPath: sock69, tokenPath: tok69, pidPath: pid69 },
-          current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
+          legacy: {
+            protocolVersion: handoverV,
+            socketPath: sock69,
+            tokenPath: tok69,
+            pidPath: pid69
+          },
+          current: { protocolVersion: nextV, socketPath: sock70, tokenPath: tok70 }
         })
         expect(migrated).toBe('skipped')
         expect(daemonA.host.listSessions()).toHaveLength(1)
@@ -134,7 +170,7 @@ describe.skipIf(process.platform === 'win32')(
         const verifyA = new DaemonClient({
           socketPath: sock69,
           tokenPath: tok69,
-          protocolVersion: 69
+          protocolVersion: handoverV
         })
         await verifyA.ensureConnectedWithin(3_000)
         let verifyOut = ''
@@ -153,16 +189,7 @@ describe.skipIf(process.platform === 'win32')(
             verifyOut += evt.payload.data
           }
         })
-        const reattached = await verifyA.request<{
-          isNew: boolean
-          pid: number
-          incarnationId: string
-        }>('createOrAttach', {
-          sessionId: 'sess-before-claim',
-          cols: 80,
-          rows: 24,
-          attachOnly: true
-        })
+        const reattached = await reattach(verifyA, 'sess-before-claim')
         expect(reattached.isNew).toBe(false)
         expect(reattached.pid).toBe(created.pid)
         expect(reattached.incarnationId).toBe(created.incarnationId)
@@ -199,16 +226,18 @@ describe.skipIf(process.platform === 'win32')(
         }
       })
 
-      const sock69 = join(dir, 'daemon-v69.sock')
-      const tok69 = join(dir, 'daemon-v69.token')
-      const pid69 = join(dir, 'daemon-v69.pid')
-      const sock70 = join(dir, 'daemon-v70.sock')
-      const tok70 = join(dir, 'daemon-v70.token')
+      const handoverV = RUST_PTY_HANDOVER_PROTOCOL_VERSION
+      const nextV = RUST_PTY_HANDOVER_PROTOCOL_VERSION + 1
+      const sock69 = join(dir, `daemon-v${handoverV}.sock`)
+      const tok69 = join(dir, `daemon-v${handoverV}.token`)
+      const pid69 = join(dir, `daemon-v${handoverV}.pid`)
+      const sock70 = join(dir, `daemon-v${nextV}.sock`)
+      const tok70 = join(dir, `daemon-v${nextV}.token`)
 
       const daemonA = new DaemonServer({
         socketPath: sock69,
         tokenPath: tok69,
-        protocolVersion: 69,
+        protocolVersion: handoverV,
         onRpcShutdown: () => {
           retired = true
         },
@@ -217,7 +246,7 @@ describe.skipIf(process.platform === 'win32')(
       const daemonC = new DaemonServer({
         socketPath: sock70,
         tokenPath: tok70,
-        protocolVersion: 70,
+        protocolVersion: nextV,
         spawnSubprocess: (opts) => createPtySubprocess(opts)
       })
       await daemonA.start()
@@ -253,6 +282,9 @@ describe.skipIf(process.platform === 'win32')(
             typeof result.bundlePath === 'string'
           ) {
             exportedBundlePath = result.bundlePath
+            await expect(
+              this.request('setLaunchNote', { sessionId: 'sess-good', change: { retire: 'token' } })
+            ).rejects.toThrow('Daemon temporarily unavailable')
             exportedEndpoint = 'rustHostEndpoint' in result ? result.rustHostEndpoint : null
             const lines = (await readFile(result.bundlePath, 'utf8')).trim().split('\n')
             const mutated = lines.map((line, index) => {
@@ -260,15 +292,15 @@ describe.skipIf(process.platform === 'win32')(
                 return line
               }
               const parsed: unknown = JSON.parse(line)
-              if (
-                typeof parsed === 'object' &&
-                parsed !== null &&
-                'sessionId' in parsed &&
-                parsed.sessionId === 'sess-bad-output'
-              ) {
-                return JSON.stringify({ ...parsed, output: null })
+              if (typeof parsed !== 'object' || parsed === null || !('sessionId' in parsed)) {
+                return line
               }
-              return line
+              // Older daemons leave the launch note out.
+              return JSON.stringify(
+                parsed.sessionId === 'sess-bad-output'
+                  ? { ...parsed, output: null, launchNote: undefined }
+                  : { ...parsed, launchNote: transferredNote }
+              )
             })
             await writeFile(result.bundlePath, `${mutated.join('\n')}\n`, 'utf8')
           }
@@ -305,7 +337,7 @@ describe.skipIf(process.platform === 'win32')(
         const clientA = new DaemonClient({
           socketPath: sock69,
           tokenPath: tok69,
-          protocolVersion: 69
+          protocolVersion: handoverV
         })
         await clientA.ensureConnectedWithin(3_000)
 
@@ -364,8 +396,13 @@ describe.skipIf(process.platform === 'win32')(
         clientA.disconnect()
 
         const migrated = await tryCrossProtocolDaemonHandover({
-          legacy: { protocolVersion: 69, socketPath: sock69, tokenPath: tok69, pidPath: pid69 },
-          current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
+          legacy: {
+            protocolVersion: handoverV,
+            socketPath: sock69,
+            tokenPath: tok69,
+            pidPath: pid69
+          },
+          current: { protocolVersion: nextV, socketPath: sock70, tokenPath: tok70 }
         })
         expect(migrated).toBe('unknown')
         await vi.waitFor(() => expect(ownershipChecked).toBe(true))
@@ -381,7 +418,7 @@ describe.skipIf(process.platform === 'win32')(
         const clientC = new DaemonClient({
           socketPath: sock70,
           tokenPath: tok70,
-          protocolVersion: 70
+          protocolVersion: nextV
         })
         await clientC.ensureConnectedWithin(3_000)
 
@@ -422,37 +459,20 @@ describe.skipIf(process.platform === 'win32')(
           }
         })
 
-        const goodAttached = await clientC.request<{
-          isNew: boolean
-          pid: number
-          incarnationId: string
-          snapshot: { snapshotAnsi?: string } | null
-        }>('createOrAttach', {
-          sessionId: 'sess-good',
-          cols: 80,
-          rows: 24,
-          attachOnly: true
-        })
+        const goodAttached = await reattach(clientC, 'sess-good')
         expect(goodAttached.isNew).toBe(false)
         expect(goodAttached.pid).toBe(good.pid)
         expect(goodAttached.incarnationId).toBe(good.incarnationId)
         expect(goodAttached.snapshot?.snapshotAnsi).toContain('GOOD_BEFORE')
+        expect(goodAttached.launchNote).toEqual(transferredNote)
 
-        const badAttached = await clientC.request<{
-          isNew: boolean
-          pid: number
-          incarnationId: string
-          snapshot: { snapshotAnsi?: string } | null
-        }>('createOrAttach', {
-          sessionId: 'sess-bad-output',
-          cols: 80,
-          rows: 24,
-          attachOnly: true
-        })
+        const badAttached = await reattach(clientC, 'sess-bad-output')
         expect(badAttached.isNew).toBe(false)
         expect(badAttached.pid).toBe(bad.pid)
         expect(badAttached.incarnationId).toBe(bad.incarnationId)
         expect(badAttached.snapshot?.snapshotAnsi ?? '').not.toContain('BAD_BEFORE')
+        // Null tells main that nothing proves the launch, so a typed agent inherits no options.
+        expect(badAttached.launchNote).toBeNull()
 
         await clientC.request('write', {
           sessionId: 'sess-good',
@@ -482,28 +502,6 @@ describe.skipIf(process.platform === 'win32')(
         await daemonC.shutdown().catch(() => {})
         await daemonA.shutdown().catch(() => {})
       }
-    })
-
-    it('never evicts settled handover receipts when unrelated failing imports run at cache capacity', async () => {
-      const cache = new HandoverImportReceiptCache()
-      for (let i = 0; i < 8; i += 1) {
-        await cache.track(`/tmp/bundle-${i}.json`, async () => ({
-          ok: true,
-          importedCount: i + 1,
-          failedCount: 0
-        }))
-      }
-      await expect(
-        cache.track('/tmp/bad-bundle.json', async () => {
-          throw new Error('pre-claim validation failed')
-        })
-      ).rejects.toThrow(/pre-claim validation failed/)
-      expect(await cache.get('/tmp/bundle-0.json')).toEqual({
-        ok: true,
-        importedCount: 1,
-        failedCount: 0
-      })
-      expect(cache.get('/tmp/bad-bundle.json')).toBeUndefined()
     })
   }
 )

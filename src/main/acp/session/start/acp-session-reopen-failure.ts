@@ -1,20 +1,20 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleKey } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import {
   nothingExchangedOn,
   savedItemRecorded,
   type SavedProviderTurnReads
-} from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
+} from '../../../native-chat/agent-session-journal/chat-reads/journal-provider-turn-saved'
 import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
 import { createLegacyProviderTimelineIdentityScheme } from '../../../native-chat/agent-session-timeline/provider-timeline-identity'
 import {
@@ -243,6 +243,9 @@ export async function resolveAcpLaunchResume(input: {
   if (!head) {
     return null
   }
+  const origin = input.dialect.keepStricterAdoptedMode
+    ? input.providerHandleChain.findLast((link) => link.origin !== 'resumed')?.origin
+    : head.origin
   const poisoned =
     input.dialect.replacesPoisonedSession &&
     (await savedItemRecorded(
@@ -254,7 +257,7 @@ export async function resolveAcpLaunchResume(input: {
     sessionId: head.handle.nativeId,
     key: agentSessionProviderHandleKey(head.handle),
     cursor: head.handle.resumeCursor,
-    ...(head.origin === 'adopted' ? { adopted: true as const } : {}),
+    ...(origin === 'adopted' ? { adopted: true as const } : {}),
     ...(poisoned ? { poisoned: true } : {}),
     mayBeUnsaved: async () =>
       head.origin === 'created' &&

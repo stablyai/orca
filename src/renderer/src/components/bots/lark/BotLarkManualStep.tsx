@@ -8,8 +8,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
+import type { LarkRegion } from '#shared/connector-bot-lark-contract'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import {
   CopyFieldRow,
   LarkErrorAlert,
@@ -21,7 +21,6 @@ import {
   larkAppSettingsUrl,
   larkDeveloperConsoleUrl,
   larkManualPermissionsJson,
-  larkRegionSupportsQr,
   type LarkSetupStep
 } from './lark-setup-step'
 
@@ -32,6 +31,7 @@ export function LarkManualStep(
     onPickRegion: (region: LarkRegion) => void
     onConnect: (appId: string, appSecret: string) => void
     onClearError: () => void
+    canScan: boolean
     onUseQr: () => void
   }
 ): React.JSX.Element {
@@ -179,7 +179,13 @@ export function LarkManualStep(
               { host: p.hostLabel }
             )}
       </p>
-      <LarkErrorAlert id={errorId} error={p.step.error} service={p.service} />
+      <LarkErrorAlert
+        id={errorId}
+        error={p.step.error}
+        service={p.service}
+        hostLabel={p.hostLabel}
+        manual
+      />
       <DialogFooter className="items-center">
         {!isUpdate && (
           <Button
@@ -190,7 +196,7 @@ export function LarkManualStep(
             disabled={p.busy}
             onClick={p.onUseQr}
           >
-            {larkRegionSupportsQr(p.step.region)
+            {p.canScan
               ? t('bots.lark.setup.useQrInstead', 'Use QR code instead')
               : t('bots.lark.manual.back', 'Back')}
           </Button>

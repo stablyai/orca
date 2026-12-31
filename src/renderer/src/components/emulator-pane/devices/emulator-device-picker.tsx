@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, ChevronDown, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Command,
@@ -11,15 +12,23 @@ import {
   CommandList
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
-import type { SimulatorDeviceRow } from '../session/emulator-pane-types'
+import type { SimulatorDeviceRow } from '@/lib/simulator/runtime/emulator-pane-types'
 import { emulatorDeviceDescription, groupEmulatorDevices } from './emulator-device-picker-groups'
 
 type Props = {
   devices: SimulatorDeviceRow[]
   selectedUdid: string | null
   disabled?: boolean
+  /** The first list is still loading. */
+  listing?: boolean
+  variant?: 'outline' | 'default'
+  className?: string
   /** The paired server that runs these devices; null for this computer. */
   serverLabel?: string | null
+  /** Opens, with every group of usable devices expanded, once the devices are listed. */
+  openOnMount?: boolean
+  /** False while the pane is hidden behind another tab, which a popover would cover. */
+  isActive?: boolean
   onSelectDevice: (id: string) => void
 }
 
@@ -27,13 +36,37 @@ export function EmulatorDevicePicker({
   devices,
   selectedUdid,
   disabled,
+  listing,
+  variant = 'outline',
+  className,
   serverLabel,
+  openOnMount = false,
+  isActive = true,
   onSelectDevice
 }: Props) {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
+  const [wantsOpen, setOpen] = useState(openOnMount)
+  const open = wantsOpen && isActive && devices.length > 0
+  const waitingForDevices = wantsOpen && devices.length === 0
+  useEffect(() => {
+    if (!waitingForDevices) {
+      return
+    }
+    // Opening takes focus, so someone who has moved on to another pane keeps it.
+    const onInput = (event: Event): void => {
+      if (!(event.target instanceof Element && event.target.closest('[data-emulator-pane]'))) {
+        setOpen(false)
+      }
+    }
+    window.addEventListener('pointerdown', onInput, true)
+    window.addEventListener('keydown', onInput, true)
+    return () => {
+      window.removeEventListener('pointerdown', onInput, true)
+      window.removeEventListener('keydown', onInput, true)
+    }
+  }, [waitingForDevices])
   const [search, setSearch] = useState('')
-  const [otherOpen, setOtherOpen] = useState(false)
+  const [otherOpen, setOtherOpen] = useState(openOnMount)
   const [unavailableOpen, setUnavailableOpen] = useState(false)
   const groups = groupEmulatorDevices(devices, selectedUdid)
   const selected = devices.find((device) => device.udid === selectedUdid)
@@ -96,17 +129,27 @@ export function EmulatorDevicePicker({
     >
       <PopoverTrigger asChild>
         <Button
-          variant="outline"
+          variant={variant}
           size="xs"
           role="combobox"
           aria-expanded={open}
           aria-label={chooseLabel}
           disabled={disabled || devices.length === 0}
-          className="h-7 w-56 min-w-7 shrink justify-between"
+          className={cn(
+            'h-7 min-w-0 grow shrink basis-[120px] max-w-max justify-between',
+            className
+          )}
         >
-          <span className="truncate">
-            {selected ? `${selected.name} · ${emulatorDeviceDescription(selected)}` : chooseLabel}
-          </span>
+          {listing ? (
+            <span
+              aria-hidden="true"
+              className="block h-2.5 w-[120px] min-w-0 shrink rounded bg-foreground/15"
+            />
+          ) : (
+            <span className="max-w-72 truncate">
+              {selected ? `${selected.name} · ${emulatorDeviceDescription(selected)}` : chooseLabel}
+            </span>
+          )}
           <ChevronDown className="size-3.5 shrink-0" />
         </Button>
       </PopoverTrigger>

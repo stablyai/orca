@@ -1,4 +1,5 @@
 /// <reference types="chrome" />
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { activateBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-activate'
 import { closeBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-close'
 import { BrowserExtensionApiError } from '../api-runtime/browser-extension-namespace-registry'
@@ -72,7 +73,7 @@ export function describeBrowserExtensionDiscardedTab(
     audible: false,
     mutedInfo: { muted: false },
     ...(canExtensionSeeTabUrl(extension, tab.session, tab.url, tab.tabId)
-      ? { url: tab.url, title: tab.title }
+      ? { url: redactKagiSessionToken(tab.url), title: redactKagiSessionToken(tab.title) }
       : {})
   }
 }

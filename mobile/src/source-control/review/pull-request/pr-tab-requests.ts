@@ -1,13 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 
-export type PrTabSheet =
-  | 'merge'
-  | 'reviewers'
-  | 'createPr'
-  | 'linkPr'
-  | 'editTitle'
-  | 'editDescription'
+type PrTabSheet = 'merge' | 'reviewers' | 'createPr' | 'linkPr' | 'editTitle' | 'editDescription'
 export type PrTabConfirm = 'close' | 'reopen' | 'unlink'
 
 /**

@@ -1,29 +1,44 @@
 // The desktop's words for a hook (webhook-copy.ts, webhook-call-copy.ts, webhook-filter-text.tsx), under the phone's keys.
-import { botResultsPlace } from '../../../../src/shared/automation-bot-target'
-import type { AutomationBotResultsTo } from '../../../../src/shared/automation-bot-target'
+import { botResultsPlace } from '#shared/automation-bot-target'
+import type { AutomationBotResultsTo } from '#shared/automation-bot-target'
 import {
   webhookAdapterGeneratesSecret,
   webhookAdapterName
-} from '../../../../src/shared/bots/webhook-card-view'
+} from '#shared/bots/connectors/webhook-card-view'
 import type {
   WebhookAdapterId,
   WebhookFilters,
   WebhookWhere
-} from '../../../../src/shared/connector-webhook-contract'
-import { WEBHOOK_ERROR_CODES } from '../../../../src/shared/rpc-contract/webhooks-params'
+} from '#shared/connector-webhook-contract'
+import { WEBHOOK_ERROR_CODES } from '#shared/rpc-contract/webhooks-params'
 import type { Translate } from '../../i18n/mobile-i18n'
+import { formatList } from '../../i18n/list-format'
 import { commentRelativeTime } from '../../source-control/review/pull-request/comments/pr-comment-relative-time'
 import type { PhoneWebhook, PhoneWebhookCall } from './mobile-webhook-operations'
 
-export type WebhookErrorCode = (typeof WEBHOOK_ERROR_CODES)[number] | 'failed'
+/** `webhook_gone_or_not_shared`: a teammate's host answers both alike, so neither is claimed. */
+export type WebhookErrorCode =
+  | (typeof WEBHOOK_ERROR_CODES)[number]
+  | 'webhook_gone_or_not_shared'
+  | 'failed'
 
 /** A refused webhooks.* reply in the host's codes, or null when no reply came back. A host without
  *  the methods needs an update. */
-export function webhookReplyErrorCode(code: string | null): WebhookErrorCode {
-  if (code === 'method_not_found') {
+export function webhookReplyErrorCode(
+  error: { code: string; message: string } | null
+): WebhookErrorCode {
+  if (error?.code === 'method_not_found') {
     return 'host_needs_update'
   }
-  return WEBHOOK_ERROR_CODES.find((known) => known === code) ?? 'failed'
+  // Only the host's teammate guard refuses with this code.
+  if (error?.code === 'not_found') {
+    return 'webhook_gone_or_not_shared'
+  }
+  // The host sends its code as the message of a runtime_error.
+  return (
+    WEBHOOK_ERROR_CODES.find((known) => known === error?.code || known === error?.message) ??
+    'failed'
+  )
 }
 
 /** "5m ago", in the words the chat card uses for its last call. */
@@ -64,7 +79,7 @@ export function webhookChecks(adapter: WebhookAdapterId | null, t: Translate): s
 }
 
 function whereWords(where: WebhookWhere, t: Translate, intlLocale: string): string {
-  const values = new Intl.ListFormat(intlLocale, { type: 'disjunction' }).format(where.values ?? [])
+  const values = formatList(t, where.values ?? [], intlLocale, { type: 'disjunction' })
   switch (where.op) {
     case '=':
     case 'in':
@@ -100,6 +115,11 @@ export function webhookOnlyWhen(filters: WebhookFilters, t: Translate, intlLocal
     : t('bots.webhooks.everyCall', 'Every call')
 }
 
+/** Whether the hook is gone for this phone, so nothing it showed still holds. */
+export function webhookIsGone(code: WebhookErrorCode): boolean {
+  return code === 'webhook_not_found' || code === 'webhook_gone_or_not_shared'
+}
+
 /** The bot's computer is too old for its hooks; the page shows the update notice for it. */
 export function webhookHostNeedsUpdate(host: PhoneWebhook['host'] | WebhookErrorCode): boolean {
   return host === 'host_needs_update'
@@ -127,6 +147,11 @@ export function webhookErrorMessage(
   switch (code) {
     case 'webhook_not_found':
       return t('bots.webhooks.errors.notFound', 'This webhook was deleted.')
+    case 'webhook_gone_or_not_shared':
+      return t(
+        'bots.webhooks.errors.goneOrNotShared',
+        'This webhook was deleted or isn’t shared with you.'
+      )
     case 'webhooks_unavailable':
       return t('bots.webhooks.errors.unavailable', 'Webhooks aren’t available right now.')
     case 'host_offline':

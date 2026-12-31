@@ -90,10 +90,7 @@ export function mergeUpdatedProjectCompatibilityProject(
   return project
 }
 
-export function getCurrentSourceRepoIds(
-  project: Project,
-  currentRepoIds: ReadonlySet<string>
-): string[] {
+function getCurrentSourceRepoIds(project: Project, currentRepoIds: ReadonlySet<string>): string[] {
   return project.sourceRepoIds.filter((repoId) => currentRepoIds.has(repoId))
 }
 
@@ -121,7 +118,7 @@ export function getSourceRepoIdsOutsideHost(
   })
 }
 
-export function getMergedSourceRepoIdsForHostRefresh(
+function getMergedSourceRepoIdsForHostRefresh(
   previous: Project,
   current: Project,
   reposById: ReadonlyMap<string, readonly Repo[]>,
@@ -161,22 +158,15 @@ function getHostRepo(
   return null
 }
 
-function getLocalHostRepo(
+export function getLocalHostRepo(
   project: Project,
   reposById: ReadonlyMap<string, readonly Repo[]>
 ): Repo | null {
   return getHostRepo(project, reposById, LOCAL_EXECUTION_HOST_ID)
 }
 
-export function getLocalHostRepoBadgeColor(
-  project: Project,
-  reposById: ReadonlyMap<string, readonly Repo[]>
-): string | null {
-  return getLocalHostRepo(project, reposById)?.badgeColor ?? null
-}
-
 // Why: the project name is per-machine repo metadata, like badge color; another host's checkout name must not replace it.
-export function getLocalHostRepoDisplayName(
+function getLocalHostRepoDisplayName(
   project: Project,
   reposById: ReadonlyMap<string, readonly Repo[]>
 ): string | null {
@@ -191,22 +181,6 @@ export function projectWithLocalHostRepoDisplayName(
   return displayName === null || displayName === project.displayName
     ? project
     : { ...project, displayName }
-}
-
-// Why: a host's setup response carries only that host's name and repos; keep the local checkout's name and other hosts' ownership.
-export function upsertProjectKeepingLocalName(
-  projects: readonly Project[],
-  project: Project,
-  repos: readonly Repo[]
-): Project[] {
-  const existing = projects.find((entry) => entry.id === project.id)
-  const next = projectWithLocalHostRepoDisplayName(
-    existing ? mergeProjectCompatibilityProject(existing, project) : project,
-    getReposById(repos)
-  )
-  return existing
-    ? projects.map((entry) => (entry.id === project.id ? next : entry))
-    : [...projects, next]
 }
 
 export function mergePreviousProjectMetadata(
@@ -240,6 +214,9 @@ export function mergePreviousProjectMetadata(
   } else if (previous.localWindowsRuntimePreference !== undefined) {
     // Why: a remote runtime's local Windows preference must not overwrite the client-local project runtime setting.
     project.localWindowsRuntimePreference = previous.localWindowsRuntimePreference
+  } else if (localRepo) {
+    // Why: absence is also a local preference: the checkout inherits this device's default (or its WSL share).
+    delete project.localWindowsRuntimePreference
   }
   return {
     ...project,
@@ -267,7 +244,7 @@ export function mergeProjectHostSetupCompatibility(
   }
 }
 
-export function getRepoDerivedSetupKey(setup: ProjectHostSetup): string {
+function getRepoDerivedSetupKey(setup: ProjectHostSetup): string {
   // Why: authoritative routing provenance may be absent from the repo-derived fallback it replaces.
   return JSON.stringify([setup.hostId, setup.repoId || setup.id])
 }

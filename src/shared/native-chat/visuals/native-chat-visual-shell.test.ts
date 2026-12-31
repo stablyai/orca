@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createNativeChatVisualShownPages } from './native-chat-visual-shown-pages'
 import {
-  extractNativeChatVisualStaticLinks,
-  findNativeChatVisualImageRefs
-} from './native-chat-visual-images'
-import {
   NATIVE_CHAT_VISUAL_CDN_ORIGINS,
   NATIVE_CHAT_VISUAL_CSP,
   buildNativeChatVisualDocument,
@@ -152,66 +148,5 @@ describe('native chat visual CSP isolation (STA-23203)', () => {
       allowExternalOrigins: !cdnOnly.hasLocalImages
     })
     expect(extractCsp(cdnDoc)).toBe(NATIVE_CHAT_VISUAL_CSP)
-  })
-
-  it('ignores anchor/link hrefs as image refs while keeping SVG image hrefs, and decodes static http(s) anchor links', () => {
-    const html = [
-      '<a href="diagram.png">local link</a>',
-      '<link rel="icon" href="favicon.png">',
-      '<svg><image href="chart.png" /><feImage xlink:href="bg.png" /></svg>',
-      '<a href="https://docs.example.com/a?x=1&amp;y=2&#x26;z=3&#38;w=4">docs</a>',
-      '<a href="javascript:alert(1)">bad</a>',
-      '<script>var fake = "<a href=\\"https://evil.example.com\\">x</a>"</script>'
-    ].join('')
-
-    expect(findNativeChatVisualImageRefs(html).map((ref) => ref.src)).toEqual([
-      'chart.png',
-      'bg.png'
-    ])
-    expect([...extractNativeChatVisualStaticLinks(html)]).toEqual([
-      'https://docs.example.com/a?x=1&y=2&z=3&w=4'
-    ])
-  })
-
-  it('retries a transient unreachable image read and flags only retryable image failures', async () => {
-    const shown = createNativeChatVisualShownPages<{ html: string; revision: string }>(
-      1024 * 1024,
-      () => LABELS
-    )
-    const okPng = {
-      ok: true as const,
-      revision: 'r',
-      mimeType: 'image/png',
-      sizeBytes: 8,
-      offset: 0,
-      base64: TINY_PNG_BASE64
-    }
-    let calls = 0
-    const run = async (key: string, html: string, call: Parameters<typeof shown.inline>[3]) => {
-      const page = await shown.join(key, undefined, () =>
-        shown.inline(key, 'chat-1', { html, revision: key }, call)
-      )
-      if (page === 'abandoned') {
-        throw new Error('abandoned')
-      }
-      return page
-    }
-    const [recovered, partial, unsupported, denied] = await Promise.all([
-      run('blip', '<img src="p03-render3.jpg">', async () =>
-        ++calls === 1 ? 'unreachable' : okPng
-      ),
-      run('partial', '<img src="a.png"><img src="b.png">', async ({ src }) =>
-        src === 'a.png' ? okPng : 'unreachable'
-      ),
-      run('old-host', '<img src="a.png">', async () => 'unsupported'),
-      run('denied', '<img src="a.png">', async () => ({ ok: false, error: 'denied' }))
-    ])
-    expect([calls, recovered.hasRetryableImageFailure]).toEqual([2, false])
-    expect(recovered.html).toContain(`data:image/png;base64,${TINY_PNG_BASE64}`)
-    expect([
-      partial.hasRetryableImageFailure,
-      unsupported.hasRetryableImageFailure,
-      denied.hasRetryableImageFailure
-    ]).toEqual([true, false, false])
   })
 })

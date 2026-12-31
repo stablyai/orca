@@ -1,7 +1,7 @@
 import {
   applyBackgroundMountTabRestriction,
   collectDeferredMountTabIds
-} from './background-terminal-worktree-mount'
+} from '@/store/terminals/mounting/background-terminal-worktree-mount'
 
 export type StartupTerminalTabHold = {
   worktreeId: string

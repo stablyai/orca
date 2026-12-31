@@ -1,7 +1,7 @@
 // Delta-view copies only: remove still-owned manifest rows; retain groups referenced elsewhere.
 import type { StoreRuntimeState } from '../../../loading-store/store-runtime-state'
-import type { OrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest'
-import { requireOrcadMigrationSshSource } from '../../../../../shared/orcad-migration/orcad-migration-source-kind'
+import type { OrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest'
+import { requireOrcadMigrationSshSource } from '#shared/orcad-migration/orcad-migration-source-kind'
 import { orcadSourceFolderWorkspaceIds, repoBelongsToOrcadSource } from './orcad-source-ownership'
 
 export function subtractOrcadSourceCatalogState(

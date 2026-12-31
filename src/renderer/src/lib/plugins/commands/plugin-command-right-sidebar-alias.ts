@@ -1,7 +1,7 @@
 import {
   canRevealRightSidebar,
   canShowRightSidebarForView
-} from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+} from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import type { AppState } from '@/store/types'
 
 const RIGHT_SIDEBAR_TOGGLE_ACTION = 'sidebar.right.toggle'

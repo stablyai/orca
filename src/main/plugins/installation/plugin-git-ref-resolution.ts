@@ -1,25 +1,22 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
-import { isSafePluginGitRef } from '../../../shared/plugins/installation/plugin-git-install-input'
-import {
-  isAllowedPluginGitUrl,
-  PLUGIN_COMMIT_PATTERN
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { isSafePluginGitRef } from '#shared/plugins/installation/plugin-git-install-input'
+import { PLUGIN_COMMIT_PATTERN } from '#shared/plugins/installation/plugin-install-lockfile'
+import { parsePluginGitUrl } from '#shared/plugins/installation/plugin-git-url'
 import {
   pluginGitConfigArgs,
   pluginGitListRefsArgs,
   pluginGitRemoteHeadArgs,
   pluginGitResolveRefArgs
-} from '../../../shared/plugins/installation/plugin-git-arguments'
+} from '#shared/plugins/installation/plugin-git-arguments'
 import type {
   PluginGitResolution,
   PluginGitSourceResolution
-} from '../../../shared/plugins/installation/plugin-git-resolution'
+} from '#shared/plugins/installation/plugin-git-resolution'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
+import { errorMessage } from '#shared/errors/error-message'
 import { runPluginGit } from './plugin-git-repository'
 import { PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX } from './plugin-git-temp-sweep'
 
@@ -134,7 +131,8 @@ export async function resolvePluginGitRefCommit(input: {
   ref: string
 }): Promise<string | null> {
   const ref = input.ref.trim()
-  if (!isAllowedPluginGitUrl(input.url)) {
+  const parsedUrl = parsePluginGitUrl(input.url)
+  if (!parsedUrl) {
     return null
   }
   if (SHA1_COMMIT_PATTERN.test(ref)) {
@@ -148,12 +146,19 @@ export async function resolvePluginGitRefCommit(input: {
     const output = await runPluginGit(
       [
         ...pluginGitConfigArgs(join(temporaryRoot, 'no-hooks')),
-        ...pluginGitResolveRefArgs(input.url, ref)
+        ...pluginGitResolveRefArgs(parsedUrl.gitUrl, ref)
       ],
       temporaryRoot
     )
     return parsePluginGitSingleRefCommit(output, ref)
-  } catch {
+  } catch (error) {
+    // Do not fall back to a full clone against the same timed-out remote or during shutdown abort.
+    if (
+      error instanceof GitCommandTimeoutError ||
+      (error instanceof Error && error.name === 'AbortError')
+    ) {
+      throw error
+    }
     return null
   } finally {
     await rm(temporaryRoot, { recursive: true, force: true })
@@ -169,7 +174,8 @@ export async function resolvePluginGitSource(input: {
   ref: string
 }): Promise<PluginGitSourceResolution> {
   const ref = input.ref.trim()
-  if (!isAllowedPluginGitUrl(input.url) || (ref && !isSafePluginGitRef(ref))) {
+  const parsedUrl = parsePluginGitUrl(input.url)
+  if (!parsedUrl || (ref && !isSafePluginGitRef(ref))) {
     return { ok: false, reason: 'unreachable', error: 'invalid plugin Git source' }
   }
   if (SHA1_COMMIT_PATTERN.test(ref)) {
@@ -180,7 +186,7 @@ export async function resolvePluginGitSource(input: {
   const listRemote = (args: string[]): Promise<string> =>
     runPluginGit([...pluginGitConfigArgs(join(temporaryRoot, 'no-hooks')), ...args], temporaryRoot)
   try {
-    const refs = parsePluginGitRemoteRefs(await listRemote(pluginGitListRefsArgs(input.url)))
+    const refs = parsePluginGitRemoteRefs(await listRemote(pluginGitListRefsArgs(parsedUrl.gitUrl)))
     const resolved = resolvePluginGitRefFromRemote(refs, ref)
     if (resolved) {
       return { ok: true, url: input.url, ...resolved }
@@ -188,7 +194,8 @@ export async function resolvePluginGitSource(input: {
     if (ref) {
       return { ok: false, reason: 'ref-not-found', ref }
     }
-    const head = (await listRemote(pluginGitRemoteHeadArgs(input.url))).split('\t')[0]?.trim() ?? ''
+    const head =
+      (await listRemote(pluginGitRemoteHeadArgs(parsedUrl.gitUrl))).split('\t')[0]?.trim() ?? ''
     if (!SHA1_COMMIT_PATTERN.test(head)) {
       return { ok: false, reason: 'unreachable', error: 'repository has no commits' }
     }
@@ -197,7 +204,7 @@ export async function resolvePluginGitSource(input: {
     return {
       ok: false,
       reason: 'unreachable',
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   } finally {
     await rm(temporaryRoot, { recursive: true, force: true })

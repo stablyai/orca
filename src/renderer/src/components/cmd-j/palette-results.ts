@@ -5,7 +5,7 @@ import type {
   SettingsNavSection
 } from '@/components/settings/navigation/settings-navigation-types'
 import type { CmdJQuickAction } from './quick-actions'
-import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import {
   cmdJPaletteTokenScore,
   isCmdJPaletteQueryLongEnough,
@@ -19,7 +19,7 @@ import {
 import {
   paletteResultQualityClassRank,
   type PaletteResultQualityClass
-} from '../../../../shared/palette-match/match-quality'
+} from '#shared/palette-match/match-quality'
 
 export type CmdJSettingsResult = {
   id: string
@@ -31,13 +31,15 @@ export type CmdJSettingsResult = {
   targetSectionId?: string
   order: number
   configKeywords: string[]
+  /** Keywords of a page's settings that have no row of their own. */
+  entryKeywords?: string[]
 }
 
 export type CmdJActionResult = CmdJQuickAction & {
   order: number
 }
 
-export type CmdJMiddleResult = CmdJSettingsResult | CmdJActionResult
+type CmdJMiddleResult = CmdJSettingsResult | CmdJActionResult
 
 /** Ranked row plus the cross-section class that decides which palette section leads. */
 export type CmdJRankedMiddleResult = CmdJMiddleResult & {
@@ -50,12 +52,15 @@ type RankedResult = {
   score: number
 }
 
-/** Rules 1-3 need an exact keyword hit, 4-5 only a prefix, 6 is the token-score fallback. */
+/** Rules 1-3 need an exact title or keyword hit, 4-5 only a prefix, 6 is the token-score fallback, 7 uses entryKeywords. */
 function middleRuleQualityClass(rule: number): PaletteResultQualityClass {
   if (rule <= 3) {
     return 'exact-intent'
   }
-  return rule <= 5 ? 'visible-prefix' : 'partial-evidence'
+  if (rule <= 5) {
+    return 'visible-prefix'
+  }
+  return rule === 6 ? 'partial-evidence' : 'fuzzy-evidence'
 }
 
 /** Strongest class in an already-ranked section, or null when the section is empty. */
@@ -92,7 +97,7 @@ const SETTINGS_ALIASES: Record<string, string[]> = {
   privacy: ['telemetry']
 }
 
-export const CMD_J_PALETTE_QUERY_MAX_BYTES = 2 * 1024
+const CMD_J_PALETTE_QUERY_MAX_BYTES = 2 * 1024
 
 export function isCmdJPaletteQueryTooLarge(
   query: string,
@@ -106,7 +111,11 @@ function settingsWord(t: Translate = translate): string {
   return t('auto.components.WorktreeJumpPalette.settingsBadge', 'Settings').toLowerCase()
 }
 
-function keywordParts(section: SettingsNavSection, t?: Translate): string[] {
+function keywordParts(
+  section: SettingsNavSection,
+  sectionTitles: ReadonlySet<string>,
+  t?: Translate
+): string[] {
   const baseId = section.id.startsWith('repo-') ? 'repo' : section.id
   const idWords = baseId.replace(/-/g, ' ')
   const paneLevelEntries = section.searchEntries.filter((entry) => !entry.targetSectionId)
@@ -123,6 +132,10 @@ function keywordParts(section: SettingsNavSection, t?: Translate): string[] {
     section.title,
     ...suffixed,
     ...(SETTINGS_ALIASES[baseId] ?? []),
+    // Grouped page titles ("Skills & MCP"); one a section already has as its title would list every member.
+    ...(section.searchKeywords ?? []).filter(
+      (keyword) => !sectionTitles.has(normalizeCmdJPaletteQuery(keyword))
+    ),
     ...paneLevelEntries.map((entry) => entry.title)
   ]
 }
@@ -140,6 +153,9 @@ export function buildCmdJSettingsResults(
   sections: readonly SettingsNavSection[],
   t?: Translate
 ): CmdJSettingsResult[] {
+  const sectionTitles = new Set(sections.map((section) => normalizeCmdJPaletteQuery(section.title)))
+  // Every project's page carries the same keywords.
+  const normalizedKeywords = new Map<string, string>()
   return sections.flatMap((section, order) => {
     const paneResult: CmdJSettingsResult = {
       id: `settings:${section.id}`,
@@ -149,7 +165,16 @@ export function buildCmdJSettingsResults(
       icon: section.icon,
       sectionId: section.id,
       order,
-      configKeywords: uniqueNormalizedCmdJPaletteKeywords(keywordParts(section, t))
+      configKeywords: uniqueNormalizedCmdJPaletteKeywords(
+        keywordParts(section, sectionTitles, t),
+        normalizedKeywords
+      ),
+      entryKeywords: uniqueNormalizedCmdJPaletteKeywords(
+        section.searchEntries
+          .filter((entry) => !entry.targetSectionId)
+          .flatMap((entry) => entry.cmdJKeywords ?? entry.keywords ?? []),
+        normalizedKeywords
+      )
     }
     const targetedResults = section.searchEntries
       .filter((entry) => entry.targetSectionId)
@@ -162,10 +187,13 @@ export function buildCmdJSettingsResults(
         sectionId: section.id,
         targetSectionId: entry.targetSectionId,
         order: order + (entryIndex + 1) / 100,
-        configKeywords: uniqueNormalizedCmdJPaletteKeywords([
-          ...targetEntryKeywordParts(entry.title, t),
-          ...(entry.cmdJKeywords ?? entry.keywords ?? [])
-        ])
+        configKeywords: uniqueNormalizedCmdJPaletteKeywords(
+          [
+            ...targetEntryKeywordParts(entry.title, t),
+            ...(entry.cmdJKeywords ?? entry.keywords ?? [])
+          ],
+          normalizedKeywords
+        )
       }))
 
     return [paneResult, ...targetedResults]
@@ -203,10 +231,18 @@ function rankingForCandidate(
       : [candidate.title, ...candidate.verbKeywords]
   const score = cmdJPaletteTokenScore(queryTokens, values)
   if (score === 0) {
-    return null
+    // Keep these behind every direct match, and too weak to move the section above others.
+    return candidate.kind === 'settings' &&
+      candidate.entryKeywords?.some((keyword) => keyword.startsWith(query))
+      ? { result: candidate, rule: 7, score: 0 }
+      : null
   }
 
-  if (candidate.kind === 'action' && candidate.verbKeywords.some((keyword) => query === keyword)) {
+  if (
+    candidate.kind === 'action' &&
+    (candidate.verbKeywords.some((keyword) => query === keyword) ||
+      normalizeCmdJPaletteQuery(candidate.title) === query)
+  ) {
     return { result: candidate, rule: 1, score: 0 }
   }
 

@@ -2,8 +2,8 @@ import { getAccountsMiniMaxRowKeywords } from '../accounts-minimax-search'
 import { ExternalLink, ShieldCheck } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { FeatureInteractionId } from '../../../../../../shared/feature-education/interactions/feature-interaction-catalog'
-import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { Label } from '../../../ui/label'
 import { MiniMaxIcon } from '../../../status-bar/accounts/provider-icons'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
@@ -41,7 +41,7 @@ export function MiniMaxAccountsSection({
   const settings = usageSettings.settings
   const consoleUrl =
     settings?.minimaxEndpoint === 'cn'
-      ? 'https://platform.minimaxi.com/console/usage'
+      ? 'https://platform.minimax.cn/console/usage'
       : 'https://platform.minimax.io/console/usage'
   const configured = miniMaxConfigured || miniMaxApiKeyConfigured
   const accessNotice = usageCredentialAccessNotice(host, credentials.access, t, hostNamed)
@@ -110,7 +110,7 @@ export function MiniMaxAccountsSection({
         title={t('auto.components.settings.AccountsPane.f8a4b9d210', 'MiniMax endpoint')}
         description={t(
           'auto.components.settings.AccountsPane.0b3a9f6c2e',
-          'Choose your region. Both overseas (platform.minimax.io) and China (platform.minimaxi.com) accept cookies or API keys.'
+          'Choose your region. Both overseas (platform.minimax.io) and China accept cookies or API keys.'
         )}
         keywords={getAccountsMiniMaxRowKeywords().endpoint}
         className="space-y-2 py-3"
@@ -139,7 +139,7 @@ export function MiniMaxAccountsSection({
                 value: 'cn',
                 label: t(
                   'auto.components.settings.AccountsPane.endpointChina',
-                  'China (platform.minimaxi.com)'
+                  'China (platform.minimax.cn / minimaxi.com)'
                 )
               }
             ].map((option) => (

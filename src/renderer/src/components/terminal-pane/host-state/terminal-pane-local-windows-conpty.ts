@@ -1,6 +1,6 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
@@ -8,7 +8,7 @@ import {
   isLocalNativeWindowsConpty,
   resolveWindowsShellOverride
 } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
-import { resolveWindowsShellStartupFamily } from '../../../../../shared/shell/launch/windows-terminal-shell'
+import { resolveWindowsShellStartupFamily } from '#shared/shell/launch/windows-terminal-shell'
 import type { PaneCwdMap } from '../layout/split/resolve-split-cwd'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 
@@ -25,7 +25,7 @@ type TerminalTabShellState = {
   agentStatusByPaneKey?: ReadonlyMap<string, { state: string }>
 }
 
-export type TerminalPaneConptyState = Parameters<typeof getConnectionIdFromState>[0] &
+type TerminalPaneConptyState = Parameters<typeof getConnectionIdFromState>[0] &
   WorktreeRuntimeOwnerState &
   TerminalTabShellState
 
@@ -94,6 +94,19 @@ export function isTerminalPaneLocalWindowsConpty({
   })
 }
 
+/** A running agent, not a shell prompt, reads what this pane is sent. */
+export function isTerminalPaneInputReadByAgent(
+  state: Pick<TerminalTabShellState, 'paneForegroundAgentByPaneKey' | 'agentStatusByPaneKey'>,
+  paneKey: string
+): boolean {
+  const foreground = state.paneForegroundAgentByPaneKey?.[paneKey]
+  if (foreground?.agent && !foreground.shellForeground) {
+    return true
+  }
+  const hookRow = state.agentStatusByPaneKey?.get(paneKey)
+  return hookRow !== undefined && hookRow.state !== 'done'
+}
+
 export function isTerminalPaneWindowsCmdPrompt(
   args: TerminalPaneConptyArgs & {
     paneKey: string
@@ -101,15 +114,7 @@ export function isTerminalPaneWindowsCmdPrompt(
     isWindowsTerminalHost?: boolean
   }
 ): boolean {
-  if (args.isAlternateBuffer) {
-    return false
-  }
-  const foreground = args.state.paneForegroundAgentByPaneKey?.[args.paneKey]
-  if (foreground?.agent && !foreground.shellForeground) {
-    return false
-  }
-  const hookRow = args.state.agentStatusByPaneKey?.get(args.paneKey)
-  if (hookRow && hookRow.state !== 'done') {
+  if (args.isAlternateBuffer || isTerminalPaneInputReadByAgent(args.state, args.paneKey)) {
     return false
   }
   const tabShellOverride = args.state.tabsByWorktree[args.worktreeId]?.find(

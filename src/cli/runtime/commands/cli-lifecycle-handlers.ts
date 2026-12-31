@@ -5,7 +5,6 @@ import type { CommandHandler } from '../../dispatch/dispatch'
 import { formatCliStatus, formatCliStatus as formatStatus } from '../status/cli-status-format'
 import { printResult } from '../../output/command-result-output'
 import { RuntimeClientError } from '../connection/types'
-import { serveOrcaApp } from '../launch'
 import { getOptionalServeBind } from './serve-bind-flag'
 import { stripElectronRunAsNode } from '../orca-app-executable'
 import { resolveCliStatusCaller } from '../status/status-caller'
@@ -13,8 +12,6 @@ import { getServeSuperviseValidationError } from '../serve/supervision/serve-sup
 import { getOptionalServePort } from './serve-port-flag'
 import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
 import { getServeOptionValidationError } from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
-import type { ClaimResult } from '../../../shared/window-ownership/window-ownership-contracts'
-import { resolveOpenNewWindowClaim } from '../../windows/open-new-window-target'
 import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
 
 function envRecord(): Record<string, string> {
@@ -53,7 +50,7 @@ async function runClaudeAgentTeams(env: Record<string, string>, args: string[]):
 }
 
 export const CORE_HANDLERS: Record<string, CommandHandler> = {
-  'claude-teams': async ({ client, rawArgs }) => {
+  'claude-teams': async ({ client, rawArgs, cwd }) => {
     if (process.platform === 'win32') {
       throw new RuntimeClientError(
         'unsupported_platform',
@@ -68,11 +65,11 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const inheritedEnv = envRecord()
-    const response = await client.call<{
-      launch: { env: Record<string, string>; envToDelete?: string[] }
-    }>('agentTeams.prepareLaunch', {
+    const response = await client.call('agentTeams.prepareLaunch', {
       paneKey,
       env: inheritedEnv,
+      argv: rawArgs,
+      cwd,
       prepareAuth: true
     })
     for (const key of response.result.launch.envToDelete ?? []) {
@@ -105,12 +102,14 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       printResult(result, json, formatCliStatus)
       return
     }
+    // Loaded before the wait below: an update can replace the app folder while Orca starts.
+    const { resolveOpenNewWindowClaim } = await import('../../windows/open-new-window-target.js')
     const status = await client.getCliStatus()
     if (!status.result.runtime.reachable) {
       await client.openOrca()
     }
     const { claim, label } = await resolveOpenNewWindowClaim({ flags, client, cwd })
-    const claimed = await client.call<ClaimResult>('window.claim', {
+    const claimed = await client.call('window.claim', {
       item: claim,
       target: 'new-window',
       select: true
@@ -191,6 +190,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     const port = getOptionalServePort(flags)
     const pairingAddressValue = flags.get('pairing-address')
     reenterPackagedElectron()
+    const { serveOrcaApp } = await import('../launch.js')
     const exitCode = await serveOrcaApp({
       json,
       port,

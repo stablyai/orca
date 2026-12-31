@@ -1,5 +1,7 @@
-export type FileSearchSelectedTextProvider = () => string | null | undefined
-export const FILE_SEARCH_SELECTED_TEXT_MAX_CHARS = 2 * 1024
+import { isHighSurrogate } from '#shared/text/surrogate-safe-text-slice'
+
+type FileSearchSelectedTextProvider = () => string | null | undefined
+const FILE_SEARCH_SELECTED_TEXT_MAX_CHARS = 2 * 1024
 
 const LINE_FEED_CODE_UNIT = 10
 const CARRIAGE_RETURN_CODE_UNIT = 13
@@ -29,7 +31,10 @@ export function normalizeSelectedTextForFileSearch(text: string | null | undefin
     }
     normalized = appendSelectedTextSearchLine(normalized, text, lineStart, index)
     if (normalized.length >= FILE_SEARCH_SELECTED_TEXT_MAX_CHARS) {
-      break
+      // Half an emoji at the cut matches nothing; dropping it can expose the space joining two lines.
+      return isHighSurrogate(normalized.charCodeAt(normalized.length - 1))
+        ? normalized.slice(0, -1).trimEnd()
+        : normalized
     }
     if (
       codeUnit === CARRIAGE_RETURN_CODE_UNIT &&
@@ -100,6 +105,10 @@ export function getSelectedTextForFileSearch(): string | null {
   }
 
   if (typeof window === 'undefined') {
+    return null
+  }
+  // The search's own fields already hold its query and filters, so selecting them seeds nothing.
+  if (document.activeElement?.hasAttribute('data-file-search-input')) {
     return null
   }
 

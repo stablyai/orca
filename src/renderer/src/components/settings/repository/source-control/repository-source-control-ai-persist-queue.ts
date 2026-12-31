@@ -1,7 +1,7 @@
-import type { RepoSourceControlAiOverrides } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import { normalizeRepoSourceControlAiOverrides } from '../../../../../../shared/source-control/ai/settings/source-control-ai-repo-settings'
-import { toSourceControlAiRepoUpdate } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
-import type { SourceControlAiRepoUpdate } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+import type { RepoSourceControlAiOverrides } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import { normalizeRepoSourceControlAiOverrides } from '#shared/source-control/ai/settings/source-control-ai-repo-settings'
+import { toSourceControlAiRepoUpdate } from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
+import type { SourceControlAiRepoUpdate } from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
 
 type PersistQueueOptions = {
   getRepoId: () => string
@@ -37,11 +37,13 @@ export function createRepoAiPersistQueue(options: PersistQueueOptions) {
           const repoUpdate = toSourceControlAiRepoUpdate(next)
           const result = await options.updateRepo(repoIdForWrite, repoUpdate)
           // Successful old-repo writes must not seed the new repo’s local baseline.
-          if (!options.isMounted() || options.getRepoId() !== repoIdForWrite) {
+          if (options.getRepoId() !== repoIdForWrite) {
             return true
           }
           if (result === false) {
-            options.onError('Failed to save Source Control AI settings.')
+            if (options.isMounted()) {
+              options.onError('Failed to save Source Control AI settings.')
+            }
             return false
           }
           const savedValue =

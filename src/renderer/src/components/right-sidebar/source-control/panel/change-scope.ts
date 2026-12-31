@@ -3,11 +3,13 @@ import type {
   GitHistoryResult
 } from '../../../../../../shared/git/history/git-history-types'
 import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../../../../shared/quick-open/quick-open-path-search'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
 /** Which changes the Source Control list shows; Staged/Changes/Committed on Branch is `all`. */
 export type SourceControlChangeScope =
@@ -62,23 +64,18 @@ export function rememberChangeScope(
 }
 
 let scopeSessionRevision = 0
-const scopeSessionListeners = new Set<() => void>()
+const scopeSessionListeners = createListenerSet()
 
 export function getChangeScopeSessionRevision(): number {
   return scopeSessionRevision
 }
 
-export function subscribeChangeScopeSession(listener: () => void): () => void {
-  scopeSessionListeners.add(listener)
-  return () => scopeSessionListeners.delete(listener)
-}
+export const subscribeChangeScopeSession = scopeSessionListeners.subscribe
 
 export function clearRememberedChangeScope(): void {
   rememberedScopes.clear()
   scopeSessionRevision += 1
-  for (const listener of scopeSessionListeners) {
-    listener()
-  }
+  scopeSessionListeners.notify()
 }
 
 export function changeScopeKey(scope: SourceControlChangeScope): string {
@@ -124,12 +121,12 @@ export function filterHistoryCommits(
   if (!query) {
     return items
   }
-  const folded = toComposedSearchQuery(query)
+  const folded = toComposedSearchQuery(foldSearchText(query))
   return items.filter(
     (item) =>
-      includesComposedSearchText(item.subject.toLowerCase(), folded) ||
+      includesComposedSearchText(foldSearchText(item.subject), folded) ||
       item.id.startsWith(folded.lower) ||
-      (item.author !== undefined && includesComposedSearchText(item.author.toLowerCase(), folded))
+      (item.author !== undefined && includesComposedSearchText(foldSearchText(item.author), folded))
   )
 }
 

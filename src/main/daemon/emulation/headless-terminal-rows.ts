@@ -1,10 +1,12 @@
 import type { IBufferCell, IBufferLine, Terminal } from '@xterm/headless'
 import {
   getClippedTerminalLineColumns,
+  isWideGlyphWrapPadding,
   translateClippedTerminalLine,
   type TerminalGridReadOptions
 } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
 import type { RuntimeTerminalRowMetadata } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { TerminalPaneColumns } from '#shared/terminal/input/terminal-composer-draft'
 
 export type HeadlessTerminalRow = { text: string; metadata: RuntimeTerminalRowMetadata }
 
@@ -39,6 +41,20 @@ export function readHeadlessTerminalLines(terminal: Terminal, limit?: number): s
   return lines
 }
 
+/** A viewport row that shows only `text` in one pane's columns and is as painted in the others. */
+export function readHeadlessTerminalRowBesidePane(
+  terminal: Terminal,
+  row: number,
+  { start, end }: TerminalPaneColumns,
+  text: string
+): string {
+  const buffer = terminal.buffer.active
+  const line = buffer.getLine(buffer.viewportY + row)
+  const left = line?.translateToString(false, 0, start) ?? ''
+  const right = line?.translateToString(false, end, terminal.cols) ?? ''
+  return `${left}${text.padEnd(end - start)}${right}`.trimEnd()
+}
+
 /** Reads the viewport up from its bottom row, stopping once `maxNonBlank` rows hold text or after `maxRows` rows. */
 export function readHeadlessTerminalBottomLines(
   terminal: Terminal,
@@ -70,14 +86,18 @@ export function readHeadlessTerminalRows(
   const rows: HeadlessTerminalRow[] = []
   for (let row = start; row < end; row += 1) {
     const line = buffer.getLine(row)
+    const nextLine = buffer.getLine(row + 1)
     const text = line?.translateToString(true) ?? ''
     rows.push({
       text,
       metadata: {
         wrapped: line?.isWrapped ?? false,
-        trailingSpaces: buffer.getLine(row + 1)?.isWrapped
-          ? (line?.translateToString(false).length ?? text.length) - text.length
-          : 0
+        trailingSpaces:
+          line && nextLine?.isWrapped
+            ? line.translateToString(false).length -
+              text.length -
+              Number(isWideGlyphWrapPadding(line, nextLine, line.length))
+            : 0
       }
     })
   }
@@ -105,14 +125,21 @@ function readHeadlessTerminalGridRows(terminal: Terminal): HeadlessTerminalRow[]
   const rows: HeadlessTerminalRow[] = []
   for (let row = start; row < end; row += 1) {
     const line = buffer.getLine(row)
+    const nextLine = buffer.getLine(row + 1)
     const text = translateGridLine(line, true)
     rows.push({
       text,
       metadata: {
         wrapped: line?.isWrapped ?? false,
-        trailingSpaces: buffer.getLine(row + 1)?.isWrapped
-          ? translateGridLine(line, false).length - text.length
-          : 0
+        trailingSpaces:
+          line && nextLine?.isWrapped
+            ? translateGridLine(line, false).length -
+              text.length -
+              // A row wider than the grid had its wrap padding cell clipped away already.
+              Number(
+                line.length <= terminal.cols && isWideGlyphWrapPadding(line, nextLine, line.length)
+              )
+            : 0
       }
     })
   }

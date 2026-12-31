@@ -32,7 +32,7 @@ import { nativeChatAskRequiresTerminal } from '../../../../src/shared/native-cha
 import { tuiAgentDisplayName } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { MobileNativeChatNoticeContext } from './transcript/notices/mobile-native-chat-notice-context'
 import { useMobileChatCliUpdate } from './transcript/notices/use-mobile-chat-cli-update'
-import { useMobileAntigravityChatAccountSheet } from './transcript/notices/MobileAntigravityChatAccountSheet'
+import { useMobileChatAccountSheets } from './transcript/notices/MobileChatProviderAccountSheet'
 import type { MobileNativeChatImageSource } from './visual/mobile-native-chat-image-preview'
 import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
 import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
@@ -50,7 +50,8 @@ export type MobileNativeChatOverlayProps = {
   connState: ConnectionState
   activeSessionTabId?: string | null
   /** `cwd` is the folder the chat runs in when its host pinned a workspace sub-folder. */
-  onOpenFile: (pathText: string, cwd?: string) => void
+  /** Absent where this chat can't open files, so nothing offers to. */
+  onOpenFile?: (pathText: string, cwd?: string) => void
   images: MobileNativeChatImageAttachments
   structuredComposer?: MobileNativeChatStructuredComposer | null
   onMicPress: (() => void) | undefined
@@ -161,6 +162,7 @@ export function MobileNativeChatOverlayContent({
     () => ({
       agent,
       structured: structuredComposer ?? null,
+      phoneAttachments: images.phoneAttachments,
       interactionModeSupported: controller.nativeChatSessionOptions?.controller.snapshot.some(
         (entry) => entry.id === 'interactionMode'
       ),
@@ -179,6 +181,7 @@ export function MobileNativeChatOverlayContent({
     [
       agent,
       structuredComposer,
+      images.phoneAttachments,
       controller.nativeChatSessionOptions,
       controller.nativeChatSkills,
       controller.loadNativeChatSkills,
@@ -202,20 +205,30 @@ export function MobileNativeChatOverlayContent({
   const t = useMobileTranslation()
   const continuation = controller.nativeChatInterruptedContinue
   const usageLimit = controller.nativeChatUsageLimit
-  const agySheet = useMobileAntigravityChatAccountSheet(usageLimit?.antigravityAccounts, onToast)
+  const host = { hostId, client: imageSource?.client ?? null, connState }
+  const accounts = useMobileChatAccountSheets(agent, host, usageLimit, onOpenAccounts, onToast)
   const cliUpdate = useMobileChatCliUpdate({ client: imageSource?.client ?? null, connState })
+  const backgroundWork = controller.nativeChatBackgroundTasks?.view.holdsWork === true
+  const { client = null, worktreeId } = imageSource ?? {}
+  const connected = connState === 'connected'
+  const modelCli = useMemo(
+    () => (hostId && worktreeId ? { client, hostId, worktreeId, connected } : null),
+    [client, hostId, worktreeId, connected]
+  )
   const noticeView = useMemo(
     () => ({
       hostName,
+      view: 'chat' as const,
       ...(agent ? { agentName: tuiAgentDisplayName(agent) ?? agent } : {}),
       onRunInTerminal: runInTerminal,
       usageLimit,
       unresolvedFailureRows: controller.nativeChatUnresolvedFailureRows,
-      ...(onOpenAccounts ? { openAccounts: onOpenAccounts } : {}),
+      ...accounts.links,
       ...(onToast ? { toast: onToast } : {}),
       ...(accountSignIn ? { accountSignIn } : {}),
-      ...(agySheet.open ? { openAntigravityAccounts: agySheet.open } : {}),
       ...(cliUpdate ? { cliUpdate } : {}),
+      backgroundWork,
+      modelCli,
       ...(continuation
         ? {
             continuation: {
@@ -237,11 +250,12 @@ export function MobileNativeChatOverlayContent({
       runInTerminal,
       usageLimit,
       controller.nativeChatUnresolvedFailureRows,
-      onOpenAccounts,
+      accounts.links,
       onToast,
       accountSignIn,
-      agySheet.open,
-      cliUpdate
+      cliUpdate,
+      backgroundWork,
+      modelCli
     ]
   )
   const continueFailed = sendErrorMessage === null && continuation?.failed === true
@@ -253,6 +267,7 @@ export function MobileNativeChatOverlayContent({
       linkOpenMode={linkOpenMode}
       rewind={controller.nativeChatRewind}
       rewindUnavailable={controller.nativeChatRewindUnavailable}
+      editDraft={controller.chatDraftKey ? controller.setChatComposerText : undefined}
     >
       <MobileMarkdownLinksContext.Provider value={markdownLinks}>
         <MobileQueuedMessageComposerContext.Provider value={queuedComposerContext}>
@@ -280,7 +295,9 @@ export function MobileNativeChatOverlayContent({
                       workingStartedAt={controller.nativeChatWorkingStartedAt}
                       settledTurns={controller.nativeChatSettledTurns}
                       turnJournal={controller.nativeChatTurnJournal}
+                      showsTurnDiffs={controller.nativeChatShowsTurnDiffs}
                       transcriptLoading={session.transcriptLoading}
+                      attentionRead={controller.nativeChatAttentionRead}
                       receipts={controller.nativeChatReceipts}
                       actionablePromptIds={controller.nativeChatActionablePromptIds}
                       streaming={streaming}
@@ -289,6 +306,7 @@ export function MobileNativeChatOverlayContent({
                       askPending={controller.nativeChatAskPending}
                       askSendSource={controller.nativeChatAskSendSource}
                       askKey={controller.nativeChatAskKey}
+                      askWait={controller.nativeChatAskWait}
                       promptKey={controller.nativeChatPromptKey}
                       onDismissAsk={controller.dismissNativeChatAsk}
                       onAnswerAsk={controller.handleNativeChatAnswerAsk}
@@ -324,6 +342,7 @@ export function MobileNativeChatOverlayContent({
                       getSendCompletionGeneration={getSendCompletionGeneration}
                       getComposerEditGeneration={controller.getChatComposerEditGeneration}
                       pending={controller.chatPending}
+                      onWithdrawPending={controller.withdrawChatSend}
                       imagePreviewsByMessageId={controller.chatImagePreviewsByMessageId}
                       composerScopeKey={controller.chatComposerScopeKey}
                       draftKey={controller.chatDraftKey}
@@ -385,7 +404,7 @@ export function MobileNativeChatOverlayContent({
           {chat}
         </MobileNativeChatLaunchedTasksProvider>
       </MobileNativeChatLiveSheetProvider>
-      {agySheet.sheet}
+      {accounts.sheets}
     </MobileMarkdownSlackPeopleContext.Provider>
   )
 }

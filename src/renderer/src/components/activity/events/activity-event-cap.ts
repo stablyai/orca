@@ -55,7 +55,7 @@ function mergeNewestFirst(first: ActivityEvent[], second: ActivityEvent[]): Acti
   return merged
 }
 
-export type CappedActivityEvents = {
+type CappedActivityEvents = {
   events: ActivityEvent[]
   /** Read pane heads past the budget, newest first: only the inbox lists them, since it keeps read rows. */
   readOverflow: ActivityEvent[]
@@ -136,8 +136,4 @@ export function capActivityEventsWithHistory(events: ActivityEvent[]): CappedAct
     history,
     working
   }
-}
-
-export function capActivityEvents(events: ActivityEvent[]): ActivityEvent[] {
-  return capActivityEventsWithHistory(events).events
 }

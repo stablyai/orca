@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { stripInheritedBuildModeEnv } from './build-mode-env'
 import {
   __resetShellStartupEnvCache,
   readBashStartupEnvVar,
@@ -15,6 +16,32 @@ afterEach(() => {
     rmSync(home, { recursive: true, force: true })
   }
   __resetShellStartupEnvCache()
+})
+
+it('strips Windows aliases of inherited NODE_ENV and preserves distinct POSIX keys', () => {
+  const inherited = {
+    NODE_ENV: 'development',
+    node_env: 'production',
+    Node_Env: 'test',
+    NODE_OPTIONS: '--enable-source-maps'
+  }
+  const originalPlatform = process.platform
+
+  try {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    expect(stripInheritedBuildModeEnv(inherited)).toEqual({
+      NODE_OPTIONS: '--enable-source-maps'
+    })
+
+    Object.defineProperty(process, 'platform', { value: 'linux' })
+    expect(stripInheritedBuildModeEnv(inherited)).toEqual({
+      node_env: 'production',
+      Node_Env: 'test',
+      NODE_OPTIONS: '--enable-source-maps'
+    })
+  } finally {
+    Object.defineProperty(process, 'platform', { value: originalPlatform })
+  }
 })
 
 describe('readBashStartupEnvVar', () => {
@@ -39,6 +66,22 @@ describe('readBashStartupEnvVar', () => {
     })
     expect(resolved).toEqual(values.map(() => `${dir}/.config`))
   })
+
+  it('ends the value at an unquoted semicolon or the next name, as the shell does', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
+    home = dir
+    const lines = [
+      'export CODEX_HOME="$HOME/.codex-work";',
+      'export CODEX_HOME=$HOME/.codex-work EDITOR=vim',
+      'export CODEX_HOME=~/.codex-work; export EDITOR=vim'
+    ]
+    const resolved = lines.map((line) => {
+      __resetShellStartupEnvCache()
+      writeFileSync(join(dir, '.bash_profile'), `${line}\n`)
+      return readBashStartupEnvVar('CODEX_HOME', dir)
+    })
+    expect(resolved).toEqual(lines.map(() => `${dir}/.codex-work`))
+  })
 })
 
 describe('readShellStartupEnvVar', () => {
@@ -50,6 +93,43 @@ describe('readShellStartupEnvVar', () => {
       writeFileSync(join(dir, '.zshenv'), 'export CODEX_HOME=$HOME/custom\n')
       writeFileSync(join(dir, '.zshrc'), 'export CODEX_HOME="${CODEX_HOME:-$HOME/.codex}"\n')
       expect(readShellStartupEnvVar('CODEX_HOME', dir, '/bin/zsh', undefined)).toBe(`${dir}/custom`)
+    }
+  )
+
+  it
+    .skipIf(process.platform === 'win32')
+    .each(['ZDOTDIR="$HOME/.config/zsh"', 'ZDOTDIR="$HOME/.config/zsh";'])(
+    'follows a ZDOTDIR that .zshenv sets without export, as zsh does: %s',
+    (zshEnvLine) => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
+      home = dir
+      mkdirSync(join(dir, '.config', 'zsh'), { recursive: true })
+      writeFileSync(join(dir, '.zshenv'), `${zshEnvLine}\n`)
+      writeFileSync(
+        join(dir, '.config', 'zsh', '.zshrc'),
+        'export CODEX_HOME="$HOME/.codex-work"\n'
+      )
+      expect(readShellStartupEnvVar('CODEX_HOME', dir, '/bin/zsh', undefined)).toBe(
+        `${dir}/.codex-work`
+      )
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'ignores a .zshenv ZDOTDIR that only prefixes a command, as zsh does',
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
+      home = dir
+      mkdirSync(join(dir, '.config', 'zsh'), { recursive: true })
+      writeFileSync(join(dir, '.zshenv'), 'ZDOTDIR="$HOME/.config/zsh" cmd\n')
+      writeFileSync(join(dir, '.zshrc'), 'export CODEX_HOME="$HOME/.codex-home"\n')
+      writeFileSync(
+        join(dir, '.config', 'zsh', '.zshrc'),
+        'export CODEX_HOME="$HOME/.codex-work"\n'
+      )
+      expect(readShellStartupEnvVar('CODEX_HOME', dir, '/bin/zsh', undefined)).toBe(
+        `${dir}/.codex-home`
+      )
     }
   )
 })

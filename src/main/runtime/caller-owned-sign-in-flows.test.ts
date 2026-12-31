@@ -1,57 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CallerOwnedSignInChannel } from './caller-owned-sign-in-contract'
+import {
+  HostAccountSignInQueue,
+  HostAccountSignInRun,
+  type HostAccountSignInTransport
+} from '#shared/agent-accounts/host-account-sign-in-run'
+import type {
+  HostAccountSignInPrompt,
+  HostAccountSignInProvider
+} from '#shared/agent-accounts/host-account-sign-in-types'
+import type { CallerOwnedSignInStatus } from './caller-owned-sign-in-contract'
 import { CallerOwnedSignInFlows } from './caller-owned-sign-in-flows'
-import { HostCopyError } from '../../shared/host-copy/host-copy-error'
 
 type Prompt = { url: string }
 
-function flowsWithDeadline(
-  run: (channel: CallerOwnedSignInChannel<Prompt, string>) => Promise<object>
-): CallerOwnedSignInFlows<'claude', Prompt, string, object> {
-  return new CallerOwnedSignInFlows<'claude', Prompt, string, object>(
-    (_provider, channel) => run(channel),
-    {
-      acceptsPrompt: () => true,
-      acceptsCode: () => true,
-      describeFailure: (error) => ({ error }),
-      busyMessage: 'busy',
-      ownerSilenceMs: 10_000_000,
-      promptDeadlineMs: 60_000
-    }
-  )
-}
-
 // Aborted like a real login: the run rejects once the flow ends it.
-function runUntilAborted(channel: CallerOwnedSignInChannel<Prompt, string>): Promise<object> {
+function runUntilAborted(channel: { signal: AbortSignal }): Promise<object> {
   return new Promise((_, reject) =>
     channel.signal.addEventListener('abort', () => reject(new Error('cancelled')))
   )
 }
-
-describe('CallerOwnedSignInFlows prompt deadline', () => {
-  beforeEach(() => vi.useFakeTimers())
-  afterEach(() => vi.useRealTimers())
-
-  it('fails a login that never publishes a prompt, with a code clients can name', async () => {
-    const flows = flowsWithDeadline(runUntilAborted)
-    const started = flows.start('owner', 'claude')
-    await vi.advanceTimersByTimeAsync(60_000)
-    const status = await flows.wait('owner', started.flowId, 0)
-    expect(status.phase).toBe('failed')
-    expect(status.errorCode).toBe('noPrompt')
-  })
-
-  it('leaves a login that prompted in time waiting for the code', async () => {
-    const flows = flowsWithDeadline((channel) => {
-      channel.onPrompt({ url: 'https://claude.ai/oauth/authorize?x' })
-      return runUntilAborted(channel)
-    })
-    const started = flows.start('owner', 'claude')
-    await vi.advanceTimersByTimeAsync(120_000)
-    const status = await flows.wait('owner', started.flowId, 0)
-    expect(status.phase).toBe('waiting')
-  })
-})
 
 describe('CallerOwnedSignInFlows owner take-over', () => {
   beforeEach(() => vi.useFakeTimers())
@@ -87,40 +54,74 @@ describe('CallerOwnedSignInFlows owner take-over', () => {
   })
 })
 
-describe('CallerOwnedSignInFlows host copy failures', () => {
-  async function failedWith(
-    thrown: Error,
-    describeFailure: (message: string) => { error: string; errorCode?: string }
-  ) {
-    const flows = new CallerOwnedSignInFlows<'claude', Prompt, string, object>(
-      () => Promise.reject(thrown),
-      { acceptsPrompt: () => true, acceptsCode: () => true, describeFailure, busyMessage: 'busy' }
+describe('a phone sign-in started right after a cancelled one', () => {
+  type Status = CallerOwnedSignInStatus<HostAccountSignInProvider, HostAccountSignInPrompt, object>
+
+  // Race: attempt 1's late cancel used to land on the host flow attempt 2 had joined.
+  it('starts a fresh sign-in when the previous attempt was cancelled before its start reply arrived', async () => {
+    let logins = 0
+    const flows = new CallerOwnedSignInFlows<
+      HostAccountSignInProvider,
+      HostAccountSignInPrompt,
+      string,
+      object,
+      string
+    >(
+      (_provider, channel) => {
+        logins += 1
+        channel.onPrompt({ url: `https://login.test/${logins}`, userCode: null, needsCode: true })
+        return runUntilAborted(channel)
+      },
+      {
+        acceptsPrompt: () => true,
+        acceptsCode: () => true,
+        describeFailure: (error) => ({ error }),
+        busyMessage: 'busy',
+        startKey: (accountId) => accountId
+      }
     )
-    const started = flows.start('owner', 'claude')
-    await vi.waitFor(() => expect(flows.activeFlow()).toBeNull())
-    return flows.wait('owner', started.flowId, 0)
-  }
-  const coded = () => new HostCopyError('skillSourceRepo', { name: 'orca' })
+    const firstReply = Promise.withResolvers<void>()
+    let hostStarts = 0
+    const transport: HostAccountSignInTransport<Status> = {
+      start: async ({ provider, accountId }) => {
+        hostStarts += 1
+        const status = flows.start('phone', provider, accountId)
+        if (hostStarts === 1) {
+          await firstReply.promise
+        }
+        return status
+      },
+      wait: ({ flowId, afterRevision }) => flows.wait('phone', flowId, afterRevision),
+      submitCode: async ({ flowId, code }) => flows.submitCode('phone', flowId, code),
+      cancel: ({ flowId }) => flows.cancel('phone', flowId),
+      isLostAnswer: () => false,
+      failureText: (status) => status.error ?? 'failed',
+      cancelledText: 'sign-in cancelled'
+    }
+    const queue = new HostAccountSignInQueue()
+    const first = new HostAccountSignInRun('claude', undefined, transport, () => {})
+    const firstDone = queue.start(first)
+    const flowA = flows.activeFlow()?.flowId
+    expect(flowA).toBeDefined()
+    await first.cancel()
 
-  it("sends Orca's own copy with its code and params when the policy passes it through", async () => {
-    const status = await failedWith(coded(), (error) => ({ error }))
-    expect(status).toMatchObject({
-      phase: 'failed',
-      error: 'Repo orca',
-      errorCode: 'skillSourceRepo',
-      errorParams: { name: 'orca' }
+    const secondWaiting = Promise.withResolvers<void>()
+    const second = new HostAccountSignInRun<Status>('claude', undefined, transport, () => {
+      if (second.status?.phase === 'waiting') {
+        secondWaiting.resolve()
+      }
     })
-  })
+    const secondDone = queue.start(second)
+    firstReply.resolve()
 
-  it('drops the code when the policy cuts or rewords the message, or codes it itself', async () => {
-    const cut = await failedWith(coded(), (error) => ({ error: error.slice(0, 6) }))
-    expect(cut.error).toBe('Repo o')
-    expect(cut).not.toHaveProperty('errorCode')
-    expect(cut).not.toHaveProperty('errorParams')
-    const own = await failedWith(coded(), () => ({ error: 'Stopped', errorCode: 'superseded' }))
-    expect(own).toMatchObject({ error: 'Stopped', errorCode: 'superseded' })
-    expect(own).not.toHaveProperty('errorParams')
-    const plain = await failedWith(new Error('Repo orca'), (error) => ({ error }))
-    expect(plain).not.toHaveProperty('errorCode')
+    await expect(firstDone).rejects.toThrow('sign-in cancelled')
+    await secondWaiting.promise
+    expect(second.status?.phase).toBe('waiting')
+    expect(second.status?.flowId).not.toBe(flowA)
+    expect(second.cancelRequested).toBe(false)
+    expect(flows.activeFlow()?.flowId).toBe(second.status?.flowId)
+
+    await second.cancel()
+    await expect(secondDone).rejects.toThrow('sign-in cancelled')
   })
 })

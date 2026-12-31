@@ -1,4 +1,4 @@
-import type { BaseRefSearchResult } from '../../../../shared/repository/repo-types'
+import type { BaseRefSearchResult } from '#shared/repository/repo-types'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitExecOptions } from './repo-default-base-ref'
 import { resolveBaseRefSearchSelector } from './base-ref-search-selector'

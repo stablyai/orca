@@ -12,6 +12,10 @@ import {
   getProjectGroupSubtreeIds,
   normalizeProjectGroupName
 } from '../../../shared/project/groups/project-groups'
+import {
+  applyHookSettingsChange,
+  hasHookSettingsChange
+} from '#shared/workspace-setup/repo-hook-settings-defaults'
 import { getNextRootProjectOrder } from '../../../shared/sidebar-list/sections/root-project-order'
 import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
 import {
@@ -20,6 +24,8 @@ import {
 } from '../../../shared/repository/repo-host-identity'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { removeWorkspaceSessionOwnersEverywhere } from '../restoring-sessions/session-owner-removal'
+import { keepsWslMovedFolderSessions } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { assertWslMoveProjectGroupsDeletable } from '../moving-wsl-projects/quiescence/wsl-move-project-group-fence'
 import { migrateFolderWorkspaceToWorktreeMeta } from '../loading-store/profile-loading/folder-workspace-to-worktree-migration'
 
 export type ProjectGroupMutationOperations = {
@@ -180,6 +186,9 @@ export class ProjectGroupPersistenceOperations {
     if (updates.hookSettings !== undefined) {
       group.hookSettings = updates.hookSettings
     }
+    if (!hasHookSettingsChange(group.hookSettings, updates)) {
+      group.hookSettings = applyHookSettingsChange(group.hookSettings, updates)
+    }
     group.updatedAt = Date.now()
   }
 
@@ -187,6 +196,7 @@ export class ProjectGroupPersistenceOperations {
     const existingGroups = this.state.projectGroups ?? []
     const before = existingGroups.length
     const deletedGroupIds = getProjectGroupSubtreeIds(existingGroups, groupId)
+    assertWslMoveProjectGroupsDeletable(this.state, deletedGroupIds)
     this.state.projectGroups = existingGroups.filter((group) => !deletedGroupIds.has(group.id))
     if ((this.state.projectGroups?.length ?? 0) === before) {
       return false
@@ -219,7 +229,8 @@ export class ProjectGroupPersistenceOperations {
         const anchorRepo = setup
           ? repoByHostIdentity.get(getRepoHostIdentityForParts(setup.repoId, workspaceHostId))
           : undefined
-        if (anchorRepo) {
+        // A moved folder's chats stay keyed `folder:<id>`, where its record finds them.
+        if (anchorRepo && !keepsWslMovedFolderSessions(workspace)) {
           migrateFolderWorkspaceToWorktreeMeta({
             state: this.state,
             workspace,
@@ -233,8 +244,11 @@ export class ProjectGroupPersistenceOperations {
         retainedFolderWorkspaces.push({ ...workspace, projectGroupId: '' })
         continue
       }
-      removedFolderWorkspaceKeys.add(folderWorkspaceKey(workspace.id))
-      this.removeWorkspaceLineageForRemovedFolder(workspace.id)
+      // A moved folder loses its local row only; its chats and the host's live copy stay.
+      if (!keepsWslMovedFolderSessions(workspace)) {
+        removedFolderWorkspaceKeys.add(folderWorkspaceKey(workspace.id))
+        this.removeWorkspaceLineageForRemovedFolder(workspace.id)
+      }
     }
     // Remove all partition copies or folder layouts could resurrect on load.
     removeWorkspaceSessionOwnersEverywhere(this.state, removedFolderWorkspaceKeys)

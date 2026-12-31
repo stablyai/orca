@@ -10,7 +10,7 @@ import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import {
   homeOfPersonWorkspace,
   type PersonWorkspaceKey
-} from '../../../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/workspace/identity/person-workspace-key'
 import { useViewedTeammateName } from './use-viewed-teammate-name'
 import { endTeammateView } from '@/runtime/teammate-view/teammate-view-owner'
 
@@ -75,7 +75,10 @@ export function TeammateViewingRow({
         <TooltipContent>{t('bots.people.backTip', 'Back (Esc)')}</TooltipContent>
       </Tooltip>
       {rightSidebarOpen ? null : (
-        <div className="w-[calc(40px+var(--window-controls-width,0px))] shrink-0 [-webkit-app-region:no-drag]" />
+        <div
+          data-window-controls-inset=""
+          className="w-[calc(40px+var(--window-controls-width,0px))] shrink-0 [-webkit-app-region:no-drag]"
+        />
       )}
     </div>
   )

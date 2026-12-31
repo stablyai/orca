@@ -1,5 +1,5 @@
 import { ipcMain, webContents, type WebContents } from 'electron'
-import { BROWSER_CLIENT_PAGE_RENDERER_REPLY_CHANNEL } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+import { BROWSER_CLIENT_PAGE_RENDERER_REPLY_CHANNEL } from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import { registerRendererDocumentNavigation } from '../../../window/security/renderer-document-navigation'
 import { browserRouteWebContentsRegistry } from '../../routing/sessions/browser-route-session-runtime'
 import type { BrowserClientPageRenderer } from './browser-client-page-renderer-contract'
@@ -46,9 +46,9 @@ export function selectBrowserClientPageRenderer(id?: number): BrowserClientPageR
   return getRendererBridges().selectRenderer(id)
 }
 
-export function readBrowserClientGuest(webContentsId: number): WebContents | undefined {
+export function readBrowserClientGuestUrl(webContentsId: number): string | undefined {
   const guest = webContents.fromId(webContentsId)
-  return guest && !guest.isDestroyed() ? guest : undefined
+  return guest && !guest.isDestroyed() ? guest.getURL() : undefined
 }
 
 /** Registers a full window (main or secondary) so client-hosted browser pages can mount there. */

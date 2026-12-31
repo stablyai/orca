@@ -20,6 +20,9 @@ export type AgentSubagentSnapshot = {
   state: AgentSubagentState
   /** Timestamp (ms) when this subagent was first observed. */
   startedAt: number
+  /** The most recent request in this invocation, including after it was answered. */
+  lastWaitAt?: number
+  questionDigest?: string
 }
 
 export const AGENT_SUBAGENT_ID_MAX_LENGTH = 64
@@ -49,6 +52,14 @@ function normalizeSubagentSnapshot(
     state: knownState ?? 'unverifiable',
     startedAt:
       typeof obj.startedAt === 'number' && Number.isFinite(obj.startedAt) ? obj.startedAt : 0,
+    ...(typeof obj.questionDigest === 'string' && /^[0-9a-f]{64}$/.test(obj.questionDigest)
+      ? { questionDigest: obj.questionDigest }
+      : {}),
+    ...(typeof obj.lastWaitAt === 'number' &&
+    Number.isSafeInteger(obj.lastWaitAt) &&
+    obj.lastWaitAt >= 0
+      ? { lastWaitAt: obj.lastWaitAt }
+      : {}),
     agentType: normalizeOptionalField(obj.agentType, AGENT_TYPE_MAX_LENGTH),
     model: normalizeOptionalField(obj.model, AGENT_MODEL_MAX_LENGTH),
     description: normalizeOptionalField(obj.description, AGENT_STATUS_TOOL_INPUT_MAX_LENGTH)
@@ -99,6 +110,8 @@ export function agentSubagentsEqual(
       x.id !== y.id ||
       x.state !== y.state ||
       x.startedAt !== y.startedAt ||
+      x.lastWaitAt !== y.lastWaitAt ||
+      x.questionDigest !== y.questionDigest ||
       x.agentType !== y.agentType ||
       x.model !== y.model ||
       x.description !== y.description

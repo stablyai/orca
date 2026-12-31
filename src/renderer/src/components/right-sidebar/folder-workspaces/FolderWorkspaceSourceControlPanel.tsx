@@ -1,3 +1,4 @@
+import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
@@ -15,9 +16,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { OverlayActivityOwner } from '@/components/ui/use-overlay-focus-scope'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { getWorktreeGitIdentityDisplay } from '../../../../../shared/worktree/row-display/git-identity-display'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { SourceControlPanel } from '../source-control/panel/panel'
 import {
   SourceControlScopeProvider,
@@ -26,9 +28,7 @@ import {
 import { SourceControlHeaderOverflowMenu } from '../source-control/panel/header-overflow-menu'
 import { SourceControlHeaderActionsSlot } from '../source-control/panel/header-actions-slot'
 import { useWorktreeGitStatusObservation } from '../source-control/sync/use-worktree-git-status-observation'
-import { useSourceControlWatchConsumer } from '@/components/editor/external-changes/watching/source-control-watch-consumers'
 import { useSectionOnScreen } from '../source-control/panel/section-viewport-presence'
-import { sourceControlFileWatchRuntimeEnvironmentId } from '../source-control/sync/worktree-git-owner-target'
 import { FolderWorkspaceEmptyState } from './folder-workspace-empty-state'
 import { FolderWorkspaceNestedReposSection } from './FolderWorkspaceNestedReposSection'
 import {
@@ -54,13 +54,8 @@ const WorktreeSection = memo(
     )
     const remote = useAppStoreEntry('remoteStatusesByWorktree', id)
     const error = useAppStoreEntry('gitStatusReadErrorByWorktree', id)
-    const huge = useAppStoreEntry('gitStatusHugeByWorktree', id)
-    const connected = useAppStoreKey(
-      'sshConnectionStates',
-      (sshConnectionStates) =>
-        !owner.repo.connectionId ||
-        sshConnectionStates.get(owner.repo.connectionId)?.status === 'connected'
-    )
+    const ssh = useRepoSshGate(owner.repo)
+    const connected = !ssh.connectionId || ssh.status === 'connected'
     const [expanded, setExpanded] = useState<boolean | undefined>()
     const isExpanded = expanded ?? (statusKnown ? entries.length > 0 : true)
     // Decide once at the first result; later agent edits update badges without undoing a user's collapse.
@@ -99,21 +94,6 @@ const WorktreeSection = memo(
     if (bodyActive && !bodyMounted) {
       setBodyMounted(true)
     }
-    const watchRuntimeEnvironmentId = useAppStore((state) =>
-      sourceControlFileWatchRuntimeEnvironmentId(state, owner)
-    )
-    // Only local or served-runtime roots have the existing watch transport; huge repos keep their pause.
-    useSourceControlWatchConsumer(
-      attachedWorktreeOwnerKey(owner),
-      connected && !huge && !isFolderRepo(owner.repo) && watchRuntimeEnvironmentId !== undefined
-        ? {
-            worktreeId: id,
-            worktreePath: owner.worktree.path,
-            connectionId: owner.repo.connectionId ?? undefined,
-            runtimeEnvironmentId: watchRuntimeEnvironmentId
-          }
-        : null
-    )
     const panel = useMemo(() => <SourceControlPanel />, [])
     const [actionsSlot, setActionsSlot] = useState<HTMLDivElement | null>(null)
     const identity = getWorktreeGitIdentityDisplay(owner.worktree)
@@ -169,7 +149,7 @@ const WorktreeSection = memo(
           ))}
         {bodyMounted && (
           // A read error renders the body's existing failure banner with Retry.
-          <div hidden={!bodyShown}>
+          <Collapse open={bodyShown} keepMounted>
             <OverlayActivityOwner.Provider value={onOverlayActivity}>
               <SourceControlHeaderActionsSlot.Provider value={bodyShown ? actionsSlot : null}>
                 <SourceControlScopeProvider owner={owner} active={bodyActive}>
@@ -177,7 +157,7 @@ const WorktreeSection = memo(
                 </SourceControlScopeProvider>
               </SourceControlHeaderActionsSlot.Provider>
             </OverlayActivityOwner.Provider>
-          </div>
+          </Collapse>
         )}
       </section>
     )
@@ -276,7 +256,7 @@ export default function FolderWorkspaceSourceControlPanel() {
         </Tooltip>
       </div>
       {owners.length === 0 ? (
-        <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-2">
+        <div className="worktree-sidebar-scrollbar flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto py-2 pl-2">
           {resolution.folderWorkspace ? (
             <FolderWorkspaceNestedReposSection
               folderWorkspace={resolution.folderWorkspace}
@@ -299,7 +279,7 @@ export default function FolderWorkspaceSourceControlPanel() {
       ) : (
         <div
           ref={setScrollRoot}
-          className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-2"
+          className="worktree-sidebar-scrollbar flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto py-2 pl-2"
         >
           {resolution.folderWorkspace ? (
             <FolderWorkspaceNestedReposSection

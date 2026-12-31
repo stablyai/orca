@@ -1,6 +1,9 @@
 /** The sidecar's schema for a record's park reason and its notice, built inside lazy schemas. */
 import { z } from 'zod'
-import { WSL_MOVE_NOTICE_SKIPPED_MAX } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import {
+  WSL_MOVE_NOTICE_SKIPPED_MAX,
+  WSL_MOVE_NOTICE_SKIPPED_REASONS
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 
 /** Built inside the lazy schemas that use it. */
 export const parkReason = () =>
@@ -22,7 +25,8 @@ const skippedSchema = () =>
     .array(
       z.object({
         id: z.string(),
-        reason: z.enum(['host-path-conflict', 'move-path-duplicate'])
+        kind: z.literal('folder').optional(),
+        reason: z.enum(WSL_MOVE_NOTICE_SKIPPED_REASONS)
       })
     )
     .max(WSL_MOVE_NOTICE_SKIPPED_MAX)
@@ -37,6 +41,15 @@ export const wslMoveOrchestratorToldSkippedSchema = () =>
     .optional()
     .catch(undefined)
 
+export const wslMoveUnlistedWorkspacesSchema = () =>
+  z
+    .object({
+      names: z.array(z.string()).min(1).max(WSL_MOVE_NOTICE_SKIPPED_MAX),
+      more: z.number().int().positive().optional().catch(undefined)
+    })
+    .optional()
+    .catch(undefined)
+
 /** A notice this build can't read reads as absent; a skipped list it can't read, as no list. */
 export const wslMoveOrchestratorNoticeSchema = () =>
   z
@@ -45,6 +58,8 @@ export const wslMoveOrchestratorNoticeSchema = () =>
         kind: z.literal('moved'),
         migrationId: z.string(),
         pending: z.literal(true).optional(),
+        later: z.number().int().positive().optional().catch(undefined),
+        byUser: z.literal(true).optional().catch(undefined),
         // Lenient: a list this build can't read drops only the list, never the notice.
         skipped: skippedSchema().optional().catch(undefined),
         skippedMore: z.number().int().positive().optional().catch(undefined)

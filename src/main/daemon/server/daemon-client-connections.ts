@@ -5,17 +5,14 @@ import { isDaemonRequestFrame, isHelloFrame } from './daemon-client-frame-guards
 import { canReleaseHostProcessKillOnCloseJob } from '../../windows/windows-pty-job'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
-import {
-  createNdjsonParser,
-  encodeNdjson
-} from '../../../shared/json-stream/main-process-ndjson-framer'
+import { createNdjsonParser, encodeNdjson } from '#shared/json-stream/main-process-ndjson-framer'
 import {
   BINARY_STREAM_FRAMING,
   type DaemonStreamFraming
 } from '../transport/framing/daemon-stream-binary-framing'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import type { DaemonToolRelayFront } from '../tool-relay-front/daemon-tool-relay-front'
-import type { HelloMessage } from '../protocol/daemon-hello-protocol'
+import { CONTROL_HELLO_CAPABILITIES, type HelloMessage } from '../protocol/daemon-hello-protocol'
 import type { ProviderRelayCapability } from '../protocol/daemon-provider-relay-protocol'
 import { answerAfterFence, retryableHelloRefusal } from './daemon-hello-fence'
 
@@ -185,7 +182,7 @@ export class DaemonClientConnections {
         // Negotiate on the last NDJSON line before the client switches to binary frames.
         ...(streamFraming === BINARY_STREAM_FRAMING ? { streamFraming } : {}),
         ...daemonHelloResizeModel(),
-        ...(hello.role === 'control' ? { visibleProjectionSnapshots: true } : {}),
+        ...(hello.role === 'control' ? CONTROL_HELLO_CAPABILITIES : {}),
         ...(identity.launchNonce && identity.startedAtMs
           ? {
               daemonIdentity: {

@@ -1,13 +1,14 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   importCookieFileIntoClientRoutePartition,
   importCookiesIntoClientRoutePartition
 } from '../../browser/cookies/client-route/browser-client-route-cookie-import'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
-import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-import-sites'
+import { parseCookieImportSites } from '#shared/browser/cookies/cookie-import-sites'
+import { isTeamBrowserCookieImportBlocked } from '../../browser/browser-team-policy'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
 type ClientHostCookieImportTargetArgs = {
@@ -48,11 +49,15 @@ export function registerClientHostCookieImportHandlers(ipc: IpcHandleRegistrar =
       args: ClientHostCookieImportTargetArgs & {
         browserFamily: string
         browserProfile?: string
+        sourceMachine?: 'client' | 'remote'
         sites?: unknown
       }
     ): Promise<BrowserCookieImportResult | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')
+      }
+      if (isTeamBrowserCookieImportBlocked()) {
+        return browserCookieImportFailure('blockedByTeamPolicy')
       }
       const sites = parseCookieImportSites(args.sites)
       if (!sites.ok) {
@@ -62,6 +67,7 @@ export function registerClientHostCookieImportHandlers(ipc: IpcHandleRegistrar =
         ...clientHostCookieImportTarget(args),
         browserFamily: args.browserFamily,
         browserProfile: args.browserProfile,
+        sourceMachine: args.sourceMachine,
         ...(sites.sites ? { cookieImportOptions: { sites: sites.sites } } : {})
       })
     }
@@ -76,6 +82,9 @@ export function registerClientHostCookieImportHandlers(ipc: IpcHandleRegistrar =
     ): Promise<BrowserCookieImportResult | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')
+      }
+      if (isTeamBrowserCookieImportBlocked()) {
+        return browserCookieImportFailure('blockedByTeamPolicy')
       }
       const parent = BrowserWindow.fromWebContents(event.sender)
       return importCookieFileIntoClientRoutePartition(clientHostCookieImportTarget(args), () =>

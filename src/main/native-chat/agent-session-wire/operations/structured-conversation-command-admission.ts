@@ -1,25 +1,25 @@
 import {
   agentChildWorkViewOffersStop,
   type AgentSessionBackgroundTaskStops
-} from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionCapabilities } from '../../../../shared/agent-session/capabilities/agent-session-capabilities'
-import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+} from '#shared/agent-status/child-work/agent-child-work-stop-targets'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionCapabilities } from '#shared/agent-session/capabilities/agent-session-capabilities'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import { readContextStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
-import type { JournalWorkReader } from '../../agent-session-journal/journal-work-read'
+import type { JournalWorkReader } from '../../agent-session-journal/current-work/journal-work-read'
 
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import {
   refuse,
   type AgentSessionWireRefusal
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionRefusalReason } from '#shared/agent-session/failures/agent-session-refusal-details'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 
 /** Provider open-work evidence decides admission; stored views only word the refusal. */
-export type ConversationCommandChildWork = {
+type ConversationCommandChildWork = {
   views: readonly AgentChildWorkView[] | undefined
   open: boolean
 }

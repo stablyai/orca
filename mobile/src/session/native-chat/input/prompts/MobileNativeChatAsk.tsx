@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
-import { Check, MessageCircleQuestion } from 'lucide-react-native'
+import { Check } from 'lucide-react-native'
 import type {
   NativeChatAnswerSendHooks,
   NativeChatAnswerSource,
   AskAnswerSelection
-} from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
-import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
-import type { AgentJournalFreeTextInput } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
+import type { AgentJournalFreeTextInput } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   askAcceptsEmptyAnswer,
   askConfirmAction,
@@ -15,7 +15,7 @@ import {
   askTypedText,
   askUnansweredRequired,
   toggleAskOption
-} from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-card-rules'
+} from '#shared/native-chat/input/questions/native-chat-ask-card-rules'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -35,15 +35,14 @@ import { MobileNativeChatAskOptionRow } from './MobileNativeChatAskOptionRow'
 import { MobileNativeChatOptionPreviewSheet } from '../session-options/MobileNativeChatOptionPreviewSheet'
 import {
   mobileNativeChatAskStylesSheet as stylesSheet,
-  PROMPT_CARD_TEXT_INSET,
-  TITLE_GLYPH_SIZE
+  PROMPT_CARD_TEXT_INSET
 } from './MobileNativeChatAsk.styles'
 import { useMobileNativeChatReplyScroll } from './use-mobile-native-chat-reply-scroll'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileNativeChatAskHold } from './use-mobile-native-chat-ask-hold'
 import type { MobileNativeChatAskFiles } from './use-mobile-native-chat-ask-attachments'
 import { useMobileNativeChatHiddenCharacters } from '../../composer/hidden-characters/use-mobile-native-chat-hidden-characters'
-import { hiddenCharacterRemovalNotice } from '../../../../../../src/shared/text/prompt-hidden-characters'
+import { hiddenCharacterRemovalNotice } from '#shared/text/prompt-hidden-characters'
 import { AskOtherInput, isAskMicLive, type AskDictation } from './MobileNativeChatAskOtherInput'
 
 type Props = {
@@ -76,6 +75,8 @@ type Props = {
   /** Optional voice dictation for the free-text / "Other…" input. */
   dictation?: AskDictation | null
   onStepChange?: (index: number) => void
+  /** Footer text by answered count, instead of the step position, where Send closes open questions. */
+  progressLabel?: (answered: number, total: number) => string
 }
 
 // Sentinel index for the free-text "Other…" row (never a real option index).
@@ -97,13 +98,17 @@ export function MobileNativeChatAsk({
   autoFocus = true,
   files: askFiles = null,
   dictation: askDictation = null,
-  onStepChange
+  onStepChange,
+  progressLabel
 }: Props): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const { scrollRef, inputRef, revealReply, onViewportLayout } = useMobileNativeChatReplyScroll()
-  const [index, setIndex] = useState(0)
+  const micLive = isAskMicLive(askDictation)
+  const [index, setIndex] = useState(() => drafts?.step ?? 0)
+  const questionKey = questionKeys?.[index] ?? String(index)
+  const { scrollRef, inputRef, revealReply, scrollProps, questionPin } =
+    useMobileNativeChatReplyScroll(askDictation?.activeQuestionKey === questionKey)
   const [viewedOption, setViewedOption] = useState<number | null>(null)
   // Which footer control started the in-flight operation, so its busy state lands there.
   const [busyControl, setBusyControl] = useState<'confirm' | 'cancel'>('confirm')
@@ -137,9 +142,7 @@ export function MobileNativeChatAsk({
     setOtherText(carry(otherText, (qi) => answers.seeds[qi]?.other ?? ''))
     const at = questionKeys.indexOf(shownKeys[index]!)
     setIndex(Math.max(0, at))
-    if (at === -1) {
-      setStepsGone((count) => count + 1)
-    }
+    setStepsGone((count) => (at === -1 ? count + 1 : count))
     setViewedOption(null)
     // React renders again at once with the carried state; this pass's lines no longer match it.
     return null
@@ -150,6 +153,7 @@ export function MobileNativeChatAsk({
     inputRef.current?.blur()
     scrollRef.current?.scrollTo({ y: 0, animated: false })
     setIndex(next)
+    drafts?.onStep?.(next(index))
   }
 
   // A question with no options is answered by typing alone.
@@ -200,10 +204,10 @@ export function MobileNativeChatAsk({
 
   const total = prompt.questions.length
   const isLast = index === total - 1
-  const anyAnswered = (sel = selections) => prompt.questions.some((_, i) => isAnswered(i, sel))
+  const answerCount = (s = selections) => prompt.questions.filter((_, i) => isAnswered(i, s)).length
 
   const submit = async (sel: number[][]): Promise<void> => {
-    if (!anyAnswered(sel) || busy() || askFiles?.uploadingAnywhere()) {
+    if (answerCount(sel) === 0 || busy() || askFiles?.uploadingAnywhere()) {
       return
     }
     setBusyControl('confirm')
@@ -262,15 +266,14 @@ export function MobileNativeChatAsk({
   const confirmLabel = askConfirmLabel(
     currentAnswered || waitsForAnswer,
     isLast,
-    anyAnswered(),
+    answerCount() > 0,
     unansweredRequired !== -1 && unansweredRequired !== index
   )
   const confirmSkips = confirmLabel === 'skip'
   // The last step with nothing picked: Not now leaves, so Send waits for an answer instead of skipping.
   const skips = confirmSkips && !isLast
   const confirmBlocked =
-    askConfirmAction({ isLast, anyAnswered: anyAnswered(), waitsForAnswer }) === 'stay'
-  const micLive = isAskMicLive(askDictation)
+    askConfirmAction({ isLast, anyAnswered: answerCount() > 0, waitsForAnswer }) === 'stay'
   const sendBlocked =
     submitting ||
     confirmBlocked ||
@@ -293,6 +296,7 @@ export function MobileNativeChatAsk({
           style={styles.tabs}
           contentContainerStyle={styles.tabsContent}
           keyboardShouldPersistTaps="always"
+          accessibilityRole="tablist"
         >
           {prompt.questions.map((qq, i) => (
             <Pressable
@@ -304,6 +308,8 @@ export function MobileNativeChatAsk({
                 pressed && pressedStyle
               ]}
               disabled={submitting || micLive}
+              accessibilityRole="tab"
+              aria-selected={i === index}
               onPress={() => {
                 showStep(() => i)
               }}
@@ -319,21 +325,11 @@ export function MobileNativeChatAsk({
         </ScrollView>
       ) : null}
 
-      <ScrollView
-        ref={scrollRef}
-        onLayout={onViewportLayout}
-        style={styles.scroll}
-        keyboardShouldPersistTaps="always"
-      >
+      <ScrollView {...scrollProps} style={styles.scroll} keyboardShouldPersistTaps="always">
         <MobileNativeChatPromptCardTitle
-          icon={
-            <MessageCircleQuestion
-              size={TITLE_GLYPH_SIZE}
-              color={colors.agentQuestion}
-              strokeWidth={2}
-            />
-          }
+          pin={questionPin}
           onFold={collapse}
+          onCancel={prompt.replyAsMessage && onCancel && (() => void cancel('cancel'))}
           foldDisabled={hold.sending}
         >
           <MobileNativeChatQuestionText title content={q.question} />
@@ -376,7 +372,7 @@ export function MobileNativeChatAsk({
             style={styles.other}
             value={otherText[index] ?? ''}
             index={index}
-            questionKey={questionKeys?.[index] ?? String(index)}
+            questionKey={questionKey}
             freeTextInput={freeTextInputs?.[index]}
             answerLines={answerLines}
             autoFocus={autoFocus}
@@ -394,24 +390,24 @@ export function MobileNativeChatAsk({
       </ScrollView>
 
       <View style={styles.footer}>
-        <MobileNativeChatPromptCardNotNow
-          // Folding writes nothing; a card that can't fold declines instead.
-          onFold={collapse}
-          onCancel={onCancel ? () => void cancel('cancel') : undefined}
-          // An async question's cancel only skips it; any other ends the turn.
-          cancelStops={!prompt.replyAsMessage}
-          pending={cancelBusy}
-          disabled={hold.sending}
-        />
-        {(notice ?? askFiles?.notice ?? hidden.removal) ? (
-          <Text style={styles.notice} accessibilityRole="alert">
-            {notice ?? askFiles?.notice ?? hiddenCharacterRemovalNotice(hidden.removal!, t)}
-          </Text>
-        ) : total > 1 ? (
-          <Text style={styles.progress}>
-            {index + 1}/{total}
-          </Text>
-        ) : null}
+        <View style={styles.footerStart}>
+          <MobileNativeChatPromptCardNotNow
+            // Folding writes nothing; a card that can't fold declines instead.
+            onFold={collapse}
+            onCancel={onCancel ? () => void cancel('cancel') : undefined}
+            pending={cancelBusy}
+            disabled={hold.sending}
+          />
+          {(notice ?? askFiles?.notice ?? hidden.removal) ? (
+            <Text style={[styles.notice, styles.footerWords]} accessibilityRole="alert">
+              {notice ?? askFiles?.notice ?? hiddenCharacterRemovalNotice(hidden.removal!, t)}
+            </Text>
+          ) : total > 1 ? (
+            <Text style={[styles.progress, styles.footerWords]}>
+              {progressLabel?.(answerCount(), total) ?? `${index + 1}/${total}`}
+            </Text>
+          ) : null}
+        </View>
         <MobileNativeChatPromptCardSend
           label={
             (confirmSkips && isLast) || confirmLabel === 'submit'

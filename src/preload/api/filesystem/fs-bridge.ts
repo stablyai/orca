@@ -1,12 +1,15 @@
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
 import type { PathStat } from '../../../shared/file-access/path-stat'
-import { ipcRenderer, webUtils } from 'electron'
-import { subscribeToIpc } from '../subscribe-to-ipc'
+import { webUtils } from 'electron'
+import { coreIpc as ipcRenderer, subscribeCore } from '../core-ipc'
+import { documentIpcEnabled, onPortOpen } from '../../usage/backend-port-client'
 import type {
   PrepareDroppedPathsRequest,
   PreparedDroppedPaths
 } from '../../../shared/file-import/native-file-drop-preparation'
 import type { SshMutationExpectation } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { LocalFileContent } from '../../../shared/file-content/local-file-content'
 import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
 import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remote-file-preview-address'
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
@@ -19,12 +22,7 @@ import type {
   RuntimeUploadFileStreamRequest,
   StagedRuntimeUploadSource as StagedExternalImportSource
 } from '../../../shared/file-import/runtime-upload-staging-contract'
-import type { AgentSessionAttachmentUploadProgressEvent } from '../../../shared/agent-session/agent-session-attachments'
 import type { SearchResult } from '../../../shared/file-search/code-search-types'
-import type {
-  FsChangedPayload,
-  FsWatchPausedPayload
-} from '../../../shared/file-watch/filesystem-change-event'
 import type {
   ImportItemResult,
   ResolveDroppedPathsResult
@@ -38,6 +36,14 @@ import type {
 import type { PreloadApi } from '../../api-types'
 
 export const fsApi = {
+  ...(documentIpcEnabled && {
+    onPortReplaced: (listener: () => void) =>
+      onPortOpen((replacement, restarted) => {
+        if (replacement && !restarted) {
+          queueMicrotask(listener)
+        }
+      })
+  }),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   prepareDroppedPaths: (args: PrepareDroppedPathsRequest): Promise<PreparedDroppedPaths> =>
     ipcRenderer.invoke('fs:prepareDroppedPaths', args),
@@ -55,8 +61,7 @@ export const fsApi = {
     followSymlinks?: boolean
     wakeWslDistro?: boolean
     access?: LocalFileAccess
-  }): Promise<{ name: string; isDirectory: boolean; isSymlink: boolean }[]> =>
-    ipcRenderer.invoke('fs:readDir', args),
+  }): Promise<DirEntry[]> => ipcRenderer.invoke('fs:readDir', args),
   readFile: (args: {
     filePath: string
     connectionId?: string
@@ -64,18 +69,13 @@ export const fsApi = {
     access?: LocalFileAccess
     wakeWslDistro?: boolean
     rangePreview?: boolean
+    decodeUtf16Bom?: boolean
     notebookLimit?: boolean
-  }): Promise<{
-    content: string
-    isBinary: boolean
-    isImage?: boolean
-    mediaUrl?: string
-    size?: number
-    mimeType?: string
-    fileIdentity?: string
-  }> => ipcRenderer.invoke('fs:readFile', args),
+  }): Promise<LocalFileContent> => ipcRenderer.invoke('fs:readFile', args),
   readPreviewRange: (args: { url: string; offset: number; length: number }): Promise<Uint8Array> =>
     ipcRenderer.invoke('fs:readPreviewRange', args),
+  forgetPreviewRevision: (args: { url: string }): Promise<void> =>
+    ipcRenderer.invoke('fs:forgetPreviewRevision', args),
   grantRuntimeFilePreview: (
     args: RemoteFilePreviewAddress
   ): Promise<{
@@ -95,11 +95,7 @@ export const fsApi = {
   onLocalLogTailChanged: (
     callback: (payload: LocalLogTailChangedPayload) => void
   ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      payload: LocalLogTailChangedPayload
-    ): void => callback(payload)
-    return subscribeToIpc('fs:localLogTailChanged', listener)
+    return subscribeCore('fs:localLogTailChanged', callback)
   },
   downloadFile: (args: {
     filePath: string
@@ -189,6 +185,8 @@ export const fsApi = {
     access?: LocalFileAccess
     wakeWslDistro?: boolean
   }): Promise<PathStat> => ipcRenderer.invoke('fs:stat', args),
+  storeLocalChatImage: (filePath, remainingMs) =>
+    ipcRenderer.invoke('fs:storeLocalChatImage', filePath, remainingMs),
   saveConvertedImage: (args: {
     name: string
     bytes: Uint8Array
@@ -196,6 +194,11 @@ export const fsApi = {
   }): Promise<string> => ipcRenderer.invoke('fs:saveConvertedImage', args),
   discardConvertedImages: (paths: string[]): Promise<void> =>
     ipcRenderer.invoke('fs:discardConvertedImages', paths),
+  canWatchLinkedFolder: (args: {
+    rootPath: string
+    path: string
+    onlyIfRepointed?: boolean
+  }): Promise<boolean> => ipcRenderer.invoke('fs:canWatchLinkedFolder', args),
   findSymlinkBelowRoot: (args: {
     rootPath: string
     path: string
@@ -240,6 +243,7 @@ export const fsApi = {
     useRegex?: boolean
     includePattern?: string
     excludePattern?: string
+    includeSkipsIgnored?: boolean
     maxResults?: number
     searchLane?: 'sidebar' | 'navigation' | 'quick-open'
     connectionId?: string
@@ -274,18 +278,13 @@ export const fsApi = {
   abortAgentSessionAttachmentUpload: (args) =>
     ipcRenderer.invoke('fs:abortAgentSessionAttachmentUpload', args),
   onAgentSessionAttachmentUploadProgress: (callback) => {
-    const listener = (_: Electron.IpcRendererEvent, p: AgentSessionAttachmentUploadProgressEvent) =>
-      callback(p)
-    return subscribeToIpc('agentSessionAttachment:uploadProgress', listener)
+    return subscribeCore('agentSessionAttachment:uploadProgress', callback)
   },
   watchWorktree: (args) => ipcRenderer.invoke('fs:watchWorktree', args),
   unwatchWorktree: (args) => ipcRenderer.invoke('fs:unwatchWorktree', args),
-  onFsChanged: (callback) => {
-    const listener = (_: Electron.IpcRendererEvent, p: FsChangedPayload) => callback(p)
-    return subscribeToIpc('fs:changed', listener)
-  },
-  onWatchPaused: (callback) => {
-    const listener = (_: Electron.IpcRendererEvent, p: FsWatchPausedPayload) => callback(p)
-    return subscribeToIpc('fs:watchPaused', listener)
-  }
+  onFsChanged: (callback) => subscribeCore('fs:changed', callback),
+  onFileChanged: (callback) => subscribeCore('fs:fileChanged', callback),
+  onWatchPaused: (callback) => subscribeCore('fs:watchPaused', callback),
+  watchFile: (args) => ipcRenderer.invoke('fs:watchFile', args),
+  unwatchFile: (id) => ipcRenderer.invoke('fs:unwatchFile', id)
 } satisfies PreloadApi['fs']

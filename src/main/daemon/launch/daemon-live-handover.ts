@@ -1,5 +1,8 @@
 import { DaemonClient } from '../transport/client/daemon-client'
-import type { ExportHandoverStateResult } from '../protocol/daemon-handover-protocol'
+import type {
+  CompleteHandoverRetirementResult,
+  ExportHandoverStateResult
+} from '../protocol/daemon-handover-protocol'
 import {
   PROTOCOL_VERSION,
   RUST_PTY_HANDOVER_PROTOCOL_VERSION
@@ -9,8 +12,7 @@ import {
   confirmHandoverIncumbentExited,
   describeHandoverDeclineReason,
   liveHandoverDeclineReason,
-  logKeepingRunningDaemon,
-  type LiveHandoverAttemptResult
+  logKeepingRunningDaemon
 } from './daemon-live-handover-gate'
 import * as adoption from './daemon-endpoint-adoption'
 import {
@@ -24,9 +26,9 @@ import {
   tryRecoverAmbiguousSameProtocolHandover
 } from './daemon-live-handover-rebind'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
-import type { DaemonProcessHandle } from './daemon-spawner'
+import type { DaemonProcessHandle, SameProtocolHandoverAttemptFn } from './daemon-spawner-types'
+import { errorMessage } from '#shared/errors/error-message'
 
-export { liveHandoverDeclineReason, type LiveHandoverAttemptResult }
 export { tryCrossProtocolDaemonHandover } from './daemon-cross-protocol-handover'
 
 const INCUMBENT_EXIT_DRAIN_WAIT_MS = 2_500
@@ -35,13 +37,13 @@ const timeouts = { connectTimeoutMs: 5_000, rpcTimeoutMs: 15_000 }
 export function createSameProtocolHandoverAttempt(
   params: Omit<
     Parameters<typeof trySameProtocolDaemonHandover>[0],
-    'incumbentIdentity' | 'incumbentPid' | 'incumbentClient' | 'onIncumbentExitedBeforeConnect'
+    | 'incumbentIdentity'
+    | 'incumbentPid'
+    | 'incumbentClient'
+    | 'onIncumbentExitedBeforeConnect'
+    | 'onIncumbentRetiring'
   > & { leaseHandle: (handle: DaemonProcessHandle) => Promise<DaemonProcessHandle> }
-): (options?: {
-  incumbentIdentity?: DaemonEndpointIdentity
-  incumbentPid?: number
-  incumbentClient?: DaemonClient
-}) => Promise<LiveHandoverAttemptResult> {
+): SameProtocolHandoverAttemptFn {
   return async (options) => {
     let incumbentExited = false
     const handle = await trySameProtocolDaemonHandover({
@@ -51,7 +53,8 @@ export function createSameProtocolHandoverAttempt(
       ...(options?.incumbentClient ? { incumbentClient: options.incumbentClient } : {}),
       onIncumbentExitedBeforeConnect: () => {
         incumbentExited = true
-      }
+      },
+      onIncumbentRetiring: options?.onIncumbentRetiring
     })
     if (!handle) {
       return incumbentExited ? { status: 'incumbent-exited' } : { status: 'declined' }
@@ -88,6 +91,7 @@ export async function trySameProtocolDaemonHandover(params: {
   /** Reuse a connected adoption client so busy-to-handover/preservation has no zero-client gap. */
   incumbentClient?: DaemonClient
   onIncumbentExitedBeforeConnect?: () => void
+  onIncumbentRetiring?: () => void
   launchStaged: StagedDaemonLaunchFn
 }): Promise<DaemonProcessHandle | null> {
   const { runtimeDir, socketPath, tokenPath, pidPath } = params
@@ -234,7 +238,12 @@ export async function trySameProtocolDaemonHandover(params: {
     }
 
     incumbentRetired = true
-    await incumbent.request('completeHandoverRetirement', undefined, 5_000).catch(() => {})
+    const retireReply = await incumbent
+      .request<CompleteHandoverRetirementResult>('completeHandoverRetirement', undefined, 5_000)
+      .catch(() => null)
+    if (retireReply?.retiring === true) {
+      params.onIncumbentRetiring?.()
+    }
     incumbent.disconnect()
 
     stage = 'rebind'
@@ -260,6 +269,9 @@ export async function trySameProtocolDaemonHandover(params: {
         onIncumbentRetiring: () => {
           incumbentRetired = true
           exportedBundlePath = null
+        },
+        onIncumbentRetirementAccepted: () => {
+          params.onIncumbentRetiring?.()
         }
       }))
     ) {
@@ -288,7 +300,7 @@ export async function trySameProtocolDaemonHandover(params: {
       incumbent.disconnect()
       return null
     }
-    logKeepingRunningDaemon(error instanceof Error ? error.message : String(error))
+    logKeepingRunningDaemon(errorMessage(error))
     trackHandover('fallback_node', classifyHandoverFailureDetail(error, stage))
     return null
   }

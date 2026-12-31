@@ -3,20 +3,33 @@ import {
   TERMINAL_CONTROL_CHARACTER_PATTERN
 } from '../../terminal/protocol/escape/ansi-escape-sequences'
 import type { GitStatusEntry } from '../../git/status/git-status-types'
+import {
+  getNonEmptyTrimmedLines,
+  LINT_FAILURE_PATTERN,
+  truncatePromptText
+} from './source-control-failure-text'
+import { foldWhitespace } from '../../text/whitespace-folding'
 
 const FALLBACK_COMMIT_FAILURE_SUMMARY = 'Commit failed.'
 const LINT_COMMIT_FAILURE_SUMMARY = 'Lint failed during commit.'
 const PRE_COMMIT_FAILURE_SUMMARY = 'Pre-commit hook failed.'
-export const COMMIT_FAILURE_SUMMARY_SCAN_CODE_UNITS = 64 * 1024
+const COMMIT_FAILURE_SUMMARY_SCAN_CODE_UNITS = 64 * 1024
 
 const COMMIT_FAILURE_PROMPT_OUTPUT_LIMIT = 12_000
 const COMMIT_FAILURE_REPLY_INSTRUCTION =
   'Reply with the root cause, files changed, validation run, final git status, and anything left for the user.'
 
+// Why: bash prints the setlocale line on hosts without the en_US.UTF-8 locale Orca pins for Git.
 const LOW_SIGNAL_LINE_PATTERN =
-  /^(?:npm\s+(?:warn|warning)\b.*(?:env|config)|npm\s+notice\b|husky\s+-\s+deprecated\b)/i
+  /^(?:npm\s+(?:warn|warning)\b.*(?:env|config)|npm\s+notice\b|husky\s+-\s+deprecated\b|hint:|\S+: warning: setlocale:)/i
 const HOOK_PATTERN = /\b(?:pre-commit|precommit|husky|lint-staged)\b/i
 const LINT_PATTERN = /\b(?:eslint|oxlint|lint-staged|lint)\b/i
+// Why: Git writes the commit only after every hook passed, so signing or disk failed, not a hook.
+const WRITE_COMMIT_FAILURE_LINE = 'fatal: failed to write commit object'
+const COMMITLINT_ERROR_PATTERN = /^✖\s+(\S.* \[[\w/-]+\])$/
+const HUSKY_FAILURE_PATTERN = /^husky [->] [\w-]+ (?:script|hook) (?:failed|exited)\b/
+// The pre-commit tool's result row, `mypy.......Failed`, always followed by `- hook id: mypy`.
+const FAILED_CHECK_ROW_PATTERN = /[^.]\.{3,}Failed$/
 
 function normalizeCommitFailure(raw: string): string {
   return stripAnsiEscapeSequences(raw.slice(0, COMMIT_FAILURE_SUMMARY_SCAN_CODE_UNITS))
@@ -26,31 +39,31 @@ function normalizeCommitFailure(raw: string): string {
 }
 
 function getMeaningfulLines(raw: string): string[] {
-  const lines = getCommitFailureNormalizedLines(normalizeCommitFailure(raw))
-  const hasSignalLine = lines.some((line) => HOOK_PATTERN.test(line) || LINT_PATTERN.test(line))
-
-  if (!hasSignalLine) {
-    return lines
-  }
-
+  const lines = getNonEmptyTrimmedLines(normalizeCommitFailure(raw))
   const filtered = lines.filter((line) => !LOW_SIGNAL_LINE_PATTERN.test(line))
   return filtered.length > 0 ? filtered : lines
 }
 
-function getCommitFailureNormalizedLines(normalized: string): string[] {
-  const lines: string[] = []
-  let lineStart = 0
-  for (let index = 0; index <= normalized.length; index += 1) {
-    if (index < normalized.length && normalized.charCodeAt(index) !== 10) {
-      continue
+function findNamedFailure(lines: string[]): string | null {
+  for (const [index, line] of lines.entries()) {
+    if (FAILED_CHECK_ROW_PATTERN.test(line) && lines[index + 1]?.startsWith('- hook id:')) {
+      return line
     }
-    const line = normalized.slice(lineStart, index).trim()
-    if (line.length > 0) {
-      lines.push(line)
+    const commitlintError = COMMITLINT_ERROR_PATTERN.exec(line)
+    if (commitlintError) {
+      return commitlintError[1]
     }
-    lineStart = index + 1
   }
-  return lines
+  // The last one is the verdict; earlier ones can be quoted by a test run.
+  const huskyFailure = lines.findLast((line) => HUSKY_FAILURE_PATTERN.test(line))
+  return huskyFailure?.includes('commit-msg ') ? huskyFailure : null
+}
+
+function findSigningFailure(lines: string[]): string | undefined {
+  return (
+    lines.findLast((line) => line.startsWith('gpg: signing failed:')) ??
+    lines.findLast((line) => line.startsWith('fatal: cannot exec '))
+  )
 }
 
 export function summarizeCommitFailure(raw: string): string {
@@ -60,15 +73,33 @@ export function summarizeCommitFailure(raw: string): string {
     return FALLBACK_COMMIT_FAILURE_SUMMARY
   }
 
-  if (lines.some((line) => LINT_PATTERN.test(line))) {
+  const lastLines = getMeaningfulLines(raw.slice(-COMMIT_FAILURE_SUMMARY_SCAN_CODE_UNITS))
+  if (lastLines.at(-1) === WRITE_COMMIT_FAILURE_LINE) {
+    // The last run of errors is Git's; a hook that passed can print earlier ones.
+    const gitError =
+      lastLines.findLast(
+        (line, index) => line.startsWith('error:') && !lastLines[index - 1]?.startsWith('error:')
+      ) ?? WRITE_COMMIT_FAILURE_LINE
+    // A line ending in ":" only announces the signing program's output.
+    return gitError.endsWith(':') ? (findSigningFailure(lastLines) ?? gitError) : gitError
+  }
+
+  // Why: a failed linter stops the hook, so its verdict is near the end of the output.
+  if (LINT_FAILURE_PATTERN.test(raw.slice(-COMMIT_FAILURE_SUMMARY_SCAN_CODE_UNITS))) {
     return LINT_COMMIT_FAILURE_SUMMARY
   }
 
-  if (lines.some((line) => HOOK_PATTERN.test(line))) {
+  const allLines = lines.concat(lastLines)
+  const namedFailure = findNamedFailure(allLines)
+  if (namedFailure) {
+    return namedFailure
+  }
+
+  if (allLines.some((line) => HOOK_PATTERN.test(line) || LINT_PATTERN.test(line))) {
     return PRE_COMMIT_FAILURE_SUMMARY
   }
 
-  return lines[0] ?? FALLBACK_COMMIT_FAILURE_SUMMARY
+  return lines[0]
 }
 
 export function hasExpandedCommitFailureDetails(raw: string, summary: string): boolean {
@@ -83,59 +114,7 @@ export function hasExpandedCommitFailureDetails(raw: string, summary: string): b
     return true
   }
 
-  return (
-    foldCommitFailureComparisonWhitespace(normalizedRaw) !==
-    foldCommitFailureComparisonWhitespace(normalizedSummary)
-  )
-}
-
-function foldCommitFailureComparisonWhitespace(value: string): string {
-  let result = ''
-  let pendingSpace = false
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index)
-    if (isCommitFailureComparisonWhitespace(code)) {
-      pendingSpace = result.length > 0
-      continue
-    }
-    if (pendingSpace) {
-      result += ' '
-      pendingSpace = false
-    }
-    result += value[index]
-  }
-  return result
-}
-
-function isCommitFailureComparisonWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
-}
-
-function truncatePromptText(value: string, limit: number): string {
-  if (value.length <= limit) {
-    return value
-  }
-
-  const omitted = value.length - limit
-  const headLength = Math.floor(limit * 0.35)
-  const tailLength = limit - headLength
-  return [
-    value.slice(0, headLength),
-    `\n[...${omitted} characters omitted...]\n`,
-    value.slice(value.length - tailLength)
-  ].join('')
+  return foldWhitespace(normalizedRaw) !== foldWhitespace(normalizedSummary)
 }
 
 function buildCommitFailurePromptFileLines(
@@ -194,10 +173,7 @@ export function buildFixCommitFailurePrompt({
   return appendCommitFailureCustomInstruction(prompt, customInstruction ?? '')
 }
 
-export function appendCommitFailureCustomInstruction(
-  prompt: string,
-  customInstruction: string
-): string {
+function appendCommitFailureCustomInstruction(prompt: string, customInstruction: string): string {
   const trimmedInstruction = customInstruction.trim()
   if (!trimmedInstruction) {
     return prompt

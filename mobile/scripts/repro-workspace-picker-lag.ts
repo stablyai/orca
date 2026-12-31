@@ -1,6 +1,6 @@
 #!/usr/bin/env npx tsx
 import { performance } from 'node:perf_hooks'
-import { NO_WORKSPACE_ROW_FILTERS } from '../../src/shared/workspace-view/workspace-row-filters'
+import { NO_WORKSPACE_ROW_FILTERS } from '#shared/workspace-view/workspace-row-filters'
 import { createMockRepos, createMockWorktrees, readScenarioNumber } from './mobile-lag-scenario'
 import { areWorktreeListsEqual } from '../src/worktree/catalog/worktree-list-snapshot'
 import { translate } from '../src/i18n/mobile-i18n'
@@ -40,7 +40,15 @@ async function measureTapDelay(label: string, work: () => void): Promise<number>
 }
 
 function rebuildSections(worktrees: readonly Worktree[]): void {
-  buildSections(translate, worktrees as Worktree[], 'recent', filters, '', 'repo', pinnedIds)
+  buildSections({
+    t: translate,
+    worktrees: worktrees as Worktree[],
+    sortMode: 'recent',
+    filters,
+    search: '',
+    groupMode: 'repo',
+    pinnedIds
+  })
 }
 
 async function main(): Promise<void> {

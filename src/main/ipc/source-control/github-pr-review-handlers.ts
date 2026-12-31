@@ -1,8 +1,9 @@
-import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
-import { OptionalGhAccountExpectation } from '../../../shared/rpc-contract/github/github-repo-target-params'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
+import { OptionalGhAccountExpectation } from '#shared/rpc-contract/github/github-repo-target-params'
+import { registerIpcHandlers, type IpcHandleRegistrar } from '../lazy-ipc-group'
+import type { GitHubPRReviewChannel } from '#shared/github/github-ipc-channels'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import {
   addPRReviewComment,
   addPRReviewCommentReply
@@ -13,13 +14,15 @@ import {
   assertRegisteredGitHubRepo,
   getGitHubLocalGitOptionArgs,
   getGitHubRepoConnectionId
-} from './github-repo-routing'
+} from '../../github/repositories/github-repo-routing'
 import { broadcastGitHubWorkItemMutation } from '../../github/work-items/github-work-item-mutation-port'
 
-export function registerGitHubPRReviewHandlers(store: Store, ipc: IpcHandleRegistrar): void {
-  ipc.handle(
-    'gh:setPRFileViewed',
-    async (
+export function registerGitHubPRReviewHandlers(
+  store: Store,
+  ipc: IpcHandleRegistrar<GitHubPRReviewChannel>
+): void {
+  registerIpcHandlers(ipc, {
+    'gh:setPRFileViewed': async (
       event,
       args: {
         repoPath: string
@@ -61,12 +64,8 @@ export function registerGitHubPRReviewHandlers(store: Store, ipc: IpcHandleRegis
         )
       }
       return ok
-    }
-  )
-
-  ipc.handle(
-    'gh:addPRReviewCommentReply',
-    async (
+    },
+    'gh:addPRReviewCommentReply': async (
       event,
       args: {
         repoPath: string
@@ -99,18 +98,18 @@ export function registerGitHubPRReviewHandlers(store: Store, ipc: IpcHandleRegis
       if (!args.body?.trim()) {
         return { ok: false, error: 'Comment body required' }
       }
-      const result = await addPRReviewCommentReply(
-        repo.path,
-        args.prNumber,
-        args.commentId,
-        args.body.trim(),
-        args.threadId,
-        args.path,
-        args.line,
-        getGitHubRepoConnectionId(repo),
-        args.prRepo ?? null,
-        ...getGitHubLocalGitOptionArgs(store, repo)
-      )
+      const result = await addPRReviewCommentReply({
+        repoPath: repo.path,
+        prNumber: args.prNumber,
+        commentId: args.commentId,
+        body: args.body.trim(),
+        threadId: args.threadId,
+        path: args.path,
+        line: args.line,
+        connectionId: getGitHubRepoConnectionId(repo),
+        prRepo: args.prRepo ?? null,
+        localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0]
+      })
       if (result.ok) {
         broadcastGitHubWorkItemMutation(
           { repoPath: repo.path, repoId: repo.id, type: 'pr', number: args.prNumber },
@@ -118,12 +117,8 @@ export function registerGitHubPRReviewHandlers(store: Store, ipc: IpcHandleRegis
         )
       }
       return result
-    }
-  )
-
-  ipc.handle(
-    'gh:addPRReviewComment',
-    async (
+    },
+    'gh:addPRReviewComment': async (
       event,
       args: {
         repoPath: string
@@ -185,5 +180,5 @@ export function registerGitHubPRReviewHandlers(store: Store, ipc: IpcHandleRegis
       }
       return result
     }
-  )
+  })
 }

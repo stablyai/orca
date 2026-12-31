@@ -2,14 +2,14 @@
 // bot's Share bot in the same sheet.
 import { useState } from 'react'
 import { View } from 'react-native'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { useBottomDrawerModalHostBackClaim } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import type { ListedBot } from '../bots/host-bots-operations'
+import type { ListedBot } from '../bots/core/host-bots-operations'
 import { MobileLinkShareFlow } from '../bots/sharing/MobileBotSharing'
 import { MobileSharedLinks, type SharedLinkOpen } from '../bots/sharing/MobileSharedLinks'
 import type { HostScreenController } from './use-host-screen-controller'
@@ -49,7 +49,7 @@ function SharedLinksDrawer(props: SheetProps) {
       onAfterClose={() => setOpened(null)}
       scrollResetKey={opened?.share.id ?? null}
     >
-      <View>
+      <View key={opened ? 'link' : 'links'}>
         {opened ? (
           <MobileLinkShareFlow
             client={client}

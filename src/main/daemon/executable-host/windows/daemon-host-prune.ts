@@ -1,6 +1,6 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { PinnedDaemonVersionsEvidence } from './daemon-host-pinned-versions'
 import {
   reclaimAbandonedDaemonHostStaging,

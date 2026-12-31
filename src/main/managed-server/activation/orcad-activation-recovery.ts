@@ -1,6 +1,7 @@
 // Reconcile interrupted transactions to the recorded slot and state; retain the fence whenever ownership remains unproven.
 import type { ServeReadiness } from '../../server/serve-readiness'
 import {
+  orcadActivationTransactionRoot,
   planOrcadTransactionRecovery,
   type OrcadActivationTransaction
 } from './orcad-activation-transaction'
@@ -24,16 +25,28 @@ import { reconcileOrcadDecommission } from '../lifecycle/orcad-decommission-reco
 import { recoverFencedOrcadStop } from '../lifecycle/orcad-decommission-stop'
 import {
   recoverOrcadIncumbent,
+  type OrcadFailedStart,
   type OrcadIncumbentRecoveryOptions
 } from './orcad-incumbent-recovery'
-import type { OrcadManagedRefusal } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { OrcadManagedRefusal } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { resumeInterruptedOrcadCandidate } from './orcad-interrupted-candidate-resume'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
+import { noteOrcadFailedStart } from './orcad-failed-starts'
 import { isOrcadLaunchFailure } from './orcad-launch-failure'
+import { asQuotedError } from './orcad-quoted-error'
+import { noteOrcadBunFailure } from './orcad-runtime-fallback-store'
 import {
   clearOrcadActivationFailure,
   lastOrcadActivationFailure
 } from './orcad-activation-failure-note'
+import {
+  ORCAD_RECOVERY_LAUNCH_BLOCKED_CODE,
+  endOrcadLaunchBlockStreak,
+  OrcadLaunchBlockedError,
+  orcadLaunchBlockStreakKey,
+  retryOrcadLaunchBlock,
+  orcadLaunchBlockedReason
+} from './orcad-launch-blocked'
 
 export type OrcadActivationRecoveryResult =
   | { outcome: 'none' }
@@ -45,7 +58,13 @@ export type OrcadActivationRecoveryResult =
       readiness: ServeReadiness | null
     }
   /** A launch failure behind an unverifiable refusal still ended a run. */
-  | (OrcadManagedRefusal & { launchFailure?: Error })
+  | (OrcadManagedRefusal & {
+      launchFailure?: Error
+      /** `reason` quotes this error. */
+      quotedError?: Error
+      /** The slot guard's refusal, so callers' retry ladders read its verdict instead of retrying it. */
+      launchBlocked?: OrcadLaunchBlockedError
+    })
 
 type OrcadActivationRecoveryOptions = OrcadIncumbentRecoveryOptions
 
@@ -55,6 +74,28 @@ export const ORCAD_RECOVERY_UNVERIFIABLE_CODE = 'orcad_recovery_unverifiable'
 export type OrcadActivationIdlePreRead = { transactionAbsent: boolean; fenceOpen: boolean }
 
 export async function recoverInterruptedOrcadActivation(
+  options: OrcadActivationRecoveryOptions,
+  preRead?: OrcadActivationIdlePreRead
+): Promise<OrcadActivationRecoveryResult> {
+  const result = await recoverOnce(options, preRead)
+  // Only a finished recovery is a settled start. 'none' precedes every launch, so ending the streak
+  // there would keep a refusal that never clears looking self-clearing forever; pending and other
+  // unverifiable answers leave the host as fenced as before. A ready launch ends it on its own.
+  if (result.outcome === 'recovered') {
+    endOrcadLaunchBlockStreak(launchBlockStreakKey(options))
+  }
+  return result
+}
+
+/** The same streak the relaunch's own refusals count on (launchOrcadAndAwaitReadiness). */
+function launchBlockStreakKey(options: OrcadActivationRecoveryOptions): string {
+  return orcadLaunchBlockStreakKey(
+    options.conn,
+    orcadActivationTransactionRoot(options.host, options.remoteHome)
+  )
+}
+
+async function recoverOnce(
   options: OrcadActivationRecoveryOptions,
   preRead?: OrcadActivationIdlePreRead
 ): Promise<OrcadActivationRecoveryResult> {
@@ -95,6 +136,28 @@ export async function recoverInterruptedOrcadActivation(
         reason: `The activation fence is held by a run that may still be working. ${failed}Retry after the install lock recovery window.`
       }
     }
+    const blocked = orcadLaunchBlockedReason(error)
+    if (blocked !== null) {
+      // Retried unverifiable work would hit the same refusal on every connect; surface a lasting one,
+      // and a self-clearing one once it repeats, so no caller retries it silently without end.
+      // The relaunch already counted its refusal; a raw one (no such path today) counts here.
+      const retry =
+        error instanceof OrcadLaunchBlockedError
+          ? error.retry
+          : retryOrcadLaunchBlock(launchBlockStreakKey(options), blocked, options.host.os)
+      const launchBlocked = new OrcadLaunchBlockedError(blocked, retry, {
+        cause: error,
+        context: 'recovery',
+        os: options.host.os
+      })
+      return {
+        outcome: 'refused',
+        verdict: 'unverifiable',
+        code: retry ? ORCAD_RECOVERY_UNVERIFIABLE_CODE : ORCAD_RECOVERY_LAUNCH_BLOCKED_CODE,
+        reason: launchBlocked.message,
+        launchBlocked
+      }
+    }
     return {
       outcome: 'refused',
       verdict: 'unverifiable',
@@ -102,6 +165,7 @@ export async function recoverInterruptedOrcadActivation(
       reason:
         `The interrupted activation could not be reconciled safely: ${errorMessage(error)} ` +
         'The host remains fenced.',
+      ...asQuotedError(error),
       ...(isOrcadLaunchFailure(error) ? { launchFailure: error } : {})
     }
   }
@@ -121,13 +185,20 @@ async function reconcileOrcadTransaction(
   if (plan.action === 'refuse') {
     return { outcome: 'refused', verdict: 'unverifiable', code: plan.code, reason: plan.reason }
   }
-  if (plan.action === 'undo' && transaction.operation === 'rollback' && transaction.stopRequest) {
+  if (
+    plan.action === 'undo' &&
+    transaction.operation !== 'decommission' &&
+    transaction.stopRequest
+  ) {
     const stop = await recoverFencedOrcadStop(options, transaction.stopRequest)
     if (stop.state === 'unsettled') {
       return {
         outcome: 'refused',
         verdict: stop.verdict,
-        code: 'orcad_recovery_rollback_stop_unsettled',
+        code:
+          transaction.operation === 'rollback'
+            ? 'orcad_recovery_rollback_stop_unsettled'
+            : 'orcad_recovery_update_stop_unsettled',
         reason: stop.reason
       }
     }
@@ -136,13 +207,13 @@ async function reconcileOrcadTransaction(
       return {
         outcome: 'recovered',
         resolution: 'restored-incumbent',
-        activeVersion: transaction.incumbentVersion,
+        activeVersion: transaction.stopRequest.version,
         readiness: null
       }
     }
     return reconcileOrcadDecommission(options, {
       action: 'keep-serving',
-      version: transaction.incumbentVersion
+      version: transaction.stopRequest.version
     })
   }
   if (
@@ -187,6 +258,8 @@ async function reconcileOrcadTransaction(
     }
   }
   let launchFailure: Error | undefined
+  let failedStart: OrcadFailedStart | undefined
+  let blamedReason: string | undefined
   if (
     !options.skipIncumbentLaunch &&
     transaction.operation === 'activate' &&
@@ -196,8 +269,19 @@ async function reconcileOrcadTransaction(
     if (readiness && 'outcome' in readiness) {
       return readiness
     }
-    if (readiness && 'launchFailure' in readiness) {
-      launchFailure = readiness.launchFailure
+    if (readiness && 'startFailed' in readiness) {
+      const { reason, process, blamesBuild } = readiness.startFailed
+      launchFailure = readiness.startFailed.launchFailure
+      blamedReason = blamesBuild ? reason : undefined
+      failedStart = {
+        // A foreground candidate's own supervisor stops it.
+        process: transaction.candidateProcess ? null : process,
+        onStopped: async () => {
+          if (blamesBuild) {
+            await noteFailedStart(options, transaction.candidateVersion, reason)
+          }
+        }
+      }
     } else if (readiness) {
       return {
         outcome: 'recovered',
@@ -217,8 +301,19 @@ async function reconcileOrcadTransaction(
     restoreState: plan.restoreState,
     launchedFromState: plan.launchedFromState,
     candidateProcess:
-      transaction.operation === 'activate' ? transaction.candidateProcess : undefined
+      transaction.operation === 'activate' ? transaction.candidateProcess : undefined,
+    failedStart
   })
+  if (recovery.outcome === 'restored' && transaction.operation === 'activate') {
+    await options.onActivationUndone?.(transaction)
+  }
+  if (recovery.outcome === 'restored' && plan.activeVersion && blamedReason !== undefined) {
+    await noteOrcadFailedStart(options, {
+      transactionId: transaction.transactionId,
+      build: plan.launchedVersion ?? '',
+      reason: blamedReason
+    })
+  }
   return recovery.outcome === 'refused'
     ? { ...recovery, ...(launchFailure ? { launchFailure } : {}) }
     : {
@@ -227,4 +322,18 @@ async function reconcileOrcadTransaction(
         activeVersion: fallbackIncumbent ? null : plan.activeVersion,
         readiness: recovery.readiness
       }
+}
+
+/** A connect that starts the same Bun build again would wait out the same failure; a Node build has no record to keep. */
+async function noteFailedStart(
+  options: OrcadActivationRecoveryOptions,
+  version: string,
+  reason: string
+): Promise<void> {
+  const unsaved = (error: unknown): void =>
+    console.warn('[orcad] Could not save the host runtime choice:', error)
+  // The way back to the previous build must not depend on this record.
+  await noteOrcadBunFailure(options, version, { kind: 'conclusive', reason }, unsaved).catch(
+    unsaved
+  )
 }

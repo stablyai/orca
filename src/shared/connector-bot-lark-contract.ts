@@ -1,22 +1,31 @@
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 
-export const LARK_REGIONS = ['feishu', 'lark'] as const
+const LARK_REGIONS = ['feishu', 'lark'] as const
 export type LarkRegion = (typeof LARK_REGIONS)[number]
 
 export const LarkRegionSchema = lazyZodSchema(() => z.enum(LARK_REGIONS))
 
-export const LARK_GROUP_MSG_STATUSES = ['active', 'pending_admin', 'missing', 'unknown'] as const
+const LARK_GROUP_MSG_STATUSES = ['active', 'pending_admin', 'missing', 'unknown'] as const
 export type LarkGroupMsgStatus = (typeof LARK_GROUP_MSG_STATUSES)[number]
 
 export const LarkGroupMsgStatusSchema = lazyZodSchema(() => z.enum(LARK_GROUP_MSG_STATUSES))
 
 export const BOT_LARK_OFF = 'lark_off'
 
+export const LARK_CONNECT_ERRORS = {
+  platformPolicy: 'platform_policy',
+  botFeatureDisabled: 'bot_feature_disabled',
+  network: 'network_error',
+  apiRefused: 'api_refused',
+  /** The host's own endpoint env override is malformed; `detail` names it without its value. */
+  invalidEndpointSetting: 'invalid_endpoint_setting'
+} as const
+
 /** The SDK's own App ID check: its WebSocket client silently never starts for any other shape. */
 export const LARK_APP_ID_PATTERN = /^cli_[0-9a-fA-F]{16}$/
 
-export type LarkEndpoints = {
+type LarkEndpoints = {
   region: LarkRegion
   openApiBaseUrl: string
   accountsBaseUrl: string
@@ -45,13 +54,15 @@ export function larkEndpoints(region: LarkRegion): LarkEndpoints {
   return REGION_ENDPOINTS[region]
 }
 
-export const LARK_GROUP_MSG_SCOPE = 'im:message.group_msg' as const
+const LARK_GROUP_MSG_SCOPE = 'im:message.group_msg' as const
 
-export const LARK_BASE_TENANT_SCOPES = [
+const LARK_BASE_TENANT_SCOPES = [
   'im:message:send_as_bot',
   'im:message:update',
   'im:message.p2p_msg:readonly',
   'im:message.group_at_msg:readonly',
+  // The same mentions when another bot writes them.
+  'im:message.group_at_msg.include_bot:readonly',
   'im:message:readonly',
   'im:message.reactions:write_only',
   'im:resource',
@@ -61,6 +72,12 @@ export const LARK_BASE_TENANT_SCOPES = [
 ] as const
 
 export const LARK_SETUP_TENANT_SCOPES = [...LARK_BASE_TENANT_SCOPES, LARK_GROUP_MSG_SCOPE] as const
+
+/** Optional, and never asked for in setup: a company admin may have to approve them. */
+export const LARK_FIND_COLLEAGUES_SCOPES = [
+  'directory:employee:search',
+  'directory:employee.base.name.name:read'
+] as const
 
 export const LARK_TENANT_EVENTS = [
   'im.message.receive_v1',
@@ -84,9 +101,11 @@ export function larkPermissionsImportJson(): string {
   )
 }
 
-export type ConnectorLarkResult<T> = { ok: true; value: T } | { ok: false; error: string }
+export type ConnectorLarkResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; error: string; detail?: string }
 
-export type LarkWsFailureReason = 'auth_error' | 'other'
+export type LarkWsFailureReason = 'auth_error' | 'config_error' | 'other'
 
 export type ConnectorLarkAppStatus = {
   appId: string
@@ -100,8 +119,10 @@ export type ConnectorLarkAppStatus = {
   groupMsgStatus?: LarkGroupMsgStatus
   appEnabled?: boolean
   canSendReplies?: boolean
+  overQuota?: boolean
   wsState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed'
   wsFailureReason?: LarkWsFailureReason
+  wsFailureDetail?: string
   pairingCode?: string
   lastInboundMessageAt?: number
 }
@@ -139,11 +160,19 @@ export type ConnectorLarkCheckApprovalResult = {
   canSendReplies?: boolean
 }
 
-export type ConnectorLarkPerson = { openId: string; name: string }
-export type ConnectorLarkGroup = { chatId: string; name: string }
+/** `app`: another app's bot in one of the chats, not a person. */
+export type ConnectorLarkPerson = { openId: string; name: string; app?: true }
+/** `nameShared`: another of the bot's groups has the same name, so the name alone doesn't say which. */
+export type ConnectorLarkGroup = { chatId: string; name: string; nameShared?: true }
 export type ConnectorLarkPeopleResult = {
   people: ConnectorLarkPerson[]
   groups?: ConnectorLarkGroup[]
   complete?: boolean
+  /** Whether a typed name searches the company; absent when Feishu/Lark didn't say, or an older host. */
+  findsColleagues?: boolean
+  /** The company search didn't answer: only people the bot knows are here. */
+  searchFailed?: true
 }
+/** Whether the app may hear other apps in groups; absent when Feishu/Lark didn't say. */
+export type ConnectorLarkHearsAppsResult = { hearsApps?: boolean }
 export type ConnectorLarkDiagnosticsResult = { json: string }

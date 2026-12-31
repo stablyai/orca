@@ -62,7 +62,8 @@ export function resolveCodexWindowMinutes(duration: unknown, fallbackMinutes: nu
   if (kind === 'weekly') {
     return CODEX_WEEKLY_WINDOW_MINUTES
   }
-  return typeof duration === 'number' && Number.isFinite(duration) && duration > 0
+  // Phones reject a whole account snapshot whose window is longer than this.
+  return typeof duration === 'number' && duration > 0 && duration <= Number.MAX_SAFE_INTEGER
     ? duration
     : fallbackMinutes
 }

@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserWindow } from 'electron'
-import '../../../shared/orca-profiles/constants'
-import { mapSettledWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { BrowserBackend, BrowserBackendCreateTab } from '../browser-backend'
 import type { BrowserManager } from '../guest-lifecycle/manager/browser-manager'
 import type { AgentBrowserBridge } from '../agent-browser/agent-browser-bridge'
@@ -29,7 +28,7 @@ import {
   startOffscreenPageLoad,
   type PendingOffscreenCreate
 } from './offscreen-page-window-lifecycle'
-import type { BrowserSessionProfile } from '../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 
 // orca serve has no renderer for webviews; hidden offscreen BrowserWindows host its pages.
 // Headless Linux requires Xvfb; Electron --headless segfaults.
@@ -80,18 +79,14 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     const browserPageId = params.browserPageId ?? randomUUID()
     this.assertCanCreate(browserPageId)
     const profile = resolveOffscreenCreateProfile(params.profileId)
-    const identity = {
-      profile,
-      worktreeId: params.worktreeId,
-      url: params.url
-    }
+    const identity = { profile, worktreeId: params.worktreeId, url: params.url }
     const joined = joinPendingOffscreenCreate(this.pendingCreates, browserPageId, identity)
     if (joined) {
       return joined
     }
     return schedulePendingOffscreenCreate(this.pendingCreates, browserPageId, identity, () => {
       this.assertCanCreate(browserPageId)
-      const current = resolveOffscreenCreateProfile(params.profileId, profile.partition)
+      const current = resolveOffscreenCreateProfile(profile.id, profile.partition)
       return this.createTabSynchronously(browserPageId, params, current)
     })
   }
@@ -154,6 +149,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
       win,
       requestedUrl: params.url,
       freed,
+      httpReferrer: params.httpReferrer,
       requestedUrlByWindow
     })
 

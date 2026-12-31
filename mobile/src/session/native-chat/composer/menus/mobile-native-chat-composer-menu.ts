@@ -29,6 +29,8 @@ import {
   withNativeChatSideChatCommands
 } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { rankNativeChatRoomMembers } from '../../../../../../src/shared/native-chat/input/native-chat-room-mentions'
+import type { ComposerMenuRow, ComposerRoomMention } from './MobileNativeChatComposerMenu'
 import { localizeMobileStructuredSlashCommands } from './mobile-structured-slash-command-descriptions'
 
 // Why: the menu is a plain ScrollView right above a streaming transcript, so it mounts a bounded
@@ -38,7 +40,8 @@ export const MENU_ROWS_PER_GROUP = 10
 export type MobileComposerStructuredCatalog = {
   /** What the session reported for its `/` menu; undefined until read or on an older host. */
   reported: readonly AgentSessionSlashCommand[] | undefined
-  conversationCommands: readonly AgentSessionConversationCommand[]
+  /** Undefined until the host reports which conversation commands it runs. */
+  conversationCommands: readonly AgentSessionConversationCommand[] | undefined
   compactInstructions?: boolean
   /** `/mcp` opens the chat's MCP tray. */
   mcpPanel?: boolean
@@ -206,4 +209,42 @@ export function draftAfterSkillEdit(previous: string, next: string, skillToken: 
   }
   const rest = previous.slice(lead.length)
   return next.length < previous.length && next.endsWith(rest) ? rest : next
+}
+
+export function roomMentionRows(
+  roomMentions: readonly ComposerRoomMention[],
+  query: string
+): ComposerMenuRow[] {
+  const members = new Map(roomMentions.map((m) => [m.name, m]))
+  return rankNativeChatRoomMembers([...members.values()], query)
+    .matches.slice(0, MENU_ROWS_PER_GROUP)
+    .map(({ name }) => ({
+      kind: 'member',
+      id: `member:${name}`,
+      name,
+      icon: members.get(name)?.icon
+    }))
+}
+
+export const fileOnlyMentionRows = (
+  paths: readonly string[]
+): { kind: 'file'; id: string; path: string }[] =>
+  paths.slice(0, MENU_ROWS_PER_GROUP).map((path) => ({ kind: 'file', id: `file:${path}`, path }))
+
+export function openFileMenuEdit(
+  value: string,
+  cursor: number
+): {
+  triggerKey: string
+  draft: string
+  caret: number
+} {
+  const before = value.slice(0, cursor)
+  const lead = before.length === 0 || /\s$/.test(before) ? '@' : ' @'
+  const start = before.length + (lead.startsWith(' ') ? 1 : 0)
+  return {
+    triggerKey: `@:${start}`,
+    draft: before + lead + value.slice(cursor),
+    caret: before.length + lead.length
+  }
 }

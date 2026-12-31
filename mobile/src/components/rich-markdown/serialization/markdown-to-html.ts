@@ -1,21 +1,24 @@
 import { escapeLiteralHtml } from './markdown-escaping'
 import { renderInline } from './markdown-inline-render'
-import { renderItemInline, renderListItems } from './markdown-list-render'
-import { isThematicBreak, parseListTree } from './markdown-list-parse'
+import { markListBlock, renderItemInline, renderListItems } from './markdown-list-render'
+import {
+  endsTableBody,
+  emptyRunEnd,
+  isBlockStart,
+  isThematicBreak,
+  parseListTree,
+  opensWithEmptyItem,
+  trimQuoteText
+} from './markdown-list-parse'
+import { literalCorruptsHeading, readHeading } from './markdown-headings'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { readIndentedCode } from './markdown-indented-code'
+import type { MarkdownSource } from './markdown-lazy-quote-lines'
+import { authoredQuoteSource, readBlockLines } from './markdown-lazy-quote-lines'
+import { literalCorruptsCodeEntity } from './markdown-quote-escape'
 import { isTableSeparator, separatorAlignment, splitTableRow } from './markdown-table-rows'
 import { blockMarkdown } from './html-block-markdown'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
-
-/** Whether this line starts its own block instead of continuing a paragraph or table. */
-export function isBlockStart(line: string): boolean {
-  return (
-    /^( {0,3}#{1,6}\s+| {0,3}>|\s*(?:[-*+]|\d+[.)])\s+)/.test(line) ||
-    openingFence(line) !== null ||
-    isThematicBreak(line)
-  )
-}
 
 // Trailing spaces are ignored: notes saved before wrote a quote's blank line as `> ` rather than `>`.
 const withoutTrailingSpaces = (markdown: string) =>
@@ -30,9 +33,15 @@ const unindented = (markdown: string) => markdown.replace(/^[> ]+/gm, '')
 type QuoteEntry = { start: number; end: number; html: string }
 
 // Use quote blocks only when they save the source (or older builds' list indent) or what the literal paragraph saves.
-function quoteMarkup(probe: () => Element, quote: string[], structured: string): string {
-  const literal = `<p>${renderInline(quote.join('\n').trim()).replace(/\n/g, '<br />')}</p>`
-  if (structured === literal) {
+function quoteMarkup(
+  probe: () => Element,
+  quote: string[],
+  structured: string,
+  original: () => string | null
+): string {
+  const literalSource = trimQuoteText(quote.join('\n'))
+  const literal = `<p>${renderInline(literalSource).replace(/\n/g, '<br />')}</p>`
+  if (structured === literal || literalCorruptsCodeEntity(literalSource, literal, structured)) {
     return structured
   }
   const element = probe()
@@ -48,14 +57,29 @@ function quoteMarkup(probe: () => Element, quote: string[], structured: string):
     return structured
   }
   element.innerHTML = literal
-  return blockMarkdown(element) === structuredMarkdown ? structured : literal
+  const fallback = blockMarkdown(element)
+  if (fallback === structuredMarkdown || literalCorruptsHeading(structured, fallback)) {
+    return structured
+  }
+  // Normalization must not add visible markers to the literal fallback.
+  const authored = original()
+  return authored === null || authored === literalSource
+    ? literal
+    : `<p>${renderInline(authored).replace(/\n/g, '<br />')}</p>`
 }
 
 // A code block always keeps its <pre> markup (the literal paragraph turns fences into inline code),
 // while contiguous non-<pre> runs around it still go through round-trip preservation.
-function resolveQuoteBlocks(probe: () => Element, quote: string[], entries: QuoteEntry[]): string {
-  if (entries.length === 0) {
-    return '<p><br /></p>'
+function resolveQuoteBlocks(
+  probe: () => Element,
+  quote: string[],
+  entries: QuoteEntry[],
+  original: (start: number, end: number) => string | null
+): string {
+  const only = entries.length === 1 ? entries[0] : undefined
+  // The child already checked its source; wrapping it again only adds one quote marker per line.
+  if (only?.start === 0 && only.end === quote.length && only.html.startsWith('<blockquote>')) {
+    return only.html
   }
   const resolved: string[] = []
   let runStart = -1
@@ -65,7 +89,11 @@ function resolveQuoteBlocks(probe: () => Element, quote: string[], entries: Quot
     if (runHtml.length === 0) {
       return
     }
-    resolved.push(quoteMarkup(probe, quote.slice(runStart, runEnd), runHtml.join('\n')))
+    resolved.push(
+      quoteMarkup(probe, quote.slice(runStart, runEnd), runHtml.join('\n'), () =>
+        original(runStart, runEnd)
+      )
+    )
     runStart = -1
     runEnd = -1
     runHtml = []
@@ -83,17 +111,16 @@ function resolveQuoteBlocks(probe: () => Element, quote: string[], entries: Quot
     }
   }
   flushRun()
-  return resolved.join('\n')
+  return resolved.join('\n') || '<p><br /></p>'
 }
 
 // Read fenced/table/list blocks by their own consumed line runs, not flat replacements; empty source still needs paragraph for placeholder.
 // Inside a list item paragraphs read `<br>` tokens, the item writer's spelling of a typed line break.
-export function markdownToHtml(
-  scope: RichMarkdownEditorScope,
-  markdown: string,
-  insideListItem = false
-): string {
-  let lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+export function markdownToHtml(scope: RichMarkdownEditorScope, markdown: MarkdownSource): string {
+  const insideListItem = typeof markdown !== 'string'
+  const { source, headingLengths, quoteEnds, lines: initial } = readBlockLines(markdown)
+  let lines = initial
+  let sourceOffset = 0
   // The note's final newline ends its last line; a list item's trailing blank line is content, as in CommonMark.
   if (!insideListItem && lines.length > 1 && lines.at(-1) === '') {
     lines.pop()
@@ -111,7 +138,22 @@ export function markdownToHtml(
   }[] = []
   // Indented blocks after a list belong to its items (read here as text), never to an indented code block.
   let listContinues = false
-  const pushBlock = (start: number, end: number, markup: string) => {
+  // Every marker in a run read as text stays text, so later ones skip the scan.
+  let emptyTextEnd = 0
+  // The last line of top-level text that opens an HTML comment, or -1.
+  let commentStart = -1
+  // A `-->` in an ordinary table is just a cell, so it ends the table only while a comment is open.
+  const closesComment = (row: number): boolean => {
+    if (commentStart === -1 || parents.length || !lines[row]?.includes('-->')) {
+      return false
+    }
+    const isOpen = !lines.slice(commentStart, row).some((line) => line.includes('-->'))
+    commentStart = -1
+    return isOpen
+  }
+  const pushBlock = (start: number, end: number, block: string) => {
+    const markup =
+      insideListItem && !parents.length ? markListBlock(block, lines, start, html.at(-1)) : block
     html.push(markup)
     quoteEntries?.push({ start, end, html: markup })
   }
@@ -128,12 +170,18 @@ export function markdownToHtml(
       if (!parent) {
         break
       }
-      const markup = resolveQuoteBlocks(probe, lines, quoteEntries ?? [])
+      const depth = parents.length + 1
+      const markup = resolveQuoteBlocks(probe, lines, quoteEntries ?? [], (start, end) =>
+        source === null
+          ? null
+          : authoredQuoteSource(source, lines.slice(start, end), sourceOffset + start, depth)
+      )
       lines = parent.lines
       html = parent.html
       quoteEntries = parent.entries
       index = parent.index
       listContinues = parent.listContinues
+      sourceOffset -= parent.start
       pushBlock(parent.start, index, `<blockquote>${markup}</blockquote>`)
       continue
     }
@@ -198,7 +246,7 @@ export function markdownToHtml(
       const rows: string[][] = []
       while (index < lines.length) {
         const row = lines[index] ?? ''
-        if (!row.includes('|') || isBlockStart(row)) {
+        if (endsTableBody(row) || closesComment(index)) {
           break
         }
         rows.push(splitTableRow(row))
@@ -225,11 +273,10 @@ export function markdownToHtml(
       )
       continue
     }
-    const heading = line.match(/^ {0,3}(#{1,6})\s+(.+)$/)
+    const heading = readHeading(lines, index, headingLengths.get(sourceOffset + index))
     if (heading) {
-      const level = heading[1]!.length
-      index += 1
-      pushBlock(blockStart, index, `<h${level}>${renderInline(heading[2]!.trim())}</h${level}>`)
+      index = heading.end
+      pushBlock(blockStart, index, heading.html)
       continue
     }
     if (/^ {0,3}>/.test(line)) {
@@ -239,6 +286,7 @@ export function markdownToHtml(
         index += 1
       }
       parents.push({ lines, html, entries: quoteEntries, start: blockStart, index, listContinues })
+      sourceOffset += blockStart
       listContinues = false
       lines = quote
       html = []
@@ -246,8 +294,11 @@ export function markdownToHtml(
       index = 0
       continue
     }
-    if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(line)) {
-      const list = parseListTree(lines, index)
+    if (
+      sourceOffset + index >= emptyTextEnd &&
+      (/^\s*(?:[-*+]|\d+[.)])[^\S\r\n\u2028\u2029]+/.test(line) || opensWithEmptyItem(lines, index))
+    ) {
+      const list = parseListTree(lines, index, (row) => quoteEnds.has(sourceOffset + row))
       // Empty marker produces no list item and no index progress; fall through as text instead of continuing forever.
       if (list.nextIndex > index) {
         index = list.nextIndex
@@ -255,18 +306,28 @@ export function markdownToHtml(
         pushBlock(
           blockStart,
           index,
-          renderListItems(scope, list.items, (content) => markdownToHtml(scope, content, true))
+          renderListItems(
+            scope,
+            list.items,
+            (content) => markdownToHtml(scope, content),
+            insideListItem || parents.length ? undefined : blockStart
+          )
         )
         continue
       }
+      emptyTextEnd = sourceOffset + emptyRunEnd(lines, index)
     }
     const paragraph: string[] = []
     while (
       index < lines.length &&
       (lines[index] ?? '').trim() &&
-      !isBlockStart(lines[index] ?? '') &&
+      !headingLengths.has(sourceOffset + index) &&
+      !isBlockStart(lines[index] ?? '', paragraph.length > 0) &&
       !(index + 1 < lines.length && isTableSeparator(lines[index] ?? '', lines[index + 1] ?? ''))
     ) {
+      if (!parents.length && /^ {0,3}<!--/.test(lines[index] ?? '')) {
+        commentStart = index
+      }
       paragraph.push(lines[index] ?? '')
       index += 1
     }

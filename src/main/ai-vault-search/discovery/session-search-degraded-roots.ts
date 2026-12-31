@@ -1,4 +1,4 @@
-import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { SessionFileDiscovery } from '../../ai-vault/session-scanner-types'
 import type { SessionSearchDirectoryReader } from './session-search-directory-listings'
 
