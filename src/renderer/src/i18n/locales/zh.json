@@ -24689,6 +24689,10 @@
         "notAllowed": "请检查 Orca 在 {{host}} 上的权限",
         "storageFull": "请在 {{host}} 上释放存储空间",
         "folderNotPrivate": "其他用户可以打开 {{host}} 上的 Orca 数据文件夹",
+        "exitedWhileStarting": "{{agent}} 在启动时退出了 {{status}}",
+        "checkInTerminal": "请检查 {{agent}} 能否在 {{host}} 的终端中启动",
+        "keepFolderPrivate": "请设置为仅运行 Orca 的用户拥有并可打开",
+        "heldByOrcaServer": "Orca 内置的 Codex 服务器仍占用着此对话",
         "couldNotContinue": "{{agent}} 在重启后无法继续"
       }
     },

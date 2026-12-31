@@ -25087,6 +25087,10 @@
         "notAllowed": "Revisa los permisos de Orca en {{host}}.",
         "storageFull": "Libera espacio de almacenamiento en {{host}}.",
         "folderNotPrivate": "Otros usuarios pueden abrir la carpeta de datos de Orca en {{host}}.",
+        "exitedWhileStarting": "{{agent}} se cerró durante el inicio {{status}}.",
+        "checkInTerminal": "Comprueba que {{agent}} se inicia en una terminal en {{host}}.",
+        "keepFolderPrivate": "Haz que solo el usuario que ejecuta Orca sea su propietario y pueda abrirla.",
+        "heldByOrcaServer": "El servidor de Codex propio de Orca aún tiene abierta esta conversación.",
         "couldNotContinue": "{{agent}} no pudo continuar después del reinicio."
       }
     },

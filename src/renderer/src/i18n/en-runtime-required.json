@@ -2994,9 +2994,13 @@
         "thread": "Also posts to the Slack thread"
       },
       "startNotice": {
+        "checkInTerminal": "Check that {{agent}} starts in a terminal on {{host}}.",
         "closeOtherCodexChats": "Close your other Codex chats, wait two minutes, then retry.",
         "couldNotContinue": "{{agent}} couldn't continue after the restart.",
+        "exitedWhileStarting": "{{agent}} exited while starting {{status}}.",
         "folderNotPrivate": "Other users can open Orca's data folder on {{host}}.",
+        "heldByOrcaServer": "Orca's own Codex server still holds this conversation.",
+        "keepFolderPrivate": "Let only the user who runs Orca own and open it.",
         "mayStillBeClosing": "{{agent}} may still be closing. Wait a moment, then retry.",
         "notAllowed": "Check Orca's permissions on {{host}}.",
         "notSent": "Your message wasn't sent.",

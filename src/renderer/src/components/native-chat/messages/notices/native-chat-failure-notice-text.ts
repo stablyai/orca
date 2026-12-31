@@ -38,12 +38,12 @@ const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = n
 ])
 
 /** Every way a host ends a failed start's sentence, for a message, a new chat or a command. */
-const START_FAILURE_ENDINGS = [
+const START_FAILURE_ENDINGS: readonly AgentSessionFailureWordsContext[] = [
   {},
   { messageSubmitted: false },
   { command: 'clear' },
   { command: 'compact' }
-] as const satisfies readonly AgentSessionFailureWordsContext[]
+]
 
 const FAILURE_SURFACES = ['row', 'rejection'] as const
 
@@ -72,8 +72,8 @@ type FailureNoticeArgs = {
   hostLabel: string | null
   remoteHost: boolean
   wslDistro?: string | null
-  /** The row's message is shown above it as not sent. */
-  messageNotSent?: boolean
+  /** The person's message this row answers wasn't sent; `said` when the line under it says so. */
+  unsentMessage?: 'said' | 'unsaid'
   t: Translate
 }
 
@@ -92,7 +92,7 @@ export function nativeChatFailureNotice(args: FailureNoticeArgs): {
 
 /** The short card, only over a sentence a host wrote whole from this fact; any other text stays. */
 function startFailureNotice(args: FailureNoticeArgs) {
-  const { text, failure, agentName, messageNotSent } = args
+  const { text, failure, agentName, unsentMessage } = args
   const recorded =
     failure &&
     START_FAILURE_ENDINGS.find((context) =>
@@ -106,7 +106,7 @@ function startFailureNotice(args: FailureNoticeArgs) {
     recorded &&
     agentSessionStartNotice(
       failure,
-      { agentName, hostName, messageNotSent, recorded },
+      { agentName, hostName, unsentMessage, command: recorded.command },
       sayAgentSessionFailureTranslated,
       sayAgentSessionStartNoticeTranslated
     )

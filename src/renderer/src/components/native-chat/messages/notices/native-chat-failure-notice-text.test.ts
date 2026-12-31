@@ -17,7 +17,10 @@ const t = (_key: string, fallback: string): string => fallback
 function read(
   text: string,
   failure: AgentSessionFailureFact | undefined,
-  { messageNotSent = true, agentName = 'Claude' } = {}
+  {
+    unsentMessage = 'unsaid',
+    agentName = 'Claude'
+  }: { unsentMessage?: 'said' | 'unsaid' | null; agentName?: string } = {}
 ) {
   return nativeChatFailureNotice({
     text,
@@ -25,7 +28,7 @@ function read(
     agentName,
     hostLabel: 'MacBook Pro',
     remoteHost: true,
-    messageNotSent,
+    unsentMessage: unsentMessage ?? undefined,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these cases read only the English fallback.
     t: t as Parameters<typeof nativeChatFailureNotice>[0]['t']
   })
@@ -39,7 +42,21 @@ describe('saved start-failure rows', () => {
       'Claude stopped before it finished starting. Send your message to try again.',
       { kind: 'providerStartFailed', detail: { text: '(code 1)\nboom', audience: 'log' } },
       "Claude couldn't start. Your message wasn't sent. Send it again.",
-      'Claude stopped before it finished starting. Send your message to try again.\n(code 1)\nboom'
+      'Claude exited while starting (code 1).\nboom'
+    ],
+    [
+      'a signal',
+      'The agent stopped before it finished starting. Send your message to try again.',
+      { kind: 'providerStartFailed', detail: { text: '(signal SIGTERM)', audience: 'log' } },
+      "Claude couldn't start. Your message wasn't sent. Send it again.",
+      'Claude exited while starting (signal SIGTERM).'
+    ],
+    [
+      'a report with no exit status',
+      'Claude stopped before it finished starting. Send your message to try again.',
+      { kind: 'providerStartFailed', detail: { text: 'boom (code 1)', audience: 'log' } },
+      "Claude couldn't start. Your message wasn't sent. Send it again.",
+      'boom (code 1)'
     ],
     [
       'an exit with no report',
@@ -53,7 +70,7 @@ describe('saved start-failure rows', () => {
       'Claude took too long to start (no response to initialize after 60s). Send your message to try again. If this keeps happening, the computer running this chat may be overloaded.',
       { kind: 'startFailed', requestTimeout: { method: 'initialize', timeoutMs: 60_000 } },
       "Claude couldn't start. It took too long, so your message wasn't sent. Send it again.",
-      'Claude took too long to start (no response to initialize after 60s). Send your message to try again. If this keeps happening, the computer running this chat may be overloaded.'
+      'Claude took too long to start (no response to initialize after 60s). If this keeps happening, the computer running this chat may be overloaded.'
     ],
     [
       'a start stopped by the host',
@@ -80,28 +97,28 @@ describe('saved start-failure rows', () => {
       "Orca couldn't prepare Claude to start on the computer running this chat. Send your message to try again.",
       { kind: 'launchPreparationFailed', detail: { text: 'EACCES', audience: 'log' } },
       "Claude couldn't start. Your message wasn't sent. Send it again.",
-      "Orca couldn't prepare Claude to start on the computer running this chat. Send your message to try again.\nEACCES"
+      "Orca couldn't prepare Claude to start on the computer running this chat.\nEACCES"
     ],
     [
       'a missing program',
       "Claude couldn't start. A program it needs wasn't found on the computer running this chat. Check that Claude starts in a terminal there, then send your message again.",
       { kind: 'startFailed', startProblem: { reason: 'programMissing' } },
       "Claude couldn't start. A program it needs is missing on MacBook Pro.",
-      "Claude couldn't start. A program it needs wasn't found on the computer running this chat. Check that Claude starts in a terminal there, then send your message again."
+      'Check that Claude starts in a terminal on MacBook Pro.'
     ],
     [
       'a refused permission',
       "Claude couldn't start. Orca wasn't allowed to run a program or use a folder on the computer running this chat. Check the permissions there, then send your message again.",
       { kind: 'startFailed', startProblem: { reason: 'notAllowed' } },
       "Claude couldn't start. Check Orca's permissions on MacBook Pro.",
-      "Claude couldn't start. Orca wasn't allowed to run a program or use a folder on the computer running this chat. Check the permissions there, then send your message again."
+      "Orca wasn't allowed to run a program or use a folder on the computer running this chat."
     ],
     [
       'full storage',
       "Claude couldn't restart. Orca has no storage space left on the computer running this chat. Free some up, then send your message again.",
       { kind: 'restartFailed', startProblem: { reason: 'storageFull' } },
       "Claude couldn't start. Free up storage on MacBook Pro.",
-      "Claude couldn't restart. Orca has no storage space left on the computer running this chat. Free some up, then send your message again."
+      undefined
     ],
     [
       'a folder open to others',
@@ -111,7 +128,7 @@ describe('saved start-failure rows', () => {
         startProblem: { reason: 'folderNotPrivate', folder: 'daemon/chat-relay' }
       },
       "Claude couldn't start. Other users can open Orca's data folder on MacBook Pro.",
-      "Claude couldn't start. The daemon/chat-relay folder in Orca's data folder isn't private. Let only the user who runs Orca own and open it, then send your message again."
+      "The daemon/chat-relay folder in Orca's data folder isn't private. Let only the user who runs Orca own and open it."
     ]
   ])('reads %s', (_case, text, failure, words, details) => {
     const notice = read(text, failure)
@@ -124,12 +141,12 @@ describe('saved start-failure rows', () => {
       "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again."
     expect(read(text, { kind: 'conversationHeldByOrcaServer' }, { agentName: 'Codex' })).toEqual({
       text: "Codex couldn't start. Close your other Codex chats, wait two minutes, then retry.",
-      details: text
+      details: "Orca's own Codex server still holds this conversation."
     })
   })
 
   it('says nothing about delivery when no unsent message is attached', () => {
-    const attached = { messageNotSent: false }
+    const attached = { unsentMessage: null }
     expect(
       read(
         'Claude stopped before it finished starting. Send your message to try again.',
@@ -143,30 +160,42 @@ describe('saved start-failure rows', () => {
     ).toBe("Claude couldn't start. It took too long.")
   })
 
-  it.each<[string, AgentSessionFailureFact, string, string]>([
+  it('leaves "not sent" to the line above the card that already says it', () => {
+    const above = { unsentMessage: 'said' } as const
+    expect(
+      read(
+        'Claude stopped before it finished starting. Send your message to try again.',
+        { kind: 'providerStartFailed' },
+        above
+      )
+    ).toEqual({ text: "Claude couldn't start. Send your message to try again." })
+    expect(
+      read('Claude never finished starting, so Orca stopped it.', { kind: 'hostStopped' }, above)
+        .text
+    ).toBe("Claude couldn't start. It took too long. Send your message to try again.")
+  })
+
+  it.each<[string, AgentSessionFailureFact, string, string | undefined]>([
     [
       "Claude couldn't start. A program it needs wasn't found on the computer running this chat. Run /compact again.",
       { kind: 'startFailed', startProblem: { reason: 'programMissing' } },
       "Claude couldn't start. A program it needs is missing on MacBook Pro. Run /compact again.",
-      ''
+      'Check that Claude starts in a terminal on MacBook Pro.'
     ],
     [
       "Claude couldn't start. Orca has no storage space left on the computer running this chat. Run /clear again.",
       { kind: 'startFailed', startProblem: { reason: 'storageFull' } },
       "Claude couldn't start. Free up storage on MacBook Pro. Run /clear again.",
-      ''
+      undefined
     ],
     [
       "Claude couldn't start. The computer running this chat took too long. Run /compact again.",
       { kind: 'startFailed', startProblem: { reason: 'noAnswer' } },
       "Claude couldn't start. It took too long. Run /compact again.",
-      '\nOn Linux, its user service (systemd) may not be answering.'
+      'If this keeps happening, the computer running this chat may be overloaded.\nOn Linux, its user service (systemd) may not be answering.'
     ]
-  ])('never tells a command to send a message: %s', (text, failure, words, hint) => {
-    expect(read(text, failure, { messageNotSent: false })).toEqual({
-      text: words,
-      details: text + hint
-    })
+  ])('never tells a command to send a message: %s', (text, failure, words, details) => {
+    expect(read(text, failure, { unsentMessage: null })).toEqual({ text: words, details })
   })
 
   it('keeps a command, a setup step and text the fact does not fully describe', () => {
@@ -211,7 +240,7 @@ describe('which failure row answers an unsent message', () => {
   function answered(
     over: Partial<AgentJournalSubmission>,
     rows: AgentJournalRenderItem[] = items
-  ): (true | undefined)[] {
+  ): (string | undefined)[] {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the projection reads only the fields given here.
     const submission = {
       clientMessageId: 'm1',
@@ -231,7 +260,7 @@ describe('which failure row answers an unsent message', () => {
   }
 
   it('marks it only while the message is shown as not sent', () => {
-    expect(answered({})).toEqual([true])
+    expect(answered({})).toEqual([agentJournalSubmissionKey('m1')])
     expect(answered({ dispatchState: 'unknown' })).toEqual([undefined])
   })
 
