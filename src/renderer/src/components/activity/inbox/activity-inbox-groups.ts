@@ -8,7 +8,7 @@ import { getActivityThreadGroup } from '../thread-list/activity-thread-grouping'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { matchesActivityInboxStatusFilter } from './activity-inbox-filters'
 
-export type ActivityInboxGroup = {
+type ActivityInboxGroup = {
   kind: 'group'
   key: string
   label: string

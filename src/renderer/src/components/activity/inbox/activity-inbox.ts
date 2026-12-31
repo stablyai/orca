@@ -77,21 +77,6 @@ export function isActivityInboxToDo(thread: AgentPaneThread): boolean {
   )
 }
 
-/** A turn that ended with a reply you have not read; an interrupted one has none. */
-function hasUnreadReply(thread: AgentPaneThread): boolean {
-  return thread.events.some(
-    (event) =>
-      event.unread &&
-      event.state === 'done' &&
-      agentVerdictDisplayMark(event.entry) !== 'interrupted'
-  )
-}
-
-/** Whether an agent row draws read. The running turn is unread from its start, so only a finished reply counts then. */
-export function isActivityInboxThreadRead(thread: AgentPaneThread, running: boolean): boolean {
-  return running ? !hasUnreadReply(thread) : !thread.unread
-}
-
 /** A dispatched worker reports to its coordinator, not to you; its coordinator's row speaks for it. */
 function isChildWorkerEntry(
   entry: Pick<AgentStatusEntry, 'orchestration'> | null | undefined

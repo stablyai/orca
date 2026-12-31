@@ -8,7 +8,6 @@ import { activityThreadStatusId } from '../threads/activity-thread-presentation'
 import { isRunningActivityState } from '../events/activity-event-state'
 import {
   activityInboxKind,
-  isActivityInboxThreadRead,
   isActivityInboxToDo,
   isChildWorkerThread,
   unreadInboxReply
@@ -51,7 +50,7 @@ function agentEntryOf(
   }
   // An agent blocked on you is a to-do: it stays until it is answered, read or not.
   const todo = kind === 'ask' && isActivityInboxToDo(thread)
-  // Only a chat the default inbox leaves out is progress.
+  // Only a chat the default inbox leaves out is progress. Its running turn is unread from the start, so draws read.
   const running = kind === null && isRunningActivityState(thread.currentAgentState)
   // Unread comes only from events, so a pane with none has nothing to mark unread.
   const liveOnly = kind === null && !running && thread.events.length === 0
@@ -62,7 +61,7 @@ function agentEntryOf(
     ...(result ? { result } : {}),
     thread,
     ask: kind === 'ask',
-    read: isActivityInboxThreadRead(thread, running),
+    read: running || !thread.unread,
     ...(todo ? { todo: true as const } : {}),
     ...(running ? { running: true as const } : {}),
     ...(liveOnly ? { liveOnly: true as const } : {}),

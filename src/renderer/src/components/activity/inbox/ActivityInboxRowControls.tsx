@@ -42,7 +42,7 @@ export function useActivityInboxRowControls(entry: ActivityInboxEntry): {
   if (entry.gone) {
     return { readState: 'read', readLabel: t('activityInbox.rowRead', 'Read') }
   }
-  if (entry.kind === 'agent' && ((entry.running && entry.read) || entry.liveOnly)) {
+  if (entry.kind === 'agent' && (entry.running || entry.liveOnly)) {
     // Progress, or a stale turn with nothing finished, is not unread news, so it draws at the read weight.
     return { readState: 'read' }
   }

@@ -1,6 +1,6 @@
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
-import { activityInboxKind, isActivityInboxThreadRead } from './activity-inbox'
+import { activityInboxKind } from './activity-inbox'
 import { isRunningActivityState } from '../events/activity-event-state'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import type { Bot } from '#shared/bot-types'
@@ -63,7 +63,7 @@ export function withOpenedEntry(
       bot: botOfThread ? botOfThread(thread) : opened.bot,
       at: thread.latestTimestamp,
       ask: kind === 'ask',
-      read: isActivityInboxThreadRead(thread, running),
+      read: running || !thread.unread,
       ...(running ? { running: true as const } : {}),
       ...(liveOnly ? { liveOnly: true as const } : {})
     }
