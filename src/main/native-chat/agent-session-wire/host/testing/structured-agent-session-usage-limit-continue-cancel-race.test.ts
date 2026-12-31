@@ -195,6 +195,12 @@ it.each([
   ['restartFailed', 'newer message']
 ] as const)('allows one reset retry only before handover: %s, %s', async (first, scenario) => {
   const { host, journal, cut, fence, whileAdmitting } = await dueChat()
+  // Taken at admission: the host's own sweep can beat the tick below, and this chat's provider start
+  // fails, so the message may no longer be pending.
+  let sent = ''
+  whileAdmitting('host', (id) => {
+    sent = id
+  })
   const report = () =>
     journal.appendLifecycleBatch({
       settlementId: 'report',
@@ -296,12 +302,8 @@ it.each([
     if (scenario === 'long' || scenario === 'short') {
       const reopened = await journal.reads.usageLimitSweepCut()
       expect(reopened?.retryStoppedCommands).toBe(scenario === 'long' ? true : undefined)
-      // Taken at admission: this chat's provider start fails, so the message may no longer be pending.
-      let sent = ''
-      whileAdmitting('host', (id) => {
-        sent = id
-      })
       await host.usageLimitContinue.tick()
+      await eventually(() => expect(sent).not.toBe(''))
       expect((await journal.reads.item(agentJournalSubmissionKey(sent)))?.body).toMatchObject({
         blocks: body.blocks
       })
