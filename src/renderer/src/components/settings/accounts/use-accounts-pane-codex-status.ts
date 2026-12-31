@@ -29,11 +29,8 @@ export function useAccountsPaneCodexStatus({
 }) {
   const activeCodexAccountId = getProviderAccountActiveIdForView(codexAccounts, accountRuntime)
   // System identity reflects the host’s ~/.codex; per-distro WSL uses generic copy.
-  const reportedIdentity =
-    accountRuntime.runtime === 'host' ? codexAccounts.systemDefault : undefined
-  // Older hosts report a login they could not read as 'none' beside its file; newer ones leave it out.
   const systemCodexIdentity =
-    reportedIdentity?.authKind === 'none' && reportedIdentity.hasAuth ? undefined : reportedIdentity
+    accountRuntime.runtime === 'host' ? codexAccounts.systemDefault : undefined
   // Desktop rate-limit polls cannot describe remote-owned auth warnings.
   const activeCodexAuthWarning = codexAccountsLoaded
     ? getCodexAccountAuthWarning({

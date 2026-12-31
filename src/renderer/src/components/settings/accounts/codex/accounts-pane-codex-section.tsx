@@ -2,7 +2,11 @@ import { AlertTriangle } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { OpenAIIcon } from '../../../status-bar/accounts/provider-icons'
-import { CodexSignInAgain, codexAccountProblem, readCodexAccountSignIn } from './CodexSignInAgain'
+import {
+  CodexSignInAgain,
+  codexAccountProblem,
+  readCodexAccountSignIn
+} from './codex-sign-in-again'
 import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import {
   codexSystemDefaultHint,
@@ -78,9 +82,9 @@ function CodexAccounts({
         problem={codexAccountProblem(accountInUse, true, t, intlLocale)}
         model={model}
       />
-    ) : summary.systemActive ? (
+    ) : (
       codexSystemDefaultSignIn(model, t)
-    ) : null
+    )
   const showSystem =
     codexSystemDefaultIsShown(model) &&
     match(systemLabel, model.systemCodexIdentity?.email, model.systemCodexIdentity?.workspaceLabel)
@@ -92,14 +96,8 @@ function CodexAccounts({
       current={summary.current}
       currentHint={summary.systemActive ? codexSystemDefaultHint(model, t) : undefined}
       limits={signInAgain ? null : summary.limits}
-      unreadProvider={
-        summary.accountId ||
-        (summary.systemActive && model.systemCodexIdentity?.authKind !== 'api-key')
-          ? 'codex'
-          : undefined
-      }
       signInAgain={signInAgain}
-      shortSignIn={summary.systemActive && model.systemCodexMissingSignIn}
+      shortSignIn={model.systemCodexMissingSignIn}
       matches={showSystem}
       matchedCount={
         query

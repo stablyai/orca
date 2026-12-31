@@ -1,39 +1,25 @@
 import type { ClaudeRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
 import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { readingNeedsSignIn } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { Translate } from '@/i18n/use-translate'
 import { signInClaudeAccountOnHost } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
-import { getProviderAccountRuntime } from '@/components/provider-accounts/provider-account-visibility'
-import { SignInAgainButton, type AccountProblem } from '../AccountProblem'
+import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
+import { SignInAgainButton, type AccountProblem } from '../account-problem'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { claudeAccountRowCopy } from './claude-account-row-copy'
 import { withCopiedClaudeLink } from './claude-sign-in-link-menu'
 
 type ClaudeAccount = ClaudeRateLimitAccountsState['accounts'][number]
 
-/** An account's usage, without a sign-in error from before its last sign-in. Other failures can keep
- *  older numbers and their time, so they stay. */
-export function claudeAccountReading(
-  account: Parameters<typeof getProviderAccountRuntime>[0] &
-    Pick<ClaudeAccount, 'id' | 'lastAuthenticatedAt'>,
-  { claudeAccountUsage }: Pick<AccountsPaneSectionModel, 'claudeAccountUsage'>
-): ProviderRateLimits | null {
-  const reading = getObservedAccountUsage(claudeAccountUsage, {
-    accountId: account.id,
-    ...getProviderAccountRuntime(account)
-  })
-  return reading && readingNeedsSignIn(reading) && reading.updatedAt < account.lastAuthenticatedAt
-    ? null
-    : reading
-}
-
 /** The folder can still name a login whose credentials are gone; only the usage read finds that out. */
 export function claudeAccountNeedsSignIn(
   account: ClaudeAccount,
-  model: Pick<AccountsPaneSectionModel, 'claudeAccountUsage'>
+  model: AccountsPaneSectionModel
 ): boolean {
-  const reading = claudeAccountReading(account, model)
+  const reading = getObservedAccountUsage(model.claudeAccountUsage, {
+    accountId: account.id,
+    ...getProviderAccountRuntime(account)
+  })
   return (
     account.needsSignIn === true || (reading?.status === 'error' && readingNeedsSignIn(reading))
   )

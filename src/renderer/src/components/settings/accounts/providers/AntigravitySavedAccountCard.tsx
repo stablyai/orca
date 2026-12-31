@@ -2,7 +2,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type { AntigravityAccountSummary } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { AccountCard } from '../account-card'
-import { SignInAgainButton, type AccountProblem } from '../AccountProblem'
+import { SignInAgainButton, type AccountProblem } from '../account-problem'
 import { AccountCardUsage, AccountUsageDetails } from '../account-card-usage'
 import { EmptyAccountUsage } from '../account-usage-empty'
 import type {

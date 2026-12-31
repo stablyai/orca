@@ -5,8 +5,8 @@ import { getCodexAccountAuthWarning } from '#shared/agent-accounts/codex/codex-a
 import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import type { Translate } from '@/i18n/use-translate'
 import { signInCodexAccountOnHost } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
-import { getProviderAccountRuntime } from '@/components/provider-accounts/provider-account-visibility'
-import { SignInAgainButton, type AccountProblem } from '../AccountProblem'
+import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
+import { SignInAgainButton, type AccountProblem } from '../account-problem'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 import { formatLastSignedIn } from '../scope/accounts-pane-runtime'
 import { codexAccountSignInState } from './codex-account-sign-in-state'
@@ -114,30 +114,19 @@ export function codexSystemDefaultProblem(
     return null
   }
   const value0 = model.accountRuntimeSentenceLabel
-  if (model.systemCodexMissingSignIn) {
-    return {
-      lines: [
-        t(
-          'auto.components.settings.AccountsPane.codexSystemDefaultNeedsSignIn',
-          'No Codex sign-in was found for {{value0}}.',
-          { value0 }
-        )
-      ]
-    }
-  }
   return {
     lines: [
-      t(
-        'auto.components.settings.AccountsPane.e4a28e8894',
-        'Sign in to Codex again on {{value0}} before starting new sessions.',
-        { value0 }
-      ),
-      t(
-        'accounts.claude.systemDefaultSignInSteps',
-        'Run this in a new terminal on {{value0}}, then refresh usage.',
-        { value0 }
-      )
-    ],
-    command: 'codex login'
+      model.systemCodexMissingSignIn
+        ? t(
+            'auto.components.settings.AccountsPane.codexSystemDefaultNeedsSignIn',
+            'No Codex sign-in was found for {{value0}}.',
+            { value0 }
+          )
+        : t(
+            'auto.components.settings.AccountsPane.e4a28e8894',
+            'Sign in to Codex again on {{value0}} before starting new sessions.',
+            { value0 }
+          )
+    ]
   }
 }

@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { AccountSwitchCopy } from '@/lib/provider-accounts/account-switch-copy'
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
-import { SettingInfoButton } from './SettingInfoButton'
+import { SettingInfoButton } from './setting-info-button'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 
 const POLICIES: readonly ClaudeAccountSwitchRunningSessions[] = ['ask', 'restart', 'keep']

@@ -5,7 +5,7 @@ import {
   formatClaudeMismatchedLogin,
   getClaudeAccountOrganizationLabel
 } from '@/lib/provider-accounts/claude-account-label'
-import type { AccountProblem } from '../AccountProblem'
+import type { AccountProblem } from '../account-problem'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import {
   formatLastSignedIn,
