@@ -32,10 +32,8 @@ import {
   type HostedTerminalQuickCommand,
   useTerminalQuickCommandHosts
 } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { getQuickCommandScopeRepos } from '@/lib/terminal/quick-commands/quick-command-scope-repos'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { terminalQuickCommandMatchesWorkspaceProject } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-project-scope'
 
@@ -182,9 +180,7 @@ export function TabBarQuickCommandsButton({
   const editorPromptMaxLength = useAppStoreWithHostStatuses((_state, statuses) =>
     editor ? getTerminalQuickCommandHostPromptMaxLength(statuses, editor.hostId) : undefined
   )
-  const editorRepos = editor?.hostId.startsWith('runtime:')
-    ? repos.filter((repo) => getRepoExecutionHostId(repo) === editor.hostId)
-    : repos
+  const editorRepos = editor ? getQuickCommandScopeRepos(repos, editor.hostId) : repos
 
   // Hide without a repo run target, including folder workspaces and floating terminals, or when no commands exist.
   if (!repoId || (!hasAnyCommands && !hasOpenedEditor)) {
