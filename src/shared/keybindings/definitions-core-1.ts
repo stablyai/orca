@@ -85,6 +85,16 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     }
   },
   {
+    id: 'workspace.togglePin',
+    title: 'Pin or unpin current workspace',
+    group: 'Global',
+    scope: 'global',
+    conflictGroup: 'workspace-shell',
+    searchKeywords: ['pin', 'unpin', 'current workspace', 'worktree', 'project', 'sidebar'],
+    defaultBindings: platformBindings([]),
+    runsInChatPrompt: true
+  },
+  {
     id: 'workspace.delete',
     title: 'Delete Selected Workspace',
     group: 'Global',

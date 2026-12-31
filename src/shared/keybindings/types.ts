@@ -36,6 +36,7 @@ export type KeybindingActionId =
   | 'app.forceReload'
   | 'workspace.create'
   | 'workspace.rename'
+  | 'workspace.togglePin'
   | 'workspace.delete'
   | 'workspace.openBoard'
   | 'workspace.selectByIndex'
