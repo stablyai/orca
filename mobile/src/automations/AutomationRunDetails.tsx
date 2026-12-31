@@ -45,6 +45,7 @@ import {
 } from '../session/native-chat/preferences/native-chat-text-settings'
 import { scaledType } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
 import { failToast } from '../components/feedback/fail-toast'
+import { openFoldedQuotes } from '#shared/markdown/folded-quote-mark'
 
 export function AutomationRunDetails(props: {
   run: MobileAutomationRun
@@ -239,7 +240,11 @@ export function AutomationRunDetails(props: {
             <ListGroup>
               {reply ? (
                 <View style={styles.reply}>
-                  <MobileMarkdown content={output} textScale={outputFontScale} rangeSelectable />
+                  <MobileMarkdown
+                    content={openFoldedQuotes(output)}
+                    textScale={outputFontScale}
+                    rangeSelectable
+                  />
                 </View>
               ) : (
                 <Text selectable style={[styles.output, scaledType(13, outputFontScale, 6)]}>

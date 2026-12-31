@@ -6,9 +6,9 @@ import { MarkdownGitHubCallout } from '@/components/comment-markdown/markdown-gi
 import { markdownNodeDirection } from '@/components/comment-markdown/markdown-text-direction'
 import {
   CLAUDE_INSIGHT_TITLE,
-  quoteClaudeInsights,
   takeClaudeInsightHeading
 } from '#shared/markdown/claude-insight-quotes'
+import { nativeChatMarkdownSource } from '#shared/native-chat/native-chat-markdown-source'
 
 const INSIGHT_PROPERTY = 'dataInsight'
 
@@ -18,13 +18,13 @@ export function useNativeChatInsightQuotes(
   growing: boolean,
   fadeFrom: number | undefined
 ): { content: string; fadeFrom: number | undefined } {
-  const quoted = useMemo(() => quoteClaudeInsights(content, growing), [content, growing])
+  const quoted = useMemo(() => nativeChatMarkdownSource(content, growing), [content, growing])
   return {
     content: quoted,
     fadeFrom:
       fadeFrom === undefined || quoted === content
         ? fadeFrom
-        : quoteClaudeInsights(content.slice(0, fadeFrom), true).length
+        : nativeChatMarkdownSource(content.slice(0, fadeFrom), true).length
   }
 }
 

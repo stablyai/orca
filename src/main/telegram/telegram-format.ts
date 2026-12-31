@@ -10,6 +10,7 @@ import {
   releaseMarkdownEscapes
 } from './telegram-markdown-escapes'
 import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
+import { openFoldedQuotes } from '#shared/markdown/folded-quote-mark'
 import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 
@@ -205,16 +206,17 @@ function paragraphEnd(lines: readonly string[], start: number): number {
 }
 
 /** A quote's inside, formatted. Telegram allows no code block in a quote, so the quote closes around it. */
-function formatQuote(quoted: string, layout: ReplyLayout): string {
+function formatQuote(quoted: string, layout: ReplyLayout, isFolded: boolean): string {
   const html = markdownToTelegramHtml(quoted, layout, true)
   if (layout === 'plain') {
     return stripTelegramHtml(html).trim() && `<blockquote>${html}</blockquote>`
   }
+  const opening = isFolded ? '<blockquote expandable>' : '<blockquote>'
   return html
     .split(/(<pre>.*?<\/pre>)/s)
     .map((part) => part.trim())
     .filter(Boolean)
-    .map((part) => (part.startsWith('<pre>') ? part : `<blockquote>${part}</blockquote>`))
+    .map((part) => (part.startsWith('<pre>') ? part : `${opening}${part}</blockquote>`))
     .join('\n')
 }
 
@@ -223,7 +225,9 @@ export function markdownToTelegramHtml(
   layout: ReplyLayout = 'telegram',
   inQuote = false
 ): string {
-  const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  const source = markdown.replace(/\r\n?/g, '\n')
+  const written = source.split('\n')
+  const lines = openFoldedQuotes(source).split('\n')
   const blocks: string[] = []
   let i = 0
   while (i < lines.length) {
@@ -265,12 +269,13 @@ export function markdownToTelegramHtml(
     }
     // Telegram has no quote inside a quote; a deeper one keeps its `>`.
     if (!inQuote && /^\s*>\s?/.test(line)) {
+      const isFolded = line !== written[i]
       const quoteLines: string[] = []
       while (i < lines.length && /^\s*>\s?/.test(lines[i] ?? '')) {
         quoteLines.push((lines[i] ?? '').replace(/^\s*>\s?/, ''))
         i += 1
       }
-      blocks.push(formatQuote(quoteLines.join('\n'), layout))
+      blocks.push(formatQuote(quoteLines.join('\n'), layout, isFolded))
       continue
     }
     const heading = /^#{1,6}\s+(.+)$/.exec(line)

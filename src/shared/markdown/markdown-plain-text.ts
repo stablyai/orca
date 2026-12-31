@@ -1,3 +1,4 @@
+import { openFoldedQuotes } from './folded-quote-mark'
 import { isGitHubCalloutMarker } from './github-callout-marker-line'
 import { stripBlockPrefix, stripTrailingHeadingHashes } from './markdown-block-prefix'
 import { createHtmlBlockTracker } from './markdown-html-block'
@@ -44,7 +45,7 @@ export function markdownPlainText(
   if (!markdown) {
     return ''
   }
-  const blocks = collectBlockLines(markdown, isWholeSource)
+  const blocks = collectBlockLines(openFoldedQuotes(markdown), isWholeSource)
   const tableRows = findTableRows(blocks)
   const refDefs = new Set<string>()
   for (let i = 0; i < blocks.length; i += 1) {

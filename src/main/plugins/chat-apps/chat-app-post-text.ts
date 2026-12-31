@@ -1,5 +1,6 @@
 import type { Nodes, Table } from 'mdast'
 import { loadMarkdownParser } from '#shared/markdown/blank-markdown'
+import { openFoldedQuotes } from '#shared/markdown/folded-quote-mark'
 import type { ChatConnected } from '#shared/plugins/workers/plugin-chat-protocol'
 import { openBlock, openFence } from '../../connector-cloud/connector-snapshot'
 import { closeBlock, CODE_UNITS, UTF8 } from '../../external-conversations/cut-prompt-text'
@@ -38,7 +39,7 @@ type Place = Shows & { inLink?: true; isAddress?: boolean }
  *  tables, HTML and pictures becomes text and links, names ring nobody, the rest stays as written.
  *  Tags that may ring are still marked: see `takeTags`. */
 async function toPostMarkdown(written: string, shows: Shows): Promise<string> {
-  const markdown = withoutSigns(written)
+  const markdown = withoutSigns(openFoldedQuotes(written))
   try {
     const source = markTags(markdown)
     const root = (await loadMarkdownParser()).parse(source)

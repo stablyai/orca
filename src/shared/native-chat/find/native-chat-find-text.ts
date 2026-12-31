@@ -17,9 +17,9 @@ import { plainMarkdownParagraphText } from '../../markdown/plain-markdown-paragr
 import { boundUnclosedHtmlComments } from '../../markdown/markdown-html-comment-guard'
 import {
   CLAUDE_INSIGHT_TITLE,
-  quoteClaudeInsights,
   takeClaudeInsightHeading
 } from '../../markdown/claude-insight-quotes'
+import { nativeChatMarkdownSource } from '../native-chat-markdown-source'
 import { agentMessageDisplayText } from '../../agent-session/view/messages/agent-message-display-text'
 import { stripNativeChatAttachmentTokens } from '../attachments/native-chat-text-attachment-references'
 import { nativeChatReplyQuoteOf } from '../input/quotes/native-chat-reply-quote'
@@ -128,7 +128,7 @@ export function nativeChatFindText(markdown: string, slackMessage: boolean): str
     return replaceChatEmojiShortcodes(plain)
   }
   processor ??= createProcessor()
-  const source = boundUnclosedHtmlComments(quoteClaudeInsights(markdown, false))
+  const source = boundUnclosedHtmlComments(nativeChatMarkdownSource(markdown, false))
   const tree = processor.parse(source)
   if (slackMessage) {
     showSlackCodeEscapes(tree)

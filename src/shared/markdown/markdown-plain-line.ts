@@ -1,3 +1,4 @@
+import { openFoldedQuotes } from './folded-quote-mark'
 import { isGitHubCalloutMarker } from './github-callout-marker-line'
 import { GLOB_DOUBLE_STAR_PATTERN, replaceQuotedGlobs } from './markdown-glob-stars'
 import { replaceInlineCodeSpans } from './markdown-inline-code-spans'
@@ -222,7 +223,7 @@ export function firstMarkdownPlainLine(
     keepAlertMarker?: boolean
   } = {}
 ): string {
-  const lines = text.split(/\r?\n/)
+  const lines = openFoldedQuotes(text).split(/\r?\n/)
   for (const [index, line] of lines.entries()) {
     // An alert draws its marker as a title, so its words start on the next line.
     const plain =

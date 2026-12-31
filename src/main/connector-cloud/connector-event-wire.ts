@@ -19,6 +19,7 @@ import { SLACK_MIRROR_FEATURE } from '#shared/connectors/connector-slack-mirror-
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { capAnswer, jsonBytes, unsupported, wirePrompt } from './connector-snapshot'
 import { redactLocalPaths } from '#shared/connectors/slack-local-paths'
+import { openFoldedQuotes } from '#shared/markdown/folded-quote-mark'
 import { isSlackConversation } from './connector-slack-text'
 
 /** Within the per-event cap. */
@@ -149,9 +150,10 @@ export function toConnectorEvent(
 /** An answer's words as this cloud takes them: within the older cap, said to be cut, for one that
  *  doesn't list `answers.long`. */
 export function answerTextFor(text: string, cloudFeatures: ReadonlySet<string>): string {
+  const shown = openFoldedQuotes(text)
   return cloudFeatures.has(CONNECTOR_CLOUD_LONG_ANSWERS_FEATURE)
-    ? text
-    : capAnswer(text, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
+    ? shown
+    : capAnswer(shown, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
 }
 
 /**
