@@ -7,7 +7,7 @@ import type {
 } from '../filesystem/skill-install-filesystem'
 import { copyPath } from '#shared/copy-path'
 
-export async function createVerifiedSkillPlacementCopy(
+async function createVerifiedSkillPlacementCopy(
   canonicalPath: string,
   destinationPath: string,
   filesystem: SkillInstallFilesystem,

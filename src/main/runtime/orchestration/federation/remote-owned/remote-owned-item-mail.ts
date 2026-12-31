@@ -1,6 +1,6 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcRequest } from '../../../rpc/core'
-import { isDispatchMutationMessageType } from '../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { isDispatchMutationMessageType } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { OrchestrationError } from '../../orchestration-error'
 import {
   getRemoteDispatch,
@@ -8,7 +8,7 @@ import {
 } from '../../db/remote-owned/remote-dispatch-records'
 import type { RemoteRunLinkRow } from '../../db/remote-owned/remote-run-links'
 import { remoteServerName } from './remote-owned-reads'
-import { quotePosixDoubleQuotedUnlessPlain } from '../../../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixDoubleQuotedUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 
 type ItemMailSubject = { link: RemoteRunLinkRow; dispatchId?: string; questionId?: string }
 

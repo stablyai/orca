@@ -1,3 +1,4 @@
+import { chatMoveResultSchema } from '../native-chat/chat-move-reason'
 import { agentHookEventSchemas as agentHookLifecycleEventSchemas } from './schemas/telemetry-agent-hook-event-schemas'
 import { automaticAccountSwitchEventSchemas } from './schemas/telemetry-automatic-account-switch-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
@@ -135,9 +136,11 @@ import { sshRemoteRuntimeResolvedSchema } from './schemas/telemetry-ssh-runtime-
 import { wslHookInstallSchema } from './schemas/telemetry-wsl-hook-install-schema'
 import { wslUsageSnapshotSchema } from './schemas/telemetry-wsl-usage-event-schemas'
 import {
+  sidebarChoiceSnapshotSchema,
   worktreeCardsIntroActionSchema,
   worktreeCardStyleChangedSchema
 } from './schemas/telemetry-worktree-card-event-schemas'
+import { paneHeaderEventSchemas } from './schemas/telemetry-pane-header-event-schemas'
 import * as appRailSchemas from './schemas/telemetry-app-rail-event-schemas'
 import * as sshHostServer from './schemas/telemetry-ssh-host-server-event-schemas'
 import { remoteOutcomesEventSchemas } from './schemas/telemetry-remote-outcomes-event-schemas'
@@ -148,6 +151,8 @@ import {
 } from './schemas/telemetry-wsl-move-event-schemas'
 import { agentHookEventSchemas as agentHookControlsEventSchemas } from './schemas/telemetry-agent-hook-controls-event-schemas'
 import { orchestrationOutcomeEventSchemas } from './schemas/telemetry-orchestration-outcome-event-schemas'
+import { pullRequestSidebarEventSchemas } from './schemas/telemetry-pull-request-sidebar-event-schemas'
+import { usageDailySchema } from './schemas/telemetry-usage-daily-event-schema'
 
 // Breaking payload changes require a new event name to keep historical rows distinguishable; optional additions are safe.
 export const eventSchemas = {
@@ -208,12 +213,14 @@ export const eventSchemas = {
   codex_shared_server_problem: codexSharedServerProblemSchema,
 
   settings_changed: settingsChangedSchema,
+  sidebar_choice_snapshot: sidebarChoiceSnapshotSchema,
   worktree_card_style_changed: worktreeCardStyleChangedSchema,
   worktree_cards_intro_action: worktreeCardsIntroActionSchema,
   app_rail_auto_hide_toggled: appRailSchemas.appRailAutoHideToggledSchema,
   app_rail_intro_action: appRailSchemas.appRailIntroActionSchema,
 
   ...nativeChatEventSchemas,
+  ...paneHeaderEventSchemas,
   bot_item_restore_outcome: botItemRestoreOutcomeSchema,
   mobile_session_opened: mobileSessionOpenedSchema,
 
@@ -290,6 +297,7 @@ export const eventSchemas = {
 
   codex_legacy_history_import: codexLegacyHistoryImportSchema,
   legacy_journal_retirement: legacyJournalRetirementTelemetrySchema,
+  chat_move_result: chatMoveResultSchema,
   chat_history_cleanup_run: deletedChats.chatHistoryCleanupRunSchema,
   deleted_chats_discard: deletedChats.deletedChatsDiscardSchema,
 
@@ -305,5 +313,7 @@ export const eventSchemas = {
   ...botOutcomeEventSchemas,
   ...browserExtensionsEventSchemas,
   ...agentHookLifecycleEventSchemas,
-  ...orchestrationOutcomeEventSchemas
+  ...orchestrationOutcomeEventSchemas,
+  usage_daily: usageDailySchema,
+  ...pullRequestSidebarEventSchemas
 } as const

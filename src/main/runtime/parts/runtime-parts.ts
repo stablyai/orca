@@ -52,6 +52,7 @@ export function createRuntimeParts(
     workspaceRemoval: () => work.workspaceRemoval,
     projects: () => work.projects,
     workspaces: () => work.workspaces,
+    threads: () => work.threads,
     sidebar: () => work.sidebar,
     workspaceCreation: () => work.workspaceCreation,
     ingestion: () => sequences.ingestion,

@@ -113,10 +113,7 @@ export function chatTeammateOf(
 
 /** The tab a worker a Dispatch started takes in `agent`'s Home: the starter's own list there, the
  *  owner's for his own work, and none for a starter that is no teammate of this agent's, or unknown. */
-export function starterTabPerson(
-  agent: Pick<Bot, 'id' | 'shares'>,
-  starter: string
-): NewChatTabPerson {
+function starterTabPerson(agent: Pick<Bot, 'id' | 'shares'>, starter: string): NewChatTabPerson {
   const of = starterHomeOf(starter)
   if (of === 'owner') {
     return 'owner'

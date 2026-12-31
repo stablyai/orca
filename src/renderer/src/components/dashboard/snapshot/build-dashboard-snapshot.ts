@@ -4,7 +4,7 @@ import {
   DASHBOARD_MAX_MAP_WORKSPACES,
   type DashboardSnapshot,
   type DashboardWorkspace
-} from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+} from '#shared/agent-status/presentation/dashboard-snapshot'
 import type { DashboardCardTerminalInputState } from './dashboard-card-terminal-input'
 import { readDashboardClientHost } from './dashboard-client-host'
 import type { DashboardCardContext, DashboardCardContextState } from './dashboard-card-context'

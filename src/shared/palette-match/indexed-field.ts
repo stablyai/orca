@@ -13,17 +13,17 @@ export type PaletteFieldProfile =
  * Identifier kinds differ only in whether a partial value is meaningful; every
  * kind keeps exact/alias matching and per-atom separator normalization.
  */
-export type PaletteIdentifierKind = 'number' | 'port' | 'sha' | 'version' | 'date' | 'key'
+type PaletteIdentifierKind = 'number' | 'port' | 'sha' | 'version' | 'date' | 'key'
 
 /** Sigils are provider-specific: `#123` is a PR, `!123` is an MR. */
-export type PaletteIdentifierSigil = '#' | '!'
+type PaletteIdentifierSigil = '#' | '!'
 
 export type PaletteIdentifierOptions = {
   kind: PaletteIdentifierKind
   sigil?: PaletteIdentifierSigil
 }
 
-export type PaletteFieldRole = 'primary' | 'secondary' | 'alias' | 'container'
+type PaletteFieldRole = 'primary' | 'secondary' | 'alias' | 'container'
 
 type PaletteFieldSourceBase = {
   id: string
@@ -129,7 +129,7 @@ export function paletteProfileAllowedQualities(
   return QUALITIES_BY_PROFILE[profile]
 }
 
-export function indexPaletteField(
+function indexPaletteField(
   source: PaletteFieldSource,
   sourceOrder = 0
 ): PaletteIndexedField | null {

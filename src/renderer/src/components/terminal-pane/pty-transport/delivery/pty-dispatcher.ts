@@ -169,7 +169,9 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
         // Buffered exits carry their PTY lifetime because reused IDs can name a new shell (#16970).
         ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
         ...(payload.replacedByRestart === true ? { replacedByRestart: true } : {}),
+        ...(payload.sleptLate === true ? { sleptLate: true } : {}),
         ...(payload.hostLost === true ? { hostLost: true } : {}),
+        ...(payload.hostStopping === true ? { hostStopping: true } : {}),
         ...(primary ? { primary } : {}),
         sidecars: sidecars ? Array.from(sidecars) : []
       })

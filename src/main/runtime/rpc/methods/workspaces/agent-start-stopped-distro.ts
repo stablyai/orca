@@ -1,6 +1,12 @@
 import { errorMessage } from '#shared/errors/error-message'
 import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
-import { getRepoSshConnectionId } from '#shared/execution-host/execution-host'
+import {
+  getRepoSshConnectionId,
+  isRepoOnCatalogHost,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import { parseWslDistroHold } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { resolveLocalWorkspaceRuntime } from '../../../../workspaces/execution-host/local-project-runtime-resolution'
@@ -13,6 +19,7 @@ import type { TerminalWorkspaceLaunchScope } from '../../../orchestration/termin
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import type { RuntimeRepoSelector } from '../../../workspaces/catalog/runtime-repo-selector'
 import type { ResolvedWorktree } from '../../../workspaces/catalog/runtime-worktree-path-identity'
+import { worktreeRemovalTargetHost } from '../../../workspaces/catalog/runtime-worktree-selection'
 
 /** A folder a start touches, with the distro its programs run in. */
 export type StartPlace = { path: string; wslDistro: string | undefined }
@@ -114,7 +121,39 @@ export async function creationPlaces(
   ]
 }
 
-function distroOf(resolution: ProjectExecutionRuntimeResolution | undefined): string | undefined {
+/** Deleting runs Git in the project and reads the checkout. */
+export async function removalPlaces(
+  runtime: OrcaRuntimeService,
+  selector: string,
+  hostId: ExecutionHostId | undefined
+): Promise<StartPlace[]> {
+  // The checkout guard would read the folder, which starts its distro.
+  const target = await runtime.parts.workspaces.resolveWorktreeRemovalTarget(selector, hostId, {
+    skipCheckoutGuard: true
+  })
+  const repo = target.owner?.kind === 'resolved' ? target.owner.repo : undefined
+  const host = parseExecutionHostId(worktreeRemovalTargetHost(target, hostId))
+  if (host?.kind === 'ssh' || (repo && getRepoSshConnectionId(repo))) {
+    return []
+  }
+  const places = worktreePlaces(runtime, target)
+  return repo ? [...places, { path: repo.path, wslDistro: undefined }] : places
+}
+
+/** The archive script of a folder workspace runs in its folder and is read from its group's. */
+export function folderArchivePlaces(runtime: OrcaRuntimeService, folderId: string): StartPlace[] {
+  const store = runtime.parts.host.requireStore()
+  const folder = store.getFolderWorkspaces().find((entry) => entry.id === folderId)
+  const group = store.getProjectGroups().find((entry) => entry.id === folder?.projectGroupId)
+  const owner = group && projectGroupHookOwner(group)
+  return folder && owner && isRepoOnCatalogHost(owner)
+    ? [folder.folderPath, owner.path].map((path) => ({ path, wslDistro: undefined }))
+    : []
+}
+
+export function distroOf(
+  resolution: ProjectExecutionRuntimeResolution | undefined
+): string | undefined {
   return resolution?.status === 'resolved' && resolution.runtime.kind === 'wsl'
     ? resolution.runtime.distro
     : undefined

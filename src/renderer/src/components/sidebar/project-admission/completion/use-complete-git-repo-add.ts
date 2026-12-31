@@ -1,17 +1,17 @@
 import { useCallback, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { track } from '@/diagnostics/telemetry/telemetry'
-import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+import type { AddRepoExistingWorkspaceSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import {
   buildAddRepoExistingWorkspacesTelemetry,
   shouldTrackAddRepoExistingWorkspacesDetected
 } from '../dialog/add-repo-existing-workspaces-telemetry'
-import { compareWorktreeDisplayName } from '../../../../../../shared/worktree/display-name-order'
+import { compareWorktreeDisplayName } from '#shared/worktree/display-name-order'
 import { finishProjectAddWithDefaultCheckout } from './project-added-default-checkout'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
-export type GitRepoAddOutcome = { importedProjectGroupId?: string }
+type GitRepoAddOutcome = { importedProjectGroupId?: string }
 
 export type CompleteGitRepoAdd = (
   repoId: string,

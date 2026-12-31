@@ -3,15 +3,15 @@ import { getEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/pr
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { classifyTransitionRequirements } from '../../../../../../shared/jira/jira-transition-fields'
+import { classifyTransitionRequirements } from '#shared/jira/jira-transition-fields'
 import type {
   JiraIssue,
   JiraIssueUpdate,
   JiraProjectStatusOrder,
   JiraTransition
-} from '../../../../../../shared/jira/jira-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/jira/jira-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { TaskPageJiraBoard, jiraBoardIssueRefKey } from './task-page-jira-board'
 import type { TaskPageJiraBoardSection } from './task-page-jira-board-sections'
 import { JiraBoardMoveDialog, type JiraBoardMovePrompt } from './task-page-jira-board-move-dialog'
@@ -57,7 +57,10 @@ export function TaskPageJiraBoardView({
   const [prompt, setPrompt] = useState<JiraBoardMovePrompt | null>(null)
   const [pending, setPending] = useState(false)
   const lockedIssueRef = useRef<string | null>(null)
-  const lastDestinationRef = useRef<TaskPageJiraBoardSection | null>(null)
+  const lastMoveRef = useRef<{
+    destination: TaskPageJiraBoardSection
+    attemptedTransition: JiraTransition | null
+  } | null>(null)
   const requestRef = useRef(0)
   useEffect(
     () => () => {
@@ -75,13 +78,21 @@ export function TaskPageJiraBoardView({
     setPrompt(null)
   }
 
+  function issueScope(issue: JiraIssue): string | null {
+    return target
+      ? jiraIssueRequestScope(issue, sourceContext, {
+          activeRuntimeEnvironmentId: runtimeTargetEnvironmentId(target)
+        })
+      : null
+  }
+
   async function apply(
     issue: JiraIssue,
     transition: JiraTransition,
     updates: JiraIssueUpdate
-  ): Promise<void> {
+  ): Promise<boolean> {
     if (!target) {
-      return
+      return false
     }
     const request = requestRef.current
     const patchOptions = {
@@ -93,11 +104,9 @@ export function TaskPageJiraBoardView({
     }
     setPending(true)
     try {
-      const mutationScope = jiraIssueRequestScope(issue, sourceContext, {
-        activeRuntimeEnvironmentId: runtimeTargetEnvironmentId(target)
-      })
+      const mutationScope = issueScope(issue)
       if (!mutationScope) {
-        return
+        return false
       }
       let latest: JiraIssue | null = null
       await enqueueJiraIssueMutation({
@@ -114,14 +123,15 @@ export function TaskPageJiraBoardView({
         patchIssue: (patch) => patchJiraIssue(issue.key, patch, patchOptions)
       })
       if (requestRef.current !== request) {
-        return
+        return true
       }
       lockedIssueRef.current = null
       setPrompt(null)
       onRefresh()
+      return true
     } catch (error) {
       if (requestRef.current !== request) {
-        return
+        return false
       }
       setPrompt((current) =>
         current
@@ -137,6 +147,7 @@ export function TaskPageJiraBoardView({
             }
           : null
       )
+      return false
     } finally {
       if (requestRef.current === request) {
         setPending(false)
@@ -154,14 +165,15 @@ export function TaskPageJiraBoardView({
   async function move(
     issue: JiraIssue,
     destination: TaskPageJiraBoardSection,
-    force = false
+    retry?: { attemptedTransition: JiraTransition | null }
   ): Promise<void> {
-    if (loading || !target || lockedIssueRef.current) {
+    if (loading || !target || (!retry && lockedIssueRef.current)) {
       return
     }
     const request = ++requestRef.current
     lockedIssueRef.current = jiraBoardIssueRefKey(issue)
-    lastDestinationRef.current = destination
+    const attemptedTransition = retry?.attemptedTransition ?? null
+    lastMoveRef.current = { destination, attemptedTransition }
     setPrompt({
       issue,
       destination: destination.label,
@@ -176,7 +188,7 @@ export function TaskPageJiraBoardView({
         scopeKey,
         issue,
         destination,
-        force
+        Boolean(retry)
       )
       if (requestRef.current !== request) {
         return
@@ -197,8 +209,19 @@ export function TaskPageJiraBoardView({
         error: null,
         loading: false
       })
-      if (transitions.length === 1) {
-        await choose(issue, transitions[0])
+      // A retry repeats only the attempted transition; any replacement is the user's choice.
+      const transition = attemptedTransition
+        ? transitions.find(
+            ({ id, name, to }) =>
+              id === attemptedTransition.id &&
+              name === attemptedTransition.name &&
+              to.id === attemptedTransition.to.id
+          )
+        : transitions.length === 1
+          ? transitions[0]
+          : null
+      if (transition) {
+        await choose(issue, transition)
       }
     } catch (error) {
       if (requestRef.current !== request) {
@@ -240,6 +263,7 @@ export function TaskPageJiraBoardView({
       />
       <JiraBoardMoveDialog
         prompt={prompt}
+        issueScope={prompt && issueScope(prompt.issue)}
         pending={pending}
         onClose={close}
         onBack={() =>
@@ -250,19 +274,17 @@ export function TaskPageJiraBoardView({
             void choose(prompt.issue, transition)
           }
         }}
-        onSubmit={async (updates) => {
-          if (prompt?.selected) {
-            await apply(prompt.issue, prompt.selected, updates)
-          }
-        }}
+        onSubmit={async (updates) =>
+          prompt?.selected ? apply(prompt.issue, prompt.selected, updates) : false
+        }
         onRetry={() => {
-          if (!prompt || !lastDestinationRef.current) {
+          const lastMove = lastMoveRef.current
+          if (!prompt || !lastMove || prompt.loading || pending) {
             return
           }
-          const issue = prompt.issue
-          const destination = lastDestinationRef.current
-          lockedIssueRef.current = null
-          void move(issue, destination, true)
+          void move(prompt.issue, lastMove.destination, {
+            attemptedTransition: prompt.selected ?? lastMove.attemptedTransition
+          })
         }}
       />
     </>

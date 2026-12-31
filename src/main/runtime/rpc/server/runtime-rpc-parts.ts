@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { forgetPeerViewPicks } from '../../../bots/team-share/teammate-peer-view-request'
 import { placeUnshownLiveTerminalsBestEffort } from '../../terminal/adoption/unshown-live-terminal-placement'
 import { eraseRpcMethods, isStreamingMethod } from '../core'
+import { STREAMING_RPC_METHODS } from '../callers/declared-rpc-callers.generated'
 import { RpcDispatcher } from '../dispatcher'
 import {
   DEFAULT_LAZY_RPC_METHOD_GROUPS,
@@ -61,7 +62,7 @@ export function createRuntimeRpcParts({
     ...eraseRpcMethods(registeredMethods)
       .filter(isStreamingMethod)
       .map((method) => method.name),
-    ...lazyGroups.flatMap((group) => group.streamingNames ?? [])
+    ...(methods ? [] : STREAMING_RPC_METHODS)
   ])
   const authToken = randomBytes(24).toString('hex')
   const buildError: BuildRpcError = (id, code, message) =>

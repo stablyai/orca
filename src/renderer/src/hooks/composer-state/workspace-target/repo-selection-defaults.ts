@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { canPinProjectHostSetup } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
 import type { ComposerGroups } from '../composer-groups'
-import { pickerRepos } from '../../../../../shared/project/catalog/hidden-projects'
+import { pickerRepos } from '#shared/project/catalog/hidden-projects'
 
 export function useRepoSelectionDefaults(
   groups: Pick<
@@ -12,6 +12,7 @@ export function useRepoSelectionDefaults(
   const { eligibleRepos, projectHostSetups } = groups.composerTargetStore
   const {
     pendingInitialWorkspaceTarget,
+    skipDefaultRepo,
     selectedProjectGroup,
     setSelectedProjectHostSetupOverrideHostId,
     setSelectedProjectHostSetupOverrideId
@@ -20,7 +21,7 @@ export function useRepoSelectionDefaults(
     groups.runtimeTargetSelection
   const { setRepoId } = groups.sourceContextState
   useEffect(() => {
-    if (isProjectGroupTarget || pendingInitialWorkspaceTarget || repoId) {
+    if (isProjectGroupTarget || skipDefaultRepo || pendingInitialWorkspaceTarget || repoId) {
       return
     }
     // Prefer the resolved default target (when listed) over the raw first listed repo; pin its setup to avoid duplicate-repo-id drift.
@@ -50,6 +51,7 @@ export function useRepoSelectionDefaults(
     eligibleRepos,
     isProjectGroupTarget,
     pendingInitialWorkspaceTarget,
+    skipDefaultRepo,
     projectHostSetups,
     repoId,
     selectedWorkspaceTarget,

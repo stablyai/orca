@@ -1,5 +1,6 @@
 import type { TerminalCursorContext } from './terminal-composer-draft'
 import type { TerminalGridReadOptions } from '../viewport/terminal-line-applied-columns'
+import { readCursorPane } from './terminal-cursor-pane'
 import {
   readTerminalGridCursorLineContext,
   readTextAfterCursor,
@@ -28,7 +29,7 @@ export type TerminalCursorLine<Cell extends TerminalCursorCell> = {
 export type TerminalCursorContextSource<Cell extends TerminalCursorCell = TerminalCursorCell> = {
   readonly cols: number
   readonly rows: number
-  readonly modes: { readonly showCursor: boolean }
+  readonly modes: { readonly showCursor: boolean; readonly sendFocusMode?: boolean }
   readonly buffer: {
     readonly active: {
       readonly type?: 'normal' | 'alternate'
@@ -47,6 +48,11 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
   rowsAroundCursor: number,
   options?: TerminalGridReadOptions
 ): TerminalCursorContext | null {
+  const pane = readCursorPane(terminal)
+  if (pane) {
+    const context = readTerminalGridCursorLineContext(pane, rowsAroundCursor)
+    return context && { ...context, paneColumns: pane.columns }
+  }
   // Live screen and IME reads avoid computing clipped columns.
   if (options?.clipToGrid) {
     return readTerminalGridCursorLineContext(terminal, rowsAroundCursor)
@@ -63,7 +69,8 @@ export function readTerminalCursorLineContext<Cell extends TerminalCursorCell>(
   const hiddenCursorEvidence = cursorHidden
     ? {
         activeBuffer: buffer.type,
-        cursorInverse: Boolean(cursorLine.getCell(buffer.cursorX, reusableCell)?.isInverse())
+        cursorInverse: Boolean(cursorLine.getCell(buffer.cursorX, reusableCell)?.isInverse()),
+        focusReporting: terminal.modes.sendFocusMode === true
       }
     : {}
   const rows: string[] = []

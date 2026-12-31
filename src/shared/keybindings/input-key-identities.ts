@@ -1,6 +1,8 @@
 import type { KeybindingInput } from './types'
+import type { KeyboardLayoutKeyCharacters } from './keyboard-layout-snapshot'
 import { getKeybindingPlatform } from './definitions-support'
 import { accentedLetterKeyToken, hasModifier, normalizeKeyToken } from './parser'
+import { getMacShortcutLayout } from './mac-shortcut-layout'
 
 const MODIFIER_KEYS = new Set([
   'Alt',
@@ -211,6 +213,77 @@ export function shouldUseMacOptionComposedCaptureFallback(
   )
 }
 
+function layoutCharacterKeyToken(character: string | null): string | null {
+  return character && /^[ -~]$/.test(character) ? normalizeKeyToken(character) : null
+}
+
+function layoutKeyToken(
+  characters: KeyboardLayoutKeyCharacters,
+  command: boolean,
+  shift: boolean
+): string | null {
+  const base = command ? characters.command : characters.unmodified
+  const shifted = command ? characters.commandShifted : characters.shifted
+  // AZERTY labels its number keys by the digit on the Shift layer.
+  if (shifted && /^[0-9]$/.test(shifted) && !(base && /^[a-z0-9]$/i.test(base))) {
+    return shifted
+  }
+  // The unshifted character names the key, so Shift never turns German , into the key labelled ;.
+  return layoutCharacterKeyToken(base) ?? (shift ? layoutCharacterKeyToken(shifted) : null)
+}
+
+/** Whether any key on the active macOS layout is labelled with the token, on the layer the chord uses. */
+function macLayoutHasKeyToken(token: string, input: KeybindingInput): boolean {
+  const command = hasModifier(input, 'meta')
+  const shift = hasModifier(input, 'shift')
+  return Object.values(getMacShortcutLayout() ?? {}).some(
+    (characters) => layoutKeyToken(characters, command, shift) === token
+  )
+}
+
+/**
+ * The key a macOS Option chord names on the active layout, for recording and matching alike.
+ * Null when another key owns this one's US position; undefined when the layout cannot tell.
+ */
+export function macOptionLayoutKeyToken(
+  input: KeybindingInput,
+  platform: NodeJS.Platform
+): string | null | undefined {
+  if (getKeybindingPlatform(platform) !== 'darwin' || !hasModifier(input, 'alt')) {
+    return undefined
+  }
+  const characters = getMacShortcutLayout()?.[input.code ?? '']
+  if (!characters) {
+    return undefined
+  }
+  const key = input.key ?? ''
+  // Option+Shift+B types ı, whose uppercase is a plain I, so only ASCII names its own key.
+  const composed =
+    keyStandsInForKeycap(key) && (key > '~' || logicalKeyTokenFromInput(input) === null)
+  if (
+    !composed &&
+    !canUsePhysicalCodeFallback(input) &&
+    !shouldUseImeProcessChordPhysicalFallback(input, platform)
+  ) {
+    return undefined
+  }
+  const token = layoutKeyToken(characters, hasModifier(input, 'meta'), hasModifier(input, 'shift'))
+  if (token !== null) {
+    return token
+  }
+  const physical = physicalCodeKeyTokenFromInput(input)
+  return physical !== null && macLayoutHasKeyToken(physical, input) ? null : undefined
+}
+
+/** The US position an Option chord keeps when its key is labelled with punctuation and no key carries the position's label. */
+export function macOptionPositionKeyToken(
+  input: KeybindingInput,
+  layoutKey: string | null
+): string | null {
+  const physical = isPunctuationKeyToken(layoutKey) ? physicalCodeKeyTokenFromInput(input) : null
+  return physical !== null && !macLayoutHasKeyToken(physical, input) ? physical : null
+}
+
 // Kept apart from logicalKeyTokenFromInput: Option and AltGr compose these letters as text (Option+A -> å).
 export function accentedLetterFromInput(
   input: KeybindingInput,
@@ -249,6 +322,11 @@ export function keyTokenFromInput(
   input: KeybindingInput,
   platform: NodeJS.Platform
 ): string | null {
+  const layoutKey = macOptionLayoutKeyToken(input, platform)
+  if (layoutKey !== undefined) {
+    // Why: the recorded name must conflict with the shortcuts this key also triggers by position.
+    return macOptionPositionKeyToken(input, layoutKey) ?? layoutKey
+  }
   const numpadKey = numpadCodeKeyTokenFromInput(input)
   if (numpadKey) {
     return numpadKey

@@ -13,6 +13,7 @@ import { SidebarSectionHeader } from '../SidebarSectionHeader'
 import { sidebarThreads, workerThread } from './sidebar-threads'
 import { NewThreadButton, ThreadDestinationPicker } from './ThreadDestinationPicker'
 import { ThreadDisplayMenu } from './ThreadDisplayMenu'
+import { useHostThreadSync } from './host-sync/use-host-thread-sync'
 import { useThreadHistory } from './thread-history'
 import { ThreadList } from './ThreadList'
 import { ThreadRow } from './ThreadRow'
@@ -65,6 +66,9 @@ export default function SidebarThreads({
   )
   const history = useThreadHistory(live, storeData, isBotWorkspace, workers)
   const { threads, doneThreads } = history
+  const profile = useAppStoreKey('activeOrcaProfileId')
+  const tabsRestored = useAppStoreKey('workspaceSessionReady')
+  useHostThreadSync(profile, history, tabsRestored)
   const { listRef, restoreFocusAfterMove } = useThreadMoveFocus(threads, doneThreads)
   const toggleFold = useCallback(() => appStoreActions.toggleCollapsedGroup(FOLD_KEY), [])
   const { busy, launch, open, cancelReopen } = useThreadOpening({
@@ -150,9 +154,7 @@ export default function SidebarThreads({
                 selected={selectedKey === thread.paneKey}
                 done={Boolean(record?.done || record?.archived)}
                 editable={editable}
-                canToggle={
-                  editable && !record?.pendingClose && thread.paneKey !== `launch-${thread.tab.id}`
-                }
+                canToggle={editable && !record?.pendingClose}
                 deleteDisabled={!!deleting}
                 open={open}
                 setDone={setDone}

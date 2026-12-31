@@ -227,3 +227,37 @@ describe('RuntimeRpcCallQueuePool bot-item-show lane', () => {
     await Promise.all(afterDrain)
   })
 })
+
+// Perf contract (PR #89188): chat pictures wait in places of their own, so stalled ones never hold
+// back a download, a media range or a paged file, which keep their two.
+it('starts downloads at once behind stalled chat pictures and never gives pictures their places', async () => {
+  const pool = new RuntimeRpcCallQueuePool()
+  const gate = deferred()
+  const started: string[] = []
+  const read = (name: string, chatImage: boolean) =>
+    pool.enqueue(
+      'env-1',
+      'files.readChunk',
+      () => {
+        started.push(name)
+        return gate.promise
+      },
+      0,
+      undefined,
+      undefined,
+      chatImage
+    )
+  const calls = [1, 2, 3, 4, 5, 6].map((index) => read(`picture-${index}`, true))
+  calls.push(...[1, 2, 3].map((index) => read(`download-${index}`, false)))
+  const startedWhileStalled = [...started]
+  gate.resolve()
+  await Promise.all(calls)
+  expect(startedWhileStalled).toEqual([
+    'picture-1',
+    'picture-2',
+    'picture-3',
+    'picture-4',
+    'download-1',
+    'download-2'
+  ])
+})

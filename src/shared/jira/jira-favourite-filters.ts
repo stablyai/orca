@@ -3,9 +3,9 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { MAX_JIRA_SAVED_FILTER_JQL_LENGTH } from './jira-saved-filters'
 import { getUtf8ByteLength, isUtf8ByteLengthWithinLimit } from '../text/utf8-byte-limits'
 
-export const MAX_JIRA_FAVOURITE_FILTERS = 100
-export const MAX_JIRA_FAVOURITE_FILTER_NAME_LENGTH = 200
-export const MAX_JIRA_FAVOURITE_FILTER_LIST_BYTES = 512 * 1024
+const MAX_JIRA_FAVOURITE_FILTERS = 100
+const MAX_JIRA_FAVOURITE_FILTER_NAME_LENGTH = 200
+const MAX_JIRA_FAVOURITE_FILTER_LIST_BYTES = 512 * 1024
 const MAX_FILTER_CANDIDATES = 1000
 
 const boundedText = (max: number) =>

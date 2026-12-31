@@ -26,11 +26,8 @@ import {
 import { readProfileStateSplitDocument } from './profile-state-document-parts-storage'
 import { applyPatchToPartsTree } from './profile-state-parts-tree'
 import { computeMinMutatedOrdinal, hashPartsTreeIncremental } from './profile-state-parts-tree-hash'
-import {
-  hashPartsTree,
-  readCommittedPartsTree,
-  writeCommittedPartsTree
-} from './profile-state-parts-tree-storage'
+import { readCommittedPartsTree, writeCommittedPartsTree } from './profile-state-parts-tree-storage'
+import { hashPartsTreeUncached } from './profile-state-parts-tree-uncached.test-fixture'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 const handlers = vi.hoisted(() => new Map<string, () => Promise<void>>())
@@ -133,7 +130,7 @@ describe('profile-state-writer incremental performance contract', () => {
         legacyRevision: 1
       })
       const seeded = hashPartsTreeIncremental(loaded.root, loaded.rows)
-      expect(seeded.contentHash).toBe(hashPartsTree(loaded.root))
+      expect(seeded.contentHash).toBe(hashPartsTreeUncached(loaded.root))
       loaded.hashCheckpoints = seeded.checkpoints
 
       // Patch the last key (index 1,999 of 2,000): verify O(1) hashed leaves and O(1) SQLite writes.
@@ -161,7 +158,7 @@ describe('profile-state-writer incremental performance contract', () => {
       )
       // Hardcoded O(1) bound: stride is 64 on 2,000 parts, so <= 64 leaves hashed (not 2,000).
       expect(incrementalHash.hashedLeaves).toBeLessThanOrEqual(64)
-      expect(incrementalHash.contentHash).toBe(hashPartsTree(loaded.root))
+      expect(incrementalHash.contentHash).toBe(hashPartsTreeUncached(loaded.root))
 
       const changesBefore = readTotalChanges(db)
       const committed = writeCommittedPartsTree(
