@@ -96,7 +96,7 @@ export class HostPairingIdentity {
   /** Reads the pairing identity and serves it (or its failure) from here on. */
   load(): PairingIdentityInitialization {
     const identity = this.initialize()
-    const loadRevision = ++this.authRevision
+    ++this.authRevision
     this.registry = identity.ok ? identity.deviceRegistry : null
     this.shareDevices = identity.ok ? identity.botShareDevices : null
     this.keypair = identity.ok ? identity.e2eeKeypair : null
@@ -124,7 +124,7 @@ export class HostPairingIdentity {
     this.deps.runtime.parts.events.outboundWebhooks.setDeviceAuthorizer(authProvider)
     if (this.registry?.isReadable()) {
       void this.deps.runtime.parts.events.outboundWebhooks
-        .reconcileDeviceAccess(loadRevision)
+        .reconcileDeviceAccess()
         .catch((error) =>
           console.warn('[outbound-webhooks] Startup device reconciliation failed:', error)
         )
@@ -136,7 +136,7 @@ export class HostPairingIdentity {
         this.deps.runtime.parts.browser.republishClientHostedBrowserRows()
         if (this.registry?.isReadable()) {
           void this.deps.runtime.parts.events.outboundWebhooks
-            .reconcileDeviceAccess(nextRevision)
+            .reconcileDeviceAccess()
             .catch((error) =>
               console.warn('[outbound-webhooks] Device change reconciliation failed:', error)
             )

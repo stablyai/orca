@@ -13,7 +13,7 @@ import {
   type WebhookDestinationPolicy
 } from './outbound-webhook-url-guard'
 
-export { defaultPinnedWebhookPost, type WebhookDeliveryAttemptResult, type WebhookPostFn }
+export { type WebhookDeliveryAttemptResult, type WebhookPostFn }
 
 const MAX_QUEUE_PER_SUBSCRIPTION = 100
 const MAX_ATTEMPTS = 5
@@ -25,7 +25,6 @@ const MAX_CONCURRENT_DELIVERIES = 16
 const MAX_CONCURRENT_TESTS = 4
 
 export type DeliveryTarget = {
-  generation: number
   url: string
   secret: string
   createdByDeviceId: string | null
@@ -114,7 +113,9 @@ export class OutboundWebhookDeliveryEngine {
       this.lanes.set(subscriptionId, lane)
     }
     if (lane.queue.length >= MAX_QUEUE_PER_SUBSCRIPTION) {
-      const dropped = lane.queue.shift()
+      // Preserve the in-flight head item while pumping so overflowing drops only queued work.
+      const dropIndex = lane.running && lane.queue.length > 1 ? 1 : 0
+      const [dropped] = lane.queue.splice(dropIndex, 1)
       if (dropped) {
         this.hooks.onQueueDropped(subscriptionId, dropped.generation)
       }

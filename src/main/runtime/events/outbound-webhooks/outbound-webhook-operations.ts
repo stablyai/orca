@@ -18,7 +18,8 @@ import {
   buildSyntheticWebhookTestEvent,
   buildUpdatedWebhookRecord,
   computeRegisterFingerprint,
-  findIdempotentWebhookRecord
+  findIdempotentWebhookRecord,
+  planRevokedSubscriptions
 } from './outbound-webhook-records'
 import { decodeWebhookSecret, generateWebhookSecret } from './outbound-webhook-signer'
 import {
@@ -41,9 +42,19 @@ export type WebhookOperationContext = {
   attemptTimeoutMs: number
   shutdownSignal: AbortSignal
   ensureLoaded: () => Promise<void>
+  loadOnceInsideLock: () => Promise<void>
+  withMutationLock: <T>(run: () => Promise<T>) => Promise<T>
+  isDisposed: () => boolean
   assertNotDisposed: () => void
   assertDeviceAuthorized: (deviceId: string) => Promise<number>
-  readFreshAuthStatus: (deviceId: string) => Promise<DeliveryDeviceAuthOutcome>
+  readFreshSnapshot: () => Promise<{
+    generation: number
+    statusFor: (deviceId: string) => DeliveryDeviceAuthOutcome
+  }>
+  peekDeviceStatus: (deviceId: string) => DeliveryDeviceAuthOutcome
+  markConfirmedRevoked: (id: string) => void
+  onDeleted: (id: string) => void
+  triggerReconcile: () => void
   runLockedMutation: <T>(
     callerDeviceId: string | null,
     work: (authRevision: number) => Promise<T>
@@ -138,6 +149,64 @@ export async function executeWebhookRegister(
   })
 }
 
+export async function executeWebhookList(
+  ctx: WebhookOperationContext,
+  includeDisabled: boolean,
+  callerDeviceId: string | null
+): Promise<OutboundWebhookView[]> {
+  await ctx.ensureLoaded()
+  ctx.store.assertReadable()
+  const unsealIds = includeDisabled
+    ? undefined
+    : [...ctx.store.getSnapshot().values()]
+        .filter((r) => r.enabled && !r.revoked && !ctx.isRevokedFenced(r.id))
+        .map((r) => r.id)
+  await ctx.store.retryUnsealMissing(unsealIds)
+  const records = [...ctx.store.getSnapshot().values()]
+  const needsAuth =
+    callerDeviceId !== null ||
+    records.some(
+      (r) => r.createdByDeviceId !== null && (includeDisabled || (r.enabled && !r.revoked))
+    )
+  const authSnapshot = needsAuth ? await ctx.readFreshSnapshot() : null
+  if (callerDeviceId !== null) {
+    const callerStatus = authSnapshot!.statusFor(callerDeviceId)
+    if (callerStatus === 'revoked') {
+      ctx.triggerReconcile()
+      throw new OutboundWebhookError(
+        'device_revoked',
+        'Paired device is not authorized for outbound webhooks'
+      )
+    }
+    if (callerStatus !== 'authorized') {
+      throw new OutboundWebhookError(
+        'pairing_unavailable',
+        'Could not verify paired device authorization right now'
+      )
+    }
+  }
+  let needsReconcile = false
+  const views = records.map((record) => {
+    const authStatus: DeliveryDeviceAuthOutcome =
+      record.createdByDeviceId === null
+        ? 'authorized'
+        : authSnapshot
+          ? authSnapshot.statusFor(record.createdByDeviceId)
+          : ctx.peekDeviceStatus(record.createdByDeviceId)
+    if (authStatus === 'revoked') {
+      ctx.markConfirmedRevoked(record.id)
+      if (!record.revoked) {
+        needsReconcile = true
+      }
+    }
+    return ctx.viewOf(record, authStatus)
+  })
+  if (needsReconcile) {
+    ctx.triggerReconcile()
+  }
+  return includeDisabled ? views : views.filter((view) => view.enabled)
+}
+
 export async function executeWebhookUpdate(
   ctx: WebhookOperationContext,
   input: OutboundWebhookUpdateInput,
@@ -162,50 +231,118 @@ export async function executeWebhookUpdate(
     nextSealedSecret = await ctx.store.sealField(nextSecret)
   }
 
-  const committed = await ctx.runLockedMutation(callerDeviceId, async (authRevision) => {
+  const { committed, ownerAuthStatus } = await ctx.runLockedMutation(
+    callerDeviceId,
+    async (authRevision) => {
+      const snapshot = ctx.store.getSnapshot()
+      const current = snapshot.get(input.id)
+      if (!current) {
+        throw new OutboundWebhookError('not_found', `Outbound webhook not found: ${input.id}`)
+      }
+      let effectiveRevision = authRevision
+      const requiredDevices = callerDeviceId ? [callerDeviceId] : []
+      let ownerAuthStatus: DeliveryDeviceAuthOutcome = 'authorized'
+      if (current.createdByDeviceId !== null && current.createdByDeviceId !== callerDeviceId) {
+        const ownerSnapshot = await ctx.readFreshSnapshot()
+        ownerAuthStatus = ownerSnapshot.statusFor(current.createdByDeviceId)
+        if (ownerAuthStatus === 'revoked') {
+          ctx.markConfirmedRevoked(current.id)
+          if (input.enabled === true) {
+            ctx.triggerReconcile()
+          }
+        } else if (ownerAuthStatus === 'indeterminate') {
+          if (input.enabled === true) {
+            throw new OutboundWebhookError(
+              'pairing_unavailable',
+              'Could not verify paired device authorization right now'
+            )
+          }
+        } else if (input.enabled === true) {
+          effectiveRevision = Math.max(effectiveRevision, ownerSnapshot.generation)
+          requiredDevices.push(current.createdByDeviceId)
+        }
+      }
+      const { updated, deliveryChanged } = buildUpdatedWebhookRecord({
+        current,
+        input,
+        isRevoked:
+          current.revoked || ctx.isRevokedFenced(current.id) || ownerAuthStatus === 'revoked',
+        nextSecret,
+        nextSealedSecret,
+        timestamp: ctx.now(),
+        nextGeneration: ctx.store.peekNextGeneration()
+      })
+      const next = new Map(snapshot).set(updated.id, updated)
+      await ctx.commit(next, requiredDevices, effectiveRevision, () => {
+        if (deliveryChanged) {
+          ctx.delivery.cancelSubscription(
+            updated.id,
+            updated.revoked ? 'device_revoked' : 'subscription_cancelled'
+          )
+        }
+      })
+      return { committed: updated, ownerAuthStatus }
+    }
+  )
+
+  return {
+    webhook: ctx.viewOf(committed, ownerAuthStatus),
+    ...(generatedSecret ? { generatedSecret } : {})
+  }
+}
+
+export async function executeWebhookDelete(
+  ctx: WebhookOperationContext,
+  id: string,
+  callerDeviceId: string | null
+): Promise<boolean> {
+  ctx.assertNotDisposed()
+  await ctx.ensureLoaded()
+  return ctx.runLockedMutation(callerDeviceId, async (authRevision) => {
     const snapshot = ctx.store.getSnapshot()
-    const current = snapshot.get(input.id)
-    if (!current) {
-      throw new OutboundWebhookError('not_found', `Outbound webhook not found: ${input.id}`)
+    if (!snapshot.has(id)) {
+      return false
     }
-    let effectiveRevision = authRevision
-    const requiredDevices = callerDeviceId ? [callerDeviceId] : []
-    if (
-      input.enabled === true &&
-      current.createdByDeviceId &&
-      current.createdByDeviceId !== callerDeviceId
-    ) {
-      effectiveRevision = await ctx.assertDeviceAuthorized(current.createdByDeviceId)
-      requiredDevices.push(current.createdByDeviceId)
+    const next = new Map(snapshot)
+    next.delete(id)
+    await ctx.commit(next, callerDeviceId ? [callerDeviceId] : [], authRevision, () => {
+      ctx.onDeleted(id)
+    })
+    return true
+  })
+}
+
+export async function executeWebhookReconcile(ctx: WebhookOperationContext): Promise<void> {
+  if (ctx.isDisposed()) {
+    return
+  }
+  await ctx.withMutationLock(async () => {
+    if (ctx.isDisposed()) {
+      return
     }
-    const { updated, deliveryChanged } = buildUpdatedWebhookRecord({
-      current,
-      input,
-      isRevoked: current.revoked || ctx.isRevokedFenced(current.id),
-      nextSecret,
-      nextSealedSecret,
+    await ctx.loadOnceInsideLock()
+    if (ctx.store.getLoadFailureCode() !== null) {
+      return
+    }
+    const auth = await ctx.readFreshSnapshot()
+    const { revokedIds, nextSnapshot } = planRevokedSubscriptions({
+      snapshot: ctx.store.getSnapshot(),
+      statusFor: auth.statusFor,
       timestamp: ctx.now(),
       nextGeneration: ctx.store.peekNextGeneration()
     })
-    const next = new Map(snapshot).set(updated.id, updated)
-    await ctx.commit(next, requiredDevices, effectiveRevision, () => {
-      if (deliveryChanged) {
-        ctx.delivery.cancelSubscription(updated.id)
+    for (const id of revokedIds) {
+      ctx.markConfirmedRevoked(id)
+    }
+    if (!nextSnapshot || ctx.store.isAclDegraded()) {
+      return
+    }
+    await ctx.commit(nextSnapshot, [], auth.generation).catch((error) => {
+      if (!(error instanceof OutboundWebhookError && error.code === 'service_disposed')) {
+        console.warn('[outbound-webhooks] Failed to persist revocation reconciliation:', error)
       }
     })
-    return updated
   })
-
-  const authStatus: DeliveryDeviceAuthOutcome =
-    committed.createdByDeviceId === null ||
-    callerDeviceId === committed.createdByDeviceId ||
-    input.enabled === true
-      ? 'authorized'
-      : await ctx.readFreshAuthStatus(committed.createdByDeviceId)
-  return {
-    webhook: ctx.viewOf(committed, authStatus),
-    ...(generatedSecret ? { generatedSecret } : {})
-  }
 }
 
 export async function executeWebhookTest(

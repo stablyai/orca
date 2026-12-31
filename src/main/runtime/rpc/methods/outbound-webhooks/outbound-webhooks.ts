@@ -27,8 +27,14 @@ export const OUTBOUND_WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: OutboundWebhookListParams,
-    handler: async (params, { runtime }): Promise<RpcResultByMethod['outboundWebhooks.list']> => ({
-      webhooks: await runtime.parts.events.outboundWebhooks.list(params?.includeDisabled ?? true)
+    handler: async (
+      params,
+      { runtime, pairedDeviceId }
+    ): Promise<RpcResultByMethod['outboundWebhooks.list']> => ({
+      webhooks: await runtime.parts.events.outboundWebhooks.list(
+        params?.includeDisabled ?? true,
+        pairedDeviceId ?? null
+      )
     })
   }),
   defineMethod({

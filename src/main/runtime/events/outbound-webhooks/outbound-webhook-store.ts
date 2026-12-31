@@ -101,10 +101,10 @@ const PersistedStoreSchema = lazyZodSchema(() => {
         .max(OUTBOUND_AGENT_EVENT_TYPES.length),
       filters,
       enabled: z.boolean(),
-      revoked: z.boolean().optional(),
+      revoked: z.boolean(),
       createdByDeviceId: z.string().min(1).max(256).nullable(),
       operationId: z.string().min(1).max(128).nullable(),
-      operationFingerprint: z.string().min(1).max(128).nullable().optional(),
+      operationFingerprint: z.string().min(1).max(128).nullable(),
       createdAt: z.number().finite(),
       updatedAt: z.number().finite()
     })
@@ -146,9 +146,26 @@ function resolveSecretStore(options: OutboundWebhookStoreOptions): SecretStore |
 }
 
 async function probeSealingAvailability(
-  store: SecretStore
-): Promise<'available' | 'unsupported' | 'error'> {
+  store: SecretStore,
+  mode: 'seal' | 'unseal'
+): Promise<'available' | 'unsupported' | 'weak_sync' | 'error'> {
   if (store.encryptStringAsync) {
+    if (mode === 'seal') {
+      if (store.refreshStatus) {
+        try {
+          const live = await store.refreshStatus()
+          if (!live.electronSyncAvailable) {
+            return 'unsupported'
+          }
+        } catch {
+          return 'error'
+        }
+      } else if (!isElectronSyncEncryptionAvailable(store)) {
+        return 'error'
+      }
+      const sealing = store.describeSealing?.()
+      return sealing && sealing.kind !== 'none' ? 'available' : 'unsupported'
+    }
     if (isElectronSyncEncryptionAvailable(store)) {
       return 'available'
     }
@@ -162,7 +179,14 @@ async function probeSealingAvailability(
       return 'error'
     }
   }
-  return store.isEncryptionAvailable() ? 'available' : 'unsupported'
+  if (!store.isEncryptionAvailable()) {
+    return 'unsupported'
+  }
+  if (mode === 'unseal') {
+    return 'available'
+  }
+  const sealing = store.describeSealing?.()
+  return sealing && sealing.kind !== 'none' ? 'available' : 'weak_sync'
 }
 
 export class OutboundWebhookStore {
@@ -223,15 +247,18 @@ export class OutboundWebhookStore {
   async sealField(plain: string): Promise<StoredField> {
     const store = resolveSecretStore(this.options)
     if (store) {
-      const availability = await probeSealingAvailability(store)
+      const availability = await probeSealingAvailability(store, 'seal')
       if (availability === 'available') {
         const cipher = await sealElectronSyncSecret(plain, store)
         return { kind: 'sealed', value: cipher.toString('base64') }
       }
-      if (availability === 'error') {
+      if (availability === 'error' || availability === 'weak_sync') {
+        const sealing = store.describeSealing?.()
         throw new OutboundWebhookError(
           'secret_storage_unavailable',
-          'Could not verify host secret sealing availability; refusing plaintext fallback'
+          sealing?.kind === 'none'
+            ? sealing.reason
+            : 'Could not verify protected host secret sealing; refusing plaintext fallback'
         )
       }
     }
@@ -249,7 +276,7 @@ export class OutboundWebhookStore {
       return plaintextAllowed(this.options) ? field.value : null
     }
     const store = resolveSecretStore(this.options)
-    if (!store || (await probeSealingAvailability(store)) !== 'available') {
+    if (!store || (await probeSealingAvailability(store, 'unseal')) !== 'available') {
       return null
     }
     try {
@@ -339,7 +366,7 @@ export class OutboundWebhookStore {
       nextSnapshot.set(item.id, {
         id: item.id,
         name: item.name,
-        urlDisplay: item.urlDisplay || (url ? maskWebhookUrl(url) : '<sealed-url>'),
+        urlDisplay: item.urlDisplay,
         url,
         secret,
         rawUrlField: { ...item.url },
@@ -347,10 +374,10 @@ export class OutboundWebhookStore {
         events: [...new Set(item.events)],
         filters: normalizeOutboundWebhookFilters(item.filters),
         enabled: item.enabled,
-        revoked: item.revoked === true,
+        revoked: item.revoked,
         createdByDeviceId: item.createdByDeviceId,
         operationId: item.operationId,
-        operationFingerprint: item.operationFingerprint ?? null,
+        operationFingerprint: item.operationFingerprint,
         createdAt: item.createdAt,
         updatedAt: item.updatedAt,
         generation: nextGen

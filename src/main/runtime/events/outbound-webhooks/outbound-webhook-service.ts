@@ -17,6 +17,9 @@ import {
   type WebhookPostFn
 } from './outbound-webhook-delivery'
 import {
+  executeWebhookDelete,
+  executeWebhookList,
+  executeWebhookReconcile,
   executeWebhookRegister,
   executeWebhookTest,
   executeWebhookUpdate,
@@ -25,7 +28,6 @@ import {
 import {
   OutboundWebhookDiagnosticsTracker,
   commitAuthRejectionError,
-  planRevokedSubscriptions,
   toOutboundWebhookView
 } from './outbound-webhook-records'
 import { OutboundWebhookStore, type CommittedWebhookRecord } from './outbound-webhook-store'
@@ -36,6 +38,7 @@ import {
 
 const DEFAULT_ATTEMPT_TIMEOUT_MS = 10_000
 const MAX_STARTUP_PENDING_EVENTS = 64
+const RECOVERY_RETRY_COOLDOWN_MS = 5_000
 
 export type WebhookAuthSnapshotCheck = {
   generation: number
@@ -59,6 +62,11 @@ export type OutboundWebhookServiceOptions = {
   attemptTimeoutMs?: number
 }
 
+type PendingUnsealEvent = {
+  event: OutboundAgentEvent
+  targetIds: Set<string>
+}
+
 /** Manages outbound webhook subscriptions, authorization enforcement and non-blocking event delivery. */
 export class OutboundWebhookService {
   private readonly store: OutboundWebhookStore
@@ -68,8 +76,10 @@ export class OutboundWebhookService {
   private readonly now: () => number
   private readonly attemptTimeoutMs: number
   private readonly shutdownAbort = new AbortController()
+  /** Populated only after an async read-only auth check confirms revocation (never from sync memory peeks). */
   private readonly revokedFenceIds = new Set<string>()
   private readonly startupBuffer: OutboundAgentEvent[] = []
+  private readonly unsealBuffer: PendingUnsealEvent[] = []
   private authRevision = 0
   private authProvider: WebhookDeviceAuthProvider = {
     getRevision: () => this.authRevision,
@@ -81,6 +91,9 @@ export class OutboundWebhookService {
   }
   private mutationQueue: Promise<void> = Promise.resolve()
   private loadPromise: Promise<void> | null = null
+  private unsealRecoveryPromise: Promise<void> | null = null
+  private lastLoadRecoveryAt = Number.NEGATIVE_INFINITY
+  private lastUnsealRecoveryAt = Number.NEGATIVE_INFINITY
   private disposed = false
 
   constructor(private readonly options: OutboundWebhookServiceOptions) {
@@ -129,11 +142,18 @@ export class OutboundWebhookService {
   }
 
   hasPotentialRecipients(): boolean {
-    if (this.disposed || this.store.getLoadFailureCode() !== null || this.store.isAclDegraded()) {
+    if (this.disposed) {
       return false
     }
     if (!this.store.isLoaded()) {
       return this.store.isConfigured()
+    }
+    if (this.store.getLoadFailureCode() !== null || this.store.isAclDegraded()) {
+      return (
+        this.store.isConfigured() &&
+        (this.loadPromise !== null ||
+          this.now() - this.lastLoadRecoveryAt >= RECOVERY_RETRY_COOLDOWN_MS)
+      )
     }
     for (const r of this.store.getSnapshot().values()) {
       if (r.enabled && !r.revoked && !this.revokedFenceIds.has(r.id)) {
@@ -153,18 +173,35 @@ export class OutboundWebhookService {
   }
 
   dispatchEvent(event: OutboundAgentEvent): void {
-    if (this.disposed || this.store.getLoadFailureCode() !== null || this.store.isAclDegraded()) {
+    if (this.disposed) {
       return
     }
-    if (!this.store.isLoaded()) {
+    if (
+      !this.store.isLoaded() ||
+      this.store.getLoadFailureCode() !== null ||
+      this.store.isAclDegraded()
+    ) {
       if (!this.store.isConfigured()) {
+        return
+      }
+      const isInitialLoad = !this.store.isLoaded()
+      const canRetry =
+        isInitialLoad ||
+        this.loadPromise !== null ||
+        this.now() - this.lastLoadRecoveryAt >= RECOVERY_RETRY_COOLDOWN_MS
+      if (!canRetry) {
         return
       }
       if (this.startupBuffer.length >= MAX_STARTUP_PENDING_EVENTS) {
         this.startupBuffer.shift()
       }
       this.startupBuffer.push(event)
-      void this.ensureLoaded()
+      if (!this.loadPromise) {
+        if (!isInitialLoad) {
+          this.lastLoadRecoveryAt = this.now()
+        }
+        void this.ensureLoaded()
+      }
       return
     }
     this.enqueueMatching(event)
@@ -172,26 +209,22 @@ export class OutboundWebhookService {
 
   notePairingStateChanged(nextRevision: number): void {
     this.authRevision = Math.max(this.authRevision, nextRevision)
-    for (const record of this.store.getSnapshot().values()) {
-      if (!record.createdByDeviceId) {
-        continue
-      }
-      const status = this.authProvider.peekStatus(record.createdByDeviceId)
-      if (status === 'revoked') {
-        this.revokedFenceIds.add(record.id)
-        this.delivery.cancelSubscription(record.id, 'device_revoked')
-      } else if (status === 'indeterminate') {
-        this.delivery.cancelSubscription(record.id, 'auth_unavailable')
-      }
-    }
-    this.delivery.cancelTestsMatching((callerDeviceId) => {
-      const status = this.authProvider.peekStatus(callerDeviceId)
+    // Cancel in-flight work immediately; irreversible revocation fencing waits for async disk confirmation.
+    const cancelReason = (deviceId: string): string | null => {
+      const status = this.authProvider.peekStatus(deviceId)
       return status === 'revoked'
         ? 'device_revoked'
         : status === 'indeterminate'
           ? 'auth_unavailable'
           : null
-    })
+    }
+    for (const record of this.store.getSnapshot().values()) {
+      const reason = record.createdByDeviceId ? cancelReason(record.createdByDeviceId) : null
+      if (reason) {
+        this.delivery.cancelSubscription(record.id, reason)
+      }
+    }
+    this.delivery.cancelTestsMatching(cancelReason)
   }
 
   register(
@@ -201,37 +234,11 @@ export class OutboundWebhookService {
     return executeWebhookRegister(this.operationContext(), input, createdByDeviceId)
   }
 
-  async list(includeDisabled = true): Promise<OutboundWebhookView[]> {
-    await this.ensureLoaded()
-    this.store.assertReadable()
-    const unsealIds = includeDisabled
-      ? undefined
-      : [...this.store.getSnapshot().values()]
-          .filter((r) => r.enabled && !r.revoked && !this.revokedFenceIds.has(r.id))
-          .map((r) => r.id)
-    await this.store.retryUnsealMissing(unsealIds)
-    const records = [...this.store.getSnapshot().values()]
-    const hasPaired = records.some(
-      (r) => r.createdByDeviceId !== null && (includeDisabled || (r.enabled && !r.revoked))
-    )
-    const authSnapshot = hasPaired ? await this.authProvider.readFreshSnapshot() : null
-    let needsReconcile = false
-    const views = records.map((record) => {
-      const authStatus: DeliveryDeviceAuthOutcome =
-        record.createdByDeviceId === null
-          ? 'authorized'
-          : authSnapshot
-            ? authSnapshot.statusFor(record.createdByDeviceId)
-            : this.authProvider.peekStatus(record.createdByDeviceId)
-      if (authStatus === 'revoked' && !record.revoked) {
-        needsReconcile = true
-      }
-      return this.viewOf(record, authStatus)
-    })
-    if (needsReconcile) {
-      this.triggerReconcile()
-    }
-    return includeDisabled ? views : views.filter((view) => view.enabled)
+  list(
+    includeDisabled = true,
+    callerDeviceId: string | null = null
+  ): Promise<OutboundWebhookView[]> {
+    return executeWebhookList(this.operationContext(), includeDisabled, callerDeviceId)
   }
 
   update(
@@ -241,67 +248,23 @@ export class OutboundWebhookService {
     return executeWebhookUpdate(this.operationContext(), input, callerDeviceId)
   }
 
-  async delete(id: string, callerDeviceId: string | null = null): Promise<boolean> {
-    this.assertNotDisposed()
-    await this.ensureLoaded()
-    return this.runLockedMutation(callerDeviceId, async (authRevision) => {
-      const snapshot = this.store.getSnapshot()
-      if (!snapshot.has(id)) {
-        return false
-      }
-      const next = new Map(snapshot)
-      next.delete(id)
-      await this.commit(next, callerDeviceId ? [callerDeviceId] : [], authRevision, () => {
-        this.delivery.cancelSubscription(id)
-        this.diagnostics.delete(id)
-        this.revokedFenceIds.delete(id)
-      })
-      return true
-    })
+  delete(id: string, callerDeviceId: string | null = null): Promise<boolean> {
+    return executeWebhookDelete(this.operationContext(), id, callerDeviceId)
   }
 
   test(id: string, callerDeviceId: string | null = null): Promise<OutboundWebhookTestResult> {
     return executeWebhookTest(this.operationContext(), id, callerDeviceId)
   }
 
-  reconcileDeviceAccess(_expectedAuthGeneration?: number): Promise<void> {
-    if (this.disposed) {
-      return Promise.resolve()
-    }
-    return this.withMutationLock(async () => {
-      if (this.disposed) {
-        return
-      }
-      await this.loadOnceInsideLock()
-      if (this.store.getLoadFailureCode() !== null) {
-        return
-      }
-      const auth = await this.authProvider.readFreshSnapshot()
-      const { revokedIds, nextSnapshot } = planRevokedSubscriptions({
-        snapshot: this.store.getSnapshot(),
-        statusFor: auth.statusFor,
-        timestamp: this.now(),
-        nextGeneration: this.store.peekNextGeneration()
-      })
-      for (const id of revokedIds) {
-        this.revokedFenceIds.add(id)
-        this.delivery.cancelSubscription(id, 'device_revoked')
-      }
-      if (!nextSnapshot || this.store.isAclDegraded()) {
-        return
-      }
-      await this.commit(nextSnapshot, [], auth.generation).catch((error) => {
-        if (!(error instanceof OutboundWebhookError && error.code === 'service_disposed')) {
-          console.warn('[outbound-webhooks] Failed to persist revocation reconciliation:', error)
-        }
-      })
-    })
+  reconcileDeviceAccess(): Promise<void> {
+    return executeWebhookReconcile(this.operationContext())
   }
 
   dispose(): void {
     this.disposed = true
     this.shutdownAbort.abort('disposed')
     this.startupBuffer.length = 0
+    this.unsealBuffer.length = 0
     this.delivery.dispose()
   }
 
@@ -315,16 +278,31 @@ export class OutboundWebhookService {
       attemptTimeoutMs: this.attemptTimeoutMs,
       shutdownSignal: this.shutdownAbort.signal,
       ensureLoaded: () => this.ensureLoaded(),
+      loadOnceInsideLock: () => this.loadOnceInsideLock(),
+      withMutationLock: (run) => this.withMutationLock(run),
+      isDisposed: () => this.disposed,
       assertNotDisposed: () => this.assertNotDisposed(),
       assertDeviceAuthorized: (deviceId) => this.assertDeviceAuthorized(deviceId),
-      readFreshAuthStatus: async (deviceId) =>
-        (await this.authProvider.readFreshSnapshot()).statusFor(deviceId),
+      readFreshSnapshot: () => this.authProvider.readFreshSnapshot(),
+      peekDeviceStatus: (deviceId) => this.authProvider.peekStatus(deviceId),
+      markConfirmedRevoked: (id) => this.markConfirmedRevoked(id),
+      onDeleted: (id) => {
+        this.delivery.cancelSubscription(id)
+        this.diagnostics.delete(id)
+        this.revokedFenceIds.delete(id)
+      },
+      triggerReconcile: () => this.triggerReconcile(),
       runLockedMutation: (callerDeviceId, work) => this.runLockedMutation(callerDeviceId, work),
       commit: (next, requiredDeviceIds, expectedAuthRevision, onPublished) =>
         this.commit(next, requiredDeviceIds, expectedAuthRevision, onPublished),
       isRevokedFenced: (id) => this.revokedFenceIds.has(id),
       viewOf: (record, authStatus) => this.viewOf(record, authStatus)
     }
+  }
+
+  private markConfirmedRevoked(id: string): void {
+    this.revokedFenceIds.add(id)
+    this.delivery.cancelSubscription(id, 'device_revoked')
   }
 
   private resolveDeliveryTarget(
@@ -347,16 +325,15 @@ export class OutboundWebhookService {
     ) {
       return null
     }
-    return {
-      generation: r.generation,
-      url: r.url,
-      secret: r.secret,
-      createdByDeviceId: r.createdByDeviceId
-    }
+    return { url: r.url, secret: r.secret, createdByDeviceId: r.createdByDeviceId }
   }
 
   private ensureLoaded(): Promise<void> {
-    if (this.store.isLoaded() && this.store.getLoadFailureCode() === null) {
+    if (
+      this.store.isLoaded() &&
+      this.store.getLoadFailureCode() === null &&
+      !this.store.isAclDegraded()
+    ) {
       return Promise.resolve()
     }
     if (!this.loadPromise) {
@@ -371,7 +348,11 @@ export class OutboundWebhookService {
   }
 
   private async loadOnceInsideLock(): Promise<void> {
-    if (this.store.isLoaded() && this.store.getLoadFailureCode() === null) {
+    if (
+      this.store.isLoaded() &&
+      this.store.getLoadFailureCode() === null &&
+      !this.store.isAclDegraded()
+    ) {
       return
     }
     await this.store.load()
@@ -383,22 +364,75 @@ export class OutboundWebhookService {
     }
   }
 
-  private enqueueMatching(event: OutboundAgentEvent): void {
+  private enqueueMatching(event: OutboundAgentEvent, onlyIds?: ReadonlySet<string>): void {
     const rawBody = JSON.stringify(event)
+    const missingUnsealIds = new Set<string>()
     for (const r of this.store.getSnapshot().values()) {
-      if (
-        !r.enabled ||
-        r.revoked ||
-        this.revokedFenceIds.has(r.id) ||
-        r.url === null ||
-        r.secret === null
-      ) {
+      if (onlyIds && !onlyIds.has(r.id)) {
         continue
       }
-      if (r.events.includes(event.type) && matchesOutboundWebhookFilters(r.filters, event)) {
-        this.delivery.enqueue(r.id, r.generation, event.eventId, rawBody)
+      if (!r.enabled || r.revoked || this.revokedFenceIds.has(r.id)) {
+        continue
       }
+      if (!r.events.includes(event.type) || !matchesOutboundWebhookFilters(r.filters, event)) {
+        continue
+      }
+      if (r.url === null || r.secret === null) {
+        if (!onlyIds) {
+          missingUnsealIds.add(r.id)
+        }
+        continue
+      }
+      this.delivery.enqueue(r.id, r.generation, event.eventId, rawBody)
     }
+    if (missingUnsealIds.size > 0) {
+      this.scheduleUnsealRecovery(event, missingUnsealIds)
+    }
+  }
+
+  private scheduleUnsealRecovery(event: OutboundAgentEvent, targetIds: Set<string>): void {
+    if (
+      this.unsealRecoveryPromise === null &&
+      this.now() - this.lastUnsealRecoveryAt < RECOVERY_RETRY_COOLDOWN_MS
+    ) {
+      return
+    }
+    if (this.unsealBuffer.length >= MAX_STARTUP_PENDING_EVENTS) {
+      this.unsealBuffer.shift()
+    }
+    this.unsealBuffer.push({ event, targetIds })
+    if (this.unsealRecoveryPromise) {
+      return
+    }
+    this.lastUnsealRecoveryAt = this.now()
+    const idsToRetry = [...this.store.getSnapshot().values()]
+      .filter(
+        (r) =>
+          r.enabled &&
+          !r.revoked &&
+          !this.revokedFenceIds.has(r.id) &&
+          (r.url === null || r.secret === null)
+      )
+      .map((r) => r.id)
+    const run = this.store
+      .retryUnsealMissing(idsToRetry)
+      .catch(() => undefined)
+      .finally(() => {
+        if (this.unsealRecoveryPromise === run) {
+          this.unsealRecoveryPromise = null
+        }
+        const pending = this.unsealBuffer.splice(0)
+        if (
+          !this.disposed &&
+          this.store.getLoadFailureCode() === null &&
+          !this.store.isAclDegraded()
+        ) {
+          for (const item of pending) {
+            this.enqueueMatching(item.event, item.targetIds)
+          }
+        }
+      })
+    this.unsealRecoveryPromise = run
   }
 
   private async assertDeviceAuthorized(deviceId: string): Promise<number> {

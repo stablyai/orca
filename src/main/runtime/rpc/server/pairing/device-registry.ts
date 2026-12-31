@@ -88,17 +88,16 @@ export class DeviceRegistry {
 
   /** Pure read-only async webhook authorization check against disk without mutating DeviceRegistryStore state. */
   async readWebhookAuthSnapshotAsync(): Promise<WebhookDeviceAuthSnapshot> {
-    if (!this.store.isReadable()) {
+    if (!this.store.isReadable() || !this.store.provesAbsence()) {
       return { statusFor: () => 'indeterminate' }
     }
     const disk = await readDeviceRegistryFileAsync(this.registryPath)
-    if (disk.unreadable || disk.corruptFilePending || disk.lostRows) {
+    if (disk.unreadable || disk.corruptFilePending || disk.lostRows || disk.doubtful) {
       return { statusFor: () => 'indeterminate' }
     }
-    const provesAbsence = this.store.provesAbsence() && !disk.doubtful
     return {
       statusFor: (deviceId: string): WebhookDeviceAuthStatus =>
-        evaluateWebhookDeviceStatus(deviceId, disk.devices, provesAbsence)
+        evaluateWebhookDeviceStatus(deviceId, disk.devices, true)
     }
   }
 

@@ -90,13 +90,18 @@ export function parseOutboundWebhookFilters(
       }
       // Retain the embedded execution host so `{ workspaceId: 'wt2:...' }` and `{ executionHostId, workspaceId: 'wt2:...' }` normalize identically.
       executionHostId = parsedWt2.host
-    } else if (
-      workspaceId.startsWith('folder:') &&
-      !SAFE_OUTBOUND_FOLDER_KEY_RE.test(workspaceId)
-    ) {
+    } else if (workspaceId.startsWith('folder:')) {
+      if (!SAFE_OUTBOUND_FOLDER_KEY_RE.test(workspaceId)) {
+        return {
+          ok: false,
+          message: 'filters.workspaceId folder key must use canonical folder:<id> format'
+        }
+      }
+    } else {
       return {
         ok: false,
-        message: 'filters.workspaceId folder key must use canonical folder:<id> format'
+        message:
+          'filters.workspaceId must use wt2:<host>:<instance>, folder:<id>, or <executionHostId>|folder:<id> format'
       }
     }
   }

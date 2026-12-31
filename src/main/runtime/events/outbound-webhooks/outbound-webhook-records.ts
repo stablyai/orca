@@ -148,6 +148,7 @@ export function buildUpdatedWebhookRecord(args: {
     !sameOutboundWebhookEventSet(current.events, nextEvents) ||
     !sameNormalizedWebhookFilters(current.filters, nextFilters) ||
     nextEnabled !== current.enabled ||
+    isRevoked !== current.revoked ||
     (nextSecret !== undefined && nextSecret !== current.secret)
   return {
     deliveryChanged,
