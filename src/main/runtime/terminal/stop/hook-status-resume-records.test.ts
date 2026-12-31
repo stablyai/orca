@@ -15,6 +15,7 @@ import {
 import { bindPaneFirst, registerBoundPty, storeOf } from '../layout/bind-first-pane.test-fixture'
 import {
   hookStatusResumeCommand,
+  quitResumeRecords,
   resumeStatusFromHookRow,
   type PaneLaunchConfigOf
 } from './hook-status-resume-records'
@@ -385,3 +386,51 @@ it('keeps a live report naming another launch off the held launch settings', () 
   expect(withoutSaved).toMatchObject({ type: 'sleep', records: [{ paneKey }] })
   expect(withoutSaved).not.toHaveProperty('records.0.launchConfig')
 })
+
+it.each(['opencode', 'opencode2', 'devin', 'muse'] as const)(
+  'keeps just the account through live and quit writes during a phone wake of %s',
+  async (agent) => {
+    const previous = {
+      ...session.sleepingAgentSessionsByPaneKey[paneKey],
+      agent,
+      launchConfig: {
+        agentArgs: '--model x',
+        agentEnv: { ORCA_DATA_ACCOUNT_ID: 'system', OTHER: 'drop' }
+      }
+    }
+    const args = {
+      session: { ...session, sleepingAgentSessionsByPaneKey: { [paneKey]: previous } },
+      launchConfigOf: () => null
+    }
+    const { runtime } = setupLayoutOwnerRuntime()
+    const workspace = await runtime.parts.catalog.resolveTerminalWorkspaceLaunchScope(
+      `id:${WORKTREE_ID}`
+    )
+    const wake = runtime.parts.launches.resolveMobileSessionResumeCommand(workspace, previous)!
+    expect(wake.env?.ORCA_DATA_ACCOUNT_ID).toBe('system')
+    const status = {
+      paneKey,
+      agentType: wake.launchAgent,
+      providerSession: wake.resumeProviderSession,
+      prompt: 'go',
+      state: 'working' as const,
+      updatedAt: 2
+    }
+    const live = hookStatusResumeCommand({ ...args, status, worktreeId: 'wt-a' })
+    const quit = quitResumeRecords({
+      ...args,
+      statuses: [status],
+      worktreeIdOf: () => 'wt-a',
+      capturedAt: 3
+    })
+    const account = { agentArgs: '', agentEnv: { ORCA_DATA_ACCOUNT_ID: 'system' } }
+    expect(live?.type === 'sleep' && live.records[0]?.launchConfig).toEqual(account)
+    expect(quit[0]?.launchConfig).toEqual(account)
+    const other = hookStatusResumeCommand({
+      ...args,
+      worktreeId: 'wt-a',
+      status: { ...status, providerSession: { key: 'session_id', id: 'other' } }
+    })
+    expect(other?.type === 'sleep' && other.records[0]?.launchConfig).toBeUndefined()
+  }
+)
