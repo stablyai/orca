@@ -5,6 +5,7 @@ import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-sess
 import { isSettledBackgroundTaskState } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { isTerminalSubagentState } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import type {
+  NativeChatFindEntry,
   NativeChatFindInput,
   NativeChatFindResult
 } from '#shared/native-chat/find/native-chat-session-find'
@@ -102,14 +103,20 @@ export function mergeNativeChatFindMatches(
   matches: readonly Range[],
   result: NativeChatFindResult,
   range: { from: number; to: number } | undefined,
-  itemOf: ReadonlyMap<string, AgentJournalRenderItem>
+  itemOf: ReadonlyMap<string, AgentJournalRenderItem>,
+  landed?: NativeChatFindEntry
 ): NativeChatFindMerge {
   const covered = new Map(result.covered.map((entry) => [entry.itemId, entry]))
+  if (landed) {
+    covered.set(landed.itemId, landed)
+  }
   const merge: NativeChatFindMerge = { total: 0, positions: [], extrasAt: [] }
   const nth = new Map<string, number>()
   // Settledness scans message blocks, so compute it once per matched row.
   const settledOf = new Map<string, boolean>()
   let hostBefore = result.before
+  // Until the jump's window is counted, only place extras adjacent to a known message.
+  let waitingFrom = landed ? 0 : -1
   for (const match of matches) {
     const itemId = nativeChatFindEntryOf(match)
     const entry = itemId === null ? undefined : covered.get(itemId)
@@ -125,6 +132,13 @@ export function mergeNativeChatFindMatches(
       }
     }
     if (entry && (item === undefined || settled)) {
+      if (waitingFrom !== -1) {
+        for (let i = waitingFrom; i < merge.positions.length; i++) {
+          merge.positions[i] = entry.startIndex + merge.extrasAt.length
+          merge.extrasAt.push(entry.startIndex)
+        }
+        waitingFrom = -1
+      }
       const occurrence = nth.get(entry.itemId) ?? 0
       nth.set(entry.itemId, occurrence + 1)
       hostBefore = entry.startIndex + entry.count
@@ -136,6 +150,11 @@ export function mergeNativeChatFindMatches(
       (!range || item.sequence < range.from || item.sequence > range.to)
     ) {
       // A stored row the last answer didn't list: counting it here too would count it twice.
+      merge.positions.push(-1)
+      if (landed) {
+        waitingFrom = merge.positions.length
+      }
+    } else if (waitingFrom !== -1) {
       merge.positions.push(-1)
     } else {
       merge.positions.push(hostBefore + merge.extrasAt.length)
@@ -165,11 +184,11 @@ function countAtMost(sorted: readonly number[], limit: (at: number) => boolean):
 }
 
 /** A host match's place in the merged order. */
-function nativeChatFindPlaceOf(merge: NativeChatFindMerge, host: number): number {
+export function nativeChatFindPlaceOf(merge: NativeChatFindMerge, host: number): number {
   return host + countAtMost(merge.extrasAt, (at) => merge.extrasAt[at] <= host)
 }
 
-/** The host index at a merged place that no drawn match holds. */
+/** Number of host matches strictly before this place, also the index of a host match here. */
 export function nativeChatFindHostIndexAt(merge: NativeChatFindMerge, place: number): number {
   return place - countAtMost(merge.extrasAt, (at) => merge.extrasAt[at] + at < place)
 }
