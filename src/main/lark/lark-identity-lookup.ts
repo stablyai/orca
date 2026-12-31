@@ -1,4 +1,5 @@
 // Local actor display-name resolution (no extra Lark scopes) and owner-pairing completion.
+import { isDeepStrictEqual } from 'node:util'
 import { larkMembersOf, type Bot } from '#shared/bot-types'
 import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
 import { PlaceNameCache } from '../external-conversations/external-conversation-place'
@@ -132,7 +133,7 @@ export async function completeLarkOwnerPairing(
     (existing) =>
       existing.installationId === app.installationId &&
       existing.botId === app.botId &&
-      existing.appSecret === app.appSecret &&
+      isDeepStrictEqual(existing.appSecret, app.appSecret) &&
       existing.region === app.region &&
       !existing.ownerOpenId
   )

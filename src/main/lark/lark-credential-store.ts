@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import * as z from 'zod'
 import {
+  larkAppSecretSchema,
+  type LarkAppSecret,
   LarkGroupMsgStatusSchema,
   LarkRegionSchema,
   type LarkGroupMsgStatus,
@@ -16,7 +18,7 @@ import { CredentialRecordFile } from '../credentials/credential-record-file'
 const LarkAppCredentialSchema = lazyZodSchema(() =>
   z.object({
     appId: z.string().min(1),
-    appSecret: z.string().min(1),
+    appSecret: larkAppSecretSchema(z.string().min(1)),
     region: LarkRegionSchema,
     botId: z.string().min(1),
     ownerOpenId: z.string().min(1).optional(),
@@ -34,7 +36,7 @@ const LarkAppCredentialSchema = lazyZodSchema(() =>
 
 export type LarkAppCredential = {
   appId: string
-  appSecret: string
+  appSecret: LarkAppSecret
   region: LarkRegion
   botId: string
   ownerOpenId?: string

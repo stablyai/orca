@@ -1,4 +1,5 @@
-// Optional env base URL overrides for Feishu/Lark OpenAPI REST and WS endpoint discovery.
+import type { LarkAppSecret } from '#shared/connector-bot-lark-contract'
+
 export const LARK_API_BASE_URL_ENV = 'ORCA_LARK_API_BASE_URL'
 export const LARK_WS_ENDPOINT_BASE_URL_ENV = 'ORCA_LARK_WS_ENDPOINT_BASE_URL'
 
@@ -15,7 +16,10 @@ const hasUnsafeUrlChars = (value: string): boolean =>
   /[\s\\]/.test(value) ||
   [...value].some((ch) => ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f)
 
-function validateLarkBaseUrlOverride(raw: string, envName: LarkBaseUrlEnvName): string {
+function validateLarkBaseUrlOverride(
+  raw: string,
+  envName: LarkBaseUrlEnvName | 'API base URL'
+): string {
   const trimmed = raw.trim()
   function fail(detail: string): never {
     throw new LarkEndpointOverrideError(`Invalid ${envName}: ${detail}`)
@@ -40,6 +44,17 @@ function validateLarkBaseUrlOverride(raw: string, envName: LarkBaseUrlEnvName): 
     fail('URL must not contain a query string or fragment.')
   }
   return stripTrailingSlash(`${parsed.origin}${parsed.pathname}`)
+}
+
+export function larkLogin(secret: LarkAppSecret, domainOverride?: string) {
+  if (typeof secret === 'string') {
+    return { appSecret: secret, baseUrl: domainOverride }
+  }
+  const baseUrl = validateLarkBaseUrlOverride(secret.apiBaseUrl, 'API base URL')
+  if (!baseUrl.startsWith('https://')) {
+    throw new LarkEndpointOverrideError('Invalid API base URL: HTTPS is required.')
+  }
+  return { appSecret: secret.value, baseUrl }
 }
 
 const readOverride = (envName: LarkBaseUrlEnvName, env: NodeJS.ProcessEnv): string | null => {

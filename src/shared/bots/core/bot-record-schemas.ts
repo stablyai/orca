@@ -136,6 +136,7 @@ export const BotLarkAppSchema = lazyZodSchema(() =>
   z.object({
     appId: z.string().min(1),
     region: LarkRegionSchema,
+    apiBaseUrl: z.string().optional(),
     botName: z.string().optional(),
     tenantName: z.string().optional(),
     ownerOpenId: z.string().optional(),

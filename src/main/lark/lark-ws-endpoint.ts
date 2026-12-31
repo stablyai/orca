@@ -29,6 +29,7 @@ export async function pullLarkWsEndpoint(opts: {
   try {
     const res = await mainSessionFetch(`${opts.domain.replace(/\/+$/, '')}/callback/ws/endpoint`, {
       method: 'POST',
+      redirect: 'error',
       headers: ENDPOINT_HEADERS,
       body: JSON.stringify({ AppID: opts.appId, AppSecret: opts.appSecret }),
       signal: AbortSignal.timeout(15_000)

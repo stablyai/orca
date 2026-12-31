@@ -66,7 +66,7 @@ export function BotLarkSetupDialog(p: {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Update credentials in place for an existing Lark app without removing it first. */
-  replaceApp?: Pick<BotLarkApp, 'appId' | 'region'>
+  replaceApp?: Pick<BotLarkApp, 'appId' | 'region' | 'apiBaseUrl'>
   initialStep?: LarkSetupStep
 }): React.JSX.Element {
   const { bot, open, onOpenChange, replaceApp, initialStep } = p
@@ -279,7 +279,7 @@ export function BotLarkSetupDialog(p: {
     setReplaceAppId(undefined)
     dispatch({ type: 'not_you' })
   }
-  const onManualConnect = async (appId: string, appSecret: string) => {
+  const onManualConnect = async (appId: string, appSecret: string, apiBaseUrl?: string) => {
     const replacing = replaceAppId
     const targetAppId = replacing ?? appId
     const duplicate = replacing ? null : findDuplicateLarkAppError(bot, targetAppId)
@@ -291,7 +291,7 @@ export function BotLarkSetupDialog(p: {
         botId: bot.id,
         region: replacing && replaceApp ? replaceApp.region : step.region,
         appId: targetAppId,
-        appSecret,
+        appSecret: apiBaseUrl ? { value: appSecret, apiBaseUrl } : appSecret,
         ...(replacing ? { replaceAppId: replacing } : {})
       })
     )
@@ -393,7 +393,8 @@ export function BotLarkSetupDialog(p: {
           replaceAppId={replaceAppId}
           canScan={canScan}
           onPickRegion={pickRegion}
-          onConnect={(id, sec) => void onManualConnect(id, sec)}
+          apiBaseUrl={replaceAppId ? replaceApp?.apiBaseUrl : undefined}
+          onConnect={onManualConnect}
           onClearError={() => dispatch({ type: 'clear_error' })}
           onUseQr={() => (canScan ? void startQr(step.region) : dispatch({ type: 'open_region' }))}
         />

@@ -23,6 +23,12 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
    - Orca requests group-message access (`im:message.group_msg`) at setup so quotes of an answer and thread replies are heard without repeating `@mention`, and so a new question comes with the last group messages. If your org requires admin approval, click **Copy admin approval link**, send it to an admin, and click **Check again** once approved.
 3. To use an app you create yourself instead, click **Set up manually** and follow the Lark steps below in the Feishu Developer Console.
 
+#### Private deployments
+
+Choose **Set up manually** and use your organization's developer console. Enter the trusted HTTPS **API base URL** (for example, `https://open.example.com`, without `/open-apis`). The computer running the connector needs network access to this server and its WebSocket endpoint.
+
+This URL overrides the host's REST and WebSocket discovery settings for this app only. Leave it blank for the host defaults. Rotating the secret keeps the same URL. To change servers, remove the app and add it again.
+
 #### Lark (International): manual setup
 
 1. Choose **Lark** and click **Set up manually**.

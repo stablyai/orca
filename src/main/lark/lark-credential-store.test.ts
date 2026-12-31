@@ -145,6 +145,30 @@ describe('LarkCredentialStore', () => {
     }
   })
 
+  it('keeps a private endpoint bound to its secret across restart and owner pairing', async () => {
+    const { store, filePath } = makeStore()
+    const app = await store.saveApp({
+      appId: 'cli_0123456789abcdef',
+      appSecret: { value: 'fixture-secret', apiBaseUrl: 'https://private.example.com' },
+      region: 'feishu',
+      botId: 'bot-1'
+    })
+    const reopened = new LarkCredentialStore(filePath)
+    await completeLarkOwnerPairing(
+      {
+        getRestClient: () => null,
+        updateAppMetadata: (id, patch, expected) => reopened.updateApp(id, patch, expected)
+      },
+      app,
+      'ou_owner',
+      'oc_chat'
+    )
+    expect(await reopened.getApp(app.appId)).toMatchObject({
+      ownerOpenId: 'ou_owner',
+      appSecret: { value: 'fixture-secret', apiBaseUrl: 'https://private.example.com' }
+    })
+  })
+
   it('deletes all apps for a removed bot while keeping other bots intact and unlinks when empty', async () => {
     const { store, filePath } = makeStore()
 

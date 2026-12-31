@@ -48,6 +48,13 @@ export function LarkErrorAlert(p: {
         ? p.error.where
         : null
   const settingReason = larkEndpointSettingReason(p.error)
+  const endpointMessage =
+    p.error === LARK_SETUP_ERR.invalidEndpointSetting
+      ? t(
+          'bots.lark.error.invalidApiBaseUrl',
+          'Check the HTTPS API base URL. To change servers, remove the app first.'
+        )
+      : null
   const message = settingReason
     ? t(
         'bots.lark.error.invalidEndpointSetting',
@@ -121,7 +128,7 @@ export function LarkErrorAlert(p: {
                           )
   return (
     <p id={p.id} role="alert" className="text-sm text-destructive">
-      {message}
+      {endpointMessage ?? message}
     </p>
   )
 }

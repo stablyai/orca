@@ -27,7 +27,7 @@ const APP_ALPHA = 'cli_0102030405060708'
 const APP_BETA = 'cli_1112131415161718'
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 
-const CRED_ALPHA: LarkAppCredential = {
+const CRED_ALPHA = {
   appId: APP_ALPHA,
   appSecret: 'sec_alpha_test',
   region: 'lark',
@@ -36,9 +36,9 @@ const CRED_ALPHA: LarkAppCredential = {
   botOpenId: 'ou_bot_alpha',
   botName: 'Alpha',
   updatedAt: '2026-12-15T00:00:00.000Z'
-}
+} satisfies LarkAppCredential
 
-const CRED_BETA: LarkAppCredential = {
+const CRED_BETA = {
   appId: APP_BETA,
   appSecret: 'sec_beta_test',
   region: 'lark',
@@ -47,7 +47,7 @@ const CRED_BETA: LarkAppCredential = {
   botOpenId: 'ou_bot_beta',
   botName: 'Beta',
   updatedAt: '2026-12-15T00:00:00.000Z'
-}
+} satisfies LarkAppCredential
 
 type SnapshotConversation = ConversationSnapshot['conversations'][number]
 
@@ -173,14 +173,14 @@ describe('Lark multi-app prompt replay', () => {
     server.registerApp({
       appId: APP_ALPHA,
       appSecret: CRED_ALPHA.appSecret,
-      botOpenId: CRED_ALPHA.botOpenId!,
-      botName: CRED_ALPHA.botName!
+      botOpenId: CRED_ALPHA.botOpenId,
+      botName: CRED_ALPHA.botName
     })
     server.registerApp({
       appId: APP_BETA,
       appSecret: CRED_BETA.appSecret,
-      botOpenId: CRED_BETA.botOpenId!,
-      botName: CRED_BETA.botName!
+      botOpenId: CRED_BETA.botOpenId,
+      botName: CRED_BETA.botName
     })
     await server.start()
     servers.push(server)

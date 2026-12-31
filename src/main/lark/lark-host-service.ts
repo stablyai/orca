@@ -21,6 +21,7 @@ import {
 import { LarkEndpointOverrideError } from './lark-endpoint-overrides'
 import { quotesLarkAssistant } from './lark-group-stream'
 import { isLateLarkMessageGone } from './lark-recalled-message'
+import { larkLogin } from './lark-endpoint-overrides'
 import { LarkRestClient } from './lark-rest-client'
 import { larkReplyAccount, resolveLarkOwnerPlace } from './lark-message-text'
 import { startLarkMessageRuns, type LarkUnaskedMessage } from './lark-message-triggers'
@@ -237,8 +238,8 @@ export class LarkHostService {
       return false
     }
     const { appId, appSecret, region } = credential
-    const baseUrl = this.deps.domainOverride
-    const login = { appId, appSecret, region }
+    const { baseUrl, appSecret: value } = larkLogin(appSecret, this.deps.domainOverride)
+    const login = { appId, appSecret: value, region }
     const client = new LarkRestClient({
       ...login,
       ...(baseUrl ? { baseUrl } : {}),

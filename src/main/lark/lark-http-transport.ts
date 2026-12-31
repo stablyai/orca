@@ -357,7 +357,7 @@ export class LarkHttpTransport {
       : controller.signal
     try {
       const url = `${this.baseUrl}${path.startsWith('/') ? path : `/${path}`}`
-      return await read(await this.fetchImpl(url, { ...init, signal }))
+      return await read(await this.fetchImpl(url, { ...init, signal, redirect: 'error' }))
     } finally {
       clearTimeout(timer)
     }

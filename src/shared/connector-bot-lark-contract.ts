@@ -6,6 +6,12 @@ export type LarkRegion = (typeof LARK_REGIONS)[number]
 
 export const LarkRegionSchema = lazyZodSchema(() => z.enum(LARK_REGIONS))
 
+// Older hosts must reject a private credential instead of stripping an unknown URL field.
+export function larkAppSecretSchema(secret: z.ZodString) {
+  return z.union([secret, z.object({ value: secret, apiBaseUrl: z.string().min(1).max(2048) })])
+}
+export type LarkAppSecret = z.infer<ReturnType<typeof larkAppSecretSchema>>
+
 const LARK_GROUP_MSG_STATUSES = ['active', 'pending_admin', 'missing', 'unknown'] as const
 export type LarkGroupMsgStatus = (typeof LARK_GROUP_MSG_STATUSES)[number]
 

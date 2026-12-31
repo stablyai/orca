@@ -21,6 +21,7 @@ import {
   BotLarkStartQr
 } from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
 import { buildLarkDiagnosticsBundle } from '../../../../../lark/lark-diagnostics'
+import { LarkEndpointOverrideError, larkLogin } from '../../../../../lark/lark-endpoint-overrides'
 import { reportLarkConnectError } from '../../../../../lark/lark-probe-error'
 import { LarkRestClient } from '../../../../../lark/lark-rest-client'
 import { checkLarkHearsApps } from '../../../../../lark/lark-send-permission'
@@ -174,6 +175,9 @@ export const BOT_LARK_METHODS = [
           end: () => ended.abort(new Error('denied'))
         })
         try {
+          if (existingApp && existingApp.apiBaseUrl !== larkLogin(params.appSecret).baseUrl) {
+            return fail('invalid_endpoint_setting')
+          }
           const res = await saveAndConnectLarkApp(
             host,
             (id, u) => ctx.runtime.parts.bots.records.update(id, u),
@@ -200,7 +204,14 @@ export const BOT_LARK_METHODS = [
                 app: res.app
               })
         } catch (error) {
-          return reportLarkConnectError(params.region, error, params.appSecret)
+          if (error instanceof LarkEndpointOverrideError && typeof params.appSecret !== 'string') {
+            return fail('invalid_endpoint_setting')
+          }
+          return reportLarkConnectError(
+            params.region,
+            error,
+            typeof params.appSecret === 'string' ? params.appSecret : params.appSecret.value
+          )
         } finally {
           isOpen = false
         }
@@ -256,9 +267,8 @@ export const BOT_LARK_METHODS = [
           host.getRestClient(appId) ??
           new LarkRestClient({
             appId: cred.appId,
-            appSecret: cred.appSecret,
             region: cred.region,
-            ...(host.domainOverride ? { baseUrl: host.domainOverride } : {})
+            ...larkLogin(cred.appSecret, host.domainOverride)
           })
         const probe = await client.probeAccess()
         const flags = {

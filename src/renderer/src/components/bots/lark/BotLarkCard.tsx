@@ -417,7 +417,7 @@ export function BotLarkCard(p: {
         <Suspense fallback={null}>
           <BotLarkSetupDialog
             bot={bot}
-            replaceApp={{ appId: app.appId, region: app.region }}
+            replaceApp={app}
             open
             onOpenChange={setUpdatingCredentials}
           />

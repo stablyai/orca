@@ -28,8 +28,9 @@ export function LarkManualStep(
   p: LarkStepCommon & {
     step: Extract<LarkSetupStep, { kind: 'manual' }>
     replaceAppId?: string
+    apiBaseUrl?: string
     onPickRegion: (region: LarkRegion) => void
-    onConnect: (appId: string, appSecret: string) => void
+    onConnect: (appId: string, appSecret: string, apiBaseUrl?: string) => void
     onClearError: () => void
     canScan: boolean
     onUseQr: () => void
@@ -39,6 +40,7 @@ export function LarkManualStep(
   const errorId = useId()
   const isUpdate = Boolean(p.replaceAppId)
   const [fields, setFields] = useState({ appId: p.replaceAppId ?? '', appSecret: '' })
+  const [apiBaseUrl, setApiBaseUrl] = useState(p.apiBaseUrl ?? '')
   const effectiveAppId = p.replaceAppId ?? fields.appId.trim()
   const appIdInvalid = isLarkAppAlreadyLinkedError(p.step.error)
   const [attempted, setAttempted] = useSubmitAttempt()
@@ -85,6 +87,22 @@ export function LarkManualStep(
         />
         {secretError.hint}
       </div>
+      {(!isUpdate || p.apiBaseUrl) && (
+        <div className="col-span-2 space-y-1">
+          <Label htmlFor="lark-api-base-url">
+            {t('bots.lark.manual.apiBaseUrl', 'API base URL (private deployments only)')}
+          </Label>
+          <Input
+            id="lark-api-base-url"
+            type="url"
+            readOnly={isUpdate}
+            value={apiBaseUrl}
+            onChange={(e) => setApiBaseUrl(e.target.value)}
+            placeholder="https://open.example.com"
+            autoComplete="off"
+          />
+        </div>
+      )}
     </div>
   )
   const settingsUrl = effectiveAppId
@@ -97,7 +115,7 @@ export function LarkManualStep(
         e.preventDefault()
         setAttempted(true)
         if (!p.busy && effectiveAppId && fields.appSecret.trim()) {
-          p.onConnect(effectiveAppId, fields.appSecret.trim())
+          p.onConnect(effectiveAppId, fields.appSecret.trim(), apiBaseUrl.trim() || undefined)
         }
       }}
     >

@@ -1,10 +1,12 @@
 // Host-side setup & approval helpers for Feishu/Lark RPC methods (local and paired servers).
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import type {
   ConnectorLarkAppStatus,
   ConnectorLarkQrPollResult,
   ConnectorLarkQrStartResult,
   ConnectorLarkResult,
+  LarkAppSecret,
   LarkRegion
 } from '../../shared/connector-bot-lark-contract'
 import type { Bot } from '../../shared/bot-types'
@@ -15,6 +17,7 @@ import {
   pollLarkRegistration,
   type LarkRegistrationSession
 } from './lark-register-client'
+import { larkLogin, LarkEndpointOverrideError } from './lark-endpoint-overrides'
 import { larkEndpointSettingFailure } from './lark-probe-error'
 import { LarkRestClient } from './lark-rest-client'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
@@ -231,7 +234,7 @@ export async function saveAndConnectLarkApp(
   input: {
     botId: string
     appId: string
-    appSecret: string
+    appSecret: LarkAppSecret
     region: LarkRegion
     ownerOpenId?: string
     ownerName?: string
@@ -252,19 +255,22 @@ export async function saveAndConnectLarkApp(
   if (input.replaceAppId && input.replaceAppId !== input.appId) {
     throw new Error('app_id_mismatch')
   }
-  const baseUrl = initialHost?.domainOverride ?? recovery?.domainOverride
+  const existing = initialHost ? await initialHost.credentialStore.getApp(input.appId) : null
+  const sameInstallation = existing?.botId === input.botId && existing.region === input.region
+  const login = larkLogin(input.appSecret)
+  if (existing && larkLogin(existing.appSecret).baseUrl !== login.baseUrl) {
+    throw new LarkEndpointOverrideError('Remove this app before changing its API base URL.')
+  }
   const client = new LarkRestClient({
     appId: input.appId,
-    appSecret: input.appSecret,
+    appSecret: login.appSecret,
     region: input.region,
-    ...(baseUrl ? { baseUrl } : {})
+    baseUrl: login.baseUrl ?? initialHost?.domainOverride ?? recovery?.domainOverride
   })
   const probe = await client.probeAccess()
   if (probe.status === 'auth_error') {
     return { status: 'auth_error', error: 'invalid_credentials' }
   }
-  const existing = initialHost ? await initialHost.credentialStore.getApp(input.appId) : null
-  const sameInstallation = existing?.botId === input.botId && existing.region === input.region
   const ownerOpenId =
     input.ownerOpenId ??
     (sameInstallation ? existing.ownerOpenId : undefined) ??
@@ -302,7 +308,7 @@ export async function saveAndConnectLarkApp(
   const stored = initialHost ? null : await host.credentialStore.getApp(input.appId)
   const storedMatches =
     stored &&
-    stored.appSecret === credInput.appSecret &&
+    isDeepStrictEqual(stored.appSecret, credInput.appSecret) &&
     stored.region === credInput.region &&
     stored.botId === credInput.botId &&
     stored.ownerOpenId === credInput.ownerOpenId &&
@@ -324,6 +330,7 @@ export async function saveAndConnectLarkApp(
       {
         appId: saved.appId,
         region: saved.region,
+        ...(login.baseUrl ? { apiBaseUrl: login.baseUrl } : {}),
         ...(saved.botName ? { botName: saved.botName } : {}),
         ...(saved.tenantName ? { tenantName: saved.tenantName } : {}),
         ...(saved.ownerOpenId ? { ownerOpenId: saved.ownerOpenId } : {}),
