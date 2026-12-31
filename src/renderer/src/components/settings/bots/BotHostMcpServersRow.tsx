@@ -12,6 +12,7 @@ import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
 import { changed } from '@/lib/bots/settings/bot-tools-revision'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
+  isMcpServerEnabled,
   isMcpServerOnInWorkspace,
   normalizeMcpAgentId
 } from '../../../../../shared/mcp-servers/mcp-servers'
@@ -54,9 +55,10 @@ function HostServerNames({
     return <span className="block truncate text-xs text-muted-foreground" />
   }
 
-  // Servers enabled for this bot's agent and effective workspace (bound project repo or bot home folder).
+  // Servers enabled globally and for this bot's agent and effective workspace (bound project repo or bot home folder).
   // When workspaceKey is absent (e.g. shared view or older host), avoid evaluating `later`-only eligibility.
-  const agentAllowed = list.servers.filter((server) => !server.agentsOff.includes(agentId))
+  const enabledServers = list.servers.filter(isMcpServerEnabled)
+  const agentAllowed = enabledServers.filter((server) => !server.agentsOff.includes(agentId))
   const names =
     workspaceKey === null
       ? null
@@ -67,6 +69,8 @@ function HostServerNames({
   let text: string
   if (list.servers.length === 0) {
     text = t('settings.bots.tools.hostMcpNone', 'None on this host yet')
+  } else if (enabledServers.length === 0) {
+    text = t('settings.bots.tools.hostMcpAllOff', 'All host servers are turned off')
   } else if (agentAllowed.length === 0) {
     text = t('settings.bots.tools.hostMcpOffForAgent', 'All host servers are off for {{agent}}', {
       agent: mcpAgentLabel(agentId)

@@ -10614,7 +10614,11 @@
       "badAddCommand": "Check the mcp add command: a name and a URL or command.",
       "badJson": "Check the pasted JSON: it doesn’t parse.",
       "none": "Orca found no server it can add. SSE servers, servers with their own OAuth client or tool filters, and values read from the environment (${VAR}) aren’t supported."
-    }
+    },
+    "off": "Off",
+    "enabled": "Enabled",
+    "disabledNote": "Off for all agents and workspaces. Saved settings and sign-in are kept.",
+    "updateHostForToggle": "Update Orca on this computer to turn MCP servers on or off"
   },
   "hostFolders": {
     "chooseFolderTitle": "Choose a folder",

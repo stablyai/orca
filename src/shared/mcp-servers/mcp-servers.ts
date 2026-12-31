@@ -130,6 +130,8 @@ export type McpServer = {
   /** Agents it's off for; on for every other agent. */
   agentsOff: string[]
   workspaces: McpServerWorkspaces
+  /** Turned off globally while keeping agent/workspace selections and saved credentials intact. */
+  disabled?: true
   /** A command server Orca runs once for every agent instead of once per session. */
   sharedProcess: boolean
   /** Present on a server a plugin adds: its settings are the plugin's, and it goes with the plugin. */
@@ -203,6 +205,11 @@ export function mcpServerWorkspaceKeyOf(workspaceId: string): string | null {
     return null
   }
   return id.startsWith('folder:') ? id : getRepoIdFromWorktreeId(id)
+}
+
+/** Whether a server is globally enabled (older hosts omit `disabled`, treating it as enabled). */
+export function isMcpServerEnabled(server: Pick<McpServer, 'disabled'>): boolean {
+  return server.disabled !== true
 }
 
 /** Whether a server is on in the workspace with this key; one named nowhere follows `later`. */

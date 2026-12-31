@@ -131,6 +131,10 @@ export const McpServerConnect = lazyZodSchema(() =>
   })
 )
 
+export const McpServerSetEnabled = lazyZodSchema(() =>
+  z.object({ id: ServerId, enabled: z.boolean() })
+)
+
 export const McpServerSetAgentEnabled = lazyZodSchema(() =>
   z.object({
     id: ServerId,

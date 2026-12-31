@@ -27,7 +27,10 @@ import { isFileMissing } from '../../shared/errors/errno-code'
 // An entry whose workspaces Orca can't read is on nowhere, never everywhere.
 const NO_WORKSPACES: McpServerWorkspaces = { later: false, on: [], off: [] }
 
-export type McpServerSettings = Pick<McpServer, 'agentsOff' | 'workspaces' | 'sharedProcess'>
+export type McpServerSettings = Pick<
+  McpServer,
+  'agentsOff' | 'workspaces' | 'sharedProcess' | 'disabled'
+>
 
 export function mcpServerSettingsOf(extras: Record<string, unknown>): McpServerSettings {
   const agentsOff = Array.isArray(extras.agentsOff)
@@ -43,7 +46,8 @@ export function mcpServerSettingsOf(extras: Record<string, unknown>): McpServerS
   return {
     agentsOff: [...new Set(agentsOff)],
     workspaces,
-    sharedProcess: extras.sharedProcess === true
+    sharedProcess: extras.sharedProcess === true,
+    ...(extras.disabled === true ? { disabled: true as const } : {})
   }
 }
 
@@ -55,6 +59,9 @@ function isOnForLaunch(
   workspace: LaunchWorkspace
 ): boolean {
   const settings = mcpServerSettingsOf(extras)
+  if (settings.disabled === true) {
+    return false
+  }
   const normalized = normalizeMcpAgentId(agent)
   return (
     !settings.agentsOff.includes(normalized) &&

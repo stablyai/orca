@@ -5,6 +5,7 @@ import { View, type HostInstance } from 'react-native'
 import { KeyRound, LogOut, MoreHorizontal, RefreshCw } from 'lucide-react-native'
 import type { BotToolInput } from '#shared/bot-tools'
 import { botToolSignInUnreadable } from '#shared/bot-tool-sign-in'
+import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { ListRow } from '../components/list/ListGroup'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
@@ -120,6 +121,7 @@ export function MobileMcpServerPage(props: {
   )
   const noAccount = !signIn && !keyMissing
   const isHttpDetails = details !== null && 'url' in details.server
+  const enabled = actions.enabledOn(server)
   return (
     <McpPageFrame
       title={title}
@@ -149,8 +151,31 @@ export function MobileMcpServerPage(props: {
         ) : undefined
       }
     >
+      <SettingsSection first>
+        <ListRow
+          key="enabled"
+          title={t('mcpServers.enabled', 'Enabled')}
+          subtitle={
+            enabled
+              ? undefined
+              : t(
+                  'mcpServers.disabledNote',
+                  'Off for all agents and workspaces. Saved settings and sign-in are kept.'
+                )
+          }
+          subtitleLines={2}
+          accessory={
+            <MobileSwitch
+              value={enabled}
+              disabled={locked}
+              accessibilityLabel={t('mcpServers.enabled', 'Enabled')}
+              onValueChange={(next) => actions.setEnabled(server, next)}
+            />
+          }
+        />
+      </SettingsSection>
       {signIn || keyMissing ? (
-        <SettingsSection first>
+        <SettingsSection>
           <ListRow
             key="account"
             title={
@@ -187,7 +212,7 @@ export function MobileMcpServerPage(props: {
       <Presence>
         {details ? (
           <View style={noAccount && { paddingBottom: spacing.lg }}>
-            <SettingsSection first={noAccount}>
+            <SettingsSection>
               {mcpDetailRows(details, t)}
               {canRecoverSecret ? (
                 <ListRow
@@ -214,7 +239,7 @@ export function MobileMcpServerPage(props: {
         ) : null}
       </Presence>
       {!signIn || unreadable || keyMissing ? (
-        <SettingsSection first={noAccount}>{workspacesRow}</SettingsSection>
+        <SettingsSection>{workspacesRow}</SettingsSection>
       ) : null}
       <McpServerAgentsSection
         server={server}

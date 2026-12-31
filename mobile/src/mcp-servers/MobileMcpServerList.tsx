@@ -114,14 +114,16 @@ function McpServerRow(props: {
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { server, problem } = props
   const current = useContext(PickedRowContext) === server.id
+  const disabled = server.disabled === true
   // Only the host says a key is missing: an older host's unreadable entry may still be a sign-in.
-  const keyMissing = server.keyMissing === true
+  const keyMissing = !disabled && server.keyMissing === true
   const orcaNeedsSignIn =
-    !keyMissing && server.signIn !== undefined && server.signIn.state !== 'signed-in'
-  const problemNeedsSignIn = !keyMissing && !server.signIn && problem?.kind === 'sign-in'
+    !disabled && !keyMissing && server.signIn !== undefined && server.signIn.state !== 'signed-in'
+  const problemNeedsSignIn =
+    !disabled && !keyMissing && !server.signIn && problem?.kind === 'sign-in'
   const needsSignIn = orcaNeedsSignIn || problemNeedsSignIn
   const canOrcaSignIn = orcaNeedsSignIn && server.transport === 'http'
-  const failed = !keyMissing && !needsSignIn && problem?.kind === 'failed'
+  const failed = !disabled && !keyMissing && !needsSignIn && problem?.kind === 'failed'
   const where = isAllMcpWorkspaces(server.workspaces, props.workspaceNames)
     ? null
     : mcpWorkspacesValue(server.workspaces, props.workspaceNames, t, intlLocale)
@@ -143,15 +145,17 @@ function McpServerRow(props: {
       current={current}
       title={mcpServerTitle(server)}
       subtitle={
-        keyMissing
-          ? t('bots.tools.keyMissing', 'Saved key is missing')
-          : needsSignIn
-            ? botToolSignInUnreadable(server.signIn) || server.signIn?.state === 'lost'
-              ? t('mcpServers.signInAgain', 'Sign in again')
-              : t('mcpServers.needsSignIn', 'Needs sign-in')
-            : failed
-              ? failureText
-              : line
+        disabled
+          ? line
+          : keyMissing
+            ? t('bots.tools.keyMissing', 'Saved key is missing')
+            : needsSignIn
+              ? botToolSignInUnreadable(server.signIn) || server.signIn?.state === 'lost'
+                ? t('mcpServers.signInAgain', 'Sign in again')
+                : t('mcpServers.needsSignIn', 'Needs sign-in')
+              : failed
+                ? failureText
+                : line
       }
       subtitleIcon={
         keyMissing || needsSignIn ? (
@@ -167,13 +171,15 @@ function McpServerRow(props: {
       // Sign in reads as the row's value; the row opens the server's page, which leads with Sign in.
       // Orca's own sentence takes the row's full width, so it has no value beside it.
       value={
-        ownWords
-          ? undefined
-          : canOrcaSignIn
-            ? t('mcpServers.signIn', 'Sign in')
-            : (mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined)
+        disabled
+          ? t('mcpServers.off', 'Off')
+          : ownWords
+            ? undefined
+            : canOrcaSignIn
+              ? t('mcpServers.signIn', 'Sign in')
+              : (mcpAgentsValue(server.agentsOff, props.agents, t) ?? undefined)
       }
-      valueColor={canOrcaSignIn && props.online ? colors.accentBlue : undefined}
+      valueColor={!disabled && canOrcaSignIn && props.online ? colors.accentBlue : undefined}
       navigates
       onPress={props.onOpen}
     />

@@ -57,7 +57,7 @@ function pruneStaleProblems(
   for (const id of keys) {
     const server = nextById.get(id)
     const previous = previousById.get(id)
-    if (server && (!previous || sameBotToolSettings(previous, server))) {
+    if (server && !server.disabled && (!previous || sameBotToolSettings(previous, server))) {
       kept[id] = problems[id]!
     } else {
       changed = true

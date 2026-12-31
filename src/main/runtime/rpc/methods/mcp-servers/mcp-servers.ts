@@ -9,6 +9,7 @@ import {
   McpServerProblemsCancel,
   McpServerSessions,
   McpServerSetAgentEnabled,
+  McpServerSetEnabled,
   McpServerSetSharedProcess,
   McpServerSetWorkspaces,
   McpServerTarget,
@@ -29,6 +30,7 @@ import {
   mcpServerDetails,
   removeMcpServer,
   setMcpServerAgentEnabled,
+  setMcpServerEnabled,
   setMcpServerSharedProcess,
   setMcpServerWorkspaces,
   updateMcpServer
@@ -221,6 +223,18 @@ export const MCP_SERVER_METHODS = [
         cancelHostListHealthChecks(problemsClient(context, params.requestId))
         return { cancelled: true }
       })
+  }),
+  defineMethod({
+    name: 'mcpServers.setEnabled',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: McpServerSetEnabled,
+    handler: (params, context): Promise<RpcResultByMethod['mcpServers.setEnabled']> =>
+      onHost(
+        context,
+        async () => changed(await setMcpServerEnabled(params.id, params.enabled)),
+        'written'
+      )
   }),
   defineMethod({
     name: 'mcpServers.setAgentEnabled',

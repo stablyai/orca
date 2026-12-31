@@ -154,6 +154,14 @@ export async function removeMcpServer(target: RuntimeClientTarget, id: string): 
   await change(target, 'remove', { id })
 }
 
+export async function setMcpServerEnabled(
+  target: RuntimeClientTarget,
+  id: string,
+  enabled: boolean
+): Promise<McpServerView> {
+  return served(await change(target, 'setEnabled', { id, enabled }))
+}
+
 export async function setMcpServerAgent(
   target: RuntimeClientTarget,
   id: string,

@@ -57,6 +57,7 @@ export const lostCredentials = defineFixture({
           line="ai-memory:49374/mcp"
           status={{ label: 'Saved key is missing', tone: 'attention', replacesLine: false }}
           summary="All agents · All workspaces"
+          onToggleEnabled={() => {}}
           onOpen={() => {}}
           onEnterKey={() => {}}
         />
@@ -66,11 +67,52 @@ export const lostCredentials = defineFixture({
           line="mcp.linear.app"
           status={{ label: 'Sign in again', tone: 'attention', replacesLine: false }}
           summary="All agents · All workspaces"
+          onToggleEnabled={() => {}}
           onOpen={() => {}}
           onSignIn={() => {}}
         />
       </div>
       <McpKeyMissingRow onEnterKey={() => {}} />
+    </div>
+  )
+})
+
+/** Enabled rows alongside a globally disabled row (dimmed, "Off", switch off, scope kept on hover). */
+export const enabledAndDisabled = defineFixture({
+  width: 720,
+  render: () => (
+    <div className="settings-view-shell bg-background p-6">
+      <div className="divide-y divide-border rounded-xl border border-border bg-card/50 px-4">
+        <McpServerListRow
+          name="linear"
+          detail="https://mcp.linear.app/mcp"
+          line="mcp.linear.app"
+          status={{ label: 'Signed in', tone: 'success', replacesLine: false }}
+          summary="All agents · Only web-app, api"
+          onToggleEnabled={() => {}}
+          onOpen={() => {}}
+        />
+        <McpServerListRow
+          name="postgres"
+          detail="npx -y @modelcontextprotocol/server-postgres"
+          line="npx -y @modelcontextprotocol/server-postgres"
+          status={null}
+          summary="2 of 4 agents"
+          onToggleEnabled={() => {}}
+          onOpen={() => {}}
+        />
+        <McpServerListRow
+          name="github"
+          detail="https://api.githubcopilot.com/mcp/"
+          line="api.githubcopilot.com/mcp/"
+          status={{ label: 'Needs sign-in', tone: 'attention', replacesLine: false }}
+          summary="All agents · Only web-app"
+          disabled
+          onToggleEnabled={() => {}}
+          onOpen={() => {}}
+          onSignIn={() => {}}
+        />
+      </div>
     </div>
   )
 })
