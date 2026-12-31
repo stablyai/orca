@@ -133,10 +133,7 @@ export function followWorkspaceSleep(
     let settle!: (stop: HostTerminalStop) => void
     const hostStop = new Promise<HostTerminalStop>((resolve) => (settle = resolve))
     const teardown = withWorktreeSleepTeardown(worktreeId, () =>
-      useAppStore.getState().shutdownWorktreeTerminals(worktreeId, {
-        keepIdentifiers: true,
-        hostStop
-      })
+      useAppStore.getState().shutdownWorktreeTerminals(worktreeId, { hostStop })
     ).then(
       () => null,
       (error: unknown) => {
