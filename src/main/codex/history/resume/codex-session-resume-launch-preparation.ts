@@ -53,7 +53,8 @@ import {
   isCodexHostHomeBlocked,
   resolveCodexHostHomeOwner,
   resolveEligibleSelectedCodexTarget,
-  type CodexResumeBlockedSelectionInput
+  type CodexResumeBlockedSelectionInput,
+  type CodexSystemResume
 } from './codex-resume-account-eligibility'
 
 /** `codex resume` refuses an archived thread, and Orca archives finished workers' threads. */
@@ -287,7 +288,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       })
     }
     await settleLegacySessionCopyBeforeResume(transcriptPath, resolveOrcaManagedCodexHomePath())
-    let systemResume = false
+    let systemResume: CodexSystemResume | undefined
     const usage = () => deps.getRateLimits?.()?.cachedAccountUsage('codex', true)
     const now = () => (deps.now ?? Date.now)()
     const isHomeBlocked = (home: string) =>
@@ -303,7 +304,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
         expectedSelectedAccountId,
         requireSharing: requireCrossHomeSharing,
         automaticRedirect: requireCrossHomeSharing && ordinaryResume,
-        reopeningSystemHome: systemResume,
+        systemResume,
         settings: deps.getSettings(),
         observations: usage(),
         now: now()
@@ -315,12 +316,11 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       getSelectedAccountCodexHome: () => selectedAccountCodexHome,
       systemCodexHomePath: systemHomePath,
       sharedRuntimeCodexHomePath: getOrcaManagedCodexHomePath(),
-      resolveVerifiedResumeHome: async (verifiedSource) => {
-        const sessionSource = await restoreArchivedResumeSource(
-          args.providerSession.id,
-          verifiedSource
-        )
-        systemResume = ordinaryResume && codexHomePathsEqual(sessionSource.homePath, systemHomePath)
+      resolveVerifiedResumeHome: async (source) => {
+        const sessionSource = await restoreArchivedResumeSource(args.providerSession.id, source)
+        if (ordinaryResume && codexHomePathsEqual(sessionSource.homePath, systemHomePath)) {
+          systemResume = { launchEnv: args.launchEnv }
+        }
         const posixRestart = process.platform !== 'win32' ? args.accountRestart : undefined
         const originalOwner = args.accountRestart
         const originalHomes =
@@ -391,7 +391,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
             getSettings: deps.getSettings,
             resolveSelectedHome: () =>
               runtimeHome.resolveSelectedHostAccountCodexHomePathForResume(),
-            reopeningSystemHome: systemResume,
+            systemResume,
             observations: usage,
             advanceBlockedSelection: deps.advanceBlockedSelection,
             now
