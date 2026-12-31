@@ -56,3 +56,19 @@ export function releasePtyTranscript(pty: RuntimePtyWorktreeRecord): void {
   // Empty tails invalidate cached wait scans before resumed output.
   pty.tailWaitState = undefined
 }
+
+/** Frees an exited leaf's tail rings so they cannot keep a released PTY transcript alive across graph syncs. */
+export function releaseLeafTranscript(leaf: RuntimeLeafRecord): void {
+  const keptPreview = readTerminalTailPreview(leaf)
+  leaf.tailBuffer = EMPTY_TAIL_LINE_RING
+  leaf.tailTranscriptBuffer = EMPTY_TRANSCRIPT_LINE_RING
+  leaf.tailTranscriptChars = 0
+  leaf.tailPartialLine = ''
+  leaf.tailPendingAnsi = ''
+  leaf.tailRedrawCursor = null
+  leaf.tailTruncated = false
+  leaf.tailLinesTotal = 0
+  leaf.tailPreview = keptPreview
+  leaf.waitBlockedAt = null
+  leaf.tailWaitState = undefined
+}

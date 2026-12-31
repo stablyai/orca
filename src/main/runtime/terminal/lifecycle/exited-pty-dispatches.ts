@@ -1,5 +1,6 @@
 import type { PtyEndingDeps } from './pty-ending-contract'
 import type { ClaimedPtyExit } from './pty-exit-admission'
+import { releaseLeafTranscript } from './pty-record-resets'
 
 type ExitedTerminal = { handle: string; paneKey: string | null }
 
@@ -16,6 +17,7 @@ export function endExitedLeaves(
     leaf.lastExitCode = exitCode
     leaf.lastExitCause = cause
     leaf.lastAgentStatusObservedLive = false
+    releaseLeafTranscript(leaf)
     const handle = records.handleByLeafKey.get(records.getLeafKey(leaf.tabId, leaf.leafId))
     if (handle) {
       ended.push({ handle, paneKey: `${leaf.tabId}:${leaf.leafId}` })
