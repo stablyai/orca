@@ -24,6 +24,7 @@ vi.mock('../../command-runner/git-exec-file', () => ({
   gitExecFileAsync: async (_args: string[], options: { cwd: string }) => {
     if (options.cwd.startsWith('/mnt/hung')) {
       await new Promise<void>((resolve) => drive.gitReads.push(resolve))
+      throw Object.assign(new Error('git was abandoned'), { code: null })
     }
     return { stdout: '.git', stderr: '' }
   }
@@ -36,12 +37,14 @@ it('leaves file threads free when projects are on a hung drive, and still reads 
   const { length: heldThreads } = drive.fileReads
   const { length: heldProcesses } = drive.gitReads
 
-  const settled = Promise.all(hung)
-  const answer = (): void => {
-    ;[...drive.fileReads.splice(0), ...drive.gitReads.splice(0)].forEach((end) => end())
-  }
-  const answering = setInterval(answer, 1)
-  await settled.finally(() => clearInterval(answering))
+  const settled = Promise.allSettled(hung)
+  drive.gitReads.forEach((end) => end())
+  await vi.waitFor(async () => {
+    drive.fileReads.splice(0).forEach((end) => end())
+    await expect(Promise.race([settled, Promise.resolve(null)])).resolves.not.toBeNull()
+  })
+  const unanswered = (await settled).filter((result) => result.status === 'rejected')
   expect(heldThreads).toBeLessThanOrEqual(3)
   expect(heldThreads + heldProcesses).toBe(6)
+  expect(unanswered).toHaveLength(heldProcesses)
 })

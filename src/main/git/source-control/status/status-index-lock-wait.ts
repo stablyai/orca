@@ -2,13 +2,13 @@ import { access, stat } from 'node:fs/promises'
 import * as path from 'node:path'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
-import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
 import { withBackgroundWorktreeFsSlot } from '../../../lib/worktree-background-fs-semaphore'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitReadOptionsForWorktree,
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
+import { isMissingCommandBinaryError } from '../../command-runner/process-capture/exec-error'
 import { resolveGitDir } from '../resolve-git-dir'
 
 const INDEX_LOCK_POLL_MS = 50
@@ -43,7 +43,8 @@ async function waitUntilGitDirAnswers(
       ['rev-parse', '--git-dir'],
       gitReadOptionsForWorktree(worktreePath, options)
     ).catch((error) => {
-      if (error instanceof GitCommandTimeoutError || options.signal?.aborted) {
+      // Only an exit code or a missing folder is an answer; a killed or abandoned Git can mean a hung drive.
+      if (typeof error?.code !== 'number' && !isMissingCommandBinaryError(error)) {
         throw error
       }
     })
