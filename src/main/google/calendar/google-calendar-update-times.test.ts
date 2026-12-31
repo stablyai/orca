@@ -9,9 +9,22 @@ type Time = { date?: string; dateTime?: string; timeZone?: string }
 function storedEvent({
   start = { dateTime: '2026-12-04T10:00:00Z' },
   end = { dateTime: '2026-12-04T11:00:00Z' },
-  attendees = []
-}: { start?: Time; end?: Time; attendees?: { email: string }[] } = {}) {
-  const original = { id: 'meeting', summary: 'Planning', start, end, attendees }
+  attendees = [],
+  occurrence
+}: {
+  start?: Time
+  end?: Time
+  attendees?: { email: string }[]
+  occurrence?: { start: Time; end: Time }
+} = {}) {
+  const original = {
+    id: 'meeting',
+    summary: 'Planning',
+    start,
+    end,
+    attendees,
+    ...(occurrence ? { recurrence: ['RRULE:FREQ=WEEKLY;BYDAY=TU'] } : {})
+  }
   const writes: GoogleWrite[] = []
   const reads: string[] = []
   const unexpected = () => Promise.reject(new Error('Unexpected Google call'))
@@ -22,7 +35,11 @@ function storedEvent({
     find: async (_service, url, read) => {
       reads.push(url)
       return read(
-        url.endsWith('/calendarList/primary') ? { id: 'primary', timeZone: 'UTC' } : original
+        url.endsWith('/calendarList/primary')
+          ? { id: 'primary', timeZone: 'UTC' }
+          : url.endsWith('/meeting_1')
+            ? { id: 'meeting_1', recurringEventId: 'meeting', ...occurrence }
+            : original
       )
     },
     send: async (_service, write, read) => {
@@ -122,4 +139,73 @@ it.each([
     start: { dateTime: '2026-12-04T12:00:00.000Z' },
     end: { dateTime: movedEnd }
   })
+})
+
+const newYork = (start: string, end: string) => ({
+  start: { dateTime: start, timeZone: 'America/New_York' },
+  end: { dateTime: end, timeZone: 'America/New_York' }
+})
+// Tuesdays 22:00 to 23:00, first in daylight time and named by an occurrence in standard time.
+const tuesdays = {
+  ...newYork('2026-10-06T22:00:00-04:00', '2026-10-06T23:00:00-04:00'),
+  occurrence: newYork('2027-01-05T22:00:00-05:00', '2027-01-05T23:00:00-05:00')
+}
+
+it.each([
+  ['start', { start: '2027-01-05T15:00' }, '2026-10-06T19:00:00.000Z', '2026-10-06T20:00:00.000Z'],
+  [
+    'end past midnight',
+    { end: '2027-01-06T01:00' },
+    '2026-10-07T02:00:00.000Z',
+    '2026-10-07T05:00:00.000Z'
+  ],
+  [
+    'start and end in another offset',
+    { start: '2027-01-06T04:00+08:00', end: '2027-01-06T06:00+08:00' },
+    '2026-10-06T19:00:00.000Z',
+    '2026-10-06T21:00:00.000Z'
+  ]
+])("a series keeps its first day when an occurrence's ref gives a new %s", async (...row) => {
+  const [, fields, start, end] = row
+  const { writes, update } = storedEvent(tuesdays)
+
+  await update({ ref: 'meeting_1', series: true, ...fields })
+
+  expect(writes).toHaveLength(1)
+  expect(writes[0].url).toContain('/events/meeting?')
+  expect(writes[0].json).toMatchObject({ start: { dateTime: start }, end: { dateTime: end } })
+})
+
+it('an all-day series keeps its first day when an occurrence gets a new last day', async () => {
+  const { writes, update } = storedEvent({
+    start: { date: '2026-10-06' },
+    end: { date: '2026-10-07' },
+    occurrence: { start: { date: '2027-01-05' }, end: { date: '2027-01-06' } }
+  })
+
+  await update({ ref: 'meeting_1', series: true, end: '2027-01-06' })
+
+  expect(writes[0].json).toEqual({ start: { date: '2026-10-06' }, end: { date: '2026-10-08' } })
+})
+
+it('changes nothing when a series cannot take the times given for an occurrence', async () => {
+  const anotherDay = storedEvent(tuesdays)
+  await expect(
+    anotherDay.update({
+      ref: 'meeting_1',
+      series: true,
+      title: 'Changed',
+      start: '2027-01-06T15:00'
+    })
+  ).rejects.toThrow('give a --start on 2027-01-05')
+  expect(anotherDay.writes).toEqual([])
+
+  const movedAlone = storedEvent({
+    ...tuesdays,
+    occurrence: newYork('2027-01-05T14:00:00-05:00', '2027-01-05T15:00:00-05:00')
+  })
+  await expect(
+    movedAlone.update({ ref: 'meeting_1', series: true, end: '2027-01-05T16:00' })
+  ).rejects.toThrow('Pass --start too')
+  expect(movedAlone.writes).toEqual([])
 })

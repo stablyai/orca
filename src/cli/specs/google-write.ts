@@ -183,10 +183,12 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
       'A timed event becomes all-day with --start <day> --all-day (one day unless --end <last day>); an all-day event becomes timed with --start <time> (30 minutes unless --end or --duration).',
       'Pass --where "" (or --where=) to clear the location.',
       ONE_OCCURRENCE,
+      'With --series and one occurrence’s ref, give --start and --end on that occurrence’s day: every occurrence takes the new time and keeps its own day, and a --start on another day is refused. With the series’ own ref (as `orca calendar create --repeat` prints it), they are the first occurrence’s.',
       NOTIFY
     ],
     examples: [
       'orca calendar update calendar:primary:event:7a1b2c_20261105T190000Z --start 2026-11-05T15:00',
+      'orca calendar update calendar:primary:event:7a1b2c_20261105T190000Z --start 2026-11-05T15:00 --series',
       'orca calendar update calendar:primary:event:7a1b2c --start 2026-11-06 --all-day',
       'orca calendar update calendar:primary:event:7a1b2c --with ana@acme.dev'
     ]
