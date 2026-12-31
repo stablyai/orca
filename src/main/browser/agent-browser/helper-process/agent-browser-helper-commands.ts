@@ -196,10 +196,13 @@ export class AgentBrowserHelperCommands {
       const probe = { timeoutMs: 5000, timeoutError, connectOnly: true, signal }
       await this.exec(sessionName, ['get', 'url'], { ...probe, interceptStep: 'probe' })
       await session.proxy.announceFrames(signal)
-    } catch {
-      // The command itself reports what is wrong with the page.
+    } catch (error) {
       session.restoreTimeoutCount(strikes)
       session.proxy.framesOwed = signal?.aborted === true
+      // The command itself reports what is wrong with the page, unless the error ended its session.
+      if (!signal?.aborted && this.host.sessions.get(sessionName) !== session) {
+        throw error
+      }
     }
     throwIfSignalAborted(signal)
     this.host.sessions.requireLive(sessionName, session)
