@@ -360,3 +360,133 @@ diff --git a/ReactCommon/react/renderer/scheduler/Scheduler.cpp b/ReactCommon/re
 +        [delegate = delegate_->delegateForRenderingUpdate(),
           shadowView = std::move(shadowView),
           commandName,
+diff --git a/Libraries/Pressability/Pressability.js b/Libraries/Pressability/Pressability.js
+index 0be465bec546dc321a1d37d258bdc39d7721f880..eac2e8dd194fa51e003b815d0fdb60b5ca591d66 100644
+--- a/Libraries/Pressability/Pressability.js
++++ b/Libraries/Pressability/Pressability.js
+@@ -266,6 +266,66 @@ const DEFAULT_MIN_PRESS_DURATION = 130;
+ const DEFAULT_LONG_PRESS_DEACTIVATION_DISTANCE = 10;
+ let longPressDeactivationDistance = DEFAULT_LONG_PRESS_DEACTIVATION_DISTANCE;
+ 
++// Orca: the second half of a double tap lands on whatever has just slid, opened or closed under the finger,
++// so a press this close after the last one, in time and place, is ignored on another control. The page's
++// half, with the reasons, is src/platform/repeat-tap.web.ts.
++const DOUBLE_TAP_MS = 350;
++const TOO_SOON_TO_ANSWER_MS = 200;
++const DOUBLE_TAP_DISTANCE = 40;
++let lastPress: ?{
++  host: HostInstance,
++  pageX: number,
++  pageY: number,
++  until: number,
++} = null;
++
++function isAt(host: HostInstance, x: number, y: number): boolean {
++  const {left, right, top, bottom} = host.getBoundingClientRect();
++  return left <= x && x <= right && top <= y && y <= bottom;
++}
++
++// The next key of a row or pad: the last one is still where it was pressed, and this one is not over it.
++function isBeside(
++  host: HostInstance,
++  last: {host: HostInstance, pageX: number, pageY: number, ...},
++): boolean {
++  const parent = host.parentNode;
++  const lastParent = last.host.parentNode;
++  return (
++    parent != null &&
++    lastParent != null &&
++    (parent === lastParent ||
++      parent.parentNode === lastParent ||
++      parent === lastParent.parentNode) &&
++    isAt(last.host, last.pageX, last.pageY) &&
++    !isAt(host, last.pageX, last.pageY)
++  );
++}
++
++function isRepeatPress(event: GestureResponderEvent): boolean {
++  const last = lastPress;
++  const now = performance.now();
++  const host = event.currentTarget;
++  if (
++    last == null ||
++    now >= last.until ||
++    host === last.host ||
++    typeof host === 'number' ||
++    event.nativeEvent.touches?.length > 1
++  ) {
++    return false;
++  }
++  const {pageX, pageY} = getTouchFromPressEvent(event);
++  if (
++    Math.hypot(pageX - last.pageX, pageY - last.pageY) > DOUBLE_TAP_DISTANCE ||
++    isBeside(host, last)
++  ) {
++    return false;
++  }
++  last.until = Math.max(last.until, now + DOUBLE_TAP_MS);
++  return true;
++}
++
+ /**
+  * Pressability implements press handling capabilities.
+  *
+@@ -390,6 +450,7 @@ export default class Pressability {
+   }>;
+   _touchActivateTime: ?number;
+   _touchState: TouchState = 'NOT_RESPONDER';
++  _grantedAt: number = 0;
+ 
+   constructor(config: PressabilityConfig) {
+     this.configure(config);
+@@ -445,9 +506,9 @@ export default class Pressability {
+     };
+ 
+     const responderEventHandlers = {
+-      onStartShouldSetResponder: (): boolean => {
++      onStartShouldSetResponder: (event: GestureResponderEvent): boolean => {
+         const {disabled} = this._config;
+-        return !disabled ?? true;
++        return (!disabled ?? true) && !isRepeatPress(event);
+       },
+ 
+       onResponderGrant: (event: GestureResponderEvent): void | boolean => {
+@@ -456,6 +517,7 @@ export default class Pressability {
+         this._cancelPressOutDelayTimeout();
+ 
+         this._responderID = event.currentTarget;
++        this._grantedAt = performance.now();
+         this._touchState = 'NOT_RESPONDER';
+         this._receiveSignal('RESPONDER_GRANT', event);
+ 
+@@ -754,6 +816,7 @@ export default class Pressability {
+           if (Platform.OS === 'android' && android_disableSound !== true) {
+             SoundManager.playTouchSound();
+           }
++          this._notePress(event);
+           onPress(event);
+         }
+       }
+@@ -762,6 +825,22 @@ export default class Pressability {
+     this._cancelPressDelayTimeout();
+   }
+ 
++  _notePress(event: GestureResponderEvent): void {
++    const host = this._responderID;
++    if (host == null || typeof host === 'number') {
++      return;
++    }
++    const {pageX, pageY} = getTouchFromPressEvent(event);
++    const press = {host, pageX, pageY, until: Infinity};
++    lastPress = press;
++    requestAnimationFrame(() => {
++      press.until = Math.max(
++        this._grantedAt + DOUBLE_TAP_MS,
++        performance.now() + TOO_SOON_TO_ANSWER_MS,
++      );
++    });
++  }
++
+   _activate(event: GestureResponderEvent): void {
+     const {onPressIn} = this._config;
+     const {pageX, pageY} = getTouchFromPressEvent(event);
