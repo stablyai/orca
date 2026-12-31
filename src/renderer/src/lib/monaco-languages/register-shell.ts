@@ -120,7 +120,14 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
       ],
       dblStringBody: [
         [/"/, 'string', '@pop'],
-        [/[^"\\]+|\\.?/, 'string']
+        [/\$\{/, 'string', '@stringCurlyBrace'],
+        [/[^"\\$]+|\\.?|\$/, 'string']
+      ],
+      stringCurlyBrace: [
+        [/\}/, 'string', '@pop'],
+        [/"/, 'string', '@dblStringBody'],
+        [/\$\{/, 'string', '@stringCurlyBrace'],
+        [/[^"\\$}]+|\\.?|\$/, 'string']
       ],
       parameterBodyQuote: [[/[^#:%*@\-!_'\\]*\\./, 'variable'], ...parameterBodyQuote],
       parameterBodyDoubleQuote: [[/[^#:%*@\-!_"\\]*\\./, 'variable'], ...parameterBodyDoubleQuote],
