@@ -4760,6 +4760,10 @@
     },
     "projects": {
       "showCheckouts": "Mostrar checkouts de {{name}}",
+      "thisComputer": "Este computador",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "+{{count}} mais",
+      "checkoutsOnMachines": "{{count}} checkouts: {{machines}}",
       "scripts": "Scripts",
       "overviewDescription": "Escolha um projeto para editar repositórios, segredos, hooks e padrões de espaços de trabalho."
     },
@@ -5015,19 +5019,6 @@
           "repack": "repack",
           "maintenance": "manutenção",
           "disk": "disco"
-        }
-      },
-      "macTerminalHostIdentity": {
-        "title": "Manter o acesso à rede local nos terminais",
-        "description": "Evita que os terminais deste Mac percam sua rede local após uma atualização ou falha do Orca.",
-        "copy": "Sem esta opção, os terminais deste Mac podem perder sua rede local (“No route to host”) após uma atualização do Orca ou uma falha no serviço de terminais. Ativar ou desativar só tem efeito depois de reiniciar o serviço de terminais. Isso encerra as sessões em execução; sair do Orca não basta.",
-        "restartBanner": "Reinicie o serviço de terminais para aplicar a alteração. Isso encerra as sessões em execução.",
-        "restart": "Reiniciar terminais",
-        "kw": {
-          "localNetwork": "rede local",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "terminal"
         }
       },
       "unifiedSidebar": {
@@ -25816,6 +25807,7 @@
         "waitForBackgroundTasks": "Aguarde a conclusão das tarefas em segundo plano.",
         "messagesUnsettled": "Uma mensagem enviada anteriormente ainda não foi confirmada.",
         "settleEarlierMessage": "Aguarde o envio da sua mensagem anterior ou tente enviá-la novamente.",
+        "botPaused": "Este bot está pausado.",
         "queueTooLarge": "Há texto demais aguardando na fila.",
         "shrinkQueue": "Exclua uma mensagem da fila ou aguarde o envio de uma delas e tente novamente.",
         "messageTooLarge": "Ela ultrapassa o limite de 256 KB por mensagem.",
@@ -26753,7 +26745,8 @@
         "rewindStays": "As mensagens que já estão no Slack permanecem lá.",
         "switch": "Publicar este chat no Slack",
         "tooltipOff": "Suas mensagens ficam no Orca",
-        "tooltipOn": "Suas mensagens e as respostas de {{bot}} também são publicadas nesta thread do Slack"
+        "tooltipOn": "Suas mensagens e as respostas de {{bot}} também são publicadas nesta thread do Slack",
+        "changeFailed": "Não foi possível alterar a opção de publicar no Slack. Tente novamente."
       },
       "typedBy": {
         "anotherComputer": "outro computador",
@@ -27433,6 +27426,25 @@
       "movedProjectChat": {
         "text": "Este projeto foi movido para o host {{distro}}, então novos chats começam lá.",
         "open": "Novo chat lá"
+      },
+      "move": {
+        "continuesOn": "Continua em {{computer}}",
+        "connect": "Conectar",
+        "tryAgain": "Tentar novamente",
+        "keepHere": "Manter aqui",
+        "notThere": "O chat não está em {{computer}}.",
+        "cannotReach": "Não foi possível acessar {{computer}}. O chat talvez já esteja lá.",
+        "movingTo": "Movendo para {{computer}}…",
+        "unpaired": "Este chat está em {{computer}}, que não está mais pareado.",
+        "deleted": "Este chat foi excluído em {{computer}}."
+      },
+      "terminalInstall": {
+        "installing": "Instalando {{agent}}",
+        "terminal": "É instalado em um terminal.",
+        "pairedTerminal": "É instalado em um terminal no computador que executa este chat.",
+        "website": "Abre o site do {{agent}}.",
+        "orCheckCommand": "Ou verifique seu Comando em Configurações › Agentes",
+        "checkCommand": "Verifique seu Comando em Configurações › Agentes"
       }
     },
     "tab": {
@@ -28914,11 +28926,11 @@
       }
     },
     "toastFallbacks": {
-      "worktreeCreateFailed": "Não foi possível criar a árvore de trabalho.",
-      "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou selecione uma ramificação existente em Criar a partir de e tente novamente.",
-      "baseBranchLookupFailedTitle": "Não foi possível consultar a ramificação base",
-      "baseBranchLookupFailedMessage": "O Git falhou ou expirou ao consultar a ramificação base padrão deste repositório.",
-      "baseBranchLookupFailedHelp": "Tente novamente ou selecione uma ramificação base em Criar a partir de.",
+      "worktreeCreateFailed": "Não foi possível criar a worktree.",
+      "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou selecione uma branch existente em Criar a partir de e tente novamente.",
+      "baseBranchLookupFailedTitle": "Não foi possível consultar a branch base",
+      "baseBranchLookupFailedMessage": "O Git falhou ou expirou ao consultar a branch base padrão deste repositório.",
+      "baseBranchLookupFailedHelp": "Tente novamente ou selecione uma branch base em Criar a partir de.",
       "filesDropFailed": "Falha ao soltar os arquivos.",
       "filesUploadFailed": "Falha ao enviar os arquivos.",
       "filesResolveDroppedFailed": "Falha ao resolver os arquivos soltos.",
@@ -30088,6 +30100,7 @@
       "taskUnavailable": "O Orca não conseguiu verificar todos os repositórios. Restaure os checkouts ausentes em seus caminhos originais e tente novamente."
     },
     "archiveTrust": {
+      "changedKept": "O script de arquivamento não foi executado: orca.yaml mudou depois da sua aprovação. O espaço de trabalho foi mantido. Exclua-o novamente para revisar o novo script.",
       "deletedApproveTitle": "Aprovar o script de arquivamento de {{repo}}?",
       "deletedApproveBody": "O espaço de trabalho foi excluído sem executar o script. Aprove o script para que ele possa ser executado ao remover espaços de trabalho no futuro. Aprove somente se você confiar em <repo/>.",
       "inspectionFailed": "Não foi possível carregar orca.yaml para aprovação.",
@@ -30227,7 +30240,7 @@
       "branches": "Branches"
     },
     "branchChoice": {
-      "title": "Branch para esta árvore de trabalho",
+      "title": "Branch para esta worktree",
       "existing": "Branch existente",
       "existingHint": "Novos commits são adicionados a esta branch.",
       "new": "Nova branch",
@@ -31987,6 +32000,7 @@
       "earlierRunQueued": "Uma execução agendada anterior ainda aguardava para iniciar, então o Orca pulou esta.",
       "mailSenderNotConfirmed": "Um novo e-mail correspondeu a esta regra, mas o Orca não conseguiu confirmar o remetente pelas verificações do Gmail, então ele foi pulado.",
       "chatMoveInProgress": "Este chat está sendo movido. Nenhuma mensagem foi enviada.",
+      "gitIndexLocked": "O arquivo index.lock do Git está bloqueando este espaço de trabalho, por isso o Orca pulou esta execução. Aguarde o Git terminar. Se nenhum comando do Git estiver em execução aqui, exclua o arquivo e tente novamente. Para encontrá-lo, execute isto no espaço de trabalho: git rev-parse --git-path index.lock",
       "sessionBusy": "Sessão ocupada",
       "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",
       "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",
@@ -34637,6 +34651,7 @@
         "slackRefusedReason": "O Slack se recusou a configurar o app: {{reason}}",
         "unknownBot": "O Orca Cloud ainda não viu este bot. Tente de novo em um minuto.",
         "wrongWorkspace": "O app deste bot no Slack está em outro workspace. Remova-o do Slack primeiro.",
+        "workspaceLimit": "Este bot já está em {{count}} workspaces do Slack, o máximo possível. Remova-o de um deles e tente novamente.",
         "notInstalled": "Adicione este bot ao Slack primeiro.",
         "signedOut": "Entre no Orca Cloud para conectar o Slack.",
         "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente de novo.",
@@ -35555,12 +35570,6 @@
       "itemsReadOnly": "Este Orca é mais antigo que o que alterou seus itens por último. Atualize o Orca para editá-los.",
       "agentDisabledWithAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Agentes disponíveis neste host: {{agents}}.",
       "agentDisabledNoAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Nenhum agente de bot executável está disponível neste host no momento."
-    },
-    "lookAroundEvery": {
-      "every4h": "A cada 4 horas, das 8h às 20h",
-      "every2h": "A cada 2 horas, das 8h às 20h",
-      "twiceDaily": "Duas vezes ao dia, às 8h e às 13h",
-      "mornings": "Toda manhã às 8h"
     },
     "google": {
       "bot": {
@@ -38444,6 +38453,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Volte para o chat no computador original ou remova as menções a bots para enviar.",
     "searchingFor": "Buscando por “{{query}}”…",
     "chatWith": "Conversar com {{name}}",
     "messageContact": "Enviar mensagem para {{name}}",
@@ -38585,10 +38595,20 @@
     "description": "Escolha um espaço de trabalho do mesmo host."
   },
   "pullRequestSidebar": {
+    "changes": "Alterações",
     "checksPassed": "Aprovadas: {{count}}",
+    "couldNotLoadChanges": "Não foi possível carregar os arquivos alterados",
     "couldNotLoadChecks": "Não foi possível carregar as verificações",
+    "loadingChangedFiles": "Carregando arquivos alterados",
     "loadingChecks": "Carregando verificações",
+    "noChangedFiles": "Nenhum arquivo alterado",
     "noChecksYet": "Nenhuma verificação ainda",
-    "openOnProvider": "Abrir no {{provider}}"
+    "openOnProvider": "Abrir no {{provider}}",
+    "retry": "Tentar novamente",
+    "statusChangeFailed": "Não foi possível alterar o status",
+    "statusRefreshFailed": "Não foi possível atualizar o status",
+    "writePermissionDenied": "Você não tem permissão para alterar este {{review}}.",
+    "writeUnreachable": "Não é possível acessar {{host}}.",
+    "writeFailureDetails": "Detalhes"
   }
 }
