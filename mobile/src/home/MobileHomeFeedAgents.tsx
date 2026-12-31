@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react-native'
-import { memo, useMemo, type ReactNode } from 'react'
+import { memo, useMemo, useState, type ReactNode } from 'react'
 import { Alert, Pressable, Text, View } from 'react-native'
 import { agentRowWorkspaceKey } from '../agents/agent-list-model'
 import { rowWorks, type AgentListRow } from '../agents/agent-list-rows'
@@ -14,6 +14,8 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import { ListMoves } from '../components/motion/ListMoves'
+import { FeedAskSteps, isAskBeside, isBotBeside } from './FeedAskSteps'
+import { useShownBeside } from '../navigation/open-beside'
 import { MobileHomeFeedAskRow } from './MobileHomeFeedAskRow'
 import {
   feedAskHost,
@@ -66,6 +68,8 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
   first: boolean
   now: number
   onSeeAll: () => void
+  /** Feed is the tab in view. */
+  active: boolean
   /** Activity lists every ask; Feed shows the newest few. */
   onSeeAllAsks: () => void
   /** Home's bots, to group each bot's asks on one line. */
@@ -105,7 +109,8 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
       feedLead={sharesWorkspace(agentRowWorkspaceKey(agent)) ? 'chat' : 'workspace'}
     />
   )
-  const { openAsk, openBotLine } = useOpenFeedAsk((chat) => {
+  const [openedAsk, setOpenedAsk] = useState<string | null>(null)
+  const { openAsk: show, openBotLine } = useOpenFeedAsk((chat) => {
     if (chat.offline) {
       const desktop = hostById.get(chat.hostId)?.name ?? ''
       Alert.alert(
@@ -116,6 +121,13 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
       props.handlers.onOpen(chat)
     }
   })
+  const openAsk = (ask: FeedAsk) => {
+    if (ask.kind !== 'agent' || !ask.row.offline) {
+      setOpenedAsk(ask.key)
+    }
+    show(ask)
+  }
+  const besideFeed = useShownBeside()
   const askRow = (line: FeedAskRow) => {
     const hostId = feedAskHost(line)
     const silentAt = silentSince[hostId]
@@ -140,6 +152,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
           ask={feedAskText(line.ask, t)}
           more={0}
           age={age}
+          lit={isAskBeside(line.ask, besideFeed)}
           dimmed={silent}
           agent={agent}
           handlers={props.handlers}
@@ -163,10 +176,18 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
         ask={feedAskText(line.first, t)}
         more={line.more}
         age={age}
+        lit={isBotBeside(bot, besideFeed)}
         dimmed={silent}
         agent={botChat}
         handlers={props.handlers}
-        onPress={() => (line.first.kind === 'item' ? openAsk(line.first) : openBotLine(line))}
+        onPress={() => {
+          if (line.first.kind === 'item') {
+            openAsk(line.first)
+          } else {
+            setOpenedAsk(line.more > 0 ? null : line.first.key)
+            openBotLine(line)
+          }
+        }}
       />
     )
   }
@@ -192,6 +213,13 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
   }
   return (
     <>
+      <FeedAskSteps
+        asks={asks}
+        active={props.active}
+        ready={!props.asksLoading}
+        opened={openedAsk}
+        onOpen={openAsk}
+      />
       {showNeedsYou ? (
         <>
           <MobileHomeSectionHeading

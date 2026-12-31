@@ -25526,7 +25526,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "利用可能な環境変数",
-        "saveFailed": "{{name}} のフック設定が保存されなかった可能性があります。確認してからもう一度お試しください。"
+        "saveFailed": "{{name}} のフック設定が保存されなかった可能性があります。確認してからもう一度お試しください。",
+        "savedLater": "{{name}} でその後の保存に成功しました。前に保存できなかったテキストは、まだコピーできます。"
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "承認",

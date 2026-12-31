@@ -26738,7 +26738,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "Variables d'environnement disponibles",
-        "saveFailed": "Les paramètres de hook pour {{name}} n’ont peut-être pas été enregistrés. Vérifiez-les et réessayez."
+        "saveFailed": "Les paramètres de hook pour {{name}} n’ont peut-être pas été enregistrés. Vérifiez-les et réessayez.",
+        "savedLater": "Un enregistrement ultérieur dans {{name}} a réussi. Vous pouvez encore copier le texte qui avait échoué."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "Approuver",
