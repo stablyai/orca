@@ -1,7 +1,5 @@
 import { githubRowsPerRepo, refreshGitHubTasks } from './github-task-order'
 import { useQueryClient } from '@tanstack/react-query'
-import { translate } from '../../i18n/mobile-i18n'
-import { linearIssueReadFailureMessage } from '#shared/secure-storage/integration-credential-errors'
 import type { TaskProvider } from '#shared/work-items/task-providers'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { TasksWslWake } from './use-mobile-tasks-provider-load-actions'
@@ -12,6 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { readTaskListRows } from './task-list-read'
 import { readTaskList, taskListParams } from '../screen-state/task-queries'
 import { taskListKey } from '../screen-state/task-query-storage'
+import { streamFailure } from './task-stream-failures'
 import { useTaskListCache } from './use-task-list-cache'
 import {
   activeGitHubListRepoKey,
@@ -22,6 +21,15 @@ import {
 } from './task-stream-state-match'
 import { recomputeOn } from '../../hooks/recompute-on'
 import { failedWithConnection } from '../../transport/rpc/lost-reply'
+
+/** Whether the list being read is up with pages below the first, read from these same repos. */
+function hasMorePagesUp(
+  active: { pageCount: number } | null,
+  source: ReturnType<ReturnType<typeof useTaskListCache>['beginInFlight']>,
+  repos: Parameters<NonNullable<typeof source>['rereads']>[0]
+): boolean {
+  return active !== null && active.pageCount > 1 && source !== null && source.rereads(repos)
+}
 
 export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
   const {
@@ -195,9 +203,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
               }
               // After a drop the list is read again under someone who may be pages down it.
               keepPages ||=
-                !options.silent &&
-                (activeListRef.current?.pageCount ?? 0) > 1 &&
-                inFlightSource?.rereads(repos) === true
+                !options.silent && hasMorePagesUp(activeListRef.current, inFlightSource, repos)
               const readRows = (signal: AbortSignal) =>
                 readTaskListRows(
                   {
@@ -263,13 +269,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
                 resetGitHubItemsState()
               }
               setGithubListFailed(hosted)
-              setError(
-                provider === 'linear'
-                  ? linearIssueReadFailureMessage(err)
-                  : err instanceof Error
-                    ? err.message
-                    : translate('tasks.listErrors.loadTasksFailed', 'Failed to load tasks')
-              )
+              setError(streamFailure(provider, err))
             } finally {
               inFlightSource?.clear()
               if (activeWakeRef.current?.generation === generation) {
