@@ -103,6 +103,8 @@ export type AgentJournalMessageItem = {
  *  as one line each in `blocks`, for an agent that takes the mail apart from the words. `text` is
  *  the workers' words, `orca` what Orca wrote around them. */
 export type OutgoingAgentMessage = AgentJournalMessageItem & {
+  /** Changed standing instructions, and `blocks` without them and with the mail as lines. */
+  standing?: { text: string; blocks: NativeChatBlock[] }
   beside?: {
     blocks: NativeChatBlock[]
     mail: { id: string; text: string; orca: string }
@@ -465,6 +467,8 @@ export type AgentJournalSubmission = {
   queuedMessageId?: string
   /** Who asked for this turn. A snapshot may omit it, so never infer a host retry from the ID. */
   origin?: 'client' | 'host'
+  /** The usage-limited turn this automatic send goes on with. */
+  continuesTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Who it is from: the kind of its `AgentSessionMessageSource` ('user' or 'agent'), so a restart
    *  or a close keeps only a person's unsent send as a card. Only the kind: the senders stay on the
