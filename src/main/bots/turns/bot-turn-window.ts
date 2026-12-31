@@ -18,6 +18,7 @@ import { runActsFor } from '#shared/bots/chats/bot-home-of'
 import type {
   BotActingTurn,
   BotActingTurnLookups,
+  BotRequestActsFor,
   BotWakingPlace
 } from '../access/bot-request-asker'
 import { ownerTypedActsFor, requestTurnAskedBy } from '../access/bot-request-askers-of'
@@ -229,6 +230,21 @@ function teammatesCard(
   return reportFor && !actsForOwner(reportFor) ? [{ kind: 'unknown' }] : []
 }
 
+/** Whose another bot's request is. An automation asks as whose it is, so whom the work was started for
+ *  is read too; older requests don't say. */
+function requestWriters(record: BotRequestActsFor | null): readonly BotRequestAsker[] | undefined {
+  const asked = record?.askedBy ?? record?.askers
+  const startedFor = (record?.isFor ?? []).filter((one) =>
+    one.kind === 'person' ? one.asked : one.kind === 'unknown' && one.notOwner
+  )
+  if (!asked || startedFor.length === 0) {
+    return asked
+  }
+  return actsForOwner(asked)
+    ? startedFor
+    : distinctAskers([...asked, ...startedFor.filter(({ kind }) => kind === 'person')])
+}
+
 /** Whose these messages of a turn are (`BotActingTurn.wrote`), each on its own word: the chat they are
  *  in names nobody. The one place that says so. */
 export function turnWriters(
@@ -244,10 +260,9 @@ export function turnWriters(
         return [reading.asker]
       case 'request':
         // Another assistant wrote it, for whoever asked there.
-        return reading.messageIds.flatMap((id) => {
-          const record = lookups.botRequestActsFor(id)
-          return passedOn(record?.askedBy ?? record?.askers ?? nobodyKnown)
-        })
+        return reading.messageIds.flatMap((id) =>
+          passedOn(requestWriters(lookups.botRequestActsFor(id)) ?? nobodyKnown)
+        )
       case 'agent':
         return reportIsFor([item], lookups).reportFor ?? nobodyKnown
       case 'conversation':
