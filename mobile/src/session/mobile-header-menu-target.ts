@@ -15,9 +15,10 @@ type ResolvedMobileSessionHeaderMenu = {
 
 export function mobileSessionHeaderMenuScopeKey(
   hostId: string | null | undefined,
-  worktreeId: string
+  worktreeId: string,
+  executionHost?: string
 ): string {
-  return `${hostId ?? ''}\0${worktreeId}`
+  return JSON.stringify([hostId, executionHost, worktreeId])
 }
 
 /** Resolve an open header menu against its pinned tab so host tab switches cannot silently retarget actions. */

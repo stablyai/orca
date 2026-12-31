@@ -22,6 +22,7 @@ import {
   type MobileSessionHeaderMoreMenuController
 } from './MobileSessionHeaderMoreMenu'
 import { mobileSessionHeaderMenuScopeKey } from './mobile-header-menu-target'
+import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { mobileAgentViewSwitch } from './native-chat/conversation/mobile-native-chat-toggle-action'
 import { MobileSessionTitleBlock, sessionTitleTabMark } from './MobileSessionTitleBlock'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
@@ -205,10 +206,11 @@ export function MobileSessionHeader({
   const titleRef = useRef<HostInstance>(null)
   // A bot's home trades ⋯ for its Items; the title still opens the menu, centred under it.
   const botItems = itemsOnPhone && routeBot ? routeBot : null
+  const executionHost = useWorkspaceExecutionHost()
   const openMenu = () => {
     controller.terminalWebview.stopTerminalScroll()
     const expectedTabId = activeSessionTab?.id ?? null
-    const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
+    const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId, executionHost)
     openAfterKeyboardDismiss(() => {
       if (expectedTabId !== null && activeSessionTabIdRef.current !== expectedTabId) {
         return

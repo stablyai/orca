@@ -56,6 +56,9 @@ function isRasterDataUri(uri: string): boolean {
 
 // The phone cannot save an SVG; drop the ones the URL names before offering actions that would fail.
 function isWebRaster(uri: string): boolean {
+  if (!/^https:/i.test(uri.slice(0, 6))) {
+    return false
+  }
   try {
     const url = new URL(uri)
     return url.protocol === 'https:' && !isSvgFilePath(url.pathname)

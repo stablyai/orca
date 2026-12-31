@@ -28,7 +28,9 @@ import {
   continueMobileTerminalInChat,
   type MobileTerminalChatContinuationScope
 } from './mobile-terminal-chat-continuation'
-import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
+import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
+import { useSessionMediaAction } from '../files/session-documents/use-session-media-action'
+import { MobileFilePreviewShareStatus } from '../files/preview/MobileFilePreviewShareStatus'
 import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/terminal-phone-display-mode'
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
 import { useSessionThreadActions, type SessionThreadScope } from './use-session-thread-actions'
@@ -104,7 +106,8 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
     worktreeId
   )
   const { presentedConnState } = controller.connection
-  const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
+  const executionHost = useWorkspaceExecutionHost()
+  const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId, executionHost)
   const menu = resolveMobileSessionHeaderMenu({
     target: headerMoreActionsTarget,
     scopeKey,
@@ -123,7 +126,8 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
     setRenderedTab(menu.tab)
   }
   const menuTab = menu.visible ? menu.tab : renderedTab
-  const workspaceOnPairedHost = useWorkspaceOnPairedHost()
+  const workspaceOnPairedHost = executionHost === undefined
+  const media = useSessionMediaAction(controller, menu.tab, scopeKey)
   // Hosts that can't take a phone's rename leave the row out.
   const renamesChats = useRouteCapability(AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY)
   const tabActionsDisabled = createTabBusy || presentedConnState !== 'connected'
@@ -270,6 +274,7 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
           tab.type === 'markdown' ? controller.documents.markdownDocs.get(tab.id) : undefined
         const path = tab.filePath || tab.relativePath
         return [
+          ...(tab.type === 'file' && !tab.diffSource && media.action ? [media.action] : []),
           // Copies what the phone shows, edits included, and leaves the draft in place.
           ...(doc?.status === 'ready'
             ? [
@@ -341,6 +346,7 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
         onClose={() => setHeaderMoreActionsTarget(null)}
       />
       {thread.sheets}
+      {media.share ? <MobileFilePreviewShareStatus {...media.share} /> : null}
       {stopConfirm}
     </>
   )
