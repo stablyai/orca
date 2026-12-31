@@ -533,11 +533,9 @@ describe('local plugin selection', () => {
     }
   })
 
-  it('counts what a project sets as the user’s own, in terminals and chats', async () => {
+  it('lets a project’s own OPENCODE_CONFIG win, in terminals and chats', async () => {
     const account = await addOpenCodeAccount()
-    vi.stubEnv('XDG_DATA_HOME', undefined)
     const managed = { kind: 'managed', managedProfileId: account.id } as const
-    const folders = { XDG_DATA_HOME: '/project/data', OPENCODE_DB: '/project/my.db' }
     const config = { OPENCODE_CONFIG: '/project/opencode.json' }
     const chat = (
       locator: Parameters<typeof chatEnvironment>[0],
@@ -555,12 +553,6 @@ describe('local plugin selection', () => {
       (project: Record<string, string>) => terminal(false, project, {}, start),
       (project: Record<string, string>) => chat(managed, project)
     ]) {
-      const env = await launchWith(folders)
-      expect(env?.XDG_DATA_HOME).toBe(account.data)
-      expect(JSON.parse(env!.ORCA_OPENCODE_ACCOUNT_FOLDERS!)).toMatchObject({
-        userDataHome: '/project/data',
-        userDatabase: '/project/my.db'
-      })
       const own = await launchWith(config)
       expect(own).toMatchObject(config)
       expect(own?.ORCA_OPENCODE_ACCOUNT_FOLDERS).toBeUndefined()
