@@ -31,7 +31,7 @@ export type DeferredDaemonInitContext = {
   onCommitted: () => void
 }
 export type DeferredDaemonProviderInitializer = (ctx: DeferredDaemonInitContext) => Promise<void>
-export type DaemonInitCancelReason = 'disconnect' | 'shutdown-kill'
+type DaemonInitCancelReason = 'disconnect' | 'shutdown-kill'
 export type DeferredDaemonInitResult =
   | { outcome: 'ready'; provider: DaemonProvider }
   | { outcome: 'canceled'; provider: null }

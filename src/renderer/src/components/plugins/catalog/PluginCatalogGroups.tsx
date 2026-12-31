@@ -103,7 +103,7 @@ export const CatalogCard = memo(function CatalogCard({
   const notice: { text: string; tone: 'destructive' } | undefined =
     phase?.kind === 'error'
       ? { text: phase.message, tone: 'destructive' }
-      : listing?.blockedByKillList && !listing.blockedByKillList.unchecked && !entry.installed
+      : listing?.blockedByKillList && !entry.installed
         ? { text: pluginBlockCopy(listing.blockedByKillList, t), tone: 'destructive' }
         : installError
           ? { text: installError, tone: 'destructive' }

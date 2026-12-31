@@ -12,11 +12,6 @@ export function pluginPreviewCatalogRevision(
   return JSON.stringify([entry.marketplaceCommit, entry.managedByTeams])
 }
 
-/** With the release on offer: that changes without the catalog when Orca checks a chat app version. */
-function cacheRevision(listing: PluginMarketplaceHostListing): string {
-  return `${pluginPreviewCatalogRevision(listing)}:${listing.release?.contentHash ?? ''}`
-}
-
 function pluginId(listing: PluginMarketplaceHostListing): string {
   return `${listing.marketplaceSourceId}:${listing.pluginKey}`
 }
@@ -42,7 +37,7 @@ export class PluginPreviewCache {
 
   fetch(listing: PluginMarketplaceHostListing): Promise<PluginPagePreview> {
     const id = pluginId(listing)
-    const revision = cacheRevision(listing)
+    const revision = pluginPreviewCatalogRevision(listing)
     const cached = this.entries.get(id)
     if (cached?.revision === revision) {
       this.entries.delete(id)
@@ -50,9 +45,8 @@ export class PluginPreviewCache {
       return cached.request
     }
     const request = this.load(listing).then((result) => {
-      // Why: only successes are cached, so Retry asks again. Orca may check a version any time.
-      const isFinal = result.ok && !result.preview.blockedByKillList?.unchecked
-      if (!isFinal && this.entries.get(id)?.request === request) {
+      // Why: only successes are cached, so Retry asks again.
+      if (!result.ok && this.entries.get(id)?.request === request) {
         this.entries.delete(id)
       }
       return result
@@ -74,7 +68,7 @@ export class PluginPreviewCache {
   /** Records the catalog's current revisions and drops previews of any other. */
   retainListed(listings: readonly PluginMarketplaceHostListing[]): void {
     this.currentRevisions = new Map(
-      listings.map((listing) => [pluginId(listing), cacheRevision(listing)])
+      listings.map((listing) => [pluginId(listing), pluginPreviewCatalogRevision(listing)])
     )
     for (const [id, entry] of this.entries) {
       if (this.currentRevisions.get(id) !== entry.revision) {

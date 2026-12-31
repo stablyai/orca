@@ -87,7 +87,9 @@ export function chatAppContributionRows(
   names: readonly string[],
   t: Translate = translate
 ): PluginContribution[] {
-  const detail = t('auto.components.settings.PluginDetailSections.chatApp', 'Chat app')
+  const label = t('auto.components.settings.PluginDetailSections.chatApp', 'Chat app')
+  const experimental = t('auto.hooks.useSettingsNavigationMetadata.225071c560', 'Experimental')
+  const detail = `${label} · ${experimental}`
   return names.map((title, index) => ({
     key: `chatApps:${index}`,
     kind: 'chatApps',

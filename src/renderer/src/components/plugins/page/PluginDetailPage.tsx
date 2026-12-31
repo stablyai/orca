@@ -15,7 +15,6 @@ import { usePluginPageAction } from './PluginPageAction'
 import { PluginPageHero, PluginScreenshots } from './PluginPageHero'
 import { usePluginArtPalettes } from '../state/use-plugin-art-palettes'
 import { usePluginPageModel } from '../state/use-plugin-page-model'
-import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import type { usePluginInstallAction } from '../state/use-plugin-install-action'
 import { PluginDetailInfo, PluginReleaseNotes } from './PluginDetailInfo'
 import { PluginAddsSection } from './PluginAddsSection'
@@ -125,7 +124,7 @@ export function PluginDetailPage({
     entry,
     name,
     model,
-    unavailable: Boolean(model.block) || tooNew,
+    unavailable: Boolean(listing?.blockedByKillList) || tooNew,
     busy,
     install,
     onConsent
@@ -219,17 +218,6 @@ export function PluginDetailPage({
           </div>
           {description ? (
             <p className="mt-3 max-w-prose text-sm leading-6 text-foreground/85">{description}</p>
-          ) : null}
-          {plugin &&
-          listing?.uncheckedVersion &&
-          compareAppVersions(listing.uncheckedVersion, plugin.version) > 0 ? (
-            <p className="mt-1 text-xs text-muted-foreground">
-              {t(
-                'plugins.newerVersionWaits',
-                'Version {{version}} is out. Orca has not checked it yet.',
-                { version: listing.uncheckedVersion }
-              )}
-            </p>
           ) : null}
           {entry.alsoListedBy.length > 0 ? (
             <p data-plugin-also-listed="" className="mt-1 text-xs text-muted-foreground">

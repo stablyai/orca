@@ -28,18 +28,7 @@ they made or endorse your plugin.
 - No obfuscated or minified-to-hide code. Bundled output is fine if the source is in the
   repository.
 - No tracking, analytics or data collection about the user.
-
-## Plugins that connect a chat app
-
-They read people's chats and tell their bot what to do, so Orca runs only versions that we have read, and
-three more rules apply:
-
-- We can read all of it. If you ship a bundled file, we have to be able to build the same file from the source.
-- It talks to the chat app itself or to a server the user runs, never to a server of its author.
-- It does not update itself and runs no code that it downloads.
-
-Every new version is read again before users get it. That takes time, and we cannot promise how much.
-[The guide](../../resources/plugins/types/orca-chat.md) says how to try such a plugin before.
+- A plugin that sends data to a server its author runs must say so in its description.
 
 ## No explicit content
 

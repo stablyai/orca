@@ -19,7 +19,6 @@ import type { PluginCatalogRelease } from '#shared/plugins/catalog/plugin-catalo
 import { estimatePluginAddedAt } from '#shared/plugins/catalog/plugin-added-at'
 import type { RequiredPluginRule } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type { PluginMarketplaceTeamPolicy } from './plugin-marketplace-team-policy'
-import { chatAppReleaseNotice } from '../chat-apps/chat-app-approval'
 import { requiredPluginReleaseAllowed } from '../installation/required-plugin-release-policy'
 
 export type PluginMarketplaceSourceState = {
@@ -54,8 +53,6 @@ export type PluginMarketplaceListing = {
   managedByTeams?: string[]
   bundled: boolean
   blockedByKillList?: PluginBlockNotice
-  /** A newer version of a chat app plugin that Orca has not checked yet, so it is not offered. */
-  uncheckedVersion?: string
   /** Estimated listing date (ISO 8601): a community plugin's oldest dated release. Absent for
    *  official plugins and undated releases; catalogs carry no listing date of their own. */
   addedAt?: string
@@ -69,7 +66,7 @@ export type PluginMarketplaceListing = {
 } & PluginCatalogListingDetails
 
 /** Display fields a release carries, flattened so list rows need not know release records. */
-export type PluginCatalogListingDetails = {
+type PluginCatalogListingDetails = {
   name?: string
   version?: string
   license?: string
@@ -89,7 +86,7 @@ const DETAIL_KEYS = [
 ] as const satisfies readonly (keyof PluginCatalogListingDetails & keyof PluginCatalogRelease)[]
 
 /** Catalog images as the renderer loads them: hash-addressed, verified, never hotlinked. */
-export function pluginCatalogListingImages(release: PluginCatalogRelease | undefined): {
+function pluginCatalogListingImages(release: PluginCatalogRelease | undefined): {
   images?: PluginHostImages
 } {
   const images = release?.images
@@ -112,7 +109,7 @@ export function pluginCatalogListingImages(release: PluginCatalogRelease | undef
 }
 
 /** The release to offer this host; without a host version, the newest. */
-export function offeredCatalogRelease(
+function offeredCatalogRelease(
   releases: readonly PluginCatalogRelease[] | undefined,
   hostVersion: string | null
 ): PluginCatalogRelease | undefined {
@@ -137,7 +134,7 @@ export function pluginViewListing(listing: PluginMarketplaceListing): PluginMark
   }
 }
 
-export function pluginCatalogListingDetails(
+function pluginCatalogListingDetails(
   release: PluginCatalogRelease | undefined
 ): PluginCatalogListingDetails {
   if (!release) {
@@ -170,17 +167,7 @@ export function pluginMarketplaceListing(input: {
         requiredPluginReleaseAllowed(rules, entry.id, release.version, source.source)
       )
     : entry.releases
-  const newest = offeredCatalogRelease(releases, input.hostVersion)
-  const newestNotice = newest ? chatAppReleaseNotice(entry.id, newest) : null
-  // Of a chat app plugin the newest version that Orca has checked, if there is one.
-  const checked = newestNotice
-    ? offeredCatalogRelease(
-        releases?.filter((each) => !chatAppReleaseNotice(entry.id, each)),
-        input.hostVersion
-      )
-    : undefined
-  const release = checked ?? newest
-  const notice = blocked ?? (checked ? null : newestNotice)
+  const release = offeredCatalogRelease(releases, input.hostVersion)
   if (rules?.length && !release) {
     return null
   }
@@ -204,16 +191,14 @@ export function pluginMarketplaceListing(input: {
     ...(input.managedByTeams ? { managedByTeams: input.managedByTeams } : {}),
     bundled: false,
     ...(release ? { release, releases } : {}),
-    ...(newest && newestNotice?.unchecked ? { uncheckedVersion: newest.version } : {}),
     ...pluginCatalogListingDetails(release),
     ...pluginCatalogListingImages(release),
-    ...(notice
+    ...(blocked
       ? {
           blockedByKillList: {
-            reason: notice.reason,
-            ...(notice.team ? { team: true as const } : {}),
-            ...(notice.unchecked ? { unchecked: true as const } : {}),
-            ...(notice.advisoryUrl ? { advisoryUrl: notice.advisoryUrl } : {})
+            reason: blocked.reason,
+            ...(blocked.team ? { team: true as const } : {}),
+            ...(blocked.advisoryUrl ? { advisoryUrl: blocked.advisoryUrl } : {})
           }
         }
       : {})

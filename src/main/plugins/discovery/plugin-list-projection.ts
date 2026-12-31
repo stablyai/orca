@@ -1,6 +1,5 @@
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { PluginBlockNotice } from '#shared/plugins/catalog/plugin-kill-list'
-import { chatAppApprovalNotice } from '../chat-apps/chat-app-approval'
 import { resolvePluginPanelPathIcon } from '../../../shared/plugins/contributions/plugin-panel-path-icon'
 import type { PluginPanelContribution } from '../../../shared/plugins/contributions/plugin-panel-contribution'
 import { PLUGIN_CAPABILITY_DESCRIPTIONS } from '../../../shared/plugins/capabilities/plugin-capabilities'
@@ -126,7 +125,7 @@ const withImages = (images: PluginHostImages | undefined) =>
 
 /** Sent only when an html panel asked to keep its page while hidden (`whenHidden: "keep"`);
  *  a components panel ignores it. */
-export function projectPluginPanelRetention(
+function projectPluginPanelRetention(
   panel: Pick<PluginPanelContribution, 'whenHidden' | 'ui'>
 ): Pick<PluginHostPanel, 'retainWhenHidden'> {
   return panel.whenHidden === 'keep' && panel.ui !== 'components' ? { retainWhenHidden: true } : {}
@@ -192,9 +191,7 @@ export async function buildPluginList(
       const activation = service.activationState(plugin)
       const worker = service.workerState(plugin.pluginKey)
       const activationError = service.activationError(plugin.pluginKey)
-      const killListEntry =
-        service.options.getPluginKillListEntry?.(plugin.pluginKey) ??
-        (service.chatAppNotice ?? chatAppApprovalNotice)(plugin)
+      const killListEntry = service.options.getPluginKillListEntry?.(plugin.pluginKey) ?? null
       const releasePolicyError =
         activation === 'disabled' && !killListEntry
           ? installedPluginReleasePolicyError(plugin)
@@ -346,9 +343,6 @@ export async function buildPluginList(
                 reason: killListEntry.reason,
                 ...(killListEntry.team
                   ? ({ team: true as const } satisfies AddsNotice<'team'>)
-                  : {}),
-                ...(killListEntry.unchecked
-                  ? ({ unchecked: true as const } satisfies AddsNotice<'unchecked'>)
                   : {}),
                 ...(killListEntry.advisoryUrl
                   ? ({ advisoryUrl: killListEntry.advisoryUrl } satisfies AddsNotice<'advisoryUrl'>)

@@ -20,13 +20,11 @@ import type { PluginVmRecipeIdentities } from '../../../shared/plugins/approval/
 import { errorMessage } from '../../../shared/errors/error-message'
 import { stripCredentialsFromMessage } from '../../../shared/git/remotes/git-remote-error'
 import type { PluginMarketplaceInstallResult } from '../catalog/plugin-marketplace-installer'
-import { latestChatAppApprovalNotice } from '../chat-apps/chat-app-approval'
 import { resolvePluginGitSource } from '../installation/plugin-git-ref-resolution'
 import { pluginInstallTrustError } from '../installation/plugin-install-trust'
 import {
   stagePluginGitInstall,
-  stagePluginLocalInstall,
-  type StagedPluginInstall
+  stagePluginLocalInstall
 } from '../installation/plugin-staged-install'
 import { getUserPluginsDir } from '../discovery/plugin-discovery'
 import { resolveHostPluginFolder } from '../development/plugin-dev-folders'
@@ -111,16 +109,6 @@ export function assertInstallAllowed(
   }
 }
 
-async function assertChatAppApproved(staged: StagedPluginInstall): Promise<void> {
-  const unapproved = await latestChatAppApprovalNotice(staged)
-  if (unapproved) {
-    throw new PluginCliError(PLUGIN_BLOCKED_CODE, unapproved.reason, {
-      pluginKey: staged.pluginKey,
-      nextSteps: ['Do not try to install this plugin another way.']
-    })
-  }
-}
-
 /** Pins a Git input to one commit (no ref: the newest version tag) and stages that commit. */
 export async function gitInstallCandidate(
   host: PluginCliCandidateHost,
@@ -158,7 +146,6 @@ export async function gitInstallCandidate(
       url: input.url,
       ref: resolution.ref
     })
-    await assertChatAppApproved(staged)
   } catch (error) {
     await staged.dispose()
     throw error
@@ -191,7 +178,6 @@ export async function localInstallCandidate(
     })
   })
   assertInstallAllowed(host, staged.pluginKey, { kind: 'local-path', path: folder })
-  await assertChatAppApproved(staged)
   return {
     ...staged,
     source: localInstallSourceInfo(folder, staged.manifest.publisher),

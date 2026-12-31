@@ -15,7 +15,7 @@ const CLAUDE_MCP_APP_CALL_CAPABILITIES = [
   'mcp_call_result_not_for_model_v1',
   'mcp_call_check_permissions_v1'
 ]
-export type ClaudeMcpAppSource = { mcp: ClaudeMcpControls; capabilities: readonly string[] }
+type ClaudeMcpAppSource = { mcp: ClaudeMcpControls; capabilities: readonly string[] }
 
 // Captures already made or under way, by tool use: a kept agent replays results it sent before.
 const MAX_REMEMBERED_CAPTURES = 256

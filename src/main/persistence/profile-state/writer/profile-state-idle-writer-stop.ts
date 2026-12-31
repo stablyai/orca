@@ -127,7 +127,7 @@ export class ProfileStateIdleWriterStop {
   }
 }
 
-export function closeIdleProfileStateWriter(
+function closeIdleProfileStateWriter(
   writer: ProfileStateWriteWorkerClient,
   canStop: () => boolean,
   onClosed: (revision: number) => void

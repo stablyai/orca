@@ -78,8 +78,6 @@ export function pluginContributionSummary(
       return { kind, name: name(item), ...(extra ? { detail: extra } : {}) }
     })
   return [
-    // First, so that the limit never cuts them: Orca checks these plugins before they run.
-    ...named('chatApps', c.chatApps ?? [], (chatApp) => chatApp.name),
     ...named('panels', c.panels, (panel) => panel.title),
     ...named('commands', c.commands, (command) => command.title),
     ...named('events', c.events, (event) => event.on),
@@ -106,7 +104,8 @@ export function pluginContributionSummary(
     ),
     // Each item's text, or its id when it shows only an icon.
     ...named('statusBarItems', c.statusBarItems, (item) => item.text || item.id),
-    ...named('mcpServers', c.mcpServers, (server) => server.name, pluginMcpServerSummaryDetail)
+    ...named('mcpServers', c.mcpServers, (server) => server.name, pluginMcpServerSummaryDetail),
+    ...named('chatApps', c.chatApps ?? [], (chatApp) => chatApp.name)
   ].slice(0, PLUGIN_CONTRIBUTION_SUMMARY_LIMIT)
 }
 

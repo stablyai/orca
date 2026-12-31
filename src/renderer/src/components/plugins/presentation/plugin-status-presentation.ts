@@ -2,12 +2,10 @@
 import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { isChatVersionHeldBack } from './plugin-block-copy'
 
 /** What an installed plugin's state means to the user; one word each, never colour alone. */
 export type PluginStatusKind =
   | 'blocked'
-  | 'unchecked'
   | 'review'
   | 'restarting'
   | 'error'
@@ -18,15 +16,11 @@ export type PluginStatusKind =
 
 type PluginStatusFields = Pick<
   PluginHostListEntry,
-  'status' | 'needsReconsent' | 'blockedByKillList' | 'chatApps'
+  'status' | 'needsReconsent' | 'blockedByKillList'
 >
 
-export function pluginNeedsReview(plugin: PluginStatusFields) {
-  // Approving a version that Orca holds back would not start it.
-  return (
-    !isChatVersionHeldBack(plugin.blockedByKillList, plugin) &&
-    (plugin.needsReconsent || plugin.status === 'pending')
-  )
+export function pluginNeedsReview(plugin: Pick<PluginHostListEntry, 'status' | 'needsReconsent'>) {
+  return plugin.needsReconsent || plugin.status === 'pending'
 }
 
 /** The user has it switched on; a crashed plugin still counts, so the switch can turn it off. */
@@ -41,7 +35,7 @@ export function isPluginEnabled(plugin: Pick<PluginHostListEntry, 'status'>): bo
 
 function pluginStatusKind(plugin: PluginStatusFields): PluginStatusKind {
   if (plugin.blockedByKillList) {
-    return plugin.blockedByKillList.unchecked ? 'unchecked' : 'blocked'
+    return 'blocked'
   }
   if (pluginNeedsReview(plugin)) {
     return 'review'
@@ -63,7 +57,6 @@ function pluginStatusKind(plugin: PluginStatusFields): PluginStatusKind {
 
 const STATUS_WORDS: Record<PluginStatusKind, () => string> = {
   blocked: () => translate('auto.components.settings.PluginStatus.blocked', 'Blocked'),
-  unchecked: () => translate('plugins.notCheckedYet', 'Not checked yet'),
   review: () => translate('auto.components.settings.PluginStatus.needsReview', 'Needs review'),
   restarting: () => translate('auto.components.settings.PluginStatus.restarting', 'Restarting'),
   error: () => translate('auto.components.settings.PluginStatus.stopped', 'Stopped'),
@@ -116,8 +109,7 @@ export function installedPluginPresentation(
   // First match wins: each earlier state blocks the later actions from doing anything useful.
   const primaryRules = [
     [busy, 'busy'],
-    // Not for a chat app: its login and its chats would go too.
-    [kind === 'blocked' && removable && !plugin.chatApps?.length, 'remove'],
+    [Boolean(plugin.blockedByKillList) && removable, 'remove'],
     [pluginNeedsReview(plugin), 'review'],
     [kind === 'error', 'restart'],
     [Boolean(updateVersion), 'update'],
@@ -152,7 +144,7 @@ export function installedPluginPresentation(
       !busy &&
       kind !== 'review' &&
       kind !== 'invalid' &&
-      !plugin.blockedByKillList &&
+      kind !== 'blocked' &&
       !(plugin.requiredByTeam && isPluginEnabled(plugin)),
     statusText: fact ? `${pluginStatusWord(kind)}, ${fact}` : pluginStatusWord(kind)
   }

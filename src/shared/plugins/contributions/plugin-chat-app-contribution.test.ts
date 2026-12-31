@@ -1,13 +1,9 @@
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { satisfiesOrcaEngineRange } from '../manifest/plugin-manifest-engine-range'
 import { PLUGIN_CHAT_APPS_SINCE } from '../manifest/plugin-schema-field-docs'
 
-const { assertNotDarkBuild, darkBuildDefines } = createRequire(import.meta.url)(
-  '../../../../config/dark-build-switches.cjs'
-)
 const example = JSON.parse(
   readFileSync(
     join(
@@ -38,26 +34,7 @@ async function load() {
   }
 }
 
-afterEach(() => {
-  vi.unstubAllEnvs()
-  vi.unstubAllGlobals()
-})
-
 describe('chat apps of plugins', () => {
-  // Files nobody at Orca has read would run with the rights of the person.
-  it('runs unchecked plugins in no released build, whatever the environment says', async () => {
-    vi.resetModules()
-    vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', JSON.parse(darkBuildDefines({}).ORCA_CHAT_APP_PLUGINS))
-    for (const value of ['1', 'main', 'true']) {
-      vi.stubEnv('ORCA_CHAT_APP_PLUGINS', value)
-      const { PLUGIN_CHAT_APPS_UNCHECKED } = await import('./plugin-chat-app-contribution')
-      expect(PLUGIN_CHAT_APPS_UNCHECKED).toBe(false)
-      vi.resetModules()
-    }
-    const asked = { ORCA_CHAT_APP_PLUGINS: 'main' }
-    expect(() => assertNotDarkBuild([], asked)).toThrow('unset it to package a release')
-  })
-
   // The fingerprint is the one Orca gave before chat apps; another one would ask everybody again.
   it('reads and approves a plugin of today as before', async () => {
     const { parseHostPluginManifest, fingerprintPluginConsent } = await load()

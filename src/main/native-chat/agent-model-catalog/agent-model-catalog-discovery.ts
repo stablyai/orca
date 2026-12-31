@@ -31,6 +31,10 @@ export type AgentModelCatalogResolvedProbe = {
   inputStamp?: string
   /** The other listing scope with the same command and settings. */
   alternateInputStamp?: string
+  /** The only folder whose chats get this stamp; absent when every folder shares it. */
+  stampFolder?: string
+  /** Names no folder or the home folder, so a running folder listing under the alternate stamp also answers it. */
+  joinsFolderListing?: true
   /** Adds the models this program can run but doesn't list; never saved. */
   withPublished?: (listed: AgentModelCatalogSuccess['models']) => AgentModelCatalogSuccess['models']
   /** `operation` owns the run; it defaults to the one the invocation was resolved under. */
@@ -41,6 +45,11 @@ export type AgentModelCatalogResolvedProbe = {
     publish?: AgentModelCatalogProgress
   ) => Promise<AgentModelCatalogSuccess>
 }
+
+export type AgentModelCatalogStampScope = Pick<
+  AgentModelCatalogResolvedProbe,
+  'alternateInputStamp' | 'stampFolder' | 'joinsFolderListing'
+>
 
 /** Recover reruns shell lookup after a miss; snapshot and saved never do. */
 export type AgentModelCatalogLookup = 'saved' | 'snapshot' | 'recover'

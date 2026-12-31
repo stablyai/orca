@@ -841,6 +841,9 @@ Experimental; these may still change without a new format:
   `activate(orca)` and `orca.api`, `orca.host`, `orca.commands`, `orca.events` and `orca.log` are
   promised,
   and workers may be stopped at any time;
+- `contributes.chatApps` and the `orca/chat` types: each change gets a new `chatApi` name, and a plugin
+  written for an earlier one has to be updated. `orca plugin types` writes
+  [the guide](../../resources/plugins/types/orca-chat.md) beside the types;
 - language-pack keys, which change when Orca's source moves or its English copy changes; packs
   get best-effort coverage per release;
 - `pnpm validate:plugin` output; only its exit codes (`0` valid, `1` invalid, `2` usage, see

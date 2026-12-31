@@ -98,10 +98,12 @@ export function pluginRuntimeDelegate(
     listTerminals: (...args) => runtime.parts.queries.listTerminals(...args),
     sendTerminal: (...args) => runtime.parts.input.sendTerminal(...args),
     // Under the notifications switch, as an owner notice is: off reaches neither the desktop nor phones.
-    dispatchPluginNotification: async (input) =>
-      runtime.parts.host.requireStore().getSettings().notifications?.enabled === false
+    dispatchPluginNotification: async (input) => {
+      const settings = runtime.parts.host.requireStore().getSettings().notifications
+      return settings?.enabled === false
         ? { delivered: false }
-        : runtime.parts.events.mobileNotifications.dispatchPlugin(input),
+        : runtime.parts.events.mobileNotifications.dispatchPlugin(input, settings)
+    },
     listAgentStatuses: agentStatuses,
     listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.parts.crew.listAgentTasksByPaneKey())
   }
@@ -141,9 +143,7 @@ export function bindPluginRuntime(
   )
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime.parts.records)
-  const stopOpenedTerminalPruning = installPluginOpenedTerminalPruning(service, (handle) =>
-    runtime.parts.tabClose.closeTerminal(handle)
-  )
+  const stopOpenedTerminalPruning = installPluginOpenedTerminalPruning(service)
   registerCleanup?.(stopOpenedTerminalPruning)
   const stopAutomationOwnershipEnd = installPluginAutomationOwnershipEnd(
     service,

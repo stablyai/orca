@@ -1,4 +1,3 @@
-import { cn } from '@/lib/class-names'
 import { isPluginReplacedActionDisclosed } from '@/lib/plugins/commands/plugin-command-floating-workspace'
 import { pluginBlockCopy } from '../presentation/plugin-block-copy'
 // @protected-copy
@@ -304,14 +303,7 @@ export function CandidateRow({
     )
   } else if (preview?.blockedByKillList) {
     note = (
-      <p
-        className={cn(
-          'text-xs',
-          preview.blockedByKillList.unchecked ? 'text-muted-foreground' : 'text-destructive'
-        )}
-      >
-        {pluginBlockCopy(preview.blockedByKillList, t)}
-      </p>
+      <p className="text-xs text-destructive">{pluginBlockCopy(preview.blockedByKillList, t)}</p>
     )
   } else if (isCurrent(entry, preview)) {
     note = (

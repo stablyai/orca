@@ -27,7 +27,6 @@ import { withDisambiguatedPluginNames } from '@/lib/plugins/plugin-name-disambig
 import type { Translate } from '../../../i18n/use-translate'
 import { pluginCategoryLabel } from './plugin-category-label'
 import { pluginFilterKinds } from './plugin-list-filter'
-import { isChatVersionHeldBack } from '../presentation/plugin-block-copy'
 
 /** One plugin as the list and detail page show it, whether installed, listed, or both. */
 export type PluginListEntry = {
@@ -144,11 +143,7 @@ function newerCatalogVersion(
   orcaVersion: string | null
 ): string | null {
   const version = listing ? catalogVersion(listing) : null
-  if (
-    !version ||
-    plugin.source?.kind !== 'marketplace' ||
-    isChatVersionHeldBack(listing?.blockedByKillList, plugin)
-  ) {
+  if (!version || plugin.source?.kind !== 'marketplace') {
     return null
   }
   // Why: an update this Orca can't run isn't one to offer; Orca itself needs updating first.

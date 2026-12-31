@@ -1,3 +1,7 @@
+import {
+  setInstalledBunAotRuntimePath,
+  setBunAotHelpersHeld
+} from '#shared/runtime/desktop-bun-aot-runtime'
 import { readDesktopMetrics } from './backend-resource-view'
 import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
@@ -53,6 +57,7 @@ import {
   parseGitHubWorkItemMutation
 } from '../source-control/github-work-item-mutation-events'
 import { routeAgentStatusHostSend } from './backend-agent-status-routing'
+import { backgroundRunAwake } from './backend-power'
 
 export type DesktopWindowHostActionHandler = (
   action: BackendWindowHostAction,
@@ -310,6 +315,10 @@ export async function handleDesktopHostAction(
     receiveNotificationEvent(parsed.event)
     return null
   }
+  if (parsed.op === 'backgroundRunAwake') {
+    backgroundRunAwake.update(parsed.sequence, parsed.held)
+    return null
+  }
   if (parsed.op === 'teamRules') {
     applyBackendTeamRules(parsed)
     return null
@@ -317,6 +326,11 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'settingsSnapshot') {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend pushes its GlobalSettings snapshot over the private control channel.
     settingsSnapshotHandler?.(parsed.settings as unknown as Readonly<GlobalSettings>)
+    return null
+  }
+  if (parsed.op === 'bunAotRuntime') {
+    setBunAotHelpersHeld(parsed.held)
+    setInstalledBunAotRuntimePath(parsed.path)
     return null
   }
   if (parsed.op === 'profileSaveDelay') {
@@ -396,7 +410,9 @@ export function routeBackendHostSend(
     return
   }
   if (
+    parsed.channel === 'bun-aot-runtime:progress' ||
     parsed.channel === 'app:structuredAgentSessionsHeldChanged' ||
+    parsed.channel === 'app:agentSessionUploadRemoved' ||
     isCatalogBroadcast(parsed.channel) ||
     BACKEND_SSH_HOST_SEND_CHANNELS.some((channel) => channel === parsed.channel)
   ) {

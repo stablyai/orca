@@ -1,5 +1,4 @@
 import { availableParallelism } from 'node:os'
-import { rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,7 +7,6 @@ import { relativizeSharedImports } from './relative-shared-imports.mjs'
 import { describeProcessFailure } from '../tool-invocation/process-failure-message.mjs'
 import { isDirectInvocation } from '../tool-invocation/script-entry-detection.mjs'
 import { supportsTsrs } from '../typecheck/project-execution/tsrs-typecheck-compiler.mjs'
-import { darkBuildMarkerFileNames } from '../../dark-build-switches.cjs'
 import {
   resolveProjectCompiler,
   resolveTypecheckBunExecutable,
@@ -18,13 +16,6 @@ import {
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const CONFIG = 'config/tsconfig.build.cli.json'
-
-// An earlier version marked this folder, and only a build takes the mark off again.
-async function removeDarkBuildMarkers(outDir) {
-  for (const fileName of darkBuildMarkerFileNames()) {
-    await rm(join(outDir, 'cli', fileName), { force: true })
-  }
-}
 
 export async function buildCli({
   root = ROOT,
@@ -60,7 +51,6 @@ export async function buildCli({
       throw new Error(`CLI compilation failed: ${describeProcessFailure(result)}`)
     }
     relativizeSharedImports(resolve(root, outDir))
-    await removeDarkBuildMarkers(resolve(root, outDir))
     return
   }
   const selection = selectTypecheckCompiler('bun', {
@@ -90,7 +80,6 @@ export async function buildCli({
     throw new Error(`CLI emission failed: ${describeProcessFailure(result)}`)
   }
   relativizeSharedImports(resolve(root, outDir))
-  await removeDarkBuildMarkers(resolve(root, outDir))
 }
 
 if (isDirectInvocation(import.meta.url, process.argv[1])) {

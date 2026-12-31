@@ -154,7 +154,7 @@ function chatAppList() {
     .optional()
     .meta(
       pluginFieldDoc(
-        `Chat apps the worker connects, listed under Connectors. At most ${PLUGIN_CHAT_APP_LIMIT}. Orca runs such a plugin only once Orca has checked that version.`,
+        `Chat apps the worker connects, listed under Connectors. At most ${PLUGIN_CHAT_APP_LIMIT}. Experimental: the format can still change.`,
         PLUGIN_CHAT_APPS_SINCE
       )
     )

@@ -145,7 +145,7 @@ function candidateFromPreview(
   if (preview.blockedByKillList) {
     throw new PluginCliError(
       PLUGIN_BLOCKED_CODE,
-      preview.blockedByKillList.team || preview.blockedByKillList.unchecked
+      preview.blockedByKillList.team
         ? preview.blockedByKillList.reason
         : `${preview.pluginKey} is blocked by Orca's safety list: ${preview.blockedByKillList.reason}`,
       {

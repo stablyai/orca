@@ -6,7 +6,7 @@ import {
 } from '#shared/plugins/approval/plugin-update-access-growth'
 import { readPluginVmRecipeIdentities } from '../contributions/plugin-vm-recipe-identities'
 import {
-  isPluginApprovedByUser,
+  livePluginActivationState,
   type PluginPolicySource
 } from '../activation/plugin-activation-policy'
 import type {
@@ -17,13 +17,13 @@ import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginService } from '../plugin-service'
 import { enableIfDataPlugin } from './plugin-one-click-enable'
 
-/** The installed plugin an update would replace, when the user has it on. */
+/** The installed plugin an update would replace, when it is running under a user approval. */
 export function readApprovedPredecessor(
   source: PluginPolicySource,
   plugin: ValidDiscoveredPlugin | null
 ): ValidDiscoveredPlugin | null {
   // Why dev excluded: a development folder shadows the install, so its approval is not the install's.
-  if (!plugin || plugin.isDev || !isPluginApprovedByUser(source, plugin)) {
+  if (!plugin || plugin.isDev || livePluginActivationState(source, plugin) !== 'approved') {
     return null
   }
   return plugin

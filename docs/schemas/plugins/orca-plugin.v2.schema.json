@@ -356,7 +356,7 @@
           }
         },
         "chatApps": {
-          "description": "Chat apps the worker connects, listed under Connectors. At most 8. Orca runs such a plugin only once Orca has checked that version.",
+          "description": "Chat apps the worker connects, listed under Connectors. At most 8. Experimental: the format can still change.",
           "x-orca-since": "1.4.329",
           "minItems": 1,
           "maxItems": 8,

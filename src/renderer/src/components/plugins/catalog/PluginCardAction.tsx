@@ -68,9 +68,7 @@ export function PluginCardAction({
       t
     )
     const switchable =
-      controls.kind !== 'review' &&
-      controls.kind !== 'invalid' &&
-      !entry.installed?.blockedByKillList
+      controls.kind !== 'review' && controls.kind !== 'invalid' && controls.kind !== 'blocked'
     const healthy = controls.kind === 'enabled' || controls.kind === 'running'
     // Why no word for on/off: the switch beside it already says it.
     const status =
@@ -91,7 +89,7 @@ export function PluginCardAction({
     )
   }
   if (entry.listing?.blockedByKillList) {
-    return <StatusWord kind={entry.listing.blockedByKillList.unchecked ? 'unchecked' : 'blocked'} />
+    return <StatusWord kind="blocked" />
   }
   const needsOrca = needsNewerOrca(entry.minimumOrca, orcaVersion)
   if (needsOrca) {

@@ -1,7 +1,7 @@
 // Author typings for a plugin that connects a chat app (`contributes.chatApps`).
 // Type-only: `import type { ChatApp } from 'orca/chat'`; there is no runtime module.
-// A trial, not version 1. All of this can still change, and a plugin written for the trial is refused
-// once the trial is over. Orca runs only versions it has checked: README.md says how that works.
+// Experimental, not version 1. All of this can still change, and a plugin written for an earlier trial
+// has to be updated.
 
 /* oxlint-disable typescript/consistent-type-definitions -- each optional part adds to these interfaces */
 

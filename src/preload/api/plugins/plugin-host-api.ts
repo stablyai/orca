@@ -103,8 +103,6 @@ export type PluginMarketplaceHostListing = {
   managedByTeams?: string[]
   bundled: boolean
   blockedByKillList?: PluginBlockNotice
-  /** A newer version of a chat app plugin that Orca has not checked yet, so it is not offered. */
-  uncheckedVersion?: string
   /** Estimated listing date (ISO 8601): a community plugin's oldest dated release. Absent for
    *  official plugins and undated releases. */
   addedAt?: string

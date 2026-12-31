@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises'
-import type { DesktopCore } from '../../core-desktop/desktop-core'
+import type { PluginStartupState } from './plugin-startup-state'
 import type { Store } from '../../persistence/loading-store/store'
-import { bindApprovedChatApps } from '../../plugins/chat-apps/chat-app-approval'
 import { botToolsPath } from '../../bots/tools/bot-tools-path'
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
 import {
@@ -14,7 +13,7 @@ import { isRecord } from '#shared/validation/record'
 const DISABLED_MCP_SYNC_RETRY_BASE_MS = 30_000
 const DISABLED_MCP_SYNC_RETRY_MAX_MS = 15 * 60_000
 
-export async function disposeAbortedPluginInitialization(core: DesktopCore): Promise<void> {
+export async function disposeAbortedPluginInitialization(core: PluginStartupState): Promise<void> {
   setPluginServiceForRpc(null)
   setPluginInstallServicesForRpc(null)
   setPluginViewForRpc(null)
@@ -22,7 +21,6 @@ export async function disposeAbortedPluginInitialization(core: DesktopCore): Pro
   core.stopTeamPluginPolicy = null
   core.pluginKillListService?.dispose()
   core.pluginKillListService = null
-  bindApprovedChatApps(null)
   core.pluginInstallStatsService = null
   core.pluginMarketplaceService = null
   core.pluginMarketplaceInstaller = null
@@ -39,7 +37,7 @@ export async function disposeAbortedPluginInitialization(core: DesktopCore): Pro
  * Synchronously pauses any plugin-created automations left active after an interrupted disable or
  * profile restore, and returns a promise tracking disk persistence for shutdown draining.
  */
-export function reconcileDisabledPluginAutomations(core: DesktopCore): Promise<void> | null {
+export function reconcileDisabledPluginAutomations(core: PluginStartupState): Promise<void> | null {
   const runtime = core.runtime
   if (!runtime) {
     return null
@@ -104,7 +102,7 @@ export function hasPluginMarkedHostEntries(raw: string): boolean {
 
 /** Removes any leftover plugin-marked MCP servers when plugins are disabled, retrying transient errors with backoff. */
 export function startDisabledPluginMcpServerReconciliation(
-  core: DesktopCore,
+  core: PluginStartupState,
   store: Store,
   signal: AbortSignal,
   isDisposed: () => boolean

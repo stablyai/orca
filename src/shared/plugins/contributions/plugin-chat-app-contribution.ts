@@ -5,15 +5,6 @@ import { pluginIdSchema } from '../manifest/plugin-manifest-fields'
 import { PLUGIN_CHAT_APPS_SINCE, pluginFieldDoc } from '../manifest/plugin-schema-field-docs'
 import { isReservedPluginName } from '../installation/plugin-id-format'
 
-/** Compiled in by dark-build-switches.cjs; no environment turns it on later. */
-declare const ORCA_CHAT_APP_PLUGINS: 'approved' | 'main' | undefined
-
-/** Chat app plugins run without a look at Orca's list of approved ones: for their authors, in an Orca
- *  built from source with this switch, which cannot be packaged. */
-export const PLUGIN_CHAT_APPS_UNCHECKED =
-  // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside those builds; a bare read throws.
-  typeof ORCA_CHAT_APP_PLUGINS !== 'undefined' && ORCA_CHAT_APP_PLUGINS === 'main'
-
 /** The `orca/chat` contract this Orca implements. Each change of a trial gets a new name; the first
  *  released contract is the number 1. */
 const CHAT_API_VERSION = 'trial-2'

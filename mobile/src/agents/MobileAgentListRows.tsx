@@ -23,6 +23,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useTitleLine } from '../theme/use-title-line'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
@@ -44,6 +45,7 @@ import {
   type FeedRowLead
 } from './MobileAgentSimpleRowContent'
 import { agentListPreview } from './agent-list-row-text'
+import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 
 export const WORKER_INDENT = 22
 const TOGGLE_HIT_SLOP = { top: 10, bottom: 10, left: 12, right: 12 } as const
@@ -133,6 +135,8 @@ type AgentListRowProps = {
   simple?: boolean
   /** On Feed a Simple row says which project it works in, led by this name. */
   feedLead?: FeedRowLead
+  /** On Threads, what the heading above already names. */
+  headed?: Readonly<{ project: boolean; computer: boolean }>
 }
 
 // Each refresh rebuilds every row; compare by value so only changed rows redraw. No clock: only the ages tick.
@@ -149,6 +153,7 @@ function AgentListRowContent(props: AgentListRowProps) {
   const colors = useMobileColors()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const styles = useThemedStyles(stylesSheet)
+  const titleLine = useTitleLine()
   const { row } = props
   const { agent } = row.entry
   const desktop = useHostDisplay(props.host).title
@@ -162,6 +167,8 @@ function AgentListRowContent(props: AgentListRowProps) {
     group === 'failed' ? agentStateLabel(row.dotState, t) : needsYou && !preview ? needsYouWord : ''
   const slot = props.simple && props.feedLead === undefined ? agentRowSlot(row) : undefined
   const slotWord = slot ? agentRowSlotWord(slot, t, colors) : null
+  // A Threads row with nothing to say, one already read, draws no mark.
+  const glyph = agentRowGlyph(row, props.simple, slot)
   const mark = threadMark(row, slot)
   const spokenState =
     row.dotState === 'monitoring' || slot === 'working'
@@ -169,12 +176,25 @@ function AgentListRowContent(props: AgentListRowProps) {
       : needsYou
         ? needsYouWord
         : (slotWord?.text ?? stateWord)
+  // Where a Threads row runs: its project, then its host, and that host's computer when several are listed.
+  const { executionHost, repo } = row.entry
+  const origins =
+    slot && row.depth === 0 && !row.entry.bot
+      ? [
+          props.headed?.project ? null : repo || row.entry.workspaceName,
+          executionHost?.label,
+          !props.headed?.computer && (props.nameDesktop || !executionHost) ? desktop : null
+        ].filter(Boolean)
+      : undefined
+  // With both named above, its workspace says where it is.
+  const origin = origins && (origins.join(' · ') || row.entry.workspaceName)
+  const spokenTitle = (origins && markdownPreviewLine(title)) || title
   const place = [
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
-    row.entry.executionHost?.label,
-    props.nameDesktop ? desktop : null
+    ...(origins ?? [executionHost?.label, props.nameDesktop ? desktop : null])
   ]
-    .filter(Boolean)
+    // A workspace can go by its project's name.
+    .filter((name, at, names) => name && names.indexOf(name) === at)
     .join(' · ')
   const workerCount = row.workers.length
   const workersLabel =
@@ -205,14 +225,15 @@ function AgentListRowContent(props: AgentListRowProps) {
     }
     props.handlers.onOpen(row)
   }
-  const actionsLabel = t('agents.list.actions', 'Actions for {{title}}', { title })
+  const actionsLabel = t('agents.list.actions', 'Actions for {{title}}', { title: spokenTitle })
   const unread = row.unread === true
   const computer = props.nameDesktop ? desktop : null
   // A Simple row with nothing under its name centres it; the state dot follows.
   const lines = props.simple
     ? simpleSessionLines(row, props.footer, computer, props.feedLead)
     : null
-  const lone = !!lines && props.workersOpen === undefined && !lines.detail && !lines.place
+  const lone =
+    !!lines && props.workersOpen === undefined && !origin && !lines.detail && !lines.place
   return (
     <RowSwipe row={row} handlers={props.handlers} threads={slot !== undefined}>
       {(guardPress, dragged) => {
@@ -221,6 +242,7 @@ function AgentListRowContent(props: AgentListRowProps) {
             <View
               style={[
                 homeListStyles.status,
+                titleLine,
                 row.stale && homeListStyles.rowDisabled,
                 lone && styles.statusLone
               ]}
@@ -234,9 +256,9 @@ function AgentListRowContent(props: AgentListRowProps) {
               ) : (
                 <AgentSpinner
                   status={
-                    row.stale && props.staleStateEmpty
+                    (row.stale && props.staleStateEmpty) || (slot && glyph === 'inactive')
                       ? null
-                      : agentRowGlyph(row, props.simple, slot)
+                      : glyph
                   }
                   visibilityKey={props.visibilityKey}
                   largeQuestion
@@ -252,6 +274,7 @@ function AgentListRowContent(props: AgentListRowProps) {
                 computer={computer}
                 feedLead={props.feedLead}
                 slot={slot}
+                origin={origin}
               />
             ) : (
               <View
@@ -341,7 +364,7 @@ function AgentListRowContent(props: AgentListRowProps) {
             snoozedUntil={mark === 'snoozed' ? row.thread?.until : undefined}
             spokenLabel={(age, until) =>
               [
-                row.forked ? mobileForkAccessibleName(title, t) : title,
+                row.forked ? mobileForkAccessibleName(spokenTitle, t) : spokenTitle,
                 unread ? t('agents.list.unread', 'Unread') : null,
                 slot && row.depth === 0 && row.entry.pullRequest
                   ? spokenPullRequest(row.entry.pullRequest, t)

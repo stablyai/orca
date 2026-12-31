@@ -513,15 +513,12 @@ describe('a chat app that misbehaves on purpose', () => {
   let world: World
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
-    vi.resetModules()
-    vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
     world = new World()
     await world.start()
   })
   afterEach(async () => {
     await world.end()
     vi.useRealTimers()
-    vi.unstubAllGlobals()
   })
 
   it.each(TABLE)('$does: Orca $orca', async ({ trick, see }) => {

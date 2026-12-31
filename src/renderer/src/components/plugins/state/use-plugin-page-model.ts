@@ -43,10 +43,7 @@ export function previewMatchesListing(
     release && isSamePluginSource(preview.source, source)
       ? { ...preview, marketplaceCommit }
       : preview
-  // The preview loads the list of checked versions, which the listing was made without.
-  const checkedSince = listing.blockedByKillList?.unchecked && !preview.blockedByKillList
   return (
-    !checkedSince &&
     pluginPreviewCatalogRevision(comparedPreview) === pluginPreviewCatalogRevision(listing) &&
     (!release || pluginCatalogReleaseError({ ...preview, release }) === null)
   )
@@ -60,8 +57,7 @@ function listingIdentity(listing: PluginMarketplaceHostListing): string {
     pluginPreviewCatalogRevision(listing),
     release?.commit ?? '',
     release?.contentHash ?? '',
-    release?.execution ?? '',
-    listing.blockedByKillList?.unchecked ?? false
+    release?.execution ?? ''
   ].join(':')
 }
 
@@ -237,10 +233,6 @@ export function usePluginPageModel({
     rereading: reread === 'reading',
     /** Show newer's reread failed or brought nothing newer; the button stays to try again. */
     rereadFailed: reread === 'failed',
-    /** Why it may not run or be installed. The preview knows more: a catalog may not say what it adds. */
-    block: plugin
-      ? plugin.blockedByKillList
-      : (shownPreview?.blockedByKillList ?? listing?.blockedByKillList),
     stale,
     disarmed,
     execution,
