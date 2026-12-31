@@ -61,6 +61,13 @@ it.each<[string, string, [string, string?][], boolean]>([
   ['lost in a restart', 'ready', [['abandoned/terminal_missing']], true],
   ['stopped, but its turn may run on', 'blocked', [['abandoned/agent_turn_unproven']], true],
   ['stopped, then made ready again', 'ready', [['stopped']], true],
+  [
+    'stopped without proof that its turn ended, then retried and stopped',
+    'blocked',
+    [['abandoned/agent_turn_unproven'], ['stopped']],
+    true
+  ],
+  ['given up, then retried and stopped', 'blocked', [['abandoned/abandoned'], ['stopped']], false],
   ['stopped, then crashed', 'ready', [['stopped'], ['failed', 'exited']], true]
 ])('a Task whose worker was %s', (_name, status, attempts, open) => {
   db = new OrchestrationDb(':memory:')
@@ -147,4 +154,7 @@ it('stays open while an older attempt on a paired computer still owes its stop',
   expect(isOpen(runId)).toBe(true)
   db.db.exec('UPDATE remote_dispatches SET stop_owed = 0')
   expect(isOpen(runId)).toBe(false)
+  // It may have been stopped there without proof that its turn ended.
+  db.db.exec("UPDATE remote_dispatches SET worker_state = 'abandoned'")
+  expect(isOpen(runId)).toBe(true)
 })

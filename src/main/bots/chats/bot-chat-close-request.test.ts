@@ -246,10 +246,18 @@ describe('orca bot chats close', () => {
   const OWES = expect.stringContaining('an unfinished task')
 
   it('closes a chat whose worker is proven stopped, and Home takes its Run over', async () => {
-    const { d, close } = await setup()
+    const { r, d, close } = await setup()
     const { runId, dispatchId } = stoppingWorkerRun(d)
     expect(await close([TASK_CHAT])).toEqual([OWES])
     d.workerStops.settleWorkerStop(dispatchId)
+
+    // Its own turn hit a limit and continues once Orca has switched its account.
+    vi.spyOn(r.host.usageLimitContinue, 'readCleanupUsageLimitWait').mockResolvedValueOnce(
+      'waiting'
+    )
+    expect(await close([TASK_CHAT])).toEqual([
+      'It is working, has a message waiting, or waits for an answer.'
+    ])
     expect(await close([TASK_CHAT])).toEqual(['closed'])
     expect(d.runs.getRun(runId)?.coordinator_orca_session_id).toBe(HOME)
   })

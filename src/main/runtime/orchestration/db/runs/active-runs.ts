@@ -1,5 +1,6 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import { ABANDONED_HERE } from '../remote-owned/remote-dispatch-records'
+import { TURN_UNPROVEN_STAGE } from '../worker-dispatch/worker-stop-turn-proof'
 
 /** How the Task's latest worker provably ended: 'stopped' (given up too), 'closed' or null. A crash
  *  and a turn that may outlive its stop are no proof. */
@@ -28,7 +29,11 @@ const activeRunSql = (openTask: string): string => `SELECT 1 WHERE
 const ACTIVE_RUN_SQL = activeRunSql("t.status IN ('pending', 'ready', 'dispatched', 'blocked')")
 const UNFINISHED_RUN_SQL = activeRunSql(`t.status IN ('pending', 'dispatched')
     OR (t.status IN ('ready', 'blocked') AND (EXISTS (SELECT 1 FROM undecided_gone_workers WHERE run_id = t.run_id)
-      OR EXISTS (SELECT 1 FROM remote_dispatches WHERE run_id = t.run_id AND stop_owed = 1)))
+      OR EXISTS (SELECT 1 FROM remote_dispatches WHERE run_id = t.run_id AND (stop_owed = 1
+        OR (task_id = t.id AND worker_state = 'abandoned' AND task_settled_here <> ${ABANDONED_HERE})))
+      -- An earlier attempt's turn may still run beside a retry that ended.
+      OR EXISTS (SELECT 1 FROM dispatch_contexts d JOIN worker_dispatches w ON w.dispatch_id = d.id
+        WHERE d.task_id = t.id AND w.stage = '${TURN_UNPROVEN_STAGE}')))
     OR (t.status = 'blocked' AND ${WORKER_ENDED_SQL} IS NULL)
     OR (t.status = 'ready' AND ${WORKER_ENDED_SQL} IS NOT 'closed')`)
 
