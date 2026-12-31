@@ -1,12 +1,12 @@
-import { TerminalKittyKeyboardModeTracker } from '../../../../src/shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { TerminalLaidOutCellBox } from '../viewport/terminal-cell-box'
 import {
   DEFAULT_TERMINAL_FONT_STYLE,
   type TerminalFontStyle
 } from '../preferences/terminal-font-style'
 import { DEFAULT_TERMINAL_THEME } from '../terminal-webview-html/theme'
-import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../src/shared/terminal/replay/terminal-scrollback-policy'
-import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../src/shared/terminal/input/terminal-word-separator'
+import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '#shared/terminal/replay/terminal-scrollback-policy'
+import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '#shared/terminal/input/terminal-word-separator'
 import {
   createEngineTerminal,
   createEngineUnicode11Addon,

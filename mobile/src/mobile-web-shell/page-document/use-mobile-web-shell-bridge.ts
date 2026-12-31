@@ -2,7 +2,7 @@ import type { HostStatusReply } from '../../transport/hosts/host-status-reply-sc
 import type {
   ConnectorLinkDeepLink,
   ConnectorLinkSource
-} from '../../../../src/shared/connectors/connector-return-link-url'
+} from '#shared/connectors/connector-return-link-url'
 import type {
   BridgeTerminalToolbar,
   BridgeTerminalKeyId,

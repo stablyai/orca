@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { CALM_STATUS_REVEAL_DELAY_MS } from '../../../src/shared/remote-runtime/connection-status/calm-status-reveal'
+import { CALM_STATUS_REVEAL_DELAY_MS } from '#shared/remote-runtime/connection-status/calm-status-reveal'
 import { liveHostAgents, type AgentListInput } from '../agents/agent-list-rows'
 
 const idsIn = (key: string): string[] => key.split('\n').filter(Boolean)

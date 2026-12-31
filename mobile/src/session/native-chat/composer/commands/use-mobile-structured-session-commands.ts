@@ -1,10 +1,10 @@
-import { createSettledAgentSessionCommandMenu } from '../../../../../../src/shared/agent-session/requests/agent-session-command-menu-query'
+import { createSettledAgentSessionCommandMenu } from '#shared/agent-session/requests/agent-session-command-menu-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod'
-import { isAgentChatPermissionChoice } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-values'
-import type { AgentSessionSlashCommand } from '../../../../../../src/shared/agent-session/agent-session-wire'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import { isAgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-values'
+import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-session-wire'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   bindDeferredRpcOperation,
