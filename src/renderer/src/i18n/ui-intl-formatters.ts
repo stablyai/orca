@@ -78,6 +78,16 @@ export function formatMinutesDuration(minutes: number, intlLocale?: string): str
     : uiNumberFormat(MINUTE_UNIT_FORMAT, intlLocale).format(minutes)
 }
 
+export function uiCollator(options: Intl.CollatorOptions, intlLocale?: string): Intl.Collator {
+  return cachedFormatter(
+    collators,
+    options,
+    Intl.Collator,
+    (locale) => new Intl.Collator(locale, options),
+    intlLocale
+  )
+}
+
 const ONE_DECIMAL: Intl.NumberFormatOptions = {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
@@ -87,16 +97,6 @@ const ONE_DECIMAL: Intl.NumberFormatOptions = {
 /** `678.0`, or `678,0` in languages with a decimal comma. */
 export function formatOneDecimal(value: number, intlLocale?: string): string {
   return uiNumberFormat(ONE_DECIMAL, intlLocale).format(value)
-}
-
-export function uiCollator(options: Intl.CollatorOptions, intlLocale?: string): Intl.Collator {
-  return cachedFormatter(
-    collators,
-    options,
-    Intl.Collator,
-    (locale) => new Intl.Collator(locale, options),
-    intlLocale
-  )
 }
 
 export function languageDisplayName(locale: string, intlLocale?: string): string {
