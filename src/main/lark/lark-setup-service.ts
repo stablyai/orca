@@ -318,19 +318,27 @@ export async function saveAndConnectLarkApp(
     signal?.throwIfAborted()
   }
   const saved = storedMatches ? stored : await host.credentialStore.saveApp(credInput)
-  await updateBotRecord(input.botId, (existing) => ({
-    larkApps: [
-      ...(existing.larkApps ?? []).filter((entry) => entry.appId !== saved.appId),
-      {
-        appId: saved.appId,
-        region: saved.region,
-        ...(saved.botName ? { botName: saved.botName } : {}),
-        ...(saved.tenantName ? { tenantName: saved.tenantName } : {}),
-        ...(saved.ownerOpenId ? { ownerOpenId: saved.ownerOpenId } : {}),
-        ...(saved.ownerName ? { ownerName: saved.ownerName } : {})
-      }
-    ]
-  }))
+  await updateBotRecord(input.botId, (existing) => {
+    const previous = (existing.larkApps ?? []).find(
+      (entry) => entry.appId === saved.appId && entry.region === saved.region
+    )
+    return {
+      larkApps: [
+        ...(existing.larkApps ?? []).filter((entry) => entry.appId !== saved.appId),
+        {
+          appId: saved.appId,
+          region: saved.region,
+          ...(saved.botName ? { botName: saved.botName } : {}),
+          ...(saved.tenantName ? { tenantName: saved.tenantName } : {}),
+          ...(saved.ownerOpenId ? { ownerOpenId: saved.ownerOpenId } : {}),
+          ...(saved.ownerName ? { ownerName: saved.ownerName } : {}),
+          ...(previous?.requireMentionInGroupTopics === true
+            ? { requireMentionInGroupTopics: true }
+            : {})
+        }
+      ]
+    }
+  })
   await host.connectAppWithRetry(saved)
   const pairingCode = !ownerOpenId ? host.router.ensurePairingCode(saved.appId) : undefined
   const states = await host.listAppStates(input.botId)

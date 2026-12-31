@@ -40,6 +40,7 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
 1. **Direct message:** Send `Summarize today's deploy` to your newly created app (for example `Scout`). Verify the `👀` reaction, live-updating status card with **Stop**, and final answer card.
 2. **Group `@mention`:** Add the app to a test group and send `@Scout check staging logs`. Confirm the answer is a normal message that quotes yours, then quote that answer without a mention to follow up. A quick question leaves only the answer; after 20 seconds a status card with **Stop** appears. Before that, quoting your question with `stop` stops it.
 3. **Threads:** Mention the app inside a thread, then send an unmentioned follow-up there. The follow-up shows only the reaction until its first step or question, then the status card; a follow-up the assistant stays silent on leaves nothing if it took no step, and a short `Done` line if it did.
+   - **Require `@mention` in topics (optional):** Under **Settings → Bots → Connectors → Feishu / Lark → Group topics**, the bot owner can turn on **Require `@mention` in topics** (off by default). This keeps `im:message.group_msg` read access intact while ignoring any group-topic follow-up that does not include a structured `@mention` of the current bot (unmentioned replies, `@other`, `@all`, or plain-text `@BotName` are ignored before calling the model). Direct messages, main-chat quote replies, and `Stop` are unchanged.
 4. **Interactive cards:** Trigger an approval or question prompt and click a button on both desktop and mobile. Confirm the card resolves within 3 seconds, invited **Who can ask** members can answer or approve prompts, and uninvited people are refused.
 5. **Who can ask:** Have an uninvited teammate `@mention` the app (expect one plain-text decline per hour). Add them under **Who can ask** in Orca and confirm their next mention succeeds.
 6. **Long replies:** Trigger a response larger than 24 KB and confirm Orca posts a summary card plus a `reply.md` file attachment.
@@ -75,6 +76,14 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 4. 如需手动配置，可点击 **Set up manually**：在开发者后台创建自建应用、导入权限 JSON，将 `App ID` 与 `App Secret` 粘贴到 Orca 并点击 **Connect**；随后按弹窗中的 **Finish in Feishu** 步骤，以「长连接」方式订阅 `im.message.receive_v1` 与 `card.action.trigger`，发布版本，并在私聊中发送弹窗显示的 `pair <code>` 消息完成绑定。
 
 > Lark（国际版）目前仅支持上述手动配置，不提供扫码创建。
+
+### 可选开关：群话题追问需 @ 提及
+
+在 **Settings → Bots → Connectors → Feishu / Lark → 群话题** 下，所有者可为单个应用开启 **话题追问需 @ 提及**（默认关闭，保留旧行为）：
+
+- 保留读取群消息权限（`im:message.group_msg`），下次 `@` 机器人在话题中追问时仍可读取话题上下文。
+- 开启后，群话题（含已跟进话题）中的每条追问在调用模型前都必须包含指向当前机器人的结构化 `@mention`；未 `@`、只 `@` 他人、`@all` 或仅文本同名均会被静默忽略。
+- 私聊、普通群主聊天引用回复、权限校验和 Stop 行为不受影响。
 
 ### 反馈问题与导出脱敏诊断信息
 

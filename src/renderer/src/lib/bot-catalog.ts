@@ -366,10 +366,27 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
       ...(updates.questions !== undefined && { questions: before?.questions }),
       ...(updates.paused !== undefined && before && { paused: before.paused })
     }
+    const failedTopicMention = updates.larkTopicMention
     publish(
-      readHostBots(hostId).map((entry) =>
-        entry.id === target.id ? { ...entry, ...refused } : entry
-      ),
+      readHostBots(hostId).map((entry) => {
+        if (entry.id !== target.id) {
+          return entry
+        }
+        const restoredApps =
+          failedTopicMention && entry.larkApps
+            ? entry.larkApps.map((app) => {
+                if (app.appId !== failedTopicMention.appId) {
+                  return app
+                }
+                const prev = before?.larkApps?.find(
+                  (saved) => saved.appId === failedTopicMention.appId
+                )?.requireMentionInGroupTopics
+                const { requireMentionInGroupTopics: _discard, ...base } = app
+                return prev ? { ...base, requireMentionInGroupTopics: true } : base
+              })
+            : undefined
+        return { ...entry, ...refused, ...(restoredApps ? { larkApps: restoredApps } : {}) }
+      }),
       undefined,
       hostId
     )

@@ -41,6 +41,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       throw new InvalidArgumentError(refusal)
     }
   }
+  if (u.larkTopicMention !== undefined || u.larkApps !== undefined) {
+    const refusal = 'Only the owner can change Feishu / Lark connections or settings.'
+    ownerOnly(context, refusal)
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+  }
   if (u.codeWork !== undefined || u.questions !== undefined) {
     await ownersRequestOnly(context, BOT_WORK_CHOICES_REFUSAL, {
       botToken: params.botToken,
@@ -76,8 +83,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       u.linearWorkspaces !== undefined ||
       u.github !== undefined ||
       u.discordServers !== undefined ||
-      u.telegramBots !== undefined ||
-      u.larkApps !== undefined)
+      u.telegramBots !== undefined)
   ) {
     throw new InvalidArgumentError(
       'Only the owner can change connector bindings through bots.update.'
@@ -116,6 +122,12 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       (!preparedSetup && Object.keys(persistedUpdates).length === 0)
     ) {
       return null
+    }
+    if (persistedUpdates.larkTopicMention !== undefined) {
+      const targetApps = persistedUpdates.larkApps ?? current.larkApps ?? []
+      if (!targetApps.some((entry) => entry.appId === persistedUpdates.larkTopicMention!.appId)) {
+        throw new InvalidArgumentError('Feishu / Lark app is not connected to this bot.')
+      }
     }
     const nextUpdates = withoutOlderAppPeople({ ...persistedUpdates, ...setupFields })
     const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)

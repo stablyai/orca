@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setSecretStore } from '#shared/secure-storage/secret-store'
 import {
+  APP_PIP,
   APP_SCOUT,
   cleanupTopicHarness,
   createTopicHarness,
@@ -186,5 +187,234 @@ describe('Feishu/Lark group topic context edge cases (watermark, member paginati
     expect(fake.turns[2]!.asker?.context).toEqual([
       { kind: 'earlier', userId: 'ou_member_sam', name: 'Sam', text: 'After 200 only' }
     ])
+  })
+
+  it('keeps topic history readable while ignoring unmentioned follow-ups, isolates multi-bot identities, and revokes queued turns when toggled on', async () => {
+    const threadId = 'omt_gate'
+    const rootId = 'om_gate_root'
+    const msgs = [
+      historyTextMsg({
+        id: rootId,
+        threadId,
+        createTime: '1700000001000',
+        senderId: 'ou_owner_ada',
+        senderType: 'user',
+        text: '@_user_1 start investigating'
+      })
+    ]
+    const { server, bots, fake, push } = await createHarness({
+      threadMessages: { [threadId]: msgs }
+    })
+    bots[1]!.larkApps = [
+      { appId: APP_PIP, region: 'lark', botName: 'Pip', ownerOpenId: 'ou_owner_ada' }
+    ]
+
+    // Both Scout and Pip join the topic initially.
+    await push(APP_SCOUT, {
+      id: rootId,
+      threadId,
+      createTime: '1700000001000',
+      text: '@_user_1 start investigating'
+    })
+    await push(APP_PIP, {
+      id: 'om_pip_join',
+      threadId,
+      rootId,
+      createTime: '1700000001100',
+      text: '@_user_1 join too',
+      botOpenId: 'ou_bot_pip',
+      botName: 'Pip'
+    })
+    await vi.waitFor(() => expect(fake.turns).toHaveLength(2))
+
+    // Enable requireMentionInGroupTopics on Scout only; Pip stays default OFF.
+    bots[0]!.larkApps = [
+      {
+        appId: APP_SCOUT,
+        region: 'lark',
+        botName: 'Scout',
+        ownerOpenId: 'ou_owner_ada',
+        requireMentionInGroupTopics: true
+      }
+    ]
+
+    const pushUnmentioned = (
+      appId: string,
+      id: string,
+      createTime: string,
+      text: string,
+      mentions: { key: string; id: { open_id: string }; name: string }[] = [],
+      senderOpenId = 'ou_member_sam'
+    ) =>
+      server.pushEvent(appId, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: senderOpenId }, sender_type: 'user' },
+        message: {
+          message_id: id,
+          chat_id: 'oc_topic_grp',
+          chat_type: 'group',
+          thread_id: threadId,
+          root_id: rootId,
+          parent_id: rootId,
+          create_time: createTime,
+          message_type: 'text',
+          content: JSON.stringify({ text }),
+          mentions
+        }
+      })
+
+    // Unmentioned follow-up, plain-text "@Scout", and "@Pip" are all ignored by Scout while recorded in topic history.
+    msgs.push(
+      historyTextMsg({
+        id: 'om_gate_plain',
+        threadId,
+        rootId,
+        createTime: '1700000002000',
+        senderId: 'ou_member_sam',
+        senderType: 'user',
+        text: 'Latency jumped on eu-west-1'
+      }),
+      historyTextMsg({
+        id: 'om_gate_fake_name',
+        threadId,
+        rootId,
+        createTime: '1700000002100',
+        senderId: 'ou_owner_ada',
+        senderType: 'user',
+        text: '@Scout check later (plain text)'
+      }),
+      historyTextMsg({
+        id: 'om_gate_for_pip',
+        threadId,
+        rootId,
+        createTime: '1700000002200',
+        senderId: 'ou_owner_ada',
+        senderType: 'user',
+        text: '@_user_1 check db'
+      })
+    )
+    await pushUnmentioned(
+      APP_SCOUT,
+      'om_gate_plain',
+      '1700000002000',
+      'Latency jumped on eu-west-1'
+    )
+    await pushUnmentioned(
+      APP_SCOUT,
+      'om_gate_fake_name',
+      '1700000002100',
+      '@Scout check later (plain text)',
+      [],
+      'ou_owner_ada'
+    )
+    await pushUnmentioned(
+      APP_SCOUT,
+      'om_gate_for_pip',
+      '1700000002200',
+      '@_user_1 check db',
+      [{ key: '@_user_1', id: { open_id: 'ou_scout_sees_pip' }, name: 'Pip' }],
+      'ou_owner_ada'
+    )
+    // Pip still receives its own structured mention.
+    await push(APP_PIP, {
+      id: 'om_gate_for_pip_at_pip',
+      threadId,
+      rootId,
+      createTime: '1700000002200',
+      text: '@_user_1 check db',
+      botOpenId: 'ou_bot_pip',
+      botName: 'Pip'
+    })
+    await vi.waitFor(() => expect(fake.turns).toHaveLength(3))
+    expect(fake.turns.filter((t) => t.externalId.startsWith(APP_SCOUT))).toHaveLength(1)
+
+    // Next structured @Scout mention wakes Scout with all intermediate unmentioned messages read via im:message.group_msg.
+    msgs.push(
+      historyTextMsg({
+        id: 'om_gate_real_mention',
+        threadId,
+        rootId,
+        createTime: '1700000003000',
+        senderId: 'ou_owner_ada',
+        senderType: 'user',
+        text: '@_user_1 summarize the updates'
+      })
+    )
+    await push(APP_SCOUT, {
+      id: 'om_gate_real_mention',
+      threadId,
+      rootId,
+      createTime: '1700000003000',
+      text: '@_user_1 summarize the updates'
+    })
+    await vi.waitFor(() =>
+      expect(fake.turns.filter((t) => t.externalId.startsWith(APP_SCOUT))).toHaveLength(2)
+    )
+    const scoutFollowup = fake.turns.filter((t) => t.externalId.startsWith(APP_SCOUT))[1]!
+    expect(scoutFollowup.prompt).toBe('summarize the updates')
+    expect(scoutFollowup.asker?.context).toEqual([
+      {
+        kind: 'earlier',
+        userId: 'ou_member_sam',
+        name: 'Sam',
+        text: 'Latency jumped on eu-west-1'
+      },
+      {
+        kind: 'earlier',
+        userId: 'ou_owner_ada',
+        name: 'Ada',
+        text: '@Scout check later (plain text)'
+      },
+      { kind: 'earlier', userId: 'ou_owner_ada', name: 'Ada', text: '@_user_1 check db' }
+    ])
+
+    // Mid-queue revocation: turning the switch ON while an unmentioned follow-up is queued cancels it before calling the model.
+    bots[0]!.larkApps = [
+      { appId: APP_SCOUT, region: 'lark', botName: 'Scout', ownerOpenId: 'ou_owner_ada' }
+    ]
+    const releaseHistory = Promise.withResolvers<void>()
+    const origList = LarkRestClient.prototype.listMessages
+    let blockedOnce = false
+    vi.spyOn(LarkRestClient.prototype, 'listMessages').mockImplementation(async function (
+      this: LarkRestClient,
+      input
+    ) {
+      if (!blockedOnce && input.containerId === threadId) {
+        blockedOnce = true
+        await releaseHistory.promise
+      }
+      return origList.call(this, input)
+    })
+    const queued = pushUnmentioned(
+      APP_SCOUT,
+      'om_gate_queued',
+      '1700000004000',
+      'queued while switch was off',
+      [],
+      'ou_owner_ada'
+    )
+    await vi.waitFor(() => expect(blockedOnce).toBe(true))
+    bots[0]!.larkApps = [
+      {
+        appId: APP_SCOUT,
+        region: 'lark',
+        botName: 'Scout',
+        ownerOpenId: 'ou_owner_ada',
+        requireMentionInGroupTopics: true
+      }
+    ]
+    releaseHistory.resolve()
+    await queued
+    // Confirm the queued turn never invoked the model by sending a subsequent structured mention.
+    await push(APP_SCOUT, {
+      id: 'om_gate_after_cancel',
+      threadId,
+      rootId,
+      createTime: '1700000005000',
+      text: '@_user_1 confirm alive'
+    })
+    await vi.waitFor(() =>
+      expect(fake.turns.filter((t) => t.externalId.startsWith(APP_SCOUT))).toHaveLength(3)
+    )
+    expect(fake.turns.map((t) => t.deliveryId)).not.toContain('om_gate_queued')
   })
 })

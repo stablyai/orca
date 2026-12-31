@@ -152,7 +152,14 @@ describe('Lark prompt lifecycle', () => {
     await server.start()
     servers.push(server)
 
-    const bots: Bot[] = [makeTestBot({ id: 'bot-scout', name: 'Scout', members: [] })]
+    const bots: Bot[] = [
+      makeTestBot({
+        id: 'bot-scout',
+        name: 'Scout',
+        larkApps: [{ appId: APP_SCOUT, region: 'lark', botName: 'Scout' }],
+        members: []
+      })
+    ]
     const credStore = new LarkCredentialStore(join(dir, 'apps.enc'))
     const stateStore = new LarkStateStore(':memory:')
     const fake = makePromptSeam()
@@ -184,7 +191,7 @@ describe('Lark prompt lifecycle', () => {
     await service.start()
     await server.waitForClient(APP_SCOUT)
 
-    return { server, service, stateStore, fake }
+    return { server, service, stateStore, fake, bots }
   }
 
   it('posts prompts without an in-memory turn and masks Orca-raised prompts in groups', async () => {
@@ -488,5 +495,69 @@ describe('Lark prompt lifecycle', () => {
         expect(fake.contexts.at(-1)).toContain('we have no hose')
       }
     }
+  })
+
+  it('requires structured @mention before answering a group-topic question by typing when requireMentionInGroupTopics is on', async () => {
+    const { server, stateStore, fake, bots } = await createHarness()
+    bots[0]!.larkApps = [
+      {
+        appId: APP_SCOUT,
+        region: 'lark',
+        botName: 'Scout',
+        requireMentionInGroupTopics: true
+      }
+    ]
+    stateStore.upsertThread({
+      appId: APP_SCOUT,
+      threadId: 'omt_gated',
+      rootMessageId: 'om_root_gated',
+      chatId: 'oc_gated',
+      botId: 'bot-scout',
+      now: 1_700_000_000_000
+    })
+    const externalId = larkConversationExternalId(APP_SCOUT, 'omt_gated')
+    const answer = vi.spyOn(fake.seam, 'answer')
+    askWords(fake, externalId, 'prompt_gated', 'Pick a target?')
+    await vi.waitFor(() =>
+      expect(server.ops.some((op) => op.content?.includes('Pick a target?'))).toBe(true)
+    )
+
+    // Unmentioned reply in the group topic is ignored (neither answers the prompt nor starts a turn).
+    await sayInLark(server, {
+      message_id: 'om_unmentioned_ans',
+      chat_id: 'oc_gated',
+      chat_type: 'group',
+      thread_id: 'omt_gated',
+      root_id: 'om_root_gated',
+      parent_id: 'om_root_gated',
+      message_type: 'text',
+      create_time: String(LATER),
+      content: JSON.stringify({ text: 'staging' }),
+      mentions: []
+    })
+    expect(answer).not.toHaveBeenCalled()
+    expect(fake.delivered).toEqual([])
+
+    // Structured @mention strips the mention placeholder and answers the open question.
+    await sayInLark(server, {
+      message_id: 'om_mentioned_ans',
+      chat_id: 'oc_gated',
+      chat_type: 'group',
+      thread_id: 'omt_gated',
+      root_id: 'om_root_gated',
+      parent_id: 'om_root_gated',
+      message_type: 'text',
+      create_time: String(LATER),
+      content: JSON.stringify({ text: '@_user_1 prod' }),
+      mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }]
+    })
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some((op) => op.kind === 'patch' && op.content?.includes('Answered here'))
+      ).toBe(true)
+    )
+    expect(answer.mock.calls[0]?.slice(2, 4)).toEqual(['prompt_gated', { text: 'prod' }])
+    expect(fake.delivered).toEqual([])
   })
 })

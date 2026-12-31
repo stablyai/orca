@@ -12,6 +12,9 @@ import { LarkStateStore } from '../../../../../lark/lark-state-store'
 import { getMainHttpClient } from '../../../../../network/http-client'
 import { setActiveSink } from '../../../../../observability/tracer'
 import type { RpcContext } from '../../../core'
+import { LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
+import { botShareListedBots } from '../../../../../bots/team-share/bot-share-access'
+import { updateBot } from '../../bots-update'
 import { BOT_LARK_METHODS } from './bots-lark'
 
 const APP_ID = 'cli_a1b2c3d4e5f60001'
@@ -394,5 +397,107 @@ describe('BOT_LARK_METHODS', () => {
       ok: true,
       value: { status: 'auth_error', error: 'invalid_credentials' }
     })
+  })
+
+  it('preserves requireMentionInGroupTopics across credential rotation for the same app and region', async () => {
+    await host.start()
+    await store.saveApp({
+      appId: APP_ID,
+      appSecret: 'sec_old_secret',
+      region: 'feishu',
+      botId: 'bot-scout',
+      ownerOpenId: 'ou_owner_ada',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout'
+    })
+    bots = [
+      makeBot([
+        {
+          appId: APP_ID,
+          region: 'feishu',
+          botName: 'Scout',
+          tenantName: 'Northstar Labs',
+          ownerOpenId: 'ou_owner_ada',
+          requireMentionInGroupTopics: true
+        }
+      ])
+    ]
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValueOnce({
+      status: 'connected',
+      groupMsgStatus: 'active',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout'
+    })
+    const res = await callMethod<{ ok: boolean; value?: { status: string } }>(
+      'bots.lark.connectManual',
+      {
+        botId: 'bot-scout',
+        region: 'feishu',
+        appId: APP_ID,
+        appSecret: APP_SECRET,
+        replaceAppId: APP_ID
+      },
+      ctx
+    )
+    expect(res).toMatchObject({ ok: true, value: { status: 'connected' } })
+    expect(bots[0]?.larkApps).toEqual([
+      expect.objectContaining({
+        appId: APP_ID,
+        region: 'feishu',
+        requireMentionInGroupTopics: true
+      })
+    ])
+  })
+
+  it('refuses agent callers, teammates, and unlinked apps on bots.update while exposing read-only setting in teammate bots.list', async () => {
+    bots = [
+      makeBot([
+        {
+          appId: APP_ID,
+          region: 'feishu',
+          botName: 'Scout',
+          ownerOpenId: 'ou_owner_secret',
+          requireMentionInGroupTopics: true
+        }
+      ])
+    ]
+    const agentCtx: RpcContext = { ...ctx, caller: LOCAL_CLI_RPC_CALLER }
+    const teammateCtx: RpcContext = {
+      ...ctx,
+      callerScope: { kind: 'bot-share', botId: 'bot-scout', accountId: 'acct-mate' }
+    }
+    for (const callerCtx of [agentCtx, teammateCtx]) {
+      await expect(
+        updateBot(
+          {
+            botId: 'bot-scout',
+            updates: { larkTopicMention: { appId: APP_ID, requireMentionInGroupTopics: false } }
+          },
+          callerCtx
+        )
+      ).rejects.toThrow('Only the owner can change Feishu / Lark connections or settings.')
+      await expect(
+        updateBot(
+          { botId: 'bot-scout', updates: { larkApps: [{ appId: APP_ID, region: 'feishu' }] } },
+          callerCtx
+        )
+      ).rejects.toThrow('Only the owner can change Feishu / Lark connections or settings.')
+    }
+    await expect(
+      updateBot(
+        {
+          botId: 'bot-scout',
+          updates: { larkTopicMention: { appId: APP_ID_QR, requireMentionInGroupTopics: true } }
+        },
+        ctx
+      )
+    ).rejects.toThrow('Feishu / Lark app is not connected to this bot.')
+    const listed = botShareListedBots(bots, {
+      botId: 'bot-scout',
+      accountId: 'acct-mate'
+    })
+    expect(listed[0]?.larkApps).toEqual([
+      { appId: APP_ID, region: 'feishu', botName: 'Scout', requireMentionInGroupTopics: true }
+    ])
   })
 })

@@ -1,4 +1,5 @@
 // Whether a waiting Feishu/Lark message may still start: its connection and its sender's role as they are now.
+import { larkAppRequiresTopicMention } from '#shared/bot-types'
 import {
   localGroupAllowed,
   localSenderRole,
@@ -29,6 +30,14 @@ export function larkRoleNow(
     return null
   }
   const { app, bot } = now
+  if (
+    routed.isGroup &&
+    Boolean(routed.event.threadId) &&
+    !routed.mentionedBot &&
+    larkAppRequiresTopicMention(bot, app.appId)
+  ) {
+    return null
+  }
   const { senderOpenId, senderType, chatId } = routed.event
   // As at admission: another bot asks only by its own Who can ask entry.
   const person = senderType === 'user'
