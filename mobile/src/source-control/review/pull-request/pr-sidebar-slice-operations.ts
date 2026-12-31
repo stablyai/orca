@@ -38,8 +38,7 @@ export function assemblePrSidebarState(args: {
   reviewFailed: boolean
   reviewError: unknown
   checks: PRCheckDetail[] | undefined
-  checksFailed: boolean
-  checksError: Error | null
+  checksReadError: Error | null
   details: GitHubWorkItemDetails | undefined
   detailsFailed: boolean
   detailsDemanded: boolean
@@ -66,7 +65,7 @@ export function assemblePrSidebarState(args: {
   if (args.review.kind === 'none') {
     return { kind: 'none', ...marked }
   }
-  if (!args.checks && !args.checksFailed) {
+  if (!args.checks && !args.checksReadError) {
     return { kind: 'loading' }
   }
   const resolvedProject = args.isGitLabRepo
@@ -82,9 +81,9 @@ export function assemblePrSidebarState(args: {
         (args.detailsDemanded && args.detailsFailed ? emptyPrSidebarDetails(args.review.pr) : null),
       checks: args.checks ?? [],
       checksError:
-        args.checksFailed && args.checksError?.message
-          ? (localizeGitHubTargetError(args.checksError.message, args.t) ??
-            args.checksError.message)
+        !args.checks && args.checksReadError?.message
+          ? (localizeGitHubTargetError(args.checksReadError.message, args.t) ??
+            args.checksReadError.message)
           : null,
       pushTarget: args.review.pushTarget,
       linkedReviewNumber: args.review.linkedPRNumber ?? null,

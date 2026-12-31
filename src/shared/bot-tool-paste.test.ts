@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseBotToolPaste, parseMcpServersPaste } from './bot-tool-paste'
+import { botToolDetail } from './bot-tools'
+import { botToolSubtitle } from './bots/tools/bot-tool-labels'
 
 const paste = (text: string) => parseMcpServersPaste(text, 'darwin')
 
@@ -234,5 +236,33 @@ describe('parseBotToolPaste', () => {
     expect(() =>
       parseBotToolPaste('claude mcp add a node x\rclaude mcp add b node y', 'darwin')
     ).toThrow('balanced quotes')
+  })
+
+  it('names a launched image or package without showing a flag value', () => {
+    const rows = [
+      ['docker run -i --rm -e KEY=fake-secret mcp/postgres', 'postgres'],
+      ['docker run -i -e=KEY=fake-secret --env=B=fake-secret mcp/postgres', 'postgres'],
+      ['docker run -i --rm -e KEY ghcr.io/acme/metrics:1.2 stdio', 'metrics'],
+      ['docker run -e "KEY=Bearer fake-secret" mcp/postgres stdio', 'postgres'],
+      ['docker run -e "KEY=Bearer fake-secret"', 'docker'],
+      ['docker run -e KEY=Bearer fake-secret', 'docker'],
+      ['docker run --env=KEY=Bearer fake-secret', 'docker'],
+      ['docker run -i --rm weather-mcp:1.2', 'weather'],
+      ['docker run --env-file "/srv/fake-secret fake-secret/env" mcp/postgres stdio', 'postgres'],
+      ['docker run --unknown-flag mcp/postgres fake-secret', 'docker'],
+      ['uv run --index-url https://u:fake-secret@example.com weather.py', 'uv'],
+      ['uv run weather.py', 'weather'],
+      ['uv run server.py', 'uv'],
+      ['pnpm dlx weather-mcp', 'weather'],
+      ['cmd /c npx -y @acme/weather-mcp', 'weather'],
+      ['npx -y @acme/weather-mcp', 'weather']
+    ]
+    for (const [line, name] of rows) {
+      const tool = parseBotToolPaste(line, 'darwin')
+      expect(tool).toMatchObject({ name })
+      const detail = botToolDetail(tool)
+      expect(detail).toBe(line.replaceAll('"', ''))
+      expect(botToolSubtitle({ detail, remote: false })).not.toContain('fake-secret')
+    }
   })
 })

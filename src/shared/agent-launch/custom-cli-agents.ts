@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { withoutPastedWindowsPathWrapping } from '../file-access/typed-wsl-host-path'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { isTuiAgent } from './catalog/tui-agent-config'
 import {
@@ -111,7 +112,9 @@ export const customCliAgentConfigSchema = lazyZodSchema(() =>
       .trim()
       .min(1)
       .max(1024)
-      .refine((value) => !/[\0\r\n]/.test(value), 'Command cannot contain newlines'),
+      .refine((value) => !/[\0\r\n]/.test(value), 'Command cannot contain newlines')
+      // The launch line quotes the command, so pasted "Copy as path" quotes would be doubled.
+      .transform((value) => withoutPastedWindowsPathWrapping(value).trim()),
     args: z.array(z.string().max(4096)).max(MAX_CUSTOM_CLI_ARGS).default([]),
     detectCmd: z
       .string()

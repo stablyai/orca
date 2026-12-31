@@ -54,6 +54,7 @@ import { ModelPill } from '../session/native-chat/input/session-options/MobileNa
 import { MobileNativeChatComposer } from '../session/native-chat/composer/MobileNativeChatComposer'
 import { MobileNativeChatRidingColumn } from '../session/native-chat/composer/menus/MobileNativeChatRidingColumn'
 import { structuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
+import { useCalmOnline } from '../transport/connection/calm-connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileNativeChatSendErrorBanner } from '../session/native-chat/status/MobileNativeChatSendErrorBanner'
 import { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
@@ -138,7 +139,7 @@ export function MobileBotGroupRoom({
   const roomId = threads.threadId ?? groupId
   const composerDraft = useMobileBotGroupDraft(hostId, groupId, roomId, executionHost)
   const { text: draft, edit: setDraft } = composerDraft
-  const roomError = useMobileBotGroupRoomError()
+  const roomError = useMobileBotGroupRoomError(roomId)
   const { setError } = roomError
   const [menu, setMenu] = useState<'actions' | 'members' | 'replies' | 'delete' | null>(null)
   const { startThread, startingThread } = useStartBotGroupThread(
@@ -147,6 +148,7 @@ export function MobileBotGroupRoom({
     threads.openRoom,
     setError
   )
+  const steady = useCalmOnline(connected, client)
   const [itemsOpen, setItemsOpen] = useState(false)
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY)
   const takesPhotos = useRouteCapability(BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY)
@@ -301,7 +303,7 @@ export function MobileBotGroupRoom({
           <MobileBotGroupRoomBar
             group={anyRoomGroup ?? { name: '', threads: [] }}
             threads={threads}
-            createDisabled={!connected || startingThread}
+            createDisabled={!steady || startingThread}
             onNewThread={() => void startThread()}
           />
         ) : null}
@@ -353,7 +355,8 @@ export function MobileBotGroupRoom({
         )}
         {group ? (
           <MobileBotGroupApprovalDock
-            {...{ group, bots, sessions: prompts, composer }}
+            {...{ group, bots, sessions: prompts, composer, keyboardLift }}
+            floor={insets.bottom}
             onShownSession={setShownPromptId}
           />
         ) : null}
@@ -429,7 +432,6 @@ export function MobileBotGroupRoom({
         <MobileBotGroupRepliesSheet
           visible={menu === 'replies'}
           group={group}
-          threadId={threads.threadId}
           bots={bots}
           client={client}
           apply={apply}
@@ -468,7 +470,7 @@ export function MobileBotGroupRoom({
       {menu === 'members' && group ? (
         <MobileBotGroupMembers
           place={place}
-          key={`${group.id}:${group.revision}`}
+          key={group.id}
           group={group}
           bots={bots}
           client={client}

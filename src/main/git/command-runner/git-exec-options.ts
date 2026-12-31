@@ -36,6 +36,8 @@ export type GitExecOptions = {
   preferWslDirectGit?: boolean
   useConfiguredSshCommandForNetwork?: boolean
   terminationBarrier?: boolean | 'wait-for-posix-group'
+  /** POSIX, without terminationBarrier: wait between SIGTERM and SIGKILL, for a writer that must remove its lock files. */
+  terminationGraceMs?: number
   observeChildTermination?: (terminated: Promise<void>, writes: boolean) => void
   /** Resolves only when the full process tree is proven exited (never on Windows root-only fallback). */
   observeTreeTermination?: (verified: Promise<void>) => void

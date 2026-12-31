@@ -1,9 +1,10 @@
+import { SSH_TERMINAL_INPUT } from './backend-ssh-ipc-channels'
 import { isDocumentPushChannel } from './backend-document-ipc'
 import type { BackendPort } from './backend-port-rpc-core'
 import type { BackendDocumentBinding } from './backend-service-constants'
 
 export type BackendStreamFrame = {
-  t: 'pty' | 'tp' | 'push' | 'runtime' | 'receipt' | 'server'
+  t: 'ssh' | 'pty' | 'tp' | 'push' | 'runtime' | 'receipt' | 'server'
   c: string
   p?: unknown
   bytes?: number
@@ -105,6 +106,10 @@ function validFrame(value: object, direction: Direction): value is BackendStream
     }
   }
   switch (value.t) {
+    case 'ssh':
+      return (
+        direction === 'toBackend' && 'p' in value && SSH_TERMINAL_INPUT.some((c) => c === value.c)
+      )
     case 'server':
       return (
         'p' in value &&

@@ -292,47 +292,54 @@ export class MuseHookService {
     const remoteScriptPath = `${remoteHome.replace(/\/$/, '')}/.orca/agent-hooks/muse-hook.sh`
     const remoteManagedHooksPath = getMuseRemoteManagedHooksPath(remoteHome)
     try {
-      const body = await readTextFileRemote(sftp, remoteConfigPath)
-      const config = body === null ? {} : parseMuseSettingsText(body, 'remote Muse settings.json')
-      if (!config) {
+      for (let attempt = 0; ; attempt++) {
+        const body = await readTextFileRemote(sftp, remoteConfigPath)
+        const config = body === null ? {} : parseMuseSettingsText(body, 'remote Muse settings.json')
+        if (!config) {
+          return {
+            agent: 'muse',
+            state: 'error',
+            configPath: remoteConfigPath,
+            managedHooksPresent: false,
+            detail: 'Could not parse remote Muse settings.json'
+          }
+        }
+        const existingPointer =
+          typeof config.managed_hooks_path === 'string' ? config.managed_hooks_path : undefined
+        if (existingPointer !== undefined && existingPointer !== remoteManagedHooksPath) {
+          return {
+            agent: 'muse',
+            state: 'not_installed',
+            configPath: remoteConfigPath,
+            managedHooksPresent: false,
+            detail: `managed_hooks_path points at ${existingPointer}; leaving the user's managed hooks untouched`
+          }
+        }
+        const command = getMuseRemoteManagedCommand(remoteScriptPath)
+        // Publish script/hooks before settings can point at them.
+        await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+        await writeTextFileRemoteAtomic(
+          sftp,
+          remoteManagedHooksPath,
+          buildMuseManagedHooksFile(command)
+        )
+        const next = serializeMuseSettings(body, remoteManagedHooksPath)
+        // A save after the read is kept; redo the edit on it.
+        if (
+          !(await writeTextFileRemoteAtomic(sftp, remoteConfigPath, next, { computedFrom: body }))
+        ) {
+          if (attempt === 2) {
+            throw new Error(`${remoteConfigPath} kept changing while Orca updated it`)
+          }
+          continue
+        }
         return {
           agent: 'muse',
-          state: 'error',
+          state: 'installed',
           configPath: remoteConfigPath,
-          managedHooksPresent: false,
-          detail: 'Could not parse remote Muse settings.json'
+          managedHooksPresent: true,
+          detail: null
         }
-      }
-      const existingPointer =
-        typeof config.managed_hooks_path === 'string' ? config.managed_hooks_path : undefined
-      if (existingPointer !== undefined && existingPointer !== remoteManagedHooksPath) {
-        return {
-          agent: 'muse',
-          state: 'not_installed',
-          configPath: remoteConfigPath,
-          managedHooksPresent: false,
-          detail: `managed_hooks_path points at ${existingPointer}; leaving the user's managed hooks untouched`
-        }
-      }
-      const command = getMuseRemoteManagedCommand(remoteScriptPath)
-      // Publish script/hooks before settings can point at them.
-      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
-      await writeTextFileRemoteAtomic(
-        sftp,
-        remoteManagedHooksPath,
-        buildMuseManagedHooksFile(command)
-      )
-      await writeTextFileRemoteAtomic(
-        sftp,
-        remoteConfigPath,
-        serializeMuseSettings(body, remoteManagedHooksPath)
-      )
-      return {
-        agent: 'muse',
-        state: 'installed',
-        configPath: remoteConfigPath,
-        managedHooksPresent: true,
-        detail: null
       }
     } catch (err) {
       return {
