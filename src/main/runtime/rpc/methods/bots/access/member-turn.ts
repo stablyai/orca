@@ -12,7 +12,6 @@ import {
 } from '../../../../../bots/team-share/teammate-automations'
 import { memberMayCall } from '../../../../../bots/team-share/teammate-rules'
 import type { BotWriteTurn } from '../../../../../bots/access/bot-owner-writes'
-import { helperWorksFor } from '../../../../../bots/turns/bot-read-for'
 import { teammateOf } from '../../../../../bots/turns/bot-turn-audience'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { isAgentRpcCaller, resolveRpcCallerIdentity } from '../../../callers/rpc-caller-identity'
@@ -64,6 +63,7 @@ async function onlyMembersOfHelper(
   sessionId: string | undefined,
   terminal: OrchestrationCompatibilityEvidence | undefined
 ): Promise<{ botId: string; members: string[] } | null> {
+  const { helperWorksFor } = await import('../../../../../bots/turns/bot-read-for')
   const helper = await helperWorksFor(runtime, sessionId, terminal).catch(() => undefined)
   if (!helper?.bot) {
     return null
