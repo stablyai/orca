@@ -51,6 +51,12 @@ export async function manualUpdateResult(
     .map((text) => plainUpdaterOutput(text))
     .filter(Boolean)
     .join('\n')
+  // The version decides when readable: a failed run that leaves the CLI at the latest release is done
+  // (e.g. a wrapper around a desktop app's CLI), and a clean exit still behind it (e.g. Homebrew) is not.
+  const current =
+    after && latest
+      ? compareAppVersions(after, latest) >= 0
+      : result.code === 0 && result.stoppedBecause === null
   if (
     agent === 'mistral-vibe' &&
     (!after || !latest || !isValidAppVersion(after) || !isValidAppVersion(latest))
@@ -61,12 +67,6 @@ export async function manualUpdateResult(
       command
     }
   }
-  // The version decides when readable: a failed run that leaves the CLI at the latest release is done
-  // (e.g. a wrapper around a desktop app's CLI), and a clean exit still behind it (e.g. Homebrew) is not.
-  const current =
-    after && latest
-      ? compareAppVersions(after, latest) >= 0
-      : result.code === 0 && result.stoppedBecause === null
   if (current) {
     return { ok: true }
   }
