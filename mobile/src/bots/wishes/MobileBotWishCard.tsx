@@ -1,5 +1,5 @@
 // A request for the bot's soul or memory in Needs you: who asks and for what, the change, then its answers.
-import { Fragment, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Text, View } from 'react-native'
 import type { BotWishPage } from '#shared/bots/wishes/bot-wish'
 import {
@@ -11,9 +11,12 @@ import {
   type BotWishAnswer
 } from '#shared/bots/wishes/bot-wish-card'
 import {
+  botChangedRows,
   botWishTextChangeRows,
+  type BotChangedRow,
   type BotWishTextChangeLine
 } from '#shared/bots/wishes/bot-wish-text-change'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { stylesSheet as markdownStylesSheet } from '../../components/markdown/mobile-markdown-styles'
 import { TextInputModal } from '../../components/sheets/TextInputModal'
@@ -21,6 +24,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { MobileBotChangedLines } from '../soul-memory/MobileBotChangedLines'
 import { MobileBotRowAge } from '../items/MobileBotItemRow'
 import { MobileBotNeedsYouCard } from '../items/MobileBotNeedsYouCard'
 import {
@@ -35,10 +39,28 @@ import { answerBotWish } from './bot-wish-operations'
 const CLOSED_LINES = 4
 // A longer line is cut until opened.
 const CLOSED_LETTERS = 240
-const isLong = ({ parts }: BotWishTextChangeLine) =>
+const isLong = ({ parts }: Pick<BotChangedRow, 'parts'>) =>
   parts.reduce((letters, { text }) => letters + text.length, 0) > CLOSED_LETTERS
 const GAP: BotWishTextChangeLine = { changed: false, parts: [{ kind: 'same', text: '…' }] }
 const removes = ({ parts }: BotWishTextChangeLine) => parts.some(({ kind }) => kind === 'old')
+
+// What a cut line keeps ahead of its first change.
+const LEAD_LETTERS = 40
+/** A long line from shortly before its first change, so that the cut leaves the change in sight. */
+function fromFirstChange(line: BotWishTextChangeLine): BotWishTextChangeLine {
+  const [first, ...rest] = line.parts
+  if (
+    !isLong(line) ||
+    !rest.length ||
+    first?.kind !== 'same' ||
+    first.text.length <= LEAD_LETTERS
+  ) {
+    return line
+  }
+  const lead = sliceTailAtCodeUnitLimit(first.text, LEAD_LETTERS)
+  const text = `… ${lead.slice(lead.indexOf(' ') + 1)}`
+  return { ...line, parts: [{ ...first, text }, ...rest] }
+}
 
 /** The lines beside a change; past four, those from the first change on, and where they take nothing out but
  *  a later one does, that one last. */
@@ -57,29 +79,6 @@ function closedLines(lines: readonly BotWishTextChangeLine[]): readonly BotWishT
   return (from.at(-1) === closed.at(-1) ? closed : [...closed, GAP]).filter(
     (line, index, all) => line !== GAP || all[index - 1] !== GAP
   )
-}
-
-/** Without its colors: what a changed line was, then what it becomes. */
-function readAloud(
-  { changed, parts }: BotWishTextChangeLine,
-  t: ReturnType<typeof useMobileTranslation>
-): string | undefined {
-  const without = (gone: 'old' | 'new') => {
-    const left = parts.filter(({ kind }) => kind !== gone)
-    return left.length > 0
-      ? left.map(({ text }) => text).join('') || t('bots.wish.emptyLine', 'an empty line')
-      : null
-  }
-  const [before, after] = [without('new'), without('old')]
-  if (!changed) {
-    return undefined
-  }
-  return [
-    before && t('bots.wish.before', 'Before: {{text}}', { text: before }),
-    after && t('bots.wish.after', 'After: {{text}}', { text: after })
-  ]
-    .filter(Boolean)
-    .join(' ')
 }
 
 const capitalized = (text: string): string => text.charAt(0).toLocaleUpperCase() + text.slice(1)
@@ -108,7 +107,8 @@ export function MobileBotWishCard({
   const [writing, setWriting] = useState(false)
   const card = useMemo(() => botWishCard(wish, botName, t), [wish, botName, t])
   const texts = useMemo(
-    () => card.texts.map((text) => ({ ...text, closed: closedLines(text.lines) })),
+    () =>
+      card.texts.map((text) => ({ ...text, closed: closedLines(text.lines).map(fromFirstChange) })),
     [card]
   )
   const rests = botWishRests(wish)
@@ -144,7 +144,7 @@ export function MobileBotWishCard({
     rests ||
     texts.some(
       ({ lines, closed }) =>
-        closed.length < lines.length || closed.includes(GAP) || closed.some(isLong)
+        closed.length < lines.length || closed.some((line) => !lines.includes(line) || isLong(line))
     )
   return (
     <MobileBotNeedsYouCard
@@ -164,22 +164,10 @@ export function MobileBotWishCard({
             {texts.map(({ caption, lines, closed }) => (
               <View key={caption}>
                 {texts.length > 1 ? <Text style={styles.caption}>{caption}</Text> : null}
-                {(open ? lines : closed).map((whole, line) => (
-                  <Text
-                    key={line}
-                    style={styles.text}
-                    accessibilityLabel={readAloud(whole, t)}
-                    {...(!open && isLong(whole) ? { numberOfLines: 6 } : {})}
-                  >
-                    {whole.parts.map(({ kind, text }, part) => (
-                      <Fragment key={part}>
-                        {/* The words that go and those that come stand apart; an empty line shows as one. */}
-                        {kind === 'new' && whole.parts[part - 1]?.kind === 'old' ? ' ' : ''}
-                        <Text style={styles[kind]}>{text || (kind === 'same' ? '' : '↵')}</Text>
-                      </Fragment>
-                    ))}
-                  </Text>
-                ))}
+                <MobileBotChangedLines
+                  rows={(open ? lines : closed).flatMap(botChangedRows)}
+                  {...(open ? {} : { cut: isLong })}
+                />
               </View>
             ))}
           </View>
@@ -216,10 +204,12 @@ export function MobileBotWishCard({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   context: { gap: spacing.sm, paddingHorizontal: LIST_ROW_PADDING, paddingBottom: spacing.md },
-  change: { marginVertical: 0, paddingHorizontal: 14, paddingVertical: 12, gap: spacing.md },
-  caption: { ...type.footnote, color: colors.textMuted },
-  text: { ...type.chatRow, color: colors.textPrimary },
-  same: {},
-  old: { color: colors.diffDeletedSign, textDecorationLine: 'line-through' },
-  new: { color: colors.diffAddedSign, textDecorationLine: 'underline' }
+  change: {
+    marginVertical: 0,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.sm,
+    gap: spacing.md
+  },
+  caption: { ...type.footnote, color: colors.textMuted, paddingHorizontal: spacing.sm },
+  text: { ...type.chatRow, color: colors.textPrimary }
 }))
