@@ -7,7 +7,7 @@ import { runInAgentTab } from './agent-tab-call'
 /** Open tabs by workspace, and the one in each that a command without a page reaches. */
 function browser(open: Record<string, string>, userTabs: Record<string, string>) {
   const tabs = new AgentOwnTabs()
-  const state = { open, userTabs, failWith: noError }
+  const state = { open, userTabs, failWith: noError, slowLookup: noWait }
   const show = async ({ page }: { page: string }) => {
     if (!state.open[page]) {
       throw new BrowserError('browser_tab_not_found', `Browser page ${page} was not found`)
@@ -29,7 +29,12 @@ function browser(open: Record<string, string>, userTabs: Record<string, string>)
         }
         return method === 'browser.snapshot' ? { browserPageId, snapshot: '' } : { browserPageId }
       },
-      showTab: show,
+      showTab: async (target) => {
+        if (state.slowLookup?.page === target.page) {
+          await state.slowLookup.until
+        }
+        return show(target)
+      },
       // Another agent's tab is the workspace's active one.
       listTabs: async ({ worktree }) => ({
         tabs: Object.keys(state.open).map((page) => ({
@@ -44,6 +49,7 @@ function browser(open: Record<string, string>, userTabs: Record<string, string>)
 }
 
 const noError: Error | null = null
+const noWait: { page: string; until: Promise<void> } | null = null
 const on = (browserPageId: string) => ({ browserPageId })
 
 // An agent that drifts here types, posts or navigates in the user's own signed-in page.
@@ -72,6 +78,17 @@ describe('an agent stays off tabs the user opens', () => {
     expect(await send('a', 'browser.type', { worktree: 'w1' })).toEqual(on('own'))
     expect(await send('a', 'browser.type', { worktree: 'w2' })).toEqual(on('second'))
     expect(await send('a', 'browser.type', { worktree: 'w3' })).toEqual(on('third'))
+  })
+
+  it('keeps the later of two overlapping switches', async () => {
+    const { state, send } = browser({ first: 'w', later: 'w' }, { w: 'first' })
+    let release = (): void => {}
+    state.slowLookup = { page: 'first', until: new Promise<void>((done) => (release = done)) }
+    const earlier = send('a', 'browser.tabSwitch', { page: 'first' })
+    await send('a', 'browser.tabSwitch', { page: 'later' })
+    release()
+    await earlier
+    expect(await send('a', 'browser.type', { worktree: 'w' })).toEqual(on('later'))
   })
 
   it('refuses commands after its tab closes until it picks another', async () => {

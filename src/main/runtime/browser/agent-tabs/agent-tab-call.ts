@@ -66,7 +66,8 @@ export async function runInAgentTab(tabs: AgentOwnTabs, call: AgentTabCall): Pro
   const result = await call.invoke(call.params)
   await own.noteOpenedTab(result)
   if (onOnePage && target.page !== undefined && !NOT_WORK_IN_TAB.has(method)) {
-    const tab = await own.named(target.page)
+    const answered = isPlainRecord(result) ? text(result.browserPageId) : undefined
+    const tab = await own.named(answered ?? target.page)
     tabs.use(agent, tab)
     own.noteRefs(result, tab)
   }
@@ -87,7 +88,11 @@ class OwnTab {
     const tab = this.tabs.tabIn(this.agent, this.workspace)
     // A closed popup hands the agent back to the tab that opened it.
     if (tab?.opener && !(await this.isOpen(tab.page))) {
-      const opener: AgentTab = { page: tab.opener, workspace: tab.workspace }
+      const opener: AgentTab = {
+        page: tab.opener,
+        workspace: tab.workspace,
+        order: tab.order
+      }
       this.tabs.choose(this.agent, opener)
       return opener
     }
@@ -121,10 +126,13 @@ class OwnTab {
     }
     const row = await this.call.showTab({ page }).catch(() => null)
     if (!row) {
-      return { page, workspace: this.workspace }
+      return { page, workspace: this.workspace, order: 0 }
     }
     const tab = agentTab(text(row.browserPageId) ?? page, row, this.workspace)
-    named.set(page, { ...tab })
+    // A copied tab id shows another page once that tab's active page changes.
+    if (tab.page === page) {
+      named.set(page, { ...tab })
+    }
     return tab
   }
 
@@ -135,8 +143,10 @@ class OwnTab {
     if (OPENS_TAB.has(method) || method === 'browser.tabSwitch') {
       const page = isPlainRecord(result) ? text(result.browserPageId) : undefined
       if (page) {
+        const order = ++this.tabs.of(this.agent).choices
         const tab = await this.named(page)
-        this.tabs.choose(this.agent, { ...tab, workspace: this.workspace ?? tab.workspace })
+        const workspace = this.workspace ?? tab.workspace
+        this.tabs.choose(this.agent, { ...tab, workspace, order })
       }
     }
   }
@@ -202,6 +212,7 @@ function agentTab(page: string, row: TabRow, fallbackWorkspace: string | null): 
   const opener = text(row.openerBrowserPageId)
   return {
     page,
+    order: 0,
     workspace: text(row.worktreeId) ?? fallbackWorkspace,
     ...(opener ? { opener } : {})
   }
@@ -213,7 +224,9 @@ function noteOpened(
   result: unknown,
   agent: string | null
 ): void {
-  const page = OPENS_TAB.has(method) && isPlainRecord(result) && text(result.browserPageId)
+  // `open-url` shows the user a page, so it never becomes the tab the agent works in.
+  const opens = OPENS_TAB.has(method) || method === 'browser.openUrl'
+  const page = opens && isPlainRecord(result) && text(result.browserPageId)
   if (page) {
     tabs.noteOpened(page, agent)
   }

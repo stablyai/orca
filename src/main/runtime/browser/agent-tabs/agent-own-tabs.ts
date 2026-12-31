@@ -11,12 +11,15 @@ export type AgentTab = {
   /** Set on a popup: the tab the agent returns to when it closes. */
   opener?: string
   closed?: true
+  /** When the agent chose it; 0 for a tab it only used. */
+  order: number
 }
 
 type AgentTabs = {
   byWorkspace: Map<string, AgentTab>
   /** For commands that name no workspace. */
   latest: AgentTab | null
+  choices: number
   /** The page whose snapshot the agent's element refs came from. */
   refsPage: string | null
   /** Pages the agent named, looked up once each. */
@@ -37,6 +40,7 @@ export class AgentOwnTabs {
       tabs = {
         byWorkspace: new Map(),
         latest: null,
+        choices: 0,
         refsPage: null,
         named: new BoundedMap({ maxEntries: 64 })
       }
@@ -50,11 +54,13 @@ export class AgentOwnTabs {
     return workspace === null ? tabs.latest : (tabs.byWorkspace.get(workspace) ?? null)
   }
 
-  /** The agent opened or switched to this tab. */
+  /** The agent opened or switched to this tab. Its lookup may end after a later choice, which stays. */
   choose(agent: string, tab: AgentTab): void {
     const tabs = this.of(agent)
-    tabs.latest = tab
-    if (tab.workspace !== null) {
+    if (!tabs.latest || tabs.latest.order <= tab.order) {
+      tabs.latest = tab
+    }
+    if (tab.workspace !== null && (tabs.byWorkspace.get(tab.workspace)?.order ?? 0) <= tab.order) {
       tabs.byWorkspace.set(tab.workspace, tab)
     }
   }
