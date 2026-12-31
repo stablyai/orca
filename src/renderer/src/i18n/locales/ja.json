@@ -5900,7 +5900,7 @@
         },
         "command": {
           "paletteTitle": "コマンドパレット",
-          "paletteDescription": "実行するコマンドを検索...",
+          "paletteDescription": "実行するコマンドを検索…",
           "suggestions": "候補"
         },
         "sonner": {
@@ -9806,7 +9806,7 @@
           "installLabel": "インストール",
           "updateLabel": "更新",
           "retrySetup": "再試行",
-          "installing": "インストール中...",
+          "installing": "インストール中…",
           "hostUnavailable": "このワークスペースのマシンにはまだスキルをインストールできません。",
           "replaceWithOrcaCopy": "Orca版に置き換える",
           "copyCommandAria": "コマンドをコピー",
@@ -21520,7 +21520,7 @@
         }
       },
       "ComposerParentWorktreePicker": {
-        "searchPlaceholder": "ワークスペースを検索...",
+        "searchPlaceholder": "ワークスペースを検索…",
         "noMatches": "一致する項目がありません。",
         "nestUnder": "ネスト先",
         "none": "なし"
@@ -21558,7 +21558,7 @@
         "showPackage": "パッケージを表示",
         "download": "ダウンロード",
         "downloadManually": "手動でダウンロード",
-        "checking": "確認中...",
+        "checking": "確認中…",
         "53c4b8e148": "使用可能な認証 Agent が特権インストール要求に応答しませんでした。",
         "aa57fa4f80": "コマンドがコピーされました。Orca を終了し、システムターミナルで実行して {{value0}} をインストールしてから、Orca を再度開いてください。",
         "b7e7c5bc95": "Orca は、このコマンドを構築するときに、ダウンロードされたファイルをリリースメタデータと照合してチェックします。システムパッケージ自体は署名チェックされないため、それ以降、Orca はファイルを保証できません。"
@@ -28025,7 +28025,7 @@
     "scanTooLarge": "クイックオープンのスキャン対象が大きすぎます（{{reason}}）。",
     "goToFileOrSymbolPlaceholder": "ファイルへ移動 (または #シンボル)...",
     "workspaceSymbolsPrompt": "# の後に2文字以上入力してワークスペース内のシンボルを検索します。",
-    "workspaceSymbolsLoading": "シンボルを検索中...",
+    "workspaceSymbolsLoading": "シンボルを検索中…",
     "workspaceSymbolsEmpty": "一致するシンボルがありません。"
   },
   "checksPanel": {
@@ -28660,7 +28660,7 @@
     "new": "新しいスパースプリセット",
     "edit": "スパースプリセットを編集",
     "saveFailed": "プリセットを保存できませんでした。もう一度お試しください。",
-    "loading": "プリセットを読み込み中...",
+    "loading": "プリセットを読み込み中…",
     "details": "チェックアウトされるファイルは？",
     "pathInstructions": "リポジトリからフォルダーを選択するか、リポジトリからの相対パスを入力します。",
     "retryLoad": "プリセットの読み込みを再試行",
