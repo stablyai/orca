@@ -358,7 +358,13 @@ export class ThreadsPart implements Threads {
     return next === revision ? { revision: next, unchanged: true } : { revision: next, threads }
   }
 
+  dropDeletedChats(): void {
+    this.changes.dropDeletedChats(getStructuredAgentSessionHost()?.deps.store.deletedChats)
+  }
+
   sync(request: ThreadsSyncRequest): ThreadsSyncResult {
+    // Also clears the threads of chats that an older Orca deleted.
+    this.dropDeletedChats()
     return syncWithDesktop(request, this.store, this.deps, (pane) => this.keepLook(pane))
   }
 
