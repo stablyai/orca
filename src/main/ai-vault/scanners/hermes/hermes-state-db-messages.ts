@@ -49,6 +49,7 @@ export type MessageRow = {
   content: string | null
   content_truncated: number
   steer_text: string | null
+  typed_ask: string | null
   compressed_summary: number
   tool_calls: string | null
   tool_call_id: string | null
@@ -263,11 +264,21 @@ function bodyColumns(
       : textChars
         ? `substr(${source}, 1, ${textChars})`
         : source
+  // Only select the original prompt. An image-only turn has an empty string,
+  // which SQLite's byte-limited substr on an empty blob turns into NULL.
+  // Multimodal text is matched uncut, so its prompt must be too.
+  const typedAsk = "json_extract(m.display_metadata, '$.typed_ask')"
+  const ask = has('display_metadata')
+    ? `CASE WHEN m.role = 'user' AND json_valid(m.display_metadata)
+        THEN CASE WHEN json_type(m.display_metadata, '$.typed_ask') = 'text'
+          THEN coalesce(CASE WHEN ${MULTIMODAL_ARRAY} THEN ${typedAsk} ELSE ${limited(typedAsk)} END, '') END END`
+    : 'NULL'
   return [
     'm.id',
     'm.session_id',
     'm.role',
     'm.timestamp',
+    `${ask} AS typed_ask`,
     has('_compressed_summary')
       ? 'm._compressed_summary AS compressed_summary'
       : '0 AS compressed_summary',
@@ -310,6 +321,7 @@ export function* readMessageBodies(
         if (steer) {
           // A user can quote a replay or continuation marker in the correction itself.
           body.content = steer
+          body.typed_ask = null
           yield body
           continue
         }
@@ -366,17 +378,81 @@ function withoutReplayHeader(parts: unknown[]): unknown[] {
   return parts.toSpliced(index, 1, ...(request ? [{ ...part, text: request }] : []))
 }
 
+// Hermes stamps the user's text before appending notes to an image turn.
+// Flattened rows interleave screenshot markers with the lines of the prompt.
+// A submit-time row may differ entirely from the stamp, which wins in that case.
+function imagePrompt(content: string, ask: string): string {
+  if (!content.includes('[screenshot')) {
+    return ask
+  }
+  const image = /^\[screenshot(?: detail=(?:low|high|auto))?\]$/
+  const lines = content.split('\n')
+  let end = 0
+  for (const line of ask ? ask.split('\n') : []) {
+    while (end < lines.length && lines[end] !== line && image.test(lines[end])) {
+      end++
+    }
+    if (lines[end++] !== line) {
+      return ask
+    }
+  }
+  while (end < lines.length && image.test(lines[end])) {
+    end++
+  }
+  return lines.slice(0, end).join('\n')
+}
+
+// In raw parts, keep images through the end of the prompt, even on an image-only turn.
+function imagePromptParts(parts: unknown[], ask: string): unknown {
+  let matched = 0
+  let end = 0
+  for (const part of parts) {
+    const record = asRecord(part)
+    if (record?.type === 'image_url') {
+      end++
+      continue
+    }
+    if (matched === ask.length) {
+      break
+    }
+    const text = typeof part === 'string' ? part : record?.text
+    if (typeof text !== 'string') {
+      return ask
+    }
+    if (text) {
+      const chunk = matched === 0 ? text : `\n${text}`
+      if (!ask.startsWith(chunk, matched)) {
+        return ask
+      }
+      matched += chunk.length
+    }
+    end++
+  }
+  return matched === ask.length ? parts.slice(0, end) : ask
+}
+
 export function decodedContent(row: MessageRow): unknown {
-  const { content } = row
+  const { content, typed_ask: ask } = row
   if (!content?.startsWith(CONTENT_JSON_PREFIX)) {
-    return content
+    if (ask === null || !content) {
+      return ask ?? content
+    }
+    // A flattened compaction carrier adds a newline before the first original part.
+    // An audio-only turn has an empty stamp and no image, so keep its stored text.
+    return (
+      imagePrompt(row.compressed_summary ? content.replace(/^\n/, '') : content, ask) || content
+    )
   }
   try {
     const parts: unknown = JSON.parse(content.slice(CONTENT_JSON_PREFIX.length))
-    return Array.isArray(parts) ? displayedParts(row, parts) : parts
+    if (!Array.isArray(parts)) {
+      return ask ?? parts
+    }
+    const shown = displayedParts(row, parts)
+    return ask === null ? shown : imagePromptParts(shown, ask)
   } catch {
     // A cut multimodal preview is not JSON any more; it has no text to show.
-    return row.content_truncated ? null : content
+    return ask ?? (row.content_truncated ? null : content)
   }
 }
 
