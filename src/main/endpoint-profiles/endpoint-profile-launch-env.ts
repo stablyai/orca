@@ -10,7 +10,7 @@ import type {
 import {
   bindEndpointProfileSession,
   type EndpointProfileSessionBinding,
-  noteEndpointProfileSessionLaunch,
+  noteEndpointProfileSessionKeyed,
   readEndpointProfileSessionBinding,
   terminalEndpointProfileBindingKey
 } from './endpoint-profile-session-binding'
@@ -210,9 +210,9 @@ export async function chatEndpointProfileEnv(
   if (notice) {
     options.logger?.warn(notice, { scope: 'endpoint-profiles', agent })
   }
-  if (options.sessionId) {
+  if (options.sessionId && Object.keys(env).length > 0) {
     try {
-      await noteEndpointProfileSessionLaunch(options.sessionId, Object.keys(env).length > 0)
+      await noteEndpointProfileSessionKeyed(options.sessionId)
     } catch (error) {
       return withheld(error)
     }

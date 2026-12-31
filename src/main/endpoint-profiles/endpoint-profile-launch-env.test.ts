@@ -35,6 +35,7 @@ import {
 } from './endpoint-profile-commands'
 import {
   chatEndpointProfileEnv,
+  chatHoldsProfileClosedToAutomations,
   endpointProfileLaunchEnv,
   terminalHoldsProfileClosedToAutomations
 } from './endpoint-profile-launch-env'
@@ -363,6 +364,16 @@ describe('endpoint profile launch env', () => {
       await updateEndpointProfile({ id, allowAutomations: true }, selection)
       const allowed = await runUnattendedLaunch(() => endpointProfileLaunchEnv('claude', settings))
       expect(allowed.env.ANTHROPIC_AUTH_TOKEN).toBe(KEY)
+
+      // A later keyless launch may only reattach the kept agent, which still holds the key.
+      const automation = () =>
+        runUnattendedLaunch(() =>
+          chatEndpointProfileEnv('claude', settings, { bot: false, sessionId: 'auto-chat' })
+        )
+      expect((await automation()).ANTHROPIC_AUTH_TOKEN).toBe(KEY)
+      await updateEndpointProfile({ id, allowAutomations: false }, selection)
+      expect(await automation()).toEqual({})
+      expect(await chatHoldsProfileClosedToAutomations('auto-chat')).toBe(true)
     })
 
     it('keeps a chat on the profile and automation flag of its first launch', async () => {

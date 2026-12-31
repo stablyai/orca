@@ -9,7 +9,7 @@ import { hasErrorCode } from '#shared/errors/errno-code'
 export type EndpointProfileSessionBinding = {
   profileId: string | null
   unattended: boolean
-  /** Whether its latest launch got the profile's key. */
+  /** Whether a launch got the profile's key. Never cleared: a later launch may only reattach the process that kept it. */
   keyed?: boolean
   /** A terminal's keys from earlier spawns: a spawn can reattach a live process that kept one. */
   earlierProfileIds?: string[]
@@ -102,17 +102,14 @@ export async function readEndpointProfileSessionBinding(
   return (await loadedBindings())[sessionId]
 }
 
-/** Records whether this launch of the chat got its bound profile's key, which its process keeps. */
-export async function noteEndpointProfileSessionLaunch(
-  sessionId: string,
-  keyed: boolean
-): Promise<void> {
+/** Records that a launch of the chat got its bound profile's key, which its process keeps. */
+export async function noteEndpointProfileSessionKeyed(sessionId: string): Promise<void> {
   const bindings = await loadedBindings()
   const existing = bindings[sessionId]
-  if (!existing || (existing.keyed === true) === keyed) {
+  if (!existing || existing.keyed === true) {
     return
   }
-  bindings[sessionId] = { ...existing, keyed }
+  bindings[sessionId] = { ...existing, keyed: true }
   writes = writes.then(() => persist(bindings)).catch(() => undefined)
   await writes
 }
