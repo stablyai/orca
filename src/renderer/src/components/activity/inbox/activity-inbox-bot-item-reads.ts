@@ -2,6 +2,7 @@
 // writes behind reading or re-marking them. Per-item marks sync through the bot's host to paired devices; the bot's
 // seen cursor on its host also advances once every listed item of that bot is read.
 import { useAppStore } from '@/store'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { botRefKey } from '@/lib/bot-hosts'
 import {
   markBotItemsSeen,
@@ -21,6 +22,7 @@ import {
   type BotItem
 } from '../../../../../shared/bots/items/bot-items'
 import {
+  BOT_ITEM_ACTIVITY_MARKS_MAX,
   botItemMarkKeysByBot,
   type BotItemActivityMark
 } from '../../../../../shared/bots/items/bot-item-activity-marks'
@@ -124,6 +126,19 @@ export function botItemLeftNeedsYou(
 export const itemEntryKey = (bot: Bot, item: BotItem): string =>
   `item:${botRefKey(bot)}:${item.uid}`
 
+// Leaving Needs you can prune the mark before the bot cursor catches up. Keep this window's reads for previews only.
+const inboxReads = new BoundedMap<string, number>({ maxEntries: BOT_ITEM_ACTIVITY_MARKS_MAX })
+
+function inboxReadThrough(
+  bot: Bot,
+  item: BotItem,
+  seen: number | null,
+  mark: BotItemActivityMark | undefined
+): number | undefined {
+  const local = inboxReads.peek(botItemMarkKey(bot, item)) ?? 0
+  return botItemReadThrough(item, seen === null ? null : Math.max(seen, local), mark)
+}
+
 /** Every Needs you item of the counted bots except cleared ones; the opened one stays even once cleared. */
 export function buildBotItemEntries(
   itemsByBot: BotItemsByBot,
@@ -153,7 +168,7 @@ export function buildBotItemEntries(
         at: item.lastActivityAt,
         bot,
         item,
-        readThrough: botItemReadThrough(item, seen, mark),
+        readThrough: inboxReadThrough(bot, item, seen, mark),
         read: !isBotItemUnread(item, seen, mark),
         ...(cleared ? { openedOnly: true as const } : {}),
         ...(todo ? { todo: true as const } : {})
@@ -171,7 +186,7 @@ export function reopenKeptItem(entry: ItemEntry): ItemEntry {
   }
   const mark = readBotItemMark(useAppStore.getState().botItemActivityMarks, bot, item)
   const seen = Math.max(readThrough, readBotItemsSeen(bot))
-  return { ...entry, readThrough: botItemReadThrough(item, seen, mark) }
+  return { ...entry, readThrough: inboxReadThrough(bot, item, seen, mark) }
 }
 
 /** The bot's report, when its list is current as of now: only such a list may move shared state. */
@@ -241,6 +256,13 @@ export function markBotItemEntriesRead(
     return
   }
   const marks = applyItemMarks(news, readBotItemMarkPatch)
+  for (const { bot, item } of news) {
+    const key = botItemMarkKey(bot, item)
+    const seen = marks[key]?.seen
+    if (seen !== undefined) {
+      inboxReads.set(key, Math.max(inboxReads.peek(key) ?? 0, seen))
+    }
+  }
   const bots = new Map(news.map((entry) => [botRefKey(entry.bot), entry.bot]))
   advanceBotItemCursors(itemsByBot, bots.values(), marks)
 }
