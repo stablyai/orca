@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 
+import escape_check
 import name_check
 
 unit = json.loads(sys.argv[1])
@@ -13,7 +14,8 @@ tree, name = f"{root}/{unit['tree']}", unit["name"]
 restore = "src/renderer/src/components/terminal-pane/pty-connection/output-restore"
 test, log = f"{restore}/zz-chain-{name}.test.ts", f"{out}/chain-{name}.log"
 here = os.path.dirname(os.path.abspath(__file__))
-lab = name_check.build(open(f"{here}/lab-qp.test.ts").read()) if unit["lab"] == "name" else open(f"{here}/lab-{unit['lab']}.test.ts").read()
+fixed = {"name": name_check, "escape": escape_check}
+lab = fixed[unit["lab"]].build(open(f"{here}/lab-qp.test.ts").read()) if unit["lab"] in fixed else open(f"{here}/lab-{unit['lab']}.test.ts").read()
 gate = "ipc/pty/delivery/pty-hidden-delivery-gate"
 if not os.path.exists(f"{tree}/src/main/{gate}.ts"):
     lab = lab.replace(f"main/{gate}", "main/pty/delivery/pty-hidden-delivery-gate")

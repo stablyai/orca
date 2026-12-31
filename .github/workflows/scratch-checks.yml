@@ -38,7 +38,7 @@ jobs:
       - if: matrix.part == 'tests'
         run: |
           set -o pipefail
-          pnpm test src/main/runtime/rpc src/main/runtime/terminal src/renderer/src/components/terminal-pane src/renderer/src/runtime/hosted-terminals src/shared/terminal --maxWorkers=4 2>&1 | tee tests.log
+          pnpm test src/main/runtime/rpc src/main/runtime/terminal src/renderer/src/components/terminal-pane src/renderer/src/runtime/hosted-terminals src/shared/terminal src/renderer/src/lib/pane-manager src/shared/agent-status --maxWorkers=4 2>&1 | tee tests.log
       - if: always() && matrix.part == 'tests'
         uses: actions/upload-artifact@v7
         with: { name: 'tests-${{ matrix.head }}', path: tests.log, retention-days: 14 }

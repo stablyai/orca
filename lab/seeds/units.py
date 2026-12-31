@@ -2,7 +2,7 @@
 import json
 import sys
 
-LABS = {"qp": 0.045, "x": 0.02, "q": 0.06, "v3": 0.09, "chain2": 0.014, "clip": 0.05, "clips": 0.05, "win": 0.03, "short": 0.012, "shortm": 0.012, "edge": 0.05, "name": 60}
+LABS = {"qp": 0.045, "x": 0.02, "q": 0.06, "v3": 0.09, "chain2": 0.014, "clip": 0.05, "clips": 0.05, "win": 0.03, "short": 0.012, "shortm": 0.012, "edge": 0.05, "name": 60, "escape": 120}
 units = []
 
 
@@ -57,8 +57,10 @@ which = sys.argv[1]
 if which in ("name", "merged"):
     # A fixed list of cases, the same in all four pairs of app and server; no random generator.
     for tree in ("main", "ours", "newapp"):
-        add(tree, f"name-{tree}", "name", 1, 1, SETTLE="1")
-    add("oldapp", "name-oldapp", "name", 1, 1, SETTLE="1", OLDAPP="1")
+        for lab in ("name", "escape"):
+            add(tree, f"{lab}-{tree}", lab, 1, 1, SETTLE="1")
+    for lab in ("name", "escape"):
+        add("oldapp", f"{lab}-oldapp", lab, 1, 1, SETTLE="1", OLDAPP="1")
 if which == "name":
     pass
 elif which in ("used", "merged"):
