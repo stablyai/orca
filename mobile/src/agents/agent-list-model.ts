@@ -9,7 +9,7 @@ import {
   agentStatusGroup,
   asTopLevel,
   byLaneThenLastMessage,
-  byLastMessage,
+  byNeedsYouThenLastMessage,
   byReturnOrLastMessage,
   byStatusThenRecent,
   compareText,
@@ -359,7 +359,7 @@ export function buildAgentList(
           ? byLaneThenLastMessage
           : view.groupBy === 'none'
             ? byReturnOrLastMessage
-            : byLastMessage
+            : byNeedsYouThenLastMessage
     ),
     footer,
     nameDesktop: names

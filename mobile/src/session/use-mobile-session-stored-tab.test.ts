@@ -135,7 +135,7 @@ function mountSession(hostId: string, sessionTabs: MobileSessionTab[]) {
           pendingSelectionRef: useRef(null)
         },
         nativeChat: {
-          nativeChatTranscriptIsLocalReadable: true,
+          nativeChatReadability: true,
           nativeChatController: { sessionViewReady: true, isTabChatView: () => true }
         }
       })

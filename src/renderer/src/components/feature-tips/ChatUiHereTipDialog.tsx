@@ -61,7 +61,7 @@ export function ChatUiHereTipDialog({
               <FeatureTipSettingsLine
                 text={t(
                   'featureTips.chatUiHere.changeInSettings',
-                  'Change anytime in <link>Settings → Chat UI</link>.'
+                  'Change anytime in <link>Settings → Chat & voice → Chat UI</link>.'
                 )}
                 onClick={onSettingsClick}
               />

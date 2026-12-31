@@ -46,6 +46,7 @@ function shouldFocusEmptyEditorFromSurfaceClick(
 }
 
 type RichMarkdownEditorSurfaceProps = {
+  scrollCacheKey: string
   editor: Editor | null
   editorFontZoomLevel: number
   rootElement: HTMLDivElement | null
@@ -199,7 +200,8 @@ export function RichMarkdownEditorSurface({
   onSubmitReviewCommentEdit,
   onReviewNoteContentResize,
   onNavigateTableOfContentsItem,
-  onCloseTableOfContents
+  onCloseTableOfContents,
+  scrollCacheKey
 }: RichMarkdownEditorSurfaceProps): React.JSX.Element {
   const wrapCode = useRichMarkdownCodeWrap(editor)
   return (
@@ -210,6 +212,9 @@ export function RichMarkdownEditorSurface({
         scrollContainerRef={scrollContainerRef}
       >
         <MarkdownTableOfContentsPanel
+          key={scrollCacheKey}
+          stateKey={scrollCacheKey}
+          itemsReady={showTableOfContents}
           items={tableOfContentsItems}
           onClose={onCloseTableOfContents ?? (() => {})}
           onNavigate={onNavigateTableOfContentsItem}

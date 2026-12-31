@@ -76,6 +76,8 @@ async function readTree(
 export type PhoneBotChatTree = {
   currentReads: number | null
   refreshFailed: boolean
+  /** The host answered without its saved chats. */
+  chatsUnread: boolean
   retry: () => void
 } &
   /** Not answered yet: Activity shows a spinner. */
@@ -289,7 +291,12 @@ export function usePhoneBotChatTree({
     tree
       ? read.reads
       : null
-  const status = { currentReads, refreshFailed: read.botId === botId && read.failed, retry }
+  const status = {
+    currentReads,
+    refreshFailed: read.botId === botId && read.failed,
+    chatsUnread: tree?.chatsUnread === true,
+    retry
+  }
   if (chats) {
     return { kind: 'tree', chats, loadMore, search, ...status }
   }

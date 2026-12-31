@@ -11,6 +11,7 @@ const CSS_PROPERTY: Record<TransitionedProperty, string> = {
   backgroundColor: 'background-color',
   width: 'width',
   height: 'height',
+  maxHeight: 'max-height',
   top: 'top',
   opacity: 'opacity',
   filter: 'filter'
@@ -19,12 +20,14 @@ const CSS_PROPERTY: Record<TransitionedProperty, string> = {
 export function cssTransition(
   properties: readonly TransitionedProperty[],
   ms: number,
-  curve: MotionCurve
+  curve: MotionCurve,
+  passedMs = 0
 ): CSSTransitionProperties {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes these through as CSS strings; callers share the native file's type and only spread the result into a MotionView style.
   return {
     transitionProperty: properties.map((property) => CSS_PROPERTY[property]).join(', '),
     transitionDuration: `${ms}ms`,
+    ...(passedMs > 0 && { transitionDelay: `${-passedMs}ms` }),
     transitionTimingFunction: cubicBezierCss(curve)
   } as unknown as CSSTransitionProperties
 }

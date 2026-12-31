@@ -309,9 +309,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     const session = this.children.sessions.get(sessionId)
     // The host keeps later messages until a held steer settles, unless the agent takes them now.
     return childState.isAcpReadySession(session) &&
-      session.turns.running &&
-      session.turns.steersMail &&
-      session.turns.takesSteerNow &&
+      (session.turns.takesPromptBetweenRounds ||
+        (session.turns.running && session.turns.steersMail && session.turns.takesSteerNow)) &&
       !this.dispatchGates.preparing(session)
       ? 'inject'
       : 'queue'

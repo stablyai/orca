@@ -86,8 +86,8 @@ export function WorkspaceSpaceManagerToolbar({
       ) : null}
 
       {hasRows ? (
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="min-w-40 flex-1">
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -132,7 +132,7 @@ export function WorkspaceSpaceManagerToolbar({
             size="sm"
             onClick={() => setOnlyDeletable((current) => !current)}
             aria-pressed={onlyDeletable}
-            className="w-24"
+            className="min-w-24"
             aria-label={t(
               'auto.components.status.bar.WorkspaceSpaceManagerPanel.81aaf1de65',
               'Show only deletable workspaces'
@@ -148,7 +148,7 @@ export function WorkspaceSpaceManagerToolbar({
             size="sm"
             onClick={toggleVisibleSelection}
             disabled={visibleDeletableIds.length === 0}
-            className="w-24"
+            className="min-w-24"
             aria-label={
               allVisibleSelected
                 ? t(

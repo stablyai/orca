@@ -211,6 +211,7 @@ export function useMobileSessionAttachments(
     hostId,
     hostCapabilities,
     worktreeId,
+    allowCustomChatAgents: true,
     open: showCreateTabDrawer || pendingDiffNotesDelivery !== null,
     // After the session's own first reads, so the list is ready by the first "+" tap.
     prefetch: terminalsLoaded

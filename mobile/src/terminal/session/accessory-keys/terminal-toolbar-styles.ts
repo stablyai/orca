@@ -1,5 +1,6 @@
 import { StyleSheet } from 'react-native'
 import { COMPOSER_CONTROL_SIZE } from '../../../components/composer-input/composer-input-styles'
+import { GLASS_EDGE_LIT, glassSurface } from '../../../components/glass/glass-surface'
 import { DIM_FADE } from '../../../components/motion/dim-fade'
 import { feedback, radii, spacing, type, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
@@ -33,16 +34,16 @@ const PANEL_KEY_HEIGHT = 44
 export const DIRECTION_PAD_HEIGHT =
   DIRECTION_PAD_HANDLE_HEIGHT + spacing.xs + 3 * DIRECTION_PAD_KEY + 2 * DIRECTION_PAD_GAP
 
-export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
+export const terminalToolbarStylesSheet = themedStyleSheet((colors, scheme) => ({
   // The chat composer's pill: its surface, edge and corner, so the terminal reads as the same app.
   pill: {
     height: TOOLBAR_HEIGHT,
     marginHorizontal: TOOLBAR_MARGIN,
     marginBottom: spacing.sm,
+    ...glassSurface('bar', scheme, { backgroundColor: colors.composerSurface }),
     borderWidth: TOOLBAR_EDGE,
-    borderColor: colors.composerBorder,
-    backgroundColor: colors.composerSurface,
-    borderRadius: radii.floating,
+    borderColor: GLASS_EDGE_LIT ? 'transparent' : colors.composerBorder,
+    borderRadius: radii.button,
     padding: TOOLBAR_INSET,
     flexDirection: 'row',
     alignItems: 'center'
@@ -145,10 +146,12 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
   },
   panel: {
     flex: 1,
-    borderWidth: TOOLBAR_EDGE,
-    borderColor: colors.composerBorder,
-    backgroundColor: colors.composerSurface,
-    borderRadius: radii.floating,
+    ...glassSurface('bar', scheme, {
+      borderWidth: TOOLBAR_EDGE,
+      borderColor: colors.composerBorder,
+      backgroundColor: colors.composerSurface
+    }),
+    borderRadius: radii.group,
     overflow: 'hidden'
   },
   panelContent: {
@@ -276,12 +279,12 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center'
   },
   // Arrows sit raised, on the control fill; the other keys sit back, on the pill's surface.
-  padArrow: {
+  padArrow: glassSurface('control', scheme, {
     backgroundColor: colors.composerControl,
     borderColor: colors.floatingCardBorder
-  },
-  padAction: {
+  }),
+  padAction: glassSurface('control', scheme, {
     backgroundColor: colors.composerSurface,
     borderColor: colors.composerBorder
-  }
+  })
 }))

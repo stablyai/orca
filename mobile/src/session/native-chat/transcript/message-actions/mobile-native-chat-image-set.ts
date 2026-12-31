@@ -57,6 +57,8 @@ export type MobileNativeChatImageSet = {
   place: (image: MobileNativeChatViewedImage) => MobileNativeChatImagePlace | null
   /** `image` as its thumbnail last had it, for a row trimmed while its image is open: bytes that arrived stay on screen. */
   latest: (image: MobileNativeChatViewedImage) => MobileNativeChatViewedImage
+  /** The element drawing `image` now, if any does. */
+  node: (image: MobileNativeChatViewedImage) => unknown
   /** `image` could not be decoded: it is not stepped to until it loads. */
   fail: (image: MobileNativeChatViewedImage) => void
   /** The viewer loaded `image` after all, so it is stepped to again. */
@@ -117,6 +119,13 @@ export function createMobileNativeChatImageSet(): MobileNativeChatImageSet {
       return { current, previous: images[at - 1] ?? null, next: images[at + 1] ?? null }
     },
     latest: (image) => (image.slot && latest.get(image.slot)) ?? image,
+    node: (image) => {
+      const drawn = [...entries]
+      const entry =
+        drawn.find((other) => other.image === image) ??
+        drawn.find((other) => sameSlot(other.image, image))
+      return entry?.node()
+    },
     fail: (image) => {
       if (image.slot && image.uri !== null && undecodable.get(image.slot) !== image.uri) {
         undecodable.set(image.slot, image.uri)

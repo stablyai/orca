@@ -118,7 +118,7 @@ export function readClaudeLeadModel(hookPayload: Record<string, unknown>): strin
   return normalizeOptionalField(hookPayload.model, AGENT_MODEL_MAX_LENGTH)
 }
 
-/** A model observed outside the hooks (/model fires none); later lead events rebuild the row from it. */
+/** A model observed outside the turn's hooks; later lead events rebuild the row from it. */
 export function retainClaudeLeadModel(
   state: HookListenerState,
   paneKey: string,

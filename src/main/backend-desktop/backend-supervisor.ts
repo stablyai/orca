@@ -1,3 +1,4 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { DesktopRuntimeSenderLifecycle } from '../window/desktop-runtime-sender-lifecycle'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
@@ -25,6 +26,7 @@ import {
   backendRoleMessages,
   createConnectionStateTracker,
   isBackendUnavailable,
+  withoutWslWake,
   type BackendSupervisorOptions
 } from './backend-supervisor-state'
 import { onAppWindowsChanged } from '../window/app-window-registry'
@@ -45,9 +47,12 @@ export class BackendSupervisor {
   private disposeFailedStartup?: () => boolean
   private desiredRunning = true
   private firstStart = true
+  private coreReadyAt?: number
   private startsWithoutReady = 0
   private readonly waitingReads = new Set<(retry: boolean) => void>()
-  private stopChild: ((deadlineMs: number) => Promise<void>) | null = null
+  private stopChild:
+    | ((deadlineMs: number, reason: AgentSessionResumeTrigger) => Promise<void>)
+    | null = null
   private restartTimer: ReturnType<typeof setTimeout> | undefined
   private readonly failures = new ManagedOrcadEventWindow(5 * 60_000, Date.now)
   private incarnation: string | undefined
@@ -225,6 +230,7 @@ export class BackendSupervisor {
             signal.addEventListener('abort', abort, { once: true })
           })
         }
+        params = withoutWslWake(params)
       }
     }
   }
@@ -318,7 +324,7 @@ export class BackendSupervisor {
     })
   }
 
-  stop(): Promise<void> {
+  stop(reason: AgentSessionResumeTrigger = 'quit'): Promise<void> {
     this.stopping ??= (async () => {
       this.desiredRunning = false
       this.waitingReads.forEach((finish) => finish(false))
@@ -336,7 +342,7 @@ export class BackendSupervisor {
         ipcMain.off?.(BACKEND_STALL_REPORT, this.onStallReport)
       }
       ipcMain.removeHandler(BACKEND_PORT_REQUEST)
-      await stopChild?.(ORCAD_SHUTDOWN_DEADLINE_MS + 1_000)
+      await stopChild?.(ORCAD_SHUTDOWN_DEADLINE_MS + 1_000, reason)
     })()
     return this.stopping
   }
@@ -419,6 +425,7 @@ export class BackendSupervisor {
     this.firstStart = false
     return spawnBackendChild({
       windowRestoresTerminals,
+      coreReadyAt: this.coreReadyAt,
       role: this.role,
       store: this.store,
       options: this.options,
@@ -435,6 +442,9 @@ export class BackendSupervisor {
       },
       onReady: (candidate, incarnation) => {
         if (this.child === candidate) {
+          if (this.role === 'runtime') {
+            this.coreReadyAt ??= Date.now()
+          }
           this.startsWithoutReady = 0
           this.incarnation = incarnation
           this.connectionTracker.update(

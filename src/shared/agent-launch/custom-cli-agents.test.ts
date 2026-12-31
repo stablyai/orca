@@ -5,8 +5,32 @@ import {
   normalizeCustomCliAgents,
   type CustomCliAgentConfig
 } from './custom-cli-agents'
+import { resumeRecordFromStatus } from '../agent-session/lifecycle/resume/agent-resume-record-from-status'
+import { syncCustomCliProcessConfigs } from '../agent-status/process/custom-cli-process-registry'
+import { buildAgentResumeStartupPlan } from './startup/tui-agent-resume-startup'
 
 describe('normalizeCustomCliAgents', () => {
+  it('drops "Copy as path" quotes from a Windows command path and keeps other quotes', () => {
+    const typed = [
+      '"C:\\Program Files\\Agent\\agent.exe"',
+      '"\\\\server\\share\\agent.exe"',
+      '"agent"',
+      '"C:\\Agent\\agent.exe" --dir "C:\\work"',
+      '"/usr/local/bin/agent"'
+    ]
+    const agents = normalizeCustomCliAgents(
+      typed.map((command, index) => ({ id: `agent-${index}`, name: `Agent ${index}`, command }))
+    )
+
+    expect(agents.map((agent) => agent.command)).toEqual([
+      'C:\\Program Files\\Agent\\agent.exe',
+      '\\\\server\\share\\agent.exe',
+      '"agent"',
+      '"C:\\Agent\\agent.exe" --dir "C:\\work"',
+      '"/usr/local/bin/agent"'
+    ])
+  })
+
   it('filters reserved, invalid, and duplicate custom CLI agents while preserving valid entries', () => {
     const normalized = normalizeCustomCliAgents([
       {
@@ -133,6 +157,109 @@ describe('buildCustomCliStartupPlan', () => {
       `~/'bin/agent' '--dir' ~/'it'"'"'s here' 'a~/b' '~/notes is broken'`
     )
     expect(launch('powershell')).toContain("& '~/bin/agent'")
+  })
+
+  it('resumes a conversation as the same custom agent, so it keeps its own account folder', () => {
+    const { launchConfig } = buildCustomCliStartupPlan(
+      { ...base, env: { CLAUDE_CONFIG_DIR: '~/.claude-work' } },
+      { platform: 'darwin' }
+    )
+    const resumed = buildAgentResumeStartupPlan({
+      agent: 'claude',
+      providerSession: { key: 'session_id', id: 'session-1' },
+      cmdOverrides: {},
+      platform: 'darwin',
+      ...launchConfig
+    })
+    expect(resumed?.env).toMatchObject({
+      CLAUDE_CONFIG_DIR: '~/.claude-work',
+      ORCA_CUSTOM_CLI_AGENT_ID: 'openhands'
+    })
+  })
+
+  it('never reopens a saved conversation as plain Claude or sends its first prompt again', () => {
+    const agent: CustomCliAgentConfig = {
+      ...base,
+      command: 'claude',
+      args: ['--verbose'],
+      env: { CLAUDE_CONFIG_DIR: '~/.claude-work' },
+      promptInjectionMode: 'argv',
+      hookPreset: 'claude-hooks'
+    }
+    syncCustomCliProcessConfigs([agent])
+    const record = resumeRecordFromStatus({
+      entry: {
+        paneKey: 'tab-1:1',
+        agentType: agent.id,
+        state: 'working',
+        prompt: 'delete the branch',
+        updatedAt: 1,
+        providerSession: { key: 'session_id', id: 'session-1' }
+      },
+      worktreeId: 'wt-1',
+      capturedAt: 1,
+      launchConfig: buildCustomCliStartupPlan(agent, {
+        platform: 'darwin',
+        prompt: 'delete the branch'
+      }).launchConfig
+    })!
+    const resume = (customCliAgents?: CustomCliAgentConfig[]) =>
+      buildAgentResumeStartupPlan({
+        agent: record.agent,
+        providerSession: record.providerSession,
+        cmdOverrides: {},
+        platform: 'darwin',
+        customCliAgents,
+        ...record.launchConfig
+      })
+    try {
+      expect(record.launchConfig).toEqual({
+        agentArgs: '',
+        agentEnv: { ORCA_CUSTOM_CLI_AGENT_ID: agent.id, ORCA_CUSTOM_CLAUDE_OWN_LOGIN: '1' }
+      })
+      expect(resume()?.launchCommand).toBe("claude '--verbose' '--resume' 'session-1'")
+      expect(resume()?.env).toMatchObject({ CLAUDE_CONFIG_DIR: '~/.claude-work' })
+      expect(resume([])).toBeNull()
+      syncCustomCliProcessConfigs([])
+      expect(resume()).toBeNull()
+    } finally {
+      syncCustomCliProcessConfigs([])
+    }
+  })
+
+  it('never turns off permission prompts for a conversation that last had them on', () => {
+    const resume = (
+      config: Pick<CustomCliAgentConfig, 'command' | 'args'>,
+      permissionMode: string,
+      shell?: 'powershell' | 'cmd'
+    ) => {
+      const agent: CustomCliAgentConfig = { ...base, ...config, hookPreset: 'claude-hooks' }
+      return buildAgentResumeStartupPlan({
+        agent: 'claude',
+        providerSession: { key: 'session_id', id: 's1', permissionMode },
+        cmdOverrides: {},
+        platform: shell ? 'win32' : 'darwin',
+        shell,
+        customCliAgents: [agent],
+        agentEnv: { ORCA_CUSTOM_CLI_AGENT_ID: agent.id }
+      })?.launchCommand
+    }
+    const direct = {
+      command: 'claude',
+      args: ['--dangerously-skip-permissions', '--verbose']
+    }
+    const wrapped = {
+      command: 'mise',
+      args: ['exec', '--', 'claude', '--permission-mode', 'bypassPermissions', '--verbose']
+    }
+
+    expect(resume(direct, 'default')).toBe("claude '--verbose' '--resume' 's1'")
+    expect(resume(direct, 'default', 'powershell')).toBe("claude '--verbose' '--resume' 's1'")
+    expect(resume(direct, 'default', 'cmd')).toBe('claude "--verbose" "--resume" "s1"')
+    expect(resume(wrapped, 'plan')).toBe("mise 'exec' '--' 'claude' '--verbose' '--resume' 's1'")
+    expect(resume(direct, 'bypassPermissions')).toBe(
+      "claude '--dangerously-skip-permissions' '--verbose' '--resume' 's1'"
+    )
   })
 
   it('derives expectedProcess from expectedProcess, detectCmd, or command basename', () => {

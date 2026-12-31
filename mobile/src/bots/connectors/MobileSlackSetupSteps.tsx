@@ -1,6 +1,6 @@
 // Connect Slack's pick and problem steps on the phone, as the desktop's BotSlackSetupDialog draws its
 // ConnectorWorkspacePicker and SlackSetupProblemStep.
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import { ArrowUpRight } from 'lucide-react-native'
 import { botSlackApps } from '#shared/bot-types'
@@ -13,6 +13,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
+import { BotHostConnectedContext } from '../panel/bot-host-connected'
 import { spacing } from '../../theme/mobile-theme'
 import { readSlack, type PhoneSlackView } from './use-phone-bot-slack'
 import {
@@ -28,9 +29,9 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 function useSlackTeamNames(
   client: RpcClient | null,
   hostBots: readonly PhoneBot[],
-  teamIds: readonly string[],
-  online: boolean
+  teamIds: readonly string[]
 ): ReadonlyMap<string, string> {
+  const connected = useContext(BotHostConnectedContext)
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map())
   // The first bot in each workspace, one line of `botId teamId…` each, so the effect reruns only when it changes.
   const readers = new Map<string, string[]>()
@@ -42,7 +43,7 @@ function useSlackTeamNames(
   }
   const key = [...readers].map(([botId, teams]) => [botId, ...teams].join(' ')).join('\n')
   useEffect(() => {
-    if (!client || !online) {
+    if (!client || !connected) {
       return
     }
     let current = true
@@ -63,7 +64,7 @@ function useSlackTeamNames(
     return () => {
       current = false
     }
-  }, [client, online, key])
+  }, [client, connected, key])
   return names
 }
 
@@ -79,7 +80,7 @@ export function SlackPickStep(props: {
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const names = useSlackTeamNames(props.client, props.hostBots, props.teamIds, props.online)
+  const names = useSlackTeamNames(props.client, props.hostBots, props.teamIds)
   const orcaName = (teamId: string) =>
     props.slack.status === 'ready' && slackOrcaWorkspace(props.slack.slack, teamId)?.teamName
   return (
@@ -289,7 +290,7 @@ export function SlackProblemStep(props: {
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const names = useSlackTeamNames(props.client, props.hostBots, [props.teamId], props.online)
+  const names = useSlackTeamNames(props.client, props.hostBots, [props.teamId])
   const other = props.kind === 'other-user'
   return (
     <>

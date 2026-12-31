@@ -62,6 +62,7 @@ const HOME_SCENARIO = {
     'native.sharedagents.act',
     'sharedAgents.phone.watch',
     'stats.summary',
+    'updater.getStatus',
     'worktree.lineageList'
   ],
   async run({ page, calls, settle }) {
@@ -75,7 +76,7 @@ const HOME_SCENARIO = {
     }
     const openFromMore = async (name, shown) => {
       await tab(words('home.tabs.more')).click()
-      await text(words('common.done')).waitFor()
+      await visible(page.getByRole('button', { name: words('common.done'), exact: true })).waitFor()
       await settle()
       await text(name).click()
       await visible(page.getByText(shown)).waitFor()
@@ -84,7 +85,7 @@ const HOME_SCENARIO = {
     const pair = words('home.computers.pairComputer')
     await text(pair).waitFor()
     await openTab(words('home.tabs.bots'), 'Scout')
-    await openTab(words('home.tabs.sessions'), 'Claude Chat')
+    await openTab(words('home.tabs.sessions'), 'Annotate capabilities')
     await openTab(words('homeSessions.segments.workspaces'), 'forks')
     await openTab(words('home.tabs.feed'), pair)
     await openFromMore(words('home.tabs.usage'), 'personal@example.com')

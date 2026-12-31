@@ -1,5 +1,5 @@
 // The host object's unacknowledged erasure index writes (user-index.ts): queued by a director-native
-// assign, sent by the alarm until the index has them.
+// assign or an account's takeover of the host, sent by the alarm until the index has them.
 import { directorConfig } from '../director-config'
 import type { Env } from '../env'
 import { metric } from '../metrics'
@@ -27,7 +27,7 @@ export class UserIndexQueue {
     return this.storage.get<string>(USER_INDEX_OWNER_KEY)
   }
 
-  // Only called with the director endpoints configured (DirectorPlacement.assign).
+  // Only called with the director endpoints configured (DirectorPlacement.assign, HostOwnership.settle).
   // The marker first: stopped between the two writes, the owner stays unstamped and the next
   // assign queues the same writes again; the other order would lose them.
   async queue(

@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '#shared/agent-hook-listener/providers/claude/claude-hook-plugin'
+import { CUSTOM_CLI_AGENT_ID_ENV } from '#shared/agent-launch/custom-cli-agents'
 import { getCustomCliAgentConfig } from '#shared/agent-status/process/custom-cli-process-registry'
 import { expandHomePrefix } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { getClaudeHookPluginDir } from '../../claude/hooks/claude-hook-plugin'
@@ -25,7 +26,7 @@ function expandLeadingTilde(value: string | undefined): string | undefined {
 /** A custom CLI's environment is typed as in a shell (Orca's own presets say `~/.claude-work`), but no
  *  shell reads it, so its `~/` becomes the home folder of the computer that runs the CLI. */
 export function expandCustomCliHomeEnv(baseEnv: Record<string, string>, isWsl?: boolean): void {
-  const typed = getCustomCliAgentConfig(baseEnv.ORCA_CUSTOM_CLI_AGENT_ID ?? '')?.env
+  const typed = getCustomCliAgentConfig(baseEnv[CUSTOM_CLI_AGENT_ID_ENV] ?? '')?.env
   // A WSL terminal has another home folder than this process.
   for (const name of isWsl ? [] : Object.keys(typed ?? {})) {
     if (baseEnv[name]) {
@@ -42,8 +43,8 @@ export function applyCustomCliHookPresetEnv(
   preexistingPiAgentDir: string | undefined
 ): void {
   delete baseEnv.ORCA_CUSTOM_HOOK_PATH
-  const agentId =
-    typeof opts.launchAgent === 'string' ? opts.launchAgent : baseEnv.ORCA_CUSTOM_CLI_AGENT_ID
+  // A resumed custom agent launches as Claude, so the id its settings go by comes first.
+  const agentId = baseEnv[CUSTOM_CLI_AGENT_ID_ENV] ?? opts.launchAgent
   if (!opts.agentStatusHooksEnabled || typeof agentId !== 'string') {
     return
   }

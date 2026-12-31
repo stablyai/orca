@@ -210,10 +210,7 @@ const SELECTOR_FLAG = new RegExp(`--(?:${CLI_GLOBAL_VALUE_FLAGS.join('|')})(?![A
 
 /** Why a shell command is not reads the run may make, or null when it is: each part of a chain is
  *  held to the same rules, and one refused part refuses the whole command. */
-export function lookAroundCommandRefusal(
-  command: string,
-  shell: LookAroundShell = 'bash'
-): string | null {
+function lookAroundCommandRefusal(command: string, shell: LookAroundShell = 'bash'): string | null {
   const unwrapped = shell === 'bash' ? unwrapShell(command) : trimBlanks(command)
   const characters = characterRefusal(unwrapped)
   if (characters !== null) {
@@ -262,7 +259,7 @@ const SHELL_TOOLS: ReadonlyMap<string, LookAroundShell> = new Map([
   ['PowerShell', 'powershell']
 ])
 
-export type LookAroundToolDecision = { decision: 'allow' } | { decision: 'deny'; reason: string }
+type LookAroundToolDecision = { decision: 'allow' } | { decision: 'deny'; reason: string }
 
 /** The shells a Codex command may run in here: on Windows that is PowerShell, or Bash under WSL
  *  or Git Bash, so a command must pass both. */

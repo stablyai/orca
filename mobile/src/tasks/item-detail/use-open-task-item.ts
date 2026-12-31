@@ -38,7 +38,12 @@ export function useTaskDetail(
 }
 
 /** The one task open on the page: which item, its details and its comment draft. */
-export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | null) {
+export function useOpenTaskItem(
+  hostId: string | undefined,
+  client: RpcClient | null,
+  /** A list that draws its own copy of the item hears its new state. */
+  onStateChanged: (item: ActionableTaskItem, state: HostedItemState) => void
+) {
   const queryClient = useQueryClient()
   const [detailLoading, setLoading] = useState(false)
   const [detailRefreshing, setRefreshing] = useState(false)
@@ -146,13 +151,16 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
         isSameHost,
         /** The page's item in its new state, or as it was for none, with its details read again. */
         publishSuccess: (state: HostedItemState | null) => {
+          if (state) {
+            onStateChanged(item, state)
+          }
           if (current.item && taskItemResultKey(current.item) === taskItemResultKey(item)) {
             setActionItem(state ? withHostedItemState(current.item, state) : { ...current.item })
           }
         }
       }
     },
-    [setActionItem]
+    [onStateChanged, setActionItem]
   )
   const claimPublication = useCallback((item: TaskItem) => {
     const current = owner.current

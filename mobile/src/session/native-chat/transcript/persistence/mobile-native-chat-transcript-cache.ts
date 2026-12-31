@@ -1,7 +1,11 @@
 import { setBoundedScopeCacheEntry } from '#shared/native-chat/input/composer/native-chat-scope-cache'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { NativeChatResumePoint } from '#shared/rpc-contract/native-chat/native-chat-params'
-import { peekStoredChatTranscript } from './mobile-native-chat-transcript-store'
+import type { MobileNativeChatTab } from '../../conversation/mobile-native-chat-eligibility'
+import {
+  peekStoredChatTranscript,
+  storedTabChatTranscriptIdentity
+} from './mobile-native-chat-transcript-store'
 
 /** Chats whose rows, row keys and reading state the page keeps between visits. */
 export const MAX_CACHED_TRANSCRIPTS = 8
@@ -39,6 +43,16 @@ export function heldMobileNativeChatTranscript(
   }
   const stored = peekStoredChatTranscript(identity)
   return stored?.kind === 'terminal' ? stored : undefined
+}
+
+/** Whether this page, or the phone's store as far as it is read, has rows of a terminal tab's chat. */
+export function holdsTerminalChat(
+  hostId: string,
+  worktreeId: string,
+  tab: MobileNativeChatTab | null
+): boolean {
+  const identity = tab && storedTabChatTranscriptIdentity(hostId, worktreeId, tab)
+  return identity !== null && heldMobileNativeChatTranscript(identity) !== undefined
 }
 
 /** Older hosts send rows with no file offset; those get a normal snapshot. */

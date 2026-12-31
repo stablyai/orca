@@ -40,7 +40,7 @@ export function writeSqliteWriteFloor(db: SyncDatabase, floor: number): void {
 }
 
 /** The highest step among the first `version` that raises the floor. */
-export function writeFloorAfter(migrations: readonly SqliteMigration[], version: number): number {
+function writeFloorAfter(migrations: readonly SqliteMigration[], version: number): number {
   for (let step = version; step > 0; step--) {
     if (migrations[step - 1]!.raisesWriteFloor) {
       return step

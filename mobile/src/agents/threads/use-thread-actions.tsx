@@ -202,7 +202,7 @@ export function useThreadActions(
     <>
       <ThreadSnoozeSheet
         visible={sheet === 'snooze'}
-        subtitle={asked?.workspaceName ?? ''}
+        subtitle={asked?.title ?? ''}
         onClose={() => setSheet(null)}
         onSnooze={(until) => asked && snooze(asked, until)}
       />
@@ -215,11 +215,11 @@ export function useThreadActions(
           asked?.thread.closed
             ? t(
                 'agents.threads.deleteClosed',
-                'This removes the thread from your list. Saved sessions and workspace files are kept.'
+                'This removes the thread from your list on all your devices. Saved sessions and workspace files are kept.'
               )
             : t(
                 'agents.threads.deleteOpen',
-                'This closes its tab, stops any running agent, and removes the thread from your list. Saved sessions and workspace files are kept.'
+                'This closes its tab, stops any running agent, and removes the thread from your list on all your devices. Saved sessions and workspace files are kept.'
               )
         }
         confirmLabel={t('agents.threads.delete', 'Delete thread')}

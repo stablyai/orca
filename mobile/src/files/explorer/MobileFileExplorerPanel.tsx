@@ -29,6 +29,7 @@ import { useOpenFolders } from './use-open-folders'
 import { spacing } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { ROOT_DIRECTORY } from './file-directory-storage'
 import { fileDirectoryQuery, type DirectoryRead } from './mobile-file-explorer-operations'
 import {
   directoryState,
@@ -72,7 +73,6 @@ import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-ke
 import { useThemedStyles } from '../../theme/themed-styles'
 import { LoadedContent } from '../../components/motion/LoadedContent'
 
-const ROOT = { relativePath: '' }
 // The most the host's search returns, best first.
 const SEARCH_RESULT_LIMIT = 32
 const ROW_HEIGHT = 48
@@ -113,7 +113,7 @@ export function MobileFileExplorerPanel(props: {
   const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
 
   const host = { hostId, client }
-  const rootQuery = useHostQuery(fileDirectoryQuery, host, target, ROOT)
+  const rootQuery = useHostQuery(fileDirectoryQuery, host, target, ROOT_DIRECTORY)
   const rootRead = rootQuery.data
   const rootListed = rootRead !== undefined
   const folders = useMemo(() => (rootListed ? shownFolders(expanded) : []), [expanded, rootListed])
@@ -125,7 +125,7 @@ export function MobileFileExplorerPanel(props: {
         ? null
         : oldestRead(
             queryClient,
-            [ROOT, ...folders].map((folder) =>
+            [ROOT_DIRECTORY, ...folders].map((folder) =>
               hostQueryKey(hostId, fileDirectoryQuery.family, target, folder)
             )
           ),

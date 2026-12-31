@@ -5,7 +5,7 @@ export const TEXT_GENERATION_PLAN_FAILURE_COPY = {
   planCustomCommandEmpty: (values) =>
     translate(
       'sourceControl.textGenerationFailure.planCustomCommandEmpty',
-      'Custom command is empty. Add one in Settings → Git → AI Commit Messages.',
+      'Custom command is empty. Add one in Settings → Git & review → Source Control AI defaults.',
       values
     ),
   planAgentUnsupported: (values) =>
