@@ -1,14 +1,14 @@
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { recordMobileViewOpened } from '../../../../telemetry/mobile-client-telemetry'
 import type {
   NativeChatTranscriptFrame,
   NativeChatTranscriptPage
-} from '../../../../../shared/native-chat/transcript/streaming/native-chat-transcript-frames'
+} from '#shared/native-chat/transcript/streaming/native-chat-transcript-frames'
 import {
   resolveNativeChatTranscriptAgent,
   type NativeChatTranscriptAgent
-} from '../../../../../shared/native-chat/native-chat-agent-support'
-import { MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
+} from '#shared/native-chat/native-chat-agent-support'
+import { MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES } from '#shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { subscribeNativeChatTranscript } from '../../../../native-chat/transcript-watch'
 import { readNativeChatTranscriptTail } from '../../../../native-chat/transcript-tail-reader'
 import type {
@@ -29,8 +29,8 @@ import {
   MOBILE_NATIVE_CHAT_MAX_WINDOW,
   NativeChatSession,
   NativeChatUnsubscribe
-} from '../../../../../shared/rpc-contract/native-chat/native-chat-params'
-import { HOST_COPY } from '../../../../../shared/host-copy/host-copy'
+} from '#shared/rpc-contract/native-chat/native-chat-params'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
 
 // Default to a small transcript tail for fast paired-client paint; clients page older history, while local IPC stays virtualized.
 const MOBILE_NATIVE_CHAT_DEFAULT_WINDOW = 40
@@ -94,7 +94,7 @@ export const NATIVE_CHAT_METHODS = [
           agent: params.agent,
           sessionId: params.sessionId,
           transcriptPath: nativeChatTranscriptPathOnExecutionHost(
-            runtime.getAgentProviderSessionRows(),
+            runtime.parts.agents.getAgentProviderSessionRows(),
             params.sessionId,
             params.transcriptPath
           ),
@@ -163,12 +163,12 @@ export const NATIVE_CHAT_METHODS = [
         emit({ type: 'end' })
       }
       function handleAbort(): void {
-        runtime.cleanupSubscription(subscriptionId)
+        runtime.parts.events.subscriptions.cleanup(subscriptionId)
       }
       signal?.addEventListener('abort', handleAbort, { once: true })
-      runtime.registerSubscriptionCleanup(subscriptionId, cleanup, connectionId)
+      runtime.parts.events.subscriptions.register(subscriptionId, cleanup, connectionId)
       if (signal?.aborted) {
-        runtime.cleanupSubscription(subscriptionId)
+        runtime.parts.events.subscriptions.cleanup(subscriptionId)
         return
       }
       if (closed) {
@@ -178,7 +178,7 @@ export const NATIVE_CHAT_METHODS = [
         agent: params.agent,
         sessionId: params.sessionId,
         transcriptPath: nativeChatTranscriptPathOnExecutionHost(
-          runtime.getAgentProviderSessionRows(),
+          runtime.parts.agents.getAgentProviderSessionRows(),
           params.sessionId,
           params.transcriptPath
         ),
@@ -295,10 +295,12 @@ export const NATIVE_CHAT_METHODS = [
     handler: async (params, { runtime, connectionId }) => {
       const connection = connectionId ?? 'local'
       if (params.subscriptionId) {
-        runtime.cleanupSubscription(`nativeChat:${connection}:${params.subscriptionId}`)
+        runtime.parts.events.subscriptions.cleanup(
+          `nativeChat:${connection}:${params.subscriptionId}`
+        )
         return { unsubscribed: true }
       }
-      runtime.cleanupSubscriptionsByPrefix(`nativeChat:${connection}:`)
+      runtime.parts.events.subscriptions.cleanupByPrefix(`nativeChat:${connection}:`)
       return { unsubscribed: true }
     }
   })

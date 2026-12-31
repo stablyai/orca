@@ -4,9 +4,9 @@ import type {
   DetectedPort,
   EnrichedDetectedPort,
   PortForwardEntry
-} from '../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import type { Store } from '../persistence/loading-store/store'
-import { splitWorktreeId } from '../../shared/worktree/id'
+import { splitWorktreeId } from '#shared/worktree/id'
 import {
   advertisedUrlWatcher,
   type AdvertisedUrl,

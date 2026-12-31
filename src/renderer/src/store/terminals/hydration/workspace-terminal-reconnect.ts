@@ -1,7 +1,7 @@
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { buildByIdIndex } from '../../../../../shared/collections/first-row-by-id-index'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { buildByIdIndex } from '#shared/collections/first-row-by-id-index'
 import { buildWorktreeByIdIndex } from './workspace-terminal-worktree-index'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { TerminalSlice } from '../terminal-state'
 import { selectWorktreesByRepo } from '../../workspaces/catalog/workspace-record-fields'
 import {

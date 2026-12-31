@@ -1,4 +1,4 @@
-import { NextReadWaits } from '../../../../src/shared/concurrency/next-read-waits'
+import { NextReadWaits } from '#shared/concurrency/next-read-waits'
 
 // One follow of a computer's shares at a time (two would each ask its host for a key); one asked for
 // meanwhile runs once after it, with the newest client, so a share listed mid-follow is still read.

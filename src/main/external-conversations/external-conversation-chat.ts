@@ -9,28 +9,29 @@ import {
   endedTurnAttribution,
   type EndedChatTurn
 } from './external-conversation-ended-turn'
-import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
-import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionMutationEnvelope } from '../../shared/agent-session/agent-session-wire'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import { computeAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionMutationEnvelope } from '#shared/agent-session/agent-session-wire'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import {
   findLinkForSession,
   sameConversation,
   type ExternalConversationLinkStore
 } from './external-conversation-links'
-import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   getStructuredAgentSessionHost,
   onStructuredAgentSessionHostChanged
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentTurnHost } from '../runtime/orchestration/turn-delivery/send-agent-turn'
+import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-chat-host-contract'
 import { refusalOf } from './external-conversation-chain'
 import { refused, type Delivery } from './external-conversation-types'
 /** The pane key a chat's status row is published under: its conversation's. */
-export { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
+export { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 
 export type ConversationSwitchRecord = Pick<
   AgentSessionRecord,
@@ -41,18 +42,29 @@ export type ConversationSwitchRecord = Pick<
 export type ConversationChat = StructuredAgentTurnHost &
   Pick<
     StructuredAgentSessionHost,
-    'subscribeTurnCompletions' | 'journalReads' | 'currentWork' | 'publishedWork' | 'conversation'
+    | 'subscribeTurnCompletions'
+    | 'journalReads'
+    | 'currentWork'
+    | 'publishedWork'
+    | 'conversation'
+    | 'observeJournalPublications'
+    | 'conversationCommand'
+    | 'hasChildWorkOpen'
   > & {
     mutations: Pick<StructuredAgentSessionHost['mutations'], 'respondToPrompt' | 'cancel'>
     readStatusSummary?: StructuredAgentSessionHost['readStatusSummary']
     willAskAgain?: StructuredAgentSessionHost['willAskAgain']
     deps: {
       store: {
-        getConversation(
-          sessionId: string
-        ): { currentFence: number; provider?: string; asyncQuestionsSkippedThrough?: string } | null
+        getConversation(sessionId: string): {
+          currentFence: number
+          provider?: string
+          asyncQuestionsSkippedThrough?: string
+          conversationCommand?: { operationId: string }
+        } | null
         getRecord?(sessionId: string): ConversationSwitchRecord | null
       }
+      agents?: Pick<StructuredAgentSessionHost['deps']['agents'], 'capabilities'>
       journalDatabase?: Pick<
         StructuredAgentSessionHost['deps']['journalDatabase'],
         'isClosed' | 'readers'
@@ -68,13 +80,11 @@ export type ConversationChatHost = {
   onChanged: (listener: () => void) => () => void
 }
 
-export function runtimeChatHost(runtime: {
-  ensureStructuredAgentSessionHost: () => Promise<void>
-}): ConversationChatHost {
+export function runtimeChatHost(runtime: ChatHostRuntime): ConversationChatHost {
   return {
     current: getStructuredAgentSessionHost,
     ensure: async () => {
-      await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
       return getStructuredAgentSessionHost()
     },
     onChanged: onStructuredAgentSessionHostChanged
@@ -238,7 +248,8 @@ export function envelope(
   chat: ConversationChat,
   link: Pick<ExternalConversationLink, 'sessionId'>,
   method: string,
-  fields: Record<string, unknown>
+  fields: Record<string, unknown>,
+  clientOperationId = createStructuredAgentSessionOperationId(randomUUID)
 ): AgentSessionMutationEnvelope | null {
   const conversation = chat.deps.store.getConversation(link.sessionId)
   if (!conversation) {
@@ -246,7 +257,7 @@ export function envelope(
   }
   return {
     sessionId: link.sessionId,
-    clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
+    clientOperationId,
     expectedRuntimeFence: conversation.currentFence,
     payloadFingerprint: computeAgentSessionPayloadFingerprint({
       method,

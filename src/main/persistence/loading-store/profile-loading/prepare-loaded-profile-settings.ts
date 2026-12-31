@@ -17,7 +17,7 @@ import { normalizeDisabledTuiAgents } from '../../../../shared/agent-launch/cata
 import { hasUnsupportedTuiAgentArgs } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { normalizeTerminalCursorStyleDefault } from '../../../../shared/terminal/appearance/terminal-cursor-style-settings'
 import { normalizeTerminalLineHeight } from '../../../../shared/terminal/appearance/terminal-line-height-settings'
-import { migratePortugueseUiLanguageOnLoad } from '../../../../shared/i18n/portuguese-ui-language-migration'
+import { migratePortugueseUiLanguageOnLoad } from '#shared/settings/portuguese-ui-language-migration'
 import { migrateAgentYoloDefaults } from '../../applying-settings/terminal-settings-migrations'
 import { hasTypedAgentPermission } from '../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { migrateAgentPermissionChoice } from '../../../../shared/agent-launch/permissions/tui-agent-permission-lift'
@@ -32,7 +32,6 @@ export type PreparedLoadedProfileSettings = {
     GlobalSettings,
     'uiLanguage' | 'uiLanguagePortugueseMigrationApplied'
   >
-  migratedExperimentalActivity: GlobalSettings['experimentalActivity']
   migratedAutoRenameBranchFromWork: Pick<
     GlobalSettings,
     'autoRenameBranchFromWork' | 'autoRenameBranchFromWorkDefaultedOn'
@@ -244,11 +243,6 @@ export function prepareLoadedProfileSettings(
   }
   return {
     migratedPortugueseUiLanguage,
-    // Preserve the pre-graduation Agents-tab rollout boundary.
-    migratedExperimentalActivity:
-      settings?.experimentalActivityDefaultedOffForAllUsers === true
-        ? (settings.experimentalActivity ?? false)
-        : false,
     // Migrate default-on once so subsequent opt-outs survive.
     migratedAutoRenameBranchFromWork: normalizeAutoRenameBranchFromWorkDefaultOn(settings),
     migratedPluginSystemEnabled: normalizePluginSystemEnabledDefaultOn(settings),

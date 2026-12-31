@@ -1,7 +1,7 @@
 // A slept workspace's pane: main resumes its agent, and this window only attaches to that terminal.
 
 import { useAppStore } from '@/store/index'
-import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import { readTerminalSpawnDeferral } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import {
   isAutomaticPaneRestore,
   paneTeardownStarted,
@@ -9,11 +9,11 @@ import {
 } from './deferred-spawn-release'
 import { findTerminalTabForPane } from '../terminal-tab-id'
 import { isHostMirroredSleepingRecord } from '@/lib/agent-session/resume/host-mirrored-pane-liveness'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   isWorkspaceSleepRecord,
   WORKTREE_TERMINALS_SLEEPING_ERROR
-} from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
+} from '#shared/workspace/lifecycle/workspace-sleep'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { ColdRestoreAgentResumeStartup, FreshSpawnOptions } from '../startup/fresh-spawn-types'
 import { showPaneTerminalEnded } from './main-pane-start-wait'

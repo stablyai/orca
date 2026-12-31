@@ -4,7 +4,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString } from '../rpc-param-primitives'
 import { LinearIssueAttributeFilterSchema } from './linear-issue-attribute-filter-params'
 
-export const LegacyListIssues = lazyZodSchema(() =>
+const LegacyListIssues = lazyZodSchema(() =>
   z
     .object({
       filter: z.enum(['assigned', 'created', 'all', 'completed', 'open']).optional(),

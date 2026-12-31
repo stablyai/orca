@@ -1,5 +1,5 @@
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
-import type { GitLabMRUpdate } from '../../../shared/gitlab/gitlab-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
+import type { GitLabMRUpdate, GitLabMRUpdateResult } from '#shared/gitlab/gitlab-types'
 import { acquire, release } from '../requests/glab-request-admission'
 import { classifyGlabError } from '../requests/glab-error-classification'
 import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
@@ -8,14 +8,15 @@ import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import { stripGitLabDraftTitlePrefix } from './merge-request-draft-title'
-import { withProjectRef } from './merge-request-project-resolution'
-import { tryMarkMRReady } from './merge-request-ready'
-import {
-  codeHostFailure,
-  classifiedFailure
-} from '../../../shared/source-control/code-host-failure-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { resolveExactGitLabReviewProject, withProjectRef } from './merge-request-project-resolution'
+import { mergeRequestSetDraft } from './merge-request-ready'
+import { codeHostFailure, classifiedFailure } from '#shared/source-control/code-host-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import { invalidateReviewLookupsAfterPRMutation } from '../../github/pull-requests/refresh/pr-mutation-review-invalidation'
+import {
+  DESCRIPTION_NOT_SAVED,
+  mergeDescriptionEdit
+} from '../../github/work-items/description-merge'
 
 export async function updateMR(
   repoPath: string,
@@ -25,14 +26,35 @@ export async function updateMR(
   connectionId?: string | null,
   projectRef?: ProjectRef | null,
   localGitOptions: LocalGitExecOptions = {}
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  return withProjectRef<{ ok: true } | { ok: false; error: string }>(
+): Promise<GitLabMRUpdateResult> {
+  if (updates.draft) {
+    if (
+      updates.readyForReview ||
+      updates.title !== undefined ||
+      updates.body !== undefined ||
+      updates.addLabels !== undefined ||
+      updates.removeLabels !== undefined
+    ) {
+      return { ok: false, error: 'Marking a merge request as draft must be a separate update.' }
+    }
+    projectRef = await resolveExactGitLabReviewProject(
+      repoPath,
+      projectRef,
+      connectionId,
+      localGitOptions
+    )
+    if (!projectRef) {
+      return codeHostFailure('gitlab.projectUnresolved')
+    }
+  }
+  return withProjectRef<GitLabMRUpdateResult>(
     repoPath,
     preference,
     connectionId,
     projectRef,
     async (projectRef) => {
       if (
+        !updates.draft &&
         !updates.readyForReview &&
         updates.title === undefined &&
         updates.body === undefined &&
@@ -41,35 +63,62 @@ export async function updateMR(
       ) {
         return { ok: true }
       }
-      await acquire()
+      let slotTaken = false
       let readinessApplied = false
+      let bodySent = false
       try {
+        await acquire()
+        slotTaken = true
         if (updates.readyForReview && updates.title !== undefined) {
           return codeHostFailure('gitlab.readyTitleConflict')
         }
 
+        const apiArgs = [
+          'api',
+          ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions)
+        ]
+        const execOptions = glabProjectExecOptions(
+          repoPath,
+          projectRef,
+          connectionId,
+          localGitOptions
+        )
         const endpoint = `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
+        const { baseBody, unconfirmedBodies } = updates
+        let { body } = updates
+        let result: GitLabMRUpdateResult = { ok: true }
+        if (body !== undefined && baseBody !== undefined) {
+          const { stdout } = await glabExecFileAsync([...apiArgs, endpoint], execOptions)
+          const current: { description?: string | null } = JSON.parse(stdout)
+          const edit = { body, baseBody, unconfirmedBodies }
+          const merged = await mergeDescriptionEdit(edit, current.description ?? '')
+          if (merged === null) {
+            result = { ok: false, error: DESCRIPTION_NOT_SAVED, bodyNotSent: true }
+          }
+          body = merged ?? undefined
+        }
         let title = updates.title?.trim()
-        const query = `mutation { mergeRequestSetDraft(input: { projectPath: ${JSON.stringify(projectRef.path)}, iid: ${JSON.stringify(String(iid))}, draft: false }) { mergeRequest { iid } errors } }`
-        if (updates.readyForReview) {
-          readinessApplied = await tryMarkMRReady(
-            [
-              'api',
-              ...glabHostnameArgs(projectRef, connectionId),
-              'graphql',
-              '-i',
-              '-f',
-              `query=${query}`
-            ],
-            glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions),
-            iid
+        if (updates.readyForReview || updates.draft) {
+          const draft = updates.draft === true
+          const query = `mutation { mergeRequestSetDraft(input: { projectPath: ${JSON.stringify(projectRef.path)}, iid: ${JSON.stringify(String(iid))}, draft: ${draft} }) { mergeRequest { iid${draft ? ' draft' : ''} } errors } }`
+          const applied = await mergeRequestSetDraft(
+            [...apiArgs, 'graphql', '-i', '-f', `query=${query}`],
+            { ...execOptions, idempotent: false },
+            iid,
+            draft
           )
+          if (draft) {
+            return applied
+              ? { ok: true }
+              : {
+                  ok: false,
+                  error: 'This GitLab instance does not support marking a merge request as draft.'
+                }
+          }
+          readinessApplied = applied
         }
         if (updates.readyForReview && !readinessApplied) {
-          const response = await glabExecFileAsync(
-            ['api', ...glabHostnameArgs(projectRef, connectionId), endpoint],
-            glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
-          )
+          const response = await glabExecFileAsync([...apiArgs, endpoint], execOptions)
           const currentTitle = (JSON.parse(response.stdout) as { title?: unknown }).title
           if (typeof currentTitle !== 'string') {
             return codeHostFailure('gitlab.mergeRequestTitleUnreadable')
@@ -86,8 +135,8 @@ export async function updateMR(
         } else if (updates.title !== undefined) {
           return codeHostFailure('titleRequired')
         }
-        if (updates.body !== undefined) {
-          fields.push(`description=${updates.body}`)
+        if (body !== undefined) {
+          fields.push(`description=${body}`)
         }
         const addLabels = (updates.addLabels ?? []).filter((label) => label.trim().length > 0)
         const removeLabels = (updates.removeLabels ?? []).filter((label) => label.trim().length > 0)
@@ -98,21 +147,15 @@ export async function updateMR(
           fields.push(`remove_labels=${removeLabels.join(',')}`)
         }
         if (fields.length === 0) {
-          return { ok: true }
+          return result
         }
 
+        bodySent = body !== undefined
         await glabExecFileAsync(
-          [
-            'api',
-            ...glabHostnameArgs(projectRef, connectionId),
-            '-X',
-            'PUT',
-            endpoint,
-            ...fields.flatMap((field) => ['-f', field])
-          ],
-          glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
+          [...apiArgs, '-X', 'PUT', endpoint, ...fields.flatMap((field) => ['-f', field])],
+          execOptions
         )
-        return { ok: true }
+        return result
       } catch (err) {
         if (readinessApplied) {
           const metadata = [
@@ -131,9 +174,12 @@ export async function updateMR(
           }
         }
         const msg = errorMessage(err)
-        return classifiedFailure(classifyGlabError(msg))
+        const failure = classifiedFailure(classifyGlabError(msg))
+        return updates.body === undefined || bodySent ? failure : { ...failure, bodyNotSent: true }
       } finally {
-        release()
+        if (slotTaken) {
+          release()
+        }
         // Even a failed write may have landed; later reads must not reuse an answer from before it.
         invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)
       }

@@ -1,29 +1,27 @@
+import type { BrowserPageAnnotation } from '#shared/browser/element-grab/browser-grab-types'
 import {
   normalizeExecutionHostId,
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import {
-  workspaceIdentityOf,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
+} from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
 import {
   EDITOR_DRAFT_FIELDS,
   type EditorDraft
-} from '../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { pickStoredFields } from '../../../shared/workspace-layout/persistence/stored-record-fields'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { pickStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
 import {
   publishEditorDrafts,
   type PublishedWorkspaceLayout
-} from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { WorkspaceLayoutRecordChange } from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayoutRecordChange } from '#shared/workspace-layout/published-layout/workspace-layout-records'
 import type {
   PureClientDesktopOverlay,
   PureClientDesktopOverlayPatch
-} from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { PersistedBrowserPage } from '../../../shared/workspace-session/workspace-session-state-types'
-import { ownedEditorFileId } from '../../../shared/workspace-session/workspace-session-pane-ownership'
+} from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { PersistedBrowserPage } from '#shared/workspace-session/workspace-session-state-types'
+import { ownedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import { attachEditorDrafts } from '../terminal/surface/window-layout-editor-drafts'
 import type { createWindowShareFrames } from '../terminal/surface/window-layout-share-frames'
 import { createDraftHeldOutsideWindowCheck } from './remote-server-draft-held-elsewhere'
@@ -83,22 +81,46 @@ export function createRemoteOverlayDrafts(
       }
       let overlay: PureClientDesktopOverlay | null | undefined
       let browserPagesByWorkspace: Record<string, PersistedBrowserPage[]> | undefined
+      let browserAnnotationsByPageId: Record<string, BrowserPageAnnotation[]> | undefined
       for (const tab of layout.browserTabs) {
-        if (!tab.clientHost?.desktopOnly || layout.browserPagesByWorkspace?.[tab.id]?.length) {
+        if (tab.clientHost?.desktopOnly) {
+          if (layout.browserPagesByWorkspace?.[tab.id]?.length) {
+            continue
+          }
+          overlay = overlay === undefined ? readOverlay() : overlay
+          const pages = overlay?.browserPagesByWorkspace?.[tab.id]
+          if (pages && pages.length > 0) {
+            browserPagesByWorkspace ??= { ...layout.browserPagesByWorkspace }
+            browserPagesByWorkspace[tab.id] = pages.every(
+              (page) => page.browserRuntimeEnvironmentId === null
+            )
+              ? [...pages]
+              : pages.map((page) => ({ ...page, browserRuntimeEnvironmentId: null }))
+          }
           continue
         }
         overlay = overlay === undefined ? readOverlay() : overlay
-        const pages = overlay?.browserPagesByWorkspace?.[tab.id]
-        if (pages && pages.length > 0) {
-          browserPagesByWorkspace ??= { ...layout.browserPagesByWorkspace }
-          browserPagesByWorkspace[tab.id] = pages.every(
-            (page) => page.browserRuntimeEnvironmentId === null
-          )
-            ? [...pages]
-            : pages.map((page) => ({ ...page, browserRuntimeEnvironmentId: null }))
+        const overlayNotes = overlay?.browserAnnotationsByPageId
+        if (!overlayNotes) {
+          continue
+        }
+        const pageIds = tab.pageIds?.length ? tab.pageIds : [tab.id]
+        for (const pageId of pageIds) {
+          const notes = overlayNotes[pageId]
+          if (notes?.length && !layout.browserAnnotationsByPageId?.[pageId]?.length) {
+            browserAnnotationsByPageId ??= { ...layout.browserAnnotationsByPageId }
+            browserAnnotationsByPageId[pageId] = [...notes]
+          }
         }
       }
-      return browserPagesByWorkspace ? { ...layout, browserPagesByWorkspace } : layout
+      if (!browserPagesByWorkspace && !browserAnnotationsByPageId) {
+        return layout
+      }
+      return {
+        ...layout,
+        ...(browserPagesByWorkspace ? { browserPagesByWorkspace } : {}),
+        ...(browserAnnotationsByPageId ? { browserAnnotationsByPageId } : {})
+      }
     },
     forget: () => {},
     refilter: () => undefined,
@@ -106,18 +128,38 @@ export function createRemoteOverlayDrafts(
   }
 }
 
-function upgradesDesktopOnlyRecordChange(
+function browserTabsNeedOverlayHydration(
+  tabs: readonly PublishedWorkspaceLayout['browserTabs'][number][] | undefined,
+  readOverlay: (() => PureClientDesktopOverlay | null) | undefined
+): boolean {
+  if (!tabs?.length) {
+    return false
+  }
+  if (tabs.some((tab) => tab.clientHost?.desktopOnly)) {
+    return true
+  }
+  const notes = readOverlay?.()?.browserAnnotationsByPageId
+  if (!notes) {
+    return false
+  }
+  return tabs.some((tab) =>
+    (tab.pageIds?.length ? tab.pageIds : [tab.id]).some((pageId) => Boolean(notes[pageId]?.length))
+  )
+}
+
+function upgradesOverlayBrowserRecordChange(
   shareFrames: ReturnType<typeof createWindowShareFrames>,
   key: string,
   share: WorkspaceShare,
   layout: PublishedWorkspaceLayout | undefined,
-  change: WorkspaceLayoutRecordChange | null
+  change: WorkspaceLayoutRecordChange | null,
+  readOverlay?: () => PureClientDesktopOverlay | null
 ): WorkspaceLayoutRecordChange | null {
   if (
     change?.change === 'records' &&
     share.kind !== 'none' &&
     layout &&
-    change.browserTabs?.set?.some((tab) => tab.clientHost?.desktopOnly)
+    browserTabsNeedOverlayHydration(change.browserTabs?.set, readOverlay)
   ) {
     return { key, change: 'layout', layout: shareFrames.whole(key, share, layout) }
   }
@@ -128,23 +170,25 @@ export function projectRemoteOwnerChange(
   shareFrames: ReturnType<typeof createWindowShareFrames>,
   key: string,
   share: WorkspaceShare,
-  layout: PublishedWorkspaceLayout | undefined
+  layout: PublishedWorkspaceLayout | undefined,
+  readOverlay?: () => PureClientDesktopOverlay | null
 ): WorkspaceLayoutRecordChange[] {
   if (share.kind === 'none' || !layout) {
     return shareFrames.drop(key) ? [{ key, change: 'removed' }] : []
   }
-  const change = upgradesDesktopOnlyRecordChange(
+  const change = upgradesOverlayBrowserRecordChange(
     shareFrames,
     key,
     share,
     layout,
-    shareFrames.ownerChange(key, share, layout)
+    shareFrames.ownerChange(key, share, layout),
+    readOverlay
   )
   return change ? [change] : []
 }
 
 /** Lazy predicate for desktop-only browser tabs still live on the server outside `windowKey`'s share (e.g. popped out to a booting window). */
-export function createDesktopOnlyHeldOutsideWindowCheck(
+function createDesktopOnlyHeldOutsideWindowCheck(
   cache: RemoteServerLayoutCache | undefined,
   shareForWindow: (windowKey: string, ws: WorkspaceIdentity) => WorkspaceShare,
   envId: string,
@@ -190,6 +234,55 @@ export function createDesktopOnlyHeldOutsideWindowCheck(
   }
 }
 
+/** Lazy predicate for browser pages still live on the server outside `windowKey`'s share (e.g. moved to another window). */
+function createBrowserAnnotationHeldOutsideWindowCheck(
+  cache: RemoteServerLayoutCache | undefined,
+  shareForWindow: (windowKey: string, ws: WorkspaceIdentity) => WorkspaceShare,
+  envId: string,
+  windowKey: string
+): ((pageId: string) => boolean) | undefined {
+  if (!cache?.hadLiveSnapshot) {
+    return undefined
+  }
+  const hostId = toRuntimeExecutionHostId(envId)
+  const shareByWorkspace = new Map<string, WorkspaceShare>()
+  const shareOf = (workspaceKey: string): WorkspaceShare => {
+    let share = shareByWorkspace.get(workspaceKey)
+    if (!share) {
+      share = shareForWindow(windowKey, workspaceIdentityOf(hostId, workspaceKey))
+      shareByWorkspace.set(workspaceKey, share)
+    }
+    return share
+  }
+  return (pageId: string): boolean => {
+    for (const { key: workspaceKey, layout } of cache.snapshot()) {
+      const browserTab = layout.browserTabs.find((tab) =>
+        (tab.pageIds?.length ? tab.pageIds : [tab.id]).includes(pageId)
+      )
+      if (!browserTab) {
+        continue
+      }
+      const share = shareOf(workspaceKey)
+      if (share.kind === 'all') {
+        continue
+      }
+      if (share.kind === 'none') {
+        return true
+      }
+      const entry = layout.tabs.find(
+        (tab) => tab.kind === 'browser' && tab.entityId === browserTab.id
+      )
+      const groupId = entry
+        ? layout.groups.find((group) => group.tabIds.includes(entry.id))?.id
+        : undefined
+      if (groupId !== undefined && !share.groupIds.has(groupId)) {
+        return true
+      }
+    }
+    return false
+  }
+}
+
 export function isHiddenDesktopOnlyOverviewTab(
   published: PublishedWorkspaceLayout,
   browserTab: PublishedWorkspaceLayout['browserTabs'][number] | undefined,
@@ -228,7 +321,8 @@ export function projectRemoteRecordChanges(
   shareFrames: ReturnType<typeof createWindowShareFrames>,
   shareOf: (key: string) => WorkspaceShare,
   getLayout: (key: string) => PublishedWorkspaceLayout | undefined,
-  changes: readonly WorkspaceLayoutRecordChange[]
+  changes: readonly WorkspaceLayoutRecordChange[],
+  readOverlay?: () => PureClientDesktopOverlay | null
 ): WorkspaceLayoutRecordChange[] {
   const out: WorkspaceLayoutRecordChange[] = []
   for (const change of changes) {
@@ -238,7 +332,7 @@ export function projectRemoteRecordChanges(
     }
     if (
       projected.change === 'records' &&
-      projected.browserTabs?.set?.some((tab) => tab.clientHost?.desktopOnly)
+      browserTabsNeedOverlayHydration(projected.browserTabs?.set, readOverlay)
     ) {
       const share = shareOf(change.key)
       const layout = share.kind !== 'none' ? getLayout(change.key) : undefined
@@ -269,6 +363,7 @@ export function applyRemoteDesktopOverlayPatch(
 ): boolean {
   const hasBrowserRemoval =
     (patch.browserPagesRemove?.length ?? 0) > 0 || (patch.browserTabMetaRemove?.length ?? 0) > 0
+  const hasAnnotationRemoval = (patch.browserAnnotationsRemove?.length ?? 0) > 0
   const texts = patch.draftsRemove?.length
     ? layouts.partitions.readDesktopOverlay(envId)?.openFilesWithDrafts
     : undefined
@@ -279,6 +374,9 @@ export function applyRemoteDesktopOverlayPatch(
   const window = [layouts.cacheFor(envId), layouts.shareForWindow, envId, windowKey] as const
   return layouts.partitions.applyDesktopOverlayPatch(envId, windowKey, patch, {
     browserTab: hasBrowserRemoval ? createDesktopOnlyHeldOutsideWindowCheck(...window) : undefined,
+    browserAnnotation: hasAnnotationRemoval
+      ? createBrowserAnnotationHeldOutsideWindowCheck(...window)
+      : undefined,
     draft: patch.draftsRemove?.length
       ? createDraftHeldOutsideWindowCheck(...window, isMovedText)
       : undefined,

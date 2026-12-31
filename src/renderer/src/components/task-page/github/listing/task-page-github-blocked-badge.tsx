@@ -2,7 +2,7 @@ import React from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 
 export function TaskPageGitHubBlockedBadge({
   item

@@ -1,12 +1,13 @@
-import { scheduleRebootRecovery } from './reboot-recovery'
+import { isWslAgentHookRelayEnabled } from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import { recoverRestoredTerminals } from './reboot-recovery'
 import { initializeAppProviderOwnerScope } from '../../daemon/process-scopes/terminal-scopes-runtime'
 import { recordCodexMigrationPtySpawn } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { app } from 'electron'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { isLocalExecutionHost } from '../../../shared/execution-host/execution-host'
-import { registerDesktopDaemonRetry, reportDaemonError } from './desktop-daemon-retry'
-import { track } from '../../telemetry/client'
-import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
+import {
+  registerDesktopDaemonRetry,
+  reportDaemonError,
+  withManualRetry
+} from './desktop-daemon-retry'
 import { getLocalPtyProvider } from '../../providers/pty/registry'
 import { hasInProcessTerminalSessions } from '../../providers/pty/kill-all'
 import {
@@ -39,46 +40,10 @@ import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { createLocalTmuxManagedPtyResolver } from '../../agent-hooks/observations/local-tmux-managed-pty'
 import { installLocalHookRootEvidence } from '../../agent-hooks/observations/local-hook-root-evidence'
-import {
-  indexPersistedPaneKeyPtyIds,
-  resolveAgentWorkspaceExecutionHostId,
-  retireRestoredStatusesWithDeadTerminals
-} from '../../agent-hooks/observations/restored-status-dead-terminal-sweep'
 import { startFirstWindowStartupServices } from './first-window-startup-services'
 import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import type { WindowsDesktopStartupServices } from '../../shell-environment/windows-desktop-shell-path-startup'
-import type { RuntimeWorktreeLifecycleEvent } from '../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
 import { mainProcessState as state } from '../main-process-state'
-import { shortPluginBranchName } from '../../../shared/plugins/events/plugin-events'
-import { notifyWorkspaceCreatedPluginHook } from '../../plugins/hooks/workspace-create-plugin-hook'
-import { pluginListedWorkspaceId } from '../../plugins/workers/host-api/plugin-workspace-projection'
-
-export function emitPluginWorktreeLifecycle(event: RuntimeWorktreeLifecycleEvent): void {
-  const folder = parseWorkspaceKey(event.worktreeId)?.type === 'folder'
-  if (event.kind === 'created') {
-    notifyWorkspaceCreatedPluginHook({ ...event, folder })
-  }
-  // Public worktree events retain their Git-only scope.
-  if (folder) {
-    return
-  }
-  const workspaceListId = pluginListedWorkspaceId({
-    id: event.worktreeId,
-    identityKey: event.identityKey
-  })
-  const identity = {
-    workspaceId: event.worktreeId,
-    ...(workspaceListId ? { workspaceListId } : {}),
-    kind: 'worktree',
-    path: event.path
-  }
-  state.core.pluginService?.emitEvent(
-    event.kind === 'created' ? 'workspace.created' : 'workspace.removed',
-    event.kind === 'created'
-      ? { ...identity, branch: shortPluginBranchName(event.branch) }
-      : identity
-  )
-}
 
 export function handleCodexHomePtySpawned(args: {
   id: string
@@ -104,25 +69,23 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
   }
   const provider = getDaemonProvider()
   if (!provider) {
-    state.core.runtime?.agentTransitions.seedRestoredRows()
+    state.core.runtime?.parts.agents.agentTransitions.seedRestoredRows()
     await state.core.runtime?.parts.sidebar.sidebarFacts?.reconcileSortStampTiers(
       getLocalPtyProvider()
     )
     return
   }
-  await scheduleRebootRecovery(state.core.runtime, store, agentHookServer, provider)
-  const persistedPtyIdByPaneKey = indexPersistedPaneKeyPtyIds(
-    store.getWorkspaceSession().terminalLayoutsByTabId ?? {}
-  )
-  await retireRestoredStatusesWithDeadTerminals({
-    server: agentHookServer,
-    probePtyLiveness: (ptyId) => provider.probePtyLiveness(ptyId),
-    isLocalExecutionHost: (worktreeId) =>
-      isLocalExecutionHost(resolveAgentWorkspaceExecutionHostId(worktreeId, store)),
-    getBoundPtyIdForPaneKey: getPtyIdForPaneKey,
-    getPersistedPtyIdForPaneKey: (paneKey) => persistedPtyIdByPaneKey.get(paneKey)
-  })
-  state.core.runtime?.agentTransitions.seedRestoredRows()
+  if (
+    process.platform === 'win32' &&
+    isWslAgentHookRelayEnabled() &&
+    agentHookServer.buildPtyEnv().ORCA_AGENT_HOOK_PORT
+  ) {
+    void import('../../agent-hooks/wsl-relay/wsl-daemon-pane-sessions')
+      .then(({ restoreDaemonWslHookRelays }) => restoreDaemonWslHookRelays(provider))
+      .catch((error) => console.warn('[agent-hooks] WSL relay restore failed:', error))
+  }
+  await recoverRestoredTerminals(state.core.runtime, store, agentHookServer, provider)
+  state.core.runtime?.parts.agents.agentTransitions.seedRestoredRows()
   await state.core.runtime?.parts.sidebar.sidebarFacts?.reconcileSortStampTiers(provider)
 }
 
@@ -152,7 +115,11 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
         // Desktop and serve share one per-machine restore budget.
         spawnAdmission: resolveTerminalSpawnAdmissionMode(),
+        // Headless serve has nobody to confirm the Restart that clears a hung daemon.
+        preserveUnresponsiveWork: !state.isServeMode,
         manualRestart: options.manualRestart,
+        onDemand: lazy,
+        restartOwner: options.restartOwner,
         shouldInstall: options.shouldInstall,
         shouldKillOnAbort: options.shouldKillOnAbort,
         onCommitted: lazy ? options.onCommitted : undefined,
@@ -167,7 +134,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
     }
     if (!lazy) {
       const { restartLocalTerminalsAfterElevation } =
-        await import('../../windows/windows-administrator-restart')
+        await import('../quit/windows-administrator-restart')
       await restartLocalTerminalsAfterElevation(signal)
       options.onCommitted?.()
     }
@@ -217,7 +184,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
   const startupServices = startFirstWindowStartupServices({
     // Desktop/serve must adopt existing persistent providers before terminals or renderers exist;
     // clean idle desktop profiles defer spawning `orcad` until first local PTY or relay demand.
-    startDaemonPtyProvider: async (signal) => {
+    startDaemonPtyProvider: withManualRetry(runDaemonPtyProviderStartup, async (signal) => {
       const startupEpoch = getDaemonLifecycleEpoch()
       const launchSignal = getHostDaemonLaunchSignal()
       const hasRetainedCodexPane =
@@ -269,18 +236,11 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         }
         armDeferredStartup()
       }
-    },
+    }),
     // Restored PTYs need live ORCA_AGENT_HOOK_* endpoint state before reconnecting.
     startAgentHookServer: async () => {
       const settings = state.store?.getSettings()
       logStartupMilestone('startup-service-start', { service: 'agent-hook-server' })
-      // #11217: IDS resets of loopback POSTs otherwise silently stale all agent status; log/track transport interference.
-      agentHookServer.setTransportInterferenceListener((report) => {
-        track('agent_hook_transport_blocked', { count: report.count })
-      })
-      agentHookServer.setLateHookListener((report) => {
-        track('agent_hook_ran_long', report)
-      })
       const proof = pendingAgentHookBirthProof()
       if (proof) {
         void proof.then(() => {

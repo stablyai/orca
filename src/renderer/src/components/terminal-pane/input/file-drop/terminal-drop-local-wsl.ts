@@ -4,7 +4,7 @@ import {
   parseWslUncPath,
   windowsDrivePathToLinux,
   wslUncPathToLinux
-} from '../../../../../../shared/file-access/wsl-paths'
+} from '#shared/file-access/wsl-paths'
 import type { useAppStore } from '@/store/index'
 
 /** A local WSL drop target; `distro` is null when WSL is chosen but no distro is known yet. */

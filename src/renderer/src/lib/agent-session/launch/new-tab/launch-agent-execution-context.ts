@@ -16,7 +16,10 @@ import {
 import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/execution-host-platform-fact'
 import type { useAppStore } from '@/store/index'
 import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
-import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import {
+  getLocalProjectExecutionRuntimeContext,
+  getLocalRepoProjectExecutionRuntimeContext
+} from '@/runtime/hosts/preflight/local-preflight-context'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { resolveLocalWindowsTerminalShellOverrideForTab } from '../../../../../../shared/shell/launch/local-windows-terminal-runtime'
 import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
@@ -32,7 +35,7 @@ export type AgentLaunchExecutionContext = {
   queuedShell: AgentStartupShell | undefined
 }
 
-export type ExecutionHostLaunch = {
+type ExecutionHostLaunch = {
   /** The host fact, with a local launch's OS refined by the caller's platform (e.g. WSL). */
   host: KnownExecutionHostPlatform
   isRemote: boolean
@@ -60,6 +63,20 @@ export function resolveExecutionHostLaunch(
   }
 }
 
+/** The Windows shell a new local tab spawns, which a project runtime can override (e.g. WSL setting, Windows runtime). */
+export function resolveNewTabWindowsShell(
+  terminalWindowsShell: string | null | undefined,
+  workspacePath: string | null | undefined,
+  projectRuntime: ProjectExecutionRuntimeResolution | undefined
+): string | undefined {
+  return resolveLocalWindowsTerminalShellOverrideForTab({
+    explicitShellOverride: undefined,
+    defaultWindowsShell: terminalWindowsShell ?? undefined,
+    isWslWorktree: Boolean(workspacePath && isWslUncPath(workspacePath)),
+    projectRuntime
+  })
+}
+
 /** A repo-target launch before its worktree exists: the repo's host and the tab shell its project runtime spawns. */
 export function resolveRepoExecutionHostLaunch(
   store: ReturnType<typeof useAppStore.getState>,
@@ -82,12 +99,11 @@ export function resolveRepoExecutionHostLaunch(
   const launch = resolveExecutionHostLaunch(fact, {
     launchPlatform,
     workspacePath: repo.path,
-    terminalWindowsShell: resolveLocalWindowsTerminalShellOverrideForTab({
-      explicitShellOverride: undefined,
-      defaultWindowsShell: store.settings?.terminalWindowsShell ?? undefined,
-      isWslWorktree: isWslUncPath(repo.path),
+    terminalWindowsShell: resolveNewTabWindowsShell(
+      store.settings?.terminalWindowsShell,
+      repo.path,
       projectRuntime
-    })
+    )
   })
   return { projectRuntime, launch }
 }
@@ -134,7 +150,11 @@ export function resolveAgentLaunchExecutionContext(
   const launch = resolveExecutionHostLaunch(fact, {
     launchPlatform: args.launchPlatform,
     workspacePath,
-    terminalWindowsShell: store.settings?.terminalWindowsShell
+    terminalWindowsShell: resolveNewTabWindowsShell(
+      store.settings?.terminalWindowsShell,
+      workspacePath,
+      getLocalProjectExecutionRuntimeContext(store, args.worktreeId, CLIENT_PLATFORM)
+    )
   })
   if ('unavailable' in launch) {
     return launch

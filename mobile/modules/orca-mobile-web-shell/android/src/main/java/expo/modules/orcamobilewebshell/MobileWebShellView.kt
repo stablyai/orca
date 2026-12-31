@@ -2,6 +2,7 @@ package expo.modules.orcamobilewebshell
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
@@ -19,6 +20,7 @@ internal class OrcaMobileWebShellView(
   private var generationDirectory = ""
   private var sessionId = ""
   private var bridgeEnabled = false
+  private var appPage = false
   /** Taken on the first prop commit, not in init: the session id says whether a spare was booted for it. */
   private var document: MobileWebShellDocument? = null
 
@@ -34,8 +36,13 @@ internal class OrcaMobileWebShellView(
     bridgeEnabled = value
   }
 
+  fun setAppPage(value: Boolean) {
+    appPage = value
+  }
+
   fun propsDidUpdate() {
     val current = document ?: hostDocument().also { document = it }
+    current.isAppPage = appPage
     current.apply(generationDirectory, sessionId, bridgeEnabled)
   }
 
@@ -55,6 +62,13 @@ internal class OrcaMobileWebShellView(
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     document?.resume()
+    document?.followTextSize()
+  }
+
+  // Reaches only an attached view; a covered screen's catches up as it comes back.
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    document?.followTextSize()
   }
 
   // Stay paused whenever off-window so the page reads hidden, as a buried WKWebView does on iOS.

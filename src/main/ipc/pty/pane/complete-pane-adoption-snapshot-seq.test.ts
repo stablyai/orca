@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { clearProviderPtyState } from '../provider/state-cleanup'
+import { placeEarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
+import { FakeWindow } from '../delivery/pty-window-holder-test-harness'
+import { wirePtyIpcSession } from '../delivery/wire-session'
+import { createPtyIpcSession } from '../session'
 import { completePaneAdoption } from './complete-pane-adoption'
 
 const WORKTREE_ID = 'repo-1::/workspace'
@@ -11,7 +15,7 @@ const GRID = { cols: 80, rows: 24 }
 
 function createRuntime(): OrcaRuntimeService {
   const runtime = new OrcaRuntimeService()
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -22,7 +26,11 @@ function createRuntime(): OrcaRuntimeService {
 
 function establishProviderOffset(runtime: OrcaRuntimeService, ptyId: string, offset: number): void {
   runtime.parts.ingestion.onPtyData(ptyId, 'x'.repeat(offset), 1)
-  runtime.synchronizePtyOutputSequenceFromProvider(ptyId, { value: 0, generation: 'reset' }, offset)
+  runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(
+    ptyId,
+    { value: 0, generation: 'reset' },
+    offset
+  )
 }
 
 describe('continued attach snapshotSeq during live output', () => {
@@ -60,12 +68,77 @@ describe('continued attach snapshotSeq during live output', () => {
         worktreeId: WORKTREE_ID
       })
 
-      expect(runtime.getPtyOutputSequence(ptyId)).toBe(offset + 30)
+      expect(runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(offset + 30)
       expect(adopted?.result.snapshotSeq).toBe(offset + daemonSnapshotSeq)
       expect(adopted?.result.snapshotKittyKeyboardFlags).toBe(1)
     } finally {
       clearProviderPtyState(ptyId, { exitProven: true })
-      await runtime.onPtyExit(ptyId, 0)
+      await runtime.parts.exits.onPtyExit(ptyId, 0)
+    }
+  })
+
+  it('places output that beats the first reattach reply against its snapshot, so none is repeated or lost', async () => {
+    const runtime = createRuntime()
+    const ptyId = 'pty-adopt-early-output'
+    const window = new FakeWindow()
+    const session = createPtyIpcSession({ mainWindow: window.asDelivery(), runtime })
+    wirePtyIpcSession(session)
+    session.ptyWindowHolders.getDefaultSlot()!.dispatcherReady = true
+    const print = (data: string): void =>
+      session.acceptPtyDataForRenderer(
+        { id: ptyId, data },
+        runtime.parts.ingestion.onPtyData(ptyId, data, 2)
+      )
+    try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: completePaneAdoption only invokes provider.spawn during attach.
+      const provider = {
+        spawn: async () => {
+          print('one ')
+          session.flushPendingData()
+          // Still queued when the reply lands; the snapshot ends in the middle of it.
+          print('two three ')
+          return {
+            id: ptyId,
+            isReattach: true,
+            snapshot: 'zero one two ',
+            snapshotCols: GRID.cols,
+            snapshotRows: GRID.rows,
+            snapshotKittyKeyboardFlags: 1,
+            providerSequence: { value: 5, generation: 'continued' as const, snapshotValue: 13 }
+          }
+        }
+      } as unknown as IPtyProvider
+      const adopted = await completePaneAdoption({
+        runtime,
+        store: undefined,
+        provider,
+        connectionId: null,
+        spawnOptions: { cols: GRID.cols, rows: GRID.rows },
+        owner: { tabId: TAB_ID, leafId: LEAF_ID, ptyId },
+        worktreeId: WORKTREE_ID
+      })
+      print('four ')
+      session.flushPendingData()
+      print('five')
+      session.flushPendingData()
+
+      const early = adopted?.result.earlyOutput
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeWindow records the payloads main sent on pty:data.
+      const sent = window.webContents.sentOn('pty:data') as { data: string; seq?: number }[]
+      expect(adopted?.result.snapshotSeq).toBeUndefined()
+      expect(early?.snapshotSeq).toBe(13)
+      // Each end position counts from the start of the terminal, as if the numbering had never changed.
+      expect(sent.map((chunk) => [chunk.data, placeEarlyAttachOutput(early!, chunk)?.seq])).toEqual(
+        [
+          ['one ', 9],
+          ['two three four ', 24],
+          ['five', 28]
+        ]
+      )
+    } finally {
+      clearProviderPtyState(ptyId, { exitProven: true })
+      await runtime.parts.exits.onPtyExit(ptyId, 0)
+      session.ptyWindowHolders.dispose()
     }
   })
 })

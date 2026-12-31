@@ -1,20 +1,20 @@
 // Target claims preserve environment identity so interrupted deploys resume the same registration.
 import { orcadRecoveryRefusalError } from '../activation/orcad-launch-blocked'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { randomUUID } from 'node:crypto'
-import { assertRuntimeEnvironmentNotReconciling } from '../../../shared/remote-runtime/host-catalog/runtime-environment-reconciliation-record'
-import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { addManagedOrcadEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+import { assertRuntimeEnvironmentNotReconciling } from '#shared/remote-runtime/host-catalog/runtime-environment-reconciliation-record'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { addManagedOrcadEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
 import {
   getOrcadSshDeployment,
   redactRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   ORCAD_MANAGED_REMOTE_PORT,
   type OrcadManagedDeferral,
   type OrcadManagedDeployResult
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { getManagedOrcadFenceEnvironmentId } from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import {
@@ -23,6 +23,11 @@ import {
   startOrcadManagedTunnel
 } from './orcad-managed-tunnel'
 import { recoverInterruptedOrcadActivation } from '../activation/orcad-activation-recovery'
+import {
+  createOrcadConnectStateReader,
+  ORCAD_CONNECT_STATE_READ,
+  orcadConnectStateHints
+} from '../activation/orcad-connect-state-snapshot'
 import { wakeAlreadyActiveOrcad } from './orcad-already-active-wake'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { resolveOrcadRemoteContext, type OrcadRemoteContext } from '../install/orcad-remote-context'
@@ -34,12 +39,13 @@ import {
 import { readLocalFullVersion } from '../install/remote-versioned-install'
 
 import { ORCAD_ACTIVATION_POLICY_REFUSED_CODE } from '../activation/orcad-installed-activation'
+import type { OrcadDeployOptions } from '../install/orcad-remote-deploy'
 import { deployOrcadForHost } from './orcad-bun-deploy'
 import { pruneManagedOrcadVersions } from './orcad-managed-version-gc'
 import { tunneledOrcadPairingCode } from './orcad-tunneled-pairing'
 import { resolveOrcadMigrationFence } from '../../ssh/migration-source/orcad-migration-source-fence'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { findCollidingEnvironmentName } from '../../../shared/remote-runtime/host-catalog/runtime-environment-name-collision'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { findCollidingEnvironmentName } from '#shared/remote-runtime/host-catalog/runtime-environment-name-collision'
 import { deployedOrcadTunnelChecks } from './orcad-managed-tunnel-identity'
 import {
   isForceableOrcadDeferral,
@@ -100,9 +106,14 @@ export async function createManagedOrcadEnvironment(
     let wslHold: Awaited<ReturnType<typeof holdWslForSshUpgrade>> = null
     try {
       const connection = await connectionManager.connect(claimed)
-      let context = await resolveOrcadRemoteContext(claimed, connection, args.signal)
+      const connectState = createOrcadConnectStateReader(ORCAD_CONNECT_STATE_READ)
+      let context = await resolveOrcadRemoteContext(claimed, connection, args.signal, undefined, {
+        readActivationRecord: connectState.readActivationRecord
+      })
+      const snapshot = connectState.snapshot()
+      const hints = orcadConnectStateHints(snapshot, context.activationRecord)
       const slot = managedOrcadSlot(context, ORCAD_MANAGED_REMOTE_PORT, args.signal)
-      const recovery = await recoverInterruptedOrcadActivation(slot)
+      const recovery = await recoverInterruptedOrcadActivation(slot, snapshot ?? undefined)
       if (recovery.outcome === 'pending' || recovery.outcome === 'refused') {
         // A guard refusal keeps its verdict, so a lasting one ends the retry ladder.
         throw orcadRecoveryRefusalError(recovery)
@@ -142,7 +153,10 @@ export async function createManagedOrcadEnvironment(
       }
       const serving: DeployedOrcad | OrcadManagedDeferral =
         adopted ??
-        (await deployOwnOrcad(context, { ...slot, conn: connection }, localOrcadDir, args))
+        (await deployOwnOrcad(context, { ...slot, conn: connection }, localOrcadDir, {
+          ...args,
+          ...hints.deployPreRead(context.activationRecord)
+        }))
       if ('outcome' in serving) {
         return serving
       }
@@ -193,7 +207,7 @@ async function deployOwnOrcad(
   context: OrcadRemoteContext<SshTarget>,
   slot: ReturnType<typeof managedOrcadSlot>,
   localOrcadDir: string,
-  args: { force?: boolean; signal?: AbortSignal }
+  args: Pick<OrcadDeployOptions, 'force' | 'signal' | 'preRead'>
 ): Promise<DeployedOrcad | OrcadManagedDeferral> {
   const appVersion = getAppEnvironment().getVersion()
   const { result: deployResult, localOrcadDir: deployedDir } = await deployOrcadForHost({
@@ -202,6 +216,7 @@ async function deployOwnOrcad(
     target: context.serverTarget,
     ...managedOrcadDeployPolicy(context, appVersion, args.force ? 'force' : 'connect'),
     force: args.force,
+    preRead: args.preRead,
     appVersion
   })
   if (deployResult.outcome === 'installed-not-activated') {

@@ -1,11 +1,7 @@
 import {
   addMobileNativeChatDraftImages,
   readMobileNativeChatDraftInputs,
-  removeMobileNativeChatDraftImages,
-  returnMobileNativeChatDraftAttachments,
-  useMobileNativeChatDraftInputs,
-  mobileNativeChatDraftDestination,
-  type MobileNativeChatDraftDestination
+  useMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
 import { useCallback, useMemo } from 'react'
 import { translate } from '../../../../i18n/mobile-i18n'
@@ -26,8 +22,6 @@ import {
 } from '../delivery/mobile-native-chat-send'
 import {
   clearMobileNativeChatInputStale,
-  healMobileNativeChatStaleInput,
-  isMobileNativeChatInputStale,
   markMobileNativeChatInputStale
 } from '../delivery/mobile-native-chat-stale-input'
 import {
@@ -37,7 +31,7 @@ import {
 import { useMobileNativeChatImageUpload } from './use-mobile-native-chat-image-upload'
 import type { PendingNativeChatFile } from './mobile-native-chat-file-attachment'
 import type { StructuredMobileSendAttachment } from '../delivery/use-mobile-structured-send-with-outcome'
-import { sleep as defaultSleep } from '../../../../../../src/shared/timers/sleep'
+import { sleep as defaultSleep } from '#shared/timers/sleep'
 
 type CurrentRef<T> = { readonly current: T }
 type ShowToast = (message: string, durationMs?: number) => void
@@ -78,8 +72,6 @@ type Args = {
   readonly attachmentSessionId: string | null
   /** A structured chat's stored files ride the next send beside its images. */
   readonly files?: readonly PendingNativeChatFile[]
-  /** Drops the files a send carried once the host took it. */
-  readonly onFilesSent?: (ids: readonly string[], owner: MobileNativeChatDraftDestination) => void
   /** Launch-context text parked on the agent's TUI input line, or null. The
    *  paste's leading clear must cover every line of it, or the draft's earlier
    *  lines survive and ride along with the image. */
@@ -97,15 +89,11 @@ export type MobileNativeChatImageAttachments = {
   readonly isAttaching: boolean
   readonly attachImage: (source: MobileImageSource | MobilePastedImages) => Promise<void>
   readonly removeAttachment: (id: string) => void
-  /** Ride any pending images along with `text`, then submit; clears the sent
-   *  chips (and only those) once the send is accepted. */
+  /** Ride any pending chips along with `text`, then submit; a rejected send keeps them. */
   readonly sendNativeChat: (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
 }
 
 const NO_FILES: readonly PendingNativeChatFile[] = []
-// Images riding a send, by terminal: removing one leaves the text as sent, or the draft won't clear.
-// Module scope, as the send outlives its screen.
-const sendingImageIds = new Map<string | null, readonly string[]>()
 const notSent = () => translate('session.structuredSendDelivery.messageNotSent', 'Message not sent')
 const notSentDisconnected = () =>
   translate('chat.sendError.notSentDisconnected', 'Message not sent (disconnected)')
@@ -123,7 +111,6 @@ export function useMobileNativeChatImageAttachments({
   baseSend,
   structuredNativeChat,
   files = NO_FILES,
-  onFilesSent,
   readSeededLaunchDraft,
   sleep = defaultSleep,
   ...upload
@@ -146,8 +133,7 @@ export function useMobileNativeChatImageAttachments({
   const removeAttachment = useCallback(
     (id: string): void => {
       if (scopeKey) {
-        const riding = [...sendingImageIds.values()].some((ids) => ids.includes(id))
-        takeMobileNativeChatDraftImage(scopeKey, id, !riding)
+        takeMobileNativeChatDraftImage(scopeKey, id)
       }
     },
     [scopeKey]
@@ -174,8 +160,6 @@ export function useMobileNativeChatImageAttachments({
           return false
         }
         const pendingImages = queued ? queued.images : attachments
-        const sentImageIds = pendingImages.map((attachment) => attachment.id)
-        sendingImageIds.set(operationTerminal, sentImageIds)
         // Hold Send until all selected files finish uploading.
         const sentFiles = structuredNativeChat
           ? (queued?.files ?? files).filter(
@@ -184,17 +168,10 @@ export function useMobileNativeChatImageAttachments({
           : []
         const storedFiles = sentFiles.map(({ id, path }) => ({ kind: 'file' as const, id, path }))
         const hasAttachments = scope !== null && pendingImages.length + storedFiles.length > 0
-        const destination =
-          scope && hasAttachments && !queued ? mobileNativeChatDraftDestination(scope) : null
-        // An unconfirmed send's text returns to the composer later; bring back the chips it carried too.
-        const sendIntent = destination
-          ? {
-              ...intent,
-              carried: { images: pendingImages, files: sentFiles },
-              onHandBack: () =>
-                returnMobileNativeChatDraftAttachments(destination, pendingImages, sentFiles)
-            }
-          : intent
+        const sendIntent =
+          hasAttachments && !queued
+            ? { ...intent, carried: { images: pendingImages, files: sentFiles } }
+            : intent
         if (structuredNativeChat && hasAttachments) {
           if (!client || !enabled || connState !== 'connected') {
             onSendError(notSentDisconnected())
@@ -210,36 +187,9 @@ export function useMobileNativeChatImageAttachments({
             undefined,
             sendIntent
           )
-          if (outcome !== 'rejected' && destination?.active) {
-            removeMobileNativeChatDraftImages(destination, sentImageIds)
-            onFilesSent?.(
-              storedFiles.map((file) => file.id),
-              destination
-            )
-          }
           return outcome !== 'rejected'
         }
         if (pendingImages.length === 0 || !hasAttachments) {
-          // Heal stale paste before text-only sends; on failure retain the marker and submit no text.
-          const staleTerminal = activeHandleRef.current
-          if (staleTerminal && isMobileNativeChatInputStale(staleTerminal)) {
-            // Healing writes also need the input lease; retry once ready instead of latching every subsequent send as failed.
-            if (!client || !enabled || connState !== 'connected') {
-              onSendError(notSentDisconnected())
-              return false
-            }
-            const healed = await healMobileNativeChatStaleInput({
-              client,
-              terminal: staleTerminal,
-              deviceToken: deviceTokenRef.current,
-              deadline
-            })
-            // Abort after a tab switch during clear rather than sending text to a different terminal.
-            if (!healed || activeHandleRef.current !== staleTerminal) {
-              onSendError(notSent())
-              return false
-            }
-          }
           const outcome = await (intent
             ? baseSend(text, undefined, deadline, undefined, sentAt, intent)
             : baseSend(text, undefined, deadline, undefined, sentAt))
@@ -251,7 +201,8 @@ export function useMobileNativeChatImageAttachments({
           return false
         }
         let inputWriteStarted = false
-        try {
+        // Paste paths never carry Enter; a partial one stays marked for the next send to clear.
+        const pasteImages = async (): Promise<boolean> => {
           const seededLaunchDraft = readSeededLaunchDraft()
           const pasted = await pasteMobileNativeChatImagePaths({
             client,
@@ -265,52 +216,29 @@ export function useMobileNativeChatImageAttachments({
               inputWriteStarted = true
             },
             ...(seededLaunchDraft ? { seededText: seededLaunchDraft } : {})
-          })
-          if (!pasted) {
-            if (inputWriteStarted) {
-              markMobileNativeChatInputStale(handle)
-            }
-            onSendError(notSent())
-            return false
+          }).catch(() => false)
+          if (pasted) {
+            clearMobileNativeChatInputStale(handle)
+            // Let the TUI absorb image paste before text/Enter.
+            await sleep(MOBILE_NATIVE_CHAT_IMAGE_SETTLE_MS)
           }
-          clearMobileNativeChatInputStale(handle)
-          // Let the TUI absorb image paste before text/Enter; pass local previews to the optimistic echo.
-          await sleep(MOBILE_NATIVE_CHAT_IMAGE_SETTLE_MS)
-          // Credit deliberate TUI settle back to the transport budget.
-          const textDeadline = deadline + MOBILE_NATIVE_CHAT_IMAGE_SETTLE_MS
-          // Abort if the target changed during settle; retain scoped chips and let retry clear the stale paste.
-          if (activeHandleRef.current !== handle) {
-            markMobileNativeChatInputStale(handle)
-            onSendError(notSent())
-            return false
-          }
-          const outcome = await baseSend(
-            text,
-            pendingImages.map((attachment) => attachment.previewUri),
-            textDeadline,
-            undefined,
-            sentAt,
-            sendIntent
-          )
-          if (outcome !== 'accepted') {
-            // Rejected or unknown text/Enter may orphan an already-pasted path; both outcomes require healing.
-            markMobileNativeChatInputStale(handle)
-          }
-          if (outcome !== 'rejected' && destination?.active) {
-            // Drop only chips in this send, including unknown delivery to avoid duplicate retries; preserve newly attached chips.
-            removeMobileNativeChatDraftImages(destination, sentImageIds)
-          }
-          return outcome !== 'rejected'
-        } catch {
-          // Only attempted writes can leave partial input for the next action to heal.
-          if (inputWriteStarted) {
-            markMobileNativeChatInputStale(handle)
-          }
-          onSendError(notSent())
-          return false
+          return pasted
         }
+        const outcome = await baseSend(
+          text,
+          pendingImages.map((attachment) => attachment.previewUri),
+          // Credit deliberate TUI settle back to the transport budget.
+          deadline + MOBILE_NATIVE_CHAT_IMAGE_SETTLE_MS,
+          undefined,
+          sentAt,
+          { ...sendIntent, pasteImages }
+        )
+        if (outcome !== 'accepted' && inputWriteStarted) {
+          // Rejected or unknown text/Enter may orphan an already-pasted path; both outcomes require healing.
+          markMobileNativeChatInputStale(handle)
+        }
+        return outcome !== 'rejected'
       } finally {
-        sendingImageIds.delete(operationTerminal)
         if (operationTerminal) {
           releaseMobileNativeChatTerminalWrite(operationTerminal)
         }
@@ -326,11 +254,11 @@ export function useMobileNativeChatImageAttachments({
       deviceTokenRef,
       enabled,
       files,
-      onFilesSent,
       onSendError,
       readSeededLaunchDraft,
       scopeKey,
-      sleep
+      sleep,
+      structuredNativeChat
     ]
   )
 

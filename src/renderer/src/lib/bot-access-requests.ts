@@ -7,18 +7,15 @@ import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import type {
   BotAccessDecision,
   ConnectorAccessRequest
-} from '../../../shared/connector-bot-access-contract'
-import {
-  BOT_SLACK_DESKTOP_ERRORS,
-  type BotSlackResult
-} from '../../../shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-access-contract'
+import { BOT_SLACK_DESKTOP_ERRORS, type BotSlackResult } from '#shared/connector-bot-slack-contract'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { BOT_ACCESS_COPY } from '../../../shared/bots/access/bot-access-copy'
+import { BOT_ACCESS_COPY } from '#shared/bots/access/bot-access-copy'
 import { readBots, readBotsEnabled, refreshBotHost } from './bot-catalog'
 import { onBotsChanged } from './bots-changed-window-event'
 import { botHostTarget, forEachBotHost } from './bot-hosts'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { createListenerSet } from '../../../shared/collections/listener-set'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** A request as a host listed it: answered on that host, for that host's bot. */
@@ -38,8 +35,8 @@ const decided = new Set<string>()
 const seenByHost = new Map<ExecutionHostId, Set<string>>()
 const listeners = createListenerSet()
 
-function openBotWhoCanAsk(botId: string): void {
-  openBotSettings(botId, 'who-can-ask')
+function openBotWhoCanAsk(request: HostAccessRequest): void {
+  openBotSettings({ id: request.botId, hostId: request.hostId }, 'who-can-ask')
 }
 
 function sameRequest(a: HostAccessRequest, b: HostAccessRequest): boolean {
@@ -53,7 +50,7 @@ export function reviewAccessRequest(request: HostAccessRequest): void {
     requests = [request, ...requests]
   }
   listeners.notify()
-  openBotWhoCanAsk(request.botId)
+  openBotWhoCanAsk(request)
 }
 
 // One toast for what this window had not listed before: the request itself, or how many asked.
@@ -74,7 +71,7 @@ function announce(fresh: readonly HostAccessRequest[]): void {
       {
         action: {
           label: translate('bots.accessRequest.review', 'Review'),
-          onClick: () => openBotWhoCanAsk(first.botId)
+          onClick: () => openBotWhoCanAsk(first)
         }
       }
     )

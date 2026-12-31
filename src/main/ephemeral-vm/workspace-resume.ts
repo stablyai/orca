@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Store } from '../persistence/loading-store/store'
 import { updateEphemeralVmRuntimeStatus } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import { findWorkspaceEphemeralVmRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
@@ -41,7 +41,7 @@ export async function resumeEphemeralVmWorkspace(
   workspaceId: string,
   request: VmWakeRequest
 ): Promise<EphemeralVmRuntimeRecord | null> {
-  const userDataPath = app.getPath('userData')
+  const userDataPath = getAppEnvironment().getPath('userData')
   const readRuntime = () => findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
   const runtime = readRuntime()
   if (!runtime) {
@@ -93,7 +93,11 @@ export async function resumeEphemeralVmWorkspace(
     if (runtime.runtimeEnvironmentId) {
       reestablishWokenServer(userDataPath, runtime.runtimeEnvironmentId)
     }
-    throw new Error(RECIPE_VM_UNREACHABLE_WITHOUT_RESUME_MESSAGE)
+    // Any code marks this as a readable reason; without one the wake toast folds it away as raw text.
+    throw new EphemeralVmFailureError({
+      error: RECIPE_VM_UNREACHABLE_WITHOUT_RESUME_MESSAGE,
+      errorCode: 'unreachableWithoutResume'
+    })
   }
   const result = await resumeEphemeralVmRuntime({
     userDataPath,

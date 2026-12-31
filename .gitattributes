@@ -1,7 +1,8 @@
 # CRLF shebangs break Vite's SSR transform.
 /config/scripts/**/*.mjs text eol=lf
-# Git Bash reads this script on Windows packaging and WSL runners.
+# Git Bash reads these scripts on Windows packaging and WSL runners.
 /.github/actions/install-node-dependencies/complete-checkout.sh text eol=lf
+/.github/actions/prepare-windows-package-rust/build.sh text eol=lf
 /src/cli/skills/guides/**/*.md text eol=lf
 /src/cli/skills/stubs/**/*.md text eol=lf
 /skills/*/SKILL.md text eol=lf
@@ -42,8 +43,6 @@
 /src/shared/rpc-contract/rpc-params-catalog.generated.ts linguist-generated=true text eol=lf
 # Not linguist-generated: a change to who may call a method must show in review.
 /src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts text eol=lf
-# RPC recording goldens must match rpc:record's LF output.
-/mobile/rpc-foundation/goldens/*.json text eol=lf
 # Mobile build IDs hash source bytes; checkout line endings must match across hosts.
 /mobile/src/** text eol=lf
 /mobile/app/** text eol=lf

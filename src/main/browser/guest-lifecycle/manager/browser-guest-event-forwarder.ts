@@ -3,8 +3,8 @@ import type {
   BrowserLoadStallEvent,
   BrowserPermissionDeniedEvent,
   BrowserPopupEvent
-} from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/guest-lifecycle/browser-guest-events'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import type { BrowserPageEvents } from '../page-activity/browser-page-events'
 
 type PendingPermissionEvent = Omit<BrowserPermissionDeniedEvent, 'browserPageId'>

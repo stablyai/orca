@@ -15,48 +15,54 @@ import { isFileMissing } from '../../../errors/errno-code'
 
 // Why: atomic rename on a dotfiles symlink replaces the link itself; resolving canonical target updates the real repo file.
 export function resolveCanonicalPluginWritePath(pluginPath: string): string {
-  try {
-    const stat = lstatSync(pluginPath)
-    if (!stat.isSymbolicLink()) {
-      return pluginPath
-    }
-  } catch (error) {
-    if (isFileMissing(error)) {
-      return pluginPath
-    }
-    throw error
-  }
-
-  // Resolve existing symlinks via realpath; follow dangling readlink chains so atomic writes create the intended target without replacing the link.
-  try {
-    return realpathSync.native(pluginPath)
-  } catch (error) {
-    if (!isFileMissing(error)) {
-      throw error
-    }
-  }
-
-  const visited = new Set<string>([pluginPath])
+  const visited = new Set<string>()
   let current = pluginPath
-  for (let depth = 0; depth < 40; depth++) {
+  for (let depth = 0; depth <= 40; depth++) {
+    let link: string | null
     try {
-      const link = readlinkSync(current)
-      // Why: the OS follows a relative link from the link's real folder.
-      current = resolve(realpathSync.native(dirname(current)), link)
-      if (visited.has(current)) {
-        throw new Error(`Symbolic link loop detected resolving "${pluginPath}"`)
-      }
-      visited.add(current)
-      const nextStat = lstatSync(current)
-      if (!nextStat.isSymbolicLink()) {
-        return current
-      }
+      link = lstatSync(current).isSymbolicLink() ? readlinkSync(current) : null
     } catch (error) {
       if (isFileMissing(error)) {
         return current
       }
       throw error
     }
+    if (link === null) {
+      if (depth > 0) {
+        // Why: throws if the link still dangles, so an unrelated existing file is never overwritten.
+        statSync(pluginPath)
+      }
+      return current
+    }
+    // Resolve existing symlinks via realpath; follow dangling readlink chains so atomic writes create the intended target without replacing the link.
+    if (depth === 0) {
+      try {
+        return realpathSync.native(pluginPath)
+      } catch (error) {
+        if (!isFileMissing(error)) {
+          throw error
+        }
+      }
+    }
+    if (visited.has(current)) {
+      throw new Error(`Symbolic link loop detected resolving "${pluginPath}"`)
+    }
+    visited.add(current)
+    // Why: the OS follows a link from its real folder, and `..` after a linked folder leaves that link's target.
+    const segments = process.platform === 'win32' ? [link] : link.split('/')
+    const name = segments.pop() ?? ''
+    let folder = link.startsWith('/') ? '/' : dirname(current)
+    for (const segment of ['.', ...segments]) {
+      folder = join(folder, segment)
+      try {
+        folder = realpathSync.native(folder)
+      } catch (error) {
+        if (!isFileMissing(error)) {
+          throw error
+        }
+      }
+    }
+    current = resolve(folder, name)
   }
   throw new Error(`Too many levels of symbolic links resolving "${pluginPath}"`)
 }

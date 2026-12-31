@@ -5,8 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
-vi.mock('electron', async (original) => ({
-  ...(await original<object>()),
+vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
       handlers.set(channel, handler)
@@ -17,17 +16,18 @@ import { ipcMain } from 'electron'
 import { registerSessionHandlers } from '../../../ipc/session'
 import { createRendererShutdownCheckpointService } from '../../../core-desktop/renderer-shutdown-checkpoint-service'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import { RemoteServerLayoutManager } from '../../../runtime/workspace-layout/remote-server-layout-client'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type {
   PersistedOpenFile,
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../shared/workspace-session/workspace-session-state-types'
-import { editorFileKey } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import { pickStoredFields } from '../../../../shared/workspace-layout/persistence/stored-record-fields'
-import { EDITOR_DRAFT_FIELDS } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { windowViewRecordOf } from '../../../../shared/workspace-layout/persistence/window-view-record'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { editorFileKey } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { pickStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
+import { EDITOR_DRAFT_FIELDS } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { windowViewRecordOf } from '#shared/workspace-layout/persistence/window-view-record'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import type { Store } from '../../loading-store/store'
@@ -113,7 +113,11 @@ beforeEach(async () => {
   store = await createStore()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a window save reads no other runtime part here.
   const runtime = {
-    parts: { resume: { shutdownReconnectFactsFor: (session: unknown) => session } }
+    parts: {
+      layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
+      resume: { shutdownReconnectFactsFor: (session: unknown) => session },
+      window: { windowOwnership: undefined }
+    }
   } as unknown as OrcaRuntimeService
   registerSessionHandlers(store, runtime, ipcMain)
   setWslMoveReloadableWindows(() => [

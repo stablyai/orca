@@ -1,11 +1,12 @@
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
+import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { agentPaneConversationForEntry } from '@/store/slices/agent-status/conversation/agent-pane-conversation'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   promptsMatchSession,
-  resolveOriginalPaneTarget,
+  resolveSessionPaneTarget,
+  isSessionHostWorkspace,
   type OriginalPaneState,
   type AiVaultOriginalPaneTarget
 } from './ai-vault-original-pane'
@@ -120,9 +121,10 @@ function exactProviderPaneTiers(
 
 function resolvePaneHint(
   index: AiVaultOriginalPaneIndex,
+  session: AiVaultSession,
   pane: PaneHint
 ): AiVaultOriginalPaneTarget | null {
-  return resolveOriginalPaneTarget({
+  return resolveSessionPaneTarget(session, {
     state: index.state,
     paneKey: pane.paneKey,
     worktreeIdHint: pane.worktreeId,
@@ -139,7 +141,7 @@ export function findOriginalAiVaultSessionPaneInIndex(
     providerKey(session.agent, session.sessionId)
   )) {
     for (const pane of panes) {
-      const target = resolvePaneHint(index, pane)
+      const target = resolvePaneHint(index, session, pane)
       if (target) {
         return target
       }
@@ -152,7 +154,9 @@ export function findOriginalAiVaultSessionPaneInIndex(
     index.conversationsWithoutProviderByAgent.get(session.agent) ?? []
   ]) {
     for (const pane of panes) {
-      const target = promptsMatchSession(session, pane) ? resolvePaneHint(index, pane) : null
+      const target = promptsMatchSession(session, pane)
+        ? resolvePaneHint(index, session, pane)
+        : null
       if (target) {
         promptMatchedTargets.push(target)
       }
@@ -171,7 +175,7 @@ export function findAiVaultSessionPaneOwnerWorkspaceIdInIndex(
   for (const panes of exactProviderPaneTiers(index, key)) {
     const owners = new Set<string>()
     for (const pane of panes) {
-      const target = resolvePaneHint(index, pane)
+      const target = resolvePaneHint(index, session, pane)
       if (target) {
         owners.add(target.worktreeId)
       }
@@ -187,13 +191,18 @@ export function findAiVaultSessionLiveStateInIndex(
   index: AiVaultOriginalPaneIndex,
   session: AiVaultSession
 ): AgentDotState | null {
-  const direct = index.liveByProvider.get(providerKey(session.agent, session.sessionId))
-  if (direct?.[0]) {
-    return agentRowDisplayDotState({ state: direct[0].state, entry: direct[0] })
+  // An entry that names no workspace can't be placed on a host, so it still counts.
+  const onSessionHost = (entry: LiveEntry): boolean =>
+    !entry.worktreeId || isSessionHostWorkspace(index.state, entry.worktreeId, session)
+  const direct = index.liveByProvider
+    .get(providerKey(session.agent, session.sessionId))
+    ?.find(onSessionHost)
+  if (direct) {
+    return agentRowDisplayDotState({ state: direct.state, entry: direct })
   }
   const promptMatchedStates: AgentDotState[] = []
   for (const entry of index.liveWithoutProviderByAgent.get(session.agent) ?? []) {
-    if (promptsMatchSession(session, entry)) {
+    if (promptsMatchSession(session, entry) && onSessionHost(entry)) {
       promptMatchedStates.push(agentRowDisplayDotState({ state: entry.state, entry }))
     }
   }

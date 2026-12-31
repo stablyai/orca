@@ -12,7 +12,7 @@ import {
   startTerminalsOnTheHost,
   type Rig as TerminalsRig
 } from './teammate-terminals.test-support'
-import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import {
   B,
   C,
@@ -31,15 +31,15 @@ import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-page
 import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import {
   hostPagesOnTheCallersComputer,
+  losePageHost,
   openPage,
   ownersSide,
   servePagesHeadless,
   type Rig
 } from './teammate-browser-pages.test-support'
 import { closeClientHostedBrowserPagesForWorktree } from '../../runtime/workspaces/removal/worktree-browser-client-page-close'
-import { retainRuntimeBrowserClientPageRecord } from '../../runtime/browser/client-pages/runtime-browser-client-page-release'
 import { BROWSER_HOST_WEBVIEW_CAPABILITY } from '../../runtime/browser-host/leases/browser-host-capability-selection'
-import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import '../../agent-hooks/runtime/hook-status-session-tabs-republish'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -49,10 +49,10 @@ import { randomUUID } from 'node:crypto'
 import { adoptStablePane } from '../../ipc/pty/pane/adopt-stable'
 import { persistFreshPaneBinding } from '../../ipc/pty/pane/fresh-pane-binding'
 import { resolveStablePaneOwner } from '../../ipc/pty/pane/stable-owner'
-import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../providers/pty/registry'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
-import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   answerTeammateViewCall,
   setTeammateViewHost
@@ -62,13 +62,35 @@ import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc
 import {
   paneSessionPartition,
   TEAMMATE_HOMES_SESSION_PARTITION as TEAM
-} from '../../../shared/workspace-session/teammate-homes-session-partition'
+} from '#shared/workspace-session/teammate-homes-session-partition'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 
 describe('teammate own tabs', () => {
   // Each person on a shared agent's host has their own tab list in its Home; every other workspace has
   // one list, shared. Through the real dispatcher, runtime, chat host and record store.
   afterEach(settleTeammateRig)
+
+  it('keeps concurrent first messages in separate bot chats while a retry retains its own chat', async () => {
+    const r = await rig()
+    const start = async (device: string, newChatId?: string) => {
+      const result = await r.call(
+        device,
+        'bots.session.start',
+        { botId: TEAMMATE.botId, newChatId },
+        device === 'owner-phone' ? 'mobile' : 'runtime'
+      )
+      return z.object({ sessionId: z.string() }).parse(result).sessionId
+    }
+    const empty = await start('owner-desk')
+    const [phone, desk] = await Promise.all([
+      start('owner-phone', 'alpha'),
+      start('owner-desk', 'beta')
+    ])
+    expect(new Set([empty, phone, desk]).size).toBe(3)
+    expect(await start('owner-desk')).toBe(empty)
+    expect(await start('owner-phone', 'alpha')).toBe(phone)
+    expect(await start('mate-desk', 'alpha')).not.toBe(phone)
+  })
 
   it('leaves the owner’s Home list byte-identical through a teammate’s reveal, create, close and a restore', async () => {
     const r = await rig()
@@ -209,7 +231,7 @@ describe('teammate chat tabs', () => {
 
     const closing = fresh.call('mate-desk', 'agentSession.close', { sessionId: C })
     await vi.waitFor(() => expect(held).toHaveLength(1))
-    await fresh.runtime.restoreStructuredAgentSessionTabs()
+    await fresh.runtime.parts.chats.restoreStructuredAgentSessionTabs()
     expect(fresh.mine().chats).toEqual([B])
     for (const land of held.splice(0)) {
       await land()
@@ -241,7 +263,7 @@ describe('teammate own surfaces', () => {
     const matesPage = await openPage(r, 'mate-desk')
     const page = getRuntimeBrowserPageRegistry(r.runtime).getPage(matesPage)!
     // Their computer goes away, and they close the page from their phone.
-    retainRuntimeBrowserClientPageRecord(r.runtime, matesPage, page.placement)
+    losePageHost(r, page)
     await r.call('mate-phone', 'session.tabs.close', { worktree, tabId: matesPage, reason: 'user' })
     await chatTabCommandsSettled()
     const ownersFrames = await r.subscribe('owner-phone')
@@ -250,7 +272,7 @@ describe('teammate own surfaces', () => {
 
     // It returns after a host restart still showing the page, as the host before the restart made it.
     const replies = r.stream('mate-desk', 'browser.clientHost.attach', {
-      authorityRuntimeId: r.runtime.getRuntimeId(),
+      authorityRuntimeId: r.runtime.parts.host.getRuntimeId(),
       browserHostClientId: 'mate-desk-host',
       hostCapabilities: [
         BROWSER_HOST_WEBVIEW_CAPABILITY,
@@ -336,7 +358,7 @@ describe('teammate own surfaces', () => {
     placedBy = 'host-before-restart'
   ) {
     return r.stream('mate-desk', 'browser.clientHost.attach', {
-      authorityRuntimeId: r.runtime.getRuntimeId(),
+      authorityRuntimeId: r.runtime.parts.host.getRuntimeId(),
       browserHostClientId: 'mate-desk-host',
       hostCapabilities: [
         BROWSER_HOST_WEBVIEW_CAPABILITY,
@@ -403,11 +425,11 @@ describe('teammate own surfaces', () => {
       const ownersPage = await openPage(r, 'owner-desk')
       const matesPage = await openPage(r, 'mate-desk')
       const page = getRuntimeBrowserPageRegistry(r.runtime).getPage(matesPage)!
-      retainRuntimeBrowserClientPageRecord(r.runtime, matesPage, page.placement)
+      losePageHost(r, page)
       await chatTabCommandsSettled()
       const fresh = await rig({ opened: await physicalReload(r) })
       if (rehydrated) {
-        fresh.runtime.rehydrateClientHostedBrowserPages()
+        fresh.runtime.parts.browser.rehydrateClientHostedBrowserPages()
       }
       const K = personWorkspaceKey({
         folderWorkspaceId: fresh.workspace.slice('folder:'.length),
@@ -453,7 +475,7 @@ describe('teammate own surfaces', () => {
     await chatTabCommandsSettled()
     expect(pages.pagesOf(K)).toHaveLength(1)
 
-    closeClientHostedBrowserPagesForWorktree(r.runtime, r.workspace)
+    closeClientHostedBrowserPagesForWorktree(r.runtime, r.runtime.parts.browser, r.workspace)
     await chatTabCommandsSettled()
     // Nothing is left for a reused path to bring back, in either list.
     expect(pages.everyPage()).toEqual([])
@@ -539,7 +561,7 @@ describe('teammate terminal restart adoption', () => {
     const started: string[] = []
     startTerminalsOnTheHost(r)
     const controller = r.runtime.parts.ptyHost.ptyController!
-    r.runtime.setPtyController({
+    r.runtime.parts.ptyHost.setPtyController({
       ...controller,
       spawn: async (args) => {
         const spawned = await controller.spawn!(args)

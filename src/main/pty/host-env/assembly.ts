@@ -4,10 +4,11 @@ import {
   detectExplicitPiAgentKindFromCommand,
   isPiCompatibleAgentType
 } from '../../../shared/agent-launch/catalog/pi-agent-kind'
-import { applyTerminalGitCredentialPromptGuard } from '../../../shared/shell/launch/terminal-git-credential-guard'
+import { applyTerminalGitCredentialPromptGuard } from '#shared/git/commands/terminal-git-credential-guard'
 import { ensureOpenCodeStartupPromptForLaunch } from '../../opencode/startup-prompts/opencode-startup-prompt-installer'
 import { mimoCodeHookService } from '../../mimo/hook-service'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { ensureMuseManagedHooksForConfigHome } from '../../agent-hooks/installation/managed-agent-hook-registry'
 import { getLoadedWslHookRelayManager } from '../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { wslInteropHealthMonitor } from '../../wsl/execution/wsl-interop-health'
 import { piTitlebarExtensionService } from '../../pi/managed-extensions/titlebar-extension-service'
@@ -26,6 +27,8 @@ import { buildLaunchProxyEnv } from '../../../shared/network/network-proxy'
 import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { PtyHookSelection } from '../../agent-hooks/installation/agent-hook-host-settings'
 import type { BuildPtyHostEnvOptions } from './types'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
+import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { stripInheritedOrcaCodexHomeOverride } from './codex-home'
 import {
   clearPiAgentShadowEnv,
@@ -41,6 +44,30 @@ import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../shared/agent-hook-listener/
 import { applyManagedDataAccountEnvironment } from '../../managed-data-accounts/launch-environment'
 import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
+import { applyCustomCliHookPresetEnv, expandCustomCliHomeEnv } from './custom-cli-hook-env'
+
+function ensureMuseManagedHooksForPty(
+  museConfigHome: string | undefined,
+  opts: Pick<
+    BuildPtyHostEnvOptions & PtyHookSelection,
+    'isWsl' | 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'allowLocalHook'
+  >
+): void {
+  if (
+    opts.isWsl ||
+    !museConfigHome ||
+    !opts.agentStatusHooksEnabled ||
+    !isTuiAgentEnabled('muse', opts.disabledTuiAgents) ||
+    opts.allowLocalHook?.('muse') === false
+  ) {
+    return
+  }
+  try {
+    ensureMuseManagedHooksForConfigHome(museConfigHome)
+  } catch (error) {
+    console.warn('[muse] Failed to install managed hooks for Muse account:', error)
+  }
+}
 
 /** Mutate host-local PTY environment only for local execution; SSH cannot use these loopback endpoints or filesystem paths. */
 export function buildPtyHostEnv(
@@ -49,12 +76,17 @@ export function buildPtyHostEnv(
   opts: BuildPtyHostEnvOptions & PtyHookSelection
 ): Record<string, string> {
   mergePersistedWindowsPath(baseEnv)
+  expandCustomCliHomeEnv(baseEnv, opts.isWsl)
   Object.assign(baseEnv, buildLaunchProxyEnv(opts.networkProxySettings, opts.explicitEnv))
 
   const { allowLocalHook, disabledTuiAgents } = opts
   const openCode = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath, allowLocalHook)
   const command = resolveSetupAgentSequenceLaunchCommand(baseEnv, opts.launchCommand)
-  applyManagedDataAccountEnvironment(baseEnv, { ...opts, launchCommand: command })
+  const { museConfigHome } = applyManagedDataAccountEnvironment(baseEnv, {
+    ...opts,
+    launchCommand: command
+  })
+  ensureMuseManagedHooksForPty(museConfigHome, opts)
   const claudeAllowed = allowLocalHook?.('claude') !== false || opts.awaitingHookDecision
   const viewOptions = claudeAllowed ? opts : { ...opts, agentStatusHooksEnabled: false }
   claude.applyClaudeAgentViewEnv(baseEnv, viewOptions)
@@ -214,6 +246,8 @@ export function buildPtyHostEnv(
       Object.assign(baseEnv, primeEnv)
       exposePiManagedExtensionEnv(baseEnv, 'prime-agent', primeEnv)
     }
+
+    applyCustomCliHookPresetEnv(id, baseEnv, opts, preexistingPiAgentDir)
   } else {
     for (const name of ['PI', 'OMP']) {
       restoreOrStripOverlayEnv(baseEnv, {
@@ -251,9 +285,18 @@ export function buildPtyHostEnv(
     delete baseEnv.ORCA_CODEX_HOME
     delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
   } else if (opts.selectedCodexHomePath) {
-    baseEnv.CODEX_HOME = opts.selectedCodexHomePath
+    let launchHome = opts.selectedCodexHomePath
+    const distro = opts.wslDistro
+    if (opts.isWsl && distro) {
+      // Older daemons require the exact launch spelling before forwarding the guest home.
+      const home = parseWslPath(launchHome)
+      if (home && home.distro !== distro && home.distro.toLowerCase() === distro.toLowerCase()) {
+        launchHome = toWindowsWslUncPath(home.linuxPath, distro)
+      }
+    }
+    baseEnv.CODEX_HOME = launchHome
     // Startup files may re-export CODEX_HOME; wrappers restore this pane's selected runtime home.
-    baseEnv.ORCA_CODEX_HOME = opts.selectedCodexHomePath
+    baseEnv.ORCA_CODEX_HOME = launchHome
     const preflightCommand = resolveCodexShellLaunchPreflightCommand({
       hooksEnabled:
         opts.agentStatusHooksEnabled &&

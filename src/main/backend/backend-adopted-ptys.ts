@@ -4,10 +4,11 @@ import { ptyIncarnationById, ptyOwnership } from '../providers/pty/ownership-sta
 import type { IPtyProvider } from '../providers/pty/provider-contract'
 import { localProvider } from '../providers/pty/registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { PtyRegistryPart } from '../runtime/terminal/lifecycle/pty-registry-part'
 
 export type BackendAdoptedPtyHooks = {
   admitOwnership: (
-    runtime: OrcaRuntimeService | undefined,
+    registry: Pick<PtyRegistryPart, 'assertPtyRegistrationAllowed'>,
     result: { id: string; incarnationId: string; isReattach: true }
   ) => void
   resolveSavedPaneOwner: (
@@ -52,8 +53,9 @@ export class BackendAdoptedPtys {
       this.logOnce('already-owned', id)
       return
     }
-    const { windowOwnership, parts } = this.runtime
-    const pty = this.runtime.ptyRecordOf(id)
+    const { parts } = this.runtime
+    const { windowOwnership } = parts.window
+    const pty = this.runtime.parts.records.ptyRecordOf(id)
     const live =
       pty?.connected &&
       pty.connectionId === null &&
@@ -81,7 +83,11 @@ export class BackendAdoptedPtys {
     }
     this.waiting.delete(id)
     try {
-      this.hooks.admitOwnership(this.runtime, { id, incarnationId: entry.shell, isReattach: true })
+      this.hooks.admitOwnership(parts.registry, {
+        id,
+        incarnationId: entry.shell,
+        isReattach: true
+      })
       this.logOnce('adopted', id)
     } catch {
       this.logOnce('admit-refused', id)

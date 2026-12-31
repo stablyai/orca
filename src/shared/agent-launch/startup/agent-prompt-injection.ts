@@ -9,7 +9,7 @@ import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../orchestration/orchestratio
 import type { TerminalAgent } from '../../agent-status/identity/terminal-agent'
 import { isTuiAgent, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 
-export const AGENT_PROMPT_BRACKETED_PASTE_START = '\x1b[200~'
+const AGENT_PROMPT_BRACKETED_PASTE_START = '\x1b[200~'
 export const AGENT_PROMPT_BRACKETED_PASTE_END = '\x1b[201~'
 export const AGENT_PROMPT_SUBMIT = '\r'
 /** Claude may leave a draft unsent when paste-end and Enter share a write; send Enter separately after this delay. */
@@ -260,6 +260,20 @@ function isHeldPastedContentDraft(
   return covers(expected.slice(gapStart), pastedChars)
 }
 
+/** Whether Codex's composer shows exactly `prompt`, as the one chip it collapses a long paste into. */
+export function isCodexPastedContentChipDraft(
+  draft: string | null | undefined,
+  prompt: string
+): boolean {
+  const parts = (draft ?? '').split(PASTED_CONTENT_PLACEHOLDER)
+  if (parts.length !== 3 || parts[0].trim() || parts[2].trim()) {
+    return false
+  }
+  // Codex counts code points; its Windows count runs higher, so there the quiet wait still decides.
+  const expected = sanitizeAgentPromptText(prompt).replace(/\r\n?/g, '\n')
+  return Number(parts[1]) === [...expected].length
+}
+
 /** Whether a composer draft is `prompt` still held, as Codex's or OpenCode's paste placeholders,
  *  dsh's `▸ N lines・M chars` fold chip or as text; `absorbedEnters` is how many Enters may have joined the paste as newlines. */
 export function isHeldAgentPromptDraft(
@@ -322,7 +336,7 @@ export function isHeldAgentPromptDraft(
   return shown === wanted || (shown.length >= HELD_PROMPT_TEXT_MIN_CHARS && wanted.endsWith(shown))
 }
 
-export type AgentPromptSubmitDelayOptions = {
+type AgentPromptSubmitDelayOptions = {
   lineSettleMsPerLine?: number
   lineCount?: number
 }

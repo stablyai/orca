@@ -6,13 +6,16 @@ import type { RepoSlice } from '../repos/repo-state'
 import { assertWorkspaceAttachmentWriteCapability } from '../../runtime/workspace-links/runtime-workspace-attachment-capabilities'
 import { WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { assertRuntimeEnvironmentCapability } from '../../runtime/rpc/compatibility/runtime-capability-proof'
+import { callRememberedRuntimeWrite } from '../../runtime/rpc/calls/remembered-runtime-write'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
 import { formatFolderWorkspaceCreateError } from '../../lib/workspace/paths/folder-workspace-path-status'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { holdCreatedSidebarWorkspace } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
-import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { mergeCreatedFolderWorkspace } from './folder-workspace-catalog'
+import {
+  createLocalFolderWorkspaceHostResolver,
+  mergeCreatedFolderWorkspace
+} from './folder-workspace-catalog'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 
 export function createFolderWorkspaceCreateAction(
@@ -49,12 +52,16 @@ export function createFolderWorkspaceCreateAction(
       const result =
         target.kind === 'local'
           ? await window.api.folderWorkspaces.create(args)
-          : await callRuntimeRpc(target, 'folderWorkspace.create', args, {
-              timeoutMs: args.agentLaunchMode === 'structured' ? 120_000 : 15_000,
-              ...(args.agentLaunchMode === 'structured'
-                ? { signal: options.signal ?? new AbortController().signal }
-                : {})
-            })
+          : threadHome
+            ? await callRememberedRuntimeWrite(target, 'folderWorkspace.create', args, {
+                timeoutMs: 120_000
+              })
+            : await callRuntimeRpc(target, 'folderWorkspace.create', args, {
+                timeoutMs: args.agentLaunchMode === 'structured' ? 120_000 : 15_000,
+                ...(args.agentLaunchMode === 'structured'
+                  ? { signal: options.signal ?? new AbortController().signal }
+                  : {})
+              })
       if (stale()) {
         return null
       }
@@ -63,7 +70,7 @@ export function createFolderWorkspaceCreateAction(
       const ownedWorkspace = adoptFromEndpoint(target, {
         kind: 'folderWorkspace',
         row: workspace,
-        resolveOwnHostId: (row) => getFolderWorkspaceHostId(row, projectGroups)
+        resolveOwnHostId: createLocalFolderWorkspaceHostResolver(projectGroups)
       })
       set((s) => ({
         folderWorkspaces: mergeCreatedFolderWorkspace(
@@ -80,12 +87,12 @@ export function createFolderWorkspaceCreateAction(
     } catch (err) {
       console.error('Failed to create folder workspace:', err)
       const { title, description } = formatFolderWorkspaceCreateError(err)
-      // Hosts older than Home support look the request up as an ordinary project group.
+      // Hosts too old for these threads look the request up as an ordinary project group.
       if (threadHome && description === 'folder_workspace_project_group_not_found') {
         throw new Error(
           translate(
             'threads.host',
-            'Home is unavailable on this host. Start in an open workspace instead.'
+            'Threads without a project are unavailable on this host. Start in an open workspace instead.'
           )
         )
       }

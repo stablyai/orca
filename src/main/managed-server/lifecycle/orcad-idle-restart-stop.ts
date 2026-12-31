@@ -10,14 +10,14 @@ import {
 } from '../activation/orcad-activation-lock'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { runFencedStop, type updateTerminalCounts } from '../activation/orcad-fenced-stop'
-import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import type { OrcadTerminalCensus } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import {
   createOrcadManagedStopRequest,
   readRemoteOrcadManagedStopTarget
 } from './orcad-managed-remote-stop'
 import { stopIncumbentBehindTerminalBarrier } from './orcad-rollback-terminal-barrier'
-import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
 const stopTranslate = () => getRuntimeDesktopSurface().translateNotification ?? englishTranslate

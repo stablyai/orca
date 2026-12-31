@@ -3,10 +3,11 @@ import { useTaskPageLinearContextState } from './use-task-page-linear-context-st
 import type { TaskPageGroups } from '../task-page-groups'
 import { useLinearIssueListResult } from '@/lib/work-items/linear/linear-issue-committed-state'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
+import { useTaskPageLinearTeamList } from './issues/use-task-page-linear-team-list'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store'
 import { useState, useMemo, useRef, useEffect } from 'react'
-import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { buildLinearIssueWorkspaceAttachmentIndex } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
 import {
   collectLinkedLinearIssueRefsFromWorktrees,
@@ -23,15 +24,12 @@ import {
   DEFAULT_LINEAR_GROUP_BY,
   DEFAULT_LINEAR_ORDER_BY,
   LINEAR_DISPLAY_PROPERTIES
-} from '../../../../../shared/linear/issue-view-resume-state'
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { LinearCollectionResult } from '../../../../../shared/linear/workspace-types'
-import type {
-  LinearProjectSummary,
-  LinearProjectDetail
-} from '../../../../../shared/linear/project-types'
+} from '#shared/linear/issue-view-resume-state'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { LinearCollectionResult } from '#shared/linear/workspace-types'
+import type { LinearProjectSummary, LinearProjectDetail } from '#shared/linear/project-types'
 import { LINEAR_ITEM_LIMIT } from '../task-page-source-context'
-import type { LinearIssueAttributeFilter } from '../../../../../shared/linear/issue-attribute-filter'
+import type { LinearIssueAttributeFilter } from '#shared/linear/issue-attribute-filter'
 import type {
   LinearIssueListFilterRead,
   LinearPrimaryTeamObservation
@@ -40,7 +38,7 @@ import type {
 export function useTaskPageLinearViewState(
   groups: Pick<
     TaskPageGroups,
-    'taskPage' | 'repoCatalog' | 'providerStatus' | 'accountScope' | 'sourceHosts'
+    'taskPage' | 'repoCatalog' | 'providerStatus' | 'accountScope' | 'sourceHosts' | 'linearTeams'
   >
 ) {
   const { settings } = groups.taskPage
@@ -49,11 +47,6 @@ export function useTaskPageLinearViewState(
   const { linearStatus } = groups.providerStatus
   const { selectedLinearWorkspaceId } = groups.accountScope
   const [linearMode, setLinearMode] = useState<LinearMode>('issues')
-  const [linearIssueLimit, setLinearIssueLimit] = useState(LINEAR_ITEM_LIMIT)
-  const [linearIssuePage, setLinearIssuePage] = useState(0)
-  const [linearIssueLoadingTargetPage, setLinearIssueLoadingTargetPage] = useState<number | null>(
-    null
-  )
   const [linearSearchInput, setLinearSearchInput] = useState('')
   const [appliedLinearSearch, setAppliedLinearSearch] = useState('')
   const [linearIssueFiltersByWorkspaceId, setLinearIssueFiltersByWorkspaceId] = useState<
@@ -101,6 +94,12 @@ export function useTaskPageLinearViewState(
   const source = linearTaskSourceContext ?? defaultScopeSource(settings)
   const scopeKey = useAppStore(() => getLinearSourceScope(source).contextKey)
   const scope = recomputeOn([scopeKey], () => getLinearSourceScope(source))
+  const { linearTeamChoice, linearTeamSeedIssues, linearTeamPaging } = useTaskPageLinearTeamList(
+    groups,
+    scope,
+    linearAttributeFilter,
+    linearMode === 'issues' && !appliedLinearSearch.trim()
+  )
   const linearIssueResult = useLinearIssueListResult<LinearIssue[]>(
     JSON.stringify([
       scopeKey,
@@ -108,10 +107,11 @@ export function useTaskPageLinearViewState(
       linearMode,
       appliedLinearSearch,
       linearAttributeFilter,
+      linearTeamPaging.linearTeamKey,
       linearMode === 'in-orca' ? inOrcaLinkedLinearRefsSignature : null
     ]),
-    linearIssueLimit,
-    [],
+    linearTeamPaging.linearIssueLimit,
+    linearTeamSeedIssues,
     scope
   )
   const {
@@ -184,15 +184,11 @@ export function useTaskPageLinearViewState(
       inOrcaLinkedLinearRefsSignature,
       inOrcaLinkedLinearRefsRef
     },
+    linearTeamChoice,
     linearIssueList: {
+      ...linearTeamPaging,
       linearIssues,
       setLinearIssues,
-      linearIssueLimit,
-      setLinearIssueLimit,
-      linearIssuePage,
-      setLinearIssuePage,
-      linearIssueLoadingTargetPage,
-      setLinearIssueLoadingTargetPage,
       linearIssuesHasMore,
       setLinearIssuesHasMore,
       linearLoading,
@@ -269,4 +265,4 @@ export function useTaskPageLinearViewState(
   }
 }
 
-export type LinearProjectTab = 'overview' | 'issues'
+type LinearProjectTab = 'overview' | 'issues'

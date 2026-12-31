@@ -4,6 +4,14 @@ import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
+export const getMobileViewsSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('settings.mobile.viewsBanner.title', 'Threads are coming to mobile soon'),
+  description: translate(
+    'settings.mobile.viewsBanner.body',
+    'Workspaces and Bots work on mobile today. Threads arrives in the next app update.'
+  )
+}))
+
 export const getMobileOverviewSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate('auto.components.settings.mobile.settings.search.ffd52a96e4', 'Mobile'),
   description: translate(
@@ -50,6 +58,7 @@ export const getMobileSidebarShortcutSearchEntry = createLocalizedCatalog(
 
 export const getMobileSettingsPaneSearchEntries = createLocalizedCatalog(
   (): SettingsSearchEntry[] => [
+    getMobileViewsSearchEntry(),
     getMobileOverviewSearchEntry(),
     getMobileSidebarShortcutSearchEntry(),
     ...getMobilePaneSearchEntries()

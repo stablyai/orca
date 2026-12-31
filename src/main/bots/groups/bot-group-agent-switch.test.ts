@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { rm } from 'node:fs/promises'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { createAgentModelCatalogService } from '../../native-chat/agent-model-catalog/agent-model-catalog-service'
+import { AgentModelCatalogStore } from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
@@ -71,7 +73,7 @@ async function switchRoom() {
     onRequestFailure: (failure) => hooks!.requestFailed(failure),
     hostDeps: {
       hasOpenDispatch: (record) =>
-        structuredWorkerOwesWork(groups!.runtime.getOrchestrationDb(), record),
+        structuredWorkerOwesWork(groups!.runtime.parts.orchestration.getOrchestrationDb(), record),
       assertQueuedMessageAllowed: (session, id) =>
         assertBotGroupQueuedMessageAllowed(groups!.runtime, session, id),
       resolveSwitchAccountHome: async (agent) => {
@@ -94,11 +96,11 @@ async function switchRoom() {
   })
   const power = { on: true }
   const made = setup({
-    bots: { assertEnabled() {}, enabled: () => power.on, list: () => [env.bot()] },
-    ensureStructuredAgentSessionHost: async () => {},
-    requireStore: () => ({ getSettings: () => ({}) }),
-    listAutomationsForScope: () => ({ automations: [] }),
-    listAutomationRunsByAutomation: () => new Map()
+    bots: { records: { assertEnabled() {}, enabled: () => power.on, list: () => [env.bot()] } },
+    parts: {
+      host: { requireStore: () => ({ getSettings: () => ({}) }) },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+    }
   })
   groups = made.groups
   hooks = botSessionHooks(made.groups.runtime)
@@ -114,10 +116,8 @@ async function switchRoom() {
   const save = async (updates: Pick<Bot, 'agent' | 'launch'>) => {
     const previous = env.bot()
     const saved = await env.bots.update('scout', updates)
-    await syncBotLaunchOptions(made.groups.runtime, 'scout', saved, previous, {
-      at: 1,
-      via: 'settings'
-    })
+    const how = { at: 1, via: 'settings' } as const
+    await syncBotLaunchOptions(made.groups.runtime, 'scout', saved, previous, how)
   }
   const post = (text: string, followUps: 'steer' | 'queue' = 'steer') =>
     made.groups.send({
@@ -233,14 +233,55 @@ it('moves a room to the saved agent once its running turn ends, queued posts too
   expect(ran[3]).toBe('claude:claude-opus-4-6')
 })
 
+it('lets a later room edit run after a stalled catalog stamp on clear', async () => {
+  const { groups, rig, save, post, settle } = await switchRoom()
+  await save(codex)
+  await post('Read the plan.')
+  await settle(0)
+  const stamping = Promise.withResolvers<void>()
+  const stalled = async () => {
+    stamping.resolve()
+    return Promise.withResolvers<never>().promise
+  }
+  const catalog = createAgentModelCatalogService({
+    store: new AgentModelCatalogStore(),
+    getRecord: (id) => rig.store.getRecord(id) ?? undefined,
+    getConversation: (id) => rig.store.getConversation(id) ?? undefined,
+    drivesRecord: () => true,
+    resolveAccountHome: async () => HOMES.codex,
+    probes: { codex: Object.assign(stalled, { resolve: stalled }) }
+  })
+  rig.host.deps.modelCatalog = catalog
+  onTestFinished(() => catalog.stop())
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  try {
+    const unpinned = { agent: 'codex' } as const
+    const clear = syncBotLaunchOptions(groups.runtime, 'scout', unpinned, codex)
+    await stamping.promise
+    const pin = syncBotLaunchOptions(
+      groups.runtime,
+      'scout',
+      { agent: 'codex', launch: { model: 'gpt-5.3-codex' } },
+      unpinned
+    )
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(await clear).toBe('synced')
+    expect(await pin).toBe('synced')
+    expect(rig.store.getRecord(SEAT)?.options?.model).toBe('gpt-5.3-codex')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('moves a room that was already stuck on the old agent, with no new save', async () => {
-  const { env, ran, post, settle } = await switchRoom()
+  const { env, rig, ran, post, settle } = await switchRoom()
   await post('Read the plan.')
   await settle(0)
   await env.bots.update('scout', codex)
   await post('Carry on.')
   await settle(1)
   expect(ran).toEqual(['claude:claude-sonnet-4-6', 'codex:gpt-5.4'])
+  expect(rig.dispatch.mock.calls[1]![0].executionOptions?.model).toBe('gpt-5.4')
 })
 
 it.each(['idle', 'working'])(
@@ -308,6 +349,51 @@ it.each(['a new save', 'an earlier save'])(
     expect(said(2)).toContain('Carry on.')
   }
 )
+
+it('moves usage-limit-held and incoming orchestration mail to the saved agent', async () => {
+  const { env, ran, save, post, mail, queued, settle, reachLimit, said } = await switchRoom()
+  await post('Read the plan.')
+  await settle(0)
+  await reachLimit()
+  await mail('Peer asks before the switch.')
+  await queued()
+  expect(ran).toHaveLength(1)
+  await save(codex)
+  await settle(1)
+  expect(ran[1]).toBe('codex:gpt-5.4')
+  expect(said(1)).toContain('Peer asks before the switch.')
+
+  // Incoming mail on a room already saved on another agent also leaves the old agent's limit.
+  await reachLimit()
+  await env.bots.update('scout', claude)
+  await mail('Peer asks after the switch.')
+  await settle(2)
+  expect(ran[2]).toBe('claude:claude-opus-4-6')
+  expect(said(2)).toContain('Peer asks after the switch.')
+})
+
+it('keeps usage-limit-held orchestration mail waiting while the old agent still owes work', async () => {
+  const { rig, ran, save, post, mail, queued, settle, reachLimit, said } = await switchRoom()
+  await post('Read the plan.')
+  await settle(0)
+  await reachLimit()
+  const handle = { idKind: 'task_id', id: 'limit-helper' } as const
+  const child = { handle, kind: 'agent', residency: 'background', state: 'working' } as const
+  rig.host.publishChildWorkEvidence(SEAT, [
+    { type: 'live', observedAt: HOST_TEST_NOW, child: { ...child, stoppable: true } }
+  ])
+  await mail('Peer asks while child runs.')
+  await queued()
+  await save(codex)
+  await rig.host.serialize(SEAT, async () => {})
+  expect(ran).toHaveLength(1)
+  rig.host.publishChildWorkEvidence(SEAT, [
+    { type: 'ended', observedAt: HOST_TEST_NOW, handle, outcome: 'succeeded' }
+  ])
+  await settle(1)
+  expect(ran).toEqual(['claude:claude-sonnet-4-6', 'codex:gpt-5.4'])
+  expect(said(1)).toContain('Peer asks while child runs.')
+})
 
 it.each(['paused', 'switched off'])(
   'keeps a held post for later when the agent changes while the assistant is %s',

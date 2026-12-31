@@ -5,10 +5,11 @@
 import { mkdir, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import type { BotHomeOf } from '../../shared/bots/chats/bot-home-of'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { writePluginFileAtomically } from '../plugins/installation/plugin-atomic-file-write'
 import { getDataFile } from '../persistence/loading-store/user-data-path'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
 const HomeSchema = lazyZodSchema(() =>
   z.union([z.literal('owner'), z.object({ accountId: z.string().min(1).max(200) })])
@@ -32,7 +33,7 @@ export class ComposioSetupHomes {
   load(): Promise<void> {
     this.loading ??= readFile(this.path(), 'utf-8').then(
       (text) => {
-        const parsed = FileSchema.safeParse(safeJson(text)).data?.homes ?? {}
+        const parsed = FileSchema.safeParse(parseJsonOrNull(text)).data?.homes ?? {}
         const read = Object.fromEntries(
           Object.entries(parsed).flatMap(([botId, home]) => (home ? [[botId, home]] : []))
         )
@@ -77,14 +78,6 @@ export class ComposioSetupHomes {
         await writePluginFileAtomically(this.path(), text)
       })
     return this.writing
-  }
-}
-
-function safeJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
   }
 }
 

@@ -5,7 +5,7 @@ import {
   approveRemoteChatImageUrl,
   isApprovedRemoteChatImageUrl,
   type RemoteChatImageUrl
-} from '../../../../../../shared/native-chat/media/remote-chat-image-url'
+} from '#shared/native-chat/media/remote-chat-image-url'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
 import { NativeChatMarkdownImageLinkContext } from './native-chat-markdown-image-link-context'
 

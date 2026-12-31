@@ -2,7 +2,7 @@ import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-d
 // Updates for the user's own agent CLIs, checked and run on the host they are installed on.
 
 import { captureAgentCliPolicy } from '../../../../orca-profiles/cloud-auth/active-team-capabilities'
-import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../../../../shared/agent-launch/installation/agent-cli-update'
+import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '#shared/agent-launch/installation/agent-cli-update'
 import {
   AgentCliConsentGetParams,
   AgentCliConsentSetParams,
@@ -11,7 +11,7 @@ import {
   AgentCliAutoResultParams,
   AgentCliUpdateCheckParams,
   AgentCliUpdateRunParams
-} from '../../../../../shared/rpc-contract/host-management/agent-cli-update-params'
+} from '#shared/rpc-contract/host-management/agent-cli-update-params'
 import {
   checkAgentCliUpdates,
   onAgentCliUpdateFinished,
@@ -21,10 +21,12 @@ import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { isConsentDesktop } from './agent-cli-consent-desktop'
 import { agentCliConsentOwner } from '../../../host-runtime-capabilities'
+import { agentCliAutoUpdate } from '../../../construction/runtime-agent-cli-auto-update'
 import {
   prepareAgentCliConsent,
   readAgentCliConsent
 } from '../../../../agent-cli-update/agent-cli-consent'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 function consentOwner(context: RpcContext) {
   if (!isConsentDesktop(context)) {
@@ -48,17 +50,19 @@ export const AGENT_CLI_UPDATE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: AgentCliConsentGetParams,
-    handler: (_params, context) =>
-      readAgentCliConsent(consentOwner(context)).then(async (consent) => {
-        if (context.caller?.kind !== 'desktop') {
-          return consent
+    handler: (_params, context): Promise<RpcResultByMethod['agentCliUpdate.consentGet']> =>
+      readAgentCliConsent(consentOwner(context)).then(
+        async (consent): Promise<RpcResultByMethod['agentCliUpdate.consentGet']> => {
+          if (context.caller?.kind !== 'desktop') {
+            return consent
+          }
+          const { runtime } = context
+          const installationId =
+            getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())?.installationId ??
+            (await runtime.parts.host.readStoreInstallationId())
+          return { ...consent, installationId }
         }
-        const { runtime } = context
-        const installationId =
-          getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId ??
-          (await runtime.readStoreInstallationId())
-        return { ...consent, installationId }
-      })
+      )
   }),
   defineMethod({
     name: 'agentCliUpdate.consentSet',
@@ -66,7 +70,10 @@ export const AGENT_CLI_UPDATE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: AgentCliConsentSetParams,
-    handler: async ({ mode, expectedRevision }, context) => {
+    handler: async (
+      { mode, expectedRevision },
+      context
+    ): Promise<RpcResultByMethod['agentCliUpdate.consentSet']> => {
       const owner = consentOwner(context)
       const save = prepareAgentCliConsent(
         owner.store,
@@ -85,7 +92,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     params: AgentCliAutoPlanParams,
     handler: async (_params, { runtime }) => {
       const fence = captureAgentCliPolicy()
-      return (await runtime.agentCliAutoUpdate().get()).autoPlan(fence)
+      return (await agentCliAutoUpdate(runtime).get()).autoPlan(fence)
     }
   }),
   defineMethod({
@@ -96,7 +103,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     params: AgentCliAutoRunParams,
     handler: async (params, { runtime }) => {
       const fence = captureAgentCliPolicy()
-      return (await runtime.agentCliAutoUpdate().get()).autoRun(params, fence)
+      return (await agentCliAutoUpdate(runtime).get()).autoRun(params, fence)
     }
   }),
   defineMethod({
@@ -107,7 +114,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     params: null,
     handler: async (_params, context) => {
       consentOwner(context)
-      return (await context.runtime.agentCliAutoUpdate().get()).receipts()
+      return (await agentCliAutoUpdate(context.runtime).get()).receipts()
     }
   }),
   defineMethod({
@@ -117,7 +124,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: AgentCliAutoResultParams,
     handler: async (params, { runtime }) =>
-      (await runtime.agentCliAutoUpdate().get()).autoResult(params.requestId)
+      (await agentCliAutoUpdate(runtime).get()).autoResult(params.requestId)
   }),
   defineMethod({
     name: 'agentCliUpdate.check',
@@ -128,8 +135,10 @@ export const AGENT_CLI_UPDATE_METHODS = [
     params: AgentCliUpdateCheckParams,
     handler: (
       { agents, refreshModelList },
-      { runtime, clientKind, pairedDeviceParentId, clientCapabilities, capabilitySource, signal }
-    ) => {
+      context
+    ): Promise<RpcResultByMethod['agentCliUpdate.check']> => {
+      const { runtime, clientKind, pairedDeviceParentId, clientCapabilities } = context
+      const { capabilitySource, signal } = context
       const hasFinishEvent = (capabilities: readonly string[] | undefined) =>
         capabilities?.includes(AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY) === true
       // Relayed phones have runtime.clientEvents.subscribe intercepted by their parent desktop, so
@@ -156,7 +165,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
         }
       }
       const check = checkAgentCliUpdates(
-        runtime.requireStore().getSettings(),
+        runtime.parts.host.requireStore().getSettings(),
         agents,
         refreshModelList || waitForRunningUpdatesMs !== undefined
           ? {
@@ -166,7 +175,19 @@ export const AGENT_CLI_UPDATE_METHODS = [
                 : {})
             }
           : undefined
-      )
+      ).then(async (answer): Promise<RpcResultByMethod['agentCliUpdate.check']> => {
+        // Only a client that can choose Auto-update in Settings is told to.
+        const owner =
+          answer.updates.length > 0 && isConsentDesktop(context)
+            ? agentCliConsentOwner(runtime)
+            : undefined
+        if (!owner) {
+          return answer
+        }
+        const { markAutomaticOnceChosen } =
+          await import('../../../../agent-cli-update/agent-cli-automatic-once-chosen')
+        return { ...answer, updates: await markAutomaticOnceChosen(owner, answer.updates) }
+      })
       return stopObserving ? check.finally(stopObserving) : check
     }
   }),
@@ -176,8 +197,8 @@ export const AGENT_CLI_UPDATE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentCliUpdateRunParams,
-    handler: ({ agent }, { runtime }) =>
-      runAgentCliUpdate(agent, runtime.requireStore().getSettings())
+    handler: ({ agent }, { runtime }): Promise<RpcResultByMethod['agentCliUpdate.run']> =>
+      runAgentCliUpdate(agent, runtime.parts.host.requireStore().getSettings())
   }),
   // Names each agent whose update finished, so every client checks again.
   defineStreamingMethod({

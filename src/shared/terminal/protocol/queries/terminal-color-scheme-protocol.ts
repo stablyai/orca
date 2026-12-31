@@ -19,7 +19,7 @@ export function resolveTerminalColorSchemeMode(
   return theme === 'system' ? (systemPrefersDark ? 'dark' : 'light') : theme
 }
 
-export type Mode2031ScanResult = {
+type Mode2031ScanResult = {
   subscribe: boolean
   unsubscribe: boolean
   finalState: 'subscribed' | 'unsubscribed' | null
@@ -33,9 +33,9 @@ export type Mode2031ReplyScanState = {
   pendingSubscribe: boolean
 }
 
-export type Mode2031ReplyDecision = 'subscribed' | 'unsubscribed' | null
+type Mode2031ReplyDecision = 'subscribed' | 'unsubscribed' | null
 
-export type Mode2031ReplyScanResult = {
+type Mode2031ReplyScanResult = {
   decision: Mode2031ReplyDecision
   state: Mode2031ReplyScanState
 }
@@ -58,7 +58,7 @@ const NO_MODE_2031_SEQUENCE: Mode2031ScanResult = {
   tailMayResolveToMode2031: false
 }
 
-export function scanMode2031Sequences(previousTail: string, data: string): Mode2031ScanResult {
+function scanMode2031Sequences(previousTail: string, data: string): Mode2031ScanResult {
   if (!previousTail && !data.includes('\x1b') && !data.includes('\x9b')) {
     return NO_MODE_2031_SEQUENCE
   }
@@ -125,6 +125,9 @@ export function scanMode2031ReplyDecision(
 }
 
 function hasMode2031(params: string): boolean {
+  if (params.length <= 4) {
+    return params === '2031'
+  }
   return params.split(';').some((param) => Number(param) === 2031)
 }
 

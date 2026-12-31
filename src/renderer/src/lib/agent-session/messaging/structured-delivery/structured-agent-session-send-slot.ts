@@ -13,7 +13,7 @@ import {
 } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
-  installStructuredAgentSessionUploadTeardown,
+  installStructuredAgentSessionSendTeardown,
   type StructuredAgentSessionSendOutcome,
   type StructuredAgentSessionSendSettlement,
   type StructuredAgentSessionSent
@@ -27,6 +27,7 @@ import {
   updateStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
 } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import { markOrcaOpenedChatUsed } from '@/store/native-chat/orca-opened-chats'
 
 export type StructuredAgentSessionAttachmentPreparationControls = {
   onProgress?: () => void
@@ -117,7 +118,8 @@ export type StructuredAgentSessionCreateSend = StructuredAgentSessionSent & {
 
 /** Reserve a send slot unless a session hold (such as /clear) blocks sends. */
 export function takeStructuredAgentSessionSendSlot(
-  input: StructuredAgentSessionSendInput
+  input: StructuredAgentSessionSendInput,
+  externallyReserved = false
 ): StructuredAgentSessionPendingSend | null {
   if (structuredAgentSessionSendsHeld(input.sessionId)) {
     return null
@@ -147,9 +149,11 @@ export function takeStructuredAgentSessionSendSlot(
     phase: 'sending',
     issued: false
   }
-  if (input.uploadState !== undefined) {
-    installStructuredAgentSessionUploadTeardown()
+  if (input.uploadState !== undefined || (!externallyReserved && !input.callerKeepsText)) {
+    entry.returnOnPageHide = true
+    installStructuredAgentSessionSendTeardown()
   }
+  markOrcaOpenedChatUsed(input.sessionId)
   publishStructuredAgentSessionSends(input.sessionId, {
     entries: [...getStructuredAgentSessionPendingSends(input.sessionId), entry],
     // The notice explains text given back to this chat's composer; only its own sends replace it.

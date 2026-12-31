@@ -136,6 +136,8 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/host-management/managed-runtime-install.ts',
   // The new-tab menu's shell checks on Windows; packed-backend-lazy-misc would also load every lazy domain.
   '/src/main/runtime/rpc/methods/host-management/host-capabilities.ts',
+  // Stats & usage settings; the same reason.
+  '/src/main/runtime/rpc/methods/host-management/stats.ts',
   // Initial renderer requests, including the empty workspace.
   '/src/main/ipc/browser/desktop-browser-bridge-wiring.ts',
   // Shared with Windows move recovery before there is a browser client host.
@@ -143,7 +145,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   // Plugin guests and filesystem downloads share these helpers with the on-demand browser.
   '/src/main/browser/guest-lifecycle/input/shortcuts/browser-guest-shortcut-forwarding.ts',
   '/src/main/window/editing/editable-context-menu.ts',
-  '/src/main/ipc/filesystem/downloads/filesystem-download-promotion.ts',
+  '/src/main/filesystem/downloads/filesystem-download-promotion.ts',
   '/src/main/ipc/mobile.ts',
   '/src/main/ipc/preflight/preflight.ts',
   '/src/main/linear/accounts/linear-account-client.ts',
@@ -191,6 +193,8 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/bots/chats/bot-chat-status-line.ts',
   // Google Docs and Telegram share this pattern. PR refresh must not pull in bots through it.
   '/src/shared/markdown/markdown-glob-stars.ts',
+  // Gmail drafts and paired-server replies share this. PR refresh must not pull in the orchestration database through it.
+  '/src/shared/remote-runtime/paired-request-budget.ts',
   // PR file contents and the plugin catalog share this; PR files must not load plugin startup through it.
   '/src/main/git/objects/git-blob-sha1.ts',
   // Boot agentSession.availability, preflight RPCs and plugin workspace names; inside
@@ -202,6 +206,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
 
 // Core plugin startup + base IPC stay isolated from marketplace/skills/capture/misc lazy domains.
 export const PLUGIN_STARTUP_ROOT_SUFFIXES = [
+  '/src/main/startup/plugin-startup/desktop-plugin-startup.ts',
   '/src/main/startup/plugin-startup/main-process-plugins.ts',
   '/src/main/ipc/plugins/plugins.ts'
 ] as const
@@ -237,6 +242,8 @@ export const FORBIDDEN_DEFERRED_PLUGIN_MODULE_SUFFIXES = [
   '/src/main/plugins/catalog/plugin-install-stats-service.ts',
   '/src/main/startup/plugin-startup/main-process-plugin-rpc.ts',
   '/src/main/startup/plugin-startup/register-plugin-image-protocol.ts',
+  '/src/main/startup/plugin-startup/lazy-plugin-image-handler.ts',
+  '/src/main/startup/plugin-startup/bind-plugin-runtime-events.ts',
   '/src/main/startup/plugin-startup/team-plugin-policy-reconciliation.ts',
   '/src/main/runtime/rpc/methods/plugins/plugins.ts',
   '/src/main/runtime/rpc/methods/plugins/plugin-install-methods.ts',

@@ -9,7 +9,10 @@ import { getLogicalRepoOrderRankById } from '../sections/project-section-order'
 import type { SidebarFeedCatalog } from '../catalog/sidebar-feed-catalog'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import { isWorkspaceOwnedBySomeoneElse } from '../../workspace-view/workspace-creator-visibility'
-import type { WorkspaceRowFilters } from '../../workspace-view/workspace-row-filters'
+import {
+  sweepsSleepingMainWorktrees,
+  type WorkspaceRowFilters
+} from '../../workspace-view/workspace-row-filters'
 import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import { withoutRelayedWslCopies } from '../../remote-runtime/relay/relayed-wsl-listed-copies'
 import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
@@ -87,6 +90,7 @@ export type SidebarFeedPlan = {
   placeholderRepoIds: Set<string>
   visibleProjectGroups: readonly ProjectGroup[]
   visibleFolderWorkspaces: readonly FolderWorkspace[]
+  workspaceHostOrder: readonly ExecutionHostId[]
   orderedHostOptions: HostSectionOption[]
   hostScoped: boolean
   projectWindowScope?: ProjectWindowScope
@@ -237,6 +241,7 @@ export function planSidebarFeedRows(
         worktreesByRepo,
         visibleWorktrees,
         filterRepoIds: view.filters.filterRepoIds,
+        sweepsSleepingMainWorktrees: sweepsSleepingMainWorktrees(view.filters),
         hiddenProjects
       })
   const hostScoped = projectWindowScope
@@ -297,6 +302,9 @@ export function planSidebarFeedRows(
         : undefined,
     hostScoped
   })
+  const workspaceHostOrder = normalizeExecutionHostOrder(
+    view.workspaceHostOrder ?? domains.desktop?.workspaceHostOrder
+  )
   return {
     visibleWorktrees,
     plan,
@@ -305,10 +313,8 @@ export function planSidebarFeedRows(
     placeholderRepoIds,
     visibleProjectGroups,
     visibleFolderWorkspaces,
-    orderedHostOptions: orderHostSectionOptions(
-      hostOptions,
-      normalizeExecutionHostOrder(view.workspaceHostOrder ?? domains.desktop?.workspaceHostOrder)
-    ),
+    workspaceHostOrder,
+    orderedHostOptions: orderHostSectionOptions(hostOptions, workspaceHostOrder),
     hostScoped,
     ...(projectWindowScope ? { projectWindowScope } : {})
   }

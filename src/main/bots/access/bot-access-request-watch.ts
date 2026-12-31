@@ -7,24 +7,24 @@ import { join } from 'node:path'
 import {
   accessRequestPerson,
   botAccessRequestNoticeId
-} from '../../../shared/bots/access/bot-access-request'
-import { botHasConnector } from '../../../shared/bot-types'
-import type { ConnectorAccessRequest } from '../../../shared/connector-bot-access-contract'
-import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
-import { CONNECTOR_SOURCE_NAMES } from '../../../shared/connectors/external-conversation-link'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/bots/access/bot-access-request'
+import { botHasConnector } from '#shared/bot-types'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
+import type { BotSlackResult } from '#shared/connector-bot-slack-contract'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import type { OwnerNotice } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
 import { listHostAccessRequests, type BotAccessHostDeps } from './bot-access-host'
-import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { botOwnerNoticeText } from '../core/bot-owner-notice-copy'
 
-export const BOT_ACCESS_WATCH_INTERVAL_MS = 5 * 60_000
+const BOT_ACCESS_WATCH_INTERVAL_MS = 5 * 60_000
 
 const SEEN_FILE = 'bot-access-requests-seen.json'
 
 // Cloud servers' clocks can disagree, so a request may be saved after a newer-stamped one was read.
-export const BOT_ACCESS_LOOKBACK_MS = 5 * 60_000
+const BOT_ACCESS_LOOKBACK_MS = 5 * 60_000
 // Far above the cloud's newest-100 list within a lookback; a record past it is not one this host wrote.
 const MAX_RECENT = 500
 const MAX_REQUEST_ID_LENGTH = 128
@@ -34,15 +34,15 @@ const MAX_REQUEST_ID_LENGTH = 128
  * the lookback before that, with its createdAt. Anything older than the lookback is old, so a request
  * that leaves the cloud's capped list and comes back is never new again, and the record stays small.
  */
-export type BotAccessSeen = { through: number; recent: [requestId: string, createdAt: number][] }
+type BotAccessSeen = { through: number; recent: [requestId: string, createdAt: number][] }
 
-export type BotAccessSeenStore = {
+type BotAccessSeenStore = {
   /** Null before the first read on this profile, or when the record is unreadable. */
   read(): BotAccessSeen | null
   write(seen: BotAccessSeen): void
 }
 
-export type BotAccessWatchDeps = BotAccessHostDeps & {
+type BotAccessWatchDeps = BotAccessHostDeps & {
   botsEnabled: () => boolean
   /** The bots' owner notice; windows toast requests themselves. */
   notify: (notice: OwnerNotice) => void
@@ -240,8 +240,6 @@ export function createBotAccessRequestWatch(deps: BotAccessWatchDeps) {
       // Bots off: the watch doesn't read, so this asks the cloud itself.
       return listHostAccessRequests(deps)
     },
-    /** Cached pending request count from the last successful read; never triggers a cloud fetch. */
-    cachedPendingCount: (): number => (last?.ok ? last.value.length : 0),
     /** Reads now, then on the interval; stops with the returned function. */
     start: (): (() => void) => {
       void tick()

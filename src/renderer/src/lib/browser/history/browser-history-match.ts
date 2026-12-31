@@ -1,18 +1,17 @@
-import type { BrowserHistoryEntry } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import {
-  LOOPBACK_LOCALHOST_HOSTS,
-  normalizeLocalhostHostname
-} from '../../../../../shared/workspace/ports/localhost-worktree-labels'
-import { normalizeBrowserHistoryUrl } from '../../../../../shared/workspace-session/workspace-session-browser-history'
+import type { BrowserHistoryEntry } from '#shared/browser/workspaces/browser-workspace-types'
+import { isWildcardBindHost } from '#shared/browser/navigation/browser-url'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import { isLoopbackAddress } from '#shared/network/loopback-address'
+import { normalizeBrowserHistoryUrl } from '#shared/workspace-session/workspace-session-browser-history'
 import { formatBrowserPaletteUrl } from '../palette/browser-palette-search'
 import {
   composeQuickOpenText,
   toComposedSearchQuery,
   type ComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 /** Compared before frecency, so "the site you meant" always beats "appears somewhere". */
-export type BrowserHistoryMatchTier = 'host-prefix' | 'host-substring' | 'title' | 'url-tail'
+type BrowserHistoryMatchTier = 'host-prefix' | 'host-substring' | 'title' | 'url-tail'
 
 const TIER_RANK: Record<BrowserHistoryMatchTier, number> = {
   'host-prefix': 0,
@@ -31,10 +30,15 @@ export type PreparedBrowserHistoryEntry = {
   lowerHost: string
   /** The host as visited, www. kept, for queries typed with www. */
   lowerRawHost: string
+  webHostname: string
+  /** The address as displayed, without its scheme or www., for typing its visible prefix. */
+  lowerDisplayUrl: string
+  /** The address without its scheme, www. kept, for www. queries that include a path. */
+  lowerSchemeLessUrl: string
   frecencyBase: number
 }
 
-export type BrowserHistoryMatch = {
+type BrowserHistoryMatch = {
   entry: BrowserHistoryEntry
   tier: BrowserHistoryMatchTier
   score: number
@@ -46,11 +50,11 @@ const preparedHistoryCache = new WeakMap<
   readonly PreparedBrowserHistoryEntry[]
 >()
 
-function historyRawHost(url: string): string {
+function parseHistoryUrl(url: string): URL | null {
   try {
-    return new URL(url).host.toLowerCase()
+    return new URL(url)
   } catch {
-    return ''
+    return null
   }
 }
 
@@ -59,7 +63,7 @@ function stripWww(host: string): string {
 }
 
 export function historyHost(url: string): string {
-  return stripWww(historyRawHost(url))
+  return stripWww(parseHistoryUrl(url)?.host.toLowerCase() ?? '')
 }
 
 export function formatBrowserHistoryUrl(url: string): string {
@@ -80,13 +84,20 @@ export function prepareBrowserHistoryEntries(
     return cached
   }
   const prepared = entries.map((entry) => {
-    const lowerRawHost = historyRawHost(entry.url)
+    const parsed = parseHistoryUrl(entry.url)
+    const lowerRawHost = parsed?.host.toLowerCase() ?? ''
+    const lowerUrl = foldSearchText(entry.url)
+    const lowerSchemeLessUrl = lowerUrl.replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
     return {
       entry,
-      lowerUrl: entry.url.toLowerCase(),
-      lowerTitle: entry.title.toLowerCase(),
+      lowerUrl,
+      lowerTitle: foldSearchText(entry.title),
       lowerHost: stripWww(lowerRawHost),
       lowerRawHost,
+      webHostname:
+        parsed?.protocol === 'http:' || parsed?.protocol === 'https:' ? parsed.hostname : '',
+      lowerDisplayUrl: stripWww(lowerSchemeLessUrl),
+      lowerSchemeLessUrl,
       frecencyBase: Math.min(entry.visitCount, MAX_VISIT_COUNT_BONUS)
     }
   })
@@ -103,7 +114,13 @@ function frecencyScore(prepared: PreparedBrowserHistoryEntry, now: number): numb
   )
 }
 
-type ComposedFieldKey = 'lowerUrl' | 'lowerTitle' | 'lowerHost' | 'lowerRawHost'
+type ComposedFieldKey =
+  | 'lowerUrl'
+  | 'lowerTitle'
+  | 'lowerHost'
+  | 'lowerRawHost'
+  | 'lowerDisplayUrl'
+  | 'lowerSchemeLessUrl'
 type ComposedFieldCache = Partial<Record<ComposedFieldKey, string>>
 
 const composedFieldCache = new WeakMap<PreparedBrowserHistoryEntry, ComposedFieldCache>()
@@ -170,10 +187,13 @@ function matchTier(
   // sharing the rest of the prefix outrank the www site the user is typing.
   const hostField: ComposedFieldKey = queryHasWww ? 'lowerRawHost' : 'lowerHost'
   const hasHost = prepared[hostField] !== ''
+  // People type the displayed address without a scheme; the bare host alone misses its path.
+  const visibleUrlField: ComposedFieldKey = queryHasWww ? 'lowerSchemeLessUrl' : 'lowerDisplayUrl'
   // Preserve full-URL matching while ranking bare hosts by host; workspace-doc paths have no host.
   if (
     (hasHost && matchesFieldPrefix(prepared, hostField, query)) ||
-    matchesFieldPrefix(prepared, 'lowerUrl', query)
+    matchesFieldPrefix(prepared, 'lowerUrl', query) ||
+    matchesFieldPrefix(prepared, visibleUrlField, query)
   ) {
     return 'host-prefix'
   }
@@ -200,7 +220,7 @@ export function matchBrowserHistory({
   prepared: readonly PreparedBrowserHistoryEntry[]
   query: string
 }): readonly BrowserHistoryMatch[] {
-  const foldedQuery = toComposedSearchQuery(query.trim())
+  const foldedQuery = toComposedSearchQuery(foldSearchText(query.trim()))
   if (foldedQuery.lower === '' || limit <= 0 || prepared.length === 0) {
     return NO_MATCHES
   }
@@ -228,17 +248,9 @@ export function matchBrowserHistory({
 }
 
 // Why loopback is out: dev servers come and go, so the new-tab page lists the live ones instead.
-function isTopSiteCandidate(url: string): boolean {
-  try {
-    const parsed = new URL(url)
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return false
-    }
-    const hostname = normalizeLocalhostHostname(parsed.hostname)
-    return !LOOPBACK_LOCALHOST_HOSTS.has(hostname) && !hostname.endsWith('.localhost')
-  } catch {
-    return false
-  }
+function isTopSiteCandidate({ webHostname }: PreparedBrowserHistoryEntry): boolean {
+  const hostname = webHostname.replace(/\.$/, '')
+  return hostname !== '' && !isLoopbackAddress(hostname) && !isWildcardBindHost(hostname)
 }
 
 /** New-tab tiles, one per page as Chrome does, so removing a tile removes exactly that page. */
@@ -252,7 +264,7 @@ export function rankBrowserTopSites({
   prepared: readonly PreparedBrowserHistoryEntry[]
 }): readonly BrowserHistoryEntry[] {
   return prepared
-    .filter((candidate) => isTopSiteCandidate(candidate.entry.url))
+    .filter(isTopSiteCandidate)
     .map((candidate) => ({ entry: candidate.entry, score: frecencyScore(candidate, now) }))
     .sort(
       (a, b) =>

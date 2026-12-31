@@ -3,7 +3,8 @@ import {
   readHostPRForBackfill,
   type HostPRBackfillEntryState,
   type HostPRBackfillRuntime,
-  type HostPRCache
+  type HostPRCache,
+  type HostPRCacheRuntime
 } from '../../../github/pull-requests/refresh/host-pr-cache-backfill'
 import {
   hostPRCacheKey,
@@ -12,42 +13,32 @@ import {
 } from '../../../github/pull-requests/refresh/host-pr-cache-recording'
 import { noteMainRecordedPREntry } from '../../../github/pull-requests/refresh/main-recorded-pr-entries'
 
-export type WorkspaceCleanupPRBackfillRuntime = Partial<HostPRBackfillRuntime> & {
-  hostPRCache?: HostPRCache | null
-}
+export type WorkspaceCleanupPRBackfillRuntime = HostPRBackfillRuntime & HostPRCacheRuntime
 
 type OptionalPRCacheStore = Pick<HostPRCacheStore, 'getGitHubCache'> &
   Partial<Pick<HostPRCacheStore, 'setGitHubCache'>>
 
 const desktopBackfills = new WeakMap<
   HostPRCacheStore,
-  { runtime: HostPRBackfillRuntime; cache: HostPRCache }
+  { runtime: WorkspaceCleanupPRBackfillRuntime; cache: HostPRCache }
 >()
 
 function isWritablePRCacheStore(store: OptionalPRCacheStore): store is HostPRCacheStore {
   return typeof store.setGitHubCache === 'function'
 }
 
-function isHostPRBackfillRuntime(
-  runtime: WorkspaceCleanupPRBackfillRuntime
-): runtime is HostPRBackfillRuntime {
-  return (
-    typeof runtime.listHostPRCacheWorktrees === 'function' &&
-    typeof runtime.getRepoPRForBranch === 'function'
-  )
-}
-
-export function createWorkspaceCleanupPRBackfill(
+function createWorkspaceCleanupPRBackfill(
   store: HostPRCacheStore,
   runtime: HostPRBackfillRuntime,
   now: () => number = Date.now
 ): HostPRCache {
+  const { commands } = runtime.parts
   const cache: HostPRCache = createHostPRCache({
     store,
     listWorktrees: (worktreeIds, options) =>
       options
-        ? runtime.listHostPRCacheWorktrees(worktreeIds, options)
-        : runtime.listHostPRCacheWorktrees(worktreeIds),
+        ? commands.listHostPRCacheWorktrees(worktreeIds, options)
+        : commands.listHostPRCacheWorktrees(worktreeIds),
     // Desktop's served reads record nothing, so cleanup backfill records its own answers.
     readPR: async (repo, branch, linkedPR, head, signal, linkedPRUrl) => {
       const outcome = await readHostPRForBackfill(
@@ -93,11 +84,12 @@ export async function backfillWorkspaceCleanupPRCache(args: {
     worktreeIds: targetIds,
     ...(includeClosedUnlinked ? { includeClosedUnlinked: true } : {})
   }
-  if (runtime.hostPRCache) {
-    await runtime.hostPRCache.backfill(options)
+  const { hostPRCache } = runtime.parts.commands
+  if (hostPRCache) {
+    await hostPRCache.backfill(options)
     return
   }
-  if (!isWritablePRCacheStore(store) || !isHostPRBackfillRuntime(runtime)) {
+  if (!isWritablePRCacheStore(store)) {
     return
   }
   let entry = desktopBackfills.get(store)
@@ -111,14 +103,15 @@ export async function backfillWorkspaceCleanupPRCache(args: {
 /** Timestamp of the last answered backfill read for a PR, even when unchanged state skipped disk write. */
 export function readWorkspaceCleanupPRVerifiedAt(args: {
   store: OptionalPRCacheStore
-  runtime?: WorkspaceCleanupPRBackfillRuntime | null
+  runtime?: HostPRCacheRuntime | null
   repo: HostPRCacheRepo
   branch: string
   prNumber: number
 }): number | undefined {
   const { store, runtime, repo, branch, prNumber } = args
-  if (runtime?.hostPRCache?.verifiedAt) {
-    return runtime.hostPRCache.verifiedAt(repo, branch, prNumber)
+  const hostPRCache = runtime?.parts.commands.hostPRCache
+  if (hostPRCache?.verifiedAt) {
+    return hostPRCache.verifiedAt(repo, branch, prNumber)
   }
   if (isWritablePRCacheStore(store)) {
     const entry = desktopBackfills.get(store)
@@ -132,14 +125,15 @@ export function readWorkspaceCleanupPRVerifiedAt(args: {
 /** Backfill attempt, verification, and in-flight state for a PR, shared with hostPRCache. */
 export function readWorkspaceCleanupPRBackfillState(args: {
   store: OptionalPRCacheStore
-  runtime?: WorkspaceCleanupPRBackfillRuntime | null
+  runtime?: HostPRCacheRuntime | null
   repo: HostPRCacheRepo
   branch: string
   prNumber: number
 }): HostPRBackfillEntryState {
   const { store, runtime, repo, branch, prNumber } = args
-  if (runtime?.hostPRCache?.backfillState) {
-    return runtime.hostPRCache.backfillState(repo, branch, prNumber)
+  const hostPRCache = runtime?.parts.commands.hostPRCache
+  if (hostPRCache?.backfillState) {
+    return hostPRCache.backfillState(repo, branch, prNumber)
   }
   if (isWritablePRCacheStore(store)) {
     const entry = desktopBackfills.get(store)

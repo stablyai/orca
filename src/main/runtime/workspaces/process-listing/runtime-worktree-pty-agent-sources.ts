@@ -100,6 +100,7 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
         : undefined)
     rowSources.set(entry.paneKey, {
       paneKey: entry.paneKey,
+      status: entry,
       ptyId,
       terminalHandle,
       tabId: entry.tabId,
@@ -118,7 +119,8 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       interrupted: false,
       ...agentVerdictFields(entry),
       stateStartedAt: entry.stateStartedAt,
-      ...(entry.state === 'done' && entry.sessionBoundary === true
+      ...(entry.state === 'done' &&
+      (entry.sessionBoundary === true || entry.attentionTurnAt !== undefined)
         ? { attentionTurnAt: agentAttentionTurnAt(entry) }
         : {}),
       ...(entry.restoredUnconfirmed === true ? { restoredUnconfirmed: true as const } : {}),
@@ -138,6 +140,11 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
   }
   const sources: RuntimeWorktreeAgentSource[] = []
   for (const source of rowSources.values()) {
+    // A chat's hook tabId is its conversation address. Only terminal rows can follow a PTY.
+    if (source.structuredHost) {
+      sources.push(source)
+      continue
+    }
     const tabId =
       source.tabId ??
       parsePaneKey(source.paneKey)?.tabId ??
@@ -148,9 +155,7 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       source.ptyId !== undefined ||
       args.connectedPtyEvidence.paneKeys.has(source.paneKey) ||
       (tabId !== undefined && args.connectedPtyEvidence.tabIds.has(tabId))
-    // Structured rows have no PTY; their host removes them on close, so roster membership proves liveness.
     if (
-      source.structuredHost === undefined &&
       tabId !== undefined &&
       mirroredWorktreeId === undefined &&
       isLocalHookConnectionId(source.connectionId) &&

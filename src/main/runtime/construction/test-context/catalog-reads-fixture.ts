@@ -28,6 +28,8 @@ export type CatalogReads = Pick<
   | 'listAutomations'
   | 'listAutomationRuns'
   | 'isAutomationStorageUnverified'
+  | 'getBots'
+  | 'getBotsIncludingPending'
   | 'getWorkspaceMetadataCursor'
   | 'captureNativeLocalWorktreeMetadataScanExpectation'
 >
@@ -69,6 +71,8 @@ export function withCatalogReads<T extends object>(fake: T): T & CatalogReads {
     listAutomations: () => [],
     listAutomationRuns: () => [],
     isAutomationStorageUnverified: () => false,
+    getBots: () => [],
+    getBotsIncludingPending: () => store.getBots(),
     getWorkspaceMetadataCursor: () => ({ epoch: 'fake', seq: 0 }),
     captureNativeLocalWorktreeMetadataScanExpectation: (repo) =>
       captureNativeLocalWorktreeMetadataScanExpectation(
