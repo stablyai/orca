@@ -84,6 +84,7 @@ const FUNCTION_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<stri
 }
 // A name bound inside one of these is not visible to the rest of the module or package.
 const NON_MODULE_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<string>>> = {
+  javascript: new Set([...ECMASCRIPT_FUNCTION_SCOPES, 'statement_block', 'class_body']),
   python: new Set(['function_definition', 'class_definition']),
   go: new Set(['block'])
 }
@@ -164,7 +165,11 @@ export async function scanSameFileDefinitions(
       if (rustLocal) {
         return { sites: [], importStatementsText: null, localBinding: nodeToSite(rustLocal) }
       }
-      const captures = collectSymbolCaptures(tree, grammar, symbolName, { grammarId, lineNumber })
+      const captures = collectSymbolCaptures(tree, grammar, symbolName, {
+        grammarId,
+        lineNumber,
+        keepCommonJsExports: moduleScopeOnly && grammarId === 'javascript'
+      })
       if (!captures) {
         return unavailable
       }
@@ -252,7 +257,7 @@ export async function scanSameFileDefinitions(
         grammarId === 'go' ? findGoPackageQualifier(tree, symbolName, lineNumber, column) : null
       // Only TypeScript, JavaScript and Python have function scopes here.
       const moduleQualifier =
-        !moduleScopeOnly && scopeTypes && importNodes.length > 0
+        !moduleScopeOnly && scopeTypes
           ? findModuleQualifier(
               tree,
               grammarId,

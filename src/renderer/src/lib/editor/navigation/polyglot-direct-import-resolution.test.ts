@@ -15,7 +15,7 @@ import {
 } from './symbol-definition-resolver'
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
 
-describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgrep)', () => {
+describe('Python, JavaScript, Java, and C/C++ direct import & sibling resolution (zero ripgrep)', () => {
   beforeEach(() => {
     clearDefinitionResolutionCache()
     clearComposerPsr4Cache()
@@ -352,6 +352,33 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     const quotesInComment =
       '# comment mentioning """\n"""package docstring"""\nfrom ..billing import refund'
     expect(pythonPackageImportsName(quotesInComment, 'refund', 'app/reexp/__init__.py')).toBe(true)
+  })
+
+  it('opens the CommonJS export even when both modules have a private function of the same name', async () => {
+    const call = '  return prices.total(items)'
+    const targets = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/receipt.cjs',
+        relativePath: 'receipt.cjs',
+        languageId: 'javascript',
+        sourceText: `const prices = require('./prices.cjs')\nfunction total(items) {\n${call}\n}`,
+        lineText: call,
+        lineNumber: 3,
+        column: 17,
+        symbolName: 'total',
+        disableWorkspaceSearch: true
+      },
+      {
+        pathsExist: async (paths) => paths.map((path) => path === '/repo/prices.cjs'),
+        readFile: async () => ({
+          content:
+            'function total(items) {return items.length}\nexports.total = items => total(items)'
+        }),
+        searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false })
+      }
+    )
+    expect(targets).toMatchObject([{ relativePath: 'prices.cjs', line: 2, column: 9 }])
   })
 
   it('resolves members of unaliased Python dotted imports', async () => {
