@@ -164,7 +164,7 @@ export const START_FAILURE_PIECES = {
 
 const START_NOTICE_PIECES: Record<
   AgentSessionStartNoticeCopyId,
-  (values: { agent?: string; host?: string }) => string
+  (values: { agent?: string; host?: string; status?: string }) => string
 > = {
   notSent: () => translate('components.native-chat.startNotice.notSent', NOTICE.notSent),
   sendItAgain: () =>
@@ -196,6 +196,18 @@ const START_NOTICE_PIECES: Record<
       NOTICE.folderNotPrivate,
       values
     ),
+  exitedWhileStarting: (values) =>
+    translate(
+      'components.native-chat.startNotice.exitedWhileStarting',
+      NOTICE.exitedWhileStarting,
+      values
+    ),
+  checkInTerminal: (values) =>
+    translate('components.native-chat.startNotice.checkInTerminal', NOTICE.checkInTerminal, values),
+  keepFolderPrivate: () =>
+    translate('components.native-chat.startNotice.keepFolderPrivate', NOTICE.keepFolderPrivate),
+  heldByOrcaServer: () =>
+    translate('components.native-chat.startNotice.heldByOrcaServer', NOTICE.heldByOrcaServer),
   couldNotContinue: (values) =>
     translate(
       'components.native-chat.startNotice.couldNotContinue',

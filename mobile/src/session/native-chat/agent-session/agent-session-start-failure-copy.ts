@@ -314,7 +314,7 @@ export function startFailureCopy(t: Translate) {
 export function mobileAgentSessionStartNoticeSay(t: Translate): AgentSessionStartNoticeSay {
   const copy: Record<
     AgentSessionStartNoticeCopyId,
-    (values: { agent?: string; host?: string }) => string
+    (values: { agent?: string; host?: string; status?: string }) => string
   > = {
     notSent: () => t('session.startNotice.notSent', NOTICE.notSent),
     sendItAgain: () => t('session.startNotice.sendItAgain', NOTICE.sendItAgain),
@@ -331,6 +331,12 @@ export function mobileAgentSessionStartNoticeSay(t: Translate): AgentSessionStar
     storageFull: (values) => t('session.startNotice.storageFull', NOTICE.storageFull, values),
     folderNotPrivate: (values) =>
       t('session.startNotice.folderNotPrivate', NOTICE.folderNotPrivate, values),
+    exitedWhileStarting: (values) =>
+      t('session.startNotice.exitedWhileStarting', NOTICE.exitedWhileStarting, values),
+    checkInTerminal: (values) =>
+      t('session.startNotice.checkInTerminal', NOTICE.checkInTerminal, values),
+    keepFolderPrivate: () => t('session.startNotice.keepFolderPrivate', NOTICE.keepFolderPrivate),
+    heldByOrcaServer: () => t('session.startNotice.heldByOrcaServer', NOTICE.heldByOrcaServer),
     couldNotContinue: (values) =>
       t('session.startNotice.couldNotContinue', NOTICE.couldNotContinue, values)
   }

@@ -54,6 +54,8 @@ export type MobileNativeChatMessageProps = {
   unsentNotice?: string
   /** The unsent notice is one only a newer Orca on the chat's computer fixes: its Update shows. */
   unsentHostUpdate?: boolean
+  /** On a failed start's row: its message wasn't sent; `said` when the line under it says so. */
+  unsentMessage?: 'said' | 'unsaid'
   receipt?: NativeChatResolvedPrompt
   awaiting?: boolean
   userMessageOpen?: boolean

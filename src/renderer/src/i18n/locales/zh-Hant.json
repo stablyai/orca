@@ -26127,6 +26127,10 @@
         "notAllowed": "請檢查 Orca 在 {{host}} 上的權限。",
         "storageFull": "請在 {{host}} 上釋出儲存空間。",
         "folderNotPrivate": "其他使用者可以開啟 {{host}} 上的 Orca 資料目錄。",
+        "exitedWhileStarting": "{{agent}} 在啟動過程中結束執行 {{status}}。",
+        "checkInTerminal": "請檢查 {{agent}} 能否在 {{host}} 的終端機中啟動。",
+        "keepFolderPrivate": "請設定為僅執行 Orca 的使用者擁有並可開啟。",
+        "heldByOrcaServer": "Orca 自己的 Codex 伺服器仍佔用此對話。",
         "couldNotContinue": "{{agent}} 在重新啟動後無法繼續。"
       }
     },

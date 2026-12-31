@@ -52,7 +52,7 @@ export function quietNoticeText(blocks: readonly NativeChatBlock[], t: Translate
 export function noticeWords(
   notice: NativeChatTextBlock,
   names: MobileNativeChatNoticeView,
-  messageNotSent: boolean | undefined,
+  unsentMessage: 'said' | 'unsaid' | undefined,
   t: Translate
 ): { text: string; details?: string } {
   const failure = readWholeAgentSessionFailureFact(notice.failure)
@@ -64,7 +64,7 @@ export function noticeWords(
     (recorded &&
       agentSessionStartNotice(
         failure,
-        { agentName, hostName, messageNotSent, recorded },
+        { agentName, hostName, unsentMessage, command: recorded.command },
         say,
         mobileAgentSessionStartNoticeSay(t)
       )) ?? {

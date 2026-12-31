@@ -11,8 +11,14 @@ import type {
   AgentJournalSubmission
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import { projectStructuredAgentSessionMessages } from '#shared/agent-session/view/structured-agent-session-message-projection'
-import { isTextBlock } from '#shared/native-chat/native-chat-types'
+import { isTextBlock, type NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { translate, type Translate } from '../../../../i18n/mobile-i18n'
+import { mobileNativeChatUnsentNotices } from '../../status/mobile-native-chat-unsent-notices'
+import {
+  resolveMobileNativeChatRowProps,
+  type MobileNativeChatRowLookups
+} from '../projection/use-mobile-native-chat-row-props'
 import { noticeWords } from './native-chat-notice-line-text'
 
 const names = { hostName: 'MacBook Pro', agentName: 'Claude' }
@@ -20,9 +26,9 @@ const names = { hostName: 'MacBook Pro', agentName: 'Claude' }
 function read(
   text: string,
   failure: AgentSessionFailureFact,
-  { messageNotSent, t = translate }: { messageNotSent?: boolean; t?: Translate } = {}
+  { unsentMessage, t = translate }: { unsentMessage?: 'said' | 'unsaid'; t?: Translate } = {}
 ) {
-  return noticeWords({ type: 'text', text, failure }, names, messageNotSent, t)
+  return noticeWords({ type: 'text', text, failure }, names, unsentMessage, t)
 }
 
 const EXIT = 'Claude stopped before it finished starting. Send your message to try again.'
@@ -38,7 +44,7 @@ describe('saved start-failure rows on the phone', () => {
       EXIT,
       { kind: 'providerStartFailed', detail: { text: '(code 1)\nboom', audience: 'log' } },
       "Claude couldn't start. Send your message to try again.",
-      `${EXIT}\n(code 1)\nboom`
+      'Claude exited while starting (code 1).\nboom'
     ],
     [
       "an older host's row without the agent's name",
@@ -52,21 +58,21 @@ describe('saved start-failure rows on the phone', () => {
       STORAGE,
       { kind: 'startFailed', startProblem: { reason: 'storageFull' } },
       "Claude couldn't start. Free up storage on MacBook Pro.",
-      STORAGE
+      undefined
     ],
     [
       'a refused permission',
       "Claude couldn't start. Orca wasn't allowed to run a program or use a folder on the computer running this chat. Check the permissions there, then send your message again.",
       { kind: 'startFailed', startProblem: { reason: 'notAllowed' } },
       "Claude couldn't start. Check Orca's permissions on MacBook Pro.",
-      "Claude couldn't start. Orca wasn't allowed to run a program or use a folder on the computer running this chat. Check the permissions there, then send your message again."
+      "Orca wasn't allowed to run a program or use a folder on the computer running this chat."
     ],
     [
       'a missing program under /compact',
       "Claude couldn't start. A program it needs wasn't found on the computer running this chat. Run /compact again.",
       { kind: 'startFailed', startProblem: { reason: 'programMissing' } },
       "Claude couldn't start. A program it needs is missing on MacBook Pro. Run /compact again.",
-      "Claude couldn't start. A program it needs wasn't found on the computer running this chat. Run /compact again."
+      'Check that Claude starts in a terminal on MacBook Pro.'
     ],
     [
       'an open folder under /clear',
@@ -76,7 +82,7 @@ describe('saved start-failure rows on the phone', () => {
         startProblem: { reason: 'folderNotPrivate', folder: 'daemon/chat-relay' }
       },
       "Claude couldn't start. Other users can open Orca's data folder on MacBook Pro. Run /clear again.",
-      "Claude couldn't start. The daemon/chat-relay folder in Orca's data folder isn't private. Run /clear again."
+      "The daemon/chat-relay folder in Orca's data folder isn't private. Let only the user who runs Orca own and open it."
     ]
   ])('reads %s', (_case, text, failure, words, details) => {
     const notice = read(text, failure)
@@ -90,11 +96,11 @@ describe('saved start-failure rows on the phone', () => {
       code: 'agent_session_ownership_unknown',
       details: { reason: 'previousExitUnverifiable' }
     } as const
-    expect(read(earlier, { kind: 'restartFailed', refusal }, { messageNotSent: true })).toEqual({
+    expect(read(earlier, { kind: 'restartFailed', refusal }, { unsentMessage: 'unsaid' })).toEqual({
       text: earlier
     })
     const newer = 'Claude stopped before it finished starting. Update Orca, then send it again.'
-    expect(read(newer, { kind: 'providerStartFailed' }, { messageNotSent: true })).toEqual({
+    expect(read(newer, { kind: 'providerStartFailed' }, { unsentMessage: 'unsaid' })).toEqual({
       text: newer
     })
   })
@@ -104,7 +110,8 @@ describe('what a phone says about the message above a failed start', () => {
   function words(
     over: Partial<AgentJournalSubmission>,
     body: object = {},
-    [text, failure]: [string, AgentSessionFailureFact] = [EXIT, { kind: 'providerStartFailed' }]
+    [text, failure]: [string, AgentSessionFailureFact] = [EXIT, { kind: 'providerStartFailed' }],
+    redLine = true
   ) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the projection reads only the fields given here.
     const items = [
@@ -136,22 +143,52 @@ describe('what a phone says about the message above a failed start', () => {
       origin: 'client',
       ...over
     } as unknown as AgentJournalSubmission
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the red lines read only items and submissions.
+    const journal = { items, submissions: [submission] } as unknown as NativeChatTurnJournal
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these rows belong to no turn, so only the red lines matter.
+    const lookups = {
+      resolveTurnRow: () => ({}),
+      rowKeyOf: (message: NativeChatMessage) => message.id,
+      runOwners: new Map(),
+      taskListPredecessors: new Map(),
+      unsentNotices: redLine
+        ? mobileNativeChatUnsentNotices(journal, 'claude', translate).texts
+        : new Map(),
+      unsentHostUpdates: new Set()
+    } as unknown as MobileNativeChatRowLookups
     return projectStructuredAgentSessionMessages(items, [], [submission])
-      .filter((message) => message.role === 'system')
-      .map(
-        ({ blocks, answersUnsent }) =>
-          noticeWords(blocks.find(isTextBlock)!, names, answersUnsent, translate).text
+      .map((message, index) => resolveMobileNativeChatRowProps(index, message, lookups))
+      .filter(({ message }) => message.role === 'system')
+      .map(({ message, unsentMessage }) =>
+        noticeWords(message.blocks.find(isTextBlock)!, names, unsentMessage, translate)
       )
   }
 
+  const plain = [{ text: "Claude couldn't start. Send your message to try again." }]
+  const stopped: [string, AgentSessionFailureFact] = [HOST_STOP, { kind: 'hostStopped' }]
+
+  it('leaves "not sent" to the red line, and says it only when no line does', () => {
+    expect(words({})).toEqual(plain)
+    expect(words({}, {}, undefined, false)).toEqual([
+      { text: "Claude couldn't start. Your message wasn't sent. Send it again." }
+    ])
+    expect(words({}, {}, stopped)).toEqual([
+      {
+        text: "Claude couldn't start. It took too long. Send your message to try again.",
+        details: HOST_STOP
+      }
+    ])
+  })
+
   it("claims nothing for an unknown delivery, Orca's own restart message or a command", () => {
-    const plain = ["Claude couldn't start. Send your message to try again."]
-    expect(words({})).toEqual(["Claude couldn't start. Your message wasn't sent. Send it again."])
-    expect(words({ dispatchState: 'unknown' })).toEqual(plain)
-    expect(words({ origin: 'host' }, { origin: 'restart-continuation' })).toEqual(plain)
-    const stopped: [string, AgentSessionFailureFact] = [HOST_STOP, { kind: 'hostStopped' }]
+    expect(words({ dispatchState: 'unknown' }, {}, undefined, false)).toEqual(plain)
+    expect(words({ origin: 'host' }, { origin: 'restart-continuation' }, undefined, false)).toEqual(
+      plain
+    )
     for (const command of ['compact', 'clear']) {
-      expect(words({}, { command }, stopped)).toEqual(["Claude couldn't start. It took too long."])
+      expect(words({}, { command }, stopped, false)).toEqual([
+        { text: "Claude couldn't start. It took too long.", details: HOST_STOP }
+      ])
     }
   })
 })

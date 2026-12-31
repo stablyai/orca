@@ -11,6 +11,7 @@ import {
   agentSessionFailureSentence,
   type AgentSessionFailureWordsContext
 } from './agent-session-failure-words'
+import { requestTimeoutSeconds } from './agent-session-request-timeout'
 import type { AgentSessionStartProblem } from './agent-session-start-problem'
 import { agentSessionFailureDetails } from './agent-session-start-problem-words'
 import { START_REFUSAL_RESUMABLE } from './agent-session-start-refusal-resumable'
@@ -27,6 +28,10 @@ export const AGENT_SESSION_START_NOTICE_COPY = {
   notAllowed: "Check Orca's permissions on {{host}}.",
   storageFull: 'Free up storage on {{host}}.',
   folderNotPrivate: "Other users can open Orca's data folder on {{host}}.",
+  exitedWhileStarting: '{{agent}} exited while starting {{status}}.',
+  checkInTerminal: 'Check that {{agent}} starts in a terminal on {{host}}.',
+  keepFolderPrivate: 'Let only the user who runs Orca own and open it.',
+  heldByOrcaServer: "Orca's own Codex server still holds this conversation.",
   // Unused until the restart notices are joined.
   couldNotContinue: "{{agent}} couldn't continue after the restart."
 } as const
@@ -35,17 +40,17 @@ export type AgentSessionStartNoticeCopyId = keyof typeof AGENT_SESSION_START_NOT
 
 export type AgentSessionStartNoticeSay = (
   id: AgentSessionStartNoticeCopyId,
-  values?: { agent?: string; host?: string }
+  values?: { agent?: string; host?: string; status?: string }
 ) => string
 
 type AgentSessionStartNoticeContext = {
   agentName?: string
   /** Where the chat runs, as this reader names it. */
   hostName: string
-  /** The message this start was for is known not to have been sent, and nothing beside it sends it. */
-  messageNotSent?: boolean
-  /** What the host's own sentence was written for, so Details repeats that sentence whole. */
-  recorded: Pick<AgentSessionFailureWordsContext, 'command' | 'messageSubmitted'>
+  /** The person's message this start was for wasn't sent; `said` when a line above the card says so. */
+  unsentMessage?: 'said' | 'unsaid'
+  /** The command this start was for. */
+  command?: AgentSessionFailureWordsContext['command']
 }
 
 const CARD_OF_PROBLEM = {
@@ -54,12 +59,11 @@ const CARD_OF_PROBLEM = {
   storageFull: 'storageFull',
   folderNotPrivate: 'folderNotPrivate',
   noAnswer: 'tookTooLong',
-  serviceRestarted: 'plainWithSentence',
+  serviceRestarted: 'plain',
   other: 'plain'
 } as const satisfies Record<AgentSessionStartProblem['reason'], string>
 
-/** The card for a failed start; undefined where its own sentence has the only step that helps.
- *  `plainWithSentence`: the recorded sentence says something the plain card leaves out. */
+/** The card for a failed start; undefined where its own sentence has the only step that helps. */
 function startCardOf(fact: AgentSessionFailureFact, say: AgentSessionFailureSay) {
   const { kind, refusal, startProblem } = fact
   if (kind === 'hostStopped') {
@@ -69,10 +73,10 @@ function startCardOf(fact: AgentSessionFailureFact, say: AgentSessionFailureSay)
     return 'closeOtherCodexChats'
   }
   if (kind === 'providerStartFailed') {
-    return fact.detail ? 'plainWithSentence' : 'plain'
+    return 'plain'
   }
   if (kind === 'launchPreparationFailed') {
-    return fact.wslOffline ? undefined : 'plainWithSentence'
+    return fact.wslOffline ? undefined : 'plain'
   }
   if (
     (kind !== 'startFailed' && kind !== 'restartFailed') ||
@@ -97,7 +101,7 @@ function startCardOf(fact: AgentSessionFailureFact, say: AgentSessionFailureSay)
 }
 
 /** Every way a host ends a failed start's sentence, for a message, a new chat or a command. */
-const START_FAILURE_ENDINGS: readonly AgentSessionStartNoticeContext['recorded'][] = [
+const START_FAILURE_ENDINGS: readonly AgentSessionFailureWordsContext[] = [
   {},
   { messageSubmitted: false },
   { command: 'clear' },
@@ -109,7 +113,7 @@ export function recordedStartFailure(
   text: string,
   fact: AgentSessionFailureFact,
   agentNames: readonly (string | undefined)[]
-): AgentSessionStartNoticeContext['recorded'] | undefined {
+): AgentSessionFailureWordsContext | undefined {
   return START_FAILURE_ENDINGS.find((context) =>
     // Some hosts record these words without the agent's name.
     [...agentNames, undefined].some(
@@ -118,10 +122,66 @@ export function recordedStartFailure(
   )
 }
 
+// How a host opens the detail of a start whose agent it saw exit.
+const EXIT_STATUS = /^\((?:code|signal|no exit status)\b[^\n]*\)(?=\n|$)/
+
+/** What went wrong beyond the card's words, never the host's sentence: that repeats the advice. */
+function startFactDetails(
+  fact: AgentSessionFailureFact,
+  { agentName, hostName }: Pick<AgentSessionStartNoticeContext, 'agentName' | 'hostName'>,
+  say: AgentSessionFailureSay,
+  sayNotice: AgentSessionStartNoticeSay
+): string {
+  const named = agent(say, { agentName })
+  const detail = agentSessionFailureDetails(fact, say) ?? ''
+  const withDetail = (...words: string[]) =>
+    [joinSentences(words), detail].filter(Boolean).join('\n')
+  if (fact.kind === 'hostStopped') {
+    return withDetail(say('hostStopped', named))
+  }
+  if (fact.kind === 'conversationHeldByOrcaServer') {
+    return withDetail(sayNotice('heldByOrcaServer'))
+  }
+  if (fact.kind === 'launchPreparationFailed') {
+    return withDetail(say('launchPreparationFailed', named))
+  }
+  if (fact.requestTimeout) {
+    return withDetail(
+      say('startTimedOut', {
+        ...named,
+        method: fact.requestTimeout.method,
+        seconds: requestTimeoutSeconds(fact.requestTimeout)
+      }),
+      say('startTimedOutKeepsHappening')
+    )
+  }
+  switch (fact.startProblem?.reason) {
+    case 'programMissing':
+      return withDetail(sayNotice('checkInTerminal', { ...named, host: hostName }))
+    case 'notAllowed':
+      return withDetail(say('startNotAllowed'))
+    case 'folderNotPrivate':
+      return withDetail(
+        say('startFolderNotPrivate', { folder: fact.startProblem.folder }),
+        sayNotice('keepFolderPrivate')
+      )
+    case 'noAnswer':
+      return withDetail(say('startTimedOutKeepsHappening'))
+    case 'serviceRestarted':
+      return withDetail(say('startServiceRestarted'))
+    case 'storageFull':
+    case 'other':
+    case undefined:
+      return detail.replace(EXIT_STATUS, (status) =>
+        sayNotice('exitedWhileStarting', { ...named, status })
+      )
+  }
+}
+
 /** The card's words and its Details, or undefined where the failure keeps its own sentence. */
 export function agentSessionStartNotice(
   fact: AgentSessionFailureFact,
-  { agentName, hostName, messageNotSent, recorded }: AgentSessionStartNoticeContext,
+  context: AgentSessionStartNoticeContext,
   say: AgentSessionFailureSay,
   sayNotice: AgentSessionStartNoticeSay
 ): { text: string; details?: string } | undefined {
@@ -129,10 +189,10 @@ export function agentSessionStartNotice(
   if (!card) {
     return undefined
   }
-  const { command } = recorded
-  const plain = card === 'plain' || card === 'plainWithSentence'
+  const { agentName, hostName, unsentMessage, command } = context
+  const plain = card === 'plain'
   const words = [say('couldNotStart', agent(say, { agentName }))]
-  if (messageNotSent && !command && (plain || card === 'tookTooLong')) {
+  if (unsentMessage === 'unsaid' && !command && (plain || card === 'tookTooLong')) {
     words.push(sayNotice(plain ? 'notSent' : 'tookTooLongNotSent'), sayNotice('sendItAgain'))
   } else {
     if (!plain) {
@@ -140,18 +200,14 @@ export function agentSessionStartNotice(
     }
     if (command) {
       words.push(say('runCommandAgain', { command }))
-      // A host stop's sentence is the same for a message and a command, so it can't name either.
-    } else if (plain || (card === 'tookTooLong' && fact.kind !== 'hostStopped')) {
+      // A host stop's sentence is the same for a message and a command, so alone it can't name either.
+    } else if (
+      plain ||
+      (card === 'tookTooLong' && (unsentMessage || fact.kind !== 'hostStopped'))
+    ) {
       words.push(say('sendToTryAgain'))
     }
   }
-  const details = [
-    card === 'plain'
-      ? ''
-      : agentSessionFailureSentence(fact, 'row', { ...recorded, agentName }, say),
-    agentSessionFailureDetails(fact, say)
-  ]
-    .filter(Boolean)
-    .join('\n')
+  const details = startFactDetails(fact, context, say, sayNotice)
   return { text: joinSentences(words), ...(details ? { details } : {}) }
 }

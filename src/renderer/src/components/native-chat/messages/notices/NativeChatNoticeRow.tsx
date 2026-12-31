@@ -101,7 +101,7 @@ export function NativeChatNoticeRow({
   agentName,
   hostAgentName,
   suppressUsageLimitRow = true,
-  messageNotSent
+  unsentMessage
 }: {
   block: NativeChatTextBlock
   /** The transcript row's message, so a plan's code blocks keep their wrap past the row's mount. */
@@ -112,8 +112,8 @@ export function NativeChatNoticeRow({
   hostAgentName?: string
   /** Pure usage-limit rows live in the dock card; mixed-block system notices keep their full text. */
   suppressUsageLimitRow?: boolean
-  /** The message this failure answers is shown above it as not sent. */
-  messageNotSent?: boolean
+  /** The person's message this failure answers wasn't sent; `said` when the line under it says so. */
+  unsentMessage?: 'said' | 'unsaid'
 }): React.JSX.Element | null {
   const t = useTranslate()
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
@@ -336,7 +336,7 @@ export function NativeChatNoticeRow({
     hostLabel,
     remoteHost,
     wslDistro,
-    messageNotSent,
+    unsentMessage,
     t
   })
   const text = stopWords ? stopWords.title : (hostCopyStatusRowText(block, t) ?? failureNotice.text)

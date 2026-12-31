@@ -3631,6 +3631,10 @@
       "notAllowed": "Check Orca's permissions on {{host}}.",
       "storageFull": "Free up storage on {{host}}.",
       "folderNotPrivate": "Other users can open Orca's data folder on {{host}}.",
+      "exitedWhileStarting": "{{agent}} exited while starting {{status}}.",
+      "checkInTerminal": "Check that {{agent}} starts in a terminal on {{host}}.",
+      "keepFolderPrivate": "Let only the user who runs Orca own and open it.",
+      "heldByOrcaServer": "Orca's own Codex server still holds this conversation.",
       "couldNotContinue": "{{agent}} couldn't continue after the restart."
     },
     "failure": {

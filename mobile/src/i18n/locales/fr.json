@@ -4593,6 +4593,10 @@
       "notAllowed": "Vérifiez les autorisations d'Orca sur {{host}}.",
       "storageFull": "Libérez de l'espace de stockage sur {{host}}.",
       "folderNotPrivate": "D'autres utilisateurs peuvent ouvrir le dossier de données d'Orca sur {{host}}.",
+      "exitedWhileStarting": "{{agent}} s'est arrêté pendant le démarrage {{status}}.",
+      "checkInTerminal": "Vérifiez que {{agent}} démarre dans un terminal sur {{host}}.",
+      "keepFolderPrivate": "Faites en sorte que seul l'utilisateur qui exécute Orca en soit propriétaire et puisse l'ouvrir.",
+      "heldByOrcaServer": "Le serveur Codex propre à Orca maintient encore cette conversation ouverte.",
       "couldNotContinue": "{{agent}} n'a pas pu continuer après le redémarrage."
     },
     "failure": {

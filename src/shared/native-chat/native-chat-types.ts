@@ -353,8 +353,8 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   steers?: true
   /** Unsent rows belong to no turn. Draw at journal position, or after the conversation when unplaced. */
   unsent?: true
-  /** A failed start's row under the unsent message it answers. */
-  answersUnsent?: true
+  /** On a failed start's row: the id of the unsent message above it. */
+  answersUnsent?: string
   /** This client's send, made while the chat read Stopping, that the host has not recorded yet. */
   sentWhileStopping?: true
   /** Unrecorded client send awaiting explicit Retry; host holds nothing, so it cannot wait behind a turn. */

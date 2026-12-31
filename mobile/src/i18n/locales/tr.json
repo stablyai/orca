@@ -4388,6 +4388,10 @@
       "notAllowed": "{{host}} üzerinde Orca'nın izinlerini kontrol edin.",
       "storageFull": "{{host}} üzerinde depolama alanı açın.",
       "folderNotPrivate": "Diğer kullanıcılar {{host}} üzerindeki Orca veri klasörünü açabilir.",
+      "exitedWhileStarting": "{{agent}} başlatılırken sonlandı {{status}}.",
+      "checkInTerminal": "{{agent}} uygulamasının {{host}} üzerinde bir terminalde başladığını kontrol edin.",
+      "keepFolderPrivate": "Klasörün sahibi yalnızca Orca’yı çalıştıran kullanıcı olsun ve klasörü yalnızca o açabilsin.",
+      "heldByOrcaServer": "Orca'nın kendi Codex sunucusu bu konuşmayı hâlâ tutuyor.",
       "couldNotContinue": "{{agent}} yeniden başlatmanın ardından devam edemedi."
     },
     "failure": {

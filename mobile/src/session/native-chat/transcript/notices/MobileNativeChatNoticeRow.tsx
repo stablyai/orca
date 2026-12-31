@@ -79,7 +79,7 @@ export function MobileNativeChatNoticeRow({
   onLongPress,
   cardId,
   timestamp,
-  messageNotSent
+  unsentMessage
 }: {
   blocks: readonly NativeChatBlock[]
   fontScale: number
@@ -87,8 +87,8 @@ export function MobileNativeChatNoticeRow({
   /** The row's message id, for a bot card's fold and answer. */
   cardId?: string
   timestamp?: number | null
-  /** The message this failure answers is shown above it as not sent. */
-  messageNotSent?: boolean
+  /** The person's message this failure answers wasn't sent; `said` when the line under it says so. */
+  unsentMessage?: 'said' | 'unsaid'
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const styles = useThemedStyles(mobileNativeChatNoticeStylesSheet)
@@ -141,7 +141,7 @@ export function MobileNativeChatNoticeRow({
     return <MobileNativeChatBotNotice notice={notice} fontScale={fontScale} />
   }
   const look = nativeChatNoticeLook(notice, cardId)
-  const { text: lineText, details: failureDetail } = noticeWords(notice, names, messageNotSent, t)
+  const { text: lineText, details: failureDetail } = noticeWords(notice, names, unsentMessage, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   const tooOld = ownCliTooOld(failure)
   if (tooOld) {
