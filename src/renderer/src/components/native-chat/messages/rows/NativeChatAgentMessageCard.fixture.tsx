@@ -2,18 +2,18 @@ import {
   acceptedAgentStatuses,
   type AcceptedAgentStatuses
 } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
-import type { AgentMessageSource } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import { NativeChatAgentMessageCard } from './NativeChatAgentMessageCard'
 import { MessageRow } from './NativeChatMessageRow'
-import { projectStructuredAgentStartItem } from '../../../../../../shared/native-chat/transcript/messages/structured-agent-start-projection'
+import { projectStructuredAgentStartItem } from '#shared/native-chat/transcript/messages/structured-agent-start-projection'
 import { NativeChatUserMessageRow } from './NativeChatUserMessageRow'
-import { orchestrationMailFixture } from '../../../../../../shared/agent-session/orchestration-mail.test-fixture'
+import { orchestrationMailFixture } from '#shared/agent-session/orchestration-mail.test-fixture'
 import { NativeChatWorkersContext } from '../../native-chat-workers-context'
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
-import { nativeChatEventPlan } from '../../../../../../shared/native-chat/transcript/events/native-chat-event-plan'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
+import { nativeChatEventPlan } from '#shared/native-chat/transcript/events/native-chat-event-plan'
 
 const workspace = 'agent-message-fixture'
 const image =

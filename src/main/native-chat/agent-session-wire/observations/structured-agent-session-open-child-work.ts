@@ -10,7 +10,7 @@ import {
 const MAX_CLOSED_HISTORY_PER_SESSION = 1_024
 const MAX_PREVIOUS_RUNS_PER_CHILD = 256
 
-export type ChildWorkLifetimeToken = { readonly childWorkLifetime: true }
+type ChildWorkLifetimeToken = { readonly childWorkLifetime: true }
 const newToken = (): ChildWorkLifetimeToken => ({ childWorkLifetime: true })
 
 type ChildLifetime = {

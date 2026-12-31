@@ -1,5 +1,8 @@
 import { app, nativeTheme, powerMonitor, shell } from 'electron'
-import { performance } from 'node:perf_hooks'
+import {
+  startDesktopCrashObservers,
+  startInstalledBundleReplacedWatch
+} from './desktop-start-shared'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { prepareBunAotRuntimeForBoot, startBunAotRuntimeLifecycle } from '../ipc/bun-aot-runtime'
 import { prepareNodeTerminalFastPath } from '../runtime/node-terminal-fast-path'
@@ -9,22 +12,12 @@ import {
   configureBrowserAutomationWhenHubLoads,
   createAgentBrowserBridgeWithHub
 } from './browser-hub-startup'
-import {
-  readLiveProcessMetricDetails,
-  startPreGoneCrashSampling
-} from '../crash-reporting/process-exits/process-gone-diagnostics'
-import {
-  setMainMemorySpikeCounts,
-  setMainMemorySpikeProcessMetrics
-} from '../memory/main-memory-spike-capture'
+import { setMainMemorySpikeCounts } from '../memory/main-memory-spike-capture'
 import { registeredPtyCount } from '../memory/pty-registry'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { recordProcessGoneCrash } from './main-window/main-window-lifecycle-flags'
-import { isGpuFallbackCrashCandidate } from '../crash-reporting/recovery/gpu-crash-fallback-decision'
 import { mainProcessState as state } from './main-process-state'
 import { mainWindow } from '../window/app-window-registry'
 import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder'
-import { noteGpuProcessGone } from '../diagnostics/gpu-process-activity'
 import { isNativeUpdateInstallUnderWay } from '../updater/updater-service-slot'
 import { initializeMainProcessObservers, startUsageBackend } from './main-process-observers'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
@@ -32,17 +25,9 @@ import {
   composeDesktopCore,
   type DesktopCoreNative
 } from '../core-desktop/desktop-core-composition'
-import { WORKTREE_TRASH_SWEEP_FALLBACK_MS } from '../core-desktop/desktop-core-deferred-maintenance'
-import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import {
-  showMainWindowFromTray,
-  showMessageBoxOnMainWindow
-} from './main-window/main-window-actions'
-import { readInstalledBundleChange } from './quit/installed-bundle-replacement'
-import { installedBundleRestart, isQuittingOrUpdating } from './quit/installed-bundle-restart'
 import { createElectronRuntimeDesktopHostPorts } from '../host/electron-runtime-host-ports'
 import type { Store } from '../persistence/loading-store/store'
-import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeDesktopWindowStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
 import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
 
@@ -63,37 +48,7 @@ function startProcessCrashObservers(): void {
     bots: state.store?.getBots().length ?? 0,
     terminals: registeredPtyCount()
   }))
-  setMainMemorySpikeProcessMetrics(readLiveProcessMetricDetails)
-  // Sample live processes: gone-time metrics omit dead children and already-released memory.
-  startPreGoneCrashSampling()
-  app.on('child-process-gone', (_event, details) => {
-    recordProcessGoneCrash('child', details.type, details.reason, details.exitCode ?? null, {
-      name: details.name,
-      serviceName: details.serviceName,
-      systemErrorCode: details.systemErrorCode,
-      type: details.type
-    })
-    if (details.type === 'GPU' && details.reason !== 'clean-exit') {
-      noteGpuProcessGone()
-    }
-    if (
-      isGpuFallbackCrashCandidate({
-        platform: process.platform,
-        processType: details.type,
-        reason: details.reason
-      })
-    ) {
-      const crashedAt = performance.now()
-      void state.gpuCrashDiagnostics?.record()
-      void import('./gpu-recovery/gpu-lifecycle')
-        .then(({ handleGpuChildCrash }) =>
-          handleGpuChildCrash(details.reason, details.exitCode ?? null, crashedAt)
-        )
-        .catch((error: unknown) =>
-          console.warn('[gpu] Could not load GPU child crash handler:', error)
-        )
-    }
-  })
+  startDesktopCrashObservers()
 }
 
 function startThemeAndSpeech(store: Store, fallbackMs: number): void {
@@ -199,43 +154,6 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
   }
 }
 
-function startInstalledBundleReplacedWatch(fallbackMs: number): void {
-  if (!app.isPackaged) {
-    return
-  }
-  runAfterFirstWindowShown(() => {
-    void import('./quit/installed-bundle-replaced-prompt')
-      .then(({ createInstalledBundleReplacedWatch }) => {
-        const watch = createInstalledBundleReplacedWatch({
-          readChange: readInstalledBundleChange,
-          isQuitting: isQuittingOrUpdating,
-          showMessageBox: (options) => {
-            const win = mainWindow()
-            if (win && !win.isDestroyed()) {
-              showMainWindowFromTray()
-            }
-            return showMessageBoxOnMainWindow(options)
-          },
-          restart: () => {
-            // Shares the renderer-exit relaunch guard so accepting during its quit cannot register twice.
-            void installedBundleRestart.requestRestart().catch((error: unknown) => {
-              console.warn('[app] Failed to restart for replaced bundle:', error)
-            })
-          },
-          recordBreadcrumb: (change) =>
-            recordDurableCrashBreadcrumb('installed_bundle_replaced', {
-              runningVersion: change.runningVersion,
-              installedVersion: change.installedVersion
-            })
-        })
-        app.on('browser-window-focus', watch.onAppFocused)
-      })
-      .catch((error: unknown) =>
-        console.warn('[startup] Could not load installed bundle replaced watch:', error)
-      )
-  }, fallbackMs)
-}
-
 export async function initializeReadyRuntimeServices(): Promise<void> {
   const store = state.store
   if (!store) {
@@ -273,5 +191,5 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
   // Start Bun AOT boot telemetry, pruning, update pre-staging, and self-heal on both desktop and serve.
   await startBunAotRuntimeLifecycle(store)
   // Offer a restart once the bundle on disk stops matching this process, before a lazy chunk fails.
-  startInstalledBundleReplacedWatch(WORKTREE_TRASH_SWEEP_FALLBACK_MS)
+  startInstalledBundleReplacedWatch()
 }

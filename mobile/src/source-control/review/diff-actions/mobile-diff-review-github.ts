@@ -1,10 +1,10 @@
-import type { GitHubPRFile } from '../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
-import { getPRInlineCommentPlacement } from '../../../../../src/shared/github/comments/pr-inline-comment-placement'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import { getPRInlineCommentPlacement } from '#shared/github/comments/pr-inline-comment-placement'
 import {
   groupPRComments,
   type PRCommentGroup
-} from '../../../../../src/shared/source-control/review-comments/pr-comment-groups'
+} from '#shared/source-control/review-comments/pr-comment-groups'
 import type { GitHubPrRepoSlug } from '../github-operations/github-pr-repo-slug'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 

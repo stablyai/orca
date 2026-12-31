@@ -4,13 +4,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as z from 'zod'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { isOrcaCloudSignInPage } from '../../../../src/shared/orca-account-server-sign-in'
+import { isOrcaCloudSignInPage } from '#shared/orca-account-server-sign-in'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 
-export const FlowSchema = z.looseObject({
+const FlowSchema = z.looseObject({
   flowId: z.string(),
   revision: z.number(),
   phase: z.string(),
@@ -55,7 +55,7 @@ const signInCancel = bindDeferredRpcOperation(
 const WAIT_TIMEOUT_MS = 60_000
 const RETRY_MS = 2_000
 
-export type HostOrcaSignIn =
+type HostOrcaSignIn =
   | { phase: 'idle' }
   | { phase: 'waiting' }
   | { phase: 'failed'; error: string; errorCode?: string; errorParams?: Record<string, string> }

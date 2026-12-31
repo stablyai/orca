@@ -1,4 +1,4 @@
-import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import type { ClaudeStatusLineRateLimits } from '#shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type { PublishChildWorkEvidence } from '../../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
 import type { ClaudeStartupOutcome } from './startup/claude-structured-startup-outcome'
 import type {
@@ -18,7 +18,7 @@ import type { ClaudeJournalTranslator } from './journal/claude-journal-translato
 import type { ClaudePromptRegistry } from './permissions/claude-prompt-registry'
 import { ClaudeJournalBoundDelivery } from './journal/claude-journal-bound-delivery'
 import { cancelProcessAcquisition } from '@orca/process-host/cancel-process-acquisition'
-import type { AgentSessionFastModeState } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionFastModeState } from '#shared/agent-session/agent-session-wire'
 import type { ClaudeBackgroundTaskTracker } from '../background-tasks/claude-background-task-tracker'
 import type { ClaudeChildWorkDecoder } from '../child-work/claude-child-work-decoder'
 import type { ClaudeLiveSchedules } from '../child-work/claude-live-schedules'
@@ -26,8 +26,8 @@ import type { ClaudeSlashCommandCatalog } from '../command-catalog/claude-slash-
 import type { ClaudeAtRestCommandCatalog } from '../command-catalog/claude-at-rest-commands'
 import type { ClaudeInitProof } from './startup/claude-structured-init-proof'
 import type { ClaudeLaunchExternalAuth } from './startup/claude-external-auth'
-import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { ClaudeNamingInputs } from '../conversation-naming/claude-naming-invocation'
 import type { ClaudeAccountOverrideNotice } from './startup/claude-account-override-notice'
 import type { ClaudeInitializeFacts } from './startup/claude-structured-session-startup'
@@ -272,7 +272,7 @@ export type ClaudeAcquisitionAttempt = {
   /** The resolved launch: its account words a sign-in failure, its Command a start that exited. */
   launch?: Pick<
     ClaudeStructuredLaunch,
-    'account' | 'pathToClaudeCodeExecutable' | 'configuredProgram' | 'prefixArgs'
+    'account' | 'pathToClaudeCodeExecutable' | 'configuredProgram' | 'prefixArgs' | 'env' | 'cwd'
   >
 }
 
