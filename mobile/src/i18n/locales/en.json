@@ -1186,6 +1186,11 @@
     },
     "bottomBar": {
       "new": "New"
+    },
+    "beside": {
+      "opensFullScreen": "This opens full screen",
+      "nothingOpen": "Nothing open",
+      "pickFromList": "Pick something from the list to open it here."
     }
   },
   "hooks": {

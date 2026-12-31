@@ -3581,6 +3581,11 @@
     },
     "bottomBar": {
       "new": "Nouveau"
+    },
+    "beside": {
+      "opensFullScreen": "Ceci s’ouvre en plein écran",
+      "nothingOpen": "Rien d’ouvert",
+      "pickFromList": "Choisissez un élément de la liste pour l’ouvrir ici."
     }
   },
   "hooks": {
