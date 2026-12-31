@@ -1,6 +1,9 @@
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { providerRelayRunLiveness } from '../../../provider-relay/app-provider-relays'
-import { currentPlacement } from '../../../provider-relay/provider-relay-placed-records'
+import {
+  currentPlacement,
+  currentPlacementKey
+} from '../../../provider-relay/provider-relay-placed-records'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
 import { isOwnerObservationAtRest } from '../host/structured-agent-session-at-rest-history-refresh'
 import { openStructuredAgentSessionConversationJournal } from '../host/structured-agent-session-conversation-open'
@@ -68,7 +71,7 @@ export function rootOwnerObservation(view: AgentSessionConversationView | null):
         isOwnerObservationAtRest(view.ownerObservation),
         view.ownerObservation.ownerProcess,
         view.currentFence,
-        currentPlacement(view)
+        currentPlacementKey(view)
       ])
     : ''
 }

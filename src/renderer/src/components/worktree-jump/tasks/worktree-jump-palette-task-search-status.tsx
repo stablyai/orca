@@ -2,7 +2,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { PaletteRetryButton } from '../rows/worktree-jump-palette-row-content'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { wslNotRunningRefusalDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { wslNotRunningRefusalDistro } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 /** A stopped or unverifiable distro's refusal text, which names it; null for any other failure. */
 export function taskSearchWslRefusal(error: unknown): string | null {

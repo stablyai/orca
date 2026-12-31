@@ -1,9 +1,9 @@
 /** Whether Git for Windows can check out the files of an index into a folder. */
 import { win32 } from 'node:path'
-import { escapeWindowsDeviceName } from '../../../../shared/browser/downloads/browser-download-filename'
-import type { DistroWorktreeMoveBlocker } from '../../../../shared/wsl-move/distro-worktree-move-types'
+import { escapeWindowsDeviceName } from '#shared/browser/downloads/browser-download-filename'
+import type { DistroWorktreeMoveBlocker } from '#shared/wsl-move/distro-worktree-move-types'
 
-export type IndexEntry = { tag: string; mode: string; path: string }
+type IndexEntry = { tag: string; mode: string; path: string }
 
 // Windows limits without `core.longpaths`: a file's path, and a folder's with room for a short name.
 const MAX_FILE_PATH = 259
@@ -34,7 +34,7 @@ function isNameAllowed(name: string): boolean {
 export function findCheckoutProblem(
   entries: readonly IndexEntry[],
   targetPath: string,
-  git: { longPaths: boolean; symlinks: boolean }
+  git: { longPaths: boolean; symlinks: boolean; fileModes: boolean }
 ): DistroWorktreeMoveBlocker | null {
   // Every file and folder once, by its lower-case spelling.
   const spellings = new Map<string, string>()
@@ -44,6 +44,9 @@ export function findCheckoutProblem(
     }
     if (mode === '120000' && !git.symlinks) {
       return { kind: 'symlinks', path }
+    }
+    if (mode === '100755' && git.fileModes) {
+      return { kind: 'executable-file', path }
     }
     const names = path.split('/')
     if (!names.every(isNameAllowed)) {

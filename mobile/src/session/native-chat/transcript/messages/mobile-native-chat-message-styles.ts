@@ -7,7 +7,8 @@ import { themedStyleSheet } from '../../../../theme/themed-styles'
 export function scaledType(size: number, fontScale: number, leading = 6) {
   return { fontSize: size * fontScale, lineHeight: (size + leading) * fontScale }
 }
-export const MONO_SIZE = 13
+/** Code, at the captions' size. */
+export const MONO_SIZE = type.chatMeta.fontSize
 
 function scaledRole({ fontSize, lineHeight }: { fontSize: number; lineHeight: number }) {
   return (fontScale: number) => scaledType(fontSize, fontScale, lineHeight - fontSize)
@@ -19,6 +20,8 @@ export function chatRowType(fontScale: number) {
 }
 /** Times and captions beside those words. */
 export const chatMetaType = scaledRole(type.chatMeta)
+/** An attached image's box, held while it loads. */
+export const CHAT_IMAGE_ASPECT_RATIO = 4 / 3
 /** Larger text drops previews, which would cut to stubs. */
 export const PREVIEW_MAX_SCALE = 1.5
 
@@ -142,8 +145,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   unsentNotice: {
     maxWidth: '88%',
     marginTop: spacing.xs,
-    color: colors.statusRed,
-    fontSize: typography.metaSize
+    color: colors.statusRed
   },
   showFull: {
     alignSelf: 'flex-start',
@@ -151,7 +153,6 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   },
   showFullText: {
     color: colors.textMuted,
-    fontSize: typography.metaSize,
     fontWeight: '600'
   },
   imageRef: {
@@ -161,8 +162,9 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   imageThumb: {
     width: 200,
     maxWidth: '100%',
-    aspectRatio: 4 / 3,
+    aspectRatio: CHAT_IMAGE_ASPECT_RATIO,
     borderRadius: radii.surface,
+    overflow: 'hidden',
     backgroundColor: colors.bgRaised,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle

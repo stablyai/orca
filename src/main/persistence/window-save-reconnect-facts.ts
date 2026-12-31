@@ -1,11 +1,11 @@
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
-import type { WorkspaceSessionEntriesPatch } from '../../shared/workspace-session/workspace-session-entries-patch'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../shared/workspace-session/workspace-session-state-types'
-import { runtimePassThroughTouched } from '../../shared/workspace-layout/persistence/runtime-pass-through-touched'
-import type { TouchedSessionRecords } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { runtimePassThroughTouched } from '#shared/workspace-layout/persistence/runtime-pass-through-touched'
+import type { TouchedSessionRecords } from '#shared/workspace-layout/persistence/workspace-layout-record-patch'
 import type { ShutdownReconnectFacts } from '../runtime/terminal/recovery/shutdown-reconnect-facts'
 
 export type ReconnectFactsFor = (
@@ -41,7 +41,7 @@ export function withReconnectFacts<T extends WorkspaceSessionPatch>(
 }
 
 /** Reconcile activeConnectionIdsAtShutdown on pass-through runtime partitions when present (#71865). */
-export function withRuntimePartitionReconnectFacts<T extends WorkspaceSessionPatch>(
+function withRuntimePartitionReconnectFacts<T extends WorkspaceSessionPatch>(
   stored: WorkspaceSessionState,
   incoming: T,
   partition: ExecutionHostId,

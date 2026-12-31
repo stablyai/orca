@@ -1,5 +1,5 @@
 import { writeMainThreadDiagnosticMarker } from '../../diagnostics/main-thread-churn-probe'
-import type { DelayedUpdate, UpdateCheckOptions } from '../../../shared/updater/update-status-types'
+import type { DelayedUpdate, UpdateCheckOptions } from '#shared/updater/update-status-types'
 import { prepareElectronUpdaterProxySession } from '../lifecycle/electron-updater-proxy-session'
 import { PrereleaseFallback } from '../releases/prerelease-fallback'
 import type { UpdateFeed } from '../releases/update-feed'
@@ -32,7 +32,7 @@ export class UpdateCheckRun {
   }
 
   get launchPending(): boolean {
-    return this.isLaunchPending
+    return this.isLaunchPending && this.attempts.activeId !== null
   }
 
   get promotedToUserInitiated(): boolean {
@@ -57,6 +57,7 @@ export class UpdateCheckRun {
   }
 
   begin(): number {
+    this.isLaunchPending = false
     const attemptId = this.attempts.begin()
     // Timestamp attempts to correlate recurring retry-cadence warnings (#7576).
     writeMainThreadDiagnosticMarker('updater-check-attempt')
@@ -64,10 +65,11 @@ export class UpdateCheckRun {
   }
 
   beginInBackground(): number {
+    const attemptId = this.begin()
     // Track launch before delayed checking events so rapid focus/resume cannot start duplicates.
     this.isLaunchPending = true
     this.isPromoted = false
-    return this.begin()
+    return attemptId
   }
 
   async launch(attemptId: number): Promise<unknown> {
@@ -133,7 +135,7 @@ export class UpdateCheckRun {
 
   setFeedFallbacks(
     prereleaseFallback: Parameters<PrereleaseFallback['arm']>[0],
-    lastGoodTag?: string
+    lastGoodTag?: string | null
   ): void {
     this.prereleaseFallback.arm(prereleaseFallback)
     // While the newest tag publishes, a verified last-good feed lets electron-updater emit a real result.

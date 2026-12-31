@@ -89,7 +89,7 @@ describe('edge-wrapped terminal HTTP links', () => {
   it('opens a URL when a wide glyph starts the continuation row', () => {
     const prefix = 'https://example.com/wide/'
     const firstRow = `${prefix}${'c'.repeat(COLS - 1 - prefix.length)}`
-    const continuationRow = `${WIDE_GLYPH}tail`
+    const continuationRow = `${WIDE_GLYPH}/tail`
     const expectedUrl = new URL(`${firstRow}${continuationRow}`).toString()
     const rows = [makeBufferLine(firstRow), makeBufferLine(continuationRow)]
     const buffer = { getLine: (y: number) => rows[y] }
@@ -114,7 +114,7 @@ describe('edge-wrapped terminal HTTP links', () => {
     expect(openUrlMock).toHaveBeenCalledWith(expectedUrl)
   })
 
-  it.each(['Description: 123', 'Description:', 'HTTP/2:200'])(
+  it.each(['Description: 123', 'Description:', 'HTTP/2:200', 'HTTP/1.1 200 OK', 'HTTP/2 200'])(
     'does not append a %s label when a complete URL ends at the terminal edge',
     (labelRow) => {
       const firstRow = `https://example.com/${'a'.repeat(COLS - 1 - 'https://example.com/'.length)}/`

@@ -1,3 +1,4 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { assertBotLinkOpenAuthority } from '../../../../../bots/connectors/bot-link-open-authority'
 import { callerTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import { holdAgentSessionPublicationFence } from '../../../../agent-session/agent-session-publication-fence'
@@ -14,6 +15,8 @@ import {
 } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { StructuredAgentSessionReveal } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { refuseAgentSessionMutation } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-refusals'
+import type { RpcContext } from '../../../core'
+import { isOwnersPhone } from '../../../dispatch/keep-read-run'
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import {
   ensureStructuredHostInstalled,
@@ -26,14 +29,33 @@ import {
   type StructuredSessionSurface
 } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import { RevealParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+
+type RevealRefusal = Extract<RpcResultByMethod['agentSession.reveal'], { ok: false }>['refusal']
+
+/** The owner's phone that opens a bot's background run reads it; the run gets a tab once a person acts in it. */
+function opensToRead(ctx: RpcContext, caller: RpcContext['caller'], sessionId: string): boolean {
+  return (
+    caller?.kind === 'paired-device' &&
+    isOwnersPhone(ctx) &&
+    ctx.runtime.parts.tabs.readRuns.open(caller.deviceId, sessionId)
+  )
+}
 
 export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
   defineLayoutWriteMethod({
     name: 'agentSession.reveal',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'callerNavigation', member: true }
+    },
     params: RevealParams,
-    handler: async (params, ctx) => {
+    handler: async (
+      params,
+      ctx
+    ): Promise<RpcResultByMethod['agentSession.reveal'] & { openRefusal?: never }> => {
       const caller = params.navigation === 'caller' ? ctx.caller : undefined
       if (params.navigation === 'caller' && caller?.kind !== 'paired-device') {
         throw new Error('forbidden')
@@ -54,8 +76,8 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
       let revealed: StructuredAgentSessionReveal
       try {
         const host = requireStructuredHost(ctx)
-        requireStructuredAgentAudience(ctx, host.sessionAgent(params.sessionId) ?? '')
-        revealed = await host.revealSession(params.sessionId)
+        requireStructuredAgentAudience(ctx, host.reads.sessionAgent(params.sessionId) ?? '')
+        revealed = await host.reads.revealSession(params.sessionId)
       } catch (error) {
         // Translate only typed host refusal codes; genuine faults must not masquerade as missing chats.
         const code = error instanceof Error ? error.message : ''
@@ -72,7 +94,9 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
         )
       }
       let workspace:
-        | Awaited<ReturnType<typeof ctx.runtime.prepareStructuredAgentSessionRevealWorkspace>>
+        | Awaited<
+            ReturnType<typeof ctx.runtime.parts.chats.prepareStructuredAgentSessionRevealWorkspace>
+          >
         | undefined
       let effects = false
       let saving = Promise.resolve()
@@ -99,7 +123,9 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
         ) {
           throw new StructuredWorkspaceUnavailable('obsolete')
         }
-        workspace = await ctx.runtime.prepareStructuredAgentSessionRevealWorkspace(record.location)
+        workspace = await ctx.runtime.parts.chats.prepareStructuredAgentSessionRevealWorkspace(
+          record.location
+        )
         const location = JSON.stringify(record.location)
         const current = () => {
           const now = host.deps.store.getConversation(revealed.sessionId)
@@ -122,45 +148,51 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
             throw new StructuredWorkspaceUnavailable('obsolete')
           }
         }
-        await ctx.runtime.publishStructuredAgentSessionTab({
-          person: callerTabPerson(ctx.callerScope),
-          workspaceAuthority: {
-            writerFence: publicationFence?.fence,
-            check,
-            current,
-            committed: () => {
-              effects = true
+        const person = callerTabPerson(ctx.callerScope)
+        if (!opensToRead(ctx, caller, revealed.sessionId)) {
+          await ctx.runtime.parts.chats.publishStructuredAgentSessionTab({
+            person,
+            ...(person === 'owner' && !params.navigation && params.tabPlacement
+              ? { placement: params.tabPlacement }
+              : {}),
+            workspaceAuthority: {
+              writerFence: publicationFence?.fence,
+              check,
+              current,
+              committed: () => {
+                effects = true
+              },
+              saving: (work) => {
+                saving = work
+              }
             },
-            saving: (work) => {
-              saving = work
-            }
-          },
-          workspaceId: revealed.workspaceId,
-          sessionId: revealed.sessionId,
-          agent: revealed.agent,
-          capture: (surface) => {
-            publication = surface
-            personList = surface.personList
-          },
-          activate: params.navigation !== 'caller',
-          ...(params.navigation ? { navigation: params.navigation } : {})
-        })
-        check()
-        // A teammate's own list holds the tab; the host's tab, open or not, is someone else's.
-        if (
-          !personList &&
-          !structuredSessionSurfaceIsCurrent(
-            requireStructuredHost(ctx),
-            revealed.sessionId,
-            publication,
-            ctx.runtime
-          )
-        ) {
-          throw new Error('Chat tab publication was superseded')
+            workspaceId: revealed.workspaceId,
+            sessionId: revealed.sessionId,
+            agent: revealed.agent,
+            capture: (surface) => {
+              publication = surface
+              personList = surface.personList
+            },
+            activate: params.navigation !== 'caller',
+            ...(params.navigation ? { navigation: params.navigation } : {})
+          })
+          check()
+          // A teammate's own list holds the tab; the host's tab, open or not, is someone else's.
+          if (
+            !personList &&
+            !structuredSessionSurfaceIsCurrent(
+              requireStructuredHost(ctx),
+              revealed.sessionId,
+              publication,
+              ctx.runtime
+            )
+          ) {
+            throw new Error('Chat tab publication was superseded')
+          }
         }
         if (
           caller?.kind === 'paired-device' &&
-          !(await ctx.runtime.clientTabNavigation.reopenChat(
+          !(await ctx.runtime.parts.tabEdits.clientTabNavigation.reopenChat(
             personList ?? revealed.workspaceId,
             revealed.sessionId,
             caller.deviceId
@@ -171,7 +203,7 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
         check()
         // A thread is no longer new once its owner opens it anywhere.
         for (const id of new Set([params.sessionId, revealed.sessionId])) {
-          ctx.runtime.markBotThreadSeen(id, ctx.callerScope)
+          ctx.runtime.parts.bots.markBotThreadSeen(id, ctx.callerScope)
         }
         // Return named fields only; private journal-open reasons stay on the host.
         const { sessionId, workspaceId, agent, readable } = revealed
@@ -193,11 +225,11 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
               ? 'This workspace is no longer available.'
               : "Couldn't open this chat.",
             ...(removed && !effects && error.workspaceKind
-              ? {
+              ? ({
                   details: {
                     workspaceKind: error.workspaceKind
                   } satisfies StructuredSessionWorkspaceRemovedDetails
-                }
+                } satisfies AddedReplyField<RevealRefusal, 'details'>)
               : {})
           }
         }

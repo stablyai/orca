@@ -1,4 +1,4 @@
-import { splitByteOrderMark } from '../../../../shared/text/byte-order-mark'
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import { parseTomlKeyPath } from './config-toml-key-path'
 import {
   isTomlStructuralLine,

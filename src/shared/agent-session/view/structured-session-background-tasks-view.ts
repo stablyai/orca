@@ -5,6 +5,7 @@ import type {
   AgentSessionBackgroundTaskState
 } from '../background-tasks/agent-session-background-task-wire'
 import { agentChildWorkLiveness } from '../../agent-status/child-work/agent-status-child-work-liveness'
+import { PRIMARY_COMMAND_PREFIX } from './structured-session-foreground-commands'
 import type { AgentChildWorkView } from '../../agent-status/child-work/agent-status-child-work-view'
 
 export type StructuredSessionBackgroundTasksView = {
@@ -12,6 +13,8 @@ export type StructuredSessionBackgroundTasksView = {
   show: boolean
   /** Idle-only monitoring/command gate; a running turn owns the indicator, but background rows remain visible. */
   isMonitoring: boolean
+  /** Live or unlisted child work, also during a turn; a worker-dock marker alone is not work. */
+  holdsWork: boolean
   workerDock?: AgentSessionBackgroundTaskState['workerDock']
   tasks: AgentSessionBackgroundTask[]
   settledTasks: AgentSessionBackgroundTask[]
@@ -26,6 +29,42 @@ export type StructuredSessionBackgroundTasksView = {
   offersStopAll: boolean
   /** Some running work is not listed: the strip stays, and says details are unavailable. */
   incomplete: boolean
+}
+
+export function offersQueuedCommandStop(
+  roster: AgentSessionBackgroundTaskState | null | undefined
+): boolean {
+  return (
+    roster?.supportsStopAll === true &&
+    roster.supportsTaskStop === true &&
+    !roster.incomplete &&
+    !roster.workerDock &&
+    isPrimaryCommandRoster(roster.children)
+  )
+}
+
+export function isPrimaryCommandRoster(views: readonly AgentChildWorkView[] | undefined): boolean {
+  if (!views?.length || views.length > 8) {
+    return false
+  }
+  const ids = new Set<string>()
+  for (const child of views) {
+    const id = child.providerId
+    if (
+      child.membership !== 'live' ||
+      child.kind !== 'command' ||
+      child.state !== 'working' ||
+      !child.stoppable ||
+      child.parentChildWorkId !== undefined ||
+      !id?.startsWith(PRIMARY_COMMAND_PREFIX) ||
+      id.length === PRIMARY_COMMAND_PREFIX.length ||
+      ids.has(id)
+    ) {
+      return false
+    }
+    ids.add(id)
+  }
+  return true
 }
 
 /** Reuse empty lists to preserve strip memoization across renders. */
@@ -78,6 +117,7 @@ export function structuredSessionBackgroundTasksView(
   return {
     show,
     isMonitoring: turnId === null && liveWork,
+    holdsWork: liveWork || incomplete,
     tasks,
     // Running work only, from any host: an older host's finished rows are not shown either.
     settledTasks: NO_TASKS,
@@ -100,8 +140,7 @@ export function structuredSessionBackgroundTasksView(
 export function structuredSessionBackgroundTasksHoldWork(
   backgroundTasks: AgentSessionBackgroundTaskState | null | undefined
 ): boolean {
-  const view = structuredSessionBackgroundTasksView(backgroundTasks, null)
-  return view.isMonitoring || view.incomplete
+  return structuredSessionBackgroundTasksView(backgroundTasks, null).holdsWork
 }
 
 /** Identify listed runs by invocation because providers reuse IDs across child runs; old hosts fall back to provider ID. */

@@ -48,8 +48,8 @@ import { STATUS_METHODS } from '../methods/host-management/status'
 import { STRUCTURED_AGENT_SESSION_STATUS_METHODS } from '../methods/structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { makeTestBot } from '../../../bots/core/bot.test-fixture'
-import { BOT_ITEMS_METHODS } from '../methods/bots-items'
-import { BOT_ITEMS_OWNER_METHODS } from '../methods/bots-items-owner-methods'
+import { BOT_ITEMS_METHODS } from '../methods/bots/items/bots-items'
+import { BOT_ITEMS_OWNER_METHODS } from '../methods/bots/items/owner-methods'
 
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 
@@ -142,7 +142,7 @@ beforeEach(() => {
         : {})
     })
   vi.spyOn(runtime.parts.chats, 'restoreStructuredAgentSessionTabs').mockResolvedValue(undefined)
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([linkedBot(SHARED), linkedBot(OTHER)])
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([SHARED, OTHER].map(linkedBot))
   // The shared bot's home, a file outside it, and a symlink in the home that points out.
   homes = { shared: join(directory, 'home-shared'), other: join(directory, 'home-other') }
   mkdirSync(join(homes.shared, 'notes'), { recursive: true })
@@ -162,12 +162,12 @@ beforeEach(() => {
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only the folder's path and host.
       return { worktree: { path }, executionHostId: 'local' } as Awaited<
-        ReturnType<OrcaRuntimeService['resolveRuntimeFileTarget']>
+        ReturnType<OrcaRuntimeService['parts']['commands']['resolveRuntimeFileTarget']>
       >
     }
   )
   // What the owner's roster holds: where each bot is linked and what its SOUL.md says.
-  vi.spyOn(runtime.bots, 'roster').mockResolvedValue(
+  vi.spyOn(runtime.parts.bots.records, 'roster').mockResolvedValue(
     [SHARED, OTHER].map((bot) => ({
       id: bot.id,
       name: bot.id,
@@ -225,6 +225,7 @@ beforeEach(() => {
         name: 'agentSession.history',
         permission: 'workspace',
         share: SHARE_BY_SESSION,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: HistoryParams,
         handler: ran
       }),
@@ -232,6 +233,7 @@ beforeEach(() => {
         name: 'agentSession.respondToApproval',
         permission: 'workspace',
         share: SHARE_BY_ENVELOPE_SESSION,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: RespondParams,
         handler: ran
       }),
@@ -239,6 +241,7 @@ beforeEach(() => {
         name: 'bots.chats',
         permission: 'workspace',
         share: SHARE_BY_BOT,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: BotChats,
         handler: ran
       }),
@@ -246,6 +249,7 @@ beforeEach(() => {
         name: 'agentSessionAttachment.uploadStart',
         permission: 'workspace',
         share: SHARE_BY_SESSION,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: AttachmentUploadStartParams,
         handler: ran
       }),
@@ -253,6 +257,7 @@ beforeEach(() => {
         name: 'agentSessionAttachment.read',
         permission: 'workspace',
         share: SHARE_BY_ATTACHMENT,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: AttachmentReadParams,
         handler: ran
       }),
@@ -260,6 +265,7 @@ beforeEach(() => {
         name: 'files.readDir',
         permission: 'workspace',
         share: SHARE_BY_BOT_FOLDER,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: FileDirRead,
         // Answers with the params it ran with, as the read would use them.
         handler: (params) => params
@@ -268,6 +274,7 @@ beforeEach(() => {
         name: 'files.stat',
         permission: 'workspace',
         share: SHARE_BY_BOT_FOLDER,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: FileTreePath,
         // A part of the path swapped for a symlink out while the read runs.
         handler: confinedFolderRead(async () => {
@@ -280,6 +287,7 @@ beforeEach(() => {
         name: 'files.read',
         permission: 'workspace',
         share: SHARE_BY_BOT_FOLDER,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: FileOpen,
         handler: ran
       }),
@@ -287,6 +295,7 @@ beforeEach(() => {
         name: 'bots.slack.state',
         permission: 'accounts-admin',
         share: SHARE_BY_BOT,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: BotSlackBot,
         handler: ran
       }),
@@ -294,6 +303,7 @@ beforeEach(() => {
         name: 'bots.slack.setUpApp',
         permission: 'accounts-admin',
         share: 'not-shared',
+        callers: { phone: 'refused', teammate: 'refused' },
         params: BotSlackSetUp,
         handler: ran
       }),
@@ -301,6 +311,7 @@ beforeEach(() => {
         name: 'bots.chats.seen',
         permission: 'workspace',
         share: 'not-shared',
+        callers: { phone: 'refused', teammate: 'refused' },
         params: null,
         handler: ran
       }),
@@ -598,8 +609,10 @@ describe('the share guard', () => {
     const response = await call('status.get', undefined)
     const status: object | null = response.ok ? Object(response.result) : null
     expect(status).toMatchObject({
-      runtimeId: runtime.getRuntimeId(),
-      capabilities: runtime.getStatus().capabilities,
+      runtimeId: runtime.parts.host.getRuntimeId(),
+      capabilities: runtime.parts.host
+        .getStatus()
+        .capabilities?.filter((name) => name !== 'notifications.desktop-presence.v1'),
       authoritativeWindowId: null,
       liveTabCount: 0,
       liveLeafCount: 0
@@ -654,6 +667,14 @@ describe('the share guard', () => {
         'agentSessionAttachment.uploadCommit',
         'agentSessionAttachment.uploadStart',
         'agentSessionAttachment.uploadStream',
+        'automation.cancelRun',
+        'automation.delete',
+        'automation.list',
+        'automation.rerun',
+        'automation.runNow',
+        'automation.runs',
+        'automation.show',
+        'automation.update',
         'bots.agentChoices',
         'bots.avatar.read',
         'bots.chat.open',
@@ -662,6 +683,7 @@ describe('the share guard', () => {
         'bots.chats',
         'bots.chats.own',
         'bots.chats.search',
+        'bots.connection.set',
         'bots.items.owner.comment',
         'bots.items.owner.list',
         'bots.items.owner.mark',
@@ -672,6 +694,7 @@ describe('the share guard', () => {
         'bots.items.owner.status',
         'bots.list',
         'bots.offer.answer',
+        'bots.plugin.state',
         'bots.roster',
         'bots.session.start',
         'botShare.provisionPhone',
@@ -683,7 +706,11 @@ describe('the share guard', () => {
         'bots.activity',
         'bots.discord.state',
         'bots.github.state',
+        'bots.lark.state',
         'bots.linear.state',
+        'bots.teams.disconnect',
+        'bots.teams.state',
+        'bots.telegram.state',
         'files.list',
         'files.read',
         'files.readChunk',
@@ -692,6 +719,14 @@ describe('the share guard', () => {
         'files.searchPaths',
         'files.stat',
         'files.watch',
+        'bots.teams.file',
+        'bots.teams.name',
+        'bots.teams.people',
+        'bots.teams.offered',
+        'bots.teams.setUp',
+        'bots.teams.redeem',
+        'bots.teams.cancel',
+        'bots.teams.wait',
         'bots.update'
       ].sort()
     )

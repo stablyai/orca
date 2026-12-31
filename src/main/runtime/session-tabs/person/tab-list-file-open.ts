@@ -8,11 +8,11 @@ import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { personTabListOf, windowOwns } from './person-workspace-target'
 import type { openEditorFileThroughLayoutOwner } from '../../files/editor-open-through-layout-owner'
 import { isSafeMobileRelativePath } from '../../files/mobile-file-kind'
-import { joinWorktreeRelativePath } from '../../files/paths/runtime-relative-paths'
+import { joinWorktreeRelativePath } from '../../../filesystem/runtime-relative-paths'
 
 type OpenedFile = { relativePath: string; mode: 'edit' | 'diff'; oldPath?: string }
 
-export type TabListFileOpenHost = {
+type TabListFileOpenHost = {
   getBots(): readonly Bot[]
   resolveWorkspace(selector: string): Promise<{ id: string; path: string }>
   openInWindow(selector: string, file: OpenedFile): Promise<unknown>

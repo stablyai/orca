@@ -1,7 +1,7 @@
 // App-owned chat-scope dismissals survive view remounts; prompt changes or capacity bounds retire entries.
 import { setBoundedScopeCacheEntry } from './composer/native-chat-scope-cache'
 
-export type PromptDismissalStore<T> = {
+type PromptDismissalStore<T> = {
   subscribe: (listener: () => void) => () => void
   read: (scopeKey: string) => T | undefined
   write: (scopeKey: string, dismissal: T) => void

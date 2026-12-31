@@ -1,6 +1,6 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { getRepositoryPresenceSearchEntries } from './repository-project-presence-search'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { showsProjectRuntimeSetting } from './runtime/project-runtime-setting-visibility'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
@@ -16,6 +16,12 @@ import {
 import { getRepositoryFormatterSearchEntry } from './RepositoryFormatterSection'
 import { getRepositoryAgentTrustSearchEntry } from './RepositoryAgentTrustSection'
 import { getRepositoryBrowserProfileSearchEntry } from './RepositoryBrowserProfileSection'
+import {
+  getProjectEnvVarsSearchEntry,
+  getProjectMembersSearchEntry,
+  getProjectSecretProvidersSearchEntry,
+  getProjectSecretsSearchEntry
+} from './project/project-configuration-search-entries'
 import { getRepositoryWorkspaceCleanupSearchEntries } from './workspace-cleanup/repository-workspace-cleanup-search'
 
 type RepositoryPaneSearchOptions = {
@@ -137,8 +143,8 @@ function getRepositorySearchParts(
     : {
         title: t('auto.components.settings.repository.search.7a89e2dc09', 'Project runtime'),
         description: t(
-          'auto.components.settings.repository.search.projectRuntimeDescription',
-          'Choose whether this project runs on Windows or WSL.'
+          'settings.repository.projectRuntimeWhere',
+          'Choose where this project’s terminals and agents run.'
         ),
         keywords: searchKeywords(
           [
@@ -192,6 +198,13 @@ export function getRepositoryPaneSearchEntries(
   add('worktrees', getRepositoryFormatterSearchEntry(t))
   add('agents', parts.agentTrust, parts.browserProfile)
   add('general', parts.jira, parts.displayName, parts.icon)
+  add('members', getProjectMembersSearchEntry(t))
+  add(
+    'secrets',
+    getProjectEnvVarsSearchEntry(t),
+    getProjectSecretsSearchEntry(t),
+    getProjectSecretProvidersSearchEntry(t)
+  )
   add('source-control', parts.github, parts.fork)
   add('hosts', parts.projectRuntime)
   if (!isFolderRepo(repo)) {

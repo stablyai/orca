@@ -1,11 +1,11 @@
 // A shell prompt can look complete even after command-not-found; require fresh agent completion.
 // Status-free panes may finish after startup grace if the shell did not refuse the command.
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   isLeadDoneUnderMonitoring,
   mainAgentTurnInterrupted
-} from '../../../shared/agent-status/lifecycle/agent-lead-status-fold'
-import { STAGED_STARTUP_COMMAND_PREFIX } from '../../../shared/shell/launch/startup-command-staging'
+} from '#shared/agent-status/lifecycle/agent-lead-status-fold'
+import { STAGED_STARTUP_COMMAND_PREFIX } from '#shared/shell/launch/startup-command-staging'
 
 /** Covers agent spin-up over SSH before an idle pane without agent status is believed. */
 export const AGENT_START_GRACE_MS = 2 * 60 * 1000
@@ -56,7 +56,7 @@ export type AgentTurnStatusRow = Pick<
 > &
   Partial<Pick<AgentStatusIpcPayload, 'workingMode' | 'mainAgent' | 'claudeTaskWakeupPending'>>
 
-export type IdleAgentTurnEvidence = {
+type IdleAgentTurnEvidence = {
   rows: readonly AgentTurnStatusRow[]
   /** Ignore status from turns before this prompt. */
   sentAt: number
@@ -67,7 +67,7 @@ export type IdleAgentTurnEvidence = {
   readAgentCommands: () => readonly string[]
 }
 
-export type IdleAgentTurnVerdict =
+type IdleAgentTurnVerdict =
   /** `interrupted`: the agent reported this turn cut off before it finished. */
   | { kind: 'completed'; interrupted: boolean }
   | { kind: 'failed'; missingCommandLine: string }
@@ -75,7 +75,7 @@ export type IdleAgentTurnVerdict =
   | { kind: 'wait' }
 
 /** Match shell refusals of the agent command or its staged launch script, excluding commands run by its tools. */
-export function findMissingCommandLine(
+function findMissingCommandLine(
   tail: readonly string[],
   commands: readonly string[]
 ): string | null {

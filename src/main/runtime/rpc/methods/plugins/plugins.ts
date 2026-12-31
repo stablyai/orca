@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { notShared, defineMethod, type RpcContext } from '../../core'
 import type { PluginFrameEntry } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { listPluginsForClients } from '../../../../plugins/discovery/plugin-client-list'
@@ -75,7 +76,7 @@ function requireDevPathsWrite(): (paths: string[]) => void {
 async function listEntryForRpc(pluginKey: string | null): Promise<PluginHostListEntry | null> {
   return pluginKey === null
     ? null
-    : ((await listForRpc()).find((entry) => entry.pluginKey === pluginKey) ?? null)
+    : ((await listPluginsForRpc()).find((entry) => entry.pluginKey === pluginKey) ?? null)
 }
 
 export async function listPluginsForRpc(): Promise<PluginHostListEntry[]> {
@@ -84,10 +85,6 @@ export async function listPluginsForRpc(): Promise<PluginHostListEntry[]> {
     return idle
   }
   return listPluginsForClients(await requirePluginServiceReady())
-}
-
-async function listForRpc(): Promise<PluginHostListEntry[]> {
-  return listPluginsForRpc()
 }
 
 function rpcPanelOwner(context: RpcContext): string {
@@ -107,6 +104,7 @@ export const PLUGIN_METHODS = [
     // no transport proves a person clicked; only the fingerprint from `approval_required` grants.
     name: 'plugins.consent',
     ...notShared('host-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginRpcConsentParams,
     handler: async (params, context) => {
       const service = await requirePluginServiceReady()
@@ -118,7 +116,7 @@ export const PLUGIN_METHODS = [
           reviewedFingerprint: params.reviewedFingerprint ?? '',
           decision: 'keep-disabled'
         })
-        return listForRpc()
+        return listPluginsForRpc()
       }
       const plugin = service.findValidPlugin(params.pluginKey)
       if (
@@ -136,14 +134,15 @@ export const PLUGIN_METHODS = [
         action: 'enable',
         caller: context.caller
       })
-      return listForRpc()
+      return listPluginsForRpc()
     }
   }),
   defineMethod({
     name: 'plugins.setEnabled',
     ...notShared('host-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginSetEnabledParams,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['plugins.setEnabled']> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       const applyEnablement = getPluginServiceWritesForRpc()?.applyEnablement
@@ -152,7 +151,7 @@ export const PLUGIN_METHODS = [
       }
       if (!params.enabled) {
         await applyEnablement(params.pluginKey, false)
-        return listForRpc()
+        return listPluginsForRpc()
       }
       // Enabling grants whatever consent is missing, so it goes through the same approve flag.
       await approvePluginFromCli({
@@ -163,15 +162,16 @@ export const PLUGIN_METHODS = [
         action: 'enable',
         caller: context.caller
       })
-      return listForRpc()
+      return listPluginsForRpc()
     }
   }),
   defineMethod({
     // Agent dev loop: same list Settings → Plugins edits; code stays inert without the approve flag.
     name: 'plugins.devLoad',
     ...notShared('host-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginDevLoadParams,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['plugins.devLoad']> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       const result = await loadPluginDevFolder({
@@ -190,8 +190,9 @@ export const PLUGIN_METHODS = [
   defineMethod({
     name: 'plugins.devUnload',
     ...notShared('host-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginDevUnloadParams,
-    handler: async (params) => {
+    handler: async (params): Promise<RpcResultByMethod['plugins.devUnload']> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       return unloadPluginDevFolder({
@@ -208,19 +209,21 @@ export const PLUGIN_METHODS = [
     // Settings → Plugins' switch for windowless hosts; it approves nothing, so only approved plugins run.
     name: 'plugins.setSystemEnabled',
     ...notShared('host-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginSetSystemEnabledParams,
-    handler: async (params) =>
+    handler: async (params): Promise<RpcResultByMethod['plugins.setSystemEnabled']> =>
       handleSetPluginSystemEnabledRpc({
         enabled: params.enabled,
         requireServiceReady: requirePluginServiceReady,
-        listPlugins: listForRpc
+        listPlugins: listPluginsForRpc
       })
   }),
   defineMethod({
     name: 'plugins.devInspect',
     ...notShared('host-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginDevInspectParams,
-    handler: async (params) => {
+    handler: async (params): Promise<RpcResultByMethod['plugins.devInspect']> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       const openFrameDevTools = getPluginServiceWritesForRpc()?.openFrameDevTools
@@ -233,19 +236,21 @@ export const PLUGIN_METHODS = [
   defineMethod({
     name: 'plugins.refresh',
     ...notShared('host-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async () => {
+    handler: async (): Promise<RpcResultByMethod['plugins.refresh']> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       await service.refresh()
-      return listForRpc()
+      return listPluginsForRpc()
     }
   }),
   defineMethod({
     name: 'plugins.restart',
     ...notShared('host-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginRestartParams,
-    handler: async (params) => {
+    handler: async (params): Promise<RpcResultByMethod['plugins.restart']> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       const plugin = service.findValidPlugin(params.pluginKey)
@@ -255,27 +260,30 @@ export const PLUGIN_METHODS = [
       if (!plugin.manifest.main) {
         throw new Error(`plugin ${params.pluginKey} has no worker to restart`)
       }
-      // Why stop only: workers start on their next command or event, so that run loads fresh code.
-      await service.deactivatePlugin(params.pluginKey)
+      await service.restartPlugin(params.pluginKey)
       return { pluginKey: params.pluginKey, plugin: await listEntryForRpc(params.pluginKey) }
     }
   }),
   defineMethod({
     name: 'plugins.getLogs',
     ...notShared('host-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginGetLogsParams,
-    handler: async (params) => {
+    handler: async (params): Promise<RpcResultByMethod['plugins.getLogs']> => {
       const service = await requirePluginServiceReady()
       await service.whenReady()
       // Why `cursor` even without `after`: `orca plugin dev watch` takes a baseline, then follows.
       const { lines, cursor } = service.getLogsSince(params.pluginKey, params.after)
-      return { pluginKey: params.pluginKey, lines, cursor }
+      return { pluginKey: params.pluginKey, lines, cursor } satisfies Required<
+        RpcResultByMethod['plugins.getLogs']
+      >
     }
   }),
   defineMethod({
     // Enforce panel capabilities here too because headless clients relay bridge calls over RPC.
     name: 'plugins.panelAction',
     ...notShared('host-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     // Apply raw admission before strict parsing so malformed/oversize traffic still consumes panel budget.
     params: PluginsPanelActionParams,
     handler: async (params, context) => {
@@ -289,6 +297,7 @@ export const PLUGIN_METHODS = [
   defineMethod({
     name: 'plugins.readPanelEntry',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginReadPanelEntryParams,
     handler: async (params, context): Promise<PluginFrameEntry | null> => {
       const service = await requirePluginServiceReady()
@@ -305,6 +314,7 @@ export const PLUGIN_METHODS = [
   defineMethod({
     name: 'plugins.invokeCommand',
     ...notShared('host-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PluginInvokeCommandParams,
     handler: async (params) => {
       const service = await requirePluginServiceReady()

@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import {
   SessionModelStateSchema,
   type InitializeResponse,
@@ -109,7 +109,7 @@ export function grokModelEfforts(model: Pick<ModelInfo, '_meta'>): {
 }
 
 /** currentModelId is the user-level `models.default` a new session opens on. */
-export function grokModelCatalogFromState(state: SessionModelState): AgentSessionModelOption[] {
+function grokModelCatalogFromState(state: SessionModelState): AgentSessionModelOption[] {
   return state.availableModels.map((model) => ({
     id: model.modelId,
     label: model.name,

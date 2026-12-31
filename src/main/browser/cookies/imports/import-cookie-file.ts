@@ -1,6 +1,6 @@
-import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { readFile } from 'node:fs/promises'
 import {
   chromiumRejectsCookiePair,
@@ -37,6 +37,14 @@ export async function importCookiesFromFile(
     return browserCookieImportFailure('fileUnreadable')
   }
 
+  return importCookieFileContent(rawContent, targetPartition, options)
+}
+
+export function parseCookieFile(
+  rawContent: string
+):
+  | { ok: true; validated: ValidatedCookie[]; total: number }
+  | Extract<BrowserCookieImportResult, { ok: false }> {
   let parsed: unknown
   try {
     parsed = parseJsonWithoutByteOrderMark(rawContent)
@@ -69,6 +77,18 @@ export async function importCookiesFromFile(
     return browserCookieImportFailure('fileNoValidCookies', { count: entries.length })
   }
 
+  return { ok: true, validated, total: entries.length }
+}
+
+export async function importCookieFileContent(
+  rawContent: string,
+  targetPartition: string,
+  options: { saveSessionCookies?: boolean; signal?: AbortSignal } = {}
+): Promise<BrowserCookieImportResult> {
+  const parsed = parseCookieFile(rawContent)
+  if (!parsed.ok) {
+    return parsed
+  }
   const hasProfileLookup = typeof browserSessionRegistry.profileIdForPartition === 'function'
   const targetProfileId = browserSessionRegistry.profileIdForPartition?.(targetPartition) ?? null
   if (hasProfileLookup && targetProfileId === null && !isBrowserRoutePartition(targetPartition)) {
@@ -93,16 +113,19 @@ export async function importCookiesFromFile(
   ) {
     return browserCookieImportFailure('profileNotFound')
   }
+  if (options.signal?.aborted) {
+    return { ok: false, reason: 'Import was canceled.' }
+  }
   const result = await importValidatedCookies(
-    validated,
-    entries.length,
+    parsed.validated,
+    parsed.total,
     cookieImportTarget(targetPartition),
-    targetProfileId !== null
-      ? {
-          shouldWrite: () =>
-            browserSessionRegistry.profileIdForPartition?.(targetPartition) === targetProfileId
-        }
-      : {}
+    {
+      signal: options.signal,
+      shouldWrite: () =>
+        targetProfileId === null ||
+        browserSessionRegistry.profileIdForPartition?.(targetPartition) === targetProfileId
+    }
   )
   if (result.ok && result.summary.importedCookies > 0 && options.saveSessionCookies !== false) {
     await saveSessionCookiesAfterImport(targetPartition)

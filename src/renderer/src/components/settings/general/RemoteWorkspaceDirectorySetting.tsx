@@ -2,13 +2,16 @@ import type React from 'react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
 import { getGeneralWorkspaceSettingKeywords } from './general-search'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { normalizeWorkspaceDirInput } from '../../../../../shared/worktree/paths/workspace-dir-input'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { normalizeWorkspaceDirInput } from '#shared/worktree/paths/workspace-dir-input'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useTranslate } from '@/i18n/use-translate'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
@@ -44,7 +47,7 @@ export function RemoteWorkspaceDirectorySetting({
 }: {
   hostScope: SettingsHostScope
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const inputId = useId()
@@ -59,28 +62,48 @@ export function RemoteWorkspaceDirectorySetting({
   const [draftValue, setDraftValue] = useState(confirmedValue)
   const draftValueRef = useRef(confirmedValue)
   const skipNextBlurCommitRef = useRef(false)
+  const editedRef = useRef(false)
+  const environmentId =
+    hostScope.target.kind === 'environment' ? hostScope.target.environmentId : null
+  const ownerRef = useRef(environmentId)
 
   useEffect(() => {
+    const ownerChanged = ownerRef.current !== environmentId
+    ownerRef.current = environmentId
+    // A slow save must not overwrite text typed while its response is in flight.
+    if (!ownerChanged && editedRef.current) {
+      return
+    }
     setDraftValue(confirmedValue)
     draftValueRef.current = confirmedValue
-  }, [confirmedValue])
+    editedRef.current = false
+  }, [confirmedValue, environmentId])
 
   const setDraft = (next: string): void => {
     draftValueRef.current = next
     setDraftValue(next)
   }
 
-  const commitDraftValue = (): void => {
+  const commitDraftValue = async (): Promise<void> => {
     if (isDisabled) {
       return
     }
     const isWindowsRemote = WINDOWS_PATH_PREFIX_RE.test(confirmedValue)
-    const next = normalizeWorkspaceDirInput(draftValueRef.current, isWindowsRemote)
+    const typed = normalizeWorkspaceDirInput(draftValueRef.current, isWindowsRemote)
+    const next =
+      editedRef.current && hostScope.target.kind === 'environment'
+        ? typedPathForHostOrRefuse(typed, toRuntimeExecutionHostId(hostScope.target.environmentId))
+        : typed
+    // A refused draft stays an edit, so leaving the field again cannot save it as typed.
+    if (next === null) {
+      return
+    }
+    editedRef.current = false
     setDraft(next)
     if (next === confirmedValue) {
       return
     }
-    void workspaceDir.update(next)
+    await workspaceDir.update(next)
   }
 
   const handleBlur = (): void => {
@@ -88,8 +111,16 @@ export function RemoteWorkspaceDirectorySetting({
       skipNextBlurCommitRef.current = false
       return
     }
-    commitDraftValue()
+    void commitDraftValue()
   }
+
+  useSaveBeforeWindowClose(draftValue, async (automatic) => {
+    // Saving creates directories, so an automatic reload must not save a half-typed path.
+    if (automatic || draftValueRef.current === confirmedValue) {
+      return
+    }
+    await commitDraftValue()
+  })
 
   return (
     <SearchableSetting
@@ -116,6 +147,7 @@ export function RemoteWorkspaceDirectorySetting({
         value={draftValue}
         disabled={isDisabled}
         onChange={(e) => {
+          editedRef.current = true
           setDraft(e.target.value)
         }}
         onBlur={handleBlur}
@@ -125,12 +157,17 @@ export function RemoteWorkspaceDirectorySetting({
           }
           if (e.key === 'Enter') {
             skipNextBlurCommitRef.current = true
-            commitDraftValue()
+            void commitDraftValue()
             e.currentTarget.blur()
             return
           }
           if (e.key === 'Escape') {
+            if (draftValue !== confirmedValue) {
+              // Settings closes on an Escape nothing has handled.
+              e.preventDefault()
+            }
             skipNextBlurCommitRef.current = true
+            editedRef.current = false
             setDraft(confirmedValue)
             e.currentTarget.blur()
           }

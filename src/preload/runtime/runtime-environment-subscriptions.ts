@@ -1,4 +1,4 @@
-import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 type RuntimeEnvironmentSubscribeArgs = {
   subscriptionId?: string
@@ -27,13 +27,13 @@ export type RuntimeEnvironmentSubscriptionHandle = {
   trySendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => Promise<boolean>
 }
 
-type RuntimeEnvironmentSubscriptionEvent =
+export type RuntimeEnvironmentSubscriptionEvent =
   | { subscriptionId: string; type: 'response'; response: RuntimeRpcResponse<unknown> }
   | { subscriptionId: string; type: 'binary'; bytes: Uint8Array<ArrayBufferLike> }
   | { subscriptionId: string; type: 'error'; code: string; message: string }
   | { subscriptionId: string; type: 'close' }
 
-type RuntimeEnvironmentSubscriptionIpc = {
+export type RuntimeEnvironmentSubscriptionIpc = {
   invoke: (channel: string, args: unknown) => Promise<unknown>
   send: (channel: string, args: unknown) => void
   on: (
@@ -113,6 +113,23 @@ function getOrCreateDispatcher(
   subscriptionDispatchers.set(ipc, dispatcher)
   ipc.on(SUBSCRIPTION_EVENT_CHANNEL, listener)
   return dispatcher
+}
+
+export function closeRuntimeEnvironmentSubscriptions(ipc: RuntimeEnvironmentSubscriptionIpc): void {
+  const dispatcher = subscriptionDispatchers.get(ipc)
+  if (!dispatcher) {
+    return
+  }
+  const active = Array.from(dispatcher.callbacks.values())
+  dispatcher.callbacks.clear()
+  releaseIdleDispatcher(ipc, dispatcher.callbacks, dispatcher.listener)
+  for (const callbacks of active) {
+    try {
+      callbacks.onClose?.()
+    } catch {
+      // A throwing subscriber must not strand the other streams.
+    }
+  }
 }
 
 function createRuntimeEnvironmentSubscriptionId(): string {

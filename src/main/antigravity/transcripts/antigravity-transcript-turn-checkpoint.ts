@@ -2,8 +2,8 @@
 
 import type { BigIntStats } from 'node:fs'
 import { open, type FileHandle } from 'node:fs/promises'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { TranscriptReadState } from './antigravity-transcript-turn-overlay'
 
 const ANCHOR_BYTES = 4096
@@ -13,7 +13,7 @@ const MAX_CHECKPOINT_CACHE_BYTES = 64 * 1024 * 1024
 const MAX_SINGLE_CHECKPOINT_BYTES = 32 * 1024 * 1024
 
 /** Decoded state of a monolithic transcript up to `offset`, the byte after its last newline. */
-export type TranscriptCheckpoint = {
+type TranscriptCheckpoint = {
   state: TranscriptReadState
   offset: number
   stamp: string
@@ -63,9 +63,7 @@ export function restoreTranscriptCheckpoint(
 type FileIdentityStats = Pick<BigIntStats, 'dev' | 'ino' | 'size'> & { birthtimeNs?: bigint }
 
 // Fall back to birthtimeNs when ino is 0n (Windows FAT/SMB/virtual FS); anchors still catch rewrites if both are 0n.
-export function fileIdOf(
-  info: Pick<FileIdentityStats, 'dev' | 'ino' | 'birthtimeNs'>
-): string | null {
+function fileIdOf(info: Pick<FileIdentityStats, 'dev' | 'ino' | 'birthtimeNs'>): string | null {
   if (info.ino !== 0n) {
     return `${info.dev}:${info.ino}`
   }

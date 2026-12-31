@@ -1,8 +1,5 @@
 import type { ReactNode } from 'react'
-import {
-  getBranchPrefixIssue,
-  normalizeBranchPrefix
-} from '../../../../../shared/git/branches/branch-prefix'
+import { getBranchPrefixIssue, normalizeBranchPrefix } from '#shared/git/branches/branch-prefix'
 import { useTranslate } from '@/i18n/use-translate'
 
 type BranchPrefixFeedbackProps = {

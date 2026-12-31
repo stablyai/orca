@@ -1,4 +1,4 @@
-import { createServer, type Server, type Socket } from 'node:net'
+import { createServer, isIPv6, type Server, type Socket } from 'node:net'
 import type { ClientChannel } from 'ssh2'
 import type { SshConnection } from '../connection/ssh-connection'
 import type {
@@ -18,11 +18,13 @@ export class Ssh2PortForwardProvider implements SshPortForwardProvider {
       throw new Error('SSH connection is not established')
     }
 
+    const dialHost = toSshDestinationHost(options.remoteHost)
     const activeSockets = new Set<Socket>()
     let closed = false
 
     // Why noDelay: forwarded orcad RPC carries keystroke echo; Nagle would hold small writes behind an unacked segment.
-    const server = createServer({ noDelay: true }, (socket) => {
+    // Half-open keeps a response flowing after a client shuts down its request side.
+    const server = createServer({ noDelay: true, allowHalfOpen: true }, (socket) => {
       activeSockets.add(socket)
       socket.on('close', () => activeSockets.delete(socket))
       socket.on('error', () => socket.destroy())
@@ -32,7 +34,7 @@ export class Ssh2PortForwardProvider implements SshPortForwardProvider {
         client.forwardOut(
           options.localHost,
           options.localPort,
-          options.remoteHost,
+          dialHost,
           options.remotePort,
           (err, channel) => {
             if (err) {
@@ -89,7 +91,8 @@ export class Ssh2PortForwardProvider implements SshPortForwardProvider {
         void close()
       },
       // Reconnect replaces client identity; this forward belongs to its original client.
-      isLive: (current) => !closed && current.getClient() === client
+      isLive: (current) => !closed && current.getClient() === client,
+      listeningOnStart: true
     }
   }
 }
@@ -112,6 +115,17 @@ export function listenForPortForward(server: Server, host: string, port: number)
     server.once('listening', onListening)
     server.listen(port, host)
   })
+}
+
+// ssh2 writes the direct-tcpip destination verbatim; sshd's getaddrinfo rejects URL-style "[::1]".
+function toSshDestinationHost(host: string): string {
+  if (host.startsWith('[') && host.endsWith(']')) {
+    const inner = host.slice(1, -1)
+    if (isIPv6(inner)) {
+      return inner
+    }
+  }
+  return host
 }
 
 function closeChannel(channel: ClientChannel): void {

@@ -1,6 +1,6 @@
 #!/usr/bin/env npx tsx
 import { performance } from 'node:perf_hooks'
-import { NO_WORKSPACE_ROW_FILTERS } from '../../src/shared/workspace-view/workspace-row-filters'
+import { NO_WORKSPACE_ROW_FILTERS } from '#shared/workspace-view/workspace-row-filters'
 import { createMockRepos, createMockWorktrees, readScenarioNumber } from './mobile-lag-scenario'
 import { areWorktreeListsEqual } from '../src/worktree/catalog/worktree-list-snapshot'
 import { translate } from '../src/i18n/mobile-i18n'

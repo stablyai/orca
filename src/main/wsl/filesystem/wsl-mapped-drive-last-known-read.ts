@@ -2,7 +2,7 @@
  * The read side of each drive letter's last settled answer, kept apart so the access gate (loaded by
  * worker threads) carries no lookup or persistence code. Writers live in wsl-mapped-drive-last-known.
  */
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { recheckWslMappedDriveLetterFromGate } from './wsl-mapped-drive-gate-checks'
 
 /**
@@ -77,6 +77,16 @@ export function wslMappedDriveLastKnownWslShare(letter: string): string | null {
 export function isWslMappedDriveLastKnownAbsent(path: string): boolean {
   const letter = wslMappedDriveLetterForCheck(path)
   return letter !== null && lastKnown.get(letter)?.absent === true
+}
+
+/** Windows never said where the path's letter leads. Nowhere, or outside WSL, is an answer. */
+export function isWslMappedDriveUnanswered(path: string): boolean {
+  const letter = wslMappedDriveLetterForCheck(path)
+  if (letter === null) {
+    return false
+  }
+  const known = lastKnown.get(letter)
+  return !known || (known.share === null && known.lookup === 'failed')
 }
 
 /** Drive letters subject to WSL mapping checks; the system drive is always local. */

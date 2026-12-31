@@ -36,8 +36,8 @@ import { OrcadStayedTabImportPersistence } from '../migrating-orcad-catalog/stay
 import { OrcadCommitDurability } from '../migrating-orcad-catalog/catalog-commit/orcad-commit-durability'
 import { OrcadMigrationBlobInstallPersistence } from '../migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence'
 import { areHostBotsEnabled } from '../../bots/access/bot-team-policy'
-import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
-import { botHome } from '../../../shared/bots/chats/bot-home-of'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
+import { botHome } from '#shared/bots/chats/bot-home-of'
 
 export type StoreParts = ReturnType<typeof createStoreParts>
 
@@ -96,6 +96,7 @@ export function createStoreParts(runtime: StoreRuntimeState) {
   const layoutCommands = new LayoutCommandPersistence(
     runtime,
     sessions,
+    sessionSnapshots,
     writes,
     // Retry persistence for terminal closes retained after failed writes; a close edits sessions only.
     () => scheduling.scheduleSave(WORKSPACE_SESSION_DOMAINS),

@@ -18,6 +18,7 @@ export function useMobileSessionTerminalActionGroups(
 ): MobileSessionTerminalActionGroups {
   const {
     route,
+    screenLayout,
     connection,
     tabState,
     terminalState,
@@ -32,7 +33,6 @@ export function useMobileSessionTerminalActionGroups(
     gestureQueues,
     selection,
     liveInput,
-    deferredActions,
     hostFeatures,
     feedback,
     dictationControls,
@@ -67,6 +67,7 @@ export function useMobileSessionTerminalActionGroups(
     terminalSubscriber,
     streamDisplay,
     tabApplication,
+    tabReconciliation,
     documentReaders,
     keyboardState,
     tabSwitching,
@@ -79,7 +80,6 @@ export function useMobileSessionTerminalActionGroups(
     streams,
     selection,
     liveInput,
-    deferredActions,
     feedback,
     nativeChat,
     terminalWebview,
@@ -100,6 +100,7 @@ export function useMobileSessionTerminalActionGroups(
   })
   const fileActions = useMobileSessionFileActions({
     route,
+    screenLayout,
     connection,
     tabState,
     streams,
@@ -123,7 +124,6 @@ export function useMobileSessionTerminalActionGroups(
     streams,
     selection,
     liveInput,
-    deferredActions,
     feedback,
     subscriptions,
     terminalSend

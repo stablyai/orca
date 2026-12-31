@@ -3,8 +3,10 @@ import {
   BOT_MAX_MEMBERS,
   botLinearWorkspaces,
   botSlackApps,
+  botTeamsCompanies,
   linearMembersOf,
   slackMembersOf,
+  teamsMembersOf,
   type Bot,
   type BotMember
 } from '../../bot-types'
@@ -41,13 +43,13 @@ export function accessRequestIdentity({ source, requester }: ConnectorAccessRequ
 }
 
 /** One connector's list of people on a bot: who it lists, and how a new person is stamped. */
-export type BotMemberList = {
+type BotMemberList = {
   listed: (members: readonly BotMember[]) => BotMember[]
   stamp: Pick<BotMember, 'source' | 'workspaceId'>
 }
 
 /** The bot's people with `picked` added to one connector's list; anyone it already lists is kept as is. */
-export function addBotMembers(
+function addBotMembers(
   members: readonly BotMember[],
   picked: readonly BotMember[],
   list: BotMemberList
@@ -82,6 +84,15 @@ function listFor(
         }
       : null
   }
+  if (request.source === 'teams') {
+    return botTeamsCompanies(bot).some((company) => company.companyId === workspaceId)
+      ? {
+          listed: (members) => teamsMembersOf(members, workspaceId),
+          stamp: { source: 'teams', workspaceId },
+          max: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaceMembers
+        }
+      : null
+  }
   return botLinearWorkspaces(bot).some((linear) => linear.workspaceId === workspaceId)
     ? {
         listed: (members) => linearMembersOf(members, workspaceId),
@@ -96,7 +107,7 @@ export function botTakesAccessRequest(bot: Bot, request: ConnectorAccessRequest)
   return request.botId === bot.id && listFor(bot, request) !== null
 }
 
-export type AccessRequestGrant =
+type AccessRequestGrant =
   | { kind: 'add'; members: BotMember[] }
   /** They are already listed; only the request needs closing. */
   | { kind: 'listed' }

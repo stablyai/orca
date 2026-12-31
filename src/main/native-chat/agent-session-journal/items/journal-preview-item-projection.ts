@@ -4,11 +4,11 @@ import type {
   AgentJournalRenderItem,
   AgentJournalResolution,
   AgentJournalTurnLifecycle
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
-import type { AgentJournalOrcaCardItem } from '../../../../shared/agent-journal-orca-card-items'
-import { agentJournalLinkageFields } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
-import { clampUtf8TextPrefix } from '../../../../shared/text/utf8-byte-limits'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
+import type { AgentJournalOrcaCardItem } from '#shared/agent-journal-orca-card-items'
+import { agentJournalLinkageFields } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { clampUtf8TextPrefix } from '#shared/text/utf8-byte-limits'
 import { journalItemOutputPreview } from '../output/journal-stored-output'
 
 /** UTF-8 JSON ceiling of one preview item: the smallest clean multiple holding a writer-valid status
@@ -29,9 +29,9 @@ export type JournalPreviewKind = Exclude<
  * required identifiers alone pass the ceiling stays past it. Its revision is the whole item's, but
  * its body is not: read the item whole to compare, copy or save a body.
  */
-export type JournalPreviewItem = AgentJournalRenderItem
+type JournalPreviewItem = AgentJournalRenderItem
 
-export type JournalPreviewProjection = {
+type JournalPreviewProjection = {
   item: JournalPreviewItem
   /** UTF-8 length of `JSON.stringify(item)`. */
   bytes: number

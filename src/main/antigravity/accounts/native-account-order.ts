@@ -1,7 +1,7 @@
 import {
   isCompleteProviderAccountOrder,
   normalizeProviderAccountOrder
-} from '../../../shared/agent-accounts/provider-account-order'
+} from '#shared/agent-accounts/provider-account-order'
 import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
 
 export function orderedAntigravityVault(

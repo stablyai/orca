@@ -17,10 +17,16 @@ import {
   ServerRowSnapshots,
   type ServerWorkspaces
 } from '../../worktree/execution-hosts/server-workspaces'
+import { acceptedRowWrites } from '../../worktree/catalog/accepted-row-writes'
 import {
   readWorktreeCatalogSnapshot,
   type WorktreeCatalogSnapshot
 } from '../../worktree/catalog/worktree-catalog-snapshot-client'
+import {
+  emptyChatAgents,
+  withoutEmptyChatRows
+} from '../../worktree/row-presentation/worktree-host-row-identity'
+import { workspaceActivityAt } from '../../worktree/workspace-list/workspace-activity'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import {
   hostRepoCatalogRepos,
@@ -59,9 +65,10 @@ const storedWorktreeRowSchema = z.looseObject({
   isPinned: z.boolean(),
   linkedPR: z.looseObject({ number: z.number(), state: z.string() }).nullable()
 })
-const storedWorktreeRow = z.custom<Worktree>(
-  (row) => storedWorktreeRowSchema.safeParse(row).success
-)
+// Older clients can persist new host fields. Drop stale chat icons without losing the offline list.
+const storedWorktreeRow = z
+  .custom<Worktree>((row) => storedWorktreeRowSchema.safeParse(row).success)
+  .transform((row) => (row.emptyChatAgentTypes === undefined ? row : withoutAgentState(row)))
 const storedRelayHostSchema = z.looseObject({
   hostId: z.string().startsWith('runtime:'),
   label: z.string(),
@@ -77,20 +84,34 @@ function withoutAgentState(row: Worktree): Worktree {
     sidebarStatus: _sidebarStatus,
     hasHostSidebarActivity: _hasHostSidebarActivity,
     agents: _agents,
+    emptyChatAgentTypes: _emptyChatAgentTypes,
     // Terminal output: never stored, and nothing on the page draws it.
     preview: _preview,
     lastOutputAt: _lastOutputAt,
     ...rest
   } = row
-  return rest
+  const keptLine =
+    row.agents?.length || emptyChatAgents(row)?.length
+      ? 'agent'
+      : workspaceActivityAt(row) !== null
+        ? 'time'
+        : row.keptLine
+  return keptLine ? { ...rest, keptLine } : rest
 }
+
+/** `writesSeen`: the last accepted row write it was read after. */
+type HostWorktreeCatalog = WorktreeCatalogSnapshot & { writesSeen?: number }
 
 export const hostWorktreeCatalogQuery = defineHostQuery<
   typeof NO_HOST_LIST_INPUT,
-  WorktreeCatalogSnapshot
+  HostWorktreeCatalog
 >({
   family: 'worktree.ps',
-  fetch: (client, _target, _input, previous) => readWorktreeCatalogSnapshot(client, previous),
+  fetch: async (client, _target, _input, previous) => {
+    const writesSeen = acceptedRowWrites()
+    const catalog: HostWorktreeCatalog = await readWorktreeCatalogSnapshot(client, previous)
+    return (catalog.writesSeen ?? 0) === writesSeen ? catalog : { ...catalog, writesSeen }
+  },
   staleTime: HOST_LIST_POLL_MS,
   gcTime: 30 * 60_000,
   // A hidden page reads nothing on change events; coming back reads what it missed.
@@ -125,19 +146,22 @@ export const hostWorktreeCatalogKey = (hostId: string) =>
   hostQueryKey(hostId, hostWorktreeCatalogQuery.family, HOST_LIST_TARGET, NO_HOST_LIST_INPUT)
 
 /** The host's catalog as this JS world last read it, or null; a copy, since screens may sort it in place. */
-export function cachedHostWorktrees(
+export function cachedHostCatalog(
   queryClient: QueryClient,
   hostId: string | undefined
-): Worktree[] | null {
+): { worktrees: Worktree[]; writesSeen: number } | null {
   if (!hostId) {
     return null
   }
-  const cached =
-    queryClient.getQueryData<WorktreeCatalogSnapshot>(hostWorktreeCatalogKey(hostId)) ??
-    // Native Home's last read, for the wide layout's host list beside it; shown only, never a delta base.
-    queryClient.getQueryData<{ catalog?: WorktreeCatalogSnapshot }>(homeWorktreeCountsKey(hostId))
-      ?.catalog
-  return cached ? [...cached.worktrees] : null
+  const own = queryClient.getQueryData<HostWorktreeCatalog>(hostWorktreeCatalogKey(hostId))
+  // Native Home's last read, for the wide layout's host list beside it; shown only, never a delta base.
+  const home = queryClient.getQueryData<{ catalog?: WorktreeCatalogSnapshot; writesSeen?: number }>(
+    homeWorktreeCountsKey(hostId)
+  )
+  const worktrees = (own ?? home?.catalog)?.worktrees
+  return worktrees
+    ? { worktrees: [...worktrees], writesSeen: (own ?? home)?.writesSeen ?? 0 }
+    : null
 }
 
 const serverRowSnapshots = {
@@ -180,7 +204,11 @@ export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, Se
     const snapshots = input.deltas ? serverRowSnapshots.deltas : serverRowSnapshots.full
     const fetched = await fetchServerWorkspaces(client, snapshots)
     const held = previous ?? NO_SERVER_WORKSPACES
-    return fetched ? applyServerWorkspaces(held, fetched) : held
+    if (fetched) {
+      return applyServerWorkspaces(held, fetched)
+    }
+    const worktrees = withoutEmptyChatRows(held.worktrees)
+    return worktrees === held.worktrees ? held : { ...held, worktrees }
   },
   staleTime: HOST_LIST_POLL_MS,
   gcTime: 30 * 60_000,

@@ -4,7 +4,7 @@ import {
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowOwns } from '../person/person-workspace-target'
 import { MAX_LAYOUT_CACHE_ORACLE_WORKSPACES } from '#shared/workspace-layout/layout-cache-oracle-diff'
-import { isMainLayoutCacheOracleEnabled } from '../../terminal/surface/layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import { verifyTitleSurfacesCache } from '../../terminal/surface/terminal-surface-oracle'
 import { verifyScopedSessionTitleAuthority } from '../../terminal/surface/graph-sync-cache-oracle'
 import type { MobileSessionSnapshotsByWorktree } from './mobile-session-snapshots-by-worktree'
@@ -77,11 +77,12 @@ function surfaceIdsDiffer(
   return false
 }
 
-export type SessionTitlePublishersHost = {
+type SessionTitlePublishersHost = {
   getGraphStatus(): RuntimeGraphStatus
   getWindowId(): number | null
   getRendererGeneration(): string | null
   hasAuthoritativeWindow(): boolean
+  readyWindowReports(worktreeId: string): boolean
   isCurrentPublisher(windowId: number, rendererGeneration: string): boolean
   getRows(): MobileSessionSnapshotsByWorktree
   getAcceptedWindowRows(): ReadonlyMap<string, { titlePublisher?: SessionTitlePublisher }>
@@ -138,6 +139,16 @@ export class SessionTitlePublishers {
       windowOwns(worktreeId) &&
       this.host.hasAuthoritativeWindow() &&
       this.currentPublisher(worktreeId, mainWrites)?.surfaceIds.has(surfaceId)
+    )
+  }
+
+  /** Unlike `resolvesTitleOf`, covers split tabs: the window's title sync names those too. */
+  windowNamesTabsOf(worktreeId: string): boolean {
+    return (
+      windowOwns(worktreeId) &&
+      this.host.getGraphStatus() === 'ready' &&
+      this.host.hasAuthoritativeWindow() &&
+      this.host.readyWindowReports(worktreeId)
     )
   }
 

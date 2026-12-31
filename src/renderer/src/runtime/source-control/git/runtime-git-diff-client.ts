@@ -2,18 +2,18 @@ import type {
   GitBranchCompareResult,
   GitCommitCompareResult,
   GitDiffResult
-} from '../../../../../shared/git/diff/git-diff-compare-types'
+} from '#shared/git/diff/git-diff-compare-types'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
-import { GIT_DIFF_TOO_LARGE_CODE } from '../../../../../shared/git/diff/git-diff-transport-budget'
-import { fromRemoteGitDiffReply } from '../../../../../shared/git/diff/git-diff-symlink-reply'
+import { GIT_DIFF_TOO_LARGE_CODE } from '#shared/git/diff/git-diff-transport-budget'
+import { fromRemoteGitDiffReply } from '#shared/git/diff/git-diff-symlink-reply'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import {
   getGitDiffEncodingOptions,
   type GitDiffEncodingOptions
-} from '../../../../../shared/git/diff/git-diff-encoding'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+} from '#shared/git/diff/git-diff-encoding'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 export function gitDiffEncodingFromSettings(
   settings: Pick<GlobalSettings, 'diffFileEncoding' | 'diffGuessFileEncoding'> | null | undefined
@@ -68,7 +68,13 @@ async function orTooLargeForConnection(read: Promise<GitDiffResult>): Promise<Gi
 
 export async function getRuntimeGitDiff(
   context: RuntimeGitContext,
-  args: { filePath: string; staged: boolean; compareAgainstHead?: boolean; oldPath?: string },
+  args: {
+    filePath: string
+    staged: boolean
+    stagedInSubmodule?: boolean
+    compareAgainstHead?: boolean
+    oldPath?: string
+  },
   options?: GitDiffReadOptions & { taskFolderWorktreeId?: string }
 ): Promise<GitDiffResult> {
   const target = context.target
@@ -78,6 +84,7 @@ export async function getRuntimeGitDiff(
         worktreePath: resolveLocalWorktreePath(context),
         filePath: args.filePath,
         staged: args.staged,
+        ...(args.stagedInSubmodule ? { stagedInSubmodule: true } : {}),
         compareAgainstHead: args.compareAgainstHead,
         ...(args.oldPath ? { oldPath: args.oldPath } : {}),
         connectionId: context.connectionId,

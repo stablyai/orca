@@ -1,14 +1,13 @@
 // Signing a bot's tool in from the phone: its page opens in the phone's browser, which ends on the
 // computer's 127.0.0.1 return address, and the address is pasted back. Orca's own sign-ins run on the
 // bot's host for this phone (bots.tools.signIn.*); a tool its agent's CLI signs in to finishes there.
-import { botFailureMessage } from '../core/bot-failure-message'
+import { toolChangeErrorText } from '../core/bot-failure-message'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   botToolSignInFailureWords,
   botToolSignInPastedQuery,
   type BotToolSignInFailure
-} from '../../../../src/shared/bot-tool-sign-in'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+} from '#shared/bot-tool-sign-in'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { useSignInLinkCopy, type SignInLinkCopy } from './use-sign-in-link-copy'
@@ -23,6 +22,7 @@ import {
   type PhoneOwnTool,
   type PhoneSignInAttempt
 } from './bot-tool-operations'
+import { sleep } from '#shared/timers/sleep'
 
 type Waiting = Extract<PhoneSignInAttempt, { state: 'waiting' }>
 
@@ -43,9 +43,6 @@ export type BotToolPhoneSignIn = {
   openAgain: () => void
   cancel: () => void
 } & SignInLinkCopy
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-const messageOf = (error: unknown) => botFailureMessage(error) ?? errorMessage(error)
 
 export function useBotToolPhoneSignIn(args: {
   client: RpcClient | null
@@ -218,7 +215,9 @@ export function usePhoneToolSignIn(args: {
           }
         })
     void begin
-      .catch((caught: unknown) => gen === generation.current && setError(messageOf(caught)))
+      .catch(
+        (caught: unknown) => gen === generation.current && setError(toolChangeErrorText(caught))
+      )
       .finally(() => gen === generation.current && setStarting(false))
   }, [client, botId, name, owned, held, hostName, leave, settle, follow, t])
 
@@ -267,7 +266,7 @@ export function usePhoneToolSignIn(args: {
           .catch((caught: unknown) => {
             if (gen === generation.current) {
               setAttempt({ ...attempt, finishing: false })
-              setError(messageOf(caught))
+              setError(toolChangeErrorText(caught))
             }
           })
         return
@@ -293,7 +292,7 @@ export function usePhoneToolSignIn(args: {
           // A refused paste spends nothing: the page waits for the right address.
           if (gen === generation.current) {
             setAttempt({ ...attempt, finishing: false })
-            setError(messageOf(caught))
+            setError(toolChangeErrorText(caught))
           }
         })
     },

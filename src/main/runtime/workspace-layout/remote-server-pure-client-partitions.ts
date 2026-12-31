@@ -3,20 +3,24 @@
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PureClientDesktopOverlayPatch } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { RemoteServerDesktopOverlayStore } from './remote-server-desktop-overlay-store'
 import { runtimeEnvIdOf } from './remote-server-overlay-drafts'
 import {
   allLiveWindowsHaveSettled,
   applyCacheCommitToPartitionStores,
   DeferredDowngradeCoordinator,
-  disposePartitionStores,
-  handBackOnDowngrade
+  disposePartitionStores
 } from './remote-server-pure-client-downgrade'
+import {
+  handBackOnDowngrade,
+  readHandBack,
+  removeOverlayTexts
+} from './remote-server-downgrade-hand-back'
 import { readLastSeenSessionOf } from './remote-server-last-seen-read'
 import {
   RemoteServerLastSeenStore,
@@ -37,6 +41,7 @@ export class RemoteServerPureClientPartitions {
   private readonly handoverSettledEnvs = new Set<string>()
   private readonly settledWindowsByEnv = new Map<string, Set<string>>()
   private readonly verifiedNonPureEnvs = new Set<string>()
+  private readonly retired = new Set<string>()
   private readonly exclusionListeners = new Set<(hostId: ExecutionHostId) => void>()
   private readonly downgrades = new DeferredDowngradeCoordinator()
   private hooks: PureClientPartitionsHooks = {}
@@ -76,6 +81,7 @@ export class RemoteServerPureClientPartitions {
   onPureClientActivated(environmentId: string): void {
     this.downgrades.delete(environmentId)
     const hadActive = this.activePureEnvs.has(environmentId)
+    this.retired.delete(environmentId)
     this.activePureEnvs.add(environmentId)
     if (this.verifiedNonPureEnvs.delete(environmentId) || !hadActive) {
       this.notifyExclusion(environmentId)
@@ -104,6 +110,7 @@ export class RemoteServerPureClientPartitions {
   }
 
   onEnvironmentRemoved = (environmentId: string, keeps?: 'texts' | 'all'): void => {
+    this.retired.add(environmentId)
     this.downgrades.delete(environmentId, true)
     this.clearEnvironment(environmentId, false, keeps)
   }
@@ -203,11 +210,20 @@ export class RemoteServerPureClientPartitions {
     patch: PureClientDesktopOverlayPatch,
     heldOutside?: Parameters<RemoteServerDesktopOverlayStore['applyPatch']>[4]
   ): boolean {
-    if (
-      this.verifiedNonPureEnvs.has(envId) ||
-      (!this.activePureEnvs.has(envId) && !this.isKnownPureOrFrozen(envId))
-    ) {
-      return false
+    const known = this.activePureEnvs.has(envId) || this.isKnownPureOrFrozen(envId)
+    if (this.verifiedNonPureEnvs.has(envId) || !known) {
+      if (!this.overlay.inDesktopRun || !patch.draftsSet) {
+        return false
+      }
+      // A replacement backend can receive the window's own texts before any saved or live layout.
+      if (
+        this.verifiedNonPureEnvs.has(envId) ||
+        this.retired.has(envId) ||
+        Object.keys(patch).length !== 1 ||
+        !Object.values(patch.draftsSet).every((file) => file.startedHere)
+      ) {
+        throw new Error('Server is not accepting desktop edits')
+      }
     }
     if (this.isKnownPureOrFrozen(envId)) {
       this.ensureOverlayMigrated(envId)
@@ -259,13 +275,17 @@ export class RemoteServerPureClientPartitions {
   }
 
   private applyPureClientDowngrade(environmentId: string): void {
-    const handedBack = handBackOnDowngrade({
+    const { handBack, keepMissed } = readHandBack(this.overlay, environmentId, () =>
+      this.readLastSeenSessionResult(toRuntimeExecutionHostId(environmentId))
+    )
+    const handedBack = handBackOnDowngrade(this.overlay, {
       environmentId,
-      handBack: this.readLastSeenSessionResult(toRuntimeExecutionHostId(environmentId)),
+      handBack,
       hasSaved: this.lastSeen.has(environmentId) || this.overlay.getMerged(environmentId) !== null,
       onHandBackToStore: this.hooks.onHandBackToStore
     })
     this.clearEnvironment(environmentId, true, handedBack ? 'nothing' : 'all')
+    keepMissed()
   }
 
   private ensureOverlayMigrated(envId: string, stored?: WorkspaceSessionState | null): void {
@@ -291,7 +311,7 @@ export class RemoteServerPureClientPartitions {
     if (keeps === 'texts') {
       handBackRetiredTexts(envId, this.overlay, this.hooks)
     } else if (keeps === 'nothing') {
-      this.overlay.remove(envId)
+      removeOverlayTexts(this.overlay, envId, markVerifiedNonPure === true)
     }
     if (markVerifiedNonPure === true) {
       this.verifiedNonPureEnvs.add(envId)
@@ -318,10 +338,11 @@ export class RemoteServerPureClientPartitions {
       if (!this.handoverSettledEnvs.has(envId) || this.verifiedNonPureEnvs.has(envId)) {
         return
       }
+      this.ensureOverlayMigrated(envId, storedSession)
+      // After the saved texts are in: one whose workspace this list leaves out is marked too.
       if (liveSnapshot) {
         this.overlay.noteListed(envId, this.lastSeen.update(envId, liveSnapshot))
       }
-      this.ensureOverlayMigrated(envId, storedSession)
     })
     if (added) {
       this.notifyExclusion(envId)

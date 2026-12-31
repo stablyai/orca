@@ -1,7 +1,4 @@
 import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
-import { armRuntimeCodexAccountRestart } from '../../ipc/pty/host-env/codex-restart-runtime'
-import { OBSERVED_EXIT_RECORD_WAIT_MS } from '../../ipc/pty/runtime/kill'
 import type {
   RestoredPane,
   RestoredPaneStartPlan,
@@ -15,33 +12,19 @@ import type { RestoredPanesDeps } from './restored-panes-contract'
 
 /** Starts restored panes' terminals in place from main's layout, resuming the agents recorded there. */
 export class RestoredPaneTerminals {
-  constructor(private readonly deps: RestoredPanesDeps) {}
+  constructor(
+    private readonly deps: RestoredPanesDeps,
+    private readonly wasReplaced: (ptyId: string) => boolean
+  ) {}
 
-  /** A Restart's Codex replacement waits (bounded) for the stopped Codex's exit, then resumes on the
-   *  selected account, as a window's replacing spawn does after its awaited stop. */
-  async start(
+  start(
     pane: RestoredPane,
     plan: RestoredPaneStartPlan,
-    { replacesPtyId, ...trigger }: RestoredPaneTrigger
+    trigger: RestoredPaneTrigger
   ): Promise<StartedPty> {
-    const { host, ptyHost } = this.deps
-    // Codex's writer lock is per CODEX_HOME: only a certified exit lets it resume in another home.
-    const exited =
-      replacesPtyId !== undefined &&
-      (await ptyHost.waitForPtyExitRecord(replacesPtyId, OBSERVED_EXIT_RECORD_WAIT_MS)) &&
-      ptyHost.getPtyLivenessVerdict(replacesPtyId)?.status === 'exited'
-    const releaseAccountRestart = exited
-      ? armRuntimeCodexAccountRestart(makePaneKey(pane.tabId, pane.leafId), {
-          resumeOnSelectedAccount: true
-        })
-      : undefined
-    try {
-      return await startPaneBehindLaunch(host.service, pane, trigger, () =>
-        this.materialize(pane, plan, trigger)
-      )
-    } finally {
-      releaseAccountRestart?.()
-    }
+    return startPaneBehindLaunch(this.deps, pane, trigger, () =>
+      this.materialize(pane, plan, trigger)
+    )
   }
 
   private async materialize(
@@ -61,6 +44,7 @@ export class RestoredPaneTerminals {
       {
         ...trigger,
         sessionId: plan.sessionId,
+        wasReplaced: this.wasReplaced,
         // Main's frames draw its pane; a reveal could reach the window after the user closed the tab.
         presentation: 'background' as const
       }
@@ -84,7 +68,7 @@ export class RestoredPaneTerminals {
       session.tabsByWorktree?.[pane.worktreeId] ?? [],
       session,
       false,
-      host.store?.getWorkspaceSession?.()
+      host.store?.getWorkspaceSession()
     ).find((tab) => tab.parentTabId === pane.tabId && tab.leafId === pane.leafId)
   }
 }

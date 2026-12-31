@@ -1,4 +1,8 @@
 import type { RuntimeSyncedLeaf } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  isProvenProcessExit,
+  UNVERIFIED_PROCESS_EXIT_CODE
+} from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -66,7 +70,9 @@ export class GraphLeafTerminals {
   departedLeafHost(): DepartedLeafHost {
     const { records } = this.deps
     return {
-      markPtyColdParked: (ptyId) => this.markColdParked(ptyId),
+      markPtyColdParked: (ptyId) =>
+        // Nothing clears a mark after the exit, so only a terminal that may still run gets one.
+        this.hasExited(ptyId) ? this.clearColdParked(ptyId) : this.markColdParked(ptyId),
       getIncarnationHandle: (ptyId) => records.handleByPtyIncarnation.get(ptyId),
       getHandleByPtyId: (ptyId) => records.handleByPtyId.get(ptyId),
       getHandleByLeafKey: (leafKey) => records.handleByLeafKey.get(leafKey),
@@ -106,10 +112,25 @@ export class GraphLeafTerminals {
     ptyId: string | null,
     ptyGeneration: number
   ): void {
-    const { sleptLeafHandles, terminalHandleRetirement } = this.deps.records
+    const { sleptLeafHandles, terminalHandleRetirement, terminalIdentity } = this.deps.records
     if (!sleptLeafHandles.retain(nextLeaf, previousPtyId, ptyId, ptyGeneration)) {
+      // A pane whose exit was never proven gets a new handle, so a send can restart it.
+      if (previousPtyId && ptyId === null && this.hasProvenExit(previousPtyId)) {
+        const handle = terminalIdentity.leafHandles.get(leafKey)
+        const record = handle ? terminalIdentity.handles.get(handle) : undefined
+        if (handle && record?.ptyId === previousPtyId && record.ptyGeneration !== ptyGeneration) {
+          terminalIdentity.setHandle(handle, { ...record, ptyGeneration })
+        }
+        return
+      }
       terminalHandleRetirement.retireLeaf(leafKey)
     }
+  }
+
+  private hasProvenExit(ptyId: string): boolean {
+    const exitCode =
+      this.deps.records.ptysById.get(ptyId)?.lastExitCode ?? UNVERIFIED_PROCESS_EXIT_CODE
+    return this.hasExited(ptyId) && isProvenProcessExit(exitCode)
   }
 
   private hasExited(ptyId: string): boolean {

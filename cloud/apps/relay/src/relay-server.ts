@@ -21,7 +21,7 @@ import {
   startCellReserveModeWatch
 } from './cell/reservations/cell-reserve-mode.js'
 import { ShadowDirectoryCompare } from './cell/seats/shadow-directory-compare.js'
-import { type ShadowSeatPoller, startShadowSeatPoller } from './cell/seats/shadow-seat-directory.js'
+import { type ShadowSeatPoller, startShadowSeatPoller } from './cell/seats/shadow-seat-poller.js'
 import type { RelayConfig } from './config.js'
 import { HostSessionRegistry } from './connections/host-session-registry.js'
 import { RelayConnectionLedger } from './connections/relay-connection-ledger.js'
@@ -156,24 +156,25 @@ export function createRelayServer(
         })
       : undefined
   const queuedBytes = new ProcessQueuedByteBudget()
-  const sessions = new HostSessionRegistry(
+  const sessions = new HostSessionRegistry({
     config,
     verifyRelayToken,
     store,
     assignments,
-    queuedBytes,
-    observability,
+    queuedByteBudget: queuedBytes,
+    observer: observability,
     now,
     random,
     cellIncarnation,
-    new AssignmentLeaseShadow({
+    assignmentLeaseShadow: new AssignmentLeaseShadow({
       enabled: () => cellFlags?.().flags.ticketCheck === 'shadow',
       key: config.assignmentSigningKey,
       cellId: config.cellId
     }),
-    cellReserve &&
+    reserveAdmission:
+      cellReserve &&
       cellReserveAdmission({ config, reserve: cellReserve, databaseShedding, cellFlags })
-  )
+  })
   if (cellReserve) {
     startCellReserveModeWatch({
       cellId: config.cellId,

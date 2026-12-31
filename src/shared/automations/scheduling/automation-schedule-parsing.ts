@@ -205,9 +205,9 @@ function scheduleRuns(schedule: string, options: CronParseOptions): boolean {
   }
 }
 
-function cronScheduleRuns(schedule: string, options: CronParseOptions): boolean {
+function cronScheduleRuns(schedule: string): boolean {
   try {
-    return cronHasPossibleOccurrence(parseCronExpression(schedule.trim(), options), Date.now())
+    return cronHasPossibleOccurrence(parseCronExpression(schedule.trim()), Date.now())
   } catch {
     return false
   }
@@ -259,17 +259,13 @@ export function withoutIgnoredRruleParts(schedule: string): string {
   }
 }
 
-export function isValidAutomationCronSchedule(schedule: string): boolean {
-  return cronScheduleRuns(schedule, { strictInput: true })
-}
-
 // Read saved/provider-owned schedules under legacy cadence, not new-input step gates, so renames cannot force schedule re-authoring.
 export function isRunnableAutomationSchedule(schedule: string): boolean {
   return scheduleRuns(schedule, {})
 }
 
 export function isRunnableAutomationCronSchedule(schedule: string): boolean {
-  return cronScheduleRuns(schedule, {})
+  return cronScheduleRuns(schedule)
 }
 
 function parseAutomationRrule(rrule: string): {
@@ -285,10 +281,11 @@ function parseAutomationRrule(rrule: string): {
   if (rule.freq === 'DAILY') {
     return { preset: 'daily', hour: rule.byHour, minute: rule.byMinute, dayOfWeek: 1 }
   }
-  if (rule.byDay.join(',') === WEEKDAY_CODES.join(',')) {
+  const days = new Set(rule.byDay)
+  if (days.size === WEEKDAY_CODES.length && WEEKDAY_CODES.every((code) => days.has(code))) {
     return { preset: 'weekdays', hour: rule.byHour, minute: rule.byMinute, dayOfWeek: 1 }
   }
-  if (rule.byDay.length !== 1) {
+  if (days.size !== 1) {
     throw new Error('Invalid recurrence day.')
   }
   const dayCode = rule.byDay[0]

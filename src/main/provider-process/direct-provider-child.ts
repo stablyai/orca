@@ -1,6 +1,6 @@
 import { EventEmitter, once } from 'node:events'
 import { Duplex, PassThrough, Readable, Writable } from 'node:stream'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { ProviderChild, ProviderInputAtExit, ProviderOwnerProcess } from './provider-child'
 import { ignoreProviderTransportError, notifyProviderChild } from './provider-child'
 import type { ProviderSpawnSpec } from './provider-process-supervisor'
@@ -11,13 +11,15 @@ import {
   readProviderControlCompletion,
   type ProviderControlCompletion
 } from './provider-control-completion'
-import { assertProviderSpawnAllowed, trackHostLaunch } from '../startup/quit/host-shutdown-state'
+import { assertProviderSpawnAllowed, trackHostLaunch } from '../host/host-shutdown-state'
 import { DirectProviderStop } from './direct-provider-stop'
 import { drainDirectProviderOutput, pipeDirectProviderOutput } from './direct-provider-output-drain'
 import { pipeDirectProviderInput } from './direct-provider-input'
 import { providerExecFailure, reportProviderLaunchFailure } from './provider-launch-failure'
 import { ProviderFaultOwnership } from './provider-fault-ownership'
 import * as group from './direct-provider-group-reap'
+
+const SCOPE_START_TIMEOUT_MS = 1_500
 
 type Ownership = Awaited<ReturnType<typeof publishProviderOwnership>>
 
@@ -35,6 +37,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   watcherPid?: number
   pid?: number
   inputAtExit?: ProviderInputAtExit
+  scopeFailed = false
   private publication?: Promise<Ownership>
   ownership?: Ownership
   private control?: Duplex
@@ -58,7 +61,8 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   constructor(
     readonly raw: ProviderOwnerProcess,
     private readonly spec: ProviderSpawnSpec,
-    private readonly bootId: string
+    private readonly bootId: string,
+    private readonly scoped = false
   ) {
     super()
     this.stop = new DirectProviderStop(spec, () => this.control, this.forceReap.bind(this))
@@ -140,7 +144,22 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     if (!bootstrap || !this.gate || !this.control || !this.raw.pid) {
       throw new Error('Provider bootstrap control pipes are unavailable')
     }
+    const timeout = this.scoped
+      ? setTimeout(() => {
+          // Close the execution gate first. A late owner can never launch the CLI.
+          this.cancelLaunch()
+          for (const pipe of this.raw.stdio ?? []) {
+            pipe?.destroy()
+          }
+        }, SCOPE_START_TIMEOUT_MS)
+      : undefined
     const { leaderPid, watcherPid } = await bootstrap.initial
+      .finally(() => clearTimeout(timeout))
+      .catch((error: unknown) => {
+        // The gate opens only after this report, so without one no CLI ran or ever can.
+        this.scopeFailed = this.scoped
+        throw error
+      })
     this.writerPid = leaderPid
     this.watcherPid = watcherPid
     if (this.canceled || this.outcome !== undefined) {

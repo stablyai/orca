@@ -2,8 +2,8 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
-import type { AgentSessionQueuedMessage } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import { headSendableQueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import { headSendableQueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import {
   dropStructuredAgentSessionSends,
   resetStructuredAgentSessionSendsForTests
@@ -54,7 +54,7 @@ it('sends one full ordered snapshot, preserves cards on a lost reply and retries
   const write: Args['editTransport']['write'] = async (
     method,
     fingerprintMethod,
-    fields,
+    fields: Record<string, unknown>,
     operationId
   ) => {
     expect(method).toBe('agentSession.queuedMessagesSendAll')
@@ -86,7 +86,7 @@ it('sends one full ordered snapshot, preserves cards on a lost reply and retries
       capable: false,
       write: dropped
     },
-    admit: () => ({ target: { kind: 'local' }, write, mutate }),
+    admit: () => ({ target: { kind: 'local' }, fence: 1, write, mutate }),
     capturePresentation: () => () => false,
     mutate
   }
@@ -170,7 +170,7 @@ function pendingQueueArgs(
       capable: false,
       write: dropped
     },
-    admit: () => ({ target: { kind: 'local' }, write: dropped, mutate: mutateFn }),
+    admit: () => ({ target: { kind: 'local' }, fence: 1, write: dropped, mutate: mutateFn }),
     capturePresentation: () => () => true,
     mutate: mutateFn
   }
@@ -179,7 +179,7 @@ function pendingQueueArgs(
 it('arms Send now on an unacknowledged queued row, fires once on recorded, and skips returned/dropped/unconfirmed', async () => {
   const sessionId = 'session-arm-send'
   const calls: { method: string; messageId: unknown }[] = []
-  const mutateSpy: Args['mutate'] = async (method, _fp, fields) => {
+  const mutateSpy: Args['mutate'] = async (method, _fp, fields: Record<string, unknown>) => {
     calls.push({ method, messageId: fields.messageId })
     return null
   }
@@ -256,7 +256,7 @@ it('arms Send now on an unacknowledged queued row, fires once on recorded, and s
 it('deletes an unissued pending send locally and waits for recorded before deleting an issued one', async () => {
   const sessionId = 'session-arm-delete'
   const calls: { method: string; messageId: unknown }[] = []
-  const mutateSpy: Args['mutate'] = async (method, _fp, fields) => {
+  const mutateSpy: Args['mutate'] = async (method, _fp, fields: Record<string, unknown>) => {
     calls.push({ method, messageId: fields.messageId })
     return null
   }
@@ -324,4 +324,23 @@ it('keeps Send all waiting behind a send of unknown outcome even when it could j
   })
   expect(view.result.current.sendAll).toBeDefined()
   expect(view.result.current.sendAll?.block).toBeUndefined()
+})
+
+it('keeps a queued send drawn between the host reply and the list that holds its card', () => {
+  const sessionId = 'reply-before-list'
+  const entry = startPendingQueuedSend(sessionId, 'next', true)
+  const view = renderHook(useStructuredAgentSessionQueuedMessages, {
+    initialProps: pendingQueueArgs(sessionId, mutate)
+  })
+  const drawn = () => view.result.current.cards.map((card) => card.messageId)
+
+  finish(entry, 'recorded', { phase: 'recorded', recordedDisposition: 'queued' }, 'queued')
+  view.rerender(pendingQueueArgs(sessionId, mutate))
+  expect(drawn()).toEqual([entry.clientMessageId])
+
+  view.rerender({
+    ...pendingQueueArgs(sessionId, mutate),
+    queuedMessages: [{ ...messages[1], messageId: entry.clientMessageId }]
+  })
+  expect(drawn()).toEqual([entry.clientMessageId])
 })

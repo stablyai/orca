@@ -1,15 +1,19 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { resolvePinnedBunExecutable } from '../../tool-invocation/pinned-bun-executable.mjs'
+import { findBaseRef } from '../../git/pr-diff-base/git-pull-request-diff-base.mjs'
+import {
+  probeBunVersion,
+  readPinnedBunVersion,
+  resolvePinnedBunExecutable
+} from '../../tool-invocation/pinned-bun-executable.mjs'
 import { listTrackedFiles } from '../ratchet-baseline/ratchet-baseline.mjs'
 import { createTreeSnapshot } from '../tree-snapshot/tree-snapshot.mjs'
+import { isRatchetScript, RATCHET_SCRIPTS_DIR, ratchetName } from './ratchet-script-name.mjs'
 
-// CI, `pnpm lint` and check:changed all discover ratchets here, by filename.
-const RATCHET_SCRIPT = /^check-.+-ratchets?\.mjs$/
 const RUN_ELSEWHERE = new Set([
   // Needs the PR diff base; the cross-version-wire job runs it.
   'check-runtime-launcher-protocol-ratchet.mjs',
@@ -17,6 +21,15 @@ const RUN_ELSEWHERE = new Set([
   'check-main-sync-spawn-ratchet.mjs',
   // ast-grep-gates.mjs checks it from the ast-grep lint scan instead of scanning again.
   'check-flaky-test-pattern-ratchet.mjs'
+])
+/** These count a change against its base, so they cannot run in a clone that has no main, such as --single-branch. */
+const COMPARE_WITH_BASE = new Set([
+  'check-compat-tag-ratchet.mjs',
+  'check-event-delivery-rule-ratchet.mjs',
+  'check-folder-cycle-ratchet.mjs',
+  'check-ipc-rpc-twin-ratchet.mjs',
+  'check-older-host-reply-ratchet.mjs',
+  'check-relative-shared-import-ratchet.mjs'
 ])
 /** run-main-blocking-ratchets.mjs checks these together over one shared import graph. */
 export const MAIN_BLOCKING_RATCHETS = new Set([
@@ -28,10 +41,7 @@ export const MAIN_BLOCKING_RATCHETS = new Set([
 /** FTL compiles TypeScript's parser for longer than these short runs can win back: a third of their CPU. */
 export const MAIN_BLOCKING_RATCHET_ENV = { BUN_JSC_useFTLJIT: '0' }
 
-export function isRatchetScript(name) {
-  return RATCHET_SCRIPT.test(path.basename(name))
-}
-
+// CI, `pnpm lint` and check:changed all discover ratchets here, by filename.
 function discoverRatchetScripts(scriptsDir) {
   return readdirSync(scriptsDir, { recursive: true })
     .filter(isRatchetScript)
@@ -46,11 +56,6 @@ export function listRatchetScripts(scriptsDir) {
   return discoverRatchetScripts(scriptsDir).filter(
     (name) => !RUN_ELSEWHERE.has(path.basename(name))
   )
-}
-
-/** `max-lines` for `check-max-lines-ratchet.mjs`, `max-lines-ratchet` or `max-lines`. */
-function ratchetName(script) {
-  return path.basename(script, '.mjs').replace(/^check[-:]|-ratchets?$/g, '')
 }
 
 const MAIN_BLOCKING_RUNNER = path.join(
@@ -76,26 +81,13 @@ export const BUN_PREFERRED_RATCHETS = new Set([
 
 function resolveBunRuntime(root) {
   if (process.env.ORCA_MAIN_BLOCKING_RATCHET_RUNTIME === 'bun') {
-    return 'bun'
-  }
-  return resolvePinnedBunExecutable(
-    root,
-    ({ program, args, cwd, env, timeoutMs, maxOutputBytes }) => {
-      const res = spawnSync(program, args, {
-        cwd,
-        env,
-        timeout: timeoutMs,
-        maxBuffer: maxOutputBytes,
-        encoding: 'utf8'
-      })
-      return {
-        code: res.status ?? 1,
-        signal: res.signal,
-        timedOut: res.error?.code === 'ETIMEDOUT',
-        stdout: res.stdout ?? ''
-      }
+    try {
+      return probeBunVersion('bun', root) === readPinnedBunVersion(root) ? 'bun' : null
+    } catch {
+      return null
     }
-  )
+  }
+  return resolvePinnedBunExecutable(root)
 }
 
 /** Below this many ratchets, reading the tree once up front costs more than it saves. */
@@ -118,9 +110,13 @@ export async function ratchetTreeEnv(root, count) {
 function runRatchet(scriptsDir, name, args, { root, bunRuntime, treeEnv }) {
   return new Promise((resolve) => {
     let output = ''
-    const runtime =
-      bunRuntime && BUN_PREFERRED_RATCHETS.has(path.basename(name)) ? bunRuntime : process.execPath
     const script = path.basename(name)
+    // CI parses every file. Node uses less memory when local runs reuse cached export facts.
+    const uncachedExports = process.env.CI && script === 'check-unused-export-ratchet.mjs'
+    const runtime =
+      bunRuntime && (BUN_PREFERRED_RATCHETS.has(script) || uncachedExports)
+        ? bunRuntime
+        : process.execPath
     const env =
       script === path.basename(MAIN_BLOCKING_RUNNER) || MAIN_BLOCKING_RATCHETS.has(script)
         ? { ...process.env, ...treeEnv, ...MAIN_BLOCKING_RATCHET_ENV }
@@ -135,10 +131,22 @@ function runRatchet(scriptsDir, name, args, { root, bunRuntime, treeEnv }) {
   })
 }
 
-function selectRatchets(scriptsDir, names) {
+/** Ratchets to leave out of a full run; CI must have a base, so there they still run and fail. */
+function ratchetsWithoutBase(root) {
+  if (process.env.CI || findBaseRef(root)) {
+    return new Set()
+  }
+  console.warn(
+    `Skipped, because this clone has no origin/main to compare with: ${[...COMPARE_WITH_BASE].join(', ')}.\nTo run them: git fetch origin main:refs/remotes/origin/main`
+  )
+  return COMPARE_WITH_BASE
+}
+
+function selectRatchets(root, scriptsDir, names) {
   if (names.length === 0) {
+    const skipped = MAIN_BLOCKING_RATCHETS.union(ratchetsWithoutBase(root))
     const separate = listRatchetScripts(scriptsDir).filter(
-      (name) => !MAIN_BLOCKING_RATCHETS.has(path.basename(name))
+      (name) => !skipped.has(path.basename(name))
     )
     const isHeavy = (name) => HEAVY_RATCHETS.has(path.basename(name))
     // Schedule the heaviest ratchets first so they do not become late stragglers.
@@ -189,8 +197,8 @@ function printResult({ name, output }) {
 
 async function main(root, argv) {
   const { names, args, workers } = parseArgs(argv)
-  const scriptsDir = path.join(root, 'config', 'scripts')
-  const pending = selectRatchets(scriptsDir, names)
+  const scriptsDir = path.join(root, RATCHET_SCRIPTS_DIR)
+  const pending = selectRatchets(root, scriptsDir, names)
   const context = {
     root,
     bunRuntime: resolveBunRuntime(root),

@@ -1,9 +1,9 @@
 import {
   truncateBrowserClientAutomationErrorMessage,
   type BrowserClientAutomationResult as BrowserClientHostCommandResult
-} from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
-import type { BrowserExpectedUrlMismatch } from '../../../../shared/browser/client-hosting/browser-expected-url'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
+} from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import type { BrowserExpectedUrlMismatch } from '#shared/browser/client-hosting/browser-expected-url'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 
 export class BrowserClientPageCommandError extends Error {
   readonly expectedUrlMismatch?: BrowserExpectedUrlMismatch

@@ -1,8 +1,8 @@
 import {
   getRuntimeMetadataPath,
   type RuntimeMetadata
-} from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { errorMessage } from '#shared/errors/error-message'
 import { readRuntimeMetadataAsync } from './runtime-metadata'
 
 /** Reclaim dead runtime metadata so CLI can find this still-serving process (#7848); macOS may purge Chromium's lock socket from TMPDIR after 3 days.
@@ -15,7 +15,7 @@ export type RuntimeMetadataOwnershipWatch = {
   stop: () => void
 }
 
-export type RuntimeMetadataOwnershipWatchOptions = {
+type RuntimeMetadataOwnershipWatchOptions = {
   userDataPath: string
   ownedPid: number
   ownedRuntimeId: string
@@ -25,7 +25,7 @@ export type RuntimeMetadataOwnershipWatchOptions = {
   onReclaim?: (previous: RuntimeMetadata | null) => void
 }
 
-export function shouldReclaimRuntimeMetadata(
+function shouldReclaimRuntimeMetadata(
   current: RuntimeMetadata | null,
   ownedPid: number,
   ownedRuntimeId: string,

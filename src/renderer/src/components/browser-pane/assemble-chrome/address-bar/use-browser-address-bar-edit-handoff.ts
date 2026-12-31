@@ -6,7 +6,9 @@ import type { BrowserAddressBarEditSessionBinding } from './use-browser-address-
 export function useBrowserAddressBarEditHandoff({
   editSession,
   inputRef,
+  addressAtFocusRef,
   prePreviewValueRef,
+  previewedValueRef,
   openedAtRef,
   setSelectedValueOverride,
   setOpen,
@@ -14,10 +16,12 @@ export function useBrowserAddressBarEditHandoff({
 }: {
   editSession: BrowserAddressBarEditSessionBinding | null | undefined
   inputRef: RefObject<HTMLInputElement | null>
+  addressAtFocusRef: MutableRefObject<string | null | undefined>
   /** The typed text while the bar shows a previewed or inline-completed suggestion. */
   prePreviewValueRef: MutableRefObject<string | null>
+  previewedValueRef: MutableRefObject<string | null>
   openedAtRef: MutableRefObject<number>
-  setSelectedValueOverride: (url: string | null) => void
+  setSelectedValueOverride: (value: string | null) => void
   setOpen: (open: boolean) => void
   live: { value: string; open: boolean; inlineShown: boolean }
 }): void {
@@ -33,13 +37,23 @@ export function useBrowserAddressBarEditHandoff({
       return
     }
     // Restore after the pane’s layout resume reopens suggestions through focus; rearm blur grace to preserve the saved chrome state.
+    addressAtFocusRef.current = resumedChrome.addressAtFocus
     if (resumedChrome.preview) {
       prePreviewValueRef.current = resumedChrome.preview.typedQuery
+      previewedValueRef.current = resumedChrome.preview.previewedUrl
       setSelectedValueOverride(resumedChrome.preview.previewedUrl)
     }
     openedAtRef.current = Date.now()
     setOpen(resumedChrome.suggestionsOpen)
-  }, [openedAtRef, prePreviewValueRef, resumedChrome, setOpen, setSelectedValueOverride])
+  }, [
+    addressAtFocusRef,
+    openedAtRef,
+    prePreviewValueRef,
+    previewedValueRef,
+    resumedChrome,
+    setOpen,
+    setSelectedValueOverride
+  ])
 
   // Save in layout cleanup before DOM removal; passive cleanup would see body focus and lose the edit.
   useLayoutEffect(() => {
@@ -52,11 +66,13 @@ export function useBrowserAddressBarEditHandoff({
       if (document.activeElement !== input) {
         return
       }
+      const { value, open, inlineShown } = liveEditRef.current
       const typedQuery = prePreviewValueRef.current
       // Why: an inline completion is not kept across a remount, so hand on what was typed.
-      const inlineTyped = liveEditRef.current.inlineShown ? typedQuery : null
+      const inlineTyped = inlineShown ? typedQuery : null
       saveBrowserAddressBarEditSession(editSessionPageId, {
-        draft: inlineTyped ?? liveEditRef.current.value,
+        addressAtFocus: addressAtFocusRef.current,
+        draft: inlineTyped ?? value,
         selection:
           inlineTyped !== null
             ? { start: inlineTyped.length, end: inlineTyped.length, direction: 'none' }
@@ -65,13 +81,13 @@ export function useBrowserAddressBarEditHandoff({
                 end: input.selectionEnd ?? input.value.length,
                 direction: input.selectionDirection ?? 'none'
               },
-        suggestionsOpen: liveEditRef.current.open,
-        // During preview the draft holds a suggestion URL; retain the separate typed query for Escape.
+        suggestionsOpen: open,
+        // The draft shows the readable path. Restore the row by key because workspaces can share a path.
         preview:
           typedQuery === null || inlineTyped !== null
             ? null
-            : { typedQuery, previewedUrl: liveEditRef.current.value }
+            : { typedQuery, previewedUrl: previewedValueRef.current ?? value }
       })
     }
-  }, [editSessionPageId, inputRef, prePreviewValueRef])
+  }, [addressAtFocusRef, editSessionPageId, inputRef, prePreviewValueRef, previewedValueRef])
 }

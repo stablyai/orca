@@ -8,6 +8,8 @@ type RemoteFileWriteOptions = SshRemoteFileOptions & { signal?: AbortSignal }
 export type RemoteCommandChannel = Duplex & {
   readonly stdin: Writable
   readonly stderr: Readable
+  /** The command runs in a shell other commands share, so it can hang where a new process answers. */
+  readonly reusedShell?: true
   close(): void
 }
 

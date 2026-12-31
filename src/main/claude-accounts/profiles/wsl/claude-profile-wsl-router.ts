@@ -1,17 +1,21 @@
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { WslAddressChecks } from './claude-profile-wsl-address'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import {
+  requireRunningForReads,
+  requireRunningNow,
+  type RequireRunning,
+  WslAddressChecks
+} from './claude-profile-wsl-address'
 import { lstat, readFile } from 'node:fs/promises'
 import { posix } from 'node:path'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV,
   CLAUDE_PROFILE_SETUP_FAILED_MESSAGE
-} from '../../../../shared/agent-accounts/claude/claude-profile-routing'
-import { WSL_CLAUDE_PROFILE_HELPER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
-import { parseWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+} from '#shared/agent-accounts/claude/claude-profile-routing'
+import { parseWslUncPath, toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { getWslHomeAsync, listRunningWslDistrosAsync } from '../../../wsl/discovery/distro-catalog'
+import { hasCachedWslHome } from '../../../wsl/discovery/wsl-home-cache'
 import { runWslProcess, type WslSpec } from '../../../wsl/execution/wsl-runner'
-import { runWslGuestNodeHelper } from '../../../wsl/execution/wsl-guest-node-helper'
 import { describeWslProcessFailure } from '../../../wsl/execution/wsl-process-failure'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
@@ -20,20 +24,48 @@ import {
   claudeProfileMissing,
   claudeProfileSetupFailed
 } from '../routing/claude-profile-launch-errors'
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   isSameClaudeLogin,
   readClaudeFolderLoginAsync,
   type ClaudeFolderLogin
 } from '../../sign-in/claude-account-folder'
+import { runWslClaudeProfileSetup } from './claude-profile-wsl-setup'
 import { wslClaudeProfile, wslClaudeProfilePointer } from './claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
 import {
   findClaudeAccount,
-  getClaudeWslSelectionKey,
-  getSelectedClaudeAccountIdForTarget
+  findSelectedClaudeAccount,
+  getClaudeWslSelectionKey
 } from '../../selection/runtime-selection'
 
-type WslSetup = (distro: string, guestHome: string, accountId: string) => Promise<void>
+const LOGIN_REMAINS = 'login'
+const REMOVE_SAVED_PROFILE = `
+home="$1/home"
+if [ -L "$1" ] || [ -L "$home" ]; then
+  rm -rf -- "$1"
+  exit 0
+fi
+for dir in "$home" "$1"/.reauth-*; do
+  [ ! -L "$dir" ] && [ -d "$dir" ] || continue
+  rm -rf -- "$dir/.credentials.json" "$dir/.claude.json" "$dir/.config.json" "$dir/settings.json"
+done
+if [ ! -L "$home/projects" ] && [ ! -L "$home/transcripts" ]; then
+  rm -rf -- "$1"
+else
+  for entry in "$1"/* "$1"/.[!.]* "$1"/..?* "$home"/* "$home"/.[!.]* "$home"/..?*; do
+    [ "$entry" = "$home" ] && continue
+    case "$entry" in
+      "$home/projects"|"$home/transcripts") [ -L "$entry" ] && continue ;;
+    esac
+    rm -rf -- "$entry"
+  done
+fi
+for dir in "$home" "$1"/.reauth-*; do
+  [ ! -L "$dir" ] || continue
+  if [ -e "$dir/.credentials.json" ] || [ -L "$dir/.credentials.json" ]; then echo ${LOGIN_REMAINS}; break; fi
+done
+exit 0`
 
 /** Route each distro through guest-owned profiles, history links, and selection pointers. */
 export class ClaudeWslProfileRouter {
@@ -44,7 +76,6 @@ export class ClaudeWslProfileRouter {
       getSettings: () => ClaudeProfileRouterSettings
       /** The host's data folder; it names the guest pointer per Orca build. */
       dataRoot: string
-      runSetup?: WslSetup
     }
   ) {}
 
@@ -82,13 +113,25 @@ export class ClaudeWslProfileRouter {
     )
   }
 
-  private async resolve(distro: string, action: 'use' | 'publish' | 'remove' = 'use') {
+  private async homeOf(distro: string, requireRunning?: RequireRunning): Promise<string> {
+    if (!hasCachedWslHome(distro)) {
+      await requireRunning?.()
+    }
     const home = parseWslUncPath((await getWslHomeAsync(distro)) ?? '')?.linuxPath
     if (!home?.startsWith('/')) {
       throw new Error(`Could not read the home folder of WSL distro ${distro}.`)
     }
+    return home
+  }
+
+  private async resolve(
+    distro: string,
+    action: 'use' | 'publish' | 'remove' = 'use',
+    requireRunning?: RequireRunning
+  ) {
+    const home = await this.homeOf(distro, requireRunning)
     const selected = this.selectedProfile(home, distro)
-    const profile = await this.routed(distro, home, selected)
+    const profile = await this.routed(distro, home, selected, requireRunning)
     if (action !== 'remove') {
       void this.checks.scan(distro, home, selected?.accountId, action === 'publish').catch(() => {})
     }
@@ -99,22 +142,28 @@ export class ClaudeWslProfileRouter {
   private async routed(
     distro: string,
     home: string,
-    selected: ClaudeProfileDescriptor | null
+    selected: ClaudeProfileDescriptor | null,
+    requireRunning?: RequireRunning
   ): Promise<ClaudeProfileDescriptor | null> {
-    if (!selected || (await guestLogin(distro, posix.join(selected.home, '.claude.json')))) {
+    if (!selected) {
+      return null
+    }
+    await requireRunning?.()
+    if (await guestLogin(distro, posix.join(selected.home, '.claude.json'))) {
       return selected
     }
     const saved = findClaudeAccount(this.args.getSettings(), selected.accountId)
+    await requireRunning?.()
     const systemDefault = await guestLogin(distro, posix.join(home, '.claude.json'))
     return saved && systemDefault && isSameClaudeLogin(saved, systemDefault) ? null : selected
   }
 
   private selectedProfile(home: string, distro: string): ClaudeProfileDescriptor | null {
-    const id = getSelectedClaudeAccountIdForTarget(this.args.getSettings(), {
+    const account = findSelectedClaudeAccount(this.args.getSettings(), {
       runtime: 'wsl',
       wslDistro: distro
     })
-    return id ? wslClaudeProfile(home, distro, id).profile : null
+    return account ? wslClaudeProfile(home, distro, account.id).profile : null
   }
 
   private pointerIn(home: string): string {
@@ -140,38 +189,59 @@ export class ClaudeWslProfileRouter {
   }
 
   private setUpInBackground(distro: string, home: string, accountId: string): void {
-    this.setUp(distro, home, accountId).catch((error: unknown) => {
+    this.setUp(distro, home, accountId, requireRunningNow(distro)).catch((error: unknown) => {
       console.warn('[claude-profile] WSL account setup failed:', error)
     })
   }
 
-  /** Wait for initial setup; later refreshes run in the background. */
+  /** Wait for initial setup; later refreshes run in the background. A push never starts the distro. */
   async prepareLaunch(
     distro: string,
     purpose: 'launch' | 'push' = 'launch'
   ): Promise<ClaudeRuntimeAuthPreparation> {
-    const { home, selected, profile } = await this.resolve(distro)
-    const prepared = profile && (await hasMarker(distro, profile))
-    const check =
-      profile && purpose === 'launch' && this.checks.forLaunch(distro, home, profile.accountId)
-    if (profile && !prepared) {
-      await this.setUp(distro, home, profile.accountId).catch((error: unknown) => {
-        console.warn('[claude-profile] WSL account setup failed:', error)
-        throw claudeProfileSetupFailed()
-      })
-    } else if (profile) {
-      // Starting guest Node for each refresh would delay launches.
-      this.setUpInBackground(distro, home, profile.accountId)
+    const requireRunning = purpose === 'push' ? requireRunningNow(distro) : undefined
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await requireRunning?.()
+      const { home, selected, profile } = await this.resolve(distro)
+      const prepared = profile && (await hasMarker(distro, profile))
+      const check =
+        profile && purpose === 'launch' && this.checks.forLaunch(distro, home, profile.accountId)
+      let setupError: unknown = null
+      if (profile && !prepared) {
+        const setUp = requireRunning
+          ? this.setUp(distro, home, profile.accountId, requireRunning)
+          : this.setUpForUse(distro, home, profile.accountId)
+        await setUp.catch(async (error: unknown) => {
+          // A stopped distro is reported as that, so the push waits for it to run.
+          await requireRunning?.()
+          console.warn('[claude-profile] WSL account setup failed:', error)
+          setupError = claudeProfileSetupFailed()
+        })
+      } else if (profile) {
+        // Starting guest Node for each refresh would delay launches.
+        this.setUpInBackground(distro, home, profile.accountId)
+      }
+      if (!setupError && check && (await withTimeout(check, 2000, 'timeout')) === 'failed') {
+        setupError = claudeProfileSetupFailed()
+      }
+      if (!setupError && this.accountIn(distro)) {
+        await requireRunning?.()
+        const pointerProfile = await this.routed(distro, home, selected)
+        if (this.selectedProfile(home, distro)?.accountId !== selected?.accountId) {
+          continue
+        }
+        await writePointer(distro, this.pointerIn(home), pointerProfile?.home ?? '', requireRunning)
+      }
+      // A switch during setup or publication supersedes the previous account's result.
+      if (this.selectedProfile(home, distro)?.accountId !== selected?.accountId) {
+        continue
+      }
+      if (setupError) {
+        throw setupError
+      }
+      return this.preparationFor(distro, home, profile, selected?.accountId ?? null)
     }
-    if (check && (await withTimeout(check, 2000, 'timeout')) === 'failed') {
-      throw claudeProfileSetupFailed()
-    }
-    // Re-read selection after setup so a concurrent switch cannot be overwritten by a stale pointer.
-    if (this.accountIn(distro)) {
-      const current = await this.routed(distro, home, this.selectedProfile(home, distro))
-      await writePointer(distro, this.pointerIn(home), current?.home ?? '')
-    }
-    return this.preparationFor(distro, home, profile, selected?.accountId ?? null)
+    throw launchAccountFencedError('the Claude account kept changing while the launch was prepared')
   }
 
   /** Compare pre-routing terminals against the selection; null means no account is selected. */
@@ -190,23 +260,33 @@ export class ClaudeWslProfileRouter {
   /** Read usage from the same guest login the account would launch with. */
   async accountUsagePreparation(
     distro: string,
-    accountId: string
+    accountId: string,
+    requireRunning: RequireRunning
   ): Promise<ClaudeRuntimeAuthPreparation> {
-    const { home } = await this.resolve(distro)
+    const home = await this.homeOf(distro, requireRunning)
     const { profile } = wslClaudeProfile(home, distro, accountId)
-    return this.preparationFor(distro, home, await this.routed(distro, home, profile), accountId)
+    const routed = await this.routed(distro, home, profile, requireRunning)
+    void this.checks
+      .scan(distro, home, this.selectedProfile(home, distro)?.accountId)
+      .catch(() => {})
+    return this.preparationFor(distro, home, routed, accountId)
   }
 
+  /** For the background usage check: every step refuses once the distro stopped. */
   async preparation(distro: string): Promise<ClaudeRuntimeAuthPreparation> {
-    const { home, selected, profile } = await this.resolve(distro)
-    await this.assertPresent(distro, profile)
+    const requireRunning = requireRunningForReads(distro)
+    const { home, selected, profile } = await this.resolve(distro, 'use', requireRunning)
+    if (profile) {
+      await requireRunning()
+      await this.assertPresent(distro, profile)
+    }
     return this.preparationFor(distro, home, profile, selected?.accountId ?? null)
   }
 
   async prepareAccount(distro: string, accountId: string): Promise<string> {
     const { home } = await this.resolve(distro)
     const { profile } = wslClaudeProfile(home, distro, accountId)
-    await this.setUp(distro, home, accountId).catch((error: unknown) => {
+    await this.setUpForUse(distro, home, accountId).catch((error: unknown) => {
       console.warn('[claude-profile] WSL account setup failed:', error)
       throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
     })
@@ -215,16 +295,30 @@ export class ClaudeWslProfileRouter {
 
   /** Wait for setup so it cannot recreate the folder; guest rm preserves linked history. */
   async removeAccount(distro: string, accountId: string): Promise<void> {
-    await this.setups.get(accountId)?.catch(() => {})
-    await this.checks.remove(accountId)
-    const { home } = await this.resolve(distro, 'remove')
-    const folder = posix.dirname(wslClaudeProfile(home, distro, accountId).profile.home)
-    await runGuest(distro, { script: 'rm -rf -- "$1"', args: [folder], loginPath: 'none' })
+    try {
+      await this.setups.get(accountId)?.catch(() => {})
+      await this.checks.remove(accountId)
+      const { home } = await this.resolve(distro, 'remove')
+      const folder = posix.dirname(wslClaudeProfile(home, distro, accountId).profile.home)
+      const saved = findClaudeAccount(this.args.getSettings(), accountId)
+      const result = await runGuest(distro, {
+        script: saved ? REMOVE_SAVED_PROFILE : 'rm -rf -- "$1"',
+        args: [folder],
+        loginPath: 'none'
+      })
+      if (!saved || result !== LOGIN_REMAINS) {
+        return
+      }
+    } catch (error) {
+      console.warn(`[claude-profile] Could not remove the account folder in WSL ${distro}:`, error)
+      return
+    }
+    throw new Error('The Claude login remains in the WSL account folder.')
   }
 
   /** Falling back would run the wrong account. */
-  private async assertPresent(distro: string, profile: ClaudeProfileDescriptor | null) {
-    if (profile && !(await guestStat(distro, profile.home))?.isDirectory()) {
+  private async assertPresent(distro: string, profile: ClaudeProfileDescriptor) {
+    if (!(await guestStat(distro, profile.home))?.isDirectory()) {
       throw claudeProfileMissing()
     }
   }
@@ -252,15 +346,32 @@ export class ClaudeWslProfileRouter {
     }
   }
 
+  /** May start the distro, so a joined background setup that gave up is done again. */
+  private async setUpForUse(distro: string, home: string, accountId: string): Promise<void> {
+    const joined = this.setups.get(accountId)
+    const done = await joined?.then(
+      () => true,
+      () => false
+    )
+    if (!done) {
+      await this.setUp(distro, home, accountId)
+    }
+  }
+
   /** Reuse in-flight setup per account. */
-  private setUp(distro: string, home: string, accountId: string): Promise<void> {
+  private setUp(
+    distro: string,
+    home: string,
+    accountId: string,
+    requireRunning?: () => Promise<void>
+  ): Promise<void> {
     const running = this.setups.get(accountId)
     if (running) {
       return running
     }
     const run = this.checks
       .check(distro, home, accountId)
-      .then(() => (this.args.runSetup ?? runWslSetup)(distro, home, accountId))
+      .then(() => runWslClaudeProfileSetup(distro, home, accountId, requireRunning))
       .finally(() => this.setups.delete(accountId))
     this.setups.set(accountId, run)
     return run
@@ -281,7 +392,12 @@ async function hasMarker(distro: string, profile: ClaudeProfileDescriptor): Prom
 }
 
 /** Read over the share first to avoid a guest process when the pointer is unchanged. */
-async function writePointer(distro: string, pointer: string, home: string): Promise<void> {
+async function writePointer(
+  distro: string,
+  pointer: string,
+  home: string,
+  requireRunning?: () => Promise<void>
+): Promise<void> {
   // Bound share reads so startup publication can fall back to a guest write.
   const current = await Promise.race([
     readFile(toWindowsWslPath(pointer, distro), 'utf8').catch(() => null),
@@ -290,6 +406,7 @@ async function writePointer(distro: string, pointer: string, home: string): Prom
   if (current === home) {
     return
   }
+  await requireRunning?.()
   // wsl.exe --exec rejects an empty argument (E_INVALIDARG), and System default writes ''; pass content on stdin.
   await runGuest(distro, {
     // A selection and the push to the distro's host write at once: a shared temp name fails one.
@@ -306,6 +423,9 @@ async function runGuest(distro: string, spec: WslSpec, timeoutMs = 15_000): Prom
   if (result.code !== 0 || result.timedOut) {
     throw new Error(`WSL ${distro}: ${describeWslProcessFailure(result)}`)
   }
+  if (spec.script === REMOVE_SAVED_PROFILE && result.stderr?.trim()) {
+    console.warn(`[claude-profile] WSL ${distro} cleanup: ${result.stderr.trim()}`)
+  }
   return result.stdout.trim()
 }
 
@@ -317,19 +437,4 @@ export async function runWslClaudeStagingScript(
   input?: string
 ): Promise<void> {
   await runGuest(distro, { script, args, input, loginPath: 'none' })
-}
-
-/** Run guest setup with the pinned Node runtime. */
-const runWslSetup: WslSetup = async (distro, home, accountId) => {
-  // Successful setup is silent; warnings produce a report and refusal exits nonzero.
-  const report = await runWslGuestNodeHelper({
-    distro,
-    helperFilename: WSL_CLAUDE_PROFILE_HELPER_FILENAME,
-    helperLabel: 'Claude account',
-    helperArgs: [home, distro, accountId],
-    timeoutMs: 120_000
-  })
-  if (report) {
-    console.warn('[claude-profile] WSL account setup was incomplete:', report)
-  }
 }

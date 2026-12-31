@@ -1,7 +1,9 @@
+import type { AgentSessionContinuationContext } from '#shared/agent-session/agent-session-wire'
 import type {
   CodexRepliesRead,
   readCodexReplies
 } from './provider-history/journal-domain-codex-replies'
+import type { ContinuationTranscript } from '../conversation-context/agent-session-continuation-transcript'
 import type { AgentSessionLaunchedAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
 import type { CodexHistoryRead } from './provider-history/journal-domain-codex-history'
@@ -9,6 +11,7 @@ import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcri
 import type { readJournalDomainPiHistory } from './provider-history/journal-domain-pi-history'
 import type { NativeChatTaskList } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import type { JournalTurnAttribution } from './chat-reads/journal-domain-turn-attribution'
+import type { JournalUsageLimitedWorkflow } from './chat-reads/journal-domain-usage-limited-workflows'
 import type {
   JournalRequestFailureRead,
   JournalRequestMark
@@ -56,6 +59,9 @@ import type {
 import type { JournalSqlFindReads } from './find/journal-find-reads'
 
 export type JournalSqlReads = AgentSessionJournalReads & {
+  handoffCarrier(
+    clientMessageId: string
+  ): Promise<{ retained: boolean; submission?: AgentJournalSubmission }>
   mailObservation(attempt: JournalMailAttempt): Promise<JournalMailObservation>
   itemDetail(itemId: string): Promise<AgentJournalRenderItem | null>
   /** The account the item's turn launched under; undefined when the item has no turn or it was not recorded. */
@@ -66,6 +72,7 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     compareSubmissions: boolean
   ): Promise<JournalForkBoundary>
   savedContent(): Promise<JournalSavedContent>
+  continuationTranscript(input: ContinuationTranscript): Promise<AgentSessionContinuationContext>
   conversationOutline(budgetBytes: number): Promise<AgentSessionConversationOutline>
   requestFailure(kind: JournalRequestMark['kind'], id: string): Promise<AgentJournalSnapshot>
   runningRequest(
@@ -75,6 +82,7 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   rewindTarget(itemId: string): Promise<JournalRewindTarget>
   rewindCut(target: JournalRewindSelection): Promise<JournalRewindCut | null>
   namingPrompt(hostStartedAt?: number): Promise<string>
+  turnContinuation(turnItemIds: readonly string[]): Promise<AgentJournalSubmission | null>
   automationRun(messageId: string, inputIds: readonly string[]): Promise<AgentJournalSnapshot>
   /** Where a bot chat's person messages after `after` came from (all when null), never the rows. */
   botMemorySources(after: BotMemoryAfter): Promise<BotMemorySources>
@@ -89,6 +97,8 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   ): Promise<JournalOperationWindow>
   /** Whom a turn acts for, by index over the turn's own rows (never the chat's send history). */
   turnAttribution(turnId: string, through: number): Promise<JournalTurnAttribution>
+  /** The same for several turns in one read, in their order. */
+  turnAttributions(turnIds: readonly string[], through: number): Promise<JournalTurnAttribution[]>
   /** Whether a turn's opener or a steered send answered `conversation`, stopping on the first match. */
   turnAnswersConversation(
     turnId: string,
@@ -101,6 +111,8 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     runId: string
   ): Promise<{ items: AgentJournalRenderItem[]; sent: AgentJournalRenderItem[] }>
   turnRanSince(openedAt: number | null): Promise<boolean>
+  /** Resumable Claude workflow runs a usage limit cut short with nobody acting on it since. */
+  usageLimitedWorkflows(): Promise<JournalUsageLimitedWorkflow[]>
   /** When the agent was handed (else submitted) its newest accepted send admitted as a person's;
    *  null when none. */
   latestPersonAcceptedAt(): Promise<number | null>

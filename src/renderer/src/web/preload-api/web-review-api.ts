@@ -3,8 +3,8 @@ import { createFallbackProxy } from './web-fallback-api'
 import { noopUnsubscribe } from './web-storage'
 import { callRuntimeResult } from '../runtime/client/web-runtime-calls'
 import { mapRepoPathArg } from '@/runtime/source-control/forge/runtime-repo-selector-params'
-import { repoHooksCheckWakeParams } from '../../../../shared/workspace-setup/hooks/repo-hooks-check-wake'
-import { toRuntimeRepoIdSelector } from '../../../../shared/repository/repo-selector'
+import { repoHooksCheckWakeParams } from '#shared/workspace-setup/hooks/repo-hooks-check-wake'
+import { toRuntimeRepoIdSelector } from '#shared/repository/repo-selector'
 
 export function createRuntimeNamespaceApi(prefix: string): never {
   return createFallbackProxy([prefix], (path, args) => {
@@ -43,7 +43,7 @@ export function createHooksApi(): NonNullable<Partial<PreloadApi>['hooks']> {
   }
 }
 
-export function mapRuntimeNamespaceArg(prefix: string, args: unknown): unknown {
+function mapRuntimeNamespaceArg(prefix: string, args: unknown): unknown {
   if (prefix !== 'hostedReview') {
     return args
   }

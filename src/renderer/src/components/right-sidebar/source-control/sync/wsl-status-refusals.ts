@@ -1,5 +1,5 @@
-import { wslNotRunningRefusalDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import { wslNotRunningRefusalDistro } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { getRuntimeGitBranchCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { isBackendUnavailableError } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
@@ -34,7 +34,7 @@ function isNoAnswer(error: unknown): boolean {
 }
 
 /** One tracker per read kind, so one kind answering never clears another kind's refusal. */
-export function createWslReadRefusals(): WslReadRefusals {
+function createWslReadRefusals(): WslReadRefusals {
   const worktrees = new Map<string, WorktreeReads>()
   const ranListeners = new Map<string, Set<(fromRestart: boolean) => void>>()
 

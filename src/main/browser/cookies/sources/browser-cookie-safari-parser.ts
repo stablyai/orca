@@ -45,17 +45,14 @@ export function decodeSafariBinaryCookies(buffer: Buffer): ValidatedCookie[] {
   return cookies
 }
 
-export function appendSafariCookies(
-  target: ValidatedCookie[],
-  cookies: readonly ValidatedCookie[]
-): void {
+function appendSafariCookies(target: ValidatedCookie[], cookies: readonly ValidatedCookie[]): void {
   // Avoid the spread argument limit on large cookie lists.
   for (const cookie of cookies) {
     target.push(cookie)
   }
 }
 
-export function decodeSafariPage(page: Buffer): ValidatedCookie[] {
+function decodeSafariPage(page: Buffer): ValidatedCookie[] {
   if (page.length < 16) {
     return []
   }
@@ -145,7 +142,7 @@ export function decodeSafariCookie(buf: Buffer): ValidatedCookie | null {
   }
 }
 
-export function readCString(buf: Buffer, offset: number, end: number): string | null {
+function readCString(buf: Buffer, offset: number, end: number): string | null {
   if (offset < 0 || offset >= end) {
     return null
   }

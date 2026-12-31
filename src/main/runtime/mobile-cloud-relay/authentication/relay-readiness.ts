@@ -1,6 +1,6 @@
 import { RelayHttpError } from '../director/relay-http-client'
 import { RelayHostProofClockSkewError } from '../control-channel/relay-host-proof'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { connectionFailure } from '../../../network/connection-failure'
 import { RetryAfterFloor } from '../../../network/retry-after-floor'
 import type { RelayControlRecovery } from './relay-coordinated-broker'
@@ -88,7 +88,7 @@ export function relayRetryFloorMs(error: unknown, priorAttempts: number): number
 }
 
 /** 'none' answers at once; 'expedite' also pulls a backed-off attempt forward. */
-export type RelayRecoveryWait = 'expedite' | 'wait' | 'none'
+type RelayRecoveryWait = 'expedite' | 'wait' | 'none'
 
 // Deadline/fence releases only this waiter, never shared reconnect work.
 export class RelayReadinessWaiters {

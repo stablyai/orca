@@ -3,16 +3,16 @@
 // names (orca-bot-<id>) and that automation's own filter. Adding a bot never takes another's events.
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { matchesWebhookCall } from '../../../cloud/packages/connector-contract/src/webhook-matcher'
-import { automationWebhookTrigger } from '../../shared/automation-event-triggers'
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { WebhookWhere } from '../../shared/connector-webhook-contract'
+import { automationWebhookTrigger } from '#shared/automation-event-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { WebhookWhere } from '#shared/connector-webhook-contract'
 import { EXPIRED_EVENT } from './composio-api-answers'
 import { composioKeyEnvelopeFile } from './composio-key-store'
 import { ComposioSavedFile } from './composio-saved-file'
 
-export const COMPOSIO_USER_PATH = 'body.metadata.user_id'
+const COMPOSIO_USER_PATH = 'body.metadata.user_id'
 
 export type ComposioIngress = { automationId: string; hookId: string }
 const Saved = lazyZodSchema(() =>
@@ -89,7 +89,7 @@ export function composioTriggersOfRule(automation: Automation): string[] | null 
   return clause?.values ?? null
 }
 
-export type ComposioCallRoute =
+type ComposioCallRoute =
   | { kind: 'automation'; automationId: string }
   | { kind: 'expired'; accountId: string; app: string }
   | { kind: 'none' }

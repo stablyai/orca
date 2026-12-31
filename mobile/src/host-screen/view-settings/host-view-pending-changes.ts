@@ -1,3 +1,5 @@
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { WorktreeCardProperty } from '#shared/ui-chrome/ui-chrome-types'
 import {
   normalizeLegacyMobileLineageGroupKey,
   type MobileViewPatch,
@@ -12,6 +14,52 @@ export type PendingViewChange = { opId: number; sentAt: number } & (
 )
 
 export const PENDING_VIEW_CHANGE_STALE_MS = 10_000
+
+export type PendingCardLayout = {
+  client: RpcClient
+  compact: boolean
+  edits: Map<WorktreeCardProperty, boolean>
+}
+
+export function updatePendingLayout(layout: PendingCardLayout, compact: boolean): void {
+  if (layout.compact !== compact) {
+    layout.edits.clear()
+    layout.compact = compact
+  }
+}
+
+export function toggleCardPropertyPatch(
+  { worktreeCardProperties: current }: MobileViewState,
+  property: WorktreeCardProperty,
+  edits?: PendingCardLayout['edits']
+): MobileViewPatch {
+  const show = !current.includes(property)
+  edits?.set(property, show)
+  return {
+    worktreeCardProperties: show ? [...current, property] : current.filter((p) => p !== property)
+  }
+}
+
+// A property toggled while the layout was saving takes precedence over its preset.
+export function cardPresetEdits(
+  preset: readonly WorktreeCardProperty[],
+  edits: ReadonlyMap<WorktreeCardProperty, boolean>
+): MobileViewPatch | null {
+  if (!edits.size) {
+    return null
+  }
+  const properties = new Set(preset)
+  for (const [property, show] of edits) {
+    if (show) {
+      properties.add(property)
+    } else {
+      properties.delete(property)
+    }
+  }
+  return properties.size === preset.length && preset.every((p) => properties.has(p))
+    ? null
+    : { worktreeCardProperties: [...properties] }
+}
 
 export function applyViewPatch(view: MobileViewState, patch: MobileViewPatch): MobileViewState {
   return { ...view, ...patch, filters: { ...view.filters, ...patch.filters } }

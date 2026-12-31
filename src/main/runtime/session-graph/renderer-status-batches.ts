@@ -6,7 +6,7 @@ import type { MobileSessionSnapshotsByWorktree } from '../session-tabs/publicati
 import type { WindowGraphAuthority } from './window-graph-authority'
 import type { WindowStatusReplicaPool } from './window-status-replica-pool'
 
-export type RendererStatusBatchesHost = {
+type RendererStatusBatchesHost = {
   readonly authority: WindowGraphAuthority
   readonly snapshots: MobileSessionSnapshotsByWorktree
   statusReplicas(): WindowStatusReplicaPool

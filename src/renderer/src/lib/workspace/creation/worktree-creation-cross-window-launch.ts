@@ -1,3 +1,4 @@
+import { batchPendingChatMessages } from './worktree-creation-queued-chat-messages'
 import {
   detachNativeChatStagedFiles,
   getNativeChatStagedFilePaths
@@ -21,12 +22,9 @@ import {
 } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import { useAppStore } from '@/store/index'
 import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { OwnershipWorktreeCreationComposerDraft } from '../../../../../shared/window-ownership/window-ownership-contracts'
-import type { WorktreeDefaultTabsLaunch } from '../../../../../shared/worktree/creation/launch-types'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { OwnershipWorktreeCreationComposerDraft } from '#shared/window-ownership/window-ownership-contracts'
+import type { WorktreeDefaultTabsLaunch } from '#shared/worktree/creation/launch-types'
 
 function serializeQueuedMessages(messages: readonly PendingQueuedChatMessage[] | undefined) {
   if (!messages?.length) {
@@ -66,6 +64,7 @@ function buildRecoverablePrompt(
   )
 }
 
+/** False when the owner window did not take the launch. */
 export async function dispatchWorktreeCreationInOwnerWindow(args: {
   readonly creationId: string
   readonly request: WorktreeCreationRequest
@@ -75,7 +74,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   readonly defaultTabs?: WorktreeDefaultTabsLaunch
   readonly structuredLaunch: boolean
   readonly creationHostId?: ExecutionHostId
-}): Promise<void> {
+}): Promise<boolean> {
   const {
     creationId,
     request,
@@ -88,13 +87,17 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   } = args
   const { agent, agentLaunchRoute } = request
   const hasExplicitTerminalWork = Boolean(
-    startupOpt || result.setup || request.issueCommand || defaultTabs
+    startupOpt ||
+    (!agent && request.startup?.command) ||
+    result.setup ||
+    request.issueCommand ||
+    defaultTabs
   )
   if (!(
     (structuredLaunch && agent !== null) ||
     (!structuredLaunch && (agent !== null || hasExplicitTerminalWork))
   )) {
-    return
+    return true
   }
 
   const initialPending = useAppStore.getState().pendingWorktreeCreations[creationId]
@@ -126,16 +129,17 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       }
     })
     if (!prepared.ok) {
-      return
+      return false
     }
   }
 
   // In one synchronous turn: capture the single authoritative snapshot (options, held message, queue, draft)
   // and retire the pending pane so no late change can diverge from what the owner creates.
   const state = useAppStore.getState()
-  const pending = state.pendingWorktreeCreations[creationId]
+  const frozen = state.pendingWorktreeCreations[creationId]
+  const pending = usesPendingNativeChat ? batchPendingChatMessages(frozen) : frozen
   if (usesPendingNativeChat && !pending) {
-    return
+    return false
   }
   const effectiveRequest = structuredLaunch
     ? projectPendingStructuredWorktreeRequest(pending, request)
@@ -211,7 +215,12 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   const launchDraftPrompt = effectiveRequest.launchDraftPrompt
   const recoverablePrompt = buildRecoverablePrompt(effectiveRequest, pending, finalDraft)
 
-  await dispatchCreatedWorkspaceAgentLaunch({
+  const terminalCommand =
+    !effectiveRequest.agent && effectiveRequest.startup?.command
+      ? effectiveRequest.startup.command
+      : undefined
+
+  const launched = await dispatchCreatedWorkspaceAgentLaunch({
     requestId: creationId,
     target,
     recoverablePrompt,
@@ -226,6 +235,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
         : {}),
       structuredLaunch,
       ...(result.setup ? { setup: result.setup } : {}),
+      ...(terminalCommand ? { terminalCommand } : {}),
       ...(effectiveRequest.issueCommand ? { issueCommand: effectiveRequest.issueCommand } : {}),
       ...(defaultTabs ? { defaultTabs } : {}),
       ...(effectiveRequest.setupOnly ? { setupOnly: true } : {}),
@@ -259,4 +269,5 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       ...(isPairedHost ? { isPairedHost: true } : {})
     }
   })
+  return launched.ok
 }

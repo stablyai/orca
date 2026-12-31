@@ -10,7 +10,7 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../shared/a
 export type QueuedMessageState = 'waiting' | 'dispatched' | 'returned' | 'withdrawn'
 
 /** Pre-switch queued cards require explicit Send on the new harness; publish as a plain hold. */
-export const QUEUED_MESSAGE_HELD_PROVIDER_SWITCH = 'provider_switch' as const
+const QUEUED_MESSAGE_HELD_PROVIDER_SWITCH = 'provider_switch' as const
 
 /** Per-card conversion hold; unknown reasons remain held, retired reasons derive from queue pauses. */
 export type QueuedMessageHoldReason =
@@ -38,6 +38,12 @@ export function queuedByPersonInOrca(card: QueuedMessageAuthor): boolean {
   return journalDomainAdmittedPersonal(card) && card.body?.origin === undefined
 }
 
+/** New work with no agent of its own, as a room's post or mention is: it runs on the saved agent. */
+export function queuedForSavedAgent(card: Pick<QueuedMessageRow, 'body' | 'recovers'>): boolean {
+  const { from, command, origin } = card.body
+  return !from && !command && origin !== 'restart-continuation' && card.recovers === undefined
+}
+
 export type QueuedMessageRow = {
   messageId: string
   position: number
@@ -55,6 +61,8 @@ export type QueuedMessageRow = {
   /** Where the journal stood when it was queued: a Stop's pause holds only cards queued before
    *  it. Null on cards from builds before it was recorded, which read as queued before any Stop. */
   queuedAt: AgentJournalCursor | null
+  /** Clock time it was queued; absent on older cards. */
+  sentAt?: number
   options?: AgentSessionExecutionOptions
   /** Agent whose execution options were saved in `options`; absent on legacy cards. */
   optionsAgent?: string
@@ -62,6 +70,8 @@ export type QueuedMessageRow = {
   steerIntoTurnItemId?: string
   /** The sender chose no settings: only while joining a running turn does it take that turn's. */
   steerWithRunningTurnOptions?: true
+  /** Nobody chose this message's model: it runs on the chat's at delivery, not the one in `options`. */
+  followsChatModel?: true
   deliveryMode?: 'queue' | 'steer'
   /** Absent only on rows admitted before the single-list format. */
   unattended?: boolean

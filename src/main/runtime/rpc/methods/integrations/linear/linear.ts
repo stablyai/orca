@@ -3,6 +3,7 @@ import { defineMethod } from '../../../core'
 import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
 import { LINEAR_PROJECT_CREATE_METHOD } from './linear-project-create'
 import { LINEAR_ISSUE_LIST_METHOD, LINEAR_MCP_ISSUE_LIST_METHOD } from './linear-issue-list-method'
+import { linearStatusOptions, withoutHiddenRefusals } from './linear-refused-workspaces'
 import {
   Connect,
   CreateIssue,
@@ -20,7 +21,7 @@ import {
   SelectWorkspace,
   TeamId,
   WorkspaceSelection
-} from '../../../../../../shared/rpc-contract/linear/linear-params'
+} from '#shared/rpc-contract/linear/linear-params'
 
 // No Settings path: a card there changes the app's default host, which may not be this server.
 const LINEAR_ACCESS_CHANGE_REFUSAL =
@@ -31,6 +32,7 @@ export const LINEAR_METHODS = [
     name: 'linear.connect',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: Connect,
     handler: async (params, context) => {
       assertIntegrationCredentialCaller(context, LINEAR_ACCESS_CHANGE_REFUSAL)
@@ -41,6 +43,7 @@ export const LINEAR_METHODS = [
     name: 'linear.disconnect',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkspaceSelection,
     handler: async (params, context) => {
       assertIntegrationCredentialCaller(context, LINEAR_ACCESS_CHANGE_REFUSAL)
@@ -51,25 +54,31 @@ export const LINEAR_METHODS = [
     name: 'linear.selectWorkspace',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: SelectWorkspace,
     handler: async (params, context) => {
       assertIntegrationCredentialCaller(context, LINEAR_ACCESS_CHANGE_REFUSAL)
-      return context.runtime.linearSelectWorkspace(params.workspaceId.trim())
+      return context.runtime.linearSelectWorkspace(
+        params.workspaceId.trim(),
+        linearStatusOptions(context)
+      )
     }
   }),
   defineMethod({
     name: 'linear.status',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: null,
-    handler: async (_params, { runtime }) => runtime.linearStatus()
+    handler: async (_params, context) => context.runtime.linearStatus(linearStatusOptions(context))
   }),
   defineMethod({
     name: 'linear.testConnection',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkspaceSelection,
-    // A test replaces the stored key on success and drops one the provider refuses.
+    // A test replaces the stored key on success.
     handler: async (params, context) => {
       assertIntegrationCredentialCaller(context, LINEAR_ACCESS_CHANGE_REFUSAL)
       return context.runtime.linearTestConnection(params?.workspaceId)
@@ -79,9 +88,13 @@ export const LINEAR_METHODS = [
     name: 'linear.searchIssues',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: SearchIssues,
     handler: async (params, { runtime }) =>
-      runtime.linearSearchIssues(params.query, params.limit, params.workspaceId)
+      runtime.linearSearchIssues(params.query, params.limit, params.workspaceId, {
+        filter: params.filter,
+        teamIds: params.teamIds
+      })
   }),
   LINEAR_ISSUE_LIST_METHOD,
   LINEAR_MCP_ISSUE_LIST_METHOD,
@@ -89,6 +102,7 @@ export const LINEAR_METHODS = [
     name: 'linear.createIssue',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: CreateIssue,
     handler: (params, context) =>
       rememberClientWrite('linear.createIssue', params.clientWriteId, context, () =>
@@ -112,6 +126,7 @@ export const LINEAR_METHODS = [
     name: 'linear.getIssue',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: IssueId,
     handler: async (params, { runtime }) =>
       runtime.linearGetIssue(params.id.trim(), params.workspaceId)
@@ -120,6 +135,7 @@ export const LINEAR_METHODS = [
     name: 'linear.updateIssue',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: IssueUpdate,
     handler: async (params, { runtime }) =>
       runtime.linearUpdateIssue(params.id.trim(), params.updates, params.workspaceId)
@@ -128,14 +144,22 @@ export const LINEAR_METHODS = [
     name: 'linear.addIssueComment',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: IssueComment,
-    handler: async (params, { runtime }) =>
-      runtime.linearAddIssueComment(params.issueId.trim(), params.body.trim(), params.workspaceId)
+    handler: (params, context) =>
+      rememberClientWrite('linear.addIssueComment', params.clientWriteId, context, async () =>
+        context.runtime.linearAddIssueComment(
+          params.issueId.trim(),
+          params.body.trim(),
+          params.workspaceId
+        )
+      )
   }),
   defineMethod({
     name: 'linear.issueComments',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: LinearIssueCommentsParams,
     handler: async (params, { runtime }) =>
       runtime.linearIssueComments(params.issueId.trim(), params.workspaceId)
@@ -144,6 +168,7 @@ export const LINEAR_METHODS = [
     name: 'linear.listTeams',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: WorkspaceSelection,
     handler: async (params, { runtime }) => runtime.linearListTeams(params?.workspaceId)
   }),
@@ -151,15 +176,26 @@ export const LINEAR_METHODS = [
     name: 'linear.listProjects',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: ListProjects,
-    handler: async (params, { runtime }) =>
-      runtime.linearListProjects(params?.query, params?.limit, params?.workspaceId, params?.force)
+    handler: async (params, context) =>
+      withoutHiddenRefusals(
+        context.runtime.linearListProjects(
+          params?.query,
+          params?.limit,
+          params?.workspaceId,
+          params?.force
+        ),
+        params?.workspaceId,
+        context
+      )
   }),
   LINEAR_PROJECT_CREATE_METHOD,
   defineMethod({
     name: 'linear.getProject',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: ProjectId,
     handler: async (params, { runtime }) =>
       runtime.linearGetProject(params.id.trim(), params.workspaceId.trim(), params.force)
@@ -168,6 +204,7 @@ export const LINEAR_METHODS = [
     name: 'linear.listProjectIssues',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: ProjectIssues,
     handler: async (params, { runtime }) =>
       runtime.linearListProjectIssues(
@@ -181,14 +218,25 @@ export const LINEAR_METHODS = [
     name: 'linear.listCustomViews',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: ListCustomViews,
-    handler: async (params, { runtime }) =>
-      runtime.linearListCustomViews(params.model, params.limit, params.workspaceId, params.force)
+    handler: async (params, context) =>
+      withoutHiddenRefusals(
+        context.runtime.linearListCustomViews(
+          params.model,
+          params.limit,
+          params.workspaceId,
+          params.force
+        ),
+        params.workspaceId,
+        context
+      )
   }),
   defineMethod({
     name: 'linear.getCustomView',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: CustomViewId,
     handler: async (params, { runtime }) =>
       runtime.linearGetCustomView(
@@ -202,6 +250,7 @@ export const LINEAR_METHODS = [
     name: 'linear.listCustomViewIssues',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: CustomViewContents,
     handler: async (params, { runtime }) =>
       runtime.linearListCustomViewIssues(
@@ -215,6 +264,7 @@ export const LINEAR_METHODS = [
     name: 'linear.listCustomViewProjects',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: CustomViewContents,
     handler: async (params, { runtime }) =>
       runtime.linearListCustomViewProjects(
@@ -228,6 +278,7 @@ export const LINEAR_METHODS = [
     name: 'linear.teamStates',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: TeamId,
     handler: async (params, { runtime }) =>
       runtime.linearTeamStates(params.teamId.trim(), params.workspaceId)
@@ -236,6 +287,7 @@ export const LINEAR_METHODS = [
     name: 'linear.teamLabels',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: TeamId,
     handler: async (params, { runtime }) =>
       runtime.linearTeamLabels(params.teamId.trim(), params.workspaceId)
@@ -244,6 +296,7 @@ export const LINEAR_METHODS = [
     name: 'linear.teamMembers',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: TeamId,
     handler: async (params, { runtime }) =>
       runtime.linearTeamMembers(params.teamId.trim(), params.workspaceId)

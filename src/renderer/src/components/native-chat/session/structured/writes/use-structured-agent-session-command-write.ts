@@ -12,7 +12,7 @@ import {
   agentSessionConversationCommandFields,
   type AgentSessionConversationCommand,
   type AgentSessionConversationCommandResult
-} from '../../../../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
+} from '#shared/agent-session/conversation-context/agent-session-conversation-command'
 import type {
   StructuredAgentSessionWrite,
   StructuredAgentSessionWriteOutcome
@@ -90,7 +90,7 @@ export function useStructuredAgentSessionCommandWrite(
   return useCallback(
     async (command, delivery, instructions) => {
       const send = () =>
-        write<AgentSessionConversationCommandResult>(
+        write(
           'agentSession.conversationCommand',
           'agentSession.conversationCommand',
           agentSessionConversationCommandFields(command, { instructions, delivery })

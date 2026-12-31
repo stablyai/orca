@@ -1,7 +1,7 @@
 import { readlink } from 'node:fs/promises'
 import os from 'node:os'
 import { runProcess } from '@orca/process-host'
-import { forEachWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { enumerateWindowsProcessResources } from './windows-process-resource-collector'
 import { getProcessMemoryMetric } from './process-memory-metric'
 import { readDarwinProcessFootprints } from './darwin-process-footprint'
@@ -17,7 +17,7 @@ const PS_EXEC_TIMEOUT_MS = 5_000
 const PS_MAX_BUFFER = 10 * 1024 * 1024
 const PS_COLUMNS = ['-o', 'pid=', '-o', 'ppid=', '-o', 'pcpu=', '-o', 'rss=']
 
-/** One whole-host sweep with per-process memory; spawns ps or PowerShell, so callers bound the rate. */
+/** One whole-host sweep with per-process memory; may spawn ps or PowerShell, so callers bound the rate. */
 export async function enumerateHostProcesses(
   options: { trackCpu?: boolean; withNames?: boolean; withStartTimes?: boolean } = {}
 ): Promise<ProcIndex> {

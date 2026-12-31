@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   basename,
   dirname,
+  getGitPathDisplay,
   getRelativePathInsideRoot,
   joinGitFilePath,
   joinHostRelativeFilePath,
@@ -39,6 +40,16 @@ it('treats a backslash as a name character only in absolute POSIX paths', () => 
   expect(dirname('\\\\wsl.localhost\\Ubuntu\\home\\a.txt')).toBe('\\\\wsl.localhost\\Ubuntu\\home')
   expect(dirname('//wsl.localhost/Ubuntu/home/a.txt')).toBe('//wsl.localhost/Ubuntu/home')
   expect(dirname('docs\\a.ts')).toBe('docs')
+})
+
+it('keeps literal backslashes distinct from Git directory separators in row labels', () => {
+  expect(getGitPathDisplay('docs\\guide.md')).toEqual({ fileName: 'docs\\guide.md', dirPath: '' })
+  expect(getGitPathDisplay('guide.md')).toEqual({ fileName: 'guide.md', dirPath: '' })
+  expect(getGitPathDisplay('docs/guide.md')).toEqual({ fileName: 'guide.md', dirPath: 'docs' })
+  expect(getGitPathDisplay('src/docs/trailing\\//')).toEqual({
+    fileName: 'trailing\\',
+    dirPath: 'src/docs'
+  })
 })
 
 describe('joinGitFilePath', () => {

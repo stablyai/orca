@@ -15,7 +15,7 @@ import { botErrorMessage } from '../core/bot-presentation'
 import { openBotSession } from './bot-session-open'
 import { findBotByWorkspace, findBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { readBotChats } from '../chat-tree/use-bot-chat-tree'
-import { startBotSideChat } from './use-bot-new-chat-launch'
+import { botNewChatLaunch } from './use-bot-new-chat-launch'
 import { openWorkspaceHomeChatRow, resolveWorkspaceAction } from '../work/workspace-agent-target'
 
 /** The bot whose page is on screen, a teammate's view of it included; null anywhere else. */
@@ -48,8 +48,8 @@ export function readShownBot(): ShownBot | null {
   return bot ? { bot, workspaceId, front } : null
 }
 
-export function startShownBotSideChat({ bot, workspaceId }: ShownBot): void {
-  startBotSideChat(bot, bot.agent, workspaceId)
+export function startShownBotSideChat({ bot, workspaceId, front }: ShownBot): void {
+  botNewChatLaunch(bot, workspaceId, front?.groupId).startSideChat(bot.agent)
 }
 
 export function openShownBotHome({ bot, workspaceId }: ShownBot): void {

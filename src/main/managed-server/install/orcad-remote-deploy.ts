@@ -2,19 +2,20 @@
 import { logOrcadActivationOutcome } from '../activation/orcad-activation-outcome-log'
 import { join } from 'node:path'
 import type { OrcadHostTransport } from './orcad-host-transport'
+import type { PackedSlotSource } from './orcad-packed-slot-upload'
 import type { OrcadUpdateForce } from '../activation/orcad-update-plan'
 import { ORCAD_INSTALL_MODEL } from './remote-install-model'
 import { computeRemoteInstallDir, readLocalFullVersion } from './remote-versioned-install'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import type { OrcadActivationRecord } from '../activation/orcad-activation-record'
 import type { OrcadActivationVerdict } from '../activation/orcad-activation-gate'
-import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import type { OrcadTerminalCensus } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { installOrcadBundle } from './orcad-remote-install'
 import type { InstallLockWait } from './remote-install-lock'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
+import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '#shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import { readOrcadBundleTarget } from './orcad-deployment-target'
 import { resolveOrcadRuntimeTarget } from '../lifecycle/orcad-runtime-target'
@@ -37,6 +38,7 @@ export type OrcadDeployOptions = {
   remoteHome: string
   /** An already assembled bundle; otherwise materialize the packaged template for this host. */
   localOrcadDir?: string
+  packed?: PackedSlotSource
   /** The bundle's runtime target; read from `localOrcadDir` or probed when absent. */
   target?: NodeRuntimeTarget
   /** Where the pinned runtime archive is cached; defaults beside the orcad artifact cache. */
@@ -49,7 +51,7 @@ export type OrcadDeployOptions = {
   census: OrcadTerminalCensus
   /** Bind census to its incumbent record; a changed locked record makes earlier counts unverifiable. */
   censusRecord?: OrcadActivationRecord
-  /** WSL only: the record and fence this connect read moments ago; skips the same pre-upload reads. */
+  /** The record and fence this connect read moments ago; skips the same pre-upload reads. */
   preRead?: { record: OrcadActivationRecord; fenceOpen: boolean }
   /** WSL only: a same-version deploy skips its fence; the caller's wake re-checks under its own. */
   sameVersionFencedByCaller?: boolean
@@ -88,6 +90,8 @@ export type OrcadDeployResult =
       startCheckFailed?: true
       /** The slot guard refused a first server's launch, so nothing runs. */
       launchBlocked?: OrcadLaunchBlockedError
+      /** `reason` quotes this error. */
+      quotedError?: Error
       /** This deploy uploaded the slot rather than finding it already installed. */
       freshlyInstalled?: true
       /** Full force may pass this uncounted-census deferral once the candidate proves no daemon. */
@@ -103,7 +107,7 @@ export async function deployOrcad(
   const target =
     input.target ??
     (input.localOrcadDir
-      ? readOrcadBundleTarget(input.localOrcadDir)
+      ? await readOrcadBundleTarget(input.localOrcadDir)
       : await resolveOrcadRuntimeTarget(input))
   const runtimeCacheRoot =
     input.runtimeCacheRoot ?? join(getAppEnvironment().getPath('userData'), 'orcad-artifacts')
@@ -118,7 +122,7 @@ export async function deployOrcad(
     localOrcadDir:
       input.localOrcadDir ?? (await materializeOrcadArtifact(target, { signal: input.signal }))
   }
-  const fullVersion = readLocalFullVersion(options.localOrcadDir)
+  const fullVersion = await readLocalFullVersion(options.localOrcadDir)
   const remoteDir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, options.remoteHome, fullVersion)
   const held = async (): Promise<OrcadDeployResult> => {
     const { cleared, ...refusal } = await orcadActivationFenceRefusal(options, 'update')

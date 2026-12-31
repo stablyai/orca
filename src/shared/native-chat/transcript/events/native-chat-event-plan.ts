@@ -9,7 +9,7 @@ import { agentMessageSessionWorker } from '../../../agent-session/view/messages/
 import { rowDrawsNothing } from '../../../bots/items/bot-item-note-runs'
 import { nativeChatTurnBarRows } from '../turns/native-chat-turn-grouping'
 
-export type NativeChatEventPlanInput = {
+type NativeChatEventPlanInput = {
   turnKeys: readonly (string | undefined)[]
   /** The chat's own workers, which tell an update's Dispatch; Started rows name theirs. */
   workers: readonly OrchestrationSessionWorker[]

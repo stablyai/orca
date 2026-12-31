@@ -1,7 +1,7 @@
 // Settled Dispatches' worker reads, kept between chat-tree refreshes so a refresh re-reads only running
 // workers and Dispatches whose rows changed since. A write to any of a Dispatch's rows drops its read.
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
 import type { DispatchRowChange } from '../../runtime/orchestration/db/worker-status-notice'
 
 const SETTLED_STATES = new Set<OrchestrationSessionWorker['state']>([
@@ -11,13 +11,13 @@ const SETTLED_STATES = new Set<OrchestrationSessionWorker['state']>([
 ])
 
 /** Per bot, so one bot's many chats never evict another's. */
-export const BOT_CHAT_TREE_WORKER_CACHE_MAX = 4096
+const BOT_CHAT_TREE_WORKER_CACHE_MAX = 4096
 /** Global cap across all bots so many bots cannot pin unbounded cloned worker summaries. */
-export const BOT_CHAT_TREE_WORKER_CACHE_GLOBAL_MAX = 8192
+const BOT_CHAT_TREE_WORKER_CACHE_GLOBAL_MAX = 8192
 
 type CachedWorker = { worker: OrchestrationSessionWorker; evidence: string }
 
-export type BotChatTreeWorkerRead = {
+type BotChatTreeWorkerRead = {
   botId: string
   dispatchIds: readonly string[]
   /** The Dispatches whose rows say they ended; only those are kept, once their read agrees. */

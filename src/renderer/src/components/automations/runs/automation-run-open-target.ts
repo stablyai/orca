@@ -1,25 +1,25 @@
 import { automationRunWorkspaceCandidates } from './automation-run-workspace-match'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { makePaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   parseRemoteRuntimePtyId,
   isRemoteRuntimePtyId
-} from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+} from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   isWebTerminalSurfaceTabId,
   toWebTerminalSurfaceTabId
-} from '../../../../../shared/workspace-layout/terminal-surface-id'
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { terminalLayoutContainsLeaf } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+} from '#shared/workspace-layout/terminal-surface-id'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { terminalLayoutContainsLeaf } from '#shared/workspace-session/workspace-session-pane-ownership'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+} from '#shared/execution-host/execution-host'
+import type { AutomationAuthorityRef } from '#shared/automations/ownership/automation-owner-ref'
 import type { AppState } from '@/store/types'
 import { resolveExactWorktreeRoute } from '@/lib/workspace/ownership/worktree-owner-route'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getAutomationRunViewState,
   type AutomationRunWorkspaceRecord
@@ -38,7 +38,7 @@ function getAutomationRunOpenTabId(run: Pick<AutomationRun, 'terminalPaneKey'>):
   return parsePaneKey(run.terminalPaneKey ?? '')?.tabId ?? null
 }
 
-export function resolveAutomationRunOpenTarget({
+function resolveAutomationRunOpenTarget({
   run,
   terminalTabExists,
   currentLayout,
@@ -80,14 +80,38 @@ export function resolveAutomationRunOpenTarget({
   }
 }
 
-export type AutomationRunTerminalState = {
+type AutomationRunTerminalState = {
   hasTerminalTab: (tabId: string) => boolean
+  workspaceTerminalTabIds: () => readonly string[]
   terminalLayoutsByTabId: Readonly<Record<string, TerminalLayoutSnapshot | undefined>>
   ptyIdsByTabId: Readonly<Record<string, readonly string[] | undefined>>
 }
 
+// A moved pane keeps its leaf and PTY; main resolves it the same way.
+function resolveMovedAutomationRunPane(
+  sourceTabId: string,
+  leafId: string,
+  ptyId: string,
+  terminals: AutomationRunTerminalState
+): AutomationRunPaneTarget | null {
+  const matches = terminals.workspaceTerminalTabIds().filter((tabId) => {
+    const layout = terminals.terminalLayoutsByTabId[tabId]
+    return (
+      tabId !== sourceTabId &&
+      layout?.ptyIdsByLeafId?.[leafId] === ptyId &&
+      (terminals.ptyIdsByTabId[tabId] ?? []).includes(ptyId) &&
+      terminalLayoutContainsLeaf(layout.root, leafId) &&
+      terminals.hasTerminalTab(tabId)
+    )
+  })
+  if (matches.length !== 1) {
+    return null
+  }
+  return { tabId: matches[0], paneKey: makePaneKey(matches[0], leafId), leafId, ptyId }
+}
+
 /** Paired runs name server tab/pane/PTY identities; local mirrors use server terminal handles, so require a PTY from that server instead of comparing its internal PTY ID. */
-export function resolveAutomationRunTerminalTarget(
+function resolveAutomationRunTerminalTarget(
   run: AutomationRunWorkspaceRecord,
   terminals: AutomationRunTerminalState,
   ownerEnvironmentId: string | null
@@ -103,6 +127,9 @@ export function resolveAutomationRunTerminalTarget(
     livePtyIds: terminals.ptyIdsByTabId[tabId] ?? []
   })
   const parsed = parsePaneKey(run.terminalPaneKey ?? '')
+  if (!local && !ownerEnvironmentId && parsed && run.terminalPtyId) {
+    return resolveMovedAutomationRunPane(tabId, parsed.leafId, run.terminalPtyId, terminals)
+  }
   if (local || !ownerEnvironmentId || !parsed || isWebTerminalSurfaceTabId(tabId)) {
     return local
   }
@@ -234,6 +261,12 @@ export function resolveAutomationRunTarget(
                 return !ownerEnvironmentId || tab.executionHostId === hostId
               })
             },
+            workspaceTerminalTabIds: () => [
+              ...new Set([
+                ...tabs.filter((tab) => tab.contentType === 'terminal').map((tab) => tab.entityId),
+                ...(state.tabsByWorktree[row.id] ?? []).map((tab) => tab.id)
+              ])
+            ],
             terminalLayoutsByTabId: state.terminalLayoutsByTabId,
             ptyIdsByTabId: state.ptyIdsByTabId
           },

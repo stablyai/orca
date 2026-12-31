@@ -1,3 +1,4 @@
+import { holdPairedTeammateView } from '../../rpc/subscriptions/paired-teammate-view-holds'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isRuntimeSubscriptionReplayResponse } from '../../../../../shared/remote-runtime/rpc/runtime-subscription-replay'
@@ -213,11 +214,6 @@ export function installActiveSessionTabsSubscription({
     return settle
   }
 
-  const streamEnded = (ended: () => void): void => {
-    ended()
-    streamEvents.noteSessionTabsStreamEnded({ environmentId, worktreeId: activeWorktreeId })
-  }
-
   const parking = installWindowVisibilitySubscriptionParking([
     holdWhileRelayedHostAsleep(environmentId, {
       subscribe: (isCurrent, { ended }) =>
@@ -240,11 +236,17 @@ export function installActiveSessionTabsSubscription({
               }
               if (response.ok === false) {
                 console.warn('[web-session-tabs-sync] subscription failed:', response.error.message)
-                streamEnded(ended)
+                ended()
+                if (streamEvents.isSessionTabsAccessRefusal(response.error)) {
+                  streamEvents.noteSessionTabsStreamRefused({
+                    environmentId,
+                    worktreeId: activeWorktreeId
+                  })
+                }
                 return
               }
               if (isSessionTabsStreamEnd(response.result)) {
-                streamEnded(ended)
+                ended()
                 return
               }
               const event = response.result as SessionTabsStreamEvent
@@ -287,7 +289,7 @@ export function installActiveSessionTabsSubscription({
             },
             onClose: () => {
               if (isCurrent()) {
-                streamEnded(ended)
+                ended()
               }
             }
           }
@@ -296,10 +298,12 @@ export function installActiveSessionTabsSubscription({
       onUnsubscribeError: streamEvents.warnSessionTabsUnsubscribeFailed
     })
   ])
+  const releaseView = holdPairedTeammateView(activeWorktreeId)
   return Object.assign(
     () => {
       seeder.dispose()
       parking()
+      releaseView?.()
     },
     {
       restartEnded: () => parking.restartEnded(),

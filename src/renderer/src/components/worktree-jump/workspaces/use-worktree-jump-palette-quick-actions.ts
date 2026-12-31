@@ -6,19 +6,22 @@ import {
 } from '@/lib/source-control/graph/git-graph-tab'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
-import { runWorktreeDelete } from '@/components/sidebar/workspace-actions/deletion/delete-worktree-flow'
+import {
+  runSelectedWorktreeDelete,
+  runWorktreeDelete
+} from '@/components/sidebar/workspace-actions/deletion/delete-worktree-flow'
 import { buildCmdJQuickActionContext } from '@/components/cmd-j/quick-action-context'
 import { rankCmdJMiddleResults } from '@/components/cmd-j/palette-results'
 import { buildCmdJBrowserNavigationAction } from '@/components/cmd-j/browser-navigation-action'
 import { useListedDomainParserReady } from '@/components/tab-bar/create-entry/tab-create-entry-url-classification'
 import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
 import { openHtmlFilePreview } from '@/lib/browser/documents/open-html-file-preview'
-import type { LocalFileUrl } from '../../../../../shared/file-links/html-file-url'
+import type { LocalFileUrl } from '#shared/file-links/html-file-url'
 import { findGroupAndWorktree } from '@/store/slices/tabs/tab-group-state'
 import {
   getNewWorkspaceDialogEligibleRepos,
   resolveNewWorkspaceDialogGitRepoId
-} from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
+} from '#shared/new-workspace/new-workspace-dialog-repo'
 import {
   buildComposerHosts,
   resolveComposerHostScope
@@ -116,7 +119,10 @@ export function useWorktreeJumpPaletteQuickActions({
   const openCreateWorkspaceAction = useCallback(() => {
     prefetchCreateWorkspaceBaseForComposer()
     queueMicrotask(() =>
-      openModal('new-workspace-composer', { telemetrySource: 'command_palette' })
+      openModal('new-workspace-composer', {
+        startsWorkspace: true,
+        telemetrySource: 'command_palette'
+      })
     )
   }, [openModal, prefetchCreateWorkspaceBaseForComposer])
   const deleteActiveWorkspaceAction = useCallback(() => {
@@ -129,10 +135,9 @@ export function useWorktreeJumpPaletteQuickActions({
       return
     }
     queueMicrotask(() =>
-      runWorktreeDelete(
-        currentWorktreeId,
-        activeWorkspaceExecutionHostId ? { expectedHostId: activeWorkspaceExecutionHostId } : {}
-      )
+      activeWorkspaceExecutionHostId
+        ? runSelectedWorktreeDelete(currentWorktreeId, activeWorkspaceExecutionHostId)
+        : runWorktreeDelete(currentWorktreeId)
     )
   }, [])
   const openBrowserUrlAction = useCallback(
@@ -173,7 +178,9 @@ export function useWorktreeJumpPaletteQuickActions({
         activeGroupSnapshot: activeGroupSnapshotRef.current,
         openNewBrowserTab: openNewBrowserTabInActiveWorkspace,
         openBrowserUrl: openBrowserUrlAction,
-        openNewMarkdownFile: openNewMarkdownInActiveWorkspace,
+        openNewMarkdownFile: async (groupId) => {
+          await openNewMarkdownInActiveWorkspace(groupId)
+        },
         openNewTerminalTab: openNewTerminalTabInActiveWorkspace,
         openCreateWorkspace: openCreateWorkspaceAction,
         deleteActiveWorkspace: deleteActiveWorkspaceAction,

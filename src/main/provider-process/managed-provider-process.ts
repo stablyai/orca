@@ -1,3 +1,4 @@
+import { readProviderDetachedJobs, type ProviderDetachedJobs } from './provider-detached-jobs'
 import {
   awaitProviderChildSpawn,
   directOwnerUnreaped,
@@ -66,6 +67,8 @@ type ManagedProviderProcessOptions = {
   spawnImpl?: ProviderProcessSpawner
   /** False keeps the launch in this app even where the agent host is available. */
   allowHost?: boolean
+  /** False starts the owner without the installed systemd scope. */
+  useOwnerScope?: boolean
   /** Native owner path for a host without the app's resources (the terminal daemon). */
   ownerExecutable?: string
   platform?: NodeJS.Platform
@@ -103,6 +106,8 @@ export type ManagedProviderProcess = {
   stderrTail(): string
   /** Stops stderr capture after retirement while leaving an inherited pipe open and draining. */
   detachStderr?: () => void
+  /** Jobs the agent's tools left running on their own, which a close would end. */
+  detachedJobs?: () => Promise<ProviderDetachedJobs>
   onExit(listener: (exit: ProviderProcessExit) => void): void
   terminateTree(): Promise<ProviderProcessTeardownVerdict>
   /** A close joining one already in flight shares that close's grace. */
@@ -142,7 +147,12 @@ export function spawnManagedProviderProcess(
       `Supervised provider graceful exit must wait at least ${PROVIDER_SUPERVISOR_MAX_STOP_MS} ms; received ${policy.gracefulExitMs} ms`
     )
   }
-  const child = spawnProviderProcess(spec, options.spawnImpl, options.allowHost)
+  const child = spawnProviderProcess(
+    spec,
+    options.spawnImpl,
+    options.allowHost,
+    options.useOwnerScope
+  )
   const listeners = new Set<(exit: ProviderProcessExit) => void>()
   let observed: ProviderProcessExit | null = null
   let spawnFailed = false
@@ -151,10 +161,7 @@ export function spawnManagedProviderProcess(
   const exitProof = new RetryableProcessExitProof(options.acceptClose ?? acceptProviderWriterClose)
   let stderrDetached = false
   const stderr = new ProviderStderrTail(child, options)
-  let resolveExit = (): void => {}
-  const exitPromise = new Promise<void>((resolve) => {
-    resolveExit = resolve
-  })
+  const { promise: exitPromise, resolve: resolveExit } = Promise.withResolvers<void>()
   // Once the process exits or its pipes close, its pid can name another process.
   let releaseAgentMemory: (() => void) | null = null
   let agentMemoryRetired = false
@@ -318,6 +325,7 @@ export function spawnManagedProviderProcess(
     },
     stderrTail: () => stderr.read(),
     detachStderr,
+    detachedJobs: () => readProviderDetachedJobs(child.pid, spec.program),
     get lastCloseResult() {
       return lastCloseResult
     },

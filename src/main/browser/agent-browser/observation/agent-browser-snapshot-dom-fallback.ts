@@ -1,12 +1,12 @@
 import type { WebContents } from 'electron'
-import type { BrowserSnapshotOptions } from '../../../../shared/rpc-contract/browser/browser-observation-params'
-import type { BrowserSnapshotResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import type { BrowserSnapshotOptions } from '#shared/rpc-contract/browser/browser-observation-params'
+import type { BrowserSnapshotResult } from '#shared/browser/runtime/runtime-browser-contracts'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { BrowserError } from '../../browser-error'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import { SNAPSHOT_DOM_FALLBACK_PROBE_SCRIPT } from './agent-browser-snapshot-dom-fallback-script'
-import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Clear of Electron's 999, extension worlds, and 1207/1208/1998/1999 already used in Orca.
 const SNAPSHOT_DOM_FALLBACK_WORLD_ID = 1_209
@@ -19,13 +19,13 @@ const MAX_SELECTOR_SEGMENTS = 16
 const SAFE_SELECTOR_SEGMENT =
   /^(?:#[a-zA-Z][a-zA-Z0-9_-]{0,40}|[a-zA-Z][a-zA-Z0-9_-]{0,40}(?:\.[a-zA-Z][a-zA-Z0-9_-]{0,40}|:nth-of-type\(\d{1,6}\))?)$/
 
-export type SnapshotDomFallbackItem = {
+type SnapshotDomFallbackItem = {
   label: string
   selector: string
   kind?: 'anchor' | 'container'
 }
 
-export type SnapshotDomFallbackProbeResult = {
+type SnapshotDomFallbackProbeResult = {
   items: SnapshotDomFallbackItem[]
   overflowCount: number
 }
@@ -49,7 +49,7 @@ export function formatSnapshotDomFallbackText(
   if (probe.items.length === 0) {
     return undefined
   }
-  const namedClickableListItemCounts = countNamedClickableListItemRefs(snapshot)
+  const namedClickableContainerCounts = countNamedClickableContainerRefs(snapshot)
   const filtered: SnapshotDomFallbackItem[] = []
   for (const item of probe.items) {
     const selector = sanitizeSelector(item.selector)
@@ -57,11 +57,11 @@ export function formatSnapshotDomFallbackText(
       continue
     }
     const label = sanitizeLabel(item.label)
-    // Only skip cursor-clickable container fallbacks already surfaced with a label and ref (e.g. `snapshot -i`).
+    // Only skip interactive container fallbacks already surfaced with a label and ref (e.g. `snapshot -i`).
     if (item.kind === 'container' && label.length > 0) {
-      const remaining = namedClickableListItemCounts.get(label) ?? 0
+      const remaining = namedClickableContainerCounts.get(label) ?? 0
       if (remaining > 0) {
-        namedClickableListItemCounts.set(label, remaining - 1)
+        namedClickableContainerCounts.set(label, remaining - 1)
         continue
       }
     }
@@ -166,7 +166,7 @@ export async function enrichSnapshotWithDomInteractiveFallback(
 }
 
 // Keep `--delta` revision baselines identical to agent-browser's internal tree so subsequent diffs never drift.
-export function supportsDomFallback(
+function supportsDomFallback(
   snapshot: BrowserSnapshotResult['snapshot'],
   options: BrowserSnapshotOptions = {}
 ): boolean {
@@ -215,7 +215,7 @@ function sanitizeLabel(label: string): string {
   return ellipsizeCodeUnits(collapsed, MAX_LABEL_CHARS)
 }
 
-export function isSafeSuggestedSelector(selector: string): boolean {
+function isSafeSuggestedSelector(selector: string): boolean {
   if (!selector || selector.startsWith('--') || selector.length > MAX_SELECTOR_CHARS) {
     return false
   }
@@ -235,13 +235,14 @@ function escapeSnapshotQuotes(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 }
 
-const NAMED_CLICKABLE_LISTITEM_REF =
-  /\blistitem "((?:[^"\\]|\\.)+)" \[[^\]]*\bref=e\d+\b[^\]]*\] clickable \[cursor:pointer\]/
+// agent-browser marks LI/TR containers clickable [cursor:pointer, onclick], focusable [tabindex], with an optional hint.
+const NAMED_CLICKABLE_CONTAINER_REF =
+  /^\s*- (?:listitem|row|LayoutTableRow) "((?:[^"\\]|\\.)+)" \[[^\]]*\bref=e\d+\b[^\]]*\](?: hint="(?:[^"\\]|\\.)*")? (?:clickable|focusable) \[[^\]]*\]/
 
-function countNamedClickableListItemRefs(snapshot: string): Map<string, number> {
+function countNamedClickableContainerRefs(snapshot: string): Map<string, number> {
   const counts = new Map<string, number>()
   for (const line of snapshot.split('\n')) {
-    const match = NAMED_CLICKABLE_LISTITEM_REF.exec(line)
+    const match = NAMED_CLICKABLE_CONTAINER_REF.exec(line)
     if (!match) {
       continue
     }

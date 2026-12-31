@@ -1,6 +1,6 @@
-import { isClaudeIdleEdge } from '@/components/terminal-pane/agent-status/agent-idle-edge'
-import type { AgentIdleEdgeMeta } from '../../../../../../shared/terminal/output/terminal-output-side-effects'
-import type { NotificationWorkspaceOwner } from '../../../../../../shared/notifications/notification-source'
+import { startsTitlePromptCacheCountdown } from '@/components/terminal-pane/agent-status/agent-idle-edge'
+import type { AgentIdleEdgeMeta } from '#shared/terminal/output/terminal-output-side-effects'
+import type { NotificationWorkspaceOwner } from '#shared/notifications/notification-source'
 import { useAppStore } from '@/store/index'
 import {
   AGENT_TASK_COMPLETE_NOTIFICATION_GRACE_MS,
@@ -9,6 +9,7 @@ import {
   isAgentTaskCompleteTrackingEnabledFromState
 } from '../../notifications/agent-task-complete-policy'
 import { dispatchTerminalNotification } from '../../notifications/dispatch-terminal-notification'
+import { isSnoozedFinishBell } from '@/components/sidebar/threads/snooze/is-snoozed-finish'
 import { hasPendingHookLaneCompletion } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { hookLaneTitleTurnEndEvidence } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-turn-end-ownership'
 
@@ -122,7 +123,9 @@ export function createParkedTerminalSideEffectCallbacks(args: {
       if (!isCycleActive()) {
         return
       }
-      useAppStore.getState().markTerminalBell({ worktreeId, tabId, paneKey, workspaceOwner })
+      if (!isSnoozedFinishBell(worktreeId, paneKey)) {
+        useAppStore.getState().markTerminalBell({ worktreeId, tabId, paneKey, workspaceOwner })
+      }
       // Why: agents emit BEL in the same burst as working→idle, so delay only the OS notification to let the richer completion notification win.
       pendingBellNotification = true
       if (!hasPendingAgentTaskCompleteNotification()) {
@@ -141,7 +144,7 @@ export function createParkedTerminalSideEffectCallbacks(args: {
       const currentState = useAppStore.getState()
       // Why: null settings means "not hydrated yet"; a spurious timestamp is harmless while a dropped one loses the timer.
       if (
-        isClaudeIdleEdge(title, currentState.agentStatusByPaneKey.get(paneKey)) &&
+        startsTitlePromptCacheCountdown(title, currentState.agentStatusByPaneKey.get(paneKey)) &&
         (currentState.settings === null || currentState.settings.promptCacheTimerEnabled)
       ) {
         currentState.setCacheTimerStartedAt(paneKey, Date.now())

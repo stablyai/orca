@@ -8,7 +8,11 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { SUGGESTION_SOURCES } from '../../../shared/bots/look-around/bot-look-around'
 import { backgroundRunSessionIds, EMPTY_BOT_LOOK, type BotLookState } from './bot-look-around-state'
-import { lookFailureIsQuiet, usageLimitNotedBefore } from './bot-look-around-failures'
+import {
+  lookFailureIsQuiet,
+  nightlyRunFailureIsQuiet,
+  usageLimitNotedBefore
+} from './bot-look-around-failures'
 import { backgroundRunSlept } from '../automations/bot-background-run'
 
 export function lookAroundStoreFile(userDataPath: string): string {
@@ -80,7 +84,7 @@ const BotLookSchema = lazyZodSchema(() =>
 
 const FileSchema = lazyZodSchema(() => z.object({ bots: z.record(z.string(), BotLookSchema) }))
 
-export type LookAroundStoreIo = {
+type LookAroundStoreIo = {
   read: () => string | null
   write: (text: string) => Promise<void>
 }
@@ -161,8 +165,9 @@ export class BotLookAroundStore {
 
   /** A look's or a tidy-up's turn is no news when it succeeds, whatever it ended with (its owner
    *  hears through Up next or memory History), when the host slept during it (it is missed and
-   *  tried again), when it fails under `lookFailureIsQuiet`, and when a look's usage limit follows
-   *  another's; any other session's turn is news. */
+   *  tried again), when a look fails under `lookFailureIsQuiet` or its usage limit follows
+   *  another's, and when a tidy-up fails under `nightlyRunFailureIsQuiet`; any other session's turn
+   *  is news. */
   lookTurnIsQuiet(
     sessionId: string,
     outcome: 'success' | 'failure',
@@ -175,8 +180,10 @@ export class BotLookAroundStore {
       runs !== undefined &&
       (outcome === 'success' ||
         backgroundRunSlept(sessionId) ||
-        lookFailureIsQuiet(runs, sessionId) ||
-        (look !== null && usageLimited && usageLimitNotedBefore(runs.runs, sessionId)))
+        (look !== null
+          ? lookFailureIsQuiet(runs, sessionId) ||
+            (usageLimited && usageLimitNotedBefore(runs.runs, sessionId))
+          : nightlyRunFailureIsQuiet(runs, sessionId, usageLimited)))
     )
   }
 

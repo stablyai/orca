@@ -1,7 +1,7 @@
-import { yieldToEventLoop } from '../../../../../shared/concurrency/event-loop-yield'
-import { runKeyedSerializedOperation } from '../../../../../shared/concurrency/keyed-serialized-operations'
-import { getUtf8ChunkEndIndex } from '../../../../../shared/text/utf8-byte-limits'
-import { clampToMaxLength } from './text-control-max-length'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { getUtf8ChunkEndIndex } from '#shared/text/utf8-byte-limits'
+import { clampToMaxLength, toStoredLineBreaks } from './text-control-max-length'
 import {
   createTextControlCancelledResult,
   createTextControlPastedResult,
@@ -144,9 +144,37 @@ function getSelectionRange(target: HTMLInputElement | HTMLTextAreaElement): {
   }
 }
 
-// setRangeText places the caret by the raw replacement length, not by the line breaks the control stores.
-function toStoredLineBreaks(target: HTMLInputElement | HTMLTextAreaElement, text: string): string {
-  return text.replace(/\r\n?|\n/g, target.type === 'textarea' ? '\n' : '')
+// Breaks at either end separate no pasted words, so a one-line field gets no space for them.
+function trimEdgeLineBreaks(text: string): string {
+  let start = 0
+  let end = text.length
+  while (start < end && '\r\n'.includes(text[start])) {
+    start += 1
+  }
+  while (end > start && '\r\n'.includes(text[end - 1])) {
+    end -= 1
+  }
+  return text.slice(start, end)
+}
+
+/** Types dictated words as one step that Undo takes back; setRangeText leaves Undo with positions in text
+ *  that is gone. False where typing would drop words: past maxLength, or in a number field. */
+function typeIntoTextControl(
+  target: HTMLInputElement | HTMLTextAreaElement,
+  text: string,
+  start: number,
+  end: number
+): boolean {
+  if (
+    target.selectionStart === null ||
+    target.ownerDocument.activeElement !== target ||
+    clampToMaxLength(target, text, end - start) !== text
+  ) {
+    return false
+  }
+  // Even to the same place, this ends the step being typed, so Undo keeps the words before it.
+  target.setSelectionRange(start, end)
+  return target.ownerDocument.execCommand('insertText', false, text)
 }
 
 function defaultNow(): number {
@@ -218,11 +246,13 @@ async function executeTextControlPaste(
     target.focus()
 
     const { start, end } = getSelectionRange(target)
+    const controlText = target.type === 'textarea' ? text : trimEdgeLineBreaks(text)
     // Trimmed dictation would still report 'pasted', skipping its clipboard fallback and losing the rest.
     const insertText =
-      source === 'programmatic' ? text : clampToMaxLength(target, text, end - start)
+      source === 'programmatic' ? controlText : clampToMaxLength(target, controlText, end - start)
 
     if (byteLength <= directMaxBytes) {
+      const storedText = toStoredLineBreaks(target, insertText)
       if (isEmailInput) {
         // Email inputs lack setRangeText support, but Chromium can edit their native selection.
         const { ownerDocument } = target
@@ -237,8 +267,12 @@ async function executeTextControlPaste(
             getDurationMs()
           )
         }
-      } else {
-        target.setRangeText(toStoredLineBreaks(target, insertText), start, end, 'end')
+      } else if (
+        inputType !== 'insertText' ||
+        !typeIntoTextControl(target, storedText, start, end)
+      ) {
+        // setRangeText places the caret by the raw length, so convert line breaks first.
+        target.setRangeText(storedText, start, end, 'end')
         dispatchTextControlInputEvent(target, insertText, inputType)
       }
       return createTextControlPastedResult({

@@ -8,7 +8,7 @@ import { botSidebarVirtualScrollers } from './rows/bot-sidebar-virtual-scroll'
 import { useBotsSidebarReveal } from './bots-sidebar-reveal'
 import { unfoldBotFolder } from '../folders/bot-folder-storage'
 import { useAppStore } from '@/store'
-import * as group from '../../../../../shared/sidebar-list/sections/group-keys'
+import * as group from '#shared/sidebar-list/sections/group-keys'
 import { appStoreActions } from '@/store/actions'
 // The live reveal still scrolls, but its completion must no longer start an editor.
 function cancelWorkerRename(request: BotsRevealRequest | null): void {

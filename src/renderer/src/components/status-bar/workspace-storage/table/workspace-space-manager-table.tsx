@@ -138,6 +138,7 @@ export function WorkspaceSpaceManagerTable({
                   scrollElement={scrollElement}
                   estimateRowHeightPx={33}
                   announceListPosition
+                  scrollResetKey={`${model.query.trim()}\n${model.onlyDeletable}`}
                   renderRow={(worktree) => {
                     const identity = getWorkspaceSpaceWorktreeIdentity(worktree)
                     const decisionDetails = decisionDetailsByWorktreeId.get(identity)
@@ -154,11 +155,12 @@ export function WorkspaceSpaceManagerTable({
                           getWorkspaceSpaceWorktreeIdentity(inspectedWorktree) === identity
                         }
                         decisionDetails={decisionDetails}
-                        changedFiles={gitStatusByWorktreeIdentity.get(identity)}
+                        changedFiles={gitStatusByWorktreeIdentity.get(identity)?.entries}
                         gitRefreshState={gitRefreshStateByWorktreeId[identity]}
                         deleteState={getDeleteStateForWorktree(worktree)}
                         onToggleSelected={() => toggleSelection(worktree)}
                         onInspect={() => setInspectedWorktreeId(identity)}
+                        onInspectGitStatus={(open) => model.inspectGitStatus(worktree, open)}
                         onOpenWorkspace={() =>
                           window.location.pathname.endsWith('/space.html')
                             ? void window.api.workspaceSpace.revealWorktree?.(

@@ -1,11 +1,8 @@
 import {
   getRuntimePathBasename,
   relativePathInsideRoot
-} from '../../../src/shared/file-access/cross-platform-path'
-import {
-  joinHostBrowsePath,
-  parentHostBrowsePath
-} from '../../../src/shared/file-access/host-browse-paths'
+} from '#shared/file-access/cross-platform-path'
+import { joinHostBrowsePath, parentHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import type { HostDirectory } from './host-directory-read'
 
 export function hostChildPath(directory: HostDirectory, name: string): string {

@@ -7,10 +7,7 @@ import { recordFailedStartDispatchIdentity } from '../worker-terminal/failed-sta
 import { DISPATCH_CIRCUIT_BREAK_FAILURES } from '../dispatch-context/dispatch-circuit-breaker'
 import { runInImmediateTransaction } from '../worker-terminal/worker-terminal-still-owned-listing'
 import { isTransientSqliteContention } from '../../../../sqlite/sqlite-read-failure'
-import {
-  logWorkerLaunchObservationFailure,
-  mergeWorkerLaunchObservation
-} from '../../workers/launch/worker-launch-observation'
+import { logWorkerLaunchObservationFailure } from '../../workers/launch/worker-launch-observation'
 import { WORKER_DISPATCH_COLUMN_LIST } from '../row-column-lists'
 import { resumeTaskBlockedByUnknownStart } from '../dispatch-context/task-dispatch-reconciliation'
 
@@ -110,16 +107,14 @@ function storedWorkerDispatch(
   const row = db
     .prepare(`SELECT ${WORKER_DISPATCH_COLUMN_LIST} FROM worker_dispatches WHERE dispatch_id = ?`)
     .get(dispatchId)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list is checked against WorkerDispatchRow, and projected-row-getters.test.ts verifies the returned row.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_DISPATCH_COLUMN_LIST names every column of WorkerDispatchRow.
   return row as WorkerDispatchRow | undefined
 }
 
 export class WorkerDispatchStore extends OrchestrationStore {
-  retainWorkerLaunchObservation(dispatchId: string, observation: unknown): void {
-    return this.notifyCrewAfter('retainWorkerLaunchObservation', dispatchId, () => {
-      updateWorkerObservation(this.orchestration, dispatchId, (json) =>
-        mergeWorkerLaunchObservation(json, observation)
-      )
+  mergeWorkerStartOptions(dispatchId: string, merge: (json: string) => string): void {
+    return this.notifyCrewAfter('mergeWorkerStartOptions', dispatchId, () => {
+      updateWorkerObservation(this.orchestration, dispatchId, merge)
     })
   }
 

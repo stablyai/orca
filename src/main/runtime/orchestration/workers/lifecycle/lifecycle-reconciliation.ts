@@ -43,7 +43,7 @@ export function isFederatedRelaySender(
   )
 }
 
-export type LifecycleReconciliationResult =
+type LifecycleReconciliationResult =
   | { action: 'ignored' }
   // Suppressed mail is already read and must not wake waiters; ignored mail still needs delivery.
   | { action: 'suppressed' }
@@ -52,7 +52,7 @@ export type LifecycleReconciliationResult =
   | { action: 'failed'; taskId: string; dispatchId: string; autoReleaseAt?: string }
   | { action: 'heartbeat_recorded'; dispatchId: string }
 
-export type LifecycleRejectionCode =
+type LifecycleRejectionCode =
   | 'sender_not_assignee'
   | 'invalid_payload'
   | 'missing_task_id'
@@ -279,7 +279,8 @@ function reconcileWorkerDoneMessage(
     dispatchId,
     outcome: outcome as WorkerReportOutcome,
     result,
-    observation: workerReportObservation(msg)
+    observation: workerReportObservation(msg),
+    continuesWorker: true
   })
   if (settlement.action === 'rejected') {
     return rejectLifecycleMessage(db, msg, settlement.code, settlement.reason, onLog)

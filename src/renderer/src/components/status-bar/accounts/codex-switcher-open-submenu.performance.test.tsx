@@ -6,13 +6,10 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { useAppStore } from '@/store/index'
-import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import {
-  countIo,
-  expectIoAtScale
-} from '../../../../../shared/testing/operation-count.test-support'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { CodexSwitcherMenu } from './CodexSwitcherMenu'
 
@@ -22,7 +19,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async () => {
-  const { wrapIo } = await import('../../../../../shared/testing/operation-count.test-support')
+  const { wrapIo } = await import('#shared/testing/operation-count.test-support')
   return {
     callRuntimeRpc: wrapIo('rpc', (target: unknown, method: string) =>
       mocks.rpcImpl(target, method)

@@ -92,13 +92,14 @@ export type StructuredAgentModelCatalogDeps = Pick<
   | 'resolveEnvironment'
   | 'resolveShellEnvironmentPolicy'
   | 'resolveAgentLaunchEnv'
+  | 'claudeCliFlags'
 >
 export type StructuredAgentModelCatalogContext = {
   deps: StructuredAgentModelCatalogDeps
   environment: StructuredAgentAdapterContext['environment']
 }
 
-export type StructuredAgentLaunchCheck = {
+type StructuredAgentLaunchCheck = {
   /** The binary and env a launch from `env` runs; throws the launch's own pre-spawn refusal. */
   resolveLaunch: (
     env: Record<string, string>,
@@ -113,7 +114,7 @@ export type StructuredAgentLaunchCheck = {
 }
 
 export type StructuredAgentChatProgram = {
-  /** Resolves the binary a chat start from `env` runs, spawning nothing; throws launch refusals. */
+  /** Resolves the binary a chat start from `env` runs, spawning at most a namesake check; throws launch refusals. */
   resolve: StructuredAgentLaunchCheck['resolveLaunch']
   /** Whether Orca can download this program on this host when none is found. */
   installable?: () => boolean
