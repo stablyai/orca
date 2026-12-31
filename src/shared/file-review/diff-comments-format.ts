@@ -19,20 +19,23 @@ export function formatDiffComment(c: DiffComment): string {
         : `Line: ${c.lineNumber}`
   // Line numbers go stale once the file is edited; the text the note was left on still locates it.
   const excerpt = c.selectedText?.trimEnd()
+  const comment = `User comment: "${escaped}"`
+  if (isMarkdownComment(c)) {
+    return [
+      `File: ${c.filePath}`,
+      'Source: markdown',
+      locationLabel,
+      // The empty line ends the quote; without it Markdown pulls the comment in.
+      ...(excerpt ? ['Excerpt:', `${quoteMarkdownNoteExcerpt(excerpt)}\n`] : []),
+      comment
+    ].join('\n')
+  }
+  // The comment goes before the code, or a chat folds it away under a long excerpt.
   return [
     `File: ${c.filePath}`,
-    ...(isMarkdownComment(c) ? ['Source: markdown'] : []),
     locationLabel,
-    ...(excerpt
-      ? [
-          'Excerpt:',
-          // The empty line ends the quote; without it Markdown pulls the comment in.
-          isMarkdownComment(c)
-            ? `${quoteMarkdownNoteExcerpt(excerpt)}\n`
-            : fenceCodeExcerpt(excerpt)
-        ]
-      : []),
-    `User comment: "${escaped}"`
+    comment,
+    ...(excerpt ? ['Excerpt:', fenceCodeExcerpt(excerpt)] : [])
   ].join('\n')
 }
 

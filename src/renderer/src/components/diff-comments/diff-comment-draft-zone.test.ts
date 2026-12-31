@@ -203,27 +203,27 @@ User comment: "Drop this"
 
 File: src/app.ts
 Line: 5
+User comment: "Make this a named constant"
 Excerpt:
 \`\`\`
 const LIMIT = 5000
 \`\`\`
-User comment: "Make this a named constant"
 
 File: src/app.ts
 Lines: 3-5
+User comment: "Extract this"
 Excerpt:
 \`\`\`
     if (open) {
         count += 1
     }
 \`\`\`
-User comment: "Extract this"
 
 File: src/app.ts
 Line: 7
+User comment: "Why this value?"
 Excerpt:
 \`\`\`
 const LIMIT = 5000
-\`\`\`
-User comment: "Why this value?"`)
+\`\`\``)
 })
