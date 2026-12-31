@@ -7,8 +7,16 @@ import type { AutomationCatalog } from './use-automation-catalog'
 const storedCatalogSchema = z.object({
   rows: z.array(
     z.looseObject({
-      automation: z.looseObject({ id: z.string(), name: z.string(), rrule: z.string() }),
-      item: z.looseObject({ automationId: z.string() })
+      automation: z.looseObject({
+        id: z.string(),
+        name: z.string(),
+        prompt: z.string(),
+        rrule: z.string()
+      }),
+      item: z.looseObject({
+        automationId: z.string(),
+        selector: z.looseObject({ kind: z.string() })
+      })
     })
   ),
   capabilities: z.array(z.string()),

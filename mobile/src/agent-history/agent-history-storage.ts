@@ -14,7 +14,7 @@ const storedReadSchema = z.object({
       sessionId: z.string(),
       title: z.string(),
       modifiedAt: z.string(),
-      previewMessages: z.array(z.unknown())
+      previewMessages: z.array(z.looseObject({ role: z.string(), text: z.string() }))
     })
   ),
   issues: z.array(z.unknown()),

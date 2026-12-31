@@ -322,7 +322,7 @@ export function useStartOnAutomation(
       return
     }
     const found = catalog.rows.find((entry) => entry.automation.id === pending.id)
-    if (found || catalog.revision > pending.after) {
+    if (found || catalog.revision >= pending.after) {
       ask.current = null
       if (found) {
         open(found)

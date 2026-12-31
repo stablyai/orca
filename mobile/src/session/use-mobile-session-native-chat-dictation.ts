@@ -18,7 +18,7 @@ import {
 } from '../navigation/workspace-execution-host'
 import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 import { useMobileNativeChatController } from './native-chat/use-mobile-native-chat-controller'
-import { holdsStoredTabChat } from './native-chat/transcript/persistence/mobile-native-chat-transcript-store'
+import { holdsTerminalChat } from './native-chat/transcript/persistence/mobile-native-chat-transcript-cache'
 import { useMobileNativeChatReadability } from './native-chat/transcript/viewport/use-mobile-native-chat-readability'
 import { useMobileNativeChatInputLease } from './native-chat/composer/field/use-mobile-native-chat-input-lease'
 import { useMobileNativeChatSendError } from './native-chat/composer/delivery/use-mobile-native-chat-send-error'
@@ -72,9 +72,9 @@ export function useMobileSessionNativeChatDictation(
     showToast
   })
   const nativeChatReadability = useMobileNativeChatReadability(client, worktreeId)
-  // A copy on the phone was read once, so a stored chat draws before the computer says it can still be.
+  // Rows held here were read once, so their chat draws before the computer says it can still be.
   const nativeChatTranscriptIsLocalReadable =
-    nativeChatReadability ?? holdsStoredTabChat(hostId, worktreeId, activeSessionTab)
+    nativeChatReadability ?? holdsTerminalChat(hostId, worktreeId, activeSessionTab)
   const {
     ready: nativeChatInputLeaseReady,
     readyRef: nativeChatInputLeaseReadyRef,

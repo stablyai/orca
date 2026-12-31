@@ -17,7 +17,7 @@ type ReadabilityState = {
   readable: boolean
 }
 
-/** Whether the computer can read this workspace's transcripts itself; null until it has said. */
+/** Whether the computer can read this workspace's transcripts itself; null until it has said, or when its answer was lost. */
 export function useMobileNativeChatReadability(
   client: RpcClient | null,
   worktreeId: string
@@ -47,11 +47,7 @@ export function useMobileNativeChatReadability(
             readable: result.accepted && isMobileFolderNativeChatReadable(result.value, worktreeId)
           })
         })
-        .catch(() => {
-          if (!signal.aborted) {
-            setState({ client, worktreeId, readable: false })
-          }
-        })
+        .catch(() => {})
       return () => reading.abort()
     }
     void readAcrossReconnect(
@@ -73,11 +69,7 @@ export function useMobileNativeChatReadability(
           readable: repo ? isNativeChatTranscriptLocalReadable(repo.connectionId ?? null) : false
         })
       })
-      .catch(() => {
-        if (!signal.aborted) {
-          setState({ client, worktreeId, readable: false })
-        }
-      })
+      .catch(() => {})
     return () => reading.abort()
   }, [client, isFloatingWorkspace, worktreeId])
   if (isFloatingWorkspace) {

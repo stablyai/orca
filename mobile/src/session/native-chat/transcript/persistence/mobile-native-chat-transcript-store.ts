@@ -170,16 +170,6 @@ export function peekStoredChatTranscript(
   return settled.has(identity) ? (settled.get(identity) ?? null) : undefined
 }
 
-/** Whether this document holds the phone's copy of a tab's chat. */
-export function holdsStoredTabChat(
-  hostId: string,
-  worktreeId: string,
-  tab: MobileNativeChatTab | null
-): boolean {
-  const identity = tab && storedTabChatTranscriptIdentity(hostId, worktreeId, tab)
-  return identity !== null && Boolean(peekStoredChatTranscript(identity))
-}
-
 /** Readers of one chat share the same pending lookup. */
 export function readStoredChatTranscript(identity: string): Promise<StoredChatTranscript | null> {
   if (!storeAvailable()) {

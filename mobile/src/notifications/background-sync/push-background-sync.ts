@@ -18,6 +18,7 @@ import { randomSecureBytes } from '../../platform/random-secure-bytes'
 import { hostObserverOptions } from '../../query/host-query'
 import {
   createHostQueryPersistence,
+  persistedHostQueryKey,
   type HostQueryPersistence
 } from '../../query/host-query-persistence'
 import { keepNativeHostQueries } from '../../query/native-query-persistence'
@@ -241,7 +242,7 @@ export async function syncPushNotificationInBackground(payload: OrcaPushPayload)
             { worktree: `id:${targetWorktreeId}` },
             { timeoutMs: BACKGROUND_SYNC_RPC_TIMEOUT_MS }
           )
-          .then((reply) => {
+          .then(async (reply) => {
             if (abortController.signal.aborted) {
               return
             }
@@ -259,6 +260,11 @@ export async function syncPushNotificationInBackground(payload: OrcaPushPayload)
               return
             }
             const key = sessionTabsKey(host.id, 'local', targetWorktreeId)
+            const stored = persistedHostQueryKey(sessionTabsFamily, key)
+            await targetPersistence?.restore(stored ? [stored] : [])
+            if (abortController.signal.aborted) {
+              return
+            }
             targetQueryClient.getQueryCache().build(targetQueryClient, {
               queryKey: key,
               meta: { streamBacked: true, persist: tabsPersist }
