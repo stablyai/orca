@@ -220,7 +220,11 @@ export function useBotsSidebarReveal(
       }
       beforeRevealRef.current()
       const store = useAppStore.getState()
-      const preserveFolds = detail?.highlight === false ? store.collapsedGroups : undefined
+      // Opening a worker workspace unfolds its bot, so its line is the target.
+      const preserveFolds =
+        detail?.highlight === false && (keyboardBot || !target.worker)
+          ? store.collapsedGroups
+          : undefined
       const plan = planBotsRevealTarget(
         target,
         entriesRef.current,
