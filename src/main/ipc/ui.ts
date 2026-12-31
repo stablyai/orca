@@ -1,5 +1,6 @@
 import { ipcMain, type WebContents } from 'electron'
 import { validateDesktopUiUpdate } from '#shared/desktop-settings/desktop-ui-update-schema'
+import { ownValue } from '#shared/validation/settings-object-guards'
 import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
 import {
   APP_MENU_SELECTION_ACTION_METHODS,
@@ -135,11 +136,16 @@ export function registerUIHandlers(
     if (!isWslMoveWindowWriteHeld()) {
       const senderWindow = windowOfSender(event.sender)
       if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
-        const currentSharedUI = store.getUI()
         const existingWindowUI = windowUIStore.get(senderWindow.windowKey)
+        const rawSharedUI = store.getRawUI()
         const admitted = validateDesktopUiUpdate(
           args,
-          existingWindowUI ? { ...currentSharedUI, ...existingWindowUI } : currentSharedUI
+          existingWindowUI
+            ? (k) =>
+                Object.hasOwn(existingWindowUI, k)
+                  ? ownValue(existingWindowUI, k)
+                  : ownValue(rawSharedUI, k)
+            : rawSharedUI
         )
         const { perWindow, shared } = partitionSecondaryUIUpdates(admitted)
         // Update this window's own chrome before shared updates so any resulting broadcast preserves it.
@@ -147,7 +153,7 @@ export function registerUIHandlers(
           if (!existingWindowUI) {
             windowUIStore.seed(
               senderWindow.windowKey,
-              resolveSecondaryBaseChrome(store, currentSharedUI, senderWindow.kind)
+              resolveSecondaryBaseChrome(store, store.getUI(), senderWindow.kind)
             )
           }
           windowUIStore.update(senderWindow.windowKey, perWindow)

@@ -49,7 +49,7 @@ export async function applyMainWindowUIUpdate(
     }
     return
   }
-  const admitted = validateDesktopUiUpdate(updates, store.getUI())
+  const admitted = validateDesktopUiUpdate(updates, store.getRawUI())
   if (admitted.trustedOrcaHooks !== undefined) {
     await updateStoreUIWithHookTrust(store, admitted)
   } else {

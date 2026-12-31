@@ -5,20 +5,18 @@ import { parseExecutionHostId } from '../execution-host/execution-host'
 import { normalizeUsageMachine } from '../agent-usage/display/usage-machine'
 import { isFeatureTipSeenId } from '../feature-education/feature-tips'
 import { isFeatureInteractionId } from '../feature-education/interactions/feature-interactions'
+import { isGitHistoryRefName } from '../git/history/git-history-revisions'
 import { normalizeJiraQuickFilterState } from '../jira/jira-quick-filters'
 import { normalizeJiraSavedFilterState } from '../jira/jira-saved-filters'
 import { PendingRuntimeRepoRemovalSchema } from '../remote-runtime/host-catalog/pending-runtime-repo-removal'
-import { MainOwnedUiUpdatesSchema } from '../backend/backend-desktop-core-contract'
 import { KNOWN_STATUS_BAR_ITEM_SET } from '../rpc-contract/client-ui/client-ui-status-bar-params'
-import { GitHistoryRefName } from '../rpc-contract/source-control/git-params'
 import {
   DEFAULT_STATUS_BAR_USAGE_FORMAT,
   STATUS_BAR_USAGE_PROVIDERS
 } from '../status-bar/status-bar-usage-format'
-import { parseThreadRecords } from '../threads/thread-record'
 import { isTopLevelView } from '../ui-chrome/top-level-view'
 import { isFiniteNumber } from '../validation/finite-number'
-import { isNonEmptyString } from '../validation/non-empty-string'
+import { isNonEmptyString as isNE } from '../validation/non-empty-string'
 import * as G from '../validation/settings-object-guards'
 import { salvageObjectEntries, type Salvager } from '../settings/desktop-settings-value-checks'
 import { WORKTREE_CARD_PROPERTIES } from '../worktree/row-display/card-properties'
@@ -27,57 +25,56 @@ export type UiCheck = ((v: unknown, strict: boolean, st?: unknown) => boolean) &
   salvage?: Salvager<unknown>
   carry?: (v: unknown, st: unknown) => unknown
 }
-type SplitW<S extends string, A extends string = never> = S extends `${infer H} ${infer T}`
+export type SplitW<S extends string, A extends string = never> = S extends `${infer H} ${infer T}`
   ? SplitW<T, A | H>
   : A | S
+type TableKey<S extends string, A extends string = never> = S extends `${infer H};${infer T}`
+  ? TableKey<T, A | (H extends `${infer K}>${string}` ? SplitW<K> : never)>
+  : A | (S extends `${infer K}>${string}` ? SplitW<K> : never)
 type Spec = Readonly<Record<string, UiCheck>>
 
 const own = G.ownValue
 export const words = (s: string) => s.split(' ')
-const mapAny = (s: string, c: UiCheck): Spec => Object.fromEntries(words(s).map((k) => [k, c]))
-const mapKeys = <const S extends string>(
-  s: SplitW<S> extends keyof PersistedUIState ? S : never,
-  c: UiCheck
-): Record<SplitW<S>, UiCheck> =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keys are compile-time checked against keyof PersistedUIState.
-  mapAny(s, c) as Record<SplitW<S>, UiCheck>
-
+const m = (s: string, c: UiCheck): Spec => Object.fromEntries(words(s).map((k) => [k, c]))
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean'
 const isStr = (v: unknown): v is string => typeof v === 'string'
-const isNonEmpty = isNonEmptyString
+const isNN = (v: unknown): boolean => isFiniteNumber(v) && v >= 0
 const isPos = (v: unknown): boolean => isFiniteNumber(v) && v > 0
-const isNonNeg = (v: unknown): boolean => isFiniteNumber(v) && v >= 0
-const isPosInt = (v: unknown): boolean => typeof v === 'number' && Number.isInteger(v) && v > 0
-const isNonNegInt = (v: unknown): boolean => typeof v === 'number' && Number.isInteger(v) && v >= 0
-const isFrac = (v: unknown): boolean => isFiniteNumber(v) && v > 0 && v <= 1
-const isHostId = (v: unknown): boolean => typeof v === 'string' && parseExecutionHostId(v)?.id === v
-function lit(x: unknown): UiCheck {
-  return (v) => v === x
-}
-function oneOf(...vals: readonly unknown[]): UiCheck {
+const isPosInt = (v: unknown): boolean => typeof v === 'number' && Number.isSafeInteger(v) && v > 0
+const isHost = (v: unknown): boolean => isStr(v) && parseExecutionHostId(v)?.id === v
+const oneOf = (...vals: readonly unknown[]): UiCheck => {
   const set = new Set(vals)
   return (v) => set.has(v)
 }
-function opt(c: UiCheck): UiCheck {
-  return (v, s, st) => v === undefined || c(v, s, st)
-}
-function nil(c: UiCheck): UiCheck {
-  return (v, s, st) => v === null || c(v, s, st)
-}
-function or(...cs: UiCheck[]): UiCheck {
-  return (v, s, st) => cs.some((c) => c(v, s, st))
-}
+const wrap = (skip: undefined | null, c: UiCheck): UiCheck =>
+  Object.assign(
+    (v: unknown, s: boolean, st?: unknown) => v === skip || c(v, s, st),
+    c.salvage && {
+      salvage: (v: unknown) => (v === skip ? { value: skip, repaired: false } : c.salvage!(v))
+    },
+    c.carry && { carry: (v: unknown, st: unknown) => (v === skip ? v : c.carry!(v, st)) }
+  )
+const opt = (c: UiCheck) => wrap(undefined, c)
+const nil = (c: UiCheck) => wrap(null, c)
+const or =
+  (...cs: UiCheck[]): UiCheck =>
+  (v, s, st) =>
+    cs.some((c) => c(v, s, st))
 const withSalvage = (check: UiCheck, salvage: Salvager<unknown>): UiCheck =>
   Object.assign(check, { salvage })
-export const isZodParser = (x: unknown): x is { safeParse: (v: unknown) => { success: boolean } } =>
-  typeof x === 'object' && x !== null && 'safeParse' in x && typeof x.safeParse === 'function'
+const ps = (check: UiCheck, fn: (v: unknown) => unknown): UiCheck =>
+  withSalvage(check, (v) => (G.isActualPlainObject(v) ? { value: fn(v), repaired: true } : null))
+const salvageOpaque = (val: unknown) => {
+  const c = G.stripReservedDeep(val)
+  return c === G.DROP_RESERVED ? null : c === val ? undefined : { value: c, repaired: true }
+}
 
-function entriesOk(
+const entriesOk = (
   v: unknown,
-  strict: boolean,
+  s: boolean,
   st0: unknown,
   get: (k: string) => UiCheck | undefined
-) {
+) => {
   const st = G.isActualPlainObject(st0) ? st0 : undefined
   return (
     G.isActualPlainObject(v) &&
@@ -85,77 +82,61 @@ function entriesOk(
       const c = G.isReservedPrototypeKey(k) ? null : get(k)
       return (
         c !== null &&
-        (c
-          ? c(val, strict, own(st, k))
-          : strict
-            ? G.isOpaqueEcho(val, st, k)
-            : G.noReservedDeep(val))
+        (c ? c(val, s, own(st, k)) : s ? G.isOpaqueEcho(val, st, k) : G.noReservedDeep(val))
       )
     })
   )
 }
 
-function obj(spec: Spec, fallback?: Record<string, unknown>): UiCheck {
-  const check: UiCheck = (v, strict, st) =>
-    entriesOk(v, strict, st, (k) => own(spec, k)) &&
+function obj(spec: Spec, fb?: Record<string, unknown>): UiCheck {
+  const check: UiCheck = (v, s, st) =>
+    entriesOk(v, s, st, (k) => own(spec, k)) &&
     G.isActualPlainObject(v) &&
-    Object.entries(spec).every(([k, c]) => Object.hasOwn(v, k) || c(undefined, strict))
-  if (fallback !== undefined) {
+    Object.entries(spec).every(([k, c]) => Object.hasOwn(v, k) || c(undefined, s))
+  if (fb !== undefined) {
     check.salvage = (v) => {
-      if (!G.isActualPlainObject(v)) {
-        return null
-      }
-      const next: Record<string, unknown> = {}
-      let repaired = false
-      for (const [k, val] of Object.entries(v)) {
-        if (G.isReservedPrototypeKey(k)) {
-          repaired = true
-          continue
-        }
+      const res = salvageObjectEntries<Record<string, unknown>>(v, (k, val) => {
         const c = own(spec, k)
         if (!c) {
-          if (G.noReservedDeep(val)) {
-            next[k] = val
-          } else {
-            repaired = true
-          }
-        } else if (c(val, false)) {
-          next[k] = val
-        } else {
-          repaired = true
-          const salvaged = c.salvage?.(val)
-          if (salvaged) {
-            next[k] = salvaged.value
-          } else if (Object.hasOwn(fallback, k)) {
-            next[k] = fallback[k]
-          }
+          return salvageOpaque(val)
         }
+        if (c(val, false)) {
+          return undefined
+        }
+        const s = c.salvage?.(val)
+        return s
+          ? { value: s.value, repaired: true }
+          : Object.hasOwn(fb, k)
+            ? { value: fb[k], repaired: true }
+            : null
+      })
+      if (!res) {
+        return null
       }
+      let { value: out, repaired } = res
       for (const [k, c] of Object.entries(spec)) {
-        if (!Object.hasOwn(next, k) && !c(undefined, false)) {
-          if (!Object.hasOwn(fallback, k)) {
+        if (!Object.hasOwn(out, k) && !c(undefined, false)) {
+          if (!Object.hasOwn(fb, k)) {
             return null
           }
-          next[k] = fallback[k]
+          out = out === v ? { ...out, [k]: fb[k] } : Object.assign(out, { [k]: fb[k] })
           repaired = true
         }
       }
-      return { value: next, repaired }
+      return { value: out, repaired }
     }
   }
   return check
 }
 
 function rec(keyCheck: (k: string) => boolean, valCheck: UiCheck, allowOpaque = false): UiCheck {
-  const check: UiCheck = (v, strict, st) =>
-    entriesOk(v, strict, st, (k) =>
-      keyCheck(k) ? valCheck : allowOpaque ? undefined : () => false
-    )
+  const check: UiCheck = (v, s, st) =>
+    entriesOk(v, s, st, (k) => (keyCheck(k) ? valCheck : allowOpaque ? undefined : () => false))
   check.salvage = (v) =>
     salvageObjectEntries(v, (k, val) =>
       !keyCheck(k)
-        ? allowOpaque && G.noReservedDeep(val)
-          ? undefined
+        ? allowOpaque
+          ? salvageOpaque(val)
           : null
         : valCheck(val, false)
           ? undefined
@@ -168,20 +149,13 @@ function arr(
   itemCheck: UiCheck,
   opts?: { keyFn?: (row: unknown) => string | undefined; dedupe?: boolean; emptyAsNull?: boolean }
 ): UiCheck {
-  const check: UiCheck = (v, strict, st) => {
+  const check: UiCheck = (v, s, st) => {
     const rows = Array.isArray(st) ? st : undefined
-    const byKey = strict && opts?.keyFn && rows ? new Map<string, unknown>() : undefined
-    if (byKey && opts?.keyFn && rows) {
-      for (const r of rows) {
-        const k = opts.keyFn(r)
-        if (k !== undefined) {
-          byKey.set(k, r)
-        }
-      }
-    }
+    const kf = opts?.keyFn
+    const byKey = s && kf && rows ? new Map(rows.map((r) => [kf(r), r] as const)) : undefined
     return G.denseEvery(v, (it, i) => {
-      const k = byKey && opts?.keyFn ? opts.keyFn(it) : undefined
-      return itemCheck(it, strict, byKey ? (k === undefined ? undefined : byKey.get(k)) : rows?.[i])
+      const k = byKey && kf ? kf(it) : undefined
+      return itemCheck(it, s, byKey ? (k === undefined ? undefined : byKey.get(k)) : rows?.[i])
     })
   }
   check.salvage = (v) => {
@@ -192,315 +166,253 @@ function arr(
     const seen = opts?.dedupe ? new Set<unknown>() : null
     let repaired = false
     for (let i = 0; i < v.length; i += 1) {
-      if (!Object.hasOwn(v, i) || !itemCheck(v[i], false) || seen?.has(v[i])) {
+      const item = Object.hasOwn(v, i)
+        ? itemCheck(v[i], false)
+          ? v[i]
+          : itemCheck.salvage?.(v[i])?.value
+        : undefined
+      if (item === undefined || seen?.has(item)) {
         repaired = true
-        continue
+      } else {
+        repaired ||= item !== v[i]
+        seen?.add(item)
+        kept.push(item)
       }
-      seen?.add(v[i])
-      kept.push(v[i])
     }
     return { value: opts?.emptyAsNull && kept.length === 0 ? null : kept, repaired }
   }
   return check
 }
 
+const strArr = arr(isStr)
+const CARD_PROPS: ReadonlySet<string> = new Set(WORKTREE_CARD_PROPERTIES)
+const ATOMS: Record<string, UiCheck> = {
+  b: isBool,
+  s: isStr,
+  ne: isNE,
+  f: isFiniteNumber,
+  p: isPos,
+  nn: isNN,
+  pi: isPosInt,
+  ni: (v) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0,
+  fr: (v) => isFiniteNumber(v) && v > 0 && v <= 1,
+  h: isHost,
+  t: (v) => v === true,
+  u: (v) => v === undefined,
+  sa: strArr,
+  nh: nil(arr(isHost, { emptyAsNull: true })),
+  ps: rec(isNE, isNN),
+  bm: rec(isNE, isBool),
+  sm: rec(isNE, isStr),
+  cf: rec(isNE, oneOf('open', 'folded')),
+  sb: arr((v) => isStr(v) && KNOWN_STATUS_BAR_ITEM_SET.has(v), { dedupe: true }),
+  wc: arr((v) => isStr(v) && CARD_PROPS.has(v), { dedupe: true }),
+  ft: arr(isFeatureTipSeenId, { dedupe: true }),
+  bd: nil(obj({ x: isFiniteNumber, y: isFiniteNumber, width: isPos, height: isPos })),
+  pa: nil(obj({ x: isFiniteNumber, y: isFiniteNumber })),
+  av: isTopLevelView,
+  op: (v) => isFiniteNumber(v) && v >= 0 && v <= 1,
+  tp: oneOf(0, 1, 2),
+  hs: (v) => v === 'all' || isHost(v)
+}
+const parseTok = (tok: string): UiCheck =>
+  tok.endsWith('?')
+    ? opt(parseTok(tok.slice(0, -1)))
+    : tok[0] === '~'
+      ? nil(parseTok(tok.slice(1)))
+      : tok.endsWith('[]')
+        ? arr(parseTok(tok.slice(0, -2)))
+        : tok[0] === '='
+          ? (v) => v === tok.slice(1)
+          : tok.includes('|')
+            ? oneOf(...tok.split('|'))
+            : ATOMS[tok]
+const shape = (desc: string, extra?: Spec): Spec => ({
+  ...extra,
+  ...Object.fromEntries(
+    desc ? words(desc).map((e) => [e.split(':')[0], parseTok(e.split(':')[1])]) : []
+  )
+})
+const spec = (desc: string, extra?: Spec, fb?: Record<string, unknown>): UiCheck =>
+  obj(shape(desc, extra), fb)
+const sfb = (desc: string, extra?: Spec, fb: Record<string, unknown> = {}): UiCheck =>
+  spec(desc, extra, fb)
+const table = <const S extends string>(
+  s: TableKey<S> extends keyof PersistedUIState ? S : never
+): Record<TableKey<S>, UiCheck> =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keys are compile-time checked against keyof PersistedUIState.
+  Object.fromEntries(
+    s.split(';').flatMap((entry) => {
+      const i = entry.indexOf('>')
+      const d = entry.slice(i + 1)
+      const c = d.includes(':') ? spec(d) : parseTok(d)
+      return words(entry.slice(0, i)).map((k) => [k, c])
+    })
+  ) as Record<TableKey<S>, UiCheck>
+
 const idKey = (r: unknown): string | undefined =>
-  G.isActualPlainObject(r) && typeof r.id === 'string' && r.id.length > 0 ? r.id : undefined
+  G.isActualPlainObject(r) && isNE(r.id) ? r.id : undefined
 const pairKey =
   (a: string, b: string) =>
   (r: unknown): string | undefined =>
-    G.isActualPlainObject(r) && typeof r[a] === 'string' && typeof r[b] === 'string'
-      ? `${r[a]}\0${r[b]}`
-      : undefined
+    G.isActualPlainObject(r) && isStr(r[a]) && isStr(r[b]) ? `${r[a]}\0${r[b]}` : undefined
+const keyed = (sp: Spec, nested?: Record<string, Spec>): UiCheck =>
+  Object.assign(arr(obj(sp), { keyFn: idKey }), {
+    carry: (v: unknown, st: unknown) => G.carryRowsById(v, st, sp, nested)
+  })
 
-const boundsCheck = obj({ x: isFiniteNumber, y: isFiniteNumber, width: isPos, height: isPos })
-const anchorCheck = obj({ x: isFiniteNumber, y: isFiniteNumber })
-const strArr = arr(isStr)
-const hostIdArr = arr(isHostId)
-const nullableHostIdArr: UiCheck = Object.assign(nil(hostIdArr), {
-  salvage: (v: unknown) =>
-    v === null ? { value: null, repaired: false } : arr(isHostId, { emptyAsNull: true }).salvage!(v)
-})
-const CARD_PROP_SET: ReadonlySet<string> = new Set(WORKTREE_CARD_PROPERTIES)
-const hookEntry = obj({
-  contentHash: isNonEmpty,
-  approvedAt: isNonNeg,
-  previousContentHashes: opt(arr(isNonEmpty))
-})
+const hookEntry = sfb('contentHash:ne approvedAt:nn previousContentHashes:ne[]?')
 const hookRepo = obj(
   {
-    all: opt(obj({ approvedAt: isNonNeg })),
-    ...mapAny('setup initialize refresh commands archive issueCommand vmRecipe', opt(hookEntry))
+    all: opt(spec('approvedAt:nn')),
+    ...m('setup initialize refresh commands archive issueCommand vmRecipe', opt(hookEntry))
   },
   {}
 )
-const hookRepoSalvage = withSalvage(
-  (v, s, st) => hookRepo(v, s, st),
-  (v) => {
-    const res = hookRepo.salvage?.(v)
-    return res && G.isActualPlainObject(res.value) && Object.keys(res.value).length > 0 ? res : null
-  }
-)
-const petSpriteShape = {
-  ...mapAny('frameWidth frameHeight columns rows sheetWidth sheetHeight', isPosInt),
-  fps: isPos,
-  defaultAnimation: opt(isStr),
-  animations: opt(
-    rec(isNonEmpty, obj({ row: isNonNegInt, frames: isPosInt, frameDurationsMs: opt(arr(isPos)) }))
-  )
-}
-const customPetSpec = {
-  ...mapAny('id fileName mimeType', isNonEmpty),
-  label: isStr,
-  kind: opt(oneOf('image', 'bundle')),
-  sprite: opt(obj(petSpriteShape)),
-  spriteFps: opt(isPos)
-}
-const customPetsCheck: UiCheck = Object.assign(arr(obj(customPetSpec), { keyFn: idKey }), {
-  carry: (v: unknown, st: unknown) =>
-    G.carryRowsById(v, st, customPetSpec, { sprite: petSpriteShape })
+const hookRepoSalvage = hookRepo.salvage!
+const hookRepoNonEmpty = withSalvage(hookRepo, (v) => {
+  const res = hookRepoSalvage(v)
+  return res && G.isActualPlainObject(res.value) && Object.keys(res.value).length > 0 ? res : null
 })
-const pendingRemovalItem: UiCheck = (v, strict, st) => {
+const petSprite = shape(
+  'frameWidth:pi frameHeight:pi columns:pi rows:pi sheetWidth:pi sheetHeight:pi fps:p defaultAnimation:s?',
+  { animations: opt(rec(isNE, spec('row:ni frames:pi frameDurationsMs:p[]?'))) }
+)
+const customPetsCheck = keyed(
+  shape('id:ne fileName:ne mimeType:ne label:s kind:image|bundle? spriteFps:p?', {
+    sprite: opt(obj(petSprite))
+  }),
+  { sprite: petSprite }
+)
+const pendingRemoval: UiCheck = (v, s, st) => {
   const sp = G.noReservedDeep(v) ? G.splitKnownKeys(v, PendingRuntimeRepoRemovalSchema.shape) : null
   return Boolean(
     sp &&
     PendingRuntimeRepoRemovalSchema.safeParse(sp.known).success &&
-    isNonNeg(sp.known.requestedAt) &&
-    (!strict || G.splitMatchesStored(sp, G.isActualPlainObject(st) ? st : undefined))
+    isNN(sp.known.requestedAt) &&
+    (!s || G.splitMatchesStored(sp, G.isActualPlainObject(st) ? st : undefined))
   )
 }
-const groupByCheck = withSalvage(oneOf('none', 'workspace-status', 'repo', 'pr-status'), (v) =>
-  v === 'flat'
-    ? { value: 'none', repaired: true }
-    : v === 'parent'
-      ? { value: 'repo', repaired: true }
-      : null
-)
-const gitGraphEntryCheck: UiCheck = (v) =>
-  v === 'head' ||
-  v === 'all' ||
-  (Array.isArray(v) &&
-    v.length <= 1000 &&
-    G.denseEvery(v, (r) => GitHistoryRefName.safeParse(r).success))
-const paneStampRecord = rec(isNonEmpty, isNonNeg)
-const plainSalvage =
-  (fn: (v: unknown) => unknown): Salvager<unknown> =>
-  (v) =>
-    G.isActualPlainObject(v) ? { value: fn(v), repaired: true } : null
-function mainOwnedShapeCheck(k: keyof typeof MainOwnedUiUpdatesSchema.shape): UiCheck {
-  return (v) => {
-    const parser = Reflect.get(MainOwnedUiUpdatesSchema.shape, k)
-    return G.noReservedDeep(v) && isZodParser(parser) && parser.safeParse(v).success
-  }
-}
+const SNOOZE = 'until:nn revision:pi setAt:nn? returnedAt:nn? standing:s[]? seen:t? undone:t?'
 
 export const SHARED_UI_OVERRIDES: Partial<Record<keyof PersistedUIState, UiCheck>> = {
-  ...mapKeys(
-    'sidebarWidth rightSidebarWidth markdownTocPanelWidth combinedDiffFileTreeWidth workspaceBoardColumnWidth nativeChatFontSize browserExtensionSidePanelWidth petSize sidekickSize',
-    isPos
+  ...table(
+    'sidebarWidth rightSidebarWidth markdownTocPanelWidth combinedDiffFileTreeWidth workspaceBoardColumnWidth nativeChatFontSize browserExtensionSidePanelWidth petSize sidekickSize>p;sidebarBotsHeight sidebarThreadsHeight>~p;visibleWorkspaceHostIds agentsVisibleHostIds botsVisibleHostIds>nh;acknowledgedAgentsByPaneKey activityClearedAtByPaneKey manuallyUnreadTurnsByPaneKey>ps;showDotfilesByWorktree notificationsMutedByWorktree>bm;activityBarOrder activityBarBotOrder activityBarHidden agentsFilterRepoIds botGroupItemsEverywhere activityMarkSeeds agentsCollapsedGroups filterRepoIds collapsedGroups setupScriptPromptDismissedRepoIds contextualToursSeenIds>sa;activeView>av;workspaceBoardOpacity>op;sidebarThreadsPosition>tp;lastUpdateCheckAt>~nn;windowBounds>bd;browserDevToolsDock>side:bottom|right bottomFraction:fr rightFraction:fr;workspaceHostScope>hs;workspaceHostOrder>h[];explorerDisplayRootByWorktree>sm;botChatFolds>cf;statusBarItems>sb;worktreeCardProperties>wc;featureTipsSeenIds>ft'
   ),
-  ...mapKeys('sidebarBotsHeight sidebarThreadsHeight', nil(isPos)),
-  ...mapKeys('visibleWorkspaceHostIds agentsVisibleHostIds botsVisibleHostIds', nullableHostIdArr),
-  ...mapKeys(
-    'acknowledgedAgentsByPaneKey activityClearedAtByPaneKey manuallyUnreadTurnsByPaneKey',
-    paneStampRecord
+  customPets: customPetsCheck,
+  customSidekicks: customPetsCheck,
+  groupBy: withSalvage(oneOf('none', 'workspace-status', 'repo', 'pr-status'), (v) =>
+    v === 'flat'
+      ? { value: 'none', repaired: true }
+      : v === 'parent'
+        ? { value: 'repo', repaired: true }
+        : null
   ),
-  ...mapKeys('showDotfilesByWorktree notificationsMutedByWorktree', rec(isNonEmpty, isBool)),
-  ...mapKeys('customPets customSidekicks', customPetsCheck),
-  ...mapKeys(
-    'activityBarOrder activityBarBotOrder activityBarHidden agentsFilterRepoIds botGroupItemsEverywhere activityMarkSeeds agentsCollapsedGroups filterRepoIds collapsedGroups setupScriptPromptDismissedRepoIds contextualToursSeenIds',
-    strArr
-  ),
-  activeView: isTopLevelView,
-  workspaceBoardOpacity: (v) => isFiniteNumber(v) && v >= 0 && v <= 1,
-  sidebarThreadsPosition: oneOf(0, 1, 2),
-  lastUpdateCheckAt: nil(isNonNeg),
-  windowBounds: nil(boundsCheck),
-  browserDevToolsDock: obj({
-    side: oneOf('bottom', 'right'),
-    bottomFraction: isFrac,
-    rightFraction: isFrac
-  }),
-  groupBy: groupByCheck,
-  workspaceHostScope: (v) => v === 'all' || isHostId(v),
-  workspaceHostOrder: hostIdArr,
-  automationHostFilter: or(
-    obj({ kind: lit('all') }),
-    obj({ kind: lit('host'), hostKey: isNonEmpty })
-  ),
-  manualRepoOrder: arr(obj({ hostId: isHostId, repoId: isNonEmpty }), {
-    keyFn: pairKey('hostId', 'repoId')
-  }),
-  statusBarItems: arr((v) => isStr(v) && KNOWN_STATUS_BAR_ITEM_SET.has(v), { dedupe: true }),
-  worktreeCardProperties: arr((v) => isStr(v) && CARD_PROP_SET.has(v), { dedupe: true }),
-  workspaceStatuses: arr(
-    obj({ id: isNonEmpty, label: isStr, color: opt(isStr), icon: opt(isStr) }),
+  automationHostFilter: or(spec('kind:=all'), spec('kind:=host hostKey:ne')),
+  manualRepoOrder: arr(spec('hostId:h repoId:ne'), { keyFn: pairKey('hostId', 'repoId') }),
+  workspaceStatuses: keyed(shape('id:ne label:s color:s? icon:s?')),
+  botSidebarView: sfb(
+    'sortBy:manual|smart|recent|name hidePausedBots:b hideSleepingWorkers:b hideSleepingBots:b? hideSharedBots:b? hidePoppedOutBots:b?',
     {
-      keyFn: idKey
-    }
-  ),
-  botSidebarView: obj(
-    {
-      sortBy: oneOf('manual', 'smart', 'recent', 'name'),
-      ...mapAny('hidePausedBots hideSleepingWorkers', isBool),
-      ...mapAny('hideSleepingBots hideSharedBots hidePoppedOutBots', opt(isBool)),
-      workerDisplay: opt(obj(mapAny('projectBadge projectName agentIcon timestamp status', isBool)))
+      workerDisplay: opt(
+        sfb(
+          'projectBadge:b projectName:b agentIcon:b timestamp:b status:b',
+          undefined,
+          DEFAULT_BOT_SIDEBAR_VIEW.workerDisplay
+        )
+      )
     },
     DEFAULT_BOT_SIDEBAR_VIEW
   ),
-  botChatFolds: rec(isNonEmpty, oneOf('open', 'folded')),
-  botItemActivityMarks: rec(isNonEmpty, obj(mapAny('seen cleared unread', opt(isNonNeg)))),
-  statusBarUsageFormat: obj(
-    {
-      template: isStr,
-      byProvider: opt(rec((k) => STATUS_BAR_USAGE_PROVIDERS.has(k), opt(isStr), true))
-    },
+  botItemActivityMarks: rec(isNE, sfb('seen:nn? cleared:nn? unread:nn?')),
+  statusBarUsageFormat: sfb(
+    'template:s',
+    { byProvider: opt(rec((k) => STATUS_BAR_USAGE_PROVIDERS.has(k), opt(isStr), true)) },
     DEFAULT_STATUS_BAR_USAGE_FORMAT
   ),
-  explorerDisplayRootByWorktree: rec(isNonEmpty, isStr),
-  gitGraphFiltersByWorktree: rec(isNonEmpty, gitGraphEntryCheck),
-  trustedOrcaHooks: rec(isNonEmpty, hookRepoSalvage),
-  taskResumeState: obj(
-    {
-      githubMode: opt(oneOf('items', 'project')),
-      githubItemsPreset: opt(nil(isStr)),
-      ...mapAny('githubItemsQuery linearQuery jiraQuery', opt(isStr)),
-      githubProjectHiddenFieldIdsByView: opt(rec(() => true, strArr)),
-      linearMode: opt(oneOf('issues', 'projects', 'views', 'in-orca')),
-      linearPreset: opt(oneOf('assigned', 'created', 'all', 'completed')),
-      linearContext: opt(
-        obj({
-          kind: oneOf('project', 'view'),
-          ...mapAny('id workspaceId', isStr),
-          model: opt(oneOf('issue', 'project'))
-        })
-      ),
-      jiraPreset: opt(oneOf('assigned', 'reported', 'all', 'done'))
-    },
-    {}
+  gitGraphFiltersByWorktree: rec(
+    isNE,
+    (v) =>
+      v === 'head' ||
+      v === 'all' ||
+      (Array.isArray(v) &&
+        v.length <= 1000 &&
+        G.denseEvery(v, (r) => isStr(r) && isGitHistoryRefName(r)))
   ),
-  workspaceCleanup: obj(
+  trustedOrcaHooks: rec(isNE, hookRepoNonEmpty),
+  taskResumeState: sfb(
+    'githubMode:items|project? githubItemsPreset:~s? githubItemsQuery:s? linearQuery:s? jiraQuery:s? linearMode:issues|projects|views|in-orca? linearPreset:assigned|created|all|completed? jiraPreset:assigned|reported|all|done?',
+    {
+      githubProjectHiddenFieldIdsByView: opt(rec(() => true, strArr)),
+      linearContext: opt(sfb('kind:project|view id:s workspaceId:s model:issue|project?'))
+    }
+  ),
+  workspaceCleanup: sfb(
+    '',
     {
       dismissals: rec(
-        isNonEmpty,
-        obj({
-          ...mapAny('worktreeId fingerprint', isStr),
-          dismissedAt: isNonNeg,
-          classifierVersion: isPosInt,
-          executionHostId: opt(isHostId)
-        })
+        isNE,
+        sfb('worktreeId:s fingerprint:s dismissedAt:nn classifierVersion:pi executionHostId:h?')
       )
     },
     { dismissals: {} }
   ),
-  featureTipsSeenIds: arr(isFeatureTipSeenId, { dedupe: true }),
   featureInteractions: rec(
     isFeatureInteractionId,
-    obj({ firstInteractedAt: isNonNeg, interactionCount: opt(isPosInt) }),
+    sfb('firstInteractedAt:nn interactionCount:pi?'),
     true
   )
 }
 
 export const DESKTOP_ONLY_WRITABLE_UI_CHECKS = {
-  pendingRuntimeRepoRemovals: arr(pendingRemovalItem, {
-    keyFn: pairKey('environmentId', 'repoId')
-  }),
+  pendingRuntimeRepoRemovals: arr(pendingRemoval, { keyFn: pairKey('environmentId', 'repoId') }),
   wslMovedSectionCollapsed: isBool,
   hiddenWslMovedProjectKeys: strArr,
   usageMachine: (v: unknown) => v === null || (isStr(v) && normalizeUsageMachine(v) === v)
 } as const satisfies Partial<Record<keyof PersistedUIState, UiCheck>>
 
-const folderIconCheck = or(
-  obj({ type: lit('lucide'), name: isNonEmpty }),
-  obj({ type: lit('emoji'), emoji: isNonEmpty }),
-  obj({ type: lit('letters'), text: isNonEmpty })
+const folderIcon = or(
+  spec('type:=lucide name:ne'),
+  spec('type:=emoji emoji:ne'),
+  spec('type:=letters text:ne')
 )
 export const MAIN_ONLY_READ_ONLY_UI_CHECKS = {
-  ...mapKeys(
-    '_explorerDisplayRootMigrated _expandedWorktreeCardPropertiesDefaulted _jiraIssueWorktreeCardPropertyDefaulted _hostWorktreeCardPropertyDefaulted starNagCompleted onboardingSettled',
-    isBool
+  ...table(
+    '_explorerDisplayRootMigrated _expandedWorktreeCardPropertiesDefaulted _jiraIssueWorktreeCardPropertyDefaulted _hostWorktreeCardPropertyDefaulted starNagCompleted onboardingSettled trayMinimizeNoticeShown windowFullScreen>b;starNagNextThreshold starNagCleanAgentRuns launchesSinceOnboardingClosed threadRecordsFloor>nn;starNagBaselineAgents starNagDeferredUntil>~nn;starNagAppVersion starNagAgentValueMomentAppVersion>~s;dashboardPopoutBounds>bd;petWindowAnchor>pa;onboardingLastLaunchId>s;mobileAnnouncementsSeen>sa'
   ),
-  ...mapKeys(
-    'starNagNextThreshold starNagCleanAgentRuns launchesSinceOnboardingClosed threadRecordsFloor',
-    isNonNeg
-  ),
-  ...mapKeys('starNagBaselineAgents starNagDeferredUntil', nil(isNonNeg)),
-  ...mapKeys('starNagAppVersion starNagAgentValueMomentAppVersion', nil(isStr)),
-  trayMinimizeNoticeShown: mainOwnedShapeCheck('trayMinimizeNoticeShown'),
-  windowFullScreen: mainOwnedShapeCheck('windowFullScreen'),
-  dashboardPopoutBounds: nil(boundsCheck),
-  petWindowAnchor: nil(anchorCheck),
-  onboardingLastLaunchId: isStr,
-  mobileAnnouncementsSeen: strArr,
-  botSidebarFolders: withSalvage(
+  botSidebarFolders: ps(
     obj({
-      folders: arr(
-        obj({
-          ...mapAny('id name', isNonEmpty),
-          folded: isBool,
-          keys: strArr,
-          icon: opt(folderIconCheck),
-          color: opt(isStr)
-        })
-      )
+      folders: arr(spec('id:ne name:ne folded:b keys:s[] color:s?', { icon: opt(folderIcon) }))
     }),
-    plainSalvage(normalizeBotFolderMirror)
+    normalizeBotFolderMirror
   ),
-  jiraSavedFilterState: withSalvage(
-    obj({ filters: arr(obj(mapAny('id name jql', isNonEmpty))), activeFilterId: nil(isStr) }),
-    plainSalvage(normalizeJiraSavedFilterState)
+  jiraSavedFilterState: ps(
+    obj({ filters: arr(spec('id:ne name:ne jql:ne')), activeFilterId: nil(isStr) }),
+    normalizeJiraSavedFilterState
   ),
-  jiraQuickFilterState: withSalvage(
-    obj({ statuses: strArr }),
-    plainSalvage(normalizeJiraQuickFilterState)
-  ),
+  jiraQuickFilterState: ps(spec('statuses:s[]'), normalizeJiraQuickFilterState),
   teammateActivityMarks: rec(
-    isNonEmpty,
-    obj(
-      mapAny(
-        'acknowledgedAgentsByPaneKey activityClearedAtByPaneKey manuallyUnreadTurnsByPaneKey',
-        opt(paneStampRecord)
-      ),
-      {}
+    isNE,
+    sfb(
+      'acknowledgedAgentsByPaneKey:ps? activityClearedAtByPaneKey:ps? manuallyUnreadTurnsByPaneKey:ps?'
     )
   ),
   threadNotificationSnoozes: rec(
-    isNonEmpty,
+    isNE,
     or(
-      isNonNeg,
-      obj({
-        ...mapAny('until revision', isNonNeg),
-        ...mapAny('setAt returnedAt sentAt promptAt faultAt', opt(isNonNeg)),
-        ...mapAny('standing requests', opt(strArr)),
-        ...mapAny('seen undone cleared', opt(lit(true))),
-        ...mapAny('promptId promptInteractionId agent provider', opt(isStr)),
-        workerPrompts: opt(arr(obj({ ...mapAny('pane dispatch', isStr), prompts: opt(strArr) })))
-      })
-    )
-  ),
-  threadRecords: withSalvage(
-    rec(
-      isNonEmpty,
-      obj({
-        ...mapAny('workspace agent pane', isNonEmpty),
-        ...mapAny('chat provider', opt(isStr)),
-        reopenedAt: opt(isNonNeg),
-        choice: opt(
-          obj({
-            state: oneOf('open', 'done', 'deleted'),
-            at: isNonNeg,
-            ...mapAny('turn doneAt returnedAt', opt(isNonNeg))
-          })
-        ),
-        last: opt(obj({ title: isStr, at: isNonNeg, turn: opt(isNonNeg), midTurn: opt(lit(true)) }))
-      })
-    ),
-    plainSalvage((v) =>
-      Object.fromEntries(
-        Object.entries(parseThreadRecords(v)).filter(
-          ([k, entry]) => !G.isReservedPrototypeKey(k) && G.noReservedDeep(entry)
-        )
+      isPosInt,
+      spec(`${SNOOZE} cleared:t agent:s? provider:s?`),
+      spec(
+        `${SNOOZE} cleared:u sentAt:nn agent:ne promptAt:nn? faultAt:nn? promptId:s? promptInteractionId:s? provider:s? requests:s[]?`,
+        { workerPrompts: opt(arr(spec('pane:s dispatch:s prompts:s[]?'))) }
       )
     )
+  ),
+  threadRecords: rec(
+    isNE,
+    sfb('workspace:ne agent:ne pane:ne chat:s? provider:s? reopenedAt:nn?', {
+      choice: opt(sfb('state:open|done|deleted at:nn turn:nn? doneAt:nn? returnedAt:nn?')),
+      last: opt(sfb('title:s at:nn turn:nn? midTurn:t?'))
+    })
   )
 } as const satisfies Partial<Record<keyof PersistedUIState, UiCheck>>

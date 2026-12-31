@@ -1,5 +1,6 @@
 import { ipcMain, nativeTheme } from 'electron'
 import { validateDesktopUiUpdate } from '#shared/desktop-settings/desktop-ui-update-schema'
+import { ownValue } from '#shared/validation/settings-object-guards'
 import { resolveNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
 import { APPEARANCE_MENU_KEYS } from '#shared/settings/appearance-menu'
@@ -115,10 +116,10 @@ export function registerBackendUiChromeBridge(options: {
       return
     }
     const existingWindowUI = windowUIStore.get(senderWindow.windowKey)
-    const baseUI = lastSharedUI ?? nativeSettings.getUI()
-    const admitted = validateDesktopUiUpdate(
-      args,
-      existingWindowUI ? { ...baseUI, ...existingWindowUI } : baseUI
+    const admitted = validateDesktopUiUpdate(args, (k) =>
+      existingWindowUI && Object.hasOwn(existingWindowUI, k)
+        ? ownValue(existingWindowUI, k)
+        : ownValue(lastSharedUI ?? nativeSettings.getUI(), k)
     )
     const { perWindow, shared } = partitionSecondaryUIUpdates(admitted)
     if (Object.keys(perWindow).length > 0) {

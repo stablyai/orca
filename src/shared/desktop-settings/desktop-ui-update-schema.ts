@@ -4,10 +4,10 @@ import { RETIRED_UI_UPDATE_KEYS } from '../rpc-contract/client-ui/ui-update-valu
 import * as G from '../validation/settings-object-guards'
 import {
   DESKTOP_ONLY_WRITABLE_UI_CHECKS,
-  isZodParser,
   MAIN_ONLY_READ_ONLY_UI_CHECKS,
   SHARED_UI_OVERRIDES,
   words,
+  type SplitW,
   type UiCheck
 } from './desktop-ui-field-checks'
 
@@ -17,8 +17,8 @@ type SharedRpcUiKey = Exclude<keyof typeof UiUpdateFields.shape, RpcOnlyUiKey>
 export type DesktopOnlyWritableUiKey = keyof typeof DESKTOP_ONLY_WRITABLE_UI_CHECKS
 export type DesktopWritableUiKey = SharedRpcUiKey | DesktopOnlyWritableUiKey
 type MainOnlyReadOnlyUiKey = keyof typeof MAIN_ONLY_READ_ONLY_UI_CHECKS
-
 type CoveredUiKey = DesktopWritableUiKey | MainOnlyReadOnlyUiKey
+
 const _EXHAUSTIVE_UI_KEYS: [
   Exclude<keyof PersistedUIState, CoveredUiKey>,
   Exclude<CoveredUiKey, keyof PersistedUIState>,
@@ -29,9 +29,6 @@ const _EXHAUSTIVE_UI_KEYS: [
   : never = true
 void _EXHAUSTIVE_UI_KEYS
 
-type SplitW<S extends string, A extends string = never> = S extends `${infer H} ${infer T}`
-  ? SplitW<T, A | H>
-  : A | S
 type RequiredUiKey = {
   [K in keyof PersistedUIState]-?: undefined extends PersistedUIState[K] ? never : K
 }[keyof PersistedUIState]
@@ -50,11 +47,17 @@ const ALL_UI_CHECKS: Partial<Record<string, UiCheck>> = {
   ...DESKTOP_ONLY_WRITABLE_UI_CHECKS,
   ...MAIN_ONLY_READ_ONLY_UI_CHECKS
 }
-const PRE_NORMALIZED_UI_KEYS: ReadonlySet<string> = new Set(
+const PRE_SCALARS = new Set(
   words(
-    'rightSidebarTab setupGuideBrowserMilestoneMigrated setupGuideBrowserMilestoneLegacyComplete sortBy agentsReadFilter explorerDisplayRootByWorktree gitGraphFiltersByWorktree showDotfilesByWorktree notificationsMutedByWorktree workspaceStatuses'
+    'rightSidebarTab setupGuideBrowserMilestoneMigrated setupGuideBrowserMilestoneLegacyComplete sortBy agentsReadFilter'
   )
 )
+export const PRE_NORMALIZED_UI_KEYS: ReadonlySet<string> = new Set([
+  ...PRE_SCALARS,
+  ...words(
+    'explorerDisplayRootByWorktree gitGraphFiltersByWorktree showDotfilesByWorktree notificationsMutedByWorktree workspaceStatuses'
+  )
+])
 
 const isSharedRpcUiKey = (k: string): k is SharedRpcUiKey =>
   !RPC_ONLY_UI_KEYS.has(k) && Object.hasOwn(UiUpdateFields.shape, k)
@@ -62,32 +65,28 @@ const isDesktopWritableUiKey = (k: string): k is DesktopWritableUiKey =>
   isSharedRpcUiKey(k) || Object.hasOwn(DESKTOP_ONLY_WRITABLE_UI_CHECKS, k)
 const isKnownUiKey = (k: string): boolean =>
   isDesktopWritableUiKey(k) || Object.hasOwn(MAIN_ONLY_READ_ONLY_UI_CHECKS, k)
+const isZod = (x: unknown): x is { safeParse: (v: unknown) => { success: boolean } } =>
+  typeof x === 'object' && x !== null && 'safeParse' in x && typeof x.safeParse === 'function'
 
-function isValidUiStateValue(
+const isValidUiStateValue = (
   k: string,
   v: unknown,
   mode: 'write' | 'read',
   cur?: unknown
-): boolean {
+): boolean => {
   const strict = mode === 'write'
-  if (strict && !isDesktopWritableUiKey(k)) {
-    return false
-  }
-  const fn = G.ownValue(ALL_UI_CHECKS, k)
-  if (fn) {
+  const fn = !strict || isDesktopWritableUiKey(k) ? G.ownValue(ALL_UI_CHECKS, k) : null
+  if (fn !== null && fn !== undefined) {
     return fn(v, strict, cur)
   }
-  if (isSharedRpcUiKey(k)) {
-    const parser = Reflect.get(UiUpdateFields.shape, k)
-    return G.noReservedDeep(v) && isZodParser(parser) && parser.safeParse(v).success
-  }
-  return false
+  const parser = fn === null || !isSharedRpcUiKey(k) ? null : Reflect.get(UiUpdateFields.shape, k)
+  return G.noReservedDeep(v) && isZod(parser) && parser.safeParse(v).success
 }
 
 /** Validates a desktop ui:set payload before any chrome, sidecar, trust, or SQLite mutation. */
 export function validateDesktopUiUpdate(
   input: unknown,
-  cur?: Partial<PersistedUIState>
+  cur?: Partial<PersistedUIState> | ((key: string) => unknown)
 ): Partial<PersistedUIState> {
   if (!G.isActualPlainObject(input)) {
     throw new Error('Invalid UI state update: expected a plain object')
@@ -98,12 +97,12 @@ export function validateDesktopUiUpdate(
     if (RETIRED_UI_UPDATE_KEYS.has(k)) {
       continue
     }
-    if (G.isReservedPrototypeKey(k) || !isDesktopWritableUiKey(k)) {
-      invalid.push(k)
-      continue
-    }
-    const st = cur && Object.hasOwn(cur, k) ? Reflect.get(cur, k) : undefined
-    if (v === undefined ? !REQUIRED_UI_KEYS.has(k) : isValidUiStateValue(k, v, 'write', st)) {
+    const st = typeof cur === 'function' ? cur(k) : G.ownValue(cur, k)
+    if (
+      !G.isReservedPrototypeKey(k) &&
+      isDesktopWritableUiKey(k) &&
+      (v === undefined ? !REQUIRED_UI_KEYS.has(k) : isValidUiStateValue(k, v, 'write', st))
+    ) {
       admitted[k] = v === undefined ? v : (G.ownValue(ALL_UI_CHECKS, k)?.carry?.(v, st) ?? v)
     } else {
       invalid.push(k)
@@ -119,37 +118,60 @@ export function validateDesktopUiUpdate(
 export const hasDamagedPreNormalizedUiState = (raw: unknown): boolean =>
   G.isActualPlainObject(raw) &&
   Object.entries(raw).some(
-    ([k, v]) =>
-      PRE_NORMALIZED_UI_KEYS.has(k) && v !== undefined && !isValidUiStateValue(k, v, 'read')
+    ([k, v]) => PRE_SCALARS.has(k) && v !== undefined && !isValidUiStateValue(k, v, 'read')
   )
+
+/** Single-pass map salvage on load: visits healthy entries once without cloning or re-checking. */
+export function salvageLoadedUiMap<
+  K extends
+    | 'explorerDisplayRootByWorktree'
+    | 'gitGraphFiltersByWorktree'
+    | 'showDotfilesByWorktree'
+    | 'notificationsMutedByWorktree'
+>(key: K, raw: unknown, onRepair: () => void): NonNullable<PersistedUIState[K]> {
+  const res = raw === undefined ? null : G.ownValue(ALL_UI_CHECKS, key)?.salvage?.(raw)
+  if (res ? res.repaired : raw !== undefined) {
+    onRepair()
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: salvage returns a validated map for key.
+  return (res ? res.value : {}) as NonNullable<PersistedUIState[K]>
+}
 
 /** Repairs invalid known UI fields per key while keeping valid siblings and ordinary future keys untouched. */
 export function sanitizeLoadedUiState(
   loaded: PersistedUIState,
-  defaults: PersistedUIState
+  defaults: PersistedUIState,
+  skipKeys?: ReadonlySet<string>
 ): { ui: PersistedUIState; repaired: boolean } {
   let next: Record<string, unknown> | null = null
+  const set = (k: string, val: unknown) => {
+    next ??= { ...loaded }
+    if (val === undefined) {
+      delete next[k]
+    } else {
+      next[k] = val
+    }
+  }
   for (const [k, v] of Object.entries(loaded)) {
+    if (skipKeys?.has(k)) {
+      continue
+    }
     const drop =
       G.isReservedPrototypeKey(k) ||
       RETIRED_UI_UPDATE_KEYS.has(k) ||
       k === 'featureInteractionTelemetryBuckets'
-    const known = !drop && isKnownUiKey(k)
-    const fb: unknown = Object.hasOwn(defaults, k) ? Reflect.get(defaults, k) : undefined
-    if (
-      !drop &&
-      (!known || (v === undefined ? !REQUIRED_UI_KEYS.has(k) : isValidUiStateValue(k, v, 'read')))
-    ) {
+    if (!drop && !isKnownUiKey(k)) {
+      const cleaned = G.stripReservedDeep(v)
+      if (cleaned !== v) {
+        set(k, cleaned === G.DROP_RESERVED ? undefined : cleaned)
+      }
+      continue
+    }
+    if (!drop && (v === undefined ? !REQUIRED_UI_KEYS.has(k) : isValidUiStateValue(k, v, 'read'))) {
       continue
     }
     const salv = !drop && v !== undefined ? G.ownValue(ALL_UI_CHECKS, k)?.salvage?.(v) : null
-    const rep = salv ? salv.value : drop ? undefined : fb
-    next ??= { ...loaded }
-    if (rep === undefined) {
-      delete next[k]
-    } else {
-      next[k] = rep
-    }
+    set(k, salv ? salv.value : drop ? undefined : G.ownValue(defaults, k))
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: next is a shallow repair of PersistedUIState.
   return { ui: (next ?? loaded) as PersistedUIState, repaired: next !== null }

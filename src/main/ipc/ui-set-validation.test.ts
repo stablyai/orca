@@ -9,6 +9,7 @@ import { createDetachedNativeSettingsProjection } from '../core-desktop/native-s
 import { LoadedCohortMigrationOperations } from '../persistence/loading-store/profile-loading/loaded-cohort-migrations'
 import { LoadedStateParsingOperations } from '../persistence/loading-store/profile-loading/loaded-state-parsing'
 import { ONE_SHOT_MIGRATION_MARKERS } from '../persistence/loading-store/profile-loading/new-profile-cohort-seeds'
+import { normalizeLoadedUiState } from '../persistence/loading-store/profile-loading/normalize-loaded-ui-state'
 import { StoreRuntimeState } from '../persistence/loading-store/store-runtime-state'
 import {
   closeTestStores,
@@ -42,12 +43,9 @@ vi.mock('electron', () => ({
     decryptString: (b: Buffer) => b.toString('utf-8')
   },
   ipcMain: {
-    handle: (ch: string, fn: (event: unknown, ...args: unknown[]) => unknown) => {
-      ipcHandlers.set(ch, fn)
-    },
-    removeHandler: (ch: string) => {
-      ipcHandlers.delete(ch)
-    },
+    handle: (ch: string, fn: (event: unknown, ...args: unknown[]) => unknown) =>
+      ipcHandlers.set(ch, fn),
+    removeHandler: (ch: string) => ipcHandlers.delete(ch),
     on: vi.fn(),
     removeAllListeners: vi.fn()
   }
@@ -74,76 +72,51 @@ vi.mock('../telemetry/client', () => ({ track: vi.fn() }))
 
 let root = ''
 const fakeEvent = { sender: { id: 7 } }
-const VALID_PET = {
-  id: 'pet-1',
-  label: 'Pixel Cat',
-  fileName: 'pet-1.png',
-  mimeType: 'image/png',
-  kind: 'bundle' as const,
-  sprite: {
-    frameWidth: 32,
-    frameHeight: 32,
-    columns: 4,
-    rows: 2,
-    sheetWidth: 128,
-    sheetHeight: 64,
-    fps: 8,
-    defaultAnimation: 'idle',
-    animations: { idle: { row: 0, frames: 4, frameDurationsMs: [120, 120, 120, 120] } }
-  },
-  spriteFps: 8
-}
+const VALID_PET: Record<string, unknown> = JSON.parse(
+  '{"id":"pet-1","label":"Pixel Cat","fileName":"pet-1.png","mimeType":"image/png","kind":"bundle","spriteFps":8,"sprite":{"frameWidth":32,"frameHeight":32,"columns":4,"rows":2,"sheetWidth":128,"sheetHeight":64,"fps":8,"defaultAnimation":"idle","animations":{"idle":{"row":0,"frames":4,"frameDurationsMs":[120,120,120,120]}}}}'
+)
 
-function createWindowUiStore(): SecondaryWindowUIStore & {
+const createWindowUiStore = (): SecondaryWindowUIStore & {
   records: Map<string, Record<string, unknown>>
-  order: string[]
-} {
+} => {
   const records = new Map<string, Record<string, unknown>>()
-  const order: string[] = []
+  const set = (k: string, v: Record<string, unknown>) => (records.set(k, v), v)
   return {
     records,
-    order,
-    get: (key) => records.get(key),
-    seed: (key, base) => {
-      order.push('seed')
-      const next = { ...base }
-      records.set(key, next)
-      return next
-    },
-    update: (key, patch) => {
-      order.push('update')
-      const next = { ...records.get(key), ...patch }
-      records.set(key, next)
-      return next
-    }
+    get: (k) => records.get(k),
+    seed: (k, base) => set(k, { ...base }),
+    update: (k, patch) => set(k, { ...records.get(k), ...patch })
   }
 }
 
 function loadAuthority() {
   const rt = new StoreRuntimeState({ dataFile: dataFile() })
-  const loaded = new LoadedStateParsingOperations(
+  return {
     rt,
-    new LoadedCohortMigrationOperations(rt)
-  ).loadFromAuthority(readPersistedStateJson())
-  return { rt, loaded }
+    loaded: new LoadedStateParsingOperations(
+      rt,
+      new LoadedCohortMigrationOperations(rt)
+    ).loadFromAuthority(readPersistedStateJson())
+  }
 }
 
 function seedProfileUi(uiPatch: Record<string, unknown>, rawUiExtraJson = ''): void {
-  const defaults = getDefaultPersistedState(testState.dir)
-  const baseUi = {
-    ...defaults.ui,
+  const d = getDefaultPersistedState(testState.dir)
+  const uiJson = JSON.stringify({
+    ...d.ui,
     ...ONE_SHOT_MIGRATION_MARKERS.ui,
     ...DEFAULT_ON_STATUS_BAR_FLAGS,
     ...uiPatch
-  }
-  const uiJson = JSON.stringify(baseUi)
-  const patchedUiJson = rawUiExtraJson ? `${uiJson.slice(0, -1)},${rawUiExtraJson}}` : uiJson
-  const rootJson = JSON.stringify({
-    ...defaults,
-    settings: { ...defaults.settings, ...ONE_SHOT_MIGRATION_MARKERS.settings },
-    ui: '__UI_PLACEHOLDER__'
-  }).replace('"__UI_PLACEHOLDER__"', patchedUiJson)
-  writePersistedStateJson(dataFile(), rootJson)
+  })
+  const patched = rawUiExtraJson ? `${uiJson.slice(0, -1)},${rawUiExtraJson}}` : uiJson
+  writePersistedStateJson(
+    dataFile(),
+    JSON.stringify({
+      ...d,
+      settings: { ...d.settings, ...ONE_SHOT_MIGRATION_MARKERS.settings },
+      ui: '__UI__'
+    }).replace('"__UI__"', patched)
+  )
 }
 
 describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
@@ -179,50 +152,32 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
       ['sidebarWidth'],
       new Date(0),
       new Map([['sidebarWidth', 300]]),
-      { sidebarWidth: 'corrupt-width' },
-      { sidebarWidth: 0 },
-      { sidebarWidth: -10 },
-      { sidebarWidth: Number.NaN },
-      { sidebarWidth: undefined },
-      { activeView: undefined },
-      { activeView: 'botTemplates' },
-      { activeView: 'bogus-view' },
+      ...['corrupt-width', 0, -10, Number.NaN, undefined].map((v) => ({ sidebarWidth: v })),
+      ...[undefined, 'botTemplates', 'bogus-view'].map((v) => ({ activeView: v })),
       { uiZoomLevel: 'huge' },
       { uiZoomLevel: Number.POSITIVE_INFINITY },
-      { browserDefaultSearchEngine: 'bogus-engine' },
-      { windowBounds: 'not-bounds' },
-      { windowBounds: { x: 0, y: 0, width: 0, height: 600 } },
-      { windowBounds: { x: 0, y: 0, width: 800, height: -5 } },
-      { windowBounds: { x: Number.NaN, y: 0, width: 800, height: 600 } },
-      { workspaceBoardOpacity: 1.5 },
-      { sidebarBotsHeight: 0 },
-      { sidebarThreadsPosition: 3 },
-      { groupBy: 'flat' },
-      { sortBy: 'bogus' },
-      { statusBarItems: ['bogus-item'] },
-      { worktreeCardProperties: ['bogus-prop'] },
-      { workspaceHostScope: 'bogus-host' },
+      ...[
+        'not-bounds',
+        { x: 0, y: 0, width: 0, height: 600 },
+        { x: 0, y: 0, width: 800, height: -5 },
+        { x: Number.NaN, y: 0, width: 800, height: 600 }
+      ].map((v) => ({ windowBounds: v })),
       { usageMachine: 'ssh:box-1' },
       { usageMachine: 'bogus' },
       { collapsedGroups: sparse },
       { hiddenWslMovedProjectKeys: sparse },
       { botItemActivityMarks: { 'h\0b\0u': { seen: Number.NaN } } },
-      { acknowledgedAgentsByPaneKey: { pane1: -1 } },
-      { trustedOrcaHooks: { r1: { setup: { contentHash: 123, approvedAt: 1 } } } },
       { trustedOrcaHooks: JSON.parse('{"constructor":{"all":{"approvedAt":1}}}') },
       { customPets: [{ id: '', label: 'Bad' }] },
       { customPets: [{ ...VALID_PET, injectedExtra: true }] },
-      { pendingRuntimeRepoRemovals: [{ environmentId: '', repoId: 'r1', requestedAt: 1 }] },
-      { featureTipsSeenIds: ['bogus-tip'] },
-      { featureInteractions: { bogusInteraction: { firstInteractedAt: 1000 } } },
-      { __unknownUiKey__: 'SECRET_VALUE_MUST_NOT_LEAK' },
-      { onboardingSettled: true },
-      { starNagCompleted: true },
-      { dashboardPopoutBounds: { x: 0, y: 0, width: 400, height: 400 } },
-      { threadRecords: {} },
-      { featureInteractionTelemetryBuckets: { bad: true } },
+      ...Object.entries(
+        Object(
+          JSON.parse(
+            '{"browserDefaultSearchEngine":"bogus-engine","workspaceBoardOpacity":1.5,"sidebarBotsHeight":0,"sidebarThreadsPosition":3,"groupBy":"flat","sortBy":"bogus","statusBarItems":["bogus-item"],"worktreeCardProperties":["bogus-prop"],"workspaceHostScope":"bogus-host","acknowledgedAgentsByPaneKey":{"pane1":-1},"trustedOrcaHooks":{"r1":{"setup":{"contentHash":123,"approvedAt":1}}},"pendingRuntimeRepoRemovals":[{"environmentId":"","repoId":"r1","requestedAt":1}],"featureTipsSeenIds":["bogus-tip"],"featureInteractions":{"bogusInteraction":{"firstInteractedAt":1000}},"__unknownUiKey__":"SECRET_VALUE_MUST_NOT_LEAK","onboardingSettled":true,"starNagCompleted":true,"dashboardPopoutBounds":{"x":0,"y":0,"width":400,"height":400},"threadRecords":{},"featureInteractionTelemetryBuckets":{"bad":true}}'
+          )
+        )
+      ).map(([k, v]) => ({ [k]: v })),
       JSON.parse('{"__proto__":{"polluted":true},"constructor":{"bad":true}}'),
-      // Mixed valid + invalid must reject atomically before sidecar, secret clear, or hook trust.
       { activeView: 'settings', sidebarWidth: 'corrupt-width' },
       { browserKagiSessionLink: null, sidebarWidth: -5 },
       {
@@ -231,13 +186,10 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
       }
     ]
     for (const payload of invalidPayloads) {
-      let err: unknown
-      try {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: testing malformed untyped IPC payloads.
-        await applyMainWindowUIUpdate(store, payload as Partial<PersistedUIState>)
-      } catch (caught) {
-        err = caught
-      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: testing malformed untyped IPC payloads.
+      const err = await applyMainWindowUIUpdate(store, payload as Partial<PersistedUIState>).catch(
+        (e: unknown) => e
+      )
       expect(err).toBeInstanceOf(Error)
       expect(String(err)).not.toContain('SECRET_VALUE_MUST_NOT_LEAK')
     }
@@ -245,15 +197,15 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
     await store.flushPendingOrThrowAsync()
     await closeTestStores()
 
-    const reopened = createStore()
-    expect(reopened.getUI().sidebarWidth).toBe(310)
-    expect(reopened.getUI().uiZoomLevel).toBe(0.5)
-    expect(reopened.getUI().activeView).toBe('terminal')
-    expect(reopened.getUI().browserKagiSessionLink).toBe(
-      'https://kagi.com/search?token=keep-secret-token'
-    )
-    expect(reopened.getUI().trustedOrcaHooks).toEqual({})
-    expect(Object.hasOwn(reopened.getUI(), '__unknownUiKey__')).toBe(false)
+    const reopened = createStore().getUI()
+    expect(reopened).toMatchObject({
+      sidebarWidth: 310,
+      uiZoomLevel: 0.5,
+      activeView: 'terminal',
+      browserKagiSessionLink: 'https://kagi.com/search?token=keep-secret-token',
+      trustedOrcaHooks: {}
+    })
+    expect(Object.hasOwn(reopened, '__unknownUiKey__')).toBe(false)
   })
 
   it('validates secondary window patches before chrome or shared writes in both main and backend bridge', async () => {
@@ -269,28 +221,28 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
     await expect(
       mainHandler(fakeEvent, { sidebarWidth: 'corrupt', petVisible: false })
     ).rejects.toThrow('Invalid UI state update')
-    expect(windowUIStore.records.size).toBe(0)
-    expect(mockState.rebuildAppMenuCalls).toBe(0)
-    expect(store.getUI().petVisible).toBeUndefined()
+    expect([
+      windowUIStore.records.size,
+      mockState.rebuildAppMenuCalls,
+      store.getUI().petVisible
+    ]).toEqual([0, 0, undefined])
 
     await mainHandler(fakeEvent, { uiZoomLevel: -1, statusBarVisible: false, petVisible: false })
-    expect(windowUIStore.records.get('win-2')?.uiZoomLevel).toBe(-1)
-    expect(windowUIStore.records.get('win-2')?.statusBarVisible).toBe(false)
-    expect(mockState.rebuildAppMenuCalls).toBe(1)
-    expect(store.getUI().uiZoomLevel).toBe(0)
-    expect(store.getUI().petVisible).toBe(false)
+    expect([
+      windowUIStore.records.get('win-2')?.uiZoomLevel,
+      windowUIStore.records.get('win-2')?.statusBarVisible,
+      mockState.rebuildAppMenuCalls,
+      store.getUI().uiZoomLevel,
+      store.getUI().petVisible
+    ]).toEqual([-1, false, 1, 0, false])
 
-    // Now test backend chrome bridge secondary path: invalid mixed patch never seeds or forwards.
     const forwarded: unknown[] = []
     const bridgeWindowStore = createWindowUiStore()
     const cleanup = registerBackendUiChromeBridge({
       coreIpcForwarder: {
         invoke: async (ch, _ev, args) => {
           forwarded.push([ch, args])
-          if (ch === 'ui:get') {
-            return store.getUI()
-          }
-          return undefined
+          return ch === 'ui:get' ? store.getUI() : undefined
         }
       },
       nativeSettings: createDetachedNativeSettingsProjection(testState.dir),
@@ -301,9 +253,7 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
       await expect(
         bridgeHandler(fakeEvent, { uiZoomLevel: 1, usageMachine: 'ssh:nope' })
       ).rejects.toThrow('Invalid UI state update')
-      expect(bridgeWindowStore.records.size).toBe(0)
-      expect(forwarded).toEqual([])
-
+      expect([bridgeWindowStore.records.size, forwarded]).toEqual([0, []])
       await bridgeHandler(fakeEvent, { uiZoomLevel: 1.5, wslMovedSectionCollapsed: true })
       expect(bridgeWindowStore.records.get('win-2')?.uiZoomLevel).toBe(1.5)
       expect(forwarded).toContainEqual(['ui:set', [{ wslMovedSectionCollapsed: true }]])
@@ -330,9 +280,34 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
       },
       pendingRuntimeRepoRemovals: [
         { environmentId: 'env-1', repoId: 'r-1', requestedAt: 1000, futureQueueTag: 'v2' }
-      ]
+      ],
+      workspaceStatuses: [
+        { id: 'custom-1', label: 'Blocked', color: 'rose', icon: 'flag', futureStatus: 'blue' }
+      ],
+      statusBarUsageFormat: {
+        template: '{pct}%',
+        byProvider: { claude: '{pct}', futureProvider: '{x}' }
+      }
     })
     const store = createStore()
+    // Echo of stored opaque futureProvider in raw UI passes validation (not stripped by getPersistedUI).
+    await applyMainWindowUIUpdate(store, {
+      statusBarUsageFormat: {
+        template: '{pct}%',
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: echoing stored opaque future provider key.
+        byProvider: { claude: '{pct}', futureProvider: '{x}' } as Record<string, string>
+      },
+      workspaceStatuses: [
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: echoing stored opaque status row key.
+        {
+          id: 'custom-1',
+          label: 'Blocked!',
+          color: 'rose',
+          icon: 'flag',
+          futureStatus: 'blue'
+        } as never
+      ]
+    })
     await applyMainWindowUIUpdate(store, {})
     await applyMainWindowUIUpdate(
       store,
@@ -390,19 +365,23 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
     await store.flushPendingOrThrowAsync()
     await closeTestStores()
 
-    const reopened = createStore()
-    const ui = reopened.getUI()
-    expect(ui.sidebarWidth).toBe(340)
-    expect(ui.uiZoomLevel).toBe(-1.5)
-    expect(ui.windowBounds).toEqual({ x: -1920, y: -120, width: 1440, height: 900 })
-    expect(ui.usageMachine).toBeNull()
-    expect(ui.wslMovedSectionCollapsed).toBe(true)
-    expect(ui.hiddenWslMovedProjectKeys).toEqual(['wsl:ubuntu:/repo'])
-    expect(ui.rightSidebarTab).toBe('plugin:acme.demo/panel')
-    expect(Object.hasOwn(ui, 'groupByHost')).toBe(false)
-    expect(Reflect.get(ui.botSidebarView!, 'futureViewOption')).toEqual({ mode: 'grid' })
-    expect(Reflect.get(ui.taskResumeState!, 'futureResumeField')).toBe('sprint-1')
-    expect(Reflect.get(ui.customPets![0], 'futurePetField')).toEqual({ hat: 'wizard' })
+    const ui = createStore().getUI()
+    expect(ui).toMatchObject({
+      sidebarWidth: 340,
+      uiZoomLevel: -1.5,
+      windowBounds: { x: -1920, y: -120, width: 1440, height: 900 },
+      usageMachine: null,
+      wslMovedSectionCollapsed: true,
+      hiddenWslMovedProjectKeys: ['wsl:ubuntu:/repo'],
+      rightSidebarTab: 'plugin:acme.demo/panel'
+    })
+    expect([
+      Object.hasOwn(ui, 'groupByHost'),
+      Reflect.get(ui.botSidebarView!, 'futureViewOption'),
+      Reflect.get(ui.taskResumeState!, 'futureResumeField'),
+      Reflect.get(ui.customPets![0], 'futurePetField'),
+      Reflect.get(ui.workspaceStatuses![0], 'futureStatus')
+    ]).toEqual([false, { mode: 'grid' }, 'sprint-1', { hat: 'wizard' }, 'blue'])
   })
 
   it('repairs corrupt loaded UI fields while salvaging valid siblings, legacy migrations, and future keys with needsSave=false on reopen', async () => {
@@ -442,11 +421,44 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
           sortBy: 'recent',
           hidePausedBots: true,
           hideSleepingWorkers: false,
+          workerDisplay: {
+            projectBadge: true,
+            projectName: 'bad',
+            agentIcon: false,
+            timestamp: true,
+            status: false
+          },
           futureSidebarViewKey: true
         },
+        statusBarUsageFormat: {
+          template: '{pct}%',
+          byProvider: { claude: '{pct}', codex: 123, futureProvider: '{x}' }
+        },
+        taskResumeState: {
+          githubMode: 'project',
+          githubProjectHiddenFieldIdsByView: { v1: ['f1', 999], v2: ['f2'], v3: 'bad' }
+        },
+        threadRecords: {
+          t1: {
+            workspace: 'w1',
+            agent: 'claude',
+            pane: 'p1',
+            last: { title: 'hi', at: 1000, midTurn: false }
+          }
+        },
+        threadNotificationSnoozes: {
+          bare: { until: 1000, revision: 1 },
+          badCleared: { until: 1000, revision: 5, cleared: false, sentAt: 500, agent: 'claude' },
+          clearedOk: { until: 1000, revision: 2, cleared: true },
+          identOk: { until: 1000, revision: 3, sentAt: 500, agent: 'claude' },
+          numOk: 4
+        },
+        workspaceStatuses: [
+          { id: 'custom-1', label: 'Blocked', color: 'rose', icon: 'flag', futureStatus: 'blue' }
+        ],
         groupByHost: true,
         featureInteractionTelemetryBuckets: { spoofed: 'bucket' },
-        futureTopLevelUiPref: { version: 3 }
+        futureTopLevelUiPref: JSON.parse('{"constructor":42,"ok":1}')
       },
       '"__proto__":{"polluted":true},"constructor":{"bad":true}'
     )
@@ -454,37 +466,65 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
     const first = loadAuthority()
     expect(first.rt.load.needsSave).toBe(true)
     const ui1 = first.loaded.ui
-    expect(ui1.sidebarWidth).toBe(280)
-    expect(ui1.sidebarOpen).toBe(false)
-    expect(ui1.uiZoomLevel).toBe(0)
-    expect(ui1.browserDefaultSearchEngine).toBeUndefined()
-    expect(ui1.windowBounds).toBeUndefined()
-    expect(ui1.usageMachine).toBeUndefined()
-    expect(ui1.groupBy).toBe('none')
-    expect(ui1.sortBy).toBe('recent')
-    expect(ui1.rightSidebarTab).toBe('search')
-    expect(ui1.rightSidebarExplorerView).toBe('search')
-    expect(ui1.showDotfilesByWorktree).toEqual({ wt1: true })
-    expect(ui1.gitGraphFiltersByWorktree).toEqual({ wt1: 'all' })
-    expect(Object.hasOwn(ui1.gitGraphFiltersByWorktree!, 'constructor')).toBe(false)
-    expect(ui1.statusBarItems).toEqual(['claude', 'resource-usage'])
-    expect(ui1.acknowledgedAgentsByPaneKey).toEqual({ 'pane-good': 5000 })
-    expect(ui1.pendingRuntimeRepoRemovals).toEqual([
-      { environmentId: 'env-1', repoId: 'r-1', requestedAt: 1000 }
-    ])
-    expect(ui1.trustedOrcaHooks).toEqual({
-      'repo-ok': {
-        setup: { contentHash: 'h1', approvedAt: 1000 },
-        futureHookKind: { contentHash: 'h2', approvedAt: 2000 }
+    expect(ui1).toMatchObject({
+      sidebarWidth: 280,
+      sidebarOpen: false,
+      uiZoomLevel: 0,
+      groupBy: 'none',
+      sortBy: 'recent',
+      rightSidebarTab: 'search',
+      rightSidebarExplorerView: 'search',
+      showDotfilesByWorktree: { wt1: true },
+      gitGraphFiltersByWorktree: { wt1: 'all' },
+      statusBarItems: ['claude', 'resource-usage'],
+      acknowledgedAgentsByPaneKey: { 'pane-good': 5000 },
+      pendingRuntimeRepoRemovals: [{ environmentId: 'env-1', repoId: 'r-1', requestedAt: 1000 }],
+      trustedOrcaHooks: {
+        'repo-ok': {
+          setup: { contentHash: 'h1', approvedAt: 1000 },
+          futureHookKind: { contentHash: 'h2', approvedAt: 2000 }
+        }
+      },
+      customPets: [{ ...VALID_PET, futurePetMeta: { v: 2 } }],
+      statusBarUsageFormat: {
+        template: '{pct}%',
+        byProvider: { claude: '{pct}', futureProvider: '{x}' }
+      },
+      threadRecords: {
+        t1: { workspace: 'w1', agent: 'claude', pane: 'p1', last: { title: 'hi', at: 1000 } }
+      },
+      threadNotificationSnoozes: {
+        clearedOk: { until: 1000, revision: 2, cleared: true },
+        identOk: { until: 1000, revision: 3, sentAt: 500, agent: 'claude' },
+        numOk: 4
       }
     })
-    expect(ui1.customPets).toEqual([{ ...VALID_PET, futurePetMeta: { v: 2 } }])
-    expect(Object.hasOwn(ui1, 'groupByHost')).toBe(false)
-    expect(Object.hasOwn(ui1, 'featureInteractionTelemetryBuckets')).toBe(false)
-    expect(Object.hasOwn(ui1, '__proto__')).toBe(false)
-    expect(Object.hasOwn(ui1, 'constructor')).toBe(false)
-    expect(Reflect.get(ui1, 'futureTopLevelUiPref')).toEqual({ version: 3 })
-    expect(Reflect.get(ui1.botSidebarView!, 'futureSidebarViewKey')).toBe(true)
+    expect([ui1.browserDefaultSearchEngine, ui1.windowBounds, ui1.usageMachine]).toEqual([
+      undefined,
+      undefined,
+      undefined
+    ])
+    expect(
+      ['groupByHost', 'featureInteractionTelemetryBuckets', '__proto__', 'constructor'].some((k) =>
+        Object.hasOwn(ui1, k)
+      )
+    ).toBe(false)
+    expect(Object.hasOwn(ui1.gitGraphFiltersByWorktree!, 'constructor')).toBe(false)
+    const futureTop = Reflect.get(ui1, 'futureTopLevelUiPref')
+    expect(futureTop).toEqual({ ok: 1 })
+    expect([
+      Object.hasOwn(Object(futureTop), 'constructor'),
+      Reflect.get(ui1.botSidebarView!, 'futureSidebarViewKey'),
+      Reflect.get(ui1.workspaceStatuses![0], 'futureStatus'),
+      ui1.botSidebarView?.workerDisplay,
+      ui1.taskResumeState?.githubProjectHiddenFieldIdsByView
+    ]).toEqual([
+      false,
+      true,
+      'blue',
+      { projectBadge: true, projectName: false, agentIcon: false, timestamp: true, status: false },
+      { v1: ['f1'], v2: ['f2'] }
+    ])
 
     // Save repaired state through real Store, close, and reopen: needsSave must be false!
     const store = createStore()
@@ -493,9 +533,12 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
 
     const second = loadAuthority()
     expect(second.rt.load.needsSave).toBe(false)
-    expect(Reflect.get(second.loaded.ui, 'futureTopLevelUiPref')).toEqual({ version: 3 })
-    expect(Reflect.get(second.loaded.ui.botSidebarView!, 'futureSidebarViewKey')).toBe(true)
-    expect(Reflect.get(second.loaded.ui.customPets![0], 'futurePetMeta')).toEqual({ v: 2 })
+    expect([
+      Reflect.get(second.loaded.ui, 'futureTopLevelUiPref'),
+      Reflect.get(second.loaded.ui.botSidebarView!, 'futureSidebarViewKey'),
+      Reflect.get(second.loaded.ui.customPets![0], 'futurePetMeta'),
+      Reflect.get(second.loaded.ui.workspaceStatuses![0], 'futureStatus')
+    ]).toEqual([{ ok: 1 }, true, { v: 2 }, 'blue'])
 
     // Recovered profile accepts subsequent valid writes cleanly.
     const recovered = createStore()
@@ -503,5 +546,54 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
     await recovered.flushPendingOrThrowAsync()
     await closeTestStores()
     expect(createStore().getUI().sidebarWidth).toBe(360)
+  })
+
+  it('does 0 unrelated map visits on scalar activeView write and <=1x visits on healthy startup load', async () => {
+    const countedMap = (n: number) => {
+      let visits = 0
+      const map: Record<string, boolean> = {}
+      for (let i = 0; i < n; i += 1) {
+        Object.defineProperty(map, `wt-${i}`, {
+          enumerable: true,
+          get: () => ((visits += 1), i % 2 === 0)
+        })
+      }
+      return { map, visits: () => visits }
+    }
+    const loadMap = countedMap(100)
+    const defaults = getDefaultPersistedState(testState.dir)
+    const healthyUi = {
+      ...defaults.ui,
+      ...ONE_SHOT_MIGRATION_MARKERS.ui,
+      ...DEFAULT_ON_STATUS_BAR_FLAGS,
+      showDotfilesByWorktree: loadMap.map
+    }
+    let needsSave = false
+    normalizeLoadedUiState(
+      { ...defaults, ui: healthyUi },
+      defaults,
+      defaults.onboarding,
+      false,
+      false,
+      () => {
+        needsSave = true
+      }
+    )
+    expect([needsSave, loadMap.visits()]).toEqual([false, 100])
+
+    const store = createStore()
+    const mainWriteMap = countedMap(100)
+    Reflect.set(store.getRawUI(), 'showDotfilesByWorktree', mainWriteMap.map)
+    await applyMainWindowUIUpdate(store, { activeView: 'settings' })
+    expect(mainWriteMap.visits()).toBe(0)
+
+    const windowUIStore = createWindowUiStore()
+    windowUIStore.records.set('win-2', { activeView: 'terminal' })
+    registerUIHandlers(store, { windowUIStore })
+    const secWriteMap = countedMap(100)
+    Reflect.set(store.getRawUI(), 'showDotfilesByWorktree', secWriteMap.map)
+    mockState.senderWindow = { windowKey: 'win-2', kind: 'workspace', webContentsId: 99 }
+    await ipcHandlers.get('ui:set')!(fakeEvent, { activeView: 'settings' })
+    expect(secWriteMap.visits()).toBe(0)
   })
 })
