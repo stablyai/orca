@@ -21,7 +21,10 @@ export type TerminalDocumentRowFactory = {
     ...args: [
       ...line: [unknown, unknown, unknown, unknown, unknown, unknown, unknown, unknown],
       cellWidth: number,
-      widthCache: { get: (text: string, bold: boolean, italic: boolean) => number },
+      widthCache: {
+        clear: () => void
+        get: (text: string, bold: boolean, italic: boolean) => number
+      },
       ...rest: unknown[]
     ]
   ) => HTMLSpanElement[]

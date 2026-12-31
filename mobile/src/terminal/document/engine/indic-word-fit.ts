@@ -72,7 +72,7 @@ function fitWord({ span, text }: IndicWord, room: number, width: number) {
   // Scale an inner span, as scaling the background leaves seams between words.
   const narrowed = document.createElement('span')
   narrowed.textContent = text
-  narrowed.style.cssText = `text-decoration:inherit;zoom:1;transform-origin:0 0;transform:scaleX(${room / width})`
+  narrowed.style.cssText = `font-weight:inherit;text-decoration:inherit;zoom:1;transform-origin:0 0;transform:scaleX(${room / width})`
   span.append(narrowed)
 }
 
@@ -84,9 +84,14 @@ export function fitIndicWordsToCells(term: TerminalDocumentTerminal) {
     return
   }
   const createRow = rowFactory.createRow
+  let measured = 0
   rowFactory.createRow = function (this: TerminalDocumentRowFactory, ...args) {
     const { joined, words } = joinIndicWords(createRow.apply(this, args))
     for (const word of words) {
+      // xterm never trims these widths, and whole words can go on changing.
+      if (++measured % 10_000 === 0) {
+        args[9].clear()
+      }
       const { classList } = word.span
       const width = args[9].get(
         word.text,
