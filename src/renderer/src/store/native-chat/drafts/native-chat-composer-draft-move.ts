@@ -355,7 +355,7 @@ function chatMoveReconciler(to: string, added: string): R {
   const [before, hadLocal, byAt] = [records.get(to), hasLocalChange(to), new Map<number, Span>()]
   const prev = before?.text ?? ''
   let [shown, base, synced]: [Saved, Saved, boolean] = [null, null, false]
-  let [committed, syncedAt]: [Saved | undefined, number] = [undefined, -1]
+  let [committed, syncedOut, syncedRev]: [Saved | undefined, Saved, number] = [undefined, null, -1]
   let [cur, at, span, init]: [string, number, Span, Span] = ['', -1, [0, 0], [0, 0]]
   const observe = (d: Saved) => {
     if (!d) {
@@ -419,18 +419,19 @@ function chatMoveReconciler(to: string, added: string): R {
     set: observe,
     span: (d) => (observe(d), byAt.get(d.savedAt) ?? shiftSpan(shown?.text ?? '', d.text, init)),
     ownImg: (x) => hasImg(shown, imgKey(x)) && !hasImg(before, imgKey(x)),
-    write: (s, d, more, must) => apply(baseFor(s), d, more, must),
-    live: (d, seen, next, m, more) => {
+    write: (s, d, more, must, rev = -1) =>
+      synced && !must && rev >= 0 && rev < syncedRev ? undefined : apply(baseFor(s), d, more, must),
+    live: (d, seen, next, m, more, [r, l] = [-1, d?.savedAt ?? -1]) => {
       ;[base, committed] = [baseFor(seen), next === undefined ? committed : next]
       if (m === undefined && synced) {
         const t = next !== undefined ? next : more?.length ? base : undefined
-        const ok = t !== undefined && d?.savedAt === syncedAt && (!t || !stillHolds(d, t))
-        const fresh = !t || t.savedAt >= syncedAt || Boolean(more?.length)
-        return ok && fresh ? ((syncedAt = t?.savedAt ?? -1), t) : undefined
+        const same = syncedOut ? Boolean(d && stillHolds(d, syncedOut)) : d === null
+        const ok = t !== undefined && same && r >= syncedRev && (!t || !stillHolds(d, t))
+        return ok ? ((syncedOut = t), (syncedRev = r), t) : undefined
       }
       const res = m === undefined ? apply(base, d, more) : m
       const out = res === undefined ? base : res
-      return ((synced = true), (syncedAt = out?.savedAt ?? -1), out)
+      return ((synced = true), (syncedOut = out), (syncedRev = m === undefined ? l : r), out)
     }
   }
   return self

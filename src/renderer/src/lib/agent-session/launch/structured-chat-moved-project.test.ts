@@ -592,25 +592,31 @@ it('does not append a spared source draft into destination from an already-open 
       flush: async () => {
         for (const commit of queue) {
           await commit()
+          await new Promise((r) => setImmediate(r))
         }
       }
     }
   }
-  for (const [srcText, suffix, kept] of [
-    ['competing', ' + genuine', '+ genuine'],
-    ['yes', ' check yesterday', 'check yesterday']
+  for (const [srcText, suffix, later, kept, at] of [
+    ['competing', ' + genuine', '', '+ genuine', 20],
+    ['yes', ' check yesterday', '', 'check yesterday', 20],
+    ['competing', ' + edit', ' + later', '+ edit + later', 4_000_000_000_000]
   ] as const) {
     disk.update = update
     disk.drafts.set(OLD_DRAFT, { text: srcText, images: [], savedAt: 19 })
-    disk.drafts.set(newScope, { text: 'first', images: [], savedAt: 20 })
+    disk.drafts.set(newScope, { text: 'first', images: [], savedAt: at })
     await reload([OLD_DRAFT])
     const q = queueWrites()
     const pending = moveChatDraft(destination, 'old-chat')
     await vi.waitFor(() => expect(q.queue).toHaveLength(1))
     updateNativeChatComposerDraft(newScope, { text: `${draftOf('new')}${suffix}` }, 'immediate')
+    if (later) {
+      updateNativeChatComposerDraft(newScope, { text: `${draftOf('new')}${later}` }, 'deferred')
+    }
     await q.flush()
     await pending
-    await nativeChatComposerDraftWritesSettled()
+    disk.update = update
+    await nativeChatComposerDraftWriteSettled(newScope)
     expect(diskPair()).toEqual([srcText, `first\n\n${kept}`])
     expect([draftOf('old-chat'), draftOf('new')]).toEqual([srcText, `first\n\n${kept}`])
   }
