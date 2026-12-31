@@ -2,14 +2,13 @@ import { statSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   writeDurableSecureJsonFile,
-  writeSecureFile,
   writeSecureJsonFile
 } from '../../../../../shared/secure-storage/secure-file'
 import { writeSecureFileAsync } from '../../../../../shared/secure-storage/secure-file-async-write'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import type { DeviceEntry } from './device-entry'
 import { stripPlaintextTokensForDisk } from './device-token-hash'
-import { corruptRegistryBackupPath } from './device-registry-corruption'
+import { quarantineCorruptRegistry } from './device-registry-corruption'
 import {
   readDeviceRegistryFile,
   sameRawBytes,
@@ -417,14 +416,9 @@ export class DeviceRegistryWriter {
     }
     let doubtful = disk.doubtful
     if (isStartupRecovery) {
-      // Atomically persist the exact approved bytes with platform-aware owner-only permissions before marking backup complete.
+      // Atomically persist the exact approved bytes only when owner-only permissions are confirmed before marking backup complete.
       try {
-        if (!snapshotBytes) {
-          throw new Error('Missing startup corrupt bytes')
-        }
-        writeSecureFile(corruptRegistryBackupPath(this.registryPath), snapshotBytes, {
-          durable: 'compatible'
-        })
+        quarantineCorruptRegistry(this.registryPath, snapshotBytes)
       } catch (error) {
         policy?.onDiskRefused()
         throw new DeviceRegistryDiskRefusalError(

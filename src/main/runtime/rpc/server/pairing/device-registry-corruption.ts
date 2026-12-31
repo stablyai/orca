@@ -3,6 +3,7 @@ import { readdirSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { isFileMissing } from '#shared/errors/errno-code'
+import { writeSecureFile } from '#shared/secure-storage/secure-file'
 
 // Corrupt registries may recover from backup; absence cannot justify a client erasing its key.
 function corruptCopyPrefix(registryPath: string): string {
@@ -29,10 +30,25 @@ export async function corruptRegistryCopyExistsAsync(registryPath: string): Prom
   }
 }
 
-/** Unique sibling backup path for setting aside approved corrupt bytes before recovery. */
-export function corruptRegistryBackupPath(registryPath: string): string {
-  return join(
+/** Atomically backs up exact approved corrupt bytes with confirmed owner-only permissions; throws otherwise. */
+export function quarantineCorruptRegistry(
+  registryPath: string,
+  approvedBytes: Buffer | null
+): void {
+  if (!approvedBytes) {
+    throw new Error(`Cannot back up corrupt registry ${registryPath}: missing approved bytes`)
+  }
+  const target = join(
     dirname(registryPath),
     `${corruptCopyPrefix(registryPath)}${Date.now()}-${randomBytes(4).toString('hex')}`
   )
+  const restricted = writeSecureFile(target, approvedBytes, {
+    durable: 'compatible',
+    ownerOnly: true
+  })
+  if (!restricted) {
+    throw new Error(
+      `Cannot back up corrupt registry ${registryPath}: owner-only permissions could not be confirmed`
+    )
+  }
 }

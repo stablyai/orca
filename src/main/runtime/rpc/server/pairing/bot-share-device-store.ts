@@ -7,13 +7,10 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isDevicePublicKeyB64 } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
-import {
-  hardenExistingSecureFile,
-  writeSecureFile
-} from '../../../../../shared/secure-storage/secure-file'
+import { hardenExistingSecureFile } from '../../../../../shared/secure-storage/secure-file'
 import { writeSecureFileAsync } from '../../../../../shared/secure-storage/secure-file-async-write'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
-import { corruptRegistryBackupPath } from './device-registry-corruption'
+import { quarantineCorruptRegistry } from './device-registry-corruption'
 import type { AccountPhone } from './device-entry'
 import { validAccountPhone, validRelayBinding } from './device-registry-row-validation'
 import { BOT_SHARE_DEVICES_FILENAME } from './mobile-pairing-files'
@@ -257,12 +254,12 @@ export class BotShareDeviceStore {
     }
   }
 
-  /** Set aside with platform-aware owner-only permissions before any future rewrite can proceed. */
+  /** Set aside with confirmed owner-only permissions before any future rewrite can proceed. */
   private setAsideCorruptFile(rawBytes: Buffer): void {
     try {
-      writeSecureFile(corruptRegistryBackupPath(this.path), rawBytes, { durable: 'compatible' })
+      quarantineCorruptRegistry(this.path, rawBytes)
     } catch (error) {
-      // Left in place without a confirmed backup, it must not be written over.
+      // Left in place without a confirmed private backup, it must not be written over.
       this.unreadable = true
       console.error('[runtime] Failed to set aside unreadable share devices:', error)
     }
