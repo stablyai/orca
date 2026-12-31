@@ -9,6 +9,7 @@ import { createAutomationRunWriter } from '../../../automations/run-history/run-
 import { buildProfileStateCutoverFixture } from '../../profile-state-cutover-fixture'
 import { fixture as delayedFixture } from '../../loading-store/profile-writing/profile-state-delayed-authority-fixture'
 import { Store } from '../../loading-store/store'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import { openProfileStateDatabase } from '../database/profile-state-database'
 import { readProfileStateRevision } from '../database/profile-state-revision'
 import {
@@ -693,5 +694,103 @@ describe('automation runs keyed row patches', () => {
     } finally {
       verifyAfter.db.close()
     }
+  })
+
+  it('persists kept ended-wait runs via normalized row patches and removes them on bot deletion', async () => {
+    const appDir = makeTempDir('orca-ended-wait-patch-')
+    installFakeAppEnvironment({ getPath: () => appDir })
+    const dbPath = join(appDir, 'profile-state.db')
+    const dataFile = join(appDir, 'orca-data.json')
+    const profileId = 'ended-wait-patch-test'
+
+    const bootstrap = new ProfileStateSqliteAuthority(dbPath, profileId)
+    bootstrap.writeSerializedState(
+      Buffer.from(
+        JSON.stringify({
+          ...buildProfileStateCutoverFixture(appDir),
+          automations: [],
+          automationRuns: []
+        })
+      )
+    )
+    const initialState = bootstrap.readInitialState()
+    const parsedInitial = initialState.takeParsedState?.()
+    const workerAuthority = new ProfileStateWorkerAuthority(bootstrap.retireForWorker(), {
+      workerPath
+    })
+    authoritiesToClose.push(workerAuthority)
+    await workerAuthority.ready
+
+    const store = new Store({
+      dataFile,
+      profileStateAuthority: workerAuthority,
+      initialAuthorityState: {
+        authority: workerAuthority,
+        takeParsedState: () => parsedInitial
+      }
+    })
+    const createWait = (name: string, botId: string) =>
+      store.createAutomation({
+        name,
+        prompt: `Check ${name}`,
+        agentId: 'claude',
+        projectId: '',
+        workspaceMode: 'existing',
+        workspaceId: `folder:${botId}`,
+        timezone: 'UTC',
+        rrule: 'FREQ=DAILY;BYHOUR=0;BYMINUTE=0',
+        dtstart: Date.UTC(9999, 0, 1),
+        bot: { botId, runsIn: 'chat', resultsTo: 'chat' },
+        on: [{ id: 'ci', source: 'github', event: 'ci_finished', subject: 'stablyai/orca#1' }],
+        once: {}
+      })
+    const completeRun = (
+      automation: ReturnType<typeof createWait>,
+      at: number,
+      trigger: 'scheduled' | 'manual' = 'scheduled'
+    ) => {
+      const run = store.parts.automations.createAutomationRun(automation, at, trigger)
+      store.parts.automations.updateAutomationRun({ runId: run.id, status: 'completed' })
+      return run
+    }
+    const readSavedRuns = () => {
+      const handle = openProfileStateDatabase(dbPath, profileId)
+      try {
+        const doc = readProfileStateAutomationRunsDocument(
+          handle.db,
+          readProfileStateRevision(handle.db),
+          'parsed'
+        )
+        return readRunRecords(doc?.value)
+      } finally {
+        handle.db.close()
+      }
+    }
+
+    store.saveBot(makeTestBot({ id: 'bot-1', hostId: 'local', name: 'Ranger' }))
+    const wait = createWait('Deploy check', 'bot-1')
+    const waitRun = completeRun(wait, 1_700_000_001_000)
+
+    const manual = createWait('Removed wait', 'bot-1')
+    completeRun(manual, 1_700_000_002_000)
+    await store.flushPendingOrThrowAsync()
+
+    store.deleteAutomation(wait.id, { keepEndedWaitRuns: true })
+    store.deleteAutomation(manual.id)
+    await store.flushPendingOrThrowAsync()
+
+    const afterEnd = readSavedRuns()
+    expect(afterEnd.map((entry) => entry.id)).toEqual([waitRun.id])
+    expect(afterEnd[0]?.endedWait).toMatchObject({
+      name: 'Deploy check',
+      botId: 'bot-1',
+      botName: 'Ranger'
+    })
+
+    store.removeBot({ id: 'bot-1', hostId: 'local' })
+    await store.flushPendingOrThrowAsync()
+    await store.freezeWritesAsync()
+    await workerAuthority.close()
+    expect(readSavedRuns()).toEqual([])
   })
 })

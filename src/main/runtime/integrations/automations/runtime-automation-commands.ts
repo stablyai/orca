@@ -73,7 +73,13 @@ export class RuntimeAutomationCommands {
     }
     return this.withProbePriority(() => {
       if (automationId) {
-        this.host.controller.assertOwner(automationId, expectedOwner, 'read')
+        const hasEndedWaitRuns =
+          !expectedOwner &&
+          !this.host.controller.list().some((entry) => entry.id === automationId) &&
+          this.host.controller.listRuns(automationId).some((entry) => entry.endedWait !== undefined)
+        if (!hasEndedWaitRuns) {
+          this.host.controller.assertOwner(automationId, expectedOwner, 'read')
+        }
       }
       return read()
     })

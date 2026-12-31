@@ -77,7 +77,9 @@ function withoutLegacyRunUnknown(
 function legacyRunAutomationExists(sources: BotConversationActsForSources, root: string): boolean {
   try {
     const { automations } = sources.parts.commands
-    const run = automations.listRuns().find((entry) => entry.chatSessionId === root)
+    const run = automations
+      .listRuns()
+      .find((entry) => !entry.endedWait && entry.chatSessionId === root)
     return run !== undefined && automations.show(run.automationId) !== undefined
   } catch {
     return false

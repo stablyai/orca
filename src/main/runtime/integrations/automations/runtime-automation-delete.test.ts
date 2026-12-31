@@ -18,6 +18,7 @@ import { botChatSessions } from '../../../bots/chats/bot-chat-session'
 import { sendBotGroupAutomationRun } from '../../../bots/groups/bot-group-automation-run'
 import type { BotGroupRuntime } from '../../../bots/groups/bot-group-runtime'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import { RuntimeAutomationCommands } from './runtime-automation-commands'
 import { RuntimeAutomationController } from './runtime-automation-controller'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -264,4 +265,60 @@ it("withdraws a reused chat's queued prompt, but not one a person has since edit
       expect.objectContaining({ messageId: edited!.messageId })
     ])
   )
+})
+
+it('reads ended-wait runs by automationId only without an owner fence, and keeps unknown and removed ids refused', async () => {
+  const { store } = await storeWith()
+  const wait = store.createAutomation({
+    name: 'Deploy check',
+    prompt: 'Check deploy',
+    agentId: 'claude',
+    projectId: '',
+    workspaceMode: 'existing',
+    workspaceId: 'folder:bot-1',
+    timezone: 'UTC',
+    rrule: 'FREQ=DAILY;BYHOUR=0;BYMINUTE=0',
+    dtstart: Date.UTC(9999, 0, 1),
+    bot: { botId: bot.id, runsIn: 'chat', resultsTo: 'chat' },
+    on: [{ id: 'ci', source: 'github', event: 'ci_finished', subject: 'stablyai/orca#1' }],
+    once: {}
+  })
+  const run = store.parts.automations.createAutomationRun(wait, NOW)
+  store.parts.automations.updateAutomationRun({ runId: run.id, status: 'completed' })
+
+  const manual = store.createAutomation({
+    name: 'Removed wait',
+    prompt: 'Check manual remove',
+    agentId: 'claude',
+    projectId: '',
+    workspaceMode: 'existing',
+    workspaceId: 'folder:bot-1',
+    timezone: 'UTC',
+    rrule: 'FREQ=DAILY;BYHOUR=0;BYMINUTE=0',
+    dtstart: Date.UTC(9999, 0, 1),
+    bot: { botId: bot.id, runsIn: 'chat', resultsTo: 'chat' },
+    on: [{ id: 'ci', source: 'github', event: 'ci_finished', subject: 'stablyai/orca#1' }],
+    once: {}
+  })
+  const manualRun = store.parts.automations.createAutomationRun(manual, NOW + 1)
+  store.parts.automations.updateAutomationRun({ runId: manualRun.id, status: 'completed' })
+
+  const controller = new RuntimeAutomationController(store, NO_LOOKUPS)
+  const commands = new RuntimeAutomationCommands({
+    controller,
+    store,
+    notifyAutomationsChanged: () => undefined,
+    servesWithoutWindow: () => true
+  })
+
+  await commands.removeEndedWait(wait.id)
+  await commands.delete(manual.id)
+
+  expect(commands.listRuns(wait.id).map((entry) => entry.id)).toEqual([run.id])
+  expect(commands.showRun(wait.id, run.id).id).toBe(run.id)
+  expect(() => commands.listRuns(wait.id, { selector: { kind: 'self' } })).toThrow(
+    'Automation not found.'
+  )
+  expect(() => commands.listRuns(manual.id)).toThrow('Automation not found.')
+  expect(() => commands.listRuns('missing-id')).toThrow('Automation not found.')
 })

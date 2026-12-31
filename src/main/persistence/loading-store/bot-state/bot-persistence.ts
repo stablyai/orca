@@ -16,8 +16,9 @@ import type { WriteSchedulingOperations } from '../profile-writing/write-schedul
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { removeEndedWaitRunsForBot } from '../../scheduling-automations/automation-definition-removal'
 
-type BotRuntime = Pick<StoreRuntimeState, 'state'>
+type BotRuntime = Pick<StoreRuntimeState, 'state' | 'automationRunsChanges' | 'changes'>
 
 /** The profile domains a bot write changes. */
 const BOT_SAVE_DOMAINS = [
@@ -257,6 +258,7 @@ export class BotPersistence {
         delete state.botsUnreadable
       }
     }
+    let removedEndedWaitRuns = false
     if (!remaining.some((entry) => entry.id === bot.id)) {
       const botShares = removeBotShares(state.botShares, bot.id)
       if (botShares === undefined) {
@@ -264,9 +266,19 @@ export class BotPersistence {
       } else {
         state.botShares = botShares
       }
+      removedEndedWaitRuns = removeEndedWaitRunsForBot(
+        state,
+        (delta, prev, next) =>
+          this.runtime.automationRunsChanges.recordDeltaOrReplace(delta, prev, next, () =>
+            this.runtime.changes.markDomains('automationRuns')
+          ),
+        bot.id
+      )
     }
     this.setBots(remaining)
-    scheduling.scheduleSave(BOT_SAVE_DOMAINS)
+    scheduling.scheduleSave(
+      removedEndedWaitRuns ? [...BOT_SAVE_DOMAINS, 'automationRuns'] : BOT_SAVE_DOMAINS
+    )
     return true
   }
 }

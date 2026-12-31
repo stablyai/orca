@@ -145,6 +145,14 @@ export type AutomationRunStarter = {
   sessionId: string
 }
 
+/** Snapshot kept on runs of a one-time wait after it ends and its definition is removed; older hosts omit it. */
+export type EndedWaitRunSnapshot = {
+  name: string
+  botId?: string
+  botName?: string
+  endedAt: number
+}
+
 export type AutomationRun = {
   id: string
   automationId: string
@@ -215,6 +223,8 @@ export type AutomationRun = {
   setupSkippedReason?: AutomationRunSetupSkippedReason
   /** The skipped setup content, so it can be reviewed and approved for later runs. Older hosts omit it. */
   setupSkippedContent?: SetupTrustMismatch
+  /** Snapshot of a one-time wait kept on its runs after the wait ends; older hosts omit it. */
+  endedWait?: EndedWaitRunSnapshot
   /** Derived on read for non-final runs (never stored); older hosts omit it. */
   waiting?: AutomationRunWaiting
 }

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { AutomationRun, AutomationRunStatus } from './automation-run'
-import { pruneAutomationRuns } from './automation-run-retention'
+import {
+  ENDED_WAIT_RUN_RETENTION_MS,
+  MAX_ENDED_WAIT_RUNS,
+  pruneAutomationRuns
+} from './automation-run-retention'
 
 function makeRuns(status: AutomationRunStatus, count: number, firstCreatedAt: number) {
   return Array.from({ length: count }, (_, i): AutomationRun => {
@@ -50,5 +54,38 @@ describe('pruneAutomationRuns', () => {
       ...protectedRuns,
       ...newerReal
     ])
+  })
+
+  it('bounds ended-wait runs by age and global cap without evicting living automations', () => {
+    const now = 1_800_000_000_000
+    const living = makeRuns('completed', 100, 1000)
+    const expiredWait: AutomationRun = {
+      ...makeRuns('completed', 1, 500)[0]!,
+      id: 'ended-expired',
+      automationId: 'wait-expired',
+      endedWait: {
+        name: 'Expired wait',
+        botId: 'bot-1',
+        endedAt: now - ENDED_WAIT_RUN_RETENTION_MS - 1
+      }
+    }
+    const recentWaits = Array.from({ length: MAX_ENDED_WAIT_RUNS + 15 }, (_, i): AutomationRun => ({
+      ...makeRuns('completed', 1, 10_000 + i)[0]!,
+      id: `ended-${i}`,
+      automationId: `wait-${i}`,
+      endedWait: {
+        name: `Wait ${i}`,
+        botId: 'bot-1',
+        endedAt: now - (MAX_ENDED_WAIT_RUNS + 15 - i) * 1000
+      }
+    }))
+
+    const pruned = pruneAutomationRuns([expiredWait, ...living, ...recentWaits], 100, now)
+    expect(pruned.filter((run) => !run.endedWait).map((run) => run.id)).toEqual(
+      living.map((run) => run.id)
+    )
+    expect(pruned.filter((run) => run.endedWait).map((run) => run.id)).toEqual(
+      recentWaits.slice(-MAX_ENDED_WAIT_RUNS).map((run) => run.id)
+    )
   })
 })
