@@ -75,6 +75,7 @@ function savedAccountScope(
   return {
     scope: hit,
     nextDemand,
+    savedReading: () => read(id),
     earlyReading: (cut, now) => (cut.chain === 0 && now < cut.resetsAt ? read(id) : undefined)
   }
 }
@@ -341,11 +342,14 @@ export class UsageLimitAccountHolds {
 
   /** The account's reading is recent and shows no room. */
   readsSpent(id: string, now: number): boolean {
-    const reading = this.scopes.get(id)?.account?.read()
+    const scope = this.scopes.get(id)
+    const reading = scope?.account?.read() ?? scope?.savedReading?.()
+    const demand = scope?.nextDemand ?? this.demands.get(id)
     return (
       !!reading &&
+      demand?.scope !== 'unknown' &&
       now - reading.updatedAt <= STALE_THRESHOLD_MS &&
-      demandReadingSpentUntil(withoutResetWindows(reading, now), this.demands.get(id)) !== undefined
+      demandReadingSpentUntil(withoutResetWindows(reading, now), demand) !== undefined
     )
   }
 

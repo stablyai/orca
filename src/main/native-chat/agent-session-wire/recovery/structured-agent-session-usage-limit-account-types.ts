@@ -32,6 +32,8 @@ export type UsageLimitAccountScope = {
     cut: { chain?: number; resetsAt: number },
     now: number
   ) => ProviderRateLimits | undefined | null
+  /** A saved Antigravity account's cached usage, at any age. */
+  savedReading?: () => ProviderRateLimits | undefined | null
   /** The model the next turn runs, which may have been picked after the stop. */
   nextDemand?: AccountQuotaDemand
   nonSubscription?: boolean

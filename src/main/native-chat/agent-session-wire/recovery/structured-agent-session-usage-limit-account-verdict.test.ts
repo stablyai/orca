@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { usageLimitFromBlockers } from '#shared/agent-session/failures/agent-session-usage-limit'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
+import { usageLimitContinueReadiness } from './structured-agent-session-usage-limit-disposition'
 import {
   accountHoldVerdict,
   recordQuotaDemand
@@ -223,7 +224,14 @@ it.each([
       provider: 'antigravity',
       location: { executionHostId: 'local' },
       accountHome: home,
-      ...(picked && { options: { model: picked } }),
+      ...(picked && {
+        options: { model: picked },
+        lastModelPick: {
+          fromModel: stopped,
+          toModel: picked,
+          changedBy: { at: STOPPED_AT + 1 }
+        }
+      }),
       launchedAccount: { accountId: 'a', accountHome: home, route: 'managed', fence: 1 },
       providerHandleChain: [
         {
@@ -254,10 +262,11 @@ it.each([
     }
     const cut = { turnItemId: 'turn', turnEndedAt: STOPPED_AT, resetsAt, chain: 0, fence: 1 }
     const holds = new UsageLimitAccountHolds()
+    const store = { getRecord: () => chat }
     await holds.attribute(
       SESSION,
       {
-        store: { getRecord: () => chat },
+        store,
         usageLimitAutoContinue: {
           isEnabled: () => true,
           subscribe: () => () => {},
@@ -270,5 +279,8 @@ it.each([
       now
     )
     expect(holds.ready(SESSION, cut, now)).toBe(ready)
+    expect(
+      usageLimitContinueReadiness(store, holds, new Map(), SESSION, cut, now) === 'ready'
+    ).toBe(ready)
   }
 )
