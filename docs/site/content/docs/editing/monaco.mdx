@@ -7,7 +7,7 @@ Orca's code editor is Monaco — the same editor VS Code uses — with a few Orc
 
 ## Autosave
 
-Auto save is **off by default** (`editor.autoSave: false`). Save manually with `Cmd-S` (macOS) or `Ctrl-S` (Windows / Linux), or turn on **Settings → General → Editor → Auto save** to save edits automatically after a short pause (default `1000` ms, configurable via `editor.autoSaveDelayMs` in `~/.orca/settings.json`).
+Auto save is **off by default** (`editor.autoSave: false`). Save manually with `Cmd-S` (macOS) or `Ctrl-S` (Windows / Linux), or turn on **Settings → General → Editor and diffs → Auto save** to save edits automatically after a short pause (default `1000` ms, configurable via `editor.autoSaveDelayMs` in `~/.orca/settings.json`).
 
 Before each save, Orca checks that the file has not changed on disk since the tab last read or wrote it. If it has, autosave pauses and the changed-on-disk banner lets you compare, reload, keep your edits, or explicitly overwrite the disk version. Your edits stay in the tab until you choose.
 
