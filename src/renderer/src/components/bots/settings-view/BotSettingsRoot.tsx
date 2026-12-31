@@ -65,6 +65,7 @@ import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotWorkChoiceRows } from '../../settings/bots/BotWorkChoiceRows'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
+import { BotWorkspacesSettingsGroup } from './BotWorkspacesSettingsGroup'
 import { appStoreActions } from '@/store/actions'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
@@ -387,6 +388,7 @@ export function BotSettingsRoot({
       <SettingsInsetGroup>
         <BotProjectBindingGroup bot={bot} update={update} />
       </SettingsInsetGroup>
+      <BotWorkspacesSettingsGroup bot={bot} />
       {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
       {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
       <AccessGroup bot={bot} open={open} />

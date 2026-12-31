@@ -192,7 +192,7 @@ export function useBotStoreInstallations<T>(
 /** The bot's worker workspaces, as its sidebar lists them: home lineage plus stamped rows. */
 export function useBotWorkerWorkspaces(
   bot: BotRef | null,
-  home: FolderWorkspace
+  home: Parameters<typeof getBotWorkerWorktrees>[0]
 ): ReturnType<typeof getBotWorkerWorktrees> {
   const [childrenByParent, installationId] = useAppStoreFields(
     lineageFields,
