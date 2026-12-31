@@ -135,7 +135,7 @@
       "archived": "封存的工作區不會列在側邊欄中",
       "botsOff": "側邊欄未顯示 Bots，因此不會列出此 bot",
       "projectsHidden": "請先顯示「{{section}}」區塊，才能找到此工作區",
-      "botHidden": "此 bot 已暫停，並被 Bot 選項隱藏",
+      "botHidden": "此 Bot 已從側邊欄隱藏",
       "renameBotPage": "bot 或群組的頁面不是工作樹。若要重新命名，請使用其列選單中的「重新命名」。",
       "renameUnlisted": "此工作區目前未列在側邊欄中，因此無法在那裡重新命名。"
     },

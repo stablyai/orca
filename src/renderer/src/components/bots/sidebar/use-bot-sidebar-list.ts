@@ -179,6 +179,7 @@ export function useBotSidebarList(
     arranged: all,
     hiddenBots,
     hidden,
+    snapshotEntries: hidden.length && !manual ? sorted : undefined,
     searchable: useMemo(() => (hidden.length ? [...all, ...hidden] : all), [all, hidden]),
     showOrder,
     layout: shownLayout,
@@ -194,6 +195,7 @@ export function useBotSidebarList(
     canPin: foldersEnabled && canPin(),
     manual,
     facts,
+    summaryFacts: hidden.length ? sorted.flatMap((entry) => factById.get(entry.id) ?? []) : facts,
     elsewhere: new Map(savedEntries.map(({ id }, i) => [id, homeWorkers[i]!.elsewhere])),
     permissions: useShallow((asks: BotAskPanes) => asks)(permissions),
     savedIds

@@ -43,7 +43,9 @@ function keepRowFocus(list: HTMLElement | null, ids: readonly (string | undefine
       requestAnimationFrame(step)
     } else if (focusFellToNothing()) {
       const places = ids.map((id) => `[data-bot-row="${CSS.escape(id ?? '')}"]`)
-      const place = [...places, '[data-bot-pins-header]'].find((each) => list?.querySelector(each))
+      const place = [...places, '[data-bot-pins-header]', '[data-hidden-bots]'].find((each) =>
+        list?.querySelector(each)
+      )
       const stop = ':is([data-worktree-title-inline-rename],button,[tabindex="0"])'
       list?.querySelector<HTMLElement>(`${place} ${stop}`)?.focus({ preventScroll: true })
     }

@@ -41,19 +41,24 @@ export function HiddenBotsMenu() {
 /** Keep a way back when the list is empty, and surface decisions without showing the bot row. */
 export function HiddenBotsNotice({
   list: { hidden, permissions, arranged },
+  collapsed,
   onReview
 }: {
   list: ReturnType<typeof useBotSidebarList>
+  collapsed: boolean
   onReview: (review: FolderReview) => void
 }) {
   const t = useTranslate()
   const { count, waiting } = useFolderAttention(hidden, permissions, true)
-  if (!count && arranged.length) {
-    return null
-  }
   const name = t('bots.visibility.title', 'Hidden bots')
+  const badge = count ? (
+    <BotFolderNeedsYou name={name} count={count} onPress={() => onReview(waiting())} />
+  ) : null
+  if (collapsed || (!count && arranged.length)) {
+    return badge
+  }
   return (
-    <div className="flex shrink-0 items-center gap-1 px-2">
+    <div data-hidden-bots="" className="flex shrink-0 items-center gap-1 px-2">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost-muted" size="menu">
@@ -65,9 +70,7 @@ export function HiddenBotsNotice({
           <HiddenBotItems />
         </DropdownMenuContent>
       </DropdownMenu>
-      {count > 0 && (
-        <BotFolderNeedsYou name={name} count={count} onPress={() => onReview(waiting())} />
-      )}
+      {badge}
     </div>
   )
 }

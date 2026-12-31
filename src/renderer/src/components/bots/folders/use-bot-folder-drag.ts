@@ -21,6 +21,8 @@ export type FolderDrag = {
   /** The entries a drop may place, also those in other windows, so it keeps their places. */
   order: readonly string[]
   visibleEntries: readonly Entry[]
+  /** Include hidden bots when seeding Manual order, without dragging them to other windows. */
+  snapshotEntries?: readonly Entry[]
   selectedEntries: readonly Entry[]
   clearSelection: () => void
 }
@@ -184,12 +186,12 @@ function restoreFolderLayout(before: FolderLayout, after: FolderLayout): () => P
   }
 }
 
-function dropOrder({ layout, order, visibleEntries }: FolderDrag): DropOrder {
+function dropOrder({ layout, order, visibleEntries, snapshotEntries }: FolderDrag): DropOrder {
   const partial = isSecondaryAppWindow()
   const folders = partial ? layout.folders.map(({ id }) => `folder:${id}`) : []
   return {
     savedOrder: order,
-    visibleOrder: [...folders, ...visibleEntries.map(({ id }) => id)],
+    visibleOrder: [...folders, ...(snapshotEntries ?? visibleEntries).map(({ id }) => id)],
     partial
   }
 }

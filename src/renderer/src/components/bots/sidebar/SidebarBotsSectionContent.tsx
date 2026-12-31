@@ -126,6 +126,13 @@ export function SidebarBotsSectionContent({
   const canDragFolders =
     canReorder && ((grouped?.rootIds.length ?? 0) > 1 || Boolean(window.api?.ownership?.dropTarget))
   const review = useReviewFolder(onOpenBot)
+  const hiddenNotice = list.hidden.length ? (
+    <HiddenBotsNotice
+      list={list}
+      collapsed={collapsed}
+      onReview={(items) => review(items, 'hidden')}
+    />
+  ) : null
   // Stable, so one bot's waiting panes don't re-render every row.
   const reviewBot = useLatestHandler((bot: Bot) =>
     review({ bots: [bot], permissions: list.permissions, rooms: [] }, 'bot')
@@ -160,7 +167,15 @@ export function SidebarBotsSectionContent({
     list.manual,
     list.showOrder,
     grouped
-      ? { layout, rows, order, visibleEntries: arranged, selectedEntries, clearSelection }
+      ? {
+          layout,
+          rows,
+          order,
+          visibleEntries: arranged,
+          snapshotEntries: list.snapshotEntries,
+          selectedEntries,
+          clearSelection
+        }
       : undefined,
     { selectedEntries, clearSelection },
     windowScoped || list.pinned || list.hiddenBots.size ? allEntries : undefined,
@@ -233,7 +248,8 @@ export function SidebarBotsSectionContent({
             standalone={standalone}
             reorderable={reorderable}
             collapsed={collapsed}
-            preview={summarizeBotPreview(facts)}
+            hiddenAttention={hiddenNotice}
+            preview={summarizeBotPreview(list.summaryFacts)}
             toggleBots={toggleBots}
             collapseAll={collapseAll && { ...collapseAll, toggle: toggleAll }}
             searchOpen={searchOpen}
@@ -289,9 +305,7 @@ export function SidebarBotsSectionContent({
                   {hasEntries && !arranged.length && !list.hidden.length && (
                     <BotSidebarFilterHint focusRef={search.buttonRef} />
                   )}
-                  {list.hidden.length > 0 && (
-                    <HiddenBotsNotice list={list} onReview={(items) => review(items, 'hidden')} />
-                  )}
+                  {hiddenNotice}
                   {!hasEntries && !hasRequests && !windowScoped && knownNoBot && (
                     <SidebarBotsEmptyState onNewBot={creation.openNew} />
                   )}

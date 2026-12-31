@@ -18,6 +18,7 @@ export function BotSidebarSectionHeader({
   standalone,
   reorderable,
   collapsed,
+  hiddenAttention,
   preview,
   toggleBots,
   collapseAll,
@@ -43,6 +44,7 @@ export function BotSidebarSectionHeader({
   standalone?: boolean
   reorderable: boolean
   collapsed: boolean
+  hiddenAttention?: React.ReactNode
   preview: { total: number; attention: number; unread: number; working: number }
   toggleBots: () => void
   collapseAll: ReturnType<typeof useBotCollapseAll>
@@ -112,7 +114,9 @@ export function BotSidebarSectionHeader({
         ) : null
       }
       actions={
-        collapsed ? null : (
+        collapsed ? (
+          hiddenAttention
+        ) : (
           <>
             {hasEntries || windowScoped ? (
               <BotSidebarHeaderTools

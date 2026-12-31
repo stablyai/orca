@@ -28682,7 +28682,7 @@
       "archived": "Los espacios de trabajo archivados no aparecen en la barra lateral",
       "botsOff": "Este bot no aparece en la lista porque la barra lateral no muestra los bots",
       "projectsHidden": "Muestra la sección {{section}} para ver este espacio de trabajo",
-      "botHidden": "Este bot está en pausa y oculto por las opciones de bots",
+      "botHidden": "Este bot está oculto en la barra lateral",
       "renameBotPage": "La página de un bot o grupo no es un worktree. Para renombrarlo, usa Renombrar en el menú de su fila.",
       "renameUnlisted": "Este espacio de trabajo no aparece ahora en la barra lateral, así que no se puede renombrar allí."
     },
