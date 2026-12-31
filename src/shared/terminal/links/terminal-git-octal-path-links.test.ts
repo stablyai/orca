@@ -36,4 +36,13 @@ it('offers the real name of a file git printed as quoted octal bytes, over the q
   expect(decoded(` ...\\217\\221.md" => "${cafe}" | 2 +-`).cwd).toEqual([
     [cafe, 'docs/café.md', null, null]
   ])
+  expect(decoded(` ...\\303\\251)" => "${cafe}" | 0`)).toEqual({
+    cwd: [[cafe, 'docs/café.md', null, null]],
+    repoRoot: [[cafe, 'docs/café.md', null, null]]
+  })
+  expect(decoded(String.raw`?? "~/\303\251.md"`).cwd).toEqual([
+    [String.raw`~/\303\251.md`, './~/é.md', null, null]
+  ])
+  // An escaped backslash before digits, and a byte that is not UTF-8.
+  expect(decoded(String.raw`?? "docs/\\303.md" "docs/bad-\377.md"`).cwd).toEqual([])
 })

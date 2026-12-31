@@ -250,7 +250,7 @@ export function extractTerminalFileLinkReadings(
       : detectBareFilenameLinks(text, claimed, lineText, options?.trimmedLineStart !== true)
   const withLine = createTerminalLineSuffixReader(text)
   const gitText = text.slice(0, options?.numstatEnd)
-  const gitOctal = detectGitOctalPathLinks(text)
+  const gitOctal = detectGitOctalPathLinks(lineText)
   return {
     links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
     guesses: [
