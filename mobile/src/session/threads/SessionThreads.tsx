@@ -3,6 +3,7 @@ import type { HostInstance } from 'react-native'
 import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 import { rowNeedsYou, type AgentListRow } from '../../agents/agent-list-rows'
 import {
+  flushNeedsYouAnswers,
   holdNeedsYouAnswer,
   useNeedsYouAnswersOwner,
   useNeedsYouUnanswered,
@@ -76,6 +77,8 @@ export function SessionThreads({
   )
   const openThread = ({ entry }: AgentListRow) => {
     if (!holdSessionLeave()) {
+      // Before its own card can be answered another way.
+      void flushNeedsYouAnswers()
       openWorkspace({
         worktreeId: entry.worktreeId,
         name: entry.workspaceName,
@@ -116,7 +119,14 @@ export function SessionThreads({
       const { undo } = holdNeedsYouAnswer(key, says, send)
       showToast({
         message: says,
-        action: { label: t('bots.access.undo', 'Undo'), onPress: undo }
+        action: {
+          label: t('bots.access.undo', 'Undo'),
+          onPress: () => {
+            if (!undo()) {
+              showToast(t('bots.needs.alreadySent', 'It was already sent.'))
+            }
+          }
+        }
       })
     }
   const label = t('home.tabs.sessions', 'Threads')

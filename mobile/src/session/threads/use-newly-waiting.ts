@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { rowNeedsYou, type AgentListRow } from '../../agents/agent-list-rows'
+import { isNeedsYouAskHidden } from '../../bots/items/needs-you-held-answers'
+import { HOST_LIST_POLL_MS } from '../../host-screen/catalog/host-list-queries'
 import { useRouteShown } from '../../navigation/route-shown'
 
 /** One wait of one thread: a later question of the same thread is another. */
@@ -40,7 +42,8 @@ export function useNewlyWaiting({
   useEffect(() => {
     if (!shown) {
       counted.current = false
-    } else if (readAt !== null && readAt >= shownAt.current) {
+    } else if (readAt !== null && readAt >= shownAt.current - HOST_LIST_POLL_MS) {
+      // A read this recent is not made again.
       const fresh = waiting.filter((row) => !raised.has(waitKey(row)))
       fresh.forEach((row) => raised.add(waitKey(row)))
       if (counted.current && fresh.length > 0) {
@@ -51,9 +54,13 @@ export function useNewlyWaiting({
   }, [readAt, shown, threads])
   const rowOf = (key: string | null | undefined): AgentListRow | null =>
     waiting.find((row) => waitKey(row) === key && row.entry.agent.paneKey !== openPaneKey) ?? null
-  // Gone once it was answered elsewhere, its thread opened, or the user began to write: it has been seen.
-  // A computer out of reach says nothing of it, so then it only waits.
-  if (up !== null && (quiet || (readAt !== null && rowOf(up) === null))) {
+  // Gone once it was answered elsewhere, its thread opened, or the user began to write: it has been seen. One
+  // answered here can still come back, by Undo or a send that fails, and a computer out of reach says nothing.
+  const isOver = (key: string) => readAt !== null && rowOf(key) === null
+  const waitsStill = queue.filter((key) => !isOver(key))
+  if (waitsStill.length < queue.length) {
+    setQueue(waitsStill)
+  } else if (up !== null && (isOver(up) || (quiet && !isNeedsYouAskHidden(up, null)))) {
     setUp(null)
   } else if (up === null && !quiet && queue.length > 0) {
     setUp(queue[0] ?? null)
