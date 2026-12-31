@@ -42,6 +42,7 @@ import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls
 import { useLiveInputCaptureText } from '../terminal/session/input-controls/live-input-capture'
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
+import { heldPressStyle } from '../platform/held-press-long-press'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 import { useTerminalRailGround } from '../terminal/session/accessory-keys/terminal-rail-ground'
 import { terminalToolbarStylesSheet } from '../terminal/session/accessory-keys/terminal-toolbar-styles'
@@ -219,10 +220,15 @@ export function MobileSessionCommandDock({
               ? {
                   trailing: (
                     <View
-                      ref={keepsKeyboard}
+                      // The strip keeps the keyboard for all it holds.
+                      ref={inRail ? undefined : keepsKeyboard}
                       style={inRail ? toolbarStyles.railTrailing : dockStyles.toolbarTrailing}
                     >
-                      {mic(pillButton)}
+                      {mic(
+                        inRail && dictationMode === 'hold'
+                          ? [pillButton, heldPressStyle]
+                          : pillButton
+                      )}
                       <MobileTerminalKeyboardToggle
                         canSend={canSend}
                         keyboardUp={keyboardLift > 0}

@@ -200,9 +200,9 @@ export function MobileTerminalToolbar({
   const agentKeysShown = smartKeys !== null && (rail || agentKeysWidth(smartKeys, t) <= room)
   const fillKeyIds =
     rail || agentKeysShown ? [] : toolbarFillKeyIds(room, new Set(items.map((item) => item.id)))
-  // Same for a held fill key that a narrower toolbar drops.
+  // Same for a held key that a narrower toolbar, or a move to or from the strip, drops.
   const fillKeysShown = fillKeyIds.join(',')
-  useEffect(() => cancelAccessoryRepeat, [fillKeysShown, cancelAccessoryRepeat])
+  useEffect(() => cancelAccessoryRepeat, [fillKeysShown, rail, arrowKeys, cancelAccessoryRepeat])
 
   const itemStyle =
     (extra: StyleProp<ViewStyle> = null, off = !canSend) =>

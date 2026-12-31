@@ -1,5 +1,9 @@
 import type { ReactNode } from 'react'
-import { hexToRgb, luminance } from '#shared/color/rgba-contrast'
+import { rgbaToHex, type Rgba } from '#shared/color/rgba-contrast'
+import {
+  isTerminalBackgroundLight,
+  parseTerminalColor
+} from '#shared/terminal-themes/terminal-title-contrast'
 import { useNavRail } from '../../../layout/nav-rail'
 import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import {
@@ -9,10 +13,9 @@ import {
 import { GroundColorSchemeContext } from '../../../theme/use-mobile-color-scheme'
 import { terminalFrameStyle } from '../../webview/terminal-webview-frame-styles'
 
-type Controller = Pick<MobileSessionGroups, 'terminalState'> & SessionCommandDockVisibilityState
+const BLACK: Rgba = [0, 0, 0, 1]
 
-/** Above this, black reads better on a colour than white. */
-const LIGHT_GROUND_LUMINANCE = 0.18
+type Controller = Pick<MobileSessionGroups, 'terminalState'> & SessionCommandDockVisibilityState
 
 /**
  * The colour of the terminal whose keys stand in the iPhone Duo's side strip, for the bar and strip
@@ -25,13 +28,14 @@ export function useTerminalRailGround(controller: Controller): string | null {
   }
   const { activeHandle } = controller.tabState
   const active = controller.terminalState.terminals.find((one) => one.handle === activeHandle)
-  return terminalFrameStyle(active?.terminalTheme).backgroundColor ?? null
+  const background = terminalFrameStyle(active?.terminalTheme).backgroundColor
+  // Opaque: the bar, the strip and the terminal's edge would each stack a see-through one differently.
+  return rgbaToHex(parseTerminalColor(background) ?? BLACK)
 }
 
 /** Draws `children` to read on that colour, which can be dark in a light app. */
 export function TerminalRailScheme(props: { controller: Controller; children: ReactNode }) {
   const ground = useTerminalRailGround(props.controller)
-  const scheme =
-    ground === null ? null : luminance(hexToRgb(ground)) > LIGHT_GROUND_LUMINANCE ? 'light' : 'dark'
+  const scheme = ground === null ? null : isTerminalBackgroundLight(ground) ? 'light' : 'dark'
   return <GroundColorSchemeContext value={scheme}>{props.children}</GroundColorSchemeContext>
 }
