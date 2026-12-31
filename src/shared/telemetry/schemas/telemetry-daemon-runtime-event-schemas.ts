@@ -347,6 +347,14 @@ export const rustNativeDaemonLaunchSchema = lazyZodSchema(() =>
     .strict()
 )
 
+const APPIMAGE_COPY_PROBLEMS = ['too_slow', 'disk_space', 'cannot_run_programs', 'other'] as const
+export type AppImageCopyProblem = (typeof APPIMAGE_COPY_PROBLEMS)[number]
+
+// Records once per session why the terminal service started without the unpacked AppImage copy.
+export const appImageCopyMissingSchema = lazyZodSchema(() =>
+  z.object({ problem: z.enum(APPIMAGE_COPY_PROBLEMS) }).strict()
+)
+
 export const SLOW_PROCESS_START_DURATION_BUCKETS = [
   '4s_10s',
   '10s_30s',
