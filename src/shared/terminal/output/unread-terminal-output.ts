@@ -6,6 +6,7 @@ const MAX_CHARS = 320 * 1024
 const BLOCK_CHARS = 32
 const MAX_CHARS_READ_AHEAD = 32 * 1024
 const SHORT_CHARS = 8 * 1024
+const NONE_CHECKED = { blocks: 0, chars: 0 }
 
 /** How far a viewer has the output, or at least its signals. */
 export type UnreadOutputReader = { settledSeq: number }
@@ -30,6 +31,8 @@ export class UnreadTerminalOutput {
   private chars = 0
   private openEscape = ''
   private endSeq = 0
+  /** Blocks at the front that `trim` need not look at again: all but the first start in an escape. */
+  private checked = NONE_CHECKED
   private numbering: number
   readonly readers = new Set<UnreadOutputReader>()
 
@@ -116,6 +119,7 @@ export class UnreadTerminalOutput {
     this.blocks = openEscape ? [escapeBlock(openEscape, seq)] : []
     this.chars = this.blocks.length * (openEscape.length + BLOCK_CHARS)
     this.openEscape = openEscape
+    this.checked = NONE_CHECKED
   }
 
   private trim(): void {
@@ -131,19 +135,24 @@ export class UnreadTerminalOutput {
     }
     // A viewer can stop inside an escape, so the text stays from where that one began.
     let count = 0
-    let chars = this.chars
-    for (let index = 0; index < blocks.length; index += 1) {
+    let trimmed = 0
+    let { blocks: index, chars } = this.checked
+    for (; index < blocks.length; index += 1) {
       const { startSeq, startsInEscape, data } = blocks[index]!
-      if (startSeq > settledSeq && this.chars <= MAX_CHARS) {
+      if (startSeq > settledSeq && this.chars - trimmed <= MAX_CHARS) {
         break
       }
       if (!startsInEscape) {
         count = index
-        this.chars = chars
+        trimmed = chars
       }
-      chars -= data.length + BLOCK_CHARS
+      chars += data.length + BLOCK_CHARS
     }
     blocks.splice(0, count)
+    // A full log is read on past what the slowest viewer has.
+    const isFull = this.chars > MAX_CHARS
+    this.chars -= trimmed
+    this.checked = isFull ? NONE_CHECKED : { blocks: index - count, chars: chars - trimmed }
     if (this.chars > MAX_CHARS) {
       // One endless escape or block: what follows only needs to know whether an escape is open.
       this.startIn(this.openEscape, last.seq)
