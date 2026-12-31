@@ -1,6 +1,6 @@
 /** 256 KiB raw becomes ~350 KB encoded, fitting the relay’s 1 MiB shared control queue, not merely its 16 MiB frame cap.
  * Larger frames enter legacy-response, which rejects above the 2 MiB producer budget. Two capped control responses fit; a third
- * is rejected per request with ResponseOverCapacity (controlOverflow: reject), without closing the connection.
+ * is rejected per request with ResponseOverCapacity, without closing the connection.
  * Larger transfers belong on ack-paced fs.readFileStream. Raising the cap requires negotiating a rangedReadVersion bump; v1 hosts refuse it.
  * Reject oversized requests; never clamp, since a short response looks like EOF to position-based paging. */
 export const MAX_FILE_RANGE_READ_BYTES = 256 * 1024
