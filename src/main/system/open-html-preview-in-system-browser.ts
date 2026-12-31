@@ -1,310 +1,263 @@
-import { app } from 'electron'
-import { constants as fsConstants } from 'node:fs'
-import { access, lstat, mkdir, mkdtemp, open, readdir, rm, stat } from 'node:fs/promises'
-import { homedir, tmpdir } from 'node:os'
-import { dirname, join, posix } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { runProcess, spawnProcess } from '@orca/process-host'
-import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { app, shell } from 'electron'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { ensureInertHtmlDocument } from '#shared/markdown/inert-html-frame-head'
-import {
-  LINUX_OPEN_PATH_SETTLE_BOUND_MS,
-  openPathWithSystemDefault
-} from '../system-default-open-path'
-import { openHtmlFragmentInSystemBrowser } from './open-html-fragment-in-system-browser'
 
-const HTML_PREVIEW_DIR_NAME = 'html-previews'
-const FALLBACK_TEMP_DIR_PREFIX = 'orca-html-previews'
-const PREVIEW_DIR_PREFIX = 'preview-'
-const PREVIEW_FILE_NAME = 'preview.html'
 export const MAX_HTML_PREVIEW_BYTES = 2 * 1024 * 1024
-const MAX_KEPT_PREVIEW_DIRS = 16
-const STALE_PREVIEW_MAX_AGE_MS = 60 * 60 * 1000
-const MAC_OPEN_TIMEOUT_MS = 10_000
-const LINUX_QUERY_TIMEOUT_MS = 2_000
-const VALID_DESKTOP_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.desktop$/
+const MAX_KEPT_PREVIEWS = 16
+const DEFAULT_PREVIEW_TTL_MS = 5 * 60 * 1000
+const PREVIEW_PATH_RE = /^\/([0-9a-f]{32})\/preview\.html$/
+const PREVIEW_HTTP_CSP =
+  "default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'none'; frame-ancestors 'none'"
 
-const trackedPreviewDirs: string[] = []
-let quitCleanupRegistered = false
+type PreviewEntry = {
+  html: string
+  tokenBytes: Buffer
+  expiresAt: number
+  timer: ReturnType<typeof setTimeout>
+}
 
-type BrowserLaunchOutcome = 'opened' | 'unconfirmed' | 'failed'
+type ActiveServer = {
+  server: Server
+  port: number
+}
 
-type OpenHtmlPreviewDeps = {
-  getTempRoot?: () => string
-  openFileInBrowser?: (filePath: string) => Promise<BrowserLaunchOutcome>
+type HtmlPreviewServerOptions = {
+  ttlMs?: number
+  maxEntries?: number
+  openExternalUrl?: (url: string) => Promise<void>
   now?: () => number
 }
 
-function getPreviewTempRoot(): string {
-  try {
-    return join(app.getPath('userData'), HTML_PREVIEW_DIR_NAME)
-  } catch {
-    const uid = process.getuid?.()
-    const suffix = uid === undefined ? '' : `-${uid}`
-    return join(tmpdir(), `${FALLBACK_TEMP_DIR_PREFIX}${suffix}`)
-  }
-}
-
-async function ensurePrivatePreviewRoot(rootDir: string): Promise<void> {
-  try {
-    await mkdir(rootDir, { recursive: true, mode: 0o700 })
-  } catch (error) {
-    if (errnoCodeOrUnknown(error) !== 'EEXIST') {
-      throw error
-    }
-  }
-  const entry = await lstat(rootDir)
-  if (!entry.isDirectory()) {
-    throw new Error(`${rootDir} is not a directory`)
-  }
-  const uid = process.getuid?.()
-  if (uid !== undefined && (entry.uid !== uid || (entry.mode & 0o022) !== 0)) {
-    throw new Error(`${rootDir} is not a private directory owned by this user`)
-  }
-}
-
-async function writeExclusiveNoFollowFile(filePath: string, content: string): Promise<void> {
-  const flags =
-    fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | (fsConstants.O_NOFOLLOW ?? 0)
-  const handle = await open(filePath, flags, 0o600)
-  try {
-    await handle.writeFile(content, { encoding: 'utf8' })
-  } finally {
-    await handle.close()
-  }
-}
-
-function cleanupTrackedPreviewDirs(): void {
-  const dirs = trackedPreviewDirs.splice(0)
-  for (const dir of dirs) {
-    void rm(dir, { recursive: true, force: true }).catch(() => undefined)
-  }
-}
-
-function registerQuitCleanup(): void {
-  if (quitCleanupRegistered) {
-    return
-  }
-  quitCleanupRegistered = true
-  if (typeof app?.once === 'function') {
-    app.once('will-quit', cleanupTrackedPreviewDirs)
-  }
-}
-
-function trackPreviewDir(dir: string): void {
-  registerQuitCleanup()
-  trackedPreviewDirs.push(dir)
-  while (trackedPreviewDirs.length > MAX_KEPT_PREVIEW_DIRS) {
-    const oldest = trackedPreviewDirs.shift()
-    if (oldest) {
-      void rm(oldest, { recursive: true, force: true }).catch(() => undefined)
-    }
-  }
-}
-
-async function pruneStalePreviewDirs(rootDir: string, now: number): Promise<void> {
-  try {
-    const entries = await readdir(rootDir, { withFileTypes: true })
-    await Promise.all(
-      entries.map(async (entry) => {
-        if (!entry.isDirectory() || !entry.name.startsWith(PREVIEW_DIR_PREFIX)) {
-          return
-        }
-        const entryPath = join(rootDir, entry.name)
-        if (trackedPreviewDirs.includes(entryPath)) {
-          return
-        }
-        try {
-          const info = await stat(entryPath)
-          if (now - info.mtimeMs >= STALE_PREVIEW_MAX_AGE_MS) {
-            await rm(entryPath, { recursive: true, force: true })
-          }
-        } catch {
-          /* best effort */
-        }
-      })
-    )
-  } catch {
-    /* best effort */
-  }
-}
-
-function isCurrentMacAppBundle(appPath: string): boolean {
-  const normalized = posix.normalize(appPath).replace(/\/+$/, '').toLowerCase()
-  return posix.normalize(process.execPath).toLowerCase().startsWith(`${normalized}/`)
-}
-
-async function openInMacDefaultBrowser(filePath: string): Promise<BrowserLaunchOutcome> {
-  try {
-    const { path: browserPath } = await app.getApplicationInfoForProtocol('https://')
-    if (
-      browserPath.startsWith('/') &&
-      browserPath.toLowerCase().endsWith('.app') &&
-      !isCurrentMacAppBundle(browserPath)
-    ) {
-      const result = await runProcess({
-        program: '/usr/bin/open',
-        args: ['-a', browserPath, filePath],
-        env: {},
-        timeoutMs: MAC_OPEN_TIMEOUT_MS
-      })
-      if (result.code === 0) {
-        return 'opened'
-      }
-    }
-  } catch {
-    /* fall through to system default opener */
-  }
-  return (await openPathWithSystemDefault(filePath)) === '' ? 'opened' : 'failed'
-}
-
-function spawnDetachedLinuxLauncher(
-  program: string,
-  args: string[],
-  cwd: string
-): Promise<BrowserLaunchOutcome> {
-  const settled = new Promise<BrowserLaunchOutcome>((resolve) => {
-    const child = spawnProcess({
-      program,
-      args,
-      cwd,
-      env: { ...process.env, MM_NOTTTY: '1' },
-      detached: true,
-      stdio: 'ignore'
-    })
-    child.once('error', () => resolve('failed'))
-    child.once('exit', (code) => resolve(code === 0 ? 'opened' : 'failed'))
-    // Cold browser launches may stay alive past the settle window; do not kill the launcher.
-    child.unref()
+function writePlainResponse(
+  res: ServerResponse,
+  status: number,
+  body: string,
+  extraHeaders?: Record<string, string>
+): void {
+  res.writeHead(status, {
+    'Content-Type': 'text/plain; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    ...extraHeaders
   })
-  return withTimeout<BrowserLaunchOutcome>(settled, LINUX_OPEN_PATH_SETTLE_BOUND_MS, 'unconfirmed')
+  res.end(body)
 }
 
-async function queryLinuxDefaultBrowserDesktopId(): Promise<string | null> {
-  const queries: [string, string[]][] = [
-    ['xdg-settings', ['get', 'default-web-browser']],
-    ['xdg-mime', ['query', 'default', 'x-scheme-handler/https']]
-  ]
-  for (const [program, args] of queries) {
-    try {
-      const result = await runProcess({
-        program,
-        args,
-        timeoutMs: LINUX_QUERY_TIMEOUT_MS
-      })
-      const candidate = result.code === 0 ? result.stdout.trim().split('\n')[0]?.trim() : ''
-      if (candidate && VALID_DESKTOP_ID_RE.test(candidate)) {
-        return candidate
+function findMatchingEntry(
+  entries: Map<string, PreviewEntry>,
+  token: string
+): [string, PreviewEntry] | null {
+  const candidate = Buffer.from(token, 'ascii')
+  let matched: [string, PreviewEntry] | null = null
+  for (const [key, entry] of entries) {
+    if (
+      entry.tokenBytes.length === candidate.length &&
+      timingSafeEqual(entry.tokenBytes, candidate)
+    ) {
+      matched = [key, entry]
+    }
+  }
+  return matched
+}
+
+function listenLoopbackServer(
+  onRequest: (req: IncomingMessage, res: ServerResponse) => void
+): Promise<ActiveServer> {
+  return new Promise((resolve, reject) => {
+    const server = createServer(onRequest)
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      server.off('error', reject)
+      const address = server.address()
+      if (!address || typeof address === 'string') {
+        server.close()
+        reject(new Error('Failed to bind ephemeral loopback port'))
+        return
       }
-    } catch {
-      /* try next query */
-    }
-  }
-  return null
+      server.unref()
+      resolve({ server, port: address.port })
+    })
+  })
 }
 
-async function findLinuxDesktopFile(desktopId: string): Promise<string | null> {
-  const dataHome = process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share')
-  const dataDirs = (process.env.XDG_DATA_DIRS || '/usr/local/share:/usr/share')
-    .split(':')
-    .filter(Boolean)
-  const searchDirs = [dataHome, ...dataDirs]
-  for (const base of searchDirs) {
-    const candidate = join(base, 'applications', desktopId)
-    try {
-      await access(candidate)
-      return candidate
-    } catch {
-      /* keep searching */
-    }
-  }
-  return null
-}
+export function createHtmlPreviewServer(options: HtmlPreviewServerOptions = {}): {
+  open: (rawHtml: unknown) => Promise<boolean>
+  dispose: () => Promise<void>
+  isListening: () => boolean
+} {
+  const ttlMs = options.ttlMs ?? DEFAULT_PREVIEW_TTL_MS
+  const maxEntries = options.maxEntries ?? MAX_KEPT_PREVIEWS
+  const openExternalUrl = options.openExternalUrl ?? ((url: string) => shell.openExternal(url))
+  const now = options.now ?? Date.now
 
-async function openInLinuxDefaultBrowser(filePath: string): Promise<BrowserLaunchOutcome> {
-  const fileUrl = pathToFileURL(filePath).href
-  const cwd = dirname(filePath)
-  const desktopId = await queryLinuxDefaultBrowserDesktopId()
-  if (desktopId) {
-    const gtkOutcome = await spawnDetachedLinuxLauncher('gtk-launch', [desktopId, fileUrl], cwd)
-    if (gtkOutcome !== 'failed') {
-      return gtkOutcome
+  const entries = new Map<string, PreviewEntry>()
+  let active: ActiveServer | null = null
+  let starting: Promise<ActiveServer> | null = null
+
+  const closeServer = (force = false): Promise<void> => {
+    const current = active
+    active = null
+    if (!current) {
+      return Promise.resolve()
     }
-    const desktopFile = await findLinuxDesktopFile(desktopId)
-    if (desktopFile) {
-      const gioOutcome = await spawnDetachedLinuxLauncher(
-        'gio',
-        ['launch', desktopFile, fileUrl],
-        cwd
-      )
-      if (gioOutcome !== 'failed') {
-        return gioOutcome
+    return new Promise((resolve) => {
+      current.server.close(() => resolve())
+      if (force) {
+        current.server.closeAllConnections?.()
+      } else {
+        current.server.closeIdleConnections?.()
       }
+    })
+  }
+
+  const removeEntry = (token: string): void => {
+    const entry = entries.get(token)
+    if (!entry) {
+      return
+    }
+    clearTimeout(entry.timer)
+    entries.delete(token)
+    if (entries.size === 0) {
+      void closeServer()
     }
   }
-  return spawnDetachedLinuxLauncher('xdg-open', [fileUrl], cwd)
-}
 
-async function defaultOpenHtmlFileInSystemBrowser(filePath: string): Promise<BrowserLaunchOutcome> {
-  if (process.platform === 'darwin') {
-    return openInMacDefaultBrowser(filePath)
-  }
-  if (process.platform === 'win32') {
-    try {
-      if (await openHtmlFragmentInSystemBrowser(pathToFileURL(filePath))) {
-        return 'opened'
-      }
-    } catch {
-      /* fall through to system default opener */
+  const handleRequest = (req: IncomingMessage, res: ServerResponse): void => {
+    const expectedHost = active ? `127.0.0.1:${active.port}` : null
+    if (!expectedHost || req.headers.host !== expectedHost) {
+      writePlainResponse(res, 404, 'Not found')
+      return
     }
-    return (await openPathWithSystemDefault(filePath)) === '' ? 'opened' : 'failed'
-  }
-  if (process.platform === 'linux') {
-    return openInLinuxDefaultBrowser(filePath)
-  }
-  return (await openPathWithSystemDefault(filePath)) === '' ? 'opened' : 'failed'
-}
-
-/** Writes an inert HTML preview into a private per-preview directory and opens it in the system browser. */
-export async function openHtmlPreviewInSystemBrowser(
-  rawHtml: unknown,
-  deps: OpenHtmlPreviewDeps = {}
-): Promise<boolean> {
-  if (typeof rawHtml !== 'string' || rawHtml.trim().length === 0) {
-    return false
-  }
-  if (Buffer.byteLength(rawHtml, 'utf8') > MAX_HTML_PREVIEW_BYTES) {
-    return false
-  }
-
-  const rootDir = (deps.getTempRoot ?? getPreviewTempRoot)()
-  const openFileInBrowser = deps.openFileInBrowser ?? defaultOpenHtmlFileInSystemBrowser
-  const now = (deps.now ?? Date.now)()
-
-  let previewDir: string | null = null
-  try {
-    await ensurePrivatePreviewRoot(rootDir)
-    previewDir = await mkdtemp(join(rootDir, PREVIEW_DIR_PREFIX))
-    const previewEntry = await lstat(previewDir)
-    if (!previewEntry.isDirectory()) {
-      throw new Error(`${previewDir} is not a directory`)
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      writePlainResponse(res, 405, 'Method not allowed', { Allow: 'GET, HEAD' })
+      return
     }
-    const filePath = join(previewDir, PREVIEW_FILE_NAME)
-    await writeExclusiveNoFollowFile(filePath, ensureInertHtmlDocument(rawHtml))
-    const outcome = await openFileInBrowser(filePath)
-    if (outcome === 'failed') {
-      await rm(previewDir, { recursive: true, force: true }).catch(() => undefined)
+    const match = typeof req.url === 'string' ? PREVIEW_PATH_RE.exec(req.url) : null
+    if (!match) {
+      writePlainResponse(res, 404, 'Not found')
+      return
+    }
+    const found = findMatchingEntry(entries, match[1]!)
+    if (!found) {
+      writePlainResponse(res, 404, 'Not found')
+      return
+    }
+    const [token, entry] = found
+    if (entry.expiresAt <= now()) {
+      writePlainResponse(res, 404, 'Not found')
+      removeEntry(token)
+      return
+    }
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Length': Buffer.byteLength(entry.html, 'utf8'),
+      'Content-Security-Policy': PREVIEW_HTTP_CSP,
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'Cache-Control': 'no-store'
+    })
+    res.end(req.method === 'HEAD' ? undefined : entry.html)
+  }
+
+  const ensureServer = async (): Promise<ActiveServer> => {
+    if (active) {
+      return active
+    }
+    if (!starting) {
+      starting = listenLoopbackServer(handleRequest)
+        .then((bound) => {
+          active = bound
+          return bound
+        })
+        .finally(() => {
+          starting = null
+        })
+    }
+    return starting
+  }
+
+  const dispose = async (): Promise<void> => {
+    for (const entry of entries.values()) {
+      clearTimeout(entry.timer)
+    }
+    entries.clear()
+    if (starting) {
+      await starting.catch(() => undefined)
+    }
+    await closeServer(true)
+  }
+
+  const open = async (rawHtml: unknown): Promise<boolean> => {
+    if (typeof rawHtml !== 'string' || rawHtml.trim().length === 0) {
       return false
     }
-    // Retain the directory for both confirmed and unconfirmed (slow cold browser) launches.
-    trackPreviewDir(previewDir)
-    void pruneStalePreviewDirs(rootDir, now)
-    return true
-  } catch {
-    if (previewDir) {
-      await rm(previewDir, { recursive: true, force: true }).catch(() => undefined)
+    if (Buffer.byteLength(rawHtml, 'utf8') > MAX_HTML_PREVIEW_BYTES) {
+      return false
     }
-    return false
+
+    const html = ensureInertHtmlDocument(rawHtml)
+    let token: string | null = null
+    try {
+      const bound = await ensureServer()
+      while (entries.size >= maxEntries) {
+        const oldest = entries.keys().next().value
+        if (oldest === undefined) {
+          break
+        }
+        const evicted = entries.get(oldest)
+        if (evicted) {
+          clearTimeout(evicted.timer)
+        }
+        entries.delete(oldest)
+      }
+      token = randomBytes(16).toString('hex')
+      const entryToken = token
+      const timer = setTimeout(() => removeEntry(entryToken), ttlMs)
+      timer.unref()
+      entries.set(entryToken, {
+        html,
+        tokenBytes: Buffer.from(entryToken, 'ascii'),
+        expiresAt: now() + ttlMs,
+        timer
+      })
+      const url = `http://127.0.0.1:${bound.port}/${entryToken}/preview.html`
+      await openExternalUrl(url)
+      return true
+    } catch {
+      if (token) {
+        removeEntry(token)
+      } else if (entries.size === 0) {
+        await closeServer()
+      }
+      return false
+    }
   }
+
+  return {
+    open,
+    dispose,
+    isListening: () => active !== null && active.server.listening
+  }
+}
+
+let defaultServer: ReturnType<typeof createHtmlPreviewServer> | null = null
+let quitCleanupRegistered = false
+
+function getDefaultPreviewServer(): ReturnType<typeof createHtmlPreviewServer> {
+  if (!defaultServer) {
+    defaultServer = createHtmlPreviewServer()
+  }
+  if (!quitCleanupRegistered && typeof app?.once === 'function') {
+    quitCleanupRegistered = true
+    app.once('before-quit', () => {
+      void defaultServer?.dispose()
+    })
+  }
+  return defaultServer
+}
+
+/** Serves an inert HTML preview over an ephemeral localhost-only URL and opens it in the system browser. */
+export function openHtmlPreviewInSystemBrowser(rawHtml: unknown): Promise<boolean> {
+  return getDefaultPreviewServer().open(rawHtml)
 }
