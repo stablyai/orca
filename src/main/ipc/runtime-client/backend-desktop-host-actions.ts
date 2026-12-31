@@ -372,6 +372,13 @@ export async function handleDesktopHostAction(
     reportProfileStateSaveDelay(parsed.delayed)
     return null
   }
+  if (parsed.op === 'speechMicrophone') {
+    await (await import('../lazy-speech-handlers')).requestSpeechMicrophone()
+    return null
+  }
+  if (parsed.op === 'speechLocale') {
+    return (await import('../../i18n/main-i18n')).getMainSystemLocale()
+  }
   if (parsed.op === 'resolveProxy') {
     // A fixed rule omits credentials. Let the core use its original proxy URL.
     const proxySession = session.defaultSession
@@ -434,6 +441,7 @@ export function routeBackendHostSend(
     return
   }
   if (
+    (parsed.channel === 'speech:downloadProgress' && parsed.senderId === null) ||
     parsed.channel === CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL ||
     parsed.channel === RATE_LIMIT_UPDATE_CHANNEL
   ) {
