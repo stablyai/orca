@@ -3,29 +3,29 @@ import * as z from 'zod'
 import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
-} from '../../../../../src/shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../../../../src/shared/file-access/wsl-paths'
-import { parseRoutableExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+} from '#shared/file-access/cross-platform-path'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   githubReferenceRepo,
   type GitHubRepoReference
-} from '../../../../../src/shared/github/markdown/github-reference-links'
+} from '#shared/github/markdown/github-reference-links'
 import {
   githubRepoIdentityKey,
   repoUpstreamIdentityKey
-} from '../../../../../src/shared/github/repositories/repository-identity-key'
+} from '#shared/github/repositories/repository-identity-key'
 import {
   createNativeChatFileLinkChecker,
   type NativeChatFileLinkExistence,
   type NativeChatFileLinkSnapshot
-} from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-existence'
-import { nativeChatRootName } from '../../../../../src/shared/native-chat/file-access/native-chat-root-name'
+} from '#shared/native-chat/file-access/native-chat-file-link-existence'
+import { nativeChatRootName } from '#shared/native-chat/file-access/native-chat-root-name'
 import {
   createPathExistenceBatch,
   requirePathExistenceResults
-} from '../../../../../src/shared/file-access/path-existence-batch'
-import { resolveTerminalFileLink } from '../../../../../src/shared/terminal/links/terminal-links'
-import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
+} from '#shared/file-access/path-existence-batch'
+import { resolveTerminalFileLink } from '#shared/terminal/links/terminal-links'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   useRecheckNativeChatFileLinksWhenSettled,
   type MobileMarkdownLinks

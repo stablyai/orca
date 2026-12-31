@@ -33,6 +33,8 @@ type BackendDesktopCoreResult =
   | ListLocalSshTargetIdsResult
   | BrowserStartupStateResult
   | boolean
+  | Record<string, unknown>
+  | null
 
 /** Handles main-only `desktop:core` questions against the backend's Store and attachment store. */
 export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDeps): () => void {
@@ -51,6 +53,12 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         const { resolveDesktopAuthorizedPath } =
           await import('../filesystem/access/local-file-access-resolution')
         return resolveDesktopAuthorizedPath(req.args.path, store)
+      }
+      if (req.call === 'prestageBunAotRuntime') {
+        const { prestageBunAotRuntimeForUpdate } =
+          await import('../bun-runtime/bun-aot-runtime-lifecycle')
+        void prestageBunAotRuntimeForUpdate(req.args.version)
+        return true
       }
       if (req.call === 'trustFloatingDirectory') {
         const { trustFloatingWorkspaceDirectory } =
@@ -72,6 +80,10 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
           await import('../startup/pty-startup/legacy-worker-renderer-recovery')
         await restoreTerminalsForWindow(runtime, req.args.step)
         return true
+      }
+      if (req.call === 'flushDiagnostics') {
+        const { flushCoreDiagnostics } = await import('../observability/index')
+        return flushCoreDiagnostics(req.cutoffMs)
       }
       if (req.call === 'settleCloudSessions') {
         const { settleCloudSessions } =

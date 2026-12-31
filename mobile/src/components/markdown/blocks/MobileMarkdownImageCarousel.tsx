@@ -5,7 +5,7 @@ import {
   isMarkdownCarouselLanguage,
   parseMarkdownImageCarousel,
   type MarkdownCarouselImage
-} from '../../../../../src/shared/markdown/markdown-carousel'
+} from '#shared/markdown/markdown-carousel'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { pressedStyle, radii, spacing, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'

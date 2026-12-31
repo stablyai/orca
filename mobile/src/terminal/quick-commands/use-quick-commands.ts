@@ -4,8 +4,8 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
 import { refusedRpcMessageOrFallback } from '../../transport/rpc/rpc-refusal-message'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
-import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
-import type { TerminalQuickCommandProjectSetup } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-project-scope'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
+import type { TerminalQuickCommandProjectSetup } from '#shared/terminal/quick-commands/terminal-quick-command-project-scope'
 import {
   quickCommandProjectSetupsRead,
   quickCommandsRead,
@@ -16,7 +16,7 @@ import {
   applyTerminalQuickCommandMutation,
   parseNormalizedTerminalQuickCommands,
   type TerminalQuickCommandMutation
-} from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
 
 type Args = {
   client: RpcClient | null
