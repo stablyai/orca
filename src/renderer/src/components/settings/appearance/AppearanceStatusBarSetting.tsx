@@ -6,6 +6,7 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { StatusBarUsageArea } from '../../status-bar/StatusBarUsageArea'
 import { USAGE_PROVIDER_KEYS } from '../../status-bar/usage/owner-usage-rate-limits'
+import { canWatchGeminiAppUsage } from '@/components/status-bar/usage/use-gemini-app-usage'
 import { useStatusBarUsageView } from '../../status-bar/usage/status-bar-usage-view'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { matchesSettingsSearch, normalizeSettingsSearchQuery } from '../search/settings-search'
@@ -88,7 +89,9 @@ export function AppearanceStatusBarSetting({
   const allToggles = getStatusBarToggles(t)
   const { providers, enabledProviders, isDetecting, noAgentsDetected } =
     useInstalledUsageProviders(allToggles)
-  const otherToggles = allToggles.filter((toggle) => !isUsageStatusBarProvider(toggle.id))
+  const otherToggles = allToggles.filter(({ id }) =>
+    id === 'gemini-app' ? canWatchGeminiAppUsage() : !isUsageStatusBarProvider(id)
+  )
   const hasProvidersBlock = isDetecting || noAgentsDetected || providers.length > 0
   const percentageEntry = getUsagePercentageDisplayEntry(t)
   const usageFormatEntry = getStatusBarUsageFormatEntry(t)

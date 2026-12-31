@@ -1,4 +1,22 @@
 {
+  "geminiAppUsage": {
+    "title": "Gemini App 用量",
+    "description": "每 15 分钟从 Orca 默认浏览器配置读取当前和每周额度。",
+    "loading": "正在读取用量…",
+    "notReady": "请打开 Orca 默认浏览器配置后刷新。",
+    "unavailable": "暂不可用，请刷新重试。",
+    "timeout": "读取超时，请刷新重试。",
+    "signIn": "请在 Orca 默认浏览器中登录 Gemini 后刷新。",
+    "unsupported": "无法读取该页面，请检查英文版用量页。",
+    "stale": "数据已过期",
+    "unknown": "未知",
+    "current": "当前周期",
+    "weekly": "每周额度",
+    "reset": "重置时间",
+    "updated": "来源更新时间（估算）",
+    "fetched": "上次读取",
+    "source": "Orca 默认浏览器配置，可能与 Mac 应用账号不同。"
+  },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
     "sshUnavailable": "此 SSH 主机无法启动终端会话。请在工作区中打开终端，并在那里启动智能体",

@@ -11,6 +11,7 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { StatusBarPluginsMenuItem } from './StatusBarPluginsMenuItem'
+import { canWatchGeminiAppUsage } from '../usage/use-gemini-app-usage'
 import { statusBarVisibilityItems } from './status-bar-visibility-items'
 import type { StatusBarController } from './use-status-bar-controller'
 
@@ -31,9 +32,11 @@ export function StatusBarVisibilityMenu({
     statusBarItems,
     toggleStatusBarItem
   } = controller
+  const pairedWebClient = isPairedWebClientWindow()
+  const canReadGeminiApp = !ownerUsage.remoteOwner && !pairedWebClient && canWatchGeminiAppUsage()
   // Plugins moved here from its status bar icon; with the app rail on it lives on the rail instead.
   const showPlugins =
-    !useAppStoreFields(['settings', 'appRailIntroStage'], isAppRailOn) && !isPairedWebClientWindow()
+    !useAppStoreFields(['settings', 'appRailIntroStage'], isAppRailOn) && !pairedWebClient
 
   return (
     <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen} modal={false}>
@@ -50,7 +53,8 @@ export function StatusBarVisibilityMenu({
           t,
           detectedAgentIds,
           ownerUsage.rateLimits,
-          disabledTuiAgents
+          disabledTuiAgents,
+          canReadGeminiApp
         ).map(({ id, icon, label, feature }) => (
           <DropdownMenuCheckboxItem
             key={id}

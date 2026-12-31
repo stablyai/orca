@@ -6,7 +6,7 @@ import { cn } from '@/lib/class-names'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'
 import { ProviderIcon } from './provider-usage-labels'
 import { UsageRefreshButton } from './UsageRefreshButton'
@@ -229,6 +229,7 @@ export function UsageRow({
 /** Render one usage row per provider; hosts can wrap rows with account controls or detail menus. */
 export function UsageRosterPanel({
   providers,
+  extraRow,
   display,
   statusBarUsageMode,
   isRefreshing,
@@ -245,6 +246,7 @@ export function UsageRosterPanel({
   loading = NOT_LOADING,
   renderRow
 }: {
+  extraRow?: React.ReactNode
   providers: ProviderRateLimits[]
   display: UsagePercentageDisplay
   machine?: UsageMachineView
@@ -299,9 +301,10 @@ export function UsageRosterPanel({
     [actionsAvailable, onRefreshProvider, isProviderRefreshing]
   )
 
+  const order = sorted.map((p) => p.provider)
   const { bodyRef, beforeChange, waitingRows } = useUsageRosterSwitch({
     loading,
-    order: sorted.map((p) => p.provider),
+    order: extraRow ? ['extra', ...order] : order,
     mode: statusBarUsageMode,
     machineKey: `${machine?.pickedHostId}|${machine?.shownHostId}`
   })
@@ -346,6 +349,7 @@ export function UsageRosterPanel({
         aria-busy={loading.isLoading}
         className="overflow-hidden [interpolate-size:allow-keywords]"
       >
+        {extraRow && <div data-usage-extra="">{extraRow}</div>}
         {sorted.map((p) => {
           // Why: actions follow the raw reading; a passed reset changes only the numbers drawn.
           const reading = providers.find(({ provider }) => provider === p.provider) ?? p
@@ -408,7 +412,7 @@ export function UsageRosterPanel({
         })}
         <UsageRosterRest
           isLoading={loading.isLoading}
-          isEmpty={sorted.length === 0}
+          isEmpty={!extraRow && sorted.length === 0}
           rows={waitingRows}
           mode={statusBarUsageMode}
         />

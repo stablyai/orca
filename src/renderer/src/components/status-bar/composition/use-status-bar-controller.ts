@@ -1,3 +1,4 @@
+import { useGeminiAppUsage } from '../usage/use-gemini-app-usage'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useEffect, useRef, useState } from 'react'
 import { useFloatingWorkspaceShortcutLabel } from '@/lib/keyboard/with-shortcut-hint'
@@ -5,7 +6,7 @@ import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFloatingWorkspaceHasUnread } from '../../../store/workspaces/floating/floating-workspace-unread-selector'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
   isAntigravityStatusBarItemAvailable,
@@ -102,6 +103,9 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       refreshLocal: refreshProviderUsage
     })
 
+  const geminiApp = useGeminiAppUsage(
+    !remoteOwned && statusBarVisible && statusBarItems.includes('gemini-app')
+  )
   if (!statusBarVisible) {
     return null
   }
@@ -155,17 +159,14 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     visibleUsage('deepseek', rateLimits.deepseek),
     visibleUsage('mistral-vibe', rateLimits.mistralVibe)
   ].filter((p): p is ProviderRateLimits => p !== null)
-  const showSsh = statusBarItems.includes('ssh')
   const showResourceUsage = statusBarItems.includes('resource-usage')
-  const showPorts = statusBarItems.includes('ports')
-  const showGitBlame = statusBarItems.includes('git-blame')
   const showFloatingTerminalToggle =
     floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
   // Respect per-item visibility and match the Usage popover's order so non-readings clip first.
   const rosterProviders = sortUsageRosterProviders(
     availableUsageProviders.filter((p) => statusBarItems.includes(p.provider))
   )
-  const hasVisibleUsageMeters = rosterProviders.length > 0
+  const hasVisibleUsageMeters = geminiApp !== null || rosterProviders.length > 0
   // Why not a closed local bar: starting up on this computer shows no loading state.
   const awaitsReadings = remoteOwned || usageMachine.pickedHostId !== null || usageMenuOpen
   // Shown meters whose machine has not answered; hidden ones never count as loading.
@@ -185,7 +186,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const usageLoading = pendingUsageProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
-    empty: isUsageEmptyState(rateLimits, usageSettings),
+    empty: !geminiApp && isUsageEmptyState(rateLimits, usageSettings),
     hasMeters: hasVisibleUsageMeters,
     menuOpen: usageMenuOpen,
     loading: usageLoading
@@ -197,7 +198,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const floatingTerminalActionLabel = floatingTerminalOpen
     ? t('auto.components.status.bar.floatingWorkspace.minimize', 'Minimize Floating Workspace')
     : t('auto.components.status.bar.floatingWorkspace.show', 'Show Floating Workspace')
-  const showFloatingWorkspaceAttentionDot = !floatingTerminalOpen && hasFloatingUnread
 
   const isProviderRefreshing = (provider: ProviderRateLimits['provider']): boolean =>
     isProviderRefreshInFlight(
@@ -215,6 +215,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     await runWithFinally(
       () =>
         Promise.all([
+          geminiApp ? window.api.rateLimits.readGeminiAppUsage?.() : undefined,
           (refreshRemote ?? refreshRateLimits)(displayedAccounts),
           refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
         ]),
@@ -266,6 +267,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     anyFetching,
     anyVisible,
     availableUsageProviders,
+    geminiApp,
     canSignInFromUsageRow,
     detectedAgentIds,
     disabledTuiAgents,
@@ -293,11 +295,11 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     setMenuPoint,
     showEmptyUsageCta,
     showFloatingTerminalToggle,
-    showFloatingWorkspaceAttentionDot,
-    showGitBlame,
-    showPorts,
+    showFloatingWorkspaceAttentionDot: !floatingTerminalOpen && hasFloatingUnread,
+    showGitBlame: statusBarItems.includes('git-blame'),
+    showPorts: statusBarItems.includes('ports'),
     showResourceUsage,
-    showSsh,
+    showSsh: statusBarItems.includes('ssh'),
     statusBarItems,
     statusBarUsageMode,
     toggleStatusBarItem,

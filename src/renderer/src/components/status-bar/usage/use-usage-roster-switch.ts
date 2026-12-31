@@ -35,7 +35,7 @@ export function useUsageRosterSwitch({
 }: {
   loading: UsageRosterLoading
   /** Providers in drawn order. */
-  order: readonly UsageRowShape['provider'][]
+  order: readonly (UsageRowShape['provider'] | 'extra')[]
   mode: StatusBarUsageMode
   machineKey: string
 }): {

@@ -8,6 +8,7 @@ export type StatusBarUsageView = Pick<
   | 'anyVisible'
   | 'availableUsageProviders'
   | 'expectedUsageProviders'
+  | 'geminiApp'
   | 'isEmptyUsageState'
   | 'isRefreshing'
   | 'pendingUsageProviders'
