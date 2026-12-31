@@ -4385,8 +4385,8 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "Orca ne peut pas déchiffrer {{value0}} des cookies de ce navigateur à cause d’un chiffrement lié à l'application. Vous pouvez importer des cookies depuis un fichier avec « Fichier de cookies… ».",
-              "undecryptableAppBoundMixed": "Orca ne peut pas déchiffrer {{value0}} des cookies de ce navigateur à cause d’un chiffrement lié à l’application, et {{value1}} pour une autre raison. Vous pouvez importer des cookies depuis un fichier avec « Fichier de cookies… ».",
+              "undecryptableAppBound": "Orca ne peut pas déchiffrer {{value0}} des cookies de ce navigateur à cause d’un chiffrement lié à l'application. Vous pouvez importer des cookies depuis un fichier avec « Fichier exporté ».",
+              "undecryptableAppBoundMixed": "Orca ne peut pas déchiffrer {{value0}} des cookies de ce navigateur à cause d’un chiffrement lié à l’application, et {{value1}} pour une autre raison. Vous pouvez importer des cookies depuis un fichier avec « Fichier exporté ».",
               "undecryptableKeyring_one": "{{value0}} cookie n'a pas pu être déchiffré car le trousseau système était indisponible. Déverrouillez votre trousseau de connexion (ou installez un fournisseur Secret Service tel que gnome-keyring), puis importez à nouveau.",
               "undecryptableKeyring_other": "{{value0}} cookies n'ont pas pu être déchiffrés car le trousseau système était indisponible. Déverrouillez votre trousseau de connexion (ou installez un fournisseur Secret Service tel que gnome-keyring), puis importez à nouveau.",
               "undecryptableKeyring_many": "{{value0}} cookies n'ont pas pu être déchiffrés car le trousseau système était indisponible. Déverrouillez votre trousseau de connexion (ou installez un fournisseur Secret Service tel que gnome-keyring), puis importez à nouveau.",
@@ -4414,7 +4414,7 @@
               "googleCookiesSkippedRemoteWorkspace": "Les cookies de Google n'ont pas été importés. Ouvrez un onglet de navigateur dans l'espace de travail {{value0}} avec ce profil, puis connectez-vous à Google.",
               "secretToolMissing": "Orca n'a pas pu lire {{count}} des cookies chiffrés de {{browser}}, car secret-tool n'est pas installé. Installez libsecret-tools (ou l'équivalent de votre distribution), puis importez à nouveau.",
               "cookieKeyLocked": "Orca n'a pas pu lire {{count}} des cookies chiffrés de {{browser}}, car l'accès au trousseau système était verrouillé ou refusé. Déverrouillez votre trousseau de connexion, autorisez l'accès si on vous le demande, puis importez à nouveau.",
-              "cookieKeyUnavailable": "Orca n'a pas pu lire {{count}} des cookies chiffrés de {{browser}}, car la clé de chiffrement des cookies n'a pas pu être lue. Réessayez l'importation, importez les cookies via « Fichier de cookies… » ou connectez-vous directement dans Orca.",
+              "cookieKeyUnavailable": "Orca n'a pas pu lire {{count}} des cookies chiffrés de {{browser}}, car la clé de chiffrement des cookies n'a pas pu être lue. Réessayez l'importation, importez les cookies via « Fichier exporté » ou connectez-vous directement dans Orca.",
               "otherUndecryptableCookies_one": "{{count}} autre cookie n'a pas pu être déchiffré pour une autre raison.",
               "otherUndecryptableCookies_other": "{{count}} autres cookies n'ont pas pu être déchiffrés pour une autre raison.",
               "otherUndecryptableCookies_many": "{{count}} autres cookies n'ont pas pu être déchiffrés pour une autre raison."
@@ -11296,7 +11296,7 @@
           "5195f0b9ef": "Affichez les fautes d’orthographe et les suggestions dans l’éditeur enrichi.",
           "9b18de6eea": "Renvoie à la ligne les lignes longues dans les éditeurs de fichiers au lieu d'imposer un défilement horizontal.",
           "94a479cef3": "Afficher les différences d'espaces de début et de fin dans les différences.",
-          "collapseUnchangedDescription": "Affichez les modifications avec les lignes environnantes. Développez les lignes masquées au besoin. Afficher toutes les modifications réduit toujours les lignes inchangées.",
+          "collapseUnchangedDescription": "Affichez les modifications avec les lignes environnantes. Développez les lignes masquées au besoin. « Tout afficher » réduit toujours les lignes inchangées.",
           "markdownDefaultViewDesc": "Faites un clic droit sur le sélecteur de vue d’un onglet Markdown pour changer sa vue d’ouverture.",
           "a37865966c": "Enregistrer automatiquement les fichiers",
           "8b3f8e6b83": "Notes de revue Markdown",
@@ -13589,7 +13589,7 @@
             "explorer": "explorateur",
             "italic": "italique",
             "browsing": "navigation",
-            "collapseUnchangedDesc": "Affichez les modifications avec les lignes environnantes. Développez les lignes masquées au besoin. Afficher toutes les modifications réduit toujours les lignes inchangées.",
+            "collapseUnchangedDesc": "Affichez les modifications avec les lignes environnantes. Développez les lignes masquées au besoin. « Tout afficher » réduit toujours les lignes inchangées.",
             "collapseUnchangedKw": "réduire",
             "hideUnchangedKw": "masquer inchangé",
             "foldKw": "replier",
@@ -20939,7 +20939,7 @@
             "notice": {
               "unknownError": "La demande de rapport de plantage a échoué avant de renvoyer une raison.",
               "ticketUploaded": "Le ticket de diagnostic {{value0}} a été téléversé, mais pas associé.",
-              "uncheckDiagnostics": "Décochez « Joindre les journaux de diagnostic récents » et réessayez, ou copiez les détails.",
+              "uncheckDiagnostics": "Décochez « Inclure les journaux récents (expurgés) » et réessayez, ou copiez les détails.",
               "checkConnection": "Vérifiez votre connexion et réessayez, ou copiez les détails.",
               "notSent": "Le rapport de plantage n'a pas été envoyé",
               "copyDetails": "Copier les détails",
@@ -28699,7 +28699,7 @@
         "agentCannotGenerateBranchName": "L’agent « {{agent}} » ne prend pas en charge les noms de branches de l’IA du contrôle de code source. Agents pris en charge : {{agents}}, ou « Commande personnalisée ».",
         "agentCannotGenerateChatName": "L’agent « {{agent}} » ne prend pas en charge les noms des chats. Agents pris en charge : {{agents}}, ou « Commande personnalisée ».",
         "noModelForAgent": "Aucun modèle n’est disponible pour {{label}}.",
-        "planCustomCommandEmpty": "La commande personnalisée est vide. Ajoutez-en une dans Paramètres → Git → Messages de commit par IA.",
+        "planCustomCommandEmpty": "La commande personnalisée est vide. Ajoutez-en une dans Paramètres → Git et revue → Valeurs par défaut de l'IA du contrôle de code source.",
         "planAgentUnsupported": "L’agent « {{agent}} » ne prend pas en charge les messages de commit générés par IA.",
         "planModelUnavailable": "Le modèle « {{model}} » n’est pas disponible pour {{label}}.",
         "planModelWithoutThinking": "Le modèle « {{model}} » ne prend pas en charge les niveaux d’effort de réflexion.",
@@ -28868,9 +28868,15 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "Impossible de vérifier les secrets requis sur cet hôte",
-      "missingTitle": "{{count}} secret(s) requis non lié(s)",
-      "failedTitle": "{{count}} secret(s) requis n’ont pas pu être résolus",
-      "attentionTitle": "{{count}} secret(s) requis nécessitent votre attention",
+      "missingTitle_one": "{{count}} secret requis non lié",
+      "missingTitle_many": "{{count}} secrets requis non liés",
+      "missingTitle_other": "{{count}} secrets requis non liés",
+      "failedTitle_one": "{{count}} secret requis n’a pas pu être résolu",
+      "failedTitle_many": "{{count}} secrets requis n’ont pas pu être résolus",
+      "failedTitle_other": "{{count}} secrets requis n’ont pas pu être résolus",
+      "attentionTitle_one": "{{count}} secret requis nécessite votre attention",
+      "attentionTitle_many": "{{count}} secrets requis nécessitent votre attention",
+      "attentionTitle_other": "{{count}} secrets requis nécessitent votre attention",
       "configure": "Configurer"
     }
   },
@@ -32664,12 +32670,12 @@
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} contrôle un onglet du navigateur",
-    "description": "Les agents de cet hôte SSH peuvent ouvrir et utiliser des onglets du navigateur Orca dans ses espaces de travail. Les onglets qu'il contrôle affichent son nom. Vous pouvez modifier ce réglage dans Paramètres > SSH.",
+    "description": "Les agents de cet hôte SSH peuvent ouvrir et utiliser des onglets du navigateur Orca dans ses espaces de travail. Les onglets qu'il contrôle affichent son nom. Vous pouvez modifier ce réglage dans Paramètres > Hôtes distants > Hôtes SSH.",
     "stop": "Arrêter",
     "disallow": "Ne pas autoriser",
     "stopped": "{{host}} ne contrôle plus les onglets du navigateur jusqu'au redémarrage d'Orca.",
-    "disallowed": "{{host}} ne peut plus contrôler les onglets du navigateur. Réactivez-le dans Paramètres > SSH.",
-    "failed": "Impossible d'arrêter {{host}}. Désactivez son contrôle du navigateur dans Paramètres > SSH."
+    "disallowed": "{{host}} ne peut plus contrôler les onglets du navigateur. Réactivez-le dans Paramètres > Hôtes distants > Hôtes SSH.",
+    "failed": "Impossible d'arrêter {{host}}. Désactivez son contrôle du navigateur dans Paramètres > Hôtes distants > Hôtes SSH."
   },
   "macosUpdateRequirement": {
     "title": "Les mises à jour d’Orca nécessitent désormais macOS {{macos}}",
@@ -36426,11 +36432,11 @@
       "connection": {
         "installedBy": "installé par {{name}}",
         "yourDefaultHere": "Votre choix par défaut ici : {{name}}",
-        "removeSharedNote": "Les personnes sur {{server}} ne pourront plus solliciter {{name}}, et ses personnes et rôles Discord ici sont effacés. Votre compte reste connecté sur {{server}} ; déconnectez-le dans Paramètres › Discord si aucun autre ordinateur ne l’utilise.",
+        "removeSharedNote": "Les personnes sur {{server}} ne pourront plus solliciter {{name}}, et ses personnes et rôles Discord ici sont effacés. Votre compte reste connecté sur {{server}} ; déconnectez-le dans Paramètres › Bots › Discord si aucun autre ordinateur ne l’utilise.",
         "removeTeammateNote": "Les personnes sur {{server}} ne pourront plus solliciter {{name}}, et ses personnes et rôles Discord ici sont effacés.",
         "removeLastNote": "Les personnes sur {{server}} ne pourront plus solliciter {{name}}, et ses personnes et rôles Discord ici sont effacés. Orca déconnecte {{server}} de votre compte et reste sur Discord si un autre compte Orca l’utilise encore.",
         "removeConfirm": "Retirer",
-        "disconnectRetryHint": "{{error}} Vous pouvez réessayer de déconnecter {{server}} dans Paramètres › Discord.",
+        "disconnectRetryHint": "{{error}} Vous pouvez réessayer de déconnecter {{server}} dans Paramètres › Bots › Discord.",
         "finishSetup": "Terminer la configuration",
         "unlinked": "Associez votre compte Discord pour répondre sur {{server}}.",
         "notInstalled": "Orca n’est pas installé sur {{server}}.",
@@ -36464,7 +36470,7 @@
         "yourDefaultHere": "Votre bot par défaut sur ce serveur",
         "serverDefaultLabel": "Votre bot par défaut sur {{server}}",
         "linkFromApp": "Associez Discord depuis Orca sur un ordinateur appairé à {{host}}.",
-        "unlinked": "Ajoutez Discord depuis Connecteurs ou Paramètres › Comptes › Comptes associés pour associer votre compte."
+        "unlinked": "Ajoutez Discord depuis Connecteurs ou Paramètres › Compte Orca › Comptes associés pour associer votre compte."
       },
       "signOut": {
         "title": "Se déconnecter de Discord en tant que @{{username}} ?",

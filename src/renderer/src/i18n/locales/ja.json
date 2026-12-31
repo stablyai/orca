@@ -3544,8 +3544,8 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "Orca は、アプリバインド暗号化が使用されているため、このブラウザの Cookie のうち {{value0}} 件を復号できません。「Cookie ファイル…」から Cookie をインポートできます。",
-              "undecryptableAppBoundMixed": "Orca は、アプリバインド暗号化が使用されているため、このブラウザの Cookie のうち {{value0}} 件を復号できません。ほかに {{value1}} 件を別の理由で復号できませんでした。「Cookie ファイル…」から Cookie をインポートできます。",
+              "undecryptableAppBound": "Orca は、アプリバインド暗号化が使用されているため、このブラウザの Cookie のうち {{value0}} 件を復号できません。「エクスポートしたファイル」から Cookie をインポートできます。",
+              "undecryptableAppBoundMixed": "Orca は、アプリバインド暗号化が使用されているため、このブラウザの Cookie のうち {{value0}} 件を復号できません。ほかに {{value1}} 件を別の理由で復号できませんでした。「エクスポートしたファイル」から Cookie をインポートできます。",
               "undecryptableKeyring_one": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号化できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
               "undecryptableKeyring_other": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートしてください。",
               "undecryptableKeyringMixed_one": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号化できませんでした。ほかに {{value1}} 件の Cookie を別の理由で復号できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
@@ -3567,7 +3567,7 @@
               "googleCookiesSkippedRemoteWorkspace": "Google Cookie はインポートされませんでした。このプロファイルを使用して {{value0}} ワークスペースのブラウザタブを開き、Google にサインインしてください。",
               "secretToolMissing": "secret-tool がインストールされていないため、Orca は {{browser}} の暗号化された Cookie のうち {{count}} 件を読み取れませんでした。libsecret-tools (またはお使いのディストリビューションの同等パッケージ) をインストールして、もう一度インポートしてください。",
               "cookieKeyLocked": "システムキーリングへのアクセスがロックまたは拒否されたため、Orca は {{browser}} の暗号化された Cookie のうち {{count}} 件を読み取れませんでした。ログインキーリングのロックを解除し、確認が表示されたらアクセスを許可してから、もう一度インポートしてください。",
-              "cookieKeyUnavailable": "Cookie の暗号化キーを読み取れなかったため、Orca は {{browser}} の暗号化された Cookie のうち {{count}} 件を読み取れませんでした。もう一度インポートするか、「Cookie ファイル…」で Cookie をインポートするか、Orca で直接サインインしてください。",
+              "cookieKeyUnavailable": "Cookie の暗号化キーを読み取れなかったため、Orca は {{browser}} の暗号化された Cookie のうち {{count}} 件を読み取れませんでした。もう一度インポートするか、「エクスポートしたファイル」で Cookie をインポートするか、Orca で直接サインインしてください。",
               "otherUndecryptableCookies_one": "ほかに {{count}} 件の Cookie を別の理由で復号できませんでした。",
               "otherUndecryptableCookies_other": "ほかに {{count}} 件の Cookie を別の理由で復号できませんでした。"
             }
@@ -10282,7 +10282,7 @@
           "5195f0b9ef": "リッチエディターでスペルミスと修正候補を表示します。",
           "9b18de6eea": "水平スクロールを使わずに、ファイルエディターで長い行を折り返します。",
           "94a479cef3": "各行の先頭と末尾の空白の違いを差分に表示します。",
-          "collapseUnchangedDescription": "変更行とその前後を表示します。隠した行は必要に応じて展開できます。「すべての変更を表示」では変更のない行を常に折りたたみます。",
+          "collapseUnchangedDescription": "変更行とその前後を表示します。隠した行は必要に応じて展開できます。「すべて見る」では変更のない行を常に折りたたみます。",
           "markdownDefaultViewDesc": "Markdown タブの表示切り替えを右クリックすると、開くときの表示を変更できます。",
           "a37865966c": "ファイルを自動保存",
           "8b3f8e6b83": "Markdown レビューノート",
@@ -12564,7 +12564,7 @@
             "explorer": "エクスプローラー",
             "italic": "イタリック",
             "browsing": "ブラウジング",
-            "collapseUnchangedDesc": "変更行とその前後を表示します。隠した行は必要に応じて展開できます。「すべての変更を表示」では変更のない行を常に折りたたみます。",
+            "collapseUnchangedDesc": "変更行とその前後を表示します。隠した行は必要に応じて展開できます。「すべて見る」では変更のない行を常に折りたたみます。",
             "collapseUnchangedKw": "折りたたむ",
             "hideUnchangedKw": "変更のない部分を隠す",
             "foldKw": "折り畳み",
@@ -28174,7 +28174,7 @@
         "agentCannotGenerateBranchName": "Agent「{{agent}}」はソース管理 AI のブランチ名に対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
         "agentCannotGenerateChatName": "Agent「{{agent}}」はチャット名に対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
         "noModelForAgent": "{{label}} で利用できるモデルがありません。",
-        "planCustomCommandEmpty": "カスタムコマンドが空です。設定 → Git → AI コミットメッセージで追加してください。",
+        "planCustomCommandEmpty": "カスタムコマンドが空です。設定 → Git とレビュー → ソース管理 AI のデフォルトで追加してください。",
         "planAgentUnsupported": "Agent「{{agent}}」は AI コミットメッセージに対応していません。",
         "planModelUnavailable": "モデル「{{model}}」は {{label}} で利用できません。",
         "planModelWithoutThinking": "モデル「{{model}}」は思考の強度設定に対応していません。",
@@ -28342,9 +28342,12 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "このホストで必須のシークレットを確認できませんでした",
-      "missingTitle": "必須のシークレット {{count}} 個が未設定です",
-      "failedTitle": "必須のシークレット {{count}} 個を解決できませんでした",
-      "attentionTitle": "必須のシークレット {{count}} 個に確認が必要です",
+      "missingTitle_one": "必須のシークレット {{count}} 個が未設定です",
+      "missingTitle_other": "必須のシークレット {{count}} 個が未設定です",
+      "failedTitle_one": "必須のシークレット {{count}} 個を解決できませんでした",
+      "failedTitle_other": "必須のシークレット {{count}} 個を解決できませんでした",
+      "attentionTitle_one": "必須のシークレット {{count}} 個に確認が必要です",
+      "attentionTitle_other": "必須のシークレット {{count}} 個に確認が必要です",
       "configure": "設定"
     }
   },
@@ -32091,12 +32094,12 @@
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} がブラウザのタブを操作しています",
-    "description": "この SSH ホストの Agent は、ホストのワークスペース内の Orca ブラウザのタブを開いて操作できます。操作中のタブにはホスト名が表示されます。この設定は 設定 > SSH で変更できます。",
+    "description": "この SSH ホストの Agent は、ホストのワークスペース内の Orca ブラウザのタブを開いて操作できます。操作中のタブにはホスト名が表示されます。この設定は 設定 > リモートホスト > SSH ホスト で変更できます。",
     "stop": "停止",
     "disallow": "許可しない",
     "stopped": "Orca を再起動するまで、{{host}} はブラウザのタブを操作しません。",
-    "disallowed": "{{host}} はブラウザのタブを操作できなくなりました。設定 > SSH で再度オンにできます。",
-    "failed": "{{host}} を停止できませんでした。設定 > SSH でブラウザの操作をオフにしてください。"
+    "disallowed": "{{host}} はブラウザのタブを操作できなくなりました。設定 > リモートホスト > SSH ホスト で再度オンにできます。",
+    "failed": "{{host}} を停止できませんでした。設定 > リモートホスト > SSH ホスト でブラウザの操作をオフにしてください。"
   },
   "macosUpdateRequirement": {
     "title": "Orca の更新には macOS {{macos}} が必要になりました",
@@ -35821,11 +35824,11 @@
       "connection": {
         "installedBy": "{{name}} がインストール",
         "yourDefaultHere": "このサーバーでのデフォルトの応答先：{{name}}",
-        "removeSharedNote": "{{server}} のユーザーは {{name}} に依頼できなくなり、ここで設定した Discord ユーザーとロールも解除されます。アカウントと {{server}} の接続は維持されます。他のコンピュータで使用していなければ、「設定 › Bots › Discord」で切断できます。",
+        "removeSharedNote": "{{server}} のユーザーは {{name}} に依頼できなくなり、ここで設定した Discord ユーザーとロールも解除されます。アカウントと {{server}} の接続は維持されます。他のコンピュータで使用していなければ、「設定 › ボット › Discord」で切断できます。",
         "removeTeammateNote": "{{server}} のユーザーは {{name}} に依頼できなくなり、ここで設定した Discord ユーザーとロールも解除されます。",
         "removeLastNote": "{{server}} のユーザーは {{name}} に依頼できなくなり、ここで設定した Discord ユーザーとロールも解除されます。{{server}} とアカウントの接続を切断します。別の Orca アカウントが使用している場合、Orca はサーバーに残ります。",
         "removeConfirm": "削除",
-        "disconnectRetryHint": "{{error}} 「設定 › Bots › Discord」から {{server}} の切断を再試行できます。",
+        "disconnectRetryHint": "{{error}} 「設定 › ボット › Discord」から {{server}} の切断を再試行できます。",
         "finishSetup": "セットアップを完了",
         "unlinked": "{{server}} で応答できるようにするには、Discord アカウントを連携してください。",
         "notInstalled": "{{server}} に Orca がインストールされていません。",
@@ -35859,7 +35862,7 @@
         "yourDefaultHere": "このサーバーでのデフォルトの応答先",
         "serverDefaultLabel": "{{server}} でのデフォルトの応答先",
         "linkFromApp": "{{host}} とペアリングしたコンピューターの Orca から Discord を連携してください。",
-        "unlinked": "「コネクター」または「設定 › アカウント › 連携済みアカウント」から Discord を追加して、アカウントを連携してください。"
+        "unlinked": "「コネクター」または「設定 › Orca アカウント › 連携済みアカウント」から Discord を追加して、アカウントを連携してください。"
       },
       "signOut": {
         "title": "@{{username}} として連携中の Discord からサインアウトしますか？",
