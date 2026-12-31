@@ -173,7 +173,8 @@ export function useMobileTasksWorkspaceCreateActions(
               branchName: source.branchName,
               baseRefName: source.baseRefName,
               isCrossRepository: source.isCrossRepository,
-              state: source.state
+              state: source.state,
+              ...(item.provider === 'github' ? { headSha: item.source.headSha } : {})
             })) ?? undefined
         }
         const params = buildTaskWorkspaceCreateParams({

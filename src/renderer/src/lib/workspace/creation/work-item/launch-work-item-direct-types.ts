@@ -25,6 +25,7 @@ export type LaunchableWorkItem = {
   baseRefName?: string
   isCrossRepository?: boolean
   state?: GitHubWorkItem['state']
+  headSha?: string
   pasteContent?: string
   linearIdentifier?: string
   linearWorkspaceId?: string

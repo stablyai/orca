@@ -105,7 +105,8 @@ export function useGitHubSubmitResolution(
                 ...(startPointSelection.item.isCrossRepository !== undefined
                   ? { isCrossRepository: startPointSelection.item.isCrossRepository }
                   : {}),
-                state: startPointSelection.item.state
+                state: startPointSelection.item.state,
+                headSha: startPointSelection.item.headSha
               })))
           startPointSelection.resolved = selectedPrStartPoint
           const smartGitHubMetadata = getSmartGitHubSubmitResolution(startPointSelection.item)
@@ -203,7 +204,8 @@ export function useGitHubSubmitResolution(
               ...(item.isCrossRepository !== undefined
                 ? { isCrossRepository: item.isCrossRepository }
                 : {}),
-              state: item.state
+              state: item.state,
+              headSha: item.headSha
             })
           : null
       const smartGitHubMetadata = getSmartGitHubSubmitResolution(item)

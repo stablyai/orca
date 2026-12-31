@@ -47,6 +47,7 @@ export async function resolveDirectPrStartPoint(
     baseRefName?: string
     isCrossRepository?: boolean
     state?: LaunchableWorkItem['state']
+    headSha?: string
   } = {}
 ): Promise<GitHubPrStartPoint> {
   return resolveGitHubPrStartPointForRepo({
@@ -56,7 +57,8 @@ export async function resolveDirectPrStartPoint(
     headRefName: hints.headRefName ?? hints.branchName,
     baseRefName: hints.baseRefName,
     isCrossRepository: hints.isCrossRepository,
-    state: hints.state
+    state: hints.state,
+    headSha: hints.headSha
   })
 }
 

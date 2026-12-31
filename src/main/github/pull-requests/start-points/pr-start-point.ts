@@ -13,11 +13,9 @@ import {
 } from '#shared/worktree/hosted-review/review-head-tracking-ref'
 import { reviewStartPointFailure } from '#shared/worktree/hosted-review/review-start-point-failure-copy'
 import { errorMessage } from '#shared/errors/error-message'
-import {
-  isPushTargetFreeForPrHead,
-  isSettledPullRequest,
-  type StartPointGitExec
-} from './settled-pr-branch'
+import { exitedWithCode1 } from '#shared/git/branches/git-optional-stdout'
+
+type GitExec = (args: string[]) => Promise<{ stdout: string; stderr: string }>
 
 type ResolveGitHubPrStartPointArgs = {
   repoPath: string
@@ -26,10 +24,11 @@ type ResolveGitHubPrStartPointArgs = {
   baseRefName?: string
   isCrossRepository?: boolean
   state?: string
+  headSha?: string
   issueSourcePreference?: IssueSourcePreference
   connectionId?: string | null
   localGitOptions?: { wslDistro?: string; ghAccount?: GhAccountBinding }
-  gitExec: StartPointGitExec
+  gitExec: GitExec
   fetchRemoteTrackingRef: (
     remote: string,
     branch: string,
@@ -46,6 +45,32 @@ type ResolveGitHubPrStartPointArgs = {
 
 type ResolveGitHubPrStartPointResult = GitHubPrStartPoint | { error: string }
 
+/** The fetched head of a PR its branch no longer contains; null unless Git and the PR's own data both say so. */
+async function fetchHeadMissingFromBranch(
+  { fetchPullRequestHeadRef, gitExec, prNumber }: ResolveGitHubPrStartPointArgs,
+  remote: string,
+  prHeadSha: string,
+  branchSha: string
+): Promise<string | null> {
+  try {
+    const { localRef } = await fetchPullRequestHeadRef(remote, prNumber, '')
+    const fetched = await gitExec(['rev-parse', '--verify', `${localRef}^{commit}`])
+    // Cut-off history can hide that the branch contains the head.
+    const shallow = await gitExec(['rev-parse', '--is-shallow-repository'])
+    if (fetched.stdout.trim() !== prHeadSha || shallow.stdout.trim() !== 'false') {
+      return null
+    }
+  } catch {
+    return null
+  }
+  try {
+    await gitExec(['merge-base', '--is-ancestor', prHeadSha, branchSha])
+    return null
+  } catch (error) {
+    return exitedWithCode1(error) ? prHeadSha : null
+  }
+}
+
 export async function resolveGitHubPrStartPoint(
   args: ResolveGitHubPrStartPointArgs
 ): Promise<ResolveGitHubPrStartPointResult> {
@@ -57,9 +82,7 @@ export async function resolveGitHubPrStartPoint(
       let headRefName = args.headRefName?.trim() ?? ''
       let baseRefName = args.baseRefName?.trim() ?? ''
       let isCrossRepository = args.isCrossRepository === true
-      // Restoring a lost push target sends no name; a deleted branch must not become that target.
-      const deletedIsFree = headRefName !== ''
-      let settled = isSettledPullRequest(args.state)
+      let { state, headSha: prHeadSha } = args
       let pushTarget: GitPushTarget | undefined
       let maintainerCanModify: boolean | undefined
 
@@ -99,7 +122,8 @@ export async function resolveGitHubPrStartPoint(
         }
         headRefName = (item.branchName ?? '').trim()
         baseRefName = (item.baseRefName ?? '').trim()
-        settled = isSettledPullRequest(item.state)
+        state = item.state
+        prHeadSha = item.headSha
         if (!headRefName) {
           return reviewStartPointFailure('github.prHeadBranchMissing', { number: args.prNumber })
         }
@@ -119,9 +143,9 @@ export async function resolveGitHubPrStartPoint(
         return { error: error instanceof Error ? error.message : 'Could not resolve git remote.' }
       }
 
-      const fetchPullRequestHeadSha = async (
-        targetBranch = baseRefName
-      ): Promise<{ baseBranch: string; compareBaseRef?: string } | { error: string }> => {
+      const fetchPullRequestHeadSha = async (): Promise<
+        { baseBranch: string; compareBaseRef?: string } | { error: string }
+      > => {
         const pullRef = `refs/pull/${args.prNumber}/head`
         // Failed fetches return no ref path, so only soft-keep must independently resolve its identity.
         let softKeepLocalRefPromise: Promise<string | null> | undefined
@@ -158,7 +182,7 @@ export async function resolveGitHubPrStartPoint(
           const { localRef, compareBaseRef } = await args.fetchPullRequestHeadRef(
             remote,
             args.prNumber,
-            targetBranch
+            baseRefName
           )
           const sha = await resolveDurableHeadSha(localRef)
           if (!sha) {
@@ -179,7 +203,7 @@ export async function resolveGitHubPrStartPoint(
                   error: gitFetchFailureReason(message)
                 }
               )
-              const compareBaseRef = await localCompareBase(args.gitExec, remote, targetBranch)
+              const compareBaseRef = await localCompareBase(args.gitExec, remote, baseRefName)
               return { baseBranch: localSha, ...(compareBaseRef ? { compareBaseRef } : {}) }
             }
           }
@@ -190,33 +214,20 @@ export async function resolveGitHubPrStartPoint(
         }
       }
 
-      const startAtPullRequestHead = async (result: {
-        baseBranch: string
-        compareBaseRef?: string
-      }): Promise<GitHubPrStartPoint> => {
-        const headSha = result.baseBranch
-        const keepsBranch =
-          !settled ||
-          (pushTarget
-            ? await isPushTargetFreeForPrHead(args.gitExec, pushTarget, headSha, deletedIsFree)
-            : !isCrossRepository && deletedIsFree)
-        if (!keepsBranch) {
-          return { ...result, headSha }
+      // Upstream exposes fork heads through refs/pull/<N>/head even without a configured fork remote.
+      if (isCrossRepository) {
+        const result = await fetchPullRequestHeadSha()
+        if ('error' in result) {
+          return result
         }
         // Keep the contributor's branch name locally; push still targets the fork.
         return {
           ...result,
-          headSha,
+          headSha: result.baseBranch,
           branchNameOverride: headRefName,
           ...(pushTarget ? { pushTarget } : {}),
           ...(maintainerCanModify !== undefined ? { maintainerCanModify } : {})
         }
-      }
-
-      // Upstream exposes fork heads through refs/pull/<N>/head even without a configured fork remote.
-      if (isCrossRepository) {
-        const result = await fetchPullRequestHeadSha()
-        return 'error' in result ? result : startAtPullRequestHead(result)
       }
 
       let compareBaseRef: string | undefined
@@ -227,12 +238,18 @@ export async function resolveGitHubPrStartPoint(
         // Missing fork metadata can mimic a same-repo branch; only missing-ref errors allow pull-head fallback.
         if (isMissingRemoteRefGitError(error)) {
           const result = await fetchPullRequestHeadSha()
-          // Return the actionable pull-head fallback failure instead of the earlier branch miss.
-          if ('error' in result) {
-            return result
+          if (!('error' in result)) {
+            await resolvePushTarget()
+            return {
+              ...result,
+              headSha: result.baseBranch,
+              branchNameOverride: headRefName,
+              ...(pushTarget ? { pushTarget } : {}),
+              ...(maintainerCanModify !== undefined ? { maintainerCanModify } : {})
+            }
           }
-          await resolvePushTarget()
-          return startAtPullRequestHead(result)
+          // Return the actionable pull-head fallback failure instead of the earlier branch miss.
+          return result
         }
         return reviewStartPointFailure('fetchFailed', {
           ref: `${remote}/${headRefName}`,
@@ -256,16 +273,15 @@ export async function resolveGitHubPrStartPoint(
         return reviewStartPointFailure('github.headShaEmpty', { number: args.prNumber })
       }
 
-      if (settled) {
-        const prHead = await fetchPullRequestHeadSha('')
-        if ('error' in prHead) {
-          return prHead
-        }
-        if (prHead.baseBranch !== headSha) {
+      const isSettled = state === 'merged' || state === 'closed'
+      if (isSettled && prHeadSha && prHeadSha !== headSha) {
+        const prHead = await fetchHeadMissingFromBranch(args, remote, prHeadSha, headSha)
+        if (prHead) {
+          // The branch holds other work by now, so the workspace gets its own.
           return {
-            baseBranch: prHead.baseBranch,
+            baseBranch: prHead,
             ...(compareBaseRef ? { compareBaseRef } : {}),
-            headSha: prHead.baseBranch
+            headSha: prHead
           }
         }
       }

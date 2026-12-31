@@ -5,7 +5,6 @@ import {
   fetchGitHubPullRequestHeadRef
 } from '../../../github/pull-requests/start-points/pr-head-tracking-ref'
 import { resolveGitHubPrStartPoint } from '../../../github/pull-requests/start-points/pr-start-point'
-import type { StartPointGitExec } from '../../../github/pull-requests/start-points/settled-pr-branch'
 import { resolvePrStartPointUnlessWslStopped } from '../../../github/pull-requests/start-points/pr-start-point-wsl-gate'
 import { resolveGitHubReviewHeadRemote } from '../../../github/pull-requests/start-points/review-head-remote'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
@@ -25,6 +24,7 @@ export type RuntimeGitHubWorktreeBaseArgs = {
   baseRefName?: string
   isCrossRepository?: boolean
   state?: string
+  headSha?: string
   /** The user creating or launching from the PR: it may start a stopped WSL distro. */
   wakeWslDistro?: boolean
 }
@@ -52,8 +52,7 @@ export async function resolveRuntimeGitHubWorktreeBase(
   requireRepoLocalGitRoute(repo)
   const localGitExecOptions = getLocalProjectGitExecOptions(deps.store, repo)
   const localGhOptions = getLocalProjectGhExecOptions(deps.store, repo)
-  const gitExec: StartPointGitExec = (gitArgs, options) =>
-    gitExecFileAsync(gitArgs, { ...localGitExecOptions, ...options })
+  const gitExec = (gitArgs: string[]) => gitExecFileAsync(gitArgs, localGitExecOptions)
   const resolveRemote = (): Promise<string> =>
     resolveGitHubReviewHeadRemote({
       repoPath: repo.path,
@@ -80,6 +79,7 @@ export async function resolveRuntimeGitHubWorktreeBase(
         baseRefName: args.baseRefName,
         isCrossRepository: args.isCrossRepository,
         state: args.state,
+        headSha: args.headSha,
         issueSourcePreference: repo.issueSourcePreference,
         connectionId: null,
         localGitOptions: localGhOptions,

@@ -121,6 +121,7 @@ export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
         baseRefName?: string
         isCrossRepository?: boolean
         state?: string
+        headSha?: string
       }
       provider: 'github' | 'gitlab'
       linked: MobileLinkedWorkItem

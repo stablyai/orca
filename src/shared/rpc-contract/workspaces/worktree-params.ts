@@ -220,8 +220,9 @@ export const WorktreeResolvePrBase = lazyZodSchema(() =>
     headRefName: OptionalString,
     baseRefName: OptionalString,
     isCrossRepository: OptionalBoolean,
-    /** Merged or closed: the branch may hold other work by now; older hosts drop it. */
+    /** With `headSha`, the PR head the client saw, spots a reused branch name; older hosts drop both. */
     state: OptionalString,
+    headSha: OptionalString,
     /** The user creating or launching from the PR; older hosts drop it. */
     wakeWslDistro: OptionalBoolean
   })

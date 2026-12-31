@@ -7,15 +7,15 @@ import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { git } from '../../../git/worktrees/catalog/core-worktree-repo.test-fixture'
 import { fetchGitHubPullRequestHeadRef, fetchPrHeadTrackingRef } from './pr-head-tracking-ref'
 import { resolveGitHubPrStartPoint } from './pr-start-point'
-import { isPushTargetFreeForPrHead } from './settled-pr-branch'
 
-const hostLookup = vi.hoisted(() => ({ state: 'open' }))
+const hostLookup = vi.hoisted(() => ({ headSha: '' }))
 vi.mock('../../client/fetch/get-work-item', () => ({
   getWorkItem: async () => ({
     type: 'pr',
+    state: 'merged',
     branchName: 'feature',
     baseRefName: 'trunk',
-    state: hostLookup.state
+    headSha: hostLookup.headSha
   })
 }))
 
@@ -47,110 +47,119 @@ it('prefers the fetched PR head over a same-named tag and branch', async () => {
   expect(result).toMatchObject({ baseBranch: prHead, headSha: prHead })
 })
 
-async function startFromServer(args: {
-  branch: 'intact' | 'reused' | 'deleted'
-  state?: string
-  /** The host looks the PR up itself, as when it restores a lost push target. */
-  unnamed?: true
-}) {
+/** PR 42 is open from `feature` on this server. */
+async function serverWithPullRequest() {
   const root = await mkdtemp(join(tmpdir(), 'orca-pr-reused-branch-'))
   onTestFinished(() => removeTempDirs([root]))
   const server = join(root, 'server')
-  const repoPath = join(root, 'clone')
+  const repo = { path: join(root, 'clone') }
   git(root, ['init', '--quiet', server])
   git(server, ['symbolic-ref', 'HEAD', 'refs/heads/trunk'])
   git(server, ['commit', '--allow-empty', '-m', 'base'])
-  git(root, ['clone', '--quiet', server, repoPath])
+  git(root, ['clone', '--quiet', server, repo.path])
   git(server, ['checkout', '--quiet', '-b', 'feature'])
-  git(server, ['commit', '--allow-empty', '-m', 'PR work'])
-  const prHead = git(server, ['rev-parse', 'HEAD'])
-  git(server, ['update-ref', 'refs/pull/42/head', prHead])
-  git(server, ['checkout', '--quiet', 'trunk'])
-  if (args.branch !== 'intact') {
+  const commit = (message: string): string => {
+    git(server, ['commit', '--allow-empty', '-m', message])
+    return git(server, ['rev-parse', 'HEAD'])
+  }
+  const setPullHead = (sha: string) => git(server, ['update-ref', 'refs/pull/42/head', sha])
+  const reuseBranchName = (): string => {
+    git(server, ['checkout', '--quiet', 'trunk'])
     git(server, ['branch', '-D', 'feature'])
-  }
-  if (args.branch === 'reused') {
     git(server, ['checkout', '--quiet', '-b', 'feature'])
-    git(server, ['commit', '--allow-empty', '-m', 'unrelated work'])
+    return commit('unrelated work')
   }
-  const repo = { path: repoPath }
-  const result = await resolveGitHubPrStartPoint({
-    repoPath,
-    prNumber: 42,
-    ...(args.unnamed ? {} : { headRefName: 'feature', baseRefName: 'trunk', state: args.state }),
-    resolveRemote: async () => 'origin',
-    gitExec: (gitArgs) => gitExecFileAsync(gitArgs, { cwd: repoPath }),
-    fetchRemoteTrackingRef: (remote, branch, base) =>
-      fetchPrHeadTrackingRef(repo, remote, branch, base),
-    fetchPullRequestHeadRef: (remote, prNumber, base) =>
-      fetchGitHubPullRequestHeadRef(repo, remote, prNumber, base)
-  })
-  const branchHead =
-    args.branch === 'deleted' ? null : git(server, ['rev-parse', 'refs/heads/feature'])
-  const pushesToFork = await isPushTargetFreeForPrHead(
-    (gitArgs) => gitExecFileAsync(gitArgs, { cwd: repoPath }),
-    { remoteName: 'pr-fork', remoteUrl: server, branchName: 'feature' },
-    prHead,
-    true
-  )
-  return { result, prHead, branchHead, pushesToFork }
+  const prHead = commit('PR work')
+  setPullHead(prHead)
+  const start = (
+    seen: { state?: string; headSha?: string; headRefName?: string },
+    pullFetchFails = false
+  ) =>
+    resolveGitHubPrStartPoint({
+      repoPath: repo.path,
+      prNumber: 42,
+      headRefName: 'feature',
+      baseRefName: 'trunk',
+      ...seen,
+      resolveRemote: async () => 'origin',
+      gitExec: (args) => gitExecFileAsync(args, { cwd: repo.path }),
+      fetchRemoteTrackingRef: (remote, branch, base) =>
+        fetchPrHeadTrackingRef(repo, remote, branch, base),
+      fetchPullRequestHeadRef: async (remote, prNumber, base) => {
+        if (pullFetchFails) {
+          throw new Error('fatal: unable to access: Could not resolve host: github.com')
+        }
+        return fetchGitHubPullRequestHeadRef(repo, remote, prNumber, base)
+      }
+    })
+  return { server, clone: repo.path, prHead, commit, setPullHead, reuseBranchName, start }
 }
+
+const onBranch = (sha: string) => ({
+  baseBranch: sha,
+  headSha: sha,
+  compareBaseRef: 'refs/remotes/origin/trunk',
+  branchNameOverride: 'feature',
+  pushTarget: { remoteName: 'origin', branchName: 'feature' }
+})
 
 it.each(['merged', 'closed'])(
   'starts a %s PR at its own commits, off a branch that reused its name',
   async (state) => {
-    const { result, prHead, pushesToFork } = await startFromServer({ branch: 'reused', state })
+    const { prHead, reuseBranchName, start } = await serverWithPullRequest()
+    const unrelated = reuseBranchName()
 
     // A branch name or push target here would publish onto the unrelated branch.
-    expect(result).toEqual({
+    expect(await start({ state, headSha: prHead })).toEqual({
       baseBranch: prHead,
       headSha: prHead,
       compareBaseRef: 'refs/remotes/origin/trunk'
     })
-    expect(pushesToFork).toBe(false)
-  }
-)
-
-it('keeps the branch of a merged PR while it still holds the PR head', async () => {
-  const { result, prHead, pushesToFork } = await startFromServer({
-    branch: 'intact',
-    state: 'merged'
-  })
-
-  expect(result).toMatchObject({
-    baseBranch: prHead,
-    branchNameOverride: 'feature',
-    pushTarget: { remoteName: 'origin', branchName: 'feature' }
-  })
-  expect(pushesToFork).toBe(true)
-})
-
-it('starts a merged PR whose branch was deleted at its own commits', async () => {
-  const { result, prHead, pushesToFork } = await startFromServer({
-    branch: 'deleted',
-    state: 'merged'
-  })
-
-  expect(result).toMatchObject({ baseBranch: prHead, branchNameOverride: 'feature' })
-  expect(pushesToFork).toBe(true)
-})
-
-it('follows the branch when an older client sends no state', async () => {
-  const { result, branchHead } = await startFromServer({ branch: 'reused' })
-
-  expect(result).toMatchObject({ baseBranch: branchHead, branchNameOverride: 'feature' })
-})
-
-it.each(['reused', 'deleted'] as const)(
-  'restores no push target for a closed PR whose branch is %s',
-  async (branch) => {
-    hostLookup.state = 'closed'
-    const { result, prHead } = await startFromServer({ branch, unnamed: true })
-
-    expect(result).toEqual({
+    // A number-only request takes the state and head from the host's own lookup.
+    hostLookup.headSha = prHead
+    expect(await start({ headRefName: '' })).toEqual({
       baseBranch: prHead,
       headSha: prHead,
       compareBaseRef: 'refs/remotes/origin/trunk'
     })
+    expect(await start({ state })).toEqual(onBranch(unrelated))
+    expect(await start({ headSha: prHead })).toEqual(onBranch(unrelated))
+    expect(await start({ state: 'open', headSha: prHead })).toEqual(onBranch(unrelated))
   }
 )
+
+it("never starts at another repository's PR of the same number", async () => {
+  const { server, prHead, commit, setPullHead, reuseBranchName, start } =
+    await serverWithPullRequest()
+  setPullHead(commit("another repository's PR 42"))
+  git(server, ['reset', '--quiet', '--hard', prHead])
+  const seen = { state: 'merged', headSha: prHead }
+
+  expect(await start(seen)).toEqual(onBranch(prHead))
+  const unrelated = reuseBranchName()
+  expect(await start(seen)).toEqual(onBranch(unrelated))
+})
+
+it('follows the branch when the PR head cannot be fetched, even with an earlier copy', async () => {
+  const { prHead, reuseBranchName, start } = await serverWithPullRequest()
+  const unrelated = reuseBranchName()
+  const seen = { state: 'closed', headSha: prHead }
+  expect(await start(seen)).toMatchObject({ baseBranch: prHead })
+
+  expect(await start(seen, true)).toEqual(onBranch(unrelated))
+})
+
+it('follows a branch that continued after its PR was merged', async () => {
+  const { prHead, commit, start } = await serverWithPullRequest()
+  const continued = commit('next release')
+
+  expect(await start({ state: 'merged', headSha: prHead })).toEqual(onBranch(continued))
+})
+
+it('follows the branch when a shallow clone cannot tell whether it contains the PR head', async () => {
+  const { server, clone, prHead, commit, start } = await serverWithPullRequest()
+  const continued = commit('next release')
+  git(clone, ['fetch', '--quiet', '--depth=1', `file://${server}`, 'feature'])
+
+  expect(await start({ state: 'merged', headSha: prHead })).toEqual(onBranch(continued))
+})

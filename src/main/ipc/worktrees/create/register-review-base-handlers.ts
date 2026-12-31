@@ -17,7 +17,6 @@ import {
   fetchGitHubPullRequestHeadRef
 } from '../../../github/pull-requests/start-points/pr-head-tracking-ref'
 import { resolveGitHubPrStartPoint } from '../../../github/pull-requests/start-points/pr-start-point'
-import type { StartPointGitExec } from '../../../github/pull-requests/start-points/settled-pr-branch'
 import { resolvePrStartPointUnlessWslStopped } from '../../../github/pull-requests/start-points/pr-start-point-wsl-gate'
 import { resolveGitHubReviewHeadRemote } from '../../../github/pull-requests/start-points/review-head-remote'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
@@ -40,6 +39,7 @@ export function registerReviewBaseHandlers(
         baseRefName?: string
         isCrossRepository?: boolean
         state?: string
+        headSha?: string
         /** The user creating or launching from the PR: it may start a stopped WSL distro. */
         wakeWslDistro?: boolean
       }
@@ -53,12 +53,9 @@ export function registerReviewBaseHandlers(
       }
       // SSH ownership may exist only in executionHostId.
       const connectionId = getRepoRoutingConnectionId(repo)
-      const gitExec: StartPointGitExec = async (args, options) => {
+      const gitExec = async (args: string[]): Promise<{ stdout: string; stderr: string }> => {
         if (!connectionId) {
-          return gitExecFileAsync(args, {
-            ...getLocalProjectGitExecOptions(store, repo),
-            ...options
-          })
+          return gitExecFileAsync(args, getLocalProjectGitExecOptions(store, repo))
         }
         throw new SshHostNotServedError(connectionId, SSH_GIT_RECONNECT_MESSAGE)
       }
@@ -89,6 +86,7 @@ export function registerReviewBaseHandlers(
             baseRefName: args.baseRefName,
             isCrossRepository: args.isCrossRepository,
             state: args.state,
+            headSha: args.headSha,
             issueSourcePreference: repo.issueSourcePreference,
             connectionId,
             localGitOptions: localGhOptions,

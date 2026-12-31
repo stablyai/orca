@@ -14,6 +14,7 @@ type GitHubPrStartPointInput = {
   baseRefName?: string
   isCrossRepository?: boolean
   state?: GitHubWorkItem['state']
+  headSha?: string
 }
 
 export async function resolveGitHubPrStartPointForRepo({
@@ -23,7 +24,8 @@ export async function resolveGitHubPrStartPointForRepo({
   headRefName,
   baseRefName,
   isCrossRepository,
-  state
+  state,
+  headSha
 }: GitHubPrStartPointInput): Promise<GitHubPrStartPoint> {
   if (!target) {
     throw new Error('The project host is unresolved. Refresh the project and retry.')
@@ -35,7 +37,8 @@ export async function resolveGitHubPrStartPointForRepo({
     ...(headRefName ? { headRefName } : {}),
     ...(baseRefName ? { baseRefName } : {}),
     ...(isCrossRepository !== undefined ? { isCrossRepository } : {}),
-    ...(state ? { state } : {})
+    ...(state ? { state } : {}),
+    ...(headSha ? { headSha } : {})
   }
   const result =
     target.kind === 'local'

@@ -144,6 +144,7 @@ function withoutListDetails(item: GitHubWorkItem): GitHubWorkItem {
     repoId: item.repoId,
     branchName: item.branchName,
     baseRefName: item.baseRefName,
+    headSha: item.headSha,
     isCrossRepository: item.isCrossRepository
   }
 }
