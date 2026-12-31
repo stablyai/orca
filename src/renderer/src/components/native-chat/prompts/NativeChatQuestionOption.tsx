@@ -4,7 +4,7 @@ import { hasTextSelectionInside } from '@/lib/dom/text-selection-containment'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
-import { nativeChatQuestionOptionLabel } from '../../../../../shared/native-chat/input/questions/native-chat-question-option-label'
+import { nativeChatQuestionOptionLabel } from '#shared/native-chat/input/questions/native-chat-question-option-label'
 import { detectMarkdownTextDirection } from '@/components/comment-markdown/markdown-text-direction'
 
 const TEXT_DRAG_THRESHOLD_PX = 4

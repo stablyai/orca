@@ -1,18 +1,19 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { namesSameLocalWorktreePath, worktreeIdentityKey } from '../../../../shared/worktree/id'
-import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { RuntimeMobileSessionAgentTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { namesSameLocalWorktreePath, worktreeIdentityKey } from '#shared/worktree/id'
+import { defaultAgentChatLabel } from '#shared/agent-session/conversation-naming/agent-session-chat-label'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { RuntimeMobileSessionAgentTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { getHeadlessMobileSessionGroupId } from '../../terminal/surface/mobile-session-layout-projection'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import { projectLoadedSessionTabs } from '../layout/main-layout-session-tab-move'
 import { normalizeMobileSessionTabSelection } from '../layout/mobile-session-tab-selection'
 import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { withMainTabOrder } from '../layout/main-session-tab-order'
+import { isReopenedChatTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import { mobileChatTabId } from './agent-session-tab-identity'
 import { resolveChatTabPlacement } from './agent-session-tab-layout'
 import type { SessionTabLists } from '../publication/session-tab-lists-contract'
@@ -202,7 +203,8 @@ function snapshotWithSessions(
   worktreeId: string,
   sessions: readonly ProjectedSession[],
   existing: RuntimeMobileSessionTabsSnapshot | undefined,
-  savedOrder: MainSessionTabRows | undefined
+  savedOrder: MainSessionTabRows | undefined,
+  restoring: boolean
 ): RuntimeMobileSessionTabsSnapshot {
   const navigation = existing ?? savedOrder
   const tabGroups = (
@@ -238,8 +240,15 @@ function snapshotWithSessions(
     ...(navigation?.tabGroups !== undefined || !existing ? { tabGroups } : {}),
     tabs: [...(existing?.tabs ?? []), ...newTabs]
   }
+  // Hydration cannot select a reopened chat until its exact row has been restored.
+  const reopened =
+    restoring &&
+    existing?.publicationEpoch.startsWith('headless-hydrated:') &&
+    existing.activeGroupId === savedOrder?.activeGroupId
+      ? newTabs.find((tab) => tab.id === savedOrder?.activeTabId && isReopenedChatTabId(tab.id))
+      : undefined
   return savedOrder
-    ? withMainTabOrder(snapshot, savedOrder, undefined)
+    ? withMainTabOrder(snapshot, savedOrder, reopened)
     : normalizeMobileSessionTabSelection(snapshot)
 }
 
@@ -270,7 +279,13 @@ export function projectVisibleStructuredSessionTabsBatch(
     const missing = [...sessionsByTabId.values()].filter(({ tabId }) => !existingIds.has(tabId))
     if (missing.length > 0) {
       const savedOrder = getSavedOrder(worktreeId)
-      const snapshot = snapshotWithSessions(worktreeId, missing, existing, savedOrder)
+      const snapshot = snapshotWithSessions(
+        worktreeId,
+        missing,
+        existing,
+        savedOrder,
+        !options.shouldRepair
+      )
       surfaces.storeMobileSessionSnapshot(worktreeId, snapshot)
       reopenedByWorktree.set(worktreeId, new Set(missing.map(({ tabId }) => tabId)))
       changedWorktrees.add(worktreeId)

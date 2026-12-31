@@ -1,4 +1,4 @@
-import { findLastVisitedLiveWorkspaceId } from './workspace-navigation-history'
+import { findLastVisitedLiveWorkspaceEntry } from './workspace-navigation-history'
 import type { UISlice } from './ui-slice-contract'
 import { getSetupScriptPromptDismissalKey } from '../../../runtime/repo-hooks/setup-script-prompt'
 import { createOrcaHookTrustActions } from './ui-slice-orca-hook-trust-actions'
@@ -146,7 +146,7 @@ export function createUiTrustActions(set: AppStoreSet, get: AppStoreGet): Partia
                 activeView: s.activeView,
                 sidebarOpen: s.sidebarOpen,
                 sidebarBody: s.sidebarBody,
-                workspaceIdAtCursor: findLastVisitedLiveWorkspaceId(
+                workspaceEntryAtCursor: findLastVisitedLiveWorkspaceEntry(
                   s.worktreeNavHistory,
                   s.worktreeNavHistoryIndex,
                   s

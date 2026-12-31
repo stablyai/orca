@@ -3,17 +3,17 @@ import {
   makeCustomTerminalThemeSelection,
   normalizeTerminalCustomThemes,
   terminalCustomThemeToXtermTheme
-} from '../../../../../shared/terminal-themes/terminal-custom-themes'
-import type { TerminalCustomTheme } from '../../../../../shared/terminal-themes/terminal-custom-themes'
-import { resolveTerminalPalette } from '../../../../../shared/terminal-themes/terminal-theme-selection'
-import type { TerminalPaletteSettings } from '../../../../../shared/terminal-themes/terminal-theme-selection'
+} from '#shared/terminal-themes/terminal-custom-themes'
+import type { TerminalCustomTheme } from '#shared/terminal-themes/terminal-custom-themes'
+import { resolveTerminalPalette } from '#shared/terminal-themes/terminal-theme-selection'
+import type { TerminalPaletteSettings } from '#shared/terminal-themes/terminal-theme-selection'
 import {
   disambiguatedContentPluginNames,
   disambiguatedPluginContentLabels
 } from '@/lib/plugins/plugin-name-disambiguation'
 import type { ITheme } from '@xterm/xterm'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { PluginTerminalThemeRegistration } from '../../../../../shared/plugins/artifacts/plugin-terminal-theme-artifact'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { PluginTerminalThemeRegistration } from '#shared/plugins/artifacts/plugin-terminal-theme-artifact'
 import type { Translate } from '../../../i18n/use-translate'
 import { getForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
 import {
@@ -22,7 +22,7 @@ import {
   type ForcedColorsPalette
 } from './forced-colors-terminal-theme'
 import { paintableColor } from '#shared/terminal-themes/terminal-color-overrides'
-import { resolveTerminalMinimumContrastRatio } from '../../../../../shared/terminal-themes/terminal-contrast-correction'
+import { resolveTerminalMinimumContrastRatio } from '#shared/terminal-themes/terminal-contrast-correction'
 
 export const BUILTIN_TERMINAL_THEME_NAMES = getThemeNames()
 

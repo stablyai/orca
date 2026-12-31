@@ -21,7 +21,7 @@ const COMPRESSED_FRAME_KIND = 0x7a
 export const COMPRESSED_FRAME_HEADER_BYTES = 6
 const PAYLOAD_KIND_BYTES = { text: 1, binary: 2 } as const
 
-export type CompressedFramePayloadKind = keyof typeof PAYLOAD_KIND_BYTES
+type CompressedFramePayloadKind = keyof typeof PAYLOAD_KIND_BYTES
 
 // Why: below this a gzip member's fixed overhead and the inflate call outweigh the saved bytes.
 export const COMPRESSED_FRAME_MIN_BYTES = 1024
@@ -50,7 +50,7 @@ export function encodeCompressedFrame(args: {
 }
 
 /** Null for any other binary frame, so callers pass it through unchanged. */
-export function readCompressedFrame(frame: Uint8Array): {
+function readCompressedFrame(frame: Uint8Array): {
   payloadKind: CompressedFramePayloadKind
   inflatedByteLength: number
   gzipped: Uint8Array

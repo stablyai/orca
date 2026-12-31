@@ -28,6 +28,11 @@ import { PLUGIN_CHAT_APP_LIMIT } from '#shared/plugins/contributions/plugin-chat
 import { pluginIdSchema } from '#shared/plugins/manifest/plugin-manifest-fields'
 import { pluginWorkerLog } from '#shared/plugins/workers/plugin-host-protocol'
 import { chatConnectErrorText } from './plugin-chat-connect-error'
+import {
+  CHAT_SIGN_IN_HOST_METHODS,
+  CHAT_SIGN_IN_METHOD
+} from '#shared/plugins/workers/plugin-chat-sign-in-protocol'
+import { runPluginSignIn } from './plugin-worker-chat-sign-in'
 import type { PluginWorkerPendingHostCalls } from './plugin-worker-pending-host-calls'
 
 type AnyFunction = (...args: unknown[]) => unknown
@@ -43,7 +48,7 @@ type Attempt = {
 export type PluginWorkerChat = {
   api: { register(id: string, app: unknown): void }
   /** The registered ids; later calls of `register` are refused. */
-  finishRegistering(): string[]
+  finishRegistering(): { chatApps: string[]; chatSignIns: string[] }
   /** A call that only `orca.chat` itself may make. */
   owns(method: string): boolean
   /** Null when it is not a request for `orca.chat`; else what runs and answers it. */
@@ -200,6 +205,10 @@ export function createPluginWorkerChat(
   const handlers = new Map<string, (params: unknown, signal: AbortSignal) => Promise<unknown>>([
     [CHAT_WORKER_METHODS.connect, connect],
     [CHAT_WORKER_METHODS.send, sendPost],
+    [
+      CHAT_SIGN_IN_METHOD,
+      (params, signal) => runPluginSignIn(params, signal, (id) => signInOf(apps.get(id)), hostCalls)
+    ],
     ...CHAT_OPTIONAL_CALLS.map((name) => [CHAT_WORKER_METHODS[name], optional(name)] as const),
     [
       CHAT_WORKER_METHODS.close,
@@ -227,9 +236,13 @@ export function createPluginWorkerChat(
     }),
     finishRegistering() {
       registering = false
-      return [...apps.keys()]
+      const chatApps = [...apps.keys()]
+      return { chatApps, chatSignIns: chatApps.filter((id) => hasFunction(apps.get(id), 'signIn')) }
     },
-    owns: (method) => Object.values<string>(CHAT_HOST_METHODS).includes(method),
+    owns: (method) =>
+      Object.values<string>({ ...CHAT_HOST_METHODS, ...CHAT_SIGN_IN_HOST_METHODS }).includes(
+        method
+      ),
     read({ id, method, params }) {
       const run = handlers.get(method)
       if (!run) {
@@ -240,7 +253,7 @@ export function createPluginWorkerChat(
           send(pluginResult(id, await run(params, signal)))
         } catch (error) {
           const text =
-            method === CHAT_WORKER_METHODS.connect
+            method === CHAT_WORKER_METHODS.connect || method === CHAT_SIGN_IN_METHOD
               ? chatConnectErrorText(error)
               : errorMessage(error)
           send(pluginFailure(id, pluginError('action_failed', text)))
@@ -251,6 +264,10 @@ export function createPluginWorkerChat(
       await Promise.allSettled([...attempts.keys()].map(close))
     }
   }
+}
+
+function signInOf(app: unknown): ((input: unknown) => unknown) | null {
+  return hasFunction(app, 'signIn') ? (input) => app.signIn(input) : null
 }
 
 async function closeAttempt({ stop, opened, isOpen }: Attempt): Promise<void> {

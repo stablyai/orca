@@ -28,7 +28,7 @@ import { watchLaunchedDaemonExit } from './daemon-exit-record'
 import { removeBunDaemonRun } from './bun-daemon-run-record'
 import { getDaemonRuntimeDirPath } from './daemon-launch-paths'
 import { terminateLaunchedDaemonChild } from './daemon-child-termination'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const STARTUP_STDERR_MAX_BYTES = 8192
 

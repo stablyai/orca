@@ -1,6 +1,6 @@
 /** Capture fences only for requests that survive dedupe, freshness, in-flight and retry-cooldown checks. */
 
-import { hostStableKey } from '../../../../../shared/automations/ownership/automation-owner-key'
+import { hostStableKey } from '#shared/automations/ownership/automation-owner-key'
 import type { AutomationHostCache } from './automation-host-cache'
 import type { AutomationHostRequestFence } from './automation-host-cache-types'
 import type { AutomationHostFetchTarget } from './automation-host-scheduler'
@@ -10,7 +10,7 @@ export type PlannedAutomationHostTarget = AutomationHostFetchTarget & {
   fence: AutomationHostRequestFence
 }
 
-export type AutomationHostRequestPlanOptions = {
+type AutomationHostRequestPlanOptions = {
   cache: AutomationHostCache
   targets: readonly AutomationHostFetchTarget[]
   /** Skips freshness and cooldown, and supersedes anything already in flight. */

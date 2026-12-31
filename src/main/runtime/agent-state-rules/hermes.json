@@ -6,7 +6,7 @@
   "rules": [
     {
       "id": "composer_ready",
-      "why": "Hermes 0.21 and 0.22 paint a ready status row above the input composer after startup, session slash acknowledgements and completed turns. The elapsed-time row keeps repainting at rest, so quiet is not required. Startup and running turns replace ready; drafts occupy the composer. An empty composer shows one of the English placeholders in ui-tui/src/i18n/en/chrome.ts, after a named profile's prefix (ui-tui/src/lib/prompt.ts) or skin symbol (hermes_cli/skin_engine.py); an enabled battery read-out precedes ready. A draft typed identical to a placeholder still reads as empty.",
+      "why": "Hermes 0.21 and 0.22 paint a ready status row above the input composer after startup, session slash acknowledgements and completed turns. The elapsed-time row repaints at rest, so quiet is not required. Startup and running turns replace ready; drafts occupy the composer. An empty composer shows an English placeholder from ui-tui/src/i18n/en/chrome.ts, after a named profile's prefix (ui-tui/src/lib/prompt.ts) or skin symbol (hermes_cli/skin_engine.py), often put before ❯; an enabled battery read-out precedes ready. A draft typed identical to a placeholder still reads as empty.",
       "priority": 500,
       "when": {
         "region": "screen",
@@ -15,10 +15,10 @@
           {
             "any": [
               {
-                "regex": "^(?:[a-z0-9][a-z0-9_-]{0,63} )?(?:❯|⚔|Ψ|◉|✦)(?: Ask me anything…| Try \"/help\" for commands)?$"
+                "regex": "^(?:[a-z0-9][a-z0-9_-]{0,63} )?(?:(?:[^\\s!-~❯⚙]{1,3} )?❯|⚔|Ψ|◉|✦|⊛|◎)(?: Ask me anything…| Try \"/help\" for commands)?$"
               },
               {
-                "regex": "^(?:[a-z0-9][a-z0-9_-]{0,63} )?(?:❯|⚔|Ψ|◉|✦) Try \"(?:explain this codebase|write a test for…|refactor the auth module|fix the lint errors|how does the config loader work\\?)\"$"
+                "regex": "^(?:[a-z0-9][a-z0-9_-]{0,63} )?(?:(?:[^\\s!-~❯⚙]{1,3} )?❯|⚔|Ψ|◉|✦|⊛|◎) Try \"(?:explain this codebase|write a test for…|refactor the auth module|fix the lint errors|how does the config loader work\\?)\"$"
               }
             ]
           }
@@ -36,10 +36,10 @@
           {
             "any": [
               {
-                "regex": "^(?:[a-z0-9][a-z0-9_-]{0,63} )?(?:❯|⚔|Ψ|◉|✦)(?: Ask me anything…| Try \"/help\" for commands)?$"
+                "regex": "^(?:[a-z0-9][a-z0-9_-]{0,63} )?(?:(?:[^\\s!-~❯⚙]{1,3} )?❯|⚔|Ψ|◉|✦|⊛|◎)(?: Ask me anything…| Try \"/help\" for commands)?$"
               },
               {
-                "regex": "^(?:[a-z0-9][a-z0-9_-]{0,63} )?(?:❯|⚔|Ψ|◉|✦) Try \"(?:explain this codebase|write a test for…|refactor the auth module|fix the lint errors|how does the config loader work\\?)\"$"
+                "regex": "^(?:[a-z0-9][a-z0-9_-]{0,63} )?(?:(?:[^\\s!-~❯⚙]{1,3} )?❯|⚔|Ψ|◉|✦|⊛|◎) Try \"(?:explain this codebase|write a test for…|refactor the auth module|fix the lint errors|how does the config loader work\\?)\"$"
               }
             ]
           },
@@ -50,7 +50,7 @@
     },
     {
       "id": "classic_composer_ready",
-      "why": "The classic screen (hermes without --tui) paints no ready row. Its empty composer shows one of the English example prompts in locales/en.yaml (tips.placeholder), and idle key hints end the bottom bar (hermes_cli/cli_modern_layout.py). A running turn or slash command replaces the example prompt. A ! shell command changes neither row, so it reads as idle; Hermes queues input until it ends. Below 76 columns, or when the bar is full, Hermes drops the key hints and the wait holds. A draft typed identical to an example prompt still reads as empty.",
+      "why": "The classic screen (hermes without --tui) paints no ready row. Its empty composer shows an English example prompt from locales/en.yaml (tips.placeholder), and key hints end the bottom bar (hermes_cli/cli_modern_layout.py). A running turn or slash command replaces the example prompt. A pending connection card may only change the prompt to ⚙ ❯, so ⚙ is never a skin symbol. A ! shell command reads as idle; Hermes queues input until it ends. Below 76 columns, or when the bar is full, Hermes drops the key hints and the wait holds. A draft typed identical to an example prompt still reads as empty.",
       "priority": 500,
       "when": {
         "region": "screen",
@@ -58,16 +58,16 @@
           {
             "any": [
               {
-                "regex": "^(?:[a-z0-9][a-z0-9_-]{0,63} )?(?:❯|⚔|Ψ|◉|✦) (?:Ask anything, or type / for commands…|Summarize what's in this folder|Draft a reply to the last email in my inbox)$"
+                "regex": "^(?:[a-z0-9][a-z0-9_-]{0,63} )?(?:(?:[^\\s!-~❯⚙]{1,3} )?❯|⚔|Ψ|◉|✦|⊛|◎) (?:Ask anything, or type / for commands…|Summarize what's in this folder|Draft a reply to the last email in my inbox)$"
               },
               {
-                "regex": "^(?:[a-z0-9][a-z0-9_-]{0,63} )?(?:❯|⚔|Ψ|◉|✦) (?:Plan a feature, then build it step by step|Find and fix a failing test|Research this topic and write me a brief)$"
+                "regex": "^(?:[a-z0-9][a-z0-9_-]{0,63} )?(?:(?:[^\\s!-~❯⚙]{1,3} )?❯|⚔|Ψ|◉|✦|⊛|◎) (?:Plan a feature, then build it step by step|Find and fix a failing test|Research this topic and write me a brief)$"
               },
               {
-                "regex": "^(?:[a-z0-9][a-z0-9_-]{0,63} )?(?:❯|⚔|Ψ|◉|✦) (?:What changed in this repo recently\\?|Turn these notes into a to-do list|Explain this error and how to fix it)$"
+                "regex": "^(?:[a-z0-9][a-z0-9_-]{0,63} )?(?:(?:[^\\s!-~❯⚙]{1,3} )?❯|⚔|Ψ|◉|✦|⊛|◎) (?:What changed in this repo recently\\?|Turn these notes into a to-do list|Explain this error and how to fix it)$"
               },
               {
-                "regex": "^(?:[a-z0-9][a-z0-9_-]{0,63} )?(?:❯|⚔|Ψ|◉|✦) (?:Set a reminder or schedule a recurring task|Type / to browse commands, or Ctrl\\+P for the palette)$"
+                "regex": "^(?:[a-z0-9][a-z0-9_-]{0,63} )?(?:(?:[^\\s!-~❯⚙]{1,3} )?❯|⚔|Ψ|◉|✦|⊛|◎) (?:Set a reminder or schedule a recurring task|Type / to browse commands, or Ctrl\\+P for the palette)$"
               }
             ]
           },
@@ -79,7 +79,7 @@
     },
     {
       "id": "composer_not_ready",
-      "why": "A readable screen without the ready footer and available composer is still starting, handling input, running a turn or showing a picker; a quiet process cannot prove otherwise. Translated locales, a custom branding.prompt_symbol and tui_statusbar: off leave no screen this file recognizes, so they hold until the wait times out.",
+      "why": "A readable screen without the ready footer and available composer is still starting, handling input, running a turn or showing a picker; a quiet process cannot prove otherwise. Translated locales, an unrecognized custom branding.prompt_symbol and tui_statusbar: off leave no screen this file recognizes, so they hold until the wait times out.",
       "priority": 100,
       "when": { "region": "screen" },
       "answer": { "state": "hold" }

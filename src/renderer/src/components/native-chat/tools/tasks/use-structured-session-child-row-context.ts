@@ -3,16 +3,16 @@ import { useMemo } from 'react'
 import {
   agentChildRowContextForParent,
   type AgentChildRowContext
-} from '../../../../../../shared/agent-status/presentation/agent-child-row-model'
+} from '#shared/agent-status/presentation/agent-child-row-model'
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   isAgentStatusFresh
-} from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-status/contracts/agent-status-freshness'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { useNow } from '@/lib/window-activity/use-now'
 
 /** The verdict a session's status row gives its children, exactly as the sidebar derives it. */
-export function structuredSessionChildRowContext(
+function structuredSessionChildRowContext(
   parent: AgentStatusEntry,
   now: number
 ): AgentChildRowContext {

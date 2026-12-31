@@ -3,8 +3,8 @@ import {
   toModifierDoubleTapEvent,
   type DetectedDoubleTap,
   type ModifierDoubleTapEventType
-} from '../../../../shared/keybindings/modifier-double-tap-detector'
-import { textInputOwnsComposition } from '../../../../shared/keybindings/text-input-shortcut-policy'
+} from '#shared/keybindings/modifier-double-tap-detector'
+import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
 
 export type KeyboardDoubleTapReader = {
   /** Idempotent per event, so an earlier owner and the global dispatcher share one gesture. */

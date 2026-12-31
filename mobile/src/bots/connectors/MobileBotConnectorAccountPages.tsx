@@ -1,8 +1,8 @@
 // Connectors' Linear, GitHub, Google and Composio pages and their setups, as the list opens them.
 import { useContext, useEffect, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { botLinearWorkspaces, type BotMember } from '../../../../src/shared/bot-types'
-import { composioAppName } from '../../../../src/shared/composio/composio-curated-apps'
-import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
+import { botLinearWorkspaces, type BotMember } from '#shared/bot-types'
+import { composioAppName } from '#shared/composio/composio-curated-apps'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { answerMobileGoogleSetup } from '../../session/native-chat/transcript/bot-cards/mobile-google-setup-store'
 import type { MobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
@@ -26,7 +26,7 @@ import { PhoneConnectTripContext } from './use-phone-connect-trip'
 import type { PhoneGitHubView, PhoneLinearView } from './use-phone-connector-account'
 import type { TeammateConnection } from './use-teammate-connection'
 
-export type AccountPagesContext = {
+type AccountPagesContext = {
   client: RpcClient | null
   bot: PhoneBot
   accessBot: Parameters<typeof useConnectorPeople>[0]['accessBot']
