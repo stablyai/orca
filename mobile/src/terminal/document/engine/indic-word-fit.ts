@@ -5,9 +5,10 @@ import type {
 } from '../document-terminal-shape'
 
 const INDIC = /[\u0900-\u0dff]/
-// A run of Indic letters, one punctuation mark (both with any combining marks), one space, or anything else.
+// A run of Indic letters, one punctuation mark, one space, or anything else.
+// Combining marks, and whatever a joiner (\u200d) ties to it, share its cell and stay with it.
 const TEXT_PARTS =
-  /[\u0900-\u0dff\u200c\u200d][\u0900-\u0dff\u200c\u200d\p{M}]*|\p{P}\p{M}*|[ \u00a0]|[^\u0900-\u0dff\u200c\u200d\p{P} \u00a0]+/gu
+  /(?:[\u0900-\u0dff\u200c][\u0900-\u0dff\u200c\p{M}]*|\p{P}\p{M}*|[ \u00a0]|\u200d\S?|[^\u0900-\u0dff\u200c\u200d\p{P} \u00a0]+)(?:\u200d+\S[\u0900-\u0dff\u200c\p{M}]*)*\u200d*/gu
 const PUNCTUATION_OR_SPACE = /^[\p{P} \u00a0]/u
 const ENDS_WITH_SPACE = /[ \u00a0]$/
 
