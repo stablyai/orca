@@ -1,6 +1,5 @@
 import type { Repo } from '../../../../../src/shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
-import { getProjectProviderIdentity } from '../../../../../src/shared/project/host-setup/project-host-setup-projection'
 import {
   foldProjectHostText,
   matchProjectHostQuery,
@@ -8,7 +7,6 @@ import {
 } from '../../../../../src/shared/project-host-query'
 import {
   newWorkspaceProjectOptionIdLookup,
-  isNewWorkspaceCheckoutOption,
   type NewWorkspaceProjectOption,
   type NewWorkspaceRunTargetOption
 } from './new-workspace-project-targets'
@@ -59,30 +57,14 @@ export function searchNewWorkspaceProjectOptions<TRepo extends SearchRepo>(
       row: {
         ...option,
         id: newWorkspaceProjectHostRowId(option.id, getRepoExecutionHostId(hostRepos[index])),
-        detail: hostRowDetail(option, hostLabels[index], hostRepos.length > 1),
+        // The host and checkout path, as the Run on picker shows them: a label or provider alone can repeat.
+        detail: `${hostLabels[index]} · ${hostRepos[index].path}`,
         repo: hostRepos[index]
       },
       score: scoreProjectHostQuery(query, projectText(option), hostLabels[index])
     }))
   })
   return byScore(scored)
-}
-
-// Keeps the detail that tells same-named rows apart; only a multi-host project's host count gives way.
-function hostRowDetail(
-  option: NewWorkspaceProjectOption<SearchRepo>,
-  hostLabel: string,
-  spansHosts: boolean
-): string {
-  if (isNewWorkspaceCheckoutOption(option) && option.detail) {
-    return option.detail
-  }
-  const showsHostCount = spansHosts && !getProjectProviderIdentity(option.repo)
-  const detail = showsHostCount ? '' : (option.detail ?? '')
-  if (!detail || detail.includes(hostLabel)) {
-    return detail || hostLabel
-  }
-  return `${hostLabel} · ${detail}`
 }
 
 function projectText(option: { label: string; detail?: string }) {
