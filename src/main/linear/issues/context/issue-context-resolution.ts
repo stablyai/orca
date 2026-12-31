@@ -1,6 +1,9 @@
 import type { LinearSearchResult } from '#shared/linear/agent-result-types'
 import { clampLinearSearchLimit } from '#shared/linear/agent-access'
+import { isLinearUuid } from '#shared/linear/uuid'
 import type { LinearWorkspace } from '#shared/linear/workspace-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { LinearError, RateLimitedLinearError } from '../../requests/linear-graphql-errors'
 import { acquire, release } from '../../requests/linear-request-concurrency'
 import {
   getClients,
@@ -190,6 +193,29 @@ export async function withLinearRead<T>(
   }
 }
 
+function isRootIssueNotFound(error: unknown): boolean {
+  if (
+    !(error instanceof LinearError) ||
+    error instanceof RateLimitedLinearError ||
+    isAuthError(error) ||
+    (error.status !== undefined && ![200, 400, 404].includes(error.status)) ||
+    (isPlainRecord(error.data) && error.data.issue != null) ||
+    error.errors?.length !== 1
+  ) {
+    return false
+  }
+  const [{ path, extensions, message }] = error.errors
+  if (path?.length !== 1 || path[0] !== 'issue') {
+    return false
+  }
+  const code = extensions?.code
+  return (
+    code === 'ENTITY_NOT_FOUND' ||
+    code === 'NOT_FOUND' ||
+    ((code === undefined || code === 'INPUT_ERROR') && message === 'Entity not found: Issue')
+  )
+}
+
 async function readIssueWorkspace(
   entry: LinearClientForWorkspace,
   identifier: string,
@@ -198,11 +224,21 @@ async function readIssueWorkspace(
   const response = await withLinearRead(
     async () => {
       const client = getPublicFileUrlClient(entry, signal)
-      const raw = await client.client.rawRequest<RawIssueResponse, Record<string, unknown>>(
-        ISSUE_QUERY,
-        { id: identifier }
-      )
-      return raw.data?.issue ?? null
+      try {
+        const raw = await client.client.rawRequest<RawIssueResponse, Record<string, unknown>>(
+          ISSUE_QUERY,
+          { id: identifier }
+        )
+        if (raw.data?.issue === undefined) {
+          throw linearError('linear_partial', 'Linear omitted the issue field from its response.')
+        }
+        return raw.data.issue
+      } catch (error) {
+        if (isRootIssueNotFound(error)) {
+          return null
+        }
+        throw error
+      }
     },
     undefined,
     signal
@@ -235,14 +271,20 @@ async function readIssueWorkspaces(
       }
       continue
     }
-    if (result.reason instanceof LinearAgentAccessError) {
-      failures.push(result.reason)
-    }
-    console.warn('[linear] agent issue read failed:', result.reason)
+    const error = toLinearAccessError(result.reason)
+    failures.push(error)
+    console.warn('[linear] agent issue read failed:', error)
   }
 
   if (results.length === 0 && failures[0]) {
     throw failures[0]
+  }
+  if (results.length === 1 && failures.length > 0 && !isLinearUuid(identifier)) {
+    throw linearError(
+      'linear_partial',
+      `Could not verify that Linear issue ${identifier} is unique across workspaces.`,
+      { nextSteps: ['Retry the request or pass --workspace with the intended workspace id.'] }
+    )
   }
   return results
 }
