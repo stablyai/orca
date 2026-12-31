@@ -74,3 +74,16 @@ can still have live or unverifiable resources.
 `ORCA orchestration worker-list --run <run_id> --include-remote` (paginated;
 remote coverage is capability-dependent) reports each worker's liveness
 (`live`, `exited`, `unverifiable`) and conditional `next` action; follow it.
+
+## Keep a worker open
+
+Finished workers close on their own unless `worker-list` gives one a `next`; follow
+it. Kept-open workers, including new-workspace ones, stay open for the user.
+A closing worker also closes the setup terminal and startup tabs its start opened,
+and terminals it created without `--keep-open` (workers started before this version,
+or on a legacy paired host, have none); a failed setup stays open.
+`send` reopens a closed worker when you need it again.
+Start a worker in your workspace with `--keep-open` when the user will keep using
+its chat after it reports: they want to watch it or talk to it. To keep one already
+started, run
+`ORCA orchestration worker-keep-open --dispatch <dispatch_id>`.
