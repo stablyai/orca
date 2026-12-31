@@ -25534,7 +25534,8 @@
         "rewindStays": "Daha önce Slack’e gönderilen mesajlar orada kalır.",
         "switch": "Bu sohbeti Slack’te paylaş",
         "tooltipOff": "Mesajlarınız Orca’da kalır",
-        "tooltipOn": "Mesajlarınız ve {{bot}} botunun yanıtları bu Slack yazışmasına da gönderilir"
+        "tooltipOn": "Mesajlarınız ve {{bot}} botunun yanıtları bu Slack yazışmasına da gönderilir",
+        "changeFailed": "Slack’te paylaşım ayarı değiştirilemedi. Yeniden deneyin."
       },
       "typedBy": {
         "anotherComputer": "başka bir bilgisayar",
@@ -29522,6 +29523,7 @@
       "taskUnavailable": "Orca her repository’yi kontrol edemedi. Eksik checkout’ları özgün yollarına geri yükleyip tekrar deneyin."
     },
     "archiveTrust": {
+      "changedKept": "Arşiv betiği çalışmadı: orca.yaml siz onayladıktan sonra değişti. Çalışma alanı korundu. Yeni betiği incelemek için yeniden silin.",
       "deletedApproveTitle": "{{repo}} arşiv betiği onaylansın mı?",
       "deletedApproveBody": "Çalışma alanı, betik çalıştırılmadan silindi. İleride çalışma alanları kaldırılırken çalıştırılması için onaylayın. Yalnızca <repo/> reposuna güveniyorsanız onaylayın.",
       "inspectionFailed": "orca.yaml onay için yüklenemedi.",

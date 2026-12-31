@@ -1,3 +1,5 @@
+import { SERVER_CALL } from '#shared/backend/backend-server-calls'
+import { invokeServerCall } from './backend-server-calls'
 import {
   PLUGIN_DESKTOP_METHOD,
   type PluginDesktopRequest
@@ -54,6 +56,7 @@ import type { BackendTelemetryHost } from './backend-telemetry-host'
 
 export function createBackendRuntimeControl(args: {
   incarnation: string
+  userDataPath: string
   plugins: BackendExposedCoreServices['plugins']
   control: BackendPortRpc
   store: Store
@@ -113,6 +116,9 @@ export function createBackendRuntimeControl(args: {
         }
         return null
       }
+      if (method === SERVER_CALL) {
+        return invokeServerCall(args.userDataPath, control, params, signal, args.incarnation)
+      }
       if (method === BACKEND_PROFILE_OWNER) {
         backendTelemetry?.onProfileOwnerChanged(params)
         return null
@@ -127,10 +133,15 @@ export function createBackendRuntimeControl(args: {
         const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
         if (
           process.parentPort &&
-          (BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel) || ports?.length)
+          (BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel) ||
+            isDictationChannel(invoke.channel))
         ) {
           const owner = binding && documentLifecycle.deviceSender(binding)
-          if (!owner) {
+          if (
+            !owner ||
+            (invoke.channel === 'speech:startDictation' && ports?.length !== 1) ||
+            invoke.channel === 'speech:feedAudio'
+          ) {
             throw new Error('The document has ended.')
           }
           return coreIpcHost.invoke(invoke, signal, owner, ports)
@@ -208,4 +219,13 @@ export function createBackendRuntimeControl(args: {
       return invokeHostUsageAnalytics({ method, params })
     }
   }
+}
+
+function isDictationChannel(channel: string): boolean {
+  return (
+    channel === 'speech:startDictation' ||
+    channel === 'speech:stopDictation' ||
+    channel === 'speech:cancelDictation' ||
+    channel === 'speech:feedAudio'
+  )
 }

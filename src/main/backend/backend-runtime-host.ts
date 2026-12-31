@@ -206,7 +206,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       supervised: true,
       desktopProfile: true,
       ...mobile,
-      callPluginDesktop: (action) => callHost({ op: 'plugin', action }),
+      callPluginDesktop: (action, signal) => callHost({ op: 'plugin', action }, signal),
       windowRestoresTerminals: config.windowRestoresTerminals,
       pluginShortcuts: config.pluginShortcuts,
       onRuntimeRpcStartFailure(failure) {
@@ -279,7 +279,13 @@ export async function startDesktopBackendRuntimeHost(args: {
         setNetworkProxySettingsSource(() => store.getSettings())
         registerCleanup(() => setNetworkProxySettingsSource(null))
         // Publishes the saved proxy before telemetry or hooks can emit; main waits for this per backend run.
-        httpClient = installBackendHttpClient(store, callHost, args.desktopRequest, abortSignal)
+        httpClient = installBackendHttpClient(
+          store,
+          callHost,
+          args.desktopRequest,
+          abortSignal,
+          control
+        )
         registerCleanup(httpClient.dispose)
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
@@ -372,10 +378,16 @@ export async function startDesktopBackendRuntimeHost(args: {
       runtime,
       store,
       callHost,
-      coreIpcHost
+      coreIpcHost,
+      (sender, args) => {
+        void coreIpcHost
+          .invoke({ channel: 'speech:feedAudio', senderId: sender.id, args }, abortSignal, sender)
+          .catch(() => {})
+      }
     ),
     ...createBackendRuntimeControl({
       incarnation: args.incarnation,
+      userDataPath: config.paths.userData,
       plugins: activatedServices.plugins,
       control,
       store,
