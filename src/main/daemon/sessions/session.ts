@@ -35,7 +35,7 @@ import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-
 export class Session extends SessionProcessInspection {
   readonly sessionId: string
   readonly incarnationId: string
-  readonly adopted: boolean
+  inputHistoryIncomplete: boolean
   readonly terminalHandle: string | null
   readonly launchAgent: TuiAgent | null
   readonly wslDistro: string | null
@@ -58,7 +58,7 @@ export class Session extends SessionProcessInspection {
     super(opts.subprocess)
     this.initialOutput = createSessionInitialOutput(opts)
     this.sessionId = opts.sessionId
-    this.adopted = opts.incarnationId !== undefined
+    this.inputHistoryIncomplete = opts.incarnationId !== undefined
     this.incarnationId = opts.incarnationId ?? randomUUID()
     this.terminalHandle = opts.terminalHandle ?? null
     this.launchAgent = opts.launchAgent ?? null

@@ -84,7 +84,7 @@ type Stream = {
 
 const streamsBySession = new WeakMap<Session, Map<string, Stream>>()
 
-function makeRoom(streams: Map<string, Stream>, now: number): boolean {
+function makeRoom(session: Session, streams: Map<string, Stream>, now: number): boolean {
   if (streams.size < 64) {
     return true
   }
@@ -94,7 +94,11 @@ function makeRoom(streams: Map<string, Stream>, now: number): boolean {
       oldest = entry
     }
   }
-  return !!oldest && now - oldest[1].lastUsed >= 300_000 && streams.delete(oldest[0])
+  if (!oldest || now - oldest[1].lastUsed < 300_000) {
+    return false
+  }
+  session.inputHistoryIncomplete = true
+  return streams.delete(oldest[0])
 }
 
 function confirm(state: Stream, ack: Omit<InputAck, 'applied'>): void {
@@ -125,7 +129,11 @@ export function writeNumberedSessionInput(
   const now = performance.now()
   let state = streams.get(stream)
   if (!state) {
-    if (seq !== 1 || (session.adopted && resumed) || !makeRoom(streams, now)) {
+    if (
+      seq !== 1 ||
+      (session.inputHistoryIncomplete && resumed) ||
+      !makeRoom(session, streams, now)
+    ) {
       reply({ stream, shell, applied: 0, reason: 'unknown' })
       return false
     }
