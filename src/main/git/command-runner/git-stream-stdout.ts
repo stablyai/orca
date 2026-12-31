@@ -1,8 +1,10 @@
 import type { SpawnOptions } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { withGitSpan } from '../../observability/instrumentation'
 import { createAbortError } from './process-capture/abort-error'
+import { waitForSpawnWorkerReady } from './process-capture/strict-posix-worker-run'
+import { workerDisabled } from '../../worker-thread-child-process/worker-thread-child-process'
 import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
 import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
 import {
@@ -17,8 +19,8 @@ import {
   directWslGitExitCode,
   disableDirectWslGitAfterSuccessfulFallback,
   invalidateMissingDirectWslGit,
-  resolveGitCommand,
-  resolveGitCommandWithoutProbe
+  resolveGitCommandAsync,
+  resolveGitCommandWithoutProbeAsync
 } from './host-routing/git-command-resolution'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
 import {
@@ -31,8 +33,8 @@ import { acquireGitAdmission } from './admission/git-subprocess-admission'
 import {
   GitCommandTimeoutError,
   gitCommandTimeoutMs
-} from '../../../shared/git/commands/git-command-timeout'
-import { classifyGitCommand } from '../../../shared/git/commands/git-command-classification'
+} from '#shared/git/commands/git-command-timeout'
+import { classifyGitCommand } from '#shared/git/commands/git-command-classification'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
@@ -75,13 +77,14 @@ function streamInSpan(
       ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
       ...(options.preferWslDirectGit ? { preferWslDirectGit: true } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
-      ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
+      ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
+      ...(options.useConfiguredFsmonitor ? { useConfiguredFsmonitor: true } : {})
     }
     const readEnvironmentReady = pendingWslDirectGitReadEnvironment(args, gitOptions)
     if (readEnvironmentReady) {
       await readEnvironmentReady
     }
-    let resolved = resolveGitCommand(args, gitOptions)
+    let resolved = await resolveGitCommandAsync(args, gitOptions)
     const environmentReady = prepareWindowsHostGitEnvironment(
       resolved,
       gitOptions.env,
@@ -89,8 +92,8 @@ function streamInSpan(
     )
     if (environmentReady) {
       gitOptions.env = await environmentReady
+      resolved = await resolveGitCommandAsync(args, gitOptions)
     }
-    resolved = resolveGitCommand(args, gitOptions)
     const grant = await acquireGitAdmission({
       args,
       cwd: options.cwd,
@@ -101,6 +104,7 @@ function streamInSpan(
     span?.setAttribute('git.queue_wait_ms', grant.queueWaitMs)
     span?.setAttribute('git.runs_in', gitRunsIn(resolved))
     const terminationState: { current: Promise<void> | null } = { current: null }
+    let streamTimeoutMs = timeoutMs
     const stream = (command: ResolvedCommand): Promise<GitStreamResult> =>
       new Promise<GitStreamResult>((resolve, reject) => {
         if (options.signal?.aborted) {
@@ -190,7 +194,7 @@ function streamInSpan(
             reject(Object.assign(error, { stderr, stdoutBytes }))
             return
           }
-          resolve({ stoppedEarly })
+          resolve({ stoppedEarly, stderr })
         }
 
         function onStdoutData(chunk: Buffer): void {
@@ -237,12 +241,17 @@ function streamInSpan(
           }
           finish(error)
         }
-        function onClose(code: number | null): void {
+        function onClose(code: number | null, signal: NodeJS.Signals | null): void {
           if (stoppedEarly || code === 0) {
             finish(null)
             return
           }
-          finish(Object.assign(new Error(`git exited with ${code}: ${stderr}`), { code }))
+          finish(
+            Object.assign(new Error(`git exited with ${code ?? signal ?? 'unknown'}: ${stderr}`), {
+              code,
+              signal
+            })
+          )
         }
         function onAbort(): void {
           stopChild()
@@ -259,14 +268,29 @@ function streamInSpan(
         child.on('error', onError)
         child.on('close', onClose)
         options.signal?.addEventListener('abort', onAbort, { once: true })
-        if (timeoutMs !== undefined && timeoutMs > 0) {
-          timeoutTimer = setTimeout(onTimeout, timeoutMs)
+        if (streamTimeoutMs !== undefined && streamTimeoutMs > 0) {
+          timeoutTimer = setTimeout(onTimeout, streamTimeoutMs)
         }
         if (options.signal?.aborted) {
           onAbort()
         }
       })
     try {
+      if (process.platform === 'darwin' && !workerDisabled()) {
+        const budgetMs = timeoutMs !== undefined && timeoutMs > 0 ? timeoutMs : null
+        const startedAt = performance.now()
+        const readiness = await waitForSpawnWorkerReady(budgetMs, options.signal)
+        if (readiness === 'aborted' || options.signal?.aborted) {
+          throw createAbortError()
+        }
+        if (budgetMs !== null) {
+          const remaining = budgetMs - (performance.now() - startedAt)
+          if (readiness === 'timed-out' || remaining <= 0) {
+            throw new GitCommandTimeoutError(budgetMs)
+          }
+          streamTimeoutMs = remaining
+        }
+      }
       try {
         return await stream(resolved)
       } catch (error) {
@@ -281,7 +305,7 @@ function streamInSpan(
         ) {
           await terminationState.current
           const wasMissing = invalidateMissingDirectWslGit(error, resolved)
-          resolved = resolveGitCommandWithoutProbe(args, gitOptions)
+          resolved = await resolveGitCommandWithoutProbeAsync(args, gitOptions)
           const result = await stream(resolved)
           disableDirectWslGitAfterSuccessfulFallback(wasMissing, resolved)
           return result
@@ -292,6 +316,9 @@ function streamInSpan(
       const termination = terminationState.current
       if (termination) {
         void termination.then(grant.release)
+        if (options.terminationBarrier) {
+          await termination
+        }
       } else {
         grant.release()
       }

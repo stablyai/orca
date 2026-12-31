@@ -2,10 +2,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { requestsCwdOutsideWorkspaceRootForWorkspace } from '../../../../../../shared/shell/launch/terminal-startup-cwd'
-import { workspaceKindForWorktreeId } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
+import { requestsCwdOutsideWorkspaceRootForWorkspace } from '#shared/shell/launch/terminal-startup-cwd'
+import { workspaceKindForWorktreeId } from '#shared/agent-launch/contracts/workspace-launch-kind'
 import {
   getConnectionIdFromState,
   getRepoConnectionIdFromState
@@ -14,7 +14,7 @@ import {
   getLocalProjectExecutionRuntimeContext,
   getLocalRepoProjectExecutionRuntimeContext
 } from '@/runtime/hosts/preflight/local-preflight-context'
-import { isNativeChatTranscriptLocalReadable } from '../../../../../../shared/native-chat/transcript/messages/native-chat-transcript-readability'
+import { isNativeChatTranscriptLocalReadable } from '#shared/native-chat/transcript/messages/native-chat-transcript-readability'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { readLocalRuntimeCapabilitiesOrUnknown } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { resolveStructuredAgentSessionOwner } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -25,16 +25,15 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { readHostStructuredAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
-import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { ProjectLaunchContext } from '../../../../../../shared/rpc-contract/preflight/preflight-params'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { ProjectLaunchContext } from '#shared/rpc-contract/preflight/preflight-params'
 import type { AppState } from '@/store/types'
 import {
   readRuntimeStatuses,
   runtimeHostStatusEntry,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { Worktree } from '#shared/worktree/types'
 import type { AgentLaunchRoutingInput } from '@/lib/agent-session/launch/routing/agent-launch-routing'
 import type { NativeChatLaunchPromptDelivery } from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt-delivery'
 
@@ -77,6 +76,7 @@ const AGENT_LAUNCH_ROUTE_STATE_KEYS = [
   'runtimeEnvironments',
   'runtimeEnvironmentCatalogHydrated',
   'removedRuntimeEnvironmentIds',
+  'wslMovedProjects',
   'activeRepoId',
   'projects'
 ] as const satisfies readonly (keyof AgentLaunchRouteStore & keyof AppState)[]
@@ -125,6 +125,7 @@ export function buildAgentLaunchRouteView(
     runtimeEnvironments: state.runtimeEnvironments,
     runtimeEnvironmentCatalogHydrated: state.runtimeEnvironmentCatalogHydrated,
     removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds,
+    wslMovedProjects: state.wslMovedProjects,
     activeRepoId: state.activeRepoId,
     projects: state.projects
   }
@@ -143,7 +144,7 @@ export function selectAgentLaunchRouteView(
 }
 
 export type AgentLaunchRouteArgs = {
-  agent: TuiAgent
+  agent: string
   /** Invocation preference; host admission can still fall back to Terminal. */
   preferredSurface?: 'chat'
   workspace: ProspectiveWorkspace

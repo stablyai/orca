@@ -12,7 +12,7 @@ import type {
 } from './worktree-card-meta-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { WorktreeReferenceStack } from '../review/WorktreeReferenceStack'
-import { BotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 
 export function hasComment(comment: string | null): boolean {
   return (comment ?? '').trim().length > 0

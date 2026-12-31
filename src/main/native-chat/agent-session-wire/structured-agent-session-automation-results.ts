@@ -5,22 +5,22 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,
   type AgentJournalSubmission
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import {
   agentSessionSendCarriesStoppedHistory,
   agentSessionSendDeliversStoppedHistory,
   messageWords,
   refusedBeforeWrite
-} from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import {
   automationResultNoteBody,
   automationResultNoteClientMessageId,
   automationResultsPreamble,
   automationResultNoteOf,
   type AutomationResultNote
-} from '../../../shared/bots/bot-automation-result-note'
-import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
+} from '#shared/bots/automations/bot-automation-result-note'
+import type { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
 
 type AutomationResultsJournal = Pick<AgentSessionJournal, 'appendItem'> & {
   reads: Pick<AgentSessionJournal['reads'], 'automationResultNotes'>

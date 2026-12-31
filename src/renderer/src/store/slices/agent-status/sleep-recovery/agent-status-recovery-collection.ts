@@ -1,8 +1,7 @@
 import type { AppState } from '../../../types'
 import { sleepingAgentRecordIndex } from '../../../terminals/sleep/sleeping-agent-record-index'
-import '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { promoteSavedLiveResumeRecord } from '../../../../../../shared/agent-session/lifecycle/resume/promote-saved-live-resume-record'
-import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { promoteSavedLiveResumeRecord } from '#shared/agent-session/lifecycle/resume/promote-saved-live-resume-record'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { paneKeyMatchesAnyTabPrefix } from '../pane-authority/agent-status-pane-key-tab-binding'
 import {
   isValidCompletedAgentHibernationEntry,
@@ -13,7 +12,7 @@ import {
   type CollectSleepingAgentSessionRecordsOptions
 } from './agent-status-sleeping-records'
 import { getLaunchConfigForEntry } from '../launch-config/agent-status-launch-config'
-import { isCompletedPiCompatibleAgentWithLiveRecoveryRecord } from '../../../../../../shared/agent-session/lifecycle/resume/live-resume-anchor-record'
+import { isCompletedPiCompatibleAgentWithLiveRecoveryRecord } from '#shared/agent-session/lifecycle/resume/live-resume-anchor-record'
 
 export function collectSleepingAgentSessionRecordsForWorktree(
   state: AppState,

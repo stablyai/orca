@@ -11,12 +11,11 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
-import '@/runtime/hosts/connections/runtime-host-connection-state'
 import {
   isConnectedRuntimeHostState,
   type RuntimeHostConnectionState
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
+} from '#shared/remote-runtime/host-status/runtime-host-connection-state'
+import type { RemoteRuntimeSharedConnectionDiagnostics } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
 import type {
   RuntimeHostBlockedCopy,
   RuntimeHostBlockedRecovery
@@ -227,8 +226,7 @@ export function RuntimeHostStatusRow({
         )
       : null
   const diagnosticLabel = [lastConnectedLabel, reconnectAttemptLabel].filter(Boolean).join(' · ')
-  const rawDetail =
-    blocked?.detail ?? diagnostics?.lastError ?? diagnostics?.lastClose?.reason ?? detail
+  const rawDetail = diagnostics?.lastError ?? diagnostics?.lastClose?.reason ?? detail
   const failureSummary = blocked?.summary ?? runtimeFailureSummary(state, t)
   const failureExplanation = blocked ? blocked.explanation : runtimeFailureExplanation(state, t)
   const dotColor = blocked ? 'bg-destructive' : runtimeDotColor(state)

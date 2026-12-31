@@ -1,4 +1,4 @@
-import type { PairingRelay } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { PairingRelay } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { RelayControlRecovery } from '../authentication/relay-coordinated-broker'
 import type { RelayUnavailableReason } from '../authentication/relay-readiness'
 

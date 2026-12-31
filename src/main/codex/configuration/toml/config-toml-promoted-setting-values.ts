@@ -1,4 +1,4 @@
-import { observeAgentStateFile } from '../codex-path-observation'
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   createTomlLineScanState,
   getTomlTableHeader,
@@ -36,24 +36,13 @@ export type TopLevelSettingValue = {
   multiline: boolean
 }
 
-export function readPromotedSettingValues(configPath: string): Map<string, TopLevelSettingValue> {
-  // Unreadable settings must not be mistaken for user deletions.
-  const observation = observeAgentStateFile(configPath)
-  if (observation.kind === 'absent') {
-    return new Map()
-  }
-  if (observation.kind === 'indeterminate') {
-    throw observation.error
-  }
-  return readPromotedSettingValuesFromContent(observation.value)
-}
-
 export function readPromotedSettingValuesFromContent(
   config: string
 ): Map<string, TopLevelSettingValue> {
   const result = new Map<string, TopLevelSettingValue>()
   // Keep Orca's runtime-only daemon override out of the canonical config.
-  for (const setting of scanStructuredSettingLines(stripCodexDaemonOverride(config).split('\n'))) {
+  const { text } = splitByteOrderMark(stripCodexDaemonOverride(config))
+  for (const setting of scanStructuredSettingLines(text.split('\n'))) {
     if (PROMOTED_STRUCTURED_KEYS.includes(setting.structuredKey)) {
       result.set(setting.structuredKey, { raw: setting.raw, multiline: setting.multiline })
     }

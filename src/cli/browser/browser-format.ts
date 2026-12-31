@@ -1,8 +1,8 @@
-import { readBrowserActionEffects } from '../../shared/browser/automation/browser-action-effects'
-import { formatBrowserPasskeyRequest } from '../../shared/browser/prompts/browser-passkey-request'
+import { readBrowserActionEffects } from '#shared/browser/automation/browser-action-effects'
+import { formatBrowserPasskeyRequest } from '#shared/browser/prompts/browser-passkey-request'
 import { writeCliScreenshotTempFile } from '../screenshots/cli-screenshot-temp-file'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { formatBrowserAnnotationsAsMarkdown } from '../../shared/browser/annotations/browser-annotation-output'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { formatBrowserAnnotationsAsMarkdown } from '#shared/browser/annotations/browser-annotation-output'
 import type {
   BrowserAuthNotice,
   BrowserPasskeyRequest,
@@ -16,7 +16,7 @@ import type {
   BrowserTabProfileCloneResult,
   BrowserTabProfileShowResult,
   BrowserTabShowResult
-} from '../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 
 export function formatSnapshot(result: BrowserSnapshotResult): string {
   // Older runtimes leave url and title unset.
@@ -97,7 +97,7 @@ function formatSnapshotBody(snapshot: BrowserSnapshotResult['snapshot']): string
   return [`${summary}; replace ${range} with:`, ...change.lines].join('\n')
 }
 
-export type SavedBrowserScreenshot = Omit<BrowserScreenshotResult, 'data'> & {
+type SavedBrowserScreenshot = Omit<BrowserScreenshotResult, 'data'> & {
   path?: string
   expiresAt?: string
 }
@@ -172,9 +172,14 @@ export function formatBrowserProfileList(result: BrowserProfileListResult): stri
   if (result.profiles.length === 0) {
     return 'No browser profiles found.'
   }
+  const hasExplicitDefault = result.defaultProfileId !== undefined
+  const defaultProfileId = result.defaultProfileId ?? 'default'
   return result.profiles
     .map((profile) => {
-      const marker = profile.scope === 'default' ? '* ' : '  '
+      const isDefault = hasExplicitDefault
+        ? profile.id === defaultProfileId
+        : profile.scope === 'default'
+      const marker = isDefault ? '* ' : '  '
       const source = profile.source?.browserFamily ?? 'none'
       return `${marker}${profile.id}  ${profile.label}  ${profile.scope}  source:${source}`
     })

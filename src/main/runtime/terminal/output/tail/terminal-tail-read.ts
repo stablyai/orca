@@ -4,6 +4,7 @@ import type {
   RuntimeTerminalState
 } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { sliceFromCodeUnitStart } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { trimTerminalLineRight } from './terminal-tail-line-controls'
 import { sliceTailLines, tailLineAt, type TerminalTailLineSource } from './terminal-tail-state'
 import {
   DEFAULT_TERMINAL_READ_LIMIT,
@@ -96,15 +97,16 @@ export function readTerminalTail(args: {
 
   // Why: un-cursored reads are preview reads — return the latest bounded view; the larger buffer stays available via cursor reads + --limit.
   const limit = terminalReadLimit(args.limit, DEFAULT_TERMINAL_READ_LIMIT)
-  const hasPartial = args.partialLine.length > 0
+  const partialLine = trimTerminalLineRight(args.partialLine)
+  const hasPartial = partialLine.length > 0
   const allLineCount = args.previewLines.length + (hasPartial ? 1 : 0)
   let lineBoundedTail: string[]
   if (hasPartial) {
     if (limit <= 1) {
-      lineBoundedTail = [args.partialLine]
+      lineBoundedTail = [partialLine]
     } else {
       lineBoundedTail = sliceTailLines(args.previewLines, -(limit - 1))
-      lineBoundedTail.push(args.partialLine)
+      lineBoundedTail.push(partialLine)
     }
   } else {
     lineBoundedTail = sliceTailLines(args.previewLines, -limit)

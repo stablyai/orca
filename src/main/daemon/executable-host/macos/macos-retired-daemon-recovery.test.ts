@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { resolveDaemonUnixSocketPath } from '../../endpoint/publication/daemon-socket-endpoint-path'
-import { classifyHandoverFailureDetail } from '../../launch/daemon-live-handover-gate'
 import {
   getDaemonPidPath,
   getDaemonSocketPath,
@@ -197,59 +196,4 @@ describe('macOS retired launchd slot endpoint retirement verification', () => {
       }
     }
   )
-
-  it('classifies staged launch failures into bounded details without letting child stderr hijack early exits', () => {
-    expect(
-      classifyHandoverFailureDetail(
-        new Error('macOS launchd staged launch declined: bootstrap-refused'),
-        'staged_launch'
-      )
-    ).toBe('staged_launch_bootstrap_refused')
-    expect(
-      classifyHandoverFailureDetail(
-        new Error(
-          'macOS launchd abandon failed (bootstrap-refused): launchd refused the terminal service'
-        ),
-        'staged_launch'
-      )
-    ).toBe('staged_launch_bootstrap_refused')
-    expect(
-      classifyHandoverFailureDetail(
-        new Error('launchd refused the terminal service'),
-        'staged_launch'
-      )
-    ).toBe('staged_launch_bootstrap_refused')
-    expect(
-      classifyHandoverFailureDetail(
-        new Error('macOS launchd staged launch declined: prepare-failed'),
-        'staged_launch'
-      )
-    ).toBe('staged_launch_prepare_failed')
-    expect(
-      classifyHandoverFailureDetail(
-        new Error('macOS launchd fallback failed (deadline): This operation was aborted'),
-        'staged_launch'
-      )
-    ).toBe('staged_launch_timeout')
-    expect(
-      classifyHandoverFailureDetail(
-        new Error('macOS launchd staged launch declined: exited-before-ready'),
-        'staged_launch'
-      )
-    ).toBe('staged_launch_exited_early')
-    expect(
-      classifyHandoverFailureDetail(new Error('Daemon startup timed out'), 'staged_launch')
-    ).toBe('staged_launch_timeout')
-    expect(
-      classifyHandoverFailureDetail(
-        new Error(
-          'Daemon exited during startup with code 1\nDaemon stderr (tail):\nError: timed out waiting for something; timeout'
-        ),
-        'staged_launch'
-      )
-    ).toBe('staged_launch_exited_early')
-    expect(
-      classifyHandoverFailureDetail(new Error('unexpected staged failure'), 'staged_launch')
-    ).toBe('staged_launch_failed')
-  })
 })

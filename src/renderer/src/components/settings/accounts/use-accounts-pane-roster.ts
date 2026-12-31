@@ -9,17 +9,23 @@ import {
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
-} from '../../../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import type {
   AttributedProviderUsage,
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RateLimitState
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isSameUsageSlot } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { isSameUsageSlot } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
-export type RemoteMergedUsageProvider = 'claude' | 'codex' | 'grok' | 'cursor' | 'copilot'
+export type RemoteMergedUsageProvider =
+  | 'claude'
+  | 'codex'
+  | 'grok'
+  | 'cursor'
+  | 'copilot'
+  | 'mistral-vibe'
 
 /** Apply only the refreshed provider's fields so overlapping refreshes never revert each other. */
 export function mergeRemoteProviderUsage(
@@ -52,6 +58,9 @@ export function mergeRemoteProviderUsage(
   if (provider === 'grok') {
     return { ...current, grok: next.grok, grokAuthConfigured: next.grokAuthConfigured }
   }
+  if (provider === 'mistral-vibe') {
+    return { ...current, mistralVibe: next.mistralVibe }
+  }
   if (provider === 'cursor') {
     return { ...current, cursor: next.cursor, cursorAuthConfigured: next.cursorAuthConfigured }
   }
@@ -77,6 +86,7 @@ export function applyLocalTargetReading(
     !next.weekly &&
     failureKind !== 'stale-token' &&
     failureKind !== 'missing-credentials' &&
+    failureKind !== 'no-subscription' &&
     previous?.status === 'ok' &&
     isSameUsageSlot(previous.usageMetadata?.readingAccount, next.usageMetadata?.attemptedAccount)
   ) {

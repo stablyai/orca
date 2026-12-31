@@ -1,4 +1,5 @@
 import { getRuntimeGitStatusNotingWslRefusal } from './wsl-status-refusals'
+import { settleCommitNotice, settleRemoteActionNotice } from './settle-worktree-notices'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
 import { getBranchLineTotalMergeBase } from './branch-line-total-request-gate'
 import {
@@ -6,15 +7,14 @@ import {
   getCachedAutomaticPushTargetUpstreamStatus,
   invalidateAutomaticPushTargetUpstreamStatusCache,
   storeCachedAutomaticPushTargetUpstreamStatus
-} from './push-target-upstream-refresh-cache'
-import type {
-  GitStatusResult,
-  GitUpstreamStatus
-} from '../../../../../../shared/git/status/git-status-types'
+} from '@/store/slices/editor/git/push-target-upstream-refresh-cache'
+import type { GitStatusResult, GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import type { EditorGitSlice } from '@/store/slices/editor/types/editor-git-slice'
 import type { GitRuntimeOperationOptions } from '@/store/slices/editor/types/git-runtime-operation'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { GitPushTarget } from '../../../../../../shared/worktree/types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitPushTarget } from '#shared/worktree/types'
+import { needsUpstreamStatusFollowUp } from '#shared/git/remotes/git-publish-target-status'
 import {
   beginAutomaticUpstreamRefresh,
   beginStrictUpstreamRefresh,
@@ -23,10 +23,10 @@ import {
   finishAutomaticUpstreamRefresh,
   shouldApplyAutomaticUpstreamStatus,
   type AutomaticRefreshOrder
-} from './git-status-refresh-ordering'
+} from '@/store/slices/editor/git/git-status-refresh-ordering'
 
 export type GitStatusRefreshDeps = {
-  setGitStatus: (worktreeId: string, status: GitStatusResult) => void
+  setGitStatus: EditorGitSlice['setGitStatus']
   updateWorktreeGitIdentity: (
     worktreeId: string,
     identity: { head?: string; branch?: string | null },
@@ -42,8 +42,19 @@ export type GitStatusRefreshDeps = {
   ) => Promise<GitUpstreamStatus | null>
 }
 
+// An unstamped desktop copy can have a null owner. Local transport can also mean direct SSH.
+function statusOwnerHostId(
+  target: RuntimeClientTarget,
+  ownerHostId: ExecutionHostId | null,
+  connectionId?: string
+): ExecutionHostId | null {
+  return ownerHostId ?? (target.kind === 'local' && !connectionId ? 'local' : null)
+}
+
 async function fetchAndApplyAutomaticUpstreamStatus({
   target,
+  ownerHostId,
+  status,
   worktreeId,
   worktreePath,
   connectionId,
@@ -55,6 +66,9 @@ async function fetchAndApplyAutomaticUpstreamStatus({
 }: {
   /** The worktree owner's transport. */
   target: RuntimeClientTarget
+  ownerHostId: ExecutionHostId | null
+  /** The answer these counts complete. */
+  status: GitStatusResult
   worktreeId: string
   worktreePath: string
   connectionId?: string
@@ -91,6 +105,7 @@ async function fetchAndApplyAutomaticUpstreamStatus({
     return null
   }
   deps.setUpstreamStatus(worktreeId, upstreamStatus)
+  settleRemoteActionNotice(worktreeId, ownerHostId, status, upstreamStatus)
   return upstreamStatus
 }
 
@@ -141,7 +156,7 @@ export async function refreshGitStatusForWorktree({
       return
     }
 
-    deps.setGitStatus(worktreeId, status)
+    deps.setGitStatus(worktreeId, status, statusOwnerHostId(target, ownerHostId, connectionId))
     // Read shell-driven branch changes from git status --branch without another worktree-list poll.
     deps.updateWorktreeGitIdentity(
       worktreeId,
@@ -152,7 +167,18 @@ export async function refreshGitStatusForWorktree({
       },
       ownerHostId
     )
+    settleCommitNotice({ target, worktreeId, worktreePath, connectionId }, ownerHostId, status)
     request?.onStatusAccepted?.(status)
+    if (
+      status.upstreamStatus &&
+      !needsUpstreamStatusFollowUp(status.upstreamStatus, pushTarget, 'fast')
+    ) {
+      if (claimAutomaticUpstreamStatusApply(worktreeId, refreshOrder, request?.shouldApply)) {
+        deps.setUpstreamStatus(worktreeId, status.upstreamStatus)
+        settleRemoteActionNotice(worktreeId, ownerHostId, status, status.upstreamStatus)
+      }
+      return
+    }
     if (pushTarget) {
       // Use Orca's explicit publish target for PR-created worktrees rather than Git's configured upstream.
       const cachedUpstreamStatus = getCachedAutomaticPushTargetUpstreamStatus({
@@ -169,6 +195,8 @@ export async function refreshGitStatusForWorktree({
       }
       const upstreamStatus = await fetchAndApplyAutomaticUpstreamStatus({
         target,
+        ownerHostId,
+        status,
         worktreeId,
         worktreePath,
         connectionId,
@@ -194,32 +222,10 @@ export async function refreshGitStatusForWorktree({
       }
       return
     }
-    if (status.upstreamStatus) {
-      if (
-        status.upstreamStatus.ahead > 0 &&
-        status.upstreamStatus.behind > 0 &&
-        status.upstreamStatus.behindCommitsArePatchEquivalent === undefined
-      ) {
-        // Porcelain counts omit tip OIDs and cached exact verdicts; run the fast tip/cache probe here.
-        await fetchAndApplyAutomaticUpstreamStatus({
-          target,
-          worktreeId,
-          worktreePath,
-          connectionId,
-          deps,
-          order: refreshOrder,
-          shouldApply: request?.shouldApply,
-          background: request?.admissionTier === 'background'
-        })
-        return
-      }
-      if (claimAutomaticUpstreamStatusApply(worktreeId, refreshOrder, request?.shouldApply)) {
-        deps.setUpstreamStatus(worktreeId, status.upstreamStatus)
-      }
-      return
-    }
     await fetchAndApplyAutomaticUpstreamStatus({
       target,
+      ownerHostId,
+      status,
       worktreeId,
       worktreePath,
       connectionId,
@@ -276,7 +282,7 @@ export async function refreshGitStatusForWorktreeStrict({
     }
   )
 
-  deps.setGitStatus(worktreeId, status)
+  deps.setGitStatus(worktreeId, status, statusOwnerHostId(target, ownerHostId, connectionId))
   // Read shell-driven branch changes from git status --branch without another worktree-list poll.
   deps.updateWorktreeGitIdentity(
     worktreeId,
@@ -287,36 +293,20 @@ export async function refreshGitStatusForWorktreeStrict({
     },
     ownerHostId
   )
-  if (pushTarget) {
-    // Use Orca's explicit publish target for PR-created worktrees rather than Git's configured upstream.
-    const upstreamStatus = await getRuntimeGitUpstreamStatus(
-      { target, worktreeId, worktreePath, connectionId },
-      pushTarget
-    )
-    deps.setUpstreamStatus(worktreeId, upstreamStatus)
-    return { status, upstreamStatus }
-  }
-  if (status.upstreamStatus) {
-    if (
-      status.upstreamStatus.ahead > 0 &&
-      status.upstreamStatus.behind > 0 &&
-      status.upstreamStatus.behindCommitsArePatchEquivalent === undefined
-    ) {
-      // Porcelain counts cannot identify stale post-rebase commits; compare first to avoid Sync/Force Push flicker.
-      const upstreamStatus = await getRuntimeGitUpstreamStatus(
-        { target, worktreeId, worktreePath, connectionId },
-        undefined
-      )
-      deps.setUpstreamStatus(worktreeId, upstreamStatus)
-      return { status, upstreamStatus }
-    }
+  settleCommitNotice({ target, worktreeId, worktreePath, connectionId }, ownerHostId, status)
+  if (
+    status.upstreamStatus &&
+    !needsUpstreamStatusFollowUp(status.upstreamStatus, pushTarget, 'exact')
+  ) {
     deps.setUpstreamStatus(worktreeId, status.upstreamStatus)
+    settleRemoteActionNotice(worktreeId, ownerHostId, status, status.upstreamStatus)
     return { status, upstreamStatus: status.upstreamStatus }
   }
   const upstreamStatus = await getRuntimeGitUpstreamStatus(
     { target, worktreeId, worktreePath, connectionId },
-    undefined
+    pushTarget
   )
   deps.setUpstreamStatus(worktreeId, upstreamStatus)
+  settleRemoteActionNotice(worktreeId, ownerHostId, status, upstreamStatus)
   return { status, upstreamStatus }
 }

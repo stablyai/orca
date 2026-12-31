@@ -1,6 +1,6 @@
 import { translate } from '../../../i18n/i18n'
 import { useAppStore } from '../../../store/index'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { hasMaterializedWebRuntimeBrowserPage } from './web-runtime-browser-materialization'
 import { waitForWebRuntimeBrowserPageMaterialization } from './web-runtime-browser-materialization-wait'
@@ -38,13 +38,13 @@ import {
   settleFrameDrawnBrowserCreate,
   waitForLayoutFrame
 } from './web-runtime-browser-frame-drawn-create'
-import type { BrowserPageCreationPlacement } from '../../../../../shared/browser/client-hosting/browser-client-host-placement'
+import type { BrowserPageCreationPlacement } from '#shared/browser/client-hosting/browser-client-host-placement'
 import {
   assertCurrentNavigationRequest,
   finishCreatedBrowserNavigation,
   navigateCreatedWebRuntimeBrowserTab
 } from './web-runtime-browser-created-tab-goto'
-import * as pendingInitialOpen from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
+import * as pendingInitialOpen from '@/lib/browser/navigation/remote-browser-initial-open'
 
 export async function createWebRuntimeSessionBrowserTab(
   args: CreateWebRuntimeSessionBrowserTabArgs
@@ -72,7 +72,9 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     assertCurrentNavigationRequest(args)
     if (context.frameDrawn && !context.hostSupportsKnownPageId) {
       // Frames name the tab by its page, so the host must take this desktop's id.
-      throw new Error('This host does not support browser panes.')
+      throw Object.assign(new Error('This host does not support browser panes.'), {
+        code: 'capability_unsupported'
+      })
     }
     stageWebRuntimeBrowserCreation(context)
     stagedPageId = context.staged?.pageId
@@ -84,7 +86,8 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         placement = await window.api.runtimeEnvironments.prepareBrowserClientHostPlacement({
           selector: environmentId,
           expectedPairingRevision: context.intentOwner.pairingRevision,
-          preference: placementPreference
+          preference: placementPreference,
+          openingTab: true
         })
       } catch (error) {
         console.warn(

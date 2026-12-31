@@ -1,10 +1,10 @@
-import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import type {
   FileExplorerDirLoadToken,
   FileExplorerDirLoadTracker
 } from './file-explorer-dir-load-tracker'
 
-export type FileExplorerWakeReadOutcome = 'listed' | 'failed' | 'superseded'
+type FileExplorerWakeReadOutcome = 'listed' | 'failed' | 'superseded'
 
 type WakeRead = {
   tracker: FileExplorerDirLoadTracker
@@ -21,7 +21,7 @@ const wakeReadsByPath = new Map<string, Set<WakeRead>>()
 /** Bound on how long a background read waits for a user act's read before reading anyway. */
 export const FILE_EXPLORER_WAKE_WAIT_MS = 20_000
 /** A root listed this recently needs no relist when a distro-running signal arrives. */
-export const FILE_EXPLORER_ROOT_FRESH_MS = 5_000
+const FILE_EXPLORER_ROOT_FRESH_MS = 5_000
 
 const rootListedAt = new Map<string, number>()
 const MAX_ROOT_LISTINGS = 64
@@ -68,14 +68,6 @@ function currentWakeRead(
     }
   }
   return undefined
-}
-
-/** The outcome of this tree's in-flight user-act read of `dirPath`, for a background read to await. */
-export function pendingFileExplorerWakeRead(
-  tracker: FileExplorerDirLoadTracker,
-  dirPath: string
-): Promise<FileExplorerWakeReadOutcome> | null {
-  return currentWakeRead(dirPath, tracker)?.outcome ?? null
 }
 
 function abandonWakeRead(dirPath: string, read: WakeRead): void {

@@ -19,13 +19,25 @@ export function isDisplayMathOpener(opener: string): boolean {
 }
 
 /** TeX delimiter whitespace: ASCII space, tab and line endings; the end of the text counts too. */
-export function isMathDelimiterSpace(char: string | undefined): boolean {
+function isMathDelimiterSpace(char: string | undefined): boolean {
   return char === undefined || /^[ \t\r\n]$/.test(char)
 }
 
-/** A single `$` followed by whitespace (`$ 5`) never opens math. */
-export function rejectsSingleDollarOpen(next: string | undefined): boolean {
-  return isMathDelimiterSpace(next)
+/** Chinese, Japanese and Korean text, with its marks, quotes and dashes: no space parts it from a `$`. */
+const CJK_TEXT = /[\u2010-\u2027\u2E80-\uD7FF\uF900-\uFFEF]/
+
+/** A `$` before whitespace, or a price suffix after a digit (`100$,`), does not open math. Opening
+ *  brackets, `_` and a TeX command's `\` after the digit still start math (`2$(x)$`, `3$\pi$`). */
+export function rejectsSingleDollarOpen(
+  previous: string | undefined,
+  next: string | undefined
+): boolean {
+  return (
+    isMathDelimiterSpace(next) ||
+    (next !== undefined &&
+      isDigit(previous?.charCodeAt(0) ?? -1) &&
+      (CJK_TEXT.test(next) || (/\p{P}/u.test(next) && !'([{_\\'.includes(next))))
+  )
 }
 
 /** A number ending at a space or `!):;?` is a price when a bare word follows (`$5 for`), or when a
@@ -107,13 +119,20 @@ export function dollarAmountWordScanner(): (char: string) => boolean {
 const isDigit = (code: number): boolean => code >= 48 && code <= 57
 const isAsciiLetter = (code: number): boolean => (code | 32) >= 97 && (code | 32) <= 122
 
-/** A single `$` closer after whitespace (`$5 + tax $`) or before a digit (`$3$4`) is no closer, so
- *  the opener stays text. Shell variables and prices (`$HOME and $PATH`) stay as written. */
+/** Shell variables, prices and route params (`users.$id`, `routes/$slug`, `($locale)`) stay literal:
+ *  math rarely ends in `./(` or CJK text right before a name, so that `$` belongs to the name. */
 export function rejectsSingleDollarClose(
   previous: string | undefined,
   next: string | undefined
 ): boolean {
-  return isMathDelimiterSpace(previous) || (next !== undefined && next >= '0' && next <= '9')
+  const code = next?.charCodeAt(0) ?? -1
+  return (
+    isMathDelimiterSpace(previous) ||
+    isDigit(code) ||
+    (previous !== undefined &&
+      ('./('.includes(previous) || CJK_TEXT.test(previous)) &&
+      (isAsciiLetter(code) || next === '_' || next === '{'))
+  )
 }
 
 /** `\[1, 2\]` is an escaped citation, not display math. */

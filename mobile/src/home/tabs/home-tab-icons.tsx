@@ -1,6 +1,7 @@
 // Bottom tab bar glyphs only: outline when idle, solid when active. Row avatars keep their own icons.
-import Svg, { Circle, Ellipse, Path } from 'react-native-svg'
-import { Bell, Files, ListTodo, Zap, type LucideIcon } from 'lucide-react-native'
+import Svg, { Circle, Path } from 'react-native-svg'
+import { Bell, Files, Folder, ListTodo, Zap, type LucideIcon } from 'lucide-react-native'
+import { BOT_EYES_PATH, BOT_FACE_PATH } from '../../../../src/shared/bots/avatars/bot-face-glyph'
 import type { HomeBarItemId } from './home-tabs'
 
 export type HomeTabIconProps = { size: number; color: string; active: boolean }
@@ -34,21 +35,20 @@ function FeedIcon({ size, color, active }: HomeTabIconProps) {
   )
 }
 
-// Why one evenodd path for the solid face: the eyes cut out without a mask id per instance.
-const BOT_FACE = 'M40 128a88 88 0 1 0 176 0a88 88 0 1 0-176 0Z'
-const BOT_EYES =
-  'M83 122a11 15 0 1 0 22 0a11 15 0 1 0-22 0ZM151 122a11 15 0 1 0 22 0a11 15 0 1 0-22 0Z'
+// The bar draws the face slightly smaller than its 24 grid, to weigh the same as the glyphs beside it.
+const BOTS_VIEW_BOX = '-1.33333 -1.33333 26.66667 26.66667'
+const BOTS_STROKE = 1.66667
 
 function BotsIcon({ size, color, active }: HomeTabIconProps) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 256 256">
+    <Svg width={size} height={size} viewBox={BOTS_VIEW_BOX}>
       {active ? (
-        <Path fill={color} fillRule="evenodd" d={BOT_FACE + BOT_EYES} />
+        // One evenodd path, so the eyes cut out without a mask id per instance.
+        <Path fill={color} fillRule="evenodd" d={BOT_FACE_PATH + BOT_EYES_PATH} />
       ) : (
         <>
-          <Path d={BOT_FACE} fill="none" stroke={color} strokeWidth={16} />
-          <Ellipse cx={94} cy={122} rx={11} ry={15} fill={color} />
-          <Ellipse cx={162} cy={122} rx={11} ry={15} fill={color} />
+          <Path d={BOT_FACE_PATH} fill="none" stroke={color} strokeWidth={BOTS_STROKE} />
+          <Path d={BOT_EYES_PATH} fill={color} />
         </>
       )}
     </Svg>
@@ -97,11 +97,6 @@ function UsageIcon({ size, color, active }: HomeTabIconProps) {
   )
 }
 
-/** The Bots tab's glyph, for rows that start or name a bot. */
-export function HomeBotIcon({ size, color }: { size: number; color: string }) {
-  return <BotsIcon size={size} color={color} active={false} />
-}
-
 function lucideTabIcon(Icon: LucideIcon) {
   return function LucideTabIcon({ size, color, active }: HomeTabIconProps) {
     return <Icon size={size} color={color} strokeWidth={1.5} fill={active ? color : 'none'} />
@@ -129,6 +124,7 @@ export const HOME_TAB_ICONS: Record<HomeBarItemId, (props: HomeTabIconProps) => 
     feed: FeedIcon,
     bots: BotsIcon,
     agents: SessionsIcon,
+    workspaces: lucideTabIcon(Folder),
     usage: UsageIcon,
     activity: lucideTabIcon(Bell),
     automations: lucideTabIcon(Zap),

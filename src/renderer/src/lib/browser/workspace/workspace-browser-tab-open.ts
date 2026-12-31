@@ -1,3 +1,5 @@
+import { isMemberRefusalSentence } from '@/runtime/rpc/calls/bot-member-refusal'
+import { returnToLinkSourceOnClose } from '../navigation/browser-link-source-return'
 import { createBrowserLinkHostMatcher } from '../navigation/browser-link-owner'
 import {
   isExpectedRuntimeBrowserRoute,
@@ -8,7 +10,8 @@ import {
   workspaceBrowserLinkDestination,
   openClientWorkspaceBrowserLink,
   prepareRuntimeBrowserLink,
-  materializedBrowserLinkOutcome
+  materializedBrowserLinkOutcome,
+  resolveRuntimeBrowserLinkProfileId
 } from './workspace-browser-link-open'
 import { createWebRuntimeSessionBrowserTab } from '@/runtime/browser/creation/web-runtime-browser-creation'
 import type { WebRuntimeBrowserCreationFailureInfo } from '@/runtime/browser/creation/web-runtime-browser-creation-context'
@@ -113,7 +116,9 @@ function assertManagedBrowserEnabled(
   presentation: { error: string }
 ): asserts availability is Extract<ClientCreationActionAvailability, { state: 'enabled' }> {
   if (availability.state !== 'enabled') {
-    throw routeFailure(presentation.error, availability.reason, 'browser_unavailable')
+    const { reason } = availability
+    const error = isMemberRefusalSentence(reason) ? reason : presentation.error
+    throw routeFailure(error, reason, 'browser_unavailable')
   }
 }
 
@@ -133,7 +138,7 @@ export async function openWorkspaceBrowserTab(
   const availability = getClientCreationActionPolicy(state, request.workspaceId)['managed-browser']
   assertManagedBrowserEnabled(availability, presentation)
   const route =
-    getFixedWorkspaceOperationRoute(request.workspaceId) ??
+    getFixedWorkspaceOperationRoute(request.workspaceId, state) ??
     resolveWorktreeOperationRoute(state, request.workspaceId)
   if (!route) {
     throw hostUnavailableFailure(presentation.error, 'no active worktree route')
@@ -264,7 +269,7 @@ export async function openWorkspaceBrowserTab(
         { ...request, targetGroupId, ...(destination ? { split: placement.split } : {}) },
         environmentId
       ),
-      ...(destination ? { profileId: destination.sessionProfileId } : {}),
+      profileId: resolveRuntimeBrowserLinkProfileId(state, request.workspaceId, destination),
       ...(request.linkContext ? { isCurrentRequest: request.linkContext.isCurrentRequest } : {}),
       initialNavigationSignal: request.linkContext?.initialNavigationSignal,
       ...(destination
@@ -304,6 +309,10 @@ export async function openWorkspaceBrowserTabForLink(
       ...request,
       onLinkOutcome: (result) => {
         outcome = result
+        const sourceTabId = request.linkContext.linkIntent?.sourceTabId
+        if (result.status === 'opened' && sourceTabId) {
+          returnToLinkSourceOnClose(result.result, sourceTabId)
+        }
       }
     })
   } catch (error) {

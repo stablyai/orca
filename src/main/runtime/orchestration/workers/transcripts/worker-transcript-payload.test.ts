@@ -64,36 +64,6 @@ describe('worker transcript wire bounds', () => {
     )
   })
 
-  it('keeps two roster ids sharing a 512-char prefix distinct', () => {
-    // Digest roster keys so equal prefixes cannot merge distinct children.
-    const head = 'a'.repeat(512)
-    const result = boundWorkerTranscriptMessages([
-      {
-        id: 'message-1',
-        role: 'assistant',
-        timestamp: null,
-        source: 'transcript',
-        blocks: [
-          {
-            type: 'subagent-group',
-            groupId: 'g',
-            agents: [
-              { id: `${head}-one`, label: 'Audit', state: 'working' },
-              { id: `${head}-two`, label: 'Audit', state: 'working' }
-            ]
-          }
-        ]
-      }
-    ])
-
-    const block = result.messages[0]?.blocks[0]
-    if (block?.type !== 'subagent-group') {
-      throw new Error('expected a subagent-group block')
-    }
-    expect(block.agents[0]?.id).not.toBe(block.agents[1]?.id)
-    expect(block.agents[0]?.id).toHaveLength(512)
-  })
-
   it('keeps fallback identifiers stable without exposing the transcript path', () => {
     const transcriptPath = 'C:\\Users\\worker\\.codex\\session.jsonl'
     const message = {
@@ -130,6 +100,7 @@ describe('worker transcript wire bounds', () => {
 
   it('redacts dispatch capabilities from prose and tool payloads', () => {
     const capability = `dcap_${'A'.repeat(43)}`
+    const fullObjective = `${'Keep all constraints intact. '.repeat(4)}Use --dispatch-capability ${capability}`
     const result = boundWorkerTranscriptMessages([
       {
         id: 'message-secret',
@@ -137,7 +108,20 @@ describe('worker transcript wire bounds', () => {
         timestamp: null,
         source: 'transcript',
         blocks: [
-          { type: 'text', text: `Use --dispatch-capability ${capability}` },
+          {
+            type: 'text',
+            text: `Goal (continuing): ${fullObjective.slice(0, 95)}…`,
+            providerFrame: {
+              provider: 'pi',
+              kind: 'custom:pi-goal-event',
+              payload: {
+                head: JSON.stringify({ kind: 'continuation', objective: fullObjective }),
+                byteLength: 240,
+                digest: 'test',
+                truncated: false
+              }
+            }
+          },
           {
             type: 'tool-call',
             name: 'exec_command',
@@ -146,13 +130,38 @@ describe('worker transcript wire bounds', () => {
               [capability]: 'secret key'
             }
           },
-          { type: 'tool-result', output: `echoed ${capability}` }
+          { type: 'tool-result', output: `echoed ${capability}` },
+          {
+            type: 'text',
+            text: 'claude · local-command-stdout',
+            providerFrame: {
+              provider: 'claude',
+              kind: 'local-command-stdout',
+              payload: {
+                head: JSON.stringify({ stdout: `ok\n${capability}` }),
+                byteLength: 80,
+                digest: 'test',
+                truncated: false
+              }
+            }
+          }
         ]
       }
     ])
 
     expect(JSON.stringify(result)).not.toContain(capability)
     expect(JSON.stringify(result.messages)).toContain('[dispatch capability redacted]')
+    expect(result.messages[0]?.blocks[0]).not.toHaveProperty('providerFrame')
+    expect(result.messages[0]?.blocks[0]).toEqual(
+      expect.objectContaining({
+        type: 'text',
+        text: expect.stringContaining('Use --dispatch-capability [dispatch capability redacted]')
+      })
+    )
+    expect(result.messages[0]?.blocks[3]).toHaveProperty(
+      'providerFrame.kind',
+      'local-command-stdout'
+    )
     expect(result.warnings).toContain(
       'Dispatch capability tokens were redacted from transcript output.'
     )

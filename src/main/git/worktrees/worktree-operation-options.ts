@@ -1,11 +1,12 @@
-import { GIT_READ_TIMEOUT_MS } from '../../../shared/git/commands/git-command-timeout'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import { GIT_READ_TIMEOUT_MS } from '#shared/git/commands/git-command-timeout'
 import type {
   LocalBaseRefRefreshResult,
   LocalBaseRefUpdateSuggestion
-} from '../../../shared/worktree/base-refs/base-ref-drift-types'
-import { readGitCommandFailureText } from '../../../shared/git/commands/git-command-failure-text'
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+} from '#shared/worktree/base-refs/base-ref-drift-types'
+import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { WorktreeCheckoutProgressListener } from './creation/worktree-checkout-progress'
 
 export type AddWorktreeResult = {
@@ -19,6 +20,8 @@ export type SparseWorktreeCreateError = Error & {
 }
 
 export type GitWorktreeExecOptions = {
+  /** Original macOS folder for markerless cleanup of a resumed worktree removal. */
+  checkoutRootId?: string
   wslDistro?: string
   signal?: AbortSignal
   timeout?: number
@@ -26,12 +29,15 @@ export type GitWorktreeExecOptions = {
   includeCreatePreparations?: boolean
   admissionTier?: GitAdmissionTier
   spawnOnWorkerThread?: boolean
+  /** Lists without waking anything: `git worktree list` looks into every linked folder, which boots a stopped WSL distro. */
+  keepDistrosStopped?: boolean
   canStart?: () => boolean
   observeChildTermination?: (terminated: Promise<void>, writes: boolean) => void
 }
 
 export type WorktreeRemovalPreflightOptions = GitWorktreeExecOptions & {
   ignoredUntrackedPaths?: readonly string[]
+  discardSubmoduleWork?: boolean
 }
 
 /** Exact base ref and commit the create's availability probe verified for `baseBranch`. */
@@ -43,6 +49,10 @@ export type VerifiedWorktreeBase = {
 
 export type AddWorktreeOptions = GitWorktreeExecOptions & {
   checkoutExistingBranch?: boolean
+  /** Isolate hooks for an incoming no-checkout workspace. */
+  noCheckoutGitConfig?: readonly string[]
+  /** Recheck the directory reserved by an archive restore before Git writes or rolls it back. */
+  verifyCheckoutRoot?: () => Promise<void>
   /** The caller saw the target path absent and claimed it, so a failed `-b` add may remove its checkout. */
   pathProvenAbsent?: boolean
   /** Require a remote-tracking start point; set its upstream after creation when Git permits it. */
@@ -74,8 +84,11 @@ export type RemoveWorktreeOptions = GitWorktreeExecOptions & {
   knownRemovedWorktree?: Pick<GitWorktreeInfo, 'branch' | 'head' | 'locked' | 'lockReason'> | null
   /** Stops only `git worktree remove`; a killed branch cleanup could strand a ref lock. */
   checkoutDeleteSignal?: AbortSignal
+  savedDetachedBranch?: RemoveWorktreeResult['preservedBranch']
+  onDetachedCleanupError?: (result: RemoveWorktreeResult) => Promise<void>
   /** Runs inside the acquired deletion slot, immediately before the checkout is deleted. */
   beforeCheckoutDelete?: () => Promise<void>
+  emptyCheckoutBranch?: string
   expectedMarker?: string
   forbidAnyMarker?: boolean
 }
@@ -91,6 +104,11 @@ export const WORKTREE_LIST_TIMEOUT_MS = 30_000
 
 export const WORKTREE_CREATE_PREPARATION_TTL_MS = 5 * 60_000
 const WORKTREE_PREPARATION_OVERHEAD_BUDGET_MS = 5 * 60_000
+
+/** A discard waits for its removal, which runs under the checkout budget, plus the ownership checks before it. */
+export function preparedCheckoutDiscardWaitMs(): number {
+  return resolveWorktreeAddTimeoutMs() + WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS
+}
 
 export function preparationWorkBudget(options: GitWorktreeExecOptions, refresh: boolean): number {
   const checkout = resolveWorktreeAddTimeoutMs()

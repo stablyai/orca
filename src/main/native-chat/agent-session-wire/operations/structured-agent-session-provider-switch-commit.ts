@@ -1,12 +1,12 @@
+import * as pc from './structured-agent-session-provider-switch-permission-check'
 // Commit an in-chat harness switch once the outgoing harness owes no work.
 
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import * as bo from '../../../telemetry/bot-outcomes'
 import { attachParamsForRecord } from '../acquisition/structured-agent-session-attach'
 import type {
   StructuredAgentSessionHostDeps,
@@ -14,28 +14,34 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import { adapterSupportsCreateIfDeclared } from '../providers/structured-agent-session-provider-support'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
-import {
-  structuredAgentSessionChildOwesWakeUp,
-  structuredAgentSessionChildOwesWork
-} from '../recovery/structured-agent-session-outgrown-child'
+import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import * as switchRecord from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
-import type { AgentSessionChangeOrigin } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
   buildProviderSwitchHandoff,
   hasConversationHistorySinceClear,
   resolveSwitchModelDisplayLabel,
   writeOwedProviderSwitchDivider
 } from './structured-agent-session-provider-handoff'
+import {
+  childWorkOpenForProviderSwitch,
+  childWorkOwesWakeUpForProviderSwitch,
+  wakeUpChildWork
+} from './structured-agent-session-provider-switch-owed-work'
 
 export type ProviderSwitchSource = 'explicit' | 'default-follow'
 
-export type ProviderSwitchedHook = (
+export type ProviderSwitchedHook = ((
   record: AgentSessionRecord,
   previousProvider: StructuredAgentId,
   typedBy?: AgentJournalMessageItem['typedBy'],
   source?: ProviderSwitchSource
-) => Promise<void> | void
+) => Promise<void> | void) & {
+  isOwnerHomeSwitch?: bo.BotOwnerHomeSwitchCheck<AgentSessionRecord>
+  ownerHomeSwitchKey?: (
+    ...args: Parameters<bo.BotOwnerHomeSwitchCheck<AgentSessionRecord>>
+  ) => string | undefined
+}
 
 export type ProviderSwitchHostContext = Pick<
   StructuredAgentSessionMutationContext,
@@ -69,16 +75,9 @@ export function hostSupportsTargetAgent(
 
 export type ProviderSwitchOwedWorkBlock = 'workerTaskOpen' | 'backgroundTasksRunning'
 
-/** An exited agent cannot run the wake-up turn its settled child work waits for. */
-function wakeUpChildWork(
-  context: ProviderSwitchHostContext,
-  sessionId: string,
-  session: StructuredAgentSessionHostSession
-): AgentChildWorkView[] | undefined {
-  const record = session.child === null ? context.deps.store.getRecord(sessionId) : null
-  return record && agentSessionLeaseOwnerVerdict(record.lease) === 'exited'
-    ? undefined
-    : context.readChildWork(sessionId)
+const hasOpenDispatch = (context: ProviderSwitchHostContext, sessionId: string) => {
+  const record = context.deps.store.getConversation(sessionId)
+  return record !== null && context.deps.hasOpenDispatch?.(record) === true
 }
 
 /** Persistent work on the outgoing agent that would park handover past turn end. */
@@ -88,14 +87,13 @@ export async function sessionProviderSwitchOwedWorkBlock(
   session: StructuredAgentSessionHostSession | undefined,
   options?: { skipChildWork?: boolean }
 ): Promise<ProviderSwitchOwedWorkBlock | null> {
-  const record = context.deps.store.getConversation(sessionId)
-  if (record !== null && context.deps.hasOpenDispatch?.(record) === true) {
+  if (hasOpenDispatch(context, sessionId)) {
     return 'workerTaskOpen'
   }
   if (options?.skipChildWork || !session) {
     return null
   }
-  if (context.childWorkOpen(sessionId)) {
+  if (await childWorkOpenForProviderSwitch(context, sessionId, session)) {
     return 'backgroundTasksRunning'
   }
   if (wakeUpChildWork(context, sessionId, session)?.some((work) => work.settledAt !== undefined)) {
@@ -104,11 +102,13 @@ export async function sessionProviderSwitchOwedWorkBlock(
       kind: 'child-work'
     })
     if (
-      context.childWorkOpen(sessionId) ||
-      structuredAgentSessionChildOwesWakeUp(
-        current.newestTurnCompletedAt,
-        wakeUpChildWork(context, sessionId, session)
-      )
+      (await childWorkOpenForProviderSwitch(context, sessionId, session)) ||
+      (await childWorkOwesWakeUpForProviderSwitch(
+        context,
+        sessionId,
+        session,
+        current.newestTurnCompletedAt
+      ))
     ) {
       return 'backgroundTasksRunning'
     }
@@ -119,7 +119,8 @@ export async function sessionProviderSwitchOwedWorkBlock(
 export async function sessionOwesWorkForProviderSwitch(
   context: ProviderSwitchHostContext,
   sessionId: string,
-  session: StructuredAgentSessionHostSession
+  session: StructuredAgentSessionHostSession,
+  recoveringAccount = false
 ): Promise<boolean> {
   if (
     context.startFlights?.get(sessionId) ||
@@ -138,37 +139,57 @@ export async function sessionOwesWorkForProviderSwitch(
   ) {
     return true
   }
-  return structuredAgentSessionChildOwesWork({
-    currentWork: () =>
-      readHostStructuredAgentSessionWork(workHost, sessionId, { kind: 'child-work' }),
-    childWork: () => wakeUpChildWork(context, sessionId, session),
-    childWorkOpen: () => context.childWorkOpen(sessionId),
-    hasOpenDispatch: () => {
-      const record = context.deps.store.getConversation(sessionId)
-      return record !== null && context.deps.hasOpenDispatch?.(record) === true
-    },
+  const current = await readHostStructuredAgentSessionWork(workHost, sessionId, {
+    kind: 'child-work'
+  })
+  const childWorkBlocks = await childWorkOpenForProviderSwitch(context, sessionId, session)
+  const reads = {
+    childWorkOpen: () => childWorkBlocks,
+    hasOpenDispatch: () => !recoveringAccount && hasOpenDispatch(context, sessionId),
     providerHoldsDispatch: () =>
       context.deps.adapter.holdsDispatch?.(sessionId) === true ||
       (session.child?.heldSends?.()?.size ?? 0) > 0
-  })
+  }
+  return (
+    structuredAgentSessionChildHasOpenWork(reads, current) ||
+    (await childWorkOwesWakeUpForProviderSwitch(
+      context,
+      sessionId,
+      session,
+      current.newestTurnCompletedAt
+    ))
+  )
 }
 
-export async function commitProviderSwitchOnRecord(
+async function switchSender(
+  session: StructuredAgentSessionHostSession,
+  target: pc.ProviderSwitchCommitTarget,
+  onSw?: ProviderSwitchedHook
+) {
+  if (!onSw || target.typedBy || !target.clientMessageId) {
+    return { typedBy: target.typedBy }
+  }
+  try {
+    const sub = await session.journal.reads.itemBody(
+      agentJournalSubmissionKey(target.clientMessageId)
+    )
+    return {
+      typedBy: sub?.kind === 'message' ? sub.typedBy : undefined,
+      isConnector: sub?.kind === 'message' && sub.origin === 'connector'
+    }
+  } catch (error: unknown) {
+    console.warn('[agent-session] onProviderSwitched failed:', error)
+    return { failed: true }
+  }
+}
+
+async function commitProviderSwitchRecord(
   context: ProviderSwitchHostContext,
   sessionId: string,
   session: StructuredAgentSessionHostSession,
   record: AgentSessionRecord,
-  target: {
-    provider: StructuredAgentId
-    accountHome: AgentSessionAccountHome
-    options?: Record<string, string>
-    permissionMode?: string
-    clientMessageId?: string
-    typedBy?: AgentJournalMessageItem['typedBy']
-    source?: ProviderSwitchSource
-    changedBy?: AgentSessionChangeOrigin
-  }
-): Promise<AgentSessionRecord> {
+  target: pc.ProviderSwitchCommitTarget
+): Promise<AgentSessionRecord | null> {
   // An earlier switch's divider lands first, so a new switch never replaces one still owed.
   await writeOwedProviderSwitchDivider(session.journal, record)
   const now = context.now()
@@ -202,37 +223,62 @@ export async function commitProviderSwitchOnRecord(
     const sid = agent === record.provider ? sessionId : undefined
     return resolveSwitchModelDisplayLabel(context.deps, agent, m, sid, record.launchDirectory)
   }
-  const [fromModelLabel, toModelLabel] = hasHistory
-    ? await Promise.all([label(record.provider, fromModel), label(target.provider, model)])
-    : [undefined, undefined]
-  // The record commit is the switch; its divider row is derived from it, here or at next open.
-  const updated = await context.deps.store.updateRecord(sessionId, {
-    kind: 'commit-provider-switch',
-    commit: {
-      provider: target.provider,
-      accountHome: target.accountHome,
-      options: target.options,
-      permissionMode: target.permissionMode,
-      handoff,
-      ...(hasHistory
-        ? {
-            divider: {
-              fromAgent: record.provider,
-              toAgent: target.provider,
-              ...(fromModel ? { fromModel } : {}),
-              ...(model ? { toModel: model } : {}),
-              ...(fromModelLabel ? { fromModelLabel } : {}),
-              ...(toModelLabel ? { toModelLabel } : {}),
-              ...(target.changedBy ? { changedBy: target.changedBy } : {})
-            }
-          }
-        : {}),
-      ...(restorePrevious ? { restorePrevious: true } : { switchBoundaryOperationId }),
-      now
-    }
-  })
   const providerChanged = record.provider !== target.provider
+  const [fromModelLabel, toModelLabel] =
+    hasHistory && providerChanged
+      ? await Promise.all([label(record.provider, fromModel), label(target.provider, model)])
+      : [undefined, undefined]
+  // A room follows the assistant's settings at its next message, so that is when it changed.
+  const changedBy =
+    target.changedBy ??
+    (target.source === 'default-follow' && isBotGroupMemberSession(sessionId)
+      ? { at: now, via: 'settings' as const }
+      : undefined)
+  const onSw = providerChanged ? context.deps.onProviderSwitched : undefined
+  const { typedBy, isConnector, failed } = await switchSender(session, target, onSw)
+  const keepConfirmedHome =
+    !!record.confirmedHomeKey &&
+    target.source !== 'default-follow' &&
+    !failed &&
+    record.confirmedHomeKey === onSw?.ownerHomeSwitchKey?.(record, target.provider, typedBy)
+  // The record commit is the switch; its divider row is derived from it, here or at next open.
+  const updated = await context.deps.store
+    .updateRecord(
+      sessionId,
+      {
+        kind: 'commit-provider-switch',
+        commit: {
+          provider: target.provider,
+          accountHome: target.accountHome,
+          options: target.options,
+          permissionMode: target.permissionMode,
+          handoff,
+          keepConfirmedHome: !providerChanged || keepConfirmedHome,
+          ...(hasHistory && providerChanged
+            ? {
+                divider: {
+                  fromAgent: record.provider,
+                  toAgent: target.provider,
+                  ...(fromModel ? { fromModel } : {}),
+                  ...(model ? { toModel: model } : {}),
+                  ...(fromModelLabel ? { fromModelLabel } : {}),
+                  ...(toModelLabel ? { toModelLabel } : {}),
+                  ...(changedBy ? { changedBy } : {})
+                }
+              }
+            : {}),
+          ...(restorePrevious ? { restorePrevious: true } : { switchBoundaryOperationId }),
+          now
+        }
+      },
+      pc.providerSwitchPermissionCheck(context.deps, sessionId, record, target)
+    )
+    .catch(pc.retrySupersededProviderSwitch)
+  if (!updated) {
+    return null
+  }
   if (providerChanged) {
+    bo.markBotComposerSwitchCommitted(record)
     context.clearPromptSuggestion?.(sessionId)
   }
   const conversation = context.deps.store.getConversation(sessionId)
@@ -257,21 +303,25 @@ export async function commitProviderSwitchOnRecord(
     context.publish(sessionId, session.journal)
   }
   context.publishWorkChanged(sessionId)
-  if (context.deps.onProviderSwitched) {
+  if (!providerChanged) {
+    return updated
+  }
+  let homeSyncFailed = failed
+  if (onSw && !failed) {
     try {
-      const submitted =
-        target.typedBy === undefined && target.clientMessageId
-          ? await session.journal.reads.itemBody(agentJournalSubmissionKey(target.clientMessageId))
-          : undefined
-      const typedBy =
-        target.typedBy ?? (submitted?.kind === 'message' ? submitted.typedBy : undefined)
-      await context.deps.onProviderSwitched(updated, record.provider, typedBy, target.source)
+      await onSw(updated, record.provider, typedBy, target.source)
     } catch (error: unknown) {
+      homeSyncFailed = true
       console.warn('[agent-session] onProviderSwitched failed:', error)
     }
   }
+  const fail = homeSyncFailed ? ('home_sync_failed' as const) : undefined
+  bo.reportBotComposerSwitchCommit(onSw, record, target, { tb: typedBy, conn: isConnector, fail })
   return updated
 }
+
+export const commitProviderSwitchOnRecord: typeof commitProviderSwitchRecord = (...a) =>
+  commitProviderSwitchRecord(...a).catch(bo.onBotComposerSwitchError(a[0].deps, a[3], a[4]))
 
 export function createHostProviderSwitchHooks(
   input: Pick<

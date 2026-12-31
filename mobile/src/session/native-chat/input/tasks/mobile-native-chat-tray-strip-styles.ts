@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { radii, spacing, type } from '../../../../theme/mobile-theme'
+import { themedStyleSheet } from '../../../../theme/themed-styles'
 
 /** The collapsible box every live-work strip above the composer shares. */
 export const trayStripStylesSheet = themedStyleSheet((colors) => ({
@@ -24,10 +24,9 @@ export const trayStripStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.md
   },
   groupLabel: {
+    ...type.badge,
     color: colors.textMuted,
-    fontSize: 10,
-    fontFamily: typography.monoFamily,
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
     textTransform: 'uppercase',
     paddingBottom: spacing.xs / 2
   },
@@ -38,8 +37,3 @@ export const trayStripStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.translucentFill
   }
 }))
-
-/** A strip's outer style, on the same edges as the queue card and the composer or prompt card below. */
-export function useTrayStripListStyle() {
-  return useThemedStyles(trayStripStylesSheet).list
-}

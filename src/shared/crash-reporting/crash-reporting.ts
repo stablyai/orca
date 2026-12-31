@@ -10,7 +10,7 @@ import { sanitizeCrashReportString } from './crash-report-redaction'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 export type CrashReportStatus = 'pending' | 'sent' | 'dismissed'
-export type CrashReportSource = 'renderer' | 'child'
+type CrashReportSource = 'renderer' | 'child'
 
 export type CrashReportDetailValue = string | number | boolean | null
 export type CrashReportBreadcrumbData = Record<string, CrashReportDetailValue>
@@ -43,7 +43,8 @@ export type CrashReportRecord = {
   details: Record<string, CrashReportDetailValue>
   breadcrumbs?: CrashReportBreadcrumb[]
 }
-export type UncapturedCrashReportContext = {
+type UncapturedCrashReportContext = {
+  reportSource: 'help_menu' | 'requested_report_unavailable'
   createdAt: string
   appVersion: string
   platform: NodeJS.Platform
@@ -59,7 +60,7 @@ export type CrashReportCreateInput = Omit<
   details: Record<string, unknown>
   breadcrumbs?: CrashReportBreadcrumbInput[]
 }
-export type ReactErrorBoundarySurface =
+type ReactErrorBoundarySurface =
   | 'app-root'
   | 'web-root'
   | 'workspace-shell'
@@ -189,24 +190,42 @@ export function formatCrashReportText(
   notes?: string,
   diagnosticBundle?: CrashReportDiagnosticBundle
 ): string {
-  const lines = [
-    '[Crash Report]',
-    '',
-    `Report ID: ${report.id}`,
-    `Created: ${report.createdAt}`,
-    `Status: ${report.status}`,
-    `Source: ${report.source}`,
-    `Process: ${report.processType}`,
-    `Reason: ${report.reason}`,
-    `Exit code: ${formatCrashReportExitCode(report)}`,
-    `App version: ${report.appVersion}`,
-    `Platform: ${report.platform} ${report.osRelease} ${report.arch}`,
-    `Electron: ${report.electronVersion}`,
-    `Chrome: ${report.chromeVersion}`
-  ]
+  return formatCrashReportTextWithHeader(
+    [
+      `Report ID: ${report.id}`,
+      `Created: ${report.createdAt}`,
+      `Status: ${report.status}`,
+      `Source: ${report.source}`,
+      `Process: ${report.processType}`,
+      `Reason: ${report.reason}`,
+      `Exit code: ${formatCrashReportExitCode(report)}`,
+      `App version: ${report.appVersion}`,
+      `Platform: ${report.platform} ${report.osRelease} ${report.arch}`,
+      `Electron: ${report.electronVersion}`,
+      `Chrome: ${report.chromeVersion}`
+    ],
+    report,
+    notes,
+    diagnosticBundle,
+    report
+  )
+}
+
+/** The report under a caller's own header lines; Orca Mobile has no Electron or exit code to name. */
+export function formatCrashReportTextWithHeader(
+  header: string[],
+  report: Pick<CrashReportRecord, 'details' | 'breadcrumbs'>,
+  notes?: string,
+  diagnosticBundle?: CrashReportDiagnosticBundle,
+  // The desktop's exit-code and minidump signature; a phone's report has neither.
+  signatureSubject?: Parameters<typeof appendCrashReportSignatureLines>[1]
+): string {
+  const lines = ['[Crash Report]', '', ...header]
 
   appendUserNotesLines(lines, notes)
-  appendCrashReportSignatureLines(lines, report)
+  if (signatureSubject) {
+    appendCrashReportSignatureLines(lines, signatureSubject)
+  }
   appendBoundaryAttributionLines(lines, report.details)
   appendDiagnosticBundleLines(lines, diagnosticBundle, sanitizeCrashReportString)
 
@@ -255,7 +274,12 @@ export function formatUncapturedCrashReportText(
   ]
 
   appendUserNotesLines(lines, notes)
-  lines.push('', 'Details:', '- captured_crash_report: false', '- report_source: help_menu')
+  lines.push(
+    '',
+    'Details:',
+    '- captured_crash_report: false',
+    `- report_source: ${context.reportSource}`
+  )
   appendDiagnosticBundleLines(lines, diagnosticBundle, sanitizeCrashReportString)
 
   return truncateFormattedCrashReport(lines.join('\n'))

@@ -93,7 +93,8 @@ function sidecarLayoutPage(
   pageId: string,
   original: Record<string, unknown>
 ): OpenedServeBrowserPage {
-  const profileId = optionalString(original.profileId)
+  const rawProfileId = optionalString(original.profileId)
+  const profileId = rawProfileId === 'default' ? undefined : rawProfileId
   const groupId = optionalString(original.targetGroupId)
   const afterTabId = optionalString(original.afterTabId)
   const browserTabId = optionalString(original.browserTabId)

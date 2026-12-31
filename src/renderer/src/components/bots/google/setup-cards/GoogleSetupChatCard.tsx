@@ -3,10 +3,7 @@
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
-import {
-  isNewestGoogleSetupCard,
-  type GoogleSetupCardRef
-} from '../../../../../../shared/google/google-setup-card'
+import { isNewestGoogleSetupCard, type GoogleSetupCardRef } from '#shared/google/google-setup-card'
 import {
   GoogleSetupAccountCard,
   GoogleSetupPathCard,
@@ -39,6 +36,9 @@ export function GoogleSetupChatCard({
   }
   // Ordered by the copy number Orca wrote, so scrolling older history in never moves the buttons.
   const newest = isNewestGoogleSetupCard(run, card)
+  if (!newest && (card.card === 'account' || card.card === 'services')) {
+    return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
+  }
   switch (card.card) {
     case 'path':
       return <GoogleSetupPathCard bot={bot} botName={bot.name} run={run} newest={newest} />

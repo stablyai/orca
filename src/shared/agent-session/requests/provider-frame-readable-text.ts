@@ -1,4 +1,5 @@
 import type { AgentJournalStatusItem } from '../journal/agent-session-journal-types'
+import { isPlainRecord } from '../../validation/plain-record'
 
 const FRAME_MESSAGE_KEYS = [
   'additionalDetails',
@@ -25,15 +26,11 @@ const JSON_SIMPLE_ESCAPES: Record<string, string> = {
 
 type JsonScanCursor = { source: string; pos: number }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function directReadableMessage(value: unknown): string | undefined {
   if (typeof value === 'string') {
     return value.trim() || undefined
   }
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   for (const key of FRAME_MESSAGE_KEYS) {
@@ -47,7 +44,7 @@ function directReadableMessage(value: unknown): string | undefined {
 
 function readableFramePayloadText(payload: unknown, allowTurn = true): string | undefined {
   const direct = directReadableMessage(payload)
-  if (direct || !isRecord(payload)) {
+  if (direct || !isPlainRecord(payload)) {
     return direct
   }
   for (const key of FRAME_MESSAGE_KEYS) {
@@ -56,7 +53,7 @@ function readableFramePayloadText(payload: unknown, allowTurn = true): string | 
       return nested
     }
   }
-  if (allowTurn && isRecord(payload.turn)) {
+  if (allowTurn && isPlainRecord(payload.turn)) {
     return readableFramePayloadText(payload.turn, false)
   }
   return undefined

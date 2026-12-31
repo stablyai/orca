@@ -1,4 +1,4 @@
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { isTeamFeatureBlocked } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import {
   isAgentRpcCaller,
@@ -53,6 +53,7 @@ const HUMAN_VIEWER_BROWSER_RPC_METHODS = new Set<string>([
   'browser.profileList',
   'browser.profileCreate',
   'browser.profileDelete',
+  'browser.profileSetDefault',
   'browser.profileDetectBrowsers',
   'browser.profileImportFromBrowser',
   'browser.profileImportSitesFromBrowser',
@@ -122,6 +123,10 @@ export function isTeamBrowserPasswordImportBlocked(): boolean {
 
 export function isTeamBrowserAgentCookieAccessBlocked(): boolean {
   return isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserAgentCookieAccess)
+}
+
+export function isTeamBrowserExtensionsBlocked(): boolean {
+  return isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserExtensions)
 }
 
 export function assertTeamAllowsBrowserUse(): void {

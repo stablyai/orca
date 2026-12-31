@@ -4,9 +4,9 @@ import { captureActiveRpcCall } from '../../rpc/callers/active-call'
 import { retainBrowserMemoryPageForAgent } from '../../../browser/guest-lifecycle/browser-page-memory'
 import { BrowserError } from '../../../browser/browser-error'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
-import type { BrowserTabCreateRequest } from '../../../../shared/browser/workspaces/browser-tab-create-request'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { BrowserTabSplitDirection } from '#shared/browser/workspaces/browser-tab-split-direction'
+import type { BrowserTabCreateRequest } from '#shared/browser/workspaces/browser-tab-create-request'
 import {
   resolveReadyBrowserTargetWindow,
   type BrowserTargetWindowHost
@@ -22,13 +22,17 @@ type BrowserTabCreatePlace = {
   afterTabId?: string
   hostId?: ExecutionHostId
   ownerPageId?: string
+  onThisDevice?: boolean
+  thisDeviceSelector?: string
+  thisDeviceWslFolder?: string
+  signal?: AbortSignal
 }
 
 export async function createBrowserTabInRenderer(
   host: BrowserTargetWindowHost,
   url: string,
   worktreeId: string | undefined,
-  profileId: string | undefined,
+  profileId: string | null | undefined,
   sessionPartition: string | undefined,
   activate?: boolean,
   requestedPageId?: string,
@@ -54,25 +58,37 @@ export async function createBrowserTabInRenderer(
     totalTimeoutMs
   )
   assertNotRevoked()
+  place?.signal?.throwIfAborted()
   if (targetWindow.remainingMs <= 0) {
     throw new Error('Tab creation timed out')
   }
   const windowId = targetWindow.windowId
-  if (profileId !== undefined && !browserSessionRegistry.resolveKnownPartition(profileId)) {
+  if (typeof profileId === 'string' && !browserSessionRegistry.resolveKnownPartition(profileId)) {
     throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
   }
+  const hostDefault =
+    profileId === undefined ? browserSessionRegistry.getDefaultNewTabProfile() : undefined
   const withCaller = captureActiveRpcCall()
   const request: Omit<BrowserTabCreateRequest, 'requestId'> = {
     url,
     worktreeId,
     ...(requestedPageId ? { browserPageId: requestedPageId } : {}),
-    // undefined preserves renderer default-profile inheritance; null would override it.
+    // undefined preserves renderer default-profile inheritance; null explicitly selects built-in Default.
     sessionProfileId: profileId,
     sessionPartition,
+    ...(hostDefault
+      ? {
+          hostDefaultProfileId: browserSessionRegistry.getDefaultProfileId(),
+          ...(hostDefault.id !== 'default' ? { hostDefaultPartition: hostDefault.partition } : {})
+        }
+      : {}),
     activate,
     ...(fallbackWorktreeId ? { fallbackWorktreeId } : {}),
     ...(clientHostedSourcePageId ? { clientHostedSourcePageId } : {}),
     ...(split ? { split: split.direction, splitFromTabId: split.fromTabId } : {}),
+    ...(place?.onThisDevice ? { onThisDevice: true } : {}),
+    ...(place?.thisDeviceSelector ? { thisDeviceSelector: place.thisDeviceSelector } : {}),
+    ...(place?.thisDeviceWslFolder ? { thisDeviceWslFolder: place.thisDeviceWslFolder } : {}),
     ...(place?.browserTabId ? { browserTabId: place.browserTabId } : {}),
     ...(place?.targetGroupId ? { targetGroupId: place.targetGroupId } : {}),
     ...(place?.afterTabId ? { afterTabId: place.afterTabId } : {})

@@ -5,22 +5,22 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   COMMIT_MESSAGE_REQUIRED_REASON,
   type CommitDisabledReason
-} from '../../../../../../shared/source-control/decisions/source-control-commit-eligibility'
+} from '#shared/source-control/decisions/source-control-commit-eligibility'
 import type {
   DropdownActionInputs,
   DropdownActionKind,
   DropdownEntry,
   DropdownItem
-} from '../../../../../../shared/source-control/dropdown/source-control-dropdown-item-types'
-import { deriveDropdownActionContext } from '../../../../../../shared/source-control/dropdown/source-control-dropdown-action-context'
+} from '#shared/source-control/dropdown/source-control-dropdown-item-types'
+import { deriveDropdownActionContext } from '#shared/source-control/dropdown/source-control-dropdown-action-context'
 import {
   buildCommitDropdownItems,
   type CommitDropdownCopy
-} from '../../../../../../shared/source-control/dropdown/source-control-dropdown-commit-items'
-import { buildRemoteDropdownItems } from '../../../../../../shared/source-control/dropdown/source-control-dropdown-remote-items'
+} from '#shared/source-control/dropdown/source-control-dropdown-commit-items'
+import { buildRemoteDropdownItems } from '#shared/source-control/dropdown/source-control-dropdown-remote-items'
 import { localizedRemoteCopy } from './source-control-dropdown-remote-localized-copy'
 import { buildHostedReviewDropdownItems } from '../review/source-control-dropdown-review-items'
-import { localizedDivergedTwinsNextStep } from '../review/source-control-primary-action'
+import { localizedDivergedTwinsNextStep } from '@/lib/source-control/actions/source-control-primary-action'
 
 function localizedCommitDisabledReason(reason: CommitDisabledReason): string {
   switch (reason) {

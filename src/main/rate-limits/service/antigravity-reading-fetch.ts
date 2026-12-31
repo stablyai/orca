@@ -1,20 +1,28 @@
 import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
-} from '../../../shared/agent-accounts/local-account-runtime'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+} from '#shared/agent-accounts/local-account-runtime'
+import {
+  antigravityAccountUnconfirmedUsage,
+  UNATTRIBUTED_ACCOUNTS_UNREADABLE_SUFFIX
+} from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
   RateLimitRuntimeTarget
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   AntigravityAccountUsageRecorder,
   AntigravityRecorderSnapshot
 } from '../providers/antigravity/antigravity-account-usage'
-import { withStrictMacOSProbeRunner } from '../../antigravity/native-macos-credentials'
+import type { BeforeAntigravityUsageResult } from '../providers/antigravity/antigravity-usage-credential-gate'
+import type { AntigravityUsageProxySettings } from '../providers/antigravity/antigravity-usage-proxy-env'
+import { AntigravityAccountsUnreadableError } from '../../antigravity/accounts/native-account-usage-reading'
+import { withStrictMacOSProbeRunner } from '../../antigravity/credentials/native-macos-credentials'
+import { antigravityCredentialSlotOf } from '../../antigravity/credentials/native-credential-slot'
 import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
 import { hostShellEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
+import { track } from '../../telemetry/client'
 
 export type AntigravityUsageRefreshOrigin = 'default' | 'usage-menu'
 export type AntigravityQueuedFetch = AntigravityFetchOptions & { force: boolean }
@@ -22,7 +30,7 @@ export type AntigravityFetchOptions = {
   force?: boolean
   allowDisabled?: boolean
   origin?: AntigravityUsageRefreshOrigin
-  /** Re-read after a mid-fetch login switch; a second switch waits for the next poll. */
+  /** Re-read after a mid-fetch login switch; a second switch settles as an error. */
   switchRetry?: boolean
 }
 export type AntigravitySwitchOptions = {
@@ -30,6 +38,15 @@ export type AntigravitySwitchOptions = {
   awaitFetch?: boolean
   skipFetch?: boolean
   origin?: AntigravityUsageRefreshOrigin
+}
+
+export function outgoingAntigravityAccountId(
+  options: AntigravitySwitchOptions | undefined,
+  previous: ProviderRateLimits | null
+): string | null {
+  return options?.outgoingAccountId !== undefined
+    ? options.outgoingAccountId
+    : (previous?.usageMetadata?.account?.id ?? null)
 }
 
 export function mergeAntigravityQueuedFetch(
@@ -59,6 +76,7 @@ export function runWithAntigravityOriginProbeMode<T>(
     : operation()
 }
 
+export { AntigravityAccountsUnreadableError as Unreadable }
 export type AntigravityAccountRead = {
   targetKey: string
   target: RateLimitRuntimeTarget
@@ -79,7 +97,7 @@ export function beforeUsage(
     return undefined
   }
   const { readDirect, isStillValid } = read
-  return async (target: LocalAccountRuntimeTarget) => {
+  return async (target: LocalAccountRuntimeTarget): Promise<BeforeAntigravityUsageResult> => {
     if (!isStillValid()) {
       return false
     }
@@ -94,7 +112,9 @@ export function beforeUsage(
     }
     read.login = direct.login
     read.recorder = direct.recorder
-    return true
+    return direct.login?.kind === 'credential'
+      ? { proceed: true, activeSlot: antigravityCredentialSlotOf(direct.login.credential) }
+      : true
   }
 }
 
@@ -102,7 +122,8 @@ export async function finishAccountRead(
   read: Pick<AntigravityAccountRead, 'accounts' | 'readDirect' | 'login' | 'recorder'>,
   target: RateLimitRuntimeTarget,
   limits: ProviderRateLimits,
-  signal: AbortSignal
+  signal: AbortSignal,
+  savedAccounts?: number
 ) {
   const { accounts, login, readDirect, recorder } = read
   const mustVerify =
@@ -113,11 +134,75 @@ export async function finishAccountRead(
   try {
     finish = login ? await recorder.finish(target, login, limits, signal) : null
   } catch (error) {
-    if (!mustVerify) {
+    if (!mustVerify && savedAccounts === undefined) {
       throw error
     }
   }
-  return finish ?? (mustVerify ? { switched: true, account: null, accounts: accounts ?? [] } : null)
+  if (finish || mustVerify) {
+    return finish ?? { switched: true, account: null, accounts: accounts ?? [] }
+  }
+  return savedAccounts !== undefined &&
+    limits.status === 'ok' &&
+    (savedAccounts > 0 || login !== null)
+    ? { switched: true, unconfirmed: true, account: null, accounts: accounts ?? [] }
+    : null
+}
+
+const trackedUnreadableRuntimes = new Set<'host' | 'wsl'>()
+
+export function unattributedAntigravityReading(
+  limits: ProviderRateLimits,
+  target: RateLimitRuntimeTarget,
+  unreadable: AntigravityAccountsUnreadableError
+): ProviderRateLimits {
+  const { runtime } = target
+  if (!trackedUnreadableRuntimes.has(runtime)) {
+    trackedUnreadableRuntimes.add(runtime)
+    const outcome = limits.status === 'ok' ? 'ok' : (limits.usageMetadata?.failureKind ?? 'unknown')
+    track('antigravity_unreadable_usage_result', { runtime, outcome })
+  }
+  const key = limits.usageMetadata?.authProvenance ?? localAccountRuntimeTargetKey(target)
+  if (unreadable.savedAccounts.loaded) {
+    return antigravityAccountUnconfirmedUsage(key)
+  }
+  return {
+    ...limits,
+    usageMetadata: {
+      ...limits.usageMetadata,
+      authProvenance: `${key}${UNATTRIBUTED_ACCOUNTS_UNREADABLE_SUFFIX}`,
+      account: { id: null, email: null }
+    }
+  }
+}
+
+export function _resetAntigravityUnreadableUsageTelemetryForTests(): void {
+  trackedUnreadableRuntimes.clear()
+}
+
+export async function readAntigravitySnapshotDecision(
+  target: RateLimitRuntimeTarget,
+  targetKey: string,
+  readSnapshot: () => Promise<AntigravityRecorderSnapshot | undefined>
+) {
+  const snapshot =
+    (await readSnapshot().catch((error: unknown) =>
+      error instanceof AntigravityAccountsUnreadableError && !error.savedAccounts.loaded
+        ? error
+        : null
+    )) ?? null
+  if (snapshot instanceof AntigravityAccountsUnreadableError) {
+    return { snapshot: null, unconfirmed: null, unreadable: snapshot }
+  }
+  const ok =
+    snapshot !== null &&
+    (snapshot.accounts.length === 0 ||
+      snapshot.login !== null ||
+      (target.runtime === 'wsl' && snapshot.readDirect !== undefined))
+  return {
+    snapshot,
+    unconfirmed: ok ? null : antigravityAccountUnconfirmedUsage(targetKey),
+    unreadable: null
+  }
 }
 
 /** Best-effort outgoing cache seed followed by a quiet snapshot read during an account switch. */
@@ -175,8 +260,11 @@ export function sameAntigravityAccountList(
 export function stampAttributedAntigravityReading(
   limits: ProviderRateLimits,
   target: RateLimitRuntimeTarget,
-  account: { id: string | null; email: string | null }
+  account: { id: string | null; email: string | null } | null
 ): ProviderRateLimits {
+  if (!account) {
+    return limits
+  }
   const baseProvenance =
     limits.usageMetadata?.authProvenance ?? localAccountRuntimeTargetKey(target)
   const authProvenance = account.id
@@ -204,11 +292,11 @@ export function stampAttributedAntigravityReading(
 }
 
 export function fetchAntigravityReadingForTarget(options: {
-  beforeUsage?: (target: LocalAccountRuntimeTarget) => Promise<boolean | void>
+  beforeUsage?: (target: LocalAccountRuntimeTarget) => Promise<BeforeAntigravityUsageResult>
   signal: AbortSignal
   target: LocalAccountRuntimeTarget
   targetKey: string
-  networkProxySettings?: NetworkProxySettings
+  networkProxySettings?: AntigravityUsageProxySettings
   refreshProxy?: boolean
   isStillValid: () => boolean
   origin?: AntigravityUsageRefreshOrigin

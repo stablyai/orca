@@ -10,6 +10,7 @@ import {
   isHelperStopDone
 } from '../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const WorkerStopReceipt = z.object({
   state: z.string().nullish(),
@@ -47,7 +48,7 @@ export async function stopOrchestrationWorker(
   } catch (error) {
     // Unknown means unconfirmed: a stop that failed may still have reached the host and stopped the
     // worker, so Orca never says it didn't. The error's own words say what went wrong.
-    notStopped(error instanceof Error ? error.message : String(error))
+    notStopped(errorMessage(error))
     return
   }
   const unconfirmed = unconfirmedStop(response)

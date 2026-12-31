@@ -1,6 +1,7 @@
 import type { GitHubAssignableUser } from './pull-request-types'
 import type { GitHubWorkItem } from '../work-items/work-item-types'
 import { isClipboardTextByteLengthOverLimit } from '../../clipboard/clipboard-text'
+import { isWhitespaceCode } from '../../text/whitespace-code'
 
 type ReviewDisplayItem = Pick<GitHubWorkItem, 'reviewDecision' | 'reviewRequests' | 'latestReviews'>
 export type GitHubPRPrimaryReviewer = Pick<GitHubAssignableUser, 'login' | 'avatarUrl'> & {
@@ -9,7 +10,7 @@ export type GitHubPRPrimaryReviewer = Pick<GitHubAssignableUser, 'login' | 'avat
 export type GitHubPRReviewerRow = GitHubPRPrimaryReviewer & {
   stateLabel: string
 }
-export const GITHUB_PR_REVIEWER_INPUT_MAX_BYTES = 2 * 1024
+const GITHUB_PR_REVIEWER_INPUT_MAX_BYTES = 2 * 1024
 
 function uniqueLogins(logins: readonly (string | null | undefined)[]): string[] {
   const seen = new Set<string>()
@@ -66,20 +67,7 @@ export function parseGitHubReviewerInputLogins(
 }
 
 function isGitHubReviewerInputSeparator(code: number): boolean {
-  return (
-    code === 44 ||
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
+  return code === 44 || isWhitespaceCode(code)
 }
 
 function formatReviewerLogins(logins: readonly string[]): string | null {

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Pressable,
   Platform,
@@ -10,6 +10,7 @@ import {
   type ScrollViewInstance
 } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
+import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
 import { MobileNativeChatBreathing } from '../messages/MobileNativeChatBreathing'
 import {
   nativeChatToolActivityCopy,
@@ -19,15 +20,12 @@ import { nativeChatToolRunWords } from './native-chat-tool-run-words'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { nativeChatToolLineIdentity } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-identity'
+import { isShellActivityToolCall } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-icon'
 import { pairNativeChatToolResults } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-pairing'
 import { nativeChatToolRunHeader } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-header'
-import {
-  joinNativeChatToolRunClauses,
-  nativeChatToolRunClauses,
-  nativeChatToolRunSentence
-} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
-import { mobileNativeChatStepDescription } from './mobile-native-chat-step-words'
-import { nativeChatTidyCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
+import { nativeChatToolRunSentence } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
+import { nativeChatCommandDescription } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
+import { callsWithDiffRow } from '../../../../../../src/shared/native-chat/tools/native-chat-companion-diff'
 import { buildEditCards } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
 import {
   isToolCallBlock,
@@ -48,6 +46,7 @@ import {
   useMobileNativeChatDisclosure
 } from '../viewport/mobile-native-chat-disclosure-store'
 import { TOOL_GLYPH_SIZE, toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
+import { MobileNativeChatLeaveTailContext } from '../viewport/mobile-native-chat-leave-tail-context'
 import { mobileNativeChatMemberId } from '../viewport/mobile-native-chat-reading-place'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import type {
@@ -152,7 +151,7 @@ function ToolRunMembers({
   )
 }
 
-export function ToolRun({
+export const ToolRun = memo(function ToolRun({
   blocks,
   disclosureId,
   asides,
@@ -186,22 +185,14 @@ export function ToolRun({
   const { live, latestCallLabel, iconName: headerIcon } = header
   // A run with a failure opens, so the failed step and its last output line show without a tap.
   const [open, setOpen] = useMobileNativeChatDisclosure(runKey, header.failedCallCount > 0)
+  const leaveTail = useContext(MobileNativeChatLeaveTailContext)
   const words = nativeChatToolRunWords(t, locale)
   const calls = header.work.filter(isToolCallBlock)
-  // A lone settled call reads as its kind ("Ran 1 command"), not its raw command; its step says what it was for.
-  const sentence =
-    !live && calls.length === 1
-      ? joinNativeChatToolRunClauses(
-          nativeChatToolRunClauses(calls).map(({ category, count }) =>
-            words.clause(category, count, false)
-          ),
-          words
-        )
-      : nativeChatToolRunSentence(header.work, { live }, words)
+  const sentence = nativeChatToolRunSentence(header.work, { live }, words)
   const latestCall = live ? calls.at(-1) : undefined
   const latestWords =
-    (latestCall ? mobileNativeChatStepDescription(latestCall.input) : null) ??
-    (latestCallLabel ? nativeChatTidyCommand(latestCallLabel) || null : null)
+    (latestCall ? nativeChatCommandDescription(latestCall.input) : null) ??
+    (latestCallLabel || null)
   const failed = header.failedCallCount > 0
   const fallbackLabel =
     header.fallbackLabel === 'result'
@@ -227,7 +218,7 @@ export function ToolRun({
       fontScale={fontScale}
     />
   )
-  if (flat) {
+  if (flat && (calls.length < 2 || !calls.some(isShellActivityToolCall))) {
     const interruptedCopy =
       header.interruptedCallCount > 0
         ? nativeChatToolActivityCopy(t, { value0: header.interruptedCallCount })
@@ -255,7 +246,10 @@ export function ToolRun({
       {/* Keep one button through live/settled states so accessibility focus survives. */}
       <Pressable
         style={({ pressed }) => [styles.header, pressed && pressedStyle]}
-        onPress={() => setOpen(!open)}
+        onPress={() => {
+          leaveTail?.(!open, live)
+          setOpen(!open)
+        }}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityLiveRegion="polite"
@@ -292,8 +286,10 @@ export function ToolRun({
           </Text>
         ) : null}
 
-        <View style={[styles.rowEnd, open && styles.caretOpen]}>
-          <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+        <View style={styles.rowEnd}>
+          <DisclosureChevron expanded={open} collapsedDeg={0} expandedDeg={90}>
+            <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+          </DisclosureChevron>
         </View>
       </Pressable>
       {/* A read's result is the image the agent saw, so it shows without opening the run. */}
@@ -310,7 +306,7 @@ export function ToolRun({
       ) : null}
     </View>
   )
-}
+})
 
 // Mount pairing only while open so collapsed runs avoid its work.
 function ToolRunMemberList({
@@ -338,6 +334,7 @@ function ToolRunMemberList({
   )
   const { editCards, consumedResults } = useMemo(() => buildEditCards(blocks), [blocks])
   const { resultByCall, pairedResults } = useMemo(() => pairNativeChatToolResults(blocks), [blocks])
+  const shownAsDiff = useMemo(() => callsWithDiffRow(blocks), [blocks])
   const seen = new Map<string, number>()
   // Stable member keys preserve reading position and card state when older calls join above.
   const memberSeen = new Map<string, number>()
@@ -391,6 +388,7 @@ function ToolRunMemberList({
         memberId={mobileNativeChatMemberId(memberIdentity(block))}
         block={block}
         result={block.type === 'tool-call' ? resultByCall.get(block) : undefined}
+        hasDiffRow={shownAsDiff.has(block)}
         disclosureKey={
           disclosureId === undefined ? undefined : `line:${disclosureId}:${lineIdentity}`
         }

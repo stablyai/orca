@@ -36,14 +36,22 @@ import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/background-wake-sender'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type {
+  OrchestrationSendResult,
+  OrchestrationUnsentResult
+} from '#shared/orchestration/mailbox/orchestration-send-result'
 import {
   buildSendCallOptions,
   formatSendAgentReceipt,
-  resolveSendDeliveryOptions,
-  type OrchestrationSendResult
+  resolveSendDeliveryOptions
 } from './send-interrupt-options'
 
 const WORKER_DONE_RETRY_MS = 120_000
+const DUPLICATE_WITHOUT_MESSAGE_TEXT =
+  'An identical request was already made, so nothing new was sent. Orca has no message to show for it and cannot confirm the bot received it.'
+// Older hosts say this even when no message was stored.
+const UNCONFIRMED_RECEIPT_NEXT = /already has this request, so no second message was sent\.$/
 
 function getLifecycleGroupRecipientError(type: 'worker_done' | 'heartbeat'): string {
   return `${type} messages belong to one exact Dispatch and cannot target a group address.`
@@ -119,7 +127,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const declared = getOptionalStringFlag(flags, 'from')
     const from = isBackgroundWakeSender(declared)
       ? declared
-      : await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+      : await resolveOrchestrationTerminalHandle(flags, client, 'from')
     const sendParams = {
       from,
       to,
@@ -160,7 +168,9 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       deliveryRuntimeId,
       sendParams
     )
-    const response = await callOrchestrationMutation<OrchestrationSendResult>(
+    const response = await callOrchestrationMutation<
+      Exclude<RpcResultByMethod['orchestration.send'], OrchestrationUnsentResult>
+    >(
       client,
       flags,
       'orchestration.send',
@@ -195,7 +205,10 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       } else {
         printOrchestrationResult({ ...result, result: result.result }, json, {
           fields: sendFields,
-          text: formatSendAgentReceipt
+          text: (fields) =>
+            fields.duplicate
+              ? `${DUPLICATE_WITHOUT_MESSAGE_TEXT}\n${formatSendAgentReceipt({ ...fields, next: confirmedNext(fields.next) })}`
+              : formatSendAgentReceipt(fields)
         })
       }
       return
@@ -210,7 +223,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     printResult(rendered, json, (value) => {
       const warnings = 'warnings' in value ? (value.warnings ?? []) : []
       const unlinked = formatUnlinkedQuestion(value)
-      const withWarnings = (line: string): string =>
+      const withWarnings = (line: string, receipt: { next?: string } = value): string =>
         withReceiptNext(
           [
             line,
@@ -220,7 +233,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
               ? [`interrupt: ${escapeTerminalControlCharacters(value.interrupt, true)}`]
               : [])
           ].join('\n'),
-          value
+          receipt
         )
       if ('message' in value) {
         const lifecycle = 'lifecycle' in value ? value.lifecycle : undefined
@@ -252,6 +265,9 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
             : `Run home (Dispatch ${value.relay.dispatchId})`
         return withWarnings(`Queued ${value.relay.messageId} for ${target}`)
       }
+      if (!('messages' in value)) {
+        return withWarnings(DUPLICATE_WITHOUT_MESSAGE_TEXT, { next: confirmedNext(value.next) })
+      }
       return withWarnings(
         `Sent ${value.messages.length} message${value.messages.length === 1 ? '' : 's'} to ${value.recipients} recipient${value.recipients === 1 ? '' : 's'}`
       )
@@ -261,6 +277,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
 
 type SendFields = {
   messageId?: string
+  duplicate?: true
   recordedOnItem?: number
   recordedOnTask?: string
   messageIds?: string[]
@@ -273,6 +290,10 @@ type SendFields = {
   warnings?: string[]
   interrupt?: SendInterruptStatus
   next?: string
+}
+
+function confirmedNext(next: string | undefined): string | undefined {
+  return next && !UNCONFIRMED_RECEIPT_NEXT.test(next) ? next : undefined
 }
 
 function formatUnlinkedQuestion(value: OrchestrationSendResult): string | undefined {
@@ -306,6 +327,9 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
       queuedFor: value.relay.destination ?? 'run_home',
       ...common
     }
+  }
+  if (!('messages' in value)) {
+    return { duplicate: true, ...common }
   }
   return {
     messageIds: value.messages.map((message) => message.id),

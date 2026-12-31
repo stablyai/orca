@@ -10,8 +10,7 @@ export function createModalBlurLoopFreeze(doc: Document): {
   sync: (blurred: boolean) => void
   dispose: () => void
 } {
-  // Hiding a window cancels CSS loops and restore creates new ones under the same modal.
-  let heldRates: WeakMap<Animation, number> | null = null
+  const heldRates = new Map<Animation, number>()
   let layout: Element | null = null
   let settleTimer: ReturnType<typeof setTimeout> | null = null
   let scanFrame: number | null = null
@@ -23,7 +22,8 @@ export function createModalBlurLoopFreeze(doc: Document): {
       return
     }
     // Read everything first: a rate write dirties style and the next read would flush it.
-    const loops = doc.getAnimations().filter((animation) => {
+    const animations = doc.getAnimations()
+    const loops = animations.filter((animation) => {
       const effect = animation.effect
       return (
         animation.playbackRate !== 0 &&
@@ -33,8 +33,20 @@ export function createModalBlurLoopFreeze(doc: Document): {
         region.contains(effect.target)
       )
     })
+    // Wait for a full batch of replacements so one new spinner rarely scans every held loop.
+    if (loops.length > 0 && heldRates.size + loops.length >= 2 * animations.length) {
+      const canceled: Animation[] = []
+      for (const animation of heldRates.keys()) {
+        if ('animationName' in animation && animation.playState === 'idle') {
+          canceled.push(animation)
+        }
+      }
+      for (const animation of canceled) {
+        animation.playbackRate = heldRates.get(animation)!
+        heldRates.delete(animation)
+      }
+    }
     for (const animation of loops) {
-      heldRates ??= new WeakMap()
       heldRates.set(animation, animation.playbackRate)
       animation.playbackRate = 0
     }
@@ -63,21 +75,14 @@ export function createModalBlurLoopFreeze(doc: Document): {
     }
     layout?.removeEventListener('animationstart', scheduleScan)
     layout = null
-    if (!heldRates) {
-      return
-    }
-    for (const animation of doc.getAnimations()) {
-      const rate = heldRates.get(animation)
-      if (rate === undefined || animation.playState === 'idle') {
-        continue
-      }
+    for (const [animation, rate] of heldRates) {
       animation.playbackRate = rate
       // Still playing (not cancelled or CSS-paused meanwhile): back onto the shared steps.
       if (animation.startTime !== null && isSharedClockAnimation(animation)) {
         animation.startTime = 0
       }
     }
-    heldRates = null
+    heldRates.clear()
   }
 
   return {

@@ -1,7 +1,8 @@
 // For paired desktop Reopen, stop held newer services, then start still-held panes; main's frames carry the result.
 
-import type { NewerDaemonReopenResult } from '../../../../shared/terminal/daemon/newer-daemon-hold'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { NewerDaemonReopenResult } from '#shared/terminal/daemon/newer-daemon-hold'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { RestoredPane } from './restored-pane-start'
 
 /** The pane is 'held' in the layouts main publishes: the status a paired desktop's banner shows. */
@@ -23,7 +24,18 @@ export function isPublishedHeld(
   )
 }
 
-export type HeldPaneReopenPorts = {
+/** The panes whose start an offline WSL bridge refused, as main publishes them. */
+export function panesRefusedOffline(layouts: readonly PublishedWorkspaceLayout[]): RestoredPane[] {
+  return layouts.flatMap(({ worktreeId, tabs }) =>
+    tabs.flatMap((tab) =>
+      (tab.terminal?.panes ?? [])
+        .filter((pane) => pane.status === 'failed' && wslBridgeOfflineRefusal(pane.statusReason))
+        .map(({ leafId }) => ({ worktreeId, tabId: tab.entityId, leafId }))
+    )
+  )
+}
+
+type HeldPaneReopenPorts = {
   /** Main publishes the pane 'held' now. */
   isHeld: (pane: RestoredPane) => boolean
   /** Stops every newer terminal service this build holds for; false while one may still run. */

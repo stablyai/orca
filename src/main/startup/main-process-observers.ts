@@ -1,63 +1,50 @@
 import { app, powerMonitor } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
-import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
+import type { AutomationUsageClient } from '#shared/backend/backend-service-contract'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { provideHostUsageAnalytics } from '../usage/host-usage-analytics'
-import { BACKEND_PUBLIC_USAGE_METHOD } from '../../shared/backend/backend-service-contract'
+import { BACKEND_PUBLIC_USAGE_METHOD } from '#shared/backend/backend-service-contract'
 import { AgentAwakeService } from '../power/agent-awake-service'
 import { bindAgentAwakeToHookStatus } from '../power/agent-awake-hook-status-binding'
-import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
+import { normalizeComputerAwakeMode } from '#shared/app-lifecycle/computer-awake-mode'
 import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
+import { startPRRefreshEaseMonitor } from '../power/pr-refresh-ease-monitor'
 import { recordWakeSignal } from '../power/wake-signal-clock'
 import { installBackgroundRunAwakeHold } from '../power/background-run-awake-hold'
 import { holdPowerSaveBlocker } from '../power/power-save-blocker-hold'
 import { holdWindowsAwakeWithFallback } from '../power/windows-power-request'
 import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import { readDesktopAwayState } from '../notifications/desktop-away-state'
+import { readDesktopAwayState, warmDesktopIdleMonitor } from '../notifications/desktop-away-state'
 import {
   listCapableSharedControlSockets,
   startDesktopPresenceReporter
 } from '../notifications/desktop-presence-reporter'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
-import { initTelemetry, isTelemetryEnabled, track } from '../telemetry/client'
-import { setBunAotRuntimeHealthSink } from '../runtime/bun-aot-runtime-health'
-import { trackRustNativeDaemonLaunch } from '../telemetry/rust-native-daemon-telemetry'
-import {
-  getLastRustPtyHostLaunchStatus,
-  setRustPtyHostLaunchObserver,
-  type RustPtyHostLaunchStatus
-} from '../pty/rust-pty-host/pty-backend'
-import { setCodexTrustGrantTelemetry } from '../codex/trust/grants/codex-trust-grant-telemetry'
-import {
-  dedupeCodexSharedServerProblemTelemetry,
-  setCodexServerLaunchTelemetry,
-  setCodexSharedServerProblemTelemetry
-} from '../codex/app-server/codex-server-launch-telemetry'
-import { initObservability } from '../observability/index'
-import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { reportPreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
-import type { NativeHangTelemetry } from '../hang-watchdog/previous-native-hang-telemetry'
-import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { initTelemetry } from '../telemetry/client'
+import { installTelemetryReporters, registerCodexServerTelemetry } from './telemetry-reporters'
+import { getDesktopCoreOwnerStatus } from './desktop-core-owner-store'
+import { initializeMainObservabilityAndHangReporting } from './main-observability-hang-reporting'
 import { mainProcessState as state } from './main-process-state'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
+import { mainWindow } from '../window/app-window-registry'
+import { resolvePtyHolderWindow } from '../runtime/terminal/pty/pty-window-holder-bridge'
 import { initializeSyntheticTitleRuntime } from './main-window/synthetic-title-runtime'
+
+export { registerCodexServerTelemetry }
 
 const TELEMETRY_CLIENT_START_FALLBACK_MS = 15_000
 
 function feedWakeSignalClock(): () => void {
   const onResume = (): void => recordWakeSignal('resume')
   const onUnlock = (): void => recordWakeSignal('unlock-screen')
-  const onUserActive = (): void => recordWakeSignal('user-did-become-active')
   powerMonitor.on('resume', onResume)
   powerMonitor.on('unlock-screen', onUnlock)
-  powerMonitor.on('user-did-become-active', onUserActive)
   return () => {
     powerMonitor.off('resume', onResume)
     powerMonitor.off('unlock-screen', onUnlock)
-    powerMonitor.off('user-did-become-active', onUserActive)
   }
 }
 
@@ -76,8 +63,10 @@ export function initializeMainProcessObservers(store: Store): void {
       ? holdWindowsAwakeWithFallback('An Orca bot is working')
       : holdPowerSaveBlocker('prevent-app-suspension')
   })
-  state.stopDesktopPresenceReporter = startDesktopPresenceReporter({
-    readAway: () => readDesktopAwayState(powerMonitor),
+  const prRefreshEase = startPRRefreshEaseMonitor()
+  const stopPresenceReporter = startDesktopPresenceReporter({
+    onSample: prRefreshEase.sample,
+    readAway: (recentInputSeconds) => readDesktopAwayState(powerMonitor, recentInputSeconds),
     listTargets: listCapableSharedControlSockets,
     subscribePowerEvents: ({ away, back }) => {
       powerMonitor.on('suspend', away)
@@ -92,15 +81,11 @@ export function initializeMainProcessObservers(store: Store): void {
       }
     }
   })
-  if (process.platform === 'linux') {
-    // Chromium 156 lazily sends ext_idle_notifier_v1.get_idle_notification(5000) without calling
-    // connection_->Flush(); warming up before window creation lets first-window Wayland traffic flush it.
-    try {
-      powerMonitor.getSystemIdleTime()
-    } catch {
-      // Best-effort warmup must never fail startup.
-    }
+  state.stopDesktopPresenceReporter = () => {
+    stopPresenceReporter()
+    prRefreshEase.stop()
   }
+  warmDesktopIdleMonitor(powerMonitor)
   state.agentAwakeService = new AgentAwakeService()
   state.agentAwakeService.setBlockedByTeam(isKeepAwakeBlockedByTeam())
   state.agentAwakeService.setKeepScreenOn(store.getSettings().keepScreenOn === true)
@@ -113,7 +98,12 @@ export function initializeMainProcessObservers(store: Store): void {
   // Hydrated rows preserve UI only; only this runtime's live hook events may keep the machine awake.
   state.agentAwakeService.setStatuses([])
   const unsubscribeHookStatus = bindAgentAwakeToHookStatus(agentHookServer, state.agentAwakeService)
-  initializeSyntheticTitleRuntime()
+  const stopTitles = initializeSyntheticTitleRuntime(agentHookServer, {
+    runtime: () => state.core.runtime,
+    windowFor: (ptyId) => resolvePtyHolderWindow(ptyId) ?? mainWindow(),
+    isVisible: (window) => window.isVisible() && !window.isMinimized(),
+    getSettings: () => store.getSettings()
+  })
   const unsubscribeKeepAwakePolicy = onTeamFeatureBlockChanged(
     ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake,
     (blocked) => state.agentAwakeService?.setBlockedByTeam(blocked)
@@ -136,6 +126,7 @@ export function initializeMainProcessObservers(store: Store): void {
   }
   state.unsubscribeAgentAwakeStatusChanges = () => {
     wslAwakeDisposed = true
+    stopTitles()
     unsubscribeHookStatus()
     unsubscribeKeepAwakePolicy()
     stopWslHostAgentAwake?.()
@@ -143,113 +134,15 @@ export function initializeMainProcessObservers(store: Store): void {
   }
   // Initialize before IPC/renderers can track; the telemetry client gates dev/disabled cases itself.
   // Load the SDK after first paint (#35752); headless serve and GPU failures never show a window.
-  initTelemetry(store, (start) =>
-    runAfterFirstWindowShown(start, TELEMETRY_CLIENT_START_FALLBACK_MS)
+  initTelemetry(
+    store,
+    (start) => runAfterFirstWindowShown(start, TELEMETRY_CLIENT_START_FALLBACK_MS),
+    getDesktopCoreOwnerStatus().disabledAfterFailure
+      ? { desktopCoreOwner: 'main_after_backend_failure' }
+      : undefined
   )
-  setBunAotRuntimeHealthSink({
-    isEnabled: isTelemetryEnabled,
-    track: (payload) => track('bun_aot_runtime_health', payload)
-  })
-  // Inject tracking because plain-Node daemon/CLI imports of pty-backend cannot load Electron telemetry.
-  const reportMainRustPtyHostLaunch = (status: RustPtyHostLaunchStatus): void => {
-    trackRustNativeDaemonLaunch({
-      daemon: 'terminal_host',
-      outcome: status.outcome,
-      reason: status.reason,
-      ...(status.detail ? { detail: status.detail } : {})
-    })
-  }
-  setRustPtyHostLaunchObserver(reportMainRustPtyHostLaunch)
-  const existingRustPtyHostLaunch = getLastRustPtyHostLaunchStatus()
-  if (existingRustPtyHostLaunch) {
-    reportMainRustPtyHostLaunch(existingRustPtyHostLaunch)
-  }
-  const codexModesTracked = new Set<string>()
-  setCodexServerLaunchTelemetry((mode, reason) => {
-    const key = reason ? `${mode}:${reason}` : mode
-    if (
-      !codexModesTracked.has(key) &&
-      track('codex_server_launched', reason ? { mode, reason } : { mode })
-    ) {
-      codexModesTracked.add(key)
-    }
-  })
-  setCodexSharedServerProblemTelemetry(
-    dedupeCodexSharedServerProblemTelemetry(isTelemetryEnabled, (props) =>
-      track('codex_shared_server_problem', props)
-    )
-  )
-  const profileStateStartup = state.profileStateStartup
-  if (profileStateStartup) {
-    track('profile_state_authority_selected', {
-      backend: profileStateStartup.backend,
-      classification: profileStateStartup.classification,
-      authority_mode: 'sqlite-established',
-      runtime: profileStateStartup.runtime,
-      migrated: profileStateStartup.migrated
-    })
-  }
-  // Inject tracking because plain-Node CLI imports cannot load the telemetry client.
-  setCodexTrustGrantTelemetry(({ outcome, hostKind, lane, reason, errorClass, verifyClass }) => {
-    track('codex_trust_grant', {
-      outcome,
-      host_kind: hostKind,
-      lane,
-      ...(reason !== undefined ? { fallback_reason: reason } : {}),
-      ...(errorClass !== undefined ? { error_class: errorClass } : {}),
-      ...(verifyClass !== undefined ? { verify_class: verifyClass } : {})
-    })
-  })
-  // Initialize the independent error-tracking sink before any IPC/runtime span; it enforces diagnostics/privacy gates internally.
-  initObservability()
-  recordDurableCrashBreadcrumb('main_process_lifecycle_started', {
-    packaged: app.isPackaged,
-    platform: process.platform
-  })
-  const previousHang = reportPreviousHangDetection(getCanonicalUserDataPath())
-  state.hangDetection = previousHang.marker
-  const { unrecoveredStall } = previousHang
-  if (unrecoveredStall && state.crashReports) {
-    const store = state.crashReports
-    void import('../hang-watchdog/previous-unrecovered-stall-import')
-      .then(({ trackUnrecoveredStallImport }) => {
-        trackUnrecoveredStallImport(
-          import('../hang-watchdog/unrecovered-stall-report')
-            .then(async ({ importUnrecoveredStallReport }) =>
-              (await importUnrecoveredStallReport(store, unrecoveredStall))
-                ? unrecoveredStall.detectedAt
-                : null
-            )
-            .catch((error) => {
-              console.warn('[hang-watchdog] Failed to record unrecovered stall:', error)
-              return null
-            })
-        )
-      })
-      .catch((error) => {
-        console.warn('[hang-watchdog] Failed to load unrecovered stall tracker:', error)
-      })
-  }
-  if (state.hangDetection) {
-    const marker = state.hangDetection
-    const report = (details: NativeHangTelemetry): void => {
-      track('main_thread_hang_detected', {
-        unresponsive_ms: Math.round(marker.unresponsiveMs),
-        self_recovered: marker.selfRecovered,
-        ...(marker.appVersion ? { detected_app_version: marker.appVersion } : {}),
-        ...details
-      })
-    }
-    if (process.platform === 'darwin') {
-      void import('../hang-watchdog/previous-native-hang-telemetry')
-        .then(({ readPreviousNativeHangTelemetry }) =>
-          readPreviousNativeHangTelemetry(getCanonicalUserDataPath(), marker)
-        )
-        .then(report, () => report({}))
-    } else {
-      report({})
-    }
-  }
+  installTelemetryReporters(store, { profileStateStartup: state.profileStateStartup })
+  initializeMainObservabilityAndHangReporting()
 }
 
 /** The usage utility process stays a main-owned child; core supplies its worktree history. */

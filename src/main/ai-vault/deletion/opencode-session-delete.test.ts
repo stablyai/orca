@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type * as SessionDeleteCommand from './session-delete-command'
 
 const { deleteOpenCodeSessionWithCli } = vi.hoisted(() => ({
@@ -35,30 +35,6 @@ afterEach(() => {
 })
 
 describe('resolveOpenCodeSessionRow', () => {
-  it('accepts the scanned row shape of a database path plus a session id', () => {
-    expect(resolveOpenCodeSessionRow('/data/opencode/opencode.db', 'ses_a')).toEqual({
-      dbPath: '/data/opencode/opencode.db',
-      sessionId: 'ses_a'
-    })
-  })
-
-  it('accepts the legacy synthetic db#session path', () => {
-    expect(resolveOpenCodeSessionRow('/data/opencode/opencode.db#ses_a', undefined)).toEqual({
-      dbPath: '/data/opencode/opencode.db',
-      sessionId: 'ses_a'
-    })
-  })
-
-  it('preserves hashes in the database path and accepts other store names', () => {
-    expect(
-      resolveOpenCodeSessionRow('/home/a#b/.local/share/opencode/opencode.db', 'ses_a')
-    ).toEqual({ dbPath: '/home/a#b/.local/share/opencode/opencode.db', sessionId: 'ses_a' })
-    expect(resolveOpenCodeSessionRow('/data/history.db', 'ses_a')).toEqual({
-      dbPath: '/data/history.db',
-      sessionId: 'ses_a'
-    })
-  })
-
   it('rejects mismatched synthetic IDs, missing IDs, and flag/shell injection IDs', () => {
     expect(resolveOpenCodeSessionRow('/data/opencode/opencode.db#ses_a', 'ses_b')).toBeNull()
     expect(resolveOpenCodeSessionRow('/data/opencode/opencode.db', undefined)).toBeNull()

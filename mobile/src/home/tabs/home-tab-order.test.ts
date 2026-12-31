@@ -1,39 +1,51 @@
-import { describe, expect, it, vi } from 'vitest'
-import { decodeHomeTabOrder, withListedOrder } from './home-tab-order'
+import { expect, it, vi } from 'vitest'
+import { decodeHomeTabOrder } from './home-tab-order'
 
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }))
 
-describe('saved tab order', () => {
-  it('keeps the saved order, dropping unknown and repeated ids and appending ones it predates', () => {
-    expect(decodeHomeTabOrder('["tasks","gone","bots","tasks",4,"usage"]')).toEqual([
-      'tasks',
-      'bots',
-      'usage',
-      'agents',
-      'activity',
-      'automations',
-      'artifacts'
-    ])
-  })
+const decode = (order: readonly string[]) => decodeHomeTabOrder(JSON.stringify(order))
 
-  it.each([null, '', '{', '{"a":1}'])('falls back to the default order for %j', (raw) => {
-    expect(decodeHomeTabOrder(raw)).toEqual([
-      'bots',
-      'agents',
-      'usage',
-      'activity',
-      'automations',
-      'tasks',
-      'artifacts'
-    ])
-  })
+// A wrong read drops the owner's arrangement or leaves a tab with no way to open it.
+it('gives an order saved by Reset before Workspaces was a tab the new default', () => {
+  expect(
+    decode(['bots', 'agents', 'activity', 'usage', 'automations', 'tasks', 'artifacts'])
+  ).toEqual([
+    'bots',
+    'agents',
+    'workspaces',
+    'activity',
+    'usage',
+    'automations',
+    'tasks',
+    'artifacts'
+  ])
+})
 
-  it('keeps an unlisted destination in its place when the listed ones move', () => {
-    expect(
-      withListedOrder(
-        ['bots', 'agents', 'usage', 'activity', 'artifacts', 'automations', 'tasks'],
-        ['tasks', 'bots', 'agents', 'usage', 'activity', 'automations']
-      )
-    ).toEqual(['tasks', 'bots', 'agents', 'usage', 'artifacts', 'activity', 'automations'])
-  })
+it('keeps the bar an owner arranged before Workspaces was a tab, with Workspaces first under More', () => {
+  expect(
+    decode(['usage', 'agents', 'tasks', 'bots', 'usage', 'gone', 'activity', 'automations'])
+  ).toEqual([
+    'usage',
+    'agents',
+    'tasks',
+    'workspaces',
+    'bots',
+    'activity',
+    'automations',
+    'artifacts'
+  ])
+})
+
+it('leaves an order that already places Workspaces alone', () => {
+  const own = [
+    'workspaces',
+    'activity',
+    'bots',
+    'agents',
+    'usage',
+    'automations',
+    'tasks',
+    'artifacts'
+  ]
+  expect(decode(own)).toEqual(own)
 })
