@@ -214,6 +214,9 @@ async function readTerminalOutput(
     terminal: {
       ...terminal,
       tail: redactedTerminal.tail,
+      ...(redactedTerminal.unfinishedLine
+        ? { unfinishedLine: redactedTerminal.unfinishedLine }
+        : {}),
       ...(redactedTerminal.draft ? { draft: redactedTerminal.draft } : {})
     },
     cursor: nextCursor,

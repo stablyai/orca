@@ -49,6 +49,16 @@ function trimTerminalPreviewToCharacterBudget(
   return { tail, limited: true, omittedLineCount, slicedFirstLine }
 }
 
+/** Cut before a word: a secret without its beginning would not be recognized and masked. */
+function endOfUnfinishedLine(line: string): string {
+  if (line.length <= MAX_PREVIEW_CHARS) {
+    return line
+  }
+  const end = line.slice(-MAX_PREVIEW_CHARS)
+  const space = end.search(/\s\S/)
+  return space === -1 ? '' : end.slice(space + 1)
+}
+
 export function readTerminalTail(args: {
   handle: string
   status: RuntimeTerminalState
@@ -66,14 +76,8 @@ export function readTerminalTail(args: {
 
   if (typeof args.cursor === 'number' && args.cursor >= 0) {
     const limit = terminalReadLimit(args.limit, MAX_TERMINAL_READ_LIMIT)
-    const unfinished = partialLine
-      ? {
-          unfinishedLine: sliceFromCodeUnitStart(
-            partialLine,
-            Math.max(0, partialLine.length - MAX_PREVIEW_CHARS)
-          )
-        }
-      : {}
+    const unfinishedLine = endOfUnfinishedLine(partialLine)
+    const unfinished = unfinishedLine ? { unfinishedLine } : {}
     if (args.cursor > latestCursor) {
       return {
         handle: args.handle,
