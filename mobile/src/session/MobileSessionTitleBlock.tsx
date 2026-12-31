@@ -10,6 +10,7 @@ import type { ConnectionVerdict } from '../transport/connection/connection-healt
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { pressedStyle, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useSystemTextScale } from '../theme/use-system-text-scale'
 import { MobileForkMarkedName } from './fork/MobileForkMarkedName'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import {
@@ -65,7 +66,8 @@ export function MobileSessionTitleBlock({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { width, fontScale } = useWindowDimensions()
+  const { width } = useWindowDimensions()
+  const fontScale = useSystemTextScale()
   const line = [width, fontScale, subtitle].join()
   const [reasonFirstLine, setReasonFirstLine] = useState('')
   // The line ends in "· Retry", which stays when larger text cuts the reason, unless that leaves too little of it.
