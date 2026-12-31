@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
@@ -39,6 +39,38 @@ describe('tracked flush coalescing', () => {
     ])
     const domains = authority.captures.flat().map(({ domain }) => domain)
     expect(domains).toContain('settings')
+  })
+
+  it('saves what a person changed without the timer, all later changes in one save after the running one', async () => {
+    appDir = mkdtempSync(join(tmpdir(), 'orca-user-change-'))
+    installFakeAppEnvironment({ getPath: () => appDir })
+    const { store, authority, readState } = await fixture()
+    store.parts.scheduling.saveUserChangesAtOnce()
+    await store.flushPendingOrThrowAsync()
+    authority.captures.length = 0
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const running = authority.pause()
+      store.updateSettings({ terminalFontSize: 20 })
+      await running.started.promise
+      for (let size = 21; size <= 40; size += 1) {
+        store.updateSettings({ terminalFontSize: size })
+        store.updateUI({ sidebarWidth: 300 + size })
+      }
+      running.finish.resolve()
+      await store.parts.scheduling.waitForPendingWrite()
+
+      expect(readState().settings.terminalFontSize).toBe(40)
+      expect(readState().ui.sidebarWidth).toBe(340)
+      expect(authority.captures).toHaveLength(2)
+
+      store.updateUI({ windowBounds: { x: 0, y: 0, width: 900, height: 700 } })
+      await store.parts.scheduling.waitForPendingWrite()
+      expect(authority.captures).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

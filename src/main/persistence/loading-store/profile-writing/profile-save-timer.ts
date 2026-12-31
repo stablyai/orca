@@ -4,6 +4,7 @@ type SaveTimerKind = 'layout' | 'default'
 export class ProfileSaveTimer {
   private handle: ReturnType<typeof setTimeout> | null = null
   private kind: SaveTimerKind | null = null
+  private retrying = false
   /** When the oldest edit still waiting for a save arrived; bounds how long new edits may defer it. */
   private waitingSince: number | null = null
 
@@ -13,6 +14,10 @@ export class ProfileSaveTimer {
 
   get isLayoutSaveArmed(): boolean {
     return this.handle !== null && this.kind === 'layout'
+  }
+
+  get isRetryArmed(): boolean {
+    return this.handle !== null && this.retrying
   }
 
   /** Saves once edits pause for `quietMs`, and at the latest `maxWaitMs` after the first of them. */
@@ -30,6 +35,7 @@ export class ProfileSaveTimer {
   retryAfter(kind: SaveTimerKind, delayMs: number, save: () => void): void {
     this.waitingSince ??= Date.now()
     this.arm(kind, delayMs, save)
+    this.retrying = true
   }
 
   /** Cancels the timer, but a later edit still counts its longest wait from the first unsaved one. */
@@ -39,6 +45,7 @@ export class ProfileSaveTimer {
       this.handle = null
     }
     this.kind = null
+    this.retrying = false
   }
 
   /** Cancels the timer because its edits were saved, or are being saved now. */
