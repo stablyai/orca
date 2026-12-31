@@ -66,6 +66,9 @@ it('keeps a reused child tool ID after compaction without duplicating the copied
     poll()
     // The child temporarily disappears before the result reaches the observer.
     roster.reconcileMissing(new Set())
+    // A timed-out child can save its last result after its session has ended.
+    db.exec("UPDATE sessions SET ended_at = 1003 WHERE id = 'child'")
+    poll()
     result.run('after')
     poll()
 

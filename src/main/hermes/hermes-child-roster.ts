@@ -282,10 +282,6 @@ export class HermesChildRoster {
     forceEmit = false
   ): void {
     const state = overrideState ?? child.state
-    // A missing child can reappear with the result of a call we already opened.
-    if (state !== 'unverifiable' && isTerminalHermesChildState(state)) {
-      child.openToolIds = undefined
-    }
     const error = state === 'failed' ? child.error : undefined
     const unchanged =
       child.reportedState === state &&
