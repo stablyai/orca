@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import { botHomeActsFor, botShareAskerOf } from '#shared/bots/chats/bot-home-of'
 import type { BotShare } from '#shared/bots/sharing/bot-team-shares'
+import { viewOnlyText } from '#shared/bots/sharing/bot-view-only-text'
 import { ConnectorBotPurposes } from '../../connector-cloud/connector-bot-purposes'
 import { connectorBots } from '../../connector-cloud/connector-places'
 import { postSlackMirrorMessage } from '../../external-conversations/slack-mirror-cloud'
@@ -148,6 +149,43 @@ describe('a person the bot is shared with as View only', () => {
     const everything = page({ itemTitles: true, automations: true, access: true })
     expect(JSON.stringify(everything)).not.toMatch(/secret|@|%40|acct-|share-|unnamed/)
     expect(botSharePageOf(bot, { ...facts, soul: cutInAddress }).purpose).toBe('Books from https:…')
+  })
+
+  it.each([
+    ['Ask "first last"@example.com today', 'Ask … today'],
+    ['Ask "first last"%40example.com today', 'Ask … today'],
+    ['Ask "first last"@[192.0.2.1] today', 'Ask … today'],
+    ['Ask alice@[192.0.2.1] today', 'Ask … today'],
+    ['Ask alice%40[IPv6:2001:db8::1] today', 'Ask … today'],
+    ['Ask a%40b%40example.com today', 'Ask … today'],
+    ['meet @ 5', 'meet @ 5'],
+    ['meet @[5.30] or bob@[home]', 'meet @[5.30] or bob@[home]'],
+    ['"quoted" text', '"quoted" text']
+  ])('reads an address in any form as …, and other text as written: %s', (text, shown) => {
+    expect(viewOnlyText(text)).toBe(shown)
+  })
+
+  it('reads hostile text of any length', () => {
+    const length = 100_000
+    expect(viewOnlyText('%40'.repeat(length))).toBe('%40'.repeat(length))
+    expect(viewOnlyText('@'.repeat(length))).toBe('@'.repeat(length))
+    expect(viewOnlyText(`${'"'.repeat(length)}@example.com`)).toBe(`${'"'.repeat(length - 2)}…`)
+  })
+
+  it('names the bot in the hello cleaned for view-only people, and as written for anyone else', () => {
+    // The hello's cut falls inside the address, after `bob@example.`.
+    const cutName = `${'a '.repeat(94)}bob@example.com`
+    const named = (name: string, viewOnlyShares: BotShare[]) =>
+      connectorBots(
+        { getBots: () => [makeTestBot({ id: 'bot-1', name, shares: [bob], viewOnlyShares })] },
+        true,
+        [],
+        null
+      )[0]?.name
+    expect(named('Scout for bob@example.com', [alice])).toBe('Scout for …')
+    expect(named('Scout, token: invented-pass', [alice])).toBe('…')
+    expect(named(cutName, [alice])).toBe(`${'a '.repeat(94)}…`)
+    expect(named('Scout for bob@example.com', [])).toBe('Scout for bob@example.com')
   })
 
   it('has the invitation carry the purpose cleaned too, and none until that is read', async () => {

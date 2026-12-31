@@ -28,6 +28,7 @@ import {
 } from './recent-tab-switching'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { isViewOnlyBotPageOpen } from '@/lib/view-only-bot-page'
 import { getKeybindingContext } from '@/components/terminal/workbench/terminal-workspace-model'
 
 const LazyRecentTabSwitcherOverlay = lazyWithRetry(
@@ -150,7 +151,10 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         current?.targetWorktreeId ??
         (isFloatingWorkspacePanelFocused() ? FLOATING_TERMINAL_WORKTREE_ID : store.activeWorktreeId)
       const isFloating = targetWorktreeId === FLOATING_TERMINAL_WORKTREE_ID
-      if ((!isFloating && store.activeView !== 'terminal') || !targetWorktreeId) {
+      if (
+        (!isFloating && (store.activeView !== 'terminal' || isViewOnlyBotPageOpen())) ||
+        !targetWorktreeId
+      ) {
         return
       }
       const targetRef = current

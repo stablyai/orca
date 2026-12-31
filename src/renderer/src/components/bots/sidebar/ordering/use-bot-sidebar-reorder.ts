@@ -22,6 +22,7 @@ import type { DragStart } from '@/components/sidebar/worktree-list/drag/worktree
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { readBotHostState, readLiveBotHostIds } from '@/lib/bot-catalog-snapshot'
+import { isViewOnlyBotRow } from '@/lib/shared-bot-placeholder'
 import { poppedOutBotEntryKeys } from '../../hosts/bot-sidebar-entry-keys'
 import { captureBotSortSwitchGuard } from './bot-manual-sort-switch'
 import { previewBotOrder } from './bot-order-preview'
@@ -102,6 +103,10 @@ export function useBotSidebarReorder(
       for (const entry of dragged) {
         if (!entry) {
           return null
+        }
+        // A view-only bot has a page over this window's workspace, and no workspace to move.
+        if (isViewOnlyBotRow({ folderWorkspaceId: entry.home.id })) {
+          continue
         }
         const item = entry.kind === 'bot' ? entry.bot : entry.group
         if (items.length === 0) {

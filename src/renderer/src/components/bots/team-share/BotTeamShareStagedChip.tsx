@@ -11,9 +11,11 @@ export function stagedName(suggestion: TeamShareSuggestion): string {
 
 export function TeamShareStagedChip({
   suggestion,
+  disabled,
   onRemove
 }: {
   suggestion: TeamShareSuggestion
+  disabled: boolean
   onRemove: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -26,6 +28,7 @@ export function TeamShareStagedChip({
         variant="ghost"
         size="icon-xs"
         className="size-5"
+        disabled={disabled}
         aria-label={t('bots.teamShare.removePerson', 'Remove {{name}}', { name })}
         // Keep focus in the field, so typing goes on after a removal.
         onMouseDown={(event) => event.preventDefault()}

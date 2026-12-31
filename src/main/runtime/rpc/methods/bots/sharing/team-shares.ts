@@ -11,10 +11,12 @@ import {
 } from '#shared/bots/sharing/bot-team-shares'
 import {
   botInvitedShares,
+  botShareListOf,
   withBotInvitesOn,
   withBotShareListEdited,
   type BotShareListName
 } from '#shared/bots/sharing/bot-view-only-shares'
+import { viewOnlyText } from '#shared/bots/sharing/bot-view-only-text'
 import {
   BotSharePageRead,
   BotTeamSharesAdd,
@@ -88,7 +90,10 @@ async function emailInvites(
     }
     const email = {
       to: invite.email,
-      agentName: bot.name,
+      agentName:
+        botShareListOf(bot, invite.shareId) === 'viewOnlyShares'
+          ? viewOnlyText(bot.name)
+          : bot.name,
       ...(mascot ? { mascot } : {}),
       requestId: `${invite.shareId}-${pressedAt}`
     }

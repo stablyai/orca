@@ -190,6 +190,7 @@ function Scene({
           setGiveAsk(null)
           answer?.(give)
         }}
+        locked={false}
         onCancelStaged={() => setStaged([])}
         onRemove={(person) => drop(person.key)}
         removal={removal}

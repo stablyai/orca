@@ -1,3 +1,4 @@
+import { isViewOnlyBotRow } from '@/lib/shared-bot-placeholder'
 import type { Bot } from '#shared/bot-types'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
@@ -147,7 +148,8 @@ export function resolveBotBatchMenuPlan(args: {
 
     const owner = entry.kind === 'group' ? entry.group : entry.bot
     const offline = isHostOffline(owner.hostId)
-    if (!offline) {
+    // A view-only bot has a page over this window's workspace, and no workspace to move.
+    if (!offline && !isViewOnlyBotRow({ folderWorkspaceId: entry.home.id })) {
       const claim: BotWindowClaim = {
         kind: 'bot',
         hostId: owner.hostId,

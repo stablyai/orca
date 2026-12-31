@@ -116,7 +116,7 @@ function partWords(t: Translate, part: BotSharePagePart): { title: string; detai
         title: t('bots.teamShare.page.itemTitles', 'Titles of open items'),
         detail: t(
           'bots.teamShare.page.itemTitlesDetail',
-          'As written, without email addresses, keys or passwords'
+          'Email addresses, keys and passwords that Orca recognizes are left out'
         )
       }
     case 'automations':

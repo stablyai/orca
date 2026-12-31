@@ -4,7 +4,9 @@ import {
   buildProjectWindowComposerModalData,
   buildWorkspaceWindowComposerModalData
 } from '@/lib/workspace/creation/project-window-create-target'
+import { signalPageChosen } from '@/lib/workspace/activation/workspace-activation-signal'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
+import { isViewOnlyBotPageOpen } from '@/lib/view-only-bot-page'
 import { requestStartPageProjectShortcut } from '@/lib/workspace/creation/start-page-project-shortcut'
 import { getLinearIssueWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
@@ -127,8 +129,12 @@ export function openNewWorkspaceFromShortcut(
       state.closeModal()
     } else if (
       !isModalBackdropShown() &&
+      // Under a view-only bot's page, New first brings the start page back, as from Tasks.
+      (startInChat || !isViewOnlyBotPageOpen()) &&
       requestStartPageProjectShortcut(page, startInChat ? 'chat' : 'search')
     ) {
+      // The page can be under a view-only bot's page.
+      signalPageChosen()
       return
     }
     state.showStartPage(page.id)

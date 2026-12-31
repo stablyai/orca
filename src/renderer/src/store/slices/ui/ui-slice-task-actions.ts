@@ -2,6 +2,7 @@ import { nextGitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-
 import { taskPageShownSource } from '@/lib/work-items/task-page-shown-source'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
+import { signalPageChosen } from '@/lib/workspace/activation/workspace-activation-signal'
 import type { UISlice } from './ui-slice-contract'
 import {
   findPrevLiveNonTaskStackHistoryIndex,
@@ -170,6 +171,7 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
       // Recorded before the view changes, so it can tell a re-entry into the mounted page.
       if (options.inPage !== true) {
         get().recordTaskOpenAct(data.taskSource)
+        signalPageChosen()
       }
       set((state) => ({
         activeView: 'tasks',

@@ -81,6 +81,10 @@ export function BotTeamShareDialog({
   }
   const shown = list.giveAsk ? 'give' : step.kind
   const onRemove = (person: TeamSharePerson): void => {
+    // The dialog closes once the save lands, which would drop this confirm unanswered.
+    if (list.locked) {
+      return
+    }
     const removable = removableTeammate(person)
     if (removal.asks()) {
       go({ kind: 'remove', person: removable })
@@ -260,7 +264,9 @@ function ShareForm({
             </Button>
           </>
         ) : (
-          <Button onClick={onDone}>{t('bots.teamShare.done', 'Done')}</Button>
+          <Button disabled={sharing} onClick={onDone}>
+            {t('bots.teamShare.done', 'Done')}
+          </Button>
         )}
       </div>
     </>

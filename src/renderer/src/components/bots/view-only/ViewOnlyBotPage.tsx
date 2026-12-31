@@ -1,8 +1,7 @@
 // The one page a view-only person opens for a bot: read-only, drawn from what its owner's computer
 // answered. A part the owner left off isn't in that answer, so nothing here hides one.
-import { useEffect, useId, useRef } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef } from 'react'
 import { CirclePause, Eye, RefreshCw } from 'lucide-react'
-import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSidebarHeaderSpacer'
 import { Button } from '@/components/ui/button'
 import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -10,7 +9,6 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { nativeChatPermissionModeLabel } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import { cn } from '@/lib/class-names'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
 import {
   BOT_SHARE_PAGE_DONE_DAYS,
@@ -47,26 +45,25 @@ export function ViewOnlyBotPageView({
   sharedBy: string | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const pageRef = useRef<HTMLDivElement>(null)
-  // The workspace under the page keeps its tabs; taking focus keeps keys out of its terminal.
-  useEffect(() => pageRef.current?.focus({ preventScroll: true }), [])
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  // Arrow keys, Space and Page Down scroll only what has focus.
+  useEffect(() => scrollerRef.current?.focus({ preventScroll: true }), [])
+  const focusScroller = useCallback(() => scrollerRef.current?.focus({ preventScroll: true }), [])
   const owner = page?.ownerName ?? sharedBy
   // Access taken back shows nothing that was read before.
   const shown = trouble === 'removed' ? null : page
   return (
-    <div
-      ref={pageRef}
-      tabIndex={-1}
-      role="region"
-      aria-label={bot.name}
-      className="flex min-h-0 flex-1 flex-col outline-none"
-    >
+    <div role="region" aria-label={bot.name} className="flex min-h-0 flex-1 flex-col">
       <PageBar
         canRefresh={trouble === null || trouble === 'failed'}
         reading={reading}
         refresh={refresh}
       />
-      <div className="scrollbar-sleek @container min-h-0 flex-1 overflow-y-auto">
+      <div
+        ref={scrollerRef}
+        tabIndex={0}
+        className="scrollbar-sleek @container min-h-0 flex-1 overflow-y-auto focus-visible:outline-none"
+      >
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-6 py-8">
           <header className="flex min-w-0 items-center gap-4">
             <BotAvatar
@@ -89,6 +86,7 @@ export function ViewOnlyBotPageView({
               stale={shown !== null}
               reading={reading}
               retry={refresh}
+              focusScroller={focusScroller}
             />
           ) : shown ? null : (
             <DelayedLoadingStatus label={t('common.loading', 'Loading…')} />
@@ -109,7 +107,7 @@ const pictured = (bot: Bot, page: BotSharePage) => ({
   avatarOutfit: page.avatarOutfit
 })
 
-/** The page's top row, at the tab strip's height; it is the window's drag region. */
+/** The page's top row, under the title bar that every full page has. */
 function PageBar({
   canRefresh,
   reading,
@@ -120,13 +118,9 @@ function PageBar({
   refresh: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const sidebarOpen = useAppStoreKey('sidebarOpen')
   const label = t('bots.viewOnly.refresh', 'Refresh')
   return (
-    <div className="flex h-(--app-header-height) shrink-0 items-center gap-1.5 pr-1.5 pl-3 text-xs text-muted-foreground [-webkit-app-region:drag]">
-      {sidebarOpen ? null : (
-        <CollapsedSidebarHeaderSpacer className="-ml-3 [-webkit-app-region:no-drag]" />
-      )}
+    <div className="flex h-(--app-header-height) shrink-0 items-center gap-1.5 pr-1.5 pl-3 text-xs text-muted-foreground">
       <Eye className="size-3.5 shrink-0" aria-hidden />
       <span className="min-w-0 flex-1 truncate">{t('bots.viewOnly.label', 'View only')}</span>
       {canRefresh ? (
@@ -135,10 +129,10 @@ function PageBar({
             <Button
               variant="ghost-muted"
               size="icon-xs"
-              className="[-webkit-app-region:no-drag]"
               aria-label={label}
-              disabled={reading}
-              onClick={refresh}
+              // Not `disabled`: the pressed button keeps focus while the page is read.
+              aria-disabled={reading || undefined}
+              onClick={reading ? undefined : refresh}
             >
               <RefreshCw className={cn('size-3.5', reading && 'animate-spin')} />
             </Button>
@@ -146,10 +140,6 @@ function PageBar({
           <TooltipContent side="bottom">{label}</TooltipContent>
         </Tooltip>
       ) : null}
-      <div
-        data-window-controls-inset=""
-        className="w-[var(--window-controls-width,0px)] shrink-0 [-webkit-app-region:no-drag]"
-      />
     </div>
   )
 }
@@ -179,13 +169,15 @@ function PageTrouble({
   trouble,
   stale,
   reading,
-  retry
+  retry,
+  focusScroller
 }: {
   trouble: Exclude<BotSharePageTrouble, null>
   /** What was read before still shows under it. */
   stale: boolean
   reading: boolean
   retry: () => void
+  focusScroller: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -198,11 +190,42 @@ function PageTrouble({
         {stale ? ` ${t('bots.viewOnly.stale', 'Showing what was last loaded.')}` : null}
       </p>
       {trouble === 'failed' ? (
-        <Button variant="outline" size="sm" disabled={reading} onClick={retry}>
-          {t('bots.viewOnly.retry', 'Try again')}
-        </Button>
+        <RetryButton reading={reading} retry={retry} focusScroller={focusScroller} />
       ) : null}
     </div>
+  )
+}
+
+function RetryButton({
+  reading,
+  retry,
+  focusScroller
+}: {
+  reading: boolean
+  retry: () => void
+  focusScroller: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  // Layout cleanup runs before the button leaves the DOM, which would drop its focus to the body.
+  useLayoutEffect(() => {
+    const button = buttonRef.current
+    return () => {
+      if (button && document.activeElement === button) {
+        focusScroller()
+      }
+    }
+  }, [focusScroller])
+  return (
+    <Button
+      ref={buttonRef}
+      variant="outline"
+      size="sm"
+      aria-disabled={reading || undefined}
+      onClick={reading ? undefined : retry}
+    >
+      {t('bots.viewOnly.retry', 'Try again')}
+    </Button>
   )
 }
 
@@ -244,10 +267,10 @@ function PageBody({ page }: { page: BotSharePage }): React.JSX.Element {
               })}
         </p>
       </Section>
-      {page.itemTitles ? (
+      {/* Planned items are not on this page, so an empty list does not mean there are none. */}
+      {page.itemTitles?.length ? (
         <Section title={t('bots.viewOnly.openItems', 'Open items')}>
           <Lines
-            empty={t('bots.viewOnly.noItems', 'No items in progress.')}
             lines={page.itemTitles.map(({ title, status }) => ({
               text: title,
               mark: (
@@ -342,7 +365,8 @@ function Lines({
   empty
 }: {
   lines: readonly { text: string; mark?: React.ReactNode }[]
-  empty: string
+  /** Said in place of no lines. */
+  empty?: string
 }): React.JSX.Element {
   return lines.length === 0 ? (
     <p className="text-sm text-muted-foreground">{empty}</p>

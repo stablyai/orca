@@ -119,13 +119,16 @@ export function useAppChromeLayout() {
   // Lazy-mount for tabs, then retain hidden panes through temporary null selection during sleep/shutdown.
   const shouldMountTerminalWorkbench = canMountTerminalWorkbenchNow || hasMountedTerminalWorkbench
   // Creation owns faux chrome throughout; retain the previous workspace without its real chrome.
-  const creationLayoutActive = useAppStore(selectWorktreeCreationSurfaceShown)
+  const creationSurfaceShown = useAppStore(selectWorktreeCreationSurfaceShown)
+  // A view-only bot's page has a full page's chrome, as Tasks does, whatever it was opened over.
+  const viewOnlyPageOpen = useViewOnlyBotPage() !== null
+  const creationLayoutActive = creationSurfaceShown && !viewOnlyPageOpen
   const creationPending = useAppStoreFields(
     ['activeView', 'activePendingCreationId', 'pendingWorktreeCreations'],
     hasVisiblePendingCreation
   )
   const workspaceChromeActive =
-    activeView === 'terminal' && hasActiveWorktree && !creationLayoutActive
+    activeView === 'terminal' && hasActiveWorktree && !creationSurfaceShown && !viewOnlyPageOpen
   // Activity/Space own full pages and hide the workspace sidebar; popped-out windows show a scoped sidebar.
   const showSidebar = showsWorkspaceSidebarForView(activeView)
   // Tasks/Landing keep sidebar-width chrome when open; creation suppresses stacked chrome.
@@ -178,8 +181,7 @@ export function useAppChromeLayout() {
     0,
     collapsedSidebarHeaderWidth - appRailWidth
   )
-  // A view-only bot's page covers the workspace, whose panels would read as the bot's.
-  const viewOnlyPageOpen = useViewOnlyBotPage() !== null
+  // Under a view-only bot's page, the workspace's panels would read as the bot's.
   const showRightSidebarControls = canShowRightSidebarForView(activeView) && !viewOnlyPageOpen
   const showTitlebarExpandButton = workspaceChromeActive && !hasTabBar && effectiveActiveTabExpanded
   const statusBarShown = statusBarVisible && supportsStatusBar
@@ -203,7 +205,8 @@ export function useAppChromeLayout() {
       // Tab strips start right of the rail, so they only reserve the header's overhang past it.
       collapsedSidebarHeaderWidth: effectiveCollapsedSidebarHeaderWidth,
       creationLayoutActive,
-      showLanding: nothingOpen && !creationLayoutActive,
+      creationSurfaceShown,
+      showLanding: nothingOpen && !creationSurfaceShown,
       nothingOpen,
       isFullScreen,
       leftSidebarStyle,
@@ -228,6 +231,7 @@ export function useAppChromeLayout() {
       // Retained workbench panes need a separate visibility condition.
       terminalWorkbenchVisible: workspaceChromeActive,
       titlebarLeftControlsRef,
+      viewOnlyPageOpen,
       workspaceChromeActive,
       workspaceWindowMode
     }),
@@ -239,6 +243,7 @@ export function useAppChromeLayout() {
       appRailWidth,
       botWindowMode,
       creationLayoutActive,
+      creationSurfaceShown,
       effectiveCollapsedSidebarHeaderWidth,
       isFullScreen,
       leftSidebarStyle,
@@ -258,6 +263,7 @@ export function useAppChromeLayout() {
       sidebarWidth,
       stackedSidebarOpen,
       statusBarShown,
+      viewOnlyPageOpen,
       workspaceChromeActive,
       workspaceWindowMode
     ]

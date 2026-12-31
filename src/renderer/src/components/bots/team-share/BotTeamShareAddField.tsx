@@ -18,11 +18,19 @@ export function TeamShareAddField({
   onStage,
   onUnstage,
   otherAccess,
+  locked,
   inputRef,
   focusedOnOpen = false
 }: Pick<
   BotTeamShareList,
-  'query' | 'onQueryChange' | 'suggestions' | 'staged' | 'onStage' | 'onUnstage' | 'otherAccess'
+  | 'query'
+  | 'onQueryChange'
+  | 'suggestions'
+  | 'staged'
+  | 'onStage'
+  | 'onUnstage'
+  | 'otherAccess'
+  | 'locked'
 > & {
   inputRef?: React.Ref<HTMLInputElement>
   /** The caller focuses the field as it opens, so suggestions show from the first keystroke. */
@@ -33,7 +41,7 @@ export function TeamShareAddField({
   const [activeIndex, setActiveIndex] = useState(0)
   // Leaving the field hides the suggestions until it is back.
   const [focused, setFocused] = useState(focusedOnOpen)
-  const open = focused && query.trim() !== '' && suggestions !== null
+  const open = focused && !locked && query.trim() !== '' && suggestions !== null
   const shown = open ? suggestions : []
   const listed = shown.length > 0
   const active = shown.length > 0 ? Math.min(activeIndex, shown.length - 1) : -1
@@ -90,6 +98,7 @@ export function TeamShareAddField({
           <TeamShareStagedChip
             key={suggestion.key}
             suggestion={suggestion}
+            disabled={locked}
             onRemove={() => onUnstage(suggestion)}
           />
         ))}
@@ -105,6 +114,7 @@ export function TeamShareAddField({
           aria-label={t('bots.teamShare.addLabel', 'Add people')}
           autoComplete="off"
           spellCheck={false}
+          disabled={locked}
           placeholder={
             staged.length === 0
               ? t('bots.teamShare.addPlaceholderOrca', 'Email or Orca account')

@@ -103,13 +103,15 @@ export function useStructuredAgentSessionHostExecutionPhase(
   )
 }
 
-/** Which of these chats the host says are starting their agent; wakes only for their updates. */
+/** Which of these chats the host says are starting their agent; wakes only for their updates, and
+ *  reads the host only while `enabled`. */
 export function useStructuredAgentSessionsStarting(
   sessionIds: readonly string[],
-  target: RuntimeClientTarget
+  target: RuntimeClientTarget,
+  enabled = true
 ): ReadonlySet<string> {
   const feed = useMemo(() => getStructuredAgentSessionStatusFeed(target), [target])
-  useEffect(() => feed.activate(), [feed])
+  useEffect(() => (enabled ? feed.activate() : undefined), [enabled, feed])
   const subscribe = useCallback(
     (listener: () => void) => {
       const unsubscribes = sessionIds.map((id) => feed.subscribeSession(id, listener))

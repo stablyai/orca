@@ -39,6 +39,10 @@ export function useBotSharePage({ hostId, id }: BotRef): BotSharePageRead {
   const [failure, setFailure] = useState<'removed' | 'failed' | null>(null)
   const [reading, setReading] = useState(false)
   const readNow = useRef<(() => void) | null>(null)
+  // A share that comes back is as removed until its page is read again.
+  if (!listed && failure !== 'removed') {
+    setFailure('removed')
+  }
   const reachable = listed && down === null
   useEffect(() => {
     if (!reachable) {
@@ -64,7 +68,11 @@ export function useBotSharePage({ hostId, id }: BotRef): BotSharePageRead {
             setFailure(null)
             publishViewOnlyRow(hostId, next)
           }),
-        (error: unknown) => land(() => setFailure(isRemoved(error) ? 'removed' : 'failed'))
+        (error: unknown) =>
+          land(() => {
+            // Once removed, only a page that is read brings it back.
+            setFailure((now) => (now === 'removed' || isRemoved(error) ? 'removed' : 'failed'))
+          })
       )
     }
     let opened = false

@@ -22,6 +22,7 @@ import { withTeamSharingOn } from '../team-share/team-sharing-switch.test-fixtur
 import { BOT_TEAM_SHARES_METHODS } from '../../runtime/rpc/methods/bots/sharing/team-shares'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { createBotHarness } from '../workspaces/bot-home-wiring.test-fixture'
+import { setMainHttpClient } from '../../network/http-client'
 
 withTeamSharingOn()
 
@@ -333,6 +334,52 @@ describe('a changed share list', () => {
     await harness.bots.sharesSaved()
     expect(harness.bot().shares).toMatchObject(marked)
     dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+  })
+
+  it('names the bot without its email address to a view-only invitee, and as written to a full one', async () => {
+    const dirs: string[] = []
+    const name = 'Scout for bob@example.com'
+    const harness = await createBotHarness(makeTestBot({ id: 'bot-1', name }), dirs)
+    const mailed: unknown[] = []
+    setMainHttpClient({
+      fetch: async (_url, init) => {
+        mailed.push(JSON.parse(String(init?.body)))
+        return Response.json({ sent: true })
+      },
+      proxySession: () => null
+    })
+    const runtime = {
+      parts: {
+        bots: {
+          records: harness.bots,
+          getConnectorCloud: () => ({
+            signedInAccount: () => 'acct-owner',
+            sharesHeld: async (ids: string[]) => ids
+          }),
+          botCloudAuth: async (send: (token: string, url: string) => Promise<boolean>) => ({
+            status: 'ok',
+            value: await send('token', 'https://cloud.example.com')
+          })
+        }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset the handler reads.
+    const context = { runtime } as unknown as RpcContext
+    const addViewOnly = BOT_TEAM_SHARES_METHODS.find(
+      (method) => method.name === 'bots.teamShares.addViewOnly'
+    )!
+    const add = BOT_TEAM_SHARES_METHODS.find((method) => method.name === 'bots.teamShares.add')!
+    try {
+      await addViewOnly.handler({ botId: 'bot-1', emails: ['dora@example.com'] }, context)
+      await add.handler({ botId: 'bot-1', emails: ['erin@example.com'] }, context)
+    } finally {
+      setMainHttpClient(null)
+      dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+    }
+    expect(mailed).toMatchObject([
+      { to: 'dora@example.com', agentName: 'Scout for …' },
+      { to: 'erin@example.com', agentName: name }
+    ])
   })
 
   it('mails a person whose share was registered late once, on Resend, and never after a removal', async () => {

@@ -5,6 +5,7 @@ import { createKeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-dou
 import { handleTerminalWorkspaceKeyDown } from './terminal-workspace-keydown'
 import type { TerminalActivationController } from '../tab-lifecycle/use-terminal-activation-actions'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { isViewOnlyBotPageOpen } from '@/lib/view-only-bot-page'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { handleStartPageTabKeyDown } from '@/components/start-page/start-page-tab-shortcuts'
@@ -75,6 +76,10 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
         return
       }
       const inFloatingWorkspace = isFloatingWorkspaceKeyTarget(event.target)
+      // Before the start page, whose tab keys also act on what a view-only bot's page hides.
+      if (!inFloatingWorkspace && isViewOnlyBotPageOpen()) {
+        return
+      }
       if (
         !inFloatingWorkspace &&
         selectStartPageShown(useAppStore.getState()) &&

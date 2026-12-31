@@ -1,4 +1,5 @@
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
+import { signalPageChosen } from '@/lib/workspace/activation/workspace-activation-signal'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
@@ -114,6 +115,7 @@ function isListRailItemActive(
  */
 export function activateListRailItem(store: RailNavigationStore, item: ListRailItemId): void {
   const { getState } = store
+  signalPageChosen()
   if (isListRailItemActive(getState(), item)) {
     getState().toggleSidebar()
     return

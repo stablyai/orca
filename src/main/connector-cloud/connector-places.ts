@@ -35,6 +35,7 @@ import { BOT_MAX_SHARES, botShareUsable, type BotShare } from '#shared/bots/shar
 import { ConnectorBotShareSchema, type ConnectorBotShare } from '#shared/connector-share-contract'
 import type { AgentCard } from '#shared/bots/sharing/agent-card-contract'
 import { botInvitedShares } from '#shared/bots/sharing/bot-view-only-shares'
+import { viewOnlyText } from '#shared/bots/sharing/bot-view-only-text'
 import { agentCardOf } from '#shared/bots/shared-with-me/shared-agent-card'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 
@@ -270,7 +271,8 @@ export function connectorBots(
     .slice(0, maxHelloBots * maxBotPages)
     .map((bot) => ({
       id: bot.id,
-      name: displayText(bot.name),
+      // Cleaned before the cut, which can leave part of an address no pattern knows.
+      name: displayText(bot.viewOnlyShares?.length ? viewOnlyText(bot.name) : bot.name),
       agent: bot.agent,
       // The cloud reads these as Slack user ids; another source's people go in their workspace below.
       members: memberIds(botMembersFrom(bot.members, 'slack'), maxBotMemberIdLength, maxBotMembers),

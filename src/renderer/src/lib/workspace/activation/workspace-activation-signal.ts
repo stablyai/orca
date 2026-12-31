@@ -16,3 +16,20 @@ export function signalWorkspaceActivation(workspaceKey: string | null): void {
     listener(workspaceKey)
   }
 }
+
+// Every page the user opens (Tasks, Automations, Settings…), the one already in front included, which a
+// store diff misses too.
+const pageListeners = new Set<() => void>()
+
+export function onPageChosen(listener: () => void): () => void {
+  pageListeners.add(listener)
+  return () => {
+    pageListeners.delete(listener)
+  }
+}
+
+export function signalPageChosen(): void {
+  for (const listener of pageListeners) {
+    listener()
+  }
+}

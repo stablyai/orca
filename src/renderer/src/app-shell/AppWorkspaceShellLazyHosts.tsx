@@ -9,7 +9,7 @@ import {
 import { useRightSidebarTabSelection } from '@/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing'
 import { preloadRightSidebarPanel } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
-import { useViewOnlyBotPage } from '@/lib/view-only-bot-page'
+import { useViewOnlyBotPage, viewOnlyBotPageLeftKeyboard } from '@/lib/view-only-bot-page'
 import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
@@ -29,6 +29,7 @@ import { TeamsSetupMount } from '@/components/bots/teams/TeamsSetupMount'
 import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
 import { SharedBotPendingPage } from '@/components/bots/sharing/SharedBotPendingPage'
 import { LazyBotNowProbe } from '@/components/bots/needs-you/LazyBotNowProbe'
+import { returnFocusToFrontPane } from '@/components/start-page/start-page-focus'
 import {
   clampRightSidebarPanelWidth,
   computeMaxRightSidebarPanelWidth,
@@ -46,6 +47,7 @@ import {
 } from '@/components/right-sidebar/RightSidebarPanelLoadingState'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import { useGitHubInstallMountWanted } from '@/lib/bots/connectors/bot-github-install-presence'
+import type { Bot } from '#shared/bot-types'
 
 const HandToBotFlow = lazy(() =>
   import('../components/bots/hand-to-bot/HandToBotFlow').then((module) => ({
@@ -110,13 +112,27 @@ function SendTaskToBotMount(): React.JSX.Element | null {
   ) : null
 }
 
-/** The page of a bot this person may only view, over whatever workspace is open. */
+/** Inside the Suspense, so a page that never loaded returns nothing. */
+function OpenViewOnlyBotPage({ bot }: { bot: Bot }): React.JSX.Element {
+  // The workspace it covered does not take the keyboard back by itself; a start page does.
+  useEffect(
+    () => () => {
+      if (!viewOnlyBotPageLeftKeyboard()) {
+        returnFocusToFrontPane()
+      }
+    },
+    []
+  )
+  return <ViewOnlyBotPage bot={bot} />
+}
+
+/** The page of a bot this person may only view, in place of whatever is open. */
 export function ViewOnlyBotPageHost(): React.JSX.Element | null {
   const bot = useViewOnlyBotPage()
   return bot ? (
-    <div className="absolute inset-0 z-[5] flex flex-col bg-background">
+    <div className="absolute inset-0 z-[5] flex flex-col bg-background" data-view-only-bot-page="">
       <Suspense fallback={null}>
-        <ViewOnlyBotPage key={`${bot.hostId} ${bot.id}`} bot={bot} />
+        <OpenViewOnlyBotPage key={`${bot.hostId} ${bot.id}`} bot={bot} />
       </Suspense>
     </div>
   ) : null

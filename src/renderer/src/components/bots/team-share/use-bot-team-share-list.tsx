@@ -68,6 +68,8 @@ export type BotTeamShareList = {
   answerGive: (give: boolean) => void
   /** Share is saving; its buttons wait until it settles. */
   sharing: boolean
+  /** A View only share is saving with no ask over the form, so its picks hold still until it settles. */
+  locked: boolean
   onCancelStaged: () => void
   /** Asks in the app's confirm unless skipped, then removes. */
   onRemove: (person: TeamSharePerson) => void
@@ -102,6 +104,7 @@ export function useBotTeamShareList(
   const [query, setQuery] = useState('')
   const [staged, setStaged] = useState<TeamShareSuggestion[]>([])
   const [sharing, setSharing] = useState(false)
+  const [locked, setLocked] = useState(false)
   const [access, setAccess] = useState<TeamShareAccess>('full')
   const [savingPart, setSavingPart] = useState<BotSharePagePart | null>(null)
   const hostTakesViewOnly = useBotHostHas(bot.hostId, BOTS_SHARE_VIEW_ONLY_CAPABILITY)
@@ -144,6 +147,7 @@ export function useBotTeamShareList(
       return false
     }
     setSharing(true)
+    setLocked(given === 'view')
     const saved = await save().then(
       () => true,
       (error: unknown) => {
@@ -152,6 +156,7 @@ export function useBotTeamShareList(
       }
     )
     setSharing(false)
+    setLocked(false)
     setGiveAsk(null)
     return saved
   }
@@ -207,6 +212,7 @@ export function useBotTeamShareList(
           }
         : null,
     sharing,
+    locked,
     onShare: share,
     giveAsk,
     answerGive: (give) => {
@@ -239,7 +245,8 @@ export function useBotTeamShareList(
         })
         .catch(failed),
     // A declined person is asked again under a new share id: a new grant once they accept.
-    onShareAgain: (person) =>
+    onShareAgain: async (person) =>
+      !locked &&
       grant(person.viewOnly ? 'view' : 'full', [teamSharePersonName(person)], () =>
         resendBotTeamShare(bot, person.key, false)
       )

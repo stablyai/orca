@@ -224,8 +224,16 @@ function StartPageFieldFocus({
   shown: boolean
   opened: number
 }): null {
+  const focusedOpening = useRef(0)
   useEffect(() => {
-    if (shown && !hasVisibleOverlay()) {
+    const isNewOpening = focusedOpening.current !== opened
+    focusedOpening.current = opened
+    // Only New takes the keyboard from the floating panel, not the page coming back into sight.
+    if (
+      shown &&
+      !hasVisibleOverlay() &&
+      (isNewOpening || !document.activeElement?.closest('[data-floating-terminal-panel]'))
+    ) {
       focusStartPageField(root.current)
     }
   }, [root, shown, opened])

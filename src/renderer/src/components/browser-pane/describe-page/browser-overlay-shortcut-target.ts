@@ -1,4 +1,5 @@
 import { isEventTargetInsideFloatingWorkspacePanel } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
+import { isViewOnlyBotPageOpen } from '@/lib/view-only-bot-page'
 import { useAppStore } from '@/store'
 import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import type { BrowserChromeShortcutScope } from './browser-page-types'
@@ -26,8 +27,9 @@ export function browserChromeShortcutOwnsEvent(
     // Why: the floating panel sits over the focused split, so its chords belong to its own browser.
     (chromeShortcutScope === 'focused' &&
       !isEventTargetInsideFloatingWorkspacePanel(event.target) &&
-      // The start page covers the focused split without unmounting it.
-      !selectStartPageShown(useAppStore.getState())) ||
+      // The start page and a view-only bot's page cover the focused split without unmounting it.
+      !selectStartPageShown(useAppStore.getState()) &&
+      !isViewOnlyBotPageOpen()) ||
     ((chromeShortcutScope === 'owned-target' || chromeShortcutScope === 'owned-target-focused') &&
       browserOverlayOwnsShortcutTarget(event.target, workspaceId))
   )
