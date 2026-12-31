@@ -27,6 +27,7 @@ import {
 } from './mobile-agent-history-operations'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
 import { MOBILE_AI_VAULT_CAPABILITY } from './agent-history-capability'
+import { agentHistoryStorage } from './agent-history-storage'
 import { translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
@@ -35,7 +36,6 @@ export { MOBILE_AI_VAULT_CAPABILITY }
 
 // Match desktop SESSION_LIMIT=500 for recency only; host separately caps in-scope union, so large responses still need virtualization/lazy previews.
 const MOBILE_AI_VAULT_SESSION_LIMIT = 500
-const HISTORY_FAMILY = 'aiVault.listSessions'
 const EMPTY_NAMES: AgentSessionConversationNames = new Map()
 const noNames = () => EMPTY_NAMES
 const noRevision = () => 0
@@ -54,7 +54,7 @@ export type AgentHistoryScreenState =
     }
 
 // Rows keep the scope paths they were scanned for, so a revisit filters them before worktree.ps lands.
-type AgentHistoryRead =
+export type AgentHistoryRead =
   | { kind: 'unsupported' }
   | {
       kind: 'ready'
@@ -109,13 +109,13 @@ async function readAgentHistory(
 
 // Keyed by workspace and scope, not scan paths: those need worktree.ps, and a revisit paints before it lands.
 // Initial/revisit loads reuse host's 15s cache; only explicit refresh sends force.
-function agentHistoryQuery(
+export function agentHistoryQuery(
   scan: ScanScope,
   force: boolean,
   startRevision: (scope: AiVaultScope) => number
 ) {
   return defineHostQuery({
-    family: HISTORY_FAMILY,
+    ...agentHistoryStorage,
     staleTime: 30_000,
     // No desktop signal for new transcripts, so foreground revalidates once older than 30 s.
     refetchOnWindowFocus: true,
@@ -216,7 +216,7 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
   const reloadScope = useCallback(() => {
     // Cached rows may cover fewer paths than the reload finds; stale ones are read again once it lands.
     void queryClient.invalidateQueries({
-      queryKey: ['orca', hostId, HISTORY_FAMILY, target],
+      queryKey: ['orca', hostId, agentHistoryStorage.family, target],
       refetchType: 'none'
     })
     reloadWorkspaceContext()
