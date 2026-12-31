@@ -1,20 +1,17 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   workspaceIdentityOf,
   type WindowClaim,
   type WindowWorkspaceRef
-} from '../../shared/window-ownership/window-claims'
-import { isSoleNonFloatingClaim } from '../../shared/window-ownership/window-move-planner'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../shared/workspace/identity/workspace-scope'
+} from '#shared/window-ownership/window-claims'
+import { isSoleNonFloatingClaim } from '#shared/window-ownership/window-move-planner'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type {
   ClaimOptions,
   ClaimResult,
   ClaimTarget,
   OwnershipMoveFailedNotice
-} from '../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 
 /** Resolve a local bot owning `ref`, if any, for Window menu pop-out. */
 export function resolveLocalBotForWorkspaceRef(

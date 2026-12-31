@@ -1,12 +1,12 @@
 import type { AppStoreGet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { getWorktreeGitHubIssueRepository } from '../../../../../shared/worktree/github-issue-repository'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { getWorktreeGitHubIssueRepository } from '#shared/worktree/github-issue-repository'
 import { rightSidebarShowsPullRequestData } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { issueCacheKey } from '../cache/cache-identity'
 import { CACHE_TTL } from '../cache/cache-policy'
 import { settingsForGitHubRepoOwner } from '../work-items/work-item-routing'
-import { findWorktreeReviewOwner } from './worktree-refresh'
+import { buildPRRefreshCandidate, findWorktreeReviewOwner } from './worktree-refresh'
 import {
   selectDrawsNewWorktreeCards,
   selectDrawsWorktreeCardV2
@@ -16,7 +16,7 @@ export const createStaleWorktreeRefreshActions = (
   get: AppStoreGet
 ): Pick<GitHubSlice, 'refreshGitHubForWorktreeIfStale'> => ({
   // Why: activation is the strongest freshness signal; route through the coordinator to keep coalescing/rate-limit guards.
-  refreshGitHubForWorktreeIfStale: (worktreeId) => {
+  refreshGitHubForWorktreeIfStale: (worktreeId, trigger = 'activation') => {
     const state = get()
     const owner = findWorktreeReviewOwner(state, worktreeId)
     if (!owner) {
@@ -34,23 +34,32 @@ export const createStaleWorktreeRefreshActions = (
         : cardProps.includes('pr') || cardProps.some((property: string) => property === 'ci')) ||
       rightSidebarShowsPullRequestData(state)
 
-    if (shouldRefreshPR && !worktree.isBare && branch) {
-      get().enqueueGitHubPRRefresh(worktreeId, 'active', 80)
+    if (!worktree.isBare && branch) {
+      if (shouldRefreshPR) {
+        get().enqueueGitHubPRRefresh(worktreeId, 'active', 80)
+      } else if (
+        trigger === 'agent-completion' &&
+        worktree.linkedPR == null &&
+        !buildPRRefreshCandidate(state, worktree, undefined, repo)?.cachedHasPR
+      ) {
+        // Stats count a PR once found; `swr` finds it without re-reading a fresh "no PR" answer.
+        get().enqueueGitHubPRRefresh(worktreeId, 'swr')
+      }
     }
 
     if ((state.worktreeCardProperties ?? []).includes('issue') && worktree.linkedIssue) {
       const ownerRepo = getWorktreeGitHubIssueRepository(worktree)
       const ownerSettings = settingsForGitHubRepoOwner(state.settings, repo)
-      const issueKey = issueCacheKey(
-        repo.path,
-        repo.id,
-        worktree.linkedIssue,
-        ownerSettings,
-        repo.connectionId,
-        repo.executionHostId,
-        true,
+      const issueKey = issueCacheKey({
+        repoPath: repo.path,
+        repoId: repo.id,
+        issueNumber: worktree.linkedIssue,
+        settings: ownerSettings,
+        connectionId: repo.connectionId,
+        executionHostId: repo.executionHostId,
+        hasRepoOwner: true,
         ownerRepo
-      )
+      })
       const issueEntry = state.issueCache[issueKey]
       if (!issueEntry || now - issueEntry.fetchedAt >= CACHE_TTL) {
         void get().fetchIssue(repo.path, worktree.linkedIssue, {

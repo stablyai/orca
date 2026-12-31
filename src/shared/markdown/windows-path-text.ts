@@ -21,6 +21,7 @@ const WORD = `(?!\\(?_)(?:(?!${BREAK})${CHAR})+`
 // The last name has no backslash left to keep, so only the marks it starts with are the path's; `**` after a folder closes bold.
 const KEPT = /^.*\\(?:\*(?!\*(?!\*))|[!-/:-@[-`{-~]+(?=[^\s!-/:-@[-`{-~]))?/u
 
+const RELATIVE_PATH_ESCAPE = /\\[_.]/
 // Require two separators and a filename extension so snake\_case stays a Markdown escape.
 const RELATIVE_FILE = /^(?:\\[\p{L}\p{N}_.-]+){2,}\.[\p{L}\p{N}]+/u
 const RELATIVE_NAME =
@@ -71,7 +72,7 @@ export function endsAtWindowsPathRoot(before: string): boolean {
   return pathAfterRoot(before) !== undefined
 }
 
-/** How much to keep literal from the first backslash of a rooted path or a relative file with underscored names. */
+/** How much to keep literal from the first backslash of a rooted path or a relative file with dot-prefixed or underscored names. */
 export function windowsPathLength(before: string, text: string, inDestination = false): number {
   const patterns = !inDestination
     ? IN_PROSE
@@ -79,11 +80,13 @@ export function windowsPathLength(before: string, text: string, inDestination = 
       ? IN_ROUTE
       : IN_DESTINATION
   const path = (pathAfterRoot(before, patterns) ?? patterns.share).exec(text)?.[0] ?? ''
-  if (!path && text.includes('\\_') && startsRelativeWindowsPath(before)) {
+  if (!path && RELATIVE_PATH_ESCAPE.test(text) && startsRelativeWindowsPath(before)) {
     const file = RELATIVE_FILE.exec(text)?.[0]
-    if (file?.includes('\\_')) {
+    if (file && RELATIVE_PATH_ESCAPE.test(file)) {
       const names = file.slice(1, file.lastIndexOf('.')).split('\\')
-      return names.every(isRelativeWindowsName) ? file.length : 0
+      // Only dots after every backslash is more likely escaped text: `v1\.2\.3-beta.1`.
+      const hasPlainName = names.some((name) => !name.startsWith('.'))
+      return hasPlainName && names.every(isRelativeWindowsName) ? file.length : 0
     }
   }
   return KEPT.exec(path)?.[0].length ?? 0

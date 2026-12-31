@@ -2,12 +2,12 @@ import type { WebSocket } from 'ws'
 import {
   RUNTIME_PROTOCOL_VERSION,
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION
-} from '../../src/shared/remote-runtime/protocol/protocol-version'
+} from '#shared/remote-runtime/protocol/protocol-version'
 import {
   applyTerminalQuickCommandMutation,
   type TerminalQuickCommandMutation
-} from '../../src/shared/terminal/quick-commands/terminal-quick-commands'
-import type { TerminalQuickCommand } from '../../src/shared/terminal/quick-commands/terminal-quick-command-types'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import { handleMockFilePreviewRequest } from './mock-server-file-preview-data'
 import { handleMockBotItemsRequest } from './mock-server-bot-items-scenario'
 import {

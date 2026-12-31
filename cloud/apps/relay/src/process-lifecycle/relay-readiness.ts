@@ -1,6 +1,6 @@
 import type { RelayDatabase } from '../database/database.js'
 
-export type RelayReadinessFailure =
+type RelayReadinessFailure =
   | 'jwks_fetch_failed'
   | 'jwks_http_failed'
   | 'jwks_timed_out'
@@ -28,7 +28,7 @@ export type RelayReadinessGraceEvent = {
   graceMs: number
 }
 
-export type RelayReadinessProbe = {
+type RelayReadinessProbe = {
   check: () => Promise<boolean>
   degradedDependencies: () => RelayReadinessDependency[]
   // Failing on the last probe, in grace or past it.

@@ -1,7 +1,7 @@
 import type { AgentMessageSender } from '../../agent-session/journal/agent-session-message-source'
 import { folderWorkspaceKey, parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
 
-export type SameHostBotRecord = {
+type SameHostBotRecord = {
   readonly name: string
   readonly folderWorkspaceId: string
   readonly chatSessionId?: string | null
@@ -23,6 +23,7 @@ export function isLocalBotSender(
 ): sender is AgentMessageSender {
   return Boolean(
     sender &&
+    !sender.botWorker &&
     !sender.host &&
     !sender.botHostId &&
     !sender.botId &&

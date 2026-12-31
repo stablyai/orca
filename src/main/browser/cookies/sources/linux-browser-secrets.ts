@@ -24,7 +24,7 @@ const CALL_TIMEOUT_MS = 5_000
 // Unlock prompts and wallet dialogs wait for the user; the whole lookup stays inside remote imports' 30 s budget.
 const LOOKUP_BUDGET_MS = 25_000
 
-export function isKdeDesktopSession(): boolean {
+function isKdeDesktopSession(): boolean {
   const desktop = `${process.env.XDG_CURRENT_DESKTOP ?? ''} ${process.env.DESKTOP_SESSION ?? ''}`
   return process.env.KDE_FULL_SESSION === 'true' || /\bkde\b|\bplasma\b/i.test(desktop)
 }

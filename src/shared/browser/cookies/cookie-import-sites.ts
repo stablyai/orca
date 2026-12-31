@@ -40,7 +40,18 @@ export function cookieImportSite(domain: string): string | null {
   return parsed.domain
 }
 
-export type CookieImportSitesParse =
+export function countCookieImportSites(domains: readonly string[]): number {
+  const sites = new Set<string>()
+  for (const domain of new Set(domains)) {
+    const site = cookieImportSite(domain)
+    if (site) {
+      sites.add(site)
+    }
+  }
+  return sites.size
+}
+
+type CookieImportSitesParse =
   | { ok: true; sites: string[] | undefined }
   | { ok: false; reason: string }
 

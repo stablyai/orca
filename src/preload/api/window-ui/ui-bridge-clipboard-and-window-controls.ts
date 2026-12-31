@@ -2,7 +2,7 @@ import { sleepingMailUiApi } from './ui-sleeping-mail-api'
 import { wslMoveTypingLockUiApi } from './ui-wsl-move-typing-lock-api'
 import { historySwipeUiApi } from './ui-history-swipe-api'
 import type { AgentShortcutContext } from '#shared/keybindings/keybinding-feature-gates'
-import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
+import type { AgentSessionAttachmentClipboardTarget } from '#shared/agent-session/agent-session-attachments'
 import { ipcRenderer, webFrame } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
@@ -16,21 +16,21 @@ import {
   plainTextContextMenuTargetChannel,
   type RichMarkdownContextMenuCommandPayload,
   type RichMarkdownContextMenuTableTarget
-} from '../../../shared/editor/markdown/rich-markdown-context-menu'
-import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
+} from '#shared/editor/markdown/rich-markdown-context-menu'
+import type { RuntimeNavigationTarget } from '#shared/remote-runtime/session-graph/runtime-navigation'
 import type { TerminalSurfaceCloseNotice } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
-import type { ClipboardImageThumbnail } from '../../../shared/clipboard/clipboard-image'
-import type { ReadClipboardTextOptions } from '../../../shared/clipboard/clipboard-text'
+import type { ClipboardImageThumbnail } from '#shared/clipboard/clipboard-image'
+import type { ReadClipboardTextOptions } from '#shared/clipboard/clipboard-text'
 import type {
   ClipboardPasteContent,
   ReadClipboardPasteContentOptions
-} from '../../../shared/clipboard/clipboard-paste-content'
+} from '#shared/clipboard/clipboard-paste-content'
 import type {
   AgentPaneActivityReply,
   AgentPaneActivityRequest
-} from '../../../shared/agent-status/presentation/agent-list-status'
-import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
-import type { AppMenuSelectionAction } from '../../../shared/ui-chrome/app-menu-selection-action'
+} from '#shared/agent-status/presentation/agent-list-status'
+import type { TitleBarOverlayColors } from '#shared/app-lifecycle/windows/title-bar-overlay-colors'
+import type { AppMenuSelectionAction } from '#shared/ui-chrome/app-menu-selection-action'
 import type { PreloadApi } from '../../api-types'
 
 export const uiClipboardAndWindowControlsApi = {
@@ -261,6 +261,8 @@ export const uiClipboardAndWindowControlsApi = {
   },
   isAccessibilitySupportEnabled: (): Promise<boolean> =>
     ipcRenderer.invoke('ui:isAccessibilitySupportEnabled'),
+  onAccessibilitySupportChanged: (callback: () => void): (() => void) =>
+    subscribeToIpc('ui:accessibilitySupportChanged', () => callback()),
   requestClose: (): void => {
     ipcRenderer.send('window:request-close')
   },

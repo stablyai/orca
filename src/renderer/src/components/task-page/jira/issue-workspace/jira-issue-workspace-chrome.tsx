@@ -6,8 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { JiraIssueAssigneeControl } from '@/components/task-page/jira/issue-workspace/jira-issue-assignee-control'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { JiraIssueTransitionControl } from './jira-issue-transition-control'
 import { useTranslate } from '@/i18n/use-translate'
 import { RelativeTimeLabel } from '@/components/relative-time-label'
@@ -17,7 +17,7 @@ import type {
   JiraMutationResult,
   JiraPriority,
   JiraTransition
-} from '../../../../../../shared/jira/jira-types'
+} from '#shared/jira/jira-types'
 
 export function JiraIssueWorkspaceHeader({
   displayed,
@@ -97,7 +97,7 @@ export function JiraIssueWorkspaceHeader({
 
 export function JiraIssueMetadataBar({
   displayed,
-  pendingField,
+  pendingFields,
   transitions,
   transitionsLoading,
   transitionsError,
@@ -110,7 +110,7 @@ export function JiraIssueMetadataBar({
   mutateIssue
 }: {
   displayed: JiraIssue
-  pendingField: string | null
+  pendingFields: ReadonlySet<string>
   transitions: JiraTransition[]
   transitionsLoading: boolean
   transitionsError: string | null
@@ -136,7 +136,7 @@ export function JiraIssueMetadataBar({
         transitions={transitions}
         loading={transitionsLoading}
         error={transitionsError}
-        pending={pendingField !== null}
+        pending={pendingFields.size > 0}
         onRetry={reloadTransitions}
         issueScope={issueScope}
         onTransition={(updates, transition) =>
@@ -148,12 +148,12 @@ export function JiraIssueMetadataBar({
         <PopoverTrigger asChild>
           <button
             type="button"
-            disabled={pendingField === 'priority'}
+            disabled={pendingFields.has('priority')}
             className="rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition hover:bg-muted/40 disabled:opacity-50"
           >
             {displayed.priority?.name ??
               t('auto.components.JiraIssueWorkspace.51bed73f88', 'No priority')}
-            {pendingField === 'priority' ? (
+            {pendingFields.has('priority') ? (
               <LoaderCircle className="ml-1 inline size-3 animate-spin" />
             ) : null}
           </button>
@@ -187,7 +187,7 @@ export function JiraIssueMetadataBar({
 
       <JiraIssueAssigneeControl
         issue={displayed}
-        disabled={pendingField !== null}
+        disabled={pendingFields.size > 0}
         sourceContext={sourceContext}
         owner={owner}
         runtimeContextKey={runtimeContextKey}

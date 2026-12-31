@@ -1,10 +1,7 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { removeComposerAttachment } from './native-chat-attachment-removal'
-import { notifyNativeChatComposerState } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
-import type { NativeChatComposerInput } from './native-chat-composer-input'
-import { useDeferredImeClear } from './use-deferred-ime-clear'
-import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
-import { flushSync } from 'react-dom'
+import { useNativeChatComposerTextInput } from './use-native-chat-composer-text-input'
+import { useCallback, useId, useMemo, useRef } from 'react'
 import { cn } from '@/lib/class-names'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
@@ -13,6 +10,7 @@ import type { StepEffort } from '#shared/native-chat/input/session-options/nativ
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
 import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
+import { NativeChatEscapeStopToast } from '../controls/NativeChatEscapeStopToast'
 import { NativeChatReplyStrip } from '../reply/NativeChatReplyStrip'
 import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
 import {
@@ -27,13 +25,14 @@ import { nativeChatComposerPlaceholder } from '../controls/native-chat-composer-
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
-import { useMacHangulSendChord } from '@/lib/text-input/ime/mac-hangul-send-chord'
 import {
   acceptNativeChatPromptSuggestion,
   insertNativeChatPromptSuggestion
 } from './native-chat-prompt-suggestion-accept'
 import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
 import { noteComposerKey } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
+import { noteNativeChatImeTyping } from '@/store/native-chat/mounted-composers/native-chat-composer-ime-hold'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
 
 function noop(): void {}
@@ -104,6 +103,7 @@ export function NativeChatComposerField({
   hasDraft = false,
   alternateSend,
   isStopping = false,
+  escapeStopArmed = false,
   afterStop,
   attachDisabled,
   dictationDisabled,
@@ -155,7 +155,6 @@ export function NativeChatComposerField({
       : autocomplete.mode === 'mention'
         ? mentionFiles.files.length
         : 0
-  const deferredImeClear = useDeferredImeClear(composingSubmissionRef)
   const imageRow = useMemo(() => imageAttachments.map(({ id }) => id), [imageAttachments])
   const reorderHint =
     imageRow.length > 1
@@ -164,23 +163,20 @@ export function NativeChatComposerField({
           'Drag to reorder, or press Shift with the Left or Right arrow key.'
         )
       : undefined
-  // Remember the editor’s last draft because chip node views can flushSync a render before its onChange publishes.
-  const editorDraftRef = useRef<string | null>(null)
-
-  const settleImeValue = (element: NativeChatComposerInput): void => {
-    if (deferredImeClear.settle(element, draftScopeKey)) {
-      editorDraftRef.current = element.value
-    }
-    onImeSettled(element)
-  }
-
   // Why: stable identities let the memoized editor and actions skip the per-keystroke render (#35836).
-  const editorChange = useLatestHandler((input: NativeChatComposerInput) => {
-    const value = input.value
-    editorDraftRef.current = value
-    onDraftChange(value, input)
-  })
   const editorSelect = useLatestHandler(onTextareaSelect)
+  // Keep below editorSelect: this hook's layout effect can write the editor, which calls onSelect at once.
+  const textInput = useNativeChatComposerTextInput({
+    draft,
+    draftScopeKey,
+    textareaRef,
+    imeEnterGesture,
+    composingSubmissionRef,
+    onDraftChange,
+    onImeSettled,
+    // A launch card takes the chord before this field, so a press delivered again would launch twice.
+    replaysHangulChord: launchPrompt === undefined
+  })
   // An open picker takes Tab first; another mode's hint outranks the suggestion.
   const suggestion = autocomplete.mode === 'none' ? promptSuggestion : undefined
   const placeholderSuggestion =
@@ -197,16 +193,18 @@ export function NativeChatComposerField({
     placeholderHint == null &&
     suggestion == null
   const stepEffort = useRef<StepEffort | null>(null)
-  const hangulChord = useMacHangulSendChord()
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     noteComposerKey(event)
-    if (hangulChord.ownsKeyDown(event.nativeEvent)) {
+    noteNativeChatImeTyping(draftScopeKey, isImeOwnedKeyboardEvent(event) ? 'ime' : 'key')
+    if (textInput.ownsKeyDown(event.nativeEvent)) {
       event.preventDefault()
       return
     }
     const effortStep = pressedEffortStep(event.nativeEvent)
     if (
       effortStep !== null &&
+      // With text in the box, Shift+↑/↓ selects it.
+      (textareaRef.current?.value ?? draft) === '' &&
       !event.defaultPrevented &&
       !disabled &&
       !event.nativeEvent.isComposing &&
@@ -238,39 +236,6 @@ export function NativeChatComposerField({
       imeEnterGesture.isComposing
     )
   })
-  const editorBlur = useLatestHandler(() => {
-    const compositionWasActive = imeEnterGesture.isComposing()
-    imeEnterGesture.reset()
-    if (compositionWasActive) {
-      settleImeValue(textareaRef.current!)
-    }
-    notifyNativeChatComposerState()
-  })
-  const editorCompositionStart = useLatestHandler(() => {
-    if (imeEnterGesture.isComposing()) {
-      imeEnterGesture.setComposing(false)
-      // Settle the interrupted composition before the new one takes browser ownership.
-      flushSync(() => settleImeValue(textareaRef.current!))
-    }
-    deferredImeClear.begin(textareaRef.current!)
-    imeEnterGesture.setComposing(true)
-  })
-  const editorCompositionEnd = useLatestHandler((event: React.CompositionEvent<HTMLDivElement>) => {
-    const compositionWasActive = imeEnterGesture.isComposing()
-    imeEnterGesture.setComposing(false)
-    if (compositionWasActive) {
-      settleImeValue(textareaRef.current!)
-    }
-    notifyNativeChatComposerState()
-    // A launch card takes the chord before this field, so a press delivered again would launch twice.
-    if (launchPrompt === undefined) {
-      hangulChord.replayAfterCommit(event.nativeEvent, () => {
-        if (textareaRef.current) {
-          flushSync(() => settleImeValue(textareaRef.current!))
-        }
-      })
-    }
-  })
   const editorPaste = useLatestHandler(onPaste)
   const attach = useLatestHandler(onAttach)
   const dictationToggle = useLatestHandler(onDictationToggle)
@@ -280,26 +245,6 @@ export function NativeChatComposerField({
   const runSteerPreview = useLatestHandler(onSteerPreview ?? noop)
   const stop = useLatestHandler(onStop ?? noop)
   const exitGoalMode = useLatestHandler(goalMode?.exit ?? noop)
-
-  // Browser owns the provisional value; React synchronizes drafts only between IME sessions.
-  useLayoutEffect(() => {
-    const textarea = textareaRef.current
-    if (!textarea) {
-      return
-    }
-    if (imeEnterGesture.isComposing()) {
-      // Remember async send clears during composition so sent text cannot leak into the next message; other drafts still yield to IME.
-      if (draft === '' && textarea.value !== '') {
-        deferredImeClear.defer()
-      }
-      return
-    }
-    deferredImeClear.forget()
-    if (draft !== editorDraftRef.current && textarea.value !== draft) {
-      textarea.value = draft
-    }
-    editorDraftRef.current = draft
-  }, [deferredImeClear, draft, imeEnterGesture, textareaRef])
 
   // Stable so the memoized option pickers keep their identity.
   const focusComposer = useCallback(() => textareaRef.current?.focus(), [textareaRef])
@@ -337,6 +282,7 @@ export function NativeChatComposerField({
             onChooseMention={onChooseMentionFile}
             onHoverMention={onHoverMentionOption}
           />
+          {docked ? <NativeChatEscapeStopToast shown={escapeStopArmed} /> : null}
           <NativeChatComposerNotices
             notices={notices.map((notice) =>
               // A dismissed row takes its focused × with it; the message box gets focus back.
@@ -410,11 +356,11 @@ export function NativeChatComposerField({
                   sideChat={sideChat}
                   linkedSource={launchPrompt?.toolbar?.linkedSource}
                   onUnlinkSource={launchPrompt?.toolbar?.onUnlinkSource}
-                  onChange={editorChange}
+                  onChange={textInput.change}
                   onKeyDownCapture={editorKeyDownCapture}
-                  onBlur={editorBlur}
-                  onCompositionStart={editorCompositionStart}
-                  onCompositionEnd={editorCompositionEnd}
+                  onBlur={textInput.blur}
+                  onCompositionStart={textInput.compositionStart}
+                  onCompositionEnd={textInput.compositionEnd}
                   onPasteCapture={editorPaste}
                   onSelect={editorSelect}
                   aria-expanded={autocomplete.mode !== 'none'}

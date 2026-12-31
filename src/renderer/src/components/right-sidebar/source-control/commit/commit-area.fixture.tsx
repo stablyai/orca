@@ -6,7 +6,7 @@ import type { PrimaryActionInputs } from '@/lib/source-control/actions/source-co
 import { resolveDropdownItems } from '../panel/source-control-dropdown-items'
 import { resolveRemoteActionError } from '../sync/remote-refresh'
 import { resolveBlockedCreateReviewNoticeMessage } from '../review/source-control-create-review-blocked-action'
-import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
 
 function PublishState({
   anotherWorkspace,

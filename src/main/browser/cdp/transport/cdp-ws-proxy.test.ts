@@ -179,4 +179,26 @@ describe('CdpWsProxy', () => {
     })
     client.close()
   })
+
+  // agent-browser would take the thrown error for the element and answer about that.
+  it('fails a lookup whose selector the page cannot parse, and forwards other page errors', async () => {
+    const client = await connect(endpoint)
+    const thrown = (className: string, description: string) => ({
+      result: { type: 'object', subtype: 'error', className, objectId: '1.2.3' },
+      exceptionDetails: { exception: { className, description } }
+    })
+    const lookup = (id: number) =>
+      sendAndReceive(client, { id, method: 'Runtime.evaluate', params: { expression: 'x' } })
+
+    const invalid = `SyntaxError: Failed to execute 'querySelector' on 'Document': 'text=Save' is not a valid selector.`
+    mock.webContents.debugger.sendCommand.mockResolvedValue(
+      thrown('DOMException', `${invalid}\n    at <anonymous>:1:10`)
+    )
+    expect(await lookup(1)).toMatchObject({ id: 1, error: { message: invalid } })
+
+    const other = thrown('TypeError', 'TypeError: x is not a function')
+    mock.webContents.debugger.sendCommand.mockResolvedValue(other)
+    expect(await lookup(2)).toMatchObject({ id: 2, result: other })
+    client.close()
+  })
 })

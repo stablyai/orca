@@ -34,7 +34,15 @@ function seedLinkedIssue(): void {
     repos: [FIXTURE_REPO],
     worktreesByRepo: { [FIXTURE_REPO.id]: [workspace] },
     issueCache: {
-      [issueCacheKey(FIXTURE_REPO.path, FIXTURE_REPO.id, 7, state.settings, null, null, true)]: {
+      [issueCacheKey({
+        repoPath: FIXTURE_REPO.path,
+        repoId: FIXTURE_REPO.id,
+        issueNumber: 7,
+        settings: state.settings,
+        connectionId: null,
+        executionHostId: null,
+        hasRepoOwner: true
+      })]: {
         data: {
           number: 7,
           title: 'Login flow loops',

@@ -1,10 +1,13 @@
 import { useNativeChatComposerEditSession } from '../queue/editing/use-native-chat-composer-edit-session'
 import { useNativeChatComposerNotice } from './controls/use-native-chat-composer-notice'
 import { useNativeChatMobileHoldNotice } from '../host-access/use-native-chat-mobile-hold-notice'
+import { useTerminalChatOrcaAway } from '../host-access/use-native-chat-host-outage-notice'
+import { showOrcaAwayNow } from '@/runtime/orca-away/orca-away-status'
 import { forwardRef, useCallback, useContext, useLayoutEffect, useRef } from 'react'
 import { NativeChatMarkdownImageOwnerContext } from '../media/images/native-chat-markdown-image-owner'
 import { useNativeChatComposerCaret } from './editor/use-native-chat-composer-caret'
 import { useNativeChatComposerInterrupt } from './submit/use-native-chat-composer-interrupt'
+import { useNativeChatEscapeStop } from './submit/use-native-chat-escape-stop'
 import { useNativeChatContextUsageSummary } from '../usage/use-native-chat-context-usage-summary'
 import { useNativeChatDraft } from '../drafts/use-native-chat-draft'
 import { useNativeChatDraftEvents } from './editor/use-native-chat-draft-events'
@@ -52,6 +55,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       afterStop,
       onStop,
       escapeStops = true,
+      turnId,
       onOptimisticSend,
       optimisticSendOutcome,
       onOptimisticSendCanceled,
@@ -90,9 +94,12 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setDraft,
       setCaret
     })
+    const chatPtyId = structuredTransport ? null : targetPtyId
+    const orcaAway = useTerminalChatOrcaAway(chatPtyId)
+    const mobileHold = useNativeChatMobileHoldNotice(chatPtyId, canSend)
     const { notices, setNotice } = useNativeChatComposerNotice(
       chatNotices,
-      useNativeChatMobileHoldNotice(structuredTransport ? null : targetPtyId, canSend),
+      orcaAway?.notice ?? mobileHold,
       draftScopeKey,
       draft
     )
@@ -286,6 +293,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       imageAttachments,
       disabled,
       ...mentions.submitHold,
+      ...orcaAway?.submitHold,
       preparingDrop: fileDrops.preparingDrop,
       sendPty,
       sendStructured,
@@ -310,6 +318,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       orcaCommand: submission.orcaCommand,
       goalMode: goalMode.active,
       ...mentions.sendHold,
+      ...orcaAway?.sendHold,
       sideChatOpening: !pending && !launchPrompt && sideChatOpening(draft),
       sideChatSent: !pending && !launchPrompt && sideChatSent(draft)
     })
@@ -339,6 +348,11 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       onStop,
       resolveTarget
     })
+    const { escapeStopArmed, pressEscape } = useNativeChatEscapeStop({
+      canStop: isWorking && !isStopping && !inputOwnedByCard && hasPty && !!onStop && escapeStops,
+      turnKey: JSON.stringify([draftScopeKey, turnId]),
+      interrupt
+    })
 
     const open = mentions.autocomplete.mode !== 'none'
     const steerChord = useNativeChatSteerChordPreview(root, sendButton, steerHead, send, open)
@@ -359,9 +373,13 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       dispatchPickerCommand:
         editSession || fileDrops.preparingDrop
           ? chooseEditItem
-          : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
+          : (item) =>
+              // Completed, not run: the command waits in the box until Orca is back.
+              showOrcaAwayNow()
+                ? completeItem(item)
+                : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand))(item),
       dismissPicker: picker.dismiss,
-      interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
+      interrupt: editSession?.cancel ?? (escapeStops ? pressEscape : undefined),
       send: sendDraft,
       hasAttachments: imageAttachments.length > 0 || fileDrops.preparingDrop,
       ...(!editSession && steerHead ? { steerHead } : {}),
@@ -417,7 +435,14 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             attachmentEnvironmentId={structuredTransport?.runtimeEnvironmentId ?? undefined}
             terminalHost={structuredTransport ? undefined : imageOwner?.runtimeContext}
             {...sendButton}
-            {...{ isWorking, isStopping, afterStop, attachDisabled, imeEnterGesture }}
+            {...{
+              isWorking,
+              isStopping,
+              escapeStopArmed,
+              afterStop,
+              attachDisabled,
+              imeEnterGesture
+            }}
             composingSubmissionRef={composingSubmissionRef}
             {...Dictation.nativeChatDictationFieldProps(dict)}
             {...draftEvents}
@@ -425,7 +450,11 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onKeyDown={handleKeyDown}
             onPaste={handlePasteEvent}
             pickerListboxId={picker.listboxId}
-            onChoosePickerItem={goalMode.interceptPick(orcaCommands.interceptPick(completeItem))}
+            onChoosePickerItem={(item) =>
+              item.kind === 'command' && item.orcaOwned && showOrcaAwayNow()
+                ? completeItem(item)
+                : goalMode.interceptPick(orcaCommands.interceptPick(completeItem))(item)
+            }
             goalMode={goalMode}
             onRetrySkills={picker.retrySkills}
             onChooseMentionFile={mentions.chooseMention}

@@ -49,6 +49,7 @@ export function NewWorkspaceSshConnectionField({
               ]}
               disabled={sshGate.connectInProgress}
               onPress={onConnect}
+              accessibilityRole="button"
             >
               <Text style={styles.sshConnectText}>
                 {sshGate.connectInProgress

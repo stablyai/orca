@@ -3,7 +3,7 @@
 import type { BotRef } from '@/lib/bot-hosts'
 import { botHostHasCapability } from '@/lib/bot-host-capability'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 
 export function botHostTakes(bot: BotRef, capability: RuntimeCapability): boolean {
   return botHostHasCapability(bot.hostId, capability, readRuntimeStatuses())

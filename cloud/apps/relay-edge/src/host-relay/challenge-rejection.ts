@@ -6,7 +6,7 @@
 //   transcript: another signed field differs
 //   proof_refused: the relay refused the answer, and the desktop echoed that close back
 //   other: anything else, or a peer that names no check
-export type ChallengeRejection =
+type ChallengeRejection =
   | 'clock_skew'
   | 'resume_declined'
   | 'origin_mismatch'

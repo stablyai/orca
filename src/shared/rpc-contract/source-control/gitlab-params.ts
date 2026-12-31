@@ -35,7 +35,7 @@ export const GitLabRateLimit = lazyZodSchema(() =>
 )
 
 // Callers normalize absent refs to null; optional alone would reject those payloads.
-export const GitLabProjectRef = lazyZodSchema(() =>
+const GitLabProjectRef = lazyZodSchema(() =>
   z
     .object({
       host: requiredString('Missing GitLab host'),
@@ -82,7 +82,7 @@ export const CreateIssue = lazyZodSchema(() =>
   })
 )
 
-export const IssueUpdate = lazyZodSchema(() =>
+const IssueUpdate = lazyZodSchema(() =>
   z.object({
     state: z.enum(['opened', 'closed']).optional(),
     title: z.string().optional(),
@@ -116,9 +116,12 @@ export const UpdateMr = lazyZodSchema(() =>
     updates: z.object({
       title: z.string().optional(),
       body: z.string().optional(),
+      baseBody: z.string().optional(),
+      unconfirmedBodies: z.array(z.string()).optional(),
       addLabels: z.array(z.string()).optional(),
       removeLabels: z.array(z.string()).optional(),
-      readyForReview: z.literal(true).optional()
+      readyForReview: z.literal(true).optional(),
+      draft: z.literal(true).optional()
     }),
     projectRef: GitLabProjectRef
   })

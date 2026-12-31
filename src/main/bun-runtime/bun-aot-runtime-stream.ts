@@ -1,7 +1,7 @@
 import { createHash, type Hash } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import { mainSessionFetch } from '../network/main-session-fetch'
+import { cloudSessionFetch } from '../network/main-session-fetch'
 
 export type BunAotDownloadErrorCode =
   | 'aborted'
@@ -16,7 +16,9 @@ export type BunAotDownloadErrorCode =
   | 'too_large'
   | 'unpack_failed'
   | 'signature_invalid'
+  | 'signature_timeout'
   | 'self_check_failed'
+  | 'self_check_timeout'
 
 export class BunAotDownloadError extends Error {
   readonly code: BunAotDownloadErrorCode
@@ -119,7 +121,7 @@ export async function streamBinaryWithRetries(options: {
         downloadedBytes > 0 ? { Range: `bytes=${String(downloadedBytes)}-` } : {}
       let response: Response
       try {
-        response = await mainSessionFetch(url, {
+        response = await cloudSessionFetch(url, {
           signal: attemptController.signal,
           redirect: 'follow',
           headers

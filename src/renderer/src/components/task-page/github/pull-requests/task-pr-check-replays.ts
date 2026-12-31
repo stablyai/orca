@@ -8,9 +8,9 @@ import {
   prChecksCacheSuffix,
   sourceScopedRepoCacheKey
 } from '@/store/github/cache/cache-identity'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
 type PRCheckReplay = {
   contract: PRCheckContract
@@ -19,7 +19,7 @@ type PRCheckReplay = {
   ttlMs: number
 }
 
-export type PRCheckReplays = Map<string, PRCheckReplay>
+type PRCheckReplays = Map<string, PRCheckReplay>
 
 function readCachedPRChecksObservedAt(
   repoPath: string,
@@ -30,16 +30,13 @@ function readCachedPRChecksObservedAt(
   const { checksCache } = useAppStore.getState()
   // A GitHub task source scopes the key by itself, so fetchPRChecks' repo-owner inputs do not apply.
   const key = (sha?: string) =>
-    sourceScopedRepoCacheKey(
+    sourceScopedRepoCacheKey({
       repoPath,
       repoId,
-      prChecksCacheSuffix(item.number, item.prRepo, sha),
-      undefined,
-      undefined,
-      undefined,
+      suffix: prChecksCacheSuffix(item.number, item.prRepo, sha),
       sourceContext,
-      true
-    )
+      hasRepoOwner: true
+    })
   const cached = checksCache[key(item.headSha)] ?? (item.headSha ? checksCache[key()] : undefined)
   return cached && (!item.headSha || cached.headSha === item.headSha) ? cached.fetchedAt : undefined
 }

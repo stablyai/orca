@@ -57,7 +57,12 @@ export function splitGeneratedCommitMessage(message: string): GeneratedCommitMes
   const normalized = cleanGeneratedCommitMessage(message)
   const firstNewline = normalized.indexOf('\n')
   const subjectLine = firstNewline === -1 ? normalized : normalized.slice(0, firstNewline)
-  const subject = subjectLine.trim().replace(/[.]+$/g, '').trimEnd()
+  // Why: strip a sentence's final period, but keep a path or wildcard such as `./...` or ` ..`.
+  const subject = subjectLine
+    .trim()
+    .replace(/(?<=[^\s/\\.])\.+$/, '')
+    .replace(/^\.+$/, '')
+    .trimEnd()
   const body = firstNewline === -1 ? '' : normalized.slice(firstNewline + 1).trim()
   const safeSubject = subject.length > 0 ? subject : 'Update project files'
   return {

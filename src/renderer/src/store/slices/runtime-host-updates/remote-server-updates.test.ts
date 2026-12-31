@@ -2,9 +2,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   REMOTE_SERVER_UPDATE_CAPABILITY,
   type RemoteServerUpdateSupport
-} from '../../../../../shared/remote-runtime/host-catalog/remote-server-update'
+} from '#shared/remote-runtime/host-catalog/remote-server-update'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import { classifyRemoteServerUpdateErrorReason } from '@/diagnostics/telemetry/remote-outcome-telemetry'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { RemoteServerUpdaterStatusError } from '#shared/remote-runtime/host-updates/remote-server-updater-polling'
+import { remoteOutcomesEventSchemas } from '#shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
+import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 
 const HOST = 'fixture-host'
@@ -213,4 +218,46 @@ it('retries a failed server while its batch still updates another, and keeps tha
   await retry
   expect(state().remoteServerUpdates.get('server-b')?.phase).toBe('failed')
   expect(state().remoteServerUpdatesRunning).toBe(false)
+})
+
+it('classifies releaseNotReady and requested-version-unavailable errors with schema-valid telemetry reasons', () => {
+  const releaseGap = classifyRemoteServerUpdateErrorReason(
+    new RemoteServerUpdaterStatusError({
+      state: 'error',
+      ...updaterCodedMessage('releaseNotReady'),
+      retryable: true
+    }),
+    'checking-update',
+    false
+  )
+  const unavailable = classifyRemoteServerUpdateErrorReason(
+    new Error('remote_update_requested_version_unavailable'),
+    'checking-update',
+    false
+  )
+  const structuredUnavailable = classifyRemoteServerUpdateErrorReason(
+    new RuntimeRpcCallError({
+      id: 'rpc-1',
+      ok: false,
+      error: {
+        code: 'remote_update_requested_version_unavailable',
+        message: 'The requested Orca version is not available for this server.'
+      }
+    }),
+    'checking-update',
+    false
+  )
+
+  expect(releaseGap).toBe('release_not_ready')
+  expect(unavailable).toBe('requested_version_unavailable')
+  expect(structuredUnavailable).toBe('requested_version_unavailable')
+  for (const reason of [releaseGap, unavailable, structuredUnavailable]) {
+    expect(
+      remoteOutcomesEventSchemas.remote_server_update_result.safeParse({
+        source: 'supervised_orcad',
+        result: 'failed',
+        reason
+      }).success
+    ).toBe(true)
+  }
 })

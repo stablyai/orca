@@ -1,10 +1,10 @@
 /** Resolves an installed slot to something a supervisor may start. */
-import type { ServeRuntimeSelection } from '../../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
-import type { OrcadRuntimeFallbackState } from '../../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+import type { ServeRuntimeSelection } from '#shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
+import type { OrcadRuntimeFallbackState } from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
 import {
   ORCAD_STANDALONE_TARBALL_CORE_ARTIFACTS,
   ORCAD_TARBALL_CORE_ARTIFACTS
-} from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+} from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
 import {
   computeRemoteInstallDir,

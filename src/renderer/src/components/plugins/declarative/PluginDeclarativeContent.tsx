@@ -1,7 +1,7 @@
 import { NativeChatHighlightedCode } from '@/components/native-chat/markdown/code/NativeChatHighlightedCode'
 import { MarkdownGitHubCallout } from '@/components/comment-markdown/markdown-github-callout'
 import { useTranslate } from '@/i18n/use-translate'
-import type { PluginDeclarativeProps } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+import type { PluginDeclarativeProps } from '#shared/plugins/declarative/plugin-declarative-catalog'
 import { PluginDeclarativeIconGlyph } from './plugin-declarative-icons'
 
 /** Read-only code, colored by Orca's own highlighter (built-in and plugin-contributed grammars). */

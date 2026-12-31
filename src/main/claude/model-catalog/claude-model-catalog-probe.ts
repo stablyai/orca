@@ -192,7 +192,8 @@ export function createClaudeModelCatalogProbe(
     ]
     const argsFor = (strictMcp: boolean, settingScopes: readonly string[]) => [
       ...buildClaudeModelListArgs(strictMcp, userArgs),
-      ...(cwd ? ['--setting-sources', settingScopes.join(',')] : []),
+      '--setting-sources',
+      settingScopes.join(','),
       ...userArgs
     ]
     const configDir = requireLegacyAgentSessionAccountHome(accountHome).path
@@ -203,14 +204,15 @@ export function createClaudeModelCatalogProbe(
     )
     assertStructuredAgentResolutionCurrent(operation)
     // A command line that may name files relative to the chat's folder runs there, reading only
-    // user settings so the project's settings never narrow the account's list.
+    // user settings so the project's settings never narrow the account's list; so does one
+    // without a folder, which runs wherever Orca was started.
     const listIn = catalogListingDirectory(
       command,
       [...prefixArgs, ...userArgs],
       cwd,
       launchDirectory
     )
-    const settingSources = listIn === cwd ? CLAUDE_DEFAULT_SETTING_SOURCES : ['user']
+    const settingSources = cwd && listIn === cwd ? CLAUDE_DEFAULT_SETTING_SOURCES : ['user']
     const args = argsFor(true, settingSources)
     const settings: (Record<string, unknown> | null)[] = []
     let file: string | null = null
@@ -347,11 +349,6 @@ export function createClaudeModelCatalogProbe(
         if (outcome instanceof AgentModelCatalogProbeError) {
           if (outcome.executableMissing) {
             throw new AgentModelCatalogUnavailableError({ reason: 'cliMissing' })
-          }
-          if (deferred) {
-            signal?.throwIfAborted()
-            holdListingWithoutOwnLogin(deferred.launch)
-            throw deferred.error
           }
           throw outcome
         }
