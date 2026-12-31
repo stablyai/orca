@@ -218,6 +218,7 @@ export function OptionPager(props: {
   const screenLeft = useContext(RouteLeftContext)
   const pageLeft = useCallback(() => screenLeft() || swipe.current.closing, [screenLeft, swipe])
   const page = <RouteLeftContext value={pageLeft}>{props.page}</RouteLeftContext>
+  const inSheet = useContext(InsideBottomDrawerContext)
   const lifted = held && LIFTED
   // A page that fills a screen scrolls itself.
   const { place, offset } = usePagePlace(pageOpen && !props.fill)
@@ -264,7 +265,7 @@ export function OptionPager(props: {
           <Animated.View
             style={[
               styles.fillPage,
-              props.inset && [styles.gutter, styles.movingPage],
+              props.inset && [styles.gutter, inSheet ? styles.moving : styles.movingPage],
               lifted,
               pageStyle
             ]}
@@ -560,7 +561,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // Opaque while two levels overlap, as the pager's page is.
   moving: { backgroundColor: GLASS_ON ? undefined : colors.sheetSurface },
-  // It fills a whole screen there, not a sheet.
+  // Over a whole screen rather than in a sheet.
   movingPage: { backgroundColor: GLASS_ON ? undefined : colors.panelPage },
   fillPage: { ...StyleSheet.absoluteFill, backgroundColor: colors.bgBase }
 }))

@@ -121,8 +121,8 @@ function RailPad({
         role="group"
         accessibilityLabel={t('session.terminalToolbar.directionPad', 'D-pad')}
       >
-        {PAD_ROWS.map((row, index) => (
-          <View key={index} style={styles.railPadRow}>
+        {PAD_ROWS.map((row) => (
+          <View key={row[0]?.key.id} style={styles.railPadRow}>
             {row.map(({ key, Icon, reach }) => (
               <Pressable
                 key={key.id}
