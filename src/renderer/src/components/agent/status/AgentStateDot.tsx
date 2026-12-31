@@ -36,6 +36,8 @@ type Props = {
   tooltipSide?: StateIndicatorTooltipSide
   /** Program-reported 0–100; live states then draw a filling ring instead of the spinner/glyph. */
   progress?: number
+  /** Compact rows can name and illustrate the call inside the working ring. */
+  workingTool?: { name: string; icon: React.JSX.Element }
   /** Unread completion uses an emerald CircleCheck and announces unread; read completions settle to a neutral Check. */
   unread?: boolean
 }
@@ -76,6 +78,7 @@ export const AgentStateDot = React.memo(function AgentStateDot({
   title,
   tooltipSide,
   progress,
+  workingTool,
   unread = false
 }: Props): React.JSX.Element {
   const t = useTranslate()
@@ -83,7 +86,9 @@ export const AgentStateDot = React.memo(function AgentStateDot({
   const ring = progressRing(state, progress)
   const announceUnread = unread && state === 'done'
   // Pass t: React Compiler caches these on their inputs, so module translate() would keep the old language.
-  const stateLabel = agentStateLabel(state, t)
+  const tool = state === 'working' && !ring ? workingTool : undefined
+  const baseLabel = agentStateLabel(state, t)
+  const stateLabel = tool ? `${baseLabel} · ${tool.name}` : baseLabel
   const label = announceUnread
     ? t('workspace.activity.unreadLabel', '{{status}} · Unread', {
         status: stateLabel
@@ -103,10 +108,23 @@ export const AgentStateDot = React.memo(function AgentStateDot({
   } else if (state === 'working') {
     indicator = (
       <span
-        className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
+        className={cn(
+          'inline-flex shrink-0 items-center justify-center',
+          tool && 'relative',
+          box,
+          className
+        )}
+        role={tool ? 'img' : undefined}
         aria-label={stateLabel}
       >
-        <AgentWorkingSpinner size={spinnerPx} />
+        {tool ? (
+          <>
+            <AgentWorkingSpinner className="absolute size-3.5" ringClassName="border" />
+            {tool.icon}
+          </>
+        ) : (
+          <AgentWorkingSpinner size={spinnerPx} />
+        )}
       </span>
     )
   } else if (state === 'monitoring') {

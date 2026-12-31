@@ -101,6 +101,9 @@ export function structuredAgentSessionStatusSummary({
       : {}),
     ...(session.restartResume ? { restartResume: { phase: session.restartResume.phase } } : {}),
     ...projected,
+    ...(session.child && !stopping && state.runningToolCategory
+      ? { runningToolCategory: state.runningToolCategory }
+      : {}),
     ...(projected.turnOutcome === 'interruption' &&
       request?.kind === 'turn' && {
         interruptedTurnKey: createHash('sha256')
@@ -276,6 +279,7 @@ export function releasedStructuredStatusSummary(
   const {
     hostExecutionOwned: _hostExecutionOwned,
     hostExecutionPhase: _hostExecutionPhase,
+    runningToolCategory: _runningToolCategory,
     startingMcpServers: _startingMcpServers,
     stopping: _stopping,
     compacting: _compacting,

@@ -19,6 +19,8 @@ import {
 } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import { AGENT_STATUS_TOOL_NAME_MAX_LENGTH } from '#shared/agent-status/contracts/agent-status-types'
 import { describeToolInput } from '#shared/native-chat/tools/native-chat-tool-summary'
+import type { NativeChatToolCallBlock } from '#shared/native-chat/native-chat-types'
+import { nativeChatToolCategory } from '#shared/native-chat/tools/native-chat-tool-icon'
 import { connectorTurnCommand } from '#shared/connectors/connector-turn-activity-line'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { readJournalSqlOrcaStopCut } from '../journal-sql-status-cuts'
@@ -107,6 +109,8 @@ export function readJournalSqlStatusState(
     ? normalizeOptionalField(describeToolInput(block.input), AGENT_STATUS_TOOL_INPUT_MAX_LENGTH)
     : undefined
   const toolCommand = block ? connectorTurnCommand(block.name, block.input) : undefined
+  const runningToolCategory =
+    activeTurn && toolName ? currentToolCategory(tool, block, scope) : undefined
   const request = status === 'idle' ? requests.latestRequest : null
   // Status words only an interrupted request by its cause; a finished one needs no cut read.
   const turnOutcome = nativeChatStatusRequestOutcome(
@@ -158,6 +162,7 @@ export function readJournalSqlStatusState(
     ...(turnFailure ? { turnFailure } : {}),
     ...(repeatedRefusal ? { repeatedMailRefusal: true as const } : {}),
     ...(toolCommand ? { toolCommand } : {}),
+    ...(runningToolCategory ? { runningToolCategory } : {}),
     ...(tool && toolName && nativeChatTaskListTool(toolName)
       ? { planWrite: journalPlanWrite(tool, state.epoch) }
       : {}),
@@ -186,6 +191,18 @@ export function readJournalSqlStatusState(
       ...awaited
     }
   }
+}
+
+function currentToolCategory(
+  tool: AgentJournalRenderItem | null,
+  block: NativeChatToolCallBlock | null,
+  scope?: StructuredAgentSessionWorkScope
+): JournalStatusState['runningToolCategory'] {
+  if (!tool || block?.state !== 'running' || (scope && !scope.isCurrentItem(tool.itemId))) {
+    return undefined
+  }
+  // Classify the call itself, so a shell keeps its terminal glyph regardless of the command.
+  return nativeChatToolCategory(block.name, block.mcpIdentity) ?? 'other'
 }
 
 function repeatedMailRefusal(
