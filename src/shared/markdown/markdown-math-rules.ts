@@ -124,14 +124,30 @@ const SHELL_VARIABLE = /^(?:[A-Za-z_]\w*|\{[A-Za-z_]\w*(?::[-+=?][^{}\s]*)?\})(?
 const NAME_AFTER_MARK = /(?:\\?[_*])+[A-Za-z0-9]/y
 const SHELL_ARGUMENT = /^(?:[A-Za-z_]\w*|\{[^}\n]+\}|@)(?:[./:-][^"\n]*)?"./s
 const VARIABLE_BEFORE_PROSE =
-  /^\w{2,}\s+"$|^(?:\w+|\{\w+\})(?:[.,]\s|\s+(?:\p{L}{2,}\s|[A-Z_]\w*=|\\?[*~\p{Ps}]))/u
-const PROSE_BEFORE_MATH = /(?:[:="]|[\s\\*~\p{Ps}][*~\p{Ps}])$/u
+  /^\w{2,}\s+"$|^(?:\w+|\{\w+\})(?:[:./@]\S*)?(?:[.,;:)]\s|\s+(?:--?\w|[\p{L}\d.]+[:;,]?\s|[A-Z_]\w*=|\\?[*~\p{Ps}]))/u
+const PROSE_BEFORE_MATH = /(?:[:="]|\sO\(|[\s\\*~\p{Ps}][*~\p{Ps}\p{Sm}-])$/u
+
+function isShellArgument(
+  variable: string,
+  before: string | undefined,
+  next: string,
+  startsName: boolean
+): boolean {
+  return (
+    SHELL_ARGUMENT.test(variable) ||
+    (startsName && before === '@' && /^[A-Za-z_]\w*=$/.test(variable)) ||
+    (startsName && before === '"' && /^[A-Z_]\w*"$/.test(variable)) ||
+    (/[\p{L}_@{(\\]/u.test(next) &&
+      VARIABLE_BEFORE_PROSE.test(variable) &&
+      PROSE_BEFORE_MATH.test(variable))
+  )
+}
 
 // A double quote can be a prime in math or a shell argument boundary.
 function isQuotedMathExpression(body: string, before: string | undefined, next: string): boolean {
   if (
     !/[\p{L}\p{N}\p{Pe}]['"′″]+$/u.test(body) ||
-    !/"\s*(?:[-\p{Sm}!^*/(,]|\\(?![[\]]))/u.test(body)
+    !/"\s*(?:[-\p{Sm}!^*/(,]|\\(?!(?:\\\\)*[[\]]))/u.test(body)
   ) {
     return false
   }
@@ -167,6 +183,9 @@ export function singleDollarRejection(
   const argument =
     (before !== undefined && ':@"/='.includes(before)) ||
     (previous === '"' && /"\s+(?:[-+>][^"\s]*\s+)?"$/.test(body))
+  if (argument && next === '\\' && CJK_TEXT.test(previous) && /^\w+/.test(body)) {
+    return true
+  }
   if (!pair && !argument) {
     return false
   }
@@ -179,10 +198,7 @@ export function singleDollarRejection(
   }
   return (
     argument &&
-    (SHELL_ARGUMENT.test(variable) ||
-      (/[\p{L}_@{(\\]/u.test(next) &&
-        VARIABLE_BEFORE_PROSE.test(variable) &&
-        PROSE_BEFORE_MATH.test(variable))) &&
+    isShellArgument(variable, before, next, name) &&
     !isQuotedMathExpression(unescaped, before, next) &&
     !isFinishedExpression(body)
   )
