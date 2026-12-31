@@ -16,6 +16,40 @@ import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 
 /** Host API 1.8: create workspaces and resume agents, as `orca worktree create` and a resume do. */
 
+const workspaceCreateLinkedItemSchema = lazyZodSchema(() =>
+  z
+    .strictObject({
+      type: z.enum(['issue', 'pr', 'mr']),
+      /** Positive numeric id, or 0 when `identifier` carries the item key. */
+      number: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+      /** Custom key shown on the workspace card (for example `PROJ-42` or `!128`). */
+      identifier: z.string().trim().min(1).max(128).optional(),
+      title: z.string().trim().min(1).max(512).optional(),
+      url: z
+        .string()
+        .max(2048)
+        .refine((value) => {
+          try {
+            const parsed = new URL(value)
+            return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+          } catch {
+            return false
+          }
+        }, 'url must be an http or https URL')
+        .optional(),
+      /** Optional task source id within this plugin. */
+      sourceId: z.string().trim().min(1).max(128).optional(),
+      /** Human-readable provider badge label shown on the workspace card. */
+      providerLabel: z.string().trim().min(1).max(128).optional()
+    })
+    .refine(
+      (item) => (item.number !== undefined && item.number > 0) || item.identifier !== undefined,
+      {
+        message: 'linkedItem requires a positive number or an identifier'
+      }
+    )
+)
+
 const workspaceCreateParams = lazyZodSchema(() =>
   z
     .strictObject({
@@ -43,7 +77,9 @@ const workspaceCreateParams = lazyZodSchema(() =>
        *  settings say, and a project set to ask is refused. */
       setup: z.literal('skip').optional(),
       /** Shows the new workspace in Orca's window; default false. */
-      open: z.boolean().optional()
+      open: z.boolean().optional(),
+      /** Optional issue, PR or MR from this plugin to attach to the created workspace. */
+      linkedItem: workspaceCreateLinkedItemSchema.optional()
     })
     .refine((params) => params.prompt === undefined || params.agent !== undefined, {
       message: 'prompt requires agent',

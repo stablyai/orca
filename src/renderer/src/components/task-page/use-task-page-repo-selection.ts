@@ -13,9 +13,13 @@ import { buildSelectedReposKey } from '@/components/task-page/task-page-work-ite
 import {
   normalizeVisibleTaskProviders,
   restoreAvailableDefaultTaskProvider,
-  resolveVisibleTaskProvider,
-  type TaskProvider
+  resolveVisibleTaskSource,
+  type TaskProvider,
+  type TaskSourceId
 } from '../../../../shared/work-items/task-providers'
+import { createTaskSourceHandlerRegistry } from '#shared/work-items/task-source-handlers'
+import { usePluginTaskSources } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { resolvePluginPanelIcon } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
 import {
   getSourceOptions,
   getGitHubModeButtons,
@@ -45,6 +49,132 @@ const readLocalizedOptions = () => ({
   linearDisplayPropertyOptions: getLinearDisplayProperties()
 })
 
+function useTaskPageListOptions({
+  languageRevision,
+  settings,
+  preflightStatus,
+  preflightStatusCurrent,
+  linearConnected,
+  selectedRepos
+}: {
+  languageRevision: number
+  settings: TaskPageGroups['taskPage']['settings']
+  preflightStatus: TaskPageGroups['providerStatus']['preflightStatus']
+  preflightStatusCurrent: boolean
+  linearConnected: boolean
+  selectedRepos: TaskPageGroups['repoCatalog']['repos']
+}) {
+  const { updateSettings } = appStoreActions
+  const preferredVisibleTaskProviders = useMemo(
+    () => normalizeVisibleTaskProviders(settings?.visibleTaskProviders),
+    [settings?.visibleTaskProviders]
+  )
+  const defaultTaskSource = settings?.defaultTaskSource ?? 'github'
+  const visibleTaskProviders = useMemo(
+    () =>
+      restoreAvailableDefaultTaskProvider(
+        preferredVisibleTaskProviders,
+        {
+          gitlabInstalled: preflightStatusCurrent && preflightStatus?.glab?.installed === true,
+          linearConnected: linearConnected === true
+        },
+        defaultTaskSource
+      ),
+    [
+      defaultTaskSource,
+      linearConnected,
+      preferredVisibleTaskProviders,
+      preflightStatusCurrent,
+      preflightStatus?.glab?.installed
+    ]
+  )
+  const pluginTaskSources = usePluginTaskSources()
+  const localizedOptions = recomputeOn([languageRevision], readLocalizedOptions)
+  const { sourceOptions } = localizedOptions
+  const visibleTaskSources = useMemo<TaskSourceId[]>(
+    () => [...visibleTaskProviders, ...pluginTaskSources.map((source) => source.sourceKey)],
+    [pluginTaskSources, visibleTaskProviders]
+  )
+  const visibleSourceOptions = useMemo<
+    {
+      id: TaskSourceId
+      label: string
+      Icon: React.ComponentType<{ className?: string }>
+      disabled?: boolean
+      isPlugin?: true
+    }[]
+  >(
+    () => [
+      ...sourceOptions.filter((source) => visibleTaskProviders.includes(source.id)),
+      ...pluginTaskSources.map((source) => ({
+        id: source.sourceKey,
+        label: source.title,
+        Icon: resolvePluginPanelIcon(source.icon, source.iconPath),
+        isPlugin: true as const
+      }))
+    ],
+    [pluginTaskSources, sourceOptions, visibleTaskProviders]
+  )
+  const taskSourceHandlerRegistry = useMemo(
+    () => createTaskSourceHandlerRegistry({ visibleTaskProviders, pluginTaskSources }),
+    [pluginTaskSources, visibleTaskProviders]
+  )
+  const resolvedHandlersForSelectedRepos = useMemo(
+    () => taskSourceHandlerRegistry.resolveForRepos(selectedRepos),
+    [selectedRepos, taskSourceHandlerRegistry]
+  )
+  const fallbackPluginTaskSources = useMemo(() => {
+    const byKey = new Map<TaskSourceId, (typeof pluginTaskSources)[number]>(
+      pluginTaskSources.map((source) => [source.sourceKey, source])
+    )
+    return resolvedHandlersForSelectedRepos.fallbacks.flatMap((handler) => {
+      const source = byKey.get(handler.id)
+      return source ? [source] : []
+    })
+  }, [pluginTaskSources, resolvedHandlersForSelectedRepos.fallbacks])
+  const hideTaskSource = useCallback(
+    (provider: TaskProvider, label: string) => {
+      const visibleWithoutProvider = preferredVisibleTaskProviders.filter(
+        (visibleProvider) => visibleProvider !== provider
+      )
+      // Empty provider lists mean all, so hiding one source must leave another selected.
+      const nextVisibleTaskProviders: TaskProvider[] =
+        visibleWithoutProvider.length > 0 ? visibleWithoutProvider : ['github']
+      const nextVisibleTaskSources: TaskSourceId[] = [
+        ...nextVisibleTaskProviders,
+        ...pluginTaskSources.map((source) => source.sourceKey)
+      ]
+      const nextDefaultTaskSource = resolveVisibleTaskSource(
+        defaultTaskSource,
+        nextVisibleTaskSources
+      )
+      void updateSettings({
+        visibleTaskProviders: nextVisibleTaskProviders,
+        defaultTaskSource: nextDefaultTaskSource
+      }).catch(() => {
+        toast.error(
+          translate('auto.components.TaskPage.e9139db03f', 'Failed to hide {{value0}}.', {
+            value0: label
+          })
+        )
+      })
+    },
+    [defaultTaskSource, pluginTaskSources, preferredVisibleTaskProviders, updateSettings]
+  )
+
+  return {
+    defaultTaskSource,
+    visibleTaskProviders,
+    pluginTaskSources,
+    visibleTaskSources,
+    taskSourceHandlerRegistry,
+    fallbackPluginTaskSources,
+    ...localizedOptions,
+    visibleSourceOptions,
+    hideTaskSource
+  }
+}
+
 export function useTaskPageRepoSelection(
   groups: Pick<TaskPageGroups, 'taskPage' | 'repoCatalog' | 'providerStatus'>
 ) {
@@ -52,7 +182,6 @@ export function useTaskPageRepoSelection(
   const { repos } = groups.repoCatalog
   const { linearStatus, preflightStatus, jiraStatus, preflightStatusCurrent, linearConnected } =
     groups.providerStatus
-  const { updateSettings } = appStoreActions
   const eligibleRepos = useMemo(() => getTaskEligibleRepos(repos), [repos])
 
   const resolvedInitialSelection = useMemo<ReadonlySet<string>>(
@@ -131,60 +260,14 @@ export function useTaskPageRepoSelection(
     selectedJiraSiteId && selectedJiraSiteId !== 'all'
       ? (jiraSites.find((site) => site.id === selectedJiraSiteId) ?? null)
       : null
-  const preferredVisibleTaskProviders = useMemo(
-    () => normalizeVisibleTaskProviders(settings?.visibleTaskProviders),
-    [settings?.visibleTaskProviders]
-  )
-  const defaultTaskSource = settings?.defaultTaskSource ?? 'github'
-  const visibleTaskProviders = useMemo(
-    () =>
-      restoreAvailableDefaultTaskProvider(
-        preferredVisibleTaskProviders,
-        {
-          gitlabInstalled: preflightStatusCurrent && preflightStatus?.glab?.installed === true,
-          linearConnected: linearConnected === true
-        },
-        defaultTaskSource
-      ),
-    [
-      defaultTaskSource,
-      linearConnected,
-      preferredVisibleTaskProviders,
-      preflightStatusCurrent,
-      preflightStatus?.glab?.installed
-    ]
-  )
-  const localizedOptions = recomputeOn([languageRevision], readLocalizedOptions)
-  const { sourceOptions } = localizedOptions
-  const visibleSourceOptions = useMemo(
-    () => sourceOptions.filter((source) => visibleTaskProviders.includes(source.id)),
-    [sourceOptions, visibleTaskProviders]
-  )
-  const hideTaskSource = useCallback(
-    (provider: TaskProvider, label: string) => {
-      const visibleWithoutProvider = preferredVisibleTaskProviders.filter(
-        (visibleProvider) => visibleProvider !== provider
-      )
-      // Empty provider lists mean all, so hiding one source must leave another selected.
-      const nextVisibleTaskProviders: TaskProvider[] =
-        visibleWithoutProvider.length > 0 ? visibleWithoutProvider : ['github']
-      const nextDefaultTaskSource = resolveVisibleTaskProvider(
-        defaultTaskSource,
-        nextVisibleTaskProviders
-      )
-      void updateSettings({
-        visibleTaskProviders: nextVisibleTaskProviders,
-        defaultTaskSource: nextDefaultTaskSource
-      }).catch(() => {
-        toast.error(
-          translate('auto.components.TaskPage.e9139db03f', 'Failed to hide {{value0}}.', {
-            value0: label
-          })
-        )
-      })
-    },
-    [defaultTaskSource, preferredVisibleTaskProviders, updateSettings]
-  )
+  const listOptions = useTaskPageListOptions({
+    languageRevision,
+    settings,
+    preflightStatus,
+    preflightStatusCurrent,
+    linearConnected,
+    selectedRepos
+  })
 
   return {
     repoScope: {
@@ -206,12 +289,6 @@ export function useTaskPageRepoSelection(
       selectedJiraSiteId,
       selectedJiraSite
     },
-    listOptions: {
-      defaultTaskSource,
-      visibleTaskProviders,
-      ...localizedOptions,
-      visibleSourceOptions,
-      hideTaskSource
-    }
+    listOptions
   }
 }

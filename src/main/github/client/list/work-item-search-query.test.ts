@@ -57,3 +57,25 @@ it('wraps top-level OR in PR list requests without breaking dangling or ungroupe
     expect(request.search).toBe(`( ${expectedSearchTerms} ) repo:o/p type:pr`)
   }
 })
+
+it('uses updated-desc sorting when requested for issue and PR list requests', () => {
+  const issueRequest = buildWorkItemListRequest({
+    kind: 'issue',
+    ownerRepo: REPO,
+    limit: 24,
+    query: parseTaskQuery('is:open'),
+    page: 1,
+    sort: 'updated'
+  })
+  expect(issueRequest.args[3]).toContain('&sort=updated&order=desc')
+
+  const prRequest = buildWorkItemListRequest({
+    kind: 'pr',
+    ownerRepo: REPO,
+    limit: 24,
+    query: parseTaskQuery('is:open'),
+    page: 1,
+    sort: 'updated'
+  })
+  expect(prSearchArg(prRequest.args)).toBe('is:open sort:updated-desc')
+})

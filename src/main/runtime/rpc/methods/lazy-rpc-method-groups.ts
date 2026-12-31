@@ -39,6 +39,7 @@ const SERVICE_GROUPS = [
     async () => (await import('./client-writes/client-write-methods')).CLIENT_WRITE_METHODS
   ),
   group(['updater.'], async () => (await import('./updater/updater')).UPDATER_METHODS),
+  group(['tasks.'], async () => (await import('./tasks/tasks')).TASKS_METHODS),
   group(['aiVault.'], async () => (await import('./history/ai-vault')).AI_VAULT_METHODS),
   group(['preflight.'], async () => (await import('./preflight/preflight')).PREFLIGHT_METHODS),
   group(

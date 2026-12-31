@@ -29,14 +29,71 @@ import {
 } from '@/components/task-page/task-page-cache-selectors'
 import { translate } from '@/i18n/i18n'
 import { taskPageGitHubLandingRequestKey } from '../listing/use-task-page-github-list-pending'
-import { spendGitHubLandingEntry, taskPageGitHubLandingWake } from './task-page-github-landing-wake'
+import {
+  githubLandingIntent,
+  resetEmptyGitHubLandingState,
+  resetInactiveGitHubLandingState,
+  resolveGitHubTargetRepos,
+  spendGitHubLandingEntry,
+  taskPageGitHubLandingWake
+} from './task-page-github-landing-wake'
 import type { TaskPageGitHubLandingRefreshGroups } from './use-task-page-github-landing-refresh'
+
+function resetInactiveLandingForGroups(groups: TaskPageGitHubLandingRefreshGroups): void {
+  const { githubLoad, githubSources } = groups
+  resetInactiveGitHubLandingState({
+    settledLandingIntentRef: githubLoad.settledLandingIntentRef,
+    setRetryingSourceKeys: githubSources.setRetryingSourceKeys,
+    setTasksRefreshing: githubLoad.setTasksRefreshing,
+    setTasksFiltering: githubLoad.setTasksFiltering,
+    setGithubListRevalidating: githubLoad.setGithubListRevalidating
+  })
+}
+
+function resetEmptyLandingForGroups(
+  groups: TaskPageGitHubLandingRefreshGroups,
+  query: string
+): void {
+  const { githubLoad, githubPages, repoCatalog, sourceState, githubSearch } = groups
+  resetEmptyGitHubLandingState(
+    {
+      taskRefreshNonce: githubLoad.taskRefreshNonce,
+      workItemsInvalidationNonce: repoCatalog.workItemsInvalidationNonce,
+      lastFetchedNonceRef: githubLoad.lastFetchedNonceRef,
+      lastFetchedInvalidationNonceRef: githubLoad.lastFetchedInvalidationNonceRef,
+      settledLandingIntentRef: githubLoad.settledLandingIntentRef,
+      pagesRef: githubPages.pagesRef,
+      currentPageRef: githubPages.currentPageRef,
+      countedTotalPagesRef: githubPages.countedTotalPagesRef,
+      setPages: githubPages.setPages,
+      setCurrentPage: githubPages.setCurrentPage,
+      setCountedTotalPages: githubPages.setCountedTotalPages,
+      setProvenPageLimit: githubPages.setProvenPageLimit,
+      setTasksError: githubLoad.setTasksError,
+      setFailedCount: githubLoad.setFailedCount,
+      setGithubUnavailable: githubLoad.setGithubUnavailable,
+      setTasksLoading: githubLoad.setTasksLoading,
+      setTasksRefreshing: githubLoad.setTasksRefreshing,
+      setTasksFiltering: githubLoad.setTasksFiltering,
+      setGithubListRevalidating: githubLoad.setGithubListRevalidating,
+      setLandingRequestKey: githubLoad.setLandingRequestKey
+    },
+    taskPageGitHubLandingRequestKey({
+      selectedReposKey: githubLoad.selectedReposKey,
+      sourceConsumedReposKey: sourceState.sourceConsumedReposKey,
+      appliedTaskSearch: githubSearch.appliedTaskSearch,
+      taskRefreshNonce: githubLoad.taskRefreshNonce,
+      workItemsInvalidationNonce: repoCatalog.workItemsInvalidationNonce
+    }),
+    githubLandingIntent(query)
+  )
+}
 
 export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRefreshGroups) {
   const { githubLoad, githubPages } = groups
   const { workItemsInvalidationNonce } = groups.repoCatalog
   const { selectedRepos } = groups.repoScope
-  const { taskSource } = groups.sourceState
+  const { taskSource, sourceConsumedRepos, sourceConsumedReposKey } = groups.sourceState
   const { unreachableTaskSourceHostIds, recheckUnreachableTaskSourceHosts } = groups.sourceHosts
   const { githubMode } = groups.githubModeState
   const { appliedTaskSearch } = groups.githubSearch
@@ -53,21 +110,24 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
     return
   }
   // Every pass spends an entry into GitHub, so a later flap back is no user act.
-  const openedSource = spendGitHubLandingEntry(groups.listOptions.visibleTaskProviders)
+  const openedSource = spendGitHubLandingEntry(
+    groups.listOptions.visibleTaskSources,
+    groups.listOptions.visibleTaskProviders
+  )
   // Clear retry keys on early returns because no promise handler will run to release Retry.
   // An empty selection is unreachable (the multi-combobox forbids it) but still settles here.
   if (taskSource !== 'github' || githubMode !== 'items' || selectedRepos.length === 0) {
-    // Coming back to the list is opening it again.
-    githubLoad.settledLandingIntentRef.current = null
-    setRetryingSourceKeys(new Set())
-    githubLoad.setTasksRefreshing(false)
-    githubLoad.setTasksFiltering(false)
-    githubLoad.setGithubListRevalidating(false)
+    resetInactiveLandingForGroups(groups)
+    return
+  }
+  // Why: strip repo:owner/name qualifiers before fan-out — cross-repo they'd pin every fetch to one repo. See stripRepoQualifiers.
+  const q = stripRepoQualifiers(appliedTaskSearch.trim())
+  const targetRepos = resolveGitHubTargetRepos(selectedRepos, sourceConsumedRepos)
+  if (targetRepos.length === 0) {
+    resetEmptyLandingForGroups(groups, q)
     return
   }
 
-  // Why: strip repo:owner/name qualifiers before fan-out — cross-repo they'd pin every fetch to one repo. See stripRepoQualifiers.
-  const q = stripRepoQualifiers(appliedTaskSearch.trim())
   let cancelled = false
   const contextChanged =
     githubPages.githubResumeContextRef.current !== githubPages.githubResumeContextKey
@@ -102,7 +162,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
   const preMerged: GitHubWorkItem[] = []
   let anyUncached = false
   let anyRepoCached = false
-  for (const r of selectedRepos) {
+  for (const r of targetRepos) {
     const cached = getCachedWorkItems(
       r.id,
       githubPages.githubPerRepoPageLimit,
@@ -163,6 +223,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
   githubLoad.setLandingRequestKey(
     taskPageGitHubLandingRequestKey({
       selectedReposKey: githubLoad.selectedReposKey,
+      sourceConsumedReposKey,
       appliedTaskSearch,
       taskRefreshNonce: githubLoad.taskRefreshNonce,
       workItemsInvalidationNonce
@@ -191,7 +252,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
   const forcedFetchAuthorityGeneration = forcedFetch
     ? getOrCreateQuietRevalidateState(githubWorkItemMutationQueryKey).dirtyGeneration
     : null
-  const repoArgs = getTaskPageGitHubRepoArgs(selectedRepos, unreachableTaskSourceHostIds)
+  const repoArgs = getTaskPageGitHubRepoArgs(targetRepos, unreachableTaskSourceHostIds)
   recheckUnreachableTaskSourceHosts(userRefresh ? { force: true } : undefined)
   const landingRefreshKey = `${repoArgs.map((r) => `${r.repoId}:${r.path}`).join('|')}::${q}`
   const shouldProbeOnLanding =
@@ -253,7 +314,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
           targetPage,
           restoredItems,
           undefined,
-          selectedRepos.map((repo) => useAppStore.getState().githubSourceCollections.context(repo))
+          targetRepos.map((repo) => useAppStore.getState().githubSourceCollections.context(repo))
         )
         const next = [...githubPages.pagesRef.current]
         while (next.length <= targetPage) {
@@ -289,6 +350,14 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
       }
       return next
     })
+  const finishLoading = (): void => {
+    if (targetPage === 0 || cachedTargetPage) {
+      githubLoad.setTasksLoading(false)
+    }
+    githubLoad.setTasksRefreshing(false)
+    githubLoad.setTasksFiltering(false)
+    githubLoad.setGithubListRevalidating(false)
+  }
   githubLoad.setGithubListRevalidating(true)
   void fetchWorkItemsAcrossRepos(
     repoArgs,
@@ -379,12 +448,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
       }
       githubLoad.setFailedCount(failed)
       githubLoad.setGithubUnavailable(unavailable)
-      if (targetPage === 0 || cachedTargetPage) {
-        githubLoad.setTasksLoading(false)
-      }
-      githubLoad.setTasksRefreshing(false)
-      githubLoad.setTasksFiltering(false)
-      githubLoad.setGithubListRevalidating(false)
+      finishLoading()
     })
     .catch((err) => {
       // Why: fetchWorkItemsAcrossRepos swallows per-repo failures, so a reject here is IPC/programmer error — surface it.
@@ -403,12 +467,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
       )
       githubLoad.setFailedCount(0) // the per-repo banner would be misleading next to tasksError
       githubLoad.setGithubUnavailable(false)
-      if (targetPage === 0 || cachedTargetPage) {
-        githubLoad.setTasksLoading(false)
-      }
-      githubLoad.setTasksRefreshing(false)
-      githubLoad.setTasksFiltering(false)
-      githubLoad.setGithubListRevalidating(false)
+      finishLoading()
     })
 
   // Why: fire-and-forget count query alongside the items fetch; the search API is cached 120s server-side so it adds little cost.

@@ -31,6 +31,7 @@ Add `"$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schem
 | `main` | string | no | 1.4.160 | Node entry run in an out-of-process plugin worker: a `.js`/`.mjs` module, or a `.ts`/`.mts` module that Orca transpiles when it loads (needs `engines.orca` `>=1.4.246`). Requires the `trusted-worker` execution profile, and is required by it, by `contributes.events`, by `contributes.hooks` and by any command without an `action`. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"dist/main.mjs"` |
 | `contributes` | object | no | 1.4.160 | What the plugin adds to Orca. Every point defaults to empty. |
 | `contributes.panels` | [PanelContribution](#panelcontribution)[] | no | 1.4.160 | Sidebar panels. At most 64. |
+| `contributes.taskSources` | [TaskSourceContribution](#tasksourcecontribution)[] | no | 1.4.292 | Custom task sources shown in the Tasks page. At most 16. |
 | `contributes.commands` | [CommandContribution](#commandcontribution)[] | no | 1.4.160 | Command palette entries. At most 256. |
 | `contributes.events` | [EventContribution](#eventcontribution)[] | no | 1.4.160 | Events delivered to the plugin worker. At most 5. |
 | `contributes.hooks` | [HookContribution](#hookcontribution)[] | no | 1.4.248 | Hooks the worker runs before or after Orca acts; Orca waits only on plugins that list one. At most 8. |
@@ -49,7 +50,6 @@ Add `"$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schem
 | `contributes.mcpServers` | [McpServerContribution](#mcpservercontribution)[] | no | 1.4.276 | MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16. |
 | `contributes.agentHarnesses` | any[] | no | 1.4.245 | Reserved for coding-agent harness definitions; must be empty until their format is defined. |
 | `contributes.skills` | any[] | no | 1.4.245 | Reserved for agent skills; must be empty until their format is defined. |
-| `contributes.taskSources` | any[] | no | 1.4.245 | Reserved for task sources; must be empty until their format is defined. |
 | `contributes.connections` | any[] | no | 1.4.245 | Reserved for account connections; must be empty until their format is defined. |
 | `contributes.sidebarCards` | any[] | no | 1.4.245 | Reserved for sidebar cards; must be empty until their format is defined. |
 | `capabilities` | [Capability](#capability)[] | no | 1.4.160 | Host APIs the plugin asks the user to grant. At most 32. |
@@ -71,6 +71,21 @@ A sidebar panel. Requires the `sandboxed-ui` execution profile or higher.
 | `entry` | string | yes | 1.4.160 | What the panel runs: an HTML page for `ui: "html"`, a `.js`/`.mjs` module for `ui: "components"`. Either may instead be a `.ts`/`.tsx`/`.mts`/`.jsx` file, which Orca transpiles when it loads (needs `engines.orca` `>=1.4.246`; an `html` panel then gets a generated page around it). It is trusted code: install panels you trust. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"dist/panel.html"` |
 | `ui` | `"html"` \| `"components"` | no | 1.4.246 | How the panel draws its UI. `html` (default) shows `entry` as a web page in an isolated frame; `components` runs `entry` as a hidden module and Orca draws the component tree it returns with its own controls. Example: `"components"` |
 | `whenHidden` | `"close"` \| `"keep"` | no | 1.4.291 | What happens to the panel page while it is hidden (another sidebar tab is picked, or the sidebar is closed). `close` (default) closes the page; it loads again when the panel is shown. `keep` keeps the page running, so it comes back without reloading, with its scroll position and inputs. Only `html` panels keep a page: a `components` panel ignores `keep`, with a warning. `keep` is a hint, not a promise: Orca keeps only a few hidden pages and still closes one to make room for another, after it stays hidden for a long time, or when the plugin changes, is disabled or its page crashes. A closed page gets no notice, so save as you go. Do not rely on `document.visibilityState`, `visibilitychange` or slowed timers to learn that the panel is hidden: a kept page may see none of them and keep running at full speed, so keep its background work light. A kept page holds its memory the whole time, so use `keep` only when a reload loses something people care about. Example: `"keep"` |
+
+## TaskSourceContribution
+
+A custom task source shown in the Tasks page. Requires the `sandboxed-ui` execution profile or higher.
+
+| Field | Type | Required | Since | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes | 1.4.292 | Task source id, unique among this plugin's task sources. The reserved names `constructor` and `prototype` are refused. Example: `"gongfeng"` |
+| `title` | string | yes | 1.4.292 | Label shown on the Tasks source bar button and its tooltip. Example: `"Gongfeng"` |
+| `icon` | `"activity"` \| `"bar-chart-3"` \| `"bell"` \| `"blocks"` \| `"book"` \| `"bot"` \| `"bug"` \| `"calendar"` \| `"cloud"` \| `"code"` \| `"database"` \| `"file-text"` \| `"flag"` \| `"folder"` \| `"gauge"` \| `"globe"` \| `"hammer"` \| `"layers"` \| `"lightbulb"` \| `"package"` \| `"plug"` \| `"puzzle"` \| `"rocket"` \| `"star"` \| `"terminal"` \| `"wrench"` \| `"zap"` \| `"add"` \| `"remove"` \| `"delete"` \| `"edit"` \| `"refresh"` \| `"search"` \| `"settings"` \| `"check"` \| `"close"` \| `"info"` \| `"warning"` \| `"error"` \| `"open-external"` \| `"copy"` \| `"download"` \| `"upload"` \| `"play"` \| `"pause"` \| `"stop"` \| `"more"` \| `"expand"` \| `"collapse"` \| `"next"` \| `"filter"` \| `"branch"` \| `"file"` \| `"agent"` \| `"link"` \| object | no | 1.4.292 | Icon shown in the Tasks source bar. Defaults to `puzzle`. Accepts a built-in panel icon name or an inline SVG path icon. Example: `"branch"` |
+| `entry` | string | yes | 1.4.292 | What the task source runs inside the Tasks page: an HTML page for `ui: "html"`, or a `.js`/`.mjs` module for `ui: "components"`. Either may instead be a `.ts`/`.tsx`/`.mts`/`.jsx` file, which Orca transpiles on load (needs `engines.orca` `>=1.4.246`). Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"dist/task-source.tsx"` |
+| `ui` | `"html"` \| `"components"` | no | 1.4.292 | How the task source draws its UI. `html` (default) renders `entry` in an isolated frame; `components` runs `entry` as a hidden module and Orca renders its component tree natively. Example: `"components"` |
+| `whenHidden` | `"close"` \| `"keep"` | no | 1.4.292 | Whether an `html` task source keeps its frame alive while another task source is selected. `close` (default) unloads it; `keep` retains it. Example: `"keep"` |
+| `repoHosts` | string[] | no | 1.4.292 | Git hosting domains this task source serves (for example, `["git.woa.com"]`). Orca uses this to suggest or fall back to this task source when selected repos use a matching remote host. |
+| `fallback` | boolean | no | 1.4.292 | When true, Orca offers this task source as a fallback when a built-in Git host source has no eligible repos or fails to load. Example: `true` |
 
 ## CommandContribution
 
@@ -272,13 +287,12 @@ One screenshot of the plugin in use.
 - **`terminal:send` needs `trusted-worker`.** Panels get no host method that types into a terminal, so Orca refuses the capability on any other profile instead of asking the user to grant something the plugin can never use.
 - **New fields, contribution points and values are additive.** They arrive with a `Since` version; nothing else changes. `manifestVersion` rises only if an existing field changes meaning.
 - **Deprecation.** A field to be removed is marked deprecated here and keeps working for at least one release; it is removed only together with a higher `engines.orca` requirement, and its name is never reused.
-- **Reserved contribution points.** `contributes.agentHarnesses`, `skills`, `taskSources`, `connections` and `sidebarCards` are held for planned features and must stay empty until their format is defined. Each will arrive as an additive point with its own `Since`, without a new manifest format. `skills` keeps the meaning agent-plugin formats such as Claude Code's give it; `agents` stays unclaimed because those formats use it for subagent files.
+- **Reserved contribution points.** `contributes.agentHarnesses`, `skills`, `connections` and `sidebarCards` are held for planned features and must stay empty until their format is defined. Each will arrive as an additive point with its own `Since`, without a new manifest format. `skills` keeps the meaning agent-plugin formats such as Claude Code's give it; `agents` stays unclaimed because those formats use it for subagent files.
 
 ## Planned contribution points
 
 Each reserved point is planned as declared data that Orca renders and enforces, never arbitrary plugin UI. The intended shapes, which may still change:
 
-- `taskSources`: Issue and task providers such as Asana, Linear or Jira, declared as data that a worker fills with tasks.
 - `connections`: Account providers with a host-run sign-in, so a plugin never handles credentials itself.
 - `agentHarnesses`: New coding-agent harnesses described as data: how to launch them and read their status.
 - `sidebarCards`: Declarative left-sidebar cards with fixed layouts whose values a worker updates.

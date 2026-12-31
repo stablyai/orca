@@ -25,6 +25,7 @@ const CORE_PLUGIN_IPC_CHANNELS = [
   'plugins:consent',
   'plugins:setEnabled',
   'plugins:readPanelEntry',
+  'plugins:readTaskSourceEntry',
   'plugins:readCustomEditorEntry',
   'plugins:openPanelPush',
   'plugins:closePanelPush',

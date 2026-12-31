@@ -8,6 +8,7 @@ import { mapPullRequestWorkItem } from '../map/work-item'
 import type { MainWorkItem } from '../map/work-item-field-coercion'
 import { buildWorkItemListRequest, type WorkItemRestGate } from './work-item-list-request'
 import { searchWorkItemPage, usesGraphqlWorkItemSearch } from './work-item-search-page'
+import type { WorkItemListSort } from './work-item-search-query'
 
 const PR_NODE_SELECTION = `__typename ... on PullRequest {
   number title state url createdAt updatedAt isDraft headRefName baseRefName headRefOid
@@ -81,6 +82,7 @@ export async function listPullRequestWorkItemPage(args: {
   noCache?: boolean
   skipExhausted?: boolean
   runRest?: WorkItemRestGate
+  sort?: WorkItemListSort
 }): Promise<MainWorkItem[]> {
   const request = buildWorkItemListRequest({ kind: 'pr', ...args })
   const preferGraphql = args.limit <= 100 && usesGraphqlWorkItemSearch(args.ownerRepo, args.options)
@@ -98,7 +100,8 @@ export async function listPullRequestWorkItemPage(args: {
         options,
         noCache: args.noCache,
         skipExhausted: args.skipExhausted,
-        cacheResults: false
+        cacheResults: false,
+        sort: args.sort
       })
       const items = z
         .array(prNodeSchema)

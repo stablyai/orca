@@ -5,6 +5,7 @@ import { AlertCircle } from 'lucide-react'
 import { RailPageHeader } from '@/components/rail-page/RailPageHeader'
 import { RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
 import { RailPageNotice } from '@/components/rail-page/RailPage'
+import { isPluginTaskSourceId } from '#shared/work-items/task-providers'
 import { useTranslate } from '@/i18n/use-translate'
 
 type Props = { groups: TaskPageListBandsGroups }
@@ -49,8 +50,9 @@ export function TaskPageListBands({
   const { taskSource } = groups.sourceState
   const { taskSourceRepoContexts } = groups.taskHosts
   const { accountBackedTaskSourceHostId } = groups.sourceHosts
-  const showContext =
-    taskSource === 'github' || taskSource === 'gitlab'
+  const showContext = isPluginTaskSourceId(taskSource)
+    ? false
+    : taskSource === 'github' || taskSource === 'gitlab'
       ? taskSourceRepoContexts.some(({ hostId }) => hostId !== 'local')
       : accountBackedTaskSourceHostId !== 'local'
   return (

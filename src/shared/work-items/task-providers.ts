@@ -1,4 +1,8 @@
+import { isPluginTaskSourceKey } from '../plugins/frames/plugin-tab-key'
+
 export type TaskProvider = 'github' | 'gitlab' | 'linear' | 'jira'
+export type PluginTaskSourceId = `plugin:${string}`
+export type TaskSourceId = TaskProvider | PluginTaskSourceId
 
 export const TASK_PROVIDERS: readonly TaskProvider[] = ['github', 'gitlab', 'linear', 'jira']
 
@@ -8,11 +12,22 @@ export function isTaskProvider(value: unknown): value is TaskProvider {
   return TASK_PROVIDER_SET.has(value as TaskProvider)
 }
 
+export function isPluginTaskSourceId(value: unknown): value is PluginTaskSourceId {
+  return typeof value === 'string' && isPluginTaskSourceKey(value)
+}
+
+export function isTaskSourceId(value: unknown): value is TaskSourceId {
+  return isTaskProvider(value) || isPluginTaskSourceId(value)
+}
+
 export function normalizeTaskProviderSettings(value: {
   visibleTaskProviders: unknown
   defaultTaskSource: unknown
-}): { visibleTaskProviders: TaskProvider[]; defaultTaskSource: TaskProvider } {
+}): { visibleTaskProviders: TaskProvider[]; defaultTaskSource: TaskSourceId } {
   const visibleTaskProviders = normalizeVisibleTaskProviders(value.visibleTaskProviders)
+  if (isPluginTaskSourceId(value.defaultTaskSource)) {
+    return { visibleTaskProviders, defaultTaskSource: value.defaultTaskSource }
+  }
   const defaultTaskSource = isTaskProvider(value.defaultTaskSource)
     ? value.defaultTaskSource
     : resolveVisibleTaskProvider('github', visibleTaskProviders)
@@ -104,11 +119,28 @@ function isTaskProviderAvailable(
 }
 
 export function resolveVisibleTaskProvider(
-  preferred: TaskProvider | null | undefined,
+  preferred: TaskSourceId | null | undefined,
   visibleProviders: readonly TaskProvider[]
 ): TaskProvider {
-  if (preferred && visibleProviders.includes(preferred)) {
+  if (preferred && isTaskProvider(preferred) && visibleProviders.includes(preferred)) {
     return preferred
   }
   return visibleProviders[0] ?? 'github'
+}
+
+export function resolveVisibleTaskSource(
+  preferred: TaskSourceId | null | undefined,
+  visibleSources: readonly TaskSourceId[]
+): TaskSourceId {
+  if (preferred && visibleSources.includes(preferred)) {
+    return preferred
+  }
+  return visibleSources[0] ?? 'github'
+}
+
+export type PluginTaskSourceRoutingCandidate = {
+  sourceKey: PluginTaskSourceId
+  title: string
+  repoHosts?: readonly string[]
+  fallback?: true
 }

@@ -1,5 +1,6 @@
 import type { TaskPageGroups } from './task-page-groups'
 import { useMemo } from 'react'
+import { isPluginTaskSourceId } from '#shared/work-items/task-providers'
 import { buildGitHubRepoUrl } from '../../../../shared/github/repositories/links'
 import { getTaskSourceContextSummary } from './source-selection/task-source-context-summary'
 import { getGitHubProjectSourceSummary } from './task-page-source-context'
@@ -21,7 +22,7 @@ export function useTaskPageSourceDisplay(
 ) {
   const { selectedRepos } = groups.repoScope
   const { selectedLinearWorkspace, selectedJiraSite } = groups.accountScope
-  const { sourceOptions } = groups.listOptions
+  const { sourceOptions, pluginTaskSources } = groups.listOptions
   const { taskSource } = groups.sourceState
   const { taskSourceRepoContexts, hostRegistryById, hostLabelById } = groups.taskHosts
   const {
@@ -45,6 +46,11 @@ export function useTaskPageSourceDisplay(
   const jiraSiteName = selectedJiraSite?.displayName ?? selectedJiraSite?.siteUrl ?? null
   // Why the catalog dep: it changes with the language, and the summary's own copy is translated too.
   const taskSourceContextSummary = useMemo(() => {
+    if (isPluginTaskSourceId(taskSource)) {
+      const label =
+        pluginTaskSources.find((source) => source.sourceKey === taskSource)?.title ?? taskSource
+      return { label, title: label }
+    }
     const providerLabel =
       sourceOptions.find((source) => source.id === taskSource)?.label ?? taskSource
     if (taskSource === 'github' && githubMode === 'project') {
@@ -90,6 +96,7 @@ export function useTaskPageSourceDisplay(
     hostRegistryById,
     jiraSiteName,
     linearWorkspaceName,
+    pluginTaskSources,
     selectedRepos.length,
     sourceOptions,
     taskSource,

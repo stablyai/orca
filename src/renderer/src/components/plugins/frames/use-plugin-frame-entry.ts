@@ -9,6 +9,8 @@ export type PluginFrameEntryState =
   | { status: 'unresponsive' }
   | {
       status: 'ready'
+      pluginKey: string
+      contributionId: string
       html: string
       sessionToken: string | null
       revision: number
@@ -24,10 +26,10 @@ const GUEST_REMOUNT_LIMIT = 3
 const GUEST_REMOUNT_WINDOW_MS = 60_000
 
 export function usePluginFrameEntry(
-  surface: 'panel' | 'editor',
+  surface: 'panel' | 'editor' | 'task-source',
   /** Null while there is no plugin to read from. */
   pluginKey: string | null,
-  /** The panel or custom editor id in the plugin's manifest. */
+  /** The panel, task source, or custom editor id in the plugin's manifest. */
   contributionId: string | null
 ): { entry: PluginFrameEntryState; markUnresponsive: () => void; remountGone: () => void } {
   const [entry, setEntry] = useState<PluginFrameEntryState>({ status: 'loading' })
@@ -59,7 +61,9 @@ export function usePluginFrameEntry(
       const pending =
         surface === 'panel'
           ? pluginsApi.readPanelEntry({ pluginKey, panelId: contributionId, theme })
-          : pluginsApi.readCustomEditorEntry?.({ pluginKey, editorId: contributionId, theme })
+          : surface === 'task-source'
+            ? pluginsApi.readTaskSourceEntry?.({ pluginKey, sourceId: contributionId, theme })
+            : pluginsApi.readCustomEditorEntry?.({ pluginKey, editorId: contributionId, theme })
       if (!pending) {
         fail()
         return
@@ -83,6 +87,8 @@ export function usePluginFrameEntry(
           }
           const ready: PluginFrameEntryState = {
             status: 'ready',
+            pluginKey,
+            contributionId,
             html: result.html,
             sessionToken: result.sessionToken,
             revision,
@@ -126,5 +132,11 @@ export function usePluginFrameEntry(
 
   const markUnresponsive = useCallback(() => setEntry({ status: 'unresponsive' }), [])
   const remountGone = useCallback(() => remountRef.current(), [])
-  return { entry, markUnresponsive, remountGone }
+  // Never expose a ready entry belonging to a prior contribution during the render before the effect resets it.
+  const activeEntry: PluginFrameEntryState =
+    entry.status === 'ready' &&
+    (entry.pluginKey !== pluginKey || entry.contributionId !== contributionId)
+      ? { status: 'loading' }
+      : entry
+  return { entry: activeEntry, markUnresponsive, remountGone }
 }

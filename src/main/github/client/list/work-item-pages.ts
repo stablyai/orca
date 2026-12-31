@@ -20,9 +20,28 @@ import {
   type WorkItemRestGate
 } from './work-item-list-request'
 import { withNamedWorkItem } from './named-work-item'
-import { canGroupSearchText } from './work-item-search-query'
+import { canGroupSearchText, type WorkItemListSort } from './work-item-search-query'
 import { listIssueWorkItemPage } from './work-item-issue-page'
 import { listPullRequestWorkItemPage } from './work-item-pr-page'
+
+function sortWorkItems(items: MainWorkItem[], sort?: WorkItemListSort): MainWorkItem[] {
+  if (sort !== 'updated') {
+    return sortWorkItemsByNumber(items)
+  }
+  return [...items].sort((a, b) => {
+    const aTime = Date.parse(a.updatedAt ?? '')
+    const bTime = Date.parse(b.updatedAt ?? '')
+    const aValid = Number.isFinite(aTime)
+    const bValid = Number.isFinite(bTime)
+    if (aValid && bValid && bTime !== aTime) {
+      return bTime - aTime
+    }
+    if (aValid !== bValid) {
+      return bValid ? 1 : -1
+    }
+    return b.number - a.number
+  })
+}
 
 type WorkItemPageRequest = {
   repoPath: string
@@ -34,6 +53,7 @@ type WorkItemPageRequest = {
   noCache?: boolean
   localGitOptions?: LocalGitExecOptions
   runRest?: WorkItemRestGate
+  sort?: WorkItemListSort
 }
 
 export async function listRecentWorkItems({
@@ -45,7 +65,8 @@ export async function listRecentWorkItems({
   connectionId,
   noCache,
   localGitOptions = {},
-  runRest
+  runRest,
+  sort
 }: WorkItemPageRequest): Promise<PartialWorkItemsResult> {
   const ghOptions = ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
   assertSshRepoHasResolvedGitHubSource({ connectionId, issueOwnerRepo, prOwnerRepo })
@@ -63,7 +84,8 @@ export async function listRecentWorkItems({
           connectionId,
           localGitOptions,
           noCache,
-          runRest
+          runRest,
+          sort
         })
       : Promise.resolve([]),
     prOwnerRepo
@@ -74,7 +96,8 @@ export async function listRecentWorkItems({
           page,
           options: { ...ghOptions, ...githubHostExecOptions(prOwnerRepo) },
           noCache,
-          runRest
+          runRest,
+          sort
         })
       : Promise.resolve([])
   ])
@@ -118,7 +141,7 @@ export async function listRecentWorkItems({
   }
 
   return {
-    items: sortWorkItemsByNumber([...issues, ...prs]).slice(0, limit),
+    items: sortWorkItems([...issues, ...prs], sort).slice(0, limit),
     issuesError,
     prsError
   }
@@ -135,7 +158,8 @@ export async function listQueriedWorkItems({
   noCache,
   skipExhausted,
   localGitOptions = {},
-  runRest
+  runRest,
+  sort
 }: WorkItemPageRequest & {
   query: ParsedTaskQuery
   skipExhausted?: boolean
@@ -174,7 +198,8 @@ export async function listQueriedWorkItems({
         localGitOptions,
         noCache,
         skipExhausted: query.scope === 'issue' && skipExhausted,
-        runRest
+        runRest,
+        sort
       }
       const items = await withNamedWorkItem('issue', request, listIssueWorkItemPage(request))
       successfulRequestCount += 1
@@ -209,7 +234,8 @@ export async function listQueriedWorkItems({
         localGitOptions,
         noCache,
         skipExhausted: skipExhausted && query.scope === 'pr' && canGroupSearchText(query.freeText),
-        runRest
+        runRest,
+        sort
       }
       const mapped = await withNamedWorkItem('pr', request, listPullRequestWorkItemPage(request))
       const hydrated = await hydrateWorkItemRepositoryMergeMetadata(
@@ -242,7 +268,7 @@ export async function listQueriedWorkItems({
     throw availabilityError
   }
   return {
-    items: limitWorkItems(sortWorkItemsByNumber([...issueResult.items, ...prItems]), limit),
+    items: limitWorkItems(sortWorkItems([...issueResult.items, ...prItems], sort), limit),
     issuesError: issueResult.issuesError,
     prsError
   }

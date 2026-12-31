@@ -10,7 +10,7 @@ import { mapIssueWorkItem } from '../map/work-item'
 import { restIssueActor } from '../map/issue-actor'
 import type { MainWorkItem } from '../map/work-item-field-coercion'
 import { buildWorkItemListRequest, type WorkItemRestGate } from './work-item-list-request'
-import { buildWorkItemSearch } from './work-item-search-query'
+import { buildWorkItemSearch, type WorkItemListSort } from './work-item-search-query'
 import { searchWorkItemPage, usesGraphqlWorkItemSearch } from './work-item-search-page'
 
 type Actor = { __typename?: string; login: string; avatarUrl?: string }
@@ -48,6 +48,7 @@ export async function listIssueWorkItemPage(args: {
   noCache?: boolean
   skipExhausted?: boolean
   runRest?: WorkItemRestGate
+  sort?: WorkItemListSort
 }): Promise<MainWorkItem[]> {
   const preferGraphql = usesGraphqlWorkItemSearch(args.ownerRepo, args.options)
   const options = preferGraphql
@@ -68,7 +69,8 @@ export async function listIssueWorkItemPage(args: {
         page: args.page,
         options,
         noCache: args.noCache,
-        skipExhausted: args.skipExhausted
+        skipExhausted: args.skipExhausted,
+        sort: args.sort
       })
       const items: MainWorkItem[] = []
       for (const node of nodes) {

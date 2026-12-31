@@ -14,6 +14,7 @@ import {
   SelectContent,
   SelectItem
 } from '@/components/ui/select'
+import { isTaskProvider } from '#shared/work-items/task-providers'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 export function TaskPageSourceBar({
   groups
@@ -61,7 +62,9 @@ export function TaskPageSourceBar({
       >
         {visibleSourceOptions.map((source) => {
           const active = taskSource === source.id
-          const sourceAvailabilityNotice = taskSourceAvailabilityNoticeByProvider[source.id] ?? null
+          const sourceAvailabilityNotice = isTaskProvider(source.id)
+            ? (taskSourceAvailabilityNoticeByProvider[source.id] ?? null)
+            : null
           const sourceDisabled = source.disabled || sourceAvailabilityNotice?.blocking
           return (
             <Tooltip key={source.id}>

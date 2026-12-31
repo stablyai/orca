@@ -1447,6 +1447,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'ssh.updateTarget': CALLERS_0,
   'stats.summary': CALLERS_2,
   'status.get': CALLERS_5,
+  'tasks.list': CALLERS_0,
+  'tasks.sources': CALLERS_0,
   'terminal.ackOutput': CALLERS_21,
   'terminal.adoptOrphans': CALLERS_30,
   'terminal.agentId': CALLERS_10,

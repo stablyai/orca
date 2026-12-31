@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { PLUGIN_DECLARATIVE_MESSAGES } from '../../../../../../shared/plugins/declarative/plugin-declarative-message-names'
 import type { PluginFrameGuest } from '../../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { pluginEvent } from '../../../../../../shared/plugins/frames/plugin-protocol'
@@ -36,6 +36,10 @@ type PluginDeclarativePanelProps = {
   onGuestGone: () => void
   /** Dev folder: saves swap the guest under this panel, keeping its last tree and memory atoms. */
   hotReload?: boolean
+  /** Override host container visibility when mounted outside the right sidebar (e.g. Tasks page). */
+  visible?: boolean
+  /** Optional host-to-guest event pushed once the guest signals `ui.ready` and on payload updates. */
+  hostEvent?: { event: string; payload: unknown }
 }
 
 function subscribeDocumentVisibility(onChange: () => void): () => void {
@@ -58,7 +62,9 @@ export function PluginDeclarativePanel({
   sessionToken,
   onUnresponsive,
   onGuestGone,
-  hotReload = false
+  hotReload = false,
+  visible: containerVisible,
+  hostEvent
 }: PluginDeclarativePanelProps): React.JSX.Element {
   const frameRef = useRef<PluginFrameElement | null>(null)
   const sendToGuest = useCallback((event: string, payload: unknown) => {
@@ -72,7 +78,7 @@ export function PluginDeclarativePanel({
   const state = usePluginDeclarativeState({
     panelId,
     sessionToken,
-    visible: sidebarOpen && windowVisible,
+    visible: (containerVisible ?? sidebarOpen) && windowVisible,
     sendToGuest,
     hotReload
   })
@@ -90,6 +96,14 @@ export function PluginDeclarativePanel({
   } = usePluginDeclarativeTree(sendToGuest, {
     onGuestEvent: (event, payload) => state.onGuestEvent(event, payload)
   })
+  // Deliver host events after the guest renders its first tree so `setup()` has registered listeners.
+  const mountedDocument = rendered?.document ?? null
+  useEffect(() => {
+    if (!mountedDocument || !hostEvent) {
+      return
+    }
+    sendToGuest(hostEvent.event, hostEvent.payload)
+  }, [hostEvent, mountedDocument, sendToGuest])
   // A reload, navigation or (dev save) new guest brings a fresh runtime counting revisions from 1.
   useLayoutEffect(() => {
     resetDocument()

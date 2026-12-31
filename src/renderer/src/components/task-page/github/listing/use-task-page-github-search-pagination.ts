@@ -14,11 +14,13 @@ import { overlayPendingOnTaskPagePages } from '@/components/task-page/github/mut
 import { scopeGitHubTaskSearch } from '../../../../../../shared/work-items/task-github-search'
 import { useGitHubTaskSearchCommit } from '@/components/task-page/github/listing/use-github-task-search-commit'
 import { getTaskPageGitHubRepoArgs } from '@/components/task-page/task-page-source-context'
+import { resolveGitHubTargetRepos } from '@/components/task-page/github/refresh/task-page-github-landing-wake'
 import type { TaskViewPresetId } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 export function useTaskPageGitHubSearchPagination(
   groups: Pick<
     TaskPageGroups,
     | 'repoScope'
+    | 'sourceState'
     | 'sourceHosts'
     | 'resumeState'
     | 'githubSearch'
@@ -28,6 +30,7 @@ export function useTaskPageGitHubSearchPagination(
   >
 ) {
   const { selectedRepos } = groups.repoScope
+  const { sourceConsumedRepos } = groups.sourceState
   const { unreachableTaskSourceHostIds } = groups.sourceHosts
   const { githubSearchPersistReadyRef, taskResumeApplied } = groups.resumeState
   const {
@@ -64,11 +67,12 @@ export function useTaskPageGitHubSearchPagination(
   // Why: load only the clicked page so a high-page jump doesn't exhaust GitHub's Search API rate bucket.
   const handleLoadNextPage = useCallback(
     async (targetPage?: number) => {
-      if (paginationLoading || selectedRepos.length === 0) {
+      const targetRepos = resolveGitHubTargetRepos(selectedRepos, sourceConsumedRepos)
+      if (paginationLoading || targetRepos.length === 0) {
         return
       }
       const q = stripRepoQualifiers(appliedTaskSearch.trim())
-      const repoArgs = getTaskPageGitHubRepoArgs(selectedRepos, unreachableTaskSourceHostIds)
+      const repoArgs = getTaskPageGitHubRepoArgs(targetRepos, unreachableTaskSourceHostIds)
       const requestGeneration = paginationGenerationRef.current
       const target = targetPage ?? currentPage + 1
       setPaginationLoading(true)
@@ -175,6 +179,7 @@ export function useTaskPageGitHubSearchPagination(
     [
       paginationLoading,
       selectedRepos,
+      sourceConsumedRepos,
       unreachableTaskSourceHostIds,
       currentPage,
       appliedTaskSearch,

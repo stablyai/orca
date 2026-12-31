@@ -49,7 +49,8 @@ import {
   PLUGIN_HOOKS_SINCE,
   PLUGIN_MANIFEST_V2_SINCE,
   PLUGIN_PANEL_BRIDGE_SINCE,
-  PLUGIN_SCHEMA_SINCE_V1
+  PLUGIN_SCHEMA_SINCE_V1,
+  PLUGIN_TASK_SOURCES_SINCE
 } from '../manifest/plugin-schema-field-docs'
 import {
   PLUGIN_MCP_SERVER_LIMIT,
@@ -65,10 +66,15 @@ import {
   PLUGIN_SETTING_LIMIT,
   pluginSettingContributionSchema
 } from './plugin-settings-contribution'
+import {
+  PLUGIN_TASK_SOURCE_LIMIT,
+  pluginTaskSourceContributionSchema
+} from './plugin-task-source-contribution'
 
 /** Every `contributes` key, in manifest order. Adding a point starts here. */
 export const PLUGIN_CONTRIBUTION_POINTS = [
   'panels',
+  'taskSources',
   'commands',
   'events',
   'hooks',
@@ -102,7 +108,6 @@ export const PLUGIN_READABLE_CONTRIBUTION_POINTS = PLUGIN_CONTRIBUTION_POINTS.fi
 export const PLUGIN_RESERVED_CONTRIBUTION_POINTS = {
   agentHarnesses: 'coding-agent harness definitions',
   skills: 'agent skills',
-  taskSources: 'task sources',
   connections: 'account connections',
   sidebarCards: 'sidebar cards'
 } as const
@@ -113,8 +118,6 @@ type PluginReservedContributionPoint = keyof typeof PLUGIN_RESERVED_CONTRIBUTION
 export const PLUGIN_PLANNED_CONTRIBUTION_POINTS: Readonly<
   Record<PluginReservedContributionPoint, string>
 > = {
-  taskSources:
-    'Issue and task providers such as Asana, Linear or Jira, declared as data that a worker fills with tasks.',
   connections:
     'Account providers with a host-run sign-in, so a plugin never handles credentials itself.',
   agentHarnesses:
@@ -160,6 +163,12 @@ export const pluginContributesFields = {
     PLUGIN_PANEL_LIMIT,
     'Sidebar panels.',
     V1
+  ),
+  taskSources: contributionList(
+    pluginTaskSourceContributionSchema,
+    PLUGIN_TASK_SOURCE_LIMIT,
+    'Custom task sources shown in the Tasks page.',
+    PLUGIN_TASK_SOURCES_SINCE
   ),
   commands: contributionList(
     pluginCommandContributionSchema,
@@ -283,7 +292,6 @@ export const pluginSwitchedContributesFields = PLUGIN_CHAT_APPS_ENABLED
 export const pluginReservedContributesFields = {
   agentHarnesses: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.agentHarnesses),
   skills: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.skills),
-  taskSources: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.taskSources),
   connections: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.connections),
   sidebarCards: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.sidebarCards)
 } satisfies Record<PluginReservedContributionPoint, z.ZodType>
@@ -304,6 +312,7 @@ export const PLUGIN_CONTRIBUTION_POINT_POLICY: Record<
   ContributionPointPolicy
 > = {
   panels: { execution: 'sandboxed-ui', catalogType: 'panel', bindsContent: false },
+  taskSources: { execution: 'sandboxed-ui', catalogType: null, bindsContent: false },
   // Why unbound: an alias command only names a built-in action; it carries no bytes.
   commands: { execution: 'declarative', catalogType: 'instructions', bindsContent: false },
   // Why no catalog type: events need a worker, which `main` already declares.

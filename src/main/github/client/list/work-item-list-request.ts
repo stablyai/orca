@@ -10,10 +10,11 @@ import {
 } from '../../repositories/github-api-repository-remote-probe'
 import { WORK_ITEM_PR_LIST_JSON_FIELDS, type MainWorkItem } from './../map/work-item-field-coercion'
 import {
-  WORK_ITEM_NUMBER_SORT_QUALIFIER,
   buildWorkItemSearch,
   quoteGitHubSearchValue,
-  wrapTopLevelOrSearchText
+  workItemSortQualifier,
+  wrapTopLevelOrSearchText,
+  type WorkItemListSort
 } from './work-item-search-query'
 export type WorkItemRestGate = <T>(task: () => Promise<T>) => Promise<T>
 
@@ -33,16 +34,18 @@ export function buildWorkItemListRequest(args: {
   limit: number
   query: ParsedTaskQuery
   page: number
+  sort?: WorkItemListSort
 }): WorkItemListRequest {
-  const { kind, ownerRepo, limit, query, page } = args
+  const { kind, ownerRepo, limit, query, page, sort } = args
   if (kind === 'issue') {
     const { search, advanced } = buildWorkItemSearch(ownerRepo, { ...query, scope: 'issue' })
+    const restSort = sort === 'updated' ? 'updated' : 'created'
     return {
       args: [
         'api',
         '--cache',
         '120s',
-        `search/issues?q=${encodeURIComponent(search)}&sort=created&order=desc&per_page=${limit}&page=${page}${advanced ? '&advanced_search=true' : ''}`,
+        `search/issues?q=${encodeURIComponent(search)}&sort=${restSort}&order=desc&per_page=${limit}&page=${page}${advanced ? '&advanced_search=true' : ''}`,
         '--jq',
         '.items'
       ],
@@ -90,8 +93,8 @@ export function buildWorkItemListRequest(args: {
     searchParts.push(wrapTopLevelOrSearchText(freeText))
   }
 
-  // Rich PR fields require gh pr list; align its creation sort with numbered issue searches.
-  searchParts.push(WORK_ITEM_NUMBER_SORT_QUALIFIER)
+  // Rich PR fields require gh pr list; align its sort order with numbered issue searches.
+  searchParts.push(workItemSortQualifier(sort))
   const out = [
     'pr',
     'list',

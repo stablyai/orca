@@ -175,6 +175,12 @@ export type PluginsApi = {
     panelId: string
     theme?: PluginFrameTheme
   }) => Promise<PluginFrameEntry | null>
+  /** CSP-wrapped task source HTML or declarative guest and its host-call session; null if missing or disabled. */
+  readTaskSourceEntry?: (args: {
+    pluginKey: string
+    sourceId: string
+    theme?: PluginFrameTheme
+  }) => Promise<PluginFrameEntry | null>
   /** CSP-wrapped custom editor HTML and its host-call session; null if missing or disabled. */
   readCustomEditorEntry?: (args: {
     pluginKey: string

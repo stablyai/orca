@@ -11,7 +11,7 @@ import { buildTaskPageGitHubResumeContextKey } from '@/store/github/sources/task
 
 type CollectionInput = {
   collections: GitHubSourceCollections
-  selectedRepos: Repo[]
+  selectedRepos: readonly Repo[]
   initialTaskQuery: string
   selectedReposKey: string
   appliedTaskSearch: string

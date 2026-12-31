@@ -13,7 +13,7 @@ import {
   getTaskPageGitHubRevalidatableAuthorityItemKeys
 } from '@/components/task-page/github/refresh/task-page-github-work-item-authority-refresh'
 import {
-  isTaskPageQuietRevalidateScopeCurrent,
+  isTaskPageQuietRevalidateQueryCurrent,
   isTaskPageQuietRevalidateRunCurrent,
   processTaskPageQuietRevalidateSettle,
   getTaskPageQuietRevalidateBackoffAttempt
@@ -45,27 +45,28 @@ export type TaskPageGitHubQuietRefreshGroups = Pick<
 
 export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefreshGroups) {
   const { selectedRepos } = groups.repoScope
-  const { taskSource } = groups.sourceState
+  const { taskSource, sourceConsumedRepos } = groups.sourceState
   const { githubMode } = groups.githubModeState
   const { appliedTaskSearch } = groups.githubSearch
-  const {
-    githubPerRepoPageLimit,
-    githubPageSize,
-    pages,
-    setPages,
-    currentPage,
-    pagesRef,
-    currentPageRef
-  } = groups.githubPages
+  const { githubPerRepoPageLimit, githubPageSize, setPages, pagesRef, currentPageRef } =
+    groups.githubPages
   const { quietRefreshNonce, setQuietRefreshNonce, hardRefreshEpochRef } = groups.githubLoad
   const { githubWorkItemMutationQueryKey } = groups.githubMutations
-  const { quietRevalidateMountedRef, quietRevalidateOwnerRef, quietRevalidateScopeRef } =
-    groups.quietRefresh
+  const {
+    quietRevalidateMountedRef,
+    quietRevalidateOwnerRef,
+    quietRevalidateScopeRef,
+    quietRevalidateRoutingKey
+  } = groups.quietRefresh
   const { fetchWorkItemsAcrossRepos, fetchWorkItemsNextPage } = appStoreActions
   if (quietRefreshNonce === 0) {
     return
   }
   if (taskSource !== 'github' || githubMode !== 'items' || selectedRepos.length === 0) {
+    return
+  }
+  const targetRepos = Array.isArray(sourceConsumedRepos) ? sourceConsumedRepos : selectedRepos
+  if (targetRepos.length === 0) {
     return
   }
   const quietState = getOrCreateQuietRevalidateState(githubWorkItemMutationQueryKey)
@@ -88,11 +89,10 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
   quietState.fetchStartedAtGeneration = quietState.dirtyGeneration
   const scopeGeneration = quietRevalidateScopeRef.current.generation
   const hardRefreshEpoch = hardRefreshEpochRef.current
-  const isCurrentQueryScope = (): boolean =>
-    isTaskPageQuietRevalidateScopeCurrent(
+  const isCurrentMutationQuery = (): boolean =>
+    isTaskPageQuietRevalidateQueryCurrent(
       quietRevalidateScopeRef.current,
-      githubWorkItemMutationQueryKey,
-      scopeGeneration
+      githubWorkItemMutationQueryKey
     )
   const isCurrentScope = (): boolean =>
     isTaskPageQuietRevalidateRunCurrent(
@@ -100,29 +100,37 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
       githubWorkItemMutationQueryKey,
       scopeGeneration,
       hardRefreshEpoch,
-      hardRefreshEpochRef.current
+      hardRefreshEpochRef.current,
+      quietRevalidateRoutingKey
     )
   const q = stripRepoQualifiers(appliedTaskSearch.trim())
   const authorityItemKeys = getTaskPageGitHubRevalidatableAuthorityItemKeys(
     githubWorkItemMutationQueryKey
   )
-  const authorityPage = pages.findIndex((page) =>
+  const snapshotPages = pagesRef.current
+  const snapshotCurrentPage = currentPageRef.current
+  const authorityPage = snapshotPages.findIndex((page) =>
     page?.some((item) => authorityItemKeys.has(taskPageGitHubItemKey(item.repoId, item.id)))
   )
-  const quietPage = authorityPage !== -1 ? authorityPage : currentPage
-  const visiblePage = currentPage > quietPage ? currentPage : undefined
-  const pageItemKeys = (page: number): Set<string> =>
-    new Set((pages[page] ?? []).map((item) => taskPageGitHubItemKey(item.repoId, item.id)))
-  const authorityPageItemKeys = pageItemKeys(quietPage)
-  const visiblePageItemKeys = visiblePage === undefined ? undefined : pageItemKeys(visiblePage)
-  const revalidatedItemKeys = new Set([...authorityPageItemKeys, ...(visiblePageItemKeys ?? [])])
-  const repoArgs = selectedRepos.map((r) => ({
+  const quietPage = authorityPage !== -1 ? authorityPage : snapshotCurrentPage
+  const visiblePage = snapshotCurrentPage > quietPage ? snapshotCurrentPage : undefined
+  const repoArgs = targetRepos.map((r) => ({
     repoId: r.id,
     path: r.path,
     executionHostId: r.executionHostId,
     sourceContext: getTaskPageRepoSourceContext(r, 'github')
   }))
   const sourceContextByRepoId = new Map(repoArgs.map((r) => [r.repoId, r.sourceContext] as const))
+  // Only acknowledge rows belonging to repos actually queried by this route.
+  const pageItemKeys = (page: number): Set<string> =>
+    new Set(
+      (snapshotPages[page] ?? [])
+        .filter((item) => sourceContextByRepoId.has(item.repoId))
+        .map((item) => taskPageGitHubItemKey(item.repoId, item.id))
+    )
+  const authorityPageItemKeys = pageItemKeys(quietPage)
+  const visiblePageItemKeys = visiblePage === undefined ? undefined : pageItemKeys(visiblePage)
+  const revalidatedItemKeys = new Set([...authorityPageItemKeys, ...(visiblePageItemKeys ?? [])])
   const fetchQuietPage = (page: number): Promise<GitHubWorkItem[] | undefined> =>
     page === 0
       ? fetchWorkItemsAcrossRepos(repoArgs, githubPerRepoPageLimit, githubPageSize, q, {
@@ -183,9 +191,9 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
       if (latestVisiblePage !== undefined && latestVisiblePage !== fetchedVisiblePage) {
         fetchedVisiblePage = latestVisiblePage
         const latestVisiblePageItemKeys = new Set(
-          (pagesRef.current[latestVisiblePage] ?? []).map((item) =>
-            taskPageGitHubItemKey(item.repoId, item.id)
-          )
+          (pagesRef.current[latestVisiblePage] ?? [])
+            .filter((item) => sourceContextByRepoId.has(item.repoId))
+            .map((item) => taskPageGitHubItemKey(item.repoId, item.id))
         )
         fetchedVisiblePageItemKeys = latestVisiblePageItemKeys
         fetchedVisibleItems = await fetchQuietPage(latestVisiblePage)
@@ -277,7 +285,7 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
         [...getTaskPageGitHubRevalidatableAuthorityItemKeys(githubWorkItemMutationQueryKey)].some(
           (itemKey) =>
             !revalidatedItemKeys.has(itemKey) &&
-            pages.some((page) =>
+            reconciledPages.some((page) =>
               page?.some((item) => taskPageGitHubItemKey(item.repoId, item.id) === itemKey)
             )
         )
@@ -315,8 +323,12 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
       ) {
         return
       }
-      // Drain shared trailing work despite nonce changes; update the renderer only while this query remains mounted/current.
-      if (quietState.trailingQueued && quietRevalidateMountedRef.current && isCurrentQueryScope()) {
+      // Drain shared trailing work even across routing-only changes; update only while this mutation query remains mounted/current.
+      if (
+        quietState.trailingQueued &&
+        quietRevalidateMountedRef.current &&
+        isCurrentMutationQuery()
+      ) {
         quietState.trailingQueued = false
         setQuietRefreshNonce((current) => current + 1)
       } else if (

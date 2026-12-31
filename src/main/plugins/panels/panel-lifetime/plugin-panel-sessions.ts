@@ -2,8 +2,10 @@ import { randomBytes } from 'node:crypto'
 
 export type PluginPanelSessionBinding = {
   pluginKey: string
-  /** Which contribution list `contributionId` names; it also picks the callable methods. */
+  /** Picks the callable host methods (`panel` or `editor`). */
   surface: 'panel' | 'editor'
+  /** Which contribution list `contributionId` names; defaults to `surface`. */
+  contributionKind?: 'panel' | 'editor' | 'taskSource'
   contributionId: string
   rootDir: string
   manifestRevision: string
@@ -24,6 +26,7 @@ function bindingKey(ownerKey: string, binding: PluginPanelSessionBinding): strin
     ownerKey,
     binding.pluginKey,
     binding.surface,
+    binding.contributionKind ?? binding.surface,
     binding.contributionId,
     binding.rootDir,
     binding.manifestRevision
@@ -68,6 +71,7 @@ export class PluginPanelSessions {
     return {
       pluginKey: session.pluginKey,
       surface: session.surface,
+      ...(session.contributionKind ? { contributionKind: session.contributionKind } : {}),
       contributionId: session.contributionId,
       rootDir: session.rootDir,
       manifestRevision: session.manifestRevision,

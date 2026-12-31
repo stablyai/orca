@@ -4,15 +4,24 @@ import { ensureRequiredPluginFailuresWatched } from '../updates/required-plugin-
 import { ensurePluginAutoUpdatesWatched } from '../updates/plugin-auto-updates'
 import type {
   PluginHostListEntry,
-  PluginHostPanel
+  PluginHostPanel,
+  PluginHostTaskSource
 } from '../../../../../shared/plugins/plugin-list-entry'
 import { disambiguatedPluginNames } from '@/lib/plugins/plugin-name-disambiguation'
 import type { Translate } from '../../../i18n/use-translate'
+import { setReadyPluginTaskSources } from '@/lib/work-items/active-plugin-task-sources-registry'
 
 /** A panel contribution from an enabled plugin, flattened for sidebar use. */
 export type ActivePluginPanel = PluginHostPanel & {
   pluginKey: string
   pluginName: string
+}
+
+/** A task source contribution from an enabled plugin, flattened for the Tasks page. */
+export type ActivePluginTaskSource = PluginHostTaskSource & {
+  pluginKey: string
+  pluginName: string
+  hasWorkspaceRead: boolean
 }
 
 export type ActivePluginCommand = PluginHostListEntry['commands'][number] & {
@@ -72,6 +81,7 @@ export const usePluginPanelsStore = create<PluginPanelsState>()((set) => ({
     if (!pluginsApi?.list) {
       if (generation === pluginListGeneration) {
         pluginListRetryAttempt = 0
+        setReadyPluginTaskSources([])
         set({ fetchStatus: 'ready', plugins: [], panelErrors: {} })
       }
       return
@@ -81,6 +91,9 @@ export const usePluginPanelsStore = create<PluginPanelsState>()((set) => ({
       const plugins = await pluginsApi.list()
       if (generation === pluginListGeneration) {
         pluginListRetryAttempt = 0
+        setReadyPluginTaskSources(
+          collectActivePluginTaskSources(plugins).map((source) => source.sourceKey)
+        )
         set((state) => ({
           plugins,
           fetchStatus: 'ready',
@@ -90,6 +103,7 @@ export const usePluginPanelsStore = create<PluginPanelsState>()((set) => ({
     } catch {
       if (generation === pluginListGeneration) {
         // Failed authority refresh must unmount stale panel documents; bounded retries recover startup races without endless polling.
+        setReadyPluginTaskSources(null)
         set({ plugins: [], panelErrors: {}, fetchStatus: 'error' })
         schedulePluginListRetry(generation)
       }
@@ -99,6 +113,9 @@ export const usePluginPanelsStore = create<PluginPanelsState>()((set) => ({
     pluginListGeneration += 1
     pluginListRetryAttempt = 0
     clearPluginListRetryTimer()
+    setReadyPluginTaskSources(
+      collectActivePluginTaskSources(plugins).map((source) => source.sourceKey)
+    )
     set((state) => ({
       plugins,
       fetchStatus: 'ready',
@@ -295,9 +312,28 @@ function collectEditablePluginCommands(
     )
 }
 
+/** Task source contributions of enabled plugins, flattened for the Tasks page. */
+export function collectActivePluginTaskSources(
+  plugins: readonly PluginHostListEntry[]
+): ActivePluginTaskSource[] {
+  const names = installedPluginDisplayNames(plugins)
+  return plugins.filter(isLivePlugin).flatMap((plugin) => {
+    const hasWorkspaceRead = plugin.capabilities.some((cap) => cap.kind === 'workspace:read')
+    return (plugin.taskSources ?? []).map((source) => ({
+      ...fromPlugin(plugin, source, names),
+      hasWorkspaceRead
+    }))
+  })
+}
+
 /** Panel contributions of enabled plugins, loading the list on first use. */
 export function usePluginPanels(): ActivePluginPanel[] {
   return usePluginListDerived(collectActivePluginPanels)
+}
+
+/** Task source contributions of enabled plugins, loading the list on first use. */
+export function usePluginTaskSources(): ActivePluginTaskSource[] {
+  return usePluginListDerived(collectActivePluginTaskSources)
 }
 
 /** Commands of enabled plugins, sharing the authoritative plugin-list refresh. */

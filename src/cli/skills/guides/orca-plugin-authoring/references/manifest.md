@@ -34,6 +34,7 @@
 ## Contribution points (`contributes`)
 
 - `panels` (PanelContribution[], since 1.4.160): Sidebar panels. At most 64.
+- `taskSources` (TaskSourceContribution[], since 1.4.292): Custom task sources shown in the Tasks page. At most 16.
 - `commands` (CommandContribution[], since 1.4.160): Command palette entries. At most 256.
 - `events` (EventContribution[], since 1.4.160): Events delivered to the plugin worker. At most 5.
 - `hooks` (HookContribution[], since 1.4.248): Hooks the worker runs before or after Orca acts; Orca waits only on plugins that list one. At most 8.
@@ -51,7 +52,7 @@
 - `statusBarItems` (StatusBarItemContribution[], since 1.4.248): Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled. At most 8.
 - `mcpServers` (McpServerContribution[], since 1.4.276): MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16.
 
-Reserved (must stay empty arrays): `agentHarnesses`, `skills`, `taskSources`, `connections`, `sidebarCards`.
+Reserved (must stay empty arrays): `agentHarnesses`, `skills`, `connections`, `sidebarCards`.
 
 ## PanelContribution
 
@@ -63,6 +64,19 @@ A sidebar panel. Requires the `sandboxed-ui` execution profile or higher.
 - `entry` (string, required, since 1.4.160): What the panel runs: an HTML page for `ui: "html"`, a `.js`/`.mjs` module for `ui: "components"`. Either may instead be a `.ts`/`.tsx`/`.mts`/`.jsx` file, which Orca transpiles when it loads (needs `engines.orca` `>=1.4.246`; an `html` panel then gets a generated page around it). It is trusted code: install panels you trust.
 - `ui` ("html" | "components", since 1.4.246): How the panel draws its UI. `html` (default) shows `entry` as a web page in an isolated frame; `components` runs `entry` as a hidden module and Orca draws the component tree it returns with its own controls.
 - `whenHidden` ("close" | "keep", since 1.4.291): What happens to the panel page while it is hidden (another sidebar tab is picked, or the sidebar is closed). `close` (default) closes the page; it loads again when the panel is shown. `keep` keeps the page running, so it comes back without reloading, with its scroll position and inputs. Only `html` panels keep a page: a `components` panel ignores `keep`, with a warning. `keep` is a hint, not a promise: Orca keeps only a few hidden pages and still closes one to make room for another, after it stays hidden for a long time, or when the plugin changes, is disabled or its page crashes. A closed page gets no notice, so save as you go. Do not rely on `document.visibilityState`, `visibilitychange` or slowed timers to learn that the panel is hidden: a kept page may see none of them and keep running at full speed, so keep its background work light. A kept page holds its memory the whole time, so use `keep` only when a reload loses something people care about.
+
+## TaskSourceContribution
+
+A custom task source shown in the Tasks page. Requires the `sandboxed-ui` execution profile or higher.
+
+- `id` (string, required, since 1.4.292): Task source id, unique among this plugin's task sources. The reserved names `constructor` and `prototype` are refused.
+- `title` (string, required, since 1.4.292): Label shown on the Tasks source bar button and its tooltip.
+- `icon` (one of activity, bar-chart-3, bell, blocks, book, bot, bug, calendar, cloud, code, database, file-text, flag, folder, gauge, globe, hammer, layers, lightbulb, package, plug, puzzle, rocket, star, terminal, wrench, zap, add, remove, delete, edit, refresh, search, settings, check, close, info, warning, error, open-external, copy, download, upload, play, pause, stop, more, expand, collapse, next, filter, branch, file, agent, link | object, since 1.4.292): Icon shown in the Tasks source bar. Defaults to `puzzle`. Accepts a built-in panel icon name or an inline SVG path icon.
+- `entry` (string, required, since 1.4.292): What the task source runs inside the Tasks page: an HTML page for `ui: "html"`, or a `.js`/`.mjs` module for `ui: "components"`. Either may instead be a `.ts`/`.tsx`/`.mts`/`.jsx` file, which Orca transpiles on load (needs `engines.orca` `>=1.4.246`).
+- `ui` ("html" | "components", since 1.4.292): How the task source draws its UI. `html` (default) renders `entry` in an isolated frame; `components` runs `entry` as a hidden module and Orca renders its component tree natively.
+- `whenHidden` ("close" | "keep", since 1.4.292): Whether an `html` task source keeps its frame alive while another task source is selected. `close` (default) unloads it; `keep` retains it.
+- `repoHosts` (string[], since 1.4.292): Git hosting domains this task source serves (for example, `["git.woa.com"]`). Orca uses this to suggest or fall back to this task source when selected repos use a matching remote host.
+- `fallback` (boolean, since 1.4.292): When true, Orca offers this task source as a fallback when a built-in Git host source has no eligible repos or fails to load.
 
 ## CommandContribution
 

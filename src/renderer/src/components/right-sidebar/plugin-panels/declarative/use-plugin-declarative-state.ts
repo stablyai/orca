@@ -40,7 +40,7 @@ export function usePluginDeclarativeState(options: {
   visible: boolean
   sendToGuest: SendToGuest
   hotReload?: boolean
-}): { onGuestEvent: (event: string, payload: unknown) => void } {
+}): { readyDocument: string | null; onGuestEvent: (event: string, payload: unknown) => void } {
   const { panelId, sessionToken, visible, sendToGuest } = options
   const hotReload = options.hotReload === true
   const workspace = useAppStoreKey('activeWorktreeId')
@@ -99,6 +99,7 @@ export function usePluginDeclarativeState(options: {
   }, [readyDocument, visible])
 
   return {
+    readyDocument,
     onGuestEvent: (event, payload) => {
       if (event === PLUGIN_DECLARATIVE_MESSAGES.ready) {
         const ready = pluginDeclarativeReadyPayloadSchema.safeParse(payload)

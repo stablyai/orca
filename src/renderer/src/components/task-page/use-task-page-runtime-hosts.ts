@@ -6,8 +6,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getTaskPresetQuery } from '../../../../shared/work-items/task-preset-query'
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import {
-  type TaskProvider,
-  resolveVisibleTaskProvider
+  type TaskSourceId,
+  resolveVisibleTaskSource
 } from '../../../../shared/work-items/task-providers'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 import type { RuntimeProviderPreflightStatus } from '@/components/task-page/source-selection/task-source-provider-availability'
@@ -29,7 +29,7 @@ export function useTaskPageRuntimeHosts(
     runtimeStatusByEnvironmentId
   } = groups.repoCatalog
   const { selectedRepos } = groups.repoScope
-  const { defaultTaskSource, visibleTaskProviders } = groups.listOptions
+  const { defaultTaskSource, visibleTaskSources, taskSourceHandlerRegistry } = groups.listOptions
   // Seed preset/query synchronously to avoid a throwaway initial empty-query request.
   const savedGithubPreset = useAppStoreKey(
     'taskResumeState',
@@ -40,9 +40,34 @@ export function useTaskPageRuntimeHosts(
     settings?.defaultTaskViewPreset
   )
   const initialTaskQuery = getTaskPresetQuery(defaultTaskViewPreset)
-  const preferredTaskSource = pageData.taskSource ?? defaultTaskSource
-  const [taskSource, setTaskSource] = useState<TaskProvider>(
-    resolveVisibleTaskProvider(preferredTaskSource, visibleTaskProviders)
+  // Let registered source handlers claim a preselected repo by its git remote when defaultSource does not.
+  const preferredTaskSource: TaskSourceId = useMemo(
+    () =>
+      taskSourceHandlerRegistry.resolvePreferredSource({
+        requestedSource: pageData.taskSource,
+        defaultSource: defaultTaskSource,
+        preselectedRepoId: pageData.preselectedRepoId,
+        selectedRepos
+      }),
+    [
+      defaultTaskSource,
+      pageData.preselectedRepoId,
+      pageData.taskSource,
+      selectedRepos,
+      taskSourceHandlerRegistry
+    ]
+  )
+  const [taskSource, setTaskSource] = useState<TaskSourceId>(
+    resolveVisibleTaskSource(preferredTaskSource, visibleTaskSources)
+  )
+  const sourceRepoSelection = useMemo(
+    () => taskSourceHandlerRegistry.selectReposForSource(taskSource, selectedRepos),
+    [selectedRepos, taskSource, taskSourceHandlerRegistry]
+  )
+  const sourceConsumedRepos = sourceRepoSelection.consumedRepos
+  const sourceConsumedReposKey = useMemo(
+    () => sourceConsumedRepos.map((repo) => repo.id).join('\0'),
+    [sourceConsumedRepos]
   )
   const runtimePreflightMountedRef = useRef(true)
   const runtimePreflightRequestedHostIdsRef = useRef<Set<TaskSourceContext['hostId']>>(new Set())
@@ -55,15 +80,14 @@ export function useTaskPageRuntimeHosts(
       runtimePreflightMountedRef.current = false
     }
   }, [])
-  const taskSourceRepoContexts = useMemo(
-    () =>
-      taskSource === 'github' || taskSource === 'gitlab'
-        ? selectedRepos
-            .map((repo) => getTaskPageRepoSourceContext(repo, taskSource))
-            .filter((context): context is TaskSourceContext => context !== null)
-        : [],
-    [selectedRepos, taskSource]
-  )
+  const taskSourceRepoContexts = useMemo(() => {
+    if (taskSource !== 'github' && taskSource !== 'gitlab') {
+      return []
+    }
+    return sourceConsumedRepos
+      .map((repo) => getTaskPageRepoSourceContext(repo, taskSource))
+      .filter((context): context is TaskSourceContext => context !== null)
+  }, [sourceConsumedRepos, taskSource])
   const hostRegistryById = useMemo(
     () =>
       new Map(
@@ -162,7 +186,10 @@ export function useTaskPageRuntimeHosts(
       initialTaskQuery,
       preferredTaskSource,
       taskSource,
-      setTaskSource
+      setTaskSource,
+      sourceRepoSelection,
+      sourceConsumedRepos,
+      sourceConsumedReposKey
     },
     taskHosts: {
       runtimePreflightStatusByHostId,

@@ -1,16 +1,20 @@
 import type { AppState } from '@/store/types'
+import { getReadyPluginTaskSources } from './active-plugin-task-sources-registry'
 import {
+  isPluginTaskSourceId,
   normalizeVisibleTaskProviders,
   resolveVisibleTaskProvider,
+  resolveVisibleTaskSource,
   restoreAvailableDefaultTaskProvider,
-  type TaskProvider
+  type TaskSourceId
 } from '../../../../shared/work-items/task-providers'
 
-/** The source Tasks shows for a requested one: hidden providers fall back as the page resolves them. */
+/** The source Tasks shows for a requested one: hidden providers and disabled plugins fall back as the page resolves them. */
 export function taskPageShownSource(
   state: Pick<AppState, 'settings' | 'preflightStatus' | 'linearStatus'>,
-  requested: TaskProvider | undefined
-): TaskProvider {
+  requested: TaskSourceId | undefined
+): TaskSourceId {
+  const preferred = requested ?? state.settings?.defaultTaskSource
   const visibleTaskProviders = restoreAvailableDefaultTaskProvider(
     normalizeVisibleTaskProviders(state.settings?.visibleTaskProviders),
     {
@@ -19,8 +23,13 @@ export function taskPageShownSource(
     },
     state.settings?.defaultTaskSource
   )
-  return resolveVisibleTaskProvider(
-    requested ?? state.settings?.defaultTaskSource,
-    visibleTaskProviders
-  )
+  if (isPluginTaskSourceId(preferred)) {
+    const activePluginSources = getReadyPluginTaskSources()
+    if (activePluginSources === null) {
+      return preferred
+    }
+    const visibleTaskSources: TaskSourceId[] = [...visibleTaskProviders, ...activePluginSources]
+    return resolveVisibleTaskSource(preferred, visibleTaskSources)
+  }
+  return resolveVisibleTaskProvider(preferred, visibleTaskProviders)
 }

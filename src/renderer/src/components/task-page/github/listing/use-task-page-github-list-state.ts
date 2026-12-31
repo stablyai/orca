@@ -12,6 +12,7 @@ import { githubTaskBinding } from '@/lib/work-items/github/github-task-observati
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { GitHubListRestoreWrite } from './task-page-github-list-scroll-restore'
+import { resolveGitHubTargetRepos } from '../refresh/task-page-github-landing-wake'
 export function useTaskPageGitHubListState(
   groups: Pick<
     TaskPageGroups,
@@ -21,17 +22,32 @@ export function useTaskPageGitHubListState(
   const { pageData } = groups.taskPage
   const { workItemsInvalidationNonce } = groups.repoCatalog
   const { selectedRepos, repoSelectionKey } = groups.repoScope
-  const { defaultTaskViewPreset, initialTaskQuery, taskSource } = groups.sourceState
+  const {
+    defaultTaskViewPreset,
+    initialTaskQuery,
+    taskSource,
+    sourceConsumedRepos,
+    sourceConsumedReposKey
+  } = groups.sourceState
   const { taskResumeApplied } = groups.resumeState
   const { githubMode } = groups.githubModeState
+  const targetRepos =
+    taskSource === 'github'
+      ? resolveGitHubTargetRepos(selectedRepos, sourceConsumedRepos)
+      : selectedRepos
   const collections = useAppStoreKey('githubSourceCollections')
   // Why a string snapshot: only the selected owners' lifetimes re-render this view, not other owners' publications.
   const ownerContexts = useSyncExternalStore(collections.subscribe, () =>
-    JSON.stringify(selectedRepos.map((repo) => collections.context(repo)))
+    JSON.stringify(targetRepos.map((repo) => collections.context(repo)))
   )
   const selectedReposKey =
     taskSource === 'github'
-      ? JSON.stringify([repoSelectionKey, selectedRepos.map(githubTaskBinding), ownerContexts])
+      ? JSON.stringify([
+          repoSelectionKey,
+          sourceConsumedReposKey,
+          targetRepos.map(githubTaskBinding),
+          ownerContexts
+        ])
       : repoSelectionKey
   const [taskSearchInput, setTaskSearchInput] = useState(initialTaskQuery)
   const [appliedTaskSearch, setAppliedTaskSearch] = useState(initialTaskQuery)
@@ -65,17 +81,17 @@ export function useTaskPageGitHubListState(
   const landingGitHubRefreshKeysRef = useRef<ReadonlySet<string>>(new Set())
   // The list a settled landing read answered; only a changed one is the user's act, which may start a stopped WSL distro.
   const settledLandingIntentRef = useRef<string | null>(null)
-  // Why: split the display budget across repos so one provider page maps to one UI page without truncating rows later pages can't return.
+  // Why: split the display budget across routed repos so count keys, page budgets, and requests use one repo set.
   const githubPerRepoPageLimit = getTaskPagePerRepoLimit(
-    selectedRepos.length,
+    targetRepos.length,
     PER_REPO_FETCH_LIMIT,
     CROSS_REPO_DISPLAY_LIMIT
   )
-  const githubPageSize = githubPerRepoPageLimit * Math.max(1, selectedRepos.length)
+  const githubPageSize = githubPerRepoPageLimit * Math.max(1, targetRepos.length)
   const { githubResumeContextKey, pages, setPages, countedTotalPages, setCountedTotalPages } =
     useTaskPageGitHubCollectionState({
       collections,
-      selectedRepos,
+      selectedRepos: targetRepos,
       selectedReposKey,
       initialTaskQuery,
       appliedTaskSearch,
@@ -117,11 +133,11 @@ export function useTaskPageGitHubListState(
       currentPage,
       page,
       undefined,
-      selectedRepos.map((repo) => collections.context(repo))
+      targetRepos.map((repo) => collections.context(repo))
     )
   }, [
     collections,
-    selectedRepos,
+    targetRepos,
     currentPage,
     githubMode,
     githubResumeContextKey,

@@ -20,7 +20,7 @@ import {
 import { stripRepoQualifiers } from '../../../../../shared/work-items/task-query'
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-github-search'
-import { resolveVisibleTaskProvider } from '../../../../../shared/work-items/task-providers'
+import { resolveVisibleTaskSource } from '../../../../../shared/work-items/task-providers'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import {
@@ -96,7 +96,7 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
       const { taskOpenAct, consumedTaskOpenActNonce } = get()
       // A stale preflight may record a source the page then hides.
       const entered = shownProviders
-        ? resolveVisibleTaskProvider(taskOpenAct.source, shownProviders)
+        ? resolveVisibleTaskSource(taskOpenAct.source, shownProviders)
         : taskOpenAct.source
       if (
         taskOpenAct.nonce <= consumedTaskOpenActNonce ||

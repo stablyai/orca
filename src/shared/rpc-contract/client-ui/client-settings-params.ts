@@ -2,9 +2,9 @@ import { BotWorkIntroSchema } from '../../bots/settings/bot-work-intro'
 import { BotCodeWorkSchema, BotQuestionsSchema } from '../../bots/settings/bot-work-choices'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { isTaskProvider } from '../../work-items/task-providers'
+import { isTaskProvider, isTaskSourceId } from '../../work-items/task-providers'
 import { TASK_VIEW_PRESET_IDS } from '../../work-items/task-preset-query'
-import type { TaskProvider } from '../../work-items/task-providers'
+import type { TaskProvider, TaskSourceId } from '../../work-items/task-providers'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { isStructuredAgentId } from '../../agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { normalizeDisabledTuiAgents } from '../../agent-launch/catalog/tui-agent-selection'
@@ -25,6 +25,12 @@ import { HostChatNamingUpdateSchema } from '../../settings/host-chat-naming-sett
 export const TaskProviderParam = lazyZodSchema(() =>
   z.custom<TaskProvider>(isTaskProvider, {
     message: 'Unknown task provider'
+  })
+)
+
+export const TaskSourceIdParam = lazyZodSchema(() =>
+  z.custom<TaskSourceId>(isTaskSourceId, {
+    message: 'Unknown task source'
   })
 )
 
@@ -145,7 +151,7 @@ export const SettingsUpdate = lazyZodSchema(() =>
         .unknown()
         .transform((value) => normalizeTuiAgentEnvRecord(value))
         .optional(),
-      defaultTaskSource: TaskProviderParam.optional(),
+      defaultTaskSource: TaskSourceIdParam.optional(),
       visibleTaskProviders: z.array(TaskProviderParam).optional(),
       defaultTaskViewPreset: z.enum(TASK_VIEW_PRESET_IDS).optional(),
       experimentalNewWorktreeCardStyle: z.boolean().optional(),

@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import type { TaskPageGroups } from '../../task-page-groups'
 import { runTaskPageGitHubLandingRefresh } from './task-page-github-landing-refresh-run'
-
 export type TaskPageGitHubLandingRefreshGroups = Pick<
   TaskPageGroups,
   | 'repoCatalog'
@@ -21,7 +20,7 @@ export type TaskPageGitHubLandingRefreshGroups = Pick<
 
 export function useTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRefreshGroups) {
   const { workItemsInvalidationNonce } = groups.repoCatalog
-  const { taskSource } = groups.sourceState
+  const { taskSource, sourceConsumedReposKey } = groups.sourceState
   const { unreachableTaskSourceHostKey } = groups.sourceHosts
   const { taskResumeApplied } = groups.resumeState
   const { githubMode } = groups.githubModeState
@@ -30,10 +29,11 @@ export function useTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
   const { githubWorkItemMutationQueryKey } = groups.githubMutations
   useEffect(() => {
     return runTaskPageGitHubLandingRefresh(groups)
-    // Why: selectedReposKey covers every repo field read by the request.
+    // Why: selectedReposKey + sourceConsumedReposKey cover every repo field and routing change read by the request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     selectedReposKey,
+    sourceConsumedReposKey,
     appliedTaskSearch,
     taskRefreshNonce,
     taskSource,

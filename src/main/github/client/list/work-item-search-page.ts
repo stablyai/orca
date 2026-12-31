@@ -9,6 +9,7 @@ import {
   type WorkItemSearchType
 } from './work-item-search-batch'
 import { codeHostReadExecutionScope as workItemSearchScope } from '../../../source-control/code-host-read-execution-scope'
+import { workItemSortQualifier, type WorkItemListSort } from './work-item-search-query'
 
 type PageInfo = { endCursor: string | null; hasNextPage: boolean }
 export type SearchConnection<T> = { issueCount: number; pageInfo: PageInfo; nodes: T[] }
@@ -56,6 +57,7 @@ export async function searchWorkItemPage<T>(args: {
   noCache?: boolean
   skipExhausted?: boolean
   cacheResults?: boolean
+  sort?: WorkItemListSort
 }): Promise<{ nodes: T[]; acceptEnd?: () => void }> {
   const { options, noCache } = args
   const environment = { ...(options.env ?? process.env) }
@@ -67,7 +69,7 @@ export async function searchWorkItemPage<T>(args: {
   if (offset + limit > 1000) {
     throw new Error('Only the first 1000 search results are available (HTTP 422)')
   }
-  const search = `${args.search} sort:created-desc`
+  const search = `${args.search} ${workItemSortQualifier(args.sort)}`
   const execution = workItemSearchScope(options, environment)
   if (
     !noCache &&

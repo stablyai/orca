@@ -4,9 +4,13 @@ import { resolvePluginPanelPathIcon } from '../../../shared/plugins/contribution
 import type { PluginPanelContribution } from '../../../shared/plugins/contributions/plugin-panel-contribution'
 import { PLUGIN_CAPABILITY_DESCRIPTIONS } from '../../../shared/plugins/capabilities/plugin-capabilities'
 import { needsReconsent } from '../../../shared/plugins/approval/plugin-consent-state'
-import { pluginPanelTabKey } from '../../../shared/plugins/frames/plugin-tab-key'
+import {
+  pluginPanelTabKey,
+  pluginTaskSourceKey
+} from '../../../shared/plugins/frames/plugin-tab-key'
 import type { PluginLockfile } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import { isInvalidDiscoveredPlugin, type DiscoveredPlugin } from './plugin-discovery'
+import { lockEntrySource } from './plugin-lock-entry-source'
 import { pluginFontSlot } from '../../../shared/plugins/contributions/plugin-font-contribution'
 import {
   pluginInstalledImageUrl,
@@ -20,7 +24,6 @@ import { pluginMcpServerListing } from '../../../shared/plugins/contributions/pl
 import {
   isOfficialMarketplaceGitSource,
   isOfficialOrganizationGitSource,
-  pluginSourceLabel,
   splitQualifiedPluginKey
 } from '../../../shared/plugins/catalog/plugin-marketplace'
 import { pluginCatalogTypes } from '../../../shared/plugins/catalog/plugin-catalog-types'
@@ -42,9 +45,6 @@ import { installedPluginReleasePolicyError } from '../activation/plugin-activati
 
 const PLUGIN_LIST_PROJECTION_CONCURRENCY = 4
 
-type PluginLockEntry = PluginLockfile['plugins'][string]
-
-type PluginHostSource = NonNullable<PluginHostListEntry['source']>
 type PluginHostVmRecipe = NonNullable<PluginHostListEntry['vmRecipes']>[number]
 type Adds<Field extends keyof PluginHostListEntry> = AddedReplyField<PluginHostListEntry, Field>
 type AddsNotice<Field extends keyof PluginBlockNotice> = AddedReplyField<PluginBlockNotice, Field>
@@ -62,59 +62,6 @@ type AlwaysSent =
   | 'statusBarItems'
   | 'types'
   | 'vmRecipes'
-
-function lockEntrySource(
-  lockEntry: PluginLockEntry | undefined
-): Pick<PluginHostListEntry, 'source'> {
-  if (!lockEntry) {
-    return {}
-  }
-  return {
-    source: {
-      kind: lockEntry.source.kind,
-      reference:
-        lockEntry.source.kind === 'local-path'
-          ? lockEntry.source.path
-          : lockEntry.source.kind === 'git'
-            ? lockEntry.source.url
-            : lockEntry.source.kind === 'marketplace'
-              ? pluginSourceLabel(lockEntry.source.plugin)
-              : `bundled:${lockEntry.source.bundleId}`,
-      ...(lockEntry.source.kind === 'git'
-        ? ({ url: lockEntry.source.url } satisfies AddedReplyField<PluginHostSource, 'url'>)
-        : lockEntry.source.kind === 'marketplace'
-          ? ({
-              url: lockEntry.source.plugin.url,
-              ...(lockEntry.source.plugin.path
-                ? ({ path: lockEntry.source.plugin.path } satisfies AddedReplyField<
-                    PluginHostSource,
-                    'path'
-                  >)
-                : {}),
-              ...(lockEntry.authorRepository
-                ? ({ authorRepository: lockEntry.authorRepository } satisfies AddedReplyField<
-                    PluginHostSource,
-                    'authorRepository'
-                  >)
-                : {})
-            } satisfies Pick<PluginHostSource, 'path' | 'authorRepository'> &
-              AddedReplyField<PluginHostSource, 'url'>)
-          : {}),
-      resolvedCommit: lockEntry.resolvedCommit,
-      contentHash: lockEntry.contentHash,
-      ...(lockEntry.source.kind === 'marketplace'
-        ? ({
-            marketplace: {
-              reference: lockEntry.source.marketplace.url,
-              ref: lockEntry.source.marketplace.ref,
-              resolvedCommit: lockEntry.source.marketplace.resolvedCommit
-            }
-          } satisfies AddedReplyField<PluginHostSource, 'marketplace'>)
-        : {})
-    }
-  }
-}
-
 const devChangeCountOf = (plugin: DiscoveredPlugin) =>
   plugin.devChangeCount === undefined
     ? {}
@@ -179,6 +126,7 @@ export async function buildPluginList(
           bundled: false,
           capabilities: [],
           panels: [],
+          taskSources: [],
           customEditors: [],
           newFiles: [],
           commands: [],
@@ -282,6 +230,15 @@ export async function buildPluginList(
           ...projectPluginPanelIcon(panel.icon),
           tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id),
           ...projectPluginPanelRetention(panel)
+        })),
+        taskSources: plugin.manifest.contributes.taskSources.map((source) => ({
+          id: source.id,
+          title: source.title,
+          ...projectPluginPanelIcon(source.icon),
+          sourceKey: pluginTaskSourceKey(plugin.pluginKey, source.id),
+          ...(source.repoHosts?.length ? { repoHosts: source.repoHosts } : {}),
+          ...(source.fallback ? { fallback: true as const } : {}),
+          ...projectPluginPanelRetention(source)
         })),
         customEditors: plugin.manifest.contributes.customEditors.map((editor, index) => ({
           id: editor.id,

@@ -29,7 +29,7 @@ function listFilterForState(filter: LinearListFilter): LinearGraphQLIssueFilter 
   if (filter === 'assigned' || filter === 'created' || filter === 'open') {
     return ACTIVE_STATE_FILTER
   }
-  if (filter === 'completed') {
+  if (filter === 'completed' || filter === 'closed') {
     return COMPLETED_STATE_FILTER
   }
   return undefined

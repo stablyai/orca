@@ -33,7 +33,7 @@ export function useTaskPageGitLabLoading(
   > & { gitlabFetch: TaskPageGitLabFetch }
 ) {
   const { selectedRepos } = groups.repoScope
-  const { taskSource } = groups.sourceState
+  const { taskSource, sourceConsumedRepos, sourceConsumedReposKey = '' } = groups.sourceState
   const {
     unreachableTaskSourceHostIds,
     unreachableTaskSourceHostKey,
@@ -60,11 +60,12 @@ export function useTaskPageGitLabLoading(
   const { selectedReposKey } = groups.githubLoad
   const { user: refreshNonce, itemsChanged: changeNonce, changedRepos } = gitlabReloads
   const gitlabQuery = appliedGitlabSearch.trim()
+  const routedReposKey = `${selectedReposKey}\0${sourceConsumedReposKey}`
   const currentListQueryKey = gitLabListQueryKey(
     gitlabView,
     activeGitlabFilter,
     gitlabMRInvolvement,
-    selectedReposKey,
+    routedReposKey,
     gitlabQuery
   )
   // Filter chips also bump the nonce; only a bump with the same query is Refresh.
@@ -124,6 +125,8 @@ export function useTaskPageGitLabLoading(
       enteredRef.current = false
       return
     }
+    // Let the GitLab source handler consume its matched repos when mixed selections include other forges.
+    const routedRepos = Array.isArray(sourceConsumedRepos) ? sourceConsumedRepos : selectedRepos
     // Exclude folder workspaces without project remotes; read each repo on the host holding its GitLab sign-in.
     const scoped =
       itemsChanged &&
@@ -132,8 +135,8 @@ export function useTaskPageGitLabLoading(
       gitlabListQueryKey === currentListQueryKey
     const eligibleRepos = scoped
       ? // By id alone: a twin on another host lists the same GitLab project.
-        selectedRepos.filter((repo) => (changedRepos?.get(repo.id) ?? 0) > settledChange.current)
-      : selectedRepos
+        routedRepos.filter((repo) => (changedRepos?.get(repo.id) ?? 0) > settledChange.current)
+      : routedRepos
     if (scoped && !eligibleRepos.length) {
       return
     }
@@ -189,7 +192,7 @@ export function useTaskPageGitLabLoading(
         fullLoadPending.current = false
         settledChange.current = changeNonce
         const { merged, errors } = mergeGitLabTaskRows(
-          selectedRepos,
+          routedRepos,
           eligibleRepos,
           results,
           keptItems,
@@ -223,6 +226,7 @@ export function useTaskPageGitLabLoading(
     refreshNonce,
     changeNonce,
     selectedReposKey,
+    sourceConsumedReposKey,
     unreachableTaskSourceHostKey,
     setGitlabError,
     setGitlabItems,

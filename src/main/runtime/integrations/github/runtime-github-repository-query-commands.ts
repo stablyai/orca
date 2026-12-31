@@ -42,7 +42,7 @@ export class RuntimeGitHubRepositoryQueryCommands {
     page?: number,
     noCache?: boolean,
     /** A client's Tasks Refresh, search or single-repo open; anything else is passive. */
-    options: { wakeWslDistro?: boolean; skipExhausted?: boolean } = {}
+    options: { wakeWslDistro?: boolean; skipExhausted?: boolean; sort?: 'created' | 'updated' } = {}
   ): Promise<ListWorkItemsResult<MainWorkItem>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     const localGitArgs = this.deps.getLocalGitArgs(repo)
@@ -59,6 +59,7 @@ export class RuntimeGitHubRepositoryQueryCommands {
           connectionId: getRepoRoutingConnectionId(repo),
           noCache,
           skipExhausted: options.skipExhausted,
+          sort: options.sort,
           localGitOptions: localGitArgs[0]
         }),
       { wake: options.wakeWslDistro === true }

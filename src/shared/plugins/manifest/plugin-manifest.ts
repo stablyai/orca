@@ -214,6 +214,14 @@ function buildPluginManifestSchema(enforceEngineFloor: boolean) {
     z.discriminatedUnion('manifestVersion', [
       pluginManifestV1Object.superRefine((manifest, ctx) => {
         validatePluginManifestContributions(manifest, ctx)
+        if (manifest.contributes.taskSources.length > 0) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['contributes', 'taskSources'],
+            message:
+              'contributes.taskSources requires manifestVersion 2 and engines.orca >= 1.4.292'
+          })
+        }
         const { chatApps } = manifest.contributes
         // Why only this field: format 1 never had a floor, and manifests of today must keep passing.
         if (enforceEngineFloor && chatApps) {
@@ -270,7 +278,10 @@ function parseWith(schema: typeof pluginManifestSchema, raw: unknown): PluginMan
     const warnings = [
       ...new Set([
         ...drawable.warnings,
-        ...pluginPanelWhenHiddenWarnings(parsed.data.contributes.panels)
+        ...pluginPanelWhenHiddenWarnings([
+          ...parsed.data.contributes.panels,
+          ...parsed.data.contributes.taskSources
+        ])
       ])
     ]
     return { ok: true, manifest: parsed.data, ...(warnings.length > 0 ? { warnings } : {}) }

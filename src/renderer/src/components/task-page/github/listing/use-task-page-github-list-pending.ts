@@ -6,12 +6,15 @@ type LandingRequestInput = Pick<
   'selectedReposKey' | 'taskRefreshNonce'
 > &
   Pick<TaskPageGroups['githubSearch'], 'appliedTaskSearch'> &
-  Pick<TaskPageGroups['repoCatalog'], 'workItemsInvalidationNonce'>
+  Pick<TaskPageGroups['repoCatalog'], 'workItemsInvalidationNonce'> & {
+    sourceConsumedReposKey?: string
+  }
 
 /** The request a landing run dispatches for these inputs; until a run records it, that request is owed. */
 export function taskPageGitHubLandingRequestKey(input: LandingRequestInput): string {
   return JSON.stringify([
     input.selectedReposKey,
+    input.sourceConsumedReposKey ?? '',
     input.appliedTaskSearch,
     input.taskRefreshNonce,
     input.workItemsInvalidationNonce
@@ -38,6 +41,7 @@ export function useTaskPageGitHubListPending(
   >
 ): boolean {
   const { selectedRepos } = groups.repoScope
+  const { sourceConsumedRepos, sourceConsumedReposKey } = groups.sourceState
   const { pages, currentPage } = groups.githubPages
   const { tasksLoading, landingRequestKey, selectedReposKey, taskRefreshNonce } = groups.githubLoad
   const { selectedWorkItemsCacheEntries } = groups.githubCache
@@ -48,7 +52,8 @@ export function useTaskPageGitHubListPending(
   if (
     groups.sourceState.taskSource !== 'github' ||
     groups.githubModeState.githubMode !== 'items' ||
-    selectedRepos.length === 0
+    selectedRepos.length === 0 ||
+    (Array.isArray(sourceConsumedRepos) && sourceConsumedRepos.length === 0)
   ) {
     return false
   }
@@ -65,6 +70,7 @@ export function useTaskPageGitHubListPending(
     landingRequestKey !==
     taskPageGitHubLandingRequestKey({
       selectedReposKey,
+      sourceConsumedReposKey,
       appliedTaskSearch: groups.githubSearch.appliedTaskSearch,
       taskRefreshNonce,
       workItemsInvalidationNonce: groups.repoCatalog.workItemsInvalidationNonce

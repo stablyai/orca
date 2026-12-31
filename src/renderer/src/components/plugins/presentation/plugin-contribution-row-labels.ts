@@ -83,6 +83,34 @@ export function vmRecipeContributionRows(
   }))
 }
 
+export function panelContributionRows(
+  titles: readonly string[],
+  t: Translate = translate
+): PluginContribution[] {
+  const detail = t('auto.components.settings.PluginDetailSections.panel', 'Sidebar panel')
+  return titles.map((title, index) => ({
+    key: `panels:${index}`,
+    kind: 'panels',
+    title,
+    detail,
+    tone: 'default'
+  }))
+}
+
+export function taskSourceContributionRows(
+  titles: readonly string[] | undefined,
+  t: Translate = translate
+): PluginContribution[] {
+  const detail = t('auto.components.settings.PluginDetailSections.taskSource', 'Task source')
+  return (titles ?? []).map((title, index) => ({
+    key: `taskSources:${index}`,
+    kind: 'taskSources',
+    title,
+    detail,
+    tone: 'default'
+  }))
+}
+
 export function chatAppContributionRows(
   names: readonly string[],
   t: Translate = translate

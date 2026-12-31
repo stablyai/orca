@@ -1,7 +1,7 @@
 import type { TaskPageGroups } from './task-page-groups'
 import { appStoreActions } from '@/store/actions'
 import { useEffect } from 'react'
-import { resolveVisibleTaskProvider } from '../../../../shared/work-items/task-providers'
+import { resolveVisibleTaskSource } from '../../../../shared/work-items/task-providers'
 import { resolveGitHubLandingPreset } from '../../../../shared/work-items/task-github-search'
 import { getTaskPresetQuery } from '../../../../shared/work-items/task-preset-query'
 import { loadLinearIssueView } from './linear/filters/linear-issue-view-storage'
@@ -31,8 +31,8 @@ export function useTaskPageResumeRestoration(
   const { settings, persistedUIReady, taskResumeState, pageData } = groups.taskPage
   const { linearConnected } = groups.providerStatus
   const { resolvedInitialSelection, setRepoSelection } = groups.repoScope
-  const { visibleTaskProviders } = groups.listOptions
-  const { taskSource, setTaskSource } = groups.sourceState
+  const { visibleTaskSources } = groups.listOptions
+  const { preferredTaskSource, taskSource, setTaskSource } = groups.sourceState
   const { linearTaskSourceContext } = groups.sourceHosts
   const { taskResumeAppliedRef, taskResumeApplied, setTaskResumeApplied } = groups.resumeState
   const { setGithubMode } = groups.githubModeState
@@ -63,12 +63,7 @@ export function useTaskPageResumeRestoration(
     if (taskResumeAppliedRef.current || !persistedUIReady || !settings) {
       return
     }
-    setTaskSource(
-      resolveVisibleTaskProvider(
-        pageData.taskSource ?? settings.defaultTaskSource,
-        visibleTaskProviders
-      )
-    )
+    setTaskSource(resolveVisibleTaskSource(preferredTaskSource, visibleTaskSources))
     setRepoSelection(resolvedInitialSelection)
     const nextGithubMode = taskResumeState?.githubMode ?? 'items'
     setGithubMode(nextGithubMode)
@@ -109,9 +104,10 @@ export function useTaskPageResumeRestoration(
     persistedUIReady,
     settings,
     pageData.taskSource,
+    preferredTaskSource,
     resolvedInitialSelection,
     taskResumeState,
-    visibleTaskProviders,
+    visibleTaskSources,
     setTaskSearchInput,
     setActiveTaskPreset,
     taskResumeAppliedRef,

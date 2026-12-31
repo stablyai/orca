@@ -14,6 +14,7 @@ import {
   FilePlus,
   Highlighter,
   Languages,
+  List,
   MessageSquare,
   Palette,
   PanelBottom,
@@ -103,6 +104,7 @@ const CONTRIBUTION_ICON: Record<PluginContributionKind, React.ReactNode> = {
   syntaxes: <Highlighter />,
   languagePacks: <Languages />,
   panels: <PanelRight />,
+  taskSources: <List />,
   customEditors: <PenTool />,
   vmRecipes: <Server />,
   mcpServers: <Plug />,
@@ -274,6 +276,7 @@ function useContributionRowActions(
       case 'themes':
       case 'terminalThemes':
       case 'fonts':
+      case 'taskSources':
       case 'customEditors':
       case 'vmRecipes':
       case 'mcpServers':

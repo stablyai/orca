@@ -1,5 +1,8 @@
 import type { TaskPageGroups } from '../../task-page-groups'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
+import { Button } from '@/components/ui/button'
+import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { GitHubTaskListErrorBanners } from './GitHubTaskListErrorBanners'
 import { GitHubTaskListHeader } from './GitHubTaskListHeader'
@@ -8,6 +11,43 @@ import { GitHubTaskSourceNotices } from './GitHubTaskSourceNotices'
 import { TaskPageGitHubRows } from './Rows'
 import { PaginationBar } from '../../PaginationBar'
 import { supersedeGitHubListScrollRestore } from './task-page-github-list-scroll-restore'
+function PluginTaskSourceFallbackBanner({
+  sources,
+  onSelectSource
+}: {
+  sources: TaskPageGroups['listOptions']['fallbackPluginTaskSources']
+  onSelectSource: (
+    sourceKey: TaskPageGroups['listOptions']['fallbackPluginTaskSources'][number]['sourceKey']
+  ) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 bg-muted/35 px-4 py-2.5 text-sm text-foreground"
+    >
+      <span className="text-muted-foreground">
+        {t(
+          'auto.components.TaskPage.pluginTaskSourceFallbackHint',
+          'A plugin task source can handle these repositories:'
+        )}
+      </span>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {sources.map((source) => (
+          <Button
+            key={source.sourceKey}
+            variant="outline"
+            size="sm"
+            onClick={() => onSelectSource(source.sourceKey)}
+          >
+            {source.title}
+          </Button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function TaskPageGitHubList({
   groups
 }: {
@@ -15,6 +55,9 @@ export function TaskPageGitHubList({
     TaskPageGroups,
     | 'repoCatalog'
     | 'repoScope'
+    | 'listOptions'
+    | 'sourceState'
+    | 'resumeState'
     | 'availabilityNotices'
     | 'githubPages'
     | 'githubScroll'
@@ -28,6 +71,10 @@ export function TaskPageGitHubList({
   >
 }): React.JSX.Element | null {
   const { selectedRepos } = groups.repoScope
+  const { fallbackPluginTaskSources } = groups.listOptions
+  const { sourceRepoSelection } = groups.sourceState
+  const { taskSourceManuallyChangedRef } = groups.resumeState
+  const { openTaskPage, updateSettings } = appStoreActions
   const { githubEmptyState } = groups.availabilityNotices
   const {
     githubResumeContextKey,
@@ -58,6 +105,16 @@ export function TaskPageGitHubList({
     totalPages
   } = groups.githubListing
   const { handleLoadNextPage } = groups.githubPaging
+  const allSelectedOwnedByOtherSources =
+    sourceRepoSelection.consumedRepos.length === 0 &&
+    sourceRepoSelection.excludedByOtherOwners.length > 0
+  const hasGitHubFailureOrUnresolved =
+    allSelectedOwnedByOtherSources ||
+    Boolean(tasksError) ||
+    githubUnavailable ||
+    failedCount > 0 ||
+    unresolvedSourceRepos.length > 0 ||
+    perRepoSourceState.some((s) => Boolean(s.error))
   return (
     // Join the table shell to filter chrome without a doubled seam.
     <div className="@container flex min-h-0 min-w-0 max-h-full flex-col overflow-hidden bg-background">
@@ -108,6 +165,16 @@ export function TaskPageGitHubList({
           retryingSourceKeys={retryingSourceKeys}
           onRetry={handleRetryIssuesFetch}
         />
+        {hasGitHubFailureOrUnresolved && fallbackPluginTaskSources.length > 0 ? (
+          <PluginTaskSourceFallbackBanner
+            sources={fallbackPluginTaskSources}
+            onSelectSource={(sourceKey) => {
+              taskSourceManuallyChangedRef.current = true
+              openTaskPage({ taskSource: sourceKey }, { recordTasksInteraction: false })
+              void updateSettings({ defaultTaskSource: sourceKey }).catch(() => undefined)
+            }}
+          />
+        ) : null}
         {showGitHubTaskSkeletons ? (
           <GitHubTaskListSkeleton
             gridClass={githubTaskGridClass}

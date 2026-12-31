@@ -46,6 +46,11 @@ export const pluginsApi = {
     panelId: string
     theme?: PluginFrameTheme
   }): Promise<PluginFrameEntry | null> => ipcRenderer.invoke('plugins:readPanelEntry', args),
+  readTaskSourceEntry: (args: {
+    pluginKey: string
+    sourceId: string
+    theme?: PluginFrameTheme
+  }): Promise<PluginFrameEntry | null> => ipcRenderer.invoke('plugins:readTaskSourceEntry', args),
   readCustomEditorEntry: (args: {
     pluginKey: string
     editorId: string

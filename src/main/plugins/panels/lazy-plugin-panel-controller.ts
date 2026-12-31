@@ -49,6 +49,9 @@ export class LazyPluginPanelController implements PluginPanelControllerSurface {
 
   open: PluginPanelController['open'] = async (...args) => (await this.load()).open(...args)
 
+  openTaskSource: PluginPanelController['openTaskSource'] = async (...args) =>
+    (await this.load()).openTaskSource(...args)
+
   openCustomEditor: PluginPanelController['openCustomEditor'] = async (...args) =>
     (await this.load()).openCustomEditor(...args)
 
