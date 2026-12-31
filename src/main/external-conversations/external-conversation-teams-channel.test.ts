@@ -7,6 +7,7 @@ import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { readThreadMute } from './external-conversation-link-writes'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
 import type { ConversationKey } from './external-conversation-types'
 import { SlackMirror } from './slack-mirror'
 
@@ -51,12 +52,12 @@ async function begunByAutomation() {
     botSetting: () => undefined,
     signal: new AbortController().signal
   } as unknown as ConstructorParameters<typeof SlackMirror>[0])
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: linking a chat reads only these.
-  const seam = new ExternalConversationSeam({
-    store,
-    slackMirror: () => mirror,
-    onWorkspaceRemoved: () => () => {}
-  } as unknown as ConstructorParameters<typeof ExternalConversationSeam>[0])
+  const seam = new ExternalConversationSeam(
+    quietSeamDeps({
+      store,
+      slackMirror: () => mirror
+    })
+  )
   const chat = {
     worktreeId: folderWorkspaceKey(folder.id),
     sessionId: 'sess-1',

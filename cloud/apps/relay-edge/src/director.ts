@@ -35,7 +35,7 @@ import type { DirectorAsk } from './director-assign'
 import type { DirectorAssignAnswer, DirectorVerifyAnswer } from './host-relay/director-placement'
 import { HOST_ID, readBearer, type RelayJwtResult } from './jwt'
 
-export type DirectorHost = {
+type DirectorHost = {
   directorAssign(ask: DirectorAsk): Promise<DirectorAssignAnswer>
   directorVerify(body: VerifyBody, fallbackCellUrl: string): Promise<DirectorVerifyAnswer>
 }
@@ -273,7 +273,7 @@ async function resolve(request: Request, ctx: DirectorContext): Promise<Response
 
 // ---------------- invite move (WS /v1/connect/<host> on the director hostname) ----------------
 
-export type InviteAnswer = { frame: string; code: number; reason: string }
+type InviteAnswer = { frame: string; code: number; reason: string }
 const FIRST_FRAME_MAX = 4 * 1024
 // The frame's `type` is checked here; the rest is the contract's strict RelayAuth.
 const AuthFrameSchema = z.looseObject({ type: z.literal('relay-auth') })
@@ -289,7 +289,7 @@ function refusal(code: number, reason: string): InviteAnswer {
 // The phone's first frame: `relay-auth` carrying its invite. A valid invite is answered with
 // `relay-moved` naming the host's cell (the phone then dials it); anything else as the legacy
 // director does.
-export async function answerInviteFrame(
+async function answerInviteFrame(
   data: unknown,
   relayHostId: string,
   host: DirectorHost,

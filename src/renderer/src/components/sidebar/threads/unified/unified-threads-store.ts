@@ -3,7 +3,11 @@ import { getExecutionHostIdFromWorktreeHostIdentity } from '#shared/worktree/hos
 import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
 import { create } from 'zustand'
 import { createContext, useSyncExternalStore } from 'react'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { SavedThread, SidebarThread } from '../thread-record'
+import type { SnoozeCandidate } from '../snooze/snooze-candidate'
+import type { SnoozeOrder } from '../snooze/snooze-order'
+import type { ClosedChoices } from '../snooze/closed-choices'
 import type { ThreadRecords } from './thread-sort'
 
 export type UnifiedThreadActions = {
@@ -11,6 +15,17 @@ export type UnifiedThreadActions = {
   archive: (paneKey: string, options?: { undoToast?: boolean }) => void
   restore: (paneKey: string) => void
   remove: (thread: SidebarThread) => void
+  /** Resolves true if saved without an intervening wake. */
+  snooze: (thread: SidebarThread, until: number) => Promise<boolean>
+  wake: (paneKey: string) => void
+  workerParent?: (pane: string, dispatch: string, workspace: string) => string | undefined
+  suppressNotification?: (
+    pane: string,
+    record: SavedThread,
+    quiet: boolean,
+    at: number,
+    learned?: SavedThread['snoozedWorkers']
+  ) => boolean
   undo?: (choice: SavedThread, before: SavedThread, reopen?: SidebarThread) => void
 }
 
@@ -27,23 +42,34 @@ export type UnifiedThreads = {
   /** Worker requests and pending closes may have no live agent status. */
   threadPanes: ReadonlyMap<string, ThreadPaneState>
   /** Saved records by pane, for the times the list sorts by. */
-  records: ThreadRecords
+  records: ThreadRecords & {
+    openRecords?: ThreadRecords
+    closedRecords?: { base: ReadonlyMap<string, SidebarThread>; choices: ClosedChoices }
+  }
   /** Closed, unarchived threads by workspace host identity, newest first. */
   earlier: ReadonlyMap<string, readonly SidebarThread[]>
   /** Open threads that are not archived. */
   threads: readonly SidebarThread[]
-  /** Closed threads that are not archived. */
+  /** Reopenable closed threads, including those listed separately under Snoozed. */
   closed: readonly SidebarThread[]
   /** Terminals with no agent, while View options lists them. */
   terminals: readonly SidebarThread[]
   /** The same terminals by workspace host identity. */
   terminalsByWorkspace: ReadonlyMap<string, readonly SidebarThread[]>
+  closedSnoozes: SnoozeOrder
+  /** Open snoozes, soonest to wake first. */
+  snoozed: readonly Pick<SnoozeCandidate, 'thread' | 'until'>[]
+  snoozedPanes: ReadonlySet<string>
   /** Archived threads, open or closed. */
   archived: readonly SidebarThread[]
 }
 
 export type CardThreads = {
   terminals: readonly SidebarThread[]
+  /** Every open tab of a thread without a project, when no agent speaks for it. */
+  tabs: readonly Tab[]
+  /** Nobody named the thread, so each tab gets a card instead of a row under a title. */
+  replacesTitle: boolean
   /** Closed threads, only on the card of the workspace you are in. */
   earlier: readonly SidebarThread[]
   /** How the card draws the agents above these rows; the summary panel insets its rows. */
@@ -63,6 +89,9 @@ export const NO_UNIFIED_THREADS: UnifiedThreads = {
   closed: [],
   terminals: [],
   terminalsByWorkspace: new Map(),
+  closedSnoozes: null,
+  snoozed: [],
+  snoozedPanes: new Set(),
   archived: []
 }
 
@@ -115,26 +144,51 @@ export function recordThreadChanges(
   rowChanges.set(next, { previous: new WeakRef(previous), keys: rows.map((row) => row.paneKey) })
 }
 
+export function changedThreadKeys(previous: Present, next: Present) {
+  const changes = rowChanges.get(next)
+  return changes?.previous.deref() === previous ? changes.keys : undefined
+}
+
 const rowListeners = new Map<string, Set<() => void>>()
 let stopRows: (() => void) | undefined
 
-function notifyRows(next: UnifiedThreads, previous: UnifiedThreads) {
+function changedRowKeys(next: UnifiedThreads, previous: UnifiedThreads) {
   if (
-    next.threads === previous.threads &&
-    next.records === previous.records &&
-    next.threadPanes === previous.threadPanes &&
-    next.projection === previous.projection
+    next.threads !== previous.threads ||
+    next.threadPanes !== previous.threadPanes ||
+    next.projection !== previous.projection
   ) {
-    if (next.present === previous.present) {
-      return
+    return undefined
+  }
+  if (next.present !== previous.present) {
+    return next.records === previous.records
+      ? changedThreadKeys(previous.present, next.present)
+      : undefined
+  }
+  if (next.records === previous.records) {
+    return []
+  }
+  return changedClosedRecords(previous.records, next.records)?.map((row) => `history:${row.key}`)
+}
+
+export function changedClosedRecords(
+  previous: UnifiedThreads['records'],
+  next: UnifiedThreads['records']
+) {
+  const before = previous.closedRecords
+  const after = next.closedRecords
+  return before && after && before.base === after.base && previous.openRecords === next.openRecords
+    ? after.choices.changesSince(before.choices)
+    : undefined
+}
+
+function notifyRows(next: UnifiedThreads, previous: UnifiedThreads) {
+  const keys = changedRowKeys(next, previous)
+  if (keys) {
+    for (const key of keys) {
+      rowListeners.get(key)?.forEach((notify) => notify())
     }
-    const changes = rowChanges.get(next.present)
-    if (changes?.previous.deref() === previous.present) {
-      for (const key of changes.keys) {
-        rowListeners.get(key)?.forEach((notify) => notify())
-      }
-      return
-    }
+    return
   }
   // A skipped render or membership change invalidates the single-step delta.
   for (const listeners of rowListeners.values()) {

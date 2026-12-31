@@ -15,14 +15,14 @@ import type { StructuredAgentSessionCloseWork } from './structured-agent-session
 
 const READ_TIMEOUT_MS = 5_000
 
-export type StructuredAgentSessionMoveBlockingChat = {
+type StructuredAgentSessionMoveBlockingChat = {
   sessionId: string
   workspaceId: string
   title: string | null
   state: 'working' | 'unverifiable'
 }
 
-export type StructuredAgentSessionMoveChatHost = {
+type StructuredAgentSessionMoveChatHost = {
   deps: Pick<StructuredAgentSessionHostDeps, 'store'>
   tasks: Pick<StructuredAgentSessionTaskQueue, 'pendingMembers'>
   lifetime: Pick<StructuredAgentSessionConversationLifetime, 'closeForWorkspaceSleep'>

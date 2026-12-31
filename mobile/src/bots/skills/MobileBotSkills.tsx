@@ -2,13 +2,13 @@
 // and Link a project to pick from the host's projects. Open folder stays on the desktop.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Folder, Plus, Unlink } from 'lucide-react-native'
-import { BOT_MAX_SKILL_PROJECTS } from '../../../../src/shared/bot-types'
-import { BOT_AGENTS_LISTING_LINKED_SKILLS } from '../../../../src/shared/bots/skills/bot-skill-projects'
+import { BOT_MAX_SKILL_PROJECTS } from '#shared/bot-types'
+import { BOT_AGENTS_LISTING_LINKED_SKILLS } from '#shared/bots/skills/bot-skill-projects'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../src/shared/quick-open/quick-open-path-search'
-import { foldSearchText } from '../../../../src/shared/locale-lowercase-index'
+} from '#shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'
@@ -26,6 +26,7 @@ import {
 import { spacing, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botSkillsListedNote } from '../core/mobile-bot-sheet-copy'
 import {
@@ -320,17 +321,20 @@ function LinkProjectPage(
     if (!client) {
       return
     }
-    let live = true
-    botSkillHostRepos
-      .request(hostReadClient(client), { deferInlineIcons: true })
+    const reading = new AbortController()
+    const { signal } = reading
+    const host = hostReadClient(client)
+    readAcrossReconnect(
+      client,
+      () => botSkillHostRepos.request(host, { deferInlineIcons: true }),
+      signal
+    )
       .then((reply) => botSkillHostRepos.interpret(reply))
       .then(
-        (read) => live && setRepos(read),
-        () => live && setRepos([])
+        (read) => signal.aborted || setRepos(read),
+        () => signal.aborted || setRepos([])
       )
-    return () => {
-      live = false
-    }
+    return () => reading.abort()
   }, [client])
   // Each tap saves every pick so far; only the newest save's failure goes back to what the host has.
   const [picked, setPicked] = useState<readonly string[]>(linked)

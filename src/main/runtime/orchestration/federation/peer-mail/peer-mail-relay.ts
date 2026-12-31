@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { PulledPeerMail } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import { PulledPeerMail } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { MessageRow } from '../../db/orchestration-records'
 import { federationRelayRetryDelayMs } from '../relay/federation-relay-scheduler'

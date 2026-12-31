@@ -17,7 +17,7 @@ import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 type HostScope = OrchestrationCompatibilityTerminalAuthority['hostScope']
 
-export type OrchestrationCallerVerifierHost = {
+type OrchestrationCallerVerifierHost = {
   getDispatchAuthority(handle: string): OrchestrationCompatibilityTerminalAuthority | null
   attestHookAuthority: NonNullable<HostBindings['attestAgentHookCompatibilityAuthority']>
   paneOf: PtyPaneOf

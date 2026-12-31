@@ -34,7 +34,7 @@ function isSameLocationTarget(a: EditorNavigationLocation, b: EditorNavigationLo
 }
 
 /** Per-worktree bounded cursor navigation history (Back / Forward) with line coalescing. */
-export class EditorNavigationHistory {
+class EditorNavigationHistory {
   private readonly byWorktree = new Map<string, WorktreeHistoryState>()
   private navigatingDepth = 0
 

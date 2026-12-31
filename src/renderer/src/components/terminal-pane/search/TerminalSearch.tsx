@@ -1,12 +1,13 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { useEffect, useRef, useState, useCallback, useId } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronUp, ChevronDown, X, CaseSensitive, Regex } from 'lucide-react'
-import type { SearchAddon } from '@xterm/addon-search'
+import type { ISearchResultChangeEvent, SearchAddon } from '@xterm/addon-search'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import type { SearchState } from '@/components/terminal-pane/input/keyboard/terminal-keyboard-shortcut-matching'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getFindRequestQuery } from '@/lib/text-search/find-query-bounds'
 import { useReservePaneTopSpace } from '../appearance/pane-top-banner/PaneTopWarningBanner'
 import { safeFind } from './terminal-search-safe-find'
@@ -20,8 +21,17 @@ type TerminalSearchProps = {
   inputRef?: React.RefObject<HTMLInputElement | null>
 }
 
-// xterm uses index -1 when results exceed its highlight limit.
-const EMPTY_RESULTS = { resultIndex: -1, resultCount: 0 }
+type TerminalSearchBarProps = TerminalSearchProps & {
+  query: string
+  onQueryChange: (query: string) => void
+  caseSensitive: boolean
+  onToggleCaseSensitive: () => void
+  regex: boolean
+  onToggleRegex: () => void
+}
+
+// xterm uses index -1 when the active match is past its highlight limit.
+const EMPTY_RESULTS: ISearchResultChangeEvent = { resultIndex: -1, resultCount: 0 }
 
 function clearTerminalSearch(searchAddon: SearchAddon | null): void {
   if (!searchAddon) {
@@ -41,6 +51,15 @@ function validPattern(query: string): boolean {
   }
 }
 
+function formatMatchStatus(results: ISearchResultChangeEvent, t: Translate): string {
+  if (results.resultCount === 0) {
+    return t('auto.components.TerminalSearch.10e039b591', 'No results')
+  }
+  return results.resultIndex === -1
+    ? `${results.resultCount}+`
+    : `${results.resultIndex + 1}/${results.resultCount}${results.hasMoreResults ? '+' : ''}`
+}
+
 function FindButton({
   label,
   ...props
@@ -57,18 +76,47 @@ function FindButton({
   )
 }
 
-export default function TerminalSearch({
+export default function TerminalSearchPortal({
+  container,
+  ...props
+}: TerminalSearchProps & { container: HTMLElement | null }): React.ReactPortal | null {
+  // The Find controls belong to the tab, while each portal searches its own pane.
+  const [query, setQuery] = useState('')
+  const [caseSensitive, setCaseSensitive] = useState(false)
+  const [regex, setRegex] = useState(false)
+  return container
+    ? createPortal(
+        <TerminalSearch
+          {...props}
+          query={query}
+          onQueryChange={setQuery}
+          caseSensitive={caseSensitive}
+          onToggleCaseSensitive={() => setCaseSensitive((value) => !value)}
+          regex={regex}
+          onToggleRegex={() => setRegex((value) => !value)}
+        />,
+        container
+      )
+    : null
+}
+
+function TerminalSearch({
   isOpen,
   onClose,
   searchAddon,
   searchStateRef,
-  inputRef
-}: TerminalSearchProps): React.JSX.Element | null {
+  inputRef,
+  query,
+  onQueryChange,
+  caseSensitive,
+  onToggleCaseSensitive,
+  regex,
+  onToggleRegex
+}: TerminalSearchBarProps): React.JSX.Element | null {
   const t = useTranslate()
-  const [query, setQuery] = useState('')
-  const [caseSensitive, setCaseSensitive] = useState(false)
-  const [regex, setRegex] = useState(false)
-  const [results, setResults] = useState(EMPTY_RESULTS)
+  // Null until this pane is searched.
+  const [results, setResults] = useState<ISearchResultChangeEvent | null>(null)
+  const paneSearched = results !== null
   const hasSearchedRef = useRef(false)
   const statusId = useId()
   const ref = useReservePaneTopSpace(isOpen)
@@ -126,9 +174,14 @@ export default function TerminalSearch({
     if (!searchAddon) {
       return
     }
-    const disposable = searchAddon.onDidChangeResults(setResults)
+    const resultsSubscription = searchAddon.onDidChangeResults(setResults)
+    const searchSubscription = searchAddon.onBeforeSearch(() => {
+      hasSearchedRef.current = true
+      setResults((current) => current ?? EMPTY_RESULTS)
+    })
     return () => {
-      disposable.dispose()
+      resultsSubscription.dispose()
+      searchSubscription.dispose()
       if (hasSearchedRef.current) {
         hasSearchedRef.current = false
         clearTerminalSearch(searchAddon)
@@ -143,24 +196,42 @@ export default function TerminalSearch({
 
     if (!isOpen || !requestQuery) {
       if (hasSearchedRef.current) {
-        hasSearchedRef.current = false
         clearTerminalSearch(searchAddon)
+        hasSearchedRef.current = false
       }
       return
     }
+    const optionsChanged =
+      previousSearch.caseSensitive !== caseSensitive || previousSearch.regex !== regex
+    if (
+      (previousSearch.isOpen || !paneSearched) &&
+      previousSearch.query === requestQuery &&
+      !optionsChanged
+    ) {
+      // A query kept from another pane must not replace this pane's selection or scroll it.
+      return
+    }
     if (searchAddon) {
-      if (previousSearch.caseSensitive !== caseSensitive || previousSearch.regex !== regex) {
+      if (optionsChanged) {
         // xterm can reuse highlights for the same query even after the matching options change.
         searchAddon.clearDecorations()
       }
-      hasSearchedRef.current = true
       safeFind(
         (term, options) => searchAddon.findNext(term, options),
         requestQuery,
         searchOptions(true)
       )
     }
-  }, [requestQuery, searchAddon, isOpen, caseSensitive, regex, searchStateRef, searchOptions])
+  }, [
+    requestQuery,
+    searchAddon,
+    isOpen,
+    caseSensitive,
+    regex,
+    searchStateRef,
+    searchOptions,
+    paneSearched
+  ])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -193,14 +264,8 @@ export default function TerminalSearch({
   }
 
   const placeholder = t('auto.components.TerminalSearch.e07012f26e', 'Search...')
-  const unavailable = !requestQuery || !searchAddon || results.resultCount === 0
-  const matchStatus = !requestQuery
-    ? null
-    : results.resultCount === 0
-      ? t('auto.components.TerminalSearch.10e039b591', 'No results')
-      : results.resultIndex === -1
-        ? `${results.resultCount}+`
-        : `${results.resultIndex + 1}/${results.resultCount}`
+  const unavailable = !requestQuery || !searchAddon || results?.resultCount === 0
+  const matchStatus = requestQuery && results ? formatMatchStatus(results, t) : null
 
   return (
     <div
@@ -218,7 +283,7 @@ export default function TerminalSearch({
               onKeyDown={handleInputKeyDown}
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => onQueryChange(e.target.value)}
               placeholder={placeholder}
               aria-label={placeholder}
               aria-invalid={!!error}
@@ -228,7 +293,7 @@ export default function TerminalSearch({
             <FindButton
               variant={caseSensitive ? 'secondary' : 'ghost'}
               aria-pressed={caseSensitive}
-              onClick={() => setCaseSensitive((v) => !v)}
+              onClick={onToggleCaseSensitive}
               label={t('auto.components.TerminalSearch.90c61387d9', 'Case sensitive')}
             >
               <CaseSensitive className="size-3.5" />
@@ -236,7 +301,7 @@ export default function TerminalSearch({
             <FindButton
               variant={regex ? 'secondary' : 'ghost'}
               aria-pressed={regex}
-              onClick={() => setRegex((v) => !v)}
+              onClick={onToggleRegex}
               label={t('auto.components.TerminalSearch.42e466b9f1', 'Regex')}
             >
               <Regex className="size-3.5" />
@@ -248,7 +313,7 @@ export default function TerminalSearch({
               role="status"
               title={error ?? matchStatus ?? undefined}
               className={cn(
-                'min-w-0 flex-1 truncate text-xs tabular-nums @[19rem]:w-20 @[19rem]:flex-none @[19rem]:px-1 @[19rem]:text-right',
+                'min-w-0 flex-1 truncate text-xs tabular-nums @[19rem]:w-20 @[19rem]:flex-none @[19rem]:pr-1 @[19rem]:text-right',
                 error ? 'text-destructive' : 'text-muted-foreground'
               )}
             >

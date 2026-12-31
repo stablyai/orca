@@ -37,6 +37,8 @@ describe('redactPostText', () => {
     [['xoxe.xoxb', '1', '123456789012', 'aBcDeFgHiJkLmNoP'].join('-'), '[Slack token removed]'],
     [['xoxe.xoxp', '1', '123456789012', 'aBcDeFgHiJkLmNoP'].join('-'), '[Slack token removed]'],
     [['sk', 'proj', 'AbCdEfGhIjKlMnOpQrSt0123456789'].join('-'), '[API key removed]'],
+    [['AIza', 'SyAbCdEfGhIjKlMnOpQrStUvWxYz0123456'].join(''), '[API key removed]'],
+    [['xai', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'].join('-'), '[API key removed]'],
     [['AKIA', '0123456789ABCDEF'].join(''), '[AWS key removed]'],
     [`orcawh_${'k'.repeat(43)}`, '[orca webhook key]'],
     [
@@ -98,6 +100,31 @@ describe('redactPostText', () => {
     `The file starts with ${['-----BEGIN', 'PRIVATE KEY-----'].join(' ')} and the rest follows.`
   ])('leaves %j as written', (text) => {
     expect(redactPostText(text)).toBe(text)
+  })
+
+  it('takes out Google and Gemini API keys in URLs and emphasis', () => {
+    const key = ['AIza', 'SyAbCdEfGhIjKlMnOpQrStUvWxYz0123456'].join('')
+    expect(
+      redactPostText(`https://generativelanguage.googleapis.com/v1/models?key=${key}&alt=json`)
+    ).toBe('https://generativelanguage.googleapis.com/v1/models?key=[API key removed]&alt=json')
+    expect(redactPostText(`_${key}_`)).toBe('_[API key removed]_')
+  })
+
+  it('takes out xAI (Grok) API keys in URLs and emphasis without touching lookalikes', () => {
+    const key80 = ['xai', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'.repeat(2)].join('-')
+    expect(redactPostText(`https://api.x.ai/v1/chat?key=${key80}&model=grok-4`)).toBe(
+      'https://api.x.ai/v1/chat?key=[API key removed]&model=grok-4'
+    )
+    expect(redactPostText(`_${key80}_`)).toBe('_[API key removed]_')
+    expect(redactPostText(`${key80}-suffix`)).toBe('[API key removed]-suffix')
+    const prose = [
+      '@xai-official/grok',
+      'xai-grok-cli',
+      'xai-short123',
+      `my${key80}`,
+      ['xai', 'x'.repeat(40)].join('-')
+    ].join(' ')
+    expect(redactPostText(prose)).toBe(prose)
   })
 
   it('never shows enough of a token to sign in with while a post is still being written', () => {

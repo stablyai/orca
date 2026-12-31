@@ -52,6 +52,76 @@ describe('sanitizePluginIconSvg', () => {
     expect(icon?.svg).not.toContain(forbidden)
   })
 
+  it('keeps static text and tspan icons with typography attributes', () => {
+    const jsonIcon = sanitizePluginIconSvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none"><text x="8" y="11.5" font-size="9" font-family="monospace" font-weight="700" letter-spacing="0.02em" fill="#A3823E" text-anchor="middle">{ }</text></svg>`
+    )
+    expect(jsonIcon?.monochrome).toBe(false)
+    expect(jsonIcon?.svg).toContain('<text ')
+    expect(jsonIcon?.svg).toContain('font-family="monospace"')
+    expect(jsonIcon?.svg).toContain('font-size="9"')
+    expect(jsonIcon?.svg).toContain('font-weight="700"')
+    expect(jsonIcon?.svg).toContain('letter-spacing="0.02em"')
+    expect(jsonIcon?.svg).toContain('text-anchor="middle"')
+    expect(jsonIcon?.svg).toContain('{ }</text>')
+
+    const monochromeTspan = sanitizePluginIconSvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><text x="8" y="11.5" text-anchor="middle"><tspan fill="currentColor" dy="0">{ }</tspan></text></svg>`
+    )
+    expect(monochromeTspan?.monochrome).toBe(true)
+    expect(monochromeTspan?.svg).toContain('<tspan ')
+    expect(monochromeTspan?.svg).toContain('{ }</tspan>')
+
+    const decoratedParent = sanitizePluginIconSvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><text y="12" text-decoration="underline"><tspan fill="currentColor">A</tspan></text></svg>`
+    )
+    expect(decoratedParent?.monochrome).toBe(false)
+
+    const emptyDecoratedSibling = sanitizePluginIconSvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><text y="12"><tspan fill="currentColor">A</tspan><tspan text-decoration="underline"/></text></svg>`
+    )
+    expect(emptyDecoratedSibling?.monochrome).toBe(true)
+  })
+
+  it('strips unsafe elements and attributes inside text', () => {
+    const icon = sanitizePluginIconSvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><text x="8" y="11" onclick="x()" font-family="url(https://evil/f.woff)"><script>alert(1)</script><a href="javascript:alert(1)">bad</a><textPath href="#p">bad</textPath>{ }</text></svg>`
+    )
+    expect(icon?.svg).toContain('{ }')
+    expect(icon?.svg).not.toContain('onclick')
+    expect(icon?.svg).not.toContain('evil')
+    expect(icon?.svg).not.toContain('script')
+    expect(icon?.svg).not.toContain('<a')
+    expect(icon?.svg).not.toContain('textPath')
+  })
+
+  it('rejects SVGs with no remaining drawable content', () => {
+    expect(sanitizePluginIconSvg('<svg xmlns="http://www.w3.org/2000/svg"/>')).toBeNull()
+    expect(
+      sanitizePluginIconSvg('<svg xmlns="http://www.w3.org/2000/svg"><use href="#a"/></svg>')
+    ).toBeNull()
+    expect(
+      sanitizePluginIconSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg"><defs><rect width="1" height="1"/></defs></svg>'
+      )
+    ).toBeNull()
+    expect(
+      sanitizePluginIconSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg"><text><title>only metadata</title></text></svg>'
+      )
+    ).toBeNull()
+    expect(
+      sanitizePluginIconSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg"><title><text y="12">A</text></title></svg>'
+      )
+    ).toBeNull()
+    expect(
+      sanitizePluginIconSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg"><desc><rect width="1" height="1"/></desc></svg>'
+      )
+    ).toBeNull()
+  })
+
   it('rejects documents that are not one SVG', () => {
     expect(sanitizePluginIconSvg('<html/>')).toBeNull()
     expect(sanitizePluginIconSvg('<svg xmlns="urn:other"><path/></svg>')).toBeNull()

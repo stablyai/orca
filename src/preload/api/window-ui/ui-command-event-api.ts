@@ -1,3 +1,4 @@
+import type { PtyManagementApi } from '../terminal/pty-management-api'
 import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
 import type { WslMoveTypingLockUiApi } from './ui-wsl-move-typing-lock-api'
@@ -103,10 +104,14 @@ export type UiCommandEventApi = {
   consumePendingOpenMainView?: () => Promise<OpenInMainWindowRequest | null>
   /** Main confirmed Quit Completely; consume the request before acting. */
   onQuitAndStopAllSessions: (callback: () => void) => () => void
-  /** Consumes the one-shot Quit Completely request; true at most once per request. */
-  consumePendingQuitAndStopAllSessions: () => Promise<boolean>
+  /** False when empty, true for local ownership, or the backend that was confirmed. */
+  consumePendingQuitAndStopAllSessions: () => Promise<boolean | { backendIncarnation: string }>
+  stopDaemonSessionsForQuit?: (
+    backendIncarnation: string
+  ) => ReturnType<PtyManagementApi['killAll']>
+  stopPtyForQuit?: (backendIncarnation: string, id: string) => Promise<void | false>
   /** Tells main every session stopped; false when main still lists one and stays open. The web client never gets a request. */
-  quitAfterStoppingAllSessions?: () => Promise<boolean>
+  quitAfterStoppingAllSessions?: (backendIncarnation?: string) => Promise<boolean>
   onOpenSkillShare: (callback: (shareId: string) => void) => () => void
   consumePendingSkillShare: () => Promise<string | null>
   /** Raw `orca://plugins/...` link; the renderer validates it. */
@@ -133,7 +138,7 @@ export type UiCommandEventApi = {
   ) => () => void
   onToggleQuickOpen: (callback: () => void) => () => void
   onToggleQuickCommandsMenu: (callback: () => void) => () => void
-  onOpenNewWorkspace: (callback: () => void) => () => void
+  onOpenNewWorkspace: (callback: (startInChat: boolean) => void) => () => void
   onOpenWorkspaceBoard: (callback: () => void) => () => void
   onOpenTasks: (callback: () => void) => () => void
   onToggleAgentDashboard: (callback: () => void) => () => void

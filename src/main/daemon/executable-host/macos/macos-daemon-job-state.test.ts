@@ -5,7 +5,7 @@ import type * as TimersPromises from 'node:timers/promises'
 import type * as ProcessHost from '@orca/process-host'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { setStagedBunAotHelperResolver } from '../../../../shared/runtime/desktop-bun-aot-runtime'
+import { setStagedBunAotHelperResolver } from '#shared/runtime/desktop-bun-aot-runtime'
 import * as adoption from '../../launch/daemon-endpoint-adoption'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import {

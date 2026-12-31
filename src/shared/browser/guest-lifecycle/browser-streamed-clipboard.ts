@@ -12,6 +12,7 @@ export function isStreamedBrowserClipboardTextWithinLimit(text: string): boolean
 export function isStreamedBrowserClipboardKey(key: string): boolean {
   return (
     key === 'Enter' ||
+    key === 'Shift+Enter' ||
     key === 'Space' ||
     key === 'Shift+Space' ||
     key === ' ' ||

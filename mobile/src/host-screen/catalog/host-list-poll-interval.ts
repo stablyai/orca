@@ -1,8 +1,8 @@
 import {
   MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY
-} from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/worktree-runtime-capabilities'
+} from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { useHostEventStreamReady } from '../../query/host-event-router'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ServerWorkspaces } from '../../worktree/execution-hosts/server-workspaces'
@@ -23,7 +23,7 @@ type ServerWorkspacesPollInterval =
   | ((data: ServerWorkspaces | undefined) => number | false)
 
 /** Poll cadence for a host list query: paused while hidden/modal/pending status, calm backstop when push is live. */
-export function hostListPollIntervalMs(
+function hostListPollIntervalMs(
   args: HostListPollBase & { pushCapability: string }
 ): number | false {
   if (args.paused || !args.connected || args.hostStatusPending) {
@@ -40,7 +40,7 @@ export function hostListPollIntervalMs(
  * Relay server rows only relax to the 30s backstop when the desktop announces both host and row
  * changes AND every available relayed server advertises `rowChanges: true`; older servers stay on 3s.
  */
-export function relayWorkspacesPollInterval(args: HostListPollBase): ServerWorkspacesPollInterval {
+function relayWorkspacesPollInterval(args: HostListPollBase): ServerWorkspacesPollInterval {
   if (args.paused || !args.connected || args.hostStatusPending) {
     return false
   }

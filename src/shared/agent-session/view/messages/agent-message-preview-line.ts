@@ -24,7 +24,7 @@ const SINGLE_UNDERSCORE_EMPHASIS = new RegExp(
   'gu'
 )
 
-export type AgentMessagePreviewLine = {
+type AgentMessagePreviewLine = {
   /** The first line with words, as plain text; empty when the message has none outside code. */
   line: string
   /** Whether the message holds anything the line leaves out: more lines, markup, a link's address. */

@@ -28,13 +28,6 @@ export function sidebarSectionsIntroBlocked(
 }
 
 export function sidebarSectionsIntroDue(settings: AppState['settings']): boolean {
-  return (
-    sidebarPreviewActive(settings?.sidebarSectionsIntro) ||
-    (settings?.sidebarSectionsIntro === 'ready' &&
-      settings.showProjectsSection === undefined &&
-      settings.showBotsSection === undefined &&
-      settings.showThreadsSection === undefined &&
-      (settings.experimentalUnifiedSidebar !== true ||
-        settings.unifiedSidebarView?.showProjectsSection === undefined))
-  )
+  // The Unified sidebar intro replaces this offer, but an open preview can still finish.
+  return sidebarPreviewActive(settings?.sidebarSectionsIntro)
 }

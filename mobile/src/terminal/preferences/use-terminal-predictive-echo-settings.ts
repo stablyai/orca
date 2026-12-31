@@ -2,17 +2,17 @@ import { useCallback, useSyncExternalStore } from 'react'
 import type {
   PredictiveEchoMode,
   PredictiveEchoStyle
-} from '../../../../src/shared/terminal/predictive-echo/contracts'
+} from '#shared/terminal/predictive-echo/contracts'
 import {
   DEFAULT_PREDICTIVE_ECHO_MODE,
   DEFAULT_PREDICTIVE_ECHO_STYLE,
   normalizePredictiveEchoMode,
   normalizePredictiveEchoStyle
-} from '../../../../src/shared/terminal/predictive-echo/settings'
+} from '#shared/terminal/predictive-echo/settings'
 import { useShellStorage } from '../../platform/shell-storage/shell-storage'
 import { multiGetAsyncStorage } from '../../storage/async-storage-batch'
 import { persistMirrored, subscribeMirroredKey } from '../../storage/mirrored-storage-keys'
-import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const MODE_KEY = 'orca:terminalPredictiveEchoMode'
 const STYLE_KEY = 'orca:terminalPredictiveEchoStyle'

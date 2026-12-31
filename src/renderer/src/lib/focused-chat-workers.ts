@@ -31,7 +31,7 @@ export function selectFocusedChatTab(state: AppState, worktreeId: string | null)
   return tab && isStructuredTab(tab) ? tab : null
 }
 
-export type FocusedChatWorkers = {
+type FocusedChatWorkers = {
   tab: Tab | null
   target: RuntimeClientTarget
   workers: readonly OrchestrationSessionWorker[]

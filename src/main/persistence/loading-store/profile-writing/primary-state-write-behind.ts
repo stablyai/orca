@@ -114,7 +114,7 @@ export function shouldRetryFailedWriteBehind(
 }
 
 /** Write-behind does not dispatch a worker command immediately, so a busy writer is healthy. */
-function assertAuthorityWritableForWriteBehind(authority: AsyncProfileStateAuthority): void {
+export function assertAuthorityWritableForWriteBehind(authority: AsyncProfileStateAuthority): void {
   try {
     authority.assertWritable()
   } catch (error) {

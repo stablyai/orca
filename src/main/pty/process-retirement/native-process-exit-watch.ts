@@ -1,5 +1,7 @@
 import { createRequire } from 'node:module'
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 /** node-pty's patched addon (config/patches/node-pty@1.1.0.patch): kqueue NOTE_EXIT, pidfd or a Windows wait. */
 type ProcessExitWatchNative = {
   /** A watch id, 0 when no such process exists, or null when this host cannot watch it. */
@@ -9,7 +11,6 @@ type ProcessExitWatchNative = {
 
 export type ProcessExitWatch = { dispose: () => void }
 
-const requireFromHere = createRequire(__filename)
 let cachedNative: ProcessExitWatchNative | null | undefined
 let nativeOverride: ProcessExitWatchNative | null | undefined
 
@@ -26,6 +27,10 @@ function isProcessExitWatchNative(native: unknown): native is ProcessExitWatchNa
 
 /** This build's patched node-pty addon, or null. */
 export function loadPatchedNodePtyAddon(): unknown {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    return null
+  }
+  const requireFromHere = createRequire(__filename)
   const utils: unknown = requireFromHere('node-pty/lib/utils')
   return typeof utils === 'object' &&
     utils !== null &&

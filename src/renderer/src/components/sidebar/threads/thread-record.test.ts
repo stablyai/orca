@@ -1,4 +1,9 @@
-import { rollbackReplacement } from './thread-history-writer'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { closedThread } from './closed-thread'
+import { projectOpenThreads } from './open-thread-records'
+import { noClosedChoices } from './snooze/closed-choices'
+import { movedRecordLookup, sentRecords } from './thread-keys'
+import { restoreCompletion, rollbackReplacement, sameChoice } from './thread-history-writer'
 import { providerForSameTurn } from './thread-provider'
 import { expect, it } from 'vitest'
 import {
@@ -24,6 +29,26 @@ const session: SavedThread = {
   turn: 100,
   done: false
 }
+
+it('rolls back a failed snooze across background work without undoing a newer message', () => {
+  const before = { ...session, sentAt: 90 }
+  const choice = { ...before, snoozedUntil: 900, snoozeChangedAt: 220, completionAt: 220 }
+  const working = { ...session, turn: 300, at: 300 }
+  const latest = mergeThread(working, choice, undefined, 310, false)
+  expect(latest).toMatchObject({ snoozedUntil: 900, sentAt: 90 })
+  expect(sameChoice(latest, choice, before)).toBe(true)
+  expect(restoreCompletion(latest, before)).toMatchObject({
+    turn: 300,
+    reopenedAt: 310,
+    snoozedUntil: undefined
+  })
+  const messaged = mergeThread({ ...working, sentAt: 320 }, latest, undefined, 330, false)
+  expect(messaged.snoozedUntil).toBeUndefined()
+  expect(sameChoice(messaged, choice, before)).toBe(false)
+  const pending = { ...choice, key: 'provisional' }
+  expect(mergeThread(working, working, pending, 340, false).snoozedUntil).toBe(900)
+  expect(mergeThread(working, messaged, pending, 340, false).snoozedUntil).toBeUndefined()
+})
 
 it('keeps a same-turn Done choice when the provider ID arrives before the pane closes', () => {
   const pending = {
@@ -51,7 +76,14 @@ it('keeps a same-turn Done choice when the provider ID arrives before the pane c
     title: 'Updated question',
     at: 250
   })
-  expect(mergeThread(session, session, pending, 400, false).done).toBe(true)
+  const snoozed = { ...session, completionAt: 220, snoozeChangedAt: 220, snoozedUntil: 900 }
+  const earlierDone = { ...pending, completionAt: 210 }
+  expect(mergeThread(session, snoozed, earlierDone, 400, false).snoozedUntil).toBe(900)
+  const merged = mergeThread(session, snoozed, pending, 400, false)
+  expect(merged.done).toBe(true)
+  expect(merged.snoozedUntil).toBeUndefined()
+  const restored = { ...pending, done: false, reopenedAt: 400, completionAt: 400 }
+  expect(mergeThread(session, snoozed, restored, 450, false).snoozedUntil).toBeUndefined()
   expect(mergeThread({ ...session, turn: 500 }, session, pending, 500, false).done).toBe(false)
 })
 
@@ -206,4 +238,59 @@ it('rolls back a failed close reservation after a title and provider update', ()
   })
   rows.set(session.key, { ...latest, pendingClose: { ...stop } })
   expect(rollbackReplacement(rows, before, marker)).toBeUndefined()
+})
+
+it('moves the record of a tab dragged to another workspace, so none is left to resume twice', () => {
+  const saved = { ...session, pane: 'tab:leaf', done: true, title: 'Named' }
+  const live = { ...saved, workspace: 'b', key: '["local","b","terminal","codex","session"]' }
+  const rows = new Map([[saved.key, saved]])
+  const movedRecord = movedRecordLookup(rows, new Map())
+  expect(movedRecord(live)).toBe(saved)
+  expect(movedRecord({ ...live, pane: 'resumed:leaf' })).toBeUndefined()
+  expect(movedRecord({ ...saved, provider: 'next', key: 'next' })).toBeUndefined()
+  // Another window shows workspace b, so this one never sees the tab arrive.
+  expect([...sentRecords(rows, new Map(), new Map([['tab', 'b']]))]).toEqual([[saved.key, live]])
+  expect(sentRecords(rows, new Map(), new Map([['other', 'b']])).size).toBe(0)
+})
+
+it('settles a deleted chat when its last activity follows it to another workspace', () => {
+  const chat = { ...session, chat: 'c', pane: 'chat:c', provider: null }
+  const deleted = { ...chat, key: '["local","w","chat","c"]', deleted: true, title: '' }
+  const row = { ...chat, key: '["local","b","chat","c"]', workspace: 'b' }
+  const worktree = makeWorktree({ id: row.workspace, repoId: 'repo' })
+  const thread = {
+    ...closedThread(row, worktree, { repos: [] }),
+    paneKey: row.pane,
+    saved: undefined
+  }
+  const project = (migrated: ReturnType<typeof migrateThreadKeys>) =>
+    projectOpenThreads(
+      {
+        migrated,
+        snapshots: [{ thread, row }],
+        recent: new Map(),
+        structuredTabs: [],
+        settledStops: [],
+        sentTabs: new Map(),
+        expiryTick: null,
+        stableRows: new WeakMap(),
+        keepOpenThreads: true
+      },
+      noClosedChoices,
+      new Set()
+    )
+
+  const rows = new Map([[deleted.key, deleted]])
+  const first = project(migrateThreadKeys(rows, new Set()))
+  expect(first.threads).toEqual([])
+  expect(first.removed).toEqual([deleted.key])
+  expect(first.updates.get(row.key)).toMatchObject({ workspace: 'b', deleted: true })
+
+  const migrated = migrateThreadKeys(first.updates, new Set())
+  expect(migrated.updates.size).toBe(0)
+  expect(migrated.removed).toEqual([])
+  const second = project(migrated)
+  expect(second.threads).toEqual([])
+  expect(second.updates.size).toBe(0)
+  expect(second.removed).toEqual([])
 })
