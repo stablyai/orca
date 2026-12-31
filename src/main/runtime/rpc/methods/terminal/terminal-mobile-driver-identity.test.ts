@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { AGENT_TUI_CLEAR_INPUT_MAX } from '#shared/agent-launch/startup/agent-tui-input-clear'
 import { threadPromptDigest } from '#shared/notifications/thread-snooze'
 import { OrcaRuntimeService } from '../../../orca-runtime'
@@ -205,7 +205,8 @@ describe('mobile terminal driver identity boundary', () => {
       expect(await allow('pnpm test')).toMatchObject({ result: { send: { accepted: true } } })
       asked = asks('git branch -D old')
       expect(await allow('pnpm test')).toMatchObject({ result: { send: { accepted: false } } })
-      askedAt = Date.now()
+      vi.useFakeTimers({ toFake: ['Date'], now: 10_000 })
+      askedAt = 10_000
       for (const interactivePromptSeen of [null, threadPromptDigest(asks('pnpm test'))]) {
         expect(await type('y', { interactivePromptSeen })).toMatchObject({
           result: { send: { accepted: false } }
@@ -213,10 +214,11 @@ describe('mobile terminal driver identity boundary', () => {
       }
       await type('a', { interactivePromptSeen: threadPromptDigest(asked) })
       // The phone may never hear of it.
-      askedAt = Date.now() - 6_000
+      askedAt = 4_000
       await type('b', { interactivePromptSeen: null })
       expect(writes).toEqual(['1', 'a', 'b'])
     } finally {
+      vi.useRealTimers()
       await runtime.parts.exits.onPtyExit('pty-1', 0)
     }
   })
