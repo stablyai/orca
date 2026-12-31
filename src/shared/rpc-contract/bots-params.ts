@@ -21,6 +21,7 @@ import {
 } from '../bots/automations/bot-cancelled-waits'
 import { withUnrecordedBotHomeAgents } from '../bots/chats/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
+import { normalizeTabColor } from '../workspace-layout/tab-color'
 import { Identifier } from './structured-agent-session/structured-agent-session-identifiers'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
@@ -252,6 +253,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     permissionMode,
     launch,
     projectId,
+    tabColor,
     removeMember,
     removeMembers,
     addMembers,
@@ -270,6 +272,14 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest,
     ...(codeWork !== undefined ? { codeWork: codeWork ?? undefined } : {}),
     ...(questions !== undefined ? { questions: questions ?? undefined } : {})
+  }
+  if (tabColor === null || tabColor === '') {
+    delete next.tabColor
+  } else if (tabColor !== undefined) {
+    const normalizedTabColor = normalizeTabColor(tabColor)
+    if (normalizedTabColor !== null) {
+      next.tabColor = normalizedTabColor
+    }
   }
   if (projectId === null) {
     delete next.projectId

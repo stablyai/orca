@@ -1,3 +1,4 @@
+import { resolveTabColorPresentation } from '#shared/workspace-layout/tab-color'
 import { resolveTabDragLeadingIconSpec, TabLeadingIcon } from '../../tab-bar/strip/TabLeadingIcon'
 import type { TabDragItemData } from './tab-drag-data'
 
@@ -9,6 +10,7 @@ export default function TabDragPreview({
   drag: TabDragItemData
   nodeRef: React.Ref<HTMLDivElement>
 }): React.JSX.Element {
+  const colorPresentation = resolveTabColorPresentation(drag.color)
   return (
     <div
       ref={nodeRef}
@@ -17,11 +19,8 @@ export default function TabDragPreview({
     >
       <TabLeadingIcon spec={resolveTabDragLeadingIconSpec(drag)} isActive />
       <span className="truncate">{drag.label}</span>
-      {drag.color ? (
-        <span
-          className="ml-1.5 size-2 shrink-0 rounded-full"
-          style={{ backgroundColor: drag.color }}
-        />
+      {colorPresentation ? (
+        <span className="ml-1.5 size-2 shrink-0 rounded-full" style={colorPresentation.dotStyle} />
       ) : null}
     </div>
   )

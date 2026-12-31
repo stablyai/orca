@@ -26140,7 +26140,15 @@
           "switchToChatView": "在聊天中繼續",
           "allowAutoClose": "允許自動關閉",
           "scrollColorsLeft": "向左捲動顏色",
-          "scrollColorsRight": "向右捲動顏色"
+          "scrollColorsRight": "向右捲動顏色",
+          "customColorPicker": "選擇自訂顏色",
+          "customHexInput": "自訂十六進位顏色",
+          "applyCustomColor": "套用",
+          "invalidHexColor": "請輸入如 #3b82f6 的十六進位顏色",
+          "botDefaultBadge": "Bot 預設",
+          "resetToBotDefault": "使用 Bot 預設顏色",
+          "useForAllBotChats": "套用於 {{name}} 的所有聊天",
+          "clearBotDefault": "清除 {{name}} 的預設顏色"
         },
         "BrowserTab": {
           "closeOthers": "關閉其他",
@@ -35165,7 +35173,10 @@
       "tidyUpShort": {
         "day": "每天",
         "sevenDays": "每 7 天"
-      }
+      },
+      "tabColor": "分頁顏色",
+      "tabColorDetail": "除非分頁另外設定顏色，否則此 Bot 的所有聊天都會繼承此顏色。",
+      "tabColorClear": "清除"
     },
     "failures": {
       "agentDisabledWithAlternatives": "這台主機的代理程式設定已關閉 bot 代理程式「{{agent}}」。這台主機可用的代理程式：{{agents}}。",

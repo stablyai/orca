@@ -113,6 +113,7 @@ export function botShareListedBots(
       agent: bot.agent,
       avatar: bot.avatar,
       avatarColor: bot.avatarColor,
+      ...(bot.tabColor ? { tabColor: bot.tabColor } : {}),
       avatarOutfit: bot.avatarOutfit,
       generatedOverMascot: bot.generatedOverMascot,
       avatarRevision: bot.avatarRevision,

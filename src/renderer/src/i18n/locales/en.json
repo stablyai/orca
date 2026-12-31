@@ -26155,7 +26155,15 @@
           "switchToChatView": "Continue in Chat",
           "allowAutoClose": "Allow Auto-Close",
           "scrollColorsLeft": "Scroll colors left",
-          "scrollColorsRight": "Scroll colors right"
+          "scrollColorsRight": "Scroll colors right",
+          "customColorPicker": "Pick custom color",
+          "customHexInput": "Custom hex color",
+          "applyCustomColor": "Apply",
+          "invalidHexColor": "Use a hex color like #3b82f6",
+          "botDefaultBadge": "Bot default",
+          "resetToBotDefault": "Use bot default",
+          "useForAllBotChats": "Use for all chats of {{name}}",
+          "clearBotDefault": "Clear default for {{name}}"
         },
         "BrowserTab": {
           "moveToSplit": "Move to split",
@@ -35149,7 +35157,10 @@
       "sharingOn": "On",
       "project": "Project",
       "standaloneBot": "None (standalone)",
-      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
+      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs.",
+      "tabColor": "Tab color",
+      "tabColorDetail": "Inherited by all chats of this bot unless a tab sets its own color.",
+      "tabColorClear": "Clear"
     },
     "items": {
       "activity": {

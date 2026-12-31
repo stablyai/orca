@@ -1,12 +1,26 @@
-import { CopyX, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
+import { useState } from 'react'
+import {
+  CopyX,
+  Palette,
+  Pencil,
+  Pin,
+  PinOff,
+  RotateCcw,
+  SquareTerminal,
+  Timer,
+  X
+} from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuShortcut,
   ContextMenuContent
 } from '@/components/ui/context-menu'
+import { normalizeTabColor, resolveEffectiveTabColor } from '#shared/workspace-layout/tab-color'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useBotHostOffline } from '@/lib/bot-host-views'
 import { formatShortcutLabel, useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { TerminalTabSplitMenuSection } from '../pane-actions/TerminalTabSplitMenuSection'
@@ -44,6 +58,9 @@ type SortableTabContextMenuProps = {
   onRenameOpen: () => void
   renameBlockedReason?: string | null
   onSetTabColor: (tabId: string, color: string | null) => void
+  botColorOwner?: { id: string; hostId: ExecutionHostId; name: string }
+  botDefaultColor?: string | null
+  onSetBotDefaultColor?: (color: string | null) => void
   onTogglePin: () => void
   /** Only terminal-backed agent tabs can switch view; structured chats have no terminal beneath them. */
   canToggleViewMode?: boolean
@@ -74,6 +91,9 @@ export function SortableTabContextMenu({
   onRenameOpen,
   renameBlockedReason,
   onSetTabColor,
+  botColorOwner,
+  botDefaultColor,
+  onSetBotDefaultColor,
   onTogglePin,
   canToggleViewMode = false,
   isChatView = false,
@@ -88,6 +108,8 @@ export function SortableTabContextMenu({
 
   const closeShortcut = useOptionalShortcutLabel('tab.close')
   const renameShortcut = useOptionalShortcutLabel('tab.rename')
+  const resolvedTabColor = resolveEffectiveTabColor(tab.color, botDefaultColor)
+  const [customDraftColor, setCustomDraftColor] = useState<string | null>(null)
   // Keep the route back from chat even while switching terminals into chat is disabled.
   const showTerminalViewSwitch = canToggleViewMode && isChatView && onToggleViewMode !== undefined
 
@@ -181,9 +203,83 @@ export function SortableTabContextMenu({
         </ContextMenuItem>
       ) : null}
       <TabColorPickerRow
-        selectedColor={tab.color}
-        onSelectColor={(color) => onSetTabColor(tab.id, color)}
+        selectedColor={resolvedTabColor.color ?? null}
+        colorSource={resolvedTabColor.source}
+        botDefaultColor={botDefaultColor}
+        onSelectColor={(color) => {
+          setCustomDraftColor(null)
+          onSetTabColor(tab.id, color)
+        }}
+        onCustomDraftColorChange={setCustomDraftColor}
       />
+      {botColorOwner && onSetBotDefaultColor ? (
+        <BotDefaultTabColorMenuItems
+          botColorOwner={botColorOwner}
+          botDefaultColor={botDefaultColor}
+          candidateColor={customDraftColor ?? resolvedTabColor.color ?? null}
+          onSetBotDefaultColor={(color) => {
+            setCustomDraftColor(null)
+            onSetBotDefaultColor(color)
+          }}
+        />
+      ) : null}
     </ContextMenuContent>
+  )
+}
+
+function BotDefaultTabColorMenuItems({
+  botColorOwner,
+  botDefaultColor,
+  candidateColor,
+  onSetBotDefaultColor
+}: {
+  botColorOwner: { id: string; hostId: ExecutionHostId; name: string }
+  botDefaultColor: string | null | undefined
+  candidateColor: string | null
+  onSetBotDefaultColor: (color: string | null) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const offline = useBotHostOffline(botColorOwner.hostId)
+  const normalizedBotDefault = normalizeTabColor(botDefaultColor)
+  const normalizedCandidate = normalizeTabColor(candidateColor)
+  const hasBotDefault = normalizedBotDefault !== null
+  const canUseForAllChats =
+    normalizedCandidate !== null && normalizedCandidate !== normalizedBotDefault
+
+  return (
+    <>
+      <ContextMenuSeparator />
+      {canUseForAllChats || !hasBotDefault ? (
+        <ContextMenuItem
+          disabled={offline || !canUseForAllChats}
+          onSelect={() => {
+            if (normalizedCandidate) {
+              onSetBotDefaultColor(normalizedCandidate)
+            }
+          }}
+        >
+          <Palette className="size-3.5 shrink-0" />
+          <span className="max-w-52 truncate">
+            {t(
+              'components.tab.bar.SortableTabContextMenu.useForAllBotChats',
+              'Use for all chats of {{name}}',
+              { name: botColorOwner.name }
+            )}
+          </span>
+        </ContextMenuItem>
+      ) : null}
+      {hasBotDefault ? (
+        <ContextMenuItem disabled={offline} onSelect={() => onSetBotDefaultColor(null)}>
+          <RotateCcw className="size-3.5 shrink-0" />
+          <span className="max-w-52 truncate">
+            {t(
+              'components.tab.bar.SortableTabContextMenu.clearBotDefault',
+              'Clear default for {{name}}',
+              { name: botColorOwner.name }
+            )}
+          </span>
+        </ContextMenuItem>
+      ) : null}
+    </>
   )
 }

@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import { shallow } from '@/store/shallow'
+import { resolveEffectiveTabColor } from '#shared/workspace-layout/tab-color'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import SortableTab from '../terminal-tabs/SortableTab'
@@ -76,6 +77,22 @@ type TabBarItemRowProps = {
   canCloseSplitPane: boolean
   /** This editor tab's own status, so a git status write re-renders only the tabs it changed. */
   gitStatus: GitFileStatus | null
+}
+
+function resolveDragItemColor(item: TabBarItem, bot: Bot | null): string | null {
+  if (item.type === 'terminal' || item.type === 'room') {
+    return resolveEffectiveTabColor(item.data.color).color ?? null
+  }
+  if (item.type === 'agent-session') {
+    return resolveEffectiveTabColor(item.data.color, bot?.tabColor).color ?? null
+  }
+  return null
+}
+
+function botColorOwnerOf(
+  bot: Bot | null
+): { id: string; hostId: Bot['hostId']; name: string } | undefined {
+  return bot ? { id: bot.id, hostId: bot.hostId, name: bot.name } : undefined
 }
 
 function TabBarItemRow({
@@ -199,7 +216,7 @@ function TabBarItemRow({
       chatNaming.userNamed
     ),
     iconPath: item.type === 'editor' ? item.data.filePath : undefined,
-    color: item.type === 'terminal' ? (item.data.color ?? null) : null,
+    color: resolveDragItemColor(item, bot),
     ...(isBotChat ? { fixedFirst: true as const } : {})
   }
   const needsExecutionHostId =
@@ -287,6 +304,8 @@ function TabBarItemRow({
           customTitle: customLabel,
           color: chatTab.color
         }}
+        botColorOwner={botColorOwnerOf(bot)}
+        botDefaultColor={bot?.tabColor ?? null}
         titleIsUserNamed={showsUserName}
         // Why: a chat records its provider, so its title or turn state must never re-identify it.
         agent={

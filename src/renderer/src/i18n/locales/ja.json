@@ -24809,7 +24809,15 @@
           "switchToChatView": "チャットで続行",
           "allowAutoClose": "自動で閉じるのを許可",
           "scrollColorsLeft": "色を左にスクロール",
-          "scrollColorsRight": "色を右にスクロール"
+          "scrollColorsRight": "色を右にスクロール",
+          "customColorPicker": "カスタムカラーを選択",
+          "customHexInput": "カスタム 16 進数カラー",
+          "applyCustomColor": "適用",
+          "invalidHexColor": "#3b82f6 のような 16 進数カラーを入力してください",
+          "botDefaultBadge": "ボットのデフォルト",
+          "resetToBotDefault": "ボットのデフォルトを使用",
+          "useForAllBotChats": "{{name}} のすべてのチャットに使用",
+          "clearBotDefault": "{{name}} のデフォルトをクリア"
         },
         "BrowserTab": {
           "closeOthers": "その他を閉じる",
@@ -35344,7 +35352,10 @@
       "tidyUpShort": {
         "day": "毎日",
         "sevenDays": "7 日ごと"
-      }
+      },
+      "tabColor": "タブの色",
+      "tabColorDetail": "タブ独自の色が設定されていない限り、このボットのすべてのチャットに継承されます。",
+      "tabColorClear": "クリア"
     },
     "failures": {
       "lookUnfinished": "前回の見回りは完了しませんでした。",

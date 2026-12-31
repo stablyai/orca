@@ -26141,7 +26141,15 @@
           "switchToChatView": "Sohbette devam et",
           "allowAutoClose": "Otomatik Kapatmaya İzin Ver",
           "scrollColorsLeft": "Renkleri sola kaydır",
-          "scrollColorsRight": "Renkleri sağa kaydır"
+          "scrollColorsRight": "Renkleri sağa kaydır",
+          "customColorPicker": "Özel renk seç",
+          "customHexInput": "Özel hex rengi",
+          "applyCustomColor": "Uygula",
+          "invalidHexColor": "#3b82f6 gibi bir hex rengi kullanın",
+          "botDefaultBadge": "Bot varsayılanı",
+          "resetToBotDefault": "Bot varsayılanını kullan",
+          "useForAllBotChats": "{{name}} botunun tüm sohbetleri için kullan",
+          "clearBotDefault": "{{name}} varsayılanını temizle"
         },
         "BrowserTab": {
           "closeOthers": "Diğerlerini Kapat",
@@ -33803,7 +33811,10 @@
       "tidyUpShort": {
         "day": "Her gün",
         "sevenDays": "Her 7 günde bir"
-      }
+      },
+      "tabColor": "Sekme rengi",
+      "tabColorDetail": "Bir sekme kendi rengini ayarlamadığı sürece bu botun tüm sohbetlerine uygulanır.",
+      "tabColorClear": "Temizle"
     },
     "share": {
       "cancelSignIn": "Oturum açmayı iptal et",

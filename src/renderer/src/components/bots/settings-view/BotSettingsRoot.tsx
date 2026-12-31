@@ -65,6 +65,7 @@ import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotWorkChoiceRows } from '../../settings/bots/BotWorkChoiceRows'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
+import { BotTabColorRow } from './BotTabColorRow'
 import { appStoreActions } from '@/store/actions'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
@@ -379,6 +380,7 @@ export function BotSettingsRoot({
             />
           }
         />
+        <BotTabColorRow bot={bot} update={update} />
       </SettingsInsetGroup>
       <SettingsInsetGroup>
         <BotWorkChoiceRows bot={bot} update={update} />

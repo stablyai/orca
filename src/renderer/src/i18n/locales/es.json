@@ -25090,7 +25090,15 @@
           "switchToChatView": "Continuar en el chat",
           "allowAutoClose": "Permitir cierre automático",
           "scrollColorsLeft": "Desplazar colores a la izquierda",
-          "scrollColorsRight": "Desplazar colores a la derecha"
+          "scrollColorsRight": "Desplazar colores a la derecha",
+          "customColorPicker": "Elegir color personalizado",
+          "customHexInput": "Color hexadecimal personalizado",
+          "applyCustomColor": "Aplicar",
+          "invalidHexColor": "Usa un color hexadecimal como #3b82f6",
+          "botDefaultBadge": "Predeterminado del bot",
+          "resetToBotDefault": "Usar predeterminado del bot",
+          "useForAllBotChats": "Usar para todos los chats de {{name}}",
+          "clearBotDefault": "Quitar color predeterminado de {{name}}"
         },
         "BrowserTab": {
           "closeOthers": "Cerrar otras",
@@ -35952,7 +35960,10 @@
       "tidyUpShort": {
         "day": "Todos los días",
         "sevenDays": "Cada 7 días"
-      }
+      },
+      "tabColor": "Color de pestaña",
+      "tabColorDetail": "Lo heredan todos los chats de este bot salvo que una pestaña defina su propio color.",
+      "tabColorClear": "Quitar"
     },
     "failures": {
       "lookUnfinished": "La última revisión no terminó.",

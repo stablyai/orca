@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { normalizeTabColor, resolveTabColorPresentation } from '#shared/workspace-layout/tab-color'
 import { ContextMenuItem } from '@/components/ui/context-menu'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { bindTabStripContentResizeObservers } from '../strip/tab-strip-content-resize-observers'
@@ -12,75 +12,12 @@ import {
   getTabStripScrollMaskClassName,
   sameTabStripOverflowState
 } from '../strip/tab-strip-scroll-metrics'
+import { getTabColorPresetEntries, type TabColorPresetEntry } from './tab-color-presets'
+import { TabCustomColorInput } from './TabCustomColorInput'
 
 const SWATCH_STEP_PX = 24
 const EDGE_CLEARANCE_PX = 22
 const TRACK_INSET_PX = 4
-
-const TAB_COLORS = [
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.20baa43c05', 'None')
-    },
-    value: null
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.cb3eadefd2', 'Blue')
-    },
-    value: '#3b82f6'
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.c2d8b0991f', 'Purple')
-    },
-    value: '#a855f7'
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.03cf6dab1a', 'Pink')
-    },
-    value: '#ec4899'
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.620aec6729', 'Red')
-    },
-    value: '#ef4444'
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.a47629b3cf', 'Orange')
-    },
-    value: '#f97316'
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.69682e2ce4', 'Yellow')
-    },
-    value: '#eab308'
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.be905e9b0a', 'Green')
-    },
-    value: '#22c55e'
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.845576bed1', 'Teal')
-    },
-    value: '#14b8a6'
-  },
-  {
-    get label() {
-      return translate('auto.components.tab.bar.SortableTabContextMenu.7703990447', 'Gray')
-    },
-    value: '#9ca3af'
-  }
-] as const
-
-type TabColorEntry = (typeof TAB_COLORS)[number]
 
 function ColorStripEdgeButton({
   direction,
@@ -117,17 +54,31 @@ function ColorStripEdgeButton({
 
 export function TabColorPickerRow({
   selectedColor,
-  onSelectColor
+  colorSource = 'theme',
+  botDefaultColor = null,
+  onSelectColor,
+  onCustomDraftColorChange
 }: {
   selectedColor: string | null | undefined
+  colorSource?: 'tab' | 'bot' | 'theme'
+  botDefaultColor?: string | null
   onSelectColor: (color: string | null) => void
+  onCustomDraftColorChange?: (color: string | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const rowRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
   const wheelDestinationRef = useRef<number | null>(null)
   const [overflow, setOverflow] = useState(EMPTY_TAB_STRIP_OVERFLOW_STATE)
-  const [hoveredColor, setHoveredColor] = useState<TabColorEntry | null>(null)
+  const [hoveredColor, setHoveredColor] = useState<TabColorPresetEntry | null>(null)
+
+  const presets = getTabColorPresetEntries(t)
+  const normalizedSelected = normalizeTabColor(selectedColor)
+  const normalizedBotDefault = normalizeTabColor(botDefaultColor)
+  const matchedPreset = presets.find((color) => color.value === normalizedSelected) ?? null
+  const customSwatchColor =
+    normalizedSelected !== null && matchedPreset === null ? normalizedSelected : null
+  const customSwatchPresentation = resolveTabColorPresentation(customSwatchColor)
 
   const syncOverflow = useCallback((): void => {
     const track = trackRef.current
@@ -181,12 +132,15 @@ export function TabColorPickerRow({
     if (!track) {
       return
     }
-    const selectedIndex = TAB_COLORS.findIndex((color) => color.value === (selectedColor ?? null))
+    const selectedIndex =
+      customSwatchColor !== null
+        ? presets.length
+        : presets.findIndex((color) => color.value === normalizedSelected)
     if (selectedIndex !== -1) {
       revealSwatch(selectedIndex, true)
     }
     syncOverflow()
-  }, [revealSwatch, selectedColor, syncOverflow])
+  }, [customSwatchColor, normalizedSelected, presets, revealSwatch, syncOverflow])
 
   useEffect(() => {
     const row = rowRef.current
@@ -258,18 +212,29 @@ export function TabColorPickerRow({
     }
   }
 
-  const activeColor = TAB_COLORS.find((color) => color.value === (selectedColor ?? null)) ?? null
-  const displayedLabel = hoveredColor
-    ? hoveredColor.label
-    : activeColor?.value
-      ? activeColor.label
+  const resetToBotDefaultLabel =
+    colorSource === 'tab' && normalizedBotDefault !== null
+      ? t('components.tab.bar.SortableTabContextMenu.resetToBotDefault', 'Use bot default')
       : null
+  const activeColorLabel =
+    matchedPreset?.value !== null ? (matchedPreset?.label ?? customSwatchColor) : customSwatchColor
+  const botDefaultTag =
+    colorSource === 'bot'
+      ? t('components.tab.bar.SortableTabContextMenu.botDefaultBadge', 'Bot default')
+      : null
+  const displayedLabel = hoveredColor
+    ? hoveredColor.value === null && resetToBotDefaultLabel
+      ? resetToBotDefaultLabel
+      : hoveredColor.label
+    : botDefaultTag && activeColorLabel
+      ? `${botDefaultTag} · ${activeColorLabel}`
+      : activeColorLabel
 
   return (
     // Zero intrinsic width so the swatch strip stretches to the menu's rows instead of widening it.
-    <div ref={rowRef} className="w-0 min-w-full px-2.5 pt-1.5 pb-1">
+    <div ref={rowRef} className="w-0 min-w-full px-2.5 pt-1.5 pb-1.5">
       <div className="mb-1 flex items-center justify-between gap-2">
-        <span className="text-2xs font-semibold text-muted-foreground">
+        <span className="shrink-0 text-2xs font-semibold text-muted-foreground">
           {t('auto.components.tab.bar.SortableTabContextMenu.35e8892fd0', 'Tab Color')}
         </span>
         {displayedLabel ? (
@@ -302,19 +267,21 @@ export function TabColorPickerRow({
             getTabStripScrollMaskClassName(overflow)
           )}
         >
-          {TAB_COLORS.map((color, index) => {
-            const isSelected = (selectedColor ?? null) === color.value
+          {presets.map((color, index) => {
+            const isSelected = normalizedSelected === color.value
+            const swatchLabel =
+              color.value === null && resetToBotDefaultLabel ? resetToBotDefaultLabel : color.label
             return (
               <ContextMenuItem
                 key={color.value ?? 'none'}
                 variant="swatch"
-                aria-label={color.label}
+                aria-label={swatchLabel}
                 data-selected={isSelected}
                 data-empty={color.value === null}
                 style={color.value ? { backgroundColor: color.value } : undefined}
                 onPointerEnter={() => setHoveredColor(color)}
                 onPointerLeave={() =>
-                  setHoveredColor((current) => (current === color ? null : current))
+                  setHoveredColor((current) => (current?.value === color.value ? null : current))
                 }
                 onFocus={(event) => {
                   setHoveredColor(color)
@@ -322,7 +289,9 @@ export function TabColorPickerRow({
                     revealSwatch(index, false)
                   }
                 }}
-                onBlur={() => setHoveredColor((current) => (current === color ? null : current))}
+                onBlur={() =>
+                  setHoveredColor((current) => (current?.value === color.value ? null : current))
+                }
                 onSelect={() => {
                   onSelectColor(color.value)
                 }}
@@ -333,6 +302,44 @@ export function TabColorPickerRow({
               </ContextMenuItem>
             )
           })}
+          {customSwatchPresentation ? (
+            <ContextMenuItem
+              key={customSwatchPresentation.hex}
+              variant="swatch"
+              aria-label={customSwatchPresentation.hex}
+              data-selected="true"
+              data-empty="false"
+              style={customSwatchPresentation.dotStyle}
+              onPointerEnter={() =>
+                setHoveredColor({
+                  value: customSwatchPresentation.hex,
+                  label: customSwatchPresentation.hex
+                })
+              }
+              onPointerLeave={() =>
+                setHoveredColor((current) =>
+                  current?.value === customSwatchPresentation.hex ? null : current
+                )
+              }
+              onFocus={(event) => {
+                setHoveredColor({
+                  value: customSwatchPresentation.hex,
+                  label: customSwatchPresentation.hex
+                })
+                if (event.currentTarget.matches(':focus-visible')) {
+                  revealSwatch(presets.length, false)
+                }
+              }}
+              onBlur={() =>
+                setHoveredColor((current) =>
+                  current?.value === customSwatchPresentation.hex ? null : current
+                )
+              }
+              onSelect={() => {
+                onSelectColor(customSwatchPresentation.hex)
+              }}
+            />
+          ) : null}
         </div>
         {overflow.canScrollEnd ? (
           <ColorStripEdgeButton
@@ -345,6 +352,13 @@ export function TabColorPickerRow({
           />
         ) : null}
       </div>
+      <TabCustomColorInput
+        color={normalizedSelected}
+        onApply={(hex) => onSelectColor(hex)}
+        onDraftValidColorChange={onCustomDraftColorChange}
+        inMenu
+        className="mt-1.5"
+      />
     </div>
   )
 }

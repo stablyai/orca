@@ -24692,7 +24692,15 @@
           "switchToChatView": "在聊天中继续",
           "allowAutoClose": "允许自动关闭",
           "scrollColorsLeft": "向左滚动颜色",
-          "scrollColorsRight": "向右滚动颜色"
+          "scrollColorsRight": "向右滚动颜色",
+          "customColorPicker": "选择自定义颜色",
+          "customHexInput": "自定义十六进制颜色",
+          "applyCustomColor": "应用",
+          "invalidHexColor": "请输入如 #3b82f6 的十六进制颜色",
+          "botDefaultBadge": "Bot 默认",
+          "resetToBotDefault": "使用 Bot 默认颜色",
+          "useForAllBotChats": "用于 {{name}} 的所有聊天",
+          "clearBotDefault": "清除 {{name}} 的默认颜色"
         },
         "BrowserTab": {
           "closeOthers": "关闭其他",
@@ -34404,7 +34412,10 @@
       "tidyUpShort": {
         "day": "每天",
         "sevenDays": "每 7 天"
-      }
+      },
+      "tabColor": "标签颜色",
+      "tabColorDetail": "除非标签页单独设置颜色，否则此 Bot 的所有聊天都会继承该颜色。",
+      "tabColorClear": "清除"
     },
     "cloudSignIn": {
       "automationScheduledOnly": "仅按计划运行：未登录 Orca 期间，事件触发已暂停",

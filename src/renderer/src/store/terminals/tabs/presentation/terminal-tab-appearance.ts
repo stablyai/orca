@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { normalizeTabColor } from '#shared/workspace-layout/tab-color'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { replaceTabBuckets } from '@/store/record-transitions/keyed-record-transitions'
 import { getTerminalTabOwnerWorktreeIds } from '../../ownership/terminal-tab-owner-index'
@@ -81,10 +82,14 @@ export function createTerminalTabAppearanceActions(
       }
     },
     setTabColor: (tabId, color, opts) => {
-      patchTerminalTabAppearance(set, tabId, { color })
+      const normalized = color === null ? null : normalizeTabColor(color)
+      if (color !== null && normalized === null) {
+        return
+      }
+      patchTerminalTabAppearance(set, tabId, { color: normalized })
       const item = findColorableUnifiedTab(get().unifiedTabsByWorktree, tabId)
       if (item) {
-        get().setUnifiedTabColor(item.id, color, opts)
+        get().setUnifiedTabColor(item.id, normalized, opts)
         // Why: host-authoritative for remote-server tabs, so mirror it; room tabs aren't host rows (tab_not_found).
         const state = get()
         const owningWorktreeId = Object.keys(state.unifiedTabsByWorktree).find((wId) =>
@@ -97,7 +102,11 @@ export function createTerminalTabAppearanceActions(
         ) {
           void import('@/runtime/hosted-terminals/actions/web-runtime-tab-properties').then(
             ({ setWebRuntimeTabProps }) =>
-              setWebRuntimeTabProps({ worktreeId: owningWorktreeId, tabId: item.id, color })
+              setWebRuntimeTabProps({
+                worktreeId: owningWorktreeId,
+                tabId: item.id,
+                color: normalized
+              })
           )
         }
       }

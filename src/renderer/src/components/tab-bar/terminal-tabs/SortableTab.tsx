@@ -1,5 +1,10 @@
 import { useMemberChatReason } from '@/lib/bots/use-bot-member-limit'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { updateBotReporting } from '../../bots/settings-view/bot-update-reporting'
+import {
+  resolveEffectiveTabColor,
+  resolveTabColorPresentation
+} from '#shared/workspace-layout/tab-color'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import React, { useCallback, useEffect } from 'react'
@@ -65,6 +70,8 @@ export default function SortableTab({
   onCloseSplitPane,
   onSetCustomTitle,
   onSetTabColor,
+  botColorOwner,
+  botDefaultColor,
   onTogglePin,
   onToggleExpand,
   dragData,
@@ -173,17 +180,41 @@ export default function SortableTab({
     leadingIcon
   })
 
+  const handleSetBotDefaultColor = useCallback(
+    (color: string | null): void => {
+      if (!botColorOwner) {
+        return
+      }
+      void updateBotReporting(botColorOwner, { tabColor: color }).then((saved) => {
+        if (saved && color !== null && tab.color !== null) {
+          onSetTabColor(tab.id, null)
+        }
+      })
+    },
+    [botColorOwner, onSetTabColor, tab.color, tab.id]
+  )
+
   // Why: webview clicks miss the renderer pointerdown Radix uses for outside-click, so dismiss on blur too.
   useEffect(() => {
     if (!menuOpen) {
       return
     }
     const dismiss = (): void => setMenuOpen(false)
+    const dismissOnBlur = (): void => {
+      // Native `<input type="color">` dialogs take OS focus; keep the menu open while picking.
+      if (
+        document.activeElement instanceof HTMLInputElement &&
+        document.activeElement.type === 'color'
+      ) {
+        return
+      }
+      setMenuOpen(false)
+    }
     window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, dismiss)
-    window.addEventListener('blur', dismiss)
+    window.addEventListener('blur', dismissOnBlur)
     return () => {
       window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, dismiss)
-      window.removeEventListener('blur', dismiss)
+      window.removeEventListener('blur', dismissOnBlur)
     }
   }, [menuOpen, setMenuOpen])
 
@@ -203,6 +234,8 @@ export default function SortableTab({
     retirePendingActivation
   )
   const slotProps = useTabStripSlotProps(tab.id, isActive)
+  const resolvedTabColor = resolveEffectiveTabColor(tab.color, botDefaultColor)
+  const colorPresentation = resolveTabColorPresentation(resolvedTabColor.color)
   const tabTitle = tab.customTitle ?? tab.title
   const titleNode = fork ? <ForkMarkedName name={displayTitle} iconMark /> : displayTitle
   const tabRoot = (
@@ -287,11 +320,12 @@ export default function SortableTab({
           {titleNode}
         </span>
       )}
-      {tab.color && !isEditing && (
+      {colorPresentation && !isEditing && (
         <span
           data-tab-color-dot=""
+          data-tab-color-source={resolvedTabColor.source}
           className="mr-1.5 size-2 rounded-full shrink-0"
-          style={{ backgroundColor: tab.color }}
+          style={colorPresentation.dotStyle}
         />
       )}
       {isExpanded && !isEditing && (
@@ -397,6 +431,9 @@ export default function SortableTab({
             onRenameOpen={handleRenameOpen}
             renameBlockedReason={renameBlockedReason}
             onSetTabColor={onSetTabColor}
+            botColorOwner={botColorOwner}
+            botDefaultColor={botDefaultColor}
+            onSetBotDefaultColor={botColorOwner ? handleSetBotDefaultColor : undefined}
             onTogglePin={onTogglePin}
             canToggleViewMode={canToggleViewMode}
             isChatView={isChatView}

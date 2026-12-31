@@ -27061,7 +27061,15 @@
           "switchToChatView": "Продолжить в чате",
           "allowAutoClose": "Разрешить автоматическое закрытие",
           "scrollColorsLeft": "Прокрутить список цветов влево",
-          "scrollColorsRight": "Прокрутить список цветов вправо"
+          "scrollColorsRight": "Прокрутить список цветов вправо",
+          "customColorPicker": "Выбрать свой цвет",
+          "customHexInput": "Свой цвет в формате hex",
+          "applyCustomColor": "Применить",
+          "invalidHexColor": "Используйте цвет в формате hex, например #3b82f6",
+          "botDefaultBadge": "По умолчанию для бота",
+          "resetToBotDefault": "Использовать цвет бота по умолчанию",
+          "useForAllBotChats": "Использовать для всех чатов {{name}}",
+          "clearBotDefault": "Сбросить цвет по умолчанию для {{name}}"
         },
         "BrowserTab": {
           "closeOthers": "Закрыть остальные",
@@ -35736,7 +35744,10 @@
       "tidyUpShort": {
         "day": "Каждый день",
         "sevenDays": "Каждые 7 дней"
-      }
+      },
+      "tabColor": "Цвет вкладки",
+      "tabColorDetail": "Наследуется всеми чатами этого бота, если для вкладки не задан свой цвет.",
+      "tabColorClear": "Сбросить"
     },
     "share": {
       "none": "Нет",

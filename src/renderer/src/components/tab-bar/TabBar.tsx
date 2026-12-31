@@ -153,9 +153,10 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     () =>
       [
         itemProjection.tabStripLayoutKey,
+        Boolean(bot?.tabColor),
         ...clientHostedBrowserRows.map((row) => row.browserPageId)
       ].join('|'),
-    [clientHostedBrowserRows, itemProjection.tabStripLayoutKey]
+    [bot?.tabColor, clientHostedBrowserRows, itemProjection.tabStripLayoutKey]
   )
   const tabStripNavigation = useTabStripOverflowNavigation({
     activeVisibleTabId: itemProjection.activeVisibleTabId,

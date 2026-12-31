@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 import type { DropIndicator } from '../strip/drop-indicator'
@@ -35,6 +36,9 @@ export type SortableTabProps = {
   onCloseSplitPane?: () => void
   onSetCustomTitle: (tabId: string, title: string | null) => void
   onSetTabColor: (tabId: string, color: string | null) => void
+  /** Owning bot for a bot chat tab; enables per-bot default tab color inheritance and menu actions. */
+  botColorOwner?: { id: string; hostId: ExecutionHostId; name: string }
+  botDefaultColor?: string | null
   onTogglePin: () => void
   onToggleExpand: (tabId: string) => void
   dragData: TabDragItemData

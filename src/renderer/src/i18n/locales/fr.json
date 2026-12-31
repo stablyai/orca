@@ -25874,7 +25874,15 @@
           "switchToChatView": "Continuer dans le chat",
           "allowAutoClose": "Autoriser la fermeture automatique",
           "scrollColorsLeft": "Faire défiler les couleurs vers la gauche",
-          "scrollColorsRight": "Faire défiler les couleurs vers la droite"
+          "scrollColorsRight": "Faire défiler les couleurs vers la droite",
+          "customColorPicker": "Choisir une couleur personnalisée",
+          "customHexInput": "Couleur hexadécimale personnalisée",
+          "applyCustomColor": "Appliquer",
+          "invalidHexColor": "Utilisez une couleur hexadécimale comme #3b82f6",
+          "botDefaultBadge": "Par défaut du bot",
+          "resetToBotDefault": "Utiliser la couleur par défaut du bot",
+          "useForAllBotChats": "Utiliser pour toutes les discussions de {{name}}",
+          "clearBotDefault": "Effacer la couleur par défaut de {{name}}"
         },
         "BrowserTab": {
           "closeOthers": "Fermer les autres",
@@ -35334,7 +35342,10 @@
       "tidyUpShort": {
         "day": "Tous les jours",
         "sevenDays": "Tous les 7 jours"
-      }
+      },
+      "tabColor": "Couleur de l'onglet",
+      "tabColorDetail": "Héritée par toutes les discussions de ce bot, sauf si un onglet définit sa propre couleur.",
+      "tabColorClear": "Effacer"
     },
     "failures": {
       "lookUnfinished": "Le dernier tour d’horizon ne s’est pas terminé.",

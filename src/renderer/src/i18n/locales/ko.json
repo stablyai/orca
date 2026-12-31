@@ -24811,7 +24811,15 @@
           "switchToChatView": "채팅에서 계속",
           "allowAutoClose": "자동 닫기 허용",
           "scrollColorsLeft": "색상 왼쪽으로 스크롤",
-          "scrollColorsRight": "색상 오른쪽으로 스크롤"
+          "scrollColorsRight": "색상 오른쪽으로 스크롤",
+          "customColorPicker": "사용자 지정 색상 선택",
+          "customHexInput": "사용자 지정 16진수 색상",
+          "applyCustomColor": "적용",
+          "invalidHexColor": "#3b82f6 같은 16진수 색상을 입력하세요",
+          "botDefaultBadge": "봇 기본값",
+          "resetToBotDefault": "봇 기본값 사용",
+          "useForAllBotChats": "{{name}}의 모든 채팅에 사용",
+          "clearBotDefault": "{{name}} 기본값 지우기"
         },
         "BrowserTab": {
           "closeOthers": "다른 탭 닫기",
@@ -35303,7 +35311,10 @@
       "tidyUpShort": {
         "day": "매일",
         "sevenDays": "7일마다"
-      }
+      },
+      "tabColor": "탭 색상",
+      "tabColorDetail": "탭에 별도 색상을 지정하지 않으면 이 봇의 모든 채팅에 기본으로 적용됩니다.",
+      "tabColorClear": "지우기"
     },
     "failures": {
       "lookUnfinished": "마지막 둘러보기가 끝나지 않았습니다.",

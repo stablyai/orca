@@ -364,7 +364,8 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     const refused = {
       ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
       ...(updates.questions !== undefined && { questions: before?.questions }),
-      ...(updates.paused !== undefined && before && { paused: before.paused })
+      ...(updates.paused !== undefined && before && { paused: before.paused }),
+      ...(updates.tabColor !== undefined && { tabColor: before?.tabColor })
     }
     publish(
       readHostBots(hostId).map((entry) =>

@@ -123,6 +123,9 @@ function getTabLayoutSignature(
   if (item.type === 'editor') {
     return `${item.type}:${item.id}:${item.isPinned}:${item.data.isDirty}:${item.data.isPreview}:${item.data.externalMutation ?? ''}:${status ?? ''}:${label}`
   }
+  if (item.type === 'agent-session' || item.type === 'room') {
+    return `${item.type}:${item.id}:${item.isPinned}:${Boolean(item.data.color)}:${label}`
+  }
   return `${item.type}:${item.id}:${item.isPinned}:${label}`
 }
 

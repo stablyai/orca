@@ -33,6 +33,7 @@ describe('teammate access from the share list', () => {
     const shared = makeTestBot({
       id: 'bot-1',
       avatarColor: '#3366ff',
+      tabColor: '#ff6600',
       members: [{ id: 'U1', name: 'Sam', source: 'slack', workspaceId: 'T1' }],
       handedPairedWorkspaces: [{ environmentId: 'env-secret', worktreeId: 'wt-secret' }],
       slack: { appId: 'A1', teamId: 'T1', ownerUserId: 'U-OWNER' },
@@ -51,6 +52,7 @@ describe('teammate access from the share list', () => {
       folderWorkspaceId: shared.folderWorkspaceId,
       agent: shared.agent,
       avatarColor: '#3366ff',
+      tabColor: '#ff6600',
       members: [{ id: 'U1', name: 'Sam', source: 'slack', workspaceId: 'T1' }],
       slack: { appId: 'A1', teamId: 'T1' },
       offerAnswers: [

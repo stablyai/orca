@@ -1,4 +1,5 @@
 import { filterRecord, omitStoredFields, withoutKey } from '../persistence/stored-record-fields'
+import { normalizeTabColor } from '../tab-color'
 import { canReplacePreviewContentType, partitionPinnedTabOrder } from '../tab-groups/tab-order'
 import { getNextTerminalOrdinal } from '../terminal-topology/terminal-tab-ordinal'
 import { withClosedTabs } from '../terminal-surfaces/closed-terminal-tab-tombstones'
@@ -193,8 +194,14 @@ export function setTabProps(
   if ((command.clearLaunchAgent || command.viewMode !== undefined) && tab.kind !== 'terminal') {
     return refuse('invalid_params')
   }
+  const normalizedColor =
+    command.color === undefined
+      ? undefined
+      : command.color === null
+        ? null
+        : (normalizeTabColor(command.color) ?? command.color)
   const props = {
-    ...(command.color !== undefined ? { color: command.color } : {}),
+    ...(normalizedColor !== undefined ? { color: normalizedColor } : {}),
     ...(command.isPinned !== undefined ? { isPinned: command.isPinned } : {}),
     ...(command.viewMode !== undefined ? { viewMode: command.viewMode } : {})
   }
