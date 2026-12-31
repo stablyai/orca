@@ -151,13 +151,9 @@ export type RepliedTurnEnd = 'told' | 'not-covered' | 'unsafe'
 export function replyEndState(
   failure: EndedTurnReplies['failure'],
   paused: boolean,
-  notice: Awaited<ReturnType<SlackNotice>>,
-  slack = true
+  notice: Awaited<ReturnType<SlackNotice>>
 ) {
-  if (
-    typeof notice === 'string' ||
-    (slack && paused && notice === undefined && failure?.category === 'usage_limit')
-  ) {
+  if (typeof notice === 'string') {
     return { stopReason: null }
   }
   if (failure && paused && typeof notice === 'number') {
@@ -187,7 +183,7 @@ async function replyNotice(
       ? end.slackNotice(end.news.sessionId, limitTurnId)
       : filled.resumesAt?.()
   )?.catch(() => undefined)
-  return replyEndState(failure, filled.paused, notice, link.source === 'slack')
+  return replyEndState(failure, filled.paused, notice)
 }
 
 /**
@@ -332,7 +328,7 @@ export async function legacyTurnState(end: ChatTurnEnd, turn: EndedChatTurn) {
     turn.turnItemId && end.slackNotice
       ? await end.slackNotice(end.news.sessionId, turn.turnItemId)
       : 'unavailable'
-  return replyEndState(state.failure, true, notice)
+  return replyEndState(state.failure, typeof notice === 'number', notice)
 }
 
 /** Whether the turn's journal stamps prove it answered this conversation (for its owner only). */

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { continuationEnvelopeOf } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-continuation-envelope'
 import { usageLimitContinueMutation } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
+import { endAdoptedTurn } from './external-conversation-turn-ends'
 import { conversationHeardTurn } from './external-conversation-restart-cuts'
 import {
   LINK,
@@ -64,6 +65,47 @@ describe('report turn continuation keeps its connector thread link', () => {
     rig?.cleanup()
     rig = null
   })
+
+  it.each(['off', 'unknown reset'])(
+    'ends an adopted Slack turn at a real limit (%s)',
+    async (mode) => {
+      const usageLimit = mode === 'off' ? { resetsAt: RESETS_AT } : {}
+      const cut = { turnItemId: 't1', turnEndedAt: NOW, chain: 0, ...usageLimit }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only local cut eligibility and the published reset are read.
+      const limit = new StructuredAgentSessionUsageLimitContinue({
+        now: () => NOW + 1,
+        sessions: new Map([[SESSION_ID, {}]]),
+        readLoadedCut: async () => cut,
+        host: {
+          store: {
+            hostId: 'local',
+            getRecord: () => ({ provider: 'claude', location: { executionHostId: 'local' } }),
+            isSessionTabVisible: () => true
+          },
+          usageLimitAutoContinue: { isEnabled: () => mode !== 'off' }
+        }
+      } as never)
+      const events: unknown[] = []
+      await endAdoptedTurn(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this adopted turn has already been read.
+        {
+          ended: { conversation: THREAD, stopReason: 'failure' },
+          news: { outcome: 'failure', sessionId: SESSION_ID },
+          agent: 'claude',
+          current: () => true,
+          workersChecked: async () => {},
+          turnFor: () => ({}),
+          emit: (event: unknown) => events.push(event),
+          slackNotice: limit.noticeAt
+        } as never,
+        () => true,
+        { turnItemId: 't1', failure: agentSessionFailureFact('usageLimitReached', { usageLimit }) }
+      )
+      expect(events).toMatchObject([
+        { adopted: true, stopReason: 'failure', failure: { category: 'usage_limit' } }
+      ])
+    }
+  )
 
   it.each(['move', 'restart', 'reset'])(
     'keeps a held Slack reply pending until %s',
