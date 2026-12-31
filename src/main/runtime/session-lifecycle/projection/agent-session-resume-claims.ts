@@ -1,3 +1,4 @@
+import { DataAccountError } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { parseTerminalSpawnDeferral } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -182,9 +183,10 @@ export class AgentSessionResumeClaims {
         }
         // A lost SSH reply can hide a running process. An exact host deferral proves it never started.
         const exitedOrDeferred =
-          error instanceof Error &&
-          (error.message === 'agent_session_exited_during_start' ||
-            parseTerminalSpawnDeferral(error.message) !== null)
+          error instanceof DataAccountError ||
+          (error instanceof Error &&
+            (error.message === 'agent_session_exited_during_start' ||
+              parseTerminalSpawnDeferral(error.message) !== null))
         if (dispatched && !exitedOrDeferred) {
           hold.exclusive = false
           // Held until a retry of the same request binds the create it reconciles, or forever.
