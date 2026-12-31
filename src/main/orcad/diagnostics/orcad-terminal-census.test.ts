@@ -9,7 +9,7 @@ import {
 } from '../../provider-relay/provider-relay-ownership'
 import { spawnSettlingUnanswered } from '../../provider-relay/provider-relay-unanswered-spawn'
 import { installProviderRelayRoute } from '../../provider-relay/provider-relay-route'
-import { collectOrcadTerminalCensus } from './orcad-terminal-census'
+import { collectOrcadTerminalCensus, listOrcadDaemonWork } from './orcad-terminal-census'
 import { createRelayCensusDaemon } from '../daemon/orcad-relay-census.test-fixture'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import { discoverNewerProtocolHolds } from '../../daemon/providers/routing/daemon-newer-protocol-hold'
@@ -432,5 +432,49 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
 
     await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: null })
     expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports an early read error even when another read runs into the deadline', async () => {
+    const current = await (await daemon()).start()
+    const legacy = await (await daemon(PROTOCOL_VERSION - 1)).start()
+    const router = new DaemonPtyRouter({ current: current.adapter, legacy: [legacy.adapter] })
+    vi.spyOn(current.adapter, 'listSessionsAndRelays').mockRejectedValue(
+      new Error('inventory socket closed')
+    )
+    vi.spyOn(legacy.adapter, 'listSessionsAndRelays').mockImplementation(
+      () =>
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('read ran past the deadline')), 200)
+        )
+    )
+    const reasons: string[] = []
+
+    await expect(
+      listOrcadDaemonWork(router, Date.now() + 100, undefined, (reason) => reasons.push(reason))
+    ).resolves.toBeNull()
+    expect(reasons).toEqual([
+      `generation read failed: protocol ${PROTOCOL_VERSION}, inventory socket closed`
+    ])
+  })
+
+  it('logs a socket failure by syscall and code, never its path', async () => {
+    const current = await (await daemon()).start()
+    replaceDaemonProvider(current.adapter)
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
+    const socketPath = '/var/run/orcad-test/daemon.sock'
+    vi.spyOn(current.adapter, 'listSessionsAndRelays').mockRejectedValue(
+      Object.assign(new Error(`connect ENOENT ${socketPath}`), {
+        syscall: 'connect',
+        code: 'ENOENT',
+        path: socketPath
+      })
+    )
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: null })
+    expect(warn).toHaveBeenCalledWith(
+      `[orcad] Terminal census unverifiable: generation read failed: protocol ${PROTOCOL_VERSION}, connect ENOENT`
+    )
+    expect(String(warn.mock.calls[0][0])).not.toContain(socketPath)
   })
 })

@@ -30,15 +30,9 @@ export const ORCAD_DAEMON_CENSUS_BUDGET_MS = 5_000
 type Report = (reason: string) => void
 
 const BUDGET_REASON = 'budget spent or aborted'
-const NO_PROVIDER_REASON = 'no daemon provider'
-const PROVIDER_REASON = 'provider does not inventory the current daemon'
 const HELD_REASON = 'held newer generation missing or unreadable'
 const SET_CHANGED_REASON = 'provider, adapters or held set changed'
-const IDENTITY_CHANGED_REASON = 'daemon identity changed'
-const HELD_IDENTITY_CHANGED_REASON = 'held newer generation identity changed'
-const SPAWN_PENDING_REASON = 'relay spawn pending'
-const SPAWNED_DURING_ZERO_REASON = 'relay spawned during a zero count'
-const IN_PROCESS_REASON = 'in-process terminal count unavailable'
+const IDENTITY_CHANGED_REASON = 'daemon identity changed or disconnected'
 
 const UNVERIFIABLE: OrcadTerminalCensus = {
   liveSessions: null,
@@ -47,26 +41,34 @@ const UNVERIFIABLE: OrcadTerminalCensus = {
   inProcessSessions: null
 }
 
-/** A diagnostic must never change the census, so a throwing reporter is ignored. */
-function reportUnverifiable(report: Report | undefined, reason: string): void {
-  try {
-    report?.(reason)
-  } catch {
-    // Logging failures do not alter the census result or the clients it releases.
-  }
-}
-
 let lastUnverifiableReason: string | null = null
 
+/** The only reporter: one warning per reason. A throwing log sink cannot change the census. */
 function logUnverifiableCensus(reason: string): void {
-  if (reason !== lastUnverifiableReason) {
+  if (reason === lastUnverifiableReason) {
+    return
+  }
+  try {
     console.warn(`[orcad] Terminal census unverifiable: ${reason}`)
     // Recorded only once the warning went out, so a sink that throws is tried again.
     lastUnverifiableReason = reason
+  } catch {
+    // A diagnostic must never change the census result or the clients it releases.
   }
 }
 
-function errorMessage(error: unknown): string {
+/** Socket errors carry their path in the message; syscall and code name the failure without it. */
+function describeError(error: unknown): string {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'syscall' in error &&
+    'code' in error &&
+    typeof error.syscall === 'string' &&
+    typeof error.code === 'string'
+  ) {
+    return `${error.syscall} ${error.code}`
+  }
   return error instanceof Error ? error.message : String(error)
 }
 
@@ -114,13 +116,13 @@ export async function listOrcadDaemonWork(
 ) {
   const expired = (): boolean => signal.aborted || Date.now() >= deadlineMs
   if (expired()) {
-    reportUnverifiable(report, BUDGET_REASON)
+    report?.(BUDGET_REASON)
     return null
   }
-  // The first failed read wins. Errors from an expired budget are reported as the budget instead.
+  // Each read records its reason when it fails, so a budget that runs out later cannot relabel it.
   const failure: { reason?: string } = {}
   const fail = (reason: string): null => {
-    reportUnverifiable(report, expired() ? BUDGET_REASON : reason)
+    report?.(reason)
     return null
   }
   const revision = providerRelaySpawnRevision()
@@ -142,7 +144,9 @@ export async function listOrcadDaemonWork(
     const [installed, retained] = await Promise.all([
       listEveryDaemonGeneration(provider, (adapter) =>
         readInstalledGeneration(adapter, deadlineMs, signal).catch((error: unknown) => {
-          failure.reason ??= `generation read failed: protocol ${adapter.protocolVersion}, ${errorMessage(error)}`
+          failure.reason ??= expired()
+            ? BUDGET_REASON
+            : `generation read failed: protocol ${adapter.protocolVersion}, ${describeError(error)}`
           throw error
         })
       ),
@@ -163,14 +167,14 @@ export async function listOrcadDaemonWork(
               count: listing.relays.length
             }
           } catch (error) {
-            failure.reason ??= HELD_REASON
+            failure.reason ??= expired() ? BUDGET_REASON : HELD_REASON
             throw error
           }
         })
       )
     ])
     if (!installed) {
-      return fail(failure.reason ?? PROVIDER_REASON)
+      return fail(failure.reason ?? 'provider does not inventory the current daemon')
     }
     if (newer.length !== held.protocols.length) {
       return fail(HELD_REASON)
@@ -188,10 +192,10 @@ export async function listOrcadDaemonWork(
       if (requireSameSpawns) {
         const latestRevision = providerRelaySpawnRevision()
         if (revision === null || latestRevision === null) {
-          return SPAWN_PENDING_REASON
+          return 'relay spawn pending'
         }
         if (revision !== latestRevision) {
-          return SPAWNED_DURING_ZERO_REASON
+          return 'relay spawned during a zero count'
         }
       }
       if (
@@ -238,14 +242,14 @@ export async function listOrcadDaemonWork(
         return IDENTITY_CHANGED_REASON
       }
       if (!retained.every(({ client, instance }) => isSameRelayStart(client, instance))) {
-        return HELD_IDENTITY_CHANGED_REASON
+        return 'held newer generation identity changed or disconnected'
       }
       return null
     }
     const isCurrent = (onFailure?: Report): boolean => {
       const reason = currentFailure()
       if (reason !== null) {
-        reportUnverifiable(onFailure, reason)
+        onFailure?.(reason)
       }
       return reason === null
     }
@@ -264,22 +268,11 @@ export async function listOrcadDaemonWork(
       release
     }
   } catch {
-    return fail(failure.reason ?? 'census read failed')
+    return fail(failure.reason ?? (expired() ? BUDGET_REASON : 'census read failed'))
   } finally {
     if (!leased) {
       release()
     }
-  }
-}
-
-function unverifiableCensus(
-  provider: DaemonProvider | null,
-  inProcess: number | null
-): OrcadTerminalCensus {
-  return {
-    ...UNVERIFIABLE,
-    inProcessSessions: inProcess,
-    ...(provider || heldNewerDaemonGenerations().protocols.length > 0 ? { liveRelays: null } : {})
   }
 }
 
@@ -298,7 +291,7 @@ export async function collectOrcadTerminalCensus(
     }
   }
   if (!provider) {
-    report(NO_PROVIDER_REASON)
+    report('no daemon provider')
   }
   const [work, inProcess] = await Promise.all([
     provider ? listOrcadDaemonWork(provider, undefined, signal, report) : null,
@@ -306,12 +299,18 @@ export async function collectOrcadTerminalCensus(
   ])
   try {
     stopped?.throwIfAborted()
-    if (!work?.isCurrent(report)) {
-      return unverifiableCensus(provider, inProcess)
+    const verified = work?.isCurrent(report) === true
+    if (verified && inProcess === null) {
+      report('in-process terminal count unavailable')
     }
-    if (inProcess === null) {
-      report(IN_PROCESS_REASON)
-      return unverifiableCensus(provider, inProcess)
+    if (!work || !verified || inProcess === null) {
+      return {
+        ...UNVERIFIABLE,
+        inProcessSessions: inProcess,
+        ...(provider || heldNewerDaemonGenerations().protocols.length > 0
+          ? { liveRelays: null }
+          : {})
+      }
     }
     lastUnverifiableReason = null
     return summarizeWork(work, inProcess, activatedAt)
