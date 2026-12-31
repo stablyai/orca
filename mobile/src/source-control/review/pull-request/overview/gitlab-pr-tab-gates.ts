@@ -1,8 +1,5 @@
-import type { PRInfo } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
-import type {
-  GitLabAssignableUser,
-  GitLabMRApprovalState
-} from '../../../../../../src/shared/gitlab/gitlab-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { GitLabAssignableUser, GitLabMRApprovalState } from '#shared/gitlab/gitlab-types'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { PrGateRow, PrGateTone } from './pr-tab-gates'
 
