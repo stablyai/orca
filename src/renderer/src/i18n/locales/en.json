@@ -29806,6 +29806,7 @@
     },
     "githubNumberChoice": {
       "unchecked": "Couldn’t check {{repos}} for #{{number}}.",
+      "more": "{{count}} more",
       "pickOne": "#{{number}} exists in {{repos}}. Pick one.",
       "pickFound": "Pick the one that was found to use it."
     },

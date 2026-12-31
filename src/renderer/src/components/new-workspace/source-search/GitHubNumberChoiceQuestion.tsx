@@ -19,6 +19,16 @@ export function GitHubNumberChoiceQuestion({
   const t = useTranslate()
   const list = new Intl.ListFormat(useIntlLocale(), { type: 'conjunction' })
   const { number, items, uncheckedRepoNames } = choice
+  // The list below is small, and each row names its repo.
+  const nameSome = (names: string[]): string =>
+    list.format(
+      names.length > 4
+        ? [
+            ...names.slice(0, 3),
+            t('workspace.githubNumberChoice.more', '{{count}} more', { count: names.length - 3 })
+          ]
+        : names
+    )
   return (
     <p role="alert" className="px-3 pt-2 pb-1 text-xs text-muted-foreground">
       {uncheckedRepoNames.length > 0
@@ -26,7 +36,7 @@ export function GitHubNumberChoiceQuestion({
             'workspace.githubNumberChoice.unchecked',
             'Couldn’t check {{repos}} for #{{number}}.',
             {
-              repos: list.format(uncheckedRepoNames),
+              repos: nameSome(uncheckedRepoNames),
               number
             }
           )} `
@@ -34,7 +44,7 @@ export function GitHubNumberChoiceQuestion({
       {items.length > 1
         ? t('workspace.githubNumberChoice.pickOne', '#{{number}} exists in {{repos}}. Pick one.', {
             number,
-            repos: list.format(items.map((item) => githubItemRepositoryName(item) ?? item.url))
+            repos: nameSome(items.map((item) => githubItemRepositoryName(item) ?? item.url))
           })
         : t('workspace.githubNumberChoice.pickFound', 'Pick the one that was found to use it.')}
     </p>

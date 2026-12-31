@@ -30882,6 +30882,7 @@
     },
     "githubNumberChoice": {
       "unchecked": "Не удалось проверить #{{number}} в {{repos}}.",
+      "more": "ещё {{count}}",
       "pickOne": "#{{number}} есть в {{repos}}. Выберите один вариант.",
       "pickFound": "Выберите найденный вариант, чтобы использовать его."
     },

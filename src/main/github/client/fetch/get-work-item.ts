@@ -28,6 +28,17 @@ import {
 } from './work-item-fetch'
 import { fetchWorkItemPreview } from './work-item-preview'
 
+function classifyLookupFailure(stderr: string): string {
+  // A deleted issue answers 410, and so may every number where Issues are off.
+  if (/http 410/i.test(stderr)) {
+    return 'not_found'
+  }
+  // gh's words for a repo with no remote, or none on a host it is signed in to.
+  return /known GitHub host|no git remotes found/i.test(stderr)
+    ? 'not_github'
+    : classifyGhError(stderr).type
+}
+
 export async function getWorkItem(
   repoPath: string,
   number: number,
@@ -139,7 +150,7 @@ export async function getWorkItemWithRepository(
       } catch (err) {
         // Only genuine issue 404s permit trying a same-number PR; preserve transient failures.
         const stderr = errorMessage(err)
-        if (classifyGhError(stderr).type !== 'not_found') {
+        if (classifyLookupFailure(stderr) !== 'not_found') {
           throw err
         }
       }
@@ -157,7 +168,7 @@ export async function getWorkItemWithRepository(
     } catch (err) {
       if (rejectOnFailure) {
         const stderr = extractExecError(err).stderr || (err instanceof Error ? err.message : '')
-        const failure = classifyGhError(stderr).type
+        const failure = classifyLookupFailure(stderr)
         if (failure !== 'not_found') {
           throw new Error(`GitHub lookup failed: ${failure}`)
         }

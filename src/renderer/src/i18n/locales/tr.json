@@ -29776,6 +29776,7 @@
     },
     "githubNumberChoice": {
       "unchecked": "{{repos}} içinde #{{number}} kontrol edilemedi.",
+      "more": "{{count}} tane daha",
       "pickOne": "#{{number}} şuralarda var: {{repos}}. Birini seçin.",
       "pickFound": "Bulunan sonucu kullanmak için seçin."
     },

@@ -29776,6 +29776,7 @@
     },
     "githubNumberChoice": {
       "unchecked": "{{repos}} konnte nicht auf #{{number}} geprüft werden.",
+      "more": "{{count}} weitere",
       "pickOne": "#{{number}} gibt es in {{repos}}. Wähle einen Eintrag aus.",
       "pickFound": "Wähle den gefundenen Eintrag aus, um ihn zu verwenden."
     },

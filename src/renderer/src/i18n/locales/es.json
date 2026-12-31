@@ -30453,6 +30453,7 @@
     },
     "githubNumberChoice": {
       "unchecked": "No se pudo comprobar #{{number}} en {{repos}}.",
+      "more": "{{count}} más",
       "pickOne": "#{{number}} existe en {{repos}}. Elige uno.",
       "pickFound": "Elige el resultado encontrado para usarlo."
     },

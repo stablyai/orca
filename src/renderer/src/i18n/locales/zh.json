@@ -29775,6 +29775,7 @@
     },
     "githubNumberChoice": {
       "unchecked": "无法在 {{repos}} 中检查 #{{number}}。",
+      "more": "另外 {{count}} 个",
       "pickOne": "#{{number}} 存在于 {{repos}} 中。请选择一个。",
       "pickFound": "请选择找到的结果以使用它。"
     },

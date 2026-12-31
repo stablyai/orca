@@ -29755,6 +29755,7 @@
     },
     "githubNumberChoice": {
       "unchecked": "{{repos}} で #{{number}} を確認できませんでした。",
+      "more": "ほか {{count}} 件",
       "pickOne": "#{{number}} は {{repos}} にあります。1 つ選んでください。",
       "pickFound": "見つかった項目を使うには、それを選んでください。"
     },

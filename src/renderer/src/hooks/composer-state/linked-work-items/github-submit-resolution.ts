@@ -180,8 +180,8 @@ export function useGitHubSubmitResolution(
               wakeWslDistro: true,
               workItem: lookupGitHubWorkItemForSource,
               workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
-            }).catch(async (error: unknown) => {
-              if (await hasNoGitHubToAsk(error, repo, sourceContext)) {
+            }).catch((error: unknown) => {
+              if (hasNoGitHubToAsk(error)) {
                 return null
               }
               throw error
