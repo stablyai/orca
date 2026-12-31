@@ -32166,7 +32166,8 @@
       "hostFull": "Connection limit reached",
       "connecting": "Connecting…",
       "runsOn": "Runs on {{host}}",
-      "permissionNeeded": "Permission needed"
+      "permissionNeeded": "Permission needed",
+      "deleteDescriptionNoPath": "Its folder stays on {{host}}, with its soul and memory."
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -36449,19 +36450,18 @@
       "adminOnly": "Only an Admin can do this."
     },
     "delete": {
-      "chats": "Its chats are deleted.",
-      "chatsShared_one": "Its chats, and those of the {{count}} person it's shared with, are deleted.",
-      "chatsShared_other": "Its chats, and those of the {{count}} people it's shared with, are deleted.",
+      "chats": "Its chats are deleted for good.",
       "trash": "Its folder, with its soul and memory, moves to the Trash.",
       "recycleBin": "Its folder, with its soul and memory, moves to the Recycle Bin.",
-      "erased": "Its folder, with its soul and memory, is deleted for good.",
-      "staysInUse": "Its folder stays: a project or workspace uses it.",
-      "staysOtherOrca": "Its folder stays: another Orca on that computer has this bot too.",
-      "stays": "Its folder stays: {{path}} may not be only this bot's.",
-      "agentCopy": "Copies kept by {{agents}} stay.",
-      "manyTrash": "{{names}}. Their chats are deleted. Their folders, with their soul and memory, move to the Trash.",
-      "manyRecycleBin": "{{names}}. Their chats are deleted. Their folders, with their soul and memory, move to the Recycle Bin.",
-      "manyErased": "{{names}}. Their chats and folders, with their soul and memory, are deleted for good."
+      "manyTrash": "{{names}}. Their chats are deleted for good. Their folders, with their soul and memory, move to the Trash.",
+      "manyRecycleBin": "{{names}}. Their chats are deleted for good. Their folders, with their soul and memory, move to the Recycle Bin.",
+      "chatsShared": "All its chats are deleted for good, also those of people it's shared with.",
+      "noTrash": "Its folder, with its soul and memory, stays: that computer has no Trash.",
+      "inUse": "Its folder stays: a project or workspace is inside.",
+      "notItsOwn": "Its folder stays: it may not be only this bot's.",
+      "changed": "What deleting it does has changed, so nothing was deleted yet.",
+      "agentCopies_one": "{{agents}} keeps its own copy of the chats on that computer.",
+      "agentCopies_other": "{{agents}} keep their own copies of the chats on that computer."
     }
   },
   "plugins": {

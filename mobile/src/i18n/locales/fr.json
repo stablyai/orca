@@ -10662,6 +10662,21 @@
         "notYet": "Terminez d’abord la configuration pour choisir qui peut solliciter {{name}} dans Teams.",
         "noMatchDetail": "Seules les personnes d’une équipe que vous partagez avec {{name}} peuvent être ajoutées. Les autres reçoivent un message privé les invitant à s’adresser à vous."
       }
+    },
+    "delete": {
+      "chats": "Ses discussions sont supprimées définitivement.",
+      "chatsShared": "Toutes ses discussions sont supprimées définitivement, y compris celles des personnes avec qui il est partagé.",
+      "trash": "Son dossier, avec son âme et sa mémoire, est déplacé vers la Corbeille.",
+      "recycleBin": "Son dossier, avec son âme et sa mémoire, est déplacé vers la Corbeille.",
+      "noTrash": "Son dossier, avec son âme et sa mémoire, reste : cet ordinateur n'a pas de Corbeille.",
+      "inUse": "Son dossier reste : il contient un projet ou un espace de travail.",
+      "notItsOwn": "Son dossier reste : il n'appartient peut-être pas qu'à ce bot.",
+      "changed": "Ce que fait la suppression a changé. Rien n'a encore été supprimé.",
+      "manyTrash": "{{names}}. Leurs discussions sont supprimées définitivement. Leurs dossiers, avec leur âme et leur mémoire, sont déplacés vers la Corbeille.",
+      "manyRecycleBin": "{{names}}. Leurs discussions sont supprimées définitivement. Leurs dossiers, avec leur âme et leur mémoire, sont déplacés vers la Corbeille.",
+      "agentCopies_one": "{{agents}} garde sa propre copie des discussions sur cet ordinateur.",
+      "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions sur cet ordinateur.",
+      "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions sur cet ordinateur."
     }
   },
   "hostMutation": {

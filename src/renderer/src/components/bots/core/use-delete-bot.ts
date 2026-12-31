@@ -3,36 +3,38 @@ import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { deleteFolderWorkspaceUnlessUnsaved } from '@/components/sidebar/workspace-actions/deletion/folder-workspace-delete'
 import { useTranslate } from '@/i18n/use-translate'
-import { translate } from '@/i18n/i18n'
 import { deleteBot, readBotDeletePlan } from '@/lib/bot-catalog'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botDeleteCopyKept, botDeleteSentences } from '#shared/bots/deletion/bot-delete-copy'
-import type { BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
+import { botDeleteText } from '#shared/bots/deletion/bot-delete-copy'
+import type { BotDeleted, BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { botAgentLabel, botErrorMessage, botFolderDisplay } from './bot-presentation'
 
-/** Deletes one already-confirmed bot as `plan` told the person, and cleans up its home folder workspace. */
-export async function deleteConfirmedBot(bot: Bot, plan: BotDeletePlan | null): Promise<boolean> {
+/** A bot with what its Delete question says; a null plan is a host that only knows how to keep the
+ *  folder and chats. */
+export type BotToDelete = { bot: Bot; plan: BotDeletePlan | null; again?: boolean }
+
+const homeOf = (bot: Bot) =>
+  selectFolderWorkspaceOnHost(useAppStore.getState(), bot.folderWorkspaceId, bot.hostId)
+
+const failed = (bot: Bot, error: unknown) => toast.error(`${bot.name}: ${botErrorMessage(error)}`)
+
+/** Deletes one bot as confirmed, and cleans up its home folder workspace. */
+export async function deleteConfirmedBot({ bot, plan }: BotToDelete): Promise<BotDeleted> {
+  let answer: BotDeleted = { deleted: false }
   const remove = async () => {
-    const { copiesLeft = [] } = await deleteBot(bot, plan ? { everything: true } : {})
-    const untold = copiesLeft.filter((agent) => !plan?.agentsKeepingCopies.includes(agent))
-    if (untold.length > 0) {
-      toast.warning(
-        `${bot.name}: ${botDeleteCopyKept(translate, untold.map(botAgentLabel).join(', '))}`
-      )
-    }
+    answer = await deleteBot(bot, plan ? { confirmed: plan } : {})
+    return !answer.changed
   }
-  const home = selectFolderWorkspaceOnHost(
-    useAppStore.getState(),
-    bot.folderWorkspaceId,
-    bot.hostId
-  )
+  const home = homeOf(bot)
   try {
     if (!home) {
       // No home record here (its folder workspace isn't loaded): the bot alone is removed.
       await remove()
-      return true
+      return answer
     }
     // The folder-workspace path guards unsaved files and clears the home's tabs; the bot owns the removal.
     // It reports a failed removal only as false, so the host's refusal is kept for the toast.
@@ -43,64 +45,88 @@ export async function deleteConfirmedBot(bot: Bot, plan: BotDeletePlan | null): 
       bot.hostId,
       {
         remove: () =>
-          remove().then(
-            () => true,
-            (error: unknown) => {
-              removeError = error
-              throw error
-            }
-          )
+          remove().catch((error: unknown) => {
+            removeError = error
+            throw error
+          })
       }
     )
-    if (deleted === false) {
-      toast.error(botErrorMessage(removeError))
+    if (deleted === false && !answer.changed) {
+      failed(bot, removeError)
     }
-    return deleted === true
+    return { ...answer, deleted: deleted === true }
   } catch (error) {
-    toast.error(botErrorMessage(error))
-    return false
+    failed(bot, error)
+    return { deleted: false }
   }
 }
 
 /** The plan the person is asked about; a host that can't answer says why, and nothing is asked. */
-export async function readDeletePlanOrToast(
-  bot: Bot
-): Promise<{ plan: BotDeletePlan | null } | null> {
+export async function readBotToDelete(bot: Bot): Promise<BotToDelete | null> {
   try {
-    return { plan: await readBotDeletePlan(bot) }
+    return { bot, plan: await readBotDeletePlan(bot) }
   } catch (error) {
-    toast.error(botErrorMessage(error))
+    failed(bot, error)
     return null
   }
 }
 
-/** Asks, then deletes; resolves true once the bot is gone. */
-export function useDeleteBot(bot: Bot): () => Promise<boolean> {
+export function deleteQuestionText(
+  t: ReturnType<typeof useTranslate>,
+  { bot, plan, again }: BotToDelete
+): string {
+  if (plan) {
+    return botDeleteText(t, plan, botAgentLabel, again)
+  }
+  const path =
+    homeOf(bot)?.folderPath ??
+    (bot.hostId === LOCAL_EXECUTION_HOST_ID ? botFolderDisplay(bot.folder) : null)
+  return path
+    ? t('bots.row.deleteDescription', 'Its folder stays at {{path}}, with its soul and memory.', {
+        path
+      })
+    : t(
+        'bots.row.deleteDescriptionNoPath',
+        'Its folder stays on {{host}}, with its soul and memory.',
+        { host: selectExecutionHostDisplayLabel(useAppStore.getState(), bot.hostId, { t }) }
+      )
+}
+
+/** Bots being asked about or deleted, so a second click asks nothing. */
+const underWay = new Set<string>()
+
+/** Asks, then deletes; resolves true once the bot is gone. `stillShown`: false drops a late question. */
+export function useDeleteBot(bot: Bot, stillShown?: () => boolean): () => Promise<boolean> {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   return async () => {
-    const read = await readDeletePlanOrToast(bot)
-    if (!read) {
+    const key = `${bot.hostId}:${bot.id}`
+    if (underWay.has(key)) {
       return false
     }
-    const { plan } = read
-    const home = selectFolderWorkspaceOnHost(
-      useAppStore.getState(),
-      bot.folderWorkspaceId,
-      bot.hostId
-    )
-    const confirmed = await confirm({
-      title: t('bots.row.deleteTitle', 'Delete {{name}}?', { name: bot.name }),
-      description: plan
-        ? botDeleteSentences(t, plan, botAgentLabel)
-        : t(
-            'bots.row.deleteDescription',
-            'Its folder stays at {{path}}, with its soul and memory.',
-            { path: home?.folderPath ?? botFolderDisplay(bot.folder) }
-          ),
-      confirmLabel: t('bots.row.deleteConfirm', 'Delete bot'),
-      confirmVariant: 'destructive'
-    })
-    return confirmed && deleteConfirmedBot(bot, plan)
+    underWay.add(key)
+    try {
+      let asked = await readBotToDelete(bot)
+      while (asked && stillShown?.() !== false) {
+        const confirmed = await confirm({
+          title: t('bots.row.deleteTitle', 'Delete {{name}}?', { name: bot.name }),
+          description: deleteQuestionText(t, asked),
+          confirmLabel: t('bots.row.deleteConfirm', 'Delete bot'),
+          confirmVariant: 'destructive',
+          ignoresOpeningGesture: 'buttons'
+        })
+        if (!confirmed) {
+          return false
+        }
+        const { deleted, changed } = await deleteConfirmedBot(asked)
+        if (!changed) {
+          return deleted
+        }
+        asked = { bot, plan: changed, again: true }
+      }
+      return false
+    } finally {
+      underWay.delete(key)
+    }
   }
 }

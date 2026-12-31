@@ -32773,7 +32773,8 @@
       "delete": "Botu sil",
       "settings": "Bot ayarları…",
       "share": "Paylaş…",
-      "permissionNeeded": "İzin gerekiyor"
+      "permissionNeeded": "İzin gerekiyor",
+      "deleteDescriptionNoPath": "Klasörü, ruhu ve belleğiyle birlikte {{host}} üzerinde kalır."
     },
     "items": {
       "view": {
@@ -36234,6 +36235,20 @@
       "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
       "adminOnly": "Bunu yalnızca bir yönetici yapabilir.",
       "teamPaused": "Bu ajanın bilgisayarı şu anda ekibinizi kontrol edemiyor. Kontrol edebildiğinde ajanı yeniden kullanabilirsiniz."
+    },
+    "delete": {
+      "chats": "Sohbetleri kalıcı olarak silinir.",
+      "chatsShared": "Paylaşıldığı kişilerinkiler de dahil tüm sohbetleri kalıcı olarak silinir.",
+      "trash": "Klasörü, ruhu ve belleğiyle birlikte Çöp Sepeti’ne taşınır.",
+      "recycleBin": "Klasörü, ruhu ve belleğiyle birlikte Geri Dönüşüm Kutusu’na taşınır.",
+      "noTrash": "Klasörü, ruhu ve belleğiyle birlikte kalır: o bilgisayarda Çöp Sepeti yok.",
+      "inUse": "Klasörü kalır: içinde bir proje veya çalışma alanı var.",
+      "notItsOwn": "Klasörü kalır: yalnızca bu bota ait olmayabilir.",
+      "changed": "Silindiğinde olacaklar değişti, bu yüzden henüz hiçbir şey silinmedi.",
+      "manyTrash": "{{names}}. Sohbetleri kalıcı olarak silinir. Klasörleri, ruhları ve bellekleriyle birlikte Çöp Sepeti’ne taşınır.",
+      "manyRecycleBin": "{{names}}. Sohbetleri kalıcı olarak silinir. Klasörleri, ruhları ve bellekleriyle birlikte Geri Dönüşüm Kutusu’na taşınır.",
+      "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını o bilgisayarda tutar.",
+      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını o bilgisayarda tutar."
     }
   },
   "plugins": {

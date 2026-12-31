@@ -10662,6 +10662,21 @@
         "notYet": "Termina primero la configuración para elegir quién puede preguntar a {{name}} en Teams.",
         "noMatchDetail": "Solo se puede añadir a personas de un equipo que compartes con {{name}}. Los demás reciben una nota privada para que te pregunten."
       }
+    },
+    "delete": {
+      "chats": "Sus chats se eliminan para siempre.",
+      "chatsShared": "Todos sus chats se eliminan para siempre, también los de las personas con las que se comparte.",
+      "trash": "Su carpeta, con su alma y su memoria, se mueve a la Papelera.",
+      "recycleBin": "Su carpeta, con su alma y su memoria, se mueve a la Papelera de reciclaje.",
+      "noTrash": "Su carpeta, con su alma y su memoria, se queda: ese ordenador no tiene Papelera.",
+      "inUse": "Su carpeta se queda: contiene un proyecto o espacio de trabajo.",
+      "notItsOwn": "Su carpeta se queda: puede que no sea solo de este bot.",
+      "changed": "Lo que ocurre al eliminarlo ha cambiado, así que aún no se ha eliminado nada.",
+      "manyTrash": "{{names}}. Sus chats se eliminan para siempre. Sus carpetas, con su alma y su memoria, se mueven a la Papelera.",
+      "manyRecycleBin": "{{names}}. Sus chats se eliminan para siempre. Sus carpetas, con su alma y su memoria, se mueven a la Papelera de reciclaje.",
+      "agentCopies_one": "{{agents}} guarda su propia copia de los chats en ese ordenador.",
+      "agentCopies_other": "{{agents}} guardan sus propias copias de los chats en ese ordenador.",
+      "agentCopies_many": "{{agents}} guardan sus propias copias de los chats en ese ordenador."
     }
   },
   "hostMutation": {

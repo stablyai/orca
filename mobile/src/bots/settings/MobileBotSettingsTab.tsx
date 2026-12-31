@@ -1,4 +1,4 @@
-import { useContext, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useHostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
 import {
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
@@ -13,7 +13,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
-import { botDeleteSentences } from '#shared/bots/deletion/bot-delete-copy'
+import { botDeleteText } from '#shared/bots/deletion/bot-delete-copy'
 import { botAvatarUpload, botDelete, readBotDeletePlan } from '../core/bot-sheet-operations'
 import { useBotSettingSaves } from './use-bot-setting-saves'
 import { phoneAccessHost } from '../access/bot-access-request-copy'
@@ -47,10 +47,6 @@ import { useBotScheduleSettings } from './MobileBotScheduleSettings'
 import { whoCanAskLine } from './bot-settings-lines'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { failToast } from '../../components/feedback/fail-toast'
-
-/** A refusal written for people, such as a folder the Trash wouldn't take; a bare code is none. */
-const hostSentence = (error: unknown): string | null =>
-  error instanceof Error && error.message.includes(' ') ? error.message : null
 
 /** Pages that claim Back themselves, for the pages they open. */
 const OWN_BACK: readonly SettingsRootPage[] = ['tools', 'look-around', 'tidy-up', 'original']
@@ -99,20 +95,31 @@ export function MobileBotSettingsTab(props: {
   const offlineBanner = (
     <RouteOfflineBanner host={{ name: props.hostName, client: props.client, online: connected }} />
   )
-  const [deleting, setDeleting] = useState<{ plan: BotDeletePlan | null } | null>(null)
+  const [deleting, setDeleting] = useState<{
+    plan: BotDeletePlan | null
+    again?: boolean
+  } | null>(null)
   const [page, setPage] = useState(typeof props.initialPage === 'string' ? props.initialPage : null)
   const target = typeof props.initialPage === 'object' ? props.initialPage : undefined
   const pageOnly = props.pageOnly && target?.kind !== 'work-choice'
   const closePage = () => (pageOnly && props.onBack ? props.onBack.onPress() : setPage(null))
   // Every page's own Back closes it, so none can miss the way back to the chat.
   const showPage = (next: SettingsRootPage | null) => (next ? setPage(next) : closePage())
-  useBackClaim(
-    page && !OWN_BACK.includes(page)
-      ? () => {
-          closePage()
-          return true
-        }
+  const shownPage = useRef(page)
+  useEffect(() => {
+    shownPage.current = page
+  }, [page])
+  const goBack = deleting
+    ? () => setDeleting(null)
+    : page && !OWN_BACK.includes(page)
+      ? closePage
       : null
+  useBackClaim(
+    goBack &&
+      (() => {
+        goBack()
+        return true
+      })
   )
   const access = props.accessRequests
   const sharing = useMobileBotSharingSettings(drawn, offlineBanner)
@@ -199,12 +206,28 @@ export function MobileBotSettingsTab(props: {
     }
   }
 
+  const deleteErrorMessage = (error: unknown) =>
+    isHostNotConnectedError(error)
+      ? errorMessage(error)
+      : error instanceof Error && error.message === UNSAVED_DRAFTS_REMOVAL_REFUSAL
+        ? t(
+            'bots.settings.deleteUnsavedDrafts',
+            'Its folder has unsaved editor changes. Save or close them on {{host}}, then delete again.',
+            { host: props.hostName }
+          )
+        : (botFailureMessage(error) ??
+          t('bots.settings.deleteFailed', 'Something went wrong. Try again.'))
+
   const askToDelete = async (client: RpcClient) => {
     setSaving(true)
     try {
-      setDeleting({ plan: await readBotDeletePlan(client, bot.id) })
+      const plan = await readBotDeletePlan(client, bot.id)
+      // Another page opened meanwhile keeps the screen.
+      if (shownPage.current === null) {
+        setDeleting({ plan })
+      }
     } catch (error) {
-      failToast(props.showToast, errorMessage(error), 1800)
+      failToast(props.showToast, deleteErrorMessage(error), 1800)
     } finally {
       setSaving(false)
     }
@@ -213,29 +236,21 @@ export function MobileBotSettingsTab(props: {
   const deleteBot = async (client: RpcClient, plan: BotDeletePlan | null) => {
     setSaving(true)
     try {
-      botDelete.interpret(
+      const { changed } = botDelete.interpret(
         await botDelete.request(
           client,
-          { botId: bot.id, ...(plan ? { everything: true } : {}) },
+          { botId: bot.id, ...(plan ? { confirmed: plan } : {}) },
           { failWhenDisconnected: true }
         )
       )
+      if (changed) {
+        setDeleting({ plan: changed, again: true })
+        return
+      }
       props.home.onDeleted()
     } catch (error) {
       triggerError()
-      props.showToast(
-        isHostNotConnectedError(error)
-          ? errorMessage(error)
-          : error instanceof Error && error.message === UNSAVED_DRAFTS_REMOVAL_REFUSAL
-            ? t(
-                'bots.settings.deleteUnsavedDrafts',
-                'Its folder has unsaved editor changes. Save or close them on {{host}}, then delete again.',
-                { host: props.hostName }
-              )
-            : (hostSentence(error) ??
-              t('bots.settings.deleteFailed', 'Something went wrong. Try again.')),
-        1800
-      )
+      props.showToast(deleteErrorMessage(error), 1800)
     } finally {
       setSaving(false)
     }
@@ -253,7 +268,7 @@ export function MobileBotSettingsTab(props: {
           title={t('bots.settings.deleteTitle', 'Delete {{name}}?', { name: bot.name })}
           message={
             deleting.plan
-              ? botDeleteSentences(t, deleting.plan, botAgentLabel)
+              ? botDeleteText(t, deleting.plan, botAgentLabel, deleting.again)
               : props.home.folderPath
                 ? t(
                     'bots.settings.deleteDetail',

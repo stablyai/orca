@@ -3,22 +3,12 @@ import { BotActivityViewSchema, type BotActivityView } from '#shared/bots/work/b
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { phoneBotReply, type PhoneBot } from './host-bots-operations'
-import type { BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { BotDeletePlanSchema, type BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
+import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botMemberSource, type BotMember } from '#shared/bot-types'
 
 export type SheetBot = PhoneBot
-
-const BotDeletePlanReply = z.looseObject({
-  people: z.number(),
-  folder: z.looseObject({
-    path: z.string(),
-    result: z.enum(['trash', 'recycle-bin', 'erased', 'stays', 'gone']),
-    why: z.enum(['other-orca', 'in-use', 'not-its-own']).optional()
-  }),
-  agentsKeepingCopies: z.array(z.string())
-})
 
 export const botUpdate = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -51,14 +41,18 @@ export const botAvatarUpload = bindDeferredRpcOperation(
   })
 )
 
-/** `everything` only as `readBotDeletePlan` told the person. */
+/** `confirmed` is the `readBotDeletePlan` answer the person said yes to; `changed` is a newer one, with
+ *  nothing deleted. */
 export const botDelete = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.delete',
     method: 'bots.delete',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('bot-deleted', z.looseObject({ deleted: z.boolean() }))
+    read: rpcResultVariant(
+      'bot-deleted',
+      z.looseObject({ deleted: z.boolean(), changed: BotDeletePlanSchema.optional() })
+    )
   })
 )
 
@@ -68,7 +62,7 @@ const botDeletePlan = bindDeferredRpcOperation(
     method: 'bots.deletePlan',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('bot-delete-plan', BotDeletePlanReply)
+    read: rpcResultVariant('bot-delete-plan', BotDeletePlanSchema)
   })
 )
 
@@ -78,7 +72,8 @@ export async function readBotDeletePlan(
   botId: string
 ): Promise<BotDeletePlan | null> {
   const response = await botDeletePlan.request(client, { botId }, { failWhenDisconnected: true })
-  return !response.ok && isMethodMissing(response.error, HOSTS_BEFORE.v1_4_330)
+  // Hosts before v1.4.330 refuse the phone as forbidden, before they could say the method is unknown.
+  return !response.ok && isMobileMethodUnavailableError(response.error.code, response.error.message)
     ? null
     : botDeletePlan.interpret(response)
 }

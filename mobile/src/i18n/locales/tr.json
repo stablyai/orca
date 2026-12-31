@@ -10249,6 +10249,20 @@
         "notYet": "Teams’te {{name}} asistanına kimlerin soru sorabileceğini seçmek için önce kurulumu tamamlayın.",
         "noMatchDetail": "Yalnızca {{name}} ile ortak olduğunuz bir ekipteki kişiler eklenebilir. Diğer herkes size sormasını söyleyen özel bir not alır."
       }
+    },
+    "delete": {
+      "chats": "Sohbetleri kalıcı olarak silinir.",
+      "chatsShared": "Paylaşıldığı kişilerinkiler de dahil tüm sohbetleri kalıcı olarak silinir.",
+      "trash": "Klasörü, ruhu ve belleğiyle birlikte Çöp Sepeti’ne taşınır.",
+      "recycleBin": "Klasörü, ruhu ve belleğiyle birlikte Geri Dönüşüm Kutusu’na taşınır.",
+      "noTrash": "Klasörü, ruhu ve belleğiyle birlikte kalır: o bilgisayarda Çöp Sepeti yok.",
+      "inUse": "Klasörü kalır: içinde bir proje veya çalışma alanı var.",
+      "notItsOwn": "Klasörü kalır: yalnızca bu bota ait olmayabilir.",
+      "changed": "Silindiğinde olacaklar değişti, bu yüzden henüz hiçbir şey silinmedi.",
+      "manyTrash": "{{names}}. Sohbetleri kalıcı olarak silinir. Klasörleri, ruhları ve bellekleriyle birlikte Çöp Sepeti’ne taşınır.",
+      "manyRecycleBin": "{{names}}. Sohbetleri kalıcı olarak silinir. Klasörleri, ruhları ve bellekleriyle birlikte Geri Dönüşüm Kutusu’na taşınır.",
+      "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını o bilgisayarda tutar.",
+      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını o bilgisayarda tutar."
     }
   },
   "sidebar": {

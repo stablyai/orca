@@ -33267,7 +33267,8 @@
       "waitingForUntil": "Wartet auf {{label}} · bis {{time}}",
       "connecting": "Verbindung wird hergestellt…",
       "share": "Teilen…",
-      "permissionNeeded": "Berechtigung erforderlich"
+      "permissionNeeded": "Berechtigung erforderlich",
+      "deleteDescriptionNoPath": "Sein Ordner bleibt auf {{host}}, mit Seele und Gedächtnis."
     },
     "items": {
       "view": {
@@ -36343,6 +36344,20 @@
       "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
       "adminOnly": "Das kann nur ein Admin.",
       "teamPaused": "Der Computer dieses Agenten kann dein Team gerade nicht prüfen. Sobald er es wieder kann, kannst du den Agenten wieder nutzen."
+    },
+    "delete": {
+      "chats": "Seine Chats werden endgültig gelöscht.",
+      "chatsShared": "Alle seine Chats werden endgültig gelöscht, auch die der Personen, mit denen er geteilt ist.",
+      "trash": "Sein Ordner kommt mit Seele und Gedächtnis in den Papierkorb.",
+      "recycleBin": "Sein Ordner kommt mit Seele und Gedächtnis in den Papierkorb.",
+      "noTrash": "Sein Ordner bleibt mit Seele und Gedächtnis erhalten: Dieser Computer hat keinen Papierkorb.",
+      "inUse": "Sein Ordner bleibt: Darin liegt ein Projekt oder Arbeitsbereich.",
+      "notItsOwn": "Sein Ordner bleibt: Er gehört vielleicht nicht nur diesem Bot.",
+      "changed": "Was beim Löschen passiert, hat sich geändert. Es wurde noch nichts gelöscht.",
+      "manyTrash": "{{names}}. Ihre Chats werden endgültig gelöscht. Ihre Ordner kommen mit Seele und Gedächtnis in den Papierkorb.",
+      "manyRecycleBin": "{{names}}. Ihre Chats werden endgültig gelöscht. Ihre Ordner kommen mit Seele und Gedächtnis in den Papierkorb.",
+      "agentCopies_one": "{{agents}} behält auf diesem Computer eine eigene Kopie der Chats.",
+      "agentCopies_other": "{{agents}} behalten auf diesem Computer eigene Kopien der Chats."
     }
   },
   "plugins": {

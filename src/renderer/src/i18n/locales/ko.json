@@ -33527,7 +33527,8 @@
       "waitingForUntil": "{{label}} 대기 중 · {{time}}까지",
       "connecting": "연결 중…",
       "share": "공유…",
-      "permissionNeeded": "권한 필요"
+      "permissionNeeded": "권한 필요",
+      "deleteDescriptionNoPath": "소울과 메모리가 있는 폴더는 {{host}}에 남습니다."
     },
     "items": {
       "view": {
@@ -36487,6 +36488,20 @@
       "askAdmin": "관리자만 할 수 있습니다. {{names}}에게 요청하세요.",
       "adminOnly": "관리자만 할 수 있습니다.",
       "teamPaused": "이 에이전트의 컴퓨터가 지금 팀을 확인할 수 없습니다. 확인할 수 있게 되면 다시 사용할 수 있습니다."
+    },
+    "delete": {
+      "chats": "채팅은 영구적으로 삭제됩니다.",
+      "chatsShared": "공유한 사람들의 채팅을 포함해 모든 채팅이 영구적으로 삭제됩니다.",
+      "trash": "소울과 메모리가 있는 폴더는 휴지통으로 이동합니다.",
+      "recycleBin": "소울과 메모리가 있는 폴더는 휴지통으로 이동합니다.",
+      "noTrash": "그 컴퓨터에는 휴지통이 없어 소울과 메모리가 있는 폴더는 남습니다.",
+      "inUse": "안에 프로젝트나 워크스페이스가 있어 폴더는 남습니다.",
+      "notItsOwn": "이 봇만의 폴더가 아닐 수 있어 폴더는 남습니다.",
+      "changed": "삭제할 때 일어나는 일이 바뀌어 아직 아무것도 삭제하지 않았습니다.",
+      "manyTrash": "{{names}}. 채팅은 영구적으로 삭제됩니다. 소울과 메모리가 있는 폴더는 휴지통으로 이동합니다.",
+      "manyRecycleBin": "{{names}}. 채팅은 영구적으로 삭제됩니다. 소울과 메모리가 있는 폴더는 휴지통으로 이동합니다.",
+      "agentCopies_one": "{{agents}}에는 그 컴퓨터에 자체 채팅 사본이 남습니다.",
+      "agentCopies_other": "{{agents}}에는 그 컴퓨터에 자체 채팅 사본이 남습니다."
     }
   },
   "plugins": {

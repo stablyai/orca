@@ -33841,7 +33841,8 @@
       "settings": "Configurações do bot…",
       "connecting": "Conectando…",
       "share": "Compartilhar…",
-      "permissionNeeded": "Permissão necessária"
+      "permissionNeeded": "Permissão necessária",
+      "deleteDescriptionNoPath": "A pasta dele continua em {{host}}, com a alma e a memória."
     },
     "items": {
       "view": {
@@ -37051,6 +37052,21 @@
       "askAdmin": "Só um administrador pode fazer isso. Peça a {{names}}.",
       "adminOnly": "Só um administrador pode fazer isso.",
       "teamPaused": "O computador deste agente não consegue verificar sua equipe no momento. Você poderá usar o agente novamente quando ele conseguir."
+    },
+    "delete": {
+      "chats": "Os chats dele são excluídos para sempre.",
+      "chatsShared": "Todos os chats dele são excluídos para sempre, inclusive os das pessoas com quem ele é compartilhado.",
+      "trash": "A pasta dele, com a alma e a memória, vai para a Lixeira.",
+      "recycleBin": "A pasta dele, com a alma e a memória, vai para a Lixeira.",
+      "noTrash": "A pasta dele, com a alma e a memória, continua lá: esse computador não tem Lixeira.",
+      "inUse": "A pasta dele continua: há um projeto ou espaço de trabalho dentro.",
+      "notItsOwn": "A pasta dele continua: talvez não seja só deste bot.",
+      "changed": "O que acontece ao excluir mudou, então nada foi excluído ainda.",
+      "manyTrash": "{{names}}. Os chats deles são excluídos para sempre. As pastas deles, com a alma e a memória, vão para a Lixeira.",
+      "manyRecycleBin": "{{names}}. Os chats deles são excluídos para sempre. As pastas deles, com a alma e a memória, vão para a Lixeira.",
+      "agentCopies_one": "{{agents}} mantém a própria cópia dos chats nesse computador.",
+      "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats nesse computador.",
+      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats nesse computador."
     }
   },
   "speechModelUpdate": {

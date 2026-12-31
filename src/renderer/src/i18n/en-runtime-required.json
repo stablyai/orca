@@ -1843,8 +1843,8 @@
       "needYou_other": "{{count}} need you"
     },
     "delete": {
-      "chatsShared_one": "Its chats, and those of the {{count}} person it's shared with, are deleted.",
-      "chatsShared_other": "Its chats, and those of the {{count}} people it's shared with, are deleted."
+      "agentCopies_one": "{{agents}} keeps its own copy of the chats on that computer.",
+      "agentCopies_other": "{{agents}} keep their own copies of the chats on that computer."
     },
     "failures": {
       "agentDisabledNoAlternatives": "Bot agent \"{{agent}}\" is turned off in Agent settings on this host. No runnable bot agents are currently available on this host.",

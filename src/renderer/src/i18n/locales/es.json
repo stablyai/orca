@@ -34157,7 +34157,8 @@
       "waitingForUntil": "Esperando {{label}} · hasta {{time}}",
       "connecting": "Conectando…",
       "share": "Compartir…",
-      "permissionNeeded": "Se necesita permiso"
+      "permissionNeeded": "Se necesita permiso",
+      "deleteDescriptionNoPath": "Su carpeta se queda en {{host}}, con su alma y su memoria."
     },
     "items": {
       "view": {
@@ -37144,6 +37145,21 @@
       "askAdmin": "Solo un administrador puede hacer esto. Pídeselo a {{names}}.",
       "adminOnly": "Solo un administrador puede hacer esto.",
       "teamPaused": "El equipo de este agente no puede comprobar tu equipo de trabajo en este momento. Podrás volver a usar el agente cuando pueda hacerlo."
+    },
+    "delete": {
+      "chats": "Sus chats se eliminan para siempre.",
+      "chatsShared": "Todos sus chats se eliminan para siempre, también los de las personas con las que se comparte.",
+      "trash": "Su carpeta, con su alma y su memoria, se mueve a la Papelera.",
+      "recycleBin": "Su carpeta, con su alma y su memoria, se mueve a la Papelera de reciclaje.",
+      "noTrash": "Su carpeta, con su alma y su memoria, se queda: ese ordenador no tiene Papelera.",
+      "inUse": "Su carpeta se queda: contiene un proyecto o espacio de trabajo.",
+      "notItsOwn": "Su carpeta se queda: puede que no sea solo de este bot.",
+      "changed": "Lo que ocurre al eliminarlo ha cambiado, así que aún no se ha eliminado nada.",
+      "manyTrash": "{{names}}. Sus chats se eliminan para siempre. Sus carpetas, con su alma y su memoria, se mueven a la Papelera.",
+      "manyRecycleBin": "{{names}}. Sus chats se eliminan para siempre. Sus carpetas, con su alma y su memoria, se mueven a la Papelera de reciclaje.",
+      "agentCopies_one": "{{agents}} guarda su propia copia de los chats en ese ordenador.",
+      "agentCopies_other": "{{agents}} guardan sus propias copias de los chats en ese ordenador.",
+      "agentCopies_many": "{{agents}} guardan sus propias copias de los chats en ese ordenador."
     }
   },
   "plugins": {
