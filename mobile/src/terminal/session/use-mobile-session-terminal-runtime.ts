@@ -4,6 +4,7 @@ import {
   resolveTerminalPaneHandles,
   type TerminalPaneViewport
 } from './pane-layout/mobile-terminal-pane-layout'
+import type { SwitchSessionTabOptions } from '../../session/tabs/mobile-session-tab-switching-scope'
 import type { PendingSessionSelection } from '../../session/tabs/pending-session-selection'
 import { hostOs } from '../../platform/host-os'
 import { useState, useRef, useCallback, useSyncExternalStore } from 'react'
@@ -95,7 +96,9 @@ export function useMobileSessionTerminalRuntime(
   const activeSessionTabTypeRef = useRef<MobileSessionTabType | null>(null)
   const pendingSelectionRef = useRef<PendingSessionSelection | null>(null)
   const pendingBrowserFocusPageIdRef = useRef<string | null>(null)
-  const switchSessionTabRef = useRef<((tab: MobileSessionTab) => void) | null>(null)
+  const switchSessionTabRef = useRef<
+    ((tab: MobileSessionTab, options?: SwitchSessionTabOptions) => void) | null
+  >(null)
   const pendingTerminalActivationAttemptRef = useRef<string | null>(null)
   const handleCreateBrowserRef = useRef<
     | ((
@@ -116,7 +119,7 @@ export function useMobileSessionTerminalRuntime(
 
   const initialSessionAutoCreateRef = useRef(createInitialSessionAutoCreateState())
   const markdownSaveSeqRef = useRef<Map<string, number>>(new Map())
-  const markdownSaveInFlightRef = useRef<Set<string>>(new Set())
+  const markdownSaveInFlightRef = useRef<Map<string, Promise<boolean>>>(new Map())
   const subscribeSeqRef = useRef<Map<string, number>>(new Map())
   const delayedActionTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
   // Reject stale layout sequences; large gaps reset the mark for fresh subscriptions/server restarts.

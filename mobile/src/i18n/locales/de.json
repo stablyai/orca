@@ -1951,6 +1951,7 @@
       "title": "Laden fehlgeschlagen",
       "generic": "Etwas ist schiefgelaufen. Versuche es erneut.",
       "unreachable": "Dein Computer konnte nicht erreicht werden. Versuche es erneut.",
+      "stillLoading": "Orca wird auf deinem Computer noch geladen. Versuche es gleich noch einmal.",
       "denied": "Dein Computer hat Orca dafür keine Berechtigung gegeben.",
       "exists": "Etwas mit diesem Namen ist bereits vorhanden.",
       "missing": "Das befindet sich nicht mehr auf deinem Computer.",
@@ -2205,7 +2206,7 @@
       "serverTooLarge": "{{name}}: zu viele Arbeitsbereiche zum Auflisten"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "Host-Kompatibilität wird geprüft"
+      "checkingCompatibility": "Computer wird geprüft"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "Hinweis verwerfen"
@@ -3266,6 +3267,7 @@
     },
     "unsavedEditsOffer": {
       "changedSince": "Auf dem Desktop geändert seit deinen Änderungen von {{time}}",
+      "closedSince": "Auf deinem Computer nicht mehr geöffnet. Deine Änderungen von {{time}} sind nur hier.",
       "copyMyEdits": "Meine Änderungen kopieren",
       "discard": "Verwerfen",
       "restore": "Wiederherstellen",
@@ -4833,9 +4835,9 @@
       "cli": "CLI",
       "cliOnly": "Nur CLI",
       "chatOnly": "Nur Chat",
-      "saveChangesTo": "Änderungen an {{name}} speichern?",
-      "saveChangesToNotes": "Änderungen an {{count}} Notizen speichern?",
-      "editsOnPhone": "Deine Änderungen sind nur auf diesem Smartphone vorhanden.",
+      "saveChanges": "Änderungen speichern?",
+      "editsToNoteOnPhone": "Deine Änderungen an {{name}} sind nur auf diesem Smartphone vorhanden.",
+      "editsToNotesOnPhone": "Deine Änderungen an {{count}} Notizen sind nur auf diesem Smartphone vorhanden.",
       "saveAll": "Alle speichern",
       "dontSave": "Nicht speichern",
       "copyNotes": "Notizen kopieren",
@@ -5216,7 +5218,7 @@
     },
     "presentation": {
       "loadingTabs": "Tabs werden geladen",
-      "tapToRetry": "{{status}} – zum erneuten Versuchen tippen"
+      "tapToRetry": "{{status}} · Erneut versuchen"
     },
     "documentReaders": {
       "markdownFailed": "Markdown konnte nicht geladen werden",
@@ -5309,6 +5311,7 @@
       "failed": "Fortsetzen im Chat nicht möglich. {{detail}}",
       "failedAfterClose": "Fortsetzen im Chat nicht möglich. {{detail}} Die Unterhaltung findest du im Agentenverlauf.",
       "otherJob": "In diesem Terminal läuft {{process}}. Beende den Prozess und setze die Unterhaltung dann im Chat fort.",
+      "unsent": "Du hast hier eine Nachricht, die noch nicht gesendet ist. Sende oder lösche sie und setze die Unterhaltung dann im Chat fort.",
       "terminalChanged": "Dieses Terminal hat sich geändert, während Orca es geprüft hat. Versuche es erneut.",
       "tryAgain": "Versuche es erneut.",
       "unavailable": "{{agent}}-Chats sind auf diesem Computer nicht verfügbar.",
@@ -6807,7 +6810,7 @@
       "megabytes": "{{received}} / {{total}} MB"
     },
     "shellStateScreen": {
-      "checkingHost": "Host wird geprüft",
+      "checkingHost": "Computer wird geprüft",
       "connectToDownload": "Mit diesem Host verbinden, um die neueste App-Version herunterzuladen",
       "documentLoadFailed": "Die heruntergeladene App konnte nicht geöffnet werden.",
       "downloadFailed": "Die neueste App-Version konnte von diesem Host nicht heruntergeladen werden.",
