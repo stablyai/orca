@@ -11,7 +11,7 @@ import { SessionSearchEngine } from './session-search-engine'
 type Message = [role: TranscriptMessageRole, text: string]
 
 /** Session ids count from 1 in the given order, each one day newer than the one before. */
-async function openIndexOf(sessions: readonly Message[][]) {
+async function openIndexOf(sessions: readonly Message[][], titles: readonly string[] = []) {
   const index = await openSessionSearchIndexFile('ss-inner-words')
   const store = new SessionSearchStore(index.path, (error) => {
     throw error
@@ -25,7 +25,12 @@ async function openIndexOf(sessions: readonly Message[][]) {
     for (const [role, text] of messages) {
       write?.add({ role, text, timestamp })
     }
-    const session = syntheticSession({ sessionId, filePath: path, updatedAt: timestamp })
+    const session = syntheticSession({
+      sessionId,
+      filePath: path,
+      updatedAt: timestamp,
+      ...(titles[at] !== undefined && { title: titles[at] })
+    })
     expect(write?.commit({ session, byteOffset: 50, incomplete: false })).toBe(true)
   })
   return {
@@ -36,6 +41,27 @@ async function openIndexOf(sessions: readonly Message[][]) {
     }
   }
 }
+
+it('finds title words after sound marks and preserves Unicode case matches across them', async () => {
+  const titles = ['apiーk', 'apiーK', 'apiｰK', 'サーバーAPI', 'ｻｰﾊﾞｰAPI']
+  const index = await openIndexOf(
+    titles.map(() => [['user', 'hello']]),
+    titles
+  )
+  try {
+    const matches = (query: string) =>
+      index.engine
+        .search({ query })
+        .hits.map((hit) => hit.title)
+        .sort()
+
+    expect(matches('apiーk')).toEqual(['apiーk', 'apiーK'])
+    expect(matches('apiｰk')).toEqual(['apiｰK'])
+    expect(matches('api')).toEqual(titles)
+  } finally {
+    await index.close()
+  }
+})
 
 it('finds words written inside a path or before a full stop, after those written alone', async () => {
   const index = await openIndexOf([
@@ -128,6 +154,28 @@ it('finds MCPServer by its pieces and by name, past newer chats full of those pi
     for (const scope of ['all', 'conversation'] as const) {
       expect(ids('MCPServer', scope)).toEqual(['1'])
       expect(ids('why is the MCPServer slow', scope)).toEqual(['1'])
+    }
+  } finally {
+    await index.close()
+  }
+})
+
+it('finds a file name inside a very long path, and that path past newer chats with its folders', async () => {
+  const path =
+    '/Users/demo/workspaces/acme-billing/fix-rounding/services/billing/src/main/java/com/acme/billing/refund/service/RefundService.java'
+  const index = await openIndexOf([
+    [['user', `Look at ${path}`]],
+    [['user', 'Open RefundService.java']],
+    [['user', `Look at ${path.replace('RefundService', 'MyRefundService')}`]],
+    Array.from({ length: 2001 }, (): Message => ['user', 'the billing service in src/main'])
+  ])
+  try {
+    const ids = (query: string, scope: 'all' | 'conversation'): string[] =>
+      index.engine.search({ query, scope }).hits.map((hit) => hit.sessionId)
+
+    expect(ids('RefundService.java', 'conversation')).toEqual(['2', '1'])
+    for (const scope of ['all', 'conversation'] as const) {
+      expect(ids(`rounding ${path}`, scope)).toEqual(['1'])
     }
   } finally {
     await index.close()

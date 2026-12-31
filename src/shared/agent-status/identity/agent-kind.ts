@@ -56,8 +56,9 @@ const TUI_AGENT_KIND_BY_AGENT = {
 } satisfies Record<TuiAgent, ConcreteAgentKind>
 
 // Persisted settings/IPC may contain unknown strings despite the exhaustive type; retain telemetry with other.
-export function tuiAgentToAgentKind(agent: TuiAgent): AgentKind {
-  return TUI_AGENT_KIND_BY_AGENT[agent] ?? 'other'
+export function tuiAgentToAgentKind(agent: string): AgentKind {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unknown ids (persisted/custom) fall back to 'other'.
+  return TUI_AGENT_KIND_BY_AGENT[agent as TuiAgent] ?? 'other'
 }
 
 // Initial-workspace launches carry only agent_kind; reverse-map it to stamp the tab's launch agent.
