@@ -1261,6 +1261,16 @@
         "codeBlock": "Kod bloğu",
         "math": "Matematik"
       },
+      "page": {
+        "titlePlaceholder": "Adsız sayfa",
+        "starterTodo": "Yapılacaklar listesi",
+        "starterTracker": "Proje takibi",
+        "starterWeekly": "Haftalık durum raporu",
+        "starterFeedback": "Geri bildirim takibi",
+        "moreTemplates": "Diğer şablonlar",
+        "templateReadError": "Şablon okunamadı.",
+        "templatesDescription": "Eklenecek Markdown şablonunu seçin."
+      },
       "tableCellCheckbox": {
         "label": "Onay kutusunu değiştir"
       }

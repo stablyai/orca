@@ -27731,6 +27731,16 @@
         "insert": "挿入",
         "codeBlock": "コードブロック",
         "math": "数式"
+      },
+      "page": {
+        "titlePlaceholder": "無題のページ",
+        "starterTodo": "ToDo リスト",
+        "starterTracker": "プロジェクト管理表",
+        "starterWeekly": "週次報告",
+        "starterFeedback": "フィードバック管理表",
+        "moreTemplates": "その他のテンプレート",
+        "templateReadError": "テンプレートを読み取れませんでした。",
+        "templatesDescription": "挿入する Markdown テンプレートを選択してください。"
       }
     },
     "fileLoad": {

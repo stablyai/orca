@@ -28455,6 +28455,16 @@
         "insert": "Insérer",
         "codeBlock": "Bloc de code",
         "math": "Mathématiques"
+      },
+      "page": {
+        "titlePlaceholder": "Page sans titre",
+        "starterTodo": "Liste de tâches",
+        "starterTracker": "Suivi de projet",
+        "starterWeekly": "Point hebdomadaire",
+        "starterFeedback": "Suivi des retours",
+        "moreTemplates": "Plus de modèles",
+        "templateReadError": "Impossible de lire le modèle.",
+        "templatesDescription": "Choisissez un modèle Markdown à insérer."
       }
     },
     "fileLoad": {

@@ -1263,6 +1263,16 @@
         "insert": "Einfügen",
         "codeBlock": "Codeblock",
         "math": "Formel"
+      },
+      "page": {
+        "titlePlaceholder": "Unbenannte Seite",
+        "starterTodo": "To-do-Liste",
+        "starterTracker": "Projektübersicht",
+        "starterWeekly": "Wochenbericht",
+        "starterFeedback": "Feedback-Übersicht",
+        "moreTemplates": "Weitere Vorlagen",
+        "templateReadError": "Vorlage konnte nicht gelesen werden.",
+        "templatesDescription": "Wähle eine Markdown-Vorlage zum Einfügen aus."
       }
     },
     "markdownPreview": {

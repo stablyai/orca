@@ -1387,6 +1387,16 @@
         "insert": "Вставить",
         "codeBlock": "Блок кода",
         "math": "Формула"
+      },
+      "page": {
+        "titlePlaceholder": "Страница без названия",
+        "starterTodo": "Список дел",
+        "starterTracker": "Отслеживание проекта",
+        "starterWeekly": "Еженедельный отчёт",
+        "starterFeedback": "Учёт отзывов",
+        "moreTemplates": "Другие шаблоны",
+        "templateReadError": "Не удалось прочитать шаблон.",
+        "templatesDescription": "Выберите шаблон Markdown для вставки."
       }
     },
     "markdownPreview": {
