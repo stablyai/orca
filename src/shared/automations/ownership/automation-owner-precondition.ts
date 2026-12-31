@@ -138,7 +138,7 @@ export function assertAutomationWorkspaceModePrecondition(
 ): void {
   if (expected && automation.workspaceMode !== expected) {
     throw new Error(
-      'This automation now runs in an existing worktree, so nothing was changed. Pass --workspace-mode new-per-run or omit --setup.'
+      'This automation now runs in an existing worktree, so nothing was changed. Pass --workspace-mode new-per-run or omit --setup and --base-branch.'
     )
   }
 }

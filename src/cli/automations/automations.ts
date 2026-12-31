@@ -227,8 +227,10 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       id,
       ...(expectedOwner ? { expectedOwner } : {}),
       ...(destination ? { destination } : {}),
-      // A setup choice that relies on the current mode must not land after a switch to existing.
-      ...(setupDecision && !updates.workspaceMode ? { expectedWorkspaceMode: 'new_per_run' } : {}),
+      // A setup or base branch that relies on the current mode must not land after a switch to existing.
+      ...((setupDecision || updates.baseBranch) && !updates.workspaceMode
+        ? { expectedWorkspaceMode: 'new_per_run' }
+        : {}),
       updates: {
         ...updates,
         ...(precheck !== undefined ? { precheck } : {}),
