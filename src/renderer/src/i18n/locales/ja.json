@@ -26348,6 +26348,7 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "このチャットの Agent を停止しますか?",
+          "codexExitHint": "プラグインの保存を完了するには、キャンセルして Codex で /exit と入力し、終了するまでお待ちください。",
           "stopNamedChatAgentTitle": "このチャットの {{agent}} を停止しますか？",
           "stopAgentInWorkspaceTitle": "「{{name}}」の Agent を停止しますか?",
           "stopNamedAgentInWorkspaceTitle": "「{{name}}」の {{agent}} を停止しますか？",

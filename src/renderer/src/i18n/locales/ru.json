@@ -28669,6 +28669,7 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "Остановить агента в этом чате?",
+          "codexExitHint": "Чтобы плагины успели сохранить данные, отмените закрытие, введите /exit в Codex и дождитесь выхода.",
           "stopNamedChatAgentTitle": "Остановить {{agent}} в этом чате?",
           "stopAgentInWorkspaceTitle": "Остановить агента в «{{name}}»?",
           "stopNamedAgentInWorkspaceTitle": "Остановить {{agent}} в «{{name}}»?",

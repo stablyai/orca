@@ -27607,6 +27607,7 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "Bu sohbetteki ajan durdurulsun mu?",
+          "codexExitHint": "Eklentilerin kaydetmesi için iptal edin, Codex içinde /exit yazın ve Codex kapanana kadar bekleyin.",
           "stopNamedChatAgentTitle": "Bu sohbetteki {{agent}} durdurulsun mu?",
           "stopAgentInWorkspaceTitle": "“{{name}}” içindeki ajan durdurulsun mu?",
           "stopNamedAgentInWorkspaceTitle": "“{{name}}” içindeki {{agent}} durdurulsun mu?",

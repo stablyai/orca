@@ -1,3 +1,4 @@
+import { observeCodexExit } from '../../observations/codex-terminal-exit'
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
 import { normalizeHookPayload } from '#shared/agent-hook-listener/normalization/normalize-hook-payload'
 import {
@@ -66,6 +67,11 @@ export class LocalHookNormalizer {
   ): NormalizedLocalHook {
     const { state } = this.parts.rows
     const { env } = this.parts.run
+    if (source === 'codex' && !isReplay) {
+      void observeCodexExit(state, body, env).catch(() =>
+        console.warn('[pty] Codex exit identity unavailable')
+      )
+    }
     if (source !== 'claude' || typeof body !== 'object' || body === null) {
       const event = normalizeHookPayload(state, source, body, env, {
         isReplay,

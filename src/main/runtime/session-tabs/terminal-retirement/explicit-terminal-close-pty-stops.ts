@@ -1,3 +1,4 @@
+import { codexExitWait } from '../../../agent-hooks/observations/codex-terminal-exit'
 import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { IMMEDIATE_KILL_REPLY_BUDGET_MS } from '../../../daemon/sessions/immediate-kill-reply-budget'
@@ -80,21 +81,35 @@ export class ExplicitClosePtyStops {
     owedIncarnations?: OwedPtyIncarnations
   ): Promise<ExplicitCloseStop> {
     let addressedPtyStop = NO_STOP
-    const deadlineMs = Date.now() + EXPLICIT_TERMINAL_CLOSE_STOP_TIMEOUT_MS
-    for (const ptyId of ptyIds) {
+    const waiting = new Map(
+      ptyIds.flatMap((id) => {
+        const wait = codexExitWait(id)
+        return wait ? [[id, wait] as const] : []
+      })
+    )
+    const now = Date.now()
+    const deadlineMs =
+      Math.max(
+        now,
+        ...Array.from(waiting.values(), (wait) => Math.min(wait.deadline, now + 3000))
+      ) + EXPLICIT_TERMINAL_CLOSE_STOP_TIMEOUT_MS
+    const stopOne = async (ptyId: string) => {
       const expectedIncarnationId = owedIncarnations?.has(ptyId)
         ? owedIncarnations.get(ptyId)
         : this.host.getIncarnationId(ptyId)
       // A successor reusing this id is not what the close asked to stop.
       if (isSuccessor(expectedIncarnationId, this.host.getIncarnationId(ptyId))) {
-        continue
+        return
       }
       this.host.markStopRequested(ptyId, 'operator')
       let stopped = false
       const controller = this.host.getController()
       if (controller?.stopAndWait) {
         try {
-          stopped = await controller.stopAndWait(ptyId, { deadlineMs })
+          stopped = await controller.stopAndWait(ptyId, {
+            deadlineMs,
+            ...(waiting.has(ptyId) ? { codexExitWait: waiting.get(ptyId) } : {})
+          })
         } catch (error) {
           this.host.markUnverifiable(ptyId, errorMessage(error))
         }
@@ -126,6 +141,13 @@ export class ExplicitClosePtyStops {
         addressedPtyStop = { stopped }
       }
     }
+    const pending = Array.from(waiting.keys(), stopOne)
+    for (const id of ptyIds) {
+      if (!waiting.has(id)) {
+        await stopOne(id)
+      }
+    }
+    await Promise.all(pending)
     return addressedPtyStop
   }
 }

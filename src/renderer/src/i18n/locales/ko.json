@@ -26350,6 +26350,7 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "이 채팅의 에이전트를 중지할까요?",
+          "codexExitHint": "플러그인이 저장을 마칠 수 있도록 취소한 다음 Codex에 /exit 를 입력하고 종료될 때까지 기다리세요.",
           "stopNamedChatAgentTitle": "이 채팅의 {{agent}} 작업을 중지할까요?",
           "stopAgentInWorkspaceTitle": "“{{name}}”의 에이전트를 중지할까요?",
           "stopNamedAgentInWorkspaceTitle": "“{{name}}”의 {{agent}} 작업을 중지할까요?",

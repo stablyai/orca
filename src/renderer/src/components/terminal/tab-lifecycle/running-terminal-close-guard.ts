@@ -1,3 +1,6 @@
+import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { locateTerminalTab } from '@/store/terminals/ownership/terminal-tab-location'
 import { useAppStore } from '@/store'
 import { noteUserClosesTab } from '@/runtime/rpc/calls/focused-host-gesture-wake'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
@@ -125,10 +128,26 @@ export function guardRunningTerminalClose(params: {
       closeNow()
       return
     }
+    const current = useAppStore.getState()
+    const subject = resolveBusyPtyCloseSubject(terminalTabId, busyPtyIds)
+    const target =
+      subject.agent === 'codex' &&
+      busyPtyIds.length === 1 &&
+      window.api.platform?.get().platform === 'darwin'
+        ? locateTerminalTab(current.tabsByWorktree, terminalTabId)
+        : null
+    const route =
+      target?.tab.launchAgent === 'codex' && target.tab.ptyId === busyPtyIds[0]
+        ? resolveWorktreeOperationRouteResult(current, target.worktreeId)
+        : null
     useRunningTerminalCloseConfirmStore.getState().requestRunningTerminalCloseConfirm({
       terminalTabId,
       ...(leafId ? { paneSubject: subjectKey } : {}),
-      ...resolveBusyPtyCloseSubject(terminalTabId, busyPtyIds),
+      ...subject,
+      codexExitHint:
+        route?.kind === 'resolved' &&
+        !route.route.runtimeEnvironmentId &&
+        route.route.executionHostId === LOCAL_EXECUTION_HOST_ID,
       ...(worktreeId ? { worktreeId } : {}),
       onConfirm: () => {
         noteUserAct()

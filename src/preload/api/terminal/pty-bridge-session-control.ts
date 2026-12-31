@@ -227,10 +227,14 @@ export const ptySessionControlApi = {
   },
   killFenced: (request: PtyFencedTerminationRequest): Promise<PtyFencedTerminationOutcome> =>
     invokePty('pty:killFenced', request),
-  kill: (id: string, opts?: { keepHistory?: boolean; replaced?: boolean }): Promise<void | false> =>
+  kill: (
+    id: string,
+    opts?: { keepHistory?: boolean; replaced?: boolean; normalClose?: boolean }
+  ): Promise<void | false> =>
     invokePty('pty:kill', {
       id,
       keepHistory: opts?.keepHistory ?? false,
+      ...(opts?.normalClose ? { normalClose: true } : {}),
       replaced: opts?.replaced ?? false
     }),
   sleepAdmitted: (

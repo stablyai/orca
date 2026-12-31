@@ -1,3 +1,4 @@
+import { setCodexExitRootReader } from './codex-terminal-exit'
 import type { AgentHookServer } from '../server/agent-hook-server'
 import {
   createLocalHookPaneRootResolver,
@@ -17,6 +18,9 @@ export function installLocalHookRootEvidence(server: AgentHookServer, desktop: b
     listProcesses: () => getLocalPtyProvider().listProcesses()
   })
   const resolveRoot = createLocalHookPaneRootResolver(readInventory)
+  if (process.platform === 'darwin') {
+    setCodexExitRootReader(createLocalHookRootEvidenceReader(resolveRoot))
+  }
   server.setHookRootEvidenceReader(
     process.platform === 'win32'
       ? createWindowsHookRootEvidenceReader(resolveRoot)

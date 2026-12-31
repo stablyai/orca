@@ -155,7 +155,7 @@ export type PtyApi = PtyPaneAttachApi &
     /** False when another window owns the PTY. `replaced` keeps the restarting pane. */
     kill: (
       id: string,
-      opts?: { keepHistory?: boolean; replaced?: boolean }
+      opts?: { keepHistory?: boolean; replaced?: boolean; normalClose?: boolean }
     ) => Promise<void | false>
     /** Whether Agent Sleep may stop this terminal now (main refuses while orchestration mail or a pending
      *  Dispatch waits), and the handle its pane answers to, kept on the sleep record across restarts. */

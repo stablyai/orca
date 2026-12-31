@@ -29,6 +29,15 @@ import { daemonFencedKillPayload } from '../../protocol/daemon-fenced-kill-reque
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 
+import type { CodexExitWait } from '../../protocol/daemon-rpc-contract'
+import { IMMEDIATE_KILL_REPLY_BUDGET_MS } from '../../sessions/immediate-kill-reply-budget'
+
+type ShutdownOptions = {
+  immediate?: boolean
+  keepHistory?: boolean
+  deadlineMs?: number
+  codexExitWait?: CodexExitWait
+}
 const MAX_TOMBSTONES = 1000
 
 type SessionShutdownParts = {
@@ -79,10 +88,7 @@ export class DaemonPtySessionShutdown {
     this.listingDaemons = daemons
   }
 
-  async shutdown(
-    id: string,
-    opts: { immediate?: boolean; keepHistory?: boolean; deadlineMs?: number }
-  ): Promise<void> {
+  async shutdown(id: string, opts: ShutdownOptions): Promise<void> {
     if (opts.keepHistory && this.parts.isDisconnecting()) {
       throw new Error('Cannot keep history after daemon disconnect has started')
     }
@@ -106,10 +112,7 @@ export class DaemonPtySessionShutdown {
     }
   }
 
-  private async shutdownWithHistoryLock(
-    id: string,
-    opts: { immediate?: boolean; keepHistory?: boolean; deadlineMs?: number }
-  ): Promise<void> {
+  private async shutdownWithHistoryLock(id: string, opts: ShutdownOptions): Promise<void> {
     // Connect lazily, sharing one deadline with checkpoint waits and kill; durable writes themselves remain unbounded.
     await this.parts.ensureConnected(opts.deadlineMs)
     // Sleep may precede the first periodic checkpoint; persist the screen before killing.
@@ -187,9 +190,21 @@ export class DaemonPtySessionShutdown {
       }
     }
     try {
+      const wait = opts.codexExitWait
+      const deadline =
+        wait &&
+        Math.min(
+          wait.deadline,
+          (opts.deadlineMs ?? Infinity) - IMMEDIATE_KILL_REPLY_BUDGET_MS - 2000
+        )
+      const codexExitWait = wait && deadline !== undefined ? { ...wait, deadline } : undefined
       await this.parts.client.request(
         'kill',
-        { sessionId: id, immediate: opts.immediate ?? false },
+        {
+          sessionId: id,
+          immediate: opts.immediate ?? false,
+          ...(codexExitWait ? { codexExitWait } : {})
+        },
         remainingDaemonRequestTimeoutMs(opts.deadlineMs)
       )
     } catch (error) {

@@ -142,10 +142,18 @@ export type SetSessionBackgroundRequest = {
   }
 }
 
+export type CodexExitWait = {
+  incarnation: string
+  pid: number
+  startTime: string
+  deadline: number
+}
+
 export type KillRequest = {
   id: string
   type: 'kill'
   payload: {
+    codexExitWait?: CodexExitWait
     sessionId: string
     immediate?: boolean
     expectedIncarnationId?: string

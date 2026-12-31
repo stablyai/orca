@@ -27575,6 +27575,7 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "Arrêter l'agent de cette discussion ?",
+          "codexExitHint": "Pour laisser les extensions enregistrer les modifications, annulez, saisissez /exit dans Codex et attendez sa fermeture.",
           "stopNamedChatAgentTitle": "Arrêter {{agent}} dans cette discussion ?",
           "stopAgentInWorkspaceTitle": "Arrêter l'agent dans « {{name}} » ?",
           "stopNamedAgentInWorkspaceTitle": "Arrêter {{agent}} dans « {{name}} » ?",

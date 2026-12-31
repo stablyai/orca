@@ -76,3 +76,34 @@ it
     })
   }
 )
+
+it.runIf(process.platform === 'darwin')(
+  'keeps the optional exit observer out of automatic approvals and preserves user positions',
+  async () => {
+    const managed = join(rootDir, 'codex-runtime-home', 'home')
+    mkdirSync(managed, { recursive: true })
+    vi.stubEnv('ORCA_CODEX_SESSION_END_OBSERVER', '1')
+    const user = { hooks: [{ type: 'command', command: 'echo save' }] }
+    const original = JSON.stringify({ hooks: { SessionEnd: [user] } })
+    writeFileSync(userHooksPath, original)
+    const install = async () => {
+      await runCodexHookPassRequest({
+        mode: 'install',
+        runtimeHomePath: managed,
+        hashes: {},
+        configMirror: null,
+        observation: null
+      })
+      return JSON.parse(readFileSync(join(managed, 'hooks.json'), 'utf8')).hooks.SessionEnd
+    }
+    const first = await install()
+    expect(first).toHaveLength(2)
+    expect(first[0]).toEqual(user)
+    expect(await install()).toEqual(first)
+    expect(readFileSync(userHooksPath, 'utf8')).toBe(original)
+    const { readHookTrustEntries } = await import('../../trust/toml/config-toml-trust')
+    expect(readHookTrustEntries(join(managed, 'config.toml')).size).toBe(0)
+    vi.stubEnv('ORCA_CODEX_SESSION_END_OBSERVER', '0')
+    expect(await install()).toEqual([user])
+  }
+)

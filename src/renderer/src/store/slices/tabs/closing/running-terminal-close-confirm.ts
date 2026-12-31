@@ -14,6 +14,7 @@ export type RunningTerminalCloseConfirmRequest = {
   copyKind: CloseTerminalDialogCopyKind
   /** The agent the title names; absent when unknown or several agents are busy. */
   agent?: AgentType
+  codexExitHint?: boolean
   worktreeId?: string
   /** A chat's display identity is distinct from its one-use consent token. */
   chat?: { tabId: string; label: string; owner: ExecutionHostId | null }

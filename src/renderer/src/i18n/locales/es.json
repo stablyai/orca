@@ -26791,6 +26791,7 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "¿Detener el agente de este chat?",
+          "codexExitHint": "Para que los complementos guarden los cambios, cancela, escribe /exit en Codex y espera a que se cierre.",
           "stopNamedChatAgentTitle": "¿Detener {{agent}} en este chat?",
           "stopAgentInWorkspaceTitle": "¿Detener el agente de «{{name}}»?",
           "stopNamedAgentInWorkspaceTitle": "¿Detener {{agent}} en «{{name}}»?",

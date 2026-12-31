@@ -1,3 +1,4 @@
+import type { CodexExitWait } from '../../../daemon/protocol/daemon-rpc-contract'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import {
@@ -203,7 +204,11 @@ export function retireRejectedPtyFromRuntimeController(
 export async function stopAndWaitPtyFromRuntimeController(
   deps: PtyRuntimeControllerDeps,
   ptyId: string,
-  opts?: { keepHistory?: boolean; deadlineMs?: number }
+  opts?: {
+    keepHistory?: boolean
+    deadlineMs?: number
+    codexExitWait?: CodexExitWait
+  }
 ): Promise<boolean> {
   // A final relay stop is owed until the relay proves it, so an unproven one still reads as closing.
   const relayOwesStop =
@@ -223,7 +228,11 @@ export async function stopAndWaitPtyFromRuntimeController(
 async function stopAndWaitPty(
   deps: PtyRuntimeControllerDeps,
   ptyId: string,
-  opts?: { keepHistory?: boolean; deadlineMs?: number }
+  opts?: {
+    keepHistory?: boolean
+    deadlineMs?: number
+    codexExitWait?: CodexExitWait
+  }
 ): Promise<boolean> {
   const {
     runtime,
@@ -294,6 +303,7 @@ async function stopAndWaitPty(
     providerExitObserved = await shutdownProviderAndDetectExit(provider, ptyId, {
       immediate: true,
       keepHistory: opts?.keepHistory ?? false,
+      ...(!connectionId && opts?.codexExitWait ? { codexExitWait: opts.codexExitWait } : {}),
       deadlineMs
     })
   } catch (err) {

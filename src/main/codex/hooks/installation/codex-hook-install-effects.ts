@@ -1,3 +1,5 @@
+import { HOOK_PARENT_CAPTURE } from '../../../agent-hooks/installation/scripts/hook-process-capture'
+import { isOrcaCodexHome } from '../../configuration/homes/codex-home-path-resolution'
 import { mkdirSync } from 'node:fs'
 import { fileErrorPath } from '../../../filesystem/file-write-error'
 import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
@@ -158,6 +160,30 @@ export function writeCodexHookInstallEffects(
   const trustEntries: CodexHookTrustWrite[] = [...mirroredTrustEntries, ...managedTrustEntries]
   const tomlPath = getCodexConfigTomlPath(runtimeHomePath)
 
+  // The observer is reviewed by Codex. Never include it in either approval write.
+  const expected = [...trustEntries]
+  if (
+    process.platform === 'darwin' &&
+    process.env.ORCA_CODEX_SESSION_END_OBSERVER === '1' &&
+    isOrcaCodexHome(runtimeHomePath) &&
+    runtimeHomePath !== getSystemCodexHomePath() &&
+    nextHooks.SessionEnd?.some((group) => group.hooks?.length)
+  ) {
+    const observer = command.replace(
+      /^(?:: orca-agent-hook-form=\d+; )/,
+      (prefix) => `${prefix}${HOOK_PARENT_CAPTURE}`
+    )
+    expected.push({
+      sourcePath: trustSourcePath,
+      eventLabel: 'session_end',
+      groupIndex: nextHooks.SessionEnd.length,
+      handlerIndex: 0,
+      command: observer,
+      timeoutSec: 1
+    })
+    nextHooks.SessionEnd.push({ hooks: [{ type: 'command', command: observer, timeout: 1 }] })
+  }
+
   config.hooks = nextHooks
   writeManagedScript(scriptPath, getManagedScript())
   try {
@@ -181,7 +207,7 @@ export function writeCodexHookInstallEffects(
   try {
     // Reconcile revoked system approvals too; retaining old runtime trust would leave hooks approved.
     upsertHookTrustEntries(tomlPath, mirroredTrustEntries)
-    removeStaleRuntimeHookTrustEntries(tomlPath, configPath, trustEntries)
+    removeStaleRuntimeHookTrustEntries(tomlPath, configPath, expected)
   } catch (error) {
     return { kind: 'status', status: trustWriteError(configPath, true, error) }
   }

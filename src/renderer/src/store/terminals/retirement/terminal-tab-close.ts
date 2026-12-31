@@ -61,6 +61,7 @@ export function createTerminalTabCloseActions(
       retireParkedTerminalTab(tabId)
       if (retiresSession) {
         startTerminalTabProviderRetirement({
+          normalClose: closeReason === 'user',
           localPtyTeardownOwnedExternally: opts?.localPtyTeardownOwnedExternally === true,
           remoteCloseOwnedByHost: opts?.remoteCloseOwnedByHost === true,
           retirementPlan,

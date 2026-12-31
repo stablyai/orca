@@ -27671,6 +27671,7 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "Stop the agent in this chat?",
+          "codexExitHint": "To let plugins save, cancel, type /exit in Codex, and wait for Codex to exit.",
           "stopNamedChatAgentTitle": "Stop {{agent}} in this chat?",
           "stopAgentInWorkspaceTitle": "Stop the agent in “{{name}}”?",
           "stopNamedAgentInWorkspaceTitle": "Stop {{agent}} in “{{name}}”?",

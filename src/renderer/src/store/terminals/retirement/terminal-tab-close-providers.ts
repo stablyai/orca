@@ -15,6 +15,7 @@ import {
 } from './terminal-tab-retirement'
 
 export function startTerminalTabProviderRetirement({
+  normalClose,
   localPtyTeardownOwnedExternally,
   remoteCloseOwnedByHost,
   retirementPlan,
@@ -22,6 +23,7 @@ export function startTerminalTabProviderRetirement({
   tabId,
   canRetireRuntimeTerminal
 }: {
+  normalClose?: boolean
   localPtyTeardownOwnedExternally: boolean
   remoteCloseOwnedByHost: boolean
   retirementPlan: TerminalTabRetirementPlan
@@ -38,7 +40,9 @@ export function startTerminalTabProviderRetirement({
       : resolveTerminalWorktreeRoute(state, worktreeId)
   const retirementTasks: Promise<unknown>[] = localPtyTeardownOwnedExternally
     ? []
-    : retirementPlan.localOrSshPtyIds.map(async (ptyId) => window.api.pty.kill(ptyId))
+    : retirementPlan.localOrSshPtyIds.map(async (ptyId) =>
+        window.api.pty.kill(ptyId, { normalClose })
+      )
   const localOrSshTaskCount = retirementTasks.length
   let unroutableRuntimeTerminalCount = 0
   if (!remoteCloseOwnedByHost) {

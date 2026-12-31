@@ -1,3 +1,6 @@
+import { waitForCodexExit } from './codex-exit-wait'
+import type { CodexExitWait } from '../protocol/daemon-rpc-contract'
+import { mergeClaudeDescendantSnapshots } from '../../claude/child-process/claude-child-tree-snapshot'
 import { killWithDescendantSweep } from '../../pty/process-retirement/pty-descendant-termination'
 import {
   hangUpPosixPtyRoot,
@@ -16,9 +19,14 @@ import type { Session } from '../sessions/session'
 import type { TerminalHostTombstones } from './terminal-host-tombstones'
 import { getAliveTerminalHostSession } from './terminal-host-session-access'
 
-export type TerminalKillOptions = { immediate?: boolean; idleGuard?: PosixIdlePtyGuard }
+export type TerminalKillOptions = {
+  codexExitWait?: CodexExitWait
+  immediate?: boolean
+  idleGuard?: PosixIdlePtyGuard
+}
 
 type TeardownOperation = {
+  exitWait?: AbortController
   promise: Promise<void>
   immediate: boolean
   rootSignalled: boolean
@@ -40,11 +48,18 @@ export class TerminalSessionTeardown {
 
   kill(
     sessionId: string,
-    { immediate, idleGuard }: TerminalKillOptions,
+    { immediate, idleGuard, codexExitWait }: TerminalKillOptions,
     killedTombstones: TerminalHostTombstones
   ): Promise<void> {
     const pending = this.operations.get(sessionId)
+    const target = pending?.session ?? this.sessions.get(sessionId)
+    if (codexExitWait && target && target.incarnationId !== codexExitWait.incarnation) {
+      throw new Error('terminal_pane_owner_changed')
+    }
     if (pending) {
+      if (codexExitWait && pending.exitWait) {
+        return pending.promise
+      }
       if (idleGuard || !(immediate || pending.guarded)) {
         return pending.promise
       }
@@ -66,7 +81,13 @@ export class TerminalSessionTeardown {
         }
       }
     }
-    const killed = this.killSession(sessionId, session, immediate === true, idleGuard)
+    const killed = this.killSession(
+      sessionId,
+      session,
+      immediate === true,
+      idleGuard,
+      codexExitWait
+    )
     if (!idleGuard) {
       killedTombstones.record(sessionId)
     }
@@ -105,6 +126,7 @@ export class TerminalSessionTeardown {
   requestImmediate(sessionId: string): Promise<void> | undefined {
     const pending = this.operations.get(sessionId)
     if (pending) {
+      pending.exitWait?.abort()
       pending.immediate = true
       if (pending.rootSignalled && pending.session.isAlive) {
         // Escalate even if the snapshot callback already sent a graceful signal in this turn.
@@ -126,7 +148,8 @@ export class TerminalSessionTeardown {
     sessionId: string,
     session: Session,
     immediate: boolean,
-    idleGuard?: PosixIdlePtyGuard
+    idleGuard?: PosixIdlePtyGuard,
+    codexExitWait?: CodexExitWait
   ): void | Promise<void> {
     if (!session.launchAgent && !immediate && process.platform === 'win32') {
       // The PTY job would also end `start /b` and GUI children, which a graceful close leaves running.
@@ -142,7 +165,7 @@ export class TerminalSessionTeardown {
     }
     // Hand-typed agents carry no launch metadata, yet their detached tools outlive the shell's SIGHUP.
     if (!idleGuard && (session.launchAgent || !immediate)) {
-      return this.killAfterDescendantSnapshot(sessionId, session, immediate)
+      return this.killAfterDescendantSnapshot(sessionId, session, immediate, codexExitWait)
     }
     // Track the async probe so a concurrent create waits instead of treating the terminating ID as absent (#18046).
     return this.track(sessionId, session, immediate, async (entry) => {
@@ -260,7 +283,8 @@ export class TerminalSessionTeardown {
   private killAfterDescendantSnapshot(
     sessionId: string,
     session: Session,
-    immediate: boolean
+    immediate: boolean,
+    codexExitWait?: CodexExitWait
   ): void | Promise<void> {
     const pending = this.operations.get(sessionId)
     if (pending) {
@@ -280,7 +304,14 @@ export class TerminalSessionTeardown {
       session.scheduleForceDisposeFallback()
     }
 
-    return this.track(sessionId, session, immediate, (entry) => {
+    return this.track(sessionId, session, immediate, async (entry) => {
+      if (codexExitWait) {
+        entry.exitWait = new AbortController()
+      }
+      const retained =
+        codexExitWait && entry.exitWait
+          ? await waitForCodexExit(session, codexExitWait, entry.exitWait.signal)
+          : undefined
       const sweep = Promise.resolve(
         killWithDescendantSweep(
           session.pid,
@@ -301,6 +332,9 @@ export class TerminalSessionTeardown {
             ownsRoot: () => this.sessions.get(sessionId) === session && session.isAlive,
             terminateOwnedTree: () => session.terminateOwnedTree(),
             terminateDescendants: (snapshot) => {
+              if (retained) {
+                snapshot = mergeClaudeDescendantSnapshots(retained, snapshot) ?? snapshot
+              }
               entry.descendantVerification = excludeCodexManagedDaemons(
                 session.launchAgent || entry.immediate
                   ? snapshot
@@ -313,7 +347,15 @@ export class TerminalSessionTeardown {
         )
       )
       // Requested signals do not prove exit; retain native ownership until OS-confirmed death.
-      return sweep.then(() => entry.rootCompletion)
+      await sweep
+      if (retained && !entry.descendantVerification) {
+        entry.descendantVerification = terminateShutdownDescendants(
+          retained,
+          session.shellIsRootChild
+        )
+        await entry.descendantVerification
+      }
+      return entry.rootCompletion
     })
   }
 }

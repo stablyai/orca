@@ -2259,6 +2259,7 @@
     "components.sidebar.ForgetSshWorkspaceDialog.removeFromOrcaTitle",
     "components.sidebar.ForgetSshWorkspaceDialog.removing",
     "components.sidebar.ForgetSshWorkspaceDialog.wslOfflineLine",
+    "components.terminal.pane.CloseTerminalDialog.codexExitHint",
     "components.terminal.pane.CloseTerminalDialog.stop",
     "components.terminal.pane.CloseTerminalDialog.stopAgentInWorkspaceTitle",
     "components.terminal.pane.CloseTerminalDialog.stopAndClose",

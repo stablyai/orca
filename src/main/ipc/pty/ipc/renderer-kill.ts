@@ -10,6 +10,7 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { TerminalIntentionalStopKind } from '../../../runtime/terminal/stop/terminal-intentional-stops'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { codexExitWait } from '../../../agent-hooks/observations/codex-terminal-exit'
 import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import {
   getProviderForPty,
@@ -44,7 +45,10 @@ export type PtyKillIpcDeps = {
 export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
   getPtyIpc().handle(
     'pty:kill',
-    async (event, args: { id: string; keepHistory?: boolean; replaced?: boolean }) => {
+    async (
+      event,
+      args: { id: string; keepHistory?: boolean; replaced?: boolean; normalClose?: boolean }
+    ) => {
       // The Resource Manager ends a teammate's terminal by the opaque id its sample gave it.
       const resolvedArgs =
         typeof args?.id === 'string' ? { ...args, id: ptyIdOfKillTarget(args.id) } : args
@@ -113,7 +117,7 @@ export async function stopReplacedPanePty(
 /** Settle only after shutdown is observed or synthesized. */
 export async function stopRendererOwnedPty(
   deps: PtyKillIpcDeps,
-  args: { id: string; keepHistory?: boolean; replaced?: boolean },
+  args: { id: string; keepHistory?: boolean; replaced?: boolean; normalClose?: boolean },
   validateOwner?: () => void
 ): Promise<void> {
   // A restart whose replacement never spawned still keeps its pane.
@@ -135,7 +139,7 @@ export async function stopRendererOwnedPty(
 
 async function stopRendererOwnedPtyAs(
   deps: PtyKillIpcDeps,
-  args: { id: string; keepHistory?: boolean },
+  args: { id: string; keepHistory?: boolean; normalClose?: boolean },
   intentionalStop: TerminalIntentionalStopKind | null,
   validateOwner?: () => void
 ): Promise<void> {
@@ -169,7 +173,7 @@ async function stopRendererOwnedPtyAs(
 
 async function stopRendererOwnedPtyProcess(
   deps: PtyKillIpcDeps,
-  args: { id: string; keepHistory?: boolean },
+  args: { id: string; keepHistory?: boolean; normalClose?: boolean },
   validateOwner?: () => void
 ): Promise<void> {
   const { store, getLocalPtyProviderStartupPromise, shutdownProviderAndDetectExit } = deps
@@ -197,7 +201,12 @@ async function stopRendererOwnedPtyProcess(
   const stoppingIncarnationId = ptyIncarnationById.get(args.id)
   let proof: PtyExitProof
   try {
+    const wait =
+      args.normalClose === true && !args.keepHistory && !connectionId
+        ? codexExitWait(args.id)
+        : undefined
     const providerExitObserved = await shutdownProviderAndDetectExit(shutdownProvider, args.id, {
+      ...(wait ? { codexExitWait: wait } : {}),
       immediate: true,
       keepHistory: args.keepHistory ?? false
     })

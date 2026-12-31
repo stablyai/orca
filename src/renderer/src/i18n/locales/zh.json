@@ -26331,6 +26331,7 @@
       "pane": {
         "CloseTerminalDialog": {
           "stopChatAgentTitle": "要停止此聊天中的智能体吗？",
+          "codexExitHint": "如需让插件完成保存，请取消关闭，在 Codex 中输入 /exit 并等待退出。",
           "stopNamedChatAgentTitle": "停止此聊天中的 {{agent}}？",
           "stopAgentInWorkspaceTitle": "要停止“{{name}}”中的智能体吗？",
           "stopNamedAgentInWorkspaceTitle": "停止“{{name}}”中的 {{agent}}？",
