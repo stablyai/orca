@@ -14,6 +14,7 @@ import {
 import { MotionView } from '../../components/motion/css-transition'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Plus } from 'lucide-react-native'
+import { glassSurface } from '../../components/glass/glass-surface'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { DIM_FADE } from '../../components/motion/dim-fade'
 import { StatusDot } from '../../components/feedback/StatusDot'
@@ -258,14 +259,14 @@ export function MobileSessionSidebar({
           <MotionView
             style={[
               styles.pill,
-              pressFeedbackStyle('surface', pressed, {
+              pressFeedbackStyle('glass', pressed, {
                 fill: colors.translucentFill,
                 reduceMotion
               }),
               createDisabled && styles.pillDisabled
             ]}
           >
-            <Plus size={18} color={colors.onCreateActionFill} strokeWidth={2.4} />
+            <Plus size={20} color={colors.textPrimary} strokeWidth={2} />
             <Text style={styles.pillText}>{t('session.sheets.newTab', 'New tab')}</Text>
           </MotionView>
         )}
@@ -296,7 +297,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   placeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm, minWidth: 0 },
   placeText: { fontSize: 13, lineHeight: 18, flexShrink: 1, color: colors.textMuted },
   pillAnchor: { position: 'absolute', right: spacing.lg },
-  // Home's create button, as a labelled pill: the app's one create colour.
+  // Home's create button, as a labelled pill.
   pill: {
     height: PILL_HEIGHT,
     flexDirection: 'row',
@@ -305,13 +306,12 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     paddingLeft: spacing.lg,
     paddingRight: spacing.lgx,
     borderRadius: radii.pill,
-    backgroundColor: colors.createActionFill,
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 6
+    ...glassSurface('control', scheme, {
+      backgroundColor: colors.sheetGroup,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.composerBorder
+    })
   },
   pillDisabled: { opacity: feedback.disabledOpacity, ...DIM_FADE },
-  pillText: { ...type.button, color: colors.onCreateActionFill }
+  pillText: { ...type.button, color: colors.textPrimary }
 }))

@@ -63,7 +63,11 @@ export function AutomationPageBotEditor(props: {
         <View>
           <SheetHeader
             title={t('automations.mobile.editAutomation', 'Edit automation')}
-            leading={{ label: t('automations.mobile.cancel', 'Cancel'), onPress: props.onClose }}
+            leading={{
+              label: t('automations.mobile.cancel', 'Cancel'),
+              symbol: 'close',
+              onPress: props.onClose
+            }}
           />
           {read === 'no-capability' ? (
             <ListGroup>
