@@ -26,7 +26,7 @@ import {
   type PlatformManifestStatus
 } from './updater-release-readiness'
 
-export type HostPinnedTargetResult =
+type HostPinnedTargetResult =
   | { kind: 'ready'; tag: string; includePrerelease: boolean; delayedUpdate: DelayedUpdate | null }
   | { kind: 'not-available'; delayedUpdate: DelayedUpdate | null }
   | { kind: 'invalid-tag'; tag: string }
