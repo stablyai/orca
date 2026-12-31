@@ -161,27 +161,23 @@ export function resolveJournalWriterStoreMutation(
   }
   const draft = copyAgentSessionStoreCache(state)
   const action = mutation.kind === 'operation' ? mutation.record : undefined
+  // A Stop, a rewind and a clear each end the wait for an automatic continue in their one chat.
+  const chat = identity.recordIds[0] ?? ''
   const head =
     mutation.kind === 'rewind-complete' ||
+    mutation.kind === 'clear' ||
     (action?.action.kind === 'stop-continue' && action.action.enabled)
       ? db
           .prepare(
             'SELECT epoch,last_sequence FROM journal_chat_state WHERE session_id=? AND epoch IS NOT NULL'
           )
-          .get(mutation.kind === 'rewind-complete' ? mutation.sessionId : (action?.sessionId ?? ''))
+          .get(chat)
       : undefined
-  const continueCut =
-    head && (action || mutation.kind === 'rewind-complete')
-      ? readJournalSqlUsageLimitStopWithdrawal(
-          new JournalSqlStatusContext(
-            new JournalSqlScope(
-              db,
-              mutation.kind === 'rewind-complete' ? mutation.sessionId : (action?.sessionId ?? ''),
-              String(head.epoch)
-            )
-          )
-        )
-      : undefined
+  const continueCut = head
+    ? readJournalSqlUsageLimitStopWithdrawal(
+        new JournalSqlStatusContext(new JournalSqlScope(db, chat, String(head.epoch)))
+      )
+    : undefined
   const sleepingWithPendingInput =
     mutation.kind === 'record' &&
     mutation.command.kind === 'sleep' &&
