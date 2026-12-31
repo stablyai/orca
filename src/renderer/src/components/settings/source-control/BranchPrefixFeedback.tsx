@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react'
 import {
-  getBranchPrefixIssue,
-  isCustomBranchPrefixTooLong,
   MAX_CUSTOM_BRANCH_PREFIX_LENGTH,
   normalizeBranchPrefix
 } from '#shared/git/branches/branch-prefix'
@@ -9,37 +7,33 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type BranchPrefixFeedbackProps = {
   rawPrefix: string
-  isGitUsername: boolean
-  hostPlatform: NodeJS.Platform | null
+  issue: 'invalid-characters' | 'too-long' | null
+  errorId: string
 }
 
 export function BranchPrefixFeedback({
   rawPrefix,
-  isGitUsername,
-  hostPlatform
+  issue,
+  errorId
 }: BranchPrefixFeedbackProps): ReactNode {
   const t = useTranslate()
-  const issue = getBranchPrefixIssue(rawPrefix, hostPlatform)
   const normalized = normalizeBranchPrefix(rawPrefix)
 
   let message: ReactNode = null
   if (issue) {
+    // The key mounts a new node when an error replaces the preview, so screen readers announce it.
     message = (
-      <span className="text-destructive">
-        {t(
-          'auto.components.settings.BranchPrefixFeedback.6c40c0908f',
-          'Prefix cannot contain spaces or special characters like ~ ^ : ? * [ \\'
-        )}
-      </span>
-    )
-  } else if (!isGitUsername && isCustomBranchPrefixTooLong(rawPrefix)) {
-    message = (
-      <span className="text-destructive">
-        {t(
-          'components.settings.git.branchPrefixTooLong',
-          'Prefix must be {{max}} characters or fewer.',
-          { max: MAX_CUSTOM_BRANCH_PREFIX_LENGTH }
-        )}
+      <span key="error" id={errorId} role="alert" className="text-destructive">
+        {issue === 'too-long'
+          ? t(
+              'components.settings.git.branchPrefixTooLong',
+              'Prefix must be {{max}} characters or fewer.',
+              { max: MAX_CUSTOM_BRANCH_PREFIX_LENGTH }
+            )
+          : t(
+              'auto.components.settings.BranchPrefixFeedback.6c40c0908f',
+              'Prefix cannot contain spaces or special characters like ~ ^ : ? * [ \\'
+            )}
       </span>
     )
   } else if (normalized) {
