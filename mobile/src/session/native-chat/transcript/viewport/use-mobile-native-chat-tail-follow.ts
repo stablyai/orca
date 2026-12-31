@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Platform, type LayoutChangeEvent } from 'react-native'
-import { agentJournalSubmissionKey } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { MobileNativeChatRowToggle } from './mobile-native-chat-leave-tail-context'
 import { forgetMobileNativeChatPlace } from './use-mobile-native-chat-place-keeper'
 import { useMobileNativeChatPinnedTurn } from './use-mobile-native-chat-pinned-turn'

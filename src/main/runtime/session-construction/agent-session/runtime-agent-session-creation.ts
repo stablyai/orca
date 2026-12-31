@@ -24,7 +24,7 @@ import {
 } from '../../terminal/launch/runtime-agent-launch-resolution'
 import { AgentLaunchUnbuildableError } from '../../terminal/launch/runtime-agent-terminal-startup'
 
-export type RuntimeAgentSessionCreationHost = {
+type RuntimeAgentSessionCreationHost = {
   getStore(): RuntimeStore | null
   getRuntimeId(): string
   getLocalProvider(): IPtyProvider | null

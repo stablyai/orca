@@ -1,6 +1,6 @@
 // Fixed-chunk LRU range reader with reader-wide concurrency cap and signal-scoped deduplication.
 
-import type { Mp4RangeReader } from '../../../../src/shared/file-preview/mp4/mp4-boxes'
+import type { Mp4RangeReader } from '#shared/file-preview/mp4/mp4-boxes'
 
 const MAX_CACHED_CHUNKS = 8
 const MAX_CONCURRENT_CHUNKS = 2
