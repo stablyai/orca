@@ -138,6 +138,21 @@ export function handleFakeLarkHttp(
       data: { message_id: messageId, chat_id: data.receive_id, create_time: String(Date.now()) }
     })
   }
+  if (path === '/open-apis/ephemeral/v1/send' && req.method === 'POST') {
+    const refused = app.privateCardErrors?.shift()
+    if (refused) {
+      return sendJson(res, refused.httpStatus, { code: refused.code, msg: refused.msg })
+    }
+    const data = readFakeRecord(body)
+    const messageId = state.nextMessageId('om_private')
+    state.ops.push({
+      kind: 'private',
+      messageId,
+      targetId: `${str(data.chat_id)}:${str(data.open_id)}`,
+      content: JSON.stringify(data.card)
+    })
+    return sendJson(res, 200, { code: 0, data: { message_id: messageId } })
+  }
   const replyMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reply$/.exec(path)
   if (replyMatch && req.method === 'POST') {
     const data = readFakeRecord(body)
