@@ -241,3 +241,17 @@ it.each([
     expect(diff.modifiedContent).toBe(kept + added)
   }
 )
+
+it('keeps UTF-8 with one Latin-1 line readable when the shorter side is guessed as Western', async () => {
+  const badLine = Buffer.from('// \xe9t\xe9\n', 'latin1')
+  const shorter = '// Résumé\nint main(void) {\n'
+  const added = '// Dépôt effectué avec succès\n// à bientôt – déjà là\n'
+  await writeFile(join(repo, 'mixed.c'), Buffer.concat([badLine, Buffer.from(shorter)]))
+  await git(['add', '--', 'mixed.c'])
+  await commit('mixed')
+  await writeFile(join(repo, 'mixed.c'), Buffer.concat([badLine, Buffer.from(shorter + added)]))
+
+  const diff = await getDiff(repo, 'mixed.c', false)
+
+  expect(diff.modifiedContent).toContain(shorter + added)
+})

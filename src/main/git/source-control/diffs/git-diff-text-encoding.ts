@@ -158,7 +158,10 @@ export async function decodeLegacyGitDiffText(
     return undefined
   }
   const text = guess && (await decodeGitDiffTextAs(bytes, guess.encoding))
-  return text === undefined ? {} : { text, ...guess }
+  if (text !== undefined) {
+    return { text, ...guess }
+  }
+  return isMostlyUtf8(head) ? undefined : {}
 }
 
 function sampleAroundFirstNonAscii(bytes: Buffer): Buffer {
