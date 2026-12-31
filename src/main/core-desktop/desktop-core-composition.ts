@@ -13,7 +13,10 @@ import {
 } from '../runtime/rpc/callers/rpc-caller-identity'
 import { BrowserExpectedUrlMismatch } from '#shared/browser/client-hosting/browser-expected-url'
 import { BrowserClientPageCommandError } from '../browser/client-pages/execution/browser-client-page-command-failure'
-import { startDesktopAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
+import {
+  codexHookHomes,
+  startDesktopAgentHooks
+} from '../agent-hooks/installation/managed-agent-hook-startup'
 import { bindFirstCliLaunch } from '../agent-hooks/installation/first-cli-launch-hook-notice'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
@@ -258,14 +261,7 @@ export async function composeDesktopCore(
     isPackaged: paths.isPackaged,
     installManagedHooks: shouldInstallManagedHooks(!paths.isPackaged),
     isQuitting: native.isQuitting,
-    resolveCodexAccountHomes: () =>
-      core.codexRuntimeHome?.getManagedHostAccountHomesForSessionDiscovery() ?? [],
-    resolveCodexLaunchHome: () => {
-      if (!core.codexRuntimeHome) {
-        throw new Error('Codex runtime home service is not initialized')
-      }
-      return core.codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly()
-    }
+    ...codexHookHomes(() => core.codexRuntimeHome)
   })
   bindFirstCliLaunch({ store, sendToPty: runtime.parts.window.sendAgentHookNotice })
   native.startCrashObservers()
