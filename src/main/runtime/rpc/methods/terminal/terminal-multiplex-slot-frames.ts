@@ -111,6 +111,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         stream.ackPendingOutput = []
         stream.ackPendingOutputBytes = 0
         stream.ackPendingOutputOverflowed = false
+        stream.ackRecoveryImageOutdated ||= stream.readsCoveredOutput
         // Resumed output starts a new backlog; a stale label would seed slow rate samples.
         stream.ackOutputWaited = false
         releaseAckPendingHoldbackIfDrained(state, stream)
@@ -118,13 +119,12 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         if (discardsQueuedOutput) {
           notePausedOutputDropped(state, stream)
         }
-      } else if (
-        stream.owesImage ||
-        (stream.readsCoveredOutput && stream.ackPendingOutputOverflowed)
-      ) {
-        // The viewer waits for an image that the pause held back, and asks for no other meanwhile.
-        stream.ackPendingOutputOverflowed = true
-        void state.sendAckRecoverySnapshot(stream)
+      } else if (stream.readsCoveredOutput) {
+        // Nothing may be in flight that would bring along what the pause held back.
+        stream.ackPendingOutputOverflowed ||= stream.owesImage === true
+        if (stream.ackPendingOutputOverflowed || stream.ackPendingOutput.length > 0) {
+          state.flushAckPendingOutput(stream)
+        }
       }
       return
     }
