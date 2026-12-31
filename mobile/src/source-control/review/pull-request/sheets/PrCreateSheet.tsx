@@ -299,6 +299,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
         subtitle={gitBranch ? normalizeHostedReviewHeadRef(gitBranch) : undefined}
         leading={{
           label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
           onPress: tab.closeSheet,
           disabled: creating
         }}
