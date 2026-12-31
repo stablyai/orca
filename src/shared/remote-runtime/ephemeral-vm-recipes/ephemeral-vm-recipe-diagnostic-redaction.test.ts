@@ -63,4 +63,18 @@ describe('redactEphemeralVmRecipeDiagnosticText', () => {
       redactEphemeralVmRecipeDiagnosticText('orca://pair?code=ABC123', ['pair'])
     ).not.toContain('ABC123')
   })
+
+  it('redacts every HTTPS URL token when project secrets are also scanned', () => {
+    expect(
+      redactEphemeralVmRecipeDiagnosticText('https://first@one.test https://second@two.test', [
+        'unrelated-project-secret'
+      ])
+    ).toBe('https://one.test https://two.test')
+    expect(
+      redactEphemeralVmRecipeDiagnosticText(
+        'https://user:s3cret@one.test https://tokensecret@two.test',
+        ['unrelated-project-secret']
+      )
+    ).toBe('https://one.test https://two.test')
+  })
 })

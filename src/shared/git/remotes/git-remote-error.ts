@@ -42,7 +42,7 @@ function originalIndexAfterRemovals(
 }
 
 export function findUrlCredentialSpans(message: string): { start: number; end: number }[] {
-  const spans: { start: number; end: number }[] = []
+  const passwordSpans: { start: number; end: number }[] = []
   // Search fixed delimiters first so long scheme-like words cannot cause quadratic retries.
   for (
     let separator = message.indexOf('://');
@@ -56,17 +56,19 @@ export function findUrlCredentialSpans(message: string): { start: number; end: n
     URL_USERPASS_PATTERN.lastIndex = authorityStart
     const credentials = URL_USERPASS_PATTERN.exec(message)
     if (credentials) {
-      spans.push({ start: authorityStart, end: authorityStart + credentials[0].length })
+      passwordSpans.push({ start: authorityStart, end: authorityStart + credentials[0].length })
     }
   }
-  const withoutPasswords = stripSpans(message, spans)
+  const withoutPasswords = stripSpans(message, passwordSpans)
+  const tokenSpans: { start: number; end: number }[] = []
   for (const match of withoutPasswords.matchAll(HTTPS_TOKEN_URL_PATTERN)) {
     const scheme = match[1] ?? ''
-    const start = originalIndexAfterRemovals(match.index + scheme.length, spans)
-    const end = originalIndexAfterRemovals(match.index + match[0].length, spans)
-    spans.push({ start, end })
+    // Why: token matches are on the password-stripped string; later tokens must not treat earlier tokens as removed.
+    const start = originalIndexAfterRemovals(match.index + scheme.length, passwordSpans)
+    const end = originalIndexAfterRemovals(match.index + match[0].length, passwordSpans)
+    tokenSpans.push({ start, end })
   }
-  return spans
+  return [...passwordSpans, ...tokenSpans]
 }
 
 function stripSpans(message: string, spans: readonly { start: number; end: number }[]): string {
