@@ -284,20 +284,16 @@ export function ProviderUsageRow({
             {provider.topProject ? ` - ${provider.topProject}` : ''}
           </p>
         </div>
-        <span className={!stateKnown ? 'pointer-events-none opacity-0' : undefined}>
-          <Switch
-            checked={provider.enabled}
-            disabled={!stateKnown}
-            tabIndex={stateKnown ? undefined : -1}
-            aria-hidden={!stateKnown || undefined}
-            aria-label={t(
-              'auto.components.stats.usage.overview.sections.enableProviderAnalytics',
-              'Enable {{provider}} usage analytics',
-              { provider: provider.label }
-            )}
-            onCheckedChange={onEnabledChange}
-          />
-        </span>
+        <Switch
+          checked={provider.enabled}
+          disabled={!stateKnown}
+          aria-label={t(
+            'auto.components.stats.usage.overview.sections.enableProviderAnalytics',
+            'Enable {{provider}} usage analytics',
+            { provider: provider.label }
+          )}
+          onCheckedChange={onEnabledChange}
+        />
       </div>
 
       <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
