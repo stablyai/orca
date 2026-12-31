@@ -9,6 +9,7 @@ import { aiVaultResumeUsesOldFolder } from '#shared/ai-vault/resume/ai-vault-mov
 import { buildAiVaultResumeCommand } from '#shared/ai-vault/resume/ai-vault-resume-command'
 import { getAiVaultResumeCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-path'
 import { errorMessage } from '#shared/errors/error-message'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   movedDistroFolder,
@@ -150,10 +151,23 @@ function newFolderOf(
   return undefined
 }
 
-const isInNewFolder = (cwd: string | undefined, folders: MovedFolders): boolean =>
-  folders.moved.some(
-    ({ toInDistro }) => cwd === toInDistro || cwd?.startsWith(`${toInDistro}/`) === true
+/** An agent on Windows names it `D:\…`, one in the distro `/mnt/d/…`. */
+function isInNewFolder(cwd: string | undefined, folders: MovedFolders): boolean {
+  if (!cwd) {
+    return false
+  }
+  const share = parseWslUncPath(cwd)
+  if (share && share.distro.toLowerCase() !== folders.distro.toLowerCase()) {
+    return false
+  }
+  const inDistro = share?.linuxPath ?? cwd
+  return folders.moved.some(
+    ({ to, toInDistro }) =>
+      inDistro === toInDistro ||
+      inDistro.startsWith(`${toInDistro}/`) ||
+      isPathInsideOrEqual(to, cwd)
   )
+}
 
 /** cmd reads the doubled quotes as none, and either shell may expand the rest: it could name another folder. */
 const isPlainInWindowsShells = (value: string): boolean =>

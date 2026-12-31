@@ -88,6 +88,25 @@ it('never sends a chat to the new folder when it went on in the old one or the n
   ).resolves.toMatchObject({ cwd: 'D:\\work\\app' })
 })
 
+it('knows the new folder again however the agent that went on there named it', async () => {
+  const wentOnIn = (latestCwd: string) =>
+    movedTo(chat('/home/ada/app', { updatedAt: AFTER, latestCwd }))
+  for (const folder of [
+    'D:\\work\\app',
+    'd:/Work/App/src',
+    '\\\\wsl.localhost\\ubuntu\\mnt\\d\\work\\app'
+  ]) {
+    await expect(wentOnIn(folder)).resolves.toMatchObject({ cwd: 'D:\\work\\app' })
+  }
+  for (const folder of [
+    'D:\\work\\app2',
+    '\\\\wsl.localhost\\Debian\\mnt\\d\\work\\app',
+    '\\\\wsl.localhost\\Ubuntu\\home\\ada\\app'
+  ]) {
+    await expect(wentOnIn(folder)).resolves.toBeNull()
+  }
+})
+
 it('leaves chats of folders that did not move alone', async () => {
   for (const session of [
     chat('/home/ada/app2'),
