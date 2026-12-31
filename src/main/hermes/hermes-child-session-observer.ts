@@ -459,6 +459,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
         }
         const seedPass = this.needsSeed
         const activeChildIds = this.roster.activeChildIds()
+        const readStartedAt = this.input.now()
         const result = await this.readSubagents({
           dbPath,
           parentSessionId: this.input.providerSessionId,
@@ -466,7 +467,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
           skipTerminalIds: this.roster.drainedTerminalIds(),
           ...(activeChildIds.length > 0 ? { activeChildIds } : {}),
           ...(seedPass ? { seed: true, seedBeforeSec: this.attachedAtSec } : {})
-        })
+        }).finally(() => this.quiet.discount(this.input.now() - readStartedAt))
         if (this.disposed || this.nativeSubagentsActive) {
           return
         }
