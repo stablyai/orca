@@ -64,7 +64,10 @@ export function NativeChatQuestionOption({
         }}
         onClick={(event) => {
           if (!accepts(event)) {
-            nextRepeatCountsRef.current ||= event.detail === 1
+            // Not a series begun on the request this one replaced.
+            if (event.detail === 1) {
+              nextRepeatCountsRef.current = true
+            }
             return
           }
           // A double-click keeps the choice: its second click may only restore a pick the first retracted.
