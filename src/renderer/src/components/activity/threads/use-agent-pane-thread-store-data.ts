@@ -21,7 +21,7 @@ import type { AppState } from '@/store/types'
 import {
   getSettingsFocusedExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { activityCatalogConnections } from '../events/activity-orphaned-chat'
 import { advanceActivityTabs, type ActivityTabProjection } from '../events/activity-tab-projection'
 import {

@@ -1,59 +1,71 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { getQuitInstallMarkerPath } from '#shared/remote-runtime/bootstrap/quit-install-marker'
 import type { AppUpdateOutcome } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
-const { l, d, getDir } = vi.hoisted(() => {
-  const d = { v: '' }
-  return { l: { autoInstallOnAppQuit: false }, d, getDir: () => d.v || tmpdir() }
-})
+
+const mocks = vi.hoisted(() => ({
+  native: { autoInstallOnAppQuit: true },
+  userData: ''
+}))
 vi.mock('electron', () => ({ app: { isPackaged: true, getVersion: () => '1.5.0' } }))
 vi.mock('../mac-install/updater-mac-install', () => ({ isMacInstallerReady: () => false }))
 vi.mock('../../persistence/loading-store/user-data-path', () => ({
-  getCanonicalUserDataPath: getDir
+  getCanonicalUserDataPath: () => mocks.userData
 }))
-vi.mock('../electron-updater-loader', () => ({ loadElectronAutoUpdater: () => l }))
+vi.mock('../electron-updater-loader', () => ({ loadElectronAutoUpdater: () => mocks.native }))
 import { createUpdaterCollaborators } from '../updater-collaborators'
 import { setUpdaterOutcomeSink } from '../lifecycle/updater-state'
-import { isWindowsProtectedInstallDirectory as isProt, QuitTimeInstall } from './quit-time-install'
-const [PF, P64, O] = ['C:\\Program Files', 'D:\\Program Files64', '\\Orca\\Orca.exe']
-const ENV = { ProgramFiles: PF, 'ProgramFiles(x86)': `${PF} (x86)`, ProgramW6432: P64 }
-const Q = { stage: 'install', trigger: 'quit' }
-const out = (result: string, reason: string) => ({ ...Q, result, reason })
-const outcomes: AppUpdateOutcome[] = []
-const dirs: string[] = []
-afterEach(() => {
-  setUpdaterOutcomeSink(null)
-  l.autoInstallOnAppQuit = false
-  d.v = ''
-  outcomes.length = 0
-  dirs.splice(0).forEach((x) => rmSync(x, { recursive: true, force: true }))
+
+const originalPlatform = process.platform
+beforeEach(() => {
+  mocks.userData = mkdtempSync(join(tmpdir(), 'orca-quit-marker-'))
 })
-async function runQuit(execPath: string, init: boolean) {
-  l.autoInstallOnAppQuit = init
-  setUpdaterOutcomeSink((o) => outcomes.push(o))
-  const u = createUpdaterCollaborators()
-  u.feed.autoUpdater()
-  const q = new QuitTimeInstall({ ...u, platform: 'win32', execPath, env: ENV })
-  q.setSupported(true)
-  q.applyToOffer(false)
-  const afterOffer = l.autoInstallOnAppQuit
-  q.applyTeamPolicy()
-  q.acceptsDownload('1.6.0', false)
-  await q.recordInstallOnQuit()
-  return [q.isSupported, q.isInstallDirWritable, afterOffer, l.autoInstallOnAppQuit]
-}
-it('QuitTimeInstall gates Program Files synchronously and hands off LocalAppData', async () => {
-  for (const p of [`${PF}${O}`, 'c:/program files (x86)/Orca/Orca.exe', `${P64}${O}`]) {
-    expect(await runQuit(p, true)).toEqual([true, false, false, false])
+afterEach(() => {
+  Object.defineProperty(process, 'platform', { value: originalPlatform })
+  setUpdaterOutcomeSink(null)
+  rmSync(mocks.userData, { recursive: true, force: true })
+})
+
+/** Finishes a download and quits, as a user who never pressed Restart would. */
+async function quitWithDownload(platform: NodeJS.Platform) {
+  Object.defineProperty(process, 'platform', { value: platform })
+  const outcomes: AppUpdateOutcome[] = []
+  setUpdaterOutcomeSink((outcome) => outcomes.push(outcome))
+  let lastCheckAt: number | null = 1_000
+  const { settings, feed, available, status, quitTimeInstall } = createUpdaterCollaborators()
+  settings.connect({ setLastUpdateCheckAt: (at) => (lastCheckAt = at) })
+  feed.autoUpdater()
+  quitTimeInstall.setSupported(true)
+  available.offer('1.6.0')
+  quitTimeInstall.applyToOffer(false)
+  const installsAfterOffer = mocks.native.autoInstallOnAppQuit
+  quitTimeInstall.acceptsDownload('1.6.0', false)
+  status.send({ state: 'downloaded', version: '1.6.0' })
+  quitTimeInstall.prepareForQuit()
+  await quitTimeInstall.recordInstallOnQuit()
+  return {
+    installs: [installsAfterOffer, mocks.native.autoInstallOnAppQuit],
+    blocksOrcaOpen: existsSync(getQuitInstallMarkerPath(mocks.userData)),
+    lastCheckAt,
+    outcomes
   }
-  const def = out('deferred', 'install_dir_unwritable')
-  expect(outcomes).toEqual([def, def, def])
-  outcomes.length = 0
-  dirs.push((d.v = mkdtempSync(join(tmpdir(), 'orca-quit-marker-'))))
-  const p = [isProt(`${PF} Custom${O}`, ENV), isProt(`${PF} (x86)${O}`, { ProgramFiles: PF })]
-  expect(p).toEqual([false, true])
-  const res = await runQuit(`C:\\Users\\alice\\AppData\\Local\\Programs${O}`, false)
-  expect(res).toEqual([true, true, true, true])
-  expect(outcomes).toEqual([out('handoff', 'none')])
+}
+
+// STA-40784: the silent NSIS install leaves Orca.exe and the CLI missing while it runs.
+it('never installs on a plain Windows quit, and offers the download again at the next launch', async () => {
+  const quit = { stage: 'install', trigger: 'quit' }
+  expect(await quitWithDownload('win32')).toEqual({
+    installs: [false, false],
+    blocksOrcaOpen: false,
+    lastCheckAt: null,
+    outcomes: [{ ...quit, result: 'deferred', reason: 'restart_required' }]
+  })
+  expect(await quitWithDownload('linux')).toEqual({
+    installs: [true, true],
+    blocksOrcaOpen: true,
+    lastCheckAt: 1_000,
+    outcomes: [{ ...quit, result: 'handoff', reason: 'none' }]
+  })
 })

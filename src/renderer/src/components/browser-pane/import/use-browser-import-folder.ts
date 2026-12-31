@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import type { BrowserImportSourceOption } from '@/lib/browser/cookies/browser-data-import-model'
 import type {
@@ -12,37 +13,40 @@ type FolderError = Exclude<BrowserImportFolderChoice['status'], 'selected' | 'ca
 
 export function useBrowserImportFolder(
   api: BrowserImportSourcesApi | undefined,
-  profileId: string
+  profileId: string,
+  onBrowse?: () => void
 ) {
   const mounted = useMountedRef()
   const [choice, setChoice] = useState<Choice | null>(null)
   const [path, setPath] = useState('')
   const [error, setError] = useState<FolderError | null>(null)
   const [pending, setPending] = useState<'browse' | 'path' | null>(null)
-  const generation = useRef(0)
+  const requestId = useRef<string | null>(null)
   const grant = useRef<string | null>(null)
 
-  useEffect(
-    () => () => {
-      generation.current++
-      if (grant.current) {
-        void api?.release(grant.current).catch(() => {})
-      }
-      grant.current = null
-    },
-    [api]
-  )
+  const cancelPending = useCallback(() => {
+    if (requestId.current) {
+      void api?.release(requestId.current).catch(() => {})
+      requestId.current = null
+      setPending(null)
+    }
+  }, [api])
 
-  function edit(value: string) {
-    generation.current++
+  const release = useCallback(() => {
+    cancelPending()
     if (grant.current) {
       void api?.release(grant.current).catch(() => {})
+      grant.current = null
     }
-    grant.current = null
+  }, [api, cancelPending])
+
+  useEffect(() => release, [release])
+
+  function edit(value: string) {
+    release()
     setChoice(null)
     setError(null)
     setPath(value)
-    setPending(null)
   }
 
   async function choose(
@@ -52,18 +56,23 @@ export function useBrowserImportFolder(
     if (!api) {
       return
     }
-    const request = ++generation.current
+    const request = createNonSecureContextUuid()
+    requestId.current = request
+    if (value === undefined) {
+      onBrowse?.()
+    }
     setPending(value === undefined ? 'browse' : 'path')
     setError(null)
     const result = await api
-      .chooseFolder(profileId, value)
+      .chooseFolder(profileId, value, request)
       .catch(() => ({ status: 'unreadable' as const }))
-    if (!mounted.current || generation.current !== request) {
+    if (!mounted.current || requestId.current !== request) {
       if (result.status === 'selected') {
         void api.release(result.profiles[0].id).catch(() => {})
       }
       return
     }
+    requestId.current = null
     setPending(null)
     if (result.status === 'canceled') {
       return
@@ -80,7 +89,7 @@ export function useBrowserImportFolder(
       select(folderSource(result, result.profiles[0]))
     }
   }
-  return { choice, path, error, pending, edit, choose, api }
+  return { choice, path, error, pending, edit, choose, cancelPending, api }
 }
 
 export type ImportFolder = ReturnType<typeof useBrowserImportFolder>
@@ -95,6 +104,8 @@ export function folderSource(
     browserLabel: folder.browserLabel,
     profileName: profile.name,
     profileDirectory: profile.id,
+    directoryLabel: profile.directoryLabel,
+    duplicateName: folder.profiles.some((p) => p.id !== profile.id && p.name === profile.name),
     available: {
       history: true,
       extensions: profile.format === 'chromium',

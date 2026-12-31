@@ -27,6 +27,7 @@ import { HeldPageStarts } from '../session-tabs/person/teammate-workspace-surfac
 import type { MobileBrowserTabOwnership } from '../session-tabs/restoration/mobile-browser-tab-ownership'
 import { emptyMobileSessionTabsSnapshot } from '../session-tabs/publication/empty-session-tabs-frame'
 import { resolveBrowserTargetOwnerWindowKey } from '../window-ownership/browser-target-window-owner'
+import { AgentOwnTabs } from './agent-tabs/agent-own-tabs'
 import { createBrowserCommandControls } from './browser-command-controls'
 import { createBrowserRowControls } from './browser-row-controls'
 import type { BrowserRpcRouting } from './client-pages/browser-rpc-routing'
@@ -51,6 +52,7 @@ const NO_LIVE_PAGE: BrowserTabLiveRowFields = { certificateFailure: null }
 
 export class RuntimeBrowserPart implements RuntimeBrowser {
   readonly heldPageStarts = new HeldPageStarts()
+  readonly agentOwnTabs = new AgentOwnTabs()
   readonly browserHostBindings = new RuntimeBrowserHostBindings()
   readonly hostLeases: BrowserHostLeaseRegistry
   readonly serveBrowserTabs: ServeBrowserTabs
@@ -169,6 +171,10 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
   // Why: browser profiles change in main's session registry, outside runtime methods.
   notifyBrowserProfilesChanged(change?: BrowserSessionProfileChange): void {
     this.deps.window.notifier?.browserProfilesChanged()
+    this.notifyBrowserProfileClients(change)
+  }
+
+  notifyBrowserProfileClients(change?: BrowserSessionProfileChange): void {
     this.deps.events.emitClientEvent({ type: 'browserProfilesChanged', ...change })
   }
 

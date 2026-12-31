@@ -14,7 +14,7 @@ import type {
 } from '../site-settings/browser-site-permission'
 
 /** Every prompt a page in the built-in browser can raise: what it shows, and an answer. */
-export type BrowserPagePromptKinds = {
+type BrowserPagePromptKinds = {
   'cookie-import': {
     details: BrowserCookieImportPrompt
     answer: BrowserCookieImportPromptDecision

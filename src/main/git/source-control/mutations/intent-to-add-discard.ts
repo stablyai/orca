@@ -15,13 +15,13 @@ export function isEmptyBlobObjectName(oid: string): boolean {
   return EMPTY_BLOB_OBJECT_NAMES.has(oid)
 }
 
-export type TrackedIndexEntries = {
+type TrackedIndexEntries = {
   paths: string[]
   nonGitlinkPaths: Set<string>
   emptyBlobModes: Map<string, string>
 }
 
-export type EmptyIndexRemovalTarget = {
+type EmptyIndexRemovalTarget = {
   repoRelativePath: string
   mode: string
   filePaths: string[]

@@ -6,12 +6,12 @@ import {
   type ClaudeAccountRecipe
 } from '#shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import { agentSessionOwnerObservationIsLive } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import { getManagedAccountDisplayName } from '../../../../../../shared/agent-accounts/managed-account-display-names'
-import type { AgentSessionUsageAccount } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
-import { requireLegacyAgentSessionAccountHome } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { normalizeRuntimePathForLocalPlatform } from '../../../../../../shared/file-access/cross-platform-path'
-import { nativeChatShellEnvironmentPolicy } from '../../../../../../shared/native-chat/settings/native-chat-shell-environment'
+import { getManagedAccountDisplayName } from '#shared/agent-accounts/managed-account-display-names'
+import type { AgentSessionUsageAccount } from '#shared/agent-session/lifecycle/accounts/agent-session-account-usage'
+import { requireLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import { normalizeRuntimePathForLocalPlatform } from '#shared/file-access/cross-platform-path'
+import { nativeChatShellEnvironmentPolicy } from '#shared/native-chat/settings/native-chat-shell-environment'
 import type { ClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-router'
 import { getClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { withoutEndlessClaudeWait } from '../../../../../claude-accounts/runtime-auth/claude-saved-login-use'
@@ -27,7 +27,7 @@ import {
 import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
-} from '../../../../../../shared/shell/launch/environment-overlay'
+} from '#shared/shell/launch/environment-overlay'
 import { claudeLaunchDestinationHome } from '../../../../../claude/structured/launch/claude-launch-destination-home'
 import { fetchActiveClaudeRateLimits } from '../../../../../rate-limits/providers/claude/claude-active-usage-fetch'
 import { claudeUsesNonSubscriptionAuth } from '../../../../../rate-limits/providers/claude/claude-non-subscription-auth'

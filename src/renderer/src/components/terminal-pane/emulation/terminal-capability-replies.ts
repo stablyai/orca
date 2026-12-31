@@ -1,17 +1,21 @@
 import { registerTerminalDa1Owner } from '../../../lib/pane-manager/terminal-protocol/terminal-da1-ownership'
 import type { IDisposable, IParser, Terminal } from '@xterm/xterm'
+import { version as xtermVersion } from '@xterm/xterm/package.json'
 import {
   sendTerminalOscColorQueryReplies as sendTerminalOscColorQueryRepliesForColors,
   terminalOscColorQueryReplies,
   terminalOscColorQuerySlotsForBody,
   type TerminalOscColorQuerySlot
-} from '../../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
-import { isTerminalPixelSizeQuerySequence } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
-import { readTerminalMouseEncoding } from '../../../../../shared/terminal/protocol/input-modes/terminal-mouse-encoding'
+} from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
+import {
+  isTerminalPixelSizeQuerySequence,
+  isTerminalVersionQuerySequence
+} from '#shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { readTerminalMouseEncoding } from '#shared/terminal/protocol/input-modes/terminal-mouse-encoding'
 import { guardParserHandler } from '@/lib/pane-manager/terminal-protocol/terminal-parser-handler-guard'
 import { parseSgrMouseReport } from '../input/pointer/terminal-pointer-input-sequences'
-import { installMode2031QueryResponder } from '../../../../../shared/terminal/protocol/queries/terminal-mode-2031-query-responder'
-import { installProgramStatusQueryResponder } from '../../../../../shared/program-status/query-responder'
+import { installMode2031QueryResponder } from '#shared/terminal/protocol/queries/terminal-mode-2031-query-responder'
+import { installProgramStatusQueryResponder } from '#shared/program-status/query-responder'
 import { terminalThemeColorSchemeReport } from '../appearance/terminal-view-attributes-publisher'
 
 export const DEFAULT_DA1_RESPONSE = '\x1b[?1;2c'
@@ -187,6 +191,18 @@ export function replyTerminalPixelSizeQuery(
     return false
   }
   replyTerminalPixelSize(terminal, sendInput, sequence === '\x1b[14t')
+  return true
+}
+
+/** Replies to XTVERSION as xterm does; returns false without replying for any other sequence. */
+export function replyTerminalVersionQuery(
+  sendInput: (data: string) => boolean | void,
+  sequence: string
+): boolean {
+  if (!isTerminalVersionQuerySequence(sequence)) {
+    return false
+  }
+  sendInput(`\x1bP>|xterm.js(${xtermVersion})\x1b\\`)
   return true
 }
 

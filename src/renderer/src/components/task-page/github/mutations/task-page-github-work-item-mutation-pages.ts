@@ -48,7 +48,7 @@ export function patchTaskPageGitHubWorkItemPages(
 }
 
 /** Match each item to pending/confirmed authority by repoId + itemId + remembered sourceScope. */
-export function applyPendingTaskPageGitHubMutationsToItems(
+function applyPendingTaskPageGitHubMutationsToItems(
   items: readonly GitHubWorkItem[]
 ): GitHubWorkItem[] {
   return items.map((item) => {

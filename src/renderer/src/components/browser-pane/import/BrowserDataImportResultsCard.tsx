@@ -122,8 +122,8 @@ function categoryState(category: BrowserImportCategory, props: ResultProps, t: T
   const running = progress?.active?.[category]
   const failed = !running && Boolean(progress?.errors[category] || result?.status === 'error')
   const error = progress?.errors[category]?.message ?? result?.error
-  const skipped = (progress?.stopped || !progress?.active) && !result && !failed
   const waiting = !result && !failed && !running
+  const skipped = waiting && (!progress?.active || progress.stopped || progress.retrying)
   const detail = categoryDescription(category, t, file, remoteHostLabel, true)
   const warning = result && 'warning' in result ? result.warning : undefined
   const skippedPasswords =
@@ -153,7 +153,7 @@ export function BrowserDataImportResultsCard(props: ResultProps) {
           const label = categoryLabel(category, t)
           const status = running ? 'running' : failed ? 'error' : result?.status
           return (
-            <li key={category} className="flex items-start gap-3 px-2 py-2.5">
+            <li key={category} data-import-row="" className="flex items-start gap-3 px-2 py-2.5">
               <span
                 aria-hidden
                 className="grid h-5 w-4 shrink-0 place-items-center text-muted-foreground"

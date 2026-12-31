@@ -1,7 +1,7 @@
 // The setup cards' own pieces: how far along a setup is, and its list of steps.
 import { Text, View } from 'react-native'
 import { AlertCircle, Check, Circle } from 'lucide-react-native'
-import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
+import { AgentWorkingSpinner } from '../../../../agents/presentation/AgentWorkingSpinner'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { radii, spacing } from '../../../../theme/mobile-theme'
@@ -101,7 +101,7 @@ export function MobileBotCardSteps({
             ) : step.asks ? (
               <View style={styles.asks} />
             ) : (
-              <LoadingSpinner size={14} color={colors.textSecondary} />
+              <AgentWorkingSpinner size={14} />
             )}
           </View>
           <View style={styles.stepWords}>

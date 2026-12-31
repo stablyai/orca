@@ -10,7 +10,7 @@ import {
 import { getTrackedSingleTargetWorktreeAliases } from './worktree-meta-structure-index'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type WorktreeMetaAliasProjectionSource = Pick<
+type WorktreeMetaAliasProjectionSource = Pick<
   PersistedState,
   'worktreeMeta' | 'worktreeIdentityAliases'
 >

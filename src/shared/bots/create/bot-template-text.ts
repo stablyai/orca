@@ -24,7 +24,7 @@ const eventKey = (event: BotTemplateEvent, part: 'trigger' | 'action'): string =
   `events.${event.id}.${part}`
 
 /** Each English template word with its key under `bots.templates.<id>.`. */
-export function botTemplateTextKeys(template: BotTemplate): [key: string, english: string][] {
+function botTemplateTextKeys(template: BotTemplate): [key: string, english: string][] {
   const fields: [string, string | undefined][] = [
     ['name', template.name],
     ['line', template.line],

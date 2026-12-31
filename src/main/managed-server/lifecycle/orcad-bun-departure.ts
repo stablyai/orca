@@ -2,8 +2,8 @@
 import {
   orcadRuntimePairOf,
   orcadSlotToRun
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { readOrcadActivationTransaction } from '../activation/orcad-activation-transaction-store'
