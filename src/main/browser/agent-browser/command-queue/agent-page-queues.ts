@@ -10,6 +10,10 @@ export class AgentPageQueues {
     return this.running.get(sessionName)
   }
 
+  hasPendingWork(sessionName: string): boolean {
+    return this.running.has(sessionName) || (this.waiting.get(sessionName)?.length ?? 0) > 0
+  }
+
   /** Adds a command without starting it; the result takes it back out if it has not started. */
   add(sessionName: string, command: QueuedCommand): () => void {
     let queue = this.waiting.get(sessionName)

@@ -45,6 +45,7 @@ export function createAgentBrowserBridgeParts(
     helperProcess,
     queues,
     watchPopupClose,
+    hasInterceptRoutes: (sessionName) => interceptRoutes.hasRoutes(sessionName),
     forgetAllInterceptRoutes: () => interceptRoutes.forgetAll()
   })
   const interceptRoutes: AgentPageInterceptRoutes = new AgentPageInterceptRoutes({

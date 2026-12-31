@@ -21,7 +21,8 @@ export class AgentBrowserSession {
     readonly proxy: CdpWsProxy,
     readonly cdpEndpoint: string,
     // Revalidate after queue delay, when the tab may have disappeared.
-    readonly webContentsId: number
+    readonly webContentsId: number,
+    readonly browserPageId = ''
   ) {}
 
   get consecutiveTimeouts(): number {

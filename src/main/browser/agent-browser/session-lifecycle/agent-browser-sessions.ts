@@ -1,10 +1,12 @@
 import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { unrefTimer } from '#shared/timers/unref-timer'
 import { runOutsideRemoteCliBrowserScope } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import { isAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
 import { BrowserError } from '../../browser-error'
 import { assertTeamAllowsBrowserUse } from '../../browser-team-policy'
 import { CdpWsProxy } from '../../cdp/transport/cdp-ws-proxy'
+import { getBrowserPageIdleDiscard } from '../../guest-lifecycle/browser-page-idle-discard'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 import type { AgentPageQueues } from '../command-queue/agent-page-queues'
 import { pageUnavailableError } from '../helper-process/agent-browser-command-errors'
@@ -16,6 +18,9 @@ import { AGENT_BROWSER_CLEANUP_TIMEOUT_MS } from './agent-browser-cleanup-option
 import { AgentBrowserSession } from './agent-browser-session'
 
 const AGENT_BROWSER_CLEANUP_CONCURRENCY = 4
+// Tear down CdpWsProxy and detach webContents.debugger after the helper daemon disconnects so Memory Saver can reclaim idle tabs.
+const AGENT_SESSION_DISCONNECTED_IDLE_TEARDOWN_MS = 60_000
+const AGENT_SESSION_UNCONNECTED_IDLE_TEARDOWN_MS = 5 * 60_000
 
 type AgentBrowserSessionsHost = {
   browserManager: Pick<BrowserManager, 'control' | 'paintHolds'>
@@ -24,8 +29,9 @@ type AgentBrowserSessionsHost = {
     AgentBrowserHelperProcess,
     'cancel' | 'closeStaleSession' | 'run' | 'sweepOrphans' | 'waitForSessionExit'
   >
-  queues: Pick<AgentPageQueues, 'rejectForClosedSession'>
+  queues: Pick<AgentPageQueues, 'hasPendingWork' | 'rejectForClosedSession'>
   watchPopupClose: (webContentsId: number) => void
+  hasInterceptRoutes: (sessionName: string) => boolean
   forgetAllInterceptRoutes: () => void
 }
 
@@ -35,6 +41,7 @@ export class AgentBrowserSessions {
   private readonly pendingCreation = new Map<string, Promise<void>>()
   // Await the old close before reusing its session name, or it can close the replacement.
   private readonly pendingDestruction = new Map<string, Promise<void>>()
+  private readonly idleTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private shutdownStarted = false
 
   constructor(private readonly host: AgentBrowserSessionsHost) {}
@@ -67,6 +74,7 @@ export class AgentBrowserSessions {
     }
     this.assertCommandAdmission()
 
+    this.clearIdleTeardown(sessionName)
     const existing = this.sessions.get(sessionName)
     if (existing?.webContentsId === webContentsId) {
       return
@@ -113,7 +121,9 @@ export class AgentBrowserSessions {
       )
       const cdpEndpoint = await proxy.start()
 
-      this.sessions.set(sessionName, new AgentBrowserSession(proxy, cdpEndpoint, webContentsId))
+      const session = new AgentBrowserSession(proxy, cdpEndpoint, webContentsId, browserPageId)
+      this.sessions.set(sessionName, session)
+      this.scheduleIdleTeardown(sessionName, session, AGENT_SESSION_UNCONNECTED_IDLE_TEARDOWN_MS)
       this.host.watchPopupClose(webContentsId)
     }
 
@@ -147,6 +157,7 @@ export class AgentBrowserSessions {
       }
     }
 
+    this.clearIdleTeardown(sessionName)
     const session = this.sessions.get(sessionName)
     if (!session) {
       if (!options.keepQueuedCommands) {
@@ -192,6 +203,10 @@ export class AgentBrowserSessions {
 
   async destroyAll(options?: AgentBrowserCleanupOptions): Promise<void> {
     this.shutdownStarted = true
+    for (const timer of this.idleTimers.values()) {
+      clearTimeout(timer)
+    }
+    this.idleTimers.clear()
     // Pending creation and destruction can own daemons absent from the session map.
     const sessionNames = new Set([
       ...this.sessions.keys(),
@@ -239,6 +254,58 @@ export class AgentBrowserSessions {
     const session = this.sessions.get(sessionName)
     if (session?.proxy === proxy) {
       session.forgetHelperState()
+      this.scheduleIdleTeardown(sessionName, session, AGENT_SESSION_DISCONNECTED_IDLE_TEARDOWN_MS)
     }
+  }
+
+  private clearIdleTeardown(sessionName: string): void {
+    const timer = this.idleTimers.get(sessionName)
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      this.idleTimers.delete(sessionName)
+    }
+  }
+
+  private scheduleIdleTeardown(
+    sessionName: string,
+    session: AgentBrowserSession,
+    delayMs: number
+  ): void {
+    this.clearIdleTeardown(sessionName)
+    if (this.shutdownStarted) {
+      return
+    }
+    const timer = setTimeout(() => {
+      if (this.idleTimers.get(sessionName) === timer) {
+        this.idleTimers.delete(sessionName)
+      }
+      if (this.shutdownStarted || this.sessions.get(sessionName) !== session) {
+        return
+      }
+      if (session.proxy.hasActiveClient()) {
+        return
+      }
+      if (
+        session.activeProcess !== null ||
+        session.activeCapture ||
+        this.host.queues.hasPendingWork(sessionName) ||
+        this.host.hasInterceptRoutes(sessionName)
+      ) {
+        return
+      }
+      const { browserPageId } = session
+      void this.destroy(sessionName, {
+        closeTimeoutMs: AGENT_BROWSER_CLEANUP_TIMEOUT_MS,
+        keepQueuedCommands: true
+      })
+        .then(() => {
+          if (browserPageId) {
+            getBrowserPageIdleDiscard().rearm(browserPageId)
+          }
+        })
+        .catch(() => {})
+    }, delayMs)
+    unrefTimer(timer)
+    this.idleTimers.set(sessionName, timer)
   }
 }
