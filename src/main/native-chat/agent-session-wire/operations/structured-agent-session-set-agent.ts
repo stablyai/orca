@@ -119,6 +119,7 @@ async function preflight(
   }
   const catalog = await authority.readCatalog({
     agent: optionCatalogAgent(agent),
+    selectedModel: model,
     workspacePath: agentSessionPinnedLaunchDirectory(record),
     ...(same ? { sessionId, inSessionWorkspace: true } : {}),
     waitForListing: true,

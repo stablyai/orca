@@ -2,6 +2,11 @@ import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-s
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
+import { acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
+import { createAgentModelCatalogService } from '../../../agent-model-catalog/agent-model-catalog-service'
+import { AgentModelCatalogStore } from '../../../agent-model-catalog/agent-model-catalog-store'
+import { claudeAndCodexDeclared } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   createQueuedMessageTestRig,
@@ -26,6 +31,7 @@ afterEach(async () => {
 
 const claudeHome = { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude' } as const
 const codexHome = { variable: 'CODEX_HOME', path: '/private-fixture/codex' } as const
+const opencodeHome = { kind: 'opencode', locator: { kind: 'unmanaged' } } as const
 
 function currentFence(current: QueuedMessageTestRig): number {
   return current.store.getConversation(SESSION)!.currentFence
@@ -239,6 +245,55 @@ describe('in-chat harness switching invariants', () => {
         blocks: [{ type: 'text', text: 'Original Claude context.' }]
       })
     )
+  })
+
+  it('reads the efforts of the requested model from a catalog that has not opened it yet', async () => {
+    const agents = claudeAndCodexDeclared()
+    agents.setDynamic({
+      definition: acpStructuredAgentDefinition(acpLaunchSpecFor('opencode')!),
+      adapter: agents.registration('codex')!.adapter
+    })
+    const catalog = createAgentModelCatalogService({
+      store: new AgentModelCatalogStore(),
+      getConversation: () => undefined,
+      getRecord: () => undefined,
+      drivesRecord: () => true,
+      resolveAccountHome: async () => opencodeHome,
+      probes: {
+        opencode: async (_home, { selectedModels = [] } = {}) => ({
+          origin: 'probe',
+          complete: true,
+          models: ['openai/first', 'openai/second'].map((id) => ({
+            id,
+            label: id,
+            isDefault: id === 'openai/first',
+            ...(selectedModels.includes(id)
+              ? { efforts: [{ value: 'high', label: 'High' }] }
+              : { efforts: [], effortsKnown: false as const })
+          }))
+        })
+      }
+    })
+    try {
+      rig = await createQueuedMessageTestRig({
+        agent: 'claude',
+        restartable: true,
+        hostDeps: {
+          agents,
+          resolveSwitchAccountHome: async () => opencodeHome
+        }
+      })
+      await rig.host.mutations.setAgent(
+        { ...pick, agent: 'opencode', model: 'openai/second' },
+        { ...authority, readCatalog: (query) => catalog.read(query) }
+      )
+      expect(rig.store.getRecord(SESSION)).toMatchObject({
+        provider: 'opencode',
+        options: { model: 'openai/second', effort: 'high' }
+      })
+    } finally {
+      await catalog.stop()
+    }
   })
 
   it('keeps the live owner and handle chain when the target loses its account or cannot ask for approval', async () => {
