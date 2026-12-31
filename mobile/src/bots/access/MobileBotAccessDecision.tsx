@@ -212,7 +212,7 @@ export function useBotAccessDecisionPage(
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.sheetSurface },
+  page: { flex: 1, backgroundColor: colors.panelPage },
   tile: {
     width: 48,
     height: 48,
