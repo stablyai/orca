@@ -1,3 +1,6 @@
+import { ThisComputerScopeLabel } from '../../host-scope/setting-scope-label'
+import { getChatLaunchEntriesByKey } from '../../chat/chat-launch-search'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { revealInstalledAgentChoice } from './installed-agent-choice-reveal'
 import { useEffect, useId, type JSX, type ReactNode } from 'react'
 import { Check, ChevronRight } from 'lucide-react'
@@ -142,6 +145,7 @@ export function AgentDefaultSurfaceSection({
     updateLocalSettings: updateSettings,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
   })
+  const paired = useAppStoreKey('runtimeEnvironments', (hosts) => hosts.length > 0)
   const onServer = hostScope.target.kind === 'environment'
   const serverReady = hostScope.available && hostSurface.setting.state === 'ready'
   const pending = mutation.isPending('default-surface') || (onServer && !serverReady)
@@ -254,18 +258,28 @@ export function AgentDefaultSurfaceSection({
             selectOnClick={onServer}
           />
         </div>
-        {onServer ? null : (
-          <div className="mt-3 flex justify-end">
-            <button
-              type="button"
-              onClick={revealInstalledAgentChoice}
-              className="inline-flex items-center gap-0.5 rounded-sm text-[13px] font-medium underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              {t('settings.agents.defaultSurfacePerAgent', 'Choose per agent')}
-              <ChevronRight className="size-3.5" />
-            </button>
-          </div>
-        )}
+        <div className="mt-3 flex justify-end">
+          <button
+            type="button"
+            onClick={
+              onServer || paired
+                ? () =>
+                    appStoreActions.openSettingsTarget({
+                      pane: 'chat',
+                      repoId: null,
+                      hostScope: { kind: 'local' },
+                      sectionId: getChatLaunchEntriesByKey(t).agents.targetSectionId,
+                      focusFirstControl: true
+                    })
+                : revealInstalledAgentChoice
+            }
+            className="inline-flex items-center gap-0.5 rounded-sm text-[13px] font-medium underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            {t('settings.agents.defaultSurfacePerAgent', 'Choose per agent')}
+            {onServer && <ThisComputerScopeLabel />}
+            <ChevronRight className="size-3.5" />
+          </button>
+        </div>
       </SettingsGroup>
     </div>
   )
