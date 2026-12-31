@@ -195,6 +195,11 @@ export async function startAcpStructuredSession(
     if (connection?.lastCloseResult?.killDelivered && !connection.exited) {
       throw new AgentSessionAcquisitionRootExitObservedError(cause, 'kill-delivered')
     }
+    const unanswered = connection && exitedOnItsOwn && !isAgentSessionPreSpawnError(error)
+    // Read before the check below: a close can arrive while the last output drains.
+    const stderr = unanswered
+      ? await (connection.stderrTailAfterExit?.() ?? connection.stderrTail())
+      : ''
     if (attempt.signal.aborted) {
       const closed = new Error(`${acpAgentName(deps.spec.agent)} was closed while starting`, {
         cause: error
@@ -206,8 +211,7 @@ export async function startAcpStructuredSession(
       withProviderSpawnAbsence(cause, connection.spawnAbsence)
       withLostProviderOutcome(cause, connection.exitStatus)
     }
-    if (connection && exitedOnItsOwn && !isAgentSessionPreSpawnError(error)) {
-      const stderr = await (connection.stderrTailAfterExit?.() ?? connection.stderrTail())
+    if (unanswered) {
       throw new AgentSessionAcquisitionExitProvenError(
         withObservedProviderExit(new Error(stderr || String(error), { cause: error }))
       )
