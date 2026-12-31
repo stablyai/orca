@@ -42,6 +42,20 @@ describe('ingestRgJsonLine', () => {
     expect(acc.totalMatches).toBe(2)
     expect(Array.from(acc.fileMap.values())[0].matchCount).toBe(2)
   })
+
+  it('skips a line ripgrep reports with no submatch', () => {
+    // Why: a lookbehind like (?<!\s)// reports nonmatching lines with empty submatches; they were counted and highlighted.
+    const acc = createAccumulator()
+    ingestRgJsonLine(makeMatch('/root/a.ts', 2, [], '// setup'), '/root', acc, 100)
+    ingestRgJsonLine(
+      makeMatch('/root/a.ts', 3, [{ start: 6, end: 8 }], 'run();// TODO'),
+      '/root',
+      acc,
+      100
+    )
+    expect(acc.totalMatches).toBe(1)
+    expect(Array.from(acc.fileMap.values())[0].matchCount).toBe(1)
+  })
 })
 
 describe('ingestGitGrepLine', () => {

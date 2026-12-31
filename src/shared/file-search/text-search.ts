@@ -139,6 +139,10 @@ export function ingestRgJsonLine(
     return 'continue'
   }
   const data = msg.data
+  // Why: ripgrep reports a line with no submatch (e.g. a lookbehind that fails there); it is not a match.
+  if (data.submatches?.length === 0) {
+    return 'continue'
+  }
   const rawPath = data.path?.text
   if (typeof rawPath !== 'string') {
     // File APIs accept strings, so byte-only filenames cannot be opened losslessly.
