@@ -137,6 +137,12 @@ it('releases a held wait when the coordinator is retired', async () => {
   await expect(held.answer).resolves.toMatchObject({ told: 'unanswered', timedOut: false })
 })
 
+/** Whether Orca's notice leaves the asker free to wait, as it may only while its coordinator is there. */
+const mayWaitForUser = (db: OrchestrationDb, questionId: string) =>
+  db.inbox
+    .getAllMessages(`dispatch:${db.questions.getQuestion(questionId)?.dispatch_id}`)
+    .some(({ body }) => body.includes('may be asking the user'))
+
 const NEXT_CHAT = caller(RANGER_CHAT).orcaSessionId
 
 const REBINDS: [string, (db: OrchestrationDb, runId: string) => void][] = [
@@ -245,6 +251,7 @@ it("rests a paired worker on its ask through its coordinator's hold, but not Orc
 it.each([
   { prompted: false, end: 'exits' },
   { prompted: true, end: 'exits' },
+  { prompted: true, end: 'ends its turn' },
   { prompted: true, end: 'loses its Run' }
 ])(
   'holds an ask while its terminal coordinator asks a person (prompt first: $prompted), until it $end',
@@ -290,6 +297,9 @@ it.each([
       // Its exit names only the pty: the handle no longer resolves.
       terminal = null
       reconciler.ptyChanged('pty_coord')
+    } else if (end === 'ends its turn') {
+      terminal = { ...working, working: false }
+      reconciler.terminalChanged('terminal:term_coord', false)
     } else {
       db.runBindings.bindRun({
         runId,
@@ -301,6 +311,7 @@ it.each([
     }
     await reconciler.settled()
     expect(db.questions.getQuestion(message.id)?.told).toBe('unanswered')
+    expect(mayWaitForUser(db, message.id)).toBe(end === 'ends its turn')
   }
 )
 
@@ -308,7 +319,8 @@ it.each([
 async function recordTurn(
   rig: QueuedMessageTestRig,
   id: string,
-  state: 'running' | 'completed'
+  state: 'running' | 'completed' | 'interrupted',
+  outcome?: 'failure'
 ): Promise<void> {
   await rig.journal().appendItem(
     { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: `turn-of-${id}`, ordinal: 0 },
@@ -317,7 +329,7 @@ async function recordTurn(
       turnId: `turn-of-${id}`,
       startedAt: HOST_TEST_NOW,
       userItemId: agentJournalSubmissionKey(id),
-      ...(state === 'running' ? { state } : { state, completedAt: HOST_TEST_NOW })
+      ...(state === 'running' ? { state } : { state, outcome, completedAt: HOST_TEST_NOW })
     },
     { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
@@ -325,9 +337,16 @@ async function recordTurn(
   await rig.settleAccepted(id, id)
 }
 
-it.each(['answers', 'skips it', 'closes the chat'] as const)(
-  "holds an ask while its chat coordinator's async question is open, until the person %s",
-  async (end) => {
+it.each([
+  { end: 'answers', stillThere: true },
+  { end: 'answers, but that turn fails', stillThere: false },
+  { end: 'answers, but the agent dies', stillThere: false },
+  { end: 'skips it', stillThere: true },
+  { end: 'skips it while the bot is paused', stillThere: false },
+  { end: 'closes the chat', stillThere: false }
+])(
+  "holds an ask while its chat coordinator's async question is open, until the person $end",
+  async ({ end, stillThere }) => {
     const harness = createOrchestrationRpcHarness()
     const { db, runtime } = harness.setup(false)
     const coordinator = caller(DOCS_CHAT)
@@ -336,7 +355,7 @@ it.each(['answers', 'skips it', 'closes the chat'] as const)(
     const { reconciler, stop } = installQuestionReconciler(db, {
       reads: {
         liveSession: (root) => root,
-        chatReceiving: () => null,
+        chatReceiving: () => (end.includes('paused') ? null : DOCS_CHAT),
         chatHandingOver: () => false,
         terminal: () => null,
         terminalHandingOver: () => false,
@@ -399,19 +418,22 @@ it.each(['answers', 'skips it', 'closes the chat'] as const)(
     await decided()
     expect(told()).toBeNull()
 
-    if (end === 'answers') {
+    if (end.startsWith('answers')) {
       const answer = await rig.workingSend()
       await recordTurn(rig, answer, 'running')
       await decided()
       expect(told()).toBeNull()
-      await recordTurn(rig, answer, 'completed')
+      const died = end.endsWith('dies')
+      const failed = end.endsWith('fails') ? 'failure' : undefined
+      await recordTurn(rig, answer, died ? 'interrupted' : 'completed', failed)
       await decided()
-    } else if (end === 'skips it') {
+    } else if (end.startsWith('skips it')) {
       await rig.host.mutations.skipAsyncQuestions(DOCS_CHAT, card.itemId)
     } else {
       await rig.host.close(DOCS_CHAT, 'user-close')
     }
     await vi.waitFor(() => expect(told()).toBe('unanswered'))
+    expect(mayWaitForUser(db, message.id)).toBe(stillThere)
   }
 )
 
