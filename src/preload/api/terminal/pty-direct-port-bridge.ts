@@ -47,10 +47,14 @@ function interruptLine(id: string, ended: boolean): boolean {
   return first
 }
 
-function bindInterruptedLine(previous: string, id: string): void {
+function bindInterruptedLine(previous: string, id: string, starting = false): void {
   const line = interrupted.get(previous)
   if (line && previous !== id) {
     interrupted.delete(previous)
+    // A new shell must receive its startup paste even inside the old typing burst.
+    if (starting) {
+      line.until = 0
+    }
     interrupted.set(id, line)
   }
 }
@@ -72,7 +76,13 @@ function refuseInterruptedInput(id: string, data: string): boolean {
 
 function refuseBurst(id: string, data: string): boolean {
   const line = interrupted.get(id)
-  if (!line || data === '\x1b' || data === '\x03' || Date.now() >= line.until) {
+  if (!line || data === '\x1b') {
+    return false
+  }
+  if (data === '\x03' || Date.now() >= line.until) {
+    if (parseAppSshPtyId(id)) {
+      interrupted.delete(id)
+    }
     return false
   }
   loseInput(id, endsLine(data))
@@ -81,7 +91,8 @@ function refuseBurst(id: string, data: string): boolean {
 
 // oxlint-disable no-control-regex -- terminal input includes Kitty and Win32 key reports.
 const release = /^\x1b\[(?:[\d:]+;\d+:3(?:;[\d:]*)?u|\d+;\d+;\d+;0;\d+;\d+_)$/
-const enter = /[\r\n\x0f]|\x1b\[13(?:[:;\d]*u|;\d+;\d+;1;\d+;\d+_)/
+const enter =
+  /[\r\n\x0f]|\x1b\[(?:(?:13|57414)(?!;2(?::[12])?u)(?:[:;][:\d;]*)?u|13;\d+;\d+;1;\d+;\d+_)/
 const cancel = /^(?:\x03|\x1b\[99(?::[\d:]*)?;5(?::1)?(?:;[\d:]*)?u|\x1b\[67;\d+;3;1;\d+;\d+_)$/
 // oxlint-enable no-control-regex
 
@@ -90,8 +101,12 @@ const refuseLineSuffix: NonNullable<PtyApi['refuseLineSuffix']> = (id, data, sou
   if (!line || release.test(data)) {
     return false
   }
+  const automatic = source === 'submit' || source === 'paste' || source === 'bracketed'
+  if (parseAppSshPtyId(id)) {
+    return portOpen && !automatic && refuseBurst(id, data)
+  }
   if (!portOpen) {
-    if (source === 'submit' || source === 'paste' || source === 'bracketed') {
+    if (automatic) {
       loseInput(id, false)
       return true
     }
@@ -108,7 +123,7 @@ const refuseLineSuffix: NonNullable<PtyApi['refuseLineSuffix']> = (id, data, sou
     line.until = 0
     return false
   }
-  const burst = source !== 'submit' && source !== 'paste' && refuseBurst(id, data)
+  const burst = !automatic && refuseBurst(id, data)
   // A terminator in the interrupted burst is discarded, never a confirmation.
   if (source !== 'submit' && !enter.test(data)) {
     if (source === 'paste') {
@@ -183,7 +198,10 @@ function startPtyDelivery(): void {
         gap++
       }
       portOpen = false
-      for (const line of interrupted.values()) {
+      for (const [id, line] of interrupted) {
+        if (Date.now() >= line.until && parseAppSshPtyId(id)) {
+          interrupted.delete(id)
+        }
         line.heldAt = undefined
       }
       for (const [id, state] of progress) {

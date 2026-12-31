@@ -42,26 +42,25 @@ export function sendTerminalQuickCommandToPane({
     return false
   }
 
+  const input = buildTerminalQuickCommandInput(
+    flattenTerminalQuickCommand(
+      command,
+      hostPlatform,
+      shellFamily,
+      pane.terminal.modes.bracketedPasteMode
+    )
+  )
   const guard = globalThis.window?.api?.pty?.refuseLineSuffix
   const id =
     guard &&
     (transport.getPtyId() ??
       useAppStore.getState().terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[pane.leafId] ??
       makePaneKey(tabId, pane.leafId))
-  if (id && guard?.(id, command.command, command.appendEnter ? 'submit' : 'paste')) {
+  const source = command.appendEnter ? 'submit' : /[\r\n]/.test(input) ? 'bracketed' : 'paste'
+  if (id && guard?.(id, input, source)) {
     return false
   }
-  const sent = transport.sendInput(
-    buildTerminalQuickCommandInput(
-      flattenTerminalQuickCommand(
-        command,
-        hostPlatform,
-        shellFamily,
-        pane.terminal.modes.bracketedPasteMode
-      )
-    ),
-    'driving'
-  )
+  const sent = transport.sendInput(input, 'driving')
   if (sent) {
     recordTerminalUserInputForLeaf(tabId, pane.leafId)
     pane.terminal.focus()

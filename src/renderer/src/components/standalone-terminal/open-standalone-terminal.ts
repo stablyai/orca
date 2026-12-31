@@ -30,8 +30,8 @@ type StandaloneTerminalArgs = {
   sessionKey: string
   /** The user's keystrokes and pastes, plus xterm's replies to output when `answersQueries`. */
   sendInput: (data: string) => boolean | Promise<boolean>
-  /** Only the session’s sole emulator answers terminal queries; mirrors leave replies to the real pane. */
   writePasteChunk?: (data: string) => boolean | Promise<boolean>
+  /** Only the session’s sole emulator answers terminal queries; mirrors leave replies to the real pane. */
   answersQueries: boolean
   getSettings: () => GlobalSettings | null
   getMacOptionAsAlt: () => MacOptionAsAlt

@@ -58,6 +58,7 @@ type PtyInputForwardSession = PaneSessionBase &
     | 'runtimeEnvironmentId'
     | 'worktreeConnectionId'
     | 'legacyRelayBridgePtyId'
+    | 'pendingStartupCommand'
     | 'syncPanePtyLayoutBinding'
     | 'restoredPtyIdForTransport'
     | 'tab'
@@ -125,7 +126,7 @@ function paneInputGuard(
   session.syncPanePtyLayoutBinding = (id) => {
     if (id && !session.disposed && session.transport.getPtyId() === id) {
       startingPanes.delete(session)
-      api.bindInterruptedLine?.(unboundId ?? session.cacheKey, id)
+      api.bindInterruptedLine?.(unboundId ?? session.cacheKey, id, !!session.pendingStartupCommand)
       unboundId = undefined
     }
     syncBinding(id)
@@ -152,7 +153,7 @@ function paneInputGuard(
       return true
     }
     if (id && unboundId) {
-      api.bindInterruptedLine?.(unboundId, id)
+      api.bindInterruptedLine?.(unboundId, id, !!session.pendingStartupCommand)
       unboundId = undefined
     }
     if (id && inputAvailable !== false) {

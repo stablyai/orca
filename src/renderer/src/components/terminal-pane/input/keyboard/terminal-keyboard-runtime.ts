@@ -248,7 +248,11 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
       getActivePaneKittyCmdArrowEncoding: () =>
         resolveKittyCmdArrowEncodingForPane(useAppStore.getState(), tabId, getActivePane())
     })
-  const createCapturedInputSender = (pane: { id: number; leafId: string }, data: string) => {
+  const createCapturedInputSender = (
+    pane: { id: number; leafId: string },
+    data: string,
+    keydown?: KeyboardEvent
+  ) => {
     const capturedTransport = paneTransportsRef.current.get(pane.id)
     const capturedPtyId = capturedTransport?.getPtyId() ?? null
     const capturedBinding = panePtyBindingsRef.current.get(pane.id) as
@@ -266,6 +270,12 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
         capturedTransport,
         capturedPtyId,
         data: overrideData,
+        source:
+          keydown?.isTrusted && keydown.key === 'Enter'
+            ? keydown.repeat
+              ? 'repeat'
+              : 'press'
+            : undefined,
         onAccepted: () => {
           if (panePtyBindingsRef.current.get(pane.id) === capturedBinding) {
             capturedBinding?.markShortcutTerminalInputSent?.()

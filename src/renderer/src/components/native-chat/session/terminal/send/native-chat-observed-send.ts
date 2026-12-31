@@ -77,15 +77,6 @@ export function sendNativeChatObservedWrites(
             options.onDeliverySettled?.(false)
             markSubmitted(index === 0 ? 'not-submitted' : 'uncertain')
           }
-          if (
-            options.clearInput === '' &&
-            !submitInput &&
-            writes.some((step) => /[\r\n]/.test(step.data)) &&
-            globalThis.window?.api?.pty?.refuseLineSuffix?.(ptyId, '', 'submit')
-          ) {
-            stopRefused()
-            return
-          }
           markWriteStarted()
           void sendRuntimePtyInputVerified(ptyId, data, 'driving', {
             ...writeOptions,

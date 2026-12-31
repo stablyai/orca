@@ -64,9 +64,6 @@ export function useNativeChatInteractiveSend(
       if (!targetPtyId) {
         return
       }
-      if (globalThis.window?.api?.pty?.refuseLineSuffix?.(targetPtyId, raw)) {
-        return
-      }
       sendRuntimePtyInput(targetPtyId, raw, 'driving')
     },
     [targetPtyId]
@@ -74,7 +71,7 @@ export function useNativeChatInteractiveSend(
 
   const sendChoice = useCallback(
     (raw: string, requireStartupDialog?: string): Promise<boolean> =>
-      targetPtyId && !globalThis.window?.api?.pty?.refuseLineSuffix?.(targetPtyId, raw)
+      targetPtyId
         ? sendRuntimePtyInputVerified(targetPtyId, raw, 'driving', {
             requireWriteSettlement: true,
             ...(requireStartupDialog !== undefined ? { requireStartupDialog } : {})

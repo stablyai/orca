@@ -205,11 +205,8 @@ async function sendBracketedPasteToAgent(args: {
       )
       // Before the check below: an agent that exits during this wait must not leave Enter to its shell.
       const submitInput = await pendingSubmitInput
-      if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
+      if ((evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) || blocked()) {
         return pasted
-      }
-      if (blocked()) {
-        return false
       }
       const submitted = await write(submitInput)
 
