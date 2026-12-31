@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { uncodedFailureToastText, readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 import type {
   FolderWorkspacePathStatus,
@@ -174,18 +174,17 @@ export function humanizeFolderWorkspacePathErrors(error: string): string {
 
 export function formatFolderWorkspaceCreateError(error: unknown): {
   title: string
-  description: string
+  description?: string
 } {
   const message = readIpcErrorDetail(error) ?? String(error)
-  return (
-    getFolderWorkspacePathErrorCopy(message) ?? {
-      title: translate(
-        'auto.lib.folderWorkspacePathStatus.createError.title.generic',
-        'Failed to create folder workspace'
-      ),
-      description: message
-    }
+  const [title, words] = uncodedFailureToastText(
+    translate(
+      'auto.lib.folderWorkspacePathStatus.createError.title.generic',
+      'Failed to create folder workspace'
+    ),
+    message
   )
+  return getFolderWorkspacePathErrorCopy(message) ?? { title, ...words }
 }
 
 export function notifyBlockedFolderWorkspacePath(
