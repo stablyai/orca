@@ -49,33 +49,32 @@ export type SlowChatMethodHooks = {
 }
 
 function collectProductionMethods(): RpcAnyMethodDeclaration[] {
-  const all: RpcAnyMethodDeclaration[] = [
-    ...EAGER_RPC_METHODS,
-    ...PAIRING_METHODS,
-    ...HOST_CAPABILITY_METHODS,
-    ...RUNTIME_CLIENT_CAPABILITY_METHODS,
-    ...SIDEBAR_REPO_ICON_METHODS,
-    ...BOT_RPC_METHODS,
-    ...REPO_METHODS,
-    ...WORKTREE_METHODS,
-    ...SESSION_TAB_METHODS,
-    SESSION_TAB_OPEN_FILE_METHOD,
-    ...CLIENT_UI_METHODS,
-    ...WINDOW_OWNERSHIP_METHODS,
-    ...NOTIFICATION_METHODS,
-    ...NATIVE_CHAT_METHODS,
-    ...STRUCTURED_AGENT_SESSION_AGENTS_METHODS,
-    ...STRUCTURED_AGENT_SESSION_METHODS,
-    ...STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS,
-    ...ORCHESTRATION_METHODS,
-    ...AGENT_ACTIVITY_METHODS,
-    ...PLUGIN_LIST_METHODS,
-    ...AUTOMATION_METHODS,
-    ...AUTOMATIC_WORK_METHODS
-  ]
   const seen = new Set<string>()
   const unique: RpcAnyMethodDeclaration[] = []
-  for (const method of all) {
+  for (const method of [
+    EAGER_RPC_METHODS,
+    PAIRING_METHODS,
+    HOST_CAPABILITY_METHODS,
+    RUNTIME_CLIENT_CAPABILITY_METHODS,
+    SIDEBAR_REPO_ICON_METHODS,
+    BOT_RPC_METHODS,
+    REPO_METHODS,
+    WORKTREE_METHODS,
+    SESSION_TAB_METHODS,
+    [SESSION_TAB_OPEN_FILE_METHOD],
+    CLIENT_UI_METHODS,
+    WINDOW_OWNERSHIP_METHODS,
+    NOTIFICATION_METHODS,
+    NATIVE_CHAT_METHODS,
+    STRUCTURED_AGENT_SESSION_AGENTS_METHODS,
+    STRUCTURED_AGENT_SESSION_METHODS,
+    STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS,
+    ORCHESTRATION_METHODS,
+    AGENT_ACTIVITY_METHODS,
+    PLUGIN_LIST_METHODS,
+    AUTOMATION_METHODS,
+    AUTOMATIC_WORK_METHODS
+  ].flat()) {
     if (!seen.has(method.name)) {
       seen.add(method.name)
       unique.push(method)
@@ -84,60 +83,68 @@ function collectProductionMethods(): RpcAnyMethodDeclaration[] {
   return unique
 }
 
-function asRecord(value: unknown): Record<string, unknown> {
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    return Object.fromEntries(Object.entries(value))
-  }
-  return {}
-}
+const asRecord = (v: unknown): Record<string, unknown> =>
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v)) : {}
+const readStr = (r: Record<string, unknown>, k: string): string | undefined =>
+  typeof r[k] === 'string' ? r[k] : undefined
+const readNum = (r: Record<string, unknown>, k: string): number | undefined =>
+  typeof r[k] === 'number' ? r[k] : undefined
 
-function readStringField(record: Record<string, unknown>, key: string): string | undefined {
-  const value = record[key]
-  return typeof value === 'string' ? value : undefined
-}
-
-function readCursorSequence(record: Record<string, unknown>): number | undefined {
-  const cursor = asRecord(record.cursor)
-  return typeof cursor.sequence === 'number' ? cursor.sequence : undefined
+function holdStream(
+  signal: AbortSignal | undefined,
+  emitEnd: () => void,
+  onReady: (ctl: { isClosed: () => boolean; finish: () => void }) => void
+): Promise<void> {
+  return new Promise<void>((resolve) => {
+    let closed = Boolean(signal?.aborted)
+    const finish = (): void => {
+      if (closed) {
+        return
+      }
+      closed = true
+      try {
+        emitEnd()
+      } catch {
+        // Transport already closed.
+      }
+      resolve()
+    }
+    if (closed) {
+      resolve()
+      return
+    }
+    signal?.addEventListener('abort', () => ((closed = true), resolve()), { once: true })
+    onReady({ isClosed: () => closed, finish })
+  })
 }
 
 export function buildSlowChatRpcMethods(hooks: SlowChatMethodHooks): RpcAnyMethodDeclaration[] {
-  const {
-    atlasBotId,
-    atlasSessionId,
-    atlasParty,
-    notebookBotId,
-    notebookSessionId,
-    journal,
-    getPolicy,
-    record
-  } = hooks
-  const seededSessions = new Set([atlasSessionId, notebookSessionId])
+  const { atlasBotId, atlasSessionId, atlasParty, notebookBotId, notebookSessionId, journal } =
+    hooks
+  const { getPolicy, record } = hooks
+  const seeded = new Set([atlasSessionId, notebookSessionId])
   let historyId = 0
   let subscribeId = 0
   let workerDockAttempts = 0
   let dockRevision = 0
 
   const cursorOf = (sequence: number) => ({ epoch: journal.epoch, sequence })
-  const backgroundTasksFor = (withWorkerDock: boolean) => ({
+  const bgTasks = (withDock: boolean) => ({
     state: 'monitoring' as const,
-    ...(withWorkerDock ? { workerDock: { revision: 'archive:1', open: true } } : {}),
+    ...(withDock ? { workerDock: { revision: 'archive:1', open: true } } : {}),
     tasks: []
   })
 
   const buildHistoryReply = (
     sessionId: string,
     direction: string,
-    part: number,
-    withWorkerDock: boolean
+    items: Record<string, unknown>[],
+    hasOlder: boolean,
+    withDock: boolean
   ) => {
-    const items = journal.rowsBySegment(sessionId, part)
-    const firstSeq = Number(items[0]!.sequence)
-    const lastSeq = Number(items.at(-1)!.sequence)
-    const oldest = cursorOf(firstSeq)
-    const newest = cursorOf(lastSeq)
+    const oldest = cursorOf(Number(items[0]!.sequence))
+    const newest = cursorOf(Number(items.at(-1)!.sequence))
     const isBefore = direction === 'before'
-    const tip = sessionId === atlasSessionId ? journal.tip : lastSeq
     return {
       ok: true as const,
       page: {
@@ -147,12 +154,12 @@ export function buildSlowChatRpcMethods(hooks: SlowChatMethodHooks): RpcAnyMetho
         direction,
         items,
         latestTurn: sessionId === atlasSessionId ? journal.latestTurn : undefined,
-        backgroundTasks: backgroundTasksFor(withWorkerDock),
+        backgroundTasks: bgTasks(withDock),
         removedItemIds: [],
         submissions: [],
         window: { oldest, newest, nextCursor: isBefore ? oldest : newest },
-        liveCursor: cursorOf(tip),
-        hasOlder: sessionId === atlasSessionId && part < 3,
+        liveCursor: cursorOf(sessionId === atlasSessionId ? journal.tip : newest.sequence),
+        hasOlder,
         hasNewer: isBefore
       }
     }
@@ -163,12 +170,11 @@ export function buildSlowChatRpcMethods(hooks: SlowChatMethodHooks): RpcAnyMetho
       return {
         ...method,
         handler: async (params: unknown, ctx: RpcContext) => {
-          const botId = readStringField(asRecord(params), 'botId')
-          if (botId === atlasBotId) {
-            return { sessionId: atlasSessionId }
-          }
-          if (botId === notebookBotId) {
-            return { sessionId: notebookSessionId }
+          const botId = readStr(asRecord(params), 'botId')
+          if (botId === atlasBotId || botId === notebookBotId) {
+            const sessionId = botId === atlasBotId ? atlasSessionId : notebookSessionId
+            record('bots.chat.open', { botId, sessionId })
+            return { sessionId }
           }
           return method.handler(params, ctx)
         }
@@ -178,11 +184,8 @@ export function buildSlowChatRpcMethods(hooks: SlowChatMethodHooks): RpcAnyMetho
       return {
         ...method,
         handler: async (params: unknown, ctx: RpcContext) => {
-          const sessionId = readStringField(asRecord(params), 'sessionId')
-          if (sessionId && seededSessions.has(sessionId)) {
-            return { unsubscribed: true }
-          }
-          return method.handler(params, ctx)
+          const sid = readStr(asRecord(params), 'sessionId')
+          return sid && seeded.has(sid) ? { unsubscribed: true } : method.handler(params, ctx)
         }
       }
     }
@@ -191,12 +194,13 @@ export function buildSlowChatRpcMethods(hooks: SlowChatMethodHooks): RpcAnyMetho
         ...method,
         handler: async (params: unknown, ctx: RpcContext) => {
           const raw = asRecord(params)
-          const sessionId = readStringField(raw, 'sessionId') ?? ''
-          const direction = readStringField(raw, 'direction') ?? 'tail'
-          const cursorSeq = readCursorSequence(raw)
-          if (!seededSessions.has(sessionId)) {
+          const sessionId = readStr(raw, 'sessionId') ?? ''
+          if (!seeded.has(sessionId)) {
             return method.handler(params, ctx)
           }
+          const direction = readStr(raw, 'direction') ?? 'tail'
+          const cursorSeq = readNum(asRecord(raw.cursor), 'sequence')
+          const limit = readNum(raw, 'limit')
           const isBefore = direction === 'before'
           let part = 0
           if (isBefore && sessionId === atlasSessionId) {
@@ -208,38 +212,38 @@ export function buildSlowChatRpcMethods(hooks: SlowChatMethodHooks): RpcAnyMetho
             }
             part = idx + 1
           }
-          const callId = ++historyId
-          record('history.request', {
-            id: callId,
-            sessionId,
-            direction,
-            part,
-            anchor: cursorSeq ?? null
-          })
+          const id = ++historyId
+          record('history.request', { id, sessionId, direction, part, anchor: cursorSeq ?? null })
           const policy = getPolicy()
-          const shouldGate =
+          if (
             sessionId === atlasSessionId &&
             policy.gated &&
             (isBefore || policy.gateTailHistory === true)
-          if (shouldGate) {
-            await new Promise<void>((resolve, reject) => {
-              hooks.onHistoryGate({
-                id: callId,
-                sessionId,
-                direction,
-                segment: part,
-                anchorSequence: cursorSeq ?? null,
-                receivedAt: Date.now(),
-                release: () => resolve(),
-                reject: (err) => reject(err)
-              })
-            })
+          ) {
+            await new Promise<void>((resolve) =>
+              hooks.onHistoryGate({ id, sessionId, direction, segment: part, release: resolve })
+            )
           }
-          record('history.reply', { sessionId, direction, part })
-          return buildHistoryReply(
+          const useRealSizing =
+            !isBefore && sessionId === atlasSessionId && getPolicy().useRealHostSizing === true
+          const pageData = useRealSizing
+            ? journal.tailRows(sessionId, limit ?? 200)
+            : {
+                items: journal.rowsBySegment(sessionId, part),
+                hasOlder: sessionId === atlasSessionId && part < 3
+              }
+          record('history.reply', {
             sessionId,
             direction,
             part,
+            count: pageData.items.length,
+            realSizing: useRealSizing
+          })
+          return buildHistoryReply(
+            sessionId,
+            direction,
+            pageData.items,
+            pageData.hasOlder,
             sessionId === atlasSessionId && getPolicy().includeWorkerDockOnCurrent
           )
         }
@@ -250,107 +254,65 @@ export function buildSlowChatRpcMethods(hooks: SlowChatMethodHooks): RpcAnyMetho
         ...method,
         handler: async (params: unknown, ctx, emit) => {
           const raw = asRecord(params)
-          const sessionId = readStringField(raw, 'sessionId') ?? ''
-          const cursorSeq = readCursorSequence(raw)
-          const p = {
-            sessionId,
-            cursor: cursorSeq !== undefined ? { sequence: cursorSeq } : undefined
-          }
-          if (!seededSessions.has(p.sessionId)) {
+          const sessionId = readStr(raw, 'sessionId') ?? ''
+          if (!seeded.has(sessionId)) {
             return method.handler(params, ctx, emit)
           }
-          let closed = false
-          ctx.signal?.addEventListener('abort', () => {
-            closed = true
-          })
+          const cursorSequence = readNum(asRecord(raw.cursor), 'sequence') ?? null
           const id = ++subscribeId
-          record('subscribe.open', {
-            id,
-            sessionId: p.sessionId,
-            cursorSequence: p.cursor?.sequence ?? null
-          })
-          const emitBatch = (
-            items: readonly Record<string, unknown>[],
-            withWorkerDock: boolean
-          ) => {
-            if (closed) {
-              return
-            }
-            const lastSeq =
-              items.length > 0
-                ? Number(items.at(-1)!.sequence)
-                : p.sessionId === atlasSessionId
-                  ? journal.tip
-                  : 1
-            emit({
-              type: 'batch',
-              sessionId: p.sessionId,
-              fence: 1,
-              latestTurn: p.sessionId === atlasSessionId ? journal.latestTurn : undefined,
-              backgroundTasks: backgroundTasksFor(withWorkerDock),
-              batch: {
-                cursor: cursorOf(lastSeq),
-                items,
-                removedItemIds: [],
-                submissions: []
+          record('subscribe.open', { id, sessionId, cursorSequence })
+          await holdStream(
+            ctx.signal,
+            () => emit({ type: 'end' }),
+            (ctl) => {
+              const emitBatch = (items: readonly Record<string, unknown>[], withDock: boolean) => {
+                if (ctl.isClosed()) {
+                  return
+                }
+                const lastSeq =
+                  items.length > 0
+                    ? Number(items.at(-1)!.sequence)
+                    : sessionId === atlasSessionId
+                      ? journal.tip
+                      : 1
+                emit({
+                  type: 'batch',
+                  sessionId,
+                  fence: 1,
+                  latestTurn: sessionId === atlasSessionId ? journal.latestTurn : undefined,
+                  backgroundTasks: bgTasks(withDock),
+                  batch: { cursor: cursorOf(lastSeq), items, removedItemIds: [], submissions: [] }
+                })
               }
-            })
-          }
-          if (p.sessionId === notebookSessionId || !getPolicy().gated) {
-            emitBatch([], p.sessionId === atlasSessionId && getPolicy().includeWorkerDockOnCurrent)
-            record('subscribe.current', { sessionId: p.sessionId, fast: true })
-            await new Promise<void>((resolve) => {
-              if (closed) {
-                resolve()
+              if (sessionId === notebookSessionId || !getPolicy().gated) {
+                emitBatch(
+                  [],
+                  sessionId === atlasSessionId && getPolicy().includeWorkerDockOnCurrent
+                )
+                record('subscribe.current', { sessionId, fast: true })
                 return
               }
-              ctx.signal?.addEventListener('abort', () => resolve(), { once: true })
-            })
-            return
-          }
-          await new Promise<void>((resolve) => {
-            const finish = (): void => {
-              if (closed) {
-                return
-              }
-              closed = true
-              try {
-                emit({ type: 'end' })
-              } catch {
-                // Transport already closed.
-              }
-              resolve()
+              hooks.onSubscribeGate({
+                id,
+                sessionId,
+                emitCurrent: (opts) => {
+                  const withDock = opts?.withWorkerDock ?? getPolicy().includeWorkerDockOnCurrent
+                  record('subscribe.current', { sessionId, withDock })
+                  emitBatch([], withDock)
+                },
+                emitDelta: (customItems) => {
+                  const items = customItems ?? journal.rowsBySegment(atlasSessionId, -1)
+                  record('subscribe.delta', { sessionId, count: items.length })
+                  emitBatch(items, getPolicy().includeWorkerDockOnCurrent)
+                },
+                disconnect: () => {
+                  record('subscribe.disconnect', { sessionId, id })
+                  ctl.finish()
+                },
+                isClosed: ctl.isClosed
+              })
             }
-            ctx.signal?.addEventListener(
-              'abort',
-              () => {
-                closed = true
-                resolve()
-              },
-              { once: true }
-            )
-            hooks.onSubscribeGate({
-              id,
-              sessionId: p.sessionId,
-              cursorSequence: p.cursor?.sequence ?? null,
-              receivedAt: Date.now(),
-              emitCurrent: (opts) => {
-                const withDock = opts?.withWorkerDock ?? getPolicy().includeWorkerDockOnCurrent
-                record('subscribe.current', { sessionId: p.sessionId, withDock })
-                emitBatch([], withDock)
-              },
-              emitDelta: (customItems) => {
-                const items = customItems ?? journal.rowsBySegment(atlasSessionId, -1)
-                record('subscribe.delta', { sessionId: p.sessionId, count: items.length })
-                emitBatch(items, getPolicy().includeWorkerDockOnCurrent)
-              },
-              disconnect: () => {
-                record('subscribe.disconnect', { sessionId: p.sessionId, id })
-                finish()
-              },
-              isClosed: () => closed
-            })
-          })
+          )
         }
       }
     }
@@ -371,63 +333,31 @@ export function buildSlowChatRpcMethods(hooks: SlowChatMethodHooks): RpcAnyMetho
             return method.handler(params, ctx, emit)
           }
           const attempt = ++workerDockAttempts
-          record('workerDock.subscribe', { attempt, includeRows: params.includeRows !== false })
-          let closed = false
-          await new Promise<void>((resolve) => {
-            const finish = (): void => {
-              if (closed) {
+          const includeRows = params.includeRows !== false
+          record('workerDock.subscribe', { attempt, includeRows })
+          await holdStream(
+            ctx.signal,
+            () => emit({ type: 'end' }),
+            (ctl) => {
+              if (!getPolicy().gated) {
+                emit(buildRunningWorkersSnapshot(params.party, 3, includeRows, ++dockRevision))
+                record('workerDock.emitted', { attempt, workers: 3, fast: true })
                 return
               }
-              closed = true
-              try {
-                emit({ type: 'end' })
-              } catch {
-                // Transport already closed.
-              }
-              resolve()
+              hooks.onWorkerDockGate({
+                attempt,
+                emitRunningWorkers: (count = 3) => {
+                  if (!ctl.isClosed()) {
+                    emit(
+                      buildRunningWorkersSnapshot(params.party, count, includeRows, ++dockRevision)
+                    )
+                    record('workerDock.emitted', { attempt, workers: count })
+                  }
+                },
+                close: ctl.finish
+              })
             }
-            ctx.signal?.addEventListener(
-              'abort',
-              () => {
-                closed = true
-                resolve()
-              },
-              { once: true }
-            )
-            if (!getPolicy().gated) {
-              emit(
-                buildRunningWorkersSnapshot(
-                  params.party,
-                  3,
-                  params.includeRows !== false,
-                  ++dockRevision
-                )
-              )
-              record('workerDock.emitted', { attempt, workers: 3, fast: true })
-              return
-            }
-            hooks.onWorkerDockGate({
-              attempt,
-              party: params.party,
-              includeRows: params.includeRows !== false,
-              receivedAt: Date.now(),
-              emitRunningWorkers: (count = 3) => {
-                if (closed) {
-                  return
-                }
-                emit(
-                  buildRunningWorkersSnapshot(
-                    params.party,
-                    count,
-                    params.includeRows !== false,
-                    ++dockRevision
-                  )
-                )
-                record('workerDock.emitted', { attempt, workers: count })
-              },
-              close: finish
-            })
-          })
+          )
         }
       })
     }

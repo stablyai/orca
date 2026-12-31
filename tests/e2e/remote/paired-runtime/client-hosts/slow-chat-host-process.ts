@@ -1,8 +1,8 @@
-// Child tsx entrypoint hosting the real paired OrcaRuntimeRpcServer with wrapped production RPCs.
+// Child Node entrypoint hosting the real paired OrcaRuntimeRpcServer with wrapped production RPCs.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { setAppEnvironment, type AppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
@@ -23,18 +23,13 @@ import {
 } from './slow-chat-journal-seed'
 import { buildSlowChatRpcMethods } from './slow-chat-methods'
 
-function sendIpc(message: Record<string, unknown>): void {
+const sendIpc = (msg: Record<string, unknown>): void => {
   if (typeof process.send === 'function') {
-    process.send(message)
+    process.send(msg)
   }
 }
-
-function asRecord(value: unknown): Record<string, unknown> {
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    return Object.fromEntries(Object.entries(value))
-  }
-  return {}
-}
+const asRec = (v: unknown): Record<string, unknown> =>
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v)) : {}
 
 async function main(): Promise<void> {
   const baseDir = process.env.ORCA_SLOW_CHAT_BASE_DIR || os.tmpdir()
@@ -43,33 +38,24 @@ async function main(): Promise<void> {
   const homeDir = path.join(userDataPath, 'home')
   mkdirSync(homeDir, { recursive: true })
 
-  const testEnv: AppEnvironment = {
-    getPath: (name) => {
-      switch (name) {
-        case 'userData':
-          return userDataPath
-        case 'home':
-          return homeDir
-        case 'temp':
-          return path.join(userDataPath, 'tmp')
-        case 'logs':
-          return path.join(userDataPath, 'logs')
-        case 'appData':
-          return path.join(userDataPath, 'appdata')
-        case 'downloads':
-          return path.join(userDataPath, 'downloads')
-        case 'exe':
-          return process.execPath
-      }
-    },
+  const envPaths: Record<string, string> = {
+    userData: userDataPath,
+    home: homeDir,
+    temp: path.join(userDataPath, 'tmp'),
+    logs: path.join(userDataPath, 'logs'),
+    appData: path.join(userDataPath, 'appdata'),
+    downloads: path.join(userDataPath, 'downloads'),
+    exe: process.execPath
+  }
+  setAppEnvironment({
+    getPath: (n) => envPaths[n] ?? userDataPath,
     getAppPath: () => process.cwd(),
     getVersion: () => '1.4.214',
     isPackaged: () => false,
     onWillQuit: () => undefined,
     exit: () => undefined,
     getAppMetrics: () => []
-  }
-  setAppEnvironment(testEnv)
+  })
 
   await Promise.all([loadBotSubsystems(), loadOrchestrationDbClass()])
   const dataFile = path.join(userDataPath, 'orca-data.json')
@@ -81,7 +67,6 @@ async function main(): Promise<void> {
     profileId: 'slow-chat-lab'
   })
   const runtime = new OrcaRuntimeService(store)
-  // Install the real StructuredAgentSessionHost + AgentSessionAttachmentStore (no stubs).
   await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
 
   const atlasBot = await runtime.parts.bots.records.create({ name: 'Atlas', agent: 'claude' })
@@ -100,108 +85,73 @@ async function main(): Promise<void> {
     atlasSessionId,
     notebookSessionId
   )
-  const atlasParty = formatOrcaSessionAddress(atlasSessionId)
 
   let policy: SlowChatPolicy = {
     gated: false,
     includeWorkerDockOnCurrent: false,
-    gateTailHistory: false
+    gateTailHistory: false,
+    useRealHostSizing: false
   }
   const historyGates = new Map<number, HistoryGate>()
   const subscribeGates = new Map<number, SubscribeGate>()
   const workerDockGates = new Map<number, WorkerDockGate>()
-
-  const wrappedMethods = buildSlowChatRpcMethods({
-    atlasBotId: atlasBot.id,
-    atlasSessionId,
-    atlasParty,
-    notebookBotId: notebookBot.id,
-    notebookSessionId,
-    journal,
-    getPolicy: () => policy,
-    record: (event, detail) => {
-      sendIpc({ type: 'host.event', at: Date.now(), event, ...(detail ? { detail } : {}) })
-    },
-    onHistoryGate: (gate) => {
-      historyGates.set(gate.id, gate)
-      sendIpc({
-        type: 'history.gate',
-        id: gate.id,
-        sessionId: gate.sessionId,
-        direction: gate.direction,
-        segment: gate.segment,
-        anchorSequence: gate.anchorSequence,
-        receivedAt: gate.receivedAt
-      })
-    },
-    onSubscribeGate: (gate) => {
-      subscribeGates.set(gate.id, gate)
-      sendIpc({
-        type: 'subscribe.gate',
-        id: gate.id,
-        sessionId: gate.sessionId,
-        cursorSequence: gate.cursorSequence,
-        receivedAt: gate.receivedAt
-      })
-    },
-    onWorkerDockGate: (gate) => {
-      workerDockGates.set(gate.attempt, gate)
-      sendIpc({
-        type: 'workerDock.gate',
-        attempt: gate.attempt,
-        party: gate.party,
-        includeRows: gate.includeRows,
-        receivedAt: gate.receivedAt
-      })
-    }
-  })
 
   const server = new OrcaRuntimeRpcServer({
     runtime,
     userDataPath,
     enableWebSocket: true,
     wsPort: 0,
-    methods: wrappedMethods
+    methods: buildSlowChatRpcMethods({
+      atlasBotId: atlasBot.id,
+      atlasSessionId,
+      atlasParty: formatOrcaSessionAddress(atlasSessionId),
+      notebookBotId: notebookBot.id,
+      notebookSessionId,
+      journal,
+      getPolicy: () => policy,
+      record: (event, detail) =>
+        sendIpc({ type: 'host.event', at: Date.now(), event, ...(detail ? { detail } : {}) }),
+      onHistoryGate: (g) => {
+        historyGates.set(g.id, g)
+        sendIpc({
+          type: 'history.gate',
+          id: g.id,
+          sessionId: g.sessionId,
+          direction: g.direction,
+          segment: g.segment
+        })
+      },
+      onSubscribeGate: (g) => {
+        subscribeGates.set(g.id, g)
+        sendIpc({ type: 'subscribe.gate', id: g.id, sessionId: g.sessionId })
+      },
+      onWorkerDockGate: (g) => {
+        workerDockGates.set(g.attempt, g)
+        sendIpc({ type: 'workerDock.gate', attempt: g.attempt })
+      }
+    })
   })
   await server.start()
 
   const wsEndpoint = server.getWebSocketEndpoint()
-  if (!wsEndpoint) {
-    await server.stop()
-    throw new Error('Slow chat host WebSocket listener did not start')
-  }
-  const serverPort = Number(new URL(wsEndpoint).port)
   const offer = server.createPairingOffer({
     address: '127.0.0.1',
     scope: 'runtime',
     name: 'SlowChatLab'
   })
-  if (!offer.available) {
+  if (!wsEndpoint || !offer.available) {
     await server.stop()
-    throw new Error('Slow chat host could not mint a pairing offer')
+    throw new Error('Slow chat host WebSocket or pairing offer unavailable')
   }
 
   let pillItemCreated = false
-  const botActor = {
-    kind: 'bot' as const,
-    botId: atlasBot.id,
-    chatId: atlasSessionId
-  }
-
+  const botActor = { kind: 'bot' as const, botId: atlasBot.id, chatId: atlasSessionId }
   const releaseAll = (): void => {
-    for (const gate of historyGates.values()) {
-      gate.release()
-    }
+    historyGates.forEach((g) => g.release())
     historyGates.clear()
-    for (const gate of subscribeGates.values()) {
-      if (!gate.isClosed()) {
-        gate.disconnect()
-      }
-    }
+    subscribeGates.forEach((g) => !g.isClosed() && g.disconnect())
     subscribeGates.clear()
-    for (const gate of workerDockGates.values()) {
-      gate.close()
-    }
+    workerDockGates.forEach((g) => g.close())
     workerDockGates.clear()
   }
 
@@ -219,24 +169,22 @@ async function main(): Promise<void> {
     rmSync(userDataPath, { recursive: true, force: true })
   }
 
-  process.on('message', (raw: unknown) => {
-    const msg = asRecord(raw)
-    const type = typeof msg.type === 'string' ? msg.type : ''
-    if (type === 'setPolicy') {
-      const patch = asRecord(msg.patch)
+  const bool = (v: unknown, fb: boolean): boolean => (typeof v === 'boolean' ? v : fb)
+  const handlers: Record<string, (m: Record<string, unknown>) => void> = {
+    setPolicy: (m) => {
+      const p = asRec(m.patch)
       policy = {
-        gated: typeof patch.gated === 'boolean' ? patch.gated : policy.gated,
-        includeWorkerDockOnCurrent:
-          typeof patch.includeWorkerDockOnCurrent === 'boolean'
-            ? patch.includeWorkerDockOnCurrent
-            : policy.includeWorkerDockOnCurrent,
-        gateTailHistory:
-          typeof patch.gateTailHistory === 'boolean'
-            ? patch.gateTailHistory
-            : policy.gateTailHistory
+        gated: bool(p.gated, policy.gated),
+        includeWorkerDockOnCurrent: bool(
+          p.includeWorkerDockOnCurrent,
+          policy.includeWorkerDockOnCurrent
+        ),
+        gateTailHistory: bool(p.gateTailHistory, policy.gateTailHistory ?? false),
+        useRealHostSizing: bool(p.useRealHostSizing, policy.useRealHostSizing ?? false)
       }
-    } else if (type === 'setWaitingNeedsYouPill') {
-      const active = msg.active === true
+    },
+    setWaitingNeedsYouPill: (m) => {
+      const active = m.active === true
       const items = runtime.parts.bots.botItems.store()
       if (!pillItemCreated && active) {
         items.add(
@@ -263,55 +211,63 @@ async function main(): Promise<void> {
         )
       }
       runtime.parts.bots.notifyBotsChanged({ kinds: ['items'], botIds: [atlasBot.id] })
-    } else if (type === 'history.release' && typeof msg.id === 'number') {
-      historyGates.get(msg.id)?.release()
-      historyGates.delete(msg.id)
-    } else if (type === 'history.reject' && typeof msg.id === 'number') {
-      historyGates
-        .get(msg.id)
-        ?.reject(new Error(typeof msg.message === 'string' ? msg.message : 'rejected'))
-      historyGates.delete(msg.id)
-    } else if (type === 'subscribe.emitCurrent' && typeof msg.id === 'number') {
-      const withWorkerDock =
-        typeof msg.withWorkerDock === 'boolean' ? msg.withWorkerDock : undefined
-      subscribeGates
-        .get(msg.id)
-        ?.emitCurrent(withWorkerDock === undefined ? undefined : { withWorkerDock })
-    } else if (type === 'subscribe.emitDelta' && typeof msg.id === 'number') {
-      subscribeGates.get(msg.id)?.emitDelta()
-    } else if (type === 'subscribe.disconnect' && typeof msg.id === 'number') {
-      subscribeGates.get(msg.id)?.disconnect()
-      subscribeGates.delete(msg.id)
-    } else if (type === 'workerDock.emitRunningWorkers' && typeof msg.attempt === 'number') {
-      const count = typeof msg.count === 'number' ? msg.count : 3
-      workerDockGates.get(msg.attempt)?.emitRunningWorkers(count)
-    } else if (type === 'workerDock.close' && typeof msg.attempt === 'number') {
-      workerDockGates.get(msg.attempt)?.close()
-      workerDockGates.delete(msg.attempt)
-    } else if (type === 'releaseAllPending') {
-      releaseAll()
-    } else if (type === 'dispose') {
-      void dispose().finally(() => {
-        sendIpc({ type: 'disposed' })
-        process.exit(0)
-      })
+    },
+    'history.release': (m) => {
+      if (typeof m.id === 'number') {
+        historyGates.get(m.id)?.release()
+        historyGates.delete(m.id)
+      }
+    },
+    'subscribe.emitCurrent': (m) => {
+      if (typeof m.id === 'number') {
+        subscribeGates
+          .get(m.id)
+          ?.emitCurrent(
+            typeof m.withWorkerDock === 'boolean' ? { withWorkerDock: m.withWorkerDock } : undefined
+          )
+      }
+    },
+    'subscribe.emitDelta': (m) => {
+      if (typeof m.id === 'number') {
+        subscribeGates.get(m.id)?.emitDelta()
+      }
+    },
+    'subscribe.disconnect': (m) => {
+      if (typeof m.id === 'number') {
+        subscribeGates.get(m.id)?.disconnect()
+        subscribeGates.delete(m.id)
+      }
+    },
+    'workerDock.emitRunningWorkers': (m) => {
+      if (typeof m.attempt === 'number') {
+        workerDockGates
+          .get(m.attempt)
+          ?.emitRunningWorkers(typeof m.count === 'number' ? m.count : 3)
+      }
+    },
+    'workerDock.close': (m) => {
+      if (typeof m.attempt === 'number') {
+        workerDockGates.get(m.attempt)?.close()
+        workerDockGates.delete(m.attempt)
+      }
+    },
+    releaseAllPending: releaseAll,
+    dispose: () => void dispose().finally(() => (sendIpc({ type: 'disposed' }), process.exit(0)))
+  }
+
+  process.on('message', (raw: unknown) => {
+    const msg = asRec(raw)
+    if (typeof msg.type === 'string') {
+      handlers[msg.type]?.(msg)
     }
   })
-
-  process.on('SIGTERM', () => {
-    void dispose().finally(() => process.exit(0))
-  })
-
+  process.on('SIGTERM', () => void dispose().finally(() => process.exit(0)))
   sendIpc({
     type: 'ready',
-    serverPort,
+    serverPort: Number(new URL(wsEndpoint).port),
     pairingUrl: offer.pairingUrl,
-    atlasBotId: atlasBot.id,
     atlasSessionId,
-    notebookBotId: notebookBot.id,
-    notebookSessionId,
-    epoch: journal.epoch,
-    tipSequence: journal.tip
+    notebookSessionId
   })
 }
 
