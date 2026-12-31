@@ -18,10 +18,9 @@ import {
   LarkCredentialStore,
   type LarkAppCredential
 } from './lark-credential-store'
-import { LarkEndpointOverrideError } from './lark-endpoint-overrides'
+import { LarkEndpointOverrideError, larkLogin } from './lark-endpoint-overrides'
 import { quotesLarkAssistant } from './lark-group-stream'
 import { isLateLarkMessageGone } from './lark-recalled-message'
-import { larkLogin } from './lark-endpoint-overrides'
 import { LarkRestClient } from './lark-rest-client'
 import { larkReplyAccount, resolveLarkOwnerPlace } from './lark-message-text'
 import { startLarkMessageRuns, type LarkUnaskedMessage } from './lark-message-triggers'
