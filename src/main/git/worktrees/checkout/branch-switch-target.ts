@@ -154,7 +154,7 @@ export function branchSwitchFailure(
 
 /** Git cannot hold both `feature` and `feature/login`; it names the branch in the way. */
 export function blockingBranchOf(text: string): string | undefined {
-  return /'refs\/heads\/([^']+)' exists; cannot create 'refs\/heads\//.exec(text)?.[1]
+  return / 'refs\/heads\/(\S+)' exists; cannot create 'refs\/heads\//.exec(text)?.[1]
 }
 
 export function branchSwitchTrackingFailure(text: string, branch: string): string | null {
