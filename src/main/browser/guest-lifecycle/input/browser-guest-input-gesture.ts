@@ -85,9 +85,8 @@ function onBrowserInputOfTypes(
   otherTypes: ReadonlySet<string>,
   observe: BrowserInputObserver
 ): () => void {
-  // Why: input-event only sees the main frame's widget, so clicks and keys in out-of-process
-  // (cross-site or sandboxed) frames reach before-mouse-event and before-input-event alone.
-  // Keys use before-input-event only so main-frame presses are not delivered twice.
+  // Why: input-event only sees the main frame's widget, so OOPIF clicks/keys reach before-*-event
+  // alone; native keys stay on before-input-event to avoid doubles, while injected keys bypass it.
   let disposed = false
   const onMouse = (_event: Electron.Event, mouse: Electron.MouseInputEvent): void => {
     if (!disposed && mouseTypes.has(mouse.type)) {
@@ -117,7 +116,14 @@ function onBrowserInputOfTypes(
     })
   }
   const onInput = (_event: Electron.Event, input: Electron.InputEvent): void => {
-    if (!disposed && otherTypes.has(input.type) && !isAutoRepeatInput(input)) {
+    if (disposed || isAutoRepeatInput(input)) {
+      return
+    }
+    const isInjectedKeyDown =
+      (input.type === 'keyDown' || input.type === 'rawKeyDown') &&
+      keyTypes.has('keyDown') &&
+      isAgentInjectingInput(contents)
+    if (otherTypes.has(input.type) || isInjectedKeyDown) {
       observe('other', input)?.()
     }
   }

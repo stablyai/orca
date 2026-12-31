@@ -551,6 +551,71 @@ describe('trackBrowserGuestInputGesture before-input-event and popup window', ()
 
     gesture.dispose()
   })
+
+  it('tracks injected input-event keyDown/rawKeyDown without before-input-event and ignores native ones', async () => {
+    let clock = 1_000
+    const activations: boolean[] = []
+    const { guest, emitter } = createFakeGuest(106)
+    const gesture = trackBrowserGuestInputGesture(guest, {
+      now: () => clock,
+      onActivatingInput: (byAgent) => activations.push(byAgent)
+    })
+
+    // Native keyDown/rawKeyDown on input-event without before-input-event stays ignored (no duplicate delivery).
+    emitter.emit('input-event', {}, { type: 'keyDown', modifiers: [] })
+    emitter.emit('input-event', {}, { type: 'rawKeyDown', modifiers: [] })
+    expect(activations).toEqual([])
+    expect(gesture.consume()).toBeNull()
+    expect(gesture.consumeForPopup()).toBeNull()
+
+    // Injected keyDown via input-event only supersedes a prior user click and marks byAgent: true.
+    clock = 2_000
+    emitter.emit('before-mouse-event', {}, { type: 'mouseDown', button: 'left' })
+    clock = 2_100
+    await withAgentInputInjection(guest, async () => {
+      emitter.emit('input-event', {}, { type: 'keyDown', modifiers: [] })
+    })
+    expect(activations).toEqual([false, true])
+    expect(getLastDesktopUserInputStartedAt(guest)).toBe(2_000)
+    expect(getLastBrowserGuestInputInSession(guest.session)).toEqual({
+      at: 2_100,
+      startedAt: 2_100,
+      byAgent: true,
+      guestWebContentsId: 106
+    })
+    expect(gesture.consume()).toEqual({
+      byAgent: true,
+      fromThisDesktop: false,
+      systemBrowserChord: false
+    })
+
+    // Injected rawKeyDown via input-event only supersedes a prior user click for consumeForPopup() too.
+    clock = 3_000
+    emitter.emit('before-mouse-event', {}, { type: 'mouseDown', button: 'left' })
+    clock = 3_100
+    await withAgentInputInjection(guest, async () => {
+      emitter.emit('input-event', {}, { type: 'rawKeyDown', modifiers: [] })
+    })
+    expect(activations).toEqual([false, true, false, true])
+    expect(gesture.consumeForPopup()).toEqual({
+      byAgent: true,
+      fromThisDesktop: false,
+      systemBrowserChord: false,
+      late: false
+    })
+
+    // Auto-repeat injected keyDown/rawKeyDown on input-event is still ignored.
+    clock = 4_000
+    await withAgentInputInjection(guest, async () => {
+      emitter.emit('input-event', {}, { type: 'keyDown', modifiers: ['isautorepeat'] })
+      emitter.emit('input-event', {}, { type: 'rawKeyDown', modifiers: ['isautorepeat'] })
+    })
+    expect(activations).toEqual([false, true, false, true])
+    expect(gesture.consume()).toBeNull()
+    expect(gesture.consumeForPopup()).toBeNull()
+
+    gesture.dispose()
+  })
 })
 
 describe('BrowserGuestPopups managed popup presentation', () => {
