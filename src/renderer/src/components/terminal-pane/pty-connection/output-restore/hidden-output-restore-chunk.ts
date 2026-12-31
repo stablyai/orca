@@ -143,12 +143,6 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
       session.clearHiddenOutputRestoreState()
     }
     session.hiddenRestore.owe(ptyId)
-    if (session.hiddenRestoreQueue.overflowed) {
-      // Why: the overflow latch discards everything queued at the next drain, so queueing more only grows the discard; salvage queries, drop content.
-      session.salvageRendererQueriesFromDiscardedRestoreData(data)
-      session.armHiddenOutputRestoreForegroundDeadline()
-      return
-    }
     const pending: PendingHiddenOutputRestoreChunk = {
       data,
       imagesBefore: session.replayPayloadGeneration
@@ -162,11 +156,8 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (meta?.midEscape) {
       pending.midEscape = meta.midEscape
     }
-    if (!session.hiddenRestoreQueue.push(pending)) {
-      for (const chunk of session.hiddenRestoreQueue.takeAllAsOverflow()) {
-        session.salvageRendererQueriesFromDiscardedRestoreData(chunk.data)
-      }
-      session.salvageRendererQueriesFromDiscardedRestoreData(data)
+    for (const chunk of session.hiddenRestoreQueue.push(pending)) {
+      session.salvageRendererQueriesFromDiscardedRestoreData(chunk.data)
     }
     session.armHiddenOutputRestoreForegroundDeadline()
   }
