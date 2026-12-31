@@ -8,6 +8,11 @@ import {
 } from '../../../../../shared/bots/core/bot-failure-copy'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
+import {
+  BOT_CUSTOM_EMOJI_MAX_BYTES,
+  BOT_CUSTOM_EMOJI_MAX_COUNT,
+  BOT_CUSTOM_EMOJI_MAX_SIDE
+} from '#shared/bots/emoji/bot-custom-emoji'
 import { BOT_AVATAR_TOO_BUSY } from '../../../../../shared/bots/avatars/bot-avatar-square'
 import { refusedForOlderHostPurposeLimit } from '../../../../../shared/bots/create/bot-proposal'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../../../shared/worktree/removal/removal'
@@ -154,6 +159,30 @@ export function botErrorMessage(error: unknown): string {
       'bots.errors.avatarInvalid',
       'That picture could not be used. Pick a PNG or JPG image.'
     )
+  }
+  if (error instanceof Error && error.message === 'bot_emoji_name') {
+    return translate(
+      'bots.errors.emojiName',
+      'Name it with up to 32 lowercase letters, digits, _ or -, starting with a letter or digit.'
+    )
+  }
+  if (error instanceof Error && error.message === 'bot_emoji_standard_name') {
+    return translate(
+      'bots.errors.emojiStandardName',
+      'A standard emoji already has that name. Pick another one.'
+    )
+  }
+  if (error instanceof Error && error.message === 'bot_emoji_invalid') {
+    return translate(
+      'bots.errors.emojiInvalid',
+      'That picture could not be used. Pick a PNG, GIF, JPEG or WebP of at most {{side}} × {{side}} pixels and {{size}} KB.',
+      { side: BOT_CUSTOM_EMOJI_MAX_SIDE, size: BOT_CUSTOM_EMOJI_MAX_BYTES / 1024 }
+    )
+  }
+  if (error instanceof Error && error.message === 'bot_emoji_full') {
+    return translate('bots.errors.emojiFull', 'This bot has {{count}} emoji. Remove one first.', {
+      count: BOT_CUSTOM_EMOJI_MAX_COUNT
+    })
   }
   if (error instanceof Error && error.message === BOT_AVATAR_TOO_BUSY) {
     return translate(

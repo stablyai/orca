@@ -32320,7 +32320,11 @@
       "folderNotOwned": "Couldn't verify this bot's folder.",
       "avatarInvalid": "That picture could not be used. Pick a PNG or JPG image.",
       "avatarTooBusy": "That image has too much detail to send. Try a simpler one.",
-      "unsavedDrafts": "Its folder has unsaved editor changes. Save or close them, then delete again."
+      "unsavedDrafts": "Its folder has unsaved editor changes. Save or close them, then delete again.",
+      "emojiName": "Name it with up to 32 lowercase letters, digits, _ or -, starting with a letter or digit.",
+      "emojiStandardName": "A standard emoji already has that name. Pick another one.",
+      "emojiInvalid": "That picture could not be used. Pick a PNG, GIF, JPEG or WebP of at most {{side}} × {{side}} pixels and {{size}} KB.",
+      "emojiFull": "This bot has {{count}} emoji. Remove one first."
     },
     "slack": {
       "setup": {
@@ -35104,7 +35108,13 @@
       "sharingOn": "On",
       "project": "Project",
       "standaloneBot": "None (standalone)",
-      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
+      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs.",
+      "emoji": {
+        "name": "Emoji name",
+        "foot": "Write :name: in an item title to show its picture. PNG, GIF, JPEG or WebP, up to {{side}} × {{side}} pixels and {{size}} KB, {{count}} at most. Phones, notifications and other apps show the name.",
+        "add": "Add picture…",
+        "title": "Item emoji"
+      }
     },
     "items": {
       "activity": {

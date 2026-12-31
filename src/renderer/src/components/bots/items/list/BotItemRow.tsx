@@ -21,7 +21,7 @@ import {
 import type { Bot } from '../../../../../../shared/bot-types'
 import { structuralValuesEqual } from '../../../../../../shared/collections/structural-value-equality'
 import { BotRowHoverCard } from '../../panel/BotPanelRow'
-import { BotSearchMarkedText } from '../../sidebar/rows/BotSearchResultRow'
+import { BotEmojiText } from '../../emoji/BotEmojiText'
 import { BotItemHoverCard } from './BotItemHoverCard'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
 import { BotItemRowFace } from './BotItemRowFace'
@@ -249,11 +249,7 @@ function BotItemRowView({
                     closed ? 'text-muted-foreground' : 'text-foreground'
                   )}
                 >
-                  {searchMatch && searchMatch.titleRanges.length > 0 ? (
-                    <BotSearchMarkedText text={item.title} ranges={searchMatch.titleRanges} />
-                  ) : (
-                    item.title
-                  )}
+                  <BotEmojiText bot={bot} text={item.title} ranges={searchMatch?.titleRanges} />
                 </span>
                 {/* Only open rows have hover actions, so only they give the age up to them. */}
                 <span

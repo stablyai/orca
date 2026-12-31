@@ -16,6 +16,7 @@ import { BotOfferAnswerSchema } from '../requests/bot-offer-answers'
 import { BotCancelledWaitSchema } from '../automations/bot-cancelled-waits'
 import { BotAvatarColorSchema } from '../avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../avatars/bot-avatar-outfit'
+import { BotCustomEmojiSchema } from '../emoji/bot-custom-emoji'
 import {
   BotSharePeopleFields,
   BotSharesSchema,
@@ -220,6 +221,8 @@ export const BotSchema = lazyZodSchema(() =>
     avatarRevision: z.number().int().nonnegative().optional().catch(undefined),
     /** Rotated when an explicit picture choice repairs a lost revision history. */
     avatarRevisionEpoch: z.uuid().optional().catch(undefined),
+    /** Pictures its item titles show for `:name:`; absent is none. Only the host writes them. Older hosts drop them. */
+    customEmoji: salvagingArray(BotCustomEmojiSchema).optional().catch(undefined),
     paused: z.boolean(),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),

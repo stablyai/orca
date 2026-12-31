@@ -22,6 +22,7 @@ import {
   type BotItem,
   type BotItemStatus
 } from '../../../../../shared/bots/items/bot-items'
+import { BotEmojiText } from '../emoji/BotEmojiText'
 import { BotItemLinkChips } from './links/BotItemLinkChips'
 import { BotItemStatusIcon } from './status/BotItemStatusIcon'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './status/BotItemSnooze'
@@ -75,7 +76,7 @@ export function BotItemHeader({
             <span className="font-normal tabular-nums text-muted-foreground">
               {formatBotItemNumber(item.number)}
             </span>{' '}
-            {item.title}
+            <BotEmojiText bot={bot} text={item.title} />
           </h2>
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2">
             <StatusMenu

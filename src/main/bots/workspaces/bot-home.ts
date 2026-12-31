@@ -227,6 +227,11 @@ export function generatedBotHomeFiles(bot: Bot): BotHomeFile[] {
         '- SOUL.md says who you are and how you work. When your owner changes how you work, update it to match.',
         '- MEMORY.md is your memory: one line per fact, details in memory/<topic>.md.',
         `- Keep it current: date new lines, never store secrets. Remove or replace a line with \`orca bot memory forget --fact '<its words>'\` (single quotes, so the shell runs nothing in them; ${BOT_SHELL_QUOTING}); a line taken out any other way is put back.`,
+        ...(bot.customEmoji?.length
+          ? [
+              `- Your item titles show these as small pictures your owner added: ${bot.customEmoji.map(({ name }) => `:${name}:`).join(' ')}. Everywhere else they stay text.`
+            ]
+          : []),
         '',
         'Orca writes this file, CLAUDE.md and bot.json; edits to them are replaced.',
         ''
@@ -289,6 +294,18 @@ export async function writeBotHome(
     if ((await fs.readText(path)) !== file.text) {
       await fs.writeText(path, file.text)
     }
+  }
+}
+
+/** AGENTS.md alone, for an edit that must leave a bot.json it could not read as it is; a home that is gone stays gone. */
+export async function writeBotInstructions(
+  fs: BotHomeFilesystem,
+  folder: string,
+  bot: Bot
+): Promise<void> {
+  const file = generatedBotHomeFiles(bot).find(({ path }) => path === 'AGENTS.md')
+  if (file && !(await fs.fileMissing(folder))) {
+    await fs.writeText(join(folder, file.path), file.text)
   }
 }
 

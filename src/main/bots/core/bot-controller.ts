@@ -40,9 +40,11 @@ import {
   type BotSpecialty,
   botHomeFolder,
   readBotRoster,
-  writeBotHome
+  writeBotHome,
+  writeBotInstructions
 } from '../workspaces/bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from '../connectors/bot-slack-icon-store'
+import { BotCustomEmojiFiles } from '../emoji/bot-custom-emoji-files'
 import { type BotMemoryRecord, hostBotMemoryRecord } from '../soul-memory/bot-memory-record'
 import { stampBotLinkOwners } from '../../../shared/bot-link-owners'
 import {
@@ -101,6 +103,8 @@ export class BotController {
   readonly memory: BotMemoryRecord
   /** The drawn Slack icons of colored or dressed mascots, kept in Orca's app data. */
   readonly slackIcons: BotSlackIcons
+  /** The pictures its item titles show for `:name:`, kept in its home. */
+  readonly customEmoji: BotCustomEmojiFiles
 
   /** Fires when a teammate Home's title changes (bot-share-name-changes.ts). */
   readonly shareNames = new BotShareNameChanges()
@@ -115,6 +119,12 @@ export class BotController {
       changed: () => deps.notifyBotsWritten(false)
     })
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
+    this.customEmoji = new BotCustomEmojiFiles({
+      filesystem: deps.filesystem,
+      botsRoot: deps.botsRoot,
+      bot: (botId) => requireStoredBot(requireBotStore(deps.getStore()), botId),
+      update: (botId, edit) => this.update(botId, edit)
+    })
     this.avatarUploads = new BotAvatarUploadGate(
       {
         filesystem: deps.filesystem,
@@ -282,6 +292,12 @@ export class BotController {
       if (home.known || pictureChoice) {
         await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
         this.specialties.delete(bot.id)
+      } else if (updates.customEmoji && home.ownership !== 'unreadable') {
+        await writeBotInstructions(
+          this.deps.filesystem,
+          botHomeFolder(next, this.deps.botsRoot()),
+          next
+        )
       }
       if (next.name !== bot.name) {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })

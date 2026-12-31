@@ -13,6 +13,7 @@ import { BotTidyUpSection } from '../../settings/bots/BotTidyUpSection'
 import { BotToolsSection } from '../../settings/bots/BotToolsSection'
 import { botFolderDisplay } from '../core/bot-presentation'
 import { BotComputerPage } from './BotComputerPage'
+import { BotEmojiPage } from './BotEmojiPage'
 import { BotMemoryTopicFiles } from './BotMemoryTopicFiles'
 import type { BotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
 import { BotSharingPage } from './BotSharingPage'
@@ -85,6 +86,8 @@ export function BotSettingsSubpage({
       return (
         <BotSkillsSection bot={bot} onChange={(skillProjects) => void update({ skillProjects })} />
       )
+    case 'emoji':
+      return <BotEmojiPage bot={bot} />
     case 'sharing':
       // Keyed, so an update or picks in flight for one agent never land on the next.
       return <BotSharingPage key={bot.id} bot={bot} />

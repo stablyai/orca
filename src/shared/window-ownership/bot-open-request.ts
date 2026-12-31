@@ -12,6 +12,7 @@ const BOT_OPEN_SETTINGS_PLACES = [
   'look-around',
   'tidy-up',
   'soul',
+  'emoji',
   'memory',
   'memory-history',
   'connectors',

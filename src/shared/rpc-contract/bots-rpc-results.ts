@@ -184,6 +184,9 @@ export type BotRpcResults = {
   'bots.createOffer': { offered: boolean; message: string }
   'bots.delete': { deleted: boolean }
   'bots.discord.state': BotSlackResult<ConnectorDiscordState>
+  'bots.emoji.read': { type: string; image: string } | null
+  'bots.emoji.remove': { bot: Bot }
+  'bots.emoji.set': { bot: Bot }
   'bots.googleSetup.answer': BotGoogleSetupAnswer
   'bots.googleSetup.importHostKey': BotGoogleSetupAnswer &
     ({ found: true } | { found: false; candidates: GoogleSetupKeyCandidate[] })
