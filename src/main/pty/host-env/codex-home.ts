@@ -25,10 +25,6 @@ import {
 } from '../../codex/configuration/homes/codex-home-paths'
 import { isHostCodexHomeForWsl, isWslCodexHomeForHost } from '../shell-startup/codex-home-wsl-env'
 import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
-import { CODEX_PROFILE_POINTER_ENV } from '#shared/agent-accounts/codex/codex-profile-routing'
-import { codexHostProfilePointerPath } from '../../codex-accounts/runtime-home/codex-profile-pointer'
-import type { BuildPtyHostEnvOptions } from './types'
-import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { isWslTerminalSpawn } from './wsl-terminal-spawn'
 
@@ -331,55 +327,4 @@ export function codexReattachedHomeRouteField(
     return {}
   }
   return { reattachedHomeRoute: routes.get(ptyId) ?? null }
-}
-
-/** Applies PTY-scoped Codex home, launch preflight, and selection pointer variables. */
-export function applyCodexPtyHomeEnv(
-  baseEnv: Record<string, string>,
-  opts: Pick<
-    BuildPtyHostEnvOptions,
-    | 'isWsl'
-    | 'wslDistro'
-    | 'skipCodexHomeEnv'
-    | 'userDataPath'
-    | 'selectedCodexHomePath'
-    | 'stripInheritedOrcaCodexHome'
-  >,
-  preflightCommand: string | null
-): void {
-  if (opts.isWsl || opts.skipCodexHomeEnv) {
-    delete baseEnv[CODEX_PROFILE_POINTER_ENV]
-  } else {
-    baseEnv[CODEX_PROFILE_POINTER_ENV] = codexHostProfilePointerPath(opts.userDataPath)
-  }
-  if (opts.skipCodexHomeEnv) {
-    delete baseEnv.CODEX_HOME
-    delete baseEnv.ORCA_CODEX_HOME
-    delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
-    return
-  }
-  if (opts.selectedCodexHomePath) {
-    let launchHome = opts.selectedCodexHomePath
-    const distro = opts.wslDistro
-    if (opts.isWsl && distro) {
-      // Older daemons require the exact launch spelling before forwarding the guest home.
-      const home = parseWslPath(launchHome)
-      if (home && home.distro !== distro && home.distro.toLowerCase() === distro.toLowerCase()) {
-        launchHome = toWindowsWslUncPath(home.linuxPath, distro)
-      }
-    }
-    baseEnv.CODEX_HOME = launchHome
-    // Startup files may re-export CODEX_HOME; wrappers restore this pane's selected runtime home.
-    baseEnv.ORCA_CODEX_HOME = launchHome
-    if (preflightCommand) {
-      baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT = preflightCommand
-    } else {
-      delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
-    }
-    return
-  }
-  if (opts.stripInheritedOrcaCodexHome) {
-    stripInheritedOrcaCodexHomeOverride(baseEnv)
-  }
-  delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
 }

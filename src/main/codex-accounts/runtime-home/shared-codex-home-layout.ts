@@ -10,7 +10,6 @@ import {
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { getOrcaManagedCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
-import { codexHostProfilePointerPath } from './codex-profile-pointer'
 
 /** Where the shared mirror home, its metadata and the retired active-home link live. */
 export class SharedCodexHomeLayout {
@@ -54,10 +53,6 @@ export class SharedCodexHomeLayout {
 
   getManagedAccountsRoot(): string {
     return join(getAppEnvironment().getPath('userData'), 'codex-accounts')
-  }
-
-  getHostSelectionPointerPath(): string {
-    return codexHostProfilePointerPath(getAppEnvironment().getPath('userData'))
   }
 
   repointLegacyActiveHomePointer(activeHomePath: string, runtimeHomePath: string): void {

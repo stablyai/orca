@@ -239,6 +239,7 @@
 2 src/main/codex-accounts/managed-homes/codex-managed-home-path.ts
 2 src/main/codex-accounts/managed-homes/guest-codex-account-homes.ts
 1 src/main/codex-accounts/managed-homes/host-codex-managed-home-ownership.ts
+1 src/main/codex-accounts/runtime-home/codex-profile-pointer.ts # account selection pointer: rewritten only when the selection changed; stays sync, like the Claude pointer, so switches cannot interleave (#82754)
 3 src/main/codex-accounts/runtime-home/credentials/shared-mirror-upkeep.ts
 3 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-file.ts
 1 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-provenance.ts
@@ -246,7 +247,7 @@
 2 src/main/codex-accounts/runtime-home/legacy-host/legacy-codex-home-migration.ts
 19 src/main/codex-accounts/runtime-home/legacy-host/legacy-shared-auth-migration.ts
 2 src/main/codex-accounts/runtime-home/legacy-host/legacy-shared-config-compatibility.ts
-2 src/main/codex-accounts/runtime-home/routing/host-account-selection.ts
+3 src/main/codex-accounts/runtime-home/routing/host-account-selection.ts # +1 publishes the account selection pointer (#82754)
 1 src/main/codex-accounts/runtime-home/routing/host-home-lookup.ts
 1 src/main/codex-accounts/runtime-home/routing/host-launch-home-lookup.ts
 3 src/main/codex-accounts/runtime-home/routing/launch-home-preparation.ts # Codex launch prep from #43365 already merged; unblocks main, async follow-up owed

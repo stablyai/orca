@@ -59,7 +59,7 @@ export class CodexAccountSelection {
   constructor(private readonly dependencies: CodexAccountSelectionDependencies) {}
 
   async list(): Promise<CodexRateLimitAccountsState> {
-    await this.normalizeActiveSelection()
+    this.normalizeActiveSelection()
     this.adoptManagedHomeIdentities()
     return this.snapshot()
   }
@@ -116,7 +116,7 @@ export class CodexAccountSelection {
       }
     )
     this.dependencies.rateLimits.deleteAccountReadings?.('codex', accountId)
-    const pointerPublication = this.dependencies.runtimeHome.syncForCurrentSelection()
+    this.dependencies.runtimeHome.syncForCurrentSelection()
     // Why: refresh blanks active usage bars, so run it only if a lane's selection changed (#24942).
     const nextSelection = normalizeCodexRuntimeSelection(this.dependencies.store.getSettings())
     const selectionChanged = !isDeepStrictEqual(
@@ -127,13 +127,7 @@ export class CodexAccountSelection {
       this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
     }
 
-    try {
-      await this.dependencies.removeManagedHome(account.managedHomePath, account.id)
-    } catch (error) {
-      await Promise.resolve(pointerPublication).catch(() => {})
-      throw error
-    }
-    await pointerPublication
+    await this.dependencies.removeManagedHome(account.managedHomePath, account.id)
     this.dependencies.rateLimits.evictInactiveCodexCache(accountId)
     this.dependencies.rateLimits.deleteAccountReadings?.('codex', accountId)
     try {
@@ -224,7 +218,7 @@ export class CodexAccountSelection {
     this.saveSettings(patch)
     try {
       await this.dependencies.configMirror.safeSyncToManagedHomes()
-      await this.dependencies.runtimeHome.syncForCurrentSelection(effectiveTarget)
+      this.dependencies.runtimeHome.syncForCurrentSelection(effectiveTarget)
       if (
         accountId === null &&
         normalizeCodexAccountSelectionTarget(effectiveTarget).runtime === 'host'
@@ -297,7 +291,7 @@ export class CodexAccountSelection {
     }
   }
 
-  private async normalizeActiveSelection(): Promise<void> {
+  private normalizeActiveSelection(): void {
     const settings = this.dependencies.store.getSettings()
     const selection = normalizeCodexRuntimeSelection(settings)
     const nextSelection = pruneInvalidCodexRuntimeSelection(
@@ -311,11 +305,7 @@ export class CodexAccountSelection {
       activeCodexManagedAccountId: nextSelection.host,
       activeCodexManagedAccountIdsByRuntime: nextSelection
     })
-    await this.dependencies.runtimeHome.syncSelectionPointer()
-    if (
-      selection.host !== null &&
-      normalizeCodexRuntimeSelection(this.dependencies.store.getSettings()).host === null
-    ) {
+    if (selection.host !== null && nextSelection.host === null) {
       this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
     }
   }

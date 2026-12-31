@@ -1,4 +1,5 @@
 import { statSync } from 'node:fs'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
@@ -9,10 +10,10 @@ import {
   normalizeCodexRuntimeSelection
 } from '../../account-management/runtime-selection'
 import { resolveHostCodexManagedHomeVerdict } from '../../managed-homes/host-codex-managed-home-ownership'
+import { writeCodexProfilePointer } from '../codex-profile-pointer'
 import type { SharedMirrorBaseline } from '../credentials/shared-mirror-baseline'
 import type { CodexSelfContainedManagedHomeResolution } from '../runtime-home-service-types'
 import type { SharedCodexHomeLayout } from '../shared-codex-home-layout'
-import { writeCodexHostSelectionPointer } from '../codex-profile-pointer'
 import { getWslManagedHomePath } from '../wsl/wsl-managed-accounts'
 import {
   managedHomeOwnershipOptions,
@@ -24,10 +25,7 @@ import {
 export class HostAccountSelection {
   constructor(
     private readonly store: Pick<Store, 'getSettings' | 'updateSettings'>,
-    private readonly layout: Pick<
-      SharedCodexHomeLayout,
-      'getManagedAccountsRoot' | 'getHostSelectionPointerPath'
-    >,
+    private readonly layout: Pick<SharedCodexHomeLayout, 'getManagedAccountsRoot'>,
     private readonly baseline: Pick<SharedMirrorBaseline, 'releaseSelfContainedAccount'>
   ) {}
 
@@ -131,108 +129,28 @@ export class HostAccountSelection {
     this.baseline.releaseSelfContainedAccount()
   }
 
-  private pointerWrite = Promise.resolve()
-  private pointerWriteGeneration = 0
-  private pointerRetryTimer: ReturnType<typeof setTimeout> | null = null
-
-  async waitForSelectionPointer(): Promise<void> {
-    let pending = this.pointerWrite
-    while (true) {
-      await pending
-      if (this.pointerWrite === pending) {
-        return
-      }
-      pending = this.pointerWrite
-    }
-  }
-
-  writeSelectionPointer(selectedHomePath: string | null): void {
-    this.pointerWriteGeneration += 1
-    const generation = this.pointerWriteGeneration
-    if (this.pointerRetryTimer !== null) {
-      clearTimeout(this.pointerRetryTimer)
-      this.pointerRetryTimer = null
-    }
-    const hasHostManagedAccounts = this.store
-      .getSettings()
-      .codexManagedAccounts.some((account) => !getWslManagedHomePath(account))
-    const path = this.layout.getHostSelectionPointerPath()
-    // Serialize publication and removal so a slower previous switch cannot win.
-    this.pointerWrite = this.pointerWrite
-      .then(() => writeCodexHostSelectionPointer(path, hasHostManagedAccounts, selectedHomePath))
-      .catch((error) => {
-        console.warn('[codex-runtime-home] Could not update the Codex account pointer:', error)
-        if (generation === this.pointerWriteGeneration) {
-          this.schedulePointerWriteRetry(generation)
-        }
-      })
-  }
-
-  // Retry once against the current selection so a transient write failure does not leave a stale pointer.
-  private schedulePointerWriteRetry(failedGeneration: number): void {
-    if (this.pointerRetryTimer !== null) {
-      clearTimeout(this.pointerRetryTimer)
-    }
-    this.pointerRetryTimer = setTimeout(() => {
-      this.pointerRetryTimer = null
-      if (this.pointerWriteGeneration !== failedGeneration) {
-        return
-      }
-      this.pointerWrite = this.pointerWrite
-        .then(() => this.retryPointerWriteForCurrentSelection(failedGeneration))
-        .catch((error) => {
-          console.warn('[codex-runtime-home] Could not update the Codex account pointer:', error)
-        })
-    }, 1000)
-    this.pointerRetryTimer.unref()
-  }
-
-  private async retryPointerWriteForCurrentSelection(failedGeneration: number): Promise<void> {
-    if (this.pointerWriteGeneration !== failedGeneration) {
-      return
-    }
-    const selfContainedAccount = this.getSelfContainedAccount()
-    let selectedHomePath: string | null = null
-    if (selfContainedAccount) {
-      const resolved = await this.resolveHomeAsync(selfContainedAccount)
-      const current = this.getSelfContainedAccount()
-      if (
-        this.pointerWriteGeneration !== failedGeneration ||
-        current?.id !== selfContainedAccount.id ||
-        current?.managedHomePath !== selfContainedAccount.managedHomePath
-      ) {
-        return
-      }
-      if (resolved.kind === 'untrusted') {
-        this.clear(selfContainedAccount)
-        return
-      }
-      if (resolved.kind !== 'owned') {
-        return
-      }
-      selectedHomePath = resolved.homePath
-    }
-    if (this.pointerWriteGeneration !== failedGeneration) {
-      return
-    }
-    const hasHostManagedAccounts = this.store
-      .getSettings()
-      .codexManagedAccounts.some((account) => !getWslManagedHomePath(account))
-    const path = this.layout.getHostSelectionPointerPath()
-    await writeCodexHostSelectionPointer(path, hasHostManagedAccounts, selectedHomePath)
-  }
-
   deselect(settings: GlobalSettings): void {
-    this.store.updateSettings(
-      {
-        activeCodexManagedAccountId: null,
-        activeCodexManagedAccountIdsByRuntime: {
-          host: null,
-          wsl: normalizeCodexRuntimeSelection(settings).wsl
-        }
-      },
-      { notifyListeners: true }
-    )
-    this.writeSelectionPointer(null)
+    this.store.updateSettings({
+      activeCodexManagedAccountId: null,
+      activeCodexManagedAccountIdsByRuntime: {
+        host: null,
+        wsl: normalizeCodexRuntimeSelection(settings).wsl
+      }
+    })
+    this.publishPointer('')
+  }
+
+  /** Tells open terminals the selected home. A failed write must not fail the switch; the next sync retries. */
+  publishPointer(home: string): void {
+    const accounts = this.store.getSettings().codexManagedAccounts
+    const hasHostAccount = accounts.some((account) => !getWslManagedHomePath(account))
+    try {
+      writeCodexProfilePointer(
+        getAppEnvironment().getPath('userData'),
+        hasHostAccount ? home : null
+      )
+    } catch (error) {
+      console.warn('[codex-runtime-home] Could not update the Codex account pointer:', error)
+    }
   }
 }

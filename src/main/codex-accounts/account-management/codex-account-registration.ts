@@ -157,7 +157,7 @@ export class CodexAccountRegistration {
     try {
       await this.dependencies.configMirror.safeSyncToManagedHomes()
       this.dependencies.runtimeHome.clearLastWrittenAuthJson(accountId)
-      await this.dependencies.runtimeHome.syncForCurrentSelection(accountTarget)
+      this.dependencies.runtimeHome.syncForCurrentSelection(accountTarget)
     } finally {
       try {
         await this.dependencies.onAccountReauthenticated?.({
@@ -258,7 +258,7 @@ export class CodexAccountRegistration {
     try {
       await this.dependencies.configMirror.safeSyncToManagedHomes()
       this.dependencies.runtimeHome.clearLastWrittenAuthJson(account.id)
-      await this.dependencies.runtimeHome.syncForCurrentSelection(targetSelection)
+      this.dependencies.runtimeHome.syncForCurrentSelection(targetSelection)
     } catch (error) {
       // Other rows may have learned their user while config sync was pending.
       this.dependencies.selection.saveSettings({
@@ -270,7 +270,7 @@ export class CodexAccountRegistration {
       })
       // Restore runtime auth to match the reverted persisted selection.
       try {
-        await this.dependencies.runtimeHome.syncForCurrentSelection(targetSelection)
+        this.dependencies.runtimeHome.syncForCurrentSelection(targetSelection)
       } catch (rollbackError) {
         console.warn(
           '[codex-accounts] Failed to restore runtime home during rollback:',
