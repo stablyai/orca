@@ -23,7 +23,7 @@ export function MobileMarkdownDetails({
   const styles = useThemedStyles(stylesSheet)
   const [expanded, setExpanded] = useState(open)
   return (
-    <View style={styles.details}>
+    <View style={styles.details} testID="markdown-details">
       <Pressable
         style={({ pressed }) => [styles.detailsSummary, pressed && pressedStyle]}
         onPress={() => setExpanded((value) => !value)}

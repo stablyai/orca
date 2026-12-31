@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { Mic } from 'lucide-react'
-import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech/speech-types'
+import type { SpeechModelManifest, VoiceSettings } from '#shared/speech/speech-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useVoiceMicrophoneTest } from './use-voice-microphone-test'
 import { VoiceMicrophoneTestPanel } from './VoiceMicrophoneTestPanel'
@@ -318,7 +318,7 @@ export function VoiceMicrophoneSetting({
       <VoiceMicrophoneTestPanel
         phase={test.phase}
         heard={test.heard}
-        level={test.meter.rawLevel}
+        level={test.meter.level}
         modelLabel={readyModel ? speechModelLabel(readyModel, t) : undefined}
         microphoneError={microphoneAccessErrorMessage}
         onStop={test.stopRecording}

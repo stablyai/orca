@@ -150,7 +150,8 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
           ...(payload.hostLost && !payload.hostStopping && !wasWslBridgePty
             ? { hostLost: true }
-            : {})
+            : {}),
+          ...(payload.hostStopping ? { hostStopping: true } : {})
         })
       } finally {
         settleRestartStop?.(true)

@@ -1,18 +1,18 @@
 import { getTaskPageRepoSourceContext } from '../task-repo-source-context'
 
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
 import {
   buildTaskSourceContextFromRepo,
   getTaskSourceCacheScope,
   areTaskSourceContextsEqual
-} from '../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 
-import { parseHostAuthorityKey } from '../../../../../shared/execution-host/host-authority'
+import { parseHostAuthorityKey } from '#shared/execution-host/host-authority'
 
 import { hostRouteForAuthority } from '@/runtime/rpc/targets/runtime-client-target'
 

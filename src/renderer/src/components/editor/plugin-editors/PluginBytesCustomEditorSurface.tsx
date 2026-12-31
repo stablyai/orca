@@ -8,6 +8,7 @@ import { matchPluginFile } from '../../../../../shared/plugins/contributions/plu
 import { fileTypeOfPath } from '../../../../../shared/plugins/contributions/plugin-file-type'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { Button } from '../../ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { FileContent } from '../loading/editor-panel-content-types'
 import PluginCustomEditorFrame from './PluginCustomEditorFrame'
@@ -178,14 +179,14 @@ export default function PluginBytesCustomEditorSurface({
   }
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {file.externalMutation === 'changed' ? (
+      <Collapse open={file.externalMutation === 'changed'}>
         <ExternalFileChangeBanner
           file={file}
           currentContent=""
           reloadContent={reloadContent}
           binary
         />
-      ) : null}
+      </Collapse>
       <div className="min-h-0 flex-1">
         <PluginCustomEditorFrame
           editor={editor}

@@ -70,10 +70,10 @@ function call(name: string, params: object, callerScope?: object): Promise<unkno
   const context = {
     callerScope,
     runtime: {
-      notifyConnectorStatusChanged: vi.fn(),
-      getConnectorCloud: () => cloud,
       parts: {
         bots: {
+          notifyConnectorStatusChanged: vi.fn(),
+          getConnectorCloud: () => cloud,
           records: {
             assertEnabled: () => {},
             list: () => [bot],

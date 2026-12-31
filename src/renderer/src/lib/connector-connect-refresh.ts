@@ -1,7 +1,8 @@
 // What a connect trip's link changes on the host: its linked accounts, and the source's own state.
-import type { ConnectorConnectSource } from '../../../shared/connectors/connector-cloud-contract'
+import type { ConnectorConnectSource } from '#shared/connectors/connector-cloud-contract'
 import type { ConnectorLinkedAccount } from '#shared/connectors/connector-connect-result'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { refreshBotDiscord } from './bot-discord-state'
 import { refreshBotGitHub } from './bot-github-state'
 import { refreshBotLinear } from './bot-linear-state'
@@ -18,7 +19,8 @@ const REFRESH: Record<
   discord: (hostId) => Promise.all([refreshBotDiscord(hostId), refreshConnectorLinks(hostId)]),
   teams: (hostId, link) =>
     Promise.all([
-      refreshConnectorLinks(hostId),
+      // The owner's list, which a teammate's window may not read.
+      !isSharedBotHost(hostId) && refreshConnectorLinks(hostId),
       link?.teamsSetup && refreshBotTeams({ hostId, id: link.teamsSetup.botId })
     ])
 }

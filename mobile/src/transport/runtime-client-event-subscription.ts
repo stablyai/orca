@@ -1,10 +1,10 @@
-import type { RuntimeClientEventStreamMessage } from '../../../src/shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEventStreamMessage } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import {
   subscribeSharedClientEvents,
   type SharedClientEventsClient
 } from './connection/shared-client-events'
 
-export type RuntimeClientEventHandlers = {
+type RuntimeClientEventHandlers = {
   /** Every ready; `replayed` once the stream reconnected, when changes in between sent no event. */
   onReady: (replayed: boolean) => void
   onLost?: () => void

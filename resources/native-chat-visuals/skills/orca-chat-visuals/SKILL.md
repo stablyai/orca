@@ -59,4 +59,6 @@ After the file exists, put this on its own line in your reply, outside any code 
 
 ::orca-visual{file="latency-by-region-7c1e.html" title="Latency by region"}
 
-`file` is the bare file name, never a path; `title` is optional. At most 8 per reply.
+`file` is the bare name of the `.html` page, never a path. To show a screenshot, put it in a page
+with `<img>`: older Orca apps show a line naming an image as plain text. `title` is optional. At
+most 8 per reply.

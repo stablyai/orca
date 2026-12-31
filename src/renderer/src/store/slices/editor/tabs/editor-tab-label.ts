@@ -1,4 +1,4 @@
-import { markdownPreviewLabel } from '../../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import { markdownPreviewLabel } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import type { OpenFile } from '../types/open-file'
 
 /** The tab-bar label the window's open gives an editor tab for its file. */

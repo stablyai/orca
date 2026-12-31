@@ -1,14 +1,15 @@
 import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
-import { isUtf8ByteLengthWithinLimit } from '../../../../../../shared/text/utf8-byte-limits'
+import { isUtf8ByteLengthWithinLimit } from '#shared/text/utf8-byte-limits'
 import { useState } from 'react'
-import { Check, ListFilter, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Check, ListFilter, LoaderCircle, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   MAX_JIRA_SAVED_FILTER_JQL_LENGTH,
   MAX_JIRA_SAVED_FILTER_NAME_LENGTH,
   MAX_JIRA_SAVED_FILTERS,
   type JiraSavedFilter
-} from '../../../../../../shared/jira/jira-saved-filters'
+} from '#shared/jira/jira-saved-filters'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { composedCommandFilter } from '@/components/ui/command-composed-filter'
 import {
   Command,
@@ -36,6 +37,7 @@ type SavedFilterDraft = {
   id: string | null
   name: string
   jql: string
+  start: { name: string; jql: string }
 }
 
 type TaskPageJiraSavedFiltersProps = {
@@ -94,19 +96,22 @@ export function TaskPageJiraSavedFilters({
     !jqlTooLong &&
     !duplicateName
 
+  const hasUnsavedDraft =
+    draft !== null && (draft.name !== draft.start.name || draft.jql !== draft.start.jql)
+
   const openCreateDialog = (): void => {
     setPopoverOpen(false)
-    setDraft({ mode: 'create', id: null, name: '', jql: currentJql.trim() })
+    const start = { name: '', jql: currentJql.trim() }
+    setDraft({ mode: 'create', id: null, ...start, start })
   }
 
   const openEditDialog = (filter: JiraSavedFilter): void => {
     setPopoverOpen(false)
-    setDraft({
-      mode: 'edit',
-      id: filter.id,
+    const start = {
       name: filter.name,
       jql: filter.id === activeFilterId ? currentJql.trim() : filter.jql
-    })
+    }
+    setDraft({ mode: 'edit', id: filter.id, ...start, start })
   }
 
   const saveDraft = async (): Promise<void> => {
@@ -148,69 +153,79 @@ export function TaskPageJiraSavedFilters({
               </Button>
             </div>
           ) : null}
-          <Command filter={composedCommandFilter}>
-            <CommandInput placeholder={t('jira.savedFilters.find', 'Find a saved filter')} />
-            <CommandList className="max-h-72">
-              {filters.length > 0 ? (
-                <CommandEmpty>
-                  {t('jira.savedFilters.noMatch', 'No matching filters.')}
-                </CommandEmpty>
-              ) : null}
-              {filters.length === 0 ? (
-                <p className="px-2 py-4 text-center text-xs text-muted-foreground">
-                  {t(
-                    'auto.components.TaskPageJiraSavedFilters.d14121662d',
-                    'No saved filters yet.'
-                  )}
-                </p>
-              ) : (
-                filters.map((filter) => {
-                  const active = filter.id === activeFilterId
-                  return (
-                    <CommandItem
-                      key={filter.id}
-                      value={filter.name}
-                      disabled={disabled}
-                      className="group"
-                      onSelect={() => {
-                        setPopoverOpen(false)
-                        void onApply(filter).catch(() => {})
-                      }}
-                    >
-                      <div
-                        aria-current={active ? 'true' : undefined}
-                        data-current={active ? 'true' : undefined}
-                        className="flex min-w-0 flex-1 items-center gap-2 text-xs"
-                      >
-                        <Check
-                          aria-hidden
-                          className={active ? 'size-3.5 shrink-0' : 'size-3.5 shrink-0 opacity-0'}
-                        />
-                        <span className="truncate">{filter.name}</span>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label={t(
-                          'auto.components.TaskPageJiraSavedFilters.af0dd8c528',
-                          'Edit {{value0}}',
-                          { value0: filter.name }
-                        )}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          openEditDialog(filter)
-                        }}
+          {loading && filters.length === 0 ? (
+            <div role="status">
+              <LoaderCircle className="mx-auto my-4 size-3.5 animate-spin text-muted-foreground motion-reduce:animate-none" />
+              <span className="sr-only">{t('jira.savedFilters.loading', 'Loading…')}</span>
+            </div>
+          ) : error && filters.length === 0 ? null : (
+            <Command filter={composedCommandFilter}>
+              <CommandInput
+                autoFocus
+                placeholder={t('jira.savedFilters.find', 'Find a saved filter')}
+              />
+              <CommandList className="max-h-72">
+                {filters.length > 0 ? (
+                  <CommandEmpty>
+                    {t('jira.savedFilters.noMatch', 'No matching filters.')}
+                  </CommandEmpty>
+                ) : null}
+                {filters.length === 0 ? (
+                  <p className="px-2 py-4 text-center text-xs text-muted-foreground">
+                    {t(
+                      'auto.components.TaskPageJiraSavedFilters.d14121662d',
+                      'No saved filters yet.'
+                    )}
+                  </p>
+                ) : (
+                  filters.map((filter) => {
+                    const active = filter.id === activeFilterId
+                    return (
+                      <CommandItem
+                        key={filter.id}
+                        value={filter.name}
                         disabled={disabled}
+                        className="group"
+                        onSelect={() => {
+                          setPopoverOpen(false)
+                          void onApply(filter).catch(() => {})
+                        }}
                       >
-                        <Pencil />
-                      </Button>
-                    </CommandItem>
-                  )
-                })
-              )}
-            </CommandList>
-          </Command>
+                        <div
+                          aria-current={active ? 'true' : undefined}
+                          data-current={active ? 'true' : undefined}
+                          className="flex min-w-0 flex-1 items-center gap-2 text-xs"
+                        >
+                          <Check
+                            aria-hidden
+                            className={active ? 'size-3.5 shrink-0' : 'size-3.5 shrink-0 opacity-0'}
+                          />
+                          <span className="truncate">{filter.name}</span>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={t(
+                            'auto.components.TaskPageJiraSavedFilters.af0dd8c528',
+                            'Edit {{value0}}',
+                            { value0: filter.name }
+                          )}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            openEditDialog(filter)
+                          }}
+                          disabled={disabled}
+                        >
+                          <Pencil />
+                        </Button>
+                      </CommandItem>
+                    )
+                  })
+                )}
+              </CommandList>
+            </Command>
+          )}
           <div className="border-t border-border/50 p-1">
             {filterLimitReached ? (
               <p className="px-2 py-1 text-[11px] text-muted-foreground">
@@ -237,7 +252,12 @@ export function TaskPageJiraSavedFilters({
       </Popover>
 
       <Dialog open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}>
-        <DialogContent showCloseButton={false} className="sm:max-w-md">
+        <DialogContent
+          showCloseButton={false}
+          scrollable
+          className="sm:max-w-md"
+          onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedDraft)}
+        >
           <DialogHeader>
             <DialogTitle>
               {draft?.mode === 'edit'

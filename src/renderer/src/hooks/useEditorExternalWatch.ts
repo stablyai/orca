@@ -3,8 +3,8 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { subscribeEditorRuntimeFileWatch } from '@/lib/editor/external-changes/watching/editor-runtime-file-watch'
-import type { FsChangedPayload } from '../../../shared/file-watch/filesystem-change-event'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   getEditorExternalWatchTargetKey,
   selectEditorExternalWatchTargets,
@@ -235,17 +235,14 @@ export function useEditorExternalWatch(): void {
     // Why: acquire before release so a root shared by an added and a removed target is never dropped in between.
     for (const target of added) {
       // Overflow-resync missed changes through the normal pipeline, scoped to this target.
+      const catchUp = markWorktreeCatchUpPayload({
+        worktreePath: target.worktreePath,
+        events: [{ kind: 'overflow', absolutePath: target.worktreePath }],
+        connectionId: target.connectionId,
+        resync: true
+      })
       const resync = (): void => {
-        fsChangedHandlerRef.current?.(
-          markWorktreeCatchUpPayload({
-            worktreePath: target.worktreePath,
-            events: [{ kind: 'overflow', absolutePath: target.worktreePath }],
-            connectionId: target.connectionId,
-            resync: true
-          }),
-          target.runtimeEnvironmentId,
-          target
-        )
+        fsChangedHandlerRef.current?.(catchUp, target.runtimeEnvironmentId, target)
       }
       if (target.runtimeEnvironmentId) {
         // Why: the remote watch decides when to resync (each host watcher install and each recovery).
@@ -263,6 +260,9 @@ export function useEditorExternalWatch(): void {
       // After reacquiring trimmed background watches, catch up on changes made while unwatched.
       if (previousUnwatchedKeys.has(getEditorExternalWatchTargetKey(target))) {
         void installed.then(resync)
+      } else {
+        // The Explorer can list folders before their first watch is up; changes in between reach nobody.
+        void installed.then(() => announceLocalCatchUp(catchUp))
       }
     }
     for (const target of removed) {

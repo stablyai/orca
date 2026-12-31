@@ -1,5 +1,5 @@
 import type * as RelayFeed from '../../worktree/execution-hosts/relay-hosts-feed'
-import * as homes from '../../../../src/shared/bots/workspaces/bot-homes'
+import * as homes from '#shared/bots/workspaces/bot-homes'
 import * as catalog from '../core/host-bot-store'
 import * as purposes from '../create/use-bot-purposes'
 import * as updates from '../../host-screen/identity/updates/keyed-update-listeners'
@@ -8,13 +8,13 @@ import * as query from '@tanstack/react-query'
 import type { SendTaskTarget } from './send-task-target'
 import { createElement, type ReactElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { useSendTaskToBot } from './use-send-task-to-bot'
 import { useTaskBotHosts } from './use-task-bot-hosts'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
-import * as counts from '../../../../src/shared/testing/operation-count.test-support'
+import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import * as counts from '#shared/testing/operation-count.test-support'
 import * as rpc from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { readHostBots } from '../core/host-bots-read'
@@ -141,11 +141,13 @@ function detail(size: number, id: string, scenario: Scenario = {}, bots: unknown
     query.notifyManager.setScheduler(queueMicrotask)
     onTestFinished(() => query.notifyManager.setScheduler(query.defaultScheduler))
     const projectRowItem = { itemType, content: itemType === 'ISSUE' ? issue.task : {} }
-    const model = { ...source, desktopClient: client, actionItem: null, projectRowItem }
+    const model = { ...source, desktopClient: client, actionItem: null }
+    const projectRow = { closeProjectRow: () => undefined, projectRowItem }
     return open(function Project() {
       renders++
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes only the model fields read by useSendTaskToBot.
-      picker = useSendTaskToBot(model as unknown as Parameters<typeof useSendTaskToBot>[0])
+      const [screen, row] = [model, projectRow] as unknown as Parameters<typeof useSendTaskToBot>
+      picker = useSendTaskToBot(screen, row)
       const drawer: ReactElement<Drawer> = picker.drawer
       const { sheet: target, children } = drawer.props
       sheet = target && children(target)

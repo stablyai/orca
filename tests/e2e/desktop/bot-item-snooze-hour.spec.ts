@@ -133,8 +133,8 @@ test('In 1 hour snoozes for an hour from the choice, by mouse, by keyboard and i
         await page.clock.setFixedTime(chosenAt)
         await choose()
         await expect.poll(() => store.get(uid)?.snoozedUntil).toBe(chosenAt + 60 * MINUTE)
-        // The weekday shows while the panel's minute clock still reads the day before.
-        await expect(header.getByText(/^Snoozed until (\w+ )?11:05\sAM$/)).toBeVisible()
+        // A weekday or date shows while the panel's minute clock lags; Playwright's fake clock starts in 1970.
+        await expect(header.getByText(/^Snoozed until (.+ )?11:05\sAM$/)).toBeVisible()
         await header.getByRole('button', { name: 'Unsnooze' }).click()
         await expect.poll(() => store.get(uid)?.snoozedUntil).toBeNull()
         await expect(header.getByText(/^Snoozed until/)).toBeHidden()

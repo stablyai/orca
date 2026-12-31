@@ -38,7 +38,7 @@ export const BOT_WORK_METHODS = [
     handler: async (params, context): Promise<BotWorkListResult> => {
       context.runtime.parts.bots.records.assertEnabled()
       const bot = botOf(params, context)
-      return { items: await context.runtime.botWork.list(bot.id), botName: bot.name }
+      return { items: await context.runtime.parts.bots.botWork.list(bot.id), botName: bot.name }
     }
   }),
   defineMethod({
@@ -53,7 +53,9 @@ export const BOT_WORK_METHODS = [
       const botId = caller
         ? botOfSession(context.runtime.parts.bots.records, caller)?.id
         : undefined
-      return { forgotten: caller ? await context.runtime.botWork.forget(caller, botId) : false }
+      return {
+        forgotten: caller ? await context.runtime.parts.bots.botWork.forget(caller, botId) : false
+      }
     }
   })
 ]

@@ -6,12 +6,6 @@ import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import type { PaneSpawnReservation } from './spawn-reservation'
 import type { ReplacedPaneOwner } from './replaced-pane-owner'
 
-export class PaneOwnerContentionError extends Error {
-  constructor() {
-    super('terminal_pane_owner_changed')
-  }
-}
-
 /** A binding the operation's host answer proved dead, with every incarnation it was known by. */
 export type AbsentPaneBinding = { ptyId: string; incarnationIds: readonly string[] }
 

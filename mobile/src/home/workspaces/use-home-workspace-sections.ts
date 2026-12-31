@@ -66,39 +66,45 @@ export function homeComputerTitle(host: HostProfile): string {
   }).title
 }
 
+/** The computers a saved filter still names, or every one once it names none. */
+export function shownComputers<T extends { id: string }>(
+  hosts: readonly T[],
+  visibleComputerIds: readonly string[] | null
+): readonly T[] {
+  const named = hosts.filter(({ id }) => visibleComputerIds?.includes(id))
+  return named.length > 0 ? named : hosts
+}
+
 /** Home's workspace sections: every shown computer's rows, planned as one desktop's list is. */
 export function useHomeWorkspaceSections(args: {
   hosts: readonly HostProfile[]
   clients: readonly { hostId: string; client: RpcClient }[]
   active: boolean
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
+  answering: ReadonlySet<string>
   value: HomeWorkspaceView
   search: string
 }) {
   const t = useMobileTranslation()
-  const { hosts, worktreeInfo, value, search } = args
+  const { hosts, worktreeInfo, answering, value, search } = args
   const { view, groupByComputer } = value
-  const visibleComputerIds = useMemo(() => {
-    const ids = hosts
-      .filter((host) => value.visibleComputerIds?.includes(host.id))
-      .map((host) => host.id)
-    return ids.length && ids.length < hosts.length ? ids : null
-  }, [hosts, value.visibleComputerIds])
-
   const shown = useMemo(
-    () =>
-      hosts.filter((host) => visibleComputerIds === null || visibleComputerIds.includes(host.id)),
-    [hosts, visibleComputerIds]
+    () => shownComputers(hosts, value.visibleComputerIds),
+    [hosts, value.visibleComputerIds]
+  )
+  const visibleComputerIds = useMemo(
+    () => (shown.length < hosts.length ? shown.map((host) => host.id) : null),
+    [shown, hosts]
   )
   const { clients, active } = args
+  // One whose connection is gone still has its projects in memory, to group its kept rows by.
   const targets = useMemo(
     () =>
-      clients.filter(({ hostId }) => {
+      shown.flatMap(({ id: hostId }) => {
         const info = worktreeInfo[hostId]
-        return (
-          (info?.rows?.length || info?.wslWorkspaces?.length) &&
-          shown.some((host) => host.id === hostId)
-        )
+        return info?.rows?.length || info?.wslWorkspaces?.length
+          ? [{ hostId, client: clients.find((entry) => entry.hostId === hostId)?.client ?? null }]
+          : []
       }),
     [clients, worktreeInfo, shown]
   )
@@ -121,7 +127,7 @@ export function useHomeWorkspaceSections(args: {
       // Scope lineage before planning. Keep folder: prefixes and restore wire IDs before rendering.
       const scope = (id: string) => `${id}\u0000${host.id}`
       const info = worktreeInfo[host.id]
-      if (!info?.rows || catalogs[host.id]?.pending) {
+      if (!info?.rows) {
         continue
       }
       const listed = listedWorkspaces(info).map((row) => {
@@ -164,7 +170,7 @@ export function useHomeWorkspaceSections(args: {
       computerOf: owner,
       rowsByComputer: byComputer
     }
-  }, [shown, worktreeInfo, catalogs])
+  }, [shown, worktreeInfo])
 
   const lineageScopeOf = useMemo(() => {
     const scopes = new Map<string | undefined, MobileLineageScope>()
@@ -200,18 +206,34 @@ export function useHomeWorkspaceSections(args: {
     () => buildSectionRepoMap(projectCatalog.repos, rows, t),
     [projectCatalog.repos, rows, t]
   )
-  const uniqueRepos = useMemo(
-    () => buildFilterRepos([...repoById.values()], rows, t),
-    [repoById, rows, t]
-  )
+  // Every computer calls its own repos local, so same names are told apart one computer at a time.
+  const uniqueRepos = useMemo(() => {
+    const inCatalog = new Set(allRepos.map((repo) => repo.id))
+    const standIns = [...repoById.values()].filter((repo) => !inCatalog.has(repo.id))
+    return [
+      ...Object.entries(catalogs).map(([id, data]) => [
+        ...buildSectionRepoMap(catalogRepos(id, data.catalog), [], t).values()
+      ]),
+      standIns
+    ].flatMap((repos) => buildFilterRepos(repos, [], t))
+  }, [allRepos, catalogs, repoById, t])
   // Rows name their computer once more than one is listed, unless their section already does.
   const nameComputers = shown.length > 1 && !groupByComputer
+  // When none answers, the tab's title says so once.
+  const someAnswer = shown.some((host) => answering.has(host.id))
   const hostContextOf = useMemo<WorktreeHostContextOf>(
     () => (row) => {
       const computer = computerOf.get(row)
-      return nameComputers && computer ? { hostContextLabel: titles.get(computer) } : undefined
+      return computer
+        ? {
+            hostContextLabel: nameComputers ? titles.get(computer) : undefined,
+            ...(someAnswer && !answering.has(computer)
+              ? { hostContextHealthLabel: t('agents.sections.offline', 'Offline') }
+              : {})
+          }
+        : undefined
     },
-    [computerOf, nameComputers, titles]
+    [answering, computerOf, nameComputers, someAnswer, t, titles]
   )
   const collapsedGroups = useMemo(() => new Set(view.collapsedGroups), [view.collapsedGroups])
   const filters = useMemo(() => rowFiltersForView(view), [view])
@@ -303,7 +325,6 @@ export function useHomeWorkspaceSections(args: {
     [view.filters, uniqueRepos, hiddenProjects]
   )
   return {
-    loadingRepos: Object.values(catalogs).some((data) => data.pending),
     visibleComputerIds,
     sections,
     rawSections,

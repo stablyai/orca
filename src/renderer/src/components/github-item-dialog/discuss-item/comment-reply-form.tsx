@@ -10,6 +10,8 @@ import { useTranslate } from '@/i18n/use-translate'
 
 export function CommentReplyForm({
   commentId,
+  autoFocus,
+  focusRef,
   imageUploadAddress,
   className,
   placeholder,
@@ -17,6 +19,9 @@ export function CommentReplyForm({
   onSubmit
 }: {
   commentId: number
+  /** False when only the unsent text opens the form, so coming back moves neither focus nor scroll. */
+  autoFocus: boolean
+  focusRef: React.Ref<() => void>
   imageUploadAddress?: GitHubImageUploadAddress
   className?: string
   placeholder: string
@@ -55,7 +60,8 @@ export function CommentReplyForm({
           onChange={setBody}
           placeholder={placeholder}
           disabled={submitting}
-          autoFocus
+          autoFocus={autoFocus}
+          focusRef={focusRef}
           minHeightClassName="min-h-24"
           onSubmitShortcut={() => void submit()}
         />

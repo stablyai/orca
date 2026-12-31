@@ -59,7 +59,7 @@ export async function folderIdentity(realRoot: string): Promise<string | null> {
 
 /** Only the home's own key, bare or as clients send it (`id:`), so no other spelling (a path, a
  *  name) can name another workspace. */
-function namesHome(selector: string, folderWorkspaceId: string): boolean {
+export function namesHome(selector: string, folderWorkspaceId: string): boolean {
   const home = folderWorkspaceKey(folderWorkspaceId)
   return selector === home || selector === `id:${home}`
 }

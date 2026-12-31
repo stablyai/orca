@@ -5,7 +5,7 @@ const MAX_FORK_CAPTURE_SANITIZE_CHARS = MAX_FORK_CONTEXT_CHARS * 4
 const ESCAPE_CODE = 27
 const BELL_CODE = 7
 
-export type AgentSessionForkPromptInput = {
+type AgentSessionForkPromptInput = {
   capturedText: string
   sourceLabel?: string | null
   agentLabel?: string | null
@@ -33,7 +33,7 @@ function tailBoundForkCapture(value: string): string {
   return sliceTailAtCodeUnitLimit(value, MAX_FORK_CAPTURE_SANITIZE_CHARS)
 }
 
-export function cleanAgentSessionForkTranscript(value: string): string {
+function cleanAgentSessionForkTranscript(value: string): string {
   let result = ''
   let newlineRun = 0
 

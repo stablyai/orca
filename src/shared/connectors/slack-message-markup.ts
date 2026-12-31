@@ -1,7 +1,7 @@
 /** A piece of a Slack message as the chat shows it. `text` is the message's own words, markdown as
  *  typed (Slack's `&lt;` escapes included, which markdown shows as `<`); the rest come from one
  *  `<…>`, their text taken from labels and never trusted. */
-export type SlackMarkupSegment =
+type SlackMarkupSegment =
   | { kind: 'text'; text: string }
   | { kind: 'mention'; text: string }
   | { kind: 'plain'; text: string }
@@ -294,8 +294,13 @@ export function showSlackCodeEscapes(node: MarkdownNode): void {
 const LETTER_AT_END = /[\p{Lu}\p{Ll}\p{N}]$/u
 const LETTER_AT_START = /^[\p{Lu}\p{Ll}\p{N}]/u
 
-function typedText(node: MarkdownNode | undefined): string {
-  return node?.type === 'text' ? (node.value ?? '') : ''
+/** File detection can wrap a text run with its links for Find. Its edges remain neighbours. */
+export function adjacentSlackText(
+  node: MarkdownNode | undefined,
+  edge: 0 | -1
+): MarkdownNode | undefined {
+  const adjacent = node?.type === 'nativeChatFileText' ? node.children?.at(edge) : node
+  return adjacent?.type === 'text' ? adjacent : undefined
 }
 
 /** Draws Slack's `*bold*`, which Markdown parses as emphasis, as bold; never in a word (`2*3*4`). */
@@ -309,8 +314,8 @@ export function showSlackBold(
       // `***both***`, typed as Markdown, is bold already.
       child.children?.[0]?.type !== 'strong' &&
       isStarred(child) &&
-      !LETTER_AT_END.test(typedText(siblings[index - 1])) &&
-      !LETTER_AT_START.test(typedText(siblings[index + 1]))
+      !LETTER_AT_END.test(adjacentSlackText(siblings[index - 1], -1)?.value ?? '') &&
+      !LETTER_AT_START.test(adjacentSlackText(siblings[index + 1], 0)?.value ?? '')
     ) {
       child.type = 'strong'
     }

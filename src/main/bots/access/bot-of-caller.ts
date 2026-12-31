@@ -5,8 +5,12 @@ import { botOfSession } from '../chats/bot-session-tabs'
 import { botToolRelay, type BotToolRelay } from '../tool-relay/bot-tool-relay'
 
 export type BotCallerRuntime = {
-  parts: { bots: { records: Pick<BotController, 'enabled' | 'list'> } }
-  lookAround: Pick<BotLookAroundStore, 'botOfLook'>
+  parts: {
+    bots: {
+      records: Pick<BotController, 'enabled' | 'list'>
+      lookAround: Pick<BotLookAroundStore, 'botOfLook'>
+    }
+  }
 }
 
 /**
@@ -25,7 +29,7 @@ export function botOfCaller(
   if (bot) {
     return bot
   }
-  const lookBotId = runtime.lookAround.botOfLook(callerSessionId)
+  const lookBotId = runtime.parts.bots.lookAround.botOfLook(callerSessionId)
   return lookBotId
     ? (runtime.parts.bots.records.list().find((entry) => entry.id === lookBotId) ?? null)
     : null

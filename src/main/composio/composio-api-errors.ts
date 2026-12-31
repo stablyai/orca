@@ -103,11 +103,3 @@ const ErrorBody = lazyZodSchema(() =>
 )
 
 export const composioErrorOf = (json: unknown) => ErrorBody.safeParse(json).data?.error
-
-export function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}

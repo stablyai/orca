@@ -192,14 +192,11 @@ export function leadingJsonProperties(
   return leadingJsonEnvelope(prefix, options).properties
 }
 
-/**
- * As `leadingJsonProperties`; `complete` is true only when the scan reached a container value or the
- * closing brace, so no field was cut off by the prefix's end or skipped past the field limit.
- */
+/** Complete at a closing brace or `containerKey`, never at a prefix or field limit. */
 export function leadingJsonEnvelope(
   prefix: string,
   options: LeadingScanOptions = {}
-): { properties: LeadingProperty[]; complete: boolean } {
+): { properties: LeadingProperty[]; complete: boolean; containerKey?: string } {
   const properties: LeadingProperty[] = []
   let complete = false
   const len = prefix.length
@@ -233,8 +230,7 @@ export function leadingJsonEnvelope(
     if (ch === 0x7b || ch === 0x5b) {
       properties.push({ key, value: undefined, unreadableNumber: undefined })
       if (stopAtContainer) {
-        complete = true
-        break
+        return { properties, complete: true, containerKey: key }
       }
       const valueEnd = skipJsonContainer(prefix, cursor)
       if (valueEnd === null || !stepSeparator(valueEnd)) {

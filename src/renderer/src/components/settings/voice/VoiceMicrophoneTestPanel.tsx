@@ -1,5 +1,5 @@
 import { Check, CircleAlert, Loader2, Play, Square } from 'lucide-react'
-import { DictationWaveform } from '@/components/dictation/DictationWaveform'
+import { DictationGrapes } from '@/components/dictation/DictationGrapes'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { Progress } from '../../ui/progress'
@@ -66,7 +66,7 @@ export function VoiceMicrophoneTestPanel({
               }
             )}
           </span>
-          <DictationWaveform level={level} active className="w-28 text-foreground" />
+          <DictationGrapes level={level} active className="text-foreground" />
           <Button variant="outline" size="xs" className="ml-auto" onClick={onStop}>
             <Square />
             {t('components.settings.voice.micTest.stop', 'Stop')}

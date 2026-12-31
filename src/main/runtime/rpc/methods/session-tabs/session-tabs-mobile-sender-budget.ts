@@ -26,7 +26,7 @@ export const SENDER_ASSOCIATIONS_FIELD_OVERHEAD_BYTES = Buffer.byteLength(
   'utf8'
 )
 
-export const SENDER_ASSOCIATIONS_OMITTED_FIELD_OVERHEAD_BYTES = Buffer.byteLength(
+const SENDER_ASSOCIATIONS_OMITTED_FIELD_OVERHEAD_BYTES = Buffer.byteLength(
   ',"agentSenderAssociationsOmitted":',
   'utf8'
 )
@@ -139,7 +139,7 @@ export function budgetSenderSnapshots<
 }
 
 /** Effective mobile reply byte budget: direct negotiated staging up to the mobile bridge cap, else single-frame 4 MiB. */
-export function mobileSessionTabsReplyBudget(
+function mobileSessionTabsReplyBudget(
   requestId = '',
   clientCapabilities?: readonly RuntimeCapability[],
   pairedDeviceParentId?: string

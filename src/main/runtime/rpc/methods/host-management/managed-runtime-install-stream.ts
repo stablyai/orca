@@ -7,7 +7,7 @@ import type { ManagedRuntimeInstallation } from '../../../../node-runtime/manage
 import type { RevisionClock } from '../../../events/revisioned-state'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 
-export type ManagedRuntimeInstallChoice = {
+type ManagedRuntimeInstallChoice = {
   /** The installation Install acts on now. */
   selected: () => Promise<ManagedRuntimeInstallation>
   /** Every installation `selected` may answer. */

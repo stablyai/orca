@@ -38,7 +38,7 @@ afterEach(() => {
 })
 
 function fakeRuntime(list: () => Bot[]): OrcaRuntimeService {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: installGoogleSetupHostWatch only reads runtime.bots.list().
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: installGoogleSetupHostWatch only reads runtime.parts.bots.records.list().
   return { parts: { bots: { records: { list } } } } as unknown as OrcaRuntimeService
 }
 

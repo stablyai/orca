@@ -19,11 +19,15 @@ it('looks up the database once per chat and sees a database created between clos
         getOrchestrationDb: () => {
           throw new Error('unexpected creation')
         }
+      },
+      commands: {
+        automations: {
+          listRuns: () => [],
+          show: () => {
+            throw new Error('no automation')
+          }
+        }
       }
-    },
-    listAutomationRuns: () => [],
-    showAutomation: () => {
-      throw new Error('no automation')
     }
   }
   try {

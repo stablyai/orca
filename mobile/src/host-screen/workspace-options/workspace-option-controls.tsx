@@ -34,7 +34,7 @@ export type WorkspaceOptionProps = {
 }
 
 // Inline options render on the main sheet, framed inside the card when requested; others show a value and open a page.
-export type WorkspaceOptionControl =
+type WorkspaceOptionControl =
   | { kind: 'inline'; framed: boolean; Row: ComponentType<WorkspaceOptionProps> }
   | {
       kind: 'page'
@@ -147,6 +147,7 @@ function ProjectsPage({ model }: WorkspaceOptionProps) {
           <CheckRow
             key={repo.key}
             label={repo.name}
+            wrapTitle
             checked={selected.includes(repo.id)}
             onPress={() => settings.toggleRepoFilter(repo.id)}
             leading={<View style={[styles.filterRepoDot, { backgroundColor: repo.color }]} />}

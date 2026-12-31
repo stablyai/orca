@@ -10,12 +10,13 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogError } from '@/components/ui/dialog-parts'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type {
   BrowserWebAuthnAccount,
   BrowserWebAuthnAccountRequest
-} from '../../../../../shared/browser/prompts/browser-webauthn-account'
+} from '#shared/browser/prompts/browser-webauthn-account'
 
 function accountLabels(
   account: BrowserWebAuthnAccount,
@@ -33,10 +34,12 @@ function accountLabels(
 export function BrowserWebAuthnAccountDialogSurface({
   activeRequest,
   respondingRequestId,
+  failed,
   respond
 }: {
   activeRequest: BrowserWebAuthnAccountRequest | null
   respondingRequestId: string | null
+  failed: boolean
   respond: (credentialId: string | null) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -60,7 +63,10 @@ export function BrowserWebAuthnAccountDialogSurface({
     <Dialog open={activeRequest !== null} onOpenChange={(open) => !open && respond(null)}>
       <DialogContent
         showCloseButton={false}
-        className="sm:max-w-md"
+        scrollable
+        // Opens by itself with an account focused, so it must never sit behind a z-80 close question.
+        className="z-[80] sm:max-w-md"
+        overlayClassName="z-[80]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           firstAccountRef.current?.focus()
@@ -110,6 +116,15 @@ export function BrowserWebAuthnAccountDialogSurface({
           {t('auto.components.browser.webauthn.account.site', 'Site')}{' '}
           <span className="font-mono text-foreground">{displayedRequest?.relyingPartyId}</span>
         </p>
+
+        {failed ? (
+          <DialogError>
+            {t(
+              'browser.prompts.answerFailed',
+              "Your answer didn't go through. Try again, or cancel and start over."
+            )}
+          </DialogError>
+        ) : null}
 
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={() => respond(null)}>
