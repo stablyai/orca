@@ -98,12 +98,13 @@ describe('Hermes state.db subagent reader and observer', () => {
 
       // Subagent 1: running, with resumable_subagents goal + compression continuation + tool call.
       db.prepare(
-        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at, ended_at, end_reason, input_tokens, output_tokens)
-         VALUES ('child-seg-1', 'subagent', 'parent-2', ?, 1060, 1070, 'compression', 500, 100)`
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at, ended_at, end_reason,
+                               input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens)
+         VALUES ('child-seg-1', 'subagent', 'parent-2', ?, 1060, 1070, 'compression', 400, 100, 70, 30, 60)`
       ).run(JSON.stringify({ _delegate_from: 'parent-2', _subagent_id: 'sa-0-aaaa1111' }))
       db.prepare(
-        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at, input_tokens, output_tokens)
-         VALUES ('child-seg-2', 'subagent', 'child-seg-1', ?, 1071, 200, 50)`
+        `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at, input_tokens, output_tokens, reasoning_tokens)
+         VALUES ('child-seg-2', 'subagent', 'child-seg-1', ?, 1071, 200, 50, 20)`
       ).run(JSON.stringify({ _delegate_from: 'parent-2', _subagent_id: 'sa-0-aaaa1111' }))
       db.prepare(
         `INSERT INTO resumable_subagents (subagent_id, state, record_json) VALUES ('sa-0-aaaa1111', 'running', ?)`
