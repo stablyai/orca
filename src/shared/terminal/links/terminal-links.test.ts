@@ -21,6 +21,12 @@ describe('terminal path helpers', () => {
       line: 3,
       column: 27
     })
+    const marked = '    at / work/Some[link](foo.cjs)/a.cjs:3:27'
+    expect(readingsAt(marked, marked.indexOf('['))).toContainEqual({
+      pathText: '/ work/Some[link](foo.cjs)/a.cjs',
+      line: 3,
+      column: 27
+    })
     const windows = '    at async D:\\R&D\\price.cjs:3:27'
     expect(readingsAt(windows, windows.indexOf('&'), true)).toEqual([
       { pathText: 'D:\\R&D\\price.cjs', line: 3, column: 27 }
