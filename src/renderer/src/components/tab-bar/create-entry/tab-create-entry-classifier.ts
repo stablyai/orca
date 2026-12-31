@@ -1,9 +1,10 @@
-import type { TaskFolderMemberCheckout } from '../../../../../shared/project/task-folder/task-folder-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import {
   getPreparedQuickOpenFiles,
   isQuickOpenQueryTooLarge,
-  lowerQuickOpenText
-} from '../../../../../shared/quick-open/quick-open-path-search'
+  lowerQuickOpenText,
+  type QuickOpenIndexedFile
+} from '#shared/quick-open/quick-open-path-search'
 import {
   parseQuickOpenQueryTarget,
   preferListedQuickOpenTarget,
@@ -18,10 +19,10 @@ import {
   DEFAULT_SEARCH_ENGINE,
   SCOPED_CODE_NAME,
   type SearchEngine
-} from '../../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import { withoutPastedUrlWrapping } from '#shared/browser/navigation/pasted-url-wrapping'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   findExistingFileMatches,
   isFileNamedBy,
@@ -153,6 +154,32 @@ function locationOf(target: QuickOpenQueryTarget): { location?: QuickOpenQueryTa
   return target.line === undefined ? {} : { location: target }
 }
 
+function findQuotedFiles(
+  pathQuery: string,
+  files: readonly QuickOpenIndexedFile[],
+  limit: number
+): ExistingFileMatch[] {
+  const path = lowerQuickOpenText(pathQuery.trim().replaceAll('\\', '/')).replace(/^\.\//, '')
+  const filename = basename(path)
+  const direct: ExistingFileMatch[] = []
+  const nested: ExistingFileMatch[] = []
+  for (const { path: relativePath, lowerPath, lowerFilename } of files) {
+    const matches = lowerPath === path ? direct : nested
+    if (lowerFilename !== filename || matches.length >= limit) {
+      continue
+    }
+    const file: ExistingFileMatch = {
+      kind: 'existing-file',
+      matchKind: path === filename && path !== lowerPath ? 'exact-basename' : 'exact-path',
+      relativePath
+    }
+    if (isFileNamedBy(pathQuery, file)) {
+      matches.push(file)
+    }
+  }
+  return [...direct, ...nested].slice(0, limit)
+}
+
 function findFilesAtTarget(
   query: string,
   files: string[],
@@ -160,20 +187,26 @@ function findFilesAtTarget(
 ): { target: QuickOpenQueryTarget; existingFiles: ExistingFileMatch[] } {
   const indexedFiles = getPreparedQuickOpenFiles(files)
   const filesAsTyped = findExistingFileMatches(query, indexedFiles, limit)
-  // A file with exactly the typed name comes before a line in a file with a shorter one.
+  // A literal filename takes precedence over surrounding quotes and line suffixes.
   const target = filesAsTyped.some(isExactFileMatch)
     ? { pathQuery: query }
     : preferListedQuickOpenTarget(query, parseQuickOpenQueryTarget(query), files)
-  return {
-    target,
-    existingFiles:
-      target.line === undefined
-        ? filesAsTyped
-        : findExistingFileMatches(target.pathQuery, indexedFiles, limit).map((file) => ({
-            ...file,
-            location: target
-          }))
+  if (target.line !== undefined) {
+    return {
+      target,
+      existingFiles: findExistingFileMatches(target.pathQuery, indexedFiles, limit).map((file) => ({
+        ...file,
+        location: target
+      }))
+    }
   }
+  if (target.pathQuery !== query) {
+    const namedFiles = findQuotedFiles(target.pathQuery, indexedFiles, limit)
+    if (namedFiles.length > 0) {
+      return { target, existingFiles: namedFiles }
+    }
+  }
+  return { target, existingFiles: filesAsTyped }
 }
 
 /** The files at a line of a listed file, as in `Makefile:30`; null for any other text. */
