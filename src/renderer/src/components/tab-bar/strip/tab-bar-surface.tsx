@@ -186,6 +186,14 @@ export function renderTabBarSurface(
                 />
               ) : null}
             </div>
+            {strip.edgeDropIndicator ? (
+              <div
+                aria-hidden
+                className={`pointer-events-none absolute inset-y-0 z-20 my-auto h-pill w-[2px] rounded-full bg-blue-500 ${
+                  strip.edgeDropIndicator === 'left' ? 'left-0' : 'right-0'
+                }`}
+              />
+            ) : null}
             <TabStripScrollIndicator
               hasOverflow={tabStripOverflowState.hasOverflow}
               scrollContainerRef={tabStripRef}

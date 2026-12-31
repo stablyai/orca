@@ -9,6 +9,8 @@ export type HoveredTabInsertion = {
   groupId: string
   visibleTabId: string
   side: 'left' | 'right'
+  /** Set when the target edge is scrolled out of the strip, where a tab's own bar can't be seen. */
+  clippedEdge?: 'left' | 'right'
 }
 
 type TabIndicatorEdge = {
@@ -49,12 +51,15 @@ export function resolveTabInsertion(
   if (edge?.unifiedTabId === activeData.unifiedTabId) {
     return null
   }
+  const clipped =
+    side === 'left' ? event.over.rect.left < rect.left : event.over.rect.right > rect.right
   return {
     groupId: overData.groupId,
     activeVisibleTabId: activeData.visibleTabId,
     visibleTabId: edge?.visibleTabId ?? overData.visibleTabId,
     unifiedTabId: edge?.unifiedTabId ?? overData.unifiedTabId,
-    side: edge?.side ?? side
+    side: edge?.side ?? side,
+    clippedEdge: !edge && clipped ? side : undefined
   }
 }
 
@@ -96,7 +101,8 @@ function equal(a: HoveredTabInsertion | null, b: HoveredTabInsertion | null): bo
     a.groupId === b.groupId &&
     a.activeVisibleTabId === b.activeVisibleTabId &&
     a.visibleTabId === b.visibleTabId &&
-    a.side === b.side
+    a.side === b.side &&
+    a.clippedEdge === b.clippedEdge
   )
 }
 
