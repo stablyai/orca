@@ -74,13 +74,18 @@ export const runsOrcaOrchestrationWorkerStart = (command: unknown): boolean =>
   orchestrationInvocations(command, 'worker-start').length > 0
 
 export function runsOnlyOrcaOrchestrationWorkerCommands(command: string): boolean {
-  if (!command.includes('orchestration')) {
+  if (!command.includes('orchestration') || /[<>]\(/.test(command)) {
     return false
   }
   const parts = shellSegments(command).filter((part) => part.trim())
   return (
     parts.length > 0 &&
-    parts.every((part) => runsOrcaOrchestrationWorkerStart(part) || runsOrcaOrchestrationWait(part))
+    parts.every((part) => {
+      if (ENV_ASSIGNMENT.test(part.trimStart()) && /\$\(|`/.test(part)) {
+        return false
+      }
+      return runsOrcaOrchestrationWorkerStart(part) || runsOrcaOrchestrationWait(part)
+    })
   )
 }
 

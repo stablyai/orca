@@ -105,66 +105,39 @@ it('keeps a tool call on its own turn when the agent starts two turns in a row b
   ])
 })
 
-it('folds only successful worker commands with their own step, including its frozen fallback', () => {
+it('folds successful worker reports only while their turn is closed', () => {
   const start = 'orca orchestration worker-start --spec "read `a && b`"'
-  const messages: NativeChatMessage[] = []
-  for (const [id, label, state] of [
+  const wait = 'orca orchestration check --wait'
+  const messages = [
     ['start', start, 'done'],
-    ['wait', 'orca orchestration check --wait', 'done'],
+    ['brief', 'orca orchestration worker-start --spec "$(cat brief.md)"', 'done'],
+    ['wait', wait, 'done'],
     ['failed', start, 'blocked'],
     ['mixed', `npm test && ${start}`, 'done'],
-    ['late', start, 'done'],
-    ['brief', 'orca orchestration worker-start --spec "$(cat brief.md)"', 'done'],
     ['subshell', `( ${start} )`, 'done'],
-    ['pipe', `cat brief.md | ${start}`, 'done']
-  ] as const) {
-    messages.push({
-      ...work(id),
-      blocks: [{ type: 'tool-call', name: 'execute', callId: id, input: { command: label } }]
-    })
-    const task = row(`task-${id}`, 'system', 'Report')
+    ['pipe', `cat brief.md | ${start}`, 'done'],
+    ['assignment', `X="$(pwd)" ${wait}`, 'done'],
+    ['redirect', `${wait} > >(tee receipt)`, 'done']
+  ] as const
+  const rows = messages.map(([id, label, state]) => {
+    const task = row(id, 'system', 'Worker reply')
     task.blocks.push({
       type: 'background-task',
       taskId: id,
-      parentToolUseId: id,
       label,
       state,
       kind: 'command',
-      summary: 'Report'
+      summary: 'Worker reply'
     })
-    messages.push(task)
-  }
-  const rows = messages.map((message) =>
-    nativeChatTurnFoldRow(message, message.id === 'task-late' ? 'next' : 'turn', undefined)
-  )
-  const visible = (expandedTurnKeys: Set<string>) => {
-    const { foldedRows } = nativeChatTurnFold({
+    return nativeChatTurnFoldRow(task, 'turn', undefined)
+  })
+  const folded = (settled: boolean, expanded: boolean) =>
+    nativeChatTurnFold({
       rows,
-      settledTurnKeys: new Set(['turn', 'next']),
-      expandedTurnKeys
-    })
-    return messages.filter((_, index) => !foldedRows.has(index)).map((message) => message.id)
-  }
-  expect(visible(new Set())).toEqual([
-    'task-failed',
-    'task-mixed',
-    'task-late',
-    'task-subshell',
-    'task-pipe'
-  ])
-  expect(visible(new Set(['turn']))).toEqual([
-    'start',
-    'wait',
-    'failed',
-    'task-failed',
-    'mixed',
-    'task-mixed',
-    'late',
-    'task-late',
-    'brief',
-    'subshell',
-    'task-subshell',
-    'pipe',
-    'task-pipe'
-  ])
+      settledTurnKeys: new Set(settled ? ['turn'] : []),
+      expandedTurnKeys: new Set(expanded ? ['turn'] : [])
+    }).foldedRows
+  expect(folded(false, false)).toEqual(new Set())
+  expect(folded(true, false)).toEqual(new Set([0, 1, 2]))
+  expect(folded(true, true)).toEqual(new Set())
 })
