@@ -31,32 +31,6 @@ import * as botSchema from './journal-storage-bot-schema'
 // no new format. Keys newly declared here are optional and loosely typed, since only their
 // presence decides whether this build understands a value.
 
-const [
-  textBlock,
-  toolCallBlock,
-  toolResultBlock,
-  imageRefBlock,
-  subagentGroupBlock,
-  subagentBlock,
-  backgroundTaskBlock
-] = AgentJournalKnownSchemas.blocks
-const [
-  messageBody,
-  agentStartBody,
-  agentHandoffBody,
-  toolCallBody,
-  diffBody,
-  approvalBody,
-  questionBody,
-  statusBody,
-  turnBody,
-  automationSavedBody,
-  toolAddedBody,
-  waitEndedBody,
-  automationRunNotStartedBody,
-  botItemNoteBody
-] = AgentJournalKnownSchemas.bodies
-
 const text = lazyZodSchema(() => z.string().optional())
 const count = lazyZodSchema(() => z.number().optional())
 
@@ -91,8 +65,17 @@ const storedConnectorDelivery = lazyZodSchema(() =>
   })
 )
 
-const block = lazyZodSchema(() =>
-  z.discriminatedUnion('type', [
+const block = lazyZodSchema(() => {
+  const [
+    textBlock,
+    toolCallBlock,
+    toolResultBlock,
+    imageRefBlock,
+    subagentGroupBlock,
+    subagentBlock,
+    backgroundTaskBlock
+  ] = AgentJournalKnownSchemas.blocks
+  return z.discriminatedUnion('type', [
     textBlock.extend({
       contextClear: z
         .object({ operationId: z.string(), afterFence: z.number(), clearedAt: z.number() })
@@ -132,10 +115,10 @@ const block = lazyZodSchema(() =>
     subagentBlock,
     backgroundTaskBlock
   ])
-)
+})
 
 export const storedMessageBody = lazyZodSchema(() =>
-  messageBody.extend({
+  AgentJournalKnownSchemas.bodies[0].extend({
     blocks: z.array(block),
     from: storedMessageSource.nullable().optional(),
     typedBy: z
@@ -186,8 +169,24 @@ export const storedMessageBody = lazyZodSchema(() =>
   })
 )
 
-export const storedItemBody = lazyZodSchema(() =>
-  z.discriminatedUnion('kind', [
+export const storedItemBody = lazyZodSchema(() => {
+  const [
+    ,
+    agentStartBody,
+    agentHandoffBody,
+    toolCallBody,
+    diffBody,
+    approvalBody,
+    questionBody,
+    statusBody,
+    turnBody,
+    automationSavedBody,
+    toolAddedBody,
+    waitEndedBody,
+    automationRunNotStartedBody,
+    botItemNoteBody
+  ] = AgentJournalKnownSchemas.bodies
+  return z.discriminatedUnion('kind', [
     storedMessageBody,
     agentStartBody.extend({
       worker: storedMessageSender.nullable().optional(),
@@ -211,7 +210,7 @@ export const storedItemBody = lazyZodSchema(() =>
     automationRunNotStartedBody.extend(botSchema.storedAutomationRunNotStarted),
     botItemNoteBody.extend(botSchema.storedBotItemNote)
   ])
-)
+})
 
 export const storedProviderHandle = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [

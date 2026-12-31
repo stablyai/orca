@@ -1,9 +1,9 @@
 // Follow journal-schema extension rules: unknown open-union kinds parse; other failures are damage. Unknown sent-message kinds require a newer build.
 
 import {
-  AGENT_JOURNAL_ITEM_BODY_KINDS,
   isAdmissibleAgentJournalItemBody,
-  isAdmissibleAgentJournalMessageBody
+  isAdmissibleAgentJournalMessageBody,
+  isKnownAgentJournalItemBodyKind
 } from './agent-session-journal-schemas'
 import { isJournalTag } from './agent-session-journal-open-union'
 
@@ -21,5 +21,5 @@ export function readAgentJournalMessageBody(body: unknown): AgentJournalContentV
     return verdict
   }
   const kind = typeof body === 'object' && body !== null && 'kind' in body ? body.kind : undefined
-  return isJournalTag(kind) && !AGENT_JOURNAL_ITEM_BODY_KINDS.has(kind) ? 'unreadable' : 'malformed'
+  return isJournalTag(kind) && !isKnownAgentJournalItemBodyKind(kind) ? 'unreadable' : 'malformed'
 }

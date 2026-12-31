@@ -10,12 +10,16 @@ export function isJournalTag(value: unknown): value is string {
 /** Tags a discriminated union knows, read off it so the two can never disagree. */
 export function knownTags(union: z.ZodDiscriminatedUnion): ReadonlySet<string> {
   const key = union.def.discriminator
-  return new Set(
-    union.options.flatMap((option) => {
-      const tag = option instanceof z.ZodObject ? option.shape[key] : undefined
-      return tag instanceof z.ZodLiteral ? [...tag.values].map(String) : []
-    })
-  )
+  const tags = new Set<string>()
+  for (const option of union.options) {
+    const tag = option instanceof z.ZodObject ? option.shape[key] : undefined
+    if (tag instanceof z.ZodLiteral) {
+      for (const value of tag.values) {
+        tags.add(String(value))
+      }
+    }
+  }
+  return tags
 }
 
 const fallbacks = new WeakSet<z.core.$ZodType>()

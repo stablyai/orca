@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   BrowserTarget,
   OptionalBoolean,
@@ -6,28 +7,34 @@ import {
   OptionalString
 } from '../rpc-param-primitives'
 
-export const Snapshot = BrowserTarget.extend({
-  interactive: OptionalBoolean,
-  compact: OptionalBoolean,
-  depth: OptionalPositiveInt,
-  selector: OptionalString,
-  urls: OptionalBoolean,
-  delta: OptionalBoolean,
-  full: OptionalBoolean
+export const Snapshot = lazyZodSchema(() => {
+  const optionalBoolean = unwrapLazyZodSchema(OptionalBoolean)
+  return unwrapLazyZodSchema(BrowserTarget).extend({
+    interactive: optionalBoolean,
+    compact: optionalBoolean,
+    depth: unwrapLazyZodSchema(OptionalPositiveInt),
+    selector: unwrapLazyZodSchema(OptionalString),
+    urls: optionalBoolean,
+    delta: optionalBoolean,
+    full: optionalBoolean
+  })
 })
 
 type BrowserTargetFields = keyof z.infer<typeof BrowserTarget>
 
 export type BrowserSnapshotOptions = Omit<z.infer<typeof Snapshot>, BrowserTargetFields>
 
-export const Screenshot = BrowserTarget.extend({
-  format: z
-    .unknown()
-    .transform((v) => (v === 'png' || v === 'jpeg' ? v : undefined))
-    .pipe(z.union([z.enum(['png', 'jpeg']), z.undefined()]))
-    .optional(),
-  ifChanged: OptionalBoolean,
-  annotate: OptionalBoolean
+export const Screenshot = lazyZodSchema(() => {
+  const optionalBoolean = unwrapLazyZodSchema(OptionalBoolean)
+  return unwrapLazyZodSchema(BrowserTarget).extend({
+    format: z
+      .unknown()
+      .transform((v) => (v === 'png' || v === 'jpeg' ? v : undefined))
+      .pipe(z.union([z.enum(['png', 'jpeg']), z.undefined()]))
+      .optional(),
+    ifChanged: optionalBoolean,
+    annotate: optionalBoolean
+  })
 })
 
 export type BrowserScreenshotOptions = Omit<z.infer<typeof Screenshot>, BrowserTargetFields>

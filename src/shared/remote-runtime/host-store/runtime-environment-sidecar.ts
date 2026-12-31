@@ -1,7 +1,7 @@
 import { noteEnvironmentStoreWrite } from './runtime-environment-store-write-generation'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import { writeSecureJsonFileWithinLimit } from '../../secure-storage/bounded-secure-json-file'
 import {
   readEnvironmentRegistryFile,
@@ -32,34 +32,37 @@ const SidecarBindingSchema = lazyZodSchema(() =>
   })
 )
 
-const SidecarSshAccessSchema = RuntimeSshAccessLinkSchema.extend({
-  endpoint: RuntimeAccessEndpointSchema
-})
+const SidecarSshAccessSchema = lazyZodSchema(() =>
+  unwrapLazyZodSchema(RuntimeSshAccessLinkSchema).extend({
+    endpoint: unwrapLazyZodSchema(RuntimeAccessEndpointSchema)
+  })
+)
 
-const SidecarEntrySchema = lazyZodSchema(() =>
-  z.object({
-    binding: SidecarBindingSchema,
+const SidecarEntrySchema = lazyZodSchema(() => {
+  const binding = unwrapLazyZodSchema(SidecarBindingSchema)
+  return z.object({
+    binding,
     // The store state a two-file rebind is moving to; the entry stays current through a crash between them.
-    pendingBinding: SidecarBindingSchema.optional(),
+    pendingBinding: binding.optional(),
     // A verified link’s runtime ID until stored; differing IDs mean restart because orcad mints one each start (#32957).
     runtimeId: z.string().min(1).optional(),
-    sshAccess: SidecarSshAccessSchema.optional(),
-    pendingSshAccessOperation: RuntimeSshAccessOperationSchema.optional(),
+    sshAccess: unwrapLazyZodSchema(SidecarSshAccessSchema).optional(),
+    pendingSshAccessOperation: unwrapLazyZodSchema(RuntimeSshAccessOperationSchema).optional(),
     // The managed SSH deployment's tunnel, without a `kind` so older builds read it unchanged.
     // WSL deployments live in wsl-host-deployment-store instead.
-    orcadDeployment: RuntimeSshTunnelLinkSchema.optional(),
+    orcadDeployment: unwrapLazyZodSchema(RuntimeSshTunnelLinkSchema).optional(),
     // A rollback to a snapshot older than this would discard the migrated catalog.
     orcadMigratedAt: z.string().datetime().optional(),
     // Keeps the overlaid pairing revision monotonic after the access that raised it is removed.
     pairingRevisionFloor: z.number().finite().optional(),
-    reconciliation: RuntimeEnvironmentReconciliationRecordSchema.optional()
+    reconciliation: unwrapLazyZodSchema(RuntimeEnvironmentReconciliationRecordSchema).optional()
   })
-)
+})
 
 const SidecarSchema = lazyZodSchema(() =>
   z.object({
     version: z.literal(1),
-    entries: z.record(z.string().min(1), SidecarEntrySchema)
+    entries: z.record(z.string().min(1), unwrapLazyZodSchema(SidecarEntrySchema))
   })
 )
 

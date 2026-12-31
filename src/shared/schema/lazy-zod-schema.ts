@@ -46,6 +46,14 @@ function getZodGlobalRegistry(): ZodGlobalRegistryLike | undefined {
 
 const lazyResolvers = new WeakMap<object, () => ZodType>()
 
+type LazyZodCache<T extends ZodType> = {
+  internals?: object
+  safeParse?: T['safeParse']
+  parse?: T['parse']
+  safeParseAsync?: T['safeParseAsync']
+  parseAsync?: T['parseAsync']
+}
+
 /**
  * Defers Zod v4 schema construction until first property access so unused RPC/IPC
  * contracts retain ~64 bytes instead of dozens of live schema/closure/Set objects.
@@ -53,7 +61,7 @@ const lazyResolvers = new WeakMap<object, () => ZodType>()
 /*@__NO_SIDE_EFFECTS__*/
 export function lazyZodSchema<T extends ZodType>(factory: () => T): T {
   let materialized: T | undefined
-  let maskedInternals: object | undefined
+  let cache: LazyZodCache<T> | undefined
   const resolve = (): T => {
     if (materialized === undefined) {
       materialized = factory()
@@ -73,9 +81,10 @@ export function lazyZodSchema<T extends ZodType>(factory: () => T): T {
   // processors, which then miss that map and crash. Hiding it makes core processSchema
   // fall back to the identical ctx.processors[def.type] called with the proxy itself.
   const internals = (schema: T): object => {
-    if (maskedInternals === undefined) {
+    cache ??= {}
+    if (cache.internals === undefined) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ZodType['_zod'] internals are always a non-null object.
-      maskedInternals = new Proxy(schema._zod as unknown as object, {
+      cache.internals = new Proxy(schema._zod as unknown as object, {
         get(target, prop) {
           if (prop === 'processJSONSchema') {
             return undefined
@@ -88,7 +97,7 @@ export function lazyZodSchema<T extends ZodType>(factory: () => T): T {
         }
       })
     }
-    return maskedInternals
+    return cache.internals
   }
   const proxy = new Proxy(
     {},
@@ -97,6 +106,22 @@ export function lazyZodSchema<T extends ZodType>(factory: () => T): T {
         const schema = resolve()
         if (prop === '_zod') {
           return internals(schema)
+        }
+        if (prop === 'safeParse') {
+          cache ??= {}
+          return (cache.safeParse ??= schema.safeParse.bind(schema))
+        }
+        if (prop === 'parse') {
+          cache ??= {}
+          return (cache.parse ??= schema.parse.bind(schema))
+        }
+        if (prop === 'safeParseAsync') {
+          cache ??= {}
+          return (cache.safeParseAsync ??= schema.safeParseAsync.bind(schema))
+        }
+        if (prop === 'parseAsync') {
+          cache ??= {}
+          return (cache.parseAsync ??= schema.parseAsync.bind(schema))
         }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Dynamic Proxy forwarding accesses any PropertyKey on the materialized ZodType instance.
         const value: unknown = (schema as Record<PropertyKey, unknown>)[prop]

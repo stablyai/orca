@@ -1,9 +1,9 @@
 import * as z from 'zod'
 import { RuntimeHostDescriptorSchema } from '../remote-runtime/host-status/runtime-host-descriptor'
-import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../schema/lazy-zod-schema'
 import { BotCreate } from './bots-lifecycle-params'
 
-const InstallationId = RuntimeHostDescriptorSchema.shape.installationId
+const installationIdSchema = () => RuntimeHostDescriptorSchema.shape.installationId
 
 export const BotOfferKey = lazyZodSchema(() => BotCreate.shape.fromOffer.unwrap().strict())
 export type BotOfferKey = z.infer<typeof BotOfferKey>
@@ -22,18 +22,20 @@ export type BotRemoteOfferCreateParams = z.infer<typeof BotRemoteOfferCreatePara
 
 export const BotRemoteOfferReserve = lazyZodSchema(() =>
   z.strictObject({
-    offer: BotOfferKey,
-    destinationInstallationId: InstallationId,
-    create: BotRemoteOfferCreateParams
+    offer: unwrapLazyZodSchema(BotOfferKey),
+    destinationInstallationId: installationIdSchema(),
+    create: unwrapLazyZodSchema(BotRemoteOfferCreateParams)
   })
 )
 
 export const BotRemoteOfferReservation = lazyZodSchema(() =>
-  BotRemoteOfferReserve.omit({ create: true }).extend({
-    sourceInstallationId: InstallationId,
-    attemptId: z.uuid(),
-    digest: z.string().regex(/^[a-f0-9]{64}$/)
-  })
+  unwrapLazyZodSchema(BotRemoteOfferReserve)
+    .omit({ create: true })
+    .extend({
+      sourceInstallationId: installationIdSchema(),
+      attemptId: z.uuid(),
+      digest: z.string().regex(/^[a-f0-9]{64}$/)
+    })
 )
 export type BotRemoteOfferReservation = z.infer<typeof BotRemoteOfferReservation>
 
