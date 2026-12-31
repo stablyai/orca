@@ -22,7 +22,9 @@ function headingText(node: Node): string {
     const latex = node.getAttribute('data-latex') ?? ''
     return `$${latex.replace(ASCII_PUNCTUATION_ESCAPE, '$1')}$`
   }
-  return Array.from(node.childNodes, headingText).join('')
+  const text = Array.from(node.childNodes, headingText).join('')
+  // The outline parser retains Orca's ++underline++ syntax while the rich editor renders <u>.
+  return node.tagName === 'U' ? `++${text}++` : text
 }
 
 function matchingTitle(value: string): string {
