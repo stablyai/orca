@@ -355,7 +355,7 @@ export default function SkillsPage(): React.JSX.Element {
           if (view === 'shared') {
             exitSharedLinks()
           }
-          setFilters((current) => ({ ...current, sourceKind }))
+          setFilters((current) => ({ ...activeSkillsFilters(current, agentOptions), sourceKind }))
         }}
         onFiltersChange={setFilters}
       />
