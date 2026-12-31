@@ -24,7 +24,7 @@ import { useHostRepoMetadata } from './catalog/use-host-repo-metadata'
 import { peekStoredHost, useHostScreenIdentity } from './identity/use-host-screen-identity'
 import { useHostScreenState } from './use-host-screen-state'
 import { useHostViewSettings } from './view-settings/use-host-view-settings'
-import { summarizeActiveWorkspaceFilters } from '../../../src/shared/workspace-view/workspace-row-filters'
+import { summarizeActiveWorkspaceFilters } from '#shared/workspace-view/workspace-row-filters'
 import { useHostWorktreeActions } from './workspace-actions/use-host-worktree-actions'
 import type { OnRowPatched } from './workspace-actions/use-host-worktree-row-writes'
 import { useHostWorktreeCatalog } from './catalog/use-host-worktree-catalog'
@@ -32,9 +32,10 @@ import { useRetryTooLargeServers } from './catalog/use-retry-too-large-servers'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { classifyConnection } from '../transport/connection/connection-health'
 import { useHostBots } from '../bots/use-host-bots'
+import { useOrderHold, useStillWhileHeld } from '../home/tabs/use-list-order-hold'
 import { useQueryClient } from '@tanstack/react-query'
 import { refreshBotListing } from '../bots/host-bot-listing-query'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 
 const NO_ROWS: Worktree[] = []
@@ -47,10 +48,8 @@ export type HostScreenProps = {
   // True while a mounted embedded sidebar is collapsed off-screen.
   hidden?: boolean
   onHideSidebar?: () => void
-  /** The list is drawn elsewhere: nothing only a list needs is read, and this hears a delete take a row or
-   *  give it back. Never changes. */
-  onRowTaken?: (row: Worktree, taken: boolean | 'deleted') => void
-  /** That list's rows hear this screen's pins, read marks and statuses, too. */
+  /** The list is drawn elsewhere: nothing only a list needs is read, and its rows hear this screen's pins,
+   *  read marks and statuses here. Never changes. */
   onRowPatched?: OnRowPatched
 }
 
@@ -59,7 +58,6 @@ export function useHostScreenController({
   hostId: hostIdProp,
   hidden = false,
   onHideSidebar,
-  onRowTaken,
   onRowPatched
 }: HostScreenProps = {}) {
   const t = useMobileTranslation()
@@ -117,7 +115,7 @@ export function useHostScreenController({
   )
 
   useHostScreenIdentity({ client, hostId, state })
-  const listElsewhere = onRowTaken !== undefined
+  const listElsewhere = onRowPatched !== undefined
   const listHidden = hidden || listElsewhere
   // What only a list reads and focuses.
   const list = listElsewhere
@@ -197,8 +195,8 @@ export function useHostScreenController({
     hostCapabilities,
     hostId,
     leaveHostList: useLeaveHostList(embedded),
+    listElsewhere,
     onRowPatched,
-    onRowTaken,
     pathname,
     router,
     state
@@ -210,6 +208,7 @@ export function useHostScreenController({
 
   const hostPlatform = useResolvedHostPlatform(state, hostId)
   const { worktrees: displayWorktrees, hostContextOf } = useHostDisplayWorktrees(
+    list.hostId,
     connState,
     list.state,
     hostPlatform,
@@ -238,18 +237,22 @@ export function useHostScreenController({
       (catalog.initialCatalogPending && !hostBots.localConfirmedEmpty))
   const botsDiscoveryFailed =
     !hidden && connState === 'connected' && !hostBots.botsOff && catalog.relayDiscoveryFailed
+  const orderHold = useOrderHold(!listHidden)
+  const live = useMemo(
+    () => ({ hostId, feed, displayWorktrees, hostContextOf, bots }),
+    [hostId, feed, displayWorktrees, hostContextOf, bots]
+  )
+  const held = useStillWhileHeld(live, orderHold.holding)
+  // Another computer's rows never wait: a tap would open them on this one.
+  const listed = held.hostId === hostId ? held : live
   const sectionsResult = useHostListSections({
     client,
     connected: connState === 'connected',
-    hostId,
-    feed,
-    displayWorktrees,
-    hostContextOf,
+    ...listed,
     hostPlatform,
     hostInstallationId,
     hostCapabilities,
     state,
-    bots,
     botsLive: hostBots.listingsLive,
     botsLoading,
     botsDiscoveryFailed,
@@ -295,6 +298,7 @@ export function useHostScreenController({
     isReadOnly: connState === 'auth-failed',
     isWideLayout,
     lastConnectedAt,
+    listHoldProps: orderHold.scrollProps,
     noticeParam,
     onHideSidebar,
     redial,

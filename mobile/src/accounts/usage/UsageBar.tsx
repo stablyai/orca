@@ -10,7 +10,7 @@ import {
   getDisplayedUsagePercentage,
   getUsageHealthTone,
   type UsagePercentageDisplay
-} from '../../../../src/shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/display/usage-percentage-display'
 import { useUsagePercentageDisplay } from './usage-percentage-display-preference'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -116,11 +116,8 @@ export function UsageBar({
             </Text>
           )}
         </View>
-        {resetText ? (
-          <Text style={styles.usageResetText} numberOfLines={1}>
-            {resetText}
-          </Text>
-        ) : null}
+        {/* Wraps: in many languages the time comes last, where a cut would hide it. */}
+        {resetText ? <Text style={styles.usageResetText}>{resetText}</Text> : null}
       </View>
     </View>
   )

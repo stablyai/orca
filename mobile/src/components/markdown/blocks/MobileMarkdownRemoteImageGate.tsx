@@ -5,7 +5,7 @@ import {
   approveRemoteChatImageUrl,
   isApprovedRemoteChatImageUrl,
   type RemoteChatImageUrl
-} from '../../../../../src/shared/native-chat/media/remote-chat-image-url'
+} from '#shared/native-chat/media/remote-chat-image-url'
 import { MarkdownLinkHandlerContext } from '../links/markdown-link-handler'
 import { MarkdownTableContext } from './MobileMarkdownEdgeFadeScroll'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'

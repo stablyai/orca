@@ -1,17 +1,17 @@
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { MobileNativeChatDraftDestination } from '../../composer/drafts/mobile-native-chat-draft-inputs'
 import type { MobileNativeChatOwnInputs } from '../../composer/delivery/mobile-native-chat-send'
 import {
   assignNativeChatPendingOccurrence,
   nativeChatPendingContentKey
-} from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
+} from '#shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
 import {
   NATIVE_CHAT_PENDING_SEND_LIMIT,
   prunePendingSends,
   rejectNativeChatPendingSend,
   matchNativeChatPendingSends,
   type NativeChatPendingSend
-} from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+} from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 
 export type MobileNativeChatPendingMessage = NativeChatPendingSend & {
   // Phone-local preview URIs; these echoes retire only once their preview binds to a transcript row.

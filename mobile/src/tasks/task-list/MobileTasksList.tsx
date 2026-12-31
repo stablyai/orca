@@ -2,12 +2,12 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Platform, StyleSheet, Text, View } from 'react-native'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
-import type { ListRows } from '../../components/motion/list-moves'
-import { ListMoves, ListMovesRow } from '../../components/motion/ListMoves'
+import { ListMoves } from '../../components/motion/ListMoves'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { readTaskDetailAhead } from '../item-detail/task-detail-read-ahead'
 import type { TaskItem, TaskListEntry } from '../mobile-tasks-project-workspace-types'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { renderMobileTasksListState } from './mobile-tasks-list-state'
@@ -198,7 +198,6 @@ function TaskRows({
     tasksView,
     workspaceFor
   } = model
-  const [rows] = useState<ListRows>(() => new Map())
   const place = useTaskListPlace({
     tabLists,
     tab: tasksView,
@@ -249,26 +248,29 @@ function TaskRows({
     },
     [setActionItem]
   )
+  const { client } = model
+  const readItemAhead = useCallback(
+    (item: TaskItem) => client && readTaskDetailAhead(client, item),
+    [client]
+  )
   const extraData = useMemo(
     () => [colorScheme, workspaceFor, openItem],
     [colorScheme, workspaceFor, openItem]
   )
   const renderEntry = useCallback(
-    ({ item: entry, index }: { item: TaskListEntry; index: number }) => (
-      <ListMovesRow id={entry.key} rows={rows}>
-        {entry.type === 'section' ? (
-          <Heading title={entry.label} count={entry.count} first={index === 0} />
-        ) : (
-          <TaskListRow
-            item={entry.item}
-            section={entry.section}
-            workspace={workspaceFor(entry.item)}
-            onPress={openItem}
-          />
-        )}
-      </ListMovesRow>
-    ),
-    [openItem, rows, workspaceFor]
+    ({ item: entry, index }: { item: TaskListEntry; index: number }) =>
+      entry.type === 'section' ? (
+        <Heading title={entry.label} count={entry.count} first={index === 0} />
+      ) : (
+        <TaskListRow
+          item={entry.item}
+          section={entry.section}
+          workspace={workspaceFor(entry.item)}
+          readAhead={readItemAhead}
+          onPress={openItem}
+        />
+      ),
+    [openItem, readItemAhead, workspaceFor]
   )
   const canLoadMoreGitHub =
     listsGitHub &&
@@ -358,7 +360,7 @@ function TaskRows({
         }
         renderItem={renderEntry}
       />
-      <ListMoves rows={rows} data={displayedEntries} still={place.restoring} />
+      <ListMoves data={displayedEntries} still={place.restoring} />
     </LoadedContent>
   )
 }

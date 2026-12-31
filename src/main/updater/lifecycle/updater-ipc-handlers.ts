@@ -38,8 +38,12 @@ export function registerUpdaterHandlers(): void {
     return (await loadUpdaterService()).checkForUpdatesFromMenu(options)
   })
   ipcMain.handle('updater:download', async () => (await loadUpdaterService()).downloadUpdate())
-  ipcMain.handle('updater:quitAndInstall', async () =>
-    (await loadUpdaterService()).quitAndInstall()
+  ipcMain.handle(
+    'updater:quitAndInstall',
+    async (_event, options?: { afterDownload?: unknown } | null) =>
+      (await loadUpdaterService()).quitAndInstall({
+        afterDownload: options?.afterDownload === true
+      })
   )
   ipcMain.handle('updater:getInstallReadiness', async (_event, expectedVersion?: unknown) =>
     (await loadUpdaterService()).getInstallReadiness(

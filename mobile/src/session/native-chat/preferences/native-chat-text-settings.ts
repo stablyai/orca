@@ -6,7 +6,7 @@ import { useShellStorage } from '../../../platform/shell-storage/shell-storage'
 import { persistMirrored, subscribeMirroredKey } from '../../../storage/mirrored-storage-keys'
 import { typography } from '../../../theme/mobile-theme'
 import { serifFontFamily } from '../../../theme/mobile-serif-font'
-import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export const NATIVE_CHAT_TEXT_KEY = 'orca:nativeChatText'
 // Builds from the serif-default change honor a saved `font: 'system'` only with this mark, so saves keep it.

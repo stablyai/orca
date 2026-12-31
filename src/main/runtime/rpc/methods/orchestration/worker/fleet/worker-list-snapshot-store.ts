@@ -53,7 +53,7 @@ export function createWorkerListSnapshot(
   return id
 }
 
-export function readWorkerListSnapshot(
+function readWorkerListSnapshot(
   runtime: OrcaRuntimeService,
   id: string,
   params: { runId?: string; terminalState?: WorkerTerminalListState }

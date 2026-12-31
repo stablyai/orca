@@ -4,12 +4,13 @@ import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-tran
 import {
   automationRunEventSourceKey,
   sayAutomationRunEnglish
-} from '../../../src/shared/automations/automation-run-row-words'
+} from '#shared/automations/automation-run-row-words'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ScrollView, Text, View, type HostInstance } from 'react-native'
 import { Copy, Ellipsis, SquareTerminal } from 'lucide-react-native'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { getAutomationRunContent } from '../../../src/shared/automations/history/automation-run-content'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getAutomationRunOccurrenceAt } from '#shared/automations/history/automation-run'
+import { getAutomationRunContent } from '#shared/automations/history/automation-run-content'
 import { mobileSessionRouteTarget } from '../session/mobile-session-route'
 import { hostStackRouteHref } from '../navigation/host-stack-navigation'
 import { useRouteHandoff } from '../navigation/route-handoff'
@@ -27,7 +28,8 @@ import { mobileUsageLimitClock } from '../bots/core/mobile-usage-limit-copy'
 import {
   automationRunErrorText,
   automationRunStartedAt,
-  automationRunStatusLabel
+  automationRunStatusLabel,
+  runMatchesOutcome
 } from './automation-run-presentation'
 import { canOpenAutomationRunAgent } from './automation-run-agent'
 import type { MobileAutomationRun } from './automation-reply-schema'
@@ -208,7 +210,14 @@ export function AutomationRunDetails(props: {
                 ? t('automations.mobile.started', 'Started')
                 : t('automations.mobile.scheduledFor', 'Scheduled for')
             }
-            value={mobileUsageLimitClock(startedAt ?? run.scheduledFor, openedAt, intlLocale)}
+            value={mobileUsageLimitClock(
+              startedAt ??
+                (runMatchesOutcome(run, 'skipped')
+                  ? getAutomationRunOccurrenceAt(run)
+                  : run.scheduledFor),
+              openedAt,
+              intlLocale
+            )}
           />
           <ListRow title={t('automations.mobile.trigger', 'Trigger')} value={trigger} />
           {workspace ? (

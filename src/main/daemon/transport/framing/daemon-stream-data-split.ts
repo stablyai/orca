@@ -74,7 +74,7 @@ function nextSafeSplitIndex(value: string, start: number): number {
   return next
 }
 
-export function splitStreamDataForNdjson(
+function splitStreamDataForNdjson(
   sessionId: string,
   data: string,
   maxLineBytes: number,

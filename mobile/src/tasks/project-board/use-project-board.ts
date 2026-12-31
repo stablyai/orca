@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react'
-import { githubProjectIdentityKey } from '../../../../src/shared/github/projects/project-identity'
+import { githubProjectIdentityKey } from '#shared/github/projects/project-identity'
 import { useAskedRefresh } from '../../components/list/use-asked-refresh'
 import type { TaskPaginationActionsModel } from '../task-list/use-mobile-tasks-task-pagination-actions'
 import { dropFailedGitHubRepoSlugEntries } from './github-project-repo-match'
@@ -68,28 +68,25 @@ export function useProjectBoard(
     !activeGitHubProjectViewId &&
     githubProjectIdentityKey(pending.project) !== pending.activeLookupKey
   )
-  const loadActiveGitHubProject = useCallback(
-    (refresh = false) => {
-      if (lookupPaused) {
-        return
-      }
-      return activeGitHubProject && !activeGitHubProjectViewId
-        ? selectGitHubProject(activeGitHubProject, 'active')
-        : loadGitHubProjectTable({ queryOverride: appliedGithubProjectSearch, refresh })
-    },
-    [
-      activeGitHubProject,
-      activeGitHubProjectViewId,
-      appliedGithubProjectSearch,
-      loadGitHubProjectTable,
-      lookupPaused,
-      selectGitHubProject
-    ]
-  )
+  const loadActiveGitHubProject = useCallback(() => {
+    if (lookupPaused) {
+      return
+    }
+    return activeGitHubProject && !activeGitHubProjectViewId
+      ? selectGitHubProject(activeGitHubProject, 'active')
+      : loadGitHubProjectTable(appliedGithubProjectSearch)
+  }, [
+    activeGitHubProject,
+    activeGitHubProjectViewId,
+    appliedGithubProjectSearch,
+    loadGitHubProjectTable,
+    lookupPaused,
+    selectGitHubProject
+  ])
 
   const refreshGitHubProject = useCallback(() => {
     setGithubRepoSlugCache(dropFailedGitHubRepoSlugEntries)
-    return Promise.all([refreshTasks(), loadActiveGitHubProject(true)])
+    return Promise.all([refreshTasks(), loadActiveGitHubProject()])
   }, [loadActiveGitHubProject, refreshTasks])
   const [pullingBoard, pullBoard] = useAskedRefresh(refreshGitHubProject)
 

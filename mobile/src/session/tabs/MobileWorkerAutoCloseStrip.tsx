@@ -5,7 +5,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useAccessibilityAnnouncer } from '../../platform/accessibility/accessibility-announcer'
 import { pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { formatWorkerAutoCloseCountdown } from '../../../../src/shared/orchestration/workers/worker-auto-close'
+import { formatWorkerAutoCloseCountdown } from '#shared/orchestration/workers/worker-auto-close'
 import {
   showsWorkerBadge,
   useMobileWorkerAutoClose,
@@ -146,7 +146,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   keepTarget: { maxWidth: '100%', minHeight: 44, justifyContent: 'center' },
   keep: {
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     backgroundColor: colors.translucentFill,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xsm

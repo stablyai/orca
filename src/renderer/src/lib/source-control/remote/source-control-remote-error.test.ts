@@ -44,6 +44,20 @@ describe('resolveRemoteOperationErrorMessage', () => {
     }
   )
 
+  // Why: the wrong pick tells the user to commit a merge during a rebase, or the reverse.
+  it.each([
+    ['CONFLICT (content): Merge conflict in could not apply.txt', 'pull'],
+    ['CONFLICT (content): Merge conflict in needs merge.txt', 'pull'],
+    [
+      'CONFLICT (content): Merge conflict in a.txt\nerror: could not apply 0280d60... needs merge',
+      'rebase'
+    ]
+  ])('reads the stop, not quoted file names or subjects: %j', (message, stopped) => {
+    expect(resolveRemoteOperationErrorMessage(ipcWrapped(message))).toBe(
+      `[sourceControl.remoteError.mergeConflicts.${stopped}]`
+    )
+  })
+
   // Why: the pull policy card matches the English sentence.
   it('keeps the divergent-pull sentence untranslated', () => {
     expect(resolveRemoteOperationErrorMessage(ipcWrapped(DIVERGENT_PULL))).toBe(DIVERGENT_PULL)

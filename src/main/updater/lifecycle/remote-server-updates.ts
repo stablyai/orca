@@ -40,18 +40,21 @@ export class RemoteServerUpdates {
 
   support(): RemoteServerUpdateSupport {
     const { settings, installs, isUpdaterReady } = this.updater
+    const distribution = { kind: 'app' as const, arch: process.arch }
     if (!app.isPackaged) {
       return {
         installMode: settings.installMode,
         automatic: false,
-        reason: 'unpackaged-build'
+        reason: 'unpackaged-build',
+        distribution
       }
     }
     if (!isUpdaterReady()) {
       return {
         installMode: settings.installMode,
         automatic: false,
-        reason: 'updater-unavailable'
+        reason: 'updater-unavailable',
+        distribution
       }
     }
     const linuxPackageType = installs.selfInstallablePackageType()
@@ -66,10 +69,16 @@ export class RemoteServerUpdates {
       return {
         installMode: settings.installMode,
         automatic: false,
-        reason: 'manual-service-update-required'
+        reason: 'manual-service-update-required',
+        distribution
       }
     }
-    return { installMode: settings.installMode, automatic: true, reason: 'available' }
+    return {
+      installMode: settings.installMode,
+      automatic: true,
+      reason: 'available',
+      distribution
+    }
   }
 
   snapshot(runtimeId: string): RemoteServerUpdaterSnapshot {

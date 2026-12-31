@@ -75,7 +75,7 @@ export function noteWslBridgeOfflineAtLaunch(
  * leaves offline off for the run. Offline can only turn off mid-run: if Stage 2 narrows past this
  * install, offline turns off with it and stays off.
  */
-export function resolveWslBridgeOfflineForInstall(
+function resolveWslBridgeOfflineForInstall(
   installId: string | undefined,
   autoMoveRefusal: WslBridgeStaysOnReason | null
 ): void {

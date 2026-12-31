@@ -17,7 +17,7 @@ import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/team
 import type { PtyPane } from '../surface/pty-pane-query'
 import type { RuntimeTerminalResolvePane } from '#shared/terminal/runtime/runtime-terminal-contracts'
 
-export type PtyExitFactsHost = {
+type PtyExitFactsHost = {
   getStore(): RuntimeStore | null
   resolveTerminalPane(paneKey: string): RuntimeTerminalResolvePane
   paneOf(pty: RuntimePtyWorktreeRecord): PtyPane

@@ -4,10 +4,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator } from 'react-native'
 import { ArrowUpRight, Laptop } from 'lucide-react-native'
-import type {
-  ConnectorBotSlackState,
-  SlackPostAs
-} from '../../../../src/shared/connector-bot-slack-contract'
+import type { ConnectorBotSlackState, SlackPostAs } from '#shared/connector-bot-slack-contract'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import type { Translate } from '../../i18n/mobile-i18n'

@@ -9,7 +9,7 @@ import * as cdp from '../../cdp/debugger/guest-cdp-command'
 import { touchEmulationParams } from '../../cdp/input/guest-touch-emulation'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 
-export const AgentBrowserDevice = lazyZodSchema(() =>
+const AgentBrowserDevice = lazyZodSchema(() =>
   z.object({
     width: z.number().positive(),
     height: z.number().positive(),

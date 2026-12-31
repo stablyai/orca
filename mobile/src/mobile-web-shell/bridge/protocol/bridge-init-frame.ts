@@ -21,6 +21,7 @@ import {
   type BridgeSafeAreaInsets
 } from '../page-geometry/bridge-safe-area-insets'
 import type { BridgeFoldDivision } from '../page-geometry/bridge-fold-division'
+import type { BridgeKeyboardMove } from '../page-geometry/bridge-keyboard-inset'
 import type { BridgeTerminalKeyRail } from '../native-capabilities/bridge-terminal-key'
 import type { HostStatusReply } from '../../../transport/hosts/host-status-reply-schema'
 import { isCompleteShellHostStatus } from '../../../transport/connection/proven-host-status'
@@ -39,6 +40,8 @@ export function createBridgeInitFrame(args: {
   pageRoutes: readonly string[]
   safeAreaInsets?: BridgeSafeAreaInsets
   keyboardInset?: number
+  keyboardMotionMs?: number
+  keyboardMove?: BridgeKeyboardMove
   /** The fold splitting the page, in its px; null or absent when none does. */
   pageGeometry?: BridgePageGeometry
   foldDivision?: BridgeFoldDivision | null
@@ -85,6 +88,8 @@ export function createBridgeInitFrame(args: {
     ...(args.keyboardInset === undefined || args.keyboardInset === 0
       ? {}
       : { keyboardInset: args.keyboardInset }),
+    ...(args.keyboardMotionMs === undefined ? {} : { keyboardMotionMs: args.keyboardMotionMs }),
+    ...(args.keyboardMove === undefined ? {} : { keyboardMove: args.keyboardMove }),
     ...(args.pageGeometry === undefined || samePageGeometry(args.pageGeometry, EMPTY_PAGE_GEOMETRY)
       ? {}
       : {

@@ -1,7 +1,4 @@
-import {
-  isImageRefBlock,
-  type NativeChatMessage
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+import { isImageRefBlock, type NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   hasImagePromptMarker,
   imageTranscriptUnitPrompt,
@@ -9,13 +6,13 @@ import {
   nativeChatImageTranscriptGroups,
   normalizeNativeChatUserText,
   normalizedNativeChatUserMessageText
-} from '../../../../../../src/shared/native-chat/transcript/images/native-chat-image-transcript-markers'
-import { skillInvocationTexts } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-command-envelope'
-import { nativeChatPendingOccurrence } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
+} from '#shared/native-chat/transcript/images/native-chat-image-transcript-markers'
+import { skillInvocationTexts } from '#shared/native-chat/transcript/messages/native-chat-command-envelope'
+import { nativeChatPendingOccurrence } from '#shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
 import type {
   matchNativeChatPendingSends,
   NativeChatPendingSend
-} from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+} from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 
 export type UnconfirmedSend = {
   draftKey: string
