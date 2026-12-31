@@ -4186,7 +4186,7 @@
       "updated": "actualizado {{time}}",
       "moreActions": "Más acciones del pull request",
       "unlinkConfirmTitle": "¿Desvincular el pull request?",
-      "unlinkConfirmMessage": "#{{number}} seguirá abierta en GitHub; este espacio de trabajo dejará de hacerle seguimiento.",
+      "unlinkConfirmMessage": "#{{number}} seguirá abierto en GitHub; este espacio de trabajo dejará de hacerle seguimiento.",
       "createPullRequest": "Crear pull request",
       "mergedInto": "Mergeado en {{base}}",
       "merged": "Mergeado",
