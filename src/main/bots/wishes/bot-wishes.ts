@@ -35,6 +35,8 @@ export class BotWishes {
       fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'fileMissing'>
       memory: Pick<BotMemoryRecord, 'change'>
       changed: (botId: string) => void
+      /** Null while this computer is signed out of Orca. */
+      ownerName: () => string | null
       /** Tells the asking chat; false to try again later. */
       tell: (wish: StoredWish, bot: Bot) => Promise<boolean>
     }
@@ -72,7 +74,7 @@ export class BotWishes {
         .map(({ id, edits, title, askedBy, decided }) => ({
           id,
           at: decided!.at,
-          by: { kind: 'owner' as const, approved: { by: decided!.by, askedBy } },
+          by: { kind: 'owner' as const, approved: { by: this.nameOf(decided!.by), askedBy } },
           change: {
             added: edits.flatMap(({ next }) => historyLines(next)),
             removed: edits.flatMap(({ old }) => historyLines(old))
@@ -199,7 +201,10 @@ export class BotWishes {
       if (!bot || wish.file === 'soul') {
         return !!bot && (await this.deps.fs.replaceText(fileOf(bot, wish), text.before, text.after))
       }
-      const author = { kind: 'owner', approved: { by, askedBy: wish.askedBy } } as const
+      const author = {
+        kind: 'owner',
+        approved: { by: this.nameOf(by), askedBy: wish.askedBy }
+      } as const
       await this.deps.memory.change(bot.id, botHomeFolder(bot), author, (today) => {
         const change = botMemoryChange(text.before, text.after)
         if (today !== text.before || applyBotMemoryChange(today, change) !== text.after) {
@@ -228,6 +233,11 @@ export class BotWishes {
     return wishes
       .filter((wish) => wish.botId === botId)
       .toSorted((a, b) => b.createdAt - a.createdAt)
+  }
+
+  /** For a history, which others read too: the owner by name. */
+  private nameOf(by: string | null): string | null {
+    return by ?? this.deps.ownerName()
   }
 
   private find(botId: string, id: string): StoredWish {

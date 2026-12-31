@@ -91,18 +91,21 @@ function Row({
       </button>
       {open ? (
         <div className="mt-2.5 ml-6.5 space-y-2">
-          <div className="space-y-1 rounded-md bg-foreground/[0.045] p-2 font-mono text-2xs leading-[17px] dark:bg-background/50">
+          <div className="overflow-hidden rounded-md font-mono text-2xs leading-[17px]">
             {row.change.removed.map((entry) => (
               <div
                 key={`-${entry.line}`}
-                className="flex gap-1.5 break-words text-muted-foreground"
+                className="flex gap-1.5 bg-[var(--diff-removed-background)] px-2 py-1 break-words text-chat-diff-removed"
               >
                 <span className="shrink-0 select-none">−</span>
                 <span className="min-w-0">{botMemoryHistoryLine(entry)}</span>
               </div>
             ))}
             {row.change.added.map((entry) => (
-              <div key={`+${entry.line}`} className="flex gap-1.5 break-words text-foreground">
+              <div
+                key={`+${entry.line}`}
+                className="flex gap-1.5 bg-[var(--diff-added-background)] px-2 py-1 break-words text-chat-diff-added"
+              >
                 <span className="shrink-0 select-none">+</span>
                 <span className="min-w-0">{botMemoryHistoryLine(entry)}</span>
               </div>

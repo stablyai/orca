@@ -96,6 +96,7 @@ function start(): void {
     },
     memory,
     changed: () => {},
+    ownerName: () => 'Maya Lind',
     tell: (wish, bot) => tellBotWish(runtime(), wish, bot)
   })
 }
@@ -264,7 +265,7 @@ describe('a wish for the soul or memory', () => {
     await press(await ask({ id: 'w3' }), false)
     expect(await call(BEN, 'soulHistory')).toMatchObject({
       rows: [
-        { id: 'w2', by: { approved: { by: null, askedBy: 'Lea Novak' } } },
+        { id: 'w2', by: { approved: { by: 'Maya Lind', askedBy: 'Lea Novak' } } },
         {
           id: 'w1',
           by: { approved: { by: 'Ben Cole', askedBy: 'Lea Novak' } },
@@ -393,7 +394,7 @@ describe('a wish for the soul or memory', () => {
     await press(await ask({ id: 'w2', file: 'memory', edits: [{ old: '', next: 'Lea pays.' }] }))
     expect(text(memoryFile())).toBe('# Memory\n- 2026-12-30 Lea pays.\n\n- Old note.\n')
     expect((await memory.history(BOT.id)).map(({ by }) => by)).toEqual([
-      { kind: 'owner', approved: { by: null, askedBy: 'Lea Novak' } },
+      { kind: 'owner', approved: { by: 'Maya Lind', askedBy: 'Lea Novak' } },
       { kind: 'owner', approved: { by: 'Ben Cole', askedBy: 'Lea Novak' } }
     ])
   })
