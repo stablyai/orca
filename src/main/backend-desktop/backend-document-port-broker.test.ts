@@ -4,7 +4,7 @@ import { isDocumentRuntimeMethod } from '#shared/rpc-contract/document-runtime-m
 import { BACKEND_DOCUMENT_RPC_LIMITS } from '#shared/backend/backend-runtime-contract'
 import { EventEmitter } from 'node:events'
 import { MessageChannel, type MessagePort as NodeMessagePort } from 'node:worker_threads'
-import { describe, expect, it, vi } from 'vitest'
+import { assert, describe, expect, it, vi } from 'vitest'
 import { BackendDocumentPeers } from '../backend/backend-document-peers'
 import { BackendDocumentSenderLifecycle } from '../backend/backend-document-sender-lifecycle'
 import { requestTerminalTabCloseFromRenderer } from '../window/renderer-relays/terminal-tab-close-request-relay'
@@ -464,8 +464,8 @@ function mockPtyPorts() {
     pair,
     replacement,
     ipc,
-    replace: () => {
-      current = replacement
+    replace: (next = replacement) => {
+      current = next
     }
   }
 }
@@ -489,6 +489,45 @@ it('blocks a broken preview command and reports the next loss without a full ter
     expect(ptyApi.refuseUnboundInput?.('t', 'second')).toBe(true)
     off()
   } finally {
+    pair.backendSide.close()
+    replacement.backendSide.close()
+    vi.useRealTimers()
+  }
+})
+
+it('requires a fresh Enter to submit a damaged line after another reconnect', async () => {
+  const { pair, replacement, ipc, replace } = mockPtyPorts()
+  const again = createMockPortPair()
+  try {
+    const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
+    const off = ptyApi.onData(() => {})
+    await vi.advanceTimersByTimeAsync(0)
+    ipc.emit('backend:connectionChanged', {}, { connected: false })
+    ptyApi.refuseUnboundInput?.('t', 'd')
+    await vi.advanceTimersByTimeAsync(6000)
+    replace()
+    ipc.emit('backend:connectionChanged', {}, { connected: true })
+    await vi.advanceTimersByTimeAsync(0)
+    const hold = ptyApi.refuseLineSuffix
+    assert.isDefined(hold)
+    ipc.emit('backend:connectionChanged', {}, { connected: false })
+    replace(again)
+    ipc.emit('backend:connectionChanged', {}, { connected: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(hold('t', 'ef')).toBe(false)
+    expect(hold('t', '\r', 'press')).toBe(true)
+    expect(hold('other', '\r', 'press')).toBe(false)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(hold('t', '\r', 'repeat')).toBe(true)
+    expect(hold('t', 'next')).toBe(false)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(hold('t', '\r', 'press')).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(hold('t', '\r', 'press')).toBe(false)
+    expect(hold('t', '\r', 'press')).toBe(false)
+    off()
+  } finally {
+    again.backendSide.close()
     pair.backendSide.close()
     replacement.backendSide.close()
     vi.useRealTimers()

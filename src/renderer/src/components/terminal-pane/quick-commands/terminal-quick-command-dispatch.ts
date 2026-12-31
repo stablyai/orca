@@ -1,3 +1,5 @@
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { useAppStore } from '@/store/index'
 import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import {
@@ -16,7 +18,7 @@ type QuickCommandPane = {
   }
 }
 
-type QuickCommandTransport = Pick<PtyTransport, 'sendInput'>
+type QuickCommandTransport = Pick<PtyTransport, 'sendInput' | 'getPtyId'>
 
 export function sendTerminalQuickCommandToPane({
   command,
@@ -40,6 +42,15 @@ export function sendTerminalQuickCommandToPane({
     return false
   }
 
+  const guard = globalThis.window?.api?.pty?.refuseLineSuffix
+  const id =
+    guard &&
+    (transport.getPtyId() ??
+      useAppStore.getState().terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[pane.leafId] ??
+      makePaneKey(tabId, pane.leafId))
+  if (id && guard?.(id, command.command, command.appendEnter ? 'submit' : 'paste')) {
+    return false
+  }
   const sent = transport.sendInput(
     buildTerminalQuickCommandInput(
       flattenTerminalQuickCommand(

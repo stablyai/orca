@@ -1,3 +1,4 @@
+import { trackTerminalKeyPress } from '@/components/terminal-pane/input/terminal-user-input-signal'
 import { notifyTerminalInputNotSent } from '@/components/terminal-pane/input/terminal-input-not-sent-notice'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from '@/store/shallow'
@@ -144,8 +145,14 @@ export function AgentTerminalPreview({
     const localBackend = !isRemoteRuntimePtyId(ptyId) && !!previewApi.onDeliveryChanged
     let linkDefaults: PreviewTerminalLinkHandler | undefined
     let linkInteraction: ReturnType<typeof installDashboardPreviewLinkInteraction> | null = null
-    const sendInput = (data: string): boolean | Promise<boolean> => {
-      if (localBackend && window.api.pty?.refuseLineSuffix?.(ptyId, data)) {
+    let keys: ReturnType<typeof trackTerminalKeyPress> | undefined
+    const sendInput = (data: string, chunk = false): boolean | Promise<boolean> => {
+      if (
+        localBackend &&
+        !chunk &&
+        window.api.pty?.refuseLineSuffix?.(ptyId, data, keys?.take(data))
+      ) {
+        window.api.pty.reportLostPreviewInput?.(ptyId)
         return false
       }
       const result = previewApi.input(ptyId, data)
@@ -259,6 +266,7 @@ export function AgentTerminalPreview({
           }),
           kittyKeyboardModes,
           sessionKey: ptyId,
+          writePasteChunk: localBackend ? (data) => sendInput(data, true) : undefined,
           sendInput: (data) =>
             linkInteraction ? linkInteraction.sendInput(data) : sendInput(data),
           ...(linkSourceRef.current ? { linkHandlers } : {}),
@@ -273,6 +281,9 @@ export function AgentTerminalPreview({
           return
         }
         terminal = standalone.terminal
+        if (localBackend) {
+          keys = trackTerminalKeyPress(terminal)
+        }
         terminalRef.current = terminal
         installLinks()
       } else if (replaceExisting) {

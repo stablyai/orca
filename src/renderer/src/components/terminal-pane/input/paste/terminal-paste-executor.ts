@@ -83,6 +83,18 @@ async function executeTerminalPastePlanNow(
     }
     return finish('pasted', 1)
   }
+  const id = plan.target.ptyId
+  if (
+    id &&
+    globalThis.window?.api?.pty?.refuseLineSuffix?.(
+      id,
+      plan.payload.plainText,
+      plan.bracketed ? 'bracketed' : 'paste'
+    )
+  ) {
+    window.api.pty.reportLostPreviewInput?.(id)
+    return finish('rejected', 0, 'paste-rejected')
+  }
   if (!writePty) {
     return finish('rejected', 0, 'pty-writer-unavailable')
   }

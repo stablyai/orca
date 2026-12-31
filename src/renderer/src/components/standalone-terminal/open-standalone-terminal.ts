@@ -31,6 +31,7 @@ type StandaloneTerminalArgs = {
   /** The user's keystrokes and pastes, plus xterm's replies to output when `answersQueries`. */
   sendInput: (data: string) => boolean | Promise<boolean>
   /** Only the session’s sole emulator answers terminal queries; mirrors leave replies to the real pane. */
+  writePasteChunk?: (data: string) => boolean | Promise<boolean>
   answersQueries: boolean
   getSettings: () => GlobalSettings | null
   getMacOptionAsAlt: () => MacOptionAsAlt
@@ -98,7 +99,7 @@ export function openStandaloneTerminal(args: StandaloneTerminalArgs): Standalone
   })
   const pasteClipboardText = createPreviewClipboardPaster({
     ptyId: args.sessionKey,
-    writeInput: args.sendInput,
+    writeInput: args.writePasteChunk ?? args.sendInput,
     container,
     getTerminal: () => (disposed ? null : terminal),
     getTerminalInput: args.getTerminalInput,

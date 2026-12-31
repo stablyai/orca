@@ -33,6 +33,9 @@ export function sendCapturedTerminalInput({
   ) {
     return false
   }
+  if (globalThis.window?.api?.pty?.refuseLineSuffix?.(capturedPtyId, data)) {
+    return false
+  }
   const sent = capturedTransport.sendInput(data, 'driving')
   if (sent) {
     noteTerminalWebglAtlasTyping()

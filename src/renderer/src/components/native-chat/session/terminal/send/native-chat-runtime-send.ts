@@ -261,9 +261,11 @@ export function sendNativeChatTypedCommand(
 }
 
 export function submitNativeChatPrompt(ptyId: string): void {
-  void readRuntimePtySubmitInput(ptyId).then((input) =>
-    sendRuntimePtyInput(ptyId, input, 'driving')
-  )
+  void readRuntimePtySubmitInput(ptyId).then((input) => {
+    if (!globalThis.window?.api?.pty?.refuseLineSuffix?.(ptyId, '', 'submit')) {
+      sendRuntimePtyInput(ptyId, input, 'driving')
+    }
+  })
 }
 
 /** Space AskUserQuestion keystroke groups so the TUI selector applies each before the next. */

@@ -24,7 +24,7 @@ const progress = new Map<string, InputProgress>()
 let portOpen = false
 
 // A gap spans port replacement and pane reattachment. No key data survives the write.
-const interrupted = new Map<string, { gap: number; until: number }>()
+const interrupted = new Map<string, { gap: number; until: number; heldAt?: number }>()
 let gap = 0
 const untilInputReturns: (() => void)[] = []
 const LINE_IDLE_MS = 700
@@ -40,6 +40,7 @@ function interruptLine(id: string, ended: boolean): boolean {
   if (line) {
     line.gap = gap
     line.until = until
+    line.heldAt = undefined
   } else {
     interrupted.set(id, { gap, until })
   }
@@ -66,19 +67,64 @@ function refuseInterruptedInput(id: string, data: string): boolean {
     loseInput(id, endsLine(data))
     return true
   }
-  return refuseLineSuffix(id, data)
+  return refuseBurst(id, data)
 }
 
-function refuseLineSuffix(id: string, data: string): boolean {
+function refuseBurst(id: string, data: string): boolean {
   const line = interrupted.get(id)
-  if (!portOpen || !line || data === '\x1b') {
-    return false
-  }
-  if (data === '\x03' || Date.now() >= line.until) {
-    interrupted.delete(id)
+  if (!line || data === '\x1b' || data === '\x03' || Date.now() >= line.until) {
     return false
   }
   loseInput(id, endsLine(data))
+  return true
+}
+
+// oxlint-disable no-control-regex -- terminal input includes Kitty and Win32 key reports.
+const release = /^\x1b\[(?:[\d:]+;\d+:3(?:;[\d:]*)?u|\d+;\d+;\d+;0;\d+;\d+_)$/
+const enter = /[\r\n\x0f]|\x1b\[13(?:[:;\d]*u|;\d+;\d+;1;\d+;\d+_)/
+const cancel = /^(?:\x03|\x1b\[99(?::[\d:]*)?;5(?::1)?(?:;[\d:]*)?u|\x1b\[67;\d+;3;1;\d+;\d+_)$/
+// oxlint-enable no-control-regex
+
+const refuseLineSuffix: NonNullable<PtyApi['refuseLineSuffix']> = (id, data, source) => {
+  const line = interrupted.get(id)
+  if (!line || release.test(data)) {
+    return false
+  }
+  if (!portOpen) {
+    if (source === 'submit' || source === 'paste' || source === 'bracketed') {
+      loseInput(id, false)
+      return true
+    }
+    return false
+  }
+  if (source === 'press' && cancel.test(data)) {
+    interrupted.delete(id)
+    return false
+  }
+  const now = Date.now()
+  const heldAt = line.heldAt
+  line.heldAt = undefined
+  if (source === 'bracketed') {
+    line.until = 0
+    return false
+  }
+  const burst = source !== 'submit' && source !== 'paste' && refuseBurst(id, data)
+  // A terminator in the interrupted burst is discarded, never a confirmation.
+  if (source !== 'submit' && !enter.test(data)) {
+    if (source === 'paste') {
+      line.until = 0
+    }
+    return burst
+  }
+  if (!burst && source === 'press' && heldAt !== undefined && now - heldAt >= LINE_IDLE_MS) {
+    interrupted.delete(id)
+    return false
+  }
+  if (!burst && (source === 'press' || source === 'repeat')) {
+    line.heldAt = now
+  }
+  droppedReconnectInputPtyIds.add(id)
+  reportDropped()
   return true
 }
 
@@ -137,10 +183,8 @@ function startPtyDelivery(): void {
         gap++
       }
       portOpen = false
-      for (const [id, line] of interrupted) {
-        if (Date.now() >= line.until) {
-          interrupted.delete(id)
-        }
+      for (const line of interrupted.values()) {
+        line.heldAt = undefined
       }
       for (const [id, state] of progress) {
         if (interruptLine(id, state.endsLine)) {
@@ -309,8 +353,9 @@ export const ptyReconnectApi: Partial<
           offOpen()
         }
       },
-      refuseLineSuffix: (id, data) =>
-        isPersonTypedTerminalInput(data) && refuseLineSuffix(id, data),
+      refuseLineSuffix: (id, data, source) =>
+        (source === 'submit' || source === 'bracketed' || isPersonTypedTerminalInput(data)) &&
+        refuseLineSuffix(id, data, source),
       refuseUnboundInput: (id, data) =>
         typeof data === 'string'
           ? isPersonTypedTerminalInput(data, { excludeQueryReplies: false }) &&

@@ -119,6 +119,10 @@ export function bindDeferredColdRestoreAndSnapshot(session: DeferredColdRestoreS
     !session.disposed &&
     session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport &&
     session.transport.getPtyId() === ptyId
+  const blocked = (): boolean => {
+    const id = session.transport.getPtyId()
+    return !!id && !!globalThis.window?.api?.pty?.refuseLineSuffix?.(id, '', 'submit')
+  }
   const runTerminalPasteStartupCommand = async (
     command: string,
     current: () => boolean
@@ -140,7 +144,7 @@ export function bindDeferredColdRestoreAndSnapshot(session: DeferredColdRestoreS
     if (result.status !== 'pasted' || !current() || !isStartupPasteTargetCurrent(ptyId)) {
       return false
     }
-    return session.transport.sendInput('\r', 'launch')
+    return !blocked() && session.transport.sendInput('\r', 'launch')
   }
   session.schedulePendingStartupCommandDelivery = (): void => {
     const startup = session.pendingStartupCommand
@@ -170,9 +174,11 @@ export function bindDeferredColdRestoreAndSnapshot(session: DeferredColdRestoreS
           return
         }
         const command = startup.command
-        const submitted = session.shouldDeliverStartupViaTerminalPaste
-          ? await runTerminalPasteStartupCommand(command, isCurrent)
-          : session.transport.sendInput(`${command}\r`, 'launch')
+        const submitted =
+          !blocked() &&
+          (session.shouldDeliverStartupViaTerminalPaste
+            ? await runTerminalPasteStartupCommand(command, isCurrent)
+            : session.transport.sendInput(`${command}\r`, 'launch'))
         if (submitted) {
           session.armStartupDraftReadinessObservation()
         } else {

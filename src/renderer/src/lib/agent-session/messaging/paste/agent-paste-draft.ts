@@ -182,6 +182,11 @@ async function sendBracketedPasteToAgent(args: {
       if (!evaluated.allowed) {
         return false
       }
+      const blocked = () =>
+        !owner && globalThis.window?.api?.pty?.refuseLineSuffix?.(ptyId, '', 'submit')
+      if (evaluated.submit && blocked()) {
+        return false
+      }
       const pastedBytes = await sendAgentDraftPasteContentNow(
         ptyId,
         evaluated.text,
@@ -203,12 +208,18 @@ async function sendBracketedPasteToAgent(args: {
       if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
         return pasted
       }
+      if (blocked()) {
+        return false
+      }
       const submitted = await write(submitInput)
 
       if (submitRetryDelayMs !== undefined) {
         // Some composers render before accepting Enter; retry best-effort without downgrading the first submission verdict.
         await new Promise<void>((resolve) => window.setTimeout(resolve, submitRetryDelayMs))
         if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
+          return submitted
+        }
+        if (blocked()) {
           return submitted
         }
         try {
