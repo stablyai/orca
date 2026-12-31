@@ -253,6 +253,11 @@ export async function waitForBrowserPageReady(
   }
   const page = pages.get(pageId)
   const load = guestLoads.get(guest)
+  // A command that loads the page anew leaves its load behind, which may never end. Only a restore
+  // or a load held until its session is ready must end first.
+  if (recoverFromLoadError && (!load || (load === page?.restoring && !page.history))) {
+    return
+  }
   if (load) {
     try {
       // The end of its load tells whether a page was restored, so commands wait for that.
@@ -262,17 +267,12 @@ export async function waitForBrowserPageReady(
         throw error
       }
     }
-  } else if (page?.history && !recoverFromLoadError) {
+  } else if (page?.history) {
     throw new BrowserError(
       'browser_navigation_failed',
       'The browser page could not be restored. Try reloading it.'
     )
-  } else if (
-    // A command that loads the page anew leaves this load behind, which may never end.
-    !recoverFromLoadError &&
-    guest.isLoadingMainFrame() &&
-    !isBrowserDocumentUsable(guest)
-  ) {
+  } else if (guest.isLoadingMainFrame() && !isBrowserDocumentUsable(guest)) {
     await untilLoadedOrUsable(guest, waitForBrowserGuestLoad(guest))
   }
 }
