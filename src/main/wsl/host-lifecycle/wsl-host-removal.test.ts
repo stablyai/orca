@@ -165,10 +165,14 @@ describe('removing a WSL host whose server Orca cannot reach', () => {
   })
 
   it.each([
-    { name: 'a kept chat', unknownCount: false, liveSessions: 2, liveRelays: 1 },
-    { name: 'an unanswered count before a restart', unknownCount: true, liveSessions: null }
+    { name: 'a kept chat', refuseFirstFor: 'remove' as const, liveSessions: 2, liveRelays: 1 },
+    {
+      name: 'an unanswered count before a restart',
+      refuseFirstFor: 'restart' as const,
+      liveSessions: null
+    }
   ])('ends no terminal when $name keeps the server from stopping', async ({ name, ...counts }) => {
-    const { unknownCount, ...census } = counts
+    const { refuseFirstFor, ...census } = counts
     const ended: string[] = []
     const stop = await stopWslHostServer({
       peerDesktops: async () => ({ kind: 'none' }),
@@ -177,7 +181,7 @@ describe('removing a WSL host whose server Orca cannot reach', () => {
         return []
       },
       census: async () => ({ ...census, startedSinceActivation: 0, daemonProtocolVersion: null }),
-      refuseFirst: { unknownCount },
+      refuseFirstFor,
       sleep: async () => {},
       servingRuntimeId: async () => 'runtime',
       closeBridge: async () => {},

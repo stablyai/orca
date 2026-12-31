@@ -15219,7 +15219,6 @@
           "restartAsWslHost": {
             "button": "WSL ホストとして再起動",
             "title": "WSL ホストとして再起動しますか？",
-            "description": "{{host}} 上のすべてのターミナルと Agent（SSH ホストが開いたものを含む）を終了し、Orca のサーバーを WSL ホストとして再起動します。",
             "cancel": "キャンセル",
             "action": "ターミナルを終了して再起動"
           },

@@ -92,7 +92,11 @@ export function WslHostsSection({
       onChanged()
     } catch (error) {
       // The main process's message is for the user; Electron's wrapper and the class name aren't.
-      toast.error(readIpcErrorDetail(error) ?? String(error))
+      toast.error(
+        readIpcErrorDetail(error) ?? String(error),
+        // A refused restart names what to do first, which takes longer than a toast lasts.
+        intent === 'restart-as-wsl-host' ? { duration: Infinity } : undefined
+      )
     } finally {
       setConnectingId(null)
     }

@@ -71,6 +71,11 @@ export function warnWslHostServerStop(serverStop: WslHostServerStop | undefined)
     )
     return true
   }
+  if (serverStop.kept && serverStop.reasonCode === 'removeChatsRunning') {
+    // Its own words: removing again never drops a host whose chat still runs.
+    toast.warning(wslHostStopReasonMessage(serverStop), { duration: Infinity })
+    return true
+  }
   if (serverStop.kept) {
     // A stop Orca couldn't prove keeps the host listed, so Remove can retry it.
     toast.warning(

@@ -42,8 +42,8 @@ type WslHostServerStopSteps = {
   sleep?: (ms: number) => Promise<void>
   /** A census that already waits on its own needs no retries; default 20, 250 ms apart. */
   censusAttempts?: number
-  /** Before any terminal ends, refuse a stop the decommission would refuse too. */
-  refuseFirst?: { unknownCount: boolean }
+  /** Before any terminal ends, refuse a stop the decommission would refuse too, in this action's words. */
+  refuseFirstFor?: 'restart' | 'remove'
 }
 
 async function settledCensus(
@@ -60,37 +60,31 @@ async function settledCensus(
   return census
 }
 
-/** A kept chat stays with the terminal daemon, so the server can't stop until the user closes it. */
+/** A kept chat stays with the terminal daemon, so the server can't stop until that chat ends. */
 async function refusalBeforeEnding(
   steps: WslHostServerStopSteps
 ): Promise<Extract<WslHostServerStop, { stopped: false }> | null> {
-  if (!steps.refuseFirst) {
+  if (!steps.refuseFirstFor) {
     return null
   }
-  const { unknownCount } = steps.refuseFirst
+  const restarting = steps.refuseFirstFor === 'restart'
   // A chat closed just now takes a moment to leave the count.
   const census = await settledCensus(steps, ({ liveSessions, liveRelays }) =>
-    liveSessions === null ? !unknownCount : !liveRelays
+    liveSessions === null ? !restarting : !liveRelays
   )
   if (census.liveSessions === null) {
-    return unknownCount
+    return restarting
       ? {
           stopped: false,
           verdict: 'unverifiable',
-          reason:
-            'Nothing was ended: Orca’s server didn’t say what runs on this host. Try again in a moment.'
+          ...wslHostServerStopReason('restartCountUnanswered')
         }
       : null
   }
-  const chats = census.liveRelays ?? 0
-  return chats > 0
-    ? {
-        stopped: false,
-        verdict: 'live',
-        reason:
-          `Nothing was ended: this host still has ${chats} open chat${chats === 1 ? '' : 's'}. ` +
-          `Close ${chats === 1 ? 'it' : 'them'} first, then try again. Closed chats stay in history.`
-      }
+  const count = census.liveRelays ?? 0
+  const code = restarting ? 'restartChatsRunning' : 'removeChatsRunning'
+  return count > 0
+    ? { stopped: false, verdict: 'live', ...wslHostServerStopReason(code, { count }) }
     : null
 }
 
