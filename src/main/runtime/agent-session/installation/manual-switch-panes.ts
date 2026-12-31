@@ -1,3 +1,4 @@
+import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { readAgentPaneForeground } from '../../session-lifecycle/projection/agent-pane-foreground-read'
 import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
 import { paneMoveFailure } from './manual-switch-progress'
@@ -102,7 +103,10 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
         provider === 'claude' &&
         pty.launchAgent === 'claude' &&
         isLocalLivePty(pty) &&
-        runtime.parts.host.requireStore().getSettings().agentStatusHooksEnabled === false &&
+        !isAgentStatusHooksEnabledForAgent(
+          runtime.parts.host.requireStore().getSettings(),
+          'claude'
+        ) &&
         runtime.parts.records.terminalRunFacts.hasSubmittedText(pty.ptyId, pty.incarnationId) &&
         (await readAgentPaneForeground(
           runtime.parts.ptyHost.ptyController,

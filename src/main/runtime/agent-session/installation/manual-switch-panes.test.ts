@@ -357,7 +357,7 @@ it('interrupts only the terminal turns the question counted', async () => {
   expect(await answer.status()).toMatchObject({ skipped: { changed: 3 } })
 })
 
-it.each([true, false])(
+it.each([true, false, 'Claude hooks off'])(
   'excludes shared Claude viewers from offers and moves (private panes: %s)',
   async (mixed) => {
     const { runtime, panes, terminal, settings, sent } = setup(false, 'claude')
@@ -410,7 +410,10 @@ it.each([true, false])(
           session: { key: 'session_id', id: 'quit' }
         }
       )
-      settings.agentStatusHooksEnabled = false
+      settings.agentStatusHooksEnabled = mixed === 'Claude hooks off'
+      if (settings.agentStatusHooksEnabled) {
+        settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['codex'] }
+      }
       runtime.parts.ptyHost.setPtyController({
         write: () => true,
         kill: () => true,
