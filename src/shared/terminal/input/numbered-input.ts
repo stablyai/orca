@@ -4,8 +4,6 @@ export type InputAck = {
   stream: string
   shell: string
   applied: number
-  /** A newly applied retry that was never submitted live. */
-  accepted?: true
   reason?:
     | 'gap'
     | 'unknown'

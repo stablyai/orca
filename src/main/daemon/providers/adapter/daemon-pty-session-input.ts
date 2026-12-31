@@ -45,7 +45,7 @@ export class DaemonPtySessionInput {
       shell: string
       seq: number
       reply: InputReply
-      resumed?: Map<number, InputReply>
+      applied: number
       timer: NodeJS.Timeout
     }
   >()
@@ -147,7 +147,7 @@ export class DaemonPtySessionInput {
     if (!client.supportsNumberedInput()) {
       return 'unsupported'
     }
-    const { stream, shell, seq, resumed } = frame
+    const { stream, shell, seq } = frame
     let pending = this.pending.get(stream)
     if (pending && (pending.id !== id || pending.shell !== shell)) {
       return 'other-shell'
@@ -160,15 +160,11 @@ export class DaemonPtySessionInput {
       const timer = setTimeout(() => {
         this.acknowledge(id, { stream, shell, applied: 0, reason: 'not-ready' })
       }, 5000)
-      pending = { id, shell, seq, reply, timer }
+      pending = { id, shell, seq, reply, timer, applied: 0 }
       this.pending.set(stream, pending)
     }
     pending.reply = reply
     pending.seq = Math.max(seq, pending.seq)
-    if (resumed) {
-      pending.resumed ??= new Map()
-      pending.resumed.set(seq, reply)
-    }
     return undefined
   }
 
@@ -177,15 +173,16 @@ export class DaemonPtySessionInput {
     if (!pending || pending.id !== id || pending.shell !== ack.shell) {
       return
     }
-    if ((ack.reason && ack.reason !== 'gap') || ack.applied >= pending.seq) {
+    if (ack.reason !== 'gap' && (ack.reason || ack.applied >= pending.seq)) {
       clearTimeout(pending.timer)
       this.pending.delete(ack.stream)
-    } else {
-      pending.timer.refresh()
+    } else if (ack.applied > pending.applied) {
+      pending.applied = ack.applied
+      if (!ack.reason) {
+        pending.timer.refresh()
+      }
     }
-    const reply = pending.resumed?.get(ack.applied) ?? pending.reply
-    pending.resumed?.delete(ack.applied)
-    reply(ack)
+    pending.reply(ack)
   }
 
   /** Preserve ambiguous delivery as a settlement: throwing would look like proven refusal and permit replay. */

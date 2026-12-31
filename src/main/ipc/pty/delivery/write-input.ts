@@ -13,7 +13,7 @@ import {
   iterateTerminalInputChunks,
   TERMINAL_INPUT_CHUNK_MAX_BYTES
 } from '#shared/terminal/input/terminal-input'
-import { ptyIncarnationById, ptyOwnership } from '../../../providers/pty/ownership-state'
+import { ptyOwnership } from '../../../providers/pty/ownership-state'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
@@ -40,6 +40,7 @@ function forwardNumbered(
   args: PtyWritePayload & NumberedInput,
   reply: InputReply,
   note: (args: PtyWritePayload) => void,
+  holders: PtyWindowHolderRegistry,
   runtime?: OrcaRuntimeService
 ): InputAck['reason'] {
   const { id, data, stream, shell, seq, resumed } = args
@@ -64,26 +65,21 @@ function forwardNumbered(
   if (!provider.writeNumbered) {
     return 'unsupported'
   }
-  const record = (): void => {
+  const slot = holders.resolveLiveSlot(id)
+  if (!slot) {
+    return 'refused'
+  }
+  const reason = provider.writeNumbered(id, data, { stream, shell, seq, resumed }, reply)
+  const last = slot.recordedInputByPty?.get(id)
+  if (!reason && (last?.stream !== stream || seq > last.seq)) {
+    slot.recordedInputByPty ??= new Map()
+    slot.recordedInputByPty.set(id, { stream, seq })
     note(args)
     runtime?.parts.output.observeClaudeTerminalEvidence(id, {
       kind: 'input',
       data,
       fromUser: true
     })
-  }
-  const frame = { stream, shell, seq, resumed }
-  if (resumed) {
-    return provider.writeNumbered(id, data, frame, (ack) => {
-      reply(ack)
-      if (ack.accepted && ack.applied === seq && ptyIncarnationById.get(id) === shell) {
-        record()
-      }
-    })
-  }
-  const reason = provider.writeNumbered(id, data, frame, reply)
-  if (!reason) {
-    record()
   }
   return reason
 }
@@ -363,7 +359,7 @@ export function createPtyWriteInput(deps: {
     writeNumbered(args, reply) {
       const { stream, id } = args
       try {
-        const reason = forwardNumbered(args, reply, noteRendererPtyInput, runtime)
+        const reason = forwardNumbered(args, reply, noteRendererPtyInput, ptyWindowHolders, runtime)
         if (!reason && unavailable.size) {
           clearTimeout(unavailable.get(stream))
           unavailable.delete(stream)
