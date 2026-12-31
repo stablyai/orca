@@ -88,6 +88,12 @@ export function botSharedWithAccount(
   )
 }
 
+/** The viewer's own role and whom a Member asks; for full access, the permission new chats start with. */
+export type BotShareViewerRole = Pick<
+  NonNullable<Bot['shareViewer']>,
+  'role' | 'admins' | 'agentPermission'
+>
+
 /** The bots a teammate's share connection lists: the shared bot alone, with only what its row, avatar
  *  and chats show, their own Home Chat in the Home slot, and its people by display name (else email),
  *  as the Items filter and People tab show them (`shareViewer`, with the viewer's role); no invites. Its connectors, settings
@@ -97,7 +103,7 @@ export function botShareListedBots(
   bots: readonly Bot[],
   scope: Pick<BotShareCallerScope, 'botId' | 'accountId' | 'viewsOwnerList'>,
   ownerName: string | null = null,
-  viewerRole: Pick<NonNullable<Bot['shareViewer']>, 'role' | 'admins'> = {}
+  viewerRole: BotShareViewerRole = {}
 ): Bot[] {
   // Their own Home; on their view of the owner's workspace, his.
   const viewedHome: BotHomeOf = scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }
@@ -156,10 +162,7 @@ const botShareSettingsFields = (bot: Bot) => ({
   permissionMode: bot.permissionMode,
   lookAround: bot.lookAround,
   tidyUp: bot.tidyUp,
-  itemsStale: bot.itemsStale,
-  projectId: bot.projectId,
-  projectSecretGrants: bot.projectSecretGrants,
-  skillProjects: bot.skillProjects
+  itemsStale: bot.itemsStale
 })
 
 /** Where the agent is connected and who may ask it there, as the owner's Connectors list reads it;

@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
 import { useBots } from '@/lib/bot-catalog'
+import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import {
@@ -25,6 +27,7 @@ function showBotsList(): void {
 
 function BotSettingsSectionBody({ botKey }: { botKey: string }): React.JSX.Element | null {
   const bot = useBots().find((entry) => botSettingsKey(entry) === botKey)
+  const access = useBotAccess(bot ?? { hostId: LOCAL_EXECUTION_HOST_ID })
   // Leaving the bot's page (another nav entry, closing Settings) brings it back at its root.
   useEffect(
     () => () => {
@@ -35,7 +38,7 @@ function BotSettingsSectionBody({ botKey }: { botKey: string }): React.JSX.Eleme
     [botKey]
   )
   // Re-key by bot so one bot's drafts never show on another's page.
-  return bot ? (
+  return bot && access !== 'use' ? (
     <BotSettingsView
       key={botKey}
       bot={bot}

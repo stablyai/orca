@@ -214,9 +214,15 @@ describe('a team Member', () => {
     const { botId } = TEAMMATE
     const calls: [method: string, params: object][] = [
       ['bots.update', { botId, updates: { permissionMode: 'full-access' } }],
-      ['bots.tidyUp.get', { botId }],
-      ['bots.hostChoices', { botId }]
+      ['bots.tidyUp.get', { botId }]
     ]
+    await r.runtime.parts.commands.clientSettings.mutateAgentLaunch({
+      type: 'arguments',
+      agent: 'claude',
+      value: '--owners-own-argument'
+    })
+    const bot = () => r.runtime.parts.bots.records.list().find(({ id }) => id === botId)!
+    const before = bot()
     const listed = async () => JSON.stringify(await mate.call('bots.list'))
     await saveTeam(r, team('admin'))
     for (const [method, params] of calls) {
@@ -227,17 +233,33 @@ describe('a team Member', () => {
       })
     }
     expect(await listed()).toContain('"permissionMode":"full-access"')
-    // Who reaches the bot stays its owner's.
+    expect(await listed()).toContain('"agentPermission":{"default"')
+    expect(await listed()).not.toContain('owners-own-argument')
+    // These stay the owner's.
     const members = [{ id: 'U1', name: 'Sam' }]
-    for (const updates of [{ members }, { addMembers: members }]) {
-      expect(await mate.call('bots.update', { botId, updates })).toMatchObject({ ok: false })
+    const off = { needsPermission: false, taskComplete: false, couldNotFinish: false }
+    for (const updates of [
+      { members },
+      { addMembers: members },
+      { notifications: off },
+      { projectId: 'project-1' },
+      { projectSecretGrants: ['DEPLOY'] },
+      { skillProjects: ['repo-1'] }
+    ]) {
+      expect(await mate.call('bots.update', { botId, updates })).toMatchObject({
+        ok: false,
+        error: { message: expect.stringContaining('Only the owner changes') }
+      })
+    }
+    for (const field of ['members', 'notifications', 'projectId', 'skillProjects'] as const) {
+      expect(bot()[field]).toEqual(before[field])
     }
     await saveTeam(r, team('member'))
     const edit = { botId, text: 'Release notes are due on Friday' }
     for (const [method, params] of [...calls, ['bots.memory.edit', edit] as const]) {
       expect(await mate.call(method, params), method).toMatchObject(refusedAsMember)
     }
-    expect(await listed()).not.toMatch(/permissionMode|lookAround|tidyUp|projectId/)
+    expect(await listed()).not.toMatch(/permissionMode|lookAround|tidyUp|agentPermission/)
   })
 
   it('renames, deletes and rewinds only their own chats, and rewinds no files', async () => {

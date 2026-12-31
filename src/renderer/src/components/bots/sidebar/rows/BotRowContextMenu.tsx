@@ -30,6 +30,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import {
@@ -69,6 +70,8 @@ function BotSidebarRowMenuItems({
 }): React.JSX.Element {
   const t = useTranslate()
   const setWorkspaceUnreadByUser = appStoreActions.setWorkspaceUnreadByUser
+  // Read marks on a shared bot's computer are its owner's.
+  const shared = useSharedBotHostOf(hostId) !== null
   const toggleUnread = (): void => setWorkspaceUnreadByUser(workspaceId, !isUnread, hostId)
   return (
     <>
@@ -79,7 +82,7 @@ function BotSidebarRowMenuItems({
       </ContextMenuItem>
       <MoveToBotFolder keys={[entryKey]} />
       {menuItems}
-      <ContextMenuItem disabled={actionsDisabled} onSelect={toggleUnread}>
+      <ContextMenuItem disabled={actionsDisabled || shared} onSelect={toggleUnread}>
         {isUnread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
         {isUnread ? t('bots.row.markRead', 'Mark Read') : t('bots.row.markUnread', 'Mark Unread')}
       </ContextMenuItem>

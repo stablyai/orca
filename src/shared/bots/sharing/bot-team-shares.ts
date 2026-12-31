@@ -2,6 +2,7 @@
 // publishes it in its hello; Orca Cloud mirrors it, resolves invites and relays teammates' accepts.
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { AGENT_PERMISSION_CHOICES } from '../../agent-launch/permissions/tui-agent-permission-choice'
 import { BotAgentSchema } from '../core/bot-agents'
 import { BotShareViewerRoleFields } from './bot-share-role'
 
@@ -99,6 +100,14 @@ export const BotSharePeopleFields = {
       .object({
         accountId: z.string(),
         ...BotShareViewerRoleFields,
+        /** With full access: the permission the owner's new chats start with, as their Settings has it. */
+        agentPermission: z
+          .object({
+            default: z.enum(AGENT_PERMISSION_CHOICES),
+            overrides: z.record(z.string(), z.enum(AGENT_PERMISSION_CHOICES).optional())
+          })
+          .optional()
+          .catch(undefined),
         ownerName: z
           .string()
           .nullable()

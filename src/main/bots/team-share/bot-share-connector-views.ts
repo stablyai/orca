@@ -5,7 +5,11 @@
 import { botDiscordServers, botLinearWorkspaces, type Bot } from '#shared/bot-types'
 import type { BotOwnTool, BotToolProblem, BotTools } from '#shared/bot-tools'
 import type { BotToolSignInStatus } from '#shared/bot-tool-sign-in'
-import type { ComposioConnections, ComposioStatus } from '#shared/composio/composio-apps'
+import {
+  COMPOSIO_SESSION_MCP_URL,
+  type ComposioConnections,
+  type ComposioStatus
+} from '#shared/composio/composio-apps'
 import type {
   ConnectorBotSlackState,
   ConnectorBotSlackStateResponse
@@ -421,7 +425,8 @@ function ownTool(tool: BotOwnTool): BotOwnTool {
 export function botShareTools(tools: BotTools): BotTools {
   return {
     agent: tools.agent,
-    own: tools.own.map(ownTool),
+    // Its connected apps are listed as such; without its URL nothing there would tell it from a tool.
+    own: tools.own.filter(({ detail }) => !COMPOSIO_SESSION_MCP_URL.test(detail)).map(ownTool),
     inherited: tools.inherited.map((tool) => ({ name: tool.name, plugin: tool.plugin })),
     hostMcpServers: tools.hostMcpServers
   }

@@ -7,7 +7,6 @@ import {
   BotActivityRead,
   BotAvatarRead,
   BotAvatarUpload,
-  BotChat,
   BotChatReset,
   BotDelete,
   BotRoster,
@@ -154,7 +153,7 @@ export const BOT_METHODS = [
   defineMethod({
     name: 'bots.skillProjects.scan',
     ...notShared('workspace'),
-    callers: { phone: 'execution-host', teammate: FULL_ACCESS_SCOPED },
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotSkillProjectsScan,
     handler: async (params, { runtime }) => {
       const bot = params.botId
@@ -168,40 +167,6 @@ export const BOT_METHODS = [
         ? ({ projects, own } satisfies RpcResultByMethod['bots.skillProjects.scan'])
         : { projects }
     }
-  }),
-  defineMethod({
-    // What a teammate's settings page offers: the host's projects, which their own lists leave out, and
-    // the permission a bot without its own starts with.
-    name: 'bots.hostChoices',
-    ...notShared('workspace'),
-    callers: { phone: 'refused', teammate: FULL_ACCESS_SCOPED },
-    params: BotChat,
-    handler: (_params, { runtime }) => ({
-      projects: runtime
-        .listProjects()
-        .map(({ id, displayName, badgeColor, sourceRepoIds, config, createdAt, updatedAt }) => ({
-          id,
-          displayName,
-          badgeColor,
-          sourceRepoIds,
-          createdAt,
-          updatedAt,
-          // Never its environment variables' values.
-          config: { secretDeclarations: config?.secretDeclarations }
-        })),
-      repos: runtime.parts.catalog
-        .listVisibleRepos()
-        .map(({ id, path, displayName, badgeColor, addedAt, connectionId, executionHostId }) => ({
-          id,
-          path,
-          displayName,
-          badgeColor,
-          addedAt,
-          connectionId,
-          executionHostId
-        })),
-      agentPermission: runtime.parts.commands.clientSettings.getAgentLaunch().agentPermission
-    })
   }),
   defineMethod({
     name: 'bots.avatar.upload',

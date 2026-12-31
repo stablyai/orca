@@ -30,7 +30,8 @@ import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
-const OWNERS_ALONE = 'Only your owner changes your Who can ask or permissions, in Orca.'
+const NOT_A_TEAMMATES =
+  'Only the owner changes who can ask this bot, its projects and what the owner is notified about.'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
@@ -56,21 +57,27 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.members !== undefined ||
     u.addMembers !== undefined ||
     u.removeMember !== undefined ||
-    u.removeMembers !== undefined
-  ) {
-    // Who reaches the bot stays with its owner, for a teammate too.
-    ownerOnly(context, OWNERS_ALONE)
-    if (isTeammate) {
-      throw new InvalidArgumentError(OWNERS_ALONE)
-    }
-  }
-  if (
+    u.removeMembers !== undefined ||
     u.permissionMode !== undefined ||
     u.projectId !== undefined ||
     u.projectSecretGrants !== undefined ||
     u.skillProjects !== undefined
   ) {
-    ownerOnly(context, OWNERS_ALONE)
+    ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
+  }
+  // What stays the owner's for somebody with full access too.
+  if (
+    isTeammate &&
+    (u.members !== undefined ||
+      u.addMembers !== undefined ||
+      u.removeMember !== undefined ||
+      u.removeMembers !== undefined ||
+      u.projectId !== undefined ||
+      u.projectSecretGrants !== undefined ||
+      u.skillProjects !== undefined ||
+      u.notifications !== undefined)
+  ) {
+    throw new InvalidArgumentError(NOT_A_TEAMMATES)
   }
   if (
     isTeammate &&

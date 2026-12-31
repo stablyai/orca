@@ -1651,7 +1651,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.groups.stop': BotGroupStop,
   'bots.groups.turnRows': BotGroupTurnRows,
   'bots.groups.update': BotGroupUpdate,
-  'bots.hostChoices': BotChat,
   'bots.imessage.setup': BotIMessageSetup,
   'bots.import.done': BotImportDoneCard,
   'bots.import.plan': BotImportPlanCard,

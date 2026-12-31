@@ -170,6 +170,35 @@ function SoulAndMemoryGroup({
   )
 }
 
+function SkillsRow({
+  bot,
+  open
+}: {
+  bot: Bot
+  open: (page: BotSettingsPage) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const repos = useBotHostRepos(bot)
+  const own = useBotOwnSkills(bot)
+  const skills = countValue(
+    botSkillSourceNames(
+      own,
+      (bot.skillProjects ?? []).flatMap(
+        (id) => repos.find((repo) => repo.id === id)?.displayName ?? []
+      )
+    ).length
+  )
+  return (
+    <SettingsInsetRow
+      icon={<BookOpen />}
+      title={t('settings.bots.skills.title', 'Skills')}
+      value={skills}
+      page="skills"
+      onOpen={() => open('skills')}
+    />
+  )
+}
+
 function AccessGroup({
   bot,
   open
@@ -181,16 +210,6 @@ function AccessGroup({
   const values = useAccessValues(bot)
   const owner = useBotAccess(bot) === 'owner'
   const { view } = useBotTools(bot, 'finished')
-  const repos = useBotHostRepos(bot)
-  const own = useBotOwnSkills(bot)
-  const skills = countValue(
-    botSkillSourceNames(
-      own,
-      (bot.skillProjects ?? []).flatMap(
-        (id) => repos.find((repo) => repo.id === id)?.displayName ?? []
-      )
-    ).length
-  )
   return (
     <SettingsInsetGroup title={t('bots.settingsView.access', 'Access')}>
       <SettingsInsetRow
@@ -220,13 +239,7 @@ function AccessGroup({
         page="tools"
         onOpen={() => open('tools')}
       />
-      <SettingsInsetRow
-        icon={<BookOpen />}
-        title={t('settings.bots.skills.title', 'Skills')}
-        value={skills}
-        page="skills"
-        onOpen={() => open('skills')}
-      />
+      {owner ? <SkillsRow bot={bot} open={open} /> : null}
     </SettingsInsetGroup>
   )
 }
@@ -396,9 +409,11 @@ export function BotSettingsRoot({
         <BotWorkChoiceRows bot={bot} update={update} />
         <BotItemsSettingsGroup bot={bot} update={update} />
       </SettingsInsetGroup>
-      <SettingsInsetGroup>
-        <BotProjectBindingGroup bot={bot} update={update} />
-      </SettingsInsetGroup>
+      {owner ? (
+        <SettingsInsetGroup>
+          <BotProjectBindingGroup bot={bot} update={update} />
+        </SettingsInsetGroup>
+      ) : null}
       {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
       {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
       <AccessGroup bot={bot} open={open} />

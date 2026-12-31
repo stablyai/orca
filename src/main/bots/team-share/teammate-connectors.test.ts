@@ -95,7 +95,8 @@ vi.mock('../tools/bot-tools-host', async (importOriginal) => ({
         detail: 'https://mcp.vercel.com/?key=k',
         remote: true,
         signIn: { state: 'signed-in', limited: false }
-      }
+      },
+      { name: 'composio', detail: 'https://backend.composio.dev/tool_router/t1/mcp', remote: true }
     ],
     inherited: []
   })),
@@ -194,7 +195,7 @@ it('never hands a teammate the link owner’s account, a sign-in link or a tool�
   ])
   expect(seen).not.toContain('owner-user')
   expect(seen).not.toContain('connect.composio.dev')
-  expect(seen).not.toContain('mcp.vercel.com')
+  expect(seen).not.toMatch(/mcp\.vercel\.com|"name":"composio"/)
 })
 
 it('sends a teammate only the GitHub login each org’s row names, and nothing while the agent is off GitHub', async () => {

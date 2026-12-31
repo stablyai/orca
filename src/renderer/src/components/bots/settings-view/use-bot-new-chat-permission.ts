@@ -1,5 +1,7 @@
+import { useSyncExternalStore } from 'react'
+import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { sharedBotOnHost } from '@/lib/workspace/ownership/bot-member-limit'
 import { useShallow } from '@/store/shallow'
-import { useSharedBotHostChoices } from '@/components/settings/bots/use-bot-skill-projects'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { useBotHostOffline } from '@/lib/bot-host-views'
@@ -38,9 +40,10 @@ export function useBotHostPermissionSettings(
   const host = parseExecutionHostId(hostId)
   // This computer's setting only for its own bots; a paired web window's local host is its server.
   const ownComputer = host?.kind === 'local' && !isWebClientLocation()
+  const shared = useSyncExternalStore(subscribeToBotChanges, () => sharedBotOnHost(hostId))
   const offline = useBotHostOffline(hostId)
   const environmentId = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
-    !enabled || ownComputer || offline
+    !enabled || ownComputer || offline || shared
       ? null
       : host?.kind === 'runtime'
         ? host.environmentId
@@ -70,6 +73,19 @@ export function useBotHostPermissionSettings(
   if (offline) {
     return { status: 'offline' }
   }
+  if (shared) {
+    // It comes with the bot: a teammate can't read its owner's settings.
+    const permission = shared.shareViewer?.agentPermission
+    return permission
+      ? {
+          status: 'ready',
+          settings: {
+            agentPermissionDefault: permission.default,
+            agentPermissionOverrides: permission.overrides
+          }
+        }
+      : { status: 'unknown' }
+  }
   if (!hostSettings) {
     return { status: 'unknown' }
   }
@@ -79,24 +95,14 @@ export function useBotHostPermissionSettings(
 /** The new-chat permission the bot's own host starts its conversations in, plus any fallback when
  *  the agent lacks the configured mode. Never falls back to this computer's settings for a paired host. */
 export function useBotDefaultPermission(
-  bot: Pick<Bot, 'agent' | 'hostId' | 'id' | 'permissionMode'>,
+  bot: Pick<Bot, 'agent' | 'hostId' | 'permissionMode'>,
   options?: { readWhenPinned?: boolean }
 ): BotDefaultPermission {
   // Resolving reads the team's rule; subscribe so an open view follows it.
   useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess)
   const shouldRead =
     (options?.readWhenPinned || !bot.permissionMode) && !chatAsksNoApprovals(bot.agent)
-  const shared = useSharedBotHostChoices(bot)?.agentPermission
-  const listed = useBotHostPermissionSettings(bot.hostId, shouldRead)
-  const hostPermission: BotHostPermissionState = shared
-    ? {
-        status: 'ready',
-        settings: {
-          agentPermissionDefault: shared.default,
-          agentPermissionOverrides: shared.overrides
-        }
-      }
-    : listed
+  const hostPermission = useBotHostPermissionSettings(bot.hostId, shouldRead)
   if (hostPermission.status !== 'ready') {
     return { status: 'unknown' }
   }
@@ -107,7 +113,7 @@ export function useBotDefaultPermission(
 /** The new-chat permission the bot's own host starts its conversations in: a paired host's
  *  Agent Permissions, not this computer's; null until that host answers. */
 export function useBotNewChatPermission(
-  bot: Pick<Bot, 'agent' | 'hostId' | 'id' | 'permissionMode'>
+  bot: Pick<Bot, 'agent' | 'hostId' | 'permissionMode'>
 ): AgentChatPermissionChoice | null {
   const resolved = useBotDefaultPermission(bot)
   return resolved.status === 'ready' ? resolved.choice : null

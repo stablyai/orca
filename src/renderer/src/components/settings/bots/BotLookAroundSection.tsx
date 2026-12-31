@@ -201,41 +201,41 @@ export function BotLookAroundSection({
               )}
             </p>
           </div>
-          <SettingsRow
-            label={t('settings.bots.lookAround.lastLooked', 'Last looked')}
-            description={
-              <>
-                {/* A teammate isn't told when it last looked. */}
-                {state || !bot.shareViewer
-                  ? lastLookedText(state, upNext?.items.length ?? 0)
-                  : null}
-                {state?.error ? (
-                  <>
-                    <br />
-                    {botCodedText(state.error, state.failure, t)}
-                  </>
-                ) : null}
-                <br />
-                {t(
-                  'settings.bots.lookAround.whileRunning',
-                  'Orca must be running on this computer.',
-                  { name: bot.name }
-                )}
-              </>
-            }
-            control={
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={state?.running === true || bot.paused}
-                onClick={() => void lookNow(bot)}
-              >
-                {state?.running
-                  ? t('settings.bots.lookAround.looking', 'Looking…')
-                  : t('bots.upNext.lookNow', 'Look now')}
-              </Button>
-            }
-          />
+          {/* A teammate isn't told how the last look went; they start one from the bot's Home. */}
+          {bot.shareViewer ? null : (
+            <SettingsRow
+              label={t('settings.bots.lookAround.lastLooked', 'Last looked')}
+              description={
+                <>
+                  {lastLookedText(state, upNext?.items.length ?? 0)}
+                  {state?.error ? (
+                    <>
+                      <br />
+                      {botCodedText(state.error, state.failure, t)}
+                    </>
+                  ) : null}
+                  <br />
+                  {t(
+                    'settings.bots.lookAround.whileRunning',
+                    'Orca must be running on this computer.',
+                    { name: bot.name }
+                  )}
+                </>
+              }
+              control={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={state?.running === true || bot.paused}
+                  onClick={() => void lookNow(bot)}
+                >
+                  {state?.running
+                    ? t('settings.bots.lookAround.looking', 'Looking…')
+                    : t('bots.upNext.lookNow', 'Look now')}
+                </Button>
+              }
+            />
+          )}
         </>
       ) : null}
     </section>

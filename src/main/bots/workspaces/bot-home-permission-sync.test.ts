@@ -110,6 +110,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
           host: {
             requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
           },
+          commands: { clientSettings: { getAgentLaunch: () => ({}) } },
           chatHost: { ensureStructuredAgentSessionHost: async () => undefined }
         }
       }
@@ -133,7 +134,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       expect(mode()).toBe('full-access')
       const members = [{ id: 'U1', name: 'Sam' }]
       await expect(updateBot({ botId: 'bot-1', updates: { members } }, teammate)).rejects.toThrow(
-        'Only your owner changes'
+        'Only the owner changes'
       )
     } finally {
       vi.restoreAllMocks()
