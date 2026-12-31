@@ -10,10 +10,8 @@ import {
   type ParsedDaemonPid
 } from '../endpoint/identity/daemon-pid-file-parse'
 import { inspectDaemonProcessIdentity } from '../endpoint/identity/daemon-pid-identity'
-import {
-  loadDaemonSocketBindRefusal,
-  shortDaemonSocketDir
-} from '../endpoint/publication/daemon-socket-endpoint-path'
+import { shortDaemonSocketDir } from '../endpoint/publication/daemon-socket-endpoint-path'
+import { loadDaemonSocketBindRefusal } from '../endpoint/publication/daemon-unix-socket-path'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { isFileMissing } from '#shared/errors/errno-code'
 

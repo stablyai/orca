@@ -6,7 +6,7 @@ import { compareDottedVersions } from '../../../orcad/native-runtime/native-host
 import { recordBunAotFallback } from '../../../bun-runtime/bun-aot-runtime-health'
 import { resolveDaemonJitRuntimePath } from '../../../../shared/runtime/desktop-bun-aot-runtime'
 import { getMacDaemonBundleRoot } from './macos-daemon-bundle'
-import { loadDaemonSocketBindRefusal } from '../../endpoint/publication/daemon-socket-endpoint-path'
+import { loadDaemonSocketBindRefusal } from '../../endpoint/publication/daemon-unix-socket-path'
 import { startNodeDaemonStandby } from './macos-daemon-bundle-preparation'
 import { claimReadyMacDaemonJitCopy } from './macos-daemon-jit-copy'
 import { markMacDaemonJitUsable } from './macos-daemon-jit-usability'

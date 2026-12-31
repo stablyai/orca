@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { startDaemon, type DaemonHandle } from './server/daemon-main'
-import { loadDaemonSocketBindRefusal } from './endpoint/publication/daemon-socket-endpoint-path'
+import { loadDaemonSocketBindRefusal } from './endpoint/publication/daemon-unix-socket-path'
 import { createPtySubprocess } from './pty-subprocess/pty-subprocess'
 import { warmWindowsConptyOnce } from './pty-subprocess/windows-conpty-warmup'
 import {

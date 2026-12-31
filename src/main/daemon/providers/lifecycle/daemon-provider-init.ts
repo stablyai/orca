@@ -7,7 +7,7 @@ import {
 import { getHostDaemonLaunchSignal } from '../../../host/host-shutdown-state'
 import { checkDaemonHealth } from '../../health/daemon-health'
 import { relayRuntimeDirFor } from '../../endpoint/publication/daemon-runtime-dir'
-import { loadDaemonSocketBindRefusal } from '../../endpoint/publication/daemon-socket-endpoint-path'
+import { loadDaemonSocketBindRefusal } from '../../endpoint/publication/daemon-unix-socket-path'
 import {
   collectPinnedDaemonVersions,
   recheckPinnedDaemonVersions

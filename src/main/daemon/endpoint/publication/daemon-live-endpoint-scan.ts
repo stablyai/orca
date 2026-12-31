@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { endpointIsProvenDead, probeSocketConnect } from './daemon-endpoint-probe'
-import { loadDaemonSocketBindRefusal, shortDaemonSocketDir } from './daemon-socket-endpoint-path'
+import { shortDaemonSocketDir } from './daemon-socket-endpoint-path'
+import { loadDaemonSocketBindRefusal } from './daemon-unix-socket-path'
 import { legacyDaemonMayStillRun } from '../../launch/daemon-legacy-process-liveness'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import {

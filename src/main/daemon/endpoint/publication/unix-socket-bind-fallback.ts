@@ -4,9 +4,9 @@ import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import {
   ensureDaemonSocketDirAsync,
   SHORT_DAEMON_SOCKET_DIR_PREFIX,
-  shortDaemonSocketDir,
-  SOCKET_BIND_REFUSED_MARKER
+  shortDaemonSocketDir
 } from './daemon-socket-endpoint-path'
+import { SOCKET_BIND_REFUSED_MARKER } from './daemon-unix-socket-path'
 
 /** True when `endpoint`'s filesystem cannot hold sockets and the short path has not been tried. */
 function isUnixSocketBindRefusal(endpoint: string, error: unknown, uid: number): boolean {

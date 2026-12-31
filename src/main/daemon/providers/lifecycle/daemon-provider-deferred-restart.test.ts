@@ -38,11 +38,11 @@ import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provid
 import { deferredDaemonPreviewToken, resolveDaemonPreviewNonce } from './daemon-deferred-preview'
 import { DaemonServer } from '../../server/daemon-server'
 import { startDaemon } from '../../server/daemon-main'
+import { ensureDaemonSocketDir } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import {
-  ensureDaemonSocketDir,
   loadDaemonSocketBindRefusal,
   SOCKET_BIND_REFUSED_MARKER
-} from '../../endpoint/publication/daemon-socket-endpoint-path'
+} from '../../endpoint/publication/daemon-unix-socket-path'
 import { hasLiveOrUnprovenDaemonInDir } from '../../endpoint/publication/daemon-live-endpoint-scan'
 import { createRecordingMockSubprocess } from '../testing/daemon-pty-adapter-harness.test-fixture'
 import { createDaemonRestartHandler } from '../../../ipc/pty/ipc/daemon-restart-confirmation'
