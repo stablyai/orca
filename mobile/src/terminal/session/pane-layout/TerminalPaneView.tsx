@@ -226,7 +226,8 @@ export function TerminalPaneView({
         ]}
       >
         <View
-          pointerEvents={covered ? 'none' : 'auto'}
+          // Unset, not 'auto': on the page 'auto' takes touches even inside a hidden terminal.
+          pointerEvents={covered ? 'none' : undefined}
           style={[
             splitLayout
               ? { height: Math.max(0, splitLayout.originalHeight - headingHeight) }

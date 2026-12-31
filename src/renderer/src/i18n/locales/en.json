@@ -1277,6 +1277,16 @@
         "insert": "Insert",
         "codeBlock": "Code block",
         "math": "Math"
+      },
+      "page": {
+        "titlePlaceholder": "Untitled page",
+        "starterTodo": "To-do list",
+        "starterTracker": "Project tracker",
+        "starterWeekly": "Weekly update",
+        "starterFeedback": "Feedback tracker",
+        "moreTemplates": "More templates",
+        "templateReadError": "Couldn't read template.",
+        "templatesDescription": "Choose a Markdown template to insert."
       }
     },
     "markdownPreview": {
@@ -3888,19 +3898,6 @@
           "repack": "repack",
           "maintenance": "maintenance",
           "disk": "disk"
-        }
-      },
-      "macTerminalHostIdentity": {
-        "title": "Keep local network access in terminals",
-        "description": "Stops terminals on this Mac from losing your local network after an Orca update or crash.",
-        "copy": "Without this, terminals on this Mac can lose your local network (“No route to host”) after Orca updates or its terminal service crashes. Turning it on or off applies after you restart the terminal service. That ends running sessions; quitting Orca isn’t enough.",
-        "restartBanner": "Restart the terminal service to apply the change. This ends running sessions.",
-        "restart": "Restart terminals",
-        "kw": {
-          "localNetwork": "local network",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "terminal"
         }
       },
       "unifiedSidebar": {
@@ -6721,7 +6718,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub is still computing this pull request merge status",
+              "a80132573b": "GitHub is checking whether this pull request can be merged. Refresh to check again.",
               "f958920f3a": "Checking",
               "9bd983ce8f": "GitHub says this PR can merge, but checks are still running",
               "4e2507176b": "Checks pending",
@@ -23822,6 +23819,7 @@
         "waitForWorkerTask": "Try again after that task ends.",
         "messagesUnsettled": "A message you sent earlier isn't confirmed yet.",
         "settleEarlierMessage": "Wait for your earlier message to go through, or retry it.",
+        "botPaused": "This bot is paused.",
         "queueTooLarge": "Too much text is waiting in the queue.",
         "shrinkQueue": "Delete a queued message, or wait for one to go through, then try again.",
         "messageTooLarge": "It is over the 256 KB limit for one message.",
@@ -24155,7 +24153,6 @@
         "uploadWslOffline": "Can't attach {{name}}: Orca no longer opens its project in {{distro}} from Windows. Copy the file to a Windows folder first.",
         "uploadOldHost": "{{host}} can't receive files. Update Orca on it.",
         "uploadMoreNotAttached": "{{count}} more files weren't attached",
-        "uploadingLabel": "Uploading",
         "waitingForUpload": "Waiting for upload to finish…",
         "pasteSaving": "Saving pasted text…",
         "preparingDrop": "Preparing dropped files…",
@@ -25725,7 +25722,8 @@
         "rewindStays": "Messages already in Slack stay there.",
         "switch": "Post this chat to Slack",
         "tooltipOff": "Your messages stay in Orca",
-        "tooltipOn": "Your messages and {{bot}}'s replies also post to this Slack thread"
+        "tooltipOn": "Your messages and {{bot}}'s replies also post to this Slack thread",
+        "changeFailed": "Couldn't change Slack posting. Try again."
       },
       "typedBy": {
         "anotherComputer": "another computer",
@@ -26122,7 +26120,27 @@
         "text": "This project moved to the {{distro}} host, so new chats start there.",
         "open": "New chat there"
       },
-      "loadingLatestMessages": "Loading latest messages…"
+      "move": {
+        "continuesOn": "Continues on {{computer}}",
+        "connect": "Connect",
+        "tryAgain": "Try again",
+        "continueInCopy": "Continue in a copy",
+        "keepHere": "Keep it here",
+        "notThere": "The chat isn’t on {{computer}}.",
+        "cannotReach": "Can’t reach {{computer}}. The chat may already be there.",
+        "movingTo": "Moving to {{computer}}…",
+        "unpaired": "This chat is on {{computer}}, which is no longer paired.",
+        "deleted": "This chat was deleted on {{computer}}."
+      },
+      "loadingLatestMessages": "Loading latest messages…",
+      "terminalInstall": {
+        "installing": "Installing {{agent}}",
+        "terminal": "Installs in a terminal.",
+        "pairedTerminal": "Installs in a terminal on the computer running this chat.",
+        "website": "Opens {{agent}}'s website.",
+        "orCheckCommand": "Or check its Command in Settings › Agents",
+        "checkCommand": "Check its Command in Settings › Agents"
+      }
     },
     "tab": {
       "bar": {
@@ -29476,6 +29494,7 @@
       "alwaysTrustScope": "Always trust runs future <code>orca.yaml</code> changes in <repo/> without asking."
     },
     "archiveTrust": {
+      "changedKept": "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script.",
       "deletedApproveTitle": "Approve archive script from {{repo}}?",
       "deletedApproveBody": "The workspace was deleted without running it. Approve to run it when future workspaces are removed. Only approve if you trust <repo/>.",
       "inspectionFailed": "Couldn't load orca.yaml for approval.",
@@ -31526,6 +31545,7 @@
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "mailSenderNotConfirmed": "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
       "chatMoveInProgress": "This chat is being moved. No message was sent.",
+      "gitIndexLocked": "Git's index.lock file is blocking this workspace, so Orca skipped this run. Wait for Git to finish. If no Git command is running here, delete the file and try again. To find it, run this in the workspace: git rev-parse --git-path index.lock",
       "sessionBusy": "Session busy",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
@@ -32418,12 +32438,14 @@
         "slackRefusedReason": "Slack refused to set up the app: {{reason}}",
         "unknownBot": "Orca Cloud has not seen this bot yet. Try again in a minute.",
         "wrongWorkspace": "This bot’s Slack app is in another workspace. Remove it from Slack first.",
+        "workspaceLimit": "This bot is already in {{count}} Slack workspaces, the most it can be in. Remove it from one, then try again.",
         "notInstalled": "Add this bot to Slack first.",
         "signedOut": "Sign in to Orca Cloud to connect Slack.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
         "handOffExpired": "That hand-off expired or was already used. Try again.",
         "tripExpired": "Slack didn’t finish. A newer sign-in may have replaced it. Start again.",
         "wrongAccount": "This sign-in was started from another Orca account. Sign in with Slack again from this one.",
+        "appLimit": "This Slack workspace has reached its limit of apps. Make room by removing apps in Slack or upgrade the Slack plan, then try again.",
         "orcaLimit": "Orca can’t add more bots to this Slack workspace right now. You can still connect only this one."
       },
       "howToAsk": "Mention <code>@{{name}}</code> in a channel, or send it a direct message.",
@@ -35561,12 +35583,6 @@
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
       "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs."
     },
-    "lookAroundEvery": {
-      "every4h": "Every 4 hours, 8 AM to 8 PM",
-      "every2h": "Every 2 hours, 8 AM to 8 PM",
-      "twiceDaily": "Twice a day, 8 AM and 1 PM",
-      "mornings": "Each morning at 8 AM"
-    },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
       "prReviewChecklist": "pr-review-checklist",
@@ -37488,8 +37504,10 @@
     "finishedUnread": "Agent finished · Unread",
     "delete": "Delete thread",
     "deleteTitle": "Delete thread “{{title}}”?",
-    "deleteClosed": "Removes it from the sidebar. Saved sessions and files stay.",
-    "deleteOpen": "Closes the pane and stops any running agent. Saved sessions and files stay.",
+    "deleteClosed": "Removes it from the list on all your devices. Saved sessions and files stay.",
+    "deleteClosedHere": "Removes it from the sidebar. Saved sessions and files stay.",
+    "deleteOpen": "Closes the pane, stops any running agent and removes the thread from all your devices. Saved sessions and files stay.",
+    "deleteOpenHere": "Closes the pane and stops any running agent. Saved sessions and files stay.",
     "changed": "The thread changed. Try again.",
     "stopUnconfirmed": "Could not confirm the agent stopped. Retry Delete thread.",
     "closeError": "Could not close the thread.",
@@ -37749,6 +37767,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Switch back to chat on the original computer or remove the bot mentions to send.",
     "searchingFor": "Searching for “{{query}}”…",
     "chatWith": "Chat with {{name}}",
     "messageContact": "Message {{name}}",
@@ -37888,10 +37907,20 @@
     "description": "Choose a workspace on the same host."
   },
   "pullRequestSidebar": {
+    "changes": "Changes",
     "checksPassed": "{{count}} passed",
+    "couldNotLoadChanges": "Couldn't load changed files",
     "couldNotLoadChecks": "Couldn't load checks",
+    "loadingChangedFiles": "Loading changed files",
     "loadingChecks": "Loading checks",
+    "noChangedFiles": "No changed files",
     "noChecksYet": "No checks yet",
-    "openOnProvider": "Open on {{provider}}"
+    "openOnProvider": "Open on {{provider}}",
+    "retry": "Retry",
+    "statusChangeFailed": "Couldn't change status",
+    "statusRefreshFailed": "Couldn't refresh status",
+    "writePermissionDenied": "You don't have permission to change this {{review}}.",
+    "writeUnreachable": "Can't reach {{host}}.",
+    "writeFailureDetails": "Details"
   }
 }

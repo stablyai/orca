@@ -133,7 +133,14 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
     `instr(rows.session, '"agent":"opencode2"') > 0 AND instr(rows.session, '"previewMessagesTruncated":true') > 0`
   ],
   // CodeBuddy rows that counted system separators as messages.
-  ['codebuddy_message_role_rows_version', `instr(rows.session, '"agent":"codebuddy"') > 0`]
+  ['codebuddy_message_role_rows_version', `instr(rows.session, '"agent":"codebuddy"') > 0`],
+  // Kimi rows that joined an interrupted reply to the next one or counted blank replies.
+  ['kimi_interrupted_reply_rows_version', `instr(rows.session, '"agent":"kimi"') > 0`],
+  // Claude sessions titled with a teammate's status JSON.
+  [
+    'claude_teammate_status_title_rows_version',
+    `instr(rows.session, '"agent":"claude"') > 0 AND instr(rows.session, '"title":"{') > 0`
+  ]
 ]
 
 export const SESSION_PARSE_CACHE_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) =>

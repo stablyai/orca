@@ -12,7 +12,10 @@ import type {
 import { admitPtySpawnOwnership } from './pane/spawn-registration'
 import { resolvePersistedStablePaneOwner } from './pane/stable-owner'
 import { installPtyIpc } from './register-handlers'
-import { hydrateLocalPtyRegistryAtBoot } from '../../memory/hydrate-local-pty-registry'
+import {
+  hydrateDesktopPtyRegistry,
+  hydrateLocalPtyRegistryAtBoot
+} from '../../memory/hydrate-local-pty-registry'
 
 export function registerHeadlessPtyRuntime(
   runtime: OrcaRuntimeService,
@@ -37,7 +40,8 @@ export function registerHeadlessPtyRuntime(
       incarnationId: string | undefined,
       provider: IPtyProvider
     ) => void
-  }
+  },
+  desktop = false
 ): Promise<void> {
   const session = installPtyIpc({
     runtime,
@@ -56,5 +60,8 @@ export function registerHeadlessPtyRuntime(
     admitOwnership: admitPtySpawnOwnership,
     resolveSavedPaneOwner: resolvePersistedStablePaneOwner
   })
-  return store ? hydrateLocalPtyRegistryAtBoot(store) : Promise.resolve()
+  if (!store) {
+    return Promise.resolve()
+  }
+  return desktop ? hydrateDesktopPtyRegistry(store, runtime) : hydrateLocalPtyRegistryAtBoot(store)
 }

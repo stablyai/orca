@@ -18,6 +18,7 @@ import { RichMarkdownErrorBoundary } from '../rich-markdown/instance/RichMarkdow
 import { usePendingMarkdownAnchor } from '../markdown/navigation/usePendingMarkdownAnchor'
 import { useDropHeldMarkdownAnchor } from '../markdown/navigation/useDropHeldMarkdownAnchor'
 import type { useMarkdownDocuments } from '../markdown/documents/useMarkdownDocuments'
+import { isGeneratedUntitledMarkdownPath } from '@/lib/editor/file-operations/create-untitled-markdown'
 import { appStoreActions } from '@/store/actions'
 
 type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
@@ -137,6 +138,13 @@ export function EditorMarkdownFileSurface({
     const onSave = richEditing
       ? (body: string): Promise<boolean> => markdownDocuments.mdSave(richEditing.join(body))
       : markdownDocuments.mdSave
+    const isEmptyUntitledPageCandidate =
+      activeFile.isUntitled === true &&
+      activeFile.newlyCreatedUntitled === true &&
+      activeFile.mode === 'edit' &&
+      activeFile.readOnly !== true &&
+      activeFile.deleteUntouchedOnClose !== false &&
+      isGeneratedUntitledMarkdownPath(activeFile.filePath)
 
     return (
       <div ref={surfaceRef} className="flex h-full min-h-0 flex-col">
@@ -148,12 +156,15 @@ export function EditorMarkdownFileSurface({
               viewStateId={viewStateScopeId}
               content={editorContent}
               filePath={activeFile.filePath}
+              relativePath={activeFile.relativePath}
               worktreeId={activeFile.worktreeId}
               externalSshTargetId={activeFile.externalSshTargetId}
               runtimeEnvironmentId={activeFile.runtimeEnvironmentId}
               operationProvenance={activeFile.operationProvenance}
               scrollCacheKey={`${editorViewStateKey}:rich`}
+              isEmptyUntitledPageCandidate={isEmptyUntitledPageCandidate}
               onContentChange={onContentChange}
+              onApplyRawMarkdownDocument={handleContentChange}
               onDirtyStateHint={(dirty) => {
                 // Before the edit marks the file dirty, which would release the held heading.
                 dropHeldAnchor()
