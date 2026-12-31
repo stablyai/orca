@@ -76,7 +76,7 @@ export function fitsPluginBounds(row: {
 }
 
 /** The answers of `worktree.list`, `repo.list` and `folderWorkspace.list` from one runtime. */
-export type PluginWorkspaceListingAnswers = { listed: unknown; repos: unknown; folders: unknown }
+type PluginWorkspaceListingAnswers = { listed: unknown; repos: unknown; folders: unknown }
 
 export type PluginWorkspaceListing = {
   /** Git worktrees and folder projects, at most `PLUGIN_WORKSPACE_LIST_LIMIT`. */
