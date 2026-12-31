@@ -312,6 +312,10 @@ function codexCallInput(payload: Record<string, unknown>): unknown {
 const FAILED_COMMAND =
   /^Chunk ID: [\da-f]+\nWall time: \d+(?:\.\d+)? seconds\nProcess exited with code -?[1-9]\d*\n(?:Original token count: \d+\n)?Output:\n/
 
+// Codex's shell_command results use this other header.
+const FAILED_SHELL_COMMAND =
+  /^Exit code: -?[1-9]\d*\nWall time: \d+(?:\.\d+)? seconds\n(?:Total output lines: \d+\n)?Output:\n/
+
 function codexToolResult(payload: Record<string, unknown>): NativeChatBlock {
   const { output } = payload
   const callId = extractString(payload.call_id)
@@ -321,7 +325,7 @@ function codexToolResult(payload: Record<string, unknown>): NativeChatBlock {
     record?.is_error === true ||
     (payload.type === 'function_call_output' &&
       typeof output === 'string' &&
-      FAILED_COMMAND.test(output))
+      (FAILED_COMMAND.test(output) || FAILED_SHELL_COMMAND.test(output)))
   return {
     type: 'tool-result',
     output: toolResultOutput(record?.content ?? record?.output ?? output),
