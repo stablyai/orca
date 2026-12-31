@@ -24,7 +24,7 @@ import {
 import { rewriteOrcadMigrationPathValue } from '../../persistence/migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
 import type { RekeyPathMap } from './rekey-path-map'
 
-export type WslDriveUncRewriteScope = {
+type WslDriveUncRewriteScope = {
   repoIds: ReadonlySet<string>
   folderWorkspaceIds: ReadonlySet<string>
   paths: RekeyPathMap

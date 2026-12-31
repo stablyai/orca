@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { hydrateNativeChatComposerDrafts } from './native-chat-composer-draft-load'
 import {
   captureNativeChatComposerSubmission,
@@ -217,5 +217,42 @@ it('does not delete a launch source whose targetSelection changed at the same sa
     await recoverLoadedLaunchDrafts()
     expect(disk.drafts.get(from), name).toEqual(competingDraft)
     expect(disk.drafts.has(to), name).toBe(false)
+  }
+})
+
+// Catches room messages lost, or saved once per room, when the window leaves before their answers.
+it.each([1, 2])('returns the waiting messages of %i rooms in one save', async (count) => {
+  const disk = memory()
+  await start(disk)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const error = { code: 'backend_unavailable', message: 'gone' }
+  vi.stubGlobal('api', { runtime: { call: async () => ({ id: 'x', ok: false, error }) } })
+  const { sendBotGroupMessage } = await import('@/lib/bot-group-rpc')
+  const rooms = Array.from({ length: count }, (_, index) => `bot-group:${index}`)
+  edit(rooms[0], { text: 'Newer words' }, 'immediate')
+  await settled()
+  const sends = rooms.map((scope) => {
+    const draft = { text: `Sent in ${scope}`, images: [image], savedAt: 1 }
+    const post = { groupId: scope, revision: 1, messageId: scope, text: draft.text }
+    return sendBotGroupMessage({ hostId: 'local' }, post, { scope, draft }).catch(() => null)
+  })
+  await vi.advanceTimersByTimeAsync(100)
+  disk.refuseWrites = true
+  const saved = vi.spyOn(localStorage, 'setItem')
+  window.dispatchEvent(new Event('pagehide'))
+  expect(saved).toHaveBeenCalledTimes(1)
+  saved.mockRestore()
+  const left = priorRun()
+  await vi.advanceTimersByTimeAsync(6_000)
+  await Promise.all(sends)
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  localStorage.setItem(journal, left)
+  disk.refuseWrites = false
+  await start(disk)
+  for (const [index, scope] of rooms.entries()) {
+    const words = `Sent in ${scope}`
+    expect(read(scope).text).toBe(index === 0 ? `Newer words\n\n${words}` : words)
+    expect(read(scope).images).toEqual([image])
   }
 })

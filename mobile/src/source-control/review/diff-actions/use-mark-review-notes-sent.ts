@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { markMobileDiffCommentsSent } from '../review-notes/mobile-diff-comment-edit'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 

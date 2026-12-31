@@ -11,11 +11,15 @@ import {
 } from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
 import {
   isPrimaryDeviceAttributesQuerySequence,
-  isTerminalPixelSizeQuerySequence
+  isTerminalPixelSizeQuerySequence,
+  isTerminalVersionQuerySequence
 } from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
-import { replyTerminalPixelSizeQuery } from '../../emulation/terminal-capability-replies'
+import {
+  replyTerminalPixelSizeQuery,
+  replyTerminalVersionQuery
+} from '../../emulation/terminal-capability-replies'
 
 export type HiddenOutputRestoreChunk = {
   answerSnapshotCoveredQueries: (
@@ -96,6 +100,7 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     const answeredQueries = scan.queries.filter(
       (query) =>
         isTerminalPixelSizeQuerySequence(query.data) ||
+        isTerminalVersionQuerySequence(query.data) ||
         isPrimaryDeviceAttributesQuerySequence(query.data)
     )
     if (answeredQueries.length > 0) {
@@ -116,7 +121,8 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
               session.pane.terminal,
               session.sendDesktopQueryReplyImmediate,
               query.data
-            )
+            ) &&
+            !replyTerminalVersionQuery(session.sendDesktopQueryReplyImmediate, query.data)
           ) {
             session.terminalCapabilityRepliesDisposable.replyPrimaryDeviceAttributesQuery()
           }

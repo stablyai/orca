@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { ProjectBoard } from '../project-board/use-project-board'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -7,8 +8,6 @@ import {
   useOptionPager,
   type OptionPagerControls
 } from '../../components/bottom-drawer/BottomDrawer'
-import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
-import { useBackClaim } from '../../navigation/use-back-claim'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { mobileTasksFilterCount, resetMobileTasksFilters } from './mobile-tasks-filter-selection'
 import { MobileTasksFilterPage, type MobileTasksFilterPageKey } from './mobile-tasks-filter-pages'
@@ -25,21 +24,23 @@ function FilterSheetContent({
   onClose: () => void
   pager: OptionPagerControls<MobileTasksFilterPageKey>
 }) {
-  const tr = useMobileTranslation()
+  const t = useMobileTranslation()
   const { provider, tasksView } = model
   const done = {
-    label: tr('tasks.filterSheet.done', 'Done'),
+    label: t('tasks.filterSheet.done', 'Done'),
+    symbol: 'check',
     onPress: onClose
-  }
+  } as const
   const page = pager.page ? (
     <MobileTasksFilterPage model={model} page={pager.page} onBack={onBack} done={done} />
   ) : null
   const main = (
     <>
       <SheetHeader
-        title={tr('tasks.filterSheet.title', 'Filter')}
+        title={t('tasks.filterSheet.title', 'Filter & display')}
         leading={{
-          label: tr('tasks.filterSheet.reset', 'Reset'),
+          label: t('tasks.filterSheet.reset', 'Reset'),
+          symbol: 'reset',
           onPress: () => resetMobileTasksFilters(model),
           disabled: mobileTasksFilterCount(model) === 0
         }}
@@ -72,19 +73,26 @@ export function MobileTasksFilterSheet({
   const onBack = () => {
     leaveProject()
     pager.close()
-    return true
   }
   const onClose = () => {
     leaveProject()
     model.setShowFilterSheet(false)
   }
-  const back = pager.page ? onBack : null
-  // Back from a page returns to the main sheet; the drawer's own claim closes it from there.
-  useBottomDrawerModalHostBackClaim(back)
-  useBackClaim(back)
+  const sources = model.connectedSources.length
+  const sourcesRef = useRef(sources)
+  // A source that just connected shows ticked among the others.
+  useEffect(() => {
+    if (sources > sourcesRef.current && pager.page === 'connect') {
+      pager.close()
+    }
+    sourcesRef.current = sources
+  }, [pager, sources])
+  // Linear's and Jira's forms open over this sheet.
+  const covered = model.showLinearConnect || model.showJiraConnect
   return (
     <BottomDrawer
       visible={model.taskUiReady && model.showFilterSheet}
+      interactive={!covered}
       onDismissChange={pager.page === 'project' ? model.cancelGitHubProjectAdd : undefined}
       onClose={() => model.setShowFilterSheet(false)}
       onAfterClose={pager.forget}

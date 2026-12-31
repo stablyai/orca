@@ -19,7 +19,7 @@ type WorkspaceStatusDocumentDropOptions = {
   onPinWorktrees?: PinWorktrees
 }
 
-export function commitWorkspaceStatusDocumentDrop(params: {
+function commitWorkspaceStatusDocumentDrop(params: {
   worktreeIds: readonly string[]
   status: WorkspaceStatus | null
   isPinDrop: boolean

@@ -8,7 +8,13 @@ import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import type { Bot } from '#shared/bot-types'
 import { errorMessage } from '#shared/errors/error-message'
-import { type BotHome, readBotHomeFile, writeBotHomeFile } from './bot-home-files'
+import {
+  type BotHome,
+  botHomeKey,
+  readBotHomeFile,
+  subscribeToBotHomeFileSaves,
+  writeBotHomeFile
+} from './bot-home-files'
 
 export type BotHomeFileWrite = 'saved' | 'changed-on-disk' | 'failed'
 
@@ -88,6 +94,19 @@ export function useBotHomeFile(listedHome: BotHome, relativePath: string): BotHo
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [refresh])
+
+  // Another page of this window can save the file, or a closed one whose save still ran.
+  useEffect(
+    () =>
+      subscribeToBotHomeFileSaves((saved) => {
+        if (saved.relativePath === relativePath && botHomeKey(saved.home) === botHomeKey(home)) {
+          generation.current += 1
+          setDisk(saved.content)
+          setReadError(null)
+        }
+      }),
+    [home, relativePath]
+  )
 
   const write = useCallback(
     (next: string, base: string): Promise<BotHomeFileWrite> => {

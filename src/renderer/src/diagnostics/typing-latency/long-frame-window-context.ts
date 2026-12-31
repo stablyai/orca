@@ -30,7 +30,7 @@ export type LongFrameWindowContext = {
 
 type FrameSpan = { startTime: number; durationMs: number; windowContext: LongFrameWindowContext }
 
-export type LongFrameWindowContextTracker = {
+type LongFrameWindowContextTracker = {
   capture: (startTime: number) => LongFrameWindowContext
   attachMain: (frame: FrameSpan) => void
   /** Resolves when no main read is queued or in flight. */

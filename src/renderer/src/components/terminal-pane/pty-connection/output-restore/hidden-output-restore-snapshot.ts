@@ -1,4 +1,4 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   safeFit,
   safeFitAndThen,
@@ -14,13 +14,13 @@ import {
   POST_REPLAY_REATTACH_RESET,
   RESET_AFTER_BYTE_GAP,
   buildKittyKeyboardRestore
-} from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+} from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { recordTerminalOutput } from '@/lib/pane-manager/terminal-scroll/pane-scroll'
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
 import { writeTerminalColorState } from '@/lib/pane-manager/terminal-rendering/terminal-color-state-apply'
-import type { TerminalColorState } from '../../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
+import type { TerminalColorState } from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import {
   buildMainModelSnapshotReplayWrites,
   hasPositiveTerminalDimensions,

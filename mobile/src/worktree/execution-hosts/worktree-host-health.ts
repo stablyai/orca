@@ -1,10 +1,10 @@
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getSshConnectionHealth,
   type ExecutionHostHealth,
   type ExecutionHostVmState
-} from '../../../../src/shared/execution-host/execution-host-health'
-import { sshTargetSummaryHostId } from '../../../../src/shared/worktree/row-display/host-context-labels'
+} from '#shared/execution-host/execution-host-health'
+import { sshTargetSummaryHostId } from '#shared/worktree/row-display/host-context-labels'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { isSshConnectionStatus } from '../../transport/connection/ssh-connection-status-arms'
 

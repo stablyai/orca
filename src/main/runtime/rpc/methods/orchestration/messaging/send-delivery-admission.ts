@@ -4,7 +4,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { isDispatchMutationMessageType } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { readStructuredMailAdmitFacts } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
 import {
@@ -109,7 +109,7 @@ export function assertGroupRecipientsReachable(warnings: readonly SendRecipientW
 }
 
 /** Async live-only admission for `--delivery immediate`; caller re-asserts dispatch state synchronously before insert. */
-export async function admitImmediateDispatchDelivery(
+async function admitImmediateDispatchDelivery(
   ctx: { runtime: OrcaRuntimeService; revalidateLegacyCoordinator?: () => string },
   to: string,
   type: string,

@@ -10,6 +10,8 @@ import { resolveServePinnedBindHost } from '../serve-launch/serve-pinned-bind-ho
 import { isOrcadSidecarLaunch } from '../../window/activation/foreground-activation-policy'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import { registerLazyMobileHandlers } from '../../ipc/register-lazy-mobile-handlers'
+import { prepareRuntimeEnvironmentBrowserPlacement } from '../../runtime/environments/browser-hosting/runtime-environment-browser-placement'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { createRuntimeEnvironmentMobileRelayHosts } from '../../runtime/environments/mobile-relay/runtime-environment-mobile-relay-hosts'
 import { getDesktopRelayStatus } from '../cloud-startup/main-process-relay-status'
 import { startMainProcessRelayService } from '../cloud-startup/main-process-relay-startup'
@@ -34,7 +36,10 @@ import {
   installProcessWindowOwnershipAdapter,
   installWindowOwnershipOnFirstServeWindow
 } from './serve-window-ownership'
-import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
+import {
+  repairDesktopInstallBeforeWindow,
+  prepareDesktopAppImageCopy
+} from '../desktop-start-shared'
 import { scheduleAgentLaunchRecordWarmup } from '../agent-accounts/agent-launch-record-warmup'
 import { beginChatJournalStartup, chatJournalHostServing } from './chat-journal-startup'
 
@@ -90,7 +95,17 @@ function installRuntimeRpc(
   state.core.runtimeRpc = runtimeRpc
   runtime.parts.tabs.setAgentSenderPeerKey(() => runtimeRpc.getE2EEPublicKey())
   runtimeRpc.setMobileDesktopRelayHosts(
-    createRuntimeEnvironmentMobileRelayHosts(() => state.nativeSettings ?? state.store)
+    createRuntimeEnvironmentMobileRelayHosts(
+      () => state.nativeSettings ?? state.store,
+      (host, enabled) =>
+        prepareRuntimeEnvironmentBrowserPlacement(getRuntimeEnvironmentRegistryRoot(), {
+          selector: host.environmentId,
+          expectedPairingRevision: host.pairingRevision,
+          preference: 'auto',
+          requireStatus: true,
+          enabled
+        })
+    )
   )
   registerLazyMobileHandlers(runtimeRpc, {
     getRelayStatus: getDesktopRelayStatus,
@@ -242,16 +257,7 @@ export async function initializeMainProcessRuntimeLaunch(
   state.shellPathReady = shellPathReady
   // Repair known poisoned DACL before renderer initialization; the ordinary probe finishes too late to prevent its first crash.
   if (process.platform === 'win32' && !state.isServeMode && serveOptions === null) {
-    const { repairKnownPoisonedInstallDirBeforeWindow } =
-      await import('../windows-install-permissions/windows-install-dir-acl-recovery')
-    const aclGate = await repairKnownPoisonedInstallDirBeforeWindow({
-      isServeMode: false,
-      userDataPath: app.getPath('userData'),
-      appVersion: app.getVersion()
-    })
-    if (aclGate !== 'not-marked' && aclGate !== 'skipped') {
-      logStartupMilestone('install-dir-acl-repair-blocking-done', { mode: aclGate })
-    }
+    await repairDesktopInstallBeforeWindow()
   }
   if (serveOptions) {
     installWindowOwnershipOnFirstServeWindow(runtime)
@@ -283,9 +289,7 @@ export async function initializeMainProcessRuntimeLaunch(
   } else {
     // Start AppImage extraction before daemon host selection briefly awaits it; serve manages its own bounded extraction.
     if (!serveOptions && process.platform === 'linux') {
-      void import('../../cli/appimage/appimage-copy-pre-extraction').then(
-        ({ startAppImageCopyPreExtraction }) => startAppImageCopyPreExtraction()
-      )
+      void prepareDesktopAppImageCopy()
     }
     await shellPathReady
     bindTerminalRuntimeStartupServices(Promise.resolve(startTerminalRuntimeStartupServices()))
