@@ -8027,7 +8027,7 @@
       "checking": "Google denetleniyor…",
       "hostChoice": {
         "continue": "Devam et",
-        "description": "{{bot}} botunun Gmail, Takvim ve Drive hesaplarınıza nasıl giriş yapacağını seçin.",
+        "description": "{{bot}} botunun Gmail, Takvim ve Drive hesaplarınıza nasıl oturum açacağını seçin.",
         "self": "Kendi sunucunuzda",
         "selfNote": "Kendi Google uygulamanız.",
         "orca": "Orca’da barındırılıyor",
@@ -10521,7 +10521,7 @@
     "cloneLost": "{{host}} ile bağlantı kesildi",
     "cloneLostMessage": "{{name}} orada hâlâ klonlanıyor olabilir. Bittiğinde projelerinizde görünür.",
     "hostUnavailable": "Bu bilgisayara ulaşılamıyor",
-    "cloneAccessFailed": "Bu repository bulunamadı ya da özel. {{host}} üzerinde {{service}} hesabına giriş yapıp yeniden deneyin.",
+    "cloneAccessFailed": "Bu repository bulunamadı ya da özel. {{host}} üzerinde {{service}} hesabına oturum açıp yeniden deneyin.",
     "cloneFailedLine": "{{name}} klonlanamadı."
   },
   "queueBatch": {
