@@ -11,6 +11,7 @@ import { GOOD_PANE, PANE, buildBody, postHookEvent } from './server.test-fixture
 import { HOOK_REQUEST_MAX_BYTES, readRequestBody } from '#shared/agent-hook-listener/request-body'
 import { isHookRequestTruncatedError } from '#shared/agent-hook-listener/transport/agent-hook-transport-interference'
 import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
+import type { AgentProcessIdentity } from '#shared/agent-status/process/agent-process-presence'
 import { resumeRecordFromStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 
 vi.mock('../../../telemetry/client', () => ({ track: vi.fn() }))
@@ -346,18 +347,27 @@ describe('/hook/custom multi-step transitions', () => {
     })
   })
 
+  async function liveOwnerProcess(): Promise<AgentProcessIdentity> {
+    const observed = await readHostAgentProcess(process.pid)
+    if (
+      observed.verdict === 'live' &&
+      (process.platform === 'darwin' ||
+        process.platform === 'linux' ||
+        process.platform === 'win32')
+    ) {
+      return { pid: process.pid, platform: process.platform, startTime: observed.startTime }
+    }
+    return { pid: 4242, platform: 'linux', startTime: '100' }
+  }
+
   it('keeps accepting the same live process across restart onto a custom Claude route, while refusing another process', async () => {
     const userDataPath = join(root, 'orca')
-    const observed = await readHostAgentProcess(process.pid)
-    const owner =
-      observed.verdict === 'live'
-        ? {
-            pid: process.pid,
-            platform: process.platform as 'darwin' | 'linux' | 'win32',
-            startTime: observed.startTime
-          }
-        : { pid: 4242, platform: 'linux' as const, startTime: '100' }
-    const other = { pid: owner.pid + 1, platform: owner.platform, startTime: 'other-start' }
+    const owner = await liveOwnerProcess()
+    const other: AgentProcessIdentity = {
+      pid: owner.pid + 1,
+      platform: owner.platform,
+      startTime: 'other-start'
+    }
     const bindOwnerProof = (target: AgentHookServer) => {
       target.setHookRootEvidenceReader(async ({ process: proc }) =>
         proc?.pid === owner.pid ? { verdict: 'root', binding: 'pty-1' } : { verdict: 'nested' }
@@ -434,11 +444,14 @@ describe('/hook/custom multi-step transitions', () => {
         sessionOwner: owner,
         status: { agentType: 'my-claude', providerSession: { id: 's1' } }
       })
+      if (!accepted) {
+        throw new Error('expected accepted custom Claude status')
+      }
       expect(
         resumeRecordFromStatus({
-          entry: { ...accepted!, updatedAt: accepted!.receivedAt },
+          entry: { ...accepted, updatedAt: accepted.receivedAt },
           worktreeId: 'wt-1',
-          capturedAt: Date.now()
+          capturedAt: accepted.receivedAt
         })
       ).toMatchObject({
         agent: 'claude',
@@ -467,5 +480,54 @@ describe('/hook/custom multi-step transitions', () => {
     } finally {
       syncCustomCliProcessConfigs([])
     }
+  })
+
+  it('keeps accepting the same live process mid-turn without restart onto a custom Claude route', async () => {
+    const owner = await liveOwnerProcess()
+    server.setHookRootEvidenceReader(async ({ process: proc }) =>
+      proc?.pid === owner.pid ? { verdict: 'root', binding: 'pty-1' } : { verdict: 'nested' }
+    )
+    server.setTerminalPaneLifecycle({
+      ownsProcess: () => true,
+      isStopping: () => false,
+      isReversibleStop: () => false,
+      isPlaced: () => true
+    })
+
+    expect(
+      (
+        await postHookEvent(
+          server,
+          buildBody(
+            { hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt: 'mid turn' },
+            { agentProcess: JSON.stringify(owner) }
+          ),
+          '/hook/claude'
+        )
+      ).status
+    ).toBe(204)
+    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+      agentType: 'claude',
+      state: 'working'
+    })
+
+    expect(
+      (
+        await postHookEvent(
+          server,
+          buildBody(
+            { hook_event_name: 'Stop', session_id: 's1', last_assistant_message: 'finished' },
+            { agentProcess: JSON.stringify(owner) }
+          ),
+          '/hook/custom/claude/my-claude'
+        )
+      ).status
+    ).toBe(204)
+    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+      agentType: 'my-claude',
+      state: 'done',
+      lastAssistantMessage: 'finished',
+      providerSession: { id: 's1' }
+    })
   })
 })
