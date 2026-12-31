@@ -314,13 +314,8 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
 
   if (forcePushStatus) {
     return (
-      <ConfirmContent
-        {...forcePushConfirmCopy(
-          formatBranchLabel(forcePushStatus.branch, forcePushStatus.head, t),
-          forcePushStatus.entries.length > 0,
-          t
-        )}
-        destructive
+      <ForcePushQuestion
+        status={forcePushStatus}
         onConfirm={() => void create(forcePushStatus)}
         onCancel={() => setForcePushStatus(null)}
       />
@@ -437,6 +432,27 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
         </View>
       )}
     </View>
+  )
+}
+
+function ForcePushQuestion({
+  status,
+  onConfirm,
+  onCancel
+}: {
+  status: MobileGitStatusResult
+  onConfirm: () => void
+  onCancel: () => void
+}) {
+  const t = useMobileTranslation()
+  const branch = formatBranchLabel(status.branch, status.head, t)
+  return (
+    <ConfirmContent
+      {...forcePushConfirmCopy(branch, status.entries.length > 0, t)}
+      destructive
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    />
   )
 }
 
