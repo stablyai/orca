@@ -1,8 +1,8 @@
 import {
   agentSessionPastedTextName,
   type AgentSessionAttachmentClipboardTarget
-} from '../../../../../shared/agent-session/agent-session-attachments'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+} from '#shared/agent-session/agent-session-attachments'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import { blobToBase64 } from '@/lib/clipboard/images/image-blob-png'
 import { saveClipboardImageAsWebAgentSessionAttachment } from './web-agent-session-attachment-upload'

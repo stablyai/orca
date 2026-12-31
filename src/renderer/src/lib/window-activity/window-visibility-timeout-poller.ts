@@ -1,10 +1,10 @@
 import { isWindowVisible } from './window-visibility-interval'
 import { onWindowActiveChange, readWindowActive } from './use-window-active'
 
-export type WindowVisibilityTimeoutPollerTimer = ReturnType<typeof setTimeout>
+type WindowVisibilityTimeoutPollerTimer = ReturnType<typeof setTimeout>
 
 /** Why a run started: its own timer, the window coming back, an explicit refresh, or install. */
-export type WindowVisibilityPollerTrigger = 'timer' | 'visibility' | 'refresh' | 'install'
+type WindowVisibilityPollerTrigger = 'timer' | 'visibility' | 'refresh' | 'install'
 
 export function installWindowVisibilityTimeoutPoller(args: {
   run: (context: { trigger: WindowVisibilityPollerTrigger }) => Promise<void> | void

@@ -16,9 +16,9 @@ import {
   type SymbolDefinitionTarget
 } from './symbol-definition-resolver'
 import { isIdentifierAtPosition } from './navigation-worker-client'
-import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 
-export type SymbolHoverPreview = {
+type SymbolHoverPreview = {
   /** Declaration signature snippet (without body). */
   signature: string
   /** Optional preceding doc comment / JSDoc / docstring lines. */

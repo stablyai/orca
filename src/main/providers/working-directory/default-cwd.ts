@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 
-import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
+import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/process/agent-process-recognition'
 import { isRootLikePath, isWindowsDriveRoot } from './path-safety'
 
 function homeDrivePath(env: NodeJS.ProcessEnv): string | null {
@@ -10,7 +10,7 @@ function homeDrivePath(env: NodeJS.ProcessEnv): string | null {
   return `${env.HOMEDRIVE}${env.HOMEPATH}`
 }
 
-export function isSafeImplicitPtyCwd(path: string | null | undefined): path is string {
+function isSafeImplicitPtyCwd(path: string | null | undefined): path is string {
   return !isRootLikePath(path)
 }
 

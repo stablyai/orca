@@ -5,7 +5,7 @@ import {
 } from './agent-process-recognition'
 import { getSyntheticAgentTitleProfile } from '../title/synthetic-agent-title'
 
-export type ForegroundAgentCandidate = {
+type ForegroundAgentCandidate = {
   pid: number
   ppid: number
   command: string

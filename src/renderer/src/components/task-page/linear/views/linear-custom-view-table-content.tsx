@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
-import type { LinearCustomViewSummary } from '../../../../../../shared/linear/project-types'
+import type { LinearCustomViewSummary } from '#shared/linear/project-types'
 import {
   linearProjectDateLabel,
   linearProjectUnknownText,

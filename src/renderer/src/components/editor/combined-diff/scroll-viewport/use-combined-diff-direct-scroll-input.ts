@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'react'
 
-export type CombinedDiffDirectScrollInput = {
+type CombinedDiffDirectScrollInput = {
   hasDirectScrollInput: () => boolean
   markDirectScrollInput: () => void
 }

@@ -12,7 +12,7 @@ import type {
   CodexStructuredSessionEvent
 } from './codex-structured-session-state'
 
-export type CodexStructuredSessionTeardownDeps = {
+type CodexStructuredSessionTeardownDeps = {
   sessions: Map<string, CodexSession>
   acquisitions: CodexAcquisitionRegistry
   onEvent?: (event: CodexStructuredSessionEvent) => void

@@ -2,7 +2,7 @@
 
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { isClipboardTextTooLargeError } from '../../../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextTooLargeError } from '#shared/clipboard/clipboard-text'
 import type { NativeChatSignInNoticeView } from '../../host-access/native-chat-sign-in-notice'
 
 export type NativeChatComposerNoticeContent = {
@@ -22,6 +22,7 @@ export type NativeChatComposerNotice = NativeChatComposerNoticeContent & {
     onClick: () => void
     disabled?: boolean
     primary?: boolean
+    wraps?: boolean
     /** Shown before the button, e.g. a failed run's chip. */
     status?: React.ReactNode
   }
@@ -31,7 +32,7 @@ export type NativeChatComposerNotice = NativeChatComposerNoticeContent & {
   /** The host's fuller words under a sign-in notice, collapsed so the notice stays one line. */
   signInDetails?: string
 } & (
-    | { kind: 'error' | 'attachment' | 'device' | 'hidden-characters' }
+    | { kind: 'error' | 'attachment' | 'device' | 'hidden-characters' | 'move' }
     | { kind: 'host'; tone: 'warning' | 'muted' }
   )
 
@@ -52,7 +53,7 @@ export function nativeChatNoticeFromError(
 }
 
 /** Says `headline` through a notice setter, with the error's own text apart when it has any. */
-export function setNativeChatNoticeFromError(
+function setNativeChatNoticeFromError(
   setNotice: (text: string | null, errorText?: string) => void,
   error: unknown,
   headline: string,

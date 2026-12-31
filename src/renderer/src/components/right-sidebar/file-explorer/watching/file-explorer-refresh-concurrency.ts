@@ -1,9 +1,9 @@
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 
-export const FILE_EXPLORER_LOCAL_REFRESH_CONCURRENCY = 16
-export const FILE_EXPLORER_RUNTIME_REFRESH_CONCURRENCY = 8
-export const FILE_EXPLORER_REMOTE_REFRESH_CONCURRENCY = 4
+const FILE_EXPLORER_LOCAL_REFRESH_CONCURRENCY = 16
+const FILE_EXPLORER_RUNTIME_REFRESH_CONCURRENCY = 8
+const FILE_EXPLORER_REMOTE_REFRESH_CONCURRENCY = 4
 
 /** Derive read cost from owner transport; runtime routes may say local even when reads require network RPC. */
 export function fileExplorerRefreshConcurrency(owner: FileExplorerOperationOwner): number {

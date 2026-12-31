@@ -1,5 +1,5 @@
 import type { MrStateFilter } from './mobile-composer-source-types'
-import type { SmartNameMode } from '../../../../src/shared/new-workspace/smart-workspace-source-results'
+import type { SmartNameMode } from '#shared/new-workspace/smart-workspace-source-results'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 // Lucide has no brand icons; provider modes use TaskProviderLogo SVGs.

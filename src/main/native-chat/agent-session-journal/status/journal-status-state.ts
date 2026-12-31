@@ -11,6 +11,8 @@ export type JournalStatusState = ReturnType<typeof projectStructuredAgentSession
   planWrite?: JournalWriterCommit['planWrite']
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
+  /** Another refused delivery of the same mail since the last accepted send. */
+  repeatedMailRefusal?: true
   /** The newest turn, running or settled, wrote no root assistant prose of its own. */
   withoutAssistantMessage?: true
   /** The row behind `summary.lastAssistantMessage`; host-only, for telling a reply once. */

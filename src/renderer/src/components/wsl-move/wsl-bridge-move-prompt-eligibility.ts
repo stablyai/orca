@@ -3,29 +3,30 @@
  * from Windows) onto the distro's WSL host. Decided from state the window already holds: no WSL
  * call, host connect or poll, so evaluating it can never boot a distro.
  */
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslHostStatus } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   isWslDriveLegacyGitRepo,
   type WslDriveLegacyGitSetting
-} from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { wslMoveHostPathConflicts } from '../../../../shared/wsl-move/wsl-move-host-path-conflicts'
+} from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveHostPathConflicts } from '#shared/wsl-move/wsl-move-host-path-conflicts'
 import {
   wslMoveOutsideFolders,
   type WslMoveRepoFolderFields
-} from '../../../../shared/wsl-move/wsl-move-repo-folders'
-import {
-  toWslDistroUncPath,
-  type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-move-repo-folders'
+import { toWslDistroUncPath, type WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+} from '#shared/execution-host/execution-host'
+import {
+  isWslHostRuntimeEnvironment,
+  type PublicKnownRuntimeEnvironment
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
 import {
   isLocalFolder,
   isLocalRepo,
@@ -48,6 +49,7 @@ export type WslBridgeMovePromptInput = {
   >[]
   settings: WslDriveLegacyGitSetting | null | undefined
   hostStatuses: readonly Pick<WslHostStatus, 'environmentId' | 'distro' | 'state'>[]
+  environments: readonly Pick<PublicKnownRuntimeEnvironment, 'id' | 'orcadDeployment'>[]
   /** Keys (see `wslMoveOrchestratorDistroKey`) of distros whose project the user opened this session. */
   openedDistros: ReadonlySet<string>
   now: number
@@ -57,7 +59,12 @@ export type WslBridgeMovePromptInput = {
   gitDistros?: ReadonlyMap<string, string>
 }
 
-export type WslBridgeMovePrompt = { distro: string; projects: number }
+export type WslBridgeMovePrompt = {
+  distro: string
+  projects: number
+  /** The user's "Not now" lapsed, so the prompt says why it is back. */
+  askedBefore?: true
+}
 
 /** Whether main stored the prompt's choice; a running move keeps the distro's state instead. */
 export function wslBridgeChoiceRecorded(
@@ -200,6 +207,23 @@ export function wslBridgeMovableProjectCount(
   )
 }
 
+/** Registered hosts count with no status too: the catalog still lists their saved rows. */
+export function wslBridgeDistroHostIds(
+  distro: string,
+  hostStatuses: WslBridgeMovePromptInput['hostStatuses'],
+  environments: WslBridgeMovePromptInput['environments']
+): Set<string> {
+  const key = wslMoveOrchestratorDistroKey(distro)
+  const registered = environments
+    .filter(isWslHostRuntimeEnvironment)
+    .map(({ id, orcadDeployment }) => ({ environmentId: id, distro: orcadDeployment.distro }))
+  return new Set(
+    [...hostStatuses, ...registered]
+      .filter((host) => wslMoveOrchestratorDistroKey(host.distro) === key)
+      .map((host) => toRuntimeExecutionHostId(host.environmentId))
+  )
+}
+
 // Before the registry's say (wslBridgeMovePromptsInRegistry), so a registry read never re-walks.
 /** One prompt per distro that is awake, has bridge projects, and has no move state against it. */
 export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridgeMovePrompt[] {
@@ -217,14 +241,11 @@ export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridge
     if (!running.has(key) && !input.openedDistros.has(key)) {
       continue
     }
-    if (!recordAllowsPrompt(input.records[key], input.now)) {
+    const record = input.records[key]
+    if (!recordAllowsPrompt(record, input.now)) {
       continue
     }
-    const hostIds = new Set(
-      input.hostStatuses
-        .filter((status) => wslMoveOrchestratorDistroKey(status.distro) === key)
-        .map((status) => toRuntimeExecutionHostId(status.environmentId))
-    )
+    const hostIds = wslBridgeDistroHostIds(distro, input.hostStatuses, input.environments)
     const projects = wslBridgeMovableProjectCount(
       input,
       distro,
@@ -233,7 +254,8 @@ export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridge
       input.gitDistros
     )
     if (projects > 0) {
-      prompts.push({ distro, projects })
+      const askedBefore = record && wslMoveOrchestratorAnswerOf(record)?.choice === 'not-now'
+      prompts.push({ distro, projects, ...(askedBefore ? { askedBefore } : {}) })
     }
   }
   return prompts

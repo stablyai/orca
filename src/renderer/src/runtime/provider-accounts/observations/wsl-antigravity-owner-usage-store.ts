@@ -1,14 +1,17 @@
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { antigravityAccountUnconfirmedUsage } from '../../../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  antigravityAccountUnconfirmedUsage,
+  isUnattributedAntigravityReading
+} from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import {
   isStoppedWslUsage,
   STOPPED_WSL_USAGE_KEPT_MS,
   usageKeptWhileStopped
 } from './wsl-stopped-usage-reading'
-import { patchAntigravityAccountDisplayNames } from '../../../../../shared/agent-usage/rate-limits/antigravity-account-usage-name'
+import { patchAntigravityAccountDisplayNames } from '#shared/agent-usage/rate-limits/antigravity-account-usage-name'
 
 /** One WSL distro's Antigravity reading, or why this desktop has none for it. */
 export type WslAntigravityUsage =
@@ -41,6 +44,7 @@ type Flight = {
   promise: Promise<void>
   force: boolean
   stale: boolean
+  listedAccounts?: boolean
   displayNameOverrides?: Map<string, string | null>
 }
 
@@ -224,7 +228,13 @@ export function requestWslAntigravityOwnerUsage(distro: string, force = false): 
           })
           return
         }
-        const reading = result.reading
+        const stopped = isStoppedWslUsage(result.reading)
+        const existing = stopped ? entries.get(key) : undefined
+        const reading =
+          (flight.listedAccounts || accounts.length || existing?.accounts.length) &&
+          isUnattributedAntigravityReading(result.reading)
+            ? unconfirmedWslUsage(key, result.reading)
+            : result.reading
         if (!reading) {
           if (!listenersByKey.has(key)) {
             return
@@ -239,10 +249,12 @@ export function requestWslAntigravityOwnerUsage(distro: string, force = false): 
           })
           return
         }
-        if (isStoppedWslUsage(reading)) {
-          const existing = entries.get(key)
+        if (stopped) {
           const previous = existing?.usage.kind === 'read' ? existing.usage.reading : null
-          const kept = usageKeptWhileStopped(previous, reading, finishedAt)
+          const kept =
+            isUnattributedAntigravityReading(previous) && !isUnattributedAntigravityReading(reading)
+              ? null
+              : usageKeptWhileStopped(previous, reading, finishedAt)
           storeEntry(key, {
             usage: { kind: 'read', reading: kept ?? reading },
             accounts: accounts.length > 0 ? accounts : (existing?.accounts ?? []),
@@ -293,6 +305,27 @@ export function requestWslAntigravityOwnerUsage(distro: string, force = false): 
   flight.promise = request
   inFlight.set(key, flight)
   return request
+}
+
+function unconfirmedWslUsage(key: string, reading: ProviderRateLimits | null): ProviderRateLimits {
+  const empty = antigravityAccountUnconfirmedUsage(`wsl:${key}`)
+  // Keep the refusal so the distro-running notification still triggers a reread.
+  return reading && isStoppedWslUsage(reading) ? { ...empty, error: reading.error } : empty
+}
+
+export function dropUnattributedWslUsage(distro: string): void {
+  const key = wslAntigravityOwnerKey(distro)
+  const flight = inFlight.get(key)
+  if (flight) {
+    flight.listedAccounts = true
+  }
+  const entry = entries.get(key)
+  if (entry?.usage.kind === 'read' && isUnattributedAntigravityReading(entry.usage.reading)) {
+    storeEntry(key, {
+      ...entry,
+      usage: { kind: 'read', reading: unconfirmedWslUsage(key, entry.usage.reading) }
+    })
+  }
 }
 
 function invalidateKey(key: string, distro?: string): void {

@@ -11,8 +11,16 @@ import {
   buildCustomCliStartupPlan,
   type CustomCliAgentConfig
 } from '#shared/agent-launch/custom-cli-agents'
+import { customAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
 import { parseCustomAcpArgsText } from '#shared/acp/custom-acp-agents'
+import { useAppStore } from '@/store/index'
+import { customCliAgentStayedRunning } from './custom-cli-agent-start'
 import { pasteDraftWhenAgentReady } from '@/lib/agent-session/messaging/paste/agent-paste-draft'
+
+/** A tab the user closed needs no failure notice. */
+function tabIsOpen(worktreeId: string, tabId: string): boolean {
+  return (useAppStore.getState().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === tabId)
+}
 
 export function tryLaunchCustomCliAgentInNewTab(
   store: ReturnType<typeof agentTabLaunchStore>,
@@ -27,7 +35,7 @@ export function tryLaunchCustomCliAgentInNewTab(
 }
 
 /** Opens a terminal tab running a user-configured custom CLI agent. */
-export function launchCustomCliAgentInNewTab(
+function launchCustomCliAgentInNewTab(
   store: ReturnType<typeof agentTabLaunchStore>,
   args: LaunchAgentInNewTabArgs,
   config: CustomCliAgentConfig,
@@ -42,7 +50,9 @@ export function launchCustomCliAgentInNewTab(
     return refuseUnavailableAgentTabLaunch(args, executionContext.unavailable, notifyFailure)
   }
   const { resolvedLaunchPlatform, queuedShell } = executionContext
-  const extraArgs = args.agentArgs?.trim() ? parseCustomAcpArgsText(args.agentArgs) : undefined
+  const extraArgs = args.agentArgs?.trim()
+    ? parseCustomAcpArgsText(args.agentArgs, resolvedLaunchPlatform)
+    : undefined
   const plan = buildCustomCliStartupPlan(config, {
     platform: resolvedLaunchPlatform,
     shell: queuedShell,
@@ -62,8 +72,13 @@ export function launchCustomCliAgentInNewTab(
     pendingStartup: {
       ...(args.trustWorktreeId ? { trustWorktreeId: args.trustWorktreeId } : {}),
       command: plan.launchCommand,
-      ...(plan.env ? { env: plan.env } : {}),
-      launchConfig: plan.launchConfig
+      env: plan.env,
+      launchConfig: plan.launchConfig,
+      customCliAgent: {
+        agent: config.id,
+        displayName: config.name,
+        icon: customAcpAgentIcon(config)
+      }
     }
   })
   let promptDeliveryResult: Promise<{ delivered: boolean; failureNotified: boolean }> | undefined
@@ -87,8 +102,15 @@ export function launchCustomCliAgentInNewTab(
     void deliveryPromise.catch((error) =>
       console.error('Custom CLI prompt delivery failed after launch', error)
     )
-  } else if (args.prompt?.trim()) {
-    args.onPromptDelivered?.()
+  } else if (args.prompt?.trim() && args.onPromptDelivered) {
+    const { onPromptDelivered } = args
+    // Why: callers delete their only copy (review notes) on delivery, and a CLI that never started took nothing.
+    promptDeliveryResult = customCliAgentStayedRunning(tab.id).then((delivered) => {
+      if (delivered) {
+        onPromptDelivered()
+      }
+      return { delivered, failureNotified: !delivered && !tabIsOpen(args.worktreeId, tab.id) }
+    })
   }
   if (args.activate !== false) {
     store.setActiveTabType('terminal', args.worktreeId)

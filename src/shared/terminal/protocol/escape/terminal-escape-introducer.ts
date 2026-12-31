@@ -1,6 +1,6 @@
 // Share VT500 dispatch between tail tracking and preview normalization so their DCS/SOS/PM/APC classifications agree.
 
-export type TerminalEscapeIntroducer =
+type TerminalEscapeIntroducer =
   | 'csi' // [
   | 'osc' // ]
   | 'string' // P / X / ^ / _ open DCS / SOS / PM / APC -- ST-terminated

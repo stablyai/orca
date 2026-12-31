@@ -8,14 +8,14 @@ import type { ChromiumCookieSnapshot } from './chromium-cookie-snapshot'
 import type { EncryptionKeyResult } from '../sources/chromium-encryption-key-contract'
 import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
 
-export type ChromiumSourceRow = Record<string, unknown>
+type ChromiumSourceRow = Record<string, unknown>
 
 export type DecryptedCookie = Omit<ImportedCookieFields, 'url'> & {
   sameSite: 'unspecified' | 'no_restriction' | 'lax' | 'strict'
   partition: SourcePartitionRead
 }
 
-export type ChromiumImportPlan = ImportWritePlanResult<{
+type ChromiumImportPlan = ImportWritePlanResult<{
   sourceRow: ChromiumSourceRow
   domain: string
   partition: SourcePartitionRead

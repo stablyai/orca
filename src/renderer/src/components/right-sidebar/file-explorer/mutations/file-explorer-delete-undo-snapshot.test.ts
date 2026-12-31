@@ -7,9 +7,9 @@ import {
 import {
   dirEntryPageAfter,
   dirListingTooLargeForRemoteMessage
-} from '../../../../../../shared/file-listing/file-dir-page'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
-import { FileDirRead } from '../../../../../../shared/rpc-contract/filesystem/files-params'
+} from '#shared/file-listing/file-dir-page'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { FileDirRead } from '#shared/rpc-contract/filesystem/files-params'
 import { readDeleteUndoSnapshot } from './file-explorer-delete-undo-snapshot'
 
 installRuntimeFileClientEnvironment()

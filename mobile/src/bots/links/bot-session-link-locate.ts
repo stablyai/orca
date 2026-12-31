@@ -1,8 +1,8 @@
 import { readWhileBotLinkConnected } from './bot-link-connection-read'
-import type { BotLinkOpenTarget } from '../../../../src/shared/bots/links/bot-link-open-target'
+import type { BotLinkOpenTarget } from '#shared/bots/links/bot-link-open-target'
 import { hostConnectionEpoch, readHostStatusReply } from '../../query/host-status-query'
 import { readProbedHostStatus } from '../../transport/connection/host-status-probe-operations'
-import { BOTS_SESSION_LINKS_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import { BOTS_SESSION_LINKS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   botLinkRoute,
@@ -18,7 +18,7 @@ import {
 } from '../../session/native-chat/agent-session/mobile-structured-session-open-rpc'
 import { peerBoundRpcClient } from '../../worktree/execution-hosts/peer-bound-rpc-client'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
 type LocatedBot = {
   computer: BotLinkComputerAnswer

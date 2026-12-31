@@ -2,7 +2,7 @@ import type { MobileSessionGroups } from '../../../session/mobile-session-groups
 import { useEffect, useRef } from 'react'
 import * as sub from './mobile-terminal-stream-subscribe'
 import type { RouteOpenScope, HeldOpenScope } from './mobile-terminal-stream-scopes'
-export type ReconcileVisibleTerminalSubscriptionsScope = Pick<
+type ReconcileVisibleTerminalSubscriptionsScope = Pick<
   MobileSessionGroups,
   'connection' | 'panes' | 'visiblePanes' | 'streams' | 'subscriptions' | 'terminalSubscriber'
 > &

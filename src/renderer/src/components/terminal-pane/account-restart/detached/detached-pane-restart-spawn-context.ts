@@ -1,7 +1,7 @@
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { AppState } from '@/store/types'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 export function buildPaneIdentityEnv(
   state: AppState,

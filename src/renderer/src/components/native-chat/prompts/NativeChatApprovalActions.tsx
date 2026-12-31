@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+import type { ChatApproval } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import { NativeChatApprovalReplyFooter } from './NativeChatApprovalReplyFooter'
 import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-decline-words'
 

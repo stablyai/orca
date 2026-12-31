@@ -5,7 +5,7 @@ import { useBotHostLabel } from './use-bot-host-label'
 import { startBotHostSignIn } from '@/lib/bot-host-orca-account'
 import { showSignInBesidePage } from '../connectors/BotConnectorsHostNotice'
 import { BotHostSignInBlocked, useBotHostSignInFromHere } from './bot-host-sign-in-from-here'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { appStoreActions } from '@/store/actions'
 
 /**

@@ -59,7 +59,7 @@ function expandSshRouteTokens(
 }
 
 /** OpenSSH expands %h %p %r %n %%; Orca's ssh2 path expands only %h %p %r in a ProxyCommand and nothing in a jump host. */
-export type SshRouteTokenExpander = 'openssh' | 'ssh2'
+type SshRouteTokenExpander = 'openssh' | 'ssh2'
 
 /**
  * Where a target really connects, for import de-duplication: unlike sshEndpointKey it keeps the

@@ -1,8 +1,5 @@
 import { expect, it } from 'vitest'
-import type {
-  NativeChatBlock,
-  NativeChatMessage
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   projectMobileNativeChatMessages,
   type MobileNativeChatProjection

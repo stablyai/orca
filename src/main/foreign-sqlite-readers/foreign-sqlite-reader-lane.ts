@@ -7,7 +7,7 @@ import {
   type ForeignSqliteReaderRequest,
   type ForeignSqliteReaderResponse
 } from './foreign-sqlite-reader-protocol'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Allow margin beyond observed 4–6s WAL-index rebuilds.
@@ -119,6 +119,10 @@ export class ForeignSqliteReaderLane<T> {
       onUnavailable: (err) =>
         settings.log(`Foreign SQLite reader ${kind} worker unavailable: ${errorMessage(err)}`)
     })
+  }
+
+  pendingRead(key: string): Promise<T> | undefined {
+    return this.inFlight.get(key)?.then((result) => result.value)
   }
 
   /** Concurrent reads share a key, so it must encode every input that can change the result. */

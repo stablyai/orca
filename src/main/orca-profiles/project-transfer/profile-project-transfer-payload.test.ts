@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { WorkspaceLineage } from '../../../shared/worktree/lineage-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceLineage } from '#shared/worktree/lineage-types'
 import { normalizeProfileProjectState } from './profile-project-state-file'
 import { createTransferPayload } from './profile-project-transfer-payload'
 

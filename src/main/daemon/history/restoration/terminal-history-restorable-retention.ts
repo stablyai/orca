@@ -1,4 +1,4 @@
-export const MAX_RESTORABLE_TERMINAL_HISTORY_SESSIONS = 10_000
+const MAX_RESTORABLE_TERMINAL_HISTORY_SESSIONS = 10_000
 
 export type RestorableTerminalHistorySession = {
   sessionId: string

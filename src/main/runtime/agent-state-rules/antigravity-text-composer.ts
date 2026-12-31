@@ -1,7 +1,7 @@
 import {
   isAntigravityComposerRule,
   isAntigravityIdleComposerBody
-} from '../../../shared/terminal/input/antigravity-composer'
+} from '#shared/terminal/input/antigravity-composer'
 import { findAntigravityAnnouncementBannerIndex } from '../terminal/wait/antigravity-readiness-screen'
 import { isTerminalWaitWhitespace } from '../terminal/wait/terminal-wait-tail-window'
 

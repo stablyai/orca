@@ -1,8 +1,8 @@
 // Keep optimistic per-group order against pre-move snapshots. Clear on host confirmation, membership change or TTL so rejected moves cannot pin stale order.
 
 const REORDER_INTENT_TTL_MS = 10_000
-export const MAX_REORDER_INTENT_PARTITIONS = 512
-export const MAX_REORDER_INTENTS_PER_PARTITION = 256
+const MAX_REORDER_INTENT_PARTITIONS = 512
+const MAX_REORDER_INTENTS_PER_PARTITION = 256
 
 type ReorderIntent = { order: string[]; recordedAt: number }
 

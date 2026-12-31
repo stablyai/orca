@@ -47,9 +47,7 @@ const WslHostsPolicySchema = lazyZodSchema(() =>
 
 export type WslHostsPolicy = z.infer<typeof WslHostsPolicySchema>
 
-export type WslHostsPolicyParse =
-  | { ok: true; policy: WslHostsPolicy }
-  | { ok: false; error: string }
+type WslHostsPolicyParse = { ok: true; policy: WslHostsPolicy } | { ok: false; error: string }
 
 export function parseWslHostsPolicy(text: string): WslHostsPolicyParse {
   if (new TextEncoder().encode(text).byteLength > WSL_HOSTS_POLICY_MAX_BYTES) {

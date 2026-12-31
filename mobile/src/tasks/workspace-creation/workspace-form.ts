@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { WorkspaceAgentChoice } from '../../new-workspace/creation/workspace-agent-selection'
-import type { BaseRefSearchResult } from '../../../../src/shared/repository/repo-types'
-import type { SparsePreset } from '../../../../src/shared/worktree/create-types'
+import type { BaseRefSearchResult } from '#shared/repository/repo-types'
+import type { SparsePreset } from '#shared/worktree/create-types'
 import type {
   WorkspaceCreateDraft,
   WorkspaceSparseDraft

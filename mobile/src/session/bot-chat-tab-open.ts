@@ -1,6 +1,7 @@
 // it past the chat id others name), and any other chat opens as its tab, as the desktop's does.
 // Opening one of the bot's chats from this screen: Home Chat switches to its live tab (a /clear moved
 import { ensureBotHomeChat } from '../bots/core/host-bots-read'
+import type { BotChatTarget } from '../bots/items/item-chat-target'
 import type { MobileSessionGroups } from './mobile-session-groups'
 
 export type BotChatTabScope = Pick<MobileSessionGroups['route'], 'worktreeId'> &
@@ -11,7 +12,7 @@ export type BotChatTabScope = Pick<MobileSessionGroups['route'], 'worktreeId'> &
   MobileSessionGroups['nativeSessions']
 
 export function openBotChatTab(
-  chat: { chatId: string | null; home: boolean },
+  chat: BotChatTarget,
   scope: BotChatTabScope,
   onOpened?: (chat: { id: string; sessionId: string }) => void
 ): void {

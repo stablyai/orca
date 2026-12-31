@@ -1,18 +1,37 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Pin, PinOff, type LucideIcon } from 'lucide-react-native'
+import {
+  ArrowDown,
+  ArrowUp,
+  ListTodo,
+  MessageSquare,
+  Pause,
+  Pin,
+  PinOff,
+  Play,
+  Settings,
+  type LucideIcon
+} from 'lucide-react-native'
+import { useQueryClient } from '@tanstack/react-query'
 import { AccessibilityInfo, type AccessibilityActionEvent } from 'react-native'
+import { botPlaceClient, useOpenBotHome } from '../../bots/chats/use-open-bot-home'
+import { botSaveErrorMessage } from '../../bots/core/mobile-bot-sheet-copy'
+import { BOT_SETTINGS_OPEN_PANE_KEY } from '../../bots/items/bot-items-page-host'
+import { isHostNotConnectedError } from '../../query/host-query-errors'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { BotOpeningToast } from './BotOpeningToast'
+import { setHomeBotPaused, type BotRow } from './home-bot-paused'
 import { useTransientToast } from '../../components/feedback/TransientToast'
 import { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
 import { useKeptByKey } from '../../hooks/use-kept-by-key'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { triggerMediumImpact } from '../../platform/haptics/haptics'
+import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
 import { useWhileActive } from '../tabs/use-while-active'
 import { homeBotFolders, type HomeBotFolderSource } from './home-bot-folders'
 import * as store from './home-bot-pins'
 import type { HomeBotRow, HomeBots } from './home-bot-rows'
 import { botFaceState } from './MobileHomeBotFace'
+import { failToast } from '../../components/feedback/fail-toast'
 
 type Choice = [id: string, label: string, icon: LucideIcon, disabled?: boolean]
 export type HomeBotPinHandlers = {
@@ -39,27 +58,96 @@ function pinChoices(place: store.HomeBotPlace | undefined, t: Translate): Choice
 export const pinPlaceLabel = (place: store.HomeBotPlace | undefined, t: Translate) =>
   place && t('home.bots.pinPlace', 'Pinned, {{position}} of {{count}}', place)
 
+/** What a row's sheet offers: a bot's own screens, then its place, then what changes it. */
+function rowChoices(
+  row: HomeBotRow | undefined,
+  place: store.HomeBotPlace | undefined,
+  t: Translate
+): Choice[] {
+  const pins = pinChoices(place, t)
+  if (row?.kind !== 'bot') {
+    return pins
+  }
+  return [
+    ['chat', t('bots.items.activity.openChat', 'Open chat'), MessageSquare],
+    ...(row.offline
+      ? []
+      : ([
+          ['items', t('bots.items.tab', 'Items'), ListTodo],
+          ['settings', t('bots.sheet.settings', 'Settings'), Settings]
+        ] satisfies Choice[])),
+    ...pins,
+    // A kept row's computer isn't answering yet, so it takes no change.
+    ...(row.dot === null
+      ? []
+      : ([
+          row.bot.paused
+            ? ['resume', t('bots.webhooks.resume', 'Resume'), Play]
+            : ['pause', t('bots.webhooks.pause', 'Pause'), Pause]
+        ] satisfies Choice[]))
+  ]
+}
+
+const CHOICE_GROUPS: Readonly<Record<string, string>> = {
+  chat: 'open',
+  items: 'open',
+  settings: 'open',
+  up: 'place',
+  down: 'place'
+}
+
 /** A row's hold, and as screen reader actions the choices that aren't dimmed. */
-export const pinRowProps = (key: string, { place, onPin }: PinnableProps, t: Translate) => ({
+const rowProps = (key: string, choices: readonly Choice[], onPin: HomeBotPinHandlers) => ({
   onLongPress: () => {
     triggerMediumImpact()
     onPin.open(key)
   },
-  accessibilityActions: pinChoices(place, t).flatMap(([name, label, , disabled]) =>
+  accessibilityActions: choices.flatMap(([name, label, , disabled]) =>
     disabled ? [] : [{ name, label }]
   ),
   onAccessibilityAction: ({ nativeEvent }: AccessibilityActionEvent) =>
     onPin.run(key, nativeEvent.actionName)
 })
 
-/** The Bots tab's folders and pins, with the sheet and messages that change them. */
+export const pinRowProps = (key: string, { place, onPin }: PinnableProps, t: Translate) =>
+  rowProps(key, pinChoices(place, t), onPin)
+
+/** `onAsk`: what the line of an asking bot opens, which a screen reader can't reach inside the row. */
+export function botRowProps(
+  row: HomeBotRow,
+  { place, onPin }: PinnableProps,
+  t: Translate,
+  onAsk?: () => void
+) {
+  const props = rowProps(row.key, rowChoices(row, place, t), onPin)
+  if (!onAsk) {
+    return props
+  }
+  return {
+    ...props,
+    accessibilityActions: [
+      { name: 'ask', label: t('bots.needs.answer', 'Answer…') },
+      ...props.accessibilityActions
+    ],
+    onAccessibilityAction: (event: AccessibilityActionEvent) =>
+      event.nativeEvent.actionName === 'ask' ? onAsk() : props.onAccessibilityAction(event)
+  }
+}
+
+/** The Bots tab's folders and pins, with the sheet a held row opens and its messages. */
 export function useHomeBotPins(
   rows: readonly HomeBotRow[],
   source: HomeBotFolderSource,
   bottomInset: number,
-  onCancelOpening: (() => void) | null
+  onCancelOpening: (() => void) | null,
+  home: {
+    onOpenBot: (row: HomeBotRow) => void
+    clientOf: (pairedHostId: string) => RpcClient | null
+  }
 ) {
   const t = useMobileTranslation()
+  const queryClient = useQueryClient()
+  const openBotHome = useOpenBotHome({ standalone: true })
   const { keys, folded: pinsFolded } = store.useHomeBotPinState()
   const { folders, computers, titles } = useMemo(() => {
     const folders = homeBotFolders(source)
@@ -76,14 +164,44 @@ export function useHomeBotPins(
   // Its own message: the other holds a plain one back while Retry shows.
   const problem = useTransientToast()
 
+  const setPaused = (row: BotRow, paused: boolean) => {
+    const paired = home.clientOf(row.pairedHostId)
+    if (paired) {
+      void setHomeBotPaused(row, paused, botPlaceClient(paired, row), queryClient).catch(
+        (error: unknown) => {
+          triggerError()
+          notice.showToast(
+            isHostNotConnectedError(error)
+              ? botSaveErrorMessage(error, row.hostLabel)
+              : t('bots.saveFailed', 'Couldn’t save')
+          )
+        }
+      )
+    }
+  }
+
   const run: HomeBotPinHandlers['run'] = (key, action) => {
-    if (!pinChoices(places.get(key), t).some(([id, , , off]) => id === action && !off)) {
+    const row = rows.find((entry) => entry.key === key)
+    if (!rowChoices(row, places.get(key), t).some(([id, , , off]) => id === action && !off)) {
       return
+    }
+    if (row?.kind === 'bot') {
+      switch (action) {
+        case 'chat':
+          return home.onOpenBot(row)
+        case 'items':
+          return openBotHome(row, row.bot, { itemsList: true })
+        case 'settings':
+          return openBotHome(row, row.bot, { paneKey: BOT_SETTINGS_OPEN_PANE_KEY, itemOnly: true })
+        case 'pause':
+        case 'resume':
+          return setPaused(row, action === 'pause')
+      }
     }
     const failed = t('home.bots.pinsNotSaved', 'Couldn’t save pins')
     const pin = store.resolvedPin(key, computers)
     const listed = new Set(Array.from(titles.keys(), (row) => store.resolvedPin(row, computers)))
-    const warn = () => problem.showToast(failed)
+    const warn = () => failToast(problem.showToast, failed)
     const save = (edit: store.PinEdit, done: () => void, lost = warn) =>
       void store.editHomeBotPins(computers, edit).then((before) => {
         setMenu((was) => ({ ...was, failed: !before ? key : was.failed === key ? '' : was.failed }))
@@ -108,7 +226,7 @@ export function useHomeBotPins(
     save(
       pinning ? add : remove,
       () => AccessibilityInfo.announceForAccessibility(said),
-      () => notice.showActionToast(failed, retry)
+      () => failToast(notice.showActionToast, failed, retry)
     )
   }
   const latest = useRef(run)
@@ -125,7 +243,7 @@ export function useHomeBotPins(
     (folded: boolean) =>
       void store.foldHomeBotPins(folded).then((before) => {
         if (!before) {
-          showToast(t('home.bots.pinsNotSaved', 'Couldn’t save pins'))
+          failToast(showToast, t('home.bots.pinsNotSaved', 'Couldn’t save pins'))
         }
       }),
     [showToast, t]
@@ -134,6 +252,10 @@ export function useHomeBotPins(
   // A Retry goes once its pin is saved some other way.
   const noticed = notice.action && !menu.failed ? null : notice.message
   const place = useWhileActive(places.get(menu.key), menu.visible)
+  const held = useWhileActive(
+    rows.find((entry) => entry.key === menu.key),
+    menu.visible
+  )
   const overlay = (
     <>
       <ActionSheetModal
@@ -141,14 +263,16 @@ export function useHomeBotPins(
         title={titles.get(menu.key)}
         centeredTitle
         message={(menu.failed === menu.key && problem.message) || pinPlaceLabel(place, t)}
-        actions={pinChoices(place, t).map(([id, label, icon, disabled]) => ({
+        actions={rowChoices(held, place, t).map(([id, label, icon, disabled]) => ({
           id,
           label,
           icon,
           disabled,
-          group: id === 'unpin' ? 'unpin' : 'place',
+          group: CHOICE_GROUPS[id] ?? 'change',
           skipAutoClose: id === 'up' || id === 'down',
-          onPress: () => run(menu.key, id)
+          // Another screen waits for this sheet's native modal to go.
+          closeBeforePress: CHOICE_GROUPS[id] === 'open',
+          onPress: () => latest.current(menu.key, id)
         }))}
         onClose={() => setMenu((was) => ({ ...was, visible: false }))}
       />
@@ -163,8 +287,6 @@ export function useHomeBotPins(
   return { folders, titles, places, pinsFolded, onFoldPins, onPin, overlay }
 }
 
-const NOBODY: ReadonlySet<string> = new Set()
-
 /** Feed's faces: bots that ask, as Home sorts them, then pins in their order, then the rest. */
 export function useHomeBotFaces(
   { rows, folderSource: { routes } }: HomeBots,
@@ -178,16 +300,17 @@ export function useHomeBotFaces(
     const listed = keys.length > 0 ? rows.map((row) => row.key) : []
     return store.homeBotPlaces(keys, listed, computers)
   }, [keys, rows, computers])
-  const askers = places.size > 0 ? askingBotIds : NOBODY
-  const [kept, setKept] = useState(askers)
-  const same = kept.size === askers.size && [...askers].every((id) => kept.has(id))
+  const [kept, setKept] = useState(askingBotIds)
+  const same = kept.size === askingBotIds.size && [...askingBotIds].every((id) => kept.has(id))
   if (!same) {
-    setKept(askers)
+    setKept(askingBotIds)
   }
-  const asking = same ? kept : askers
+  const asking = same ? kept : askingBotIds
   return useMemo(() => {
     const rank = (row: HomeBotRow) =>
       botFaceState(row, asking) === 'ask' ? 0 : (places.get(row.key)?.position ?? rows.length + 1)
-    return places.size === 0 ? rows : [...rows].sort((a, b) => rank(a) - rank(b))
+    return places.size === 0 && asking.size === 0
+      ? rows
+      : [...rows].sort((a, b) => rank(a) - rank(b))
   }, [places, rows, asking])
 }

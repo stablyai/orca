@@ -48,7 +48,7 @@ import {
   projectOrcadMigrationSessionScrollback
 } from '../scrollback/orcad-source-scrollback-state'
 
-export type OrcadMigrationSourceWorkspaceSessionInspection = {
+type OrcadMigrationSourceWorkspaceSessionInspection = {
   payload: WorkspaceSessionState | undefined
   snapshots: OrcadMigrationTerminalScrollbackSnapshot[]
   /** Blocker names and remedies. */

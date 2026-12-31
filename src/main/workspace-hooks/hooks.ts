@@ -2,11 +2,11 @@ import { readFileSync, existsSync } from 'node:fs'
 import { windowsComSpec } from '@orca/process-host/windows-system-binary'
 import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-offline'
 import { access } from 'node:fs/promises'
-import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
-import { MAX_ORCA_YAML_BYTES } from '../../shared/workspace-setup/orca-yaml-file-limit'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { MAX_ORCA_YAML_BYTES } from '#shared/workspace-setup/orca-yaml-file-limit'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
-import { parseOrcaYaml, parseOrcaYamlFile } from '../../shared/workspace-setup/orca-yaml'
-import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
+import { parseOrcaYaml, parseOrcaYamlFile } from '#shared/workspace-setup/orca-yaml'
+import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { getHookRuntimeTarget, hookWslDistro, resolveHookWslPaths } from './hook-runtime-target'
 import { getSetupEnvVars, type HookWorkspaceIdentity } from './setup-hook-env-vars'
@@ -14,14 +14,16 @@ import { devcontainerSetup } from './devcontainer-setup'
 import { buildPosixRunnerScript } from './setup-runner-script-text'
 import { resolveHookCommand } from './windows-hook-command'
 import { applyHostHookOrcaCliEnv, wslHookOrcaCliEnv } from './hook-orca-cli-env'
+import { removeOrcaVirtualDisplayEnv } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { promptGuardShellEnv } from '../git/command-runner/git-environment/git-process-env'
 import { dropIncoherentCondaActivationEnv } from '../pty/shell-startup/conda-activation-env'
+import { overlayEnvironmentKeepingNames } from '#shared/shell/launch/environment-overlay'
 import { runWslProcess } from '../wsl/execution/wsl-runner'
 import { orcaYamlPath } from './orca-yaml-path'
 import type { HookRuntimeTarget } from './hook-runtime-target'
-import type { OrcaHooks } from '../../shared/workspace-setup/orca-yaml-hook-types'
-import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { ProjectExecutionRuntimeResolution } from '../../shared/execution-host/project-execution-runtime'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import { spawn } from 'node:child_process'
 import {
   forceTerminateProcessTree,
@@ -101,11 +103,11 @@ export async function readHooksFileAsync(
       options
     )
     const version = [stats.ino, stats.size, stats.mtimeMs, stats.ctimeMs].join(':')
-    const hooks =
-      invalidVersion === version ? undefined : parseOrcaYamlFile(buffer.toString('utf-8'))
+    const text = buffer.toString('utf-8')
+    const hooks = invalidVersion === version ? undefined : parseOrcaYamlFile(text)
     return hooks === undefined
       ? { exists: true, hooks: null, unreadable: true as const, invalidVersion: version }
-      : { exists: true, hooks }
+      : { exists: true, hooks, text }
   } catch (error) {
     return isENOENT(error)
       ? { exists: false, hooks: null }
@@ -236,7 +238,11 @@ export async function runHook(
     return PROJECT_ENV_FAILURE
   }
   const hideOutput = Object.keys(grant?.env ?? {}).length > 0
-  const shellHookEnv: NodeJS.ProcessEnv = { ...process.env, ...grant?.env, ...options.extraEnv }
+  const shellHookEnv = overlayEnvironmentKeepingNames(
+    overlayEnvironmentKeepingNames(process.env, grant?.env),
+    options.extraEnv
+  )
+  removeOrcaVirtualDisplayEnv(shellHookEnv, { ...grant?.env, ...options.extraEnv })
   applyHostHookOrcaCliEnv(shellHookEnv)
   Object.assign(shellHookEnv, getSetupEnvVars(repo, cwd, options.identity))
   dropIncoherentCondaActivationEnv(shellHookEnv)

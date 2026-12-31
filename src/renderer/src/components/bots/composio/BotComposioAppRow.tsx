@@ -4,12 +4,9 @@ import React from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { ComposioConnection } from '../../../../../shared/composio/composio-apps'
-import {
-  composioAppLine,
-  composioAppName
-} from '../../../../../shared/composio/composio-curated-apps'
+import type { Bot } from '#shared/bot-types'
+import type { ComposioConnection } from '#shared/composio/composio-apps'
+import { composioAppLine, composioAppName } from '#shared/composio/composio-curated-apps'
 import { BotToolLogo } from '../apps/BotToolLogo'
 import {
   BotConnectorDetails,
@@ -21,7 +18,7 @@ import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import type { ComposioProblem } from '../connectors/bot-connector-entries'
 import { botToolErrorMessage } from '../tools/bot-tools-client'
 import { ComposioAppLogo } from './ComposioAppLogo'
-import { composioSlugLine } from '../../../../../shared/bots/connectors/bot-app-lines'
+import { composioSlugLine } from '#shared/bots/connectors/bot-app-lines'
 import {
   connectComposioApp,
   disconnectComposioApp,

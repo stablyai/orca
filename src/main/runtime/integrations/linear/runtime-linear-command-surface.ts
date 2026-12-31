@@ -6,6 +6,23 @@ type LinearFacadeInstance = {
 
 type LinearMethodBag = Record<string, (...values: unknown[]) => unknown>
 
+type LinearCommands = RuntimeLinearCommands['connection'] &
+  RuntimeLinearCommands['browse'] &
+  RuntimeLinearCommands['issues'] &
+  RuntimeLinearCommands['read'] &
+  RuntimeLinearCommands['save'] &
+  RuntimeLinearCommands['taskFields'] &
+  RuntimeLinearCommands['state'] &
+  RuntimeLinearCommands['comments']
+
+type LinearGroupsByCommand = {
+  [Name in keyof LinearCommands]?: {
+    [Group in keyof RuntimeLinearCommands]: Name extends keyof RuntimeLinearCommands[Group]
+      ? Group
+      : never
+  }[keyof RuntimeLinearCommands]
+}
+
 const LINEAR_COMMAND_GROUPS = {
   linearConnect: 'connection',
   linearDisconnect: 'connection',
@@ -51,18 +68,12 @@ const LINEAR_COMMAND_GROUPS = {
   linearIssueAttachLink: 'comments',
   linearCommentEdit: 'comments',
   linearCommentDelete: 'comments'
-} as const satisfies Record<string, keyof RuntimeLinearCommands>
+} as const satisfies LinearGroupsByCommand
 
 type LinearCommandGroups = typeof LINEAR_COMMAND_GROUPS
 
-type LinearCommand<Group, Name> = Name extends keyof Group ? Group[Name] : never
-
-export type RuntimeLinearCommandSurface = {
-  [Name in keyof LinearCommandGroups]: LinearCommand<
-    RuntimeLinearCommands[LinearCommandGroups[Name]],
-    Name
-  >
-}
+/** Picked from the group classes, so go-to-definition on the service reaches the method. */
+export type RuntimeLinearCommandSurface = Pick<LinearCommands, keyof LinearCommandGroups>
 
 const LINEAR_COMMAND_NAME_SET: ReadonlySet<string> = new Set(Object.keys(LINEAR_COMMAND_GROUPS))
 const delegators = new WeakSet<object>()

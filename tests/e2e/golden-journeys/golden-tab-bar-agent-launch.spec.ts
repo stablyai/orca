@@ -21,7 +21,7 @@ import {
 } from '../desktop/renderer-probes/store'
 import '../terminal/input/terminal'
 import { getTerminalContent } from '../terminal/layout/terminal-pane-identity'
-import type { BuiltInWindowsTerminalShell } from '../../../src/shared/shell/launch/windows-terminal-shell'
+import type { BuiltInWindowsTerminalShell } from '#shared/shell/launch/windows-terminal-shell'
 
 // Covers the Windows-only tab-bar launch path that the default-shell test misses.
 

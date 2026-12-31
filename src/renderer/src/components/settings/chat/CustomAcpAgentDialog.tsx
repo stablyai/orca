@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import {
   customAcpAgentIdFromName,
@@ -22,6 +22,7 @@ import { DialogCancel, DialogError } from '../../ui/dialog-parts'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { Textarea } from '../../ui/textarea'
+import { useMcpHostPlatform } from '../mcp-servers/mcp-server-agents'
 import {
   hasCustomAcpAdvancedFields,
   initialCustomAcpAgentFormState,
@@ -31,6 +32,11 @@ import {
 
 import { CustomAcpAdvancedFields } from './CustomAcpAdvancedFields'
 import { CustomAcpProbeSection } from './CustomAcpProbeSection'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+
+export const CustomAgentDirtyContext = createContext<((dirty: boolean) => void) | undefined>(
+  undefined
+)
 
 type CustomAcpAgentDialogProps = {
   open: boolean
@@ -41,7 +47,7 @@ type CustomAcpAgentDialogProps = {
   onSave: (agent: CustomAcpAgentConfig) => Promise<void> | void
 }
 
-export type CustomAcpAgentFormProps = {
+type CustomAcpAgentFormProps = {
   initial?: CustomAcpAgentConfig | null
   existingIds: readonly string[]
   target?: RuntimeClientTarget
@@ -224,6 +230,7 @@ export function CustomAcpAgentForm({
   embedded = false
 }: CustomAcpAgentFormProps): React.JSX.Element {
   const t = useTranslate()
+  const platform = useMcpHostPlatform(target ?? { kind: 'local' })
   const baseId = useId()
   const isEditing = Boolean(initial)
   const [form, setForm] = useState<CustomAcpAgentFormState>(() =>
@@ -233,13 +240,21 @@ export function CustomAcpAgentForm({
   const [error, setError] = useState<string | null>(null)
   const [advancedOpen, setAdvancedOpen] = useState(() => hasCustomAcpAdvancedFields(initial))
   const mountedRef = useRef(true)
+  const [initialForm] = useState(() => initialCustomAcpAgentFormState(initial))
+  const onDirtyChange = useContext(CustomAgentDirtyContext)
 
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
+      onDirtyChange?.(false)
     }
-  }, [])
+  }, [onDirtyChange])
+  useEffect(() => {
+    const current = { ...form, idTouched: false }
+    const baseline = { ...initialForm, idTouched: false }
+    onDirtyChange?.(JSON.stringify(current) !== JSON.stringify(baseline))
+  }, [form, initialForm, onDirtyChange])
 
   const otherIds = isEditing ? existingIds.filter((id) => id !== initial?.id) : existingIds
   const derivedId =
@@ -254,7 +269,7 @@ export function CustomAcpAgentForm({
     if (saving) {
       return
     }
-    const result = parseCustomAcpAgentForm(form, derivedId, otherIds, t, initial)
+    const result = parseCustomAcpAgentForm(form, derivedId, otherIds, t, platform, initial)
     if (!result.ok) {
       setError(result.error)
       return
@@ -377,18 +392,29 @@ export function CustomAcpAgentDialog({
   target,
   onSave
 }: CustomAcpAgentDialogProps): React.JSX.Element {
+  const [dirty, setDirty] = useState(false)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => dirty)
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open ? (
-        <DialogContent surface="security" scrollable className="sm:max-w-lg">
-          <CustomAcpAgentForm
-            key={initial?.id ?? 'new'}
-            initial={initial}
-            existingIds={existingIds}
-            target={target}
-            onSave={onSave}
-            onClose={() => onOpenChange(false)}
-          />
+        <DialogContent
+          surface="security"
+          scrollable
+          className="sm:max-w-lg"
+          onPointerDownOutside={guardOutsideDismiss}
+          onInteractOutside={guardOutsideDismiss}
+        >
+          <CustomAgentDirtyContext.Provider value={setDirty}>
+            <CustomAcpAgentForm
+              key={initial?.id ?? 'new'}
+              initial={initial}
+              existingIds={existingIds}
+              target={target}
+              onSave={onSave}
+              onClose={() => onOpenChange(false)}
+            />
+          </CustomAgentDirtyContext.Provider>
         </DialogContent>
       ) : null}
     </Dialog>

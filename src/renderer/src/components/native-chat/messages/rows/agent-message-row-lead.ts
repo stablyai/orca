@@ -3,7 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   agentMessageHeadingNamesRecipient,
   type AgentMessageHeading
-} from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
 
 /** A recipient's name where it stands alone, as a hover title: German says "an Eule", so the
  *  name never reads as what was handed over. */

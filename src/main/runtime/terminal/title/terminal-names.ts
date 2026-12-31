@@ -12,7 +12,7 @@ import type {
   RuntimeTerminalSetPaneTitle
 } from '#shared/terminal/runtime/runtime-terminal-contracts'
 
-export type TerminalNamesHost = {
+type TerminalNamesHost = {
   getNotifier(): RuntimeNotifier | null
   getLeaves(): ReadonlyMap<string, RuntimeLeafRecord>
   getLivePtyForHandle(

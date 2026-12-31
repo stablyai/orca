@@ -2,7 +2,7 @@ import { reportBrowserPageFitScale } from './browser-page-fit-scale-report'
 
 export type BrowserPageBoxSize = { width: number; height: number }
 
-export type BrowserPageViewportScrollState = {
+type BrowserPageViewportScrollState = {
   scrollLeft: number
   scrollTop: number
   maxScrollLeft: number
@@ -31,13 +31,13 @@ export function subscribeBrowserPageViewportScroll(
   return () => scroller.removeEventListener('scroll', listener)
 }
 
-export type BrowserPageBoxElements = {
+type BrowserPageBoxElements = {
   content: HTMLDivElement
   scroller: HTMLDivElement
 }
 
 /** Divides the preset's window-DIP size by the live UI zoom factor (see `main.css`). */
-export const BROWSER_PAGE_PRESET_VIEWPORT_CLASS_NAME = 'browser-page-preset-viewport'
+const BROWSER_PAGE_PRESET_VIEWPORT_CLASS_NAME = 'browser-page-preset-viewport'
 
 const screencastFitObservers = new Map<string, ResizeObserver>()
 
@@ -109,7 +109,7 @@ export function disconnectScreencastFitObserver(browserPageId: string): void {
   }
 }
 
-export function syncScreencastFitObserver(
+function syncScreencastFitObserver(
   browserPageId: string,
   viewport: BrowserPageBoxElements,
   active: boolean,

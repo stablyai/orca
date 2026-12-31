@@ -1,6 +1,6 @@
 // A server's Workspaces checklist over its stored `{later, on, off}`: the server page's checkboxes and
 // a repo's switch both change it through here, so the two always agree.
-import type { McpServerWorkspaces } from '../../../../../shared/mcp-servers/mcp-servers'
+import type { McpServerWorkspaces } from '#shared/mcp-servers/mcp-servers'
 
 export function isMcpWorkspaceOn(workspaces: McpServerWorkspaces, key: string): boolean {
   return workspaces.on.includes(key) || (workspaces.later && !workspaces.off.includes(key))

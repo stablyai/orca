@@ -148,12 +148,10 @@ describe('JournalSqlOwner idle-stop', () => {
     await owner.close()
   })
 
-  it('still surfaces JournalIndeterminateWriteError and onFault on unexpected worker exit', async () => {
+  it('fails an unanswered write once when the worker exits, then writes with a new worker', async () => {
     const owner = new JournalSqlOwner('/tmp/test.sqlite', '/tmp', '/tmp/worker.js', {
       idleStopMs: 60_000
     })
-    const onFault = vi.fn()
-    owner.onFault = onFault
     const worker = spawnedWorkers[0]!
     worker.emitReady(false)
     await owner.opened()
@@ -163,7 +161,18 @@ describe('JournalSqlOwner idle-stop', () => {
     worker.emit('exit', 1)
 
     await expect(pending).rejects.toBeInstanceOf(JournalIndeterminateWriteError)
-    expect(onFault).toHaveBeenCalledTimes(1)
+    const next = owner.maintain({ kind: 'compaction-state' })
+    await vi.waitFor(() => expect(spawnedWorkers).toHaveLength(2))
+    const second = spawnedWorkers[1]!
+    second.emitReady(false)
+    await vi.waitFor(() => expect(second.posted).toHaveLength(1))
+    expect(second.posted[0]!.command.type).toBe('maintenance')
+    second.emitResponse({
+      type: 'maintenance',
+      id: second.posted[0]!.id,
+      result: { kind: 'compaction-state', completedAt: 1 }
+    })
+    await expect(next).resolves.toEqual({ kind: 'compaction-state', completedAt: 1 })
     await owner.close()
   })
 

@@ -3,6 +3,7 @@ export type WorkerThreadRole =
   | 'orca-agent-identity'
   | 'orca-imessage'
   | 'orca-bots-db'
+  | 'orca-browser-extension-manifest'
   | 'orca-child-process-spawner'
   | 'orca-claude-profile-setup'
   | 'orca-claude-rewind-transcript'
@@ -39,7 +40,6 @@ export type WorkerThreadRole =
   | 'orca-warp-theme-parser'
   | 'orca-workspace-space-scan'
   | 'orca-worktree-catalog'
-  | 'orca-worktree-stat'
   | 'orcad-event-loop-watchdog'
 
 // Linux comm cuts both journal SQL roles to "orca-journal-sq" after 15 bytes.

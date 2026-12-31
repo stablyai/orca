@@ -1,7 +1,7 @@
-import type { LineageListResponse } from '../../../../../../shared/rpc-contract/workspaces/worktree-rpc-results'
-import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
+import type { LineageListResponse } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { HostLineageList } from './cross-store-lineage-state'
 import type { BackgroundRuntimeRefreshOptions } from '../listing/worktree-slice-types'
 import type { AppState } from '../../../types'
@@ -10,7 +10,7 @@ import {
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 
-export type LineageFetchResult =
+type LineageFetchResult =
   | { unchanged: true; revision?: string }
   | { unchanged: false; revision?: string; list: HostLineageList }
 

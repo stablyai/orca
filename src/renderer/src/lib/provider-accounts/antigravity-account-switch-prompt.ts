@@ -1,9 +1,9 @@
 import { useAppStore } from '@/store/index'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type * as AntigravityAccountSwitchSessionsModule from './antigravity-account-switch-sessions'
-import type { AntigravityAccountSelectResult } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type { AntigravityAccountSelectResult } from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import { warnRunningSessionsUnchecked } from './account-switch-unchecked-toast'
-import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
+import type { ClaudeAccountSwitchRunningSessions } from '#shared/agent-accounts/claude/claude-account-switch-settings'
 import {
   createAccountSwitchPromptStore,
   currentPtyIds,
