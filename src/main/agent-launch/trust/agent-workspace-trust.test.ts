@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -11,6 +12,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { applyAgentWorkspaceTrust } from './agent-workspace-trust'
+import {
+  applyAgentWorkspaceTrustToSpawn,
+  structuredChatWorkspaceTrustDecision
+} from './agent-workspace-trust-spawn'
+import { makeRepo } from '../../persistence/persistence-test-harness'
+import { Store } from '../../persistence/loading-store/store'
 import { toClaudeTrustKey } from '../../claude/configuration/claude-folder-trust-file'
 
 const tempDirs: string[] = []
@@ -40,6 +47,43 @@ function makeLinkedWorktree(
 }
 
 describe('applyAgentWorkspaceTrust', () => {
+  it("follows the launch host's repo choice when another host's copy shares the repo id", async () => {
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-trust-repo-host-')))
+    tempDirs.push(dir)
+    const home = join(dir, 'home')
+    const repoPath = join(dir, 'repo')
+    mkdirSync(home)
+    mkdirSync(repoPath)
+    const store = new Store({ serializedState: '{}' })
+    // The other host's row comes first, so a lookup by id alone would return it.
+    store.addRepo(makeRepo({ id: 'r', path: '/srv/repo', connectionId: 'box' }))
+    store.addRepo(makeRepo({ id: 'r', path: repoPath }))
+    store.updateRepo({ id: 'r', executionHostId: 'ssh:box' }, { agentWorkspaceTrust: 'pre-trust' })
+    store.updateRepo({ id: 'r', executionHostId: 'local' }, { agentWorkspaceTrust: 'agent-asks' })
+
+    const worktreeId = `r::${repoPath}`
+    await applyAgentWorkspaceTrustToSpawn({
+      launchAgent: 'claude',
+      worktreeId,
+      cwd: repoPath,
+      store,
+      isFreshLaunch: true,
+      settings: store.getSettings(),
+      spawnOptions: {},
+      env: { HOME: home, USERPROFILE: home },
+      envIsComplete: true,
+      claudeAuth: null,
+      wslDistro: null,
+      connectionId: null
+    })
+
+    expect(existsSync(join(home, '.claude.json'))).toBe(false)
+    const location = { workspaceId: worktreeId, workspaceKind: 'git-worktree' as const }
+    expect(
+      structuredChatWorkspaceTrustDecision({ ...location, executionHostId: 'local' }, store)
+    ).toBe('agent-asks')
+  })
+
   it('trusts the main checkout or bare common dir for valid linked worktrees, rejecting homes and forged pointers', async () => {
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-claude-trust-wt-')))
     tempDirs.push(dir)

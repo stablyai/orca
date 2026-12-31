@@ -9,6 +9,10 @@ import {
 import { AGENT_TRUST_KEYED_BY_START_FOLDER } from './execution-host-workspace-trust'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  getConnectionExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import {
@@ -23,12 +27,17 @@ type AgentWorkspaceTrustSetting =
   | undefined
 
 export type AgentWorkspaceTrustRepoLookup = {
-  getRepo?: (repoId: string) => Pick<Repo, 'agentWorkspaceTrust'> | undefined
+  getRepoForHost?: (
+    repoId: string,
+    hostId: ExecutionHostId
+  ) => Pick<Repo, 'agentWorkspaceTrust'> | undefined
 }
 
 /** Folder workspaces and floating terminals have no repo, so only the global setting applies. */
 export function agentWorkspaceTrustDecisionForWorkspace(
   workspaceId: string | undefined,
+  /** The launch's host: each host's copy of a repo id keeps its own decision. */
+  hostId: ExecutionHostId,
   store: AgentWorkspaceTrustRepoLookup | undefined
 ): AgentWorkspaceTrustDecision | undefined {
   const scope = workspaceId ? parseWorkspaceKey(workspaceId) : null
@@ -37,7 +46,7 @@ export function agentWorkspaceTrustDecisionForWorkspace(
   }
   const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : workspaceId
   const repoId = splitWorktreeId(worktreeId)?.repoId
-  return repoId ? store?.getRepo?.(repoId)?.agentWorkspaceTrust : undefined
+  return repoId ? store?.getRepoForHost?.(repoId, hostId)?.agentWorkspaceTrust : undefined
 }
 
 /** A host's folder-trust choices, read when a chat starts. */
@@ -51,12 +60,15 @@ export type StructuredChatWorkspaceTrust = {
 
 /** A chat's repo decision; a folder workspace has none, so the global setting decides. */
 export function structuredChatWorkspaceTrustDecision(
-  location: Pick<AgentSessionExecutionLocation, 'workspaceId' | 'workspaceKind'> | null | undefined,
+  location:
+    | Pick<AgentSessionExecutionLocation, 'workspaceId' | 'workspaceKind' | 'executionHostId'>
+    | null
+    | undefined,
   store: AgentWorkspaceTrustRepoLookup | undefined
 ): AgentWorkspaceTrustDecision | undefined {
-  return location?.workspaceKind === 'folder'
+  return !location || location.workspaceKind === 'folder'
     ? undefined
-    : agentWorkspaceTrustDecisionForWorkspace(location?.workspaceId, store)
+    : agentWorkspaceTrustDecisionForWorkspace(location.workspaceId, location.executionHostId, store)
 }
 
 /** Return null for no-op spawns: an extra async tick can reorder pane reservations. */
@@ -84,7 +96,11 @@ export function applyAgentWorkspaceTrustToSpawn(
     !args.isFreshLaunch ||
     !shouldPreTrustAgentWorkspace(
       args.settings?.agentWorkspaceTrustEnabled,
-      agentWorkspaceTrustDecisionForWorkspace(trustWorkspaceId, args.store)
+      agentWorkspaceTrustDecisionForWorkspace(
+        trustWorkspaceId,
+        getConnectionExecutionHostId(args.connectionId),
+        args.store
+      )
     )
   ) {
     return null
