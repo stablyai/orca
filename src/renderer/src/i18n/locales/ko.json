@@ -10547,8 +10547,7 @@
           "installOutro": "에서 설치한 뒤 아래에서 페어링하세요.",
           "androidApkLabel": "Android APK",
           "49089c92b3": "Orca Mobile 버튼 표시",
-          "signInOutro": "에서 설치한 뒤 아래에서 로그인하거나 페어링하세요.",
-          "accountAccessNote": "내 계정에 로그인된 휴대폰은 이 컴퓨터를 열 수 있습니다."
+          "signInAsOutro": "에서 설치한 뒤 {{email}}(으)로 로그인하거나 아래에서 페어링하세요."
         },
         "NotificationsPane": {
           "2772d2f257": "알림을 발생시킨 워크트리가 이미 화면에 보이면 알림을 건너뜁니다.",
@@ -18066,6 +18065,7 @@
           "androidHelp": {
             "guide": "설치 가이드"
           },
+          "openAppAndSignIn": "Orca Mobile을 열고 <strong>{{email}}</strong>(으)로 로그인하거나 이 코드를 스캔하세요.",
           "scanWithApp": "Orca Mobile을 열고 이 코드를 스캔하세요."
         },
         "MobilePage": {
