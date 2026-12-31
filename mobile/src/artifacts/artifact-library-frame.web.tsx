@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Modal, View } from 'react-native'
 import type { HostProfile } from '../host-catalog/host-profile'
-import { OutsideNavRail } from '../layout/nav-rail'
+import { OutsideNavRail } from '../layout/nav-rail-scope'
 import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'

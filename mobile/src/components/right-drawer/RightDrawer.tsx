@@ -18,7 +18,7 @@ import {
 } from '../bottom-drawer/bottom-drawer-drag-motion'
 import { hideDrawer, showDrawer, useDrawerDrag } from '../bottom-drawer/use-bottom-drawer-drag'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { OutsideNavRail } from '../../layout/nav-rail'
+import { OutsideNavRail } from '../../layout/nav-rail-scope'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 
 type Props = {
