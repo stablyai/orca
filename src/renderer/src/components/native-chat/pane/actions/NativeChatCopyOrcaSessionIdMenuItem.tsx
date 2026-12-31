@@ -4,7 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { beginAsyncClipboardCopy, copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useTranslate } from '@/i18n/use-translate'
 
-export type CopyOrcaIdMenuItemCopy = {
+type CopyOrcaIdMenuItemCopy = {
   label: string
   tooltip: string
   copied: string

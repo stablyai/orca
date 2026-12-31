@@ -1,21 +1,22 @@
+import { sweepOrphanedAgentBrowserSessionsIfPresent } from '../browser/agent-browser/helper-process/sweep-orphaned-sessions'
 import { registerAgentCliConsent } from '../runtime/host-runtime-capabilities'
 import { agentCliAutoUpdate } from '../runtime/construction/runtime-agent-cli-auto-update'
 import { randomUUID } from 'node:crypto'
-import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getOwnedAgentBrowserSocketDirectory } from '../browser/agent-browser/helper-process/agent-browser-process-environment'
 import type { DesktopCore } from './desktop-core'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import type { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import {
   DESKTOP_RPC_CALLER,
   LOCAL_CLI_RPC_CALLER
 } from '../runtime/rpc/callers/rpc-caller-identity'
-import { BrowserExpectedUrlMismatch } from '../../shared/browser/client-hosting/browser-expected-url'
+import { BrowserExpectedUrlMismatch } from '#shared/browser/client-hosting/browser-expected-url'
 import { BrowserClientPageCommandError } from '../browser/client-pages/execution/browser-client-page-command-failure'
-import { startDesktopAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
+import {
+  codexHookHomes,
+  startDesktopAgentHooks
+} from '../agent-hooks/installation/managed-agent-hook-startup'
 import { bindFirstCliLaunch } from '../agent-hooks/installation/first-cli-launch-hook-notice'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
@@ -44,7 +45,8 @@ import { installRepoMaintenanceIdleGate } from '../workspaces/catalog/repo-maint
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import {
   createAutomationRunsDailyOutcomeReporter,
-  createOrchestrationDailyOutcomeReporter
+  createOrchestrationDailyOutcomeReporter,
+  startDailyUsageTelemetryScheduler
 } from '../telemetry/daily-outcome-reporters'
 import { setOrchestrationPreRetirementHook } from '../runtime/orchestration/db/maintenance/orchestration-db-maintenance'
 import { StatsCollector } from '../stats/collector'
@@ -90,31 +92,6 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   const usage = native.startUsageBackend(usageWorktrees)
   core.claudeUsage = usage.claudeUsage
   core.codexUsage = usage.codexUsage
-}
-
-async function sweepOrphanedAgentBrowserSessionsIfPresent(
-  userDataPath: string,
-  ensureBridge: () => Promise<AgentBrowserBridge | null>
-): Promise<void> {
-  if (process.env.ORCA_DISABLE_AGENT_BROWSER_SWEEP === '1') {
-    return
-  }
-  const socketDir = getOwnedAgentBrowserSocketDirectory({
-    inheritedEnv: process.env,
-    platform: process.platform,
-    userDataPath
-  })
-  if (!socketDir) {
-    return
-  }
-  try {
-    if ((await readdir(socketDir)).length === 0) {
-      return
-    }
-    await (await ensureBridge())?.sweepOrphanedSessions()
-  } catch {
-    // Missing socket directory or transient sweep failure: nothing to reclaim on startup.
-  }
 }
 
 function startBrowserAutomation(
@@ -264,7 +241,7 @@ export async function composeDesktopCore(
     isPackaged: paths.isPackaged
   })
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
-  await setupMainProcessPlugins(core, store)
+  await setupMainProcessPlugins(core, store, native.loadPluginStartupHost)
   startBrowserAutomation(core, runtime, native, paths.userData)
   const { promise: providerMaintenanceReady, resolve: releaseProviderMaintenance } =
     Promise.withResolvers<void>()
@@ -285,14 +262,7 @@ export async function composeDesktopCore(
     isPackaged: paths.isPackaged,
     installManagedHooks: shouldInstallManagedHooks(!paths.isPackaged),
     isQuitting: native.isQuitting,
-    resolveCodexAccountHomes: () =>
-      core.codexRuntimeHome?.getManagedHostAccountHomesForSessionDiscovery() ?? [],
-    resolveCodexLaunchHome: () => {
-      if (!core.codexRuntimeHome) {
-        throw new Error('Codex runtime home service is not initialized')
-      }
-      return core.codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly()
-    }
+    ...codexHookHomes(() => core.codexRuntimeHome)
   })
   bindFirstCliLaunch({ store, sendToPty: runtime.parts.window.sendAgentHookNotice })
   native.startCrashObservers()
@@ -300,5 +270,8 @@ export async function composeDesktopCore(
   await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)
   registerAgentCliConsent(runtime, store)
   agentCliAutoUpdate(runtime).activate()
+  if (!native.isServeMode()) {
+    core.stopDailyUsageTelemetry = startDailyUsageTelemetryScheduler(store)
+  }
   logStartupMilestone('services-initialized')
 }

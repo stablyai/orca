@@ -4,7 +4,7 @@ import type {
 } from '../records/runtime-terminal-state-records'
 import type { PtyPaneOf } from '../surface/pty-pane-query'
 
-export type TabTerminalsHost = {
+type TabTerminalsHost = {
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
   getLeaves(): ReadonlyMap<string, RuntimeLeafRecord>
   tabWorkspaceOf(pty: RuntimePtyWorktreeRecord): string

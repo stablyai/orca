@@ -34,7 +34,7 @@ export function tryLaunchCustomCliAgentInNewTab(
 }
 
 /** Opens a terminal tab running a user-configured custom CLI agent. */
-export function launchCustomCliAgentInNewTab(
+function launchCustomCliAgentInNewTab(
   store: ReturnType<typeof agentTabLaunchStore>,
   args: LaunchAgentInNewTabArgs,
   config: CustomCliAgentConfig,
@@ -49,7 +49,9 @@ export function launchCustomCliAgentInNewTab(
     return refuseUnavailableAgentTabLaunch(args, executionContext.unavailable, notifyFailure)
   }
   const { resolvedLaunchPlatform, queuedShell } = executionContext
-  const extraArgs = args.agentArgs?.trim() ? parseCustomAcpArgsText(args.agentArgs) : undefined
+  const extraArgs = args.agentArgs?.trim()
+    ? parseCustomAcpArgsText(args.agentArgs, resolvedLaunchPlatform)
+    : undefined
   const plan = buildCustomCliStartupPlan(config, {
     platform: resolvedLaunchPlatform,
     shell: queuedShell,
@@ -69,7 +71,7 @@ export function launchCustomCliAgentInNewTab(
     pendingStartup: {
       ...(args.trustWorktreeId ? { trustWorktreeId: args.trustWorktreeId } : {}),
       command: plan.launchCommand,
-      ...(plan.env ? { env: plan.env } : {}),
+      env: plan.env,
       launchConfig: plan.launchConfig
     }
   })

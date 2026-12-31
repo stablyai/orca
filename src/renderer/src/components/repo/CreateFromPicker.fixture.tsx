@@ -3,7 +3,7 @@ import { CreateFromPicker } from './CreateFromPicker'
 import {
   wslDistroStoppedMessage,
   wslDistroUnverifiableMessage
-} from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 const repo = {
   id: 'branch-snapshot-fixture',

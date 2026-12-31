@@ -1,14 +1,14 @@
 // Per-partition incremental index of row homes and leaf counts for the window's saved layout copy.
 
 import { ownWorkspaceEntries } from '../ownership/own-workspace-entries'
-import { normalizeTerminalLayoutPtyOwnership } from '../../../../../shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
-import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { normalizeTerminalLayoutPtyOwnership } from '#shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
-import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
+import type { WorkspaceSessionPatch } from '#shared/workspace-session/workspace-session-state-types'
 
 export const SEAM_WORKSPACE_KEYED_FIELDS = [
   'tabsByWorktree',

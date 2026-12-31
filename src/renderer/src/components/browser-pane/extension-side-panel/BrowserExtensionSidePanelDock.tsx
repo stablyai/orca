@@ -15,12 +15,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { getBrowserPageRuntimeEnvironmentId } from '../../../../../shared/browser/browser-page-runtime-owner'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import { getBrowserPageRuntimeEnvironmentId } from '#shared/browser/browser-page-runtime-owner'
 import {
   BROWSER_EXTENSION_SIDE_PANEL_MIN_WIDTH,
   type BrowserExtensionSidePanel
-} from '../../../../../shared/browser/extensions/browser-extension-side-panel-types'
+} from '#shared/browser/extensions/browser-extension-side-panel-types'
 import {
   getBrowserOverlaySlotViewport,
   subscribeBrowserOverlaySlotViewport

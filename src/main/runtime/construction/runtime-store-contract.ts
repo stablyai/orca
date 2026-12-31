@@ -22,6 +22,7 @@ export type RuntimeStoreParts = {
   metadata: StorePart<'metadata'>
   projects: StorePart<'projects'>
   mobileTabSelections?: Partial<StorePart<'mobileTabSelections'>>
+  hostRepoCatalogSnapshots?: Partial<StorePart<'hostRepoCatalogSnapshots'>>
 }
 
 export type RuntimeStore = {

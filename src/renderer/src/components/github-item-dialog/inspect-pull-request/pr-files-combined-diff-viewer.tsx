@@ -10,7 +10,7 @@ import { getCombinedDiffBranchEntriesInTreeOrder } from '../../editor/combined-d
 import type { CombinedDiffFileTreeEntry } from '../../editor/combined-diff/resolve-changes/combined-diff-section-identity'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { GitBranchChangeEntry } from '../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
 import {
   PR_DIFF_OVERSCAN,

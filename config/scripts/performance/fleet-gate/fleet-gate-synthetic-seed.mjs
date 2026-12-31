@@ -99,8 +99,7 @@ export function completedOnboardingProfile() {
         'automations',
         'workspace-creation'
       ],
-      contextualToursAutoEligible: false,
-      projectOrderManualDefaultNoticeDismissed: true
+      contextualToursAutoEligible: false
     }
   }
 }

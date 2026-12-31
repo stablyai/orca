@@ -11,7 +11,7 @@ import {
 } from '../../../bots/team-share/teammate-rules'
 import { holderOfTabList, resolveTabListTarget } from './person-workspace-target'
 
-export type CallerTabListsHost = {
+type CallerTabListsHost = {
   getBots(): readonly Bot[]
   explicitWorktreeId(selector: string): string | null
   resolveWorkspace(selector: string): Promise<{ id: string }>

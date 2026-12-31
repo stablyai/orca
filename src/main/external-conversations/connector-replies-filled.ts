@@ -7,6 +7,7 @@ export type ReplyDrainers = {
       telegramHost?: ReplyDrainer
       larkHost?: ReplyDrainer
       imessageHost?: ReplyDrainer
+      chatAppHostLifecycle?: ReplyDrainer
     }
   }
 }
@@ -14,7 +15,11 @@ export type ReplyDrainers = {
 /** Wakes every drainer of the shared reply outbox. */
 export function wakeReplyDrainers(runtime: ReplyDrainers): void {
   const { bots } = runtime.parts
-  ;[bots.getConnectorCloud?.(), bots.telegramHost, bots.larkHost, bots.imessageHost].forEach(
-    (drainer) => drainer?.repliesFilled()
-  )
+  ;[
+    bots.getConnectorCloud?.(),
+    bots.telegramHost,
+    bots.larkHost,
+    bots.imessageHost,
+    bots.chatAppHostLifecycle
+  ].forEach((drainer) => drainer?.repliesFilled())
 }

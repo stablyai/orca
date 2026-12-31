@@ -8,13 +8,13 @@ import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import type { BotRef } from '@/lib/bot-hosts'
-import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
+import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
 import { openSystemHttpLinkReportingOutcome } from '@/lib/browser/navigation/http-link-routing'
 import {
   SLACK_CONFIG_REFRESH_TOKEN_PREFIX,
   slackConfigTokenKind
-} from '../../../../../shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-slack-contract'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 
 export type SlackBrowserHandoff = (

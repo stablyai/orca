@@ -15,7 +15,7 @@ import {
 } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 
-export type ComposerFolderTarget = 'project-group' | 'folder-repo' | null
+type ComposerFolderTarget = 'project-group' | 'folder-repo' | null
 
 export function composerFolderTarget(
   isFolderWorkspaceTarget: boolean,

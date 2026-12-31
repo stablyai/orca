@@ -150,12 +150,12 @@ function rememberTerminalOnward(
   }
 }
 
-export type TerminalSwitchOnward = Pick<
+type TerminalSwitchOnward = Pick<
   ActiveTerminalOnward,
   'originalId' | 'originalCut' | 'signedOutAt' | 'cause' | 'resetsAt' | 'noSubscription'
 >
 
-export function withTerminalOnwardCut(
+function withTerminalOnwardCut(
   base: AutomaticAccountSwitchCut,
   originalCut: AutomaticAccountSwitchCut['cut'],
   onward: TerminalSwitchOnward | undefined,

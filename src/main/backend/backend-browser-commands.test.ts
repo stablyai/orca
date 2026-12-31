@@ -2,6 +2,11 @@ import { mockBrowserManager } from '../browser/agent-browser/testing/agent-brows
 import { MessageChannel, type MessagePort } from 'node:worker_threads'
 import { expect, it } from 'vitest'
 import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
+import {
+  BACKEND_BROWSER_HOST,
+  BACKEND_BROWSER_ROWS,
+  BACKEND_RUNTIME_RPC_LIMITS
+} from '#shared/backend/backend-runtime-contract'
 import { handleBrowserCommand } from '../backend-desktop/backend-browser-command-handler'
 import { AgentPageCommands } from '../browser/agent-browser/command-queue/agent-page-commands'
 import { AgentPageQueues } from '../browser/agent-browser/command-queue/agent-page-queues'
@@ -142,5 +147,94 @@ it('preserves agent identity and prevents a queued action after the backend dies
     hold.resolve()
     backend.close()
     main.close()
+  }
+})
+
+it('opens in the new owner when the workspace moves while its window is loading', async () => {
+  const { getRuntimeDesktopSurface, setRuntimeDesktopSurface } =
+    await import('../runtime/construction/runtime-desktop-surface')
+  const { createBrowserTabInRenderer } =
+    await import('../runtime/browser/tabs/browser-tab-renderer-create')
+  const previous = getRuntimeDesktopSurface()
+  let owner = 'first'
+  setRuntimeDesktopSurface({
+    ...previous,
+    windowIdOfKey: (key) => (key === 'first' ? 2 : key === 'second' ? 3 : 1),
+    hasWindow: () => true,
+    hasLiveRenderer: () => true,
+    isBrowserTabsReady: (id) => id !== 2,
+    whenBrowserTabsReady: async () => {
+      owner = 'second'
+      return true
+    },
+    requestRenderer: async <T>(id: number) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only tab creation requests reach this renderer.
+      return { requestId: 'create', browserPageId: `window-${id}` } as T
+    }
+  })
+  try {
+    const host = {
+      getAuthoritativeWindowId: () => 1,
+      ownerWindowKeyForBrowserTarget: async () => owner
+    }
+    expect(
+      await createBrowserTabInRenderer(host, 'about:blank', 'workspace', null, undefined)
+    ).toEqual({ browserPageId: 'window-3' })
+  } finally {
+    setRuntimeDesktopSurface(previous)
+  }
+})
+
+it('cancels evaluation while the workspace lookup is still held', async () => {
+  const lookup = Promise.withResolvers<never>()
+  const cancel = new AbortController()
+  const commands = backendBrowserCommands(
+    {
+      call: async () => {
+        throw new Error('unexpected forward')
+      }
+    },
+    new AbortController().signal,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: evaluation stops at the held workspace lookup.
+    { getRuntimeId: () => 'core', resolveWorkspaceSelector: () => lookup.promise } as never
+  )
+  const result = commands.browserEval({ expression: '1', worktree: 'id:w' }, cancel.signal)
+  cancel.abort(new Error('cancelled'))
+  try {
+    await expect(result).rejects.toThrow('cancelled')
+  } finally {
+    lookup.reject(new Error('late lookup failure'))
+  }
+})
+
+it('delivers a page removal while browser workspace lookups are saturated', async () => {
+  const { port1, port2 } = new MessageChannel()
+  const hold = Promise.withResolvers<void>()
+  const limits = {
+    ...BACKEND_RUNTIME_RPC_LIMITS,
+    channels: { ...BACKEND_RUNTIME_RPC_LIMITS.channels, 'runtime-browser': 1 },
+    maxWaiting: 1
+  }
+  const main = new BackendPortRpc(wrap(port1), 'main', async () => null, undefined, undefined, {
+    limits
+  })
+  const backend = new BackendPortRpc(
+    wrap(port2),
+    'backend',
+    async (method, params) =>
+      method === BACKEND_BROWSER_HOST ? hold.promise.then(() => null) : params,
+    undefined,
+    undefined,
+    { limits }
+  )
+  const busy = Promise.all([main.call(BACKEND_BROWSER_HOST), main.call(BACKEND_BROWSER_HOST)])
+  try {
+    const removal = { pages: [['closed', null]] }
+    await expect(main.call(BACKEND_BROWSER_ROWS, removal)).resolves.toEqual(removal)
+  } finally {
+    hold.resolve()
+    await busy
+    main.close()
+    backend.close()
   }
 })

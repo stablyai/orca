@@ -1,5 +1,6 @@
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
+import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { findTabByIdOrChatAlias } from '#shared/agent-session/view/structured-agent-session-tab'
@@ -24,13 +25,22 @@ export function isWorkspaceSelectedForReveal(state: AppState, ref: WindowWorkspa
   return isExecutionHostForWorktree(state, workspaceKey, hostId, selectedHostId)
 }
 
-function trySelectRevealedTab(worktreeId: string, tabId: string, leafId?: string): boolean {
+function trySelectRevealedTab(
+  worktreeId: string,
+  tabId: string,
+  leafId: string | undefined,
+  shouldFocus?: () => boolean
+): boolean {
   const state = useAppStore.getState()
   const tab = findTabByIdOrChatAlias(state.unifiedTabsByWorktree[worktreeId], tabId)
   if (!tab) {
     return false
   }
   if (tab.contentType === 'agent-session') {
+    // Preselecting a tab behind the creation screen must not activate a chat on its host.
+    if (shouldFocus && state.activeWorktreeId !== worktreeId) {
+      return false
+    }
     return activateStructuredAgentSessionTab({ worktreeId, tabId: tab.id })
   }
   state.focusGroup(worktreeId, tab.groupId)
@@ -38,7 +48,9 @@ function trySelectRevealedTab(worktreeId: string, tabId: string, leafId?: string
   if (tab.contentType === 'terminal') {
     showPaneWithCaret(tab.entityId, leafId, true)
     const { terminalLayoutsByTabId } = useAppStore.getState()
-    focusTerminalTabSurface(tab.entityId, terminalLayoutsByTabId[tab.entityId]?.activeLeafId)
+    focusTerminalTabSurface(tab.entityId, terminalLayoutsByTabId[tab.entityId]?.activeLeafId, {
+      shouldFocus
+    })
   } else if (tab.contentType === 'room') {
     state.setActiveTabType('agent-session', worktreeId)
   }
@@ -61,18 +73,36 @@ export function selectRevealedTabInWorktree(
     workspace
       ? isWorkspaceSelectedForReveal(state, workspace)
       : state.activeWorktreeId === worktreeId
-  if (executionHostId && !isStillHere(initial)) {
-    return false
+  const shouldFocus = executionHostId
+    ? (): boolean => {
+        const state = useAppStore.getState()
+        return selectWorkspaceShown(state, worktreeId) && isStillHere(state)
+      }
+    : undefined
+  const selected = !executionHostId || isStillHere(initial)
+  if (!selected) {
+    // A creation surface can cover a loaded destination while the source is still active.
+    const pending = initial.activePendingCreationId
+    if (
+      initial.activeWorktreeId === worktreeId ||
+      !pending ||
+      initial.pendingWorktreeCreations[pending]?.worktreeId !== worktreeId
+    ) {
+      return false
+    }
   }
-  if (trySelectRevealedTab(worktreeId, tabId, leafId)) {
+  if (trySelectRevealedTab(worktreeId, tabId, leafId, shouldFocus)) {
     return true
+  }
+  if (!selected) {
+    return false
   }
   const unsubscribe = useAppStore.subscribe((state) => {
     if (!isStillHere(state)) {
       cleanup()
       return
     }
-    if (trySelectRevealedTab(worktreeId, tabId, leafId)) {
+    if (trySelectRevealedTab(worktreeId, tabId, leafId, shouldFocus)) {
       cleanup()
     }
   })

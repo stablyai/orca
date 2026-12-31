@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { orcadTemplateCommonFilenames } from '../../remote-runtime/orcad-distribution/orcad-artifacts'
@@ -6,6 +7,9 @@ import { orcadStandaloneTemplateCommonFilenames } from '../../remote-runtime/orc
 import { satisfiesOrcaEngineRange } from '../manifest/plugin-manifest-engine-range'
 import { PLUGIN_CHAT_APPS_SINCE } from '../manifest/plugin-schema-field-docs'
 
+const { assertNotDarkBuild, darkBuildDefines } = createRequire(import.meta.url)(
+  '../../../../config/dark-build-switches.cjs'
+)
 const example = JSON.parse(
   readFileSync(
     join(
@@ -19,7 +23,7 @@ const [chatApp] = example.contributes.chatApps
 
 async function load(on: boolean) {
   vi.resetModules()
-  vi.stubEnv('ORCA_CHAT_APP_PLUGINS', on ? '1' : '')
+  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', on ? 'main' : 'off')
   const { parseHostPluginManifest, parsePluginManifest } =
     await import('../manifest/plugin-manifest')
   const { fingerprintPluginConsent } = await import('../approval/plugin-consent-fingerprint')
@@ -42,13 +46,31 @@ async function load(on: boolean) {
   }
 }
 
-afterEach(() => vi.unstubAllEnvs())
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+})
 
 describe('chat apps switched off', () => {
-  it('refuses the entry as the unknown key it was before, even when empty', async () => {
+  it('stays off in a released build, whatever the environment says', async () => {
+    vi.resetModules()
+    vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', JSON.parse(darkBuildDefines({}).ORCA_CHAT_APP_PLUGINS))
+    for (const value of ['1', 'main', 'true']) {
+      vi.stubEnv('ORCA_CHAT_APP_PLUGINS', value)
+      const { PLUGIN_CHAT_APPS_ENABLED } = await import('./plugin-chat-app-contribution')
+      expect(PLUGIN_CHAT_APPS_ENABLED).toBe(false)
+      vi.resetModules()
+    }
+    const asked = { ORCA_CHAT_APP_PLUGINS: 'main' }
+    expect(() => assertNotDarkBuild([], asked)).toThrow('unset it to package a release')
+  })
+
+  it('refuses the entry as an unknown key and says why, even when empty', async () => {
     const { error, pluginContributionSummarySchema, pluginSchemaGeneratedFiles } = await load(false)
-    expect(error({ chatApps: [chatApp] })).toBe('contributes: unknown key "chatApps"')
-    expect(error({ chatApps: [] })).toBe('contributes: unknown key "chatApps"')
+    const said =
+      'contributes: unknown key "chatApps" (chat apps are a trial, and this Orca was built without it)'
+    expect(error({ chatApps: [chatApp] })).toBe(said)
+    expect(error({ chatApps: [] })).toBe(said)
     expect(
       pluginContributionSummarySchema.parse([
         { kind: 'chatApps', name: 'My App' },
@@ -94,10 +116,14 @@ describe('chat apps switched on', () => {
 
   it('refuses what it does not know instead of loading half of it', async () => {
     const { chatAppError, error } = await load(true)
-    expect(chatAppError({ chatApi: 2 })).toContain(
-      'targets chat app version 2, but this Orca supports only 1; update Orca'
+    expect(chatAppError({ chatApi: 1 })).toContain(
+      'targets chat app version 1, but this Orca supports only "trial-2"; update Orca'
     )
-    expect(chatAppError({ chatApi: 1.5 })).toMatch(/must be 1$/)
+    expect(chatAppError({ chatApi: 1.5 })).toMatch(/must be "trial-2"$/)
+    // As a later Orca will answer a plugin of today.
+    expect(chatAppError({ chatApi: 'trial-0' })).toContain(
+      'was written for the trial "trial-0" of chat apps, which this Orca does not run'
+    )
     expect(error({ chatApps: [] })).toContain('must be at least 1 item')
     expect(chatAppError({ chatApi: undefined })).toContain('chatApi')
     expect(chatAppError({ color: 'blue' })).toContain('unknown key "color"')

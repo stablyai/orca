@@ -21,7 +21,7 @@ import {
   prReviewNeedsBody,
   type GitHubPRReviewEvent,
   type GitHubPRViewerReview
-} from '../../../../../shared/github/pull-requests/pr-review-submission'
+} from '#shared/github/pull-requests/pr-review-submission'
 
 function isReviewEvent(value: string): value is GitHubPRReviewEvent {
   return GITHUB_PR_REVIEW_EVENTS.some((event) => event === value)
