@@ -470,6 +470,12 @@ INTEL   Asked for by the coordinator, written before the run: PANES 3, CLEANUP a
           CLEANUP as on arm64, with the same gap: the old service had already ended when its file was looked at.
           Seen, not judged: in MOVED, two CLI sends to the terminal 1 and 8 s after the updated app answered got "runtime_unavailable", effectsApplied false; the next one worked, same
           shell, 16 s after the app answered. arm64 worked at once. Not compared with an older version; the other update rows send only 90 s after the start.
+WAIT    Asked for by the coordinator, written before the run. Is the wait seen in MOVED on Intel ours? One macos-15-intel. The same update, v1.4.329's Bun service with a terminal and a
+          chat, 5 times each to the 17:01 hourly (11efe30345ed: #98456, neither #93937 nor #94528) and to the 18:01 hourly (ca1a677495f9: all three), in turn: ab ba ab ba ab.
+          Measured: from the app's first CLI answer until typed text runs in the same shell, asked again without a pause; and the number of "runtime_unavailable" answers.
+          A regression if the 18:01 median is more than 2 s above the 17:01 median, or if only 18:01 gives "runtime_unavailable". A round that didn't move aside is UNANSWERED.
+          Recorded only: the same from the launch (the first answer itself comes at different moments), when the old service gave up its address, when the new one started, and which
+          helper commands the app ran meanwhile, looked at five times a second in both.
           (A first draft of PANES 3 and CLEANUP, with v1.4.327 only, stood here beside this one by mistake; removed before any run.)
 
 OLDER   Added before any run, same request: #94591 (Retry looks again for older services) together with this PR. The older service is v1.4.313's (protocol 74, Node) with one

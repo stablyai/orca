@@ -1,68 +1,25 @@
 // SCRATCH, CI only: hourly.mjs <panes|cleanup|moved>. RULE.txt PANES 3, CLEANUP and MOVED; NEW is a signed hourly with its own Bun file.
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
-import { createServer } from 'node:http'
-import { connect } from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
+import {
+  BEFORE,
+  PROTOCOL,
+  allShellsLive,
+  chat,
+  daemonFile,
+  installBefore,
+  installNew,
+  markers,
+  on,
+  serveOn
+} from './hourly-app.mjs'
+import { wait } from './hourly-wait.mjs'
 import * as m from './mac-app.mjs'
 
-const { LAB, UD, WORK, asset, say, verdict, sh, until, exact, alive, terms, file, got } = m
+const { LAB, UD, say, verdict, sh, until, exact, alive, terms, file, got } = m
 const NEW = process.env.NEW
-/** Same service protocol as the hourly, so its service counts as the current one. */
-const BEFORE = '1.4.329'
-const packed = readFileSync(join(LAB, 'dl', NEW, asset))
-const sum = readFileSync(join(LAB, 'dl', NEW, `${asset}.sha256`))
-const srv = createServer((q, r) => {
-  const body = q.url.endsWith('.sha256') ? sum : packed
-  r.setHeader('content-length', body.length)
-  r.end(body)
-})
-await new Promise((ok) => {
-  srv.listen(0, '127.0.0.1', ok)
-})
-const installNew = () => {
-  m.install(NEW)
-  m.serveHelper(`http://127.0.0.1:${srv.address().port}/${asset}`)
-}
-/** Published, so its Bun file comes from its real address. */
-const installBefore = (version = BEFORE) => {
-  m.serveHelper('')
-  m.install(version)
-}
-const markers = () => sh(`ls "${UD}/runtime/bun-aot-failures" 2>/dev/null`)
-const shells = () => Object.values(terms).map((x) => x.pid)
-const allShellsLive = () => shells().every(alive)
-
-async function on(runtime, why) {
-  const d = await m.only(runtime)
-  verdict(d.runtime === runtime, `${why}: the daemon runs on ${runtime}`, JSON.stringify(d))
-  return d
-}
-
-/** A new profile whose terminals run on `runtime`; both have the helper on disk. */
-async function serveOn(runtime, names) {
-  m.forget()
-  await m.profile()
-  m.policy(1000, false)
-  await m.open()
-  m.cli(['repo', 'add', '--path', WORK, '--json'])
-  await m.term('first')
-  await on('node', 'before the download')
-  await m.download()
-  if (runtime === 'node') {
-    await m.quit()
-    m.policy(1001, true)
-    await m.open()
-  }
-  m.forget()
-  await m.restart()
-  for (const n of names) {
-    await m.term(n)
-  }
-  return on(runtime, 'start')
-}
-
 const seconds = (from) => Math.round((Date.now() - from) / 100) / 10
 
 function driver(p, why, tag, frozenAt) {
@@ -347,69 +304,6 @@ async function cleanup() {
   await cleanupFrom('1.4.327')
 }
 
-const PROTOCOL = 77
-const daemonFile = (name) => join(UD, 'daemon', name)
-
-function link(path, token, role) {
-  return new Promise((ok, no) => {
-    const s = connect({ path })
-    let text = ''
-    s.on('error', no)
-    s.on('data', (b) => {
-      text += b
-      const lines = text.split('\n')
-      text = lines.pop()
-      for (const line of lines.map((l) => JSON.parse(l))) {
-        if (line.type === 'hello') {
-          ok(s)
-        } else {
-          s.emit('answer', line)
-        }
-      }
-    })
-    s.write(
-      `${JSON.stringify({ type: 'hello', version: PROTOCOL, token, clientId: 'lab-chat', role })}\n`
-    )
-  })
-}
-
-const ask = (s, id, type, payload) =>
-  new Promise((ok) => {
-    s.on('answer', (x) => {
-      if (x.id === id) {
-        ok(x)
-      }
-    })
-    setTimeout(() => ok({ error: 'no answer' }), 30_000)
-    s.write(`${JSON.stringify({ id, type, payload })}\n`)
-  })
-
-/** A chat's agent in this service, started as the app does it, so it works on after the app quits. */
-async function chat(service) {
-  const command = sh(`/bin/ps -ww -o args= -p ${exact(service)}`)
-  const path = /--socket (.+?\.sock)/.exec(command)[1]
-  const token = readFileSync(daemonFile(`daemon-v${PROTOCOL}.token`), 'utf8').trim()
-  const owner = sh(`find "${m.APP}" -name orca-provider-exec -type f | head -1`)
-  const control = await link(path, token, 'control')
-  const stream = await link(path, token, 'stream')
-  const spec = {
-    command: '/bin/cat',
-    args: [],
-    cwd: m.HOME,
-    env: { PATH: '/usr/bin:/bin' },
-    ownerExecutable: owner
-  }
-  const made = await ask(control, 'lab-1', 'relaySpawn', { spec, chatKey: 'lab', agent: 'lab' })
-  const { relayId, pid } = made.payload ?? made.result ?? {}
-  say('chat started:', JSON.stringify(made).slice(0, 300))
-  // Read once: a chat nobody ever read ends after a minute.
-  const read = await ask(control, 'lab-2', 'relayAttach', { relayId, fromSeq: 0 })
-  say('chat read:', JSON.stringify(read).slice(0, 300))
-  control.destroy()
-  stream.destroy()
-  return pid
-}
-
 const press = (at) =>
   at
     .first()
@@ -567,7 +461,7 @@ async function moved() {
 const part = process.argv[2]
 say(`#### hourly ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { panes, cleanup, moved }[part]()
+  await { panes, cleanup, moved, wait }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }
