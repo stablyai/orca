@@ -45,6 +45,8 @@ export type PtyDataMeta = {
   midEscape?: true | 'unknown'
   /** A host image that arrived after this held chunk already shows the output up to here. */
   coveredThroughSeq?: number
+  /** All of this chunk was part of an agent status record, which is taken out before xterm. */
+  isStatusPart?: boolean
 }
 
 /** Sidecar PTY-data observers, invoked AFTER the primary handler so a side-effect-only watcher can't delay xterm rendering. */

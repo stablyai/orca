@@ -65,6 +65,9 @@ export function createPtyOutputProcessor({
   const bellDetector = createBellDetector()
   let processAgentStatusChunk = createAgentStatusOscProcessor()
   let scanProgramStatus = createProgramStatusSideEffectScanner()
+  let lastSeq: number | undefined
+  // Output lost behind a half-read status record can hold its end, so what is cut out next may be text.
+  let hasGapInCarry = true
   let partialEscapeTail = ''
   // Unterminated OSC title prefix from earlier chunks, so titles split across chunks are still read.
   let titleScanTail = ''
@@ -198,6 +201,12 @@ export function createPtyOutputProcessor({
     }
     const processed = processAgentStatusChunk(data)
     data = processed.cleanData
+    hasGapInCarry ||= meta?.seq === undefined || meta.seq - rawLength !== lastSeq
+    lastSeq = meta?.seq
+    const isStatusPart = !data && rawLength > 0 && !hasGapInCarry
+    if (data) {
+      hasGapInCarry = false
+    }
     const programStatus = scanProgramStatus(data)
     if (options.replayingBufferedData && callbacks.onReplayData) {
       const replayMeta = {
@@ -225,7 +234,7 @@ export function createPtyOutputProcessor({
         callbacks.onReplayData(data)
       }
     } else if (meta) {
-      callbacks.onData?.(data, { ...meta, rawLength })
+      callbacks.onData?.(data, { ...meta, rawLength, ...(isStatusPart ? { isStatusPart } : {}) })
     } else {
       callbacks.onData?.(data)
     }
