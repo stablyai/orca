@@ -76,10 +76,10 @@ export async function searchLinearIssues(
   client: RpcClient,
   query: string,
   linearWorkspaceId: string | null | undefined
-): Promise<LinearIssue[]> {
+): Promise<{ issues: LinearIssue[]; error?: string }> {
   const link = findLinkInText(query, parseLinearIssueUrlIntent)
   const trimmed = link?.identifier ?? getSmartWorkspaceLinearSearchQuery(query)
-  const found = trimmed
+  const { items: found, errors } = trimmed
     ? linearIssueSearchRead.interpret(
         await linearIssueSearchRead.request(client, {
           query: trimmed,
@@ -98,7 +98,7 @@ export async function searchLinearIssues(
     ? found.filter((issue) => isSmartWorkspaceLinearIssueIntentMatch(link, issue))
     : found
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: linearIssueRowSchema requires all nine members this row is read for (`id`, `identifier`, `title`, `url`, `updatedAt`, `priority`, `labels`, `state`, `team`), so the only gap left is `labelIds`: the schema salvages it to `string[] | undefined` while the shared LinearIssue declares it `string[]`. No mobile code reads it.
-  return issues as LinearIssue[]
+  return { issues: issues as LinearIssue[], error: errors?.[0]?.message }
 }
 
 export async function searchJiraIssues(
