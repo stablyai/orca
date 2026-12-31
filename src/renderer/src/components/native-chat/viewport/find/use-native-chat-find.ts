@@ -68,7 +68,9 @@ export function useNativeChatFind(
         Partial<Pick<NativeChatMessageListHandle, 'revealFindRow'>>)
     | null
   >,
-  scopeKey?: string
+  scopeKey?: string,
+  /** A screen's own search, run in place of the bar. */
+  onFind?: () => void
 ): NativeChatFind {
   const tab = useContext(NativeChatViewTabContext)
   const key = scopeKey ?? tab?.tabId
@@ -149,6 +151,12 @@ export function useNativeChatFind(
 
   const open = useCallback(
     (returnFocusTo = rootRef.current?.ownerDocument.activeElement) => {
+      if (onFind) {
+        // This bar may have opened before the owner could take over, and it hides the owner's search.
+        setIsOpen(false)
+        onFind()
+        return
+      }
       cancelAnimationFrame(restoreFocusFrame.current)
       // A mounted input means the bar is open: refocus it, keeping the current match.
       if (inputRef.current) {
@@ -162,7 +170,7 @@ export function useNativeChatFind(
       openedHereRef.current = focusOwner
       setIsOpen(true)
     },
-    [focusOwner, rootRef, setIsOpen]
+    [focusOwner, onFind, rootRef, setIsOpen]
   )
 
   useEffect(() => {

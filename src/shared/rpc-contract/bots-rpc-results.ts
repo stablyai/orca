@@ -25,6 +25,13 @@ import type { BotAskRow } from '../bots/needs-you/bot-ask-row'
 import type { BotActivityRead } from '../bots/work/bot-activity-schema'
 import type { BotWorkListResult } from '../bots/work/bot-work-list'
 import type { BotGroup } from '../bots/groups/bot-group-record-schema'
+import type {
+  BotGroupCanvas,
+  BotGroupMarksPage,
+  BotGroupRoomView,
+  BotGroupScheduledPost,
+  BotGroupSearchHit
+} from '../bots/groups/bot-group-room-marks'
 import type { BotGroupMessage } from '../bots/groups/bot-group-schema'
 import type { BotGroupTranscript } from '../bots/groups/bot-group-transcript'
 import type { BotImportSource } from '../bots/create/bot-import'
@@ -196,17 +203,28 @@ export type BotRpcResults = {
   'bots.googleSetup.write':
     | BotGoogleSetupAnswer
     | { routed: 'offer' | 'on' | 'server'; message: string }
+  'bots.groups.canvas': BotGroupCanvas
+  'bots.groups.canvasWrite': BotGroupCanvas
   'bots.groups.create': { group: BotGroup }
   'bots.groups.delete': { deleted: boolean }
+  'bots.groups.editPost': { ok: boolean }
   'bots.groups.list': { groups: BotGroup[] }
+  'bots.groups.marks': BotGroupMarksPage
   'bots.groups.newThread': { group: BotGroup; threadId: string }
+  'bots.groups.post': { groupId: string; threadId?: string; postId: string; woke: string[] }
+  'bots.groups.react': { ok: boolean }
   'bots.groups.read': BotGroupTranscript
   'bots.groups.renameThread': { group: BotGroup }
   'bots.groups.reorder': { ok: boolean }
+  'bots.groups.schedule': { post: BotGroupScheduledPost }
+  'bots.groups.scheduled': { posts: BotGroupScheduledPost[] }
+  'bots.groups.search': { groupId: string; hits: BotGroupSearchHit[] }
   'bots.groups.send': { message: BotGroupMessage }
   'bots.groups.stop': { results: AgentSessionMutationResult<AgentSessionCancelResult>[] }
   'bots.groups.turnRows': { items: AgentJournalRenderItem[] }
+  'bots.groups.unschedule': { ok: boolean }
   'bots.groups.update': { group: BotGroup }
+  'bots.groups.view': BotGroupRoomView
   'bots.import.done': { message: string }
   'bots.import.plan': { message: string }
   'bots.import.sources': { sources: BotImportSource[] }

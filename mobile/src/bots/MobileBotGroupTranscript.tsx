@@ -39,6 +39,13 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { registerStatusBarTapScroller } from '../platform/status-bar/status-bar-tap-scrollers'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { useBotGroupReadingPlace } from './bot-group-reading-place'
+import type { BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
+import {
+  MobileBotGroupLandedContext,
+  useMobileBotGroupPostLanding,
+  type MobileBotGroupPostTarget
+} from './use-mobile-bot-group-post-landing'
+import { MobileBotGroupThreadRoot } from './MobileBotGroupThreadRoot'
 import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import type { Translate } from '../i18n/mobile-i18n'
@@ -70,6 +77,11 @@ function memberNames(members: readonly { name: string }[], t: Translate): string
     : t('bots.groups.andNames', '{{names}} and {{last}}', { names: listed.join(', '), last })
 }
 
+/** The post a thread was opened from. */
+function threadRootPostId({ group }: BotGroupTranscript, roomId: string): string | undefined {
+  return group.threads?.find((thread) => thread.id === roomId)?.rootPostId
+}
+
 type RoomRowsProps = {
   client: RpcClient
   /** The group's id for its original room, a thread's id for that thread. */
@@ -79,6 +91,10 @@ type RoomRowsProps = {
   sentId: string | undefined
   earlierPhase: OlderPagePhase
   onLoadEarlier: LoadEarlier
+  rows: readonly BotGroupRoomRow[]
+  /** The post to scroll to, as a link or search names it. */
+  target: MobileBotGroupPostTarget | null
+  onTargetSettled: (found: boolean) => void
   /** Marks the end of the newest row. */
   endRef: Ref<HostInstance>
   children: (fontScale: number, jump: MobileBotGroupQuestionJump) => ReactNode
@@ -96,7 +112,8 @@ export function MobileBotGroupTranscript({
 }) {
   const t = useMobileTranslation()
   const { data, roomId } = room
-  if (!empty) {
+  // A search or link needs the rows, if only to find its post isn't among them.
+  if (!empty || room.target || threadRootPostId(data, roomId)) {
     return <RoomRows key={roomId} {...room} />
   }
   // A loaded room with no messages yet: who is in it, its name, and their names, as an empty chat shows.
@@ -128,6 +145,9 @@ function RoomRows({
   sentId,
   earlierPhase,
   onLoadEarlier,
+  rows,
+  target,
+  onTargetSettled,
   endRef,
   children
 }: RoomRowsProps) {
@@ -201,6 +221,15 @@ function RoomRows({
     },
     [attach, cancel]
   )
+  const landedId = useMobileBotGroupPostLanding({
+    target,
+    rows,
+    hasEarlier: data.hasEarlier === true,
+    onLoadEarlier: loadEarlier,
+    onSettled: onTargetSettled,
+    goTo: jump.open
+  })
+  const rootPostId = threadRootPostId(data, roomId)
   const folderId = data.group.folderWorkspaceId
   const conversation = useMemo(() => ({ surfaceId: `group:${roomId}`, sessionId: null }), [roomId])
   const imageSource = useMemo(
@@ -241,9 +270,14 @@ function RoomRows({
             onMomentumScrollEnd={tail.endMomentum}
             scrollEventThrottle={32}
           >
+            {rootPostId ? (
+              <MobileBotGroupThreadRoot {...{ client, data, fontScale }} postId={rootPostId} />
+            ) : null}
             {mobileNativeChatListHeader(data.hasEarlier, earlierPhase, loadEarlier, chatStyles, t)}
             <MobileNativeChatLeaveTailContext value={tail.onRowToggle}>
-              <View ref={rowsRef}>{renderedPosts}</View>
+              <MobileBotGroupLandedContext value={landedId}>
+                <View ref={rowsRef}>{renderedPosts}</View>
+              </MobileBotGroupLandedContext>
             </MobileNativeChatLeaveTailContext>
             <View ref={endRef} />
           </ScrollView>

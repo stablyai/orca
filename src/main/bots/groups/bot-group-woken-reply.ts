@@ -102,7 +102,8 @@ export async function postWokenGroupReply(
       groups.store.setLatest(
         groupId,
         { authorName: botName, text: finished.text, at },
-        { post: line.sequence }
+        { post: line.sequence },
+        id
       )
     })
     groups.changed(groupId)

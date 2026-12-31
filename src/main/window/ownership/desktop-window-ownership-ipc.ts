@@ -278,6 +278,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
       options?: {
         focus?: boolean
         tabId?: string
+        groupPostId?: string
         portUrl?: string
         revealFolderPath?: string
         providesInitialSurface?: boolean
@@ -318,6 +319,9 @@ export function installDesktopWindowOwnershipIpc(deps: {
         ...(portUrl ? { portUrl } : {}),
         ...(path ? { revealFolderPath: path } : {}),
         ...(tabId ? { tabId } : {}),
+        ...(tabId && typeof options?.groupPostId === 'string' && options.groupPostId.length <= 512
+          ? { groupPostId: options.groupPostId }
+          : {}),
         ...(options?.providesInitialSurface === true ? { providesInitialSurface: true } : {})
       })
       return { ok }

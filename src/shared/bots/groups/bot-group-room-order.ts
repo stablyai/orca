@@ -1,4 +1,5 @@
 import { groupedBy } from '../../collections/grouped-by'
+import { markdownPlainText } from '../../markdown/markdown-plain-text'
 import { stripSentImagePromptMarkers } from '../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { sliceAtGraphemeCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { botRowMessagePreview } from '../chats/bot-chat-preview-text'
@@ -71,15 +72,27 @@ function withoutMovedTurns(messages: readonly BotGroupMessage[]): readonly BotGr
       return [message]
     }
     // The answer names who asked, so a member's line has nothing left to say.
-    return turns.length || message.author.kind === 'owner'
+    return turns.length || message.author.kind === 'owner' || message.posted
       ? [{ ...message, turns, remoteAsks }]
       : []
   })
 }
 
-/** A line a member's own work made, which no other member asked for. */
-export const isOwnLine = ({ author, requester, answeredBy }: BotGroupMessage) =>
-  author.kind === 'bot' && !requester && !answeredBy
+/** A line a member's own work made, which no other member asked for; a post in its own words is not one. */
+export const isOwnLine = ({ author, posted, requester, answeredBy }: BotGroupMessage) =>
+  author.kind === 'bot' && !posted && !requester && !answeredBy
+
+/** A question in the words it reads now, which an edit may have changed since it was quoted. */
+export const editedQuestion = (
+  question: BotGroupQuestion,
+  edit: string | undefined
+): BotGroupQuestion =>
+  edit === undefined
+    ? question
+    : { ...question, text: markdownPlainText(edit), imageCount: undefined }
+
+/** The post or reply a question quotes. */
+export const questionPostId = ({ id, from }: BotGroupQuestion): string => from?.operationId ?? id
 
 /** A member's own line whose turns ended without a word, which draws nothing. */
 const drawsNothing = (message: BotGroupMessage) =>
@@ -96,9 +109,14 @@ export const phoneRowHasPeerLine = (row: BotGroupRoomRow): boolean =>
   !(row.question && !row.answeredBy) &&
   !row.remoteAsks?.length
 
-/** Whether a row is this post, or draws this turn. */
-export const botGroupRowHolds = ({ id, turns }: BotGroupMessage, wanted: string): boolean =>
-  id === wanted || turns.some(({ operationId }) => operationId === wanted)
+/** Whether a row is this post, or draws this turn or answer from another computer. */
+export const botGroupRowHolds = (
+  { id, turns, remoteAsks }: BotGroupMessage,
+  wanted: string
+): boolean =>
+  id === wanted ||
+  turns.some(({ operationId }) => operationId === wanted) ||
+  (remoteAsks?.some(({ requestId }) => requestId === wanted) ?? false)
 
 // A late answer's row stays the same object while its line does.
 const withQuestion = new WeakMap<BotGroupMessage, BotGroupRoomRow>()

@@ -13,6 +13,7 @@ import { deliverTurn } from './bot-group-delivery'
 import { quotedWords } from './bot-group-late-answer'
 import { rootOf } from './bot-group-mail-root'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
+import { isGroupRequestChainStopped } from './bot-group-request-chain'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { GroupTurnOperation } from './bot-group-turn-operation'
 
@@ -59,7 +60,8 @@ export async function handOffGroupMentions(
       mailed.add(requester.id)
     }
     const bots = groups.runtime.parts.bots.records.list()
-    const speakerActive = active(turn.botId, turn.sessionId)
+    const speakerActive =
+      active(turn.botId, turn.sessionId) && !isGroupRequestChainStopped(groups, root, rootSequence)
     const { prose, linkData } = await readMarkdownProse(speakerActive ? reply.full : '')
     const named = botGroupReplyMentions(prose, room, bots, turn.botId, linkData).filter(
       ({ id }) => active(id) && !mailed.has(id) && bots.some((bot) => bot.id === id && !bot.paused)

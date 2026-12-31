@@ -1,7 +1,7 @@
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { memo, useCallback, useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { useBotGroupTurnRows } from './use-bot-group-turn-rows'
 import { createNativeChatMessageListProjection } from '../../native-chat/conversation/projection/native-chat-message-list-projection'
 import { Reply, Square } from 'lucide-react'
@@ -29,8 +29,7 @@ import {
   botGroupSavedTurnStatus,
   botGroupTurnHasSavedEnd,
   readBotGroupDisplayTurn,
-  type BotGroupTurn as Turn,
-  withBotGroupTurnAnswer
+  type BotGroupTurn as Turn
 } from '../../../../../shared/bots/groups/bot-group'
 import { isQuietBotResult } from '#shared/bot-quiet-result'
 import { nativeChatTurnDiffs } from '#shared/native-chat/tools/native-chat-turn-diffs'
@@ -44,19 +43,13 @@ import type { BotGroupSession } from './BotGroupSessionReader'
 import type { NativeChatTurnStatus } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
 import { BotGroupTranscriptOwner, type useBotGroupFileContexts } from './BotGroupTranscriptOwner'
-import {
-  useNativeChatExplicitFileOpener,
-  useNativeChatFileLinkClick
-} from '../../native-chat/links/actions/use-native-chat-file-link-click'
 import { useRecheckNativeChatFileLinksWhenSettled } from '../../native-chat/links/actions/use-native-chat-file-link-existence'
 import { NativeChatLinkProviders } from '../../native-chat/links/actions/NativeChatLinkProviders'
 import { useNativeChatMcpAppShown } from '../../native-chat/mcp-apps/native-chat-mcp-app-visibility'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { NativeChatBotAnswerContext } from '../../native-chat/messages/rows/native-chat-bot-answer-context'
 import { NativeChatReplyBotContext } from '../../native-chat/composer/reply/native-chat-reply-context'
-import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
-import { routeNativeChatHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
-import type { BotGroupRoomLinks } from './use-bot-group-room-links'
+import { useBotGroupMemberLinks, type BotGroupRoomLinks } from './use-bot-group-room-links'
 import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { botCodedText } from '../../../../../shared/bots/core/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../../../shared/bots/groups/bot-group-quiet-wake'
@@ -64,6 +57,8 @@ import { botGroupNoReplyLabel } from './bot-group-no-reply-label'
 import { NativeChatHarnessSwitchedRow } from '../../native-chat/messages/notices/NativeChatHarnessSwitchedRow'
 import { BotGroupLimitLine } from './BotGroupLimitLine'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
+import { BotGroupPostActions, BotGroupPostMarks } from './BotGroupPostTools'
+import { useBotGroupTurnMessages } from './use-bot-group-marks'
 const noItems: never[] = []
 
 type BotGroupTurnProps = {
@@ -74,6 +69,8 @@ type BotGroupTurnProps = {
   turn: Turn
   /** The member's own line, with nobody's post above its turn, so a quiet end draws nothing. */
   line?: BotGroupRoomRow
+  /** A link or search just opened this reply. */
+  landed?: boolean
   files: ReturnType<typeof useBotGroupFileContexts> extends Map<string, infer Context>
     ? Context | null
     : never
@@ -120,6 +117,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   threadId,
   turn,
   line,
+  landed,
   journalItems,
   openerKeepsTurn,
   workingElsewhere,
@@ -225,14 +223,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     () => project(projection.messages, { items, submissions }),
     [project, projection.messages, items, submissions]
   )
-  const messages = useMemo(
-    () =>
-      withBotGroupTurnAnswer(
-        projected.conversation.filter((message) => message.role !== 'user'),
-        { operationId: turn.operationId, answer: turn.answer, reply: turn.reply }
-      ),
-    [projected.conversation, turn.operationId, turn.answer, turn.reply]
-  )
+  const messages = useBotGroupTurnMessages(projected.conversation, turn)
   // Each room turn opens its subagents in place, as a chat pane does, keyed to this turn.
   const subagentKey = `bot-group-turn:${turn.operationId}`
   const openId = useNativeChatOpenSubagent(subagentKey)?.agentId ?? null
@@ -323,21 +314,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   const projectRows = useMemo(() => createBotGroupTurnSlots(), [])
   const rows = useMemo(() => projectRows(slots), [projectRows, slots])
   useRecheckNativeChatFileLinksWhenSettled(files?.existence ?? null, working)
-  const openFileLink = useNativeChatFileLinkClick(
-    files?.fileLinkContext ?? null,
-    roomLinks.request,
-    roomLinks.rootRef
-  )
-  const openFile = useNativeChatExplicitFileOpener(files?.fileLinkContext ?? null)
-  // A member's file paths resolve in its own folder; web links open from the room's tab.
-  const onLinkClick = useCallback<CommentMarkdownLinkClickHandler>(
-    (event, href) =>
-      (routeNativeChatHref(href).kind === 'file' ? openFileLink : roomLinks.onLinkClick)?.(
-        event,
-        href
-      ),
-    [openFileLink, roomLinks.onLinkClick]
-  )
+  const links = useBotGroupMemberLinks(files?.fileLinkContext ?? null, roomLinks)
   const context: NativeChatTranscriptRowContext = {
     agentName: structuredAgentLabel(turn.agent),
     runtimeContext: files?.runtimeContext,
@@ -390,11 +367,13 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
         <BotGroupPeerRequestLine message={line} />
       ) : null}
       {agentSwitch ? <NativeChatHarnessSwitchedRow look={agentSwitch} /> : null}
-      <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
+      <NativeChatLinkProviders links={links}>
         <section
           data-group-turn={turn.operationId}
           data-native-chat-message-id={turn.operationId}
           data-group-bot={turn.botId}
+          data-group-post-landed={landed ? '' : undefined}
+          data-native-chat-reply-landed={landed ? '' : undefined}
           className={cn('relative space-y-4', NATIVE_CHAT_ROW_LANDING_RING)}
           onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}
         >
@@ -414,6 +393,12 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
             }
             actions={
               <>
+                {finished ? (
+                  <BotGroupPostActions
+                    postId={turn.operationId}
+                    opensThread={typeof turn.reply === 'string'}
+                  />
+                ) : null}
                 {!turn.revoked && !rejection && (working || waiting) ? (
                   <Button
                     variant="ghost"
@@ -454,6 +439,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
               <NativeChatTranscriptRowStack slots={rows} context={context} />
             </NativeChatReplyBotContext>
           </NativeChatBotAnswerContext>
+          <BotGroupPostMarks postId={turn.operationId} />
           <BotGroupLimitLine hostId={hostId} sessionId={turn.sessionId} items={items} />
         </section>
       </NativeChatLinkProviders>

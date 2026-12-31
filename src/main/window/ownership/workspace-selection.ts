@@ -29,6 +29,8 @@ type SelectWorkspaceOptions = {
   revealFolderPath?: string
   /** Optional tab id to reveal inside the window that owns that tab (may be a tab window). */
   tabId?: string
+  /** With `tabId`, a group room's: the post to scroll to there. */
+  groupPostId?: string
   portUrl?: string
   /** Route to the window that owns this tab without asking it to reveal the tab; when that tab
    *  window can't take the call (e.g. crashed), land in the workspace's window instead. */
@@ -200,6 +202,7 @@ export async function selectWorkspace(
         worktreeId,
         ...(executionHostId ? { executionHostId } : {}),
         ...(options.tabId ? { tabId: options.tabId } : {}),
+        ...(options.groupPostId ? { groupPostId: options.groupPostId } : {}),
         ...(options.portUrl ? { portUrl: options.portUrl } : {}),
         ...(options.revealFolderPath ? { revealFolderPath: options.revealFolderPath } : {}),
         ...(options.setup ? { setup: options.setup } : {}),

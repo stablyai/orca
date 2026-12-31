@@ -114,6 +114,15 @@ export function useMobileBotGroupTranscript(
   // The members the Items drawer reads, which it sets from the group list: a thread room's own read
   // lists only the thread's members.
   const itemMemberIds = useRef<readonly string[]>([])
+  const [pageReads] = useState(() => new Set<() => void>())
+  /** Calls back after each read of the room, one that found its page unchanged too. */
+  const onPageRead = useCallback(
+    (listener: () => void) => {
+      pageReads.add(listener)
+      return () => void pageReads.delete(listener)
+    },
+    [pageReads]
+  )
   const refreshRef = useRef<() => void>(() => {})
   useEffect(() => {
     if (!visible) {
@@ -167,6 +176,7 @@ export function useMobileBotGroupTranscript(
           setFailure(null)
           setLoaded({ threadId })
           lastPageJson = pageJson
+          pageReads.forEach((listener) => listener())
           if (botsRead?.kind === 'bots') {
             rosterLoaded = true
             setBots(botsRead.bots)
@@ -262,7 +272,8 @@ export function useMobileBotGroupTranscript(
     visible,
     setTranscriptReadError,
     startEarlier,
-    attempt
+    attempt,
+    pageReads
   ])
   const refresh = useCallback(() => refreshRef.current(), [])
   // Starts over, so a read that never answers is not waited for.
@@ -329,6 +340,7 @@ export function useMobileBotGroupTranscript(
     earlierPhase,
     timeline,
     refresh,
+    onPageRead,
     retry,
     readers
   }

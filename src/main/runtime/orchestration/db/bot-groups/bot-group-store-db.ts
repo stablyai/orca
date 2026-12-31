@@ -20,6 +20,11 @@ import {
   validLatestOrder
 } from './bot-group-reply-intents-db'
 import { BotGroupReplyStore, ensureBotGroupReplyTables } from './bot-group-posted-replies-db'
+import {
+  BotGroupMarkStore,
+  deleteBotGroupMarks,
+  ensureBotGroupMarkTables
+} from './bot-group-room-marks-db'
 
 export type { PendingGroupTurn } from './bot-group-messages-db'
 export type { UnreadBotGroupRoomMailRow } from './bot-group-peer-mail-db'
@@ -34,6 +39,9 @@ const KEPT_FIELDS = [
   ['bot_group_messages', 'images'],
   ['bot_group_messages', 'remoteAsks'],
   ['bot_group_messages', 'mailFollowUp'],
+  ['bot_group_messages', 'posted'],
+  ['bot_group_messages', 'requestSequence'],
+  ['bot_group_messages', 'requestSessions'],
   ['bot_group_messages', 'serves'],
   ['bot_group_messages', 'answersPerson']
 ] as const
@@ -106,10 +114,15 @@ function ensureBotGroupTables(db: Database.Database): boolean {
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks_scanned (id INTEGER PRIMARY KEY CHECK (id = 1), sequence INTEGER NOT NULL);`)
   ensureBotGroupReplyTables(db)
   ensureBotGroupReplyIntents(db)
+  ensureBotGroupMarkTables(db)
   for (const [table, field] of KEPT_FIELDS) {
     db.exec(keepFieldTrigger(table, field))
   }
   return indexRemoteAsks(db)
+}
+
+function sidebarLine(text: string): string {
+  return sliceAtCodeUnitLimit(text.replace(/\s+/g, ' ').trim(), 500)
 }
 
 export class UnreadableBotGroupError extends Error {}
@@ -129,7 +142,11 @@ export class BotGroupRecordStore {
 
   listBotGroupListing(): BotGroup[] {
     const rows = this.db
-      .prepare('SELECT group_id, sidebar_order, latest FROM bot_group_sidebar')
+      .prepare(
+        `SELECT sidebar.group_id, sidebar_order, latest, edits.text AS edited FROM bot_group_sidebar AS sidebar
+         LEFT JOIN bot_group_edits AS edits
+           ON edits.post_id = CASE WHEN json_valid(latest) THEN json_extract(latest, '$.postId') END`
+      )
       .all()
     const sidebar = new Map(rows.map((row) => [row.group_id, row]))
     return this.listBotGroups().map((group) => {
@@ -140,7 +157,14 @@ export class BotGroupRecordStore {
       return {
         ...group,
         ...(typeof row?.sidebar_order === 'number' ? { sidebarOrder: row.sidebar_order } : {}),
-        ...(latest ? { latest } : {})
+        ...(latest
+          ? {
+              latest:
+                typeof row?.edited === 'string'
+                  ? { ...latest, text: sidebarLine(row.edited) }
+                  : latest
+            }
+          : {})
       }
     })
   }
@@ -153,8 +177,14 @@ export class BotGroupRecordStore {
       .run(groupId, sidebarOrder)
   }
 
-  setBotGroupLatest(groupId: string, latest: BotGroupLatest, order: BotGroupLatestOrder): boolean {
-    const text = sliceAtCodeUnitLimit(latest.text.replace(/\s+/g, ' ').trim(), 500)
+  setBotGroupLatest(
+    groupId: string,
+    latest: BotGroupLatest,
+    order: BotGroupLatestOrder,
+    /** The post or reply it quotes, whose later edit the listing shows. */
+    postId?: string
+  ): boolean {
+    const text = sidebarLine(latest.text)
     const mail = 'mail' in order
     const sequence = mail ? 0 : 'post' in order ? order.post : order.after
     const tie = mail ? order.mail : 'post' in order ? -1 : order.reply
@@ -177,7 +207,7 @@ export class BotGroupRecordStore {
       )
       .run(
         groupId,
-        JSON.stringify({ ...latest, text, sequence, tie, replyTie }),
+        JSON.stringify({ ...latest, text, sequence, tie, replyTie, postId }),
         mail ? 1 : 0,
         Date.now()
       )
@@ -224,6 +254,7 @@ export class BotGroupRecordStore {
     const ofGroup = 'SELECT id FROM bot_group_messages WHERE group_id = ?'
     const ops = `SELECT operation_id FROM bot_group_operations WHERE message_id IN (${ofGroup})`
     runBotGroupTransaction(this.db, () => {
+      deleteBotGroupMarks(this.db, groupId)
       for (const statement of [
         `DELETE FROM bot_group_worker_operations WHERE operation_id IN (${ops})`,
         `DELETE FROM bot_group_peer_mail_operations WHERE operation_id IN (${ops})`,
@@ -268,6 +299,7 @@ export class BotGroupDb {
   readonly replies: BotGroupReplyStore
   readonly replyIntents: BotGroupReplyIntentStore
   readonly mail: BotGroupMailStore
+  readonly marks: BotGroupMarkStore
 
   constructor(private readonly db: Database.Database) {
     this.records = new BotGroupRecordStore(db)
@@ -275,6 +307,7 @@ export class BotGroupDb {
     this.replies = new BotGroupReplyStore(db)
     this.replyIntents = new BotGroupReplyIntentStore(db)
     this.mail = new BotGroupMailStore(db)
+    this.marks = new BotGroupMarkStore(db)
   }
 
   ensureBotGroupTables(): boolean {

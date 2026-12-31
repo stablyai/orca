@@ -14,6 +14,7 @@ import {
 } from '../components/host-connection/host-protocol-gates-context'
 import { PageRouteUnavailableScreen } from '../mobile-web-shell/presentation/PageRouteUnavailableScreen'
 import { useHostClient } from '../transport/connection/host-client-hooks'
+import { BotGroupPostOpenRoute } from '../bots/BotGroupPostOpenRoute'
 import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-server-context'
 import { useWorkspaceServer } from '../worktree/execution-hosts/workspace-server'
 
@@ -85,7 +86,11 @@ export function WorkspaceExecutionScope({
   }
   const screens = (
     <WorkspaceExecutionHostContext.Provider value={executionHost}>
-      <WorkspacePeerContext.Provider value={peer}>{children}</WorkspacePeerContext.Provider>
+      <WorkspacePeerContext.Provider value={peer}>
+        <BotGroupPostOpenRoute hostId={hostId} executionHost={executionHost}>
+          {children}
+        </BotGroupPostOpenRoute>
+      </WorkspacePeerContext.Provider>
     </WorkspaceExecutionHostContext.Provider>
   )
   if (server) {

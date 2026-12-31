@@ -53,6 +53,7 @@ export function MobileBotGroupChat() {
     hostId: string
     groupId: string
     threadId?: string
+    postId?: string
     executionHost?: string | string[]
   }>()
   const routeExecutionHost = useWorkspaceExecutionHost()
@@ -157,6 +158,7 @@ export function MobileBotGroupChat() {
         outage={outage}
         place={place}
         initialThreadId={params.threadId}
+        initialPostId={params.postId}
         hostName={hostName}
         visible={focused}
         listed={listed}

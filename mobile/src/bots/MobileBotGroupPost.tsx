@@ -4,7 +4,14 @@ import {
 } from '../../../src/shared/bots/groups/bot-group-room-order'
 // One post in a group room: the owner's message or a member's request line, the turns it started, and
 // its questions to bots on paired computers.
-import { useCallback, useMemo, useState, useSyncExternalStore, type ComponentProps } from 'react'
+import {
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps
+} from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { botGroupMentionDisplayText } from '../../../src/shared/bots/groups/bot-group-mention-prose'
 import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/groups/bot-group'
@@ -23,7 +30,7 @@ import {
   stylesSheet as messageStylesSheet
 } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
 import { MobileNativeChatDeliveryNotice } from '../session/native-chat/transcript/notices/MobileNativeChatDeliveryNotice'
-import { pressedStyle, spacing } from '../theme/mobile-theme'
+import { pressedStyle, radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { PendingBotGroupPost } from './bot-group-pending-posts'
@@ -35,6 +42,13 @@ import {
 import type { MobileBotGroupQuestionJump } from './use-mobile-bot-group-question-jump'
 import { MobileBotGroupRemoteAsk } from './MobileBotGroupRemoteAsk'
 import { MobileBotGroupTurn } from './MobileBotGroupTurns'
+import {
+  MobileBotGroupPostedRow,
+  MobileBotGroupPostMarks,
+  MobileBotGroupPostMenuButton
+} from './MobileBotGroupPostMarks'
+import { useMobileBotGroupPostMark } from './use-mobile-bot-group-marks'
+import { MobileBotGroupLandedContext } from './use-mobile-bot-group-post-landing'
 import type { RoomSessionUpdates } from './MobileBotGroupReader'
 import type { PendingBotGroupPostActions } from './use-mobile-bot-group-send'
 
@@ -138,14 +152,16 @@ export function MobileBotGroupPost({
   const t = useMobileTranslation()
   const [userMessageOpen, setUserMessageOpen] = useState(false)
   const toggleUserMessage = useCallback(() => setUserMessageOpen((open) => !open), [])
+  const edit = useMobileBotGroupPostMark(message.id)?.edit?.text
+  const landed = useContext(MobileBotGroupLandedContext) === message.id
   // The phone's own pictures stay up as the post is listed, so its photos don't load again.
   const [previews] = useState(() => pending?.images.map(({ previewUri }) => previewUri))
-  // Memoized on message alone so pinch-zoom fontScale steps never rescan text or rebuild blocks.
+  // Memoized on the message and its edit so pinch-zoom fontScale steps never rescan text or rebuild blocks.
   const ownerPost = useMemo(() => {
     if (message.author.kind !== 'owner') {
       return null
     }
-    const text = stripSentImagePromptMarkers(message.text, message.images?.length ?? 0)
+    const text = stripSentImagePromptMarkers(edit ?? message.text, message.images?.length ?? 0)
     const original: NativeChatMessage = {
       id: message.id,
       role: 'user',
@@ -155,9 +171,12 @@ export function MobileBotGroupPost({
       ...(message.automationRun ? { automationRun: message.automationRun } : {})
     }
     return { message: original, groupPostText: botGroupMentionDisplayText(text) }
-  }, [message, previews])
+  }, [message, edit, previews])
   return (
-    <View ref={(view) => (view ? jump.drawn(message.id, view) : undefined)}>
+    <View
+      ref={(view) => (view ? jump.drawn(message.id, view) : undefined)}
+      style={landed ? styles.landed : undefined}
+    >
       {message.detached ? null : ownerPost ? (
         <ArrivalFade animate={pending?.failed === false}>
           <View style={styles.owner}>
@@ -190,10 +209,19 @@ export function MobileBotGroupPost({
               // A room is read later, so your own posts keep their time, as the bots' turns do.
               <View style={[messageStyles.meta, styles.ownerTime]}>
                 <MobileNativeChatMessageTime timestamp={message.createdAt} fontScale={fontScale} />
+                {pending ? null : (
+                  <MobileBotGroupPostMenuButton
+                    postId={message.id}
+                    editText={message.automationRun || message.command ? undefined : message.text}
+                  />
+                )}
               </View>
             )}
+            <MobileBotGroupPostMarks postId={message.id} alignEnd fontScale={fontScale} />
           </View>
         </ArrivalFade>
+      ) : message.posted ? (
+        <MobileBotGroupPostedRow message={message} fontScale={fontScale} />
       ) : phoneRowHasPeerLine(message) ? (
         <MobileBotGroupPeerRequestLine message={message} fontScale={fontScale} />
       ) : null}
@@ -248,6 +276,13 @@ function withPreviews(
 
 const stylesSheet = themedStyleSheet((colors) => ({
   owner: { paddingTop: spacing.lg },
+  landed: {
+    backgroundColor: colors.bgPanel,
+    borderRadius: radii.surface,
+    outlineWidth: 1,
+    outlineColor: colors.borderSubtle,
+    outlineStyle: 'solid'
+  },
   ownerTime: {
     alignSelf: 'flex-end',
     paddingHorizontal: spacing.lg,

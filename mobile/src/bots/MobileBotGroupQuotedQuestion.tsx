@@ -1,5 +1,9 @@
 import { Pressable, Text, View } from 'react-native'
-import type { BotGroupQuestion } from '../../../src/shared/bots/groups/bot-group-room-order'
+import {
+  editedQuestion,
+  questionPostId,
+  type BotGroupQuestion
+} from '../../../src/shared/bots/groups/bot-group-room-order'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
   chatMetaType,
@@ -11,6 +15,7 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { MobileBotAvatar } from './avatars/MobileBotAvatar'
 import { MobileOwnerAvatar } from './avatars/MobileOwnerAvatar'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from './host-bot-row-facts'
+import { useMobileBotGroupPostMark } from './use-mobile-bot-group-marks'
 
 export type MobileBotGroupFaces = readonly { id: string; avatar: MobileBotAvatarSource }[]
 
@@ -18,7 +23,7 @@ const LINE = 20
 
 /** What a late answer replies to, tied to the picture of the member below; a tap goes there. */
 export function MobileBotGroupQuotedQuestion({
-  question: { id, text: quote, from, imageCount },
+  question,
   faces,
   fontScale,
   onOpen
@@ -30,6 +35,9 @@ export function MobileBotGroupQuotedQuestion({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const postId = questionPostId(question)
+  const edit = useMobileBotGroupPostMark(postId)?.edit?.text
+  const { text: quote, from, imageCount } = editedQuestion(question, edit)
   const text = imageCount
     ? t('chat.nativeChatProse.imageCount', '{{count}} images', { count: imageCount })
     : quote
@@ -43,7 +51,7 @@ export function MobileBotGroupQuotedQuestion({
         { question: `${name}: ${text}` }
       )}
       hitSlop={{ top: spacing.md }}
-      onPress={() => onOpen(from?.operationId ?? id)}
+      onPress={() => onOpen(postId)}
       style={({ pressed }) => [styles.row, pressed && pressedStyle]}
     >
       <View style={styles.line} />

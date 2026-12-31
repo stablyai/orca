@@ -4,6 +4,7 @@ import { botGroupRoomLabel } from './bot-group-room-label'
 import { bringHomeUpWithReturn } from './bot-group-home-return'
 import { homeUnavailable, roomNotOpened } from './bot-group-room-open-error'
 import { lastShownThread, roomTab } from './bot-group-room-tab'
+import { botGroupPostTargetIn, consumeBotGroupPostTarget } from './bot-group-post-target'
 import { watchTabPicks, type TabPicks } from './bot-group-tab-picks'
 import { refreshBotHostGroups } from './bot-group-list'
 import { botTarget, callBotRpc } from './bot-hosts'
@@ -83,7 +84,9 @@ export async function startBotGroupThread(
     threadId: string,
     navigate: (action: () => void) => void
   ) => Promise<void>,
-  opens: () => boolean = () => true
+  opens: () => boolean = () => true,
+  /** The post it opens from; one that has a thread already opens that. */
+  rootPostId?: string
 ): Promise<void> {
   // Watched from before the host is asked: a person who moves on meanwhile keeps their place.
   // One who already has may be opening another chat, whose watch a new one would end.
@@ -94,11 +97,11 @@ export async function startBotGroupThread(
     const environmentId = runtimeTargetEnvironmentId(botTarget(group))
     const openTab =
       environmentId !== null && serverLayoutApplyRoute(environmentId, workspace) === null
-    const { group: saved, threadId } = await callBotGroupRpc(
-      group,
-      'bots.groups.newThread',
-      openTab ? { groupId: group.id } : { groupId: group.id, openTab: false }
-    )
+    const { group: saved, threadId } = await callBotGroupRpc(group, 'bots.groups.newThread', {
+      groupId: group.id,
+      rootPostId,
+      ...(openTab ? {} : { openTab: false })
+    })
     await beforeOpen?.(saved, threadId, intent?.navigate ?? ((action) => action()))
     await refreshBotHostGroups(group.hostId)
     const label = botGroupRoomLabel(saved, threadId)
@@ -184,9 +187,13 @@ async function openRoomWhileCurrent(
 ): Promise<boolean> {
   const { fromOwnerRouting, superseded, signal, picked, picks } = open
   const handOff = async (): Promise<boolean> => {
+    const post = picked ? botGroupPostTargetIn(roomId) : null
     const routed = fromOwnerRouting
       ? null
-      : routeGroupRoomToOwner(group, picked ? roomId : undefined)
+      : routeGroupRoomToOwner(group, picked ? roomId : undefined, post?.postId)
+    if (routed && post) {
+      consumeBotGroupPostTarget(post)
+    }
     if (routed && !(await waitForPromiseWithSignal(routed, signal))) {
       throw roomNotOpened()
     }
@@ -296,7 +303,11 @@ async function openRoomWhileCurrent(
     throw roomNotOpened()
   }
   const drawn = useAppStore.getState().getTab(shownId) !== null
-  const raised = drawn ? null : raiseGroupRoomTab(group, shownId)
+  const post = botGroupPostTargetIn(roomId)
+  const raised = drawn ? null : raiseGroupRoomTab(group, shownId, post?.postId)
+  if (raised && post) {
+    consumeBotGroupPostTarget(post)
+  }
   if (!raised) {
     return showHere(() => shownId)
   }
@@ -307,7 +318,9 @@ async function openRoomWhileCurrent(
 }
 
 /** The room in front, the group's or a thread's, for the sidebar's current row. */
-export function selectActiveBotGroupRoomId(state: AppState): string | null {
+export function selectActiveBotGroupRoomId(
+  state: Parameters<typeof selectFrontTab>[0]
+): string | null {
   const tab = selectFrontTab(state)
   return tab?.contentType === 'room' ? tab.entityId : null
 }

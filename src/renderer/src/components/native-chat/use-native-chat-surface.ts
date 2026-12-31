@@ -69,6 +69,8 @@ export type NativeChatSurfaceArgs = {
   onPointerDownCapture?: (event: ReactPointerEvent<HTMLDivElement>) => void
   /** Bubbling keys the screen handles after its children, e.g. Esc leaving a subagent view. */
   onKeyDown?: (event: ReactKeyboardEvent<HTMLDivElement>) => void
+  /** Runs in place of the Find bar. */
+  onFind?: () => void
   /** What the composer's `/resume` opens; a conversation's own history by default. */
   sessionHistory?: NativeChatSessionHistoryScope
 }
@@ -91,6 +93,7 @@ export function useNativeChatSurface({
   onSplit,
   onPointerDownCapture: screenPointerDownCapture,
   onKeyDown,
+  onFind,
   sessionHistory = 'conversation'
 }: NativeChatSurfaceArgs) {
   const rootRef = useRef<HTMLDivElement>(null)
@@ -105,7 +108,7 @@ export function useNativeChatSurface({
   const appearance = useNativeChatStoreAppearanceStyle(undefined, isVisible)
   useNativeChatFontSize(conversationShown && active, rootRef)
   const findKey = JSON.stringify([tabId, sessionId])
-  const find = useNativeChatFind(active, rootRef, composerRef, transcriptRef, findKey)
+  const find = useNativeChatFind(active, rootRef, composerRef, transcriptRef, findKey, onFind)
   const { onLinkClick, openFile, linkActionRequest, requestLinkActions, closeLinkActions } =
     useNativeChatLinkActions(fileLinkContext, rootRef, { sessionId, isVisible })
   const rootInput = useNativeChatRootInputRouting({

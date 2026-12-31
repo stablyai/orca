@@ -26,7 +26,8 @@ export function remoteAsksFor(
   post: Pick<BotGroupMessage, 'id' | 'text' | 'images' | 'command'>,
   groupName: string,
   /** Finds a post older than `history`. */
-  postOf: (id: string) => BotGroupMessage | null
+  postOf: (id: string) => BotGroupMessage | null,
+  editedAt?: ReadonlyMap<string, number>
 ): { asks: BotGroupRemoteAsk[]; bodies: Map<string, string> } | null {
   if (!group.remoteMembers?.length) {
     return null
@@ -45,7 +46,7 @@ export function remoteAsksFor(
       ]
     }
     const visible = remoteVisibleHistory(history, member, postOf)
-    bodies.set(requestId, remoteQuestionBody(groupName, member, post, visible, completed))
+    bodies.set(requestId, remoteQuestionBody(groupName, member, post, visible, completed, editedAt))
     return [ask]
   })
   return { asks, bodies }
@@ -59,13 +60,16 @@ function remoteQuestionBody(
   member: BotGroupRemoteMember,
   post: Pick<BotGroupMessage, 'id' | 'text' | 'images'>,
   history: readonly BotGroupMessage[],
-  completed: ReadonlyMap<string, string>
+  completed: ReadonlyMap<string, string>,
+  editedAt: ReadonlyMap<string, number> | undefined
 ): string {
   const context = maskLocalReferences(
     botGroupContext(
       history.map(({ images: _images, ...message }) => message),
       completed,
-      { remoteKey: botGroupRemoteKey(member) }
+      { remoteKey: botGroupRemoteKey(member) },
+      undefined,
+      editedAt
     )
   )
   const images = post.images?.length ?? 0
@@ -82,7 +86,8 @@ function remoteQuestionBody(
 }
 
 /** The room history a remote member may be sent: what was there when it joined, and posts made
- *  where it could be asked (with the members' follow-ups to them). */
+ *  where it could be asked (with the members' follow-ups to them). A bot's own post, or the reply a
+ *  thread was opened from, comes only from a build that can ask it. */
 export function remoteVisibleHistory(
   history: readonly BotGroupMessage[],
   member: Pick<BotGroupRemoteMember, 'joinedAfter'>,
@@ -90,6 +95,7 @@ export function remoteVisibleHistory(
 ): BotGroupMessage[] {
   const asked = (message: BotGroupMessage) =>
     message.sequence <= member.joinedAfter ||
+    message.posted === true ||
     (message.author.kind === 'owner' && message.remoteAsks !== undefined)
   const posts = new Map(history.map((message) => [message.id, message]))
   return history.filter((message) => {

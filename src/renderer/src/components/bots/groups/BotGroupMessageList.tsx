@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef
 } from 'react'
+import { cn } from '@/lib/class-names'
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import {
   createLiveScrollToFn,
@@ -34,6 +35,9 @@ import { BotGroupQuotedQuestion } from './BotGroupQuotedQuestion'
 import type { Bot } from '#shared/bot-types'
 import { resolveRemoteMemberInCatalog } from '#shared/bots/groups/bot-group-roster'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
+import { BotGroupPostActions, BotGroupPostMarks } from './BotGroupPostTools'
+import { BotGroupPostedRow } from './BotGroupPostedRow'
+import { botGroupPostLandedProps, useBotGroupPostLanding } from './use-bot-group-post-landing'
 import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
 
 const BOT_GROUP_WINDOW_OVERSCAN = 6
@@ -48,6 +52,9 @@ const rowKey = ({ id, sequence }: TimelineMessage) => `${id}@${sequence}`
 
 export function BotGroupMessageList({
   messages,
+  roomId,
+  hasEarlier,
+  onLoadEarlier,
   members,
   hostId,
   groupId,
@@ -74,6 +81,9 @@ export function BotGroupMessageList({
   unaskedOwnerIds
 }: {
   messages: readonly TimelineMessage[]
+  roomId: string
+  hasEarlier: boolean
+  onLoadEarlier: () => void
   members: readonly Bot[]
   hostId: BotGroup['hostId']
   groupId: string
@@ -268,6 +278,16 @@ export function BotGroupMessageList({
     [readingAnchorMemory]
   )
   const measureRow = useNativeChatRowMeasure(virtualizer, isVisible)
+  const landedId = useBotGroupPostLanding({
+    roomId,
+    messages,
+    ready: isVisible && attachedScrollElement !== null,
+    hasEarlier,
+    onLoadEarlier,
+    leaveEnd,
+    scrollRef,
+    scrollTo: (index) => virtualizer.scrollToIndex(index, { align: 'start' })
+  })
   useImperativeHandle(
     revealRef,
     () => (messageId: string) => {
@@ -301,26 +321,46 @@ export function BotGroupMessageList({
           return null
         }
         const line =
-          message.author.kind === 'bot' && message.turns.length === 1 ? message : undefined
+          message.author.kind === 'bot' && !message.posted && message.turns.length === 1
+            ? message
+            : undefined
         const previousEnd = virtualItems[position - 1]?.end ?? scrollMargin
         return (
           <Fragment key={item.key}>
             <div aria-hidden style={{ height: Math.max(0, item.start - previousEnd) }} />
             <div data-index={item.index} ref={measureRow} className="w-full">
               <div
-                className={
-                  item.index < messages.length - 1
-                    ? 'space-y-5 pb-6 empty:hidden'
-                    : 'space-y-5 empty:hidden'
-                }
+                className={cn(
+                  'relative space-y-5 empty:hidden',
+                  item.index < messages.length - 1 && 'pb-6'
+                )}
               >
                 {message.detached ? null : ownerRows.has(message.id) ? (
-                  <MessageRow
-                    message={ownerRows.get(message.id)!}
-                    expandSignal={false}
-                    structuredAttachments
-                    runtimeContext={roomContext?.runtimeContext ?? null}
-                    onScrollMessageToTop={scrollMessageToTop}
+                  <div {...botGroupPostLandedProps(landedId === message.id, 'group/post')}>
+                    <MessageRow
+                      message={ownerRows.get(message.id)!}
+                      expandSignal={false}
+                      structuredAttachments
+                      runtimeContext={roomContext?.runtimeContext ?? null}
+                      onScrollMessageToTop={scrollMessageToTop}
+                    />
+                    <BotGroupPostMarks postId={message.id} className="justify-end" />
+                    <BotGroupPostActions
+                      postId={message.id}
+                      editText={message.automationRun || message.command ? undefined : message.text}
+                      className="absolute bottom-0 left-0 can-hover:opacity-0 group-focus-within/post:opacity-100 group-hover/post:opacity-100"
+                    />
+                  </div>
+                ) : message.posted ? (
+                  <BotGroupPostedRow
+                    message={message}
+                    landed={landedId === message.id}
+                    hostId={hostId}
+                    files={
+                      (message.author.kind === 'bot' && fileContexts.get(message.author.id)) || null
+                    }
+                    {...{ roomLinks, tabId, isVisible }}
+                    scrollMessageToTop={scrollMessageToTop}
                   />
                 ) : line ? null : (
                   <BotGroupPeerRequestLine message={message} />
@@ -332,6 +372,7 @@ export function BotGroupMessageList({
                     groupId={groupId}
                     threadId={threadId}
                     turn={turn}
+                    landed={landedId === turn.operationId}
                     line={line}
                     tabId={tabId}
                     isVisible={isVisible}
@@ -348,6 +389,7 @@ export function BotGroupMessageList({
                   <BotGroupRemoteAsk
                     key={ask.requestId}
                     ask={ask}
+                    landed={landedId === ask.requestId}
                     bot={resolveRemoteMemberInCatalog({ hostId }, ask, members)}
                   >
                     {message.question && roomLinks.openQuestion ? (

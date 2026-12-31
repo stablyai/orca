@@ -68,6 +68,7 @@ export type WindowOwnershipApi = {
     options?: {
       focus?: boolean
       tabId?: string
+      groupPostId?: string
       portUrl?: string
       revealFolderPath?: string
       providesInitialSurface?: boolean

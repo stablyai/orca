@@ -3,6 +3,7 @@ import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
 import * as tabReveal from '@/app-shell/window-ownership/window-ownership-tab-reveal'
+import { targetPostInRoomTab } from '@/lib/bot-group-post-target'
 import { selectRevealedTabInWorktree } from '@/lib/workspace/ownership/select-revealed-tab'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
@@ -24,6 +25,9 @@ export function registerWorktreeActivationIpcBridge(
       }
       const { repoId, worktreeId, executionHostId, tabId, providesInitialSurface, keepFolds } =
         request
+      if (tabId && request.groupPostId) {
+        targetPostInRoomTab(tabId, request.groupPostId)
+      }
       if (tabId && useAppStore.getState().activeWorktreeId === worktreeId) {
         appStoreActions.setActiveView('terminal')
         if (selectRevealedTabInWorktree(worktreeId, tabId, request.leafId)) {

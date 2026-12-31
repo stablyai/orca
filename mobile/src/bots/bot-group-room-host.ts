@@ -50,10 +50,15 @@ export function botGroupRouteHref(
   pairedHostId: string,
   groupId: string,
   executionHost?: ExecutionHostId,
-  threadId?: string
+  threadId?: string,
+  postId?: string
 ): string {
+  const query = [
+    ...(threadId ? [`threadId=${encodeURIComponent(threadId)}`] : []),
+    ...(postId ? [`postId=${encodeURIComponent(postId)}`] : [])
+  ].join('&')
   const base = `/h/${encodeURIComponent(pairedHostId)}/group/${encodeURIComponent(groupId)}${
-    threadId ? `?threadId=${encodeURIComponent(threadId)}` : ''
+    query ? `?${query}` : ''
   }`
   return executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID
     ? workspaceRouteHref(base, executionHost)

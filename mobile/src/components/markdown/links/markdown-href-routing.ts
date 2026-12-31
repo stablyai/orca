@@ -1,4 +1,5 @@
 import { botItemReferenceNumber } from '../../../../../src/shared/bots/items/bot-item-references'
+import { parseBotGroupPostLink } from '#shared/bots/groups/bot-group-post-link'
 import {
   botWorkTopicOfLink,
   type BotWorkTopic
@@ -38,6 +39,10 @@ export function routeMarkdownHref(href: string, inChat = false): MarkdownHrefRou
   const number = botItemReferenceNumber(href)
   if (number !== null) {
     return { kind: 'item', number }
+  }
+  // The one app address drawn as a link; the link handler opens its room.
+  if (parseBotGroupPostLink(href)) {
+    return { kind: 'web', url: href.trim() }
   }
   const topic = botWorkTopicOfLink(href)
   if (topic) {

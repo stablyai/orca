@@ -9,6 +9,8 @@ import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox
 import { completedGroupReplies } from './bot-group-completed-replies'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { placeRemoteAnswers } from './bot-group-remote-answers'
+import { withGroupPostEdits } from './bot-group-post-edits'
+import { withGroupThreadRoot } from './bot-group-thread-root'
 
 /** One turn per bot in `botIds` that is a member, each with the room history its session has not
  *  seen (remote members' answers included), owed until native admission; and that history. */
@@ -26,12 +28,13 @@ export async function reserveGroupTurns(
   contexts: Map<string, string>
   history: BotGroupMessage[]
   completed: Awaited<ReturnType<typeof completedGroupReplies>>
+  editedAt?: ReadonlyMap<string, number>
 }> {
   const read = () => groups.store.roomMessages(group.id, threadId, 40)
   const appended = groups.store.watchAppends()
   const page = read()
   const neverReached = new Set<string>()
-  const completed = await completedGroupReplies(
+  const replies = await completedGroupReplies(
     groups,
     page,
     { groupId: group.id, threadId },
@@ -40,10 +43,15 @@ export async function reserveGroupTurns(
   )
   const contexts = new Map<string, string>()
   if (!isCurrent()) {
-    return { turns: [], contexts, history: [], completed }
+    return { turns: [], contexts, history: [], completed: replies }
   }
   // Remote answers that arrived during that read are in this context, also as newer lines.
-  const history = placeRemoteAnswers(groups, page).outdated || appended() ? read() : page
+  const current = placeRemoteAnswers(groups, page).outdated || appended() ? read() : page
+  const { history, completed, editedAt } = withGroupPostEdits(
+    groups,
+    withGroupThreadRoot(groups, group, threadId, current),
+    replies
+  )
   const turns = botIds.flatMap((botId) => {
     const bot = bots.find((bot) => bot.id === botId)
     const member = group.members.find((member) => member.botId === botId)
@@ -51,7 +59,7 @@ export async function reserveGroupTurns(
       return []
     }
     const operationId = operationIdOf(botId) ?? mintAgentSessionOperationId(Date.now())
-    contexts.set(operationId, botGroupContext(history, completed, member, neverReached))
+    contexts.set(operationId, botGroupContext(history, completed, member, neverReached, editedAt))
     const { name: botName, avatar, avatarColor, avatarOutfit, agent } = bot
     return [
       {
@@ -67,5 +75,5 @@ export async function reserveGroupTurns(
       }
     ]
   })
-  return { turns, contexts, history, completed }
+  return { turns, contexts, history, completed, editedAt }
 }

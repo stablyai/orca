@@ -288,6 +288,10 @@
       "moreCount_one": "{{count}} more",
       "moreCount_other": "{{count}} more",
       "peerFollowedUp": "{{bot}} followed up",
+      "post": {
+        "replies_one": "{{count}} reply",
+        "replies_other": "{{count}} replies"
+      },
       "workingCount_one": "{{count}} working",
       "workingCount_other": "{{count}} working"
     },

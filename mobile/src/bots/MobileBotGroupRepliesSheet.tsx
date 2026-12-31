@@ -5,7 +5,7 @@ import { MobileBotAvatar } from './avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
-import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { botGroupRoom, type BotGroup } from '#shared/bots/groups/bot-group'
 import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import type { BotGroupTranscriptAction } from '#shared/bots/groups/bot-group-transcript'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -16,6 +16,7 @@ import type { PhoneBot } from './core/host-bots-operations'
 export function MobileBotGroupRepliesSheet({
   visible,
   group,
+  threadId,
   bots,
   client,
   apply,
@@ -24,6 +25,8 @@ export function MobileBotGroupRepliesSheet({
 }: {
   visible: boolean
   group: BotGroup
+  /** The room whose Replies setting this changes. */
+  threadId: string | undefined
   bots: readonly PhoneBot[]
   client: RpcClient
   apply: (action: BotGroupTranscriptAction) => void
@@ -64,10 +67,11 @@ export function MobileBotGroupRepliesSheet({
           await groupUpdate.request(client, {
             groupId: group.id,
             revision: Math.max(revision, run.saved.revision),
+            ...(threadId ? { threadId } : {}),
             replyMode
           })
         )
-        run.saved = result.group
+        run.saved = botGroupRoom(result.group, threadId)
       } catch (error) {
         onError(botErrorText(error))
       }

@@ -17,17 +17,20 @@ export default function MobileBotGroupRoute() {
     hostId?: string | string[]
     groupId?: string | string[]
     threadId?: string | string[]
+    postId?: string | string[]
     executionHost?: string | string[]
   }>()
   const hostId = firstParam(params.hostId)
   const groupId = firstParam(params.groupId)
   const threadId = firstParam(params.threadId)
+  const postId = firstParam(params.postId)
   const target = parseGroupRouteExecutionHost(params.executionHost)
   if (target.kind === 'invalid') {
     return <PageRouteUnavailableScreen hostId={hostId} reason="unreachable-server" />
   }
   const routeParams = {
     ...(threadId ? { threadId } : {}),
+    ...(postId ? { postId } : {}),
     ...workspaceRouteParams(target.executionHost)
   }
   const route =

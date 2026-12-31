@@ -57,7 +57,7 @@ function groupsOn(
     updateFolderWorkspace: vi.fn(async () => {})
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: room mail reads only the store, the orchestration database and `changed`.
-  return { store, runtime, changed: () => {} } as unknown as BotGroupRuntime
+  return { store, runtime, db: orchestration, changed: () => {} } as unknown as BotGroupRuntime
 }
 
 /** A group with Atlas from a paired computer, and a post that asked Atlas a question. */

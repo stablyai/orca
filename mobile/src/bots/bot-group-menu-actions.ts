@@ -60,10 +60,12 @@ export function botGroupMenuActions(input: {
   t: Translate
   newThread?: { renderIcon: () => ReactNode; disabled: boolean; onPress: () => void }
   closeThread?: () => void
+  /** Search, scheduled messages and canvas, in the room. */
+  tools?: readonly ActionSheetAction[]
   onManageMembers: () => void
   onDelete: (() => void) | null
 }): ActionSheetAction[] {
-  const { t, newThread, closeThread, onDelete } = input
+  const { t, newThread, closeThread, tools = [], onDelete } = input
   return [
     ...(newThread
       ? [
@@ -83,6 +85,7 @@ export function botGroupMenuActions(input: {
           }
         ]
       : []),
+    ...tools,
     {
       label: t('bots.groups.manageMembersMenu', 'Manage members…'),
       closeBeforePress: true,

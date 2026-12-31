@@ -38,8 +38,8 @@ export type BotOpenTarget =
       readonly draft?: string
       readonly itemId?: string
     }
-  /** No room: the one the owning window last showed. */
-  | { readonly kind: 'groupRoom'; readonly roomId?: string }
+  /** No room: the one the owning window last showed. `postId`: the post in that room to scroll to. */
+  | { readonly kind: 'groupRoom'; readonly roomId?: string; readonly postId?: string }
   | { readonly kind: 'needsYou' }
   | { readonly kind: 'newChat' }
   | { readonly kind: 'home' }
@@ -134,7 +134,17 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
       if (raw.roomId === undefined) {
         return { kind: 'groupRoom' }
       }
-      return isNonEmptyString(raw.roomId) ? { kind: 'groupRoom', roomId: raw.roomId } : null
+      if (!isNonEmptyString(raw.roomId)) {
+        return null
+      }
+      if (raw.postId !== undefined && !isNonEmptyString(raw.postId)) {
+        return null
+      }
+      return {
+        kind: 'groupRoom',
+        roomId: raw.roomId,
+        ...(raw.postId !== undefined ? { postId: raw.postId } : {})
+      }
     case 'needsYou':
       return { kind: 'needsYou' }
     case 'newChat':

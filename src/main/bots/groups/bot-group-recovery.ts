@@ -50,6 +50,9 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, owns: () => bool
             return
           }
           groups.resumePending(isCurrent)
+          void import('./bot-group-scheduled-posts')
+            .then(({ armGroupScheduledPosts }) => isCurrent() && armGroupScheduledPosts(groups))
+            .catch(warn)
           void import('./bot-group-latest')
             .then(({ resumeBotGroupReplies }) =>
               isCurrent() ? resumeBotGroupReplies(groups, isCurrent) : undefined

@@ -192,6 +192,7 @@ export function useNativeChatComposerMentions(
             replies: replyControl,
             mentions: room.mentions,
             withFiles: room.withFiles === true,
+            sendMenu: room.sendMenu,
             holdsContextUsage: room.holdsContextUsage,
             unavailable:
               ranked?.matches.filter((match) => match.unavailable).map((match) => match.value) ??
