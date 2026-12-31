@@ -1,3 +1,4 @@
+import { isKnownTimeZone } from '#shared/automations/scheduling/automation-schedule-calendar'
 import {
   describeAutomationSchedule,
   formatAutomationScheduleTime,
@@ -66,9 +67,12 @@ function canonicalTimeZone(timeZone?: string): string {
   return Intl.DateTimeFormat(undefined, { timeZone }).resolvedOptions().timeZone
 }
 
-/** Times in a zone the owner named say so, unless this computer is in it. */
+/** Times in a zone the owner named say so, unless this computer is in it. A zone it does not know, as an
+ *  automation from a shared bot can have, runs on its own clock. */
 export function withOtherTimeZone(label: string, namedZone: string | undefined): string {
-  return !namedZone || canonicalTimeZone(namedZone) === canonicalTimeZone()
+  return !namedZone ||
+    !isKnownTimeZone(namedZone) ||
+    canonicalTimeZone(namedZone) === canonicalTimeZone()
     ? label
     : `${label} · ${namedZone}`
 }
