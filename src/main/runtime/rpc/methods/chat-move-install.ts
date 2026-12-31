@@ -20,7 +20,8 @@ import { structuredAgentSessionImmediatePermission } from '../../../native-chat/
 import {
   packChat,
   chatMovePath,
-  discardChatFile
+  discardChatFile,
+  holdTransfer
 } from '../../../native-chat/agent-session-journal/forks/chat-move-file'
 import type { RpcContext } from '../core'
 
@@ -52,25 +53,28 @@ export async function copyMovedChat(
     const { file } = await packChat(db, sessionId, move.installationId, signal)
     try {
       const root = db.stateDirectory
-      await rename(chatMovePath(root, file, 'out'), chatMovePath(root, file, 'in'))
-      signal.throwIfAborted()
-      const mode = structuredAgentSessionImmediatePermission(host.deps, record)
-      const options = readAgentSessionExecutionOptions(record.options)
-      const params = {
-        ...move,
-        targetSessionId: id,
-        file,
-        cut: undefined,
-        agent: record.provider,
-        name: record.conversationName,
-        worktree: `id:${record.location.workspaceId}`,
-        options: mode ? { ...options, permissionMode: mode } : (options ?? undefined)
-      }
-      const result = await installChat(ctx, host, params, true)
-      if (!result.ok) {
-        throw new Error('chat_move_failed')
-      }
-      return id
+      const inPath = chatMovePath(root, file, 'in')
+      return await holdTransfer(inPath, async () => {
+        await rename(chatMovePath(root, file, 'out'), inPath)
+        signal.throwIfAborted()
+        const mode = structuredAgentSessionImmediatePermission(host.deps, record)
+        const options = readAgentSessionExecutionOptions(record.options)
+        const params = {
+          ...move,
+          targetSessionId: id,
+          file,
+          cut: undefined,
+          agent: record.provider,
+          name: record.conversationName,
+          worktree: `id:${record.location.workspaceId}`,
+          options: mode ? { ...options, permissionMode: mode } : (options ?? undefined)
+        }
+        const result = await installChat(ctx, host, params, true)
+        if (!result.ok) {
+          throw new Error('chat_move_failed')
+        }
+        return id
+      })
     } finally {
       await discardChatFile(db.stateDirectory, file)
     }

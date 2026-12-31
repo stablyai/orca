@@ -1,6 +1,8 @@
 import { ChatMoveStepReply } from '#shared/rpc-contract/chat-move/chat-move-start'
+import { CHAT_MOVE_COPY_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { connectRuntimeHostAndReloadProjects } from '@/runtime/hosts/connections/runtime-environment-explicit-connect'
@@ -59,35 +61,39 @@ async function copyChat(target: RuntimeClientTarget, sessionId: string, targetSe
   return 'copyId' in reply ? reply.copyId : undefined
 }
 
+const copyKeyOf = (target: RuntimeClientTarget, sessionId: string) =>
+  `${executionHostIdForStructuredTarget(target)}:${sessionId}`
 const openingCopies = new Set<string>()
+const copyListeners = new Set<() => void>()
+const notifyCopying = () => copyListeners.forEach((fn) => fn())
+const subscribeCopying = (fn: () => void) => (
+  copyListeners.add(fn),
+  () => void copyListeners.delete(fn)
+)
 const onScreen = new Set<string>()
 
-async function openCopy(
-  target: RuntimeClientTarget,
-  sessionId: string,
-  targetSessionId: string,
-  setCopying: (active: boolean) => void
-) {
-  if (openingCopies.has(sessionId)) {
+async function openCopy(target: RuntimeClientTarget, sessionId: string, targetSessionId: string) {
+  const key = copyKeyOf(target, sessionId)
+  if (openingCopies.has(key)) {
     return
   }
-  openingCopies.add(sessionId)
-  setCopying(true)
+  openingCopies.add(key)
+  notifyCopying()
   try {
     const id = await copyChat(target, sessionId, targetSessionId)
     // Someone who went on to another chat finds the copy in the list, and the draft still here.
-    if (id && !onScreen.has(sessionId)) {
+    if (id && !onScreen.has(key)) {
       return
     }
     const opened = id && (await followMovedChat({ sessionId }, id, target)) === 'opened'
-    if (!opened && (!id || onScreen.has(sessionId))) {
+    if (!opened && (!id || onScreen.has(key))) {
       showChatOpenUnavailable()
     }
   } catch {
     showChatOpenUnavailable()
   } finally {
-    openingCopies.delete(sessionId)
-    setCopying(false)
+    openingCopies.delete(key)
+    notifyCopying()
   }
 }
 
@@ -220,13 +226,25 @@ export function useNativeChatMovedPlace(
     movedTo?.installationId
   )
   const run = useSyncExternalStore(subscribeChatMoveRuns, () => readChatMoveRun(sessionId))
-  const [copying, setCopying] = useState(false)
+  const copyKey = copyKeyOf(target, sessionId)
+  const copying = useSyncExternalStore(
+    subscribeCopying,
+    () => openingCopies.has(copyKey),
+    () => openingCopies.has(copyKey)
+  )
+  const remoteCopySupported =
+    useStructuredAgentSessionHostCapabilityState(
+      movedTo && target.kind === 'environment' ? target : null,
+      CHAT_MOVE_COPY_RUNTIME_CAPABILITY,
+      true
+    ) === 'supported'
+  const canCopy = target.kind === 'local' || remoteCopySupported
   useEffect(() => {
     if (isVisible) {
-      onScreen.add(sessionId)
+      onScreen.add(copyKey)
     }
-    return () => void onScreen.delete(sessionId)
-  }, [isVisible, sessionId])
+    return () => void onScreen.delete(copyKey)
+  }, [copyKey, isVisible])
 
   const ask = useCallback(
     async (action: 'resolve' | 'retry' | 'keep') => {
@@ -267,20 +285,25 @@ export function useNativeChatMovedPlace(
     label: t('components.native-chat.move.tryAgain', 'Try again'),
     onClick
   })
-  const copyAction = {
-    label: t('components.native-chat.move.continueInCopy', 'Continue in a copy'),
-    disabled: copying || Boolean(asking),
-    wraps: true,
-    onClick: () => movedTo && void openCopy(target, sessionId, movedTo.sessionId, setCopying)
-  }
+  const copyAction =
+    canCopy || copying
+      ? {
+          label: t('components.native-chat.move.continueInCopy', 'Continue in a copy'),
+          disabled: copying || Boolean(asking),
+          wraps: true,
+          onClick: () => movedTo && void openCopy(target, sessionId, movedTo.sessionId)
+        }
+      : undefined
   if (state === 'moved') {
     const connect = {
       label: t('components.native-chat.move.connect', 'Connect'),
-      onClick: () => void connectRuntimeHostAndReloadProjects(environmentId || '')
+      disabled: copying,
+      onClick: () => void connectRuntimeHostAndReloadProjects(environmentId || ''),
+      status: copyAction && <NativeChatActionButton {...copyAction} />
     }
     const place = environmentId === null ? 'unpaired' : failure
     const line = sayMoved(t, name, place, { copy: copyAction, retry: again(followAgain), connect })
-    return place || outage ? line : { ...line, notices: [] }
+    return place || outage || copying ? line : { ...line, notices: [] }
   }
   const keeping = asking === 'keep'
   if (keeping || run?.result?.reason === 'absent') {
@@ -298,7 +321,7 @@ export function useNativeChatMovedPlace(
     )
   }
   const unsure = run?.result?.state === 'locked' || run?.result?.state === 'failed'
-  if (!moving && (environmentId == null || outage || unsure)) {
+  if (!moving && (copying || environmentId == null || outage || unsure)) {
     return say(
       t(
         'components.native-chat.move.cannotReach',
@@ -308,7 +331,7 @@ export function useNativeChatMovedPlace(
       {
         ...again(() => void ask('resolve')),
         disabled: copying,
-        status: state === 'locked' && <NativeChatActionButton {...copyAction} />
+        status: state === 'locked' && copyAction && <NativeChatActionButton {...copyAction} />
       },
       true
     )
