@@ -274,7 +274,14 @@ export function applyOneGround(): void {
       panelPage: darkColors.bgBase,
       markdownCodeBlockOnChat: '#151515'
     },
-    light: lightColors
+    // As in dark, grey groups on the page's own ground, or a grey list stands beside a white chat.
+    light: {
+      ...lightColors,
+      groupedPage: lightColors.bgBase,
+      panelPage: lightColors.bgBase,
+      sheetSurface: lightColors.bgBase,
+      sheetGroup: lightColors.bgRaised
+    }
   }
 }
 
