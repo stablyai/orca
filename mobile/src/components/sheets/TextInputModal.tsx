@@ -76,7 +76,12 @@ export function TextInputModal({
   }
 
   return (
-    <BottomDrawer visible={visible} onClose={onCancel} onAfterClose={onAfterClose}>
+    <BottomDrawer
+      visible={visible}
+      dismissible={value === defaultValue}
+      onClose={onCancel}
+      onAfterClose={onAfterClose}
+    >
       <TextInputSheetContent
         {...sheetProps}
         value={value}
