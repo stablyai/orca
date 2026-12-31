@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DaemonRestartResult } from '#shared/terminal/daemon/daemon-restart-result'
+import { sameEndpointIdentity } from '../../../daemon/endpoint/identity/daemon-endpoint-incarnation'
 import { clearSilentDaemon, getSilentDaemon } from '../../../daemon/launch/silent-daemon'
 import { DaemonEndpointOwnershipError } from '../../../daemon/launch/daemon-endpoint-adoption'
 import {
@@ -20,9 +21,19 @@ export function createDaemonRestartHandler(awaitStartupLaunch?: () => Promise<vo
     if (!silent) {
       return null
     }
+    const epoch = getDaemonLifecycleEpoch()
+    // Another window may still be asking the same question; a new token would make its answer stale.
+    if (
+      pending?.onlyIfSilent &&
+      pending.epoch === epoch &&
+      pending.confirmedDaemon &&
+      sameEndpointIdentity(pending.confirmedDaemon, silent)
+    ) {
+      return pending.token
+    }
     pending = {
       token: randomUUID(),
-      epoch: getDaemonLifecycleEpoch(),
+      epoch,
       confirmedDaemon: silent,
       onlyIfSilent: true
     }
