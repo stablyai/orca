@@ -1,5 +1,6 @@
 import { Checkbox } from '@/components/ui/checkbox'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useContext } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotAutomation } from '@/components/bots/automations/bot-automation-open'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
@@ -19,6 +20,7 @@ import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
+import { NativeChatTranscriptScrollContext } from '../viewport/scroll/native-chat-transcript-scroll-context'
 import {
   automationExpansionKey,
   setAutomationExpansion,
@@ -55,6 +57,7 @@ export function NativeChatAutomationResultRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const owner = useNativeChatVisualOwner()
+  const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
   const { say } = useAutomationRunWording(NO_RULES)
   const hostId = getRuntimeTargetHostId(owner?.target ?? { kind: 'local' })
   const automationKey = automationExpansionKey(hostId, note.automationId)
@@ -107,9 +110,11 @@ export function NativeChatAutomationResultRow({
                   <Checkbox
                     size="sm"
                     checked={pendingExpansion?.expanded ?? expandedByDefault}
-                    onCheckedChange={(checked) =>
+                    onCheckedChange={(checked) => {
+                      // Results below open too; following the end would push this row away.
+                      transcriptScroll?.readerLeavesEnd()
                       setAutomationExpansion(automationKey, checked === true)
-                    }
+                    }}
                   />
                   {t(
                     'components.native-chat.automationResult.expandByDefault',

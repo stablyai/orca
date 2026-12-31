@@ -158,6 +158,7 @@ export function useNativeChatTranscriptWindow({
 
   const {
     alignToViewportTop,
+    alignIndex,
     isAlignPending,
     endAlign,
     isAlignHeld,
@@ -296,6 +297,8 @@ export function useNativeChatTranscriptWindow({
     scrollRef,
     virtualizer,
     alignToViewportTop,
+    alignIndex,
+    isAlignHeld,
     restoreScrollOffset
   })
 

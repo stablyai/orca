@@ -53,11 +53,12 @@ function highlightRailMessage(root: HTMLElement, selector: string): () => void {
 }
 
 /** Keep the target pinned through both the transcript and the expanded fold's measurements. */
-function settleFoldLanding(
+export function settleFoldLanding(
   root: HTMLDivElement,
   member: () => HTMLElement | null,
   align: (target: HTMLElement) => void,
-  finish: (target: HTMLElement | null) => void
+  finish: (target: HTMLElement | null) => void,
+  clearance = FOLDED_RAIL_TOP_CLEARANCE_PX
 ): () => void {
   let remaining = MAX_LANDING_FRAMES
   let alignedFrames = -1
@@ -67,7 +68,7 @@ function settleFoldLanding(
     if (target) {
       const top = target.getBoundingClientRect().top - root.getBoundingClientRect().top
       const end = Math.max(0, root.scrollHeight - root.clientHeight)
-      const goal = Math.min(Math.max(0, root.scrollTop + top - FOLDED_RAIL_TOP_CLEARANCE_PX), end)
+      const goal = Math.min(Math.max(0, root.scrollTop + top - clearance), end)
       if (alignedFrames >= 0 && Math.abs(root.scrollTop - goal) <= 1) {
         alignedFrames += 1
       } else {

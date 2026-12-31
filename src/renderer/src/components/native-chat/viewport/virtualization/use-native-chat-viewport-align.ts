@@ -80,6 +80,8 @@ export function useNativeChatViewportAlign({
   /** `end` brings the row's end to the viewport's bottom instead, for the newest of a run. */
   /** `inset` lands that many pixels into the row, for a reader returning mid-message. */
   alignToViewportTop: (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
+  /** The same by index, for a row that need not be drawn; `drawnAbove` leaves that room over it. */
+  alignIndex: (index: number, edge: NativeChatAlignEdge, drawnAbove: number) => void
   isAlignPending: () => boolean
   /** Another write, or the reader, took the scroll. */
   endAlign: () => void
@@ -146,6 +148,28 @@ export function useNativeChatViewportAlign({
     virtualizer.scrollToIndex(held.index, { align: held.edge, behavior: 'auto' })
   }, [isOnTarget, isVisible, itemKeys, releaseIndexTarget, scrollRef, virtualizer])
 
+  const alignIndex = useCallback(
+    (index: number, edge: NativeChatAlignEdge, drawnAbove: number) => {
+      // Target the row's index so measurements can correct its landing offset. Only these jumps
+      // align by index, so the scroll padding lands just this row by what it draws.
+      if (virtualizer.options.scrollPaddingStart !== drawnAbove) {
+        virtualizer.setOptions({
+          ...virtualizer.options,
+          scrollPaddingStart: drawnAbove
+        })
+        holdJumpDrawnAbove(drawnAbove)
+      }
+      alignRef.current = {
+        index,
+        edge,
+        key: virtualizer.options.getItemKey(index),
+        arrived: false
+      }
+      virtualizer.scrollToIndex(index, { align: edge, behavior: 'auto' })
+    },
+    [holdJumpDrawnAbove, virtualizer]
+  )
+
   const alignToViewportTop = useCallback(
     (element: HTMLElement, edge: NativeChatAlignEdge = 'start', inset = 0) => {
       const container = scrollRef.current
@@ -158,22 +182,7 @@ export function useNativeChatViewportAlign({
       const drawnAbove = edge === 'start' ? nativeChatRowDrawnAbove(element) - inset : 0
       // Use the virtualizer to replace its pending jump reconciliation instead of racing it.
       if (virtualizer.scrollElement && !Number.isNaN(index)) {
-        // Target the row's index so measurements can correct its landing offset. Only these jumps
-        // align by index, so the scroll padding lands just this row by what it draws.
-        if (virtualizer.options.scrollPaddingStart !== drawnAbove) {
-          virtualizer.setOptions({
-            ...virtualizer.options,
-            scrollPaddingStart: drawnAbove
-          })
-          holdJumpDrawnAbove(drawnAbove)
-        }
-        alignRef.current = {
-          index,
-          edge,
-          key: virtualizer.options.getItemKey(index),
-          arrived: false
-        }
-        virtualizer.scrollToIndex(index, { align: edge, behavior: 'auto' })
+        alignIndex(index, edge, drawnAbove)
         return
       }
       // A folded member sits inside a second virtualizer. Its drawn rect includes the gaps both windows applied.
@@ -195,7 +204,7 @@ export function useNativeChatViewportAlign({
       }
       container.scrollTo({ top, behavior: 'auto' })
     },
-    [finishReaderTakeover, holdJumpDrawnAbove, programmaticScrollMarks, scrollRef, virtualizer]
+    [alignIndex, finishReaderTakeover, programmaticScrollMarks, scrollRef, virtualizer]
   )
 
   const isAlignPending = useCallback(() => {
@@ -236,6 +245,7 @@ export function useNativeChatViewportAlign({
 
   return {
     alignToViewportTop,
+    alignIndex,
     isAlignPending,
     endAlign,
     isAlignHeld,

@@ -31,7 +31,8 @@ export type NativeChatTranscriptWindow = {
   takePendingApplicationGeometry: () => ScrollGeometry | null
   /** Rebase a pending end reconcile while the reader takes over this frame. */
   reconcileReaderScroll: (isTakingOver: boolean) => void
-  /** Put the reader back on a message after Find folds or unfolds the transcript. */
-  restoreFindAnchor: (messageId: string, offset: number) => void
+  /** Put the reader back on a message after Find folds or unfolds the transcript, or after a choice
+   *  of results regroups it (`settles`: heights above the row are still being measured). */
+  restoreFindAnchor: (messageId: string, offset: number, settles?: boolean) => void
   unfoldedForFind: boolean
 }

@@ -36,6 +36,7 @@ export function NativeChatTranscriptItems({
   loadedMessageIds,
   context,
   window,
+  resultChoice,
   isFollowingEnd,
   navigationRequest,
   newRowsMarker
@@ -48,6 +49,8 @@ export function NativeChatTranscriptItems({
   loadedMessageIds: ReadonlySet<string>
   context: NativeChatTranscriptRowContext
   window: NativeChatTranscriptWindow
+  /** Changes when other automation results are chosen to open by default. */
+  resultChoice?: unknown
   isFollowingEnd: () => boolean
   navigationRequest?: Pick<NativeChatNavigationRequest, 'railJump' | 'revealIndex'>
   newRowsMarker?: NativeChatNewRowsMarkerState
@@ -84,6 +87,7 @@ export function NativeChatTranscriptItems({
           <NativeChatImageGallery loadedMessageIds={loadedMessageIds}>
             <NativeChatFindLayoutAnchor
               unfolded={window.unfoldedForFind}
+              resultChoice={resultChoice}
               transcript={transcript}
               isFollowingEnd={isFollowingEnd}
               restore={window.restoreFindAnchor}
