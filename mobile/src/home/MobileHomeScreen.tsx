@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useHasBeside } from '../navigation/open-beside'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { startsWithSignIn, usePhoneAccountState } from '../account/phone-account'
@@ -111,9 +112,13 @@ export function MobileHomeScreen() {
   const agentActions = useAgentListRowActions(data, focused && tab === 'agents')
   useShowPutAside(focused, agentActions.showPutAside)
 
+  const hasBeside = useHasBeside()
   // Android Back from another tab returns to Feed before it leaves the app.
   useBackClaim(
-    focused && !atStart && (openingBot || (tab !== 'feed' && !(tab === 'bots' && botsSubViewOpen)))
+    focused &&
+      !atStart &&
+      !hasBeside &&
+      (openingBot || (tab !== 'feed' && !(tab === 'bots' && botsSubViewOpen)))
       ? () => {
           if (openingBot) {
             cancelBot()
