@@ -33,12 +33,19 @@ const NON_PARAGRAPH_START = /^ {0,3}(?:[-+*>|]|\d{1,9}[.)]|#{1,6}(?:[ \t]|$)|<)|
 const MARKER_LIKE_TEXT = /^(?:\d{1,9}[.)]|\*{1,3})[^ \t*]/
 
 function isFenceClose(line: string, fence: string): boolean {
-  const trimmed = line.trimStart()
-  if (line.length - trimmed.length > 3 || !trimmed.startsWith(fence)) {
+  let offset = 0
+  while (offset < 3 && line.charCodeAt(offset) === 0x20) {
+    offset += 1
+  }
+  if (!line.startsWith(fence, offset)) {
     return false
   }
-  const run = trimmed.match(fence[0] === '`' ? /^`+/ : /^~+/)?.[0] ?? ''
-  return run.length >= fence.length && trimmed.slice(run.length).trim() === ''
+  let end = offset + fence.length
+  const marker = fence.charCodeAt(0)
+  while (line.charCodeAt(end) === marker) {
+    end += 1
+  }
+  return line.slice(end).trim() === ''
 }
 
 function frontMatterEnd(lines: readonly string[]): number {
