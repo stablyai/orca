@@ -6,7 +6,7 @@ import { phoneAccount } from '../phone-account'
 import { loadHostCatalog, loadHosts, peekHosts } from '../../host-catalog/host-store'
 import {
   canRemove,
-  needsUpdate,
+  onlyComputer,
   shownHosts,
   withAccountComputers,
   type HomeComputer
@@ -49,15 +49,6 @@ export function useHomeComputers(stored: HostCatalogEntry[]): HomeComputer[] {
   return useMemo(() => withAccountComputers(stored, state, signInKey), [stored, state, signInKey])
 }
 
-/** Right after signing in: the key of the phone's only computer, if it is on and not opened yet; else null. */
-export async function readOnlyComputer(): Promise<string | null> {
-  await phoneComputers.refresh()
-  const state = phoneComputers.getState()
-  const shown = withAccountComputers(await loadHostCatalog(), state, phoneAccount.signInKey())
-  const only = shown.length === 1 && !needsUpdate(shown, state) ? shown[0].unopened : undefined
-  return only?.online && !only.unavailable ? only.publicKey : null
-}
-
 /** Those of `hosts` that a person sees; `hosts` itself while sign-in is off. */
 export function useShown<T extends HostCatalogEntry | HostProfile>(hosts: T[] | null): T[] | null {
   const state = usePhoneComputersState()
@@ -89,6 +80,16 @@ export function useShownRead<T extends HostCatalogEntry | HostProfile>(
     }
   }, [read, onFailed, signInKey])
   return useShown(hosts)
+}
+
+/** The key of the phone's only computer, for opening it unasked; null when it takes a choice, undefined until that is known. */
+export function useOnlyComputer(): string | null | undefined {
+  const state = usePhoneComputersState()
+  const own = useShownRead(loadHostCatalog)
+  if (!own || (!state.list && !state.problem)) {
+    return undefined
+  }
+  return own.length === 0 ? onlyComputer(state) : null
 }
 
 /** The computers a settings page lists; null until they are read. */

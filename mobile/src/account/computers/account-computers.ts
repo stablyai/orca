@@ -2,6 +2,7 @@ import type { ComputersAnswer, ListedComputer } from '#shared/connector-computer
 import { isLeftover } from '../../host-catalog/host-metadata-store'
 import { isConfirmed, type ComputerKeys } from './computer-keys'
 import type { HostCatalogEntry } from '../../host-catalog/host-profile'
+import type { PhoneComputersState } from './phone-computers'
 
 const UNUSED_AFTER_MS = 30 * 24 * 60 * 60_000
 const MINUTE_MS = 60_000
@@ -135,6 +136,17 @@ export function isOneHeldBack(shown: Shown, { list, known }: Checked): boolean {
 /** That one runs an Orca too old to be listed. Both services have to say so. */
 export function needsUpdate(shown: Shown, read: Checked): boolean {
   return read.known?.olderComputers === true && isOneHeldBack(shown, read)
+}
+
+/** The key of the account's only computer, if it is on; null with any doubt that it is the only one. */
+export function onlyComputer({ list, known, problem }: PhoneComputersState): string | null {
+  if (problem || !list?.complete || !known || known.olderComputers) {
+    return null
+  }
+  // One that the sign-in service does not confirm has signed out, and is not shown either.
+  const keys = list.keys.filter((key) => !list.unused.includes(key) && isConfirmed(known, key))
+  const only = list.computers.find((one) => one.publicKey === keys[0])
+  return keys.length === 1 && only?.online && !only.unavailable ? only.publicKey : null
 }
 
 function unopenedComputer(computer: ListedComputer): HomeComputer {
